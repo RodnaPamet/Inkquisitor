@@ -143,14 +143,17 @@ describe('createEncryptedZip', () => {
     });
 
     it('a client that reads nothing is given up after the stall bound, freeing the writer (fake timers, no wall clock)', async () => {
-        jest.useFakeTimers();
+        // Only the clock is faked: setImmediate stays real, so the writer's own (real, asynchronous) encryption runs
+        // between the steps, however loaded the machine is; the steps are counted, never timed.
+        jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick', 'queueMicrotask'] });
         try {
             const zip = createEncryptedZip(PASSPHRASE, { stallMs: 60_000 });
             // Never read: the writer fills the response's buffer and waits.
             let settled: unknown = null;
             const adding = zip.addBytes('big.bin', new Uint8Array(randomBytes(4_000_000)), { store: true }).catch((err: unknown) => (settled = err));
-            for (let i = 0; i < 50 && settled === null; i++) {
-                await jest.advanceTimersByTimeAsync(60_000);
+            for (let i = 0; i < 100_000 && settled === null; i++) {
+                await new Promise<void>((resolve) => setImmediate(resolve));
+                await jest.advanceTimersByTimeAsync(1_000);
             }
             await adding;
             expect(settled).toBeInstanceOf(ExportStalledError);

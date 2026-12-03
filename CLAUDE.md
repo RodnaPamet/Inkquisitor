@@ -540,7 +540,9 @@ src/lib/export/              → encrypted-zip (THE AES-256 AE-2 writer, @zip.js
                                archive-layout (THE file table the writer and the README share), passphrase (client-safe)
 src/lib/manuscript/scene-blocks.ts → a stored scene as styled blocks (the export's reader)
 src/app-layer/jobs/queue.ts  → removeWorkspaceJobs; src/lib/storage → deletePrefix, deleteWorkspaceObjects
-src/app/api/w/[workspaceSlug]/{export,deletion,books/[bookId]/manuscript/deleted-scenes/**}, src/app/api/account/deleted-workspaces/**
+src/app/api/w/[workspaceSlug]/{export,deletion,books/[bookId]/manuscript/{deleted,deleted-scenes/**,deleted-chapters/**,deleted-parts/**}}, src/app/api/account/deleted-workspaces/**
+prisma/migrations/…_your_data_addendum(_enums) → the D36 addendum: chapter / part deletedAt and deletedWith (+ live-rank
+                               partial uniques, purge-window triggers), AuditLog's purge delete and existence guard, PurgedWorkspace
 src/app/w/[workspaceSlug]/books/[bookId]/manuscript/deleted → src/components/manuscript/DeletedScenesList
 src/components/settings/{AiUseStatement,YourDataPanel,RestorableWorkspaces} → Settings (D3 statement, export, deletion), /no-workspace
 docs/backup-restore.md, docs/your-data.md; tests/integration/backup-restore-drill.test.ts (THE drill, run on every CI build)
@@ -695,7 +697,9 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   with the change). Rows are hash-chained per workspace and append-only (a
   trigger refuses UPDATE, DELETE and TRUNCATE for every role); details carry
   ids, counts and codes, never author text or an email. Sign-in events are
-  appended to each of the user's workspaces (`recordUserAuthEvent`).
+  appended to each of the user's workspaces (`recordUserAuthEvent`). The ONE
+  delete admitted is the workspace purge's (D36 addendum A, below), and no row
+  is accepted for a workspace that no longer exists.
 - **Last OWNER.** A workspace always keeps an OWNER: the usecase refuses
   (`members.ts`, under `pg_advisory_xact_lock(hashtext('workspace-owner:' ||
   workspaceId))`) and so does the database, whoever writes
@@ -1351,8 +1355,9 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   the editor's text map rebuilds, so a result links to the editor AT the match
   (`APP_ROUTES.sceneAt`: offsets only, never the query), sized by stored bytes and
   decrypted a chunk at a time under the scenes' OWN text budget, its cuts named
-  (`SCENES_CAP`, `SCENE_TEXT_BUDGET`); not a scene's card, answers, research,
-  versions or proposals yet. A plain-text source is never
+  (`SCENES_CAP`, `SCENE_TEXT_BUDGET`), and since the D36 addendum (decision C)
+  its card's four fields (`sceneCard`, the result opening the Card tab); not
+  answers, research, versions or proposals yet. A plain-text source is never
   parsed as HTML again. THE STEMMER is `porter2Stem`, Snowball English
   written from `english.sbl` and held to Snowball's own 42,649-word
   vocabulary and output (`tests/fixtures/snowball/`); a change that moves a
@@ -2147,9 +2152,26 @@ the guard refused is passed over at once and counted there too. The
   names the scene in `inkquisitor.scene_purge` for the append-only trigger, then
   audits under the workspace's RLS. The trigger
   `manuscript_scene_delete_only_when_purge_due` refuses any earlier delete for
-  every role except the chapter's cascade (a deleted chapter takes its
-  recently deleted scenes: `NOT_EMPTY` counts them, `recentlyDeleted`, and the
-  confirm names live + deleted). THE WORKSPACE: an OWNER's `requestWorkspaceDeletion`
+  every role except the cascade of a chapter whose row is already gone.
+  CHAPTERS AND PARTS TOO (the D36 addendum, decision D): `deleteChapter` /
+  `deletePart` are soft (`deletedAt` on the chapter or part, its database
+  clock), and hide everything under them by marking each LIVE row below
+  deleted with `deletedWith` (CHAPTER or PART; the enum
+  `ManuscriptDeletedWith`) — so every scene read keeps asking `LIVE` alone,
+  and a chapter or part read asks `LIVE_CHAPTER` / `LIVE_PART`. A row deleted ON
+  ITS OWN has `deletedWith` NULL: its own Recently deleted entry and clock, and
+  `restoreChapter` / `restorePart` bring back exactly the rows whose
+  `deletedWith` names them, never one deleted on its own; restoring a row whose
+  parent is deleted is 409 PARENT_DELETED. `listRecentlyDeleted` lists parts,
+  chapters deleted on their own under a live part and scenes deleted on their
+  own in a live chapter. A live part's and chapter's place is a partial unique
+  index too (`…_live_key`). The purge (job `scene-purge`) takes scenes, then
+  chapters, then parts deleted on their own, each with every scene under it and
+  each scene's history (`deleteForGoneScene` per scene); triggers
+  `manuscript_{chapter,part}_delete_only_when_purge_due` refuse an earlier
+  delete except the parent's cascade. A chapter's deletion needs no
+  confirmation (the undo toast); a non-empty part's is still 409 NOT_EMPTY until
+  `confirmScenes` names its live scenes. THE WORKSPACE: an OWNER's `requestWorkspaceDeletion`
   (`workspace.delete`, the exact name typed, `deleteAccount` only when it is the
   account's only workspace: 409 ACCOUNT_HAS_OTHER_WORKSPACES) sets
   `Workspace.deletedAt`: the gate (`findForGate`), the first-workspace lookup and
@@ -2162,8 +2184,16 @@ the guard refused is passed over at once and counted there too. The
   (`deleteWorkspaceObjects`), its jobs, and — as the owning role (app_user may
   never delete a workspace row: trigger) — the row, whose cascade takes every
   workspace-scoped row, and the requester's account when asked and they hold no
-  membership left; it appends WORKSPACE_PURGED to the workspace's own audit
-  chain, the ONE thing kept (`docs/your-data.md`). A new workspace-scoped table
+  membership left, then — decision A, "full deletion is full" — its AUDIT TRAIL
+  (`deleteAuditTrail`: the trail's lock, `inkquisitor.workspace_purge` naming
+  the workspace; the append-only trigger admits that one delete, by a role other
+  than app_user, once the workspace row is gone, and `audit_log_workspace_exists`
+  refuses any audit row for a workspace that no longer exists), and writes ONE
+  platform record, `PurgedWorkspace` (id and date only; GLOBAL_MODELS,
+  append-only, no app_user grant). Members stay signed in during the 30 days
+  (decision B): nothing revokes a session; a person's deleted workspaces are
+  listed for restore on `/no-workspace` and on every workspace's Settings
+  (`docs/your-data.md`). A new workspace-scoped table
   must go with its workspace by cascade: `workspace-deletion.test.ts` counts zero
   rows in every model with a `workspaceId`, from the schema. THE FULL EXPORT
   (`POST /api/w/<slug>/export`, `workspace.export`, OWNER) is ONE WinZip AES-256
@@ -2171,7 +2201,11 @@ the guard refused is passed over at once and counted there too. The
   off) — streamed as the response is read, each table a page at a time in a
   transaction of its own (`BookExportReaders`), one stream slot held. Its files
   and their descriptions are ONE table (`archive-layout.ts`) the README is
-  generated from: a new table of author data joins it. The passphrase (≥ 12
+  generated from: a new table of author data joins it. A scene's card and
+  links are read with its text, a batch of scenes at a time (never a whole
+  book's links under one cap), and a client that reads nothing for
+  `EXPORT_STALL_MS` is given up (`ExportStalledError`), freeing the stream slot;
+  no transaction is open while the writer waits. The passphrase (≥ 12
   characters, `passphraseRefusal`, shared with the dialog) is in the POST body
   only and reaches nothing but the writer: never stored, logged (`passphrase` is
   a redacted key), audited, queued or put in a URL; a background job is refused
@@ -2182,7 +2216,11 @@ the guard refused is passed over at once and counted there too. The
   "How Inkquisitor uses AI" (`AiUseStatement`, the catalogue's `aiUse`) and a
   line under the manuscript outline and the scene editor; the D3 guard's model
   modules are DERIVED from the import graph (every direct importer of the model
-  core), so a new seam is covered by being written. THE DRILL
+  core), so a new seam is covered by being written; an `import()` / `require()`
+  with a computed specifier (an edge the graph cannot see) is refused under
+  src. WORD SEARCH reads each live scene's card too (decision C: a `sceneCard`
+  source per field, its stored bytes in the scene's size; a card match opens
+  `APP_ROUTES.sceneCard`, the editor's `?panel=card`). THE DRILL
   (`docs/backup-restore.md`): `backup-restore-drill.test.ts` dumps the
   integration database with `pg_dump`, restores it with `pg_restore` into a fresh
   database and reads one workspace back through `createDatabase` (rows, the same

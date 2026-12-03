@@ -23,6 +23,12 @@ it('the scene trigger’s interval is SCENE_RESTORE_DAYS', () => {
     expect([...functionBody('manuscript_scene_delete_only_when_purge_due').matchAll(/interval '(\d+) days'/g)].map((m) => Number(m[1]))).toEqual([SCENE_RESTORE_DAYS]);
 });
 
+it('the chapter’s and the part’s triggers spell the same window (the D36 addendum, decision D)', () => {
+    for (const fn of ['manuscript_chapter_delete_only_when_purge_due', 'manuscript_part_delete_only_when_purge_due']) {
+        expect([...functionBody(fn).matchAll(/interval '(\d+) days'/g)].map((m) => Number(m[1]))).toEqual([SCENE_RESTORE_DAYS]);
+    }
+});
+
 it('a scene is restorable for exactly the window, and due for purge at its end', () => {
     const deletedAt = new Date('2026-11-01T12:00:00.000Z');
     expect(sceneRestorableUntil(deletedAt).toISOString()).toBe('2026-12-01T12:00:00.000Z');

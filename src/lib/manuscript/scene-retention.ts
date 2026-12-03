@@ -1,5 +1,6 @@
 /**
- * How long a deleted scene can be brought back (Phase 5.H-a, issue #71).
+ * How long a deleted scene — and since the D36 addendum (decision D) a deleted chapter or part — can be brought back
+ * (Phase 5.H-a, issue #71). One window for the whole manuscript.
  * Client-safe: the manuscript's Recently deleted list shows the date from the
  * same rule the server applies.
  *
@@ -10,9 +11,9 @@
  * holds for good. The window is judged by the DATABASE's clock (the deletion
  * is stamped by it, and the restore and the purge read it).
  *
- * The migration's trigger `manuscript_scene_delete_only_when_purge_due` spells
- * the same 30 days; `tests/unit/manuscript/scene-retention.test.ts` holds the
- * two equal.
+ * The triggers `manuscript_{scene,chapter,part}_delete_only_when_purge_due`
+ * spell the same 30 days; `tests/unit/manuscript/scene-retention.test.ts` holds
+ * them equal.
  */
 
 export const SCENE_RESTORE_DAYS = 30;

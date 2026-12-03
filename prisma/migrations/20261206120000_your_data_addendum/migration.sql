@@ -166,7 +166,8 @@ $$;
 
 -- Nothing appends to the trail of a workspace that no longer exists: a purged workspace's trail stays gone, whoever
 -- writes (a sign-in event, a job still running at the purge). Under app_user the workspace row is visible only to its
--- own context, which is the only context allowed to append to its trail anyway.
+-- own context, which is the only context allowed to append to its trail anyway. AFTER the row, so row-level security's
+-- WITH CHECK answers first for another workspace's row (as for every other table), and this only for a gone workspace.
 CREATE OR REPLACE FUNCTION audit_log_workspace_exists() RETURNS trigger
 LANGUAGE plpgsql
 VOLATILE
@@ -176,13 +177,13 @@ BEGIN
         RAISE EXCEPTION 'AUDIT_WORKSPACE_GONE: no audit row for a workspace that does not exist'
             USING ERRCODE = 'P0001';
     END IF;
-    RETURN NEW;
+    RETURN NULL;
 END;
 $$;
 
 DROP TRIGGER IF EXISTS audit_log_workspace_exists ON "AuditLog";
 CREATE TRIGGER audit_log_workspace_exists
-    BEFORE INSERT ON "AuditLog"
+    AFTER INSERT ON "AuditLog"
     FOR EACH ROW EXECUTE FUNCTION audit_log_workspace_exists();
 
 -- The platform's record that a workspace was purged: its id and the date, and nothing else (GLOBAL_MODELS). Written

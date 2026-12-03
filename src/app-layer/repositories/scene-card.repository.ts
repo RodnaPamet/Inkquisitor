@@ -32,10 +32,10 @@ export const SceneCardRepository = {
             select: CARD_SELECT,
         });
     },
-    /** Some scenes' titles (the review page's card proposals), in one read; never the text. */
+    /** Some LIVE scenes' titles (the review page's card proposals), in one read; never the text. */
     async scenesByIds(db: Db, workspaceId: string, bookId: string, sceneIds: readonly string[]) {
         if (sceneIds.length === 0) return [];
-        return db.manuscriptScene.findMany({ where: { workspaceId, bookId, id: { in: [...sceneIds] } }, take: sceneIds.length, select: { id: true, title: true } });
+        return db.manuscriptScene.findMany({ where: { workspaceId, bookId, id: { in: [...sceneIds] }, deletedAt: null }, take: sceneIds.length, select: { id: true, title: true } });
     },
     /**
      * A scene as a scene interview reads it (Phase 5.3): its title, text (decrypted by the extension; sent only as a
