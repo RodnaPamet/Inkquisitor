@@ -95,16 +95,23 @@ export const ExportRepository = {
         return db.auditLog.findMany({ where: { workspaceId, ...after(a) }, orderBy: ID_ORDER, take });
     },
 
-    /** A book's live scenes' cards (the outline's card fields), at most `take`. */
-    async sceneCards(db: Db, workspaceId: string, bookId: string, take: number) {
-        return db.sceneCard.findMany({ where: { workspaceId, bookId, scene: { deletedAt: null } }, take, select: { sceneId: true, goal: true, conflict: true, outcome: true, change: true, version: true } });
+    /** These live scenes' cards (the outline's card fields): at most one a scene, so never cut. */
+    async sceneCards(db: Db, workspaceId: string, bookId: string, sceneIds: readonly string[]) {
+        if (sceneIds.length === 0) return [];
+        return db.sceneCard.findMany({ where: { workspaceId, bookId, sceneId: { in: [...sceneIds] }, scene: { deletedAt: null } }, take: sceneIds.length, select: { sceneId: true, goal: true, conflict: true, outcome: true, change: true, version: true } });
     },
 
-    /** A book's live scenes' links to bible elements and beats, at most `take` each. */
-    async sceneLinks(db: Db, workspaceId: string, bookId: string, take: number) {
+    /**
+     * These live scenes' links to bible elements and beats, read with the scenes a batch at a time: a scene holds at
+     * most `perScene.elements` and `perScene.beats` of each (the manuscript's own bounds), so the read is bounded by
+     * the batch and never cut — a whole book's links read at once would pass any fixed cap on a large manuscript.
+     */
+    async sceneLinks(db: Db, workspaceId: string, bookId: string, sceneIds: readonly string[], perScene: { elements: number; beats: number }) {
+        if (sceneIds.length === 0) return { elements: [], beats: [] };
+        const where = { workspaceId, bookId, sceneId: { in: [...sceneIds] }, scene: { deletedAt: null } };
         const [elements, beats] = [
-            await db.sceneElementLink.findMany({ where: { workspaceId, bookId, scene: { deletedAt: null } }, take, select: { sceneId: true, elementId: true, mentioned: true, explicit: true } }),
-            await db.sceneBeatLink.findMany({ where: { workspaceId, bookId, scene: { deletedAt: null } }, take, select: { sceneId: true, beatElementId: true } }),
+            await db.sceneElementLink.findMany({ where, take: sceneIds.length * perScene.elements, select: { sceneId: true, elementId: true, mentioned: true, explicit: true } }),
+            await db.sceneBeatLink.findMany({ where, take: sceneIds.length * perScene.beats, select: { sceneId: true, beatElementId: true } }),
         ];
         return { elements, beats };
     },

@@ -13,12 +13,13 @@ import mammoth from 'mammoth';
 import { prisma } from '@/lib/db';
 import { createBook } from '@/app-layer/usecases/books';
 import { createElement, updateElementFields } from '@/app-layer/usecases/bible-elements';
-import { createChapter, createScene, deleteScene } from '@/app-layer/usecases/manuscript';
+import { createChapter, createPart, createScene, deleteChapter, deletePart, deleteScene } from '@/app-layer/usecases/manuscript';
 import { checkpointScene, saveSceneText } from '@/app-layer/usecases/manuscript-scenes';
 import { exportBibleBundle } from '@/app-layer/usecases/bible-export';
 import { importBibleBundle } from '@/app-layer/usecases/bible-import';
 import { startWorkspaceExport } from '@/app-layer/usecases/workspace-export';
 import { BOOK_FILES, BOOK_TABLE_FILES, ROOT_FILES } from '@/lib/export/archive-layout';
+import { rebalancedRanks } from '@/lib/bible/story-order';
 import { ForbiddenError, ValidationError } from '@/lib/errors/types';
 import { readAe2Zip, readCentralDirectory } from '../helpers/ae2-zip';
 import { addMember, createAccount, createBareUser, workspaceCtx } from '../helpers/workspaces';
@@ -155,5 +156,57 @@ describe('who and what', () => {
         expect(JSON.stringify(rows)).not.toContain(PASSPHRASE);
         const [{ hit }] = await prisma.$queryRaw<Array<{ hit: number }>>`SELECT count(*)::int AS hit FROM "AuditLog" WHERE "detailsJson"::text LIKE ${'%' + PASSPHRASE + '%'}`;
         expect(hit).toBe(0);
+    });
+});
+
+describe('a large manuscript', () => {
+    it('carries EVERY scene’s links in the outline, past any fixed cap on a whole book’s links (read with the scenes, a batch at a time)', async () => {
+        const owner = await createAccount();
+        const ctx = workspaceCtx(owner);
+        const book = await createBook(ctx, { title: 'Many links' });
+        // Seeded in bulk (as the superuser): 100 elements, 101 untitled scenes in one chapter.
+        const elements = Array.from({ length: 100 }, (_, i) => `el_many_${owner.workspaceId}_${i}`);
+        await prisma.bibleElement.createMany({ data: elements.map((id, i) => ({ id, workspaceId: owner.workspaceId, bookId: book.id, kind: 'CHARACTER' as const, name: `Sailor ${i}`, slug: `sailor-${i}` })) });
+        const chapter = await createChapter(ctx, book.id, { title: 'Crowded' });
+        const scenes = Array.from({ length: 101 }, (_, i) => `sc_many_${owner.workspaceId}_${i}`);
+        const ranks = rebalancedRanks(scenes.length);
+        await prisma.manuscriptScene.createMany({ data: scenes.map((id, i) => ({ id, workspaceId: owner.workspaceId, bookId: book.id, chapterId: chapter.id, rank: ranks[i] })) });
+        // 101 scenes × 100 explicit links: 10,100 links, past the 10,000 a whole-book read used to take.
+        await prisma.sceneElementLink.createMany({ data: scenes.flatMap((sceneId) => elements.map((elementId) => ({ workspaceId: owner.workspaceId, bookId: book.id, sceneId, elementId, explicit: true }))) });
+        const files = readAe2Zip(await collect((await startWorkspaceExport(ctx, { passphrase: PASSPHRASE })).stream), PASSPHRASE);
+        const outline = JSON.parse(files.get(`books/001-many-links/${BOOK_FILES.outline.path}`)!.toString('utf8'));
+        const exported = outline.parts.flatMap((p: { chapters: Array<{ scenes: Array<{ elementLinks: unknown[] }> }> }) => p.chapters.flatMap((c) => c.scenes.map((s) => s.elementLinks.length)));
+        expect(exported).toHaveLength(101);
+        expect(exported.every((n: number) => n === 100)).toBe(true);
+    }, 60_000);
+});
+
+describe('deleted chapters and parts (the D36 addendum, decision D)', () => {
+    it('leaves a deleted chapter and a deleted part out of the manuscript files and the outline; their history stays', async () => {
+        const owner = await createAccount();
+        const ctx = workspaceCtx(owner);
+        const book = await createBook(ctx, { title: 'Cuts' });
+        const kept = await createChapter(ctx, book.id, { title: 'Kept chapter' });
+        const a = (await createScene(ctx, book.id, { chapterId: kept.id, title: 'Kept scene' })).id;
+        await saveSceneText(ctx, book.id, a, { html: '<p>Still here.</p>', baseRevision: 0 }, { enqueueProseCheck: async () => undefined });
+        const cut = await createChapter(ctx, book.id, { title: 'Cut chapter' });
+        const b = (await createScene(ctx, book.id, { chapterId: cut.id, title: 'Cut with its chapter' })).id;
+        await saveSceneText(ctx, book.id, b, { html: '<p>Gone with the chapter.</p>', baseRevision: 0 }, { enqueueProseCheck: async () => undefined });
+        await deleteChapter(ctx, book.id, cut.id);
+        const part = await createPart(ctx, book.id, { title: 'Cut part' });
+        const pc = await createChapter(ctx, book.id, { title: 'In the cut part', partId: part.id });
+        const c = (await createScene(ctx, book.id, { chapterId: pc.id, title: 'Cut with its part' })).id;
+        await saveSceneText(ctx, book.id, c, { html: '<p>Gone with the part.</p>', baseRevision: 0 }, { enqueueProseCheck: async () => undefined });
+        await deletePart(ctx, book.id, part.id, 1);
+
+        const files = readAe2Zip(await collect((await startWorkspaceExport(ctx, { passphrase: PASSPHRASE })).stream), PASSPHRASE);
+        const md = files.get(`books/001-cuts/${BOOK_FILES.markdown.path}`)!.toString('utf8');
+        expect(md).toContain('Still here.');
+        for (const gone of ['Cut chapter', 'Gone with the chapter', 'Cut part', 'In the cut part', 'Gone with the part']) expect(md).not.toContain(gone);
+        const outline = JSON.parse(files.get(`books/001-cuts/${BOOK_FILES.outline.path}`)!.toString('utf8'));
+        expect(outline.parts.flatMap((p: { chapters: Array<{ title: string }> }) => p.chapters.map((ch) => ch.title))).toEqual(['Kept chapter']);
+        const versions = files.get(`books/001-cuts/history/scene-versions.jsonl`)!.toString('utf8');
+        expect(versions).toContain(b);
+        expect(versions).toContain(c);
     });
 });

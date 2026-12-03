@@ -143,7 +143,7 @@ function registerDefaultExecutors(): void {
         });
     });
 
-    // Phase 5.H-a (issue #71): scenes deleted more than 30 days ago, deleted for good with their history.
+    // Phase 5.H-a (issue #71; the D36 addendum, decision D): scenes, chapters and parts deleted more than 30 days ago, deleted for good with everything under them and their histories.
     executorRegistry.register('scene-purge', async () => {
         const startedAt = new Date().toISOString();
         const startMs = performance.now();
@@ -156,8 +156,8 @@ function registerDefaultExecutors(): void {
                 itemsScanned: r.due,
                 itemsActioned: r.purged,
                 itemsSkipped: r.skipped,
-                ...(r.failed > 0 ? { errorMessage: `${r.failed} scene(s) could not be purged` } : {}),
-                details: { failed: r.failed, more: r.more },
+                ...(r.failed > 0 ? { errorMessage: `${r.failed} manuscript row(s) could not be purged` } : {}),
+                details: { failed: r.failed, more: r.more, levels: r.levels },
             };
         });
     });

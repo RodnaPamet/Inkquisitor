@@ -24,6 +24,8 @@ import { createBook } from '@/app-layer/usecases/books';
 import { createElement } from '@/app-layer/usecases/bible-elements';
 import { startInterview } from '@/app-layer/usecases/interviews';
 import { defaultQuestionGenerator } from '@/lib/interview/model-seam';
+import { getPacks } from '@/lib/interview/packs';
+import { packMounts, packRecordModeOf } from '@/lib/interview/pack-mount';
 import { embedderFrom, type QuestionEmbedder } from '@/app-layer/usecases/question-embeddings';
 import { StubEmbeddingProvider } from '@/lib/ai/embeddings/stub-provider';
 import type { QuestionGenerator } from '@/lib/interview/generator';
@@ -31,6 +33,18 @@ import type { InterviewStreamEvent } from '@/lib/interview/stream-events';
 import { createAccount, workspaceCtx } from '../helpers/workspaces';
 
 afterAll(() => prisma.$disconnect());
+
+/**
+ * The pack-mount verdicts, warmed as production warms them at boot (`src/instrumentation-node.ts` calls `packMounts`
+ * over every pack before the server takes a request). Without it the FIRST start in this file replayed every pack's
+ * evaluation record itself — about two seconds of counted-nothing CPU, on a cache each Jest file starts empty — inside
+ * the first test's five-second budget, which is how this file timed out once in a full in-band run. The verdicts are
+ * content-keyed and computed once a process, so warming them changes no count the tests read; it only stops a cold
+ * start no production request pays from deciding a test about counted work.
+ */
+beforeAll(async () => {
+    await packMounts(getPacks(), packRecordModeOf(process.env));
+}, 60_000);
 
 /**
  * Transactions a streamed start opens before its first question, as measured

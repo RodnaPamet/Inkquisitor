@@ -15,14 +15,19 @@ Inkquisitor's models ask you questions, summarise your own answers into your boo
 point out what is missing or does not fit. You can read this in the product too, under **Settings → How Inkquisitor
 uses AI**.
 
-## Recently deleted scenes
+## Recently deleted
 
-When you delete a scene, it goes to your manuscript's **Recently deleted** list for 30 days. Restore it from there and
-it comes back with its text, its note, its card, its links and its whole history, in its old place (or at the end of
-its chapter, if another scene has taken that place). After 30 days it is deleted for good.
+When you delete a scene, a chapter or a part, it goes to your manuscript's **Recently deleted** list for 30 days, with
+everything in it. Restore it from there and it comes back whole: a scene with its text, its note, its card, its links and
+its whole history; a chapter with its scenes; a part with its chapters and scenes. It goes back to its old place, or to
+the end if something else has taken that place. After 30 days it is deleted for good.
 
-Deleting a whole chapter deletes its scenes at once, including any of them waiting in Recently deleted; the
-confirmation tells you how many.
+Deleting a chapter happens at once, with a moment to undo it. Deleting a part that holds scenes asks you first and tells
+you how many scenes go with it.
+
+If you deleted a scene on its own and later delete its chapter, restoring the chapter brings back only the scenes the
+chapter took with it: the scene you deleted yourself stays in Recently deleted, where you can still restore it until its
+own 30 days are up.
 
 ## Export everything
 
@@ -39,7 +44,8 @@ AES-encrypted archives opens it, such as 7-Zip, WinZip, Keka or The Unarchiver. 
 An owner can delete the whole workspace under **Settings → Your data → Delete workspace**, typing its name to confirm.
 You can also ask for your account to be deleted with it, when it is your only workspace.
 
-The workspace closes at once for everyone in it. For 30 days an owner can restore it, whole: sign in, and the page that
-says you have no workspace lists it with a **Restore** button. After 30 days it is deleted for good, with every book,
-every version, your sources and your account if you asked. A record that the deletion happened is kept, holding none
-of your writing.
+The workspace closes at once for everyone in it. Nobody is signed out: the workspace simply disappears from their pages,
+and any other workspace they belong to works as before. For 30 days an owner can restore it, whole: the page that says
+you have no workspace lists it with a **Restore** button. After 30 days it is deleted for good, with every book, every
+version, your sources, its activity log and your account if you asked. All Inkquisitor keeps is a note that a workspace
+with that internal number was deleted on that date: no name, none of your writing, no one's email.

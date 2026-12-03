@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
 import { SceneEditorPage } from '@/components/manuscript/SceneEditorPage';
+import { SCENE_PANEL_TABS, type ScenePanelTab } from '@/lib/manuscript/vocabulary';
 import { getWorkspacePageCtx } from '@/app-layer/context';
 import { loadScenePage } from '@/app-layer/usecases/manuscript-pages';
 import { orNotFound } from '@/lib/bible/page-data';
@@ -25,7 +26,9 @@ export default async function ScenePage({
     searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
     const { workspaceSlug, bookId, sceneId } = await params;
-    const openAt = openAtOf(await searchParams);
+    const sp = await searchParams;
+    const openAt = openAtOf(sp);
+    const initialPanel = panelOf(sp);
     const { ctx } = await getWorkspacePageCtx(workspaceSlug);
     const data = await orNotFound(loadScenePage(ctx, bookId, sceneId));
     return (
@@ -37,6 +40,7 @@ export default async function ScenePage({
             canEdit={ctx.permissions.bible.edit}
             kindLabels={kindLabels()}
             openAt={openAt}
+            initialPanel={initialPanel}
         />
     );
 }
@@ -47,4 +51,10 @@ function openAtOf(sp: Record<string, string | string[] | undefined>): { start: n
     const start = one(sp.at);
     const length = one(sp.len);
     return start === null ? null : { start, length: Math.min(length ?? 1, 10_000) };
+}
+
+/** The D36 addendum (decision C): `?panel=<tab>` (a word-search result in the scene's card) — one of the panel's tabs, else the default. */
+function panelOf(sp: Record<string, string | string[] | undefined>): ScenePanelTab {
+    const v = sp.panel;
+    return typeof v === 'string' && (SCENE_PANEL_TABS as readonly string[]).includes(v) ? (v as ScenePanelTab) : 'details';
 }

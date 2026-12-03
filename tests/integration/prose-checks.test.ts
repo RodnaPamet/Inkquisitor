@@ -325,7 +325,8 @@ describe('the job', () => {
     });
 
     it('the store takes the scene’s row before its check’s: a chapter deletion meanwhile neither deadlocks nor fails', async () => {
-        // A part or chapter deletion takes no scene lock: its cascade locks the scene row, then the scene's check.
+        // A chapter's PURGE takes no scene lock: its cascade locks the scene row, then the scene's check (since the D36
+        // addendum a chapter is deleted for good only 30 days after its soft deletion, so the purge is that cascade).
         const { chapterId, sceneId } = await newScene('<p>He was very tired.</p>', 'Lock order');
         expect((await executeProseCheck({ workspaceId: ctx.workspaceId, sceneId })).outcome).toBe('CHECKED');
         const deletion = new Client({ connectionString: process.env.DATABASE_URL });
@@ -341,6 +342,7 @@ describe('the job', () => {
                 const r = await deletion.query('SELECT count(*)::int AS n FROM pg_locks WHERE NOT granted AND pid <> $1', [pid]);
                 return r.rows[0].n > 0;
             });
+            await deletion.query(`UPDATE "ManuscriptChapter" SET "deletedAt" = (now() AT TIME ZONE 'UTC') - interval '31 days' WHERE id = $1`, [chapterId]);
             await deletion.query('DELETE FROM "ManuscriptChapter" WHERE id = $1', [chapterId]);
             await deletion.query('COMMIT');
             expect(await job).toEqual({ outcome: 'SCENE_GONE', findings: 0 });

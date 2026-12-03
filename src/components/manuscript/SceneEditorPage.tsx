@@ -47,6 +47,7 @@ import { APP_ROUTES } from '@/lib/app-routes';
 import { bibleFetch, reasonOf } from '@/lib/bible/api-client';
 import { BIBLE_KINDS } from '@/lib/bible/kinds';
 import { MANUSCRIPT_API, type SceneTextResult, type SceneView } from '@/lib/manuscript/api-client';
+import { SCENE_PANEL_TABS, type ScenePanelTab } from '@/lib/manuscript/vocabulary';
 import { ElementPicker } from './ElementPicker';
 import { ProseNotesMargin } from './ProseNotesMargin';
 import type { SceneEditorApi } from './SceneTextEditor';
@@ -74,12 +75,14 @@ export interface SceneEditorPageProps {
     kindLabels: Record<string, string>;
     /** Phase 5.H-a: open the text at a place (a word-search result's offsets), or null. */
     openAt?: { start: number; length: number } | null;
+    /** The D36 addendum (decision C): the side panel's tab to open on (`?panel=card`, a search result in the card). */
+    initialPanel?: PanelTab;
 }
 
-type PanelTab = 'details' | 'links' | 'note' | 'card' | 'draft' | 'history';
-const PANEL_TABS: readonly PanelTab[] = ['details', 'links', 'note', 'card', 'draft', 'history'];
+type PanelTab = ScenePanelTab;
+const PANEL_TABS = SCENE_PANEL_TABS;
 
-export function SceneEditorPage({ workspaceSlug, book, initial, canEdit, kindLabels, openAt = null }: SceneEditorPageProps) {
+export function SceneEditorPage({ workspaceSlug, book, initial, canEdit, kindLabels, openAt = null, initialPanel = 'details' }: SceneEditorPageProps) {
     const t = useTranslations('manuscript.editor');
     const tAi = useTranslations('aiUse');
     const reasonText = useManuscriptReason();
@@ -88,7 +91,7 @@ export function SceneEditorPage({ workspaceSlug, book, initial, canEdit, kindLab
     const [editorHtml, setEditorHtml] = useState(initial.text);
     const [words, setWords] = useState(initial.wordCount);
     const [focus, setFocus] = useState(false);
-    const [tab, setTab] = useState<PanelTab>('details');
+    const [tab, setTab] = useState<PanelTab>(initialPanel);
     const [detailsError, setDetailsError] = useState<string | null>(null);
     const [savingDetails, setSavingDetails] = useState(false);
     const [title, setTitle] = useState(initial.title ?? '');

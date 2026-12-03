@@ -14,7 +14,7 @@ import { prisma } from '@/lib/db';
 import { runInWorkspaceContext, runWithoutRls } from '@/lib/db/rls-middleware';
 import { createBook } from '@/app-layer/usecases/books';
 import { createElement } from '@/app-layer/usecases/bible-elements';
-import { createChapter, createScene, deleteChapter, deleteScene, getManuscriptOutline, listDeletedScenes, restoreScene } from '@/app-layer/usecases/manuscript';
+import { createChapter, createPart, createScene, deleteChapter, deletePart, deleteScene, getManuscriptOutline, listRecentlyDeleted, restoreChapter, restorePart, restoreScene } from '@/app-layer/usecases/manuscript';
 import { checkpointScene, getScene, listBeatScenes, listSceneVersions, saveSceneText, updateSceneMeta } from '@/app-layer/usecases/manuscript-scenes';
 import { getSceneCard, saveSceneCard } from '@/app-layer/usecases/scene-card';
 import { getStoryMap, saveStoryMap } from '@/app-layer/usecases/story-maps';
@@ -29,7 +29,7 @@ import { defaultResearcher } from '@/lib/research/model-seam';
 import { NotFoundError } from '@/lib/errors/types';
 import { fakeAnthropic, setFakeApiKey, type FakeTurn } from '../helpers/fake-anthropic';
 import { gatherEvents, MOUNTED_GATE, type FakePage } from '../helpers/research';
-import { backdateSceneDeletion } from '../helpers/scene-purge';
+import { backdateChapterDeletion, backdatePartDeletion, backdateSceneDeletion } from '../helpers/scene-purge';
 import { createAccount, workspaceCtx } from '../helpers/workspaces';
 
 let undoKey: () => void;
@@ -112,8 +112,8 @@ describe('a deleted scene comes back whole', () => {
         expect(due.map((d) => d.sceneId)).not.toContain(f.sceneId);
         await expect(saveSceneText(f.ctx, f.bookId, f.sceneId, { html: '<p>x</p>', baseRevision: f.revision })).rejects.toBeInstanceOf(NotFoundError);
         // ... and listed in Recently deleted, by the database's clock.
-        const listed = await listDeletedScenes(f.ctx, f.bookId);
-        expect(listed.scenes.map((s) => s.id)).toEqual([f.sceneId]);
+        const listed = await listRecentlyDeleted(f.ctx, f.bookId);
+        expect(listed.items.map((s) => [s.level, s.id])).toEqual([['scene', f.sceneId]]);
         const [{ skew }] = await prisma.$queryRaw<Array<{ skew: number }>>`SELECT abs(extract(epoch FROM ("deletedAt" - (now() AT TIME ZONE 'UTC'))))::float AS "skew" FROM "ManuscriptScene" WHERE "id" = ${f.sceneId}`;
         expect(skew).toBeLessThan(60);
         expect((await getManuscriptOutline(f.ctx, f.bookId)).totals.recentlyDeleted).toBe(1);
@@ -127,7 +127,7 @@ describe('a deleted scene comes back whole', () => {
         expect((await getResearchRunReview(f.ctx, f.bookId, f.runId)).sceneNotes.map((p) => p.id)).toEqual([f.proposalId]);
         expect((await listBeatScenes(f.ctx, f.bookId, f.beatId)).scenes.map((s) => s.sceneId)).toEqual([f.sceneId]);
         expect((await searchBook(f.ctx, f.bookId, { q: 'lanterns' })).hits.map((h) => h.sceneId)).toContain(f.sceneId);
-        expect((await listDeletedScenes(f.ctx, f.bookId)).scenes).toEqual([]);
+        expect((await listRecentlyDeleted(f.ctx, f.bookId)).items).toEqual([]);
         const audit = await prisma.auditLog.findMany({ where: { workspaceId: f.ctx.workspaceId, entityId: f.sceneId }, select: { action: true } });
         expect(audit.map((a) => a.action)).toEqual(expect.arrayContaining(['MANUSCRIPT_SCENE_DELETED', 'MANUSCRIPT_SCENE_UNDELETED']));
     });
@@ -150,7 +150,7 @@ describe('a deleted scene comes back whole', () => {
 });
 
 describe('the 30-day window and the purge', () => {
-    it('refuses any hard delete before the purge is due, whoever asks; a deleted chapter’s cascade still passes', async () => {
+    it('refuses any hard delete before the purge is due, whoever asks; a purged chapter’s cascade still passes', async () => {
         const ctx = workspaceCtx(await createAccount());
         const bookId = (await createBook(ctx, { title: 'Guard' })).id;
         const chapter = await createChapter(ctx, bookId, { title: 'One' });
@@ -161,9 +161,13 @@ describe('the 30-day window and the purge', () => {
         await expect(prisma.manuscriptScene.delete({ where: { id: live } })).rejects.toThrow(/SCENE_DELETE_NOT_DUE/);
         await expect(prisma.manuscriptScene.delete({ where: { id: gone } })).rejects.toThrow(/SCENE_DELETE_NOT_DUE/);
         await expect(runInWorkspaceContext(ctx, (db) => db.manuscriptScene.deleteMany({ where: { id: gone } }))).rejects.toThrow(/SCENE_DELETE_NOT_DUE/);
-        // The chapter's deletion names its recently deleted scene in what the author confirms, then takes it for good.
-        await expect(deleteChapter(ctx, bookId, chapter.id, 1)).rejects.toMatchObject({ details: { reason: 'NOT_EMPTY', scenes: 2, recentlyDeleted: 1 } });
-        await deleteChapter(ctx, bookId, chapter.id, 2);
+        // The chapter is SOFT too (the D36 addendum): its own hard delete is refused until its purge is due...
+        await deleteChapter(ctx, bookId, chapter.id);
+        await expect(prisma.manuscriptChapter.delete({ where: { id: chapter.id } })).rejects.toThrow(/CHAPTER_DELETE_NOT_DUE/);
+        await expect(prisma.manuscriptScene.delete({ where: { id: live } })).rejects.toThrow(/SCENE_DELETE_NOT_DUE/);
+        // ... and once it is, its cascade takes every scene under it, whatever each one's own clock says.
+        await backdateChapterDeletion(chapter.id);
+        await prisma.manuscriptChapter.delete({ where: { id: chapter.id } });
         expect(await prisma.manuscriptScene.count({ where: { id: { in: [live, gone] } } })).toBe(0);
     });
 
@@ -176,7 +180,7 @@ describe('the 30-day window and the purge', () => {
 
         await backdateSceneDeletion(f.sceneId, 31);
         await expect(restoreScene(f.ctx, f.bookId, f.sceneId)).rejects.toBeInstanceOf(NotFoundError);
-        expect((await listDeletedScenes(f.ctx, f.bookId)).scenes).toEqual([]);
+        expect((await listRecentlyDeleted(f.ctx, f.bookId)).items).toEqual([]);
 
         const result = await purgeDeletedScenes();
         expect(result).toMatchObject({ failed: 0 });
@@ -211,5 +215,148 @@ describe('the 30-day window and the purge', () => {
                 await tx.sceneVersion.deleteMany({ where: { sceneId } });
             }),
         ).rejects.toThrow(/SCENE_VERSION_APPEND_ONLY/);
+    });
+});
+
+// ─── Restorable chapters and parts (the D36 addendum, decision D) ────────────
+
+const chapterIdsOf = (outline: Awaited<ReturnType<typeof getManuscriptOutline>>) => outline.parts.flatMap((p) => p.chapters.map((c) => c.id));
+
+describe('a deleted chapter or part comes back whole', () => {
+    it('a deleted chapter hides its scenes everywhere, and comes back with them — never with a scene deleted on its own', async () => {
+        const f = await fullScene();
+        const scene = await getScene(f.ctx, f.bookId, f.sceneId);
+        const versions = await listSceneVersions(f.ctx, f.bookId, f.sceneId);
+        // A scene deleted ON ITS OWN before the chapter: its own entry and clock.
+        await deleteScene(f.ctx, f.bookId, f.after);
+        const deleted = await deleteChapter(f.ctx, f.bookId, f.chapterId);
+
+        // HIDDEN from every list and read, as a deleted scene is.
+        expect(chapterIdsOf(deleted.outline)).not.toContain(f.chapterId);
+        expect(sceneIdsOf(deleted.outline)).toEqual([]);
+        await expect(getScene(f.ctx, f.bookId, f.sceneId)).rejects.toBeInstanceOf(NotFoundError);
+        await expect(createScene(f.ctx, f.bookId, { chapterId: f.chapterId, title: 'Into a deleted chapter' })).rejects.toBeInstanceOf(NotFoundError);
+        expect((await listBeatScenes(f.ctx, f.bookId, f.beatId)).scenes).toEqual([]);
+        expect((await getStoryMap(f.ctx, f.bookId, 'plot')).beatScenes.flatMap((b) => b.scenes.map((s) => s.sceneId))).toEqual([]);
+        expect((await searchBook(f.ctx, f.bookId, { q: 'lanterns' })).hits.map((h) => h.sceneId)).not.toContain(f.sceneId);
+        expect((await getResearchRunReview(f.ctx, f.bookId, f.runId)).sceneNotes).toEqual([]);
+        const due = await runInWorkspaceContext(f.ctx, (db) => SceneDraftReadRepository.dueScenes(db, f.ctx.workspaceId, f.bookId, 100));
+        expect(due.map((d) => d.sceneId)).toEqual([]);
+
+        // Recently deleted lists the CHAPTER (with the two scenes its deletion hid), not the scene deleted on its own,
+        // which is inside it and comes back to the list with it.
+        const listed = await listRecentlyDeleted(f.ctx, f.bookId);
+        expect(listed.items.map((i) => [i.level, i.id, i.sceneCount])).toEqual([['chapter', f.chapterId, 2]]);
+        await expect(restoreScene(f.ctx, f.bookId, f.after)).rejects.toMatchObject({ details: { reason: 'PARENT_DELETED' } });
+
+        const restored = await restoreChapter(f.ctx, f.bookId, f.chapterId);
+        expect(restored).toMatchObject({ placement: 'ORIGINAL', sceneCount: 2 });
+        expect(sceneIdsOf(restored.outline)).toEqual([f.before, f.sceneId]);
+        // Whole — but the scene after it was deleted on its own and is not back, so nothing follows it yet.
+        expect(await getScene(f.ctx, f.bookId, f.sceneId)).toEqual({ ...scene, nextSceneId: null });
+        expect(await listSceneVersions(f.ctx, f.bookId, f.sceneId)).toEqual(versions);
+        expect((await getResearchRunReview(f.ctx, f.bookId, f.runId)).sceneNotes.map((p) => p.id)).toEqual([f.proposalId]);
+        expect((await listBeatScenes(f.ctx, f.bookId, f.beatId)).scenes.map((s) => s.sceneId)).toEqual([f.sceneId]);
+        // The scene deleted on its own stays deleted, back in the list on its own clock.
+        expect((await listRecentlyDeleted(f.ctx, f.bookId)).items.map((i) => [i.level, i.id])).toEqual([['scene', f.after]]);
+        await restoreScene(f.ctx, f.bookId, f.after);
+        expect(sceneIdsOf(await getManuscriptOutline(f.ctx, f.bookId))).toEqual([f.before, f.sceneId, f.after]);
+        const audit = await prisma.auditLog.findMany({ where: { workspaceId: f.ctx.workspaceId, entityId: f.chapterId }, select: { action: true } });
+        expect(audit.map((a) => a.action)).toEqual(expect.arrayContaining(['MANUSCRIPT_CHAPTER_DELETED', 'MANUSCRIPT_CHAPTER_UNDELETED']));
+    });
+
+    it('a deleted part comes back with the chapters and scenes its deletion hid; a chapter deleted on its own stays deleted', async () => {
+        const ctx = workspaceCtx(await createAccount());
+        const bookId = (await createBook(ctx, { title: 'Parts' })).id;
+        const first = await createPart(ctx, bookId, { title: 'One' });
+        const part = await createPart(ctx, bookId, { title: 'Two' });
+        const c1 = (await createChapter(ctx, bookId, { title: 'C1', partId: part.id })).id;
+        const c2 = (await createChapter(ctx, bookId, { title: 'C2', partId: part.id })).id;
+        const a = (await createScene(ctx, bookId, { chapterId: c1, title: 'A' })).id;
+        const b = (await createScene(ctx, bookId, { chapterId: c2, title: 'B' })).id;
+        await deleteChapter(ctx, bookId, c2);
+        await expect(deletePart(ctx, bookId, part.id)).rejects.toMatchObject({ details: { reason: 'NOT_EMPTY', scenes: 1 } });
+        const deleted = await deletePart(ctx, bookId, part.id, 1);
+        expect(deleted.outline.parts.map((p) => p.id)).toEqual([first.id]);
+        expect((await listRecentlyDeleted(ctx, bookId)).items.map((i) => [i.level, i.id, i.chapterCount, i.sceneCount])).toEqual([['part', part.id, 1, 1]]);
+        await expect(restoreChapter(ctx, bookId, c2)).rejects.toMatchObject({ details: { reason: 'PARENT_DELETED' } });
+        await expect(createChapter(ctx, bookId, { title: 'Into a deleted part', partId: part.id })).rejects.toBeInstanceOf(NotFoundError);
+
+        // A new part takes the deleted one's place meanwhile: the restore goes to the end.
+        const third = await createPart(ctx, bookId, { title: 'Three' });
+        const restored = await restorePart(ctx, bookId, part.id);
+        expect(restored).toMatchObject({ placement: 'AT_END', chapterCount: 1, sceneCount: 1 });
+        expect(restored.outline.parts.map((p) => p.id)).toEqual([first.id, third.id, part.id]);
+        expect(chapterIdsOf(restored.outline)).toEqual([c1]);
+        expect(sceneIdsOf(restored.outline)).toEqual([a]);
+        // The chapter deleted on its own is back in the list, and restores with its own scene.
+        expect((await listRecentlyDeleted(ctx, bookId)).items.map((i) => [i.level, i.id])).toEqual([['chapter', c2]]);
+        await restoreChapter(ctx, bookId, c2);
+        expect(sceneIdsOf(await getManuscriptOutline(ctx, bookId))).toEqual([a, b]);
+    });
+
+    it('a restore is refused once its window has passed, and the purge then takes the chapter or part with everything under it', async () => {
+        const ctx = workspaceCtx(await createAccount());
+        const bookId = (await createBook(ctx, { title: 'Purge' })).id;
+        const part = await createPart(ctx, bookId, { title: 'Doomed part' });
+        const pc = (await createChapter(ctx, bookId, { title: 'In the part', partId: part.id })).id;
+        const ps = (await createScene(ctx, bookId, { chapterId: pc, title: 'In the part' })).id;
+        await saveSceneText(ctx, bookId, ps, { html: '<p>Part prose.</p>', baseRevision: 0 });
+        await checkpointScene(ctx, bookId, ps, { revision: 1 });
+        const keep = await createPart(ctx, bookId, { title: 'Kept part' });
+        const chapter = (await createChapter(ctx, bookId, { title: 'Doomed chapter', partId: keep.id })).id;
+        const cs = (await createScene(ctx, bookId, { chapterId: chapter, title: 'In the chapter' })).id;
+        await saveSceneText(ctx, bookId, cs, { html: '<p>Chapter prose.</p>', baseRevision: 0 });
+        await checkpointScene(ctx, bookId, cs, { revision: 1 });
+        const standing = (await createChapter(ctx, bookId, { title: 'Standing', partId: keep.id })).id;
+        const standingScene = (await createScene(ctx, bookId, { chapterId: standing, title: 'Standing' })).id;
+
+        await deleteChapter(ctx, bookId, chapter);
+        await deletePart(ctx, bookId, part.id, 1);
+        // Not due: the purge leaves both, and the database refuses an earlier hard delete whoever asks.
+        await purgeDeletedScenes();
+        expect(await prisma.manuscriptChapter.count({ where: { id: chapter } })).toBe(1);
+        await expect(prisma.manuscriptPart.delete({ where: { id: part.id } })).rejects.toThrow(/PART_DELETE_NOT_DUE/);
+        await expect(runInWorkspaceContext(ctx, (db) => db.manuscriptChapter.deleteMany({ where: { id: chapter } }))).rejects.toThrow(/CHAPTER_DELETE_NOT_DUE/);
+
+        await backdateChapterDeletion(chapter);
+        await backdatePartDeletion(part.id);
+        await expect(restoreChapter(ctx, bookId, chapter)).rejects.toBeInstanceOf(NotFoundError);
+        await expect(restorePart(ctx, bookId, part.id)).rejects.toBeInstanceOf(NotFoundError);
+        expect((await listRecentlyDeleted(ctx, bookId)).items).toEqual([]);
+
+        const result = await purgeDeletedScenes();
+        expect(result.failed).toBe(0);
+        expect(result.levels.chapter.purged).toBeGreaterThanOrEqual(1);
+        expect(result.levels.part.purged).toBeGreaterThanOrEqual(1);
+        const left = await runWithoutRls({ reason: 'test' }, async (db) => ({
+            parts: await db.manuscriptPart.count({ where: { id: part.id } }),
+            chapters: await db.manuscriptChapter.count({ where: { id: { in: [pc, chapter] } } }),
+            scenes: await db.manuscriptScene.count({ where: { id: { in: [ps, cs] } } }),
+            versions: await db.sceneVersion.count({ where: { sceneId: { in: [ps, cs] } } }),
+        }));
+        expect(left).toEqual({ parts: 0, chapters: 0, scenes: 0, versions: 0 });
+        // What stands, stands.
+        expect(sceneIdsOf(await getManuscriptOutline(ctx, bookId))).toEqual([standingScene]);
+        const purged = await prisma.auditLog.findMany({ where: { workspaceId: ctx.workspaceId, action: { in: ['MANUSCRIPT_CHAPTER_PURGED', 'MANUSCRIPT_PART_PURGED'] } }, select: { action: true, entityId: true, detailsJson: true } });
+        expect(purged).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({ action: 'MANUSCRIPT_CHAPTER_PURGED', entityId: chapter, detailsJson: expect.objectContaining({ sceneCount: 1, versionCount: 1 }) }),
+                expect.objectContaining({ action: 'MANUSCRIPT_PART_PURGED', entityId: part.id, detailsJson: expect.objectContaining({ chapterCount: 1, sceneCount: 1, versionCount: 1 }) }),
+            ]),
+        );
+    });
+
+    it('a chapter whose place a live chapter took goes back at the end of its part, and restores once', async () => {
+        const ctx = workspaceCtx(await createAccount());
+        const bookId = (await createBook(ctx, { title: 'Bounds' })).id;
+        const chapter = (await createChapter(ctx, bookId, { title: 'One' })).id;
+        await createScene(ctx, bookId, { chapterId: chapter, title: 'S' });
+        await deleteChapter(ctx, bookId, chapter);
+        // The chapter's place stays its own: a deleted chapter's rank is free to a live one meanwhile.
+        const other = (await createChapter(ctx, bookId, { title: 'Two' })).id;
+        expect((await restoreChapter(ctx, bookId, chapter)).placement).toBe('AT_END');
+        expect(chapterIdsOf(await getManuscriptOutline(ctx, bookId))).toEqual([other, chapter]);
+        await expect(restoreChapter(ctx, bookId, chapter)).rejects.toBeInstanceOf(NotFoundError);
     });
 });

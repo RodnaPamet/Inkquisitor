@@ -27,7 +27,6 @@ export type AuditAction =
     | 'WORKSPACE_EXPORTED'
     | 'WORKSPACE_DELETION_REQUESTED'
     | 'WORKSPACE_RESTORED'
-    | 'WORKSPACE_PURGED'
     | 'MEMBERSHIP_CREATED'
     | 'MEMBERSHIP_ROLE_CHANGED'
     | 'MEMBERSHIP_REMOVED'
@@ -109,6 +108,10 @@ export type AuditAction =
     | 'MANUSCRIPT_SCENE_DELETED'
     | 'MANUSCRIPT_SCENE_UNDELETED'
     | 'MANUSCRIPT_SCENE_PURGED'
+    | 'MANUSCRIPT_CHAPTER_UNDELETED'
+    | 'MANUSCRIPT_CHAPTER_PURGED'
+    | 'MANUSCRIPT_PART_UNDELETED'
+    | 'MANUSCRIPT_PART_PURGED'
     | 'MANUSCRIPT_SCENE_RESTORED'
     | 'MANUSCRIPT_IMPORTED'
     /** A spent rank gap re-spaced one parent's parts, chapters or scenes (no version; a count). */

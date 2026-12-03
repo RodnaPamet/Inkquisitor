@@ -41,6 +41,7 @@ import { manuscriptDocx, manuscriptMarkdown, type ExportManuscript } from '@/lib
 import { passphraseRefusal } from '@/lib/export/passphrase';
 import { acquireStreamSlot } from '@/lib/http/stream-capacity';
 import { sceneBlocks } from '@/lib/manuscript/scene-blocks';
+import { MENTION_LINKS_MAX, SCENE_BEATS_MAX, SCENE_LINKS_MAX } from '@/lib/manuscript/vocabulary';
 import { logger } from '@/lib/observability/logger';
 import { safeErrorMeta } from '@/lib/observability/safe-error';
 import { bibleBundleBytesInTx } from './bible-export';
@@ -48,7 +49,7 @@ import { readOutlineRows, byRank } from './manuscript-common';
 
 /** Books one archive holds at most; past it the export is refused (a workspace that large is exported by support). */
 export const EXPORT_BOOKS_MAX = 500;
-/** Members, cards and links read at most (far above what a workspace holds). */
+/** Members read at most (far above what a workspace holds). */
 const EXPORT_LIST_MAX = 10_000;
 /** Scenes whose text is read in one transaction while a manuscript is assembled. */
 const SCENE_TEXT_BATCH = 100;
@@ -106,7 +107,7 @@ export async function startWorkspaceExport(ctx: WorkspaceRequestContext, input: 
         void writeArchive(ctx, zip, head, now)
             .catch(async (err) => {
                 const meta = safeErrorMeta(err);
-                if (meta.code !== 'EXPORT_CANCELLED') logger.error('workspace export failed part-way', { component: 'workspace-export', workspaceId: ctx.workspaceId, code: meta.code ?? meta.name });
+                if (meta.code !== 'EXPORT_CANCELLED' && meta.code !== 'EXPORT_STALLED') logger.error('workspace export failed part-way', { component: 'workspace-export', workspaceId: ctx.workspaceId, code: meta.code ?? meta.name });
                 await zip.abort(err);
             })
             .finally(() => lease.release());
@@ -190,18 +191,37 @@ async function writeArchive(ctx: WorkspaceRequestContext, zip: EncryptedZip, hea
 
 /** The book's manuscript, assembled in manuscript order: the files' data and the outline's JSON. */
 async function readManuscript(ctx: WorkspaceRequestContext, bookId: string, bookTitle: string): Promise<{ files: ExportManuscript; outline: unknown; sceneCount: number }> {
-    const { rows, cards, links } = await runInWorkspaceContext(ctx, async (db) => ({
-        rows: await readOutlineRows(db, ctx, bookId),
-        cards: await ExportRepository.sceneCards(db, ctx.workspaceId, bookId, EXPORT_LIST_MAX),
-        links: await ExportRepository.sceneLinks(db, ctx.workspaceId, bookId, EXPORT_LIST_MAX),
-    }));
+    const rows = await runInWorkspaceContext(ctx, (db) => readOutlineRows(db, ctx, bookId));
     const full = new Map<string, SceneRow>();
+    const cards: Array<Awaited<ReturnType<typeof ExportRepository.sceneCards>>[number]> = [];
+    const links: { elements: Array<{ sceneId: string; elementId: string; mentioned: boolean; explicit: boolean }>; beats: Array<{ sceneId: string; beatElementId: string }> } = { elements: [], beats: [] };
     const ids = rows.scenes.map((s) => s.id);
+    // A batch of scenes at a time, each in a short transaction: their text, their card and their links together, so
+    // no read of the book's links is ever cut by a fixed cap (a scene's own bounds bound each batch).
     for (let i = 0; i < ids.length; i += SCENE_TEXT_BATCH) {
         const batch = ids.slice(i, i + SCENE_TEXT_BATCH);
-        for (const s of await runInWorkspaceContext(ctx, (db) => ManuscriptSceneRepository.findFull(db, ctx.workspaceId, bookId, batch))) full.set(s.id, s);
+        await runInWorkspaceContext(ctx, async (db) => {
+            for (const s of await ManuscriptSceneRepository.findFull(db, ctx.workspaceId, bookId, batch)) full.set(s.id, s);
+            cards.push(...(await ExportRepository.sceneCards(db, ctx.workspaceId, bookId, batch)));
+            const l = await ExportRepository.sceneLinks(db, ctx.workspaceId, bookId, batch, { elements: SCENE_LINKS_MAX + MENTION_LINKS_MAX, beats: SCENE_BEATS_MAX });
+            links.elements.push(...l.elements);
+            links.beats.push(...l.beats);
+        });
     }
     const cardOf = new Map(cards.map((c) => [c.sceneId, c] as const));
+    // Grouped once by scene (a manuscript may hold hundreds of thousands of links: never filtered per scene).
+    const elementLinksOf = new Map<string, Array<{ elementId: string; mentioned: boolean; explicit: boolean }>>();
+    for (const l of links.elements) {
+        const list = elementLinksOf.get(l.sceneId) ?? [];
+        list.push({ elementId: l.elementId, mentioned: l.mentioned, explicit: l.explicit });
+        elementLinksOf.set(l.sceneId, list);
+    }
+    const beatsOf = new Map<string, string[]>();
+    for (const l of links.beats) {
+        const list = beatsOf.get(l.sceneId) ?? [];
+        list.push(l.beatElementId);
+        beatsOf.set(l.sceneId, list);
+    }
     const parts = byRank(rows.parts).map((p) => ({
         id: p.id,
         title: p.title,
@@ -234,8 +254,8 @@ async function readManuscript(ctx: WorkspaceRequestContext, bookId: string, book
                     storyTime: s.storyTime,
                     note: s.note,
                     card: cardOf.get(s.id) ?? null,
-                    elementLinks: links.elements.filter((l) => l.sceneId === s.id).map((l) => ({ elementId: l.elementId, mentioned: l.mentioned, explicit: l.explicit })),
-                    beatElementIds: links.beats.filter((l) => l.sceneId === s.id).map((l) => l.beatElementId),
+                    elementLinks: elementLinksOf.get(s.id) ?? [],
+                    beatElementIds: beatsOf.get(s.id) ?? [],
                 })),
             })),
         })),

@@ -15,3 +15,13 @@ model JobCursor {
   cursor    String
   updatedAt DateTime @updatedAt
 }
+
+/// The platform's record that a workspace was PURGED (Phase 5.H-a, the D36 addendum, decision A): its id and the date,
+/// and nothing else — no name, no author text, no email. A purge deletes the workspace's audit trail with everything
+/// else; this row is what remains. GLOBAL (`GLOBAL_MODELS`; the column is deliberately not `workspaceId`), written
+/// only by `workspace-purge` as the owning role, append-only by trigger, and app_user holds no grant: no request reads it.
+model PurgedWorkspace {
+  /// The purged workspace's id (an id; CHECK).
+  purgedWorkspaceId String   @id
+  purgedAt          DateTime @default(now())
+}

@@ -69,19 +69,30 @@ model ManuscriptPart {
   manuscriptId String
   /// The author's title (encrypted); NULL is untitled.
   title        String?
-  /// Its place among the manuscript's parts (a fractional rank, unique per manuscript).
+  /// Its place among the manuscript's LIVE parts (a fractional rank, unique per manuscript among live parts).
   rank         String
+  /// Phase 5.H-a (the D36 addendum, decision D): when the author deleted it (UTC, the database's clock for
+  /// app_user). A deleted part is hidden with everything under it (its chapters and scenes carry `deletedWith`
+  /// PART) and restorable whole for 30 days; then the daily manuscript purge deletes it (trigger
+  /// `manuscript_part_delete_only_when_purge_due`). NULL is live.
+  deletedAt    DateTime?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
   manuscript Manuscript          @relation(fields: [workspaceId, bookId, manuscriptId], references: [workspaceId, bookId, id], onDelete: Cascade)
   chapters   ManuscriptChapter[]
 
-  @@unique([manuscriptId, rank])
+  /// A LIVE part's place is unique: the partial unique index `ManuscriptPart_manuscriptId_rank_live_key` (the
+  /// addendum migration; never a `@@unique`).
+  @@index([manuscriptId, rank])
   @@unique([workspaceId, id])
   @@unique([workspaceId, bookId, id])
   /// The outline: a book's parts.
   @@index([workspaceId, bookId])
+  /// Recently deleted (5.H-a addendum).
+  @@index([workspaceId, bookId, deletedAt])
+  /// The purge's scan.
+  @@index([deletedAt])
 }
 
 /// A chapter of a part.
@@ -92,19 +103,33 @@ model ManuscriptChapter {
   partId      String
   /// The author's title (encrypted); NULL is untitled.
   title       String?
-  /// Its place among the part's chapters (unique per part).
+  /// Its place among the part's LIVE chapters (unique per part among live chapters).
   rank        String
+  /// Phase 5.H-a (the D36 addendum, decision D): when it was deleted (the database's clock for app_user). NULL is
+  /// live. Deleted on its own (`deletedWith` NULL: its own Recently deleted entry and 30 days), or hidden by its
+  /// part's deletion (`deletedWith` PART: it comes back, and goes, with the part). Its live scenes are hidden with it
+  /// (`deletedWith` CHAPTER). Purged only after 30 days or by its part's cascade (trigger
+  /// `manuscript_chapter_delete_only_when_purge_due`).
+  deletedAt   DateTime?
+  /// The deletion above it that hid it: only PART (CHECK), or NULL.
+  deletedWith ManuscriptDeletedWith?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
   part   ManuscriptPart    @relation(fields: [workspaceId, bookId, partId], references: [workspaceId, bookId, id], onDelete: Cascade)
   scenes ManuscriptScene[]
 
-  @@unique([partId, rank])
+  /// A LIVE chapter's place is unique: the partial unique index `ManuscriptChapter_partId_rank_live_key` (never a
+  /// `@@unique`).
+  @@index([partId, rank])
   @@unique([workspaceId, id])
   @@unique([workspaceId, bookId, id])
   /// The outline: a book's chapters.
   @@index([workspaceId, bookId])
+  /// Recently deleted (5.H-a addendum).
+  @@index([workspaceId, bookId, deletedAt])
+  /// The purge's scan.
+  @@index([deletedAt])
 }
 
 /// A scene: the author's prose, and what the bible says about it.
@@ -147,6 +172,10 @@ model ManuscriptScene {
   /// `scene-purge` job deletes it for good (trigger
   /// `manuscript_scene_delete_only_when_purge_due`). NULL is live.
   deletedAt        DateTime?
+  /// The deletion above it that hid it (the D36 addendum, decision D): its CHAPTER's or its chapter's PART's; NULL
+  /// for a live scene or one deleted on its own. A restore of that chapter or part brings back exactly the scenes it
+  /// took, never one deleted on its own.
+  deletedWith      ManuscriptDeletedWith?
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 

@@ -30,6 +30,8 @@ export const SCENE_NOTE_MAX = 20_000;
 export const SCENE_TEXT_MAX_CHARS = 400_000;
 /** Explicit links a scene names at most (mentions are counted with them). */
 export const SCENE_LINKS_MAX = 100;
+/** Mention links a scene keeps at most (mentions past it stay in the text, unlinked, and are counted). */
+export const MENTION_LINKS_MAX = 200;
 /** Plot beats a scene dramatises at most. */
 export const SCENE_BEATS_MAX = 12;
 
@@ -48,7 +50,11 @@ export const SCENE_IDLE_CHECKPOINT_MS = 2 * 60_000;
 /** Versions a history page lists. */
 export const SCENE_VERSION_PAGE_SIZE = 50;
 
-/** Recently deleted scenes a manuscript's list shows at most (5.H-a; the rest are named as cut). */
+/** The scene editor's side-panel tabs, in order; a URL's `?panel=` names one (the D36 addendum, decision C). */
+export const SCENE_PANEL_TABS = ['details', 'links', 'note', 'card', 'draft', 'history'] as const;
+export type ScenePanelTab = (typeof SCENE_PANEL_TABS)[number];
+
+/** Recently deleted parts, chapters and scenes a manuscript's list shows at most (5.H-a; the rest are named as cut). */
 export const DELETED_SCENES_LISTED_MAX = 200;
 
 /** Scenes a beat's list shows at most (the rest are counted and said). */
@@ -90,6 +96,8 @@ export const MANUSCRIPT_REASONS = [
     'UNKNOWN_ELEMENT',
     'WRONG_KIND',
     'NOT_EMPTY',
+    // 5.H-a addendum D: a chapter's part, or a scene's chapter, is deleted too (restore it first).
+    'PARENT_DELETED',
     'NO_VERSION',
     'IMPORT_FORMAT',
     'IMPORT_EMPTY',

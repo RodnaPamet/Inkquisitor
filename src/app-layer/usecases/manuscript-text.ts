@@ -50,10 +50,9 @@ import type { PrismaTx } from '@/lib/db/rls-middleware';
 import { NotFoundError, ValidationError } from '@/lib/errors/types';
 import { countSceneWords, mentionCandidates, mentionIdsOf, paragraphsAsHtml, storableSceneHtml } from '@/lib/manuscript/scene-html';
 import { sanitiseManuscriptTitle } from '@/lib/manuscript/storage';
-import { SCENE_LINKS_MAX, SCENE_TEXT_MAX_CHARS, SCENE_VERSION_MAX_GAP_MS } from '@/lib/manuscript/vocabulary';
+import { MENTION_LINKS_MAX, SCENE_LINKS_MAX, SCENE_TEXT_MAX_CHARS, SCENE_VERSION_MAX_GAP_MS } from '@/lib/manuscript/vocabulary';
 
-/** Mention links a scene keeps at most (mentions past it stay in the text, unlinked, and are counted). */
-export const MENTION_LINKS_MAX = 200;
+export { MENTION_LINKS_MAX };
 
 /** An imported scene's id, minted here so its version can name it in the same batch (lower-case hex, as an id is matched by `MENTION_ID`). */
 function newSceneId(): string {

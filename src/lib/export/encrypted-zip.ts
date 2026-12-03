@@ -43,6 +43,21 @@ export interface EncryptedZip {
 
 /** Chunks the response may hold unread before the writer waits for it. */
 const BUFFERED_CHUNKS = 8;
+/**
+ * How long the writer waits for a client that reads nothing before it gives the download up (5.H-a review): a stalled
+ * client must not hold the workspace's stream slot (and the writer's buffers) for ever. No database transaction is
+ * ever open while the writer waits — each page is read in a transaction of its own, before it is written.
+ */
+export const EXPORT_STALL_MS = 5 * 60 * 1000;
+
+/** The client read nothing for `EXPORT_STALL_MS`: the download is given up, as a cancelled one is. */
+export class ExportStalledError extends Error {
+    readonly code = 'EXPORT_STALLED';
+    constructor() {
+        super('The download stopped reading.');
+        this.name = 'ExportStalledError';
+    }
+}
 
 /** The client went away (the response was cancelled): every later write refuses, so the export stops reading. */
 export class ExportCancelledError extends Error {
@@ -57,7 +72,7 @@ export class ExportCancelledError extends Error {
  * A readable for the response and a writable for the zip writer, joined with backpressure: a write waits while the
  * response holds `BUFFERED_CHUNKS` unread, and refuses once the response is cancelled. `fail` errors the readable.
  */
-function joinedPipe(): { readable: ReadableStream<Uint8Array>; writable: WritableStream<Uint8Array>; fail(reason: unknown): void } {
+function joinedPipe(stallMs: number): { readable: ReadableStream<Uint8Array>; writable: WritableStream<Uint8Array>; fail(reason: unknown): void } {
     let controller!: ReadableStreamDefaultController<Uint8Array>;
     let wake: (() => void) | null = null;
     let cancelled = false;
@@ -83,7 +98,20 @@ function joinedPipe(): { readable: ReadableStream<Uint8Array>; writable: Writabl
         async write(chunk) {
             if (cancelled) throw new ExportCancelledError();
             controller.enqueue(chunk);
-            while (!cancelled && (controller.desiredSize ?? 1) <= 0) await new Promise<void>((resolve) => (wake = resolve));
+            while (!cancelled && (controller.desiredSize ?? 1) <= 0) {
+                // Wait for the client to read — but not for ever: a stall gives the download up.
+                let timer: ReturnType<typeof setTimeout> | undefined;
+                const stalled = await new Promise<boolean>((resolve) => {
+                    wake = () => resolve(false);
+                    timer = setTimeout(() => resolve(true), stallMs);
+                });
+                clearTimeout(timer);
+                if (stalled) {
+                    cancelled = true;
+                    controller.error(new ExportStalledError());
+                    throw new ExportStalledError();
+                }
+            }
             if (cancelled) throw new ExportCancelledError();
         },
         close() {
@@ -104,8 +132,8 @@ function joinedPipe(): { readable: ReadableStream<Uint8Array>; writable: Writabl
     };
 }
 
-export function createEncryptedZip(passphrase: string): EncryptedZip {
-    const pipe = joinedPipe();
+export function createEncryptedZip(passphrase: string, options: { stallMs?: number } = {}): EncryptedZip {
+    const pipe = joinedPipe(options.stallMs ?? EXPORT_STALL_MS);
     const writer = new ZipWriter(pipe.writable, {
         password: passphrase,
         encryptionStrength: 3,

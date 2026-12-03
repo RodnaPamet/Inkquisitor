@@ -3,9 +3,9 @@
  * AES zip tool: proved against an INDEPENDENT implementation of the specification (`tests/helpers/ae2-zip.ts`, over
  * `node:crypto` alone), in both directions, and against the library's own reader.
  */
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { BlobReader, TextWriter, Uint8ArrayReader, ZipReader } from '@zip.js/zip.js';
-import { createEncryptedZip } from '@/lib/export/encrypted-zip';
+import { createEncryptedZip, ExportStalledError } from '@/lib/export/encrypted-zip';
 import { ae2Keys, readAe2Zip, readCentralDirectory, winzipCtr, writeAe2Zip } from '../../helpers/ae2-zip';
 
 const PASSPHRASE = 'correct horse battery staple';
@@ -79,7 +79,17 @@ describe('createEncryptedZip', () => {
         for (const e of entries) {
             expect(zip.readUInt32LE(e.localOffset)).toBe(0x04034b50);
             expect(zip.readUInt16LE(e.localOffset + 8)).toBe(99);
+            // A streamed entry's local header says 0 for the CRC too, and its data descriptor (signed or not) carries 0.
+            expect(zip.readUInt32LE(e.localOffset + 14)).toBe(0);
+            const end = e.localOffset + 30 + zip.readUInt16LE(e.localOffset + 26) + zip.readUInt16LE(e.localOffset + 28) + e.compressedSize;
+            if (zip.readUInt16LE(e.localOffset + 6) & 0x8) expect(zip.readUInt32LE(end) === 0x08074b50 ? zip.readUInt32LE(end + 4) : zip.readUInt32LE(end)).toBe(0);
         }
+        // A fresh random 16-byte salt for every entry (AE-2's per-file salt; never one salt for the archive).
+        const salts = entries.map((e) => {
+            const start = e.localOffset + 30 + zip.readUInt16LE(e.localOffset + 26) + zip.readUInt16LE(e.localOffset + 28);
+            return zip.subarray(start, start + 16).toString('hex');
+        });
+        expect(new Set(salts).size).toBe(entries.length);
     });
 
     it('decrypts with the independent AE-2 reader, authenticated, and refuses a wrong passphrase', async () => {
@@ -130,6 +140,25 @@ describe('createEncryptedZip', () => {
         expect(entry.directory ? null : await entry.getData(new TextWriter())).toBe('written from the spec');
         await back.close();
         expect(createHash('sha256').update(ours).digest('hex')).toHaveLength(64);
+    });
+
+    it('a client that reads nothing is given up after the stall bound, freeing the writer (fake timers, no wall clock)', async () => {
+        jest.useFakeTimers();
+        try {
+            const zip = createEncryptedZip(PASSPHRASE, { stallMs: 60_000 });
+            // Never read: the writer fills the response's buffer and waits.
+            let settled: unknown = null;
+            const adding = zip.addBytes('big.bin', new Uint8Array(randomBytes(4_000_000)), { store: true }).catch((err: unknown) => (settled = err));
+            for (let i = 0; i < 50 && settled === null; i++) {
+                await jest.advanceTimersByTimeAsync(60_000);
+            }
+            await adding;
+            expect(settled).toBeInstanceOf(ExportStalledError);
+            // The response errors too (a failed download, never a short archive presented as whole).
+            await expect(zip.readable.getReader().read()).rejects.toBeInstanceOf(ExportStalledError);
+        } finally {
+            jest.useRealTimers();
+        }
     });
 
     it('a cancelled download stops the writer (every later add refuses)', async () => {

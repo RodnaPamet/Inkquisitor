@@ -5,7 +5,9 @@
  *     (`aiUse`), so a change to it is a change to the product's promise, read here;
  *   - "Your data" (D36): the export's passphrase is judged by the server's own rule before it is sent, and goes in the
  *     POST body only; the deletion is disabled until the workspace's name is typed exactly;
- *   - Recently deleted scenes (issue #71): listed, restored, and the manuscript points at them.
+ *   - Recently deleted (issue #71; the D36 addendum, decision D): parts, chapters and scenes listed and restored, the
+ *     manuscript points at them, and a chapter's deletion is the undo toast alone (no confirmation) while a non-empty
+ *     part's still asks first.
  */
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { axe } from 'jest-axe';
@@ -101,8 +103,9 @@ describe('Your data (D36)', () => {
     });
 });
 
-describe('Recently deleted scenes (issue #71)', () => {
-    const deleted = { id: 'sc_1', title: 'Low tide', wordCount: 812, chapterId: 'ch_1', chapterTitle: 'The Harbour', deletedAt: '2026-11-20T10:00:00.000Z', restorableUntil: '2026-12-20T10:00:00.000Z' };
+describe('Recently deleted (issue #71; the D36 addendum: parts and chapters too)', () => {
+    const deleted = { level: 'scene' as const, id: 'sc_1', title: 'Low tide', wordCount: 812, sceneCount: 1, chapterCount: 0, parentTitle: 'The Harbour', deletedAt: '2026-11-20T10:00:00.000Z', restorableUntil: '2026-12-20T10:00:00.000Z' };
+    const chapter = { level: 'chapter' as const, id: 'ch_9', title: 'The Wreck', wordCount: 4100, sceneCount: 3, chapterCount: 0, parentTitle: null, deletedAt: '2026-11-21T10:00:00.000Z', restorableUntil: '2026-12-21T10:00:00.000Z' };
 
     it('the outline points at Recently deleted when it holds any', () => {
         mockFetch({});
@@ -120,7 +123,7 @@ describe('Recently deleted scenes (issue #71)', () => {
 
     it('lists each scene with its chapter and dates, and restores one', async () => {
         const { requests: calls } = mockFetch({ [`POST /api/w/${SLUG}/books/book_1/manuscript/deleted-scenes/sc_1/restore`]: { json: { id: 'sc_1', placement: 'END_OF_CHAPTER' } } });
-        render(<DeletedScenesList workspaceSlug={SLUG} book={{ id: 'book_1', title: 'The Salt Roads' }} scenes={[deleted]} canEdit />);
+        render(<DeletedScenesList workspaceSlug={SLUG} book={{ id: 'book_1', title: 'The Salt Roads' }} items={[deleted]} canEdit />);
         const table = screen.getByTestId('deleted-scenes-table');
         expect(table).toHaveTextContent('Low tide');
         expect(table).toHaveTextContent('The Harbour');
@@ -129,7 +132,52 @@ describe('Recently deleted scenes (issue #71)', () => {
     });
 
     it('a reader sees the list with no Restore', () => {
-        render(<DeletedScenesList workspaceSlug={SLUG} book={{ id: 'book_1', title: 'The Salt Roads' }} scenes={[deleted]} canEdit={false} />);
+        render(<DeletedScenesList workspaceSlug={SLUG} book={{ id: 'book_1', title: 'The Salt Roads' }} items={[deleted]} canEdit={false} />);
         expect(screen.queryByRole('button', { name: 'Restore Low tide' })).toBeNull();
+    });
+
+    it('lists a deleted chapter with what it brings back, and restores it through its own route', async () => {
+        const { requests: calls } = mockFetch({ [`POST /api/w/${SLUG}/books/book_1/manuscript/deleted-chapters/ch_9/restore`]: { json: { id: 'ch_9', placement: 'ORIGINAL', sceneCount: 3 } } });
+        render(<DeletedScenesList workspaceSlug={SLUG} book={{ id: 'book_1', title: 'The Salt Roads' }} items={[chapter, deleted]} canEdit />);
+        const table = screen.getByTestId('deleted-scenes-table');
+        expect(table).toHaveTextContent('The Wreck');
+        expect(table).toHaveTextContent('Chapter');
+        fireEvent.click(screen.getByRole('button', { name: 'Restore The Wreck' }));
+        await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.url.endsWith('/deleted-chapters/ch_9/restore'))).toBe(true));
+        // Restored: it leaves the list.
+        await waitFor(() => expect(screen.queryByRole('button', { name: 'Restore The Wreck' })).toBeNull());
+    });
+});
+
+describe('deleting a chapter or a part (the D36 addendum, decision D)', () => {
+    const outline = {
+        manuscriptId: 'm_1',
+        singleDefaultPart: false,
+        parts: [
+            {
+                id: 'p_1',
+                title: 'Part one',
+                wordCount: 30,
+                chapters: [{ id: 'c_1', title: 'The Harbour', wordCount: 30, scenes: [{ id: 's_1', title: 'Low tide', wordCount: 30, povElementId: null }] }],
+            },
+            { id: 'p_2', title: 'Part two', wordCount: 0, chapters: [] },
+        ],
+        totals: { parts: 2, chapters: 1, scenes: 1, words: 30, recentlyDeleted: 0 },
+    };
+
+    it('a chapter holding scenes goes at once through the undo toast, with no confirmation (it is restorable)', () => {
+        mockFetch({});
+        render(<ManuscriptPage workspaceSlug={SLUG} book={{ id: 'book_1', title: 'The Salt Roads' }} initial={outline} canEdit />);
+        fireEvent.click(screen.getByRole('button', { name: 'Delete The Harbour' }));
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(screen.queryByText('Low tide')).toBeNull();
+    });
+
+    it('a part holding scenes asks first, naming how many it hides', () => {
+        mockFetch({});
+        render(<ManuscriptPage workspaceSlug={SLUG} book={{ id: 'book_1', title: 'The Salt Roads' }} initial={outline} canEdit />);
+        fireEvent.click(screen.getByRole('button', { name: 'Delete Part one' }));
+        expect(screen.getByRole('dialog')).toBeInTheDocument();
+        expect(screen.getByText('Low tide')).toBeInTheDocument();
     });
 });

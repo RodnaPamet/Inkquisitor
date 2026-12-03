@@ -17,7 +17,8 @@
  * the notes of its relations (a note belongs to both of its ends) and, since
  * Phase 3.3 (D24), its relations' fields, from both ends too; and the
  * book itself: its title and logline; and, since Phase 5.H-a (D33 addendum A),
- * every live manuscript scene's title, text and note (`readSceneDocuments`).
+ * every live manuscript scene's title, text and note (`readSceneDocuments`), and since the D36 addendum
+ * (decision C) its card's goal, conflict, outcome and what changed.
  * Interview answers and research are not searched yet (the 3.4 note lists
  * them as later candidates). An element
  * belongs to one book, so a term from another book, or another workspace,
@@ -62,6 +63,7 @@ import {
     SEARCH_FIELDS_PER_ELEMENT,
     SEARCH_RELATIONS_MAX,
     SEARCH_RESULTS_MAX,
+    SEARCH_SCENE_CARD_FIELDS,
     SEARCH_SCENE_READ_BYTES,
     SEARCH_SCENE_TEXT_MAX_CHARS,
     SEARCH_SCENES_MAX,
@@ -289,8 +291,9 @@ export async function readSearchDocuments(
 
 /**
  * THE MANUSCRIPT'S SCENES (Phase 5.H-a, D33 addendum A), read as the bible is: option A, decrypt and scan, nothing
- * stored. Each LIVE scene (a deleted one is not searched, issue #71) is a document of its title, its text and its note;
- * its card is not searched (four short fields about the scene, not of it; the 5.H-a note). The text is 3.4's HTML
+ * stored. Each LIVE scene (a deleted one is not searched, issue #71) is a document of its title, its text, its note and
+ * its card's four fields (the D36 addendum, decision C: a `sceneCard` source each, its `fieldKey` the card field, so
+ * the result opens the scene on its Card tab). The text is 3.4's HTML
  * reader over the stored HTML — the very plain text the editor rebuilds from its document (`sceneProseText`, 5.2) — so
  * a snippet's offsets open the editor at the match. Scenes are sized by stored bytes first and decrypted a chunk of at
  * most `sceneChunkBytes` at a time, under their own text budget, and every cut is named.
@@ -331,6 +334,10 @@ async function readSceneDocuments(
             const text = t.text === '' ? '' : html.read(t.text);
             if (text !== '') sources.push({ kind: 'sceneText', text });
             if (t.note) sources.push({ kind: 'sceneNote', text: tidyPlainText(t.note) });
+            for (const key of SEARCH_SCENE_CARD_FIELDS) {
+                const value = t.card?.[key];
+                if (value) sources.push({ kind: 'sceneCard', text: tidyPlainText(value), fieldKey: key, fieldLabel: null });
+            }
             budget -= sources.reduce((n, src) => n + src.text.length, 0);
             documents.push({ kind: 'scene', elementId: null, sceneId: r.id, chapterTitle: chapterTitles.get(r.chapterId) ?? null, elementKind: null, name: t.title ?? '', customLabel: null, sources });
             searched++;

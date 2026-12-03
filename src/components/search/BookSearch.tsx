@@ -28,7 +28,7 @@ import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { APP_ROUTES } from '@/lib/app-routes';
 import { BIBLE_API, bibleFetch, reasonOf } from '@/lib/bible/api-client';
-import { SEARCH_QUERY_MAX_CHARS, SEARCH_QUERY_REFUSALS, type BookSearchView, type SearchHitView, type SearchMatchView, type SearchSnippet } from '@/lib/search/vocabulary';
+import { SEARCH_QUERY_MAX_CHARS, SEARCH_QUERY_REFUSALS, SEARCH_SCENE_CARD_FIELDS, type BookSearchView, type SearchHitView, type SearchMatchView, type SearchSnippet } from '@/lib/search/vocabulary';
 
 /** How long typing pauses before the box searches. */
 export const SEARCH_DEBOUNCE_MS = 300;
@@ -195,15 +195,18 @@ function SearchHit({ hit, workspaceSlug, bookId, kindLabels }: { hit: SearchHitV
 }
 
 /**
- * A scene result's link: the editor at the first highlighted word of its best TEXT match (the snippet's offsets are
- * into the scene's plain text as the editor rebuilds it), or the scene itself when only its title or note matched.
+ * A scene result's link, from its BEST match (matches come best first): a text match opens the editor at its first
+ * highlighted word (the snippet's offsets are into the scene's plain text as the editor rebuilds it); a card match
+ * opens the scene on its Card tab (the D36 addendum, decision C); a title or note match opens the scene. Never the
+ * query in a URL.
  */
 export function sceneHref(workspaceSlug: string, bookId: string, hit: SearchHitView): string {
-    const text = hit.matches.find((m) => m.source === 'sceneText' && m.snippet.highlights.length > 0);
     if (!hit.sceneId) return APP_ROUTES.manuscript(workspaceSlug, bookId);
-    if (!text) return APP_ROUTES.scene(workspaceSlug, bookId, hit.sceneId);
-    const first = [...text.snippet.highlights].sort((a, b) => a.start - b.start)[0];
-    return APP_ROUTES.sceneAt(workspaceSlug, bookId, hit.sceneId, text.snippet.start + first.start, first.end - first.start);
+    const best = hit.matches.find((m) => (m.source === 'sceneText' && m.snippet.highlights.length > 0) || m.source === 'sceneCard');
+    if (!best) return APP_ROUTES.scene(workspaceSlug, bookId, hit.sceneId);
+    if (best.source === 'sceneCard') return APP_ROUTES.sceneCard(workspaceSlug, bookId, hit.sceneId);
+    const first = [...best.snippet.highlights].sort((a, b) => a.start - b.start)[0];
+    return APP_ROUTES.sceneAt(workspaceSlug, bookId, hit.sceneId, best.snippet.start + first.start, first.end - first.start);
 }
 
 function sourceLabel(t: T, m: SearchMatchView): string {
@@ -214,6 +217,8 @@ function sourceLabel(t: T, m: SearchMatchView): string {
             return m.otherElementName ? t('source.relationNote', { name: m.otherElementName }) : t('source.relationNoteUnnamed');
         case 'relationField':
             return m.otherElementName ? t('source.relationField', { field: m.fieldLabel ?? t('source.field'), name: m.otherElementName }) : t('source.relationFieldUnnamed', { field: m.fieldLabel ?? t('source.field') });
+        case 'sceneCard':
+            return (SEARCH_SCENE_CARD_FIELDS as readonly string[]).includes(m.fieldKey ?? '') ? t(`source.sceneCard.${m.fieldKey}`) : t('source.sceneCard.goal');
         default:
             return t(`source.${m.source}`);
     }

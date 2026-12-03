@@ -35,6 +35,7 @@ import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors/type
 import { compareRanks, placeRank, rankBetween, rebalancedRanks, RankExhaustedError, ORDER_RANK_MAX, type RankDecision } from '@/lib/bible/story-order';
 import { ManuscriptTextTooLongError } from '@/lib/manuscript/storage';
 import { CHAPTERS_PER_MANUSCRIPT_MAX, OUTLINE_READ_MAX, PARTS_PER_MANUSCRIPT_MAX } from '@/lib/manuscript/vocabulary';
+import { sceneRestoreCutoff } from '@/lib/manuscript/scene-retention';
 import { requireBook } from './bible-common';
 
 // ─── Lookups ────────────────────────────────────────────────────────
@@ -202,8 +203,6 @@ export interface OutlineChapterView {
     title: string | null;
     wordCount: number;
     scenes: OutlineSceneView[];
-    /** Scenes of this chapter deleted and still restorable (5.H-a): they go, for good, if the chapter is deleted. */
-    recentlyDeleted: number;
 }
 export interface OutlinePartView {
     id: string;
@@ -224,21 +223,35 @@ export interface OutlineRows {
     parts: PartRow[];
     chapters: ChapterRow[];
     scenes: SceneOutlineRow[];
-    /** Restorable deleted scenes per chapter (5.H-a; empty when none). */
-    deletedByChapter: ReadonlyMap<string, number>;
+    /** Parts, chapters and scenes in Recently deleted (5.H-a and its addendum): what that list shows, counted. */
+    recentlyDeleted: number;
 }
 
 /** Every part, chapter and scene of the book (no text): three bounded reads. */
 export async function readOutlineRows(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string): Promise<OutlineRows> {
     const manuscript = await ManuscriptRepository.find(db, ctx.workspaceId, bookId);
-    if (!manuscript) return { manuscriptId: null, parts: [], chapters: [], scenes: [], deletedByChapter: new Map() };
-    const [parts, chapters, scenes, deletedByChapter] = [
+    if (!manuscript) return { manuscriptId: null, parts: [], chapters: [], scenes: [], recentlyDeleted: 0 };
+    const [parts, chapters, scenes, recentlyDeleted] = [
         await ManuscriptPartRepository.list(db, ctx.workspaceId, bookId, PARTS_PER_MANUSCRIPT_MAX + 1),
         await ManuscriptChapterRepository.list(db, ctx.workspaceId, bookId, CHAPTERS_PER_MANUSCRIPT_MAX + 1),
         await ManuscriptSceneRepository.listOutline(db, ctx.workspaceId, bookId, OUTLINE_READ_MAX),
-        await ManuscriptSceneRepository.deletedByChapter(db, ctx.workspaceId, bookId),
+        await countRecentlyDeleted(db, ctx, bookId),
     ];
-    return { manuscriptId: manuscript.id, parts, chapters, scenes, deletedByChapter };
+    return { manuscriptId: manuscript.id, parts, chapters, scenes, recentlyDeleted };
+}
+
+/**
+ * What the manuscript's Recently deleted list holds, counted (5.H-a and the D36 addendum): parts, chapters deleted on
+ * their own under a live part, scenes deleted on their own in a live chapter — each still within the window by the
+ * database's clock. A row hidden by a deletion above it is part of that entry, not one of its own.
+ */
+export async function countRecentlyDeleted(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string): Promise<number> {
+    const since = sceneRestoreCutoff(await ManuscriptRepository.dbNow(db));
+    return (
+        (await ManuscriptPartRepository.countDeleted(db, ctx.workspaceId, bookId, since)) +
+        (await ManuscriptChapterRepository.countDeleted(db, ctx.workspaceId, bookId, since)) +
+        (await ManuscriptSceneRepository.countDeleted(db, ctx.workspaceId, bookId, since))
+    );
 }
 
 /** The rows as the outline: ordered by rank at every level, words summed up the tree. */
@@ -252,7 +265,7 @@ export function outlineView(rows: OutlineRows): OutlineView {
         const chapters = byRank(chaptersBy.get(p.id) ?? []).map((c) => {
             const scenes = byRank(scenesBy.get(c.id) ?? []).map((s) => ({ id: s.id, title: s.title, wordCount: s.wordCount, povElementId: s.povElementId }));
             const wordCount = scenes.reduce((n, s) => n + s.wordCount, 0);
-            return { id: c.id, title: c.title, wordCount, scenes, recentlyDeleted: rows.deletedByChapter.get(c.id) ?? 0 };
+            return { id: c.id, title: c.title, wordCount, scenes };
         });
         const wordCount = chapters.reduce((n, c) => n + c.wordCount, 0);
         words += wordCount;
@@ -262,7 +275,7 @@ export function outlineView(rows: OutlineRows): OutlineView {
         manuscriptId: rows.manuscriptId,
         singleDefaultPart: parts.length === 1 && parts[0].title === null,
         parts,
-        totals: { parts: rows.parts.length, chapters: rows.chapters.length, scenes: rows.scenes.length, words, recentlyDeleted: [...rows.deletedByChapter.values()].reduce((n, c) => n + c, 0) },
+        totals: { parts: rows.parts.length, chapters: rows.chapters.length, scenes: rows.scenes.length, words, recentlyDeleted: rows.recentlyDeleted },
     };
 }
 

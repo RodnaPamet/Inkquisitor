@@ -21,7 +21,9 @@ import { createChapter, createScene, deleteScene } from '@/app-layer/usecases/ma
 import { saveSceneText, updateSceneMeta } from '@/app-layer/usecases/manuscript-scenes';
 import { getStoryMap, saveStoryMap } from '@/app-layer/usecases/story-maps';
 import { listRestorableWorkspaces, purgeDeletedWorkspaces, requestWorkspaceDeletion, restoreWorkspace } from '@/app-layer/usecases/workspace-deletion';
-import { verifyAuditChain } from '@/lib/audit/audit-writer';
+import { appendAuditEntry } from '@/lib/audit/audit-writer';
+import { readMembershipClaims } from '@/lib/auth/membership-claims';
+import { recordNewSession, verifySession } from '@/lib/security/session-tracker';
 import { buildWorkspaceObjectKey, getStorageProvider } from '@/lib/storage';
 import { ForbiddenError, NotFoundError } from '@/lib/errors/types';
 import { parseSchemaModels } from '../helpers/prisma-schema-models';
@@ -38,8 +40,6 @@ afterAll(async () => {
 
 /** Every workspace-scoped table, from the schema: each model with a `workspaceId` column, and `Workspace` itself. */
 const SCOPED = parseSchemaModels().filter((m) => m.scalarFieldNames.includes('workspaceId'));
-/** The ONE table the purge keeps (docs/your-data.md): the hash-chained audit trail, which has no foreign key by design. */
-const KEPT = new Set(['AuditLog']);
 
 async function rowsOf(workspaceId: string): Promise<Record<string, number>> {
     const out: Record<string, number> = {};
@@ -115,6 +115,34 @@ describe('asking for the deletion', () => {
     });
 });
 
+describe('during the 30 days (decision B)', () => {
+    it('members stay signed in: no session is revoked, and their other workspaces and their account work on', async () => {
+        const a = await createAccount();
+        const b = await createAccount();
+        await addMember(b.workspaceId, a.userId, 'EDITOR');
+        const session = await recordNewSession({ userId: a.userId, headers: null });
+        const before = await readMembershipClaims(a.userId);
+        expect(before?.memberships.map((m) => m.workspaceId).sort()).toEqual([a.workspaceId, b.workspaceId].sort());
+
+        const name = (await prisma.workspace.findUniqueOrThrow({ where: { id: a.workspaceId } })).name;
+        await requestWorkspaceDeletion(workspaceCtx(a), { confirmName: name }, { removeJobs });
+
+        // The session stands, at the same version (nothing signed anybody out)...
+        expect(await verifySession(session.sessionId)).toEqual({ status: 'active', userId: a.userId, sessionVersion: before!.sessionVersion });
+        expect(await prisma.userSession.count({ where: { userId: a.userId, revokedAt: { not: null } } })).toBe(0);
+        // ... the deleted workspace is simply missing from the claims and the gate, the other one is not...
+        const claims = await readMembershipClaims(a.userId);
+        expect(claims).toEqual({ memberships: [{ slug: b.workspaceSlug, workspaceId: b.workspaceId, role: 'EDITOR' }], membershipsTruncated: false, sessionVersion: before!.sessionVersion });
+        expect(await resolveWorkspaceMembership(a.userId, a.workspaceSlug)).toBeNull();
+        expect(await resolveWorkspaceMembership(a.userId, b.workspaceSlug)).toMatchObject({ workspaceId: b.workspaceId, role: 'EDITOR' });
+        // ... and the other workspace takes their work as before.
+        const book = await createBook(workspaceCtx({ userId: a.userId, workspaceId: b.workspaceId, workspaceSlug: b.workspaceSlug }, 'EDITOR'), { title: 'Elsewhere' });
+        expect(book.id).toEqual(expect.any(String));
+        // The deleted one is listed for its OWNER to restore, nowhere else.
+        expect((await listRestorableWorkspaces({ requestId: randomUUID(), userId: a.userId })).workspaces.map((w) => w.workspaceId)).toEqual([a.workspaceId]);
+    });
+});
+
 describe('restoring it', () => {
     it('an OWNER restores it whole within the window; a stranger, or past the window, cannot', async () => {
         const { owner, ctx } = await populated();
@@ -139,7 +167,7 @@ describe('restoring it', () => {
 });
 
 describe('the purge, 30 days on', () => {
-    it('leaves ZERO rows of the workspace in every workspace-scoped table, nothing in storage, no job; keeps the audit chain', async () => {
+    it('leaves ZERO rows of the workspace in every workspace-scoped table — its audit trail included — nothing in storage, no job; one platform record', async () => {
         const { owner, ctx } = await populated();
         const neighbour = await populated();
         const before = await rowsOf(owner.workspaceId);
@@ -165,9 +193,12 @@ describe('the purge, 30 days on', () => {
         expect(result).toMatchObject({ failed: 0 });
         expect(result.purged).toBeGreaterThanOrEqual(1);
 
+        // The audit trail held the workspace's history up to the purge (a purge over an empty trail proves nothing)...
+        expect(before.AuditLog).toBeGreaterThan(0);
         const after = await rowsOf(owner.workspaceId);
-        const notEmpty = Object.entries(after).filter(([t, n]) => n > 0 && !KEPT.has(t));
+        const notEmpty = Object.entries(after).filter(([, n]) => n > 0);
         expect(notEmpty).toEqual([]);
+        expect(after.AuditLog).toBe(0);
         // The neighbour is untouched.
         expect(await rowsOf(neighbour.owner.workspaceId)).toEqual(expect.objectContaining({ Workspace: 1, Book: expect.any(Number) }));
         expect((await rowsOf(neighbour.owner.workspaceId)).Book).toBeGreaterThan(0);
@@ -180,10 +211,34 @@ describe('the purge, 30 days on', () => {
         expect(named).toEqual([]);
         // The account: deleted, as asked, since it belonged to no other workspace.
         expect(await prisma.user.count({ where: { id: owner.userId } })).toBe(0);
-        // The audit trail is the one thing kept: its chain verifies and ends with the purge.
-        expect((await verifyAuditChain(owner.workspaceId)).valid).toBe(true);
-        const last = await prisma.auditLog.findFirst({ where: { workspaceId: owner.workspaceId }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { action: true, detailsJson: true } });
-        expect(last).toMatchObject({ action: 'WORKSPACE_PURGED', detailsJson: { accountDeleted: true, objectsDeleted: 1 } });
+        // ... and what remains is the platform's record: the id and a date, nothing else.
+        const record = await runWithoutRls({ reason: 'test' }, (db) => db.purgedWorkspace.findMany({ where: { purgedWorkspaceId: owner.workspaceId } }));
+        expect(record).toEqual([{ purgedWorkspaceId: owner.workspaceId, purgedAt: expect.any(Date) }]);
+        // Nothing appends to a purged workspace's trail (a sign-in event, a job still running): refused by the database.
+        // (The writer refuses first, finding no key; the database refuses whoever writes, the owning role included.)
+        await expect(appendAuditEntry({ workspaceId: owner.workspaceId, actorUserId: null, actorType: 'SYSTEM', action: 'LATE', entityType: 'Test', entityId: null })).rejects.toThrow();
+        await expect(
+            prisma.$executeRaw`INSERT INTO "AuditLog" ("id", "workspaceId", "actorType", "action", "entityType", "detailsJson", "entryHash") VALUES (${randomUUID()}, ${owner.workspaceId}, 'SYSTEM', 'LATE', 'Test', '{}'::jsonb, 'x')`,
+        ).rejects.toThrow(/AUDIT_WORKSPACE_GONE/);
+        // The neighbour's trail is untouched.
+        expect((await rowsOf(neighbour.owner.workspaceId)).AuditLog).toBeGreaterThan(0);
+    });
+
+    it('the audit trail admits no other delete: a standing workspace’s rows are refused even with the purge’s marker', async () => {
+        const a = await createAccount();
+        expect(await prisma.auditLog.count({ where: { workspaceId: a.workspaceId } })).toBeGreaterThan(0);
+        await expect(prisma.auditLog.deleteMany({ where: { workspaceId: a.workspaceId } })).rejects.toThrow(/append-only/);
+        await expect(
+            runWithoutRls({ reason: 'test' }, (db) =>
+                db.$transaction(async (tx) => {
+                    await tx.$executeRaw`SELECT set_config('inkquisitor.workspace_purge', ${a.workspaceId}, true)`;
+                    await tx.$executeRaw`DELETE FROM "AuditLog" WHERE "workspaceId" = ${a.workspaceId}`;
+                }),
+            ),
+        ).rejects.toThrow(/append-only/);
+        await expect(prisma.$executeRaw`TRUNCATE "AuditLog"`).rejects.toThrow(/append-only/);
+        // The platform record is append-only too, and no workspace context can read it.
+        await expect(runInWorkspaceContext({ workspaceId: a.workspaceId, requestId: randomUUID() }, (db) => db.purgedWorkspace.count())).rejects.toThrow(/permission denied/);
     });
 
     it('keeps the account of a requester who joined another workspace meanwhile', async () => {

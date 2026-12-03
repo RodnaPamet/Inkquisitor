@@ -6,7 +6,7 @@
  */
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { axe } from 'jest-axe';
-import { BookSearch, HighlightedSnippet, SEARCH_DEBOUNCE_MS } from '@/components/search/BookSearch';
+import { BookSearch, HighlightedSnippet, SEARCH_DEBOUNCE_MS, sceneHref } from '@/components/search/BookSearch';
 import type { BookSearchView } from '@/lib/search/vocabulary';
 import { mockFetch, SLUG } from '../helpers/bible-ui';
 
@@ -166,6 +166,32 @@ it('says when the manuscript was only partly searched (Phase 5.H-a)', async () =
     render(<BookSearch workspaceSlug={SLUG} bookId={BOOK_ID} kindLabels={{}} />);
     await typeAndWait('run');
     await waitFor(() => expect(screen.getByTestId('book-search-partial')).toHaveTextContent('Only 5000 of 6000 scenes were searched'));
+});
+
+it('a scene result whose best match is its card opens the scene on its Card tab, labelled with the field (the D36 addendum, C)', async () => {
+    const cardHit = {
+        kind: 'scene' as const,
+        elementId: null,
+        sceneId: 'sc_2',
+        chapterTitle: 'The Harbour',
+        elementKind: null,
+        name: 'The beacon',
+        customLabel: null,
+        matchedSourceCount: 2,
+        matches: [
+            { source: 'sceneCard' as const, fieldKey: 'goal', fieldLabel: null, otherElementName: null, snippet: { text: 'Relight the beacon', start: 0, cutBefore: false, cutAfter: false, highlights: [{ start: 11, end: 17 }] } },
+            { source: 'sceneText' as const, fieldKey: null, fieldLabel: null, otherElementName: null, snippet: { text: 'the beacon', start: 40, cutBefore: true, cutAfter: false, highlights: [{ start: 4, end: 10 }] } },
+        ],
+    };
+    expect(sceneHref(SLUG, BOOK_ID, cardHit)).toBe(`/w/${SLUG}/books/${BOOK_ID}/manuscript/scenes/sc_2?panel=card`);
+    // Its text best: the editor at the match, as before.
+    expect(sceneHref(SLUG, BOOK_ID, { ...cardHit, matches: [cardHit.matches[1], cardHit.matches[0]] })).toBe(`/w/${SLUG}/books/${BOOK_ID}/manuscript/scenes/sc_2?at=44&len=6`);
+    mockFetch({ [`POST ${URL_}`]: { json: { ...RESULT, hits: [cardHit], totalHits: 1 } } });
+    render(<BookSearch workspaceSlug={SLUG} bookId={BOOK_ID} kindLabels={{}} />);
+    await typeAndWait('beacon');
+    const hit = await screen.findByTestId('book-search-hit');
+    expect(within(hit).getByRole('link', { name: 'Scene: The beacon' })).toHaveAttribute('href', `/w/${SLUG}/books/${BOOK_ID}/manuscript/scenes/sc_2?panel=card`);
+    expect(hit).toHaveTextContent('Scene card: goal');
 });
 
 describe('HighlightedSnippet', () => {

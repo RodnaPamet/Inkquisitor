@@ -1616,7 +1616,7 @@
     },
     "search": {
         "label": "Search this book",
-        "help": "Finds words in names, labels, summaries, fields, relation notes and your manuscript's scenes, in any form (ran finds running). Put a phrase in quotes to find its words in order.",
+        "help": "Finds words in names, labels, summaries, fields, relation notes and your manuscript's scenes and their cards, in any form (ran finds running). Put a phrase in quotes to find its words in order.",
         "placeholder": "A word, or a \"quoted phrase\"",
         "searching": "Searching…",
         "resultsAria": "Search results",
@@ -1649,7 +1649,13 @@
             "relationFieldUnnamed": "{field} on a link",
             "sceneTitle": "Scene title",
             "sceneText": "Scene text",
-            "sceneNote": "Scene note"
+            "sceneNote": "Scene note",
+            "sceneCard": {
+                "goal": "Scene card: goal",
+                "conflict": "Scene card: conflict",
+                "outcome": "Scene card: outcome",
+                "change": "Scene card: what changed"
+            }
         },
         "errors": {
             "QUERY_TOO_LONG": "That search is too long. Use fewer words.",
@@ -2235,7 +2241,7 @@
         "meta": {
             "title": "Manuscript",
             "scene": "Scene",
-            "deletedScenes": "Recently deleted scenes"
+            "deletedScenes": "Recently deleted"
         },
         "reasons": {
             "VERSION_CONFLICT": "This was saved elsewhere since you began; reload it or keep yours.",
@@ -2272,7 +2278,8 @@
             "SOURCE_PARSE_FAILED": "The file could not be read.",
             "SOURCE_PARSE_TIMEOUT": "Reading the file took too long.",
             "SOURCE_TOO_LONG": "The file is too long to import.",
-            "UNKNOWN": "That did not work; try again."
+            "UNKNOWN": "That did not work; try again.",
+            "PARENT_DELETED": "What held it is deleted too: restore that first."
         },
         "picker": {
             "search": "Search…",
@@ -2403,16 +2410,14 @@
             "undo": "Undo",
             "confirmTitle": "Delete {title}?",
             "confirmHelp": {
-                "part": "Its chapters and {scenes, plural, one {# scene} other {# scenes}} go with it. Each scene’s history stays with the book.",
-                "chapter": "Its {scenes, plural, one {# scene} other {# scenes}} go with it. Each scene’s history stays with the book."
+                "part": "Its chapters and {scenes, plural, one {# scene} other {# scenes}} go to Recently deleted with it, where you can restore the whole part for 30 days."
             },
             "confirmDelete": "Delete with {scenes, plural, one {# scene} other {# scenes}}",
             "recheck": "Check the prose of {what} again",
             "recheckQueued": "{count, plural, one {# scene} other {# scenes}} of {what} will be checked in a moment.",
             "recheckOff": "Prose checks are switched off on this server.",
             "recheckUnavailable": "The checks could not be queued; try again in a moment.",
-            "recentlyDeleted": "{count, plural, one {# scene} other {# scenes}} in Recently deleted",
-            "confirmRecentlyDeleted": "{count, plural, one {# recently deleted scene of it is} other {# recently deleted scenes of it are}} deleted for good with it."
+            "recentlyDeleted": "{count, plural, one {# item} other {# items}} in Recently deleted"
         },
         "import": {
             "title": "Import a manuscript",
@@ -2664,18 +2669,19 @@
         "deletedScenes": {
             "title": "Recently deleted",
             "breadcrumbManuscript": "Manuscript",
-            "description": "Scenes deleted in the last {days} days. Restore one to bring it back with its text, note, card, links and history; after its date it is deleted for good.",
-            "truncated": "Showing the {count} most recently deleted scenes from the last {days} days",
-            "empty": "No recently deleted scenes",
-            "emptyHint": "A scene you delete stays here for {days} days.",
+            "description": "Parts, chapters and scenes deleted in the last {days} days. Restore one to bring it back whole — a chapter with its scenes, a part with its chapters and scenes, each scene with its text, note, card, links and history; after its date it is deleted for good.",
+            "truncated": "Showing the {count} most recently deleted items from the last {days} days",
+            "empty": "Nothing recently deleted",
+            "emptyHint": "A part, chapter or scene you delete stays here for {days} days.",
             "untitled": "Untitled scene",
             "untitledChapter": "Untitled chapter",
             "words": "{count, plural, one {# word} other {# words}}",
             "columns": {
-                "title": "Scene",
-                "chapter": "Chapter",
-                "words": "Words",
-                "deleted": "Deleted",
+                "title": "Deleted",
+                "level": "Kind",
+                "where": "From",
+                "contents": "Brings back",
+                "deleted": "Deleted on",
                 "until": "Restorable until",
                 "action": "Restore"
             },
@@ -2683,8 +2689,19 @@
             "restoreAria": "Restore {title}",
             "restored": "{title} is back in its place",
             "restoredAtEnd": "{title} is back, at the end of its chapter (its place was taken)",
-            "resourceSingular": "deleted scene",
-            "resourcePlural": "deleted scenes"
+            "resourceSingular": "deleted item",
+            "resourcePlural": "deleted items",
+            "untitledPart": "Untitled part",
+            "scenes": "{count, plural, one {# scene} other {# scenes}}",
+            "chapters": "{count, plural, one {# chapter} other {# chapters}}",
+            "level": {
+                "part": "Part",
+                "chapter": "Chapter",
+                "scene": "Scene"
+            },
+            "restoredChapter": "{title} is back with {scenes, plural, one {# scene} other {# scenes}}",
+            "restoredPart": "{title} is back with {chapters, plural, one {# chapter} other {# chapters}} and {scenes, plural, one {# scene} other {# scenes}}",
+            "manuscriptTop": "The manuscript"
         }
     },
     "aiUse": {

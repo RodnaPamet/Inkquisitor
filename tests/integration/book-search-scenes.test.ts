@@ -1,6 +1,7 @@
 /**
  * Word search over the manuscript's scenes (Phase 5.H-a, D33 addendum A), against a real database: option A as for
- * the bible (decrypt and scan, nothing stored). A scene's title, text and note are searched; its text as the plain
+ * the bible (decrypt and scan, nothing stored). A scene's title, text and note are searched, and since the D36 addendum
+ * (decision C) its card's goal, conflict, outcome and what changed; its text as the plain
  * text the editor rebuilds, so a snippet's offsets point at the match in the scene; a deleted scene and another
  * book's scenes are never found; the read is bounded and every cut is named; nothing is written.
  */
@@ -9,6 +10,9 @@ import { createBook } from '@/app-layer/usecases/books';
 import { createElement } from '@/app-layer/usecases/bible-elements';
 import { createChapter, createScene, deleteScene } from '@/app-layer/usecases/manuscript';
 import { saveSceneNote, saveSceneText } from '@/app-layer/usecases/manuscript-scenes';
+import { saveSceneCard } from '@/app-layer/usecases/scene-card';
+import { ManuscriptSceneRepository } from '@/app-layer/repositories/manuscript.repository';
+import { runInWorkspaceContext } from '@/lib/db/rls-middleware';
 import { SEARCH_READ_LIMITS, searchBook } from '@/app-layer/usecases/book-search';
 import { HtmlTextReader } from '@/lib/search/plain-text';
 import { createAccount, workspaceCtx } from '../helpers/workspaces';
@@ -80,4 +84,23 @@ it('stores nothing and audits nothing', async () => {
     const before = await prisma.auditLog.count({ where: { workspaceId: f.ctx.workspaceId } });
     await searchBook(f.ctx, f.bookId, { q: 'reef' });
     expect(await prisma.auditLog.count({ where: { workspaceId: f.ctx.workspaceId } })).toBe(before);
+});
+
+it('searches a live scene’s card — goal, conflict, outcome, what changed — sized with its scene, never a deleted scene’s', async () => {
+    const f = await seed();
+    const sized = async () => (await runInWorkspaceContext(f.ctx, (db) => ManuscriptSceneRepository.storedBytesForSearch(db, f.ctx.workspaceId, f.bookId, 10))).find((r) => r.id === f.lighthouse)!.bytes;
+    const bytesBefore = await sized();
+    await saveSceneCard(f.ctx, f.bookId, f.lighthouse, { baseVersion: 0, goal: 'Relight the beacon before the convoy.', conflict: 'The keeper drowned.', outcome: null, change: 'She owns the light now.' });
+    // The card's stored bytes count in the scene's size, so a chunk's bound covers what it decrypts.
+    expect(await sized()).toBeGreaterThan(bytesBefore);
+
+    const r = await searchBook(f.ctx, f.bookId, { q: 'beacon' });
+    const hit = r.hits.find((h) => h.sceneId === f.lighthouse)!;
+    expect(hit).toMatchObject({ kind: 'scene', name: 'Equinox lamp' });
+    expect(hit.matches).toEqual([expect.objectContaining({ source: 'sceneCard', fieldKey: 'goal' })]);
+    expect((await searchBook(f.ctx, f.bookId, { q: 'drowned' })).hits.find((h) => h.sceneId === f.lighthouse)?.matches.map((m) => m.fieldKey)).toEqual(['conflict']);
+    expect((await searchBook(f.ctx, f.bookId, { q: '"owns the light"' })).hits.find((h) => h.sceneId === f.lighthouse)?.matches.map((m) => m.fieldKey)).toEqual(['change']);
+
+    await deleteScene(f.ctx, f.bookId, f.lighthouse);
+    expect((await searchBook(f.ctx, f.bookId, { q: 'beacon' })).hits).toEqual([]);
 });

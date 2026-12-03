@@ -309,6 +309,14 @@ enum SceneVersionSource {
   IMPORT
 }
 
+/// Which deletion above a manuscript row hid it (Phase 5.H-a, the D36 addendum, decision D): its chapter's or its
+/// part's. A restore of that chapter or part brings back exactly the rows it took; a row deleted on its own carries
+/// none.
+enum ManuscriptDeletedWith {
+  CHAPTER
+  PART
+}
+
 /// The three story maps a book has, one of each (Phase 3.1, decision D18):
 /// the relationship map, the plot board and the timeline.
 enum StoryMapKind {

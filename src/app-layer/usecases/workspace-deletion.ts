@@ -16,23 +16,25 @@
  *                              call records, memberships, settings) — and, when its requester asked and belongs to no
  *                              other workspace by then, their account. Within a day of the deadline: 31 days at most.
  *
- * WHAT IS KEPT, the one honest exception (docs/your-data.md): the workspace's AUDIT TRAIL. It is hash-chained,
- * append-only for every role, and has no foreign key on purpose — it outlives the workspace so the deletion itself is
- * on record — and it holds ids, counts and codes, never author text or an email (CLAUDE.md, "Audit trail"). The purge
- * appends its last row, `WORKSPACE_PURGED`, to that chain, in the same transaction as the delete.
+ * NOTHING OF IT IS KEPT (the owner's addendum to D36, decision A, 2026-11-27: "full deletion is full"): its AUDIT TRAIL
+ * goes too, in the purge's transaction — the append-only trigger admits that one delete, for a workspace whose row is
+ * already gone and which the transaction names — and nothing can append to it afterwards (an audit row for a workspace
+ * that does not exist is refused). What remains is ONE platform record, `PurgedWorkspace`: the workspace's id and the
+ * date it was purged, no name, no text, no email, readable by no request (app_user holds no grant).
+ *
+ * MEMBERS STAY SIGNED IN during the 30 days (decision B): no session is revoked and no version bumped; the deleted
+ * workspace is simply missing from every page but the restore list, and every other workspace and the account work on.
  *
  * Every write is audited (ids and counts); audit last.
  */
-import { randomUUID } from 'node:crypto';
 import type { UserRequestContext } from '@/app-layer/context';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { logEvent } from '@/app-layer/events/audit';
 import { assertPermission, denyPermission } from '@/app-layer/policies/permission.policy';
 import { MembershipRepository } from '@/app-layer/repositories/membership.repository';
 import { WorkspaceDeletionRepository } from '@/app-layer/repositories/workspace-deletion.repository';
-import { appendAuditEntryWithin } from '@/lib/audit/audit-writer';
 import { workspaceKeys } from '@/lib/db';
-import { bindWorkspaceInTransaction, runInWorkspaceContext, runWithoutRls } from '@/lib/db/rls-middleware';
+import { runInWorkspaceContext, runWithoutRls } from '@/lib/db/rls-middleware';
 import { ConflictError, NotFoundError } from '@/lib/errors/types';
 import { logger } from '@/lib/observability/logger';
 import { safeErrorMessage } from '@/lib/observability/safe-error';
@@ -175,11 +177,13 @@ export interface WorkspacePurgeDeps {
 /**
  * The daily purge. For each workspace deleted 30 days ago or more, oldest first: (1) its stored objects are deleted
  * and (2) every job naming it removed — either failing stops THAT workspace's purge (logged, counted, due again
- * tomorrow), because a database row deleted first would leave objects or jobs nothing could find again; then (3) one
- * transaction, outside row-level security as the owning role (app_user may never delete a workspace row): the row is
- * locked only while still due, its contents counted, the row deleted (the cascade takes every workspace-scoped row),
- * the requesting OWNER's account deleted when they asked and hold no other membership, and the purge's
- * `WORKSPACE_PURGED` row appended to the workspace's audit chain under its row-level security.
+ * tomorrow); doing these first is retry-safe, because a workspace past its window can no longer be restored, so
+ * objects and jobs gone before rows that a failed transaction left behind lose nothing anyone could get back, while a
+ * row deleted first would leave objects or jobs nothing could find again; then (3) one transaction, outside row-level
+ * security as the owning role (app_user may never delete a workspace row): the row is locked only while still due,
+ * its contents counted, the row deleted (the cascade takes every workspace-scoped row), the requesting OWNER's account
+ * deleted when they asked and hold no other membership, the workspace's whole AUDIT TRAIL deleted (decision A), and
+ * the platform's `PurgedWorkspace` record written. The counts go to the job's result and the log (ids and counts).
  */
 export async function purgeDeletedWorkspaces(deps: WorkspacePurgeDeps = {}): Promise<WorkspacePurgeResult> {
     const batch = deps.batch ?? WORKSPACE_PURGE_BATCH;
@@ -206,18 +210,18 @@ export async function purgeDeletedWorkspaces(deps: WorkspacePurgeDeps = {}): Pro
                         if (locked.purgeAccountOfId && (await WorkspaceDeletionRepository.countMemberships(tx, locked.purgeAccountOfId)) === 0) {
                             accountDeleted = (await WorkspaceDeletionRepository.deleteUser(tx, locked.purgeAccountOfId)) === 1;
                         }
-                        // The workspace's own chain records its end (the trail outlives the workspace by design).
-                        const requestId = randomUUID();
-                        await bindWorkspaceInTransaction(tx, { workspaceId: ws.id, requestId });
-                        await appendAuditEntryWithin(tx, {
+                        // Full deletion is full (decision A): the trail goes too, and the platform keeps only that it was purged.
+                        const auditRows = await WorkspaceDeletionRepository.deleteAuditTrail(tx, ws.id);
+                        await WorkspaceDeletionRepository.recordPurged(tx, ws.id);
+                        logger.info('workspace purged', {
+                            component: 'workspace-purge',
                             workspaceId: ws.id,
-                            actorUserId: null,
-                            actorType: 'SYSTEM',
-                            action: 'WORKSPACE_PURGED',
-                            entityType: 'Workspace',
-                            entityId: ws.id,
-                            detailsJson: { ...counts, objectsDeleted: objects, jobsRemoved: jobs.removed, jobsActive: jobs.active, accountDeleted },
-                            requestId,
+                            ...counts,
+                            auditRows,
+                            objectsDeleted: objects,
+                            jobsRemoved: jobs.removed,
+                            jobsActive: jobs.active,
+                            accountDeleted,
                         });
                         return { accountDeleted };
                     },

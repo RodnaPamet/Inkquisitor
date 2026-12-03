@@ -47,7 +47,7 @@ export const SEARCH_TEXT_MAX_CHARS = 8_000_000;
  */
 export const SEARCH_SCENES_MAX = 5_000;
 /**
- * Stored (encrypted) bytes of scene text and notes read per query, at most, as `SEARCH_FIELD_READ_BYTES` bounds the
+ * Stored (encrypted) bytes of scene text, notes and cards read per query, at most, as `SEARCH_FIELD_READ_BYTES` bounds the
  * bible's fields: a chunk of scenes ends before the scene that would pass it (one scene alone may pass it).
  */
 export const SEARCH_SCENE_READ_BYTES = 8 * 1024 * 1024;
@@ -84,6 +84,7 @@ export const SOURCE_WEIGHTS = {
     sceneTitle: 2.5,
     sceneText: 1,
     sceneNote: 0.8,
+    sceneCard: 1,
 } as const satisfies Record<SearchSourceKind, number>;
 export const SOURCE_LENGTH_NORMALISATION = {
     title: 0.3,
@@ -97,13 +98,20 @@ export const SOURCE_LENGTH_NORMALISATION = {
     sceneTitle: 0.3,
     sceneText: 0.75,
     sceneNote: 0.75,
+    sceneCard: 0.5,
 } as const satisfies Record<SearchSourceKind, number>;
 /** How much one matching word counts: an exact-case match of a capitalised query word, a surface match, a match by stem alone. */
 export const MATCH_WEIGHTS = { exactCase: 1.3, surface: 1, stem: 0.6 } as const;
 /** A quoted phrase's own signal, beside its words. */
 export const PHRASE_BOOST = 1.5;
 
-export const SEARCH_SOURCE_KINDS = ['title', 'logline', 'name', 'label', 'summary', 'field', 'relationNote', 'relationField', 'sceneTitle', 'sceneText', 'sceneNote'] as const;
+export const SEARCH_SOURCE_KINDS = ['title', 'logline', 'name', 'label', 'summary', 'field', 'relationNote', 'relationField', 'sceneTitle', 'sceneText', 'sceneNote', 'sceneCard'] as const;
+/**
+ * A scene card's searched fields (the D36 addendum, decision C), in the card's order: a `sceneCard` source's `fieldKey`
+ * is one of them, and the result opens the scene on its Card tab.
+ */
+export const SEARCH_SCENE_CARD_FIELDS = ['goal', 'conflict', 'outcome', 'change'] as const;
+export type SearchSceneCardField = (typeof SEARCH_SCENE_CARD_FIELDS)[number];
 export type SearchSourceKind = (typeof SEARCH_SOURCE_KINDS)[number];
 
 /** Why a query is refused (400, `details.reason`). */

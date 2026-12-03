@@ -6,7 +6,8 @@
  *     deleted, restoring it, counting what it holds;
  *   - the discovery bypass (`workspace-deletion-discovery`, ids, names and dates only): the account's restorable
  *     workspaces, the purge's due list, the other memberships of an account;
- *   - the purge bypass (`workspace-purge`), as the owning role, in one transaction: lock, delete, the account.
+ *   - the purge bypass (`workspace-purge`), as the owning role, in one transaction: lock, delete, the account, the
+ *     audit trail and the platform's record of the purge (the D36 addendum, decision A).
  *
  * Every read is bounded. `deletedAt` is stamped by the database's clock for app_user (trigger
  * `workspace_deleted_at_is_now`), so the value this module writes is replaced.
@@ -85,6 +86,26 @@ export const WorkspaceDeletionRepository = {
     /** Delete a workspace due for purge, for good: its cascade takes every workspace-scoped row. */
     async purge(db: Db, workspaceId: string, cutoff: Date): Promise<number> {
         return db.$executeRaw`DELETE FROM "Workspace" WHERE "id" = ${workspaceId} AND "deletedAt" IS NOT NULL AND "deletedAt" <= ${cutoff}`;
+    },
+
+    /**
+     * Delete a PURGED workspace's audit trail (the D36 addendum, decision A), after its row: the append-only trigger
+     * admits these deletes only for a workspace whose row is gone and which this transaction names in the
+     * transaction-local `inkquisitor.workspace_purge` setting, and only for a role other than app_user. The trail's own
+     * lock first, so an append that raced the purge either lands before this delete (and goes with it) or is refused
+     * after it (an audit row for a workspace that does not exist is refused by trigger). Returns the rows deleted.
+     */
+    async deleteAuditTrail(db: Db, workspaceId: string): Promise<number> {
+        await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'audit:' + workspaceId}))`;
+        await db.$executeRaw`SELECT set_config('inkquisitor.workspace_purge', ${workspaceId}, true)`;
+        const deleted = await db.$executeRaw`DELETE FROM "AuditLog" WHERE "workspaceId" = ${workspaceId}`;
+        await db.$executeRaw`SELECT set_config('inkquisitor.workspace_purge', '', true)`;
+        return deleted;
+    },
+
+    /** The platform's one record of a purge: the workspace's id and the date (nothing else; never read by a request). */
+    async recordPurged(db: Db, workspaceId: string): Promise<void> {
+        await db.$executeRaw`INSERT INTO "PurgedWorkspace" ("purgedWorkspaceId", "purgedAt") VALUES (${workspaceId}, (now() AT TIME ZONE 'UTC')) ON CONFLICT ("purgedWorkspaceId") DO NOTHING`;
     },
 
     /** Delete an account (its sessions and sign-in links go by cascade; the rows it authored keep NULL as their author). */

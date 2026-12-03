@@ -106,18 +106,25 @@ describe('structure', () => {
         expect(await prisma.auditLog.count({ where: { workspaceId: ctx.workspaceId, action: 'MANUSCRIPT_ORDER_REBALANCED', detailsJson: { path: ['parentId'], equals: chapterId } } })).toBe(2);
     });
 
-    it('deletes a chapter holding scenes only when the count is confirmed', async () => {
-        const { chapterId } = await newScene('Doomed');
-        await expect(deleteChapter(ctx, bookId, chapterId)).rejects.toMatchObject({ details: { reason: 'NOT_EMPTY', scenes: 1 } });
-        await expect(deleteChapter(ctx, bookId, chapterId, 2)).rejects.toBeInstanceOf(ConflictError);
-        await deleteChapter(ctx, bookId, chapterId, 1);
-        expect(await prisma.manuscriptChapter.count({ where: { id: chapterId } })).toBe(0);
+    it('deletes a chapter holding scenes at once, softly (the D36 addendum: Recently deleted, no confirmation)', async () => {
+        const { chapterId, sceneId } = await newScene('Doomed');
+        const outline = (await deleteChapter(ctx, bookId, chapterId)).outline;
+        expect(outline.parts.flatMap((p) => p.chapters.map((c) => c.id))).not.toContain(chapterId);
+        expect(await prisma.manuscriptChapter.findUniqueOrThrow({ where: { id: chapterId }, select: { deletedAt: true, deletedWith: true } })).toEqual({ deletedAt: expect.any(Date), deletedWith: null });
+        expect(await prisma.manuscriptScene.findUniqueOrThrow({ where: { id: sceneId }, select: { deletedWith: true } })).toEqual({ deletedWith: 'CHAPTER' });
     });
 
-    it('deletes an empty part at once', async () => {
-        const part = await createPart(ctx, bookId, { title: 'Empty part' });
-        await deletePart(ctx, bookId, part.id);
-        expect(await prisma.manuscriptPart.count({ where: { id: part.id } })).toBe(0);
+    it('deletes a part holding scenes only when the count is confirmed; an empty part at once, softly', async () => {
+        const part = await createPart(ctx, bookId, { title: 'Full part' });
+        const chapter = await createChapter(ctx, bookId, { title: 'In it', partId: part.id });
+        await createScene(ctx, bookId, { chapterId: chapter.id, title: 'Held' });
+        await expect(deletePart(ctx, bookId, part.id)).rejects.toMatchObject({ details: { reason: 'NOT_EMPTY', scenes: 1, chapters: 1 } });
+        await expect(deletePart(ctx, bookId, part.id, 2)).rejects.toBeInstanceOf(ConflictError);
+        await deletePart(ctx, bookId, part.id, 1);
+        expect(await prisma.manuscriptPart.findUniqueOrThrow({ where: { id: part.id }, select: { deletedAt: true } })).toEqual({ deletedAt: expect.any(Date) });
+        const empty = await createPart(ctx, bookId, { title: 'Empty part' });
+        await deletePart(ctx, bookId, empty.id);
+        expect(await prisma.manuscriptPart.count({ where: { id: empty.id, deletedAt: null } })).toBe(0);
     });
 });
 

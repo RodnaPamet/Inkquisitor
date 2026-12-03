@@ -47,7 +47,7 @@ export const SCHEDULED_JOBS: readonly ScheduleDefinition[] = [
         // its deletion by the database's clock; a day's lateness is the most it waits.
         name: 'scene-purge',
         pattern: '23 3 * * *',
-        description: 'Delete for good every manuscript scene deleted more than 30 days ago, with its history and research proposals (Phase 5.H-a).',
+        description: 'Delete for good every manuscript scene, chapter and part deleted more than 30 days ago, with everything under it, its history and research proposals (Phase 5.H-a).',
         defaultPayload: {},
     },
     {

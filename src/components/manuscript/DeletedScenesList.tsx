@@ -1,11 +1,14 @@
 'use client';
 
 /**
- * A manuscript's Recently deleted scenes (Phase 5.H-a, issue #71), on the lifted `<EntityListPage>`: each scene
- * deleted in the last 30 days, its chapter, when it was deleted and until when it can be restored. Restore brings it
- * back with its text, note, card, links, history and research proposals — at its place, or at the end of its chapter
- * when that place is taken — and opens it; past the date the daily purge deletes it for good. Everyone who reads the
- * manuscript sees the list; restoring is for those who may edit it (`bible.edit`).
+ * A manuscript's Recently deleted (Phase 5.H-a, issue #71; the D36 addendum, decision D), on the lifted
+ * `<EntityListPage>`: each part, chapter and scene deleted in the last 30 days, where it came from, what it brings
+ * back, when it was deleted and until when it can be restored. Restore brings it back WHOLE — a chapter with the scenes
+ * its deletion hid, a part with its chapters and scenes, each scene with its text, note, card, links, history and
+ * research proposals — at its place, or at the end when that place is taken; a restored scene opens. A scene or
+ * chapter deleted on its own inside something deleted later is not listed until that is restored. Past the date the
+ * daily purge deletes it for good. Everyone who reads the manuscript sees the list; restoring is for those who may edit
+ * it (`bible.edit`).
  */
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -19,41 +22,63 @@ import { createColumns } from '@/components/ui/table';
 import { formatDate } from '@inkquisitor/ui/lib/format-date';
 import { APP_ROUTES } from '@/lib/app-routes';
 import { bibleFetch, reasonOf } from '@/lib/bible/api-client';
-import { MANUSCRIPT_API, type DeletedSceneView } from '@/lib/manuscript/api-client';
+import { MANUSCRIPT_API, type DeletedItemView } from '@/lib/manuscript/api-client';
 import { SCENE_RESTORE_DAYS } from '@/lib/manuscript/scene-retention';
 import { useManuscriptReason } from './messages';
 
 export interface DeletedScenesListProps {
     workspaceSlug: string;
     book: { id: string; title: string };
-    scenes: DeletedSceneView[];
+    items: DeletedItemView[];
     truncated?: boolean;
     canEdit: boolean;
 }
 
-export function DeletedScenesList({ workspaceSlug, book, scenes, truncated = false, canEdit }: DeletedScenesListProps) {
+type RestoreAnswer = { id: string; placement: 'ORIGINAL' | 'END_OF_CHAPTER' | 'AT_END'; sceneCount?: number; chapterCount?: number };
+
+export function DeletedScenesList({ workspaceSlug, book, items, truncated = false, canEdit }: DeletedScenesListProps) {
     const t = useTranslations('manuscript.deletedScenes');
     const reasonText = useManuscriptReason();
     const router = useRouter();
     const [restoring, setRestoring] = useState<string | null>(null);
+    const [restored, setRestored] = useState<ReadonlySet<string>>(new Set());
 
     const columns = useMemo(() => {
-        const nameOf = (s: DeletedSceneView) => s.title ?? t('untitled');
-        async function restore(s: DeletedSceneView) {
+        const nameOf = (s: DeletedItemView) => s.title ?? (s.level === 'part' ? t('untitledPart') : s.level === 'chapter' ? t('untitledChapter') : t('untitled'));
+        async function restore(s: DeletedItemView) {
             setRestoring(s.id);
             try {
-                const r = await bibleFetch<{ id: string; placement: 'ORIGINAL' | 'END_OF_CHAPTER' }>(MANUSCRIPT_API.restoreDeletedScene(workspaceSlug, book.id, s.id), { method: 'POST' });
-                toast.success(r.placement === 'ORIGINAL' ? t('restored', { title: nameOf(s) }) : t('restoredAtEnd', { title: nameOf(s) }));
-                router.push(APP_ROUTES.scene(workspaceSlug, book.id, r.id));
+                const r = await bibleFetch<RestoreAnswer>(MANUSCRIPT_API.restoreDeleted(workspaceSlug, book.id, s.level, s.id), { method: 'POST' });
+                if (s.level === 'scene') {
+                    toast.success(r.placement === 'ORIGINAL' ? t('restored', { title: nameOf(s) }) : t('restoredAtEnd', { title: nameOf(s) }));
+                    router.push(APP_ROUTES.scene(workspaceSlug, book.id, r.id));
+                    return;
+                }
+                toast.success(s.level === 'chapter' ? t('restoredChapter', { title: nameOf(s), scenes: r.sceneCount ?? 0 }) : t('restoredPart', { title: nameOf(s), chapters: r.chapterCount ?? 0, scenes: r.sceneCount ?? 0 }));
+                setRestored((done) => new Set([...done, s.id]));
+                setRestoring(null);
+                router.refresh();
             } catch (err) {
                 toast.error(reasonText(reasonOf(err)));
                 setRestoring(null);
             }
         }
-        return createColumns<DeletedSceneView>([
+        const contents = (s: DeletedItemView) =>
+            s.level === 'scene'
+                ? t('words', { count: s.wordCount })
+                : s.level === 'chapter'
+                  ? `${t('scenes', { count: s.sceneCount })} · ${t('words', { count: s.wordCount })}`
+                  : `${t('chapters', { count: s.chapterCount })} · ${t('scenes', { count: s.sceneCount })} · ${t('words', { count: s.wordCount })}`;
+        return createColumns<DeletedItemView>([
             { id: 'title', header: t('columns.title'), cell: ({ row }) => <span className="font-medium text-content-emphasis">{nameOf(row.original)}</span> },
-            { id: 'chapter', header: t('columns.chapter'), cell: ({ row }) => row.original.chapterTitle ?? t('untitledChapter') },
-            { id: 'words', header: t('columns.words'), cell: ({ row }) => t('words', { count: row.original.wordCount }) },
+            { id: 'level', header: t('columns.level'), cell: ({ row }) => t(`level.${row.original.level}`) },
+            {
+                id: 'where',
+                header: t('columns.where'),
+                cell: ({ row }) =>
+                    row.original.level === 'part' ? t('manuscriptTop') : (row.original.parentTitle ?? (row.original.level === 'scene' ? t('untitledChapter') : t('untitledPart'))),
+            },
+            { id: 'contents', header: t('columns.contents'), cell: ({ row }) => contents(row.original) },
             { id: 'deleted', header: t('columns.deleted'), cell: ({ row }) => formatDate(row.original.deletedAt) },
             { id: 'until', header: t('columns.until'), cell: ({ row }) => formatDate(row.original.restorableUntil) },
             ...(canEdit
@@ -61,16 +86,16 @@ export function DeletedScenesList({ workspaceSlug, book, scenes, truncated = fal
                       {
                           id: 'restore',
                           header: t('columns.action'),
-                          cell: ({ row }: { row: { original: DeletedSceneView } }) => (
+                          cell: ({ row }: { row: { original: DeletedItemView } }) => (
                               <Button
                                   variant="secondary"
                                   size="sm"
                                   icon={<RotateCcw className="size-3.5" aria-hidden="true" />}
                                   loading={restoring === row.original.id}
-                                  disabled={restoring !== null}
+                                  disabled={restoring !== null || restored.has(row.original.id)}
                                   onClick={() => void restore(row.original)}
                                   aria-label={t('restoreAria', { title: nameOf(row.original) })}
-                                  data-testid={`restore-scene-${row.original.id}`}
+                                  data-testid={`restore-${row.original.level}-${row.original.id}`}
                               >
                                   {t('restore')}
                               </Button>
@@ -79,19 +104,19 @@ export function DeletedScenesList({ workspaceSlug, book, scenes, truncated = fal
                   ]
                 : []),
         ]);
-    }, [t, workspaceSlug, book.id, router, reasonText, restoring, canEdit]);
+    }, [t, workspaceSlug, book.id, router, reasonText, restoring, restored, canEdit]);
 
     return (
-        <EntityListPage<DeletedSceneView>
+        <EntityListPage<DeletedItemView>
             header={{
                 breadcrumbs: [{ label: book.title, href: APP_ROUTES.book(workspaceSlug, book.id) }, { label: t('breadcrumbManuscript'), href: APP_ROUTES.manuscript(workspaceSlug, book.id) }, { label: t('title') }],
                 title: t('title'),
-                description: truncated ? t('truncated', { count: scenes.length, days: SCENE_RESTORE_DAYS }) : t('description', { days: SCENE_RESTORE_DAYS }),
+                description: truncated ? t('truncated', { count: items.length, days: SCENE_RESTORE_DAYS }) : t('description', { days: SCENE_RESTORE_DAYS }),
             }}
             table={{
-                data: scenes,
+                data: items.filter((i) => !restored.has(i.id)),
                 columns,
-                getRowId: (s) => s.id,
+                getRowId: (s) => `${s.level}:${s.id}`,
                 selectionEnabled: false,
                 emptyState: <EmptyState icon={Trash2} title={t('empty')} description={t('emptyHint', { days: SCENE_RESTORE_DAYS })} />,
                 resourceName: (plural) => (plural ? t('resourcePlural') : t('resourceSingular')),

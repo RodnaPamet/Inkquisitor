@@ -1,7 +1,8 @@
 /**
  * PATCH  …/manuscript/parts/:partId — rename `{ title }` (Phase 5.1, `bible.edit`).
- * DELETE …/manuscript/parts/:partId?confirmScenes=N — delete it; one still holding scenes is refused 409 NOT_EMPTY
- *        unless `confirmScenes` names that very count (`bible.edit`).
+ * DELETE …/manuscript/parts/:partId?confirmScenes=N — delete it SOFTLY with its chapters and scenes (Recently
+ *        deleted, 30 days; the D36 addendum, decision D); one still holding scenes is refused 409 NOT_EMPTY unless
+ *        `confirmScenes` names that very count (`bible.edit`).
  */
 import { NextResponse } from 'next/server';
 import { withApiErrorHandling } from '@/lib/errors/api';

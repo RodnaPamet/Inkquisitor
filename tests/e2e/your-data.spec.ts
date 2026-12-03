@@ -21,7 +21,9 @@ async function expectNoAxeViolations(page: Page, label: string, include?: string
 /**
  * Phase 5.H-a against the production build:
  *   - a deleted scene waits in Recently deleted and comes back whole (issue #71); the manuscript says no AI writes it;
- *   - word search finds a scene's words and opens the editor at the match (D33 addendum A);
+ *   - so does a deleted chapter, with its scenes, from the undo toast alone (the D36 addendum, decision D);
+ *   - word search finds a scene's words and opens the editor at the match (D33 addendum A), and a word of its card opens
+ *     the scene on its Card tab (the D36 addendum, decision C);
  *   - Settings says how Inkquisitor uses AI (D3), exports everything as an encrypted archive under a passphrase, and
  *     deletes the workspace, which its owner restores from the page a person with no workspace lands on (D36).
  */
@@ -53,7 +55,7 @@ test('a deleted scene is restored whole; search opens the editor at a scene’s 
     await expect(main.getByTestId('manuscript-d3-line')).toBeVisible();
     await main.getByRole('button', { name: 'Delete Low tide' }).click();
     await expect(main.getByTestId('manuscript-scene')).toHaveCount(0);
-    await expect.poll(async () => ((await (await page.request.get(`${m}/deleted-scenes`)).json()) as { scenes: unknown[] }).scenes.length, { timeout: 15_000 }).toBe(1);
+    await expect.poll(async () => ((await (await page.request.get(`${m}/deleted`)).json()) as { items: unknown[] }).items.length, { timeout: 15_000 }).toBe(1);
     await page.reload();
     await main.locator('#manuscript-recently-deleted').click();
     await expect(main.getByTestId('deleted-scenes-table')).toContainText('Low tide');
@@ -61,6 +63,31 @@ test('a deleted scene is restored whole; search opens the editor at a scene’s 
     await main.getByRole('button', { name: 'Restore Low tide' }).click();
     await expect(page).toHaveURL(new RegExp(`/manuscript/scenes/${scene.id}$`));
     await expect(main.getByTestId('scene-text').getByRole('textbox')).toContainText('The ferrywoman rowed past the breakwater at dusk.');
+
+    // A word of the scene's card: the result opens the scene on its Card tab.
+    const card = await page.request.put(`${m}/scenes/${scene.id}/card`, { data: { baseVersion: 0, goal: 'Reach the lighthouse before the squall.', conflict: null, outcome: null, change: null } });
+    expect(card.ok()).toBe(true);
+    await page.goto(`/w/${slug}/books/${book.id}`);
+    await main.locator('#book-search-input').fill('squall');
+    await expect(main.getByTestId('book-search-scene-link')).toHaveAttribute('href', new RegExp(`/manuscript/scenes/${scene.id}\\?panel=card$`));
+    await main.getByTestId('book-search-scene-link').click();
+    await expect(main.getByTestId('scene-card-value-goal')).toContainText('Reach the lighthouse before the squall.');
+
+    // Delete the whole chapter: no confirmation (it is restorable), the undo toast lets it go; restored whole.
+    await page.goto(`/w/${slug}/books/${book.id}/manuscript`);
+    await main.getByRole('button', { name: 'Delete The Harbour' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(main.getByTestId('manuscript-chapter')).toHaveCount(0);
+    await expect.poll(async () => ((await (await page.request.get(`${m}/deleted`)).json()) as { items: Array<{ level: string }> }).items.map((i) => i.level), { timeout: 15_000 }).toEqual(['chapter']);
+    expect((await page.request.get(`${m}/scenes/${scene.id}`)).status()).toBe(404);
+    await page.reload();
+    await main.locator('#manuscript-recently-deleted').click();
+    await expect(main.getByTestId('deleted-scenes-table')).toContainText('The Harbour');
+    await main.getByRole('button', { name: 'Restore The Harbour' }).click();
+    await expect(main.getByTestId('deleted-scenes-table')).not.toContainText('The Harbour');
+    await page.goto(`/w/${slug}/books/${book.id}/manuscript`);
+    await expect(main.getByTestId('manuscript-scene')).toHaveCount(1);
+    await expect(main.getByTestId('manuscript-scene')).toContainText('Low tide');
 });
 
 test('settings: how Inkquisitor uses AI, export everything, and a deleted workspace restored', async ({ page }) => {

@@ -110,6 +110,30 @@ function modelModules(): string[] {
     return [...new Set([...MODEL_CORE, ...importers.map(repoRelative)])].sort();
 }
 
+/**
+ * `import()` / `require()` calls whose specifier is not a literal: an edge the graph cannot see, so a model module
+ * reached through one would be missing from both the derivation and the reach (5.H-a review). None may exist in src —
+ * but a template that can only name a JSON file (a `.json` tail: the message catalogue, `src/i18n.ts`) loads data,
+ * never code, and is not counted.
+ */
+function computedImports(source: string, fileName = 'x.ts'): number {
+    const sf = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, fileName.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+    let n = 0;
+    const visit = (node: ts.Node): void => {
+        if (
+            ts.isCallExpression(node) &&
+            (node.expression.kind === ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(node.expression) && node.expression.text === 'require')) &&
+            !(node.arguments.length >= 1 && ts.isStringLiteralLike(node.arguments[0])) &&
+            !(node.arguments.length >= 1 && ts.isTemplateExpression(node.arguments[0]) && node.arguments[0].templateSpans.at(-1)!.literal.text.endsWith('.json'))
+        ) {
+            n++;
+        }
+        ts.forEachChild(node, visit);
+    };
+    visit(sf);
+    return n;
+}
+
 /** The feature seams found by NAME (the 5.1 guard's list): the derivation above must hold every one. */
 function seamsByName(): string[] {
     return repoFiles({ under: 'src', extensions: ['.ts', '.tsx'] })
@@ -355,6 +379,8 @@ describe('the text write path never reaches the model layer', () => {
     const models = new Set(modelModules());
 
     it('the model-calling modules come from the import graph and include every feature seam (5.H-a)', () => {
+        // The core exists where the derivation looks (a renamed core file would shrink the set silently).
+        expect(MODEL_CORE.filter((f) => !fs.existsSync(abs(f)))).toEqual([]);
         const derived = modelModules();
         // Every seam found by name is a direct importer of the core: the derivation is never narrower than the 5.1 list.
         expect(seamsByName().filter((f) => !derived.includes(f))).toEqual([]);
@@ -365,6 +391,19 @@ describe('the text write path never reaches the model layer', () => {
             .filter((x) => /\b(clientForRun|callStructured|runServerToolLoop)\s*\(/.test(x.text) && !x.rel.startsWith('src/lib/ai/'));
         expect(callers.length).toBeGreaterThan(0);
         expect(callers.map((c) => c.rel).filter((f) => !derived.includes(f))).toEqual([]);
+    });
+
+    it('no module in src imports by a computed specifier (an edge the graph could not see), and the detector sees one', () => {
+        const hidden = repoFiles({ under: 'src', extensions: ['.ts', '.tsx'] })
+            .filter((f) => computedImports(fs.readFileSync(f, 'utf8'), f) > 0)
+            .map(repoRelative);
+        expect(hidden).toEqual([]);
+        expect(computedImports("const m = await import('@/lib/ai/client');")).toBe(0);
+        expect(computedImports('const m = await import(`@/lib/ai/client`);')).toBe(0);
+        expect(computedImports('const name = "client"; const m = await import(`@/lib/ai/${name}`);')).toBe(1);
+        expect(computedImports('const p = "./x"; const m = require(p);')).toBe(1);
+        expect(computedImports('const m = await import(`../messages/${locale}.json`);')).toBe(0);
+        expect(computedImports('const m = await import(`./${name}.json.ts`);')).toBe(1);
     });
 
     it('no module the writer or its callers reach is a model module', () => {
