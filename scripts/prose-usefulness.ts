@@ -19,7 +19,7 @@
  * The model judge is not here: it runs in the Evals workflow only (`npm run packs:evaluate -- --prose-judge`).
  * Nothing here reads the network or a database.
  */
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { corpusFindings, type CorpusFinding } from '../src/lib/prose-checks/usefulness/corpus';
 import { CORPUS_DIR, corpusHash, loadCorpusBooks, loadHeldOutBooks } from '../src/lib/prose-checks/usefulness/load';
@@ -48,10 +48,6 @@ function rubricInput(f: CorpusFinding): RubricInput & { key: string } {
 const current = corpusFindings(books);
 
 if (args.includes('--write-sample')) {
-    if (existsSync(SAMPLE_FILE) && !args.includes('--force')) {
-        process.stderr.write(`prose:usefulness: ${SAMPLE_FILE} exists and is frozen (pass --force to redraw it, and say why in the implementation note)\n`);
-        process.exit(2);
-    }
     const population: Record<string, string[]> = {};
     for (const f of current) (population[f.ruleId] ??= []).push(f.key);
     const drawn = new Set(Object.values(drawSample(population, SAMPLE_SIZE, SAMPLE_SEED)).flat());
@@ -70,13 +66,32 @@ if (args.includes('--write-sample')) {
         population,
         items,
     };
-    writeFileSync(SAMPLE_FILE, JSON.stringify(sample, null, 1) + '\n');
+    // The frozen sample is refused atomically (flag 'wx': the open fails if the file exists), never by a separate
+    // existence check first, which another writer could race.
+    try {
+        writeFileSync(SAMPLE_FILE, JSON.stringify(sample, null, 1) + '\n', { flag: args.includes('--force') ? 'w' : 'wx' });
+    } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+        process.stderr.write(`prose:usefulness: ${SAMPLE_FILE} exists and is frozen (pass --force to redraw it, and say why in the implementation note)\n`);
+        process.exit(2);
+    }
     out(`prose:usefulness: drew ${items.length} findings of ${current.length} into ${SAMPLE_FILE}`);
     process.exit(0);
 }
 
 const sample = JSON.parse(readFileSync(SAMPLE_FILE, 'utf8')) as UsefulnessSample;
-const overrules: Overrule[] = existsSync(OVERRULES_FILE) ? (JSON.parse(readFileSync(OVERRULES_FILE, 'utf8')) as { overrules: Overrule[] }).overrules : [];
+const overrules: Overrule[] = readOverrules();
+
+function readOverrules(): Overrule[] {
+    let raw: string;
+    try {
+        raw = readFileSync(OVERRULES_FILE, 'utf8');
+    } catch (err) {
+        if ((err as NodeJS.ErrnoException).code === 'ENOENT') return [];
+        throw err;
+    }
+    return (JSON.parse(raw) as { overrules: Overrule[] }).overrules;
+}
 const personOfItem = (i: SampleItem) => personOf.get(i.bookId) ?? null;
 const before = usefulnessByRule(labelFindings(sample.items.map((i) => ({ ...i, person: personOfItem(i) })), overrules));
 const raisedNow = new Set(current.map((f) => f.key));
