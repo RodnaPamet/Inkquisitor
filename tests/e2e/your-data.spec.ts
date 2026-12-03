@@ -71,7 +71,8 @@ test('a deleted scene is restored whole; search opens the editor at a scene’s 
     await main.locator('#book-search-input').fill('squall');
     await expect(main.getByTestId('book-search-scene-link')).toHaveAttribute('href', new RegExp(`/manuscript/scenes/${scene.id}\\?panel=card$`));
     await main.getByTestId('book-search-scene-link').click();
-    await expect(main.getByTestId('scene-card-value-goal')).toContainText('Reach the lighthouse before the squall.');
+    // The Card tab is open (an owner edits it: the field is its textarea).
+    await expect(main.locator('#scene-card-goal')).toHaveValue('Reach the lighthouse before the squall.');
 
     // Delete the whole chapter: no confirmation (it is restorable), the undo toast lets it go; restored whole.
     await page.goto(`/w/${slug}/books/${book.id}/manuscript`);
@@ -124,6 +125,8 @@ test('settings: how Inkquisitor uses AI, export everything, and a deleted worksp
     expect((await page.request.get(`/api/w/${slug}/books`)).status()).toBe(404);
     const restorable = page.getByTestId('restorable-workspaces');
     await expect(restorable).toContainText(creds.workspaceName);
+    // The export's toast may still be leaving (a toast mid-fade reads as low contrast to axe): wait for it to go.
+    await expect(page.locator('[data-sonner-toast]')).toHaveCount(0, { timeout: 15_000 });
     await expectNoAxeViolations(page, 'no workspace, with a workspace to restore');
     await restorable.getByRole('button', { name: `Restore ${creds.workspaceName}` }).click();
     await expect(page).toHaveURL(new RegExp(`/w/${slug}/books$`), { timeout: 15_000 });

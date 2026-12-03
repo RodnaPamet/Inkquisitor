@@ -177,6 +177,7 @@
       "@tiptap/core": "^3.34.0",
       "@tiptap/pm": "$@tiptap/pm",
       "@tiptap/react": "$@tiptap/react"
-    }
+    },
+    "cross-spawn": "7.1.2"
   }
 }
