@@ -137,7 +137,7 @@ describe('deploy/postgres/Dockerfile — postgres:16-alpine plus pinned pgvector
         // Trivy (CRITICAL,HIGH, ignore-unfixed) fails the Docker check on a
         // base package with a fix; the floor keeps a cached layer honest.
         expect(ops[9].op).toBe('RUN');
-        expect(ops[9].args.trim()).toBe('apk add --no-cache --upgrade "libxml2>=2.13.9-r3"');
+        expect(ops[9].args.trim()).toBe('apk add --no-cache --upgrade "libxml2>=2.13.9-r3" "busybox>=1.37.0-r32" "libssl3>=3.5.10-r0" "libcrypto3>=3.5.10-r0"');
     });
 });
 

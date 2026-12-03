@@ -1,0 +1,167 @@
+/**
+ * The daily manuscript purge (Phase 5.H-a, issue #71, and the D36 addendum, decision D; the `scene-purge` job): delete
+ * for good every scene, chapter and part deleted ON ITS OWN more than `SCENE_RESTORE_DAYS` (30) days ago, by the
+ * DATABASE's clock, with everything under it.
+ *
+ *   1. DISCOVERY, across workspaces, ids only: the one place a row-level security bypass is taken
+ *      (`scene-purge-discovery`), reading `(id, workspaceId, bookId)` of the rows whose `deletedAt` is at or before the
+ *      cutoff and whose `deletedWith` is NULL (a row hidden by a deletion above it goes with that one), oldest first, a
+ *      bounded batch of each level a run (the next run takes the rest). Scenes first, then chapters, then parts: a row
+ *      deleted on its own before its parent was deleted is due first anyway.
+ *   2. Each row is then purged in one transaction as the OWNING role (`scene-purge`: app_user holds no DELETE on the
+ *      append-only version tables, and keeps none), as the system: the row is locked only if it is still due (a
+ *      restore that won the race leaves it alone) and deleted — its chapters, scenes and every scene's links, card,
+ *      research proposals, draft facts and mismatches, thread links and scene sessions go by cascade — then every
+ *      purged scene's book-keyed HISTORY (text, note and card versions, which carry no foreign key to the scene), and
+ *      a `MANUSCRIPT_{SCENE,CHAPTER,PART}_PURGED` audit row (ids and counts) commits with it. The version tables'
+ *      append-only triggers admit those deletes only once the scene row is gone AND the transaction names that scene
+ *      (`SceneHistoryRepository.deleteForGoneScene`). The audit row is appended under the workspace's row-level
+ *      security (`bindWorkspaceInTransaction`), as sign-up does.
+ *
+ * One row's failure is logged and counted, never thrown: the others still go, and the failed one is due again
+ * tomorrow. Idempotent: a row purged once is not found again.
+ */
+import { randomUUID } from 'node:crypto';
+import type { Prisma, PrismaClient } from '@prisma/client';
+import { logEvent } from '@/app-layer/events/audit';
+import {
+    ManuscriptChapterRepository,
+    ManuscriptPartRepository,
+    ManuscriptRepository,
+    ManuscriptSceneRepository,
+    SceneHistoryRepository,
+} from '@/app-layer/repositories/manuscript.repository';
+import { sceneRestoreCutoff } from '@/lib/manuscript/scene-retention';
+import { SCENES_PER_MANUSCRIPT_MAX } from '@/lib/manuscript/vocabulary';
+import { bindWorkspaceInTransaction, runWithoutRls } from '@/lib/db/rls-middleware';
+import { logger } from '@/lib/observability/logger';
+import { safeErrorMessage } from '@/lib/observability/safe-error';
+
+/** Scenes purged at most per run. */
+export const SCENE_PURGE_BATCH = 500;
+/** Chapters and parts purged at most per run (each may take thousands of scenes with it). */
+export const CHAPTER_PURGE_BATCH = 100;
+export const PART_PURGE_BATCH = 20;
+/** Chapter or scene ids one purge reads at most: live and recently deleted rows of a manuscript stay far below it. */
+const ID_READ_MAX = SCENES_PER_MANUSCRIPT_MAX * 4;
+/** A part's purge deletes every scene of a large manuscript and their histories. */
+const PURGE_TX_TIMEOUT_MS = 10 * 60 * 1000;
+
+export interface ScenePurgeResult {
+    due: number;
+    purged: number;
+    /** Due when found, but restored (or already gone) by the time it was locked. */
+    skipped: number;
+    failed: number;
+    /** True when more rows were due than one run takes. */
+    more: boolean;
+    /** Per level (the totals above are their sums). */
+    levels: Record<'scene' | 'chapter' | 'part', { due: number; purged: number; skipped: number; failed: number; more: boolean }>;
+}
+
+type Due = { id: string; workspaceId: string; bookId: string };
+type Tx = Prisma.TransactionClient;
+
+/** Ids read for a chapter's or part's purge: never silently fewer than there are (a cut fails that row, logged, retried). */
+function whole(ids: string[], take: number, what: string): string[] {
+    if (ids.length >= take) throw new Error(`manuscript purge: more ${what} than one transaction reads`);
+    return ids;
+}
+
+/** Every purged scene's history, deleted after its row (the trigger admits it only for a gone scene the transaction names). */
+async function deleteHistories(db: Tx, workspaceId: string, bookId: string, sceneIds: readonly string[]) {
+    const total = { versionCount: 0, noteVersionCount: 0, cardVersionCount: 0 };
+    for (const id of sceneIds) {
+        const h = await SceneHistoryRepository.deleteForGoneScene(db, workspaceId, bookId, id);
+        total.versionCount += h.versionCount;
+        total.noteVersionCount += h.noteVersionCount;
+        total.cardVersionCount += h.cardVersionCount;
+    }
+    return total;
+}
+
+/** One level's purge: discovery outside row-level security, then each row in a transaction of its own. */
+async function purgeLevel(
+    level: 'scene' | 'chapter' | 'part',
+    batch: number,
+    discover: (db: PrismaClient, cutoff: Date, take: number) => Promise<Due[]>,
+    purgeOne: (db: Tx, row: Due, cutoff: Date) => Promise<Record<string, number> | null>,
+) {
+    const due = await runWithoutRls({ reason: 'scene-purge-discovery' }, async (db) => {
+        const [{ now }] = await db.$queryRaw<Array<{ now: Date }>>`SELECT now() AS "now"`;
+        return discover(db, sceneRestoreCutoff(now), batch + 1);
+    });
+    const out = { due: Math.min(due.length, batch), purged: 0, skipped: 0, failed: 0, more: due.length > batch };
+    const action = level === 'scene' ? 'MANUSCRIPT_SCENE_PURGED' : level === 'chapter' ? 'MANUSCRIPT_CHAPTER_PURGED' : 'MANUSCRIPT_PART_PURGED';
+    const entityType = level === 'scene' ? 'ManuscriptScene' : level === 'chapter' ? 'ManuscriptChapter' : 'ManuscriptPart';
+    for (const row of due.slice(0, batch)) {
+        const ctx = { workspaceId: row.workspaceId, requestId: randomUUID() };
+        try {
+            // As the OWNING role (app_user holds no DELETE on the version tables, by design): the row, then the histories,
+            // then — bound to the workspace's row-level security — the audit row, in one transaction.
+            const purged = await runWithoutRls({ reason: 'scene-purge' }, (client) =>
+                client.$transaction(
+                    async (db) => {
+                        const cutoff = sceneRestoreCutoff(await ManuscriptRepository.dbNow(db));
+                        const counts = await purgeOne(db, row, cutoff);
+                        if (!counts) return false;
+                        await bindWorkspaceInTransaction(db, ctx);
+                        await logEvent(ctx, { action, entityType, entityId: row.id, details: { bookId: row.bookId, ...counts } }, { db, actorType: 'SYSTEM' });
+                        return true;
+                    },
+                    { maxWait: 10_000, timeout: PURGE_TX_TIMEOUT_MS },
+                ),
+            );
+            if (purged) out.purged++;
+            else out.skipped++;
+        } catch (err) {
+            out.failed++;
+            logger.error('manuscript purge failed for one row', { component: 'scene-purge', level, workspaceId: row.workspaceId, bookId: row.bookId, id: row.id, error: safeErrorMessage(err) });
+        }
+    }
+    return out;
+}
+
+export async function purgeDeletedScenes(options: { batch?: number; chapterBatch?: number; partBatch?: number } = {}): Promise<ScenePurgeResult> {
+    const scene = await purgeLevel(
+        'scene',
+        options.batch ?? SCENE_PURGE_BATCH,
+        (db, cutoff, take) => ManuscriptSceneRepository.listPurgeDue(db, cutoff, take),
+        async (db, row, cutoff) => {
+            if ((await ManuscriptSceneRepository.purge(db, row.workspaceId, row.bookId, row.id, cutoff)) !== 1) return null;
+            return deleteHistories(db, row.workspaceId, row.bookId, [row.id]);
+        },
+    );
+    const chapter = await purgeLevel(
+        'chapter',
+        options.chapterBatch ?? CHAPTER_PURGE_BATCH,
+        (db, cutoff, take) => ManuscriptChapterRepository.listPurgeDue(db, cutoff, take),
+        async (db, row, cutoff) => {
+            // Every scene under it, in any state, read BEFORE the cascade takes their rows (their histories go after).
+            const sceneIds = whole(await ManuscriptSceneRepository.idsOfChapters(db, row.workspaceId, row.bookId, [row.id], ID_READ_MAX), ID_READ_MAX, 'scenes');
+            if ((await ManuscriptChapterRepository.purge(db, row.workspaceId, row.bookId, row.id, cutoff)) !== 1) return null;
+            return { sceneCount: sceneIds.length, ...(await deleteHistories(db, row.workspaceId, row.bookId, sceneIds)) };
+        },
+    );
+    const part = await purgeLevel(
+        'part',
+        options.partBatch ?? PART_PURGE_BATCH,
+        (db, cutoff, take) => ManuscriptPartRepository.listPurgeDue(db, cutoff, take),
+        async (db, row, cutoff) => {
+            const chapterIds = whole(await ManuscriptChapterRepository.idsOfPart(db, row.workspaceId, row.bookId, row.id, ID_READ_MAX), ID_READ_MAX, 'chapters');
+            const sceneIds = whole(await ManuscriptSceneRepository.idsOfChapters(db, row.workspaceId, row.bookId, chapterIds, ID_READ_MAX), ID_READ_MAX, 'scenes');
+            if ((await ManuscriptPartRepository.purge(db, row.workspaceId, row.bookId, row.id, cutoff)) !== 1) return null;
+            return { chapterCount: chapterIds.length, sceneCount: sceneIds.length, ...(await deleteHistories(db, row.workspaceId, row.bookId, sceneIds)) };
+        },
+    );
+    const levels = { scene, chapter, part };
+    const all = [scene, chapter, part];
+    return {
+        due: all.reduce((n, l) => n + l.due, 0),
+        purged: all.reduce((n, l) => n + l.purged, 0),
+        skipped: all.reduce((n, l) => n + l.skipped, 0),
+        failed: all.reduce((n, l) => n + l.failed, 0),
+        more: all.some((l) => l.more),
+        levels,
+    };
+}

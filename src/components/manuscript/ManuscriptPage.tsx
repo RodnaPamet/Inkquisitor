@@ -6,10 +6,13 @@
  * move (earlier / later, by keyboard as by pointer) and delete, and the import.
  *
  * One untitled part is shown as no part level at all (`singleDefaultPart`).
- * Deleting a scene goes through `useToastWithUndo` (the row hides at once and
- * the delete waits out the toast); deleting a chapter or part that holds scenes
- * first says how many go, then waits out the toast too. Refusals are worded from
- * their reasons. A reader reads the outline and opens scenes to read.
+ * Deleting a scene or a chapter goes through `useToastWithUndo` (the row hides
+ * at once and the delete waits out the toast), and the deleted one then waits
+ * in Recently deleted for 30 days, restorable whole (5.H-a; the D36 addendum,
+ * decision D). Deleting a PART that holds scenes first says how many it hides —
+ * a part is a large thing to hide by one click — then waits out the toast too.
+ * Refusals are worded from their reasons. A reader reads the outline and opens
+ * scenes to read.
  *
  * Phase 5.2 (D34): each chapter can have its prose checks re-run, and the
  * book's prose-check settings (rules, the inclusive-language switch, dismissed
@@ -42,8 +45,8 @@ export interface ManuscriptPageProps {
 
 type Level = 'part' | 'chapter' | 'scene';
 
+/** A non-empty part waiting for the author's confirmation (how many scenes it hides with it). */
 interface PendingDelete {
-    level: 'part' | 'chapter';
     id: string;
     title: string;
     scenes: number;
@@ -81,6 +84,7 @@ function InlineTitle({ id, value, placeholder, label, onSave }: { id: string; va
 
 export function ManuscriptPage({ workspaceSlug, book, initial, canEdit }: ManuscriptPageProps) {
     const t = useTranslations('manuscript.outline');
+    const tAi = useTranslations('aiUse');
     const reasonText = useManuscriptReason();
     const triggerUndo = useToastWithUndo();
     const [outline, setOutline] = useState<OutlineView>(initial);
@@ -148,7 +152,7 @@ export function ManuscriptPage({ workspaceSlug, book, initial, canEdit }: Manusc
 
     function deleteWithUndo(level: Level, id: string, title: string, confirmScenes?: number) {
         hide(id, true);
-        const url = level === 'part' ? MANUSCRIPT_API.part(slug, book.id, id, confirmScenes) : level === 'chapter' ? MANUSCRIPT_API.chapter(slug, book.id, id, confirmScenes) : MANUSCRIPT_API.scene(slug, book.id, id);
+        const url = level === 'part' ? MANUSCRIPT_API.part(slug, book.id, id, confirmScenes) : level === 'chapter' ? MANUSCRIPT_API.chapter(slug, book.id, id) : MANUSCRIPT_API.scene(slug, book.id, id);
         triggerUndo({
             message: t(`deleted.${level}`, { title }),
             undoMessage: t('undo'),
@@ -175,6 +179,14 @@ export function ManuscriptPage({ workspaceSlug, book, initial, canEdit }: Manusc
                     <h1 className="text-2xl font-semibold text-content-emphasis">{t('title')}</h1>
                     <p className="text-sm text-content-muted" data-testid="manuscript-totals">
                         {outline.totals.scenes === 0 ? t('notStarted') : t('totals', { words: outline.totals.words, chapters: outline.totals.chapters, scenes: outline.totals.scenes })}
+                    </p>
+                    {outline.totals.recentlyDeleted > 0 ? (
+                        <Link href={APP_ROUTES.recentlyDeleted(slug, book.id)} className="text-sm font-medium text-content-brand hover:underline" id="manuscript-recently-deleted">
+                            {t('recentlyDeleted', { count: outline.totals.recentlyDeleted })}
+                        </Link>
+                    ) : null}
+                    <p className="text-xs text-content-muted" data-testid="manuscript-d3-line">
+                        {tAi('editorLine')}
                     </p>
                 </div>
                 {canEdit ? (
@@ -219,7 +231,7 @@ export function ManuscriptPage({ workspaceSlug, book, initial, canEdit }: Manusc
                                             onClick={() => {
                                                 const scenes = part.chapters.reduce((n, c) => n + c.scenes.length, 0);
                                                 const name = part.title ?? t('untitledPart', { n: pi + 1 });
-                                                if (scenes > 0) setConfirm({ level: 'part', id: part.id, title: name, scenes });
+                                                if (scenes > 0) setConfirm({ id: part.id, title: name, scenes });
                                                 else deleteWithUndo('part', part.id, name);
                                             }}
                                             aria-label={t('delete', { what: part.title ?? t('untitledPart', { n: pi + 1 }) })}
@@ -258,7 +270,7 @@ export function ManuscriptPage({ workspaceSlug, book, initial, canEdit }: Manusc
                                                             variant="secondary"
                                                             size="sm"
                                                             icon={<Trash2 className="size-4" aria-hidden="true" />}
-                                                            onClick={() => (scenes.length > 0 ? setConfirm({ level: 'chapter', id: chapter.id, title: chapterName, scenes: scenes.length }) : deleteWithUndo('chapter', chapter.id, chapterName))}
+                                                            onClick={() => deleteWithUndo('chapter', chapter.id, chapterName)}
                                                             aria-label={t('delete', { what: chapterName })}
                                                         />
                                                     </div>
@@ -309,7 +321,10 @@ export function ManuscriptPage({ workspaceSlug, book, initial, canEdit }: Manusc
                     }}
                     title={t('confirmTitle', { title: confirm.title })}
                 >
-                    <Modal.Header title={t('confirmTitle', { title: confirm.title })} description={t(`confirmHelp.${confirm.level}`, { scenes: confirm.scenes })} />
+                    <Modal.Header
+                        title={t('confirmTitle', { title: confirm.title })}
+                        description={t('confirmHelp.part', { scenes: confirm.scenes })}
+                    />
                     <Modal.Actions>
                         <Button type="button" variant="secondary" onClick={() => setConfirm(null)}>
                             {t('cancel')}
@@ -321,7 +336,7 @@ export function ManuscriptPage({ workspaceSlug, book, initial, canEdit }: Manusc
                             onClick={() => {
                                 const c = confirm;
                                 setConfirm(null);
-                                deleteWithUndo(c.level, c.id, c.title, c.scenes);
+                                deleteWithUndo('part', c.id, c.title, c.scenes);
                             }}
                             id="manuscript-confirm-delete"
                         >

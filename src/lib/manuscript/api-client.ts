@@ -13,6 +13,7 @@
  * Client-safe: no imports but types and the client-safe vocabulary.
  */
 import type { OutlineView } from '@/app-layer/usecases/manuscript-common';
+import type { DeletedItemView, DeletedLevel } from '@/app-layer/usecases/manuscript';
 import type { BeatSceneView, SceneLinkView, SceneVersionMetaView, SceneVersionPage, SceneView } from '@/app-layer/usecases/manuscript-scenes';
 import type { SceneTextResult } from '@/app-layer/usecases/manuscript-text';
 import type { ImportPreviewView } from '@/app-layer/usecases/manuscript-import';
@@ -20,7 +21,7 @@ import type { ImportPlan } from './import-split';
 import { answerOf } from '@/lib/bible/api-client';
 import { IMPORT_PLAN_HEADER } from './vocabulary';
 
-export type { OutlineView, BeatSceneView, SceneLinkView, SceneVersionMetaView, SceneVersionPage, SceneView, SceneTextResult, ImportPreviewView, ImportPlan };
+export type { OutlineView, DeletedItemView, DeletedLevel, BeatSceneView, SceneLinkView, SceneVersionMetaView, SceneVersionPage, SceneView, SceneTextResult, ImportPreviewView, ImportPlan };
 
 const enc = encodeURIComponent;
 const base = (slug: string, bookId: string) => `/api/w/${enc(slug)}/books/${enc(bookId)}/manuscript`;
@@ -32,8 +33,7 @@ export const MANUSCRIPT_API = {
         `${base(slug, bookId)}/parts/${enc(partId)}${confirmScenes !== undefined ? `?confirmScenes=${confirmScenes}` : ''}`,
     movePart: (slug: string, bookId: string, partId: string) => `${base(slug, bookId)}/parts/${enc(partId)}/move`,
     chapters: (slug: string, bookId: string) => `${base(slug, bookId)}/chapters`,
-    chapter: (slug: string, bookId: string, chapterId: string, confirmScenes?: number) =>
-        `${base(slug, bookId)}/chapters/${enc(chapterId)}${confirmScenes !== undefined ? `?confirmScenes=${confirmScenes}` : ''}`,
+    chapter: (slug: string, bookId: string, chapterId: string) => `${base(slug, bookId)}/chapters/${enc(chapterId)}`,
     moveChapter: (slug: string, bookId: string, chapterId: string) => `${base(slug, bookId)}/chapters/${enc(chapterId)}/move`,
     scenes: (slug: string, bookId: string) => `${base(slug, bookId)}/scenes`,
     scene: (slug: string, bookId: string, sceneId: string) => `${base(slug, bookId)}/scenes/${enc(sceneId)}`,
@@ -54,6 +54,9 @@ export const MANUSCRIPT_API = {
     proseDismissals: (slug: string, bookId: string) => `${base(slug, bookId)}/prose-checks/dismissals`,
     /** GET / PUT the book's prose-check settings. */
     proseSettings: (slug: string, bookId: string) => `${base(slug, bookId)}/prose-checks/settings`,
+    /** Recently deleted parts, chapters and scenes (5.H-a, issue #71; the D36 addendum), and one's restore. */
+    recentlyDeleted: (slug: string, bookId: string) => `${base(slug, bookId)}/deleted`,
+    restoreDeleted: (slug: string, bookId: string, level: DeletedLevel, id: string) => `${base(slug, bookId)}/deleted-${level}s/${enc(id)}/restore`,
     /** A plot beat's scenes (D33 item 2). */
     beatScenes: (slug: string, bookId: string, elementId: string) => `/api/w/${enc(slug)}/books/${enc(bookId)}/elements/${enc(elementId)}/scenes`,
 } as const;

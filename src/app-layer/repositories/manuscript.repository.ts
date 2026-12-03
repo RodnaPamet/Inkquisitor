@@ -14,9 +14,25 @@
  * and only `src/app-layer/usecases/manuscript-text.ts` calls them (D3,
  * `tests/guards/scene-text-stays-off-the-model-path.test.ts`).
  */
-import type { BibleVersionSource, Prisma, SceneVersionSource } from '@prisma/client';
+import type { BibleVersionSource, Prisma, PrismaClient, SceneVersionSource } from '@prisma/client';
 
 type Db = Prisma.TransactionClient;
+
+/**
+ * A LIVE scene (Phase 5.H-a, issue #71): every read and write of a scene below asks it, so a deleted scene is hidden
+ * from the outline, the editor, its board cards, its mentions, the research fit and every save, and is reached only
+ * by the Recently deleted list, its restore and the purge.
+ */
+const LIVE = { deletedAt: null } as const satisfies Prisma.ManuscriptSceneWhereInput;
+/** A row of a LIVE scene (a link, a card, a proposal: reached through its `scene` relation). */
+export const OF_LIVE_SCENE = { scene: LIVE } as const;
+/**
+ * A LIVE part or chapter (the D36 addendum, decision D): a deleted one is hidden from every read and write below with
+ * everything under it. A scene under a deleted chapter or part is itself marked deleted (`deletedWith`), so every scene
+ * read keeps asking `LIVE` alone and never has to look up the tree.
+ */
+const LIVE_PART = { deletedAt: null } as const satisfies Prisma.ManuscriptPartWhereInput;
+const LIVE_CHAPTER = { deletedAt: null } as const satisfies Prisma.ManuscriptChapterWhereInput;
 
 const PART_SELECT = { id: true, manuscriptId: true, title: true, rank: true, updatedAt: true } as const satisfies Prisma.ManuscriptPartSelect;
 const CHAPTER_SELECT = { id: true, partId: true, title: true, rank: true, updatedAt: true } as const satisfies Prisma.ManuscriptChapterSelect;
@@ -97,11 +113,11 @@ export const ManuscriptRepository = {
      * elements it names (`lockElements`) and BEFORE any link row. A deletion of
      * the scene's part or chapter takes the scene row by cascade and then its
      * links; a save that wrote a link first and waited for the scene row
-     * would deadlock with it (40P01). False when the scene is gone.
+     * would deadlock with it (40P01). False when the scene is gone or deleted (5.H-a).
      */
     async lockSceneRow(db: Db, workspaceId: string, sceneId: string): Promise<boolean> {
         const rows = await db.$queryRaw<Array<{ id: string }>>`
-            SELECT "id" FROM "ManuscriptScene" WHERE "workspaceId" = ${workspaceId} AND "id" = ${sceneId} FOR NO KEY UPDATE`;
+            SELECT "id" FROM "ManuscriptScene" WHERE "workspaceId" = ${workspaceId} AND "id" = ${sceneId} AND "deletedAt" IS NULL FOR NO KEY UPDATE`;
         return rows.length > 0;
     },
 
@@ -173,15 +189,15 @@ export const ManuscriptOrderRepository = { rebalanceRanks };
 
 export const ManuscriptPartRepository = {
     async list(db: Db, workspaceId: string, bookId: string, take: number): Promise<PartRow[]> {
-        return db.manuscriptPart.findMany({ where: { workspaceId, bookId }, select: PART_SELECT, take });
+        return db.manuscriptPart.findMany({ where: { workspaceId, bookId, ...LIVE_PART }, select: PART_SELECT, take });
     },
 
     async find(db: Db, workspaceId: string, bookId: string, partId: string): Promise<PartRow | null> {
-        return db.manuscriptPart.findFirst({ where: { workspaceId, bookId, id: partId }, select: PART_SELECT });
+        return db.manuscriptPart.findFirst({ where: { workspaceId, bookId, id: partId, ...LIVE_PART }, select: PART_SELECT });
     },
 
     async count(db: Db, workspaceId: string, bookId: string): Promise<number> {
-        return db.manuscriptPart.count({ where: { workspaceId, bookId } });
+        return db.manuscriptPart.count({ where: { workspaceId, bookId, ...LIVE_PART } });
     },
 
     async create(db: Db, workspaceId: string, data: { bookId: string; manuscriptId: string; title: string | null; rank: string }): Promise<PartRow> {
@@ -195,38 +211,74 @@ export const ManuscriptPartRepository = {
     },
 
     async rename(db: Db, workspaceId: string, partId: string, title: string | null) {
-        return db.manuscriptPart.updateMany({ where: { workspaceId, id: partId }, data: { title } });
+        return db.manuscriptPart.updateMany({ where: { workspaceId, id: partId, ...LIVE_PART }, data: { title } });
     },
 
     async setRank(db: Db, workspaceId: string, partId: string, rank: string) {
-        return db.manuscriptPart.updateMany({ where: { workspaceId, id: partId }, data: { rank } });
+        return db.manuscriptPart.updateMany({ where: { workspaceId, id: partId, ...LIVE_PART }, data: { rank } });
     },
 
-    async remove(db: Db, workspaceId: string, bookId: string, partId: string): Promise<number> {
-        return (await db.manuscriptPart.deleteMany({ where: { workspaceId, bookId, id: partId } })).count;
+    // ─── Deletion (the D36 addendum, decision D): soft for 30 days, then the purge ───
+
+    /** Delete a live part SOFTLY (the database's clock for app_user); its chapters and scenes are hidden by the caller. 0 when not live. */
+    async softDelete(db: Db, workspaceId: string, bookId: string, partId: string): Promise<number> {
+        return (await db.manuscriptPart.updateMany({ where: { workspaceId, bookId, id: partId, ...LIVE_PART }, data: { deletedAt: new Date() } })).count;
+    },
+
+    /** A manuscript's parts deleted after `since` (still restorable), newest first, at most `take`. */
+    async listDeleted(db: Db, workspaceId: string, bookId: string, since: Date, take: number) {
+        return db.manuscriptPart.findMany({ where: { workspaceId, bookId, deletedAt: { gt: since } }, orderBy: [{ deletedAt: 'desc' }, { id: 'asc' }], select: { id: true, title: true, deletedAt: true }, take });
+    },
+
+    async countDeleted(db: Db, workspaceId: string, bookId: string, since: Date): Promise<number> {
+        return db.manuscriptPart.count({ where: { workspaceId, bookId, deletedAt: { gt: since } } });
+    },
+
+    /** A deleted part still restorable (deleted after `since`); null otherwise. */
+    async findDeleted(db: Db, workspaceId: string, bookId: string, partId: string, since: Date) {
+        return db.manuscriptPart.findFirst({ where: { workspaceId, bookId, id: partId, deletedAt: { gt: since } }, select: { id: true, manuscriptId: true, rank: true, deletedAt: true } });
+    },
+
+    /** Bring a restorable part back at `rank`; 0 when it is not restorable. */
+    async restore(db: Db, workspaceId: string, bookId: string, partId: string, since: Date, rank: string): Promise<number> {
+        return (await db.manuscriptPart.updateMany({ where: { workspaceId, bookId, id: partId, deletedAt: { gt: since } }, data: { deletedAt: null, rank } })).count;
+    },
+
+    /** Parts of EVERY workspace deleted at or before `cutoff` (the purge's discovery), oldest first, at most `take`. Ids only. */
+    async listPurgeDue(db: PrismaClient, cutoff: Date, take: number): Promise<Array<{ id: string; workspaceId: string; bookId: string }>> {
+        return db.manuscriptPart.findMany({ where: { deletedAt: { lte: cutoff } }, orderBy: [{ deletedAt: 'asc' }, { id: 'asc' }], select: { id: true, workspaceId: true, bookId: true }, take });
+    },
+
+    /** Delete, for good, a part deleted at or before `cutoff`, locked first: its chapters and scenes go by cascade. */
+    async purge(db: Db, workspaceId: string, bookId: string, partId: string, cutoff: Date): Promise<number> {
+        const locked = await db.$queryRaw<Array<{ id: string }>>`
+            SELECT "id" FROM "ManuscriptPart" WHERE "workspaceId" = ${workspaceId} AND "bookId" = ${bookId} AND "id" = ${partId}
+              AND "deletedAt" IS NOT NULL AND "deletedAt" <= ${cutoff} FOR UPDATE`;
+        if (locked.length === 0) return 0;
+        return (await db.manuscriptPart.deleteMany({ where: { workspaceId, bookId, id: partId, deletedAt: { lte: cutoff } } })).count;
     },
 };
 
 export const ManuscriptChapterRepository = {
     async list(db: Db, workspaceId: string, bookId: string, take: number): Promise<ChapterRow[]> {
-        return db.manuscriptChapter.findMany({ where: { workspaceId, bookId }, select: CHAPTER_SELECT, take });
+        return db.manuscriptChapter.findMany({ where: { workspaceId, bookId, ...LIVE_CHAPTER }, select: CHAPTER_SELECT, take });
     },
 
     async listForPart(db: Db, workspaceId: string, partId: string, take: number): Promise<ChapterRow[]> {
-        return db.manuscriptChapter.findMany({ where: { workspaceId, partId }, select: CHAPTER_SELECT, take });
+        return db.manuscriptChapter.findMany({ where: { workspaceId, partId, ...LIVE_CHAPTER }, select: CHAPTER_SELECT, take });
     },
 
     async find(db: Db, workspaceId: string, bookId: string, chapterId: string): Promise<ChapterRow | null> {
-        return db.manuscriptChapter.findFirst({ where: { workspaceId, bookId, id: chapterId }, select: CHAPTER_SELECT });
+        return db.manuscriptChapter.findFirst({ where: { workspaceId, bookId, id: chapterId, ...LIVE_CHAPTER }, select: CHAPTER_SELECT });
     },
 
     async findByIds(db: Db, workspaceId: string, bookId: string, ids: readonly string[]): Promise<ChapterRow[]> {
         if (ids.length === 0) return [];
-        return db.manuscriptChapter.findMany({ where: { workspaceId, bookId, id: { in: [...ids] } }, select: CHAPTER_SELECT, take: ids.length });
+        return db.manuscriptChapter.findMany({ where: { workspaceId, bookId, id: { in: [...ids] }, ...LIVE_CHAPTER }, select: CHAPTER_SELECT, take: ids.length });
     },
 
     async count(db: Db, workspaceId: string, bookId: string): Promise<number> {
-        return db.manuscriptChapter.count({ where: { workspaceId, bookId } });
+        return db.manuscriptChapter.count({ where: { workspaceId, bookId, ...LIVE_CHAPTER } });
     },
 
     async create(db: Db, workspaceId: string, data: { bookId: string; partId: string; title: string | null; rank: string }): Promise<ChapterRow> {
@@ -241,15 +293,82 @@ export const ManuscriptChapterRepository = {
     },
 
     async rename(db: Db, workspaceId: string, chapterId: string, title: string | null) {
-        return db.manuscriptChapter.updateMany({ where: { workspaceId, id: chapterId }, data: { title } });
+        return db.manuscriptChapter.updateMany({ where: { workspaceId, id: chapterId, ...LIVE_CHAPTER }, data: { title } });
     },
 
     async move(db: Db, workspaceId: string, chapterId: string, to: { partId: string; rank: string }) {
-        return db.manuscriptChapter.updateMany({ where: { workspaceId, id: chapterId }, data: { partId: to.partId, rank: to.rank } });
+        return db.manuscriptChapter.updateMany({ where: { workspaceId, id: chapterId, ...LIVE_CHAPTER }, data: { partId: to.partId, rank: to.rank } });
     },
 
-    async remove(db: Db, workspaceId: string, bookId: string, chapterId: string): Promise<number> {
-        return (await db.manuscriptChapter.deleteMany({ where: { workspaceId, bookId, id: chapterId } })).count;
+    // ─── Deletion (the D36 addendum, decision D): soft for 30 days, then the purge ───
+
+    /** Delete a live chapter SOFTLY, on its own (`deletedWith` NULL). 0 when it was not live. */
+    async softDelete(db: Db, workspaceId: string, bookId: string, chapterId: string): Promise<number> {
+        return (await db.manuscriptChapter.updateMany({ where: { workspaceId, bookId, id: chapterId, ...LIVE_CHAPTER }, data: { deletedAt: new Date(), deletedWith: null } })).count;
+    },
+
+    /** Hide a deleted part's LIVE chapters with it (`deletedWith` PART); a chapter deleted on its own stays as it is. */
+    async softDeleteWithPart(db: Db, workspaceId: string, bookId: string, partId: string): Promise<number> {
+        return (await db.manuscriptChapter.updateMany({ where: { workspaceId, bookId, partId, ...LIVE_CHAPTER }, data: { deletedAt: new Date(), deletedWith: 'PART' } })).count;
+    },
+
+    /** The chapters a part's deletion hid (`deletedWith` PART): what its restore brings back, at most `take`. */
+    async listHiddenWithPart(db: Db, workspaceId: string, bookId: string, partId: string, take: number): Promise<Array<{ id: string }>> {
+        return db.manuscriptChapter.findMany({ where: { workspaceId, bookId, partId, deletedWith: 'PART' }, select: { id: true }, take });
+    },
+
+    /** Bring back the chapters a part's deletion hid; a chapter deleted on its own stays deleted. */
+    async restoreWithPart(db: Db, workspaceId: string, bookId: string, partId: string): Promise<number> {
+        return (await db.manuscriptChapter.updateMany({ where: { workspaceId, bookId, partId, deletedWith: 'PART' }, data: { deletedAt: null, deletedWith: null } })).count;
+    },
+
+    /**
+     * A manuscript's chapters deleted ON THEIR OWN after `since` whose part is live (still restorable), newest first, at
+     * most `take`. A chapter under a deleted part comes back to this list when its part is restored.
+     */
+    async listDeleted(db: Db, workspaceId: string, bookId: string, since: Date, take: number) {
+        return db.manuscriptChapter.findMany({
+            where: { workspaceId, bookId, deletedAt: { gt: since }, deletedWith: null, part: LIVE_PART },
+            orderBy: [{ deletedAt: 'desc' }, { id: 'asc' }],
+            select: { id: true, title: true, deletedAt: true, partId: true, part: { select: { title: true } } },
+            take,
+        });
+    },
+
+    async countDeleted(db: Db, workspaceId: string, bookId: string, since: Date): Promise<number> {
+        return db.manuscriptChapter.count({ where: { workspaceId, bookId, deletedAt: { gt: since }, deletedWith: null, part: LIVE_PART } });
+    },
+
+    /** A chapter deleted on its own and still restorable, with whether its part is live; null otherwise. */
+    async findDeleted(db: Db, workspaceId: string, bookId: string, chapterId: string, since: Date) {
+        return db.manuscriptChapter.findFirst({
+            where: { workspaceId, bookId, id: chapterId, deletedAt: { gt: since }, deletedWith: null },
+            select: { id: true, partId: true, rank: true, deletedAt: true, part: { select: { deletedAt: true } } },
+        });
+    },
+
+    /** Bring a chapter deleted on its own back at `rank`; 0 when it is not restorable. */
+    async restore(db: Db, workspaceId: string, bookId: string, chapterId: string, since: Date, rank: string): Promise<number> {
+        return (await db.manuscriptChapter.updateMany({ where: { workspaceId, bookId, id: chapterId, deletedAt: { gt: since }, deletedWith: null }, data: { deletedAt: null, rank } })).count;
+    },
+
+    /** Chapters of EVERY workspace deleted ON THEIR OWN at or before `cutoff` (the purge's discovery), oldest first. Ids only. */
+    async listPurgeDue(db: PrismaClient, cutoff: Date, take: number): Promise<Array<{ id: string; workspaceId: string; bookId: string }>> {
+        return db.manuscriptChapter.findMany({ where: { deletedAt: { lte: cutoff }, deletedWith: null }, orderBy: [{ deletedAt: 'asc' }, { id: 'asc' }], select: { id: true, workspaceId: true, bookId: true }, take });
+    },
+
+    /** Every chapter of a part, in any state (a purge's history sweep), at most `take`. Ids only. */
+    async idsOfPart(db: Db, workspaceId: string, bookId: string, partId: string, take: number): Promise<string[]> {
+        return (await db.manuscriptChapter.findMany({ where: { workspaceId, bookId, partId }, select: { id: true }, take })).map((c) => c.id);
+    },
+
+    /** Delete, for good, a chapter deleted on its own at or before `cutoff`, locked first: its scenes go by cascade. */
+    async purge(db: Db, workspaceId: string, bookId: string, chapterId: string, cutoff: Date): Promise<number> {
+        const locked = await db.$queryRaw<Array<{ id: string }>>`
+            SELECT "id" FROM "ManuscriptChapter" WHERE "workspaceId" = ${workspaceId} AND "bookId" = ${bookId} AND "id" = ${chapterId}
+              AND "deletedAt" IS NOT NULL AND "deletedAt" <= ${cutoff} AND "deletedWith" IS NULL FOR UPDATE`;
+        if (locked.length === 0) return 0;
+        return (await db.manuscriptChapter.deleteMany({ where: { workspaceId, bookId, id: chapterId, deletedAt: { lte: cutoff }, deletedWith: null } })).count;
     },
 };
 
@@ -265,49 +384,81 @@ export interface SceneInsert {
 
 export const ManuscriptSceneRepository = {
     async listOutline(db: Db, workspaceId: string, bookId: string, take: number): Promise<SceneOutlineRow[]> {
-        return db.manuscriptScene.findMany({ where: { workspaceId, bookId }, select: SCENE_OUTLINE_SELECT, take });
+        return db.manuscriptScene.findMany({ where: { workspaceId, bookId, ...LIVE }, select: SCENE_OUTLINE_SELECT, take });
     },
 
     async listForChapter(db: Db, workspaceId: string, chapterId: string, take: number): Promise<SceneOutlineRow[]> {
-        return db.manuscriptScene.findMany({ where: { workspaceId, chapterId }, select: SCENE_OUTLINE_SELECT, take });
+        return db.manuscriptScene.findMany({ where: { workspaceId, chapterId, ...LIVE }, select: SCENE_OUTLINE_SELECT, take });
     },
 
     async listForChapters(db: Db, workspaceId: string, bookId: string, chapterIds: readonly string[], take: number): Promise<SceneOutlineRow[]> {
         if (chapterIds.length === 0) return [];
-        return db.manuscriptScene.findMany({ where: { workspaceId, bookId, chapterId: { in: [...chapterIds] } }, select: SCENE_OUTLINE_SELECT, take });
+        return db.manuscriptScene.findMany({ where: { workspaceId, bookId, chapterId: { in: [...chapterIds] }, ...LIVE }, select: SCENE_OUTLINE_SELECT, take });
     },
 
     async findOutline(db: Db, workspaceId: string, bookId: string, ids: readonly string[]): Promise<SceneOutlineRow[]> {
         if (ids.length === 0) return [];
-        return db.manuscriptScene.findMany({ where: { workspaceId, bookId, id: { in: [...ids] } }, select: SCENE_OUTLINE_SELECT, take: ids.length });
+        return db.manuscriptScene.findMany({ where: { workspaceId, bookId, id: { in: [...ids] }, ...LIVE }, select: SCENE_OUTLINE_SELECT, take: ids.length });
     },
 
     async find(db: Db, workspaceId: string, bookId: string, sceneId: string): Promise<SceneRow | null> {
-        return db.manuscriptScene.findFirst({ where: { workspaceId, bookId, id: sceneId }, select: SCENE_SELECT });
+        return db.manuscriptScene.findFirst({ where: { workspaceId, bookId, id: sceneId, ...LIVE }, select: SCENE_SELECT });
     },
 
     /** Several scenes with their text and note (the research fit's excerpts), at most `ids.length`. */
     async findFull(db: Db, workspaceId: string, bookId: string, ids: readonly string[]): Promise<SceneRow[]> {
         if (ids.length === 0) return [];
-        return db.manuscriptScene.findMany({ where: { workspaceId, bookId, id: { in: [...ids] } }, select: SCENE_SELECT, take: ids.length });
+        return db.manuscriptScene.findMany({ where: { workspaceId, bookId, id: { in: [...ids] }, ...LIVE }, select: SCENE_SELECT, take: ids.length });
     },
 
     async head(db: Db, workspaceId: string, bookId: string, sceneId: string): Promise<SceneHeadRow | null> {
-        return db.manuscriptScene.findFirst({ where: { workspaceId, bookId, id: sceneId }, select: SCENE_HEAD_SELECT });
+        return db.manuscriptScene.findFirst({ where: { workspaceId, bookId, id: sceneId, ...LIVE }, select: SCENE_HEAD_SELECT });
     },
 
-    /** Every scene's title, text and note of a book, for the research egress index (bounded by the caller). */
+    /**
+     * Every scene's title, text and note of a book, for the research egress index (bounded by the caller). A DELETED
+     * scene is read too (5.H-a): its words are still the author's until the purge, and the brief's quote check is
+     * stricter for holding them.
+     */
     async listTextForIndex(db: Db, workspaceId: string, bookId: string, take: number) {
         return db.manuscriptScene.findMany({ where: { workspaceId, bookId }, select: { id: true, title: true, text: true, note: true, storyTime: true }, take });
     },
 
     async count(db: Db, workspaceId: string, bookId: string): Promise<number> {
-        return db.manuscriptScene.count({ where: { workspaceId, bookId } });
+        return db.manuscriptScene.count({ where: { workspaceId, bookId, ...LIVE } });
+    },
+
+    /**
+     * Word search over scenes (Phase 5.H-a, D33 addendum A): a book's LIVE scenes sized by STORED bytes of their
+     * title, text and note and of their card's four fields (the D36 addendum, decision C; nothing decrypted), in id
+     * order, at most `take`, so the search reads them a bounded chunk at a time (`textsForSearch`).
+     */
+    async storedBytesForSearch(db: Db, workspaceId: string, bookId: string, take: number): Promise<Array<{ id: string; chapterId: string; bytes: number }>> {
+        return db.$queryRaw<Array<{ id: string; chapterId: string; bytes: number }>>`
+            SELECT s."id", s."chapterId",
+                   (octet_length(s."text") + COALESCE(octet_length(s."title"), 0) + COALESCE(octet_length(s."note"), 0)
+                    + COALESCE(octet_length(c."goal"), 0) + COALESCE(octet_length(c."conflict"), 0)
+                    + COALESCE(octet_length(c."outcome"), 0) + COALESCE(octet_length(c."change"), 0))::int AS "bytes"
+            FROM "ManuscriptScene" s
+            LEFT JOIN "SceneCard" c ON c."workspaceId" = s."workspaceId" AND c."bookId" = s."bookId" AND c."sceneId" = s."id"
+            WHERE s."workspaceId" = ${workspaceId} AND s."bookId" = ${bookId} AND s."deletedAt" IS NULL
+            ORDER BY s."id"
+            LIMIT ${take}`;
+    },
+
+    /** These live scenes' title, text, note and card (decrypted by the extension), at most `ids.length`: one chunk of a search. */
+    async textsForSearch(db: Db, workspaceId: string, bookId: string, ids: readonly string[]) {
+        if (ids.length === 0) return [];
+        return db.manuscriptScene.findMany({
+            where: { workspaceId, bookId, id: { in: [...ids] }, ...LIVE },
+            select: { id: true, title: true, text: true, note: true, card: { select: { goal: true, conflict: true, outcome: true, change: true } } },
+            take: ids.length,
+        });
     },
 
     /** Words per chapter, an aggregate. */
     async wordsByChapter(db: Db, workspaceId: string, bookId: string) {
-        const rows = await db.manuscriptScene.groupBy({ by: ['chapterId'], where: { workspaceId, bookId }, _sum: { wordCount: true } });
+        const rows = await db.manuscriptScene.groupBy({ by: ['chapterId'], where: { workspaceId, bookId, ...LIVE }, _sum: { wordCount: true } });
         return new Map(rows.map((r) => [r.chapterId, r._sum.wordCount ?? 0]));
     },
 
@@ -318,7 +469,7 @@ export const ManuscriptSceneRepository = {
 
     /** THE TEXT WRITER, one scene: its sanitised text, its word count and the next revision. Called only by `manuscript-text.ts`. */
     async setText(db: Db, workspaceId: string, sceneId: string, data: { text: string; wordCount: number; revision: number }) {
-        return db.manuscriptScene.updateMany({ where: { workspaceId, id: sceneId }, data: { text: data.text, wordCount: data.wordCount, revision: data.revision } });
+        return db.manuscriptScene.updateMany({ where: { workspaceId, id: sceneId, ...LIVE }, data: { text: data.text, wordCount: data.wordCount, revision: data.revision } });
     },
 
     /** THE TEXT WRITER, an import's scenes in one statement each batch. Called only by `manuscript-text.ts`. */
@@ -335,21 +486,112 @@ export const ManuscriptSceneRepository = {
         data: { title: string | null; povElementId: string | null; settingElementId: string | null; storyTime: string | null; revision: number },
     ) {
         return db.manuscriptScene.updateMany({
-            where: { workspaceId, id: sceneId },
+            where: { workspaceId, id: sceneId, ...LIVE },
             data: { title: data.title, povElementId: data.povElementId, settingElementId: data.settingElementId, storyTime: data.storyTime, revision: data.revision },
         });
     },
 
     async setNote(db: Db, workspaceId: string, sceneId: string, data: { note: string | null; noteVersion: number }) {
-        return db.manuscriptScene.updateMany({ where: { workspaceId, id: sceneId }, data: { note: data.note, noteVersion: data.noteVersion } });
+        return db.manuscriptScene.updateMany({ where: { workspaceId, id: sceneId, ...LIVE }, data: { note: data.note, noteVersion: data.noteVersion } });
     },
 
     async move(db: Db, workspaceId: string, sceneId: string, to: { chapterId: string; rank: string }) {
-        return db.manuscriptScene.updateMany({ where: { workspaceId, id: sceneId }, data: { chapterId: to.chapterId, rank: to.rank } });
+        return db.manuscriptScene.updateMany({ where: { workspaceId, id: sceneId, ...LIVE }, data: { chapterId: to.chapterId, rank: to.rank } });
     },
 
-    async remove(db: Db, workspaceId: string, bookId: string, sceneId: string): Promise<number> {
-        return (await db.manuscriptScene.deleteMany({ where: { workspaceId, bookId, id: sceneId } })).count;
+    // ─── Deletion (Phase 5.H-a, issue #71): soft for SCENE_RESTORE_DAYS, then the purge ───
+
+    /**
+     * Delete a live scene SOFTLY, on its own (`deletedWith` NULL): hidden from every read above, its rows (text, note,
+     * links, card, versions, research proposals) kept. `deletedAt` is the database's clock for app_user (trigger
+     * `manuscript_scene_deleted_at_is_now`; the value written here is replaced). 0 when it was not live.
+     */
+    async softDelete(db: Db, workspaceId: string, bookId: string, sceneId: string): Promise<number> {
+        return (await db.manuscriptScene.updateMany({ where: { workspaceId, bookId, id: sceneId, ...LIVE }, data: { deletedAt: new Date(), deletedWith: null } })).count;
+    },
+
+    /**
+     * Hide the LIVE scenes of these chapters with the deletion above them (the D36 addendum, decision D): `deletedWith`
+     * names it, so its restore brings back exactly these. A scene already deleted on its own is left as it is.
+     */
+    async softDeleteWith(db: Db, workspaceId: string, bookId: string, chapterIds: readonly string[], by: 'CHAPTER' | 'PART'): Promise<number> {
+        if (chapterIds.length === 0) return 0;
+        return (await db.manuscriptScene.updateMany({ where: { workspaceId, bookId, chapterId: { in: [...chapterIds] }, ...LIVE }, data: { deletedAt: new Date(), deletedWith: by } })).count;
+    },
+
+    /** The scenes a chapter's or part's deletion hid in these chapters: their count and words (what its restore brings back). */
+    async hiddenWith(db: Db, workspaceId: string, bookId: string, chapterIds: readonly string[], by: 'CHAPTER' | 'PART'): Promise<Map<string, { scenes: number; words: number }>> {
+        if (chapterIds.length === 0) return new Map();
+        const rows = await db.manuscriptScene.groupBy({ by: ['chapterId'], where: { workspaceId, bookId, chapterId: { in: [...chapterIds] }, deletedWith: by }, _count: { _all: true }, _sum: { wordCount: true } });
+        return new Map(rows.map((r) => [r.chapterId, { scenes: r._count._all, words: r._sum.wordCount ?? 0 }]));
+    },
+
+    /** Bring back the scenes a chapter's or part's deletion hid in these chapters; a scene deleted on its own stays deleted. */
+    async restoreWith(db: Db, workspaceId: string, bookId: string, chapterIds: readonly string[], by: 'CHAPTER' | 'PART'): Promise<number> {
+        if (chapterIds.length === 0) return 0;
+        return (await db.manuscriptScene.updateMany({ where: { workspaceId, bookId, chapterId: { in: [...chapterIds] }, deletedWith: by }, data: { deletedAt: null, deletedWith: null } })).count;
+    },
+
+    /**
+     * A manuscript's scenes deleted ON THEIR OWN after `since` whose chapter is live (still restorable), newest deletion
+     * first, at most `take`. A scene under a deleted chapter or part comes back to this list when that is restored.
+     */
+    async listDeleted(db: Db, workspaceId: string, bookId: string, since: Date, take: number) {
+        return db.manuscriptScene.findMany({
+            where: { workspaceId, bookId, deletedAt: { gt: since }, deletedWith: null, chapter: LIVE_CHAPTER },
+            orderBy: [{ deletedAt: 'desc' }, { id: 'asc' }],
+            select: { id: true, title: true, wordCount: true, deletedAt: true, chapterId: true, rank: true, chapter: { select: { title: true } } },
+            take,
+        });
+    },
+
+    async countDeleted(db: Db, workspaceId: string, bookId: string, since: Date): Promise<number> {
+        return db.manuscriptScene.count({ where: { workspaceId, bookId, deletedAt: { gt: since }, deletedWith: null, chapter: LIVE_CHAPTER } });
+    },
+
+    /** A scene deleted on its own and still restorable (deleted after `since`), with whether its chapter is live; null otherwise. */
+    async findDeleted(db: Db, workspaceId: string, bookId: string, sceneId: string, since: Date) {
+        return db.manuscriptScene.findFirst({
+            where: { workspaceId, bookId, id: sceneId, deletedAt: { gt: since }, deletedWith: null },
+            select: { id: true, chapterId: true, rank: true, wordCount: true, deletedAt: true, chapter: { select: { deletedAt: true } } },
+        });
+    },
+
+    /** Bring a restorable scene deleted on its own back at `rank` in its chapter (deleted after `since`); 0 when it is not. */
+    async restore(db: Db, workspaceId: string, bookId: string, sceneId: string, since: Date, rank: string): Promise<number> {
+        return (await db.manuscriptScene.updateMany({ where: { workspaceId, bookId, id: sceneId, deletedAt: { gt: since }, deletedWith: null }, data: { deletedAt: null, rank } })).count;
+    },
+
+    /**
+     * Scenes of EVERY workspace deleted ON THEIR OWN at or before `cutoff` (the purge's discovery, outside row-level
+     * security under `scene-purge-discovery`), oldest deletion first, at most `take`. Ids only. A scene hidden by a
+     * chapter's or part's deletion goes with that chapter's or part's purge.
+     */
+    async listPurgeDue(db: PrismaClient, cutoff: Date, take: number): Promise<Array<{ id: string; workspaceId: string; bookId: string }>> {
+        return db.manuscriptScene.findMany({
+            where: { deletedAt: { lte: cutoff }, deletedWith: null },
+            orderBy: [{ deletedAt: 'asc' }, { id: 'asc' }],
+            select: { id: true, workspaceId: true, bookId: true },
+            take,
+        });
+    },
+
+    /** Every scene of these chapters, in any state (a chapter's or part's purge sweeps their histories), at most `take`. Ids only. */
+    async idsOfChapters(db: Db, workspaceId: string, bookId: string, chapterIds: readonly string[], take: number): Promise<string[]> {
+        if (chapterIds.length === 0) return [];
+        return (await db.manuscriptScene.findMany({ where: { workspaceId, bookId, chapterId: { in: [...chapterIds] } }, select: { id: true }, take })).map((r) => r.id);
+    },
+
+    /**
+     * Delete, for good, a scene deleted at or before `cutoff`, locked first (a restore that won the race leaves it
+     * alone): everything that cascades from it goes with it. The trigger refuses any other hard delete.
+     */
+    async purge(db: Db, workspaceId: string, bookId: string, sceneId: string, cutoff: Date): Promise<number> {
+        const locked = await db.$queryRaw<Array<{ id: string }>>`
+            SELECT "id" FROM "ManuscriptScene" WHERE "workspaceId" = ${workspaceId} AND "bookId" = ${bookId} AND "id" = ${sceneId}
+              AND "deletedAt" IS NOT NULL AND "deletedAt" <= ${cutoff} AND "deletedWith" IS NULL FOR UPDATE`;
+        if (locked.length === 0) return 0;
+        return (await db.manuscriptScene.deleteMany({ where: { workspaceId, bookId, id: sceneId, deletedAt: { lte: cutoff }, deletedWith: null } })).count;
     },
 };
 
@@ -391,19 +633,19 @@ export const SceneBeatRepository = {
     /** How many scenes dramatise each of the beats (an aggregate, one row a beat). */
     async countForBeats(db: Db, workspaceId: string, bookId: string, beatIds: readonly string[]): Promise<Map<string, number>> {
         if (beatIds.length === 0) return new Map();
-        const rows = await db.sceneBeatLink.groupBy({ by: ['beatElementId'], where: { workspaceId, bookId, beatElementId: { in: [...beatIds] } }, _count: { _all: true } });
+        const rows = await db.sceneBeatLink.groupBy({ by: ['beatElementId'], where: { workspaceId, bookId, beatElementId: { in: [...beatIds] }, ...OF_LIVE_SCENE }, _count: { _all: true } });
         return new Map(rows.map((r) => [r.beatElementId, r._count._all]));
     },
 
     /** The beat-to-scene links of the beats, at most `take`. */
     async linksForBeats(db: Db, workspaceId: string, bookId: string, beatIds: readonly string[], take: number) {
         if (beatIds.length === 0) return [];
-        return db.sceneBeatLink.findMany({ where: { workspaceId, bookId, beatElementId: { in: [...beatIds] } }, select: { beatElementId: true, sceneId: true }, take });
+        return db.sceneBeatLink.findMany({ where: { workspaceId, bookId, beatElementId: { in: [...beatIds] }, ...OF_LIVE_SCENE }, select: { beatElementId: true, sceneId: true }, take });
     },
 
     /** The scenes that dramatise a beat (ids), at most `take`. */
     async scenesOf(db: Db, workspaceId: string, bookId: string, beatElementId: string, take: number) {
-        return db.sceneBeatLink.findMany({ where: { workspaceId, bookId, beatElementId }, select: { sceneId: true }, take });
+        return db.sceneBeatLink.findMany({ where: { workspaceId, bookId, beatElementId, ...OF_LIVE_SCENE }, select: { sceneId: true }, take });
     },
 };
 
@@ -451,6 +693,23 @@ export const SceneVersionRepository = {
         return db.sceneVersion.createMany({
             data: rows.map((r) => ({ workspaceId, bookId, sceneId: r.sceneId, versionNumber: 1, text: r.text, wordCount: r.wordCount, source: 'IMPORT' as const, restoredFromVersion: null, authorId })),
         });
+    },
+};
+
+/**
+ * A PURGED scene's history (Phase 5.H-a, issue #71): its text, note and card versions, deleted for good once the scene
+ * row is gone. The append-only trigger admits these deletes only for the scene the transaction names in the
+ * `inkquisitor.scene_purge` setting (transaction-local) and only while no scene of that id stands. Called only by
+ * `usecases/scene-purge.ts`, after the scene's own deletion, in its transaction.
+ */
+export const SceneHistoryRepository = {
+    async deleteForGoneScene(db: Db, workspaceId: string, bookId: string, sceneId: string): Promise<{ versionCount: number; noteVersionCount: number; cardVersionCount: number }> {
+        await db.$executeRaw`SELECT set_config('inkquisitor.scene_purge', ${sceneId}, true)`;
+        const versions = await db.sceneVersion.deleteMany({ where: { workspaceId, bookId, sceneId } });
+        const notes = await db.sceneNoteVersion.deleteMany({ where: { workspaceId, bookId, sceneId } });
+        const cards = await db.sceneCardVersion.deleteMany({ where: { workspaceId, bookId, sceneId } });
+        await db.$executeRaw`SELECT set_config('inkquisitor.scene_purge', '', true)`;
+        return { versionCount: versions.count, noteVersionCount: notes.count, cardVersionCount: cards.count };
     },
 };
 

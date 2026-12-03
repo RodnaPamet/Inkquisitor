@@ -35,6 +35,7 @@ import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors/type
 import { compareRanks, placeRank, rankBetween, rebalancedRanks, RankExhaustedError, ORDER_RANK_MAX, type RankDecision } from '@/lib/bible/story-order';
 import { ManuscriptTextTooLongError } from '@/lib/manuscript/storage';
 import { CHAPTERS_PER_MANUSCRIPT_MAX, OUTLINE_READ_MAX, PARTS_PER_MANUSCRIPT_MAX } from '@/lib/manuscript/vocabulary';
+import { sceneRestoreCutoff } from '@/lib/manuscript/scene-retention';
 import { requireBook } from './bible-common';
 
 // ─── Lookups ────────────────────────────────────────────────────────
@@ -214,7 +215,7 @@ export interface OutlineView {
     /** True when the manuscript holds one untitled part: the outline shows no part level (the 5.1 note). */
     singleDefaultPart: boolean;
     parts: OutlinePartView[];
-    totals: { parts: number; chapters: number; scenes: number; words: number };
+    totals: { parts: number; chapters: number; scenes: number; words: number; recentlyDeleted: number };
 }
 
 export interface OutlineRows {
@@ -222,18 +223,35 @@ export interface OutlineRows {
     parts: PartRow[];
     chapters: ChapterRow[];
     scenes: SceneOutlineRow[];
+    /** Parts, chapters and scenes in Recently deleted (5.H-a and its addendum): what that list shows, counted. */
+    recentlyDeleted: number;
 }
 
 /** Every part, chapter and scene of the book (no text): three bounded reads. */
 export async function readOutlineRows(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string): Promise<OutlineRows> {
     const manuscript = await ManuscriptRepository.find(db, ctx.workspaceId, bookId);
-    if (!manuscript) return { manuscriptId: null, parts: [], chapters: [], scenes: [] };
-    const [parts, chapters, scenes] = [
+    if (!manuscript) return { manuscriptId: null, parts: [], chapters: [], scenes: [], recentlyDeleted: 0 };
+    const [parts, chapters, scenes, recentlyDeleted] = [
         await ManuscriptPartRepository.list(db, ctx.workspaceId, bookId, PARTS_PER_MANUSCRIPT_MAX + 1),
         await ManuscriptChapterRepository.list(db, ctx.workspaceId, bookId, CHAPTERS_PER_MANUSCRIPT_MAX + 1),
         await ManuscriptSceneRepository.listOutline(db, ctx.workspaceId, bookId, OUTLINE_READ_MAX),
+        await countRecentlyDeleted(db, ctx, bookId),
     ];
-    return { manuscriptId: manuscript.id, parts, chapters, scenes };
+    return { manuscriptId: manuscript.id, parts, chapters, scenes, recentlyDeleted };
+}
+
+/**
+ * What the manuscript's Recently deleted list holds, counted (5.H-a and the D36 addendum): parts, chapters deleted on
+ * their own under a live part, scenes deleted on their own in a live chapter — each still within the window by the
+ * database's clock. A row hidden by a deletion above it is part of that entry, not one of its own.
+ */
+export async function countRecentlyDeleted(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string): Promise<number> {
+    const since = sceneRestoreCutoff(await ManuscriptRepository.dbNow(db));
+    return (
+        (await ManuscriptPartRepository.countDeleted(db, ctx.workspaceId, bookId, since)) +
+        (await ManuscriptChapterRepository.countDeleted(db, ctx.workspaceId, bookId, since)) +
+        (await ManuscriptSceneRepository.countDeleted(db, ctx.workspaceId, bookId, since))
+    );
 }
 
 /** The rows as the outline: ordered by rank at every level, words summed up the tree. */
@@ -257,7 +275,7 @@ export function outlineView(rows: OutlineRows): OutlineView {
         manuscriptId: rows.manuscriptId,
         singleDefaultPart: parts.length === 1 && parts[0].title === null,
         parts,
-        totals: { parts: rows.parts.length, chapters: rows.chapters.length, scenes: rows.scenes.length, words },
+        totals: { parts: rows.parts.length, chapters: rows.chapters.length, scenes: rows.scenes.length, words, recentlyDeleted: rows.recentlyDeleted },
     };
 }
 
