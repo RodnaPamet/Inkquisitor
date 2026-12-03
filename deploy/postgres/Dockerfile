@@ -84,4 +84,6 @@ RUN set -eux \
 # one and the next base image that already carries it makes this a no-op.
 # libxml2: CVE-2026-86144 (HIGH; fixed in 2.13.9-r3), reported by Trivy on
 # postgres:16-alpine (alpine 3.24.4) on 2026-11-21.
-RUN apk add --no-cache --upgrade "libxml2>=2.13.9-r3"
+# busybox: CVE-2026-140044 (HIGH; fixed in 1.37.0-r32), reported by Trivy on
+# the alpine 3.24.4 base on 2026-12-03.
+RUN apk add --no-cache --upgrade "libxml2>=2.13.9-r3" "busybox>=1.37.0-r32"
