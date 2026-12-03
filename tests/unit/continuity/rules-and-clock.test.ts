@@ -141,3 +141,17 @@ describe('the rule detectors', () => {
         expect(big.cut).toBe(1);
     });
 });
+
+describe('a capitalised trade is a description only as an occupation or a role (5.H-b, issue #69 item 2)', () => {
+    it('reads "Baker" as a description for OCCUPATION and ROLE, and as a name for any other predicate or none', async () => {
+        const { valueShape } = await import('@/lib/continuity/rules');
+        expect(valueShape('Baker', 'OCCUPATION')).toBe('DESCRIPTION');
+        expect(valueShape('the Blacksmith', 'ROLE')).toBe('DESCRIPTION');
+        expect(valueShape('Baker', 'LOCATION')).toBe('NAME');
+        expect(valueShape('Baker', 'PLACE_TYPE')).toBe('NAME');
+        expect(valueShape('Baker')).toBe('NAME');
+        // Off the closed list, a capitalised value stays a name even as an occupation; two words are never a trade.
+        expect(valueShape('Smith', 'OCCUPATION')).toBe('NAME');
+        expect(valueShape('Baker Street', 'OCCUPATION')).toBe('NAME');
+    });
+});

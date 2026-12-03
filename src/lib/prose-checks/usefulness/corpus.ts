@@ -65,7 +65,7 @@ export function paragraphHtml(paragraph: string): string {
 }
 
 /** A book's text cut into scenes of about `CORPUS_SCENE_WORDS` words, each read as a check reads it. */
-export function corpusScenes(bookId: string, text: string, sceneWords = CORPUS_SCENE_WORDS): CorpusScene[] {
+export function corpusScenes(bookId: string, text: string, sceneWords = CORPUS_SCENE_WORDS, idPrefix = bookId): CorpusScene[] {
     const paragraphs = text.split(/\n\s*\n/).map((p) => p.trim()).filter((p) => p.length > 0);
     const scenes: CorpusScene[] = [];
     let current: string[] = [];
@@ -74,7 +74,7 @@ export function corpusScenes(bookId: string, text: string, sceneWords = CORPUS_S
         if (current.length === 0) return;
         const html = current.map(paragraphHtml).join('');
         const read = sceneProseText(html);
-        scenes.push({ id: `${bookId}#${scenes.length + 1}`, bookId, html, text: read.text, italics: read.italics });
+        scenes.push({ id: `${idPrefix}#${scenes.length + 1}`, bookId, html, text: read.text, italics: read.italics });
         current = [];
         words = 0;
     };
@@ -95,6 +95,23 @@ export function corpusBook(entry: CorpusBookEntry, text: string): CorpusBook {
         characters: entry.characters.map((name, i) => ({ id: `${entry.id}-c${i + 1}`, name })),
         scenes,
         baseline: buildBaseline(scenes.map((s) => s.text)),
+    };
+}
+
+/**
+ * The HELD-OUT excerpt of a book (5.H-b review): the text after the main excerpt, which neither the retune nor the
+ * rubric saw. Its scenes are `<bookId>/held-out#n`; its word baseline is the whole book as read (both excerpts), as the
+ * worker builds a book's from every scene.
+ */
+export function heldOutBook(entry: CorpusBookEntry, mainText: string, heldOutText: string): CorpusBook {
+    const main = corpusScenes(entry.id, mainText);
+    const scenes = corpusScenes(entry.id, heldOutText, CORPUS_SCENE_WORDS, `${entry.id}/held-out`);
+    return {
+        entry,
+        sheet: compileStyleSheet(`corpus-${entry.id}`, entry.sheet),
+        characters: entry.characters.map((name, i) => ({ id: `${entry.id}-c${i + 1}`, name })),
+        scenes,
+        baseline: buildBaseline([...main, ...scenes].map((s) => s.text)),
     };
 }
 

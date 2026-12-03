@@ -2593,6 +2593,12 @@
                 "on": "on",
                 "off": "off",
                 "alexHelp": "Off unless you turn it on. Reads narration only, never what your characters say, and never flags he or she.",
+                "optIn": "Off unless you turn it on: in published prose most of its notes were not worth a look.",
+                "partSheetsHelp": "Prose style entries for one part: tick the parts each covers. A scene in a ticked part is checked against that entry; every other scene against the whole-book sheet.",
+                "noParts": "The manuscript has no parts yet.",
+                "untitledPart": "Part {n}",
+                "partCoveredBy": "Covered by {name}",
+                "deletedParts": "{count, plural, one {# deleted part keeps this sheet if it is restored.} other {# deleted parts keep this sheet if they are restored.}}",
                 "dismissals": "{count, plural, =0 {No dismissed notes.} one {# dismissed note.} other {# dismissed notes.}}",
                 "clearDismissals": "Bring dismissed notes back",
                 "similarNames": "Names that look or sound alike",
@@ -2608,7 +2614,10 @@
             },
             "reasons": {
                 "FINDING_GONE": "That note was replaced by a newer check.",
-                "UNKNOWN_RULE": "That rule is not one of the checks."
+                "UNKNOWN_RULE": "That rule is not one of the checks.",
+                "INVALID_PARTS": "Those parts could not be read; reload and try again.",
+                "STYLE_PART_TAKEN": "Another style sheet already covers that part. A part follows one part sheet: take it off the other sheet first.",
+                "STYLE_SHEET_NOT_PART_SCOPED": "Only a Prose style entry whose span is one part or section can cover parts. Change its span first."
             }
         },
         "card": {

@@ -35,6 +35,11 @@ function e2eOnlyValue(name: string): string {
     return ['e2e', 'only', name, 'not', 'a', 'real', 'value'].join('-').padEnd(48, '-x');
 }
 
+// The owner's decision B of 2026-12-03: the prose-check review stays off in a production build unless the operator
+// sets PROSE_REVIEW. The servers inherit this process's environment, so a shell's own value is dropped here, and
+// tests/e2e/prose-review-gate.spec.ts sees the default production deployment.
+delete process.env.PROSE_REVIEW;
+
 /** What either E2E server needs to boot as production, unless the shell already has it. */
 function serverEnv(origin: string): Record<string, string> {
     return {

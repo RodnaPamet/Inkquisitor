@@ -14,10 +14,16 @@
  * Output: tests/fixtures/prose-corpus/<id>.txt (paragraphs separated by a blank line; _underscores_ mark italics, as
  * in the source) — the manifest beside them (`corpus.json`) is written by hand and names each book's style sheet.
  */
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const WORDS_PER_BOOK = 20_000;
+/**
+ * The HELD-OUT excerpt (5.H-b review): the next whole paragraphs after the main excerpt, to about this many words, in
+ * `held-out/<id>.txt`. The retune and the rubric were written against the main excerpt only; usefulness is pinned on
+ * this text, which neither saw (docs/prose-check-usefulness-rubric.md, "Held out").
+ */
+const HELD_OUT_WORDS = 12_000;
 
 const BOOKS = [
     { id: 'hound', ebook: 2852, start: 'Mr. Sherlock Holmes, who was usually' },
@@ -53,7 +59,10 @@ for (const book of BOOKS) {
     const startMark = raw.search(/^\*\*\* ?START OF (THIS|THE) PROJECT GUTENBERG EBOOK.*$/m);
     const endMark = raw.search(/^\*\*\* ?END OF (THIS|THE) PROJECT GUTENBERG EBOOK/m);
     if (startMark < 0) throw new Error(`${book.id}: no START line`);
-    const body = raw.slice(raw.indexOf('\n', startMark) + 1, endMark < 0 ? raw.length : endMark);
+    // The text ends at the END line, or at the "End of (the) Project Gutenberg…" line some editions put before it.
+    const endOfText = raw.search(/^End of (the )?Project Gutenberg/im);
+    const ends = [endMark, endOfText].filter((i) => i > startMark);
+    const body = raw.slice(raw.indexOf('\n', startMark) + 1, ends.length > 0 ? Math.min(...ends) : raw.length);
     const from = body.indexOf(book.start);
     if (from < 0) throw new Error(`${book.id}: start not found`);
     const paragraphs = body
@@ -63,13 +72,22 @@ for (const book of BOOKS) {
         .filter((p) => p.length > 0 && !isHeading(p))
         .map((p) => p.replace(/--/g, '—'));
     const kept = [];
+    const heldOut = [];
     let words = 0;
+    let heldOutWords = 0;
     for (const p of paragraphs) {
         if (/gutenberg/i.test(p)) throw new Error(`${book.id}: the Project Gutenberg name survived the cut`);
-        kept.push(p);
-        words += p.split(/\s+/).length;
-        if (words >= WORDS_PER_BOOK) break;
+        if (words < WORDS_PER_BOOK) {
+            kept.push(p);
+            words += p.split(/\s+/).length;
+        } else {
+            heldOut.push(p);
+            heldOutWords += p.split(/\s+/).length;
+            if (heldOutWords >= HELD_OUT_WORDS) break;
+        }
     }
     writeFileSync(join('tests/fixtures/prose-corpus', `${book.id}.txt`), kept.join('\n\n') + '\n');
-    process.stdout.write(`${book.id}: ${kept.length} paragraphs, ${words} words\n`);
+    mkdirSync(join('tests/fixtures/prose-corpus', 'held-out'), { recursive: true });
+    writeFileSync(join('tests/fixtures/prose-corpus', 'held-out', `${book.id}.txt`), heldOut.join('\n\n') + '\n');
+    process.stdout.write(`${book.id}: ${kept.length} paragraphs, ${words} words; held out ${heldOut.length} paragraphs, ${heldOutWords} words\n`);
 }

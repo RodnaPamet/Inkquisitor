@@ -220,3 +220,34 @@ it('a kept draft equal to the stored text is deleted, not offered', async () => 
     expect(result.current.offered).toBeNull();
     expect(rows.has('u1:s')).toBe(false);
 });
+
+it('another person signing in on this browser is never offered the first one’s draft, and that draft is deleted', async () => {
+    const { store, rows } = memoryBuffer();
+    await store.put({ userId: 'u1', sceneId: 's', html: '<p>u1 private words</p>', baseRevision: 1, savedAt: 1 });
+    await store.put({ userId: 'u1', sceneId: 'other', html: '<p>more of u1</p>', baseRevision: 1, savedAt: 1 });
+    server();
+    const { result } = renderHook(() =>
+        useSceneAutosave({ workspaceSlug: 'w', bookId: 'b', sceneId: 's', enabled: true, initialRevision: 1, debounceMs: 100, idleMs: 1_000_000, userId: 'u2', buffer: store, initialText: '' }),
+    );
+    await flush();
+    await flush();
+    expect(result.current.offered).toBeNull();
+    expect([...rows.keys()]).toEqual([]);
+    // u2's own typing is kept under u2 alone.
+    act(() => result.current.edit('<p>u2 words</p>'));
+    await flush();
+    expect([...rows.keys()]).toEqual(['u2:s']);
+});
+
+it('a buffer write that fails (a full quota) breaks no edit: the save still goes out', async () => {
+    const { store } = memoryBuffer();
+    const failing: DraftBufferStore = { ...store, put: async () => Promise.reject(new DOMException('quota', 'QuotaExceededError')) };
+    const s = server();
+    const { result } = hook(failing);
+    await flush();
+    act(() => result.current.edit('<p>typed</p>'));
+    await flush(150);
+    await flush();
+    expect(s.puts).toEqual([expect.objectContaining({ html: '<p>typed</p>' })]);
+    expect(result.current.state).toBe('saved');
+});

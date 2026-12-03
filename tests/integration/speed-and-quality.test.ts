@@ -115,7 +115,10 @@ describe('an account’s own deletion request (issue #77 item 2)', () => {
         await runWithoutRls({ reason: 'test' }, (db) => db.$executeRaw`UPDATE "Workspace" SET "deletedAt" = (now() AT TIME ZONE 'UTC') - make_interval(days => ${days}) WHERE "id" = ${workspaceId}`);
     }
 
-    it('is honoured by the purge that removes the account’s LAST membership, whichever workspace it was asked with', async () => {
+    it.each([
+        ['the workspace it was asked with first, the other after', 'mine-first'],
+        ['the other workspace first, the one it was asked with after', 'theirs-first'],
+    ] as const)('is honoured by the purge that removes the account’s LAST membership: %s', async (_label, order) => {
         const mine = await createAccount();
         const theirs = await createAccount();
         await addMember(theirs.workspaceId, mine.userId, 'EDITOR');
@@ -128,12 +131,17 @@ describe('an account’s own deletion request (issue #77 item 2)', () => {
         const myName = (await prisma.workspace.findUniqueOrThrow({ where: { id: mine.workspaceId }, select: { name: true } })).name;
         await requestWorkspaceDeletion(myCtx, { confirmName: myName, deleteAccount: true }, noJobs);
         expect((await prisma.user.findUniqueOrThrow({ where: { id: mine.userId }, select: { deletionRequestedAt: true } })).deletionRequestedAt).not.toBeNull();
-        // Mine is purged FIRST: I still belong to theirs, so my account stays…
-        await backdate(mine.workspaceId, 40);
-        await backdate(theirs.workspaceId, 35);
+        // Two runs, one workspace due in each: whichever is purged first, I still belong to the other, so my account stays…
+        const [first, second] = order === 'mine-first' ? [mine.workspaceId, theirs.workspaceId] : [theirs.workspaceId, mine.workspaceId];
+        await backdate(first, 40);
         await purgeDeletedWorkspaces({ ...noJobs, batch: 50 });
-        expect(await prisma.workspace.count({ where: { id: { in: [mine.workspaceId, theirs.workspaceId] } } })).toBe(0);
-        // …and theirs, purged after it (in the same run here), removes my last membership: my account goes.
+        expect(await prisma.workspace.count({ where: { id: first } })).toBe(0);
+        expect(await prisma.workspace.count({ where: { id: second } })).toBe(1);
+        expect(await prisma.user.count({ where: { id: mine.userId } })).toBe(1);
+        // …and the purge that removes my LAST membership deletes it.
+        await backdate(second, 40);
+        await purgeDeletedWorkspaces({ ...noJobs, batch: 50 });
+        expect(await prisma.workspace.count({ where: { id: second } })).toBe(0);
         expect(await prisma.user.count({ where: { id: mine.userId } })).toBe(0);
         // Their owner asked nothing: their account stays.
         expect(await prisma.user.count({ where: { id: theirs.userId } })).toBe(1);

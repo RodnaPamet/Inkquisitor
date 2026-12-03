@@ -1,7 +1,7 @@
 /**
  * GET …/manuscript/prose-checks/settings — the book's prose-check settings: rules off, the inclusive-language switch,
  *     the style sheet in use, the dismissals' count, character names that look alike (Phase 5.2, D34, `bible.view`).
- * PUT …/manuscript/prose-checks/settings — replace them `{ alexEnabled, rulesOff }` (`bible.edit`; 400 UNKNOWN_RULE).
+ * PUT …/manuscript/prose-checks/settings — replace them `{ alexEnabled, rulesOff, rulesOn }` (`bible.edit`; 400 UNKNOWN_RULE).
  */
 import { NextResponse } from 'next/server';
 import { withApiErrorHandling } from '@/lib/errors/api';

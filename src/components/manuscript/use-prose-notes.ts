@@ -28,7 +28,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { bibleFetch } from '@/lib/bible/api-client';
 import { MANUSCRIPT_API } from '@/lib/manuscript/api-client';
-import { PROSE_CHECK_DEBOUNCE_MS, type ProseCheckSettingsView, type ProseRuleId, type SceneProseChecksView } from '@/lib/prose-checks/vocabulary';
+import { PROSE_CHECK_DEBOUNCE_MS, PROSE_RULES, type ProseCheckSettingsView, type ProseRuleId, type SceneProseChecksView } from '@/lib/prose-checks/vocabulary';
 
 /** How long after a save the first read waits: the debounce, then a moment for the worker. */
 export const FIRST_READ_AFTER_SAVE_MS = PROSE_CHECK_DEBOUNCE_MS + 1_500;
@@ -206,7 +206,10 @@ export function useProseNotes(opts: UseProseNotesOptions): ProseNotes {
                 const current = await bibleFetch<ProseCheckSettingsView>(MANUSCRIPT_API.proseSettings(workspaceSlug, bookId));
                 await bibleFetch(MANUSCRIPT_API.proseSettings(workspaceSlug, bookId), {
                     method: 'PUT',
-                    body: { alexEnabled: current.alexEnabled, rulesOff: [...new Set([...current.rulesOff, ruleId])] },
+                    // An opt-in rule (5.H-b review) is turned off by taking it out of `rulesOn`; any other by adding it to `rulesOff`.
+                    body: PROSE_RULES[ruleId].optIn
+                        ? { alexEnabled: current.alexEnabled, rulesOff: current.rulesOff, rulesOn: current.rulesOn.filter((r) => r !== ruleId) }
+                        : { alexEnabled: current.alexEnabled, rulesOff: [...new Set([...current.rulesOff, ruleId])], rulesOn: current.rulesOn },
                 });
                 await read();
                 return true;

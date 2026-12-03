@@ -6,6 +6,9 @@
  *       when it was drawn ("before") and now ("after": the sampled findings the rules still raise, plus every finding
  *       they raise that was not in the sample's population, each labelled by the rubric, the owner's committed
  *       overrules first). Writes nothing.
+ *       Then the HELD-OUT table (the 5.H-b review, the figures the test pins): per rule, the findings the current rules
+ *       raise over `held-out/`, which neither the retune nor the rubric saw, labelled by hand independently of both
+ *       (`held-out/labels.json`), and how often the rubric in code agrees with those labels.
  *   npm run prose:usefulness -- --json <file>
  *       the same report as JSON.
  *   npm run prose:usefulness -- --write-sample [--force]
@@ -19,9 +22,9 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { corpusFindings, type CorpusFinding } from '../src/lib/prose-checks/usefulness/corpus';
-import { corpusHash, loadCorpusBooks } from '../src/lib/prose-checks/usefulness/load';
+import { CORPUS_DIR, corpusHash, loadCorpusBooks, loadHeldOutBooks } from '../src/lib/prose-checks/usefulness/load';
 import { labelFindings, usefulnessByRule, USEFULNESS_BAR, type Overrule } from '../src/lib/prose-checks/usefulness/report';
-import type { RubricInput } from '../src/lib/prose-checks/usefulness/rubric';
+import { rubricLabel, type RubricInput, type UsefulnessLabel } from '../src/lib/prose-checks/usefulness/rubric';
 import { drawSample, paragraphAround, SAMPLE_FORMAT, SAMPLE_SEED, SAMPLE_SIZE, type SampleItem, type UsefulnessSample } from '../src/lib/prose-checks/usefulness/sample';
 import { PROSE_RULES_VERSION } from '../src/lib/prose-checks/vocabulary';
 
@@ -98,7 +101,39 @@ for (const r of rules) {
     const s2 = afterSample[r];
     out(`${r.padEnd(26)}${String(sample.raised[r] ?? 0).padStart(12)}${String(raisedCounts[r] ?? 0).padStart(11)}  ${`${pct(b)} (${b?.labelled ?? 0})`.padEnd(22)}  ${`${pct(a)} (${a?.labelled ?? 0})`.padEnd(22)}  ${pct(s2)} (${s2?.labelled ?? 0})`);
 }
+// The held-out table: the independent labels (a finding with none is reported, never guessed), and the rubric's agreement.
+const heldOutBooks = loadHeldOutBooks();
+const heldOutText = new Map(heldOutBooks.flatMap((b) => b.scenes.map((s) => [s.id, s.text] as const)));
+const heldOutLabels = new Map(
+    (JSON.parse(readFileSync(path.join(CORPUS_DIR, 'held-out', 'labels.json'), 'utf8')) as { labels: Array<{ key: string; label: UsefulnessLabel }> }).labels.map((l) => [l.key, l.label] as const),
+);
+const heldOut = corpusFindings(heldOutBooks);
+const unlabelled = heldOut.filter((f) => !heldOutLabels.has(f.key)).length;
+const heldOutByRule = usefulnessByRule(
+    heldOut.filter((f) => heldOutLabels.has(f.key)).map((f) => ({ key: f.key, ruleId: f.ruleId, label: heldOutLabels.get(f.key)!, source: 'OWNER' as const, criterion: 'HELD_OUT' })),
+);
+const agree: Record<string, { n: number; same: number }> = {};
+for (const f of heldOut) {
+    const label = heldOutLabels.get(f.key);
+    if (!label) continue;
+    const p = paragraphAround(heldOutText.get(f.sceneId)!, f.start, f.end);
+    const r = rubricLabel({ ruleId: f.ruleId, matched: f.matched, params: f.params, ...p, person: personOf.get(f.bookId) ?? null });
+    const a = (agree[f.ruleId] ??= { n: 0, same: 0 });
+    a.n++;
+    if (r.label === label) a.same++;
+}
+out('');
+out(`held out: ${heldOut.length} findings over tests/fixtures/prose-corpus/held-out/, labelled independently of the retune and the rubric${unlabelled > 0 ? ` (${unlabelled} NOT LABELLED: label them in held-out/labels.json)` : ''}`);
+out('rule'.padEnd(26) + 'raised'.padStart(8) + '  useful (n)'.padEnd(22) + '  rubric agrees');
+for (const r of [...new Set(heldOut.map((f) => f.ruleId))].sort()) {
+    const u = heldOutByRule[r];
+    const a = agree[r];
+    out(`${r.padEnd(26)}${String(heldOut.filter((f) => f.ruleId === r).length).padStart(8)}  ${`${pct(u)} (${u?.labelled ?? 0})`.padEnd(20)}  ${a ? `${((a.same / a.n) * 100).toFixed(1)}%` : '—'}`);
+}
 const jsonAt = args.indexOf('--json');
 if (jsonAt >= 0 && args[jsonAt + 1]) {
-    writeFileSync(path.resolve(args[jsonAt + 1]), JSON.stringify({ rulesVersion: PROSE_RULES_VERSION, sampleRulesVersion: sample.rulesVersion, bar: USEFULNESS_BAR, raisedThen: sample.raised, raisedNow: raisedCounts, before, after, afterSample }, null, 2) + '\n');
+    writeFileSync(
+        path.resolve(args[jsonAt + 1]),
+        JSON.stringify({ rulesVersion: PROSE_RULES_VERSION, sampleRulesVersion: sample.rulesVersion, bar: USEFULNESS_BAR, raisedThen: sample.raised, raisedNow: raisedCounts, before, after, afterSample, heldOut: heldOutByRule, rubricAgreement: agree }, null, 2) + '\n',
+    );
 }

@@ -20,6 +20,8 @@ test('an author writes, sees notes in the margin, dismisses one and accepts a su
     expect(sheet.status()).toBe(201);
     const chapter = ((await (await page.request.post(`${api(book.id)}/manuscript/chapters`, { data: { title: 'One' } })).json()) as { id: string }).id;
     const scene = ((await (await page.request.post(`${api(book.id)}/manuscript/scenes`, { data: { chapterId: chapter, title: 'The quay' } })).json()) as { id: string }).id;
+    // The filter-word check is opt-in (the 5.H-b review): this author turns it on.
+    expect((await page.request.put(`${api(book.id)}/manuscript/prose-checks/settings`, { data: { alexEnabled: false, rulesOff: [], rulesOn: ['filter-words'] } })).status()).toBe(200);
 
     await page.goto(`/w/${slug}/books/${book.id}/manuscript/scenes/${scene}`);
     const margin = main.getByTestId('prose-notes-margin');
@@ -63,5 +65,9 @@ test('an author writes, sees notes in the margin, dismisses one and accepts a su
     const settings = main.getByTestId('prose-check-settings');
     await expect(settings.getByTestId('prose-style-sheet')).toContainText('House style');
     await expect(settings.locator('#prose-alex')).not.toBeChecked();
+    // An opt-in rule the author turned on reads on; one they did not, off; an ordinary rule, on.
+    await expect(settings.locator('#prose-rule-filter-words')).toBeChecked();
+    await expect(settings.locator('#prose-rule-wordy')).not.toBeChecked();
+    await expect(settings.locator('#prose-rule-intensifiers')).toBeChecked();
     await expect(settings.getByTestId('prose-dismissals')).toContainText('1 dismissed note.');
 });

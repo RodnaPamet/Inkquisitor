@@ -121,6 +121,8 @@ export type AuditAction =
     | 'PROSE_DISMISSALS_CLEARED'
     | 'PROSE_CHECK_SETTINGS_CHANGED'
     | 'PROSE_USEFULNESS_OVERRULED'
+    // The 5.H-b review (the D37 addendum A): the parts a part-scoped style sheet covers.
+    | 'STYLE_SHEET_PARTS_CHANGED'
     // Phase 5.3 (D35): the nightly draft reading, a draft mismatch decided, the bible updated from a scene, a
     // thread-to-scene link decided, a scene's card saved (ids, counts and codes only).
     | 'DRAFT_READ'

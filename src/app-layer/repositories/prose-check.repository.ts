@@ -10,6 +10,7 @@
  * writes either (D3: a scene's text has one writer, `manuscript-text.ts`).
  */
 import type { Prisma } from '@prisma/client';
+import { decodeFieldValue } from '@/lib/bible/field-values';
 
 type Db = Prisma.TransactionClient;
 
@@ -74,19 +75,24 @@ export const ProseCheckRepository = {
 
     /** The scene a check reads: its book, its current text (decrypted) and revision; null when it is gone or deleted (5.H-a). */
     async sceneForCheck(db: Db, workspaceId: string, sceneId: string) {
-        return db.manuscriptScene.findFirst({ where: { workspaceId, id: sceneId, deletedAt: null }, select: { id: true, bookId: true, text: true, revision: true } });
+        const row = await db.manuscriptScene.findFirst({
+            where: { workspaceId, id: sceneId, deletedAt: null },
+            select: { id: true, bookId: true, text: true, revision: true, chapter: { select: { partId: true } } },
+        });
+        // The part a scene is in decides its style sheet (the D37 addendum A).
+        return row ? { id: row.id, bookId: row.bookId, text: row.text, revision: row.revision, partId: row.chapter.partId } : null;
     },
 
     async findSettings(db: Db, workspaceId: string, bookId: string) {
-        return db.proseCheckSettings.findFirst({ where: { workspaceId, bookId }, select: { alexEnabled: true, rulesOff: true, updatedAt: true } });
+        return db.proseCheckSettings.findFirst({ where: { workspaceId, bookId }, select: { alexEnabled: true, rulesOff: true, rulesOn: true, updatedAt: true } });
     },
 
-    async saveSettings(db: Db, workspaceId: string, bookId: string, settings: { alexEnabled: boolean; rulesOff: string[] }) {
+    async saveSettings(db: Db, workspaceId: string, bookId: string, settings: { alexEnabled: boolean; rulesOff: string[]; rulesOn: string[] }) {
         return db.proseCheckSettings.upsert({
             where: { workspaceId_bookId: { workspaceId, bookId } },
             create: { workspaceId, bookId, ...settings },
             update: settings,
-            select: { alexEnabled: true, rulesOff: true },
+            select: { alexEnabled: true, rulesOff: true, rulesOn: true },
         });
     },
 
@@ -139,6 +145,46 @@ export const ProseCheckRepository = {
     /** The book's CHARACTER elements' names, oldest first, at most `take`. */
     async characterNames(db: Db, workspaceId: string, bookId: string, take: number) {
         return db.bibleElement.findMany({ where: { workspaceId, bookId, kind: 'CHARACTER' }, select: { id: true, name: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take });
+    },
+
+    /**
+     * The book's part-sheet links (the D37 addendum A), with whether each part is live, at most `take` (a book has few
+     * parts: the bound is a safety net, its oldest links first).
+     */
+    async stylePartLinks(db: Db, workspaceId: string, bookId: string, take: number) {
+        const rows = await db.styleSheetPart.findMany({
+            where: { workspaceId, bookId },
+            select: { styleElementId: true, partId: true, part: { select: { deletedAt: true } } },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            take,
+        });
+        return rows.map((r) => ({ styleElementId: r.styleElementId, partId: r.partId, live: r.part.deletedAt === null }));
+    },
+
+    /**
+     * Replace the LIVE parts an element covers with `partIds` (links to deleted parts are kept: a restore brings them
+     * back). The caller holds the book's part-sheet lock and has refused a part another element covers.
+     */
+    async replaceStyleParts(db: Db, workspaceId: string, bookId: string, styleElementId: string, partIds: readonly string[], alreadyLinked: ReadonlySet<string>): Promise<{ added: number; removed: number }> {
+        const removed = await db.styleSheetPart.deleteMany({ where: { workspaceId, bookId, styleElementId, partId: { notIn: [...partIds] }, part: { deletedAt: null } } });
+        // No skipDuplicates: a part another element took meanwhile is the unique key's refusal (P2002), never a silent drop.
+        const toAdd = partIds.filter((p) => !alreadyLinked.has(p));
+        if (toAdd.length > 0) await db.styleSheetPart.createMany({ data: toAdd.map((partId) => ({ workspaceId, bookId, styleElementId, partId })) });
+        return { added: toAdd.length, removed: removed.count };
+    },
+
+    /** One of the book's STYLE elements and its stated span (`style_scope`), or null. */
+    async styleElement(db: Db, workspaceId: string, bookId: string, elementId: string): Promise<{ id: string; scope: string | null } | null> {
+        const row = await db.bibleElement.findFirst({ where: { workspaceId, bookId, id: elementId, kind: 'STYLE' }, select: { id: true, fields: { where: { key: 'style_scope' }, select: { value: true }, take: 1 } } });
+        if (!row) return null;
+        let scope: string | null = null;
+        try {
+            const v = row.fields[0] ? decodeFieldValue(row.fields[0].value) : null;
+            scope = typeof v === 'string' ? v : null;
+        } catch {
+            scope = null;
+        }
+        return { id: row.id, scope };
     },
 
     /** The book's STYLE elements with their fields (the style sheet's candidates), at most `take`. */

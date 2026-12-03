@@ -24,15 +24,16 @@
  * (D34 item 4); nothing here writes a scene, and nothing here reaches a model.
  * Settings and dismissals are audited with ids and codes only.
  */
+import { Prisma } from '@prisma/client';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { logEvent } from '@/app-layer/events/audit';
 import { assertPermission } from '@/app-layer/policies/permission.policy';
-import { ManuscriptSceneRepository } from '@/app-layer/repositories/manuscript.repository';
+import { ManuscriptChapterRepository, ManuscriptPartRepository, ManuscriptSceneRepository } from '@/app-layer/repositories/manuscript.repository';
 import { ProseCheckRepository } from '@/app-layer/repositories/prose-check.repository';
 import { ManuscriptIdParam } from '@/app-layer/schemas/manuscript';
-import { DismissProseFindingInput, ProseCheckSettingsInput } from '@/app-layer/schemas/prose-checks';
+import { DismissProseFindingInput, ProseCheckSettingsInput, StyleSheetPartsInput } from '@/app-layer/schemas/prose-checks';
 import { runInWorkspaceContext } from '@/lib/db/rls-middleware';
-import { NotFoundError, ValidationError } from '@/lib/errors/types';
+import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors/types';
 import { proseConfigKey, proseTextKey } from '@/lib/prose-checks/keys';
 import { sceneProseText } from '@/lib/prose-checks/scene-text';
 import { similarNamePairs } from '@/lib/prose-checks/similar-names';
@@ -44,6 +45,7 @@ import {
     PROSE_RULES,
     PROSE_RULES_VERSION,
     isProseRuleId,
+    proseRuleShown,
     readabilityBand,
     type ProseCheckSettingsView,
     type ProseCheckStatus,
@@ -51,6 +53,7 @@ import {
     type ProseRuleId,
     type SceneProseChecksView,
 } from '@/lib/prose-checks/vocabulary';
+import { PARTS_PER_MANUSCRIPT_MAX } from '@/lib/manuscript/vocabulary';
 import { requireBook } from './bible-common';
 import { requireChapter, requireScene } from './manuscript-common';
 import { readBookCheckSetup } from './prose-check-setup';
@@ -75,8 +78,11 @@ export async function getSceneProseChecks(ctx: WorkspaceRequestContext, bookId: 
         const scene = await ManuscriptSceneRepository.find(db, ctx.workspaceId, bookId, id);
         if (!scene) throw new NotFoundError('Scene not found.');
         const setup = await readBookCheckSetup(db, ctx.workspaceId, bookId);
+        // The scene's own sheet (its part's, else the book's: the D37 addendum A), so a change to one part's sheet makes
+        // only that part's scenes OUTDATED.
+        const sheet = setup.sheetFor((await ManuscriptChapterRepository.find(db, ctx.workspaceId, bookId, scene.chapterId))?.partId ?? null);
         const check = await ProseCheckRepository.findCheck(db, ctx.workspaceId, bookId, id);
-        const status = statusOf(check, proseTextKey(ctx.workspaceId, scene.text), proseConfigKey(ctx.workspaceId, setup.sheet, setup.alexEnabled));
+        const status = statusOf(check, proseTextKey(ctx.workspaceId, scene.text), proseConfigKey(ctx.workspaceId, sheet, setup.alexEnabled));
         const base: SceneProseChecksView = {
             sceneId: id,
             status,
@@ -88,7 +94,7 @@ export async function getSceneProseChecks(ctx: WorkspaceRequestContext, bookId: 
                 check && check.readingEase !== null && check.gradeLevel !== null
                     ? { words: check.wordsChecked, sentences: check.sentences, readingEase: check.readingEase, gradeLevel: check.gradeLevel, band: readabilityBand(check.readingEase) }
                     : null,
-            styleSheetElementId: setup.sheet.elementId,
+            styleSheetElementId: sheet.elementId,
             rulesNotRun: (check?.rulesNotRun ?? []).filter(isProseRuleId),
             findings: [],
             dismissed: 0,
@@ -97,7 +103,7 @@ export async function getSceneProseChecks(ctx: WorkspaceRequestContext, bookId: 
         // A check of another text has no valid offsets: nothing to place.
         if (!check || status === 'PENDING') return base;
         const settings = await ProseCheckRepository.findSettings(db, ctx.workspaceId, bookId);
-        const off = new Set<string>(settings?.rulesOff ?? []);
+        const shownUnder = { alexEnabled: setup.alexEnabled, rulesOff: settings?.rulesOff ?? [], rulesOn: settings?.rulesOn ?? [] };
         const rows = await ProseCheckRepository.listFindings(db, ctx.workspaceId, check.id, PROSE_FINDINGS_PER_SCENE_MAX);
         const dismissed = await ProseCheckRepository.dismissedKeys(db, ctx.workspaceId, bookId, rows.map((r) => r.sentenceKey));
         const text = sceneProseText(scene.text).text;
@@ -106,8 +112,8 @@ export async function getSceneProseChecks(ctx: WorkspaceRequestContext, bookId: 
         let dismissedCount = 0;
         for (const r of rows) {
             if (!isProseRuleId(r.ruleId)) continue;
-            const alexOff = r.ruleId === 'inclusive-language' && !setup.alexEnabled;
-            if (off.has(r.ruleId) || alexOff) {
+            // A rule turned off, an opt-in rule not turned on, the inclusive-language check with its switch off.
+            if (!proseRuleShown(r.ruleId, shownUnder)) {
                 hiddenByRule++;
                 continue;
             }
@@ -210,8 +216,11 @@ export async function getProseCheckSettings(ctx: WorkspaceRequestContext, bookId
         return {
             alexEnabled: settings?.alexEnabled ?? false,
             rulesOff: (settings?.rulesOff ?? []).filter(isProseRuleId),
+            rulesOn: (settings?.rulesOn ?? []).filter(isProseRuleId),
             dismissals: await ProseCheckRepository.countDismissals(db, ctx.workspaceId, bookId),
             styleSheet: setup.sheet.elementId && setup.styleName !== null ? { elementId: setup.sheet.elementId, name: setup.styleName } : null,
+            partSheets: setup.partSheets.map((p) => ({ elementId: p.elementId, name: p.name, partIds: p.partIds, deletedParts: p.deletedPartIds.length })),
+            parts: (await ManuscriptPartRepository.list(db, ctx.workspaceId, bookId, PARTS_PER_MANUSCRIPT_MAX)).map((p) => ({ id: p.id, title: p.title })),
             similarNames: pairs.slice(0, SIMILAR_PAIRS_SHOWN).map((p) => ({ a: { id: p.a.id, name: p.a.name }, b: { id: p.b.id, name: p.b.name }, why: p.why })),
             similarNamesCut: pairs.length > SIMILAR_PAIRS_SHOWN,
         };
@@ -226,12 +235,62 @@ export async function saveProseCheckSettings(ctx: WorkspaceRequestContext, bookI
         await requireBook(db, ctx, bookId);
         const parsed = ProseCheckSettingsInput.safeParse(input);
         if (!parsed.success) throw new ValidationError('Those settings are not valid.', { reason: 'UNKNOWN_RULE' });
-        const rulesOff = [...new Set(parsed.data.rulesOff)].sort() as ProseRuleId[];
+        // An opt-in rule is off unless on: naming it in `rulesOff` says nothing, so it is not stored there.
+        const rulesOff = [...new Set(parsed.data.rulesOff)].filter((r) => !PROSE_RULES[r].optIn).sort() as ProseRuleId[];
+        const rulesOn = [...new Set(parsed.data.rulesOn)].sort() as ProseRuleId[];
         const before = await ProseCheckRepository.findSettings(db, ctx.workspaceId, bookId);
-        const saved = await ProseCheckRepository.saveSettings(db, ctx.workspaceId, bookId, { alexEnabled: parsed.data.alexEnabled, rulesOff });
-        const changed = (before?.alexEnabled ?? false) !== saved.alexEnabled || JSON.stringify(before?.rulesOff ?? []) !== JSON.stringify(saved.rulesOff);
+        const saved = await ProseCheckRepository.saveSettings(db, ctx.workspaceId, bookId, { alexEnabled: parsed.data.alexEnabled, rulesOff, rulesOn });
+        const changed =
+            (before?.alexEnabled ?? false) !== saved.alexEnabled ||
+            JSON.stringify(before?.rulesOff ?? []) !== JSON.stringify(saved.rulesOff) ||
+            JSON.stringify(before?.rulesOn ?? []) !== JSON.stringify(saved.rulesOn);
         if (changed) {
-            await logEvent(ctx, { action: 'PROSE_CHECK_SETTINGS_CHANGED', entityType: 'Book', entityId: bookId, details: { bookId, alexEnabled: saved.alexEnabled, rulesOff: saved.rulesOff } }, { db });
+            await logEvent(
+                ctx,
+                { action: 'PROSE_CHECK_SETTINGS_CHANGED', entityType: 'Book', entityId: bookId, details: { bookId, alexEnabled: saved.alexEnabled, rulesOff: saved.rulesOff, rulesOn: saved.rulesOn } },
+                { db },
+            );
+        }
+    });
+    return getProseCheckSettings(ctx, bookId);
+}
+
+/**
+ * The parts a PART-SCOPED style sheet covers (`bible.edit`; the owner's decision of 2026-12-03, the D37 addendum A):
+ * the LIVE parts it names replaced whole by `partIds` (a deleted part keeps its link: restored, its sheet applies
+ * again). 404 for an element that is not one of the book's STYLE elements or a part that is not one of its live parts;
+ * 409 STYLE_SHEET_NOT_PART_SCOPED for a sheet not scoped to one part; 409 STYLE_PART_TAKEN (with the parts, ids only)
+ * for a part another sheet covers — a part has one part sheet at most, which the database's unique key holds too.
+ * Under the book's part-sheet lock, so two saves never both claim a part. Audited with ids and counts.
+ */
+export async function setStyleSheetParts(ctx: WorkspaceRequestContext, bookId: string, elementId: string, input: unknown): Promise<ProseCheckSettingsView> {
+    await assertPermission(ctx, 'bible.edit');
+    const id = ManuscriptIdParam.parse(elementId);
+    await runInWorkspaceContext(ctx, async (db) => {
+        await requireBook(db, ctx, bookId);
+        const parsed = StyleSheetPartsInput.safeParse(input);
+        if (!parsed.success) throw new ValidationError('Those parts are not valid.', { reason: 'INVALID_PARTS' });
+        const partIds = [...new Set(parsed.data.partIds)].sort();
+        await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'style-sheet-parts:' + bookId}))`;
+        const element = await ProseCheckRepository.styleElement(db, ctx.workspaceId, bookId, id);
+        if (!element) throw new NotFoundError('Style sheet not found.');
+        if (element.scope !== 'one_part') throw new ConflictError('Only a style sheet scoped to one part covers parts.', { reason: 'STYLE_SHEET_NOT_PART_SCOPED' });
+        const live = new Set((await ManuscriptPartRepository.list(db, ctx.workspaceId, bookId, PARTS_PER_MANUSCRIPT_MAX)).map((p) => p.id));
+        if (partIds.some((p) => !live.has(p))) throw new NotFoundError('Part not found.');
+        const links = await ProseCheckRepository.stylePartLinks(db, ctx.workspaceId, bookId, PARTS_PER_MANUSCRIPT_MAX * 2);
+        const taken = partIds.filter((p) => links.some((l) => l.partId === p && l.styleElementId !== id));
+        if (taken.length > 0) throw new ConflictError('Another style sheet covers that part.', { reason: 'STYLE_PART_TAKEN', partIds: taken });
+        const mine = new Set(links.filter((l) => l.styleElementId === id).map((l) => l.partId));
+        let changed: { added: number; removed: number };
+        try {
+            changed = await ProseCheckRepository.replaceStyleParts(db, ctx.workspaceId, bookId, id, partIds, mine);
+        } catch (err) {
+            // The unique key: a part another sheet took (only reachable past the lock, but never a silent drop).
+            if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') throw new ConflictError('Another style sheet covers that part.', { reason: 'STYLE_PART_TAKEN', partIds });
+            throw err;
+        }
+        if (changed.added > 0 || changed.removed > 0) {
+            await logEvent(ctx, { action: 'STYLE_SHEET_PARTS_CHANGED', entityType: 'BibleElement', entityId: id, details: { bookId, parts: partIds.length, added: changed.added, removed: changed.removed } }, { db });
         }
     });
     return getProseCheckSettings(ctx, bookId);

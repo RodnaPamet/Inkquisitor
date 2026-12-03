@@ -498,7 +498,7 @@ it('a marker planted in every author-text path reaches no log line, span, Sentry
     const bannedNote = proseView.findings.find((f) => f.ruleId === 'banned-words');
     expect(bannedNote).toBeDefined();
     await wrapped(() => dismissProseFinding(ctx, bookId, { findingId: bannedNote!.id }));
-    await wrapped(() => saveProseCheckSettings(ctx, bookId, { alexEnabled: true, rulesOff: ['wordy'] }));
+    await wrapped(() => saveProseCheckSettings(ctx, bookId, { alexEnabled: true, rulesOff: ['repeated-openers'], rulesOn: ['wordy'] }));
     // The draft held against the bible (Phase 5.3, D35): the night's reading of the scene (a draft fact and a plant link
     // that quote the marked sentence), the link confirmed, the scene's notes read through the request wrapper, and the
     // scene's card saved.

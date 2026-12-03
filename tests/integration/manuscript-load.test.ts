@@ -97,8 +97,13 @@ it('opens the outline and a scene in the same statements for a small manuscript 
     const firstOf = async (bookId: string) => (await loadManuscriptPage(ctx, bookId)).outline.parts[0].chapters[0].scenes[0].id;
     const smallScene = await firstOf(small.bookId);
     const bigScene = await firstOf(big.bookId);
-    expect(await statements(() => loadManuscriptPage(ctx, big.bookId))).toBe(await statements(() => loadManuscriptPage(ctx, small.bookId)));
-    expect(await statements(() => loadScenePage(ctx, big.bookId, bigScene))).toBe(await statements(() => loadScenePage(ctx, small.bookId, smallScene)));
+    const outline = { big: await statements(() => loadManuscriptPage(ctx, big.bookId)), small: await statements(() => loadManuscriptPage(ctx, small.bookId)) };
+    const open = { big: await statements(() => loadScenePage(ctx, big.bookId, bigScene)), small: await statements(() => loadScenePage(ctx, small.bookId, smallScene)) };
+    // Counted, so a count of nothing (a spy that saw no statement) proves nothing.
+    expect(outline.small).toBeGreaterThan(0);
+    expect(open.small).toBeGreaterThan(0);
+    expect(outline.big).toBe(outline.small);
+    expect(open.big).toBe(open.small);
     // One scene's text, never another's: the neighbours are ids.
     const scene = (await loadScenePage(ctx, big.bookId, bigScene)).scene;
     expect(scene.nextSceneId).not.toBeNull();

@@ -36,7 +36,7 @@ import { seedSourceLibrary } from '../helpers/sources';
 import { seedFactLayer } from '../helpers/facts';
 import { seedContinuity } from '../helpers/continuity';
 import { seedInterrogation } from '../helpers/interrogation';
-import { seedDraftAgainstBible, seedManuscript, seedProseChecks } from '../helpers/manuscript';
+import { seedDraftAgainstBible, seedManuscript, seedPartStyleSheet, seedProseChecks } from '../helpers/manuscript';
 import { createAccount, workspaceCtx } from '../helpers/workspaces';
 import { setBookInterviewDefaults, setWorkspaceInterviewDefaults } from '@/app-layer/usecases/interview-defaults';
 
@@ -186,6 +186,9 @@ beforeAll(async () => {
             db.proseUsefulnessReview.create({ data: { workspaceId: acct.workspaceId, sampleKey: 'hound#1:filter-words:1:4', label: 'USEFUL' } }),
         );
     }
+    // A part-scoped style sheet's part (the 5.H-b review, the D37 addendum A).
+    await seedPartStyleSheet(workspaceCtx(a), aBook.bookId, 'rls-a');
+    await seedPartStyleSheet(workspaceCtx(b), bBook.bookId, 'rls-b');
     // The draft held against the bible (5.3): a reading cursor and run, a draft fact, a plant link, a scene card and its version.
     await seedDraftAgainstBible(workspaceCtx(a), aBook.bookId, aManuscript.sceneId, 'rls-a');
     await seedDraftAgainstBible(workspaceCtx(b), bBook.bookId, bManuscript.sceneId, 'rls-b');

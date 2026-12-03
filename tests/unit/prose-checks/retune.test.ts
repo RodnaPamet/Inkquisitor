@@ -114,3 +114,32 @@ describe('the dialogue detector, 5.H-b', () => {
         expect(speech("It's the dogs' bowl, and she left.", 'single')).toEqual([]);
     });
 });
+
+describe('the 5.H-b review: two misreads the held-out text found (tests/fixtures/prose-corpus/held-out/)', () => {
+    it('a speech that opens on an elided word ("\'\'Tis") is speech: its "I" is no person slip', () => {
+        const sheet = { check_person: 'third_limited', quote_marks: 'single' } as const;
+        expect(hits(check("<p>''Tis the voice of the Lobster; I heard him declare.</p>", { sheet }), 'person-slip')).toEqual([]);
+        const text = "''Tis the voice,' she said.";
+        expect(speechRanges(text, 'single').map((r) => text.slice(r.start, r.end))).toEqual(["''Tis the voice,'"]);
+        // Narration is still read: the same words with no opening mark.
+        expect(hits(check('<p>Then I heard him declare it.</p>', { sheet }), 'person-slip')).toEqual(['I']);
+    });
+    it('the verb after an auxiliary and its subject is an infinitive ("Did they walk"), never a present slip', () => {
+        expect(hits(check('Did they walk by the beach, it was with care. Could she see it, she waited.', { sheet: third }), 'tense-slip')).toEqual([]);
+        expect(hits(check('She walked in. They walk to the river.', { sheet: third }), 'tense-slip')).toEqual(['walk']);
+    });
+});
+
+describe('opt-in rules (the 5.H-b review): off until turned on, the others on until turned off', () => {
+    it('shows an opt-in rule only once it is on, and the inclusive-language check only with its switch', async () => {
+        const { proseRuleShown, OPT_IN_RULE_IDS } = await import('@/lib/prose-checks/vocabulary');
+        expect([...OPT_IN_RULE_IDS].sort()).toEqual(['cliches', 'filter-words', 'wordy']);
+        const none = { alexEnabled: false, rulesOff: [], rulesOn: [] };
+        expect(proseRuleShown('filter-words', none)).toBe(false);
+        expect(proseRuleShown('filter-words', { ...none, rulesOn: ['filter-words'] })).toBe(true);
+        expect(proseRuleShown('intensifiers', none)).toBe(true);
+        expect(proseRuleShown('intensifiers', { ...none, rulesOff: ['intensifiers'] })).toBe(false);
+        expect(proseRuleShown('inclusive-language', none)).toBe(false);
+        expect(proseRuleShown('inclusive-language', { ...none, alexEnabled: true })).toBe(true);
+    });
+});

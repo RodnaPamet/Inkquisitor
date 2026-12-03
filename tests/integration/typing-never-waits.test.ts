@@ -44,6 +44,8 @@ it('a save costs the same statements whatever the scene’s length, and queues o
     rs = a.result.revision;
     rl = b.result.revision;
     expect(b.result.wordCount).toBeGreaterThanOrEqual(20_000);
+    // Counted, so a count of nothing (a spy that saw no statement) proves nothing.
+    expect(a.count).toBeGreaterThan(0);
     expect(b.count).toBe(a.count);
     // Each save that changed the text queued exactly one check: ids only, after the debounce, deduplicated on the scene.
     expect(queued).toHaveLength(4);

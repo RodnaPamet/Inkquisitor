@@ -36,7 +36,7 @@ npm run packs:evaluate -- --no-packs --question-order  # the interview tie-break
 npm run packs:evaluate -- --no-packs --draft-read  # the nightly draft reading's set (5.3): its structural record beside it
 npm run packs:evaluate -- --judge                  # also the judge's report over the pack records written (2.H; a report, never a gate)
 npm run packs:evaluate -- --prose-judge            # the prose-usefulness judge over the 500 sampled findings (5.H-b; Evals only, a report; no key: NOT JUDGED)
-npm run prose:usefulness  # the prose checks' usefulness over the public-domain corpus: per rule, before (the frozen sample) and after (5.H-b)
+npm run prose:usefulness  # the prose checks' usefulness over the public-domain corpus: per rule, before (the frozen sample), after, and HELD OUT (the pinned figures; 5.H-b)
 npm run docs:build        # the Starlight help site (site/), from docs/user/
 npm run lint              # eslint . (flat config, eslint.config.mjs)
 npm run typecheck         # tsc --noEmit, then packages/ui alone (no `@/` imports there)
@@ -555,7 +555,9 @@ Phase 5.H-b (hardening Phase 5: speed and quality, D36 and D37; issues #73, #75,
 
 ```
 tests/fixtures/prose-corpus/ → eight public-domain novels (about 20,000 words each), their manifest (corpus.json: each book's own
-                               style sheet and characters) and the owner's committed overrules (overrules.json); docs/prose-check-corpus.md
+                               style sheet and characters) and the owner's committed overrules (overrules.json); docs/prose-check-corpus.md;
+                               held-out/ (the 5.H-b review: the next ~12,000 words of each, and labels.json, labelled independently)
+prisma/migrations/…_part_style_sheets → ProseCheckSettings.rulesOn (opt-in rules), StyleSheetPart (the D37 addendum A, RLS)
 src/lib/prose-checks/usefulness/ → corpus (THE corpus read as a scene is read), sample (the seeded, rule-stratified draw) + sample.json
                                (THE FROZEN 500, drawn under rules v1), rubric (the rubric in code), report (usefulness per rule), books,
                                review-view (client-safe), load (tooling only: reads the corpus files)
@@ -1989,12 +1991,12 @@ the guard refused is passed over at once and counted there too. The
   alex's plugins never reach a browser bundle) reads a scene's plain text (3.4's
   `HtmlTextReader`, so offsets map to the editor through `buildEditorTextMap`,
   which rebuilds the same text; the shared samples hold both sides) against the
-  book's STYLE sheet: the oldest whole-book STYLE element, else the oldest with
-  no span; a part-scoped sheet is not applied book-wide (5.H-b left a part's own
-  sheet to the owner: no field says which part a sheet governs); no sheet, and the rules
-  that need one do not run and are named (`rulesNotRun`). Every rule is
-  conservative, and since 5.H-b each is held to 70 % useful over the public-domain
-  sample (below, "Speed and quality"): filter words only after
+  scene's STYLE sheet: its PART SHEET when a STYLE element scoped to one part
+  names the scene's part (`StyleSheetPart`, the D37 addendum A), else the book's
+  — the oldest whole-book STYLE element, else the oldest with no span; no sheet,
+  and the rules that need one do not run and are named (`rulesNotRun`). Every rule is
+  conservative, and since 5.H-b each is held to 70 % useful over HELD-OUT public-domain
+  prose or made opt-in (below, "Speed and quality"): filter words only after
   a subject, tense and person only after a subject pronoun from closed verb
   lists, never in speech or italics, person only for a third-person sheet;
   write-good narrowed to intensifiers and multi-word wordy phrases; the generic
@@ -2273,17 +2275,38 @@ the guard refused is passed over at once and counted there too. The
   production, memory in development and test, a failing store degrading to memory).
   PROSE-CHECK USEFULNESS (roadmap 5.H item 3): `sample.json` is FROZEN — 500 findings
   drawn once, seeded and stratified by rule, under rules v1, over the corpus whose hash
-  it names; never redraw it to make a figure move. A finding's label is the owner's
-  committed overrule, else the rubric in code (`rubric.ts`, its own lists, kept apart
-  from the rules' on purpose); the model judge reports disagreements from the Evals
-  workflow only. `usefulness.test.ts` holds every rule that raises a finding over the
-  corpus at ≥ 70 % useful (`USEFULNESS_BAR`) and names the rules that raise none (not
-  assessed, rule 6). A rule change bumps `PROSE_RULES_VERSION` (never re-record a hash
-  under the old version: issue #73 item 6) and must keep that test green; a widened rule
-  gets its near misses in `retune.test.ts` first. THE REVIEW PAGE (Settings → Prose-check
-  review) is `workspace.manage` and a 404 unless `PROSE_REVIEW` is on (on outside
-  production); a `ProseUsefulnessReview` row is a corpus finding's key and a label, never
-  text; its export is `overrules.json`'s format, committed by the owner. CONTINUITY:
+  it names; never redraw it to make a figure move. A sample finding's label is the
+  owner's committed overrule, else the rubric in code (`rubric.ts`); the model judge
+  reports disagreements from the Evals workflow only. THE RUBRIC IN CODE RESTATES THE
+  RETUNE (its criteria were written beside it), so its figures over the main corpus pin
+  nothing: THE PIN IS THE HELD-OUT TEXT (the 5.H-b review) — `held-out/<id>.txt`, the
+  next ~12,000 words of each novel (`build-corpus.mjs` writes both), which neither the
+  retune nor the rubric saw, every finding the current rules raise there labelled by hand
+  in `held-out/labels.json` by the rubric's DEFINITION (a NOT_USEFUL label says why).
+  `usefulness.test.ts` fails on an unlabelled or stale label, holds every rule there at
+  ≥ 70 % (`USEFULNESS_BAR`) unless it is OPT-IN — and the opt-in rules must be exactly
+  the ones under the bar (`OPT_IN_RULE_IDS`: filter words, wordy, clichés; computed,
+  stored, shown only once the author turns them on, `ProseCheckSettings.rulesOn`,
+  `proseRuleShown`) — holds the SLIP rules (person, tense, repeated words: published prose
+  holds no true slip) to their recorded false notes there and to a positive each must
+  still raise, and names the rules that raise nothing there (not assessed, rule 6). Never
+  label a held-out finding by running the rubric, and never tune a rule on the held-out
+  text: once a change is informed by it, it is no longer held out (draw a fresh excerpt).
+  A rule change bumps `PROSE_RULES_VERSION` (never re-record a hash under the old version:
+  issue #73 item 6), labels its new held-out findings and keeps that test green; a
+  widened rule gets its near misses in `retune.test.ts` first. PART SHEETS (the D37
+  addendum A): `setStyleSheetParts` (`bible.edit`, PUT
+  `…/prose-checks/style-sheets/:elementId/parts`) replaces the LIVE parts a sheet scoped to
+  one part covers, under the book's `style-sheet-parts:<bookId>` lock: 409
+  STYLE_PART_TAKEN (another sheet covers the part; the unique `(workspaceId, bookId,
+  partId)` holds it too), 409 STYLE_SHEET_NOT_PART_SCOPED, 404 for a part that is not live
+  (a deleted part keeps its link for its restore); the check reads `sheetFor(partId)`
+  and keys its configuration on that sheet, so a part sheet's change makes only its part's
+  scenes OUTDATED. THE REVIEW PAGE (Settings → Prose-check review) is `workspace.manage`
+  and a 404 unless `PROSE_REVIEW` is on: on outside production, OFF in production unless
+  the operator sets it (the D37 addendum B; `tests/e2e/prose-review-gate.spec.ts` drives
+  the production build); a `ProseUsefulnessReview` row is a corpus finding's key and a
+  label, never text; its export is `overrules.json`'s format, committed by the owner. CONTINUITY:
   an APPEARANCE colour another owner possesses ("stared into Ostrik's grey eyes") gives
   none unless the possessive opens the statement; an OCCUPATION or ROLE value that is one
   capitalised common trade ("Baker") is a description; a plant / pay-off CONFIRM

@@ -10,7 +10,8 @@
  *      every worker shares (5.H-b); past the workspace's bound the check is put
  *      back on the queue for when the minute frees (RATE_LIMITED)
  *   1. READ, in the workspace's context: the scene's CURRENT text (decrypted),
- *      the book's style sheet (compiled), its settings, its character names,
+ *      the scene's style sheet (compiled: its part's sheet when one covers the
+ *      part, else the book's — the D37 addendum A), its settings, its character names,
  *      its word baseline (recomputed when older than
  *      `PROSE_BASELINE_MAX_AGE_MS`, every scene's text read a bounded batch at
  *      a time and stored encrypted)
@@ -114,6 +115,8 @@ export async function executeProseCheck(payload: { workspaceId: string; sceneId:
         });
         if (!read) return { outcome: 'SCENE_GONE' as const, findings: 0 };
         const { scene, setup } = read;
+        // The scene's own sheet: its part's, when a part sheet covers it, else the whole-book sheet (the D37 addendum A).
+        const sheet = setup.sheetFor(scene.partId);
         const textKey = proseTextKey(workspaceId, scene.text);
         const baseline = scene.text === '' ? null : await bookBaseline(scope, scene.bookId, now);
 
@@ -123,7 +126,7 @@ export async function executeProseCheck(payload: { workspaceId: string; sceneId:
             text: prose.text,
             italics: prose.italics,
             mentions: prose.mentions,
-            sheet: setup.sheet,
+            sheet,
             alexEnabled: setup.alexEnabled,
             characters: setup.characters,
             baseline,
@@ -163,8 +166,8 @@ export async function executeProseCheck(payload: { workspaceId: string; sceneId:
                         revision: current.revision,
                         textKey,
                         rulesVersion: PROSE_RULES_VERSION,
-                        configKey: proseConfigKey(workspaceId, setup.sheet, setup.alexEnabled),
-                        styleElementId: setup.sheet.elementId,
+                        configKey: proseConfigKey(workspaceId, sheet, setup.alexEnabled),
+                        styleElementId: sheet.elementId,
                         rulesNotRun: out.rulesNotRun.filter(isProseRuleId),
                         textCut: out.textCut,
                         findingsCut: out.findingsCut,

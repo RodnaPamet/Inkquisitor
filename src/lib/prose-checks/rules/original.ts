@@ -231,6 +231,8 @@ const STATIVE = set(
     'am are is have has do does say says know knows think thinks want wants need needs like likes love loves hate hates seem seems see sees feel feels hear hears keep keeps find finds hold holds tell tells ask asks give gives get gets make makes take takes come comes go goes try tries leave leaves',
 );
 const NARRATOR_SUBJECTS = set('i we');
+/** Auxiliaries before a subject: the verb after "did they", "could she", "would he" is an infinitive. */
+const AUXILIARIES = set("did didn't do don't does doesn't could couldn't would wouldn't should shouldn't might mightn't must mustn't can can't cannot will won't shall shan't may");
 const GENERAL_SUBJECTS = set('it they you');
 /**
  * 5.H-b: a PASSAGE in the other tense is not a slip. A journal entry, a letter quoted without marks or a
@@ -305,6 +307,9 @@ export function tenseSlips(ctx: RuleContext): FindingDraft[] {
         if (subject.sentence !== w.sentence || !isSubjectPronoun(subject.surface, ctx) || subject.speech || subject.italic) continue;
         const before = words[s - 1];
         if (before && before.sentence === w.sentence && SUBORDINATORS.has(before.surface)) continue;
+        // 5.H-b review: after an auxiliary and its subject ("did they walk", "could she see") the verb is an infinitive,
+        // its tense the auxiliary's — an inverted past ("Did they walk by the beach…, it was…") is no slip.
+        if (before && before.sentence === w.sentence && AUXILIARIES.has(before.surface.replace(/’/g, "'"))) continue;
         // In a second-person narration "you" is the protagonist, held like "he" or "she", never a general statement.
         const general = GENERAL_SUBJECTS.has(subject.surface) && !(subject.surface === 'you' && ctx.sheet.person === 'second');
         if ((NARRATOR_SUBJECTS.has(subject.surface) || general) && STATIVE.has(w.surface)) continue;

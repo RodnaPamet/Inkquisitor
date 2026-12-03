@@ -13,7 +13,8 @@
  *   single      ‘ opens; ’ closes only when no letter follows it (so "don’t"
  *               stays inside); a straight ' opens only before a letter (or, since
  *               5.H-b, a dash or a double mark: "'—so long as I get
- *               SOMEWHERE'", "'\"Miss Alice!\" …'") and after
+ *               SOMEWHERE'", "'\"Miss Alice!\" …'"; since the 5.H-b
+ *               review, an elided word: "''Tis the voice…") and after
  *               the line's start, a space or an opening bracket or dash, and
  *               closes only after a non-space with no letter after it. A plural
  *               possessive inside speech ("the dogs’ bowl") closes it early:
@@ -105,6 +106,15 @@ function orphanClose(head: string, double: boolean, single: boolean, guillemets:
     return 0;
 }
 
+/**
+ * 5.H-b review: a straight single mark that opens speech on an ELIDED word — the mark, then the elision's apostrophe and
+ * a letter ("''Tis the voice of the Lobster", "'’twas") — opens it as a letter after it would.
+ */
+function opensOnElision(line: string, i: number): boolean {
+    const next = line[i + 1];
+    return (next === "'" || next === '’') && isLetter(line[i + 2]);
+}
+
 /** Speech ranges of one line (offsets relative to the line). */
 function lineSpeech(line: string, style: StyleQuoteMarks | null): TextRange[] {
     if (style === 'none') return [];
@@ -135,7 +145,7 @@ function lineSpeech(line: string, style: StyleQuoteMarks | null): TextRange[] {
             } else if (curlySingle && c === '‘') {
                 open = i;
                 closer = 'single';
-            } else if (straightSingle && c === "'" && (isLetter(line[i + 1]) || OPENS_AFTER_SINGLE.has(line[i + 1])) && (i === 0 || OPENING_CONTEXT.test(line[i - 1]))) {
+            } else if (straightSingle && c === "'" && (isLetter(line[i + 1]) || OPENS_AFTER_SINGLE.has(line[i + 1]) || opensOnElision(line, i)) && (i === 0 || OPENING_CONTEXT.test(line[i - 1]))) {
                 open = i;
                 closer = 'single';
             } else if (guillemets && c === '«') {
