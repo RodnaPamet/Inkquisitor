@@ -228,7 +228,8 @@ describe('the job', () => {
         const book = (await createBook(ctx, { title: 'Alex book' })).id;
         const chapter = await createChapter(ctx, book, { title: 'One' });
         const scene = await createScene(ctx, book, { chapterId: chapter.id, title: 'Alex' });
-        await saveSceneText(ctx, book, scene.id, { html: '<p>“The chairman is late,” she said. The fireman waited.</p>', baseRevision: 0 }, { enqueueProseCheck: async () => undefined });
+        // 5.H-b: the check keeps only slurs and loaded terms, never a relation, a title or an occupation ("fireman").
+        await saveSceneText(ctx, book, scene.id, { html: '<p>“The eskimo is late,” she said. The eskimo waited by the fireman’s wife.</p>', baseRevision: 0 }, { enqueueProseCheck: async () => undefined });
         await executeProseCheck({ workspaceId: ctx.workspaceId, sceneId: scene.id });
         expect((await getSceneProseChecks(ctx, book, scene.id)).findings.map((f) => f.ruleId)).not.toContain('inclusive-language');
         await saveProseCheckSettings(ctx, book, { alexEnabled: true, rulesOff: [] });
@@ -236,7 +237,7 @@ describe('the job', () => {
         await executeProseCheck({ workspaceId: ctx.workspaceId, sceneId: scene.id });
         const view = await getSceneProseChecks(ctx, book, scene.id);
         expect(view.status).toBe('CHECKED');
-        expect(view.findings.filter((f) => f.ruleId === 'inclusive-language').map((f) => f.matched)).toEqual(['fireman']);
+        expect(view.findings.filter((f) => f.ruleId === 'inclusive-language').map((f) => f.matched)).toEqual(['eskimo']);
     });
 
     it('a style sheet change marks a check OUTDATED, and the new check runs its rules', async () => {

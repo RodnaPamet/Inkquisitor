@@ -22,6 +22,7 @@
  */
 import { randomBytes } from 'node:crypto';
 import { prisma } from '@/lib/db';
+import { runInWorkspaceContext } from '@/lib/db/rls-middleware';
 import { GLOBAL_MODELS, workspaceScopedModelNames } from '@/lib/db/rls-tripwire';
 import { isolationColumn, rlsProblems, type TableRlsFacts } from '../helpers/rls-coverage';
 import { seedBible } from '../helpers/bible';
@@ -179,6 +180,12 @@ beforeAll(async () => {
     // The prose checks (5.2): settings, a scene's check and findings, the word baseline, a dismissal.
     await seedProseChecks(workspaceCtx(a), aBook.bookId, aManuscript.chapterId, 'rls-a');
     await seedProseChecks(workspaceCtx(b), bBook.bookId, bManuscript.chapterId, 'rls-b');
+    // The owner's prose-check usefulness review (5.H-b): one stored overrule per workspace.
+    for (const acct of [a, b]) {
+        await runInWorkspaceContext(workspaceCtx(acct), (db) =>
+            db.proseUsefulnessReview.create({ data: { workspaceId: acct.workspaceId, sampleKey: 'hound#1:filter-words:1:4', label: 'USEFUL' } }),
+        );
+    }
     // The draft held against the bible (5.3): a reading cursor and run, a draft fact, a plant link, a scene card and its version.
     await seedDraftAgainstBible(workspaceCtx(a), aBook.bookId, aManuscript.sceneId, 'rls-a');
     await seedDraftAgainstBible(workspaceCtx(b), bBook.bookId, bManuscript.sceneId, 'rls-b');
