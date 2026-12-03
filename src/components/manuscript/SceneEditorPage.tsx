@@ -38,7 +38,7 @@
  * Nothing here calls a model, and nothing writes the text but the autosave and
  * a restore (D3).
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
@@ -67,7 +67,6 @@ import { useSceneDraftNotes } from './use-scene-draft-notes';
 import { DRAFT_NOTE_PREFIX } from '@/lib/draft-facts/vocabulary';
 import { useManuscriptReason } from './messages';
 import { useSceneAutosave } from './use-scene-autosave';
-import { indexedDbDraftBuffer } from '@/lib/manuscript/draft-buffer';
 import { countWords } from '@/lib/manuscript/word-count';
 import { formatDateTime } from '@inkquisitor/ui/lib/format-date';
 import { SESSION_GOAL_MAX, useSessionGoal } from './use-session-goal';
@@ -125,41 +124,31 @@ export function SceneEditorPage({ workspaceSlug, book, initial, canEdit, kindLab
         },
         [refresh],
     );
-    const autosave = useSceneAutosave({ workspaceSlug, bookId: book.id, sceneId: initial.id, enabled: canEdit, initialRevision: initial.revision, onSaved, userId: canEdit ? userId : null });
+    const autosave = useSceneAutosave({
+        workspaceSlug,
+        bookId: book.id,
+        sceneId: initial.id,
+        enabled: canEdit,
+        initialRevision: initial.revision,
+        onSaved,
+        userId: canEdit ? userId : null,
+        initialText: initial.text,
+    });
 
-    // D37: text this device kept and the server never confirmed, offered back on open (the editor waits meanwhile).
-    const [buffered, setBuffered] = useState<{ html: string; baseRevision: number; savedAt: number } | null>(null);
-    useEffect(() => {
-        if (!canEdit || !userId) return;
-        const store = indexedDbDraftBuffer();
-        if (!store) return;
-        let live = true;
-        void (async () => {
-            // Another account's drafts never wait on this browser for this one.
-            await store.deleteOtherUsers(userId);
-            const d = await store.get(userId, initial.id);
-            if (!live || !d) return;
-            if (d.html === initial.text) {
-                await store.delete(userId, initial.id);
-                return;
-            }
-            setBuffered({ html: d.html, baseRevision: d.baseRevision, savedAt: d.savedAt });
-        })();
-        return () => {
-            live = false;
-        };
-    }, [canEdit, userId, initial.id, initial.text]);
+    // D37: text an earlier visit kept on this device and the server never confirmed, offered back (the editor waits
+    // meanwhile). The autosave reads it before keeping anything of this visit, so this visit's own typing is never offered.
+    const buffered = autosave.offered;
     const restoreBuffered = useCallback(() => {
         if (!buffered) return;
         setEditorHtml(buffered.html);
         setEditorKey((k) => k + 1);
         setWords(countWords(new DOMParser().parseFromString(buffered.html, 'text/html').body.textContent ?? ''));
         autosave.adopt(buffered.html, buffered.baseRevision, autosave.revision);
-        setBuffered(null);
+        autosave.clearOffer();
     }, [buffered, autosave]);
     const discardBuffered = useCallback(() => {
         autosave.discardBuffered();
-        setBuffered(null);
+        autosave.clearOffer();
     }, [autosave]);
     const session = useSessionGoal(book.id, initial.id, initial.wordCount);
 

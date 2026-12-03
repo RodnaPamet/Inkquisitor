@@ -42,6 +42,12 @@
  * draft back after a crash or a closed tab: over the server's revision it is
  * saved like any edit; over an older one it is HELD as a conflict, for the
  * author to reload theirs or keep it (5.1's flow), never sent unasked.
+ *
+ * THE OPEN READ comes FIRST in the buffer's one queue: the draft an earlier
+ * visit left (`offered`) is read before any edit of this visit is kept, so a
+ * keystroke typed while IndexedDB opens is never read back as an unsaved draft
+ * (which froze a brand-new scene behind a restore offer) and never overwrites
+ * the older draft before it is offered (D37: never silently).
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BibleApiError, bibleFetch, reasonOf } from '@/lib/bible/api-client';
@@ -66,6 +72,15 @@ export interface UseSceneAutosaveOptions {
     userId?: string | null;
     /** The local draft buffer (tests); omitted: this browser's IndexedDB. */
     buffer?: DraftBufferStore | null;
+    /** The scene's stored text as the page opened: a kept draft equal to it is deleted, not offered. */
+    initialText?: string;
+}
+
+/** A draft an earlier visit kept on this device and the server never confirmed (D37). */
+export interface OfferedDraft {
+    html: string;
+    baseRevision: number;
+    savedAt: number;
 }
 
 export interface SceneAutosave {
@@ -91,6 +106,10 @@ export interface SceneAutosave {
     adopt: (html: string, baseRevision: number, serverRevision: number) => void;
     /** 5.H-b (D37): forget the buffered draft (the author discarded it). */
     discardBuffered: () => void;
+    /** 5.H-b (D37): the draft an earlier visit kept, read before anything of this visit is kept; null: none. */
+    offered: OfferedDraft | null;
+    /** The offer was answered (restored or discarded): stop showing it. */
+    clearOffer: () => void;
 }
 
 export function useSceneAutosave(opts: UseSceneAutosaveOptions): SceneAutosave {
@@ -123,9 +142,32 @@ export function useSceneAutosave(opts: UseSceneAutosaveOptions): SceneAutosave {
     const bufferOpt = opts.buffer;
     const buffer = useRef<DraftBufferStore | null>(null);
     const bufferChain = useRef<Promise<void>>(Promise.resolve());
+    const [offered, setOffered] = useState<OfferedDraft | null>(null);
+    const initialText = useRef(opts.initialText);
     useEffect(() => {
-        buffer.current = userId ? (bufferOpt !== undefined ? bufferOpt : indexedDbDraftBuffer()) : null;
-    }, [userId, bufferOpt]);
+        const b = userId ? (bufferOpt !== undefined ? bufferOpt : indexedDbDraftBuffer()) : null;
+        buffer.current = b;
+        if (!b || !userId || !enabled) return;
+        let live = true;
+        // The open read, queued before any edit of this visit is kept (every buffer write waits behind it).
+        bufferChain.current = bufferChain.current
+            .then(async () => {
+                // Another account's drafts never wait on this browser for this one.
+                await b.deleteOtherUsers(userId);
+                const d = await b.get(userId, sceneId);
+                if (!d) return;
+                if (d.html === initialText.current) {
+                    await b.delete(userId, sceneId);
+                    return;
+                }
+                if (live) setOffered({ html: d.html, baseRevision: d.baseRevision, savedAt: d.savedAt });
+            })
+            .catch(() => undefined);
+        return () => {
+            live = false;
+        };
+    }, [userId, bufferOpt, enabled, sceneId]);
+    const clearOffer = useCallback(() => setOffered(null), []);
     const bufferOp = useCallback((work: (b: DraftBufferStore, user: string) => Promise<void>) => {
         const b = buffer.current;
         if (!b || !userId) return;
@@ -315,5 +357,5 @@ export function useSceneAutosave(opts: UseSceneAutosaveOptions): SceneAutosave {
         };
     }, [checkpointNow]);
 
-    return { state, errorReason, conflictRevision, revision, edit, flush, keepMine, rebase, alongside, adopt, discardBuffered: forgetLocally };
+    return { state, errorReason, conflictRevision, revision, edit, flush, keepMine, rebase, alongside, adopt, discardBuffered: forgetLocally, offered, clearOffer };
 }

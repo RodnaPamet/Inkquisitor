@@ -157,3 +157,66 @@ it('keeps nothing for a viewer with no account in hand', async () => {
     await flush();
     expect(rows.size).toBe(0);
 });
+
+/** A store whose reads wait until released: the open read is still in flight while the author types. */
+function slowReads(base: DraftBufferStore) {
+    let release = () => undefined as void;
+    const gate = new Promise<void>((r) => (release = r));
+    const store: DraftBufferStore = { ...base, get: async (u, s) => (await gate, base.get(u, s)) };
+    return { store, release: () => release() };
+}
+
+function openHook(buffer: DraftBufferStore, initialText = '') {
+    return renderHook(() =>
+        useSceneAutosave({ workspaceSlug: 'w', bookId: 'b', sceneId: 's', enabled: true, initialRevision: 1, debounceMs: 100, idleMs: 1_000_000, userId: 'u1', buffer, initialText }),
+    );
+}
+
+it('text typed while the open read is in flight is never offered back as an unsaved draft', async () => {
+    const { store, rows } = memoryBuffer();
+    const slow = slowReads(store);
+    const s = server();
+    const hold = s.hold();
+    const { result } = openHook(slow.store);
+    await flush();
+    act(() => result.current.edit('<p>typed at once</p>'));
+    await flush();
+    // The edit waits behind the open read: nothing of this visit is kept before the earlier visit's draft is read.
+    expect(rows.size).toBe(0);
+    slow.release();
+    await flush();
+    expect(result.current.offered).toBeNull();
+    expect(rows.get('u1:s')).toMatchObject({ html: '<p>typed at once</p>' });
+    hold();
+    await flush(150);
+    await flush();
+    expect(result.current.offered).toBeNull();
+});
+
+it('an earlier visit’s draft is read, and offered, before this visit’s typing is kept over it', async () => {
+    const { store, rows } = memoryBuffer();
+    await store.put({ userId: 'u1', sceneId: 's', html: '<p>left behind</p>', baseRevision: 1, savedAt: 1 });
+    const slow = slowReads(store);
+    server().hold();
+    const { result } = openHook(slow.store);
+    await flush();
+    act(() => result.current.edit('<p>new words</p>'));
+    await flush();
+    expect(rows.get('u1:s')).toMatchObject({ html: '<p>left behind</p>' });
+    slow.release();
+    await flush();
+    expect(result.current.offered).toMatchObject({ html: '<p>left behind</p>', baseRevision: 1 });
+    act(() => result.current.clearOffer());
+    expect(result.current.offered).toBeNull();
+});
+
+it('a kept draft equal to the stored text is deleted, not offered', async () => {
+    const { store, rows } = memoryBuffer();
+    await store.put({ userId: 'u1', sceneId: 's', html: '<p>same</p>', baseRevision: 1, savedAt: 1 });
+    server();
+    const { result } = openHook(store, '<p>same</p>');
+    await flush();
+    await flush();
+    expect(result.current.offered).toBeNull();
+    expect(rows.has('u1:s')).toBe(false);
+});
