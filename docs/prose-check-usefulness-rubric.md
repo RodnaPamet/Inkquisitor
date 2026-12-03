@@ -13,9 +13,9 @@ ways, in order of precedence:
    reads this rubric's definition and each finding's paragraph, and reports where it disagrees with the code's labels.
    A report for the owner, never a gate, never committed, never in CI or a product path.
 
-A rule is held to **70 % useful** (`USEFULNESS_BAR`) over the labels available; a rule under it is retuned or removed.
-A rule that raises nothing over the corpus is **not assessed** (rule 6), never 100 %: its near misses and its true
-findings are held by its own unit tests.
+A rule is held to **70 % useful** (`USEFULNESS_BAR`) over the HELD-OUT labels (below); a rule under it is retuned or
+made opt-in. A rule that raises nothing there is **not assessed** (rule 6), never 100 %: its near misses and its true
+findings are held by its own unit tests, and its recall on real prose is unmeasured.
 
 ## The definition
 
@@ -64,3 +64,43 @@ detector let through because it misread a quotation is still labelled as being i
   there, so its measured usefulness is mostly a false-positive count. Its recall is held by its unit tests.
 - The rubric's lists are its own, kept apart from the rules' lists on purpose: a change to a rule never changes the
   labels it is measured by.
+
+## Held out (the 5.H-b review)
+
+The rubric in code was written beside the retune, from the same 500 findings, and most of its criteria restate the
+retuned rules (a filter word is USEFUL when it is a sense verb, which is what the retuned rule raises; an overused word
+when it has a modifier's suffix, which is the rule's own test). So the "after" figures it gives over the main corpus
+are high BY CONSTRUCTION and pin nothing. The pin is a held-out evaluation:
+
+- **The text.** `tests/fixtures/prose-corpus/held-out/<id>.txt`: the next whole paragraphs of each novel after its main
+  excerpt, to about 12,000 words (`build-corpus.mjs` writes both from the same source files; the test proves no
+  held-out paragraph is in the main excerpt). Neither the retune nor the rubric saw it.
+- **The labels.** `held-out/labels.json`: every finding the current rules raise there, labelled by hand, by THIS
+  document's definition (would an attentive editor holding the book's sheet want the author to look here for the
+  reason the note gives?), never by `rubric.ts`. A NOT_USEFUL label says why. The 5.H-b review's reviewer labelled
+  them independently of the retune. A rule change that raises a new finding there fails the test until somebody reads
+  it in its paragraph and labels it; a label whose finding is gone fails it until removed.
+- **The bar.** Every rule held to it is at least 70 % useful there. The rules under it are OPT-IN (computed, shown
+  only once the author turns them on for a book), and the test requires the opt-in set to be exactly the rules under
+  the bar — so a rule that falls under it is noticed, and one lifted over it may be turned back on.
+- **The slip rules** (person, tense, repeated words) catch an author's slip, which edited, published prose does not
+  hold: every finding they raise there is a false note, and a rate is no measure. They are held to the count of false
+  notes recorded there (each labelled) and to a positive each must still raise.
+- **Never tune on it.** A change informed by a held-out finding makes that text training data: say so, and draw a
+  fresh excerpt for the next measurement.
+
+Figures (the 5.H-b review, rules v3; `npm run prose:usefulness` prints them with the rubric's agreement):
+
+| Rule | Held out: useful (n) | The rubric agrees | Decision |
+| --- | --- | --- | --- |
+| banned-words | 100 % (70) | 100 % | on |
+| spelling-variant | 96.4 % (28) | 96.4 % | on |
+| intensifiers | 94.0 % (116) | 92.2 % | on |
+| repeated-openers | 100 % (11) | 100 % | on |
+| inclusive-language | 100 % (5) | 100 % | on when the book turns it on (D34) |
+| overused-words | 100 % (3) | 100 % | on (low n) |
+| filter-words | 54.0 % (113) | 54.0 % | OPT-IN: feelings, idioms ("saw to", "see about it"), inference and load-bearing perception |
+| wordy | 56.3 % (16) | 81.3 % | OPT-IN: litotes ("not unlike"), idiom ("pass away the time"), deliberate formality |
+| cliches | 57.1 % (7) | 57.1 % | OPT-IN: a literal phrase ("up the creek bed", "back against the wall", "put in a word") |
+| person-slip | 0 % (4) | 0 % | a slip rule: four false notes, a poem quoted at a trial (open owner decision) |
+| tense-slip, similar-names, dialogue-tag-punctuation, repeated-words | — (0) | — | not assessed; held by their unit positives |

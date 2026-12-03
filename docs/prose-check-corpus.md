@@ -35,7 +35,16 @@ about 20,000 words. `_underscores_` keep the source's italics, which the corpus 
 marks, tag punctuation — so a finding is a departure from the book's own conventions — and a short avoided-words list
 and one swap, so the author's-list rule is measured too) and its main characters.
 
+## The held-out excerpt (the 5.H-b review)
+
+`held-out/<id>.txt` is the next whole paragraphs of each book after its main excerpt, to about 12,000 words (Alice's
+Adventures in Wonderland ends after about 6,000), written by the same script from the same files and cleaned the same
+way; the text ends at Project Gutenberg's END line or the "End of the Project Gutenberg…" line before it. Neither the
+retune nor the rubric saw it: usefulness is pinned on it, labelled by hand (`held-out/labels.json`;
+`docs/prose-check-usefulness-rubric.md`, "Held out"). The source files were the GITenberg mirror's (the same editions);
+the build reproduces the committed main excerpts byte for byte.
+
 ## Size
 
-About 880 KB in all (under the 2 MB the test allows): eight books of about 20,000 words, cut into 64 scenes of about
-2,500 words, as the product reads a scene.
+About 1.4 MB in all (under the 2 MB the test allows): eight books of about 20,000 words, cut into 64 scenes of about
+2,500 words, as the product reads a scene, and their held-out excerpts of about 12,000 words.
