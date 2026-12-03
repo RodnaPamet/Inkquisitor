@@ -6,8 +6,9 @@
  * `tests/guards/scene-text-stays-off-the-model-path.test.ts` holds this
  * module's import graph off the model layer and off the text writer).
  *
- *   0. THE MINUTE: `chargeProseCheckRun`; past the workspace's bound the check
- *      is put back on the queue for when the minute frees (RATE_LIMITED)
+ *   0. THE MINUTE: `chargeProseCheckRun`, reserved atomically in the store
+ *      every worker shares (5.H-b); past the workspace's bound the check is put
+ *      back on the queue for when the minute frees (RATE_LIMITED)
  *   1. READ, in the workspace's context: the scene's CURRENT text (decrypted),
  *      the book's style sheet (compiled), its settings, its character names,
  *      its word baseline (recomputed when older than
@@ -50,8 +51,8 @@ export type ProseCheckOutcome = 'CHECKED' | 'SUPERSEDED' | 'SCENE_GONE' | 'RATE_
 export interface ProseCheckDeps {
     /** The clock the baseline's age is judged by (tests). */
     now?: () => Date;
-    /** The workspace's minute (tests); omitted: `chargeProseCheckRun`. */
-    charge?: (workspaceId: string) => number;
+    /** The workspace's minute (tests); omitted: `chargeProseCheckRun` (the store every worker shares, 5.H-b). */
+    charge?: (workspaceId: string) => number | Promise<number>;
     /** The queue a rate-limited check goes back on (tests); omitted: BullMQ. */
     requeue?: EnqueueProseCheck;
     /** Test seam: runs after the check, before its store (a save landing meanwhile). */
@@ -97,7 +98,7 @@ async function bookBaseline(scope: { workspaceId: string; requestId: string }, b
 export async function executeProseCheck(payload: { workspaceId: string; sceneId: string }, deps: ProseCheckDeps = {}): Promise<{ outcome: ProseCheckOutcome; findings: number }> {
     const { workspaceId, sceneId } = payload;
     const now = (deps.now ?? (() => new Date()))();
-    const wait = (deps.charge ?? chargeProseCheckRun)(workspaceId);
+    const wait = await (deps.charge ?? ((id: string) => chargeProseCheckRun(id)))(workspaceId);
     if (wait > 0) {
         await scheduleProseCheck(workspaceId, sceneId, { delayMs: wait, enqueue: deps.requeue ?? defaultEnqueueProseCheck });
         logger.info('prose check deferred', { component: 'prose-checks', workspaceId, sceneId, waitMs: wait });

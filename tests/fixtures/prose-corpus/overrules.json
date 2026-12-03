@@ -1,0 +1,4 @@
+{
+    "about": "The owner's overrules of the rubric's labels (Phase 5.H-b, roadmap 5.H item 3, D36), exported from the review page (Settings → Prose-check review → Export) and committed here. Each takes precedence over the rubric's label in `npm run prose:usefulness` and in tests/unit/prose-checks/usefulness.test.ts. Keys are corpus finding keys; no author text.",
+    "overrules": []
+}

@@ -31,6 +31,7 @@ import { initSentry, shutdownSentry } from '../src/lib/observability/sentry';
 import { initMailerFromEnv } from '../src/lib/mailer';
 import { closeRedisClient, createRedisClient, redactRedisUrl, resolveRedisUrl } from '../src/lib/redis';
 import { abortRunningJobs } from '../src/app-layer/jobs/shutdown-signal';
+import { closeProseCheckBudget } from '../src/lib/security/prose-check-rate-limit';
 import { registerSchedules } from '../src/app-layer/jobs/register-schedules';
 import { createJobWorker } from '../src/app-layer/jobs/worker';
 import { executorRegistry } from '../src/app-layer/jobs/executor-registry';
@@ -83,6 +84,7 @@ async function shutdown(signal: string): Promise<void> {
         abortRunningJobs();
         await worker?.close();
         if (connection) await closeRedisClient(connection);
+        await closeProseCheckBudget();
         await shutdownTelemetry();
         await shutdownSentry();
         log.info('worker shut down gracefully');

@@ -7,8 +7,11 @@
  *   ONE_LETTER       one edit apart, both at least four letters ("Mara", "Maya")
  *   SAME_SHAPE       same first letter, same last letter, same length, at least
  *                    five letters, at most two letters differing ("Kalen", "Karen")
- *   SOUNDS_ALIKE     the same sound key (below), both at least four letters
- *                    ("Catherine", "Kathryn")
+ *   SOUNDS_ALIKE     the same sound key (below), both at least four letters,
+ *                    and the same first vowel ("Catherine", "Kathryn"). 5.H-b:
+ *                    the key drops every vowel, so "Pike" and "Buck" keyed
+ *                    alike; a reader hears the vowel, and the usefulness
+ *                    sample found such pairs not alike at all
  *
  * The sound key is ORIGINAL and rough: the first letter's sound class, then the
  * consonants' classes in order with doubles and vowels dropped (c/k/q, s/z,
@@ -54,6 +57,11 @@ export function editDistance(a: string, b: string, max = 2): number {
     return prev[b.length];
 }
 
+/** A name's first vowel (y counts), or ''. */
+function firstVowel(name: string): string {
+    return /[aeiouy]/.exec(name)?.[0] ?? '';
+}
+
 const CLASSES: ReadonlyArray<[RegExp, string]> = [
     [/ph/g, 'f'],
     [/ck/g, 'k'],
@@ -92,7 +100,7 @@ export function similarity(a: string, b: string): SimilarNameReason | null {
     }
     if (a.length >= 4 && b.length >= 4) {
         const ka = soundKey(a);
-        if (ka.length >= 2 && ka === soundKey(b)) return 'SOUNDS_ALIKE';
+        if (ka.length >= 2 && ka === soundKey(b) && firstVowel(a) === firstVowel(b)) return 'SOUNDS_ALIKE';
     }
     return null;
 }

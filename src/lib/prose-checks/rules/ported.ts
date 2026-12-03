@@ -19,8 +19,10 @@
  *                             CLI's glob and minimatch); its rules are these
  *                             two plugins, run with alex's profanity filter at
  *                             "likely" only. OFF by default, NARRATION only
- *                             (D34 item 2), and it never flags a personal
- *                             pronoun: in fiction "he" and "she" are characters.
+ *                             (D34 item 2), and since 5.H-b it keeps only the
+ *                             slurs and loaded terms in `LOADED_TERMS` (never a
+ *                             pronoun, a relation such as "wife" or "husband",
+ *                             or a title: in fiction those are characters).
  *
  * None of them ever offers wording of its own: an alternative a package lists
  * is not shown (D34 item 4 allows only deletions, the author's own swaps and
@@ -40,8 +42,63 @@ const set = (words: string): ReadonlySet<string> => new Set(words.split(' ').fil
 /** The intensifiers kept from write-good's weasel words: words that only turn a following word up. */
 export const INTENSIFIERS = set('very extremely quite fairly completely exceedingly remarkably');
 
-/** Multi-word phrases of write-good's wordy list that are ordinary narration ("It was dark."). */
-const WORDY_ALLOWED: ReadonlySet<string> = new Set(['it is', 'it was', 'all of', 'in between', 'in addition', 'outside of', 'not many', 'not often', 'not unless', 'the month of']);
+/**
+ * 5.H-b: where an intensifier is not one. After a negation it is understatement ("not very pleasant", "never quite
+ * knew"); after a determiner "very" is the adjective ("the very edge", "my very feelings"); before a quantifier or in a
+ * reply it is idiom ("very little", "very well", "very much as we had left him"); "quite" before a comparison or an
+ * article is "quite as safe", "quite a crowd"; written in capitals it is the author's own emphasis.
+ */
+const NEGATORS = set("not no never nor hardly");
+const DETERMINERS = set('the this that these those his her its their my your our');
+const VERY_IDIOMS = set('well little few much many same thing things first last least most moment end beginning best worst next');
+const QUITE_IDIOMS = set('as so a an the right true enough sure well');
+
+function intensifierIsIdiom(ctx: RuleContext, w: Word): boolean {
+    if (w.raw.length > 1 && w.raw === w.raw.toUpperCase()) return true;
+    const prev = ctx.seg.words[w.index - 1];
+    const next = ctx.seg.words[w.index + 1];
+    const prevWord = prev && prev.sentence === w.sentence ? prev.surface : '';
+    const nextWord = next && next.sentence === w.sentence ? next.surface : '';
+    if (NEGATORS.has(prevWord) || /n['’]t$/.test(prevWord)) return true;
+    if (w.surface === 'very' && (DETERMINERS.has(prevWord) || VERY_IDIOMS.has(nextWord))) return true;
+    if (w.surface === 'quite' && QUITE_IDIOMS.has(nextWord)) return true;
+    return false;
+}
+
+/**
+ * Multi-word phrases of write-good's wordy list that are ordinary narration ("It was dark."). 5.H-b: the idioms the
+ * usefulness sample found flagged and not useful — "as to", "as yet", "of late", "in the midst of", "on the other
+ * hand"… — are ordinary prose too: a novel's register, not a circumlocution an editor cuts.
+ */
+const WORDY_ALLOWED: ReadonlySet<string> = new Set([
+    'it is',
+    'it was',
+    'all of',
+    'in between',
+    'in addition',
+    'outside of',
+    'not many',
+    'not often',
+    'not unless',
+    'the month of',
+    'as to',
+    'as yet',
+    'of late',
+    'in the midst of',
+    'that which',
+    'on the contrary',
+    'on the other hand',
+    'a number of',
+    'similar to',
+    'for the most part',
+    'in need of',
+    'in the event of',
+    'there is',
+    'there are',
+    'some of',
+    'each of',
+    'one of',
+]);
 
 function wordyAllowed(phrase: string): boolean {
     return WORDY_ALLOWED.has(phrase.toLowerCase().split(/\s+/).join(' '));
@@ -74,13 +131,16 @@ function intensifierDeletion(ctx: RuleContext, w: Word): DraftSuggestion | undef
     return { start: w.start, end: next.start, replacement: '' };
 }
 
+/** A cliché of three words, a preposition, "the" and a noun: read literally far more often than as a figure. */
+const LITERAL_PRONE = /^(?:on|in|at|by|off) the [\p{L}-]+$/iu;
+
 export function writeGoodRules(ctx: RuleContext): FindingDraft[] {
     const t = ctx.text;
     const out: FindingDraft[] = [];
     for (const m of writeGood(t, { passive: false, illusion: false, so: false, thereIs: false, weasel: true, adverb: false, tooWordy: false, cliches: false, eprime: false })) {
         ctx.work.ops++;
         const w = wordAt(ctx.seg.words, m.index);
-        if (!w || w.start !== m.index || !INTENSIFIERS.has(w.surface)) continue;
+        if (!w || w.start !== m.index || !INTENSIFIERS.has(w.surface) || intensifierIsIdiom(ctx, w)) continue;
         const suggestion = intensifierDeletion(ctx, w);
         out.push({ ruleId: 'intensifiers', start: w.start, end: w.end, params: { word: w.raw }, ...(suggestion ? { suggestion } : {}) });
     }
@@ -92,13 +152,27 @@ export function writeGoodRules(ctx: RuleContext): FindingDraft[] {
     }
     for (const m of writeGood(t, { passive: false, illusion: false, so: false, thereIs: false, weasel: false, adverb: false, tooWordy: false, cliches: true, eprime: false })) {
         ctx.work.ops++;
+        // 5.H-b: a short prepositional phrase ("on the nose", "on the wagon", "on the spot") is far more often literal
+        // than a stock figure ("a frightful blow on the nose").
+        if (LITERAL_PRONE.test(t.slice(m.index, m.index + m.offset))) continue;
         out.push({ ruleId: 'cliches', start: m.index, end: m.index + m.offset, params: { phrase: t.slice(m.index, m.index + m.offset) } });
     }
     return out;
 }
 
-/** Personal pronouns retext-equality would flag ("he", "she"…): characters, in fiction. */
-const PRONOUNS = set('he she him her his hers himself herself he’s she’s he\'s she\'s');
+/**
+ * 5.H-b (roadmap 5.H item 3; issue #73 item 1): what the inclusive-language check keeps. In fiction the packages'
+ * findings were almost all ordinary words — a character's sex, relation or title ("man", "mother", "wife", "husband",
+ * "Mrs."), the words retext-equality calls condescending in teaching material ("just", "of course"), and words with a
+ * second sense ("hang", "barren", "special", "master") — and the usefulness sample found none of those useful. So a
+ * finding is kept only when the word it flags is a SLUR or a LOADED TERM for a race, a people or a disability, or the
+ * generic masculine for humanity: this closed list. A word with an ordinary sense beside its loaded one ("crippled"
+ * of a wounded animal, "retarded" for slowed, "dumb" for silent, "madman" of a character who is one) is left out.
+ * Personal pronouns were never flagged (5.2).
+ */
+const LOADED_TERMS = set(
+    'mankind manmade man-made manpower manhours manhour halfbreed half-breed half-breeds negro negroes oriental orientals eskimo eskimos japs redskin redskins savages gyp gypped gimp cretin cretins retard retards spaz spastic mongoloid wacko schizo deaf-mute deafmute imbecile imbeciles',
+);
 
 /** One processor per configuration, built when first needed (no timer, no state between texts). */
 let plainProcessor: ReturnType<typeof buildProcessor> | null = null;
@@ -136,7 +210,7 @@ export function retextRules(ctx: RuleContext, alex: boolean): FindingDraft[] {
             if (sameRun(before, first) || sameRun(after, second)) continue;
             out.push({ ruleId: 'repeated-words', start: second.start, end: second.end, params: { word: second.raw }, suggestion: { start: first.end, end: second.end, replacement: '' } });
         } else if (alex && (m.source === 'retext-equality' || m.source === 'retext-profanities')) {
-            if (PRONOUNS.has(actual.toLowerCase())) continue;
+            if (!LOADED_TERMS.has(actual.toLowerCase().replace(/['’]s$/, ''))) continue;
             out.push({ ruleId: 'inclusive-language', start, end, params: { word: actual, kind: m.source === 'retext-profanities' ? 'profanity' : 'equality' } });
         }
     }

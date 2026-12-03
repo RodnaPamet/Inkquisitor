@@ -49,10 +49,10 @@ describe('bounds', () => {
 
 describe('the dismissal key', () => {
     it('is the normalised sentence the finding sits in, with its rule', () => {
-        const out = check('Nothing here. He was  VERY tired.');
+        const out = check('Nothing here. He was  Very tired.');
         const f = out.findings.find((x) => x.ruleId === 'intensifiers')!;
-        expect(f.sentenceKey).toBe(`intensifiers|${normaliseSentence('He was  VERY tired.')}`);
-        expect(normaliseSentence('He was  VERY tired.')).toBe('he was very tired.');
+        expect(f.sentenceKey).toBe(`intensifiers|${normaliseSentence('He was  Very tired.')}`);
+        expect(normaliseSentence('He was  Very tired.')).toBe('he was very tired.');
     });
     it('moves when the sentence changes and holds when only another one does', () => {
         const a = check('He was very tired. The sea rose.').findings[0].sentenceKey;

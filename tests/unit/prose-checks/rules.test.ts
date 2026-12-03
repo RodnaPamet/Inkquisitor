@@ -25,13 +25,14 @@ describe('filter words (original)', () => {
 
 describe('overused words against the book’s own baseline (original)', () => {
     const filler = (n: number) => Array.from({ length: n }, (_, i) => `Word${i % 7} moves along the quiet harbour wall.`).join(' ');
-    const scene = `${filler(60)} She glanced up. He glanced back. They glanced away. Everyone glanced at the clock. Then she glanced again.`;
+    // 5.H-b: the rule reads modifiers (an -ly adverb, a descriptive adjective), never a topic noun.
+    const scene = `${filler(60)} She looked up softly. He waited softly. They sat softly. Everyone spoke softly. Then she left softly.`;
     // The book: this scene and nine like it without the word (so the filler is the book's ordinary rate).
     const book = (other: string) => buildBaseline([scene, ...Array.from({ length: 9 }, () => other)]);
     it('flags a word used far more often here than in the book, once, at its first use', () => {
         const out = check(scene, { baseline: book(filler(62)) });
-        expect(hits(out, 'overused-words')).toEqual(['glanced']);
-        expect(out.findings.find((f) => f.ruleId === 'overused-words')?.params).toMatchObject({ word: 'glanced', count: 5 });
+        expect(hits(out, 'overused-words')).toEqual(['softly']);
+        expect(out.findings.find((f) => f.ruleId === 'overused-words')?.params).toMatchObject({ word: 'softly', count: 5 });
     });
     it('stays quiet when the book uses the word as often, with no baseline, or with too small a book', () => {
         expect(hits(check(scene, { baseline: book(scene) }), 'overused-words')).toEqual([]);
@@ -40,7 +41,7 @@ describe('overused words against the book’s own baseline (original)', () => {
     });
     it('assumes a word past the kept list is as common as the least kept one (fewer notes, never more)', () => {
         const kept = book(filler(62));
-        expect(hits(check(scene, { baseline: { ...kept, counts: Object.fromEntries(Object.entries(kept.counts).filter(([k]) => k !== 'glanc')), minKept: 400 } }), 'overused-words')).toEqual([]);
+        expect(hits(check(scene, { baseline: { ...kept, counts: Object.fromEntries(Object.entries(kept.counts).filter(([k]) => k !== 'soft')), minKept: 400 } }), 'overused-words')).toEqual([]);
     });
 });
 
@@ -123,7 +124,7 @@ describe('the style sheet’s words (original)', () => {
 
 describe('spelling variants (original list)', () => {
     it('flags the other variety’s spelling and offers the sheet’s, case kept', () => {
-        const out = check('The Colour of the theatre was grey.', { sheet: { check_spelling: 'american' } });
+        const out = check('Colour drained from the theatre, grey and cold.', { sheet: { check_spelling: 'american' } });
         expect(hits(out, 'spelling-variant')).toEqual(['Colour', 'theatre', 'grey']);
         expect(out.findings.map((f) => f.suggestion?.replacement)).toEqual(['Color', 'theater', 'gray']);
     });
@@ -192,11 +193,11 @@ describe('retext’s repeated words', () => {
 
 describe('alex’s rules (the inclusive-language check)', () => {
     it('is off unless the book turns it on', () => {
-        expect(hits(check('The chairman spoke.'), 'inclusive-language')).toEqual([]);
-        expect(hits(check('The chairman spoke.', { alex: true }), 'inclusive-language')).toEqual(['chairman']);
+        expect(hits(check('The eskimo spoke.'), 'inclusive-language')).toEqual([]);
+        expect(hits(check('The eskimo spoke.', { alex: true }), 'inclusive-language')).toEqual(['eskimo']);
     });
     it('never reads speech, and never flags a personal pronoun', () => {
-        const out = check('<p>“The chairman is late,” she said. He waited for her.</p>', { alex: true, sheet: { quote_marks: 'double' } });
+        const out = check('<p>“The eskimo is late,” she said. He waited for her.</p>', { alex: true, sheet: { quote_marks: 'double' } });
         expect(hits(out, 'inclusive-language')).toEqual([]);
     });
 });

@@ -100,8 +100,12 @@ export const PROSE_DISMISSALS_PER_BOOK_MAX = 5_000;
 /** The words a style sheet's word list items may hold to be checkable (a longer item is a construction, not a word). */
 export const STYLE_WORD_ITEM_MAX_WORDS = 4;
 
-/** Increment when any rule's behaviour changes; `tests/unit/prose-checks/rules-version.test.ts` pins it to the rule files' hash. */
-export const PROSE_RULES_VERSION = 1;
+/**
+ * Increment when any rule's behaviour changes; `tests/unit/prose-checks/rules-version.test.ts` pins it to the rule
+ * files' hash. BUMP IT, never re-record a hash under the version it had (issue #73 item 6): a check stored under the
+ * old version must read OUTDATED. 2 = the 5.H-b retune (roadmap 5.H item 3).
+ */
+export const PROSE_RULES_VERSION = 2;
 
 // ─── Statuses ───────────────────────────────────────────────────────
 
