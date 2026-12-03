@@ -57,11 +57,12 @@ WORKDIR /app
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 
-# OpenSSL for the Prisma schema engine, and busybox upgraded past
+# OpenSSL for the Prisma schema engine (at least 3.5.10-r0, past
+# CVE-2026-107494 and CVE-2026-124709), and busybox upgraded past
 # CVE-2026-140044 (the base image ships 1.37.0-r31). The version floors bust
 # this layer when they are raised, so a cached layer cannot keep shipping an
 # old library.
-RUN apk add --no-cache --upgrade "openssl>=3.5.8-r0" "busybox>=1.37.0-r32"
+RUN apk add --no-cache --upgrade "openssl>=3.5.10-r0" "busybox>=1.37.0-r32"
 
 # Remove the npm CLI from the runtime image: nothing at run time needs it
 # (the entrypoint calls the local prisma and next binaries), and a package
