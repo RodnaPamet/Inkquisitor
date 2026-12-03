@@ -25,7 +25,7 @@ const RULE_PACKAGES = ['retext', 'retext-english', 'retext-equality', 'retext-pr
 const RECORDED: Readonly<Record<number, string>> = {
     1: 'sha256:8548ac1bb734cade981fc4520536eb3d9581a759da02b3e5306043cc721159fc',
     // 5.H-b: the retune over the usefulness sample (roadmap 5.H item 3; issue #73 items 1, 4, 6).
-    2: 'sha256:034804bc3f2266bfa881e0da6b687baa98c98850a8b24a102aeb33605a4159ca',
+    2: 'sha256:f3d92f19b729f3f22fb53d10b264f0b9d7417f4213e1c503dbac358447f2e206',
 };
 
 /** The source files `file` imports at run time (relative or `@/`), resolved to repository paths. */

@@ -447,7 +447,7 @@ describe('the book purge shares a run between workspaces (the 4.H-a review)', ()
     it('one workspace holding a run\'s worth of due books never starves another\'s', async () => {
         const heavy = workspaceCtx(await createAccount());
         const light = workspaceCtx(await createAccount());
-        // Older than any other suite's deleted book, so these two workspaces are the first a run reads.
+        // Long due (since 5.H-b the run reads workspaces from its round-robin cursor; the share holds within a run).
         const longAgo = new Date(Date.now() - 4_000 * 86_400_000);
         const heavyBooks: string[] = [];
         for (let i = 0; i < 6; i++) {
@@ -462,7 +462,7 @@ describe('the book purge shares a run between workspaces (the 4.H-a review)', ()
             await db.book.updateMany({ where: { id: lightBook }, data: { deletedAt: new Date(longAgo.getTime() + 86_400_000) } });
         });
         // A run of three: the heavy workspace's six oldest books would fill it; the light one gets its share.
-        const due = await runWithoutRls({ reason: 'test' }, (db) => BookRepository.listPurgeDue(db, restoreCutoff(new Date()), 3));
+        const due = await runWithoutRls({ reason: 'test' }, (db) => BookRepository.listPurgeDue(db, restoreCutoff(new Date()), 3, [heavy.workspaceId, light.workspaceId]));
         expect(due.some((b) => b.id === lightBook)).toBe(true);
         expect(due.filter((b) => b.workspaceId === heavy.workspaceId)).toHaveLength(2);
         const r = await purgeDeletedBooks({ batch: 50 });

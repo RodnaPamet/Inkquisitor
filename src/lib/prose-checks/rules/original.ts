@@ -294,7 +294,7 @@ export function tenseSlips(ctx: RuleContext): FindingDraft[] {
         const w = words[i];
         if (w.speech || w.italic || passages.has(i)) continue;
         const contraction = w.raw.toLowerCase().replace(/’/g, "'");
-        if (tense === 'past' && ctx.sheet.person !== 'first' && PRESENT_CONTRACTIONS.has(contraction) && (contraction !== "you're" || ctx.sheet.person === 'second')) {
+        if (tense === 'past' && PRESENT_CONTRACTIONS.has(contraction) && (contraction !== "you're" || ctx.sheet.person === 'second')) {
             out.push({ ruleId: 'tense-slip', start: w.start, end: w.end, params: { word: w.raw, expected: tense } });
             continue;
         }

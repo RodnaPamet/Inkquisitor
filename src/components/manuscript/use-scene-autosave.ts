@@ -31,11 +31,23 @@
  * newest version), and writes one anyway when the newest is older than its
  * bound, so a signal the network lost never leaves a long gap in history.
  * Unsaved text when the page unloads asks first.
+ *
+ * THE LOCAL DRAFT BUFFER (5.H-b, roadmap 5.H item 1, D37): every edit is also
+ * kept in this browser's IndexedDB (`draft-buffer.ts`, keyed by the person and
+ * the scene, one write at a time, the newest text winning) until a save the
+ * server confirmed carried it; then it is deleted. A save that lands while newer
+ * text waits re-keeps that text over the new revision, so the buffer never holds
+ * text based on a revision its own save moved past. Taking the server's text
+ * (`rebase`: a reload, a restored version) deletes it. `adopt` puts a buffered
+ * draft back after a crash or a closed tab: over the server's revision it is
+ * saved like any edit; over an older one it is HELD as a conflict, for the
+ * author to reload theirs or keep it (5.1's flow), never sent unasked.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BibleApiError, bibleFetch, reasonOf } from '@/lib/bible/api-client';
 import { MANUSCRIPT_API, sendCheckpointOnLeave, type SceneTextResult } from '@/lib/manuscript/api-client';
 import { SCENE_IDLE_CHECKPOINT_MS } from '@/lib/manuscript/vocabulary';
+import { indexedDbDraftBuffer, type DraftBufferStore } from '@/lib/manuscript/draft-buffer';
 
 export type SceneSaveState = 'idle' | 'pending' | 'saving' | 'saved' | 'error' | 'conflict';
 
@@ -50,6 +62,10 @@ export interface UseSceneAutosaveOptions {
     idleMs?: number;
     /** Every successful save's answer (the page updates counts and, when links changed, the side panel). */
     onSaved?: (result: SceneTextResult) => void;
+    /** 5.H-b (D37): whose buffer this is; with none, nothing is kept locally. */
+    userId?: string | null;
+    /** The local draft buffer (tests); omitted: this browser's IndexedDB. */
+    buffer?: DraftBufferStore | null;
 }
 
 export interface SceneAutosave {
@@ -68,6 +84,13 @@ export interface SceneAutosave {
     rebase: (revision: number) => void;
     /** Send what is unsaved, then let `work` save something else of the scene (its details) at the revision it returns. */
     alongside: <T extends { revision: number }>(work: (baseRevision: number) => Promise<T>) => Promise<T>;
+    /**
+     * 5.H-b (D37): put a buffered draft back as the author's unsaved text: typed over `baseRevision`, the scene now at
+     * `serverRevision`. The same revision: saved like an edit. An older one: held as a conflict (reload or keep mine).
+     */
+    adopt: (html: string, baseRevision: number, serverRevision: number) => void;
+    /** 5.H-b (D37): forget the buffered draft (the author discarded it). */
+    discardBuffered: () => void;
 }
 
 export function useSceneAutosave(opts: UseSceneAutosaveOptions): SceneAutosave {
@@ -95,6 +118,25 @@ export function useSceneAutosave(opts: UseSceneAutosaveOptions): SceneAutosave {
         onSaved.current = opts.onSaved;
     }, [opts.onSaved]);
 
+    // The local draft buffer (D37): opened on the client only, its operations one at a time, in order.
+    const userId = opts.userId ?? null;
+    const bufferOpt = opts.buffer;
+    const buffer = useRef<DraftBufferStore | null>(null);
+    const bufferChain = useRef<Promise<void>>(Promise.resolve());
+    useEffect(() => {
+        buffer.current = userId ? (bufferOpt !== undefined ? bufferOpt : indexedDbDraftBuffer()) : null;
+    }, [userId, bufferOpt]);
+    const bufferOp = useCallback((work: (b: DraftBufferStore, user: string) => Promise<void>) => {
+        const b = buffer.current;
+        if (!b || !userId) return;
+        bufferChain.current = bufferChain.current.then(() => work(b, userId)).catch(() => undefined);
+    }, [userId]);
+    const keepLocally = useCallback(
+        (html: string, baseRevision: number) => bufferOp((b, user) => b.put({ userId: user, sceneId, html, baseRevision, savedAt: Date.now() })),
+        [bufferOp, sceneId],
+    );
+    const forgetLocally = useCallback(() => bufferOp((b, user) => b.delete(user, sceneId)), [bufferOp, sceneId]);
+
     const textUrl = MANUSCRIPT_API.text(workspaceSlug, bookId, sceneId);
     const checkpointUrl = MANUSCRIPT_API.checkpoint(workspaceSlug, bookId, sceneId);
 
@@ -111,6 +153,9 @@ export function useSceneAutosave(opts: UseSceneAutosaveOptions): SceneAutosave {
                     const result = await bibleFetch<SceneTextResult>(textUrl, { method: 'PUT', body: { html, baseRevision: revisionRef.current, checkpoint } });
                     revisionRef.current = result.revision;
                     savedSinceCheckpoint.current = !checkpoint;
+                    // D37: the server holds this text. Newer text waiting is kept over the new revision; none, and the buffer goes.
+                    if (pending.current === null) forgetLocally();
+                    else keepLocally(pending.current, result.revision);
                     if (mounted.current) {
                         setRevision(result.revision);
                         setErrorReason(null);
@@ -141,7 +186,7 @@ export function useSceneAutosave(opts: UseSceneAutosaveOptions): SceneAutosave {
         });
         inFlight.current = p;
         return p;
-    }, [textUrl]);
+    }, [textUrl, forgetLocally, keepLocally]);
 
     /** The author paused, or is leaving: version what is unsaved, or (nothing unsaved) what was saved. */
     const checkpointNow = useCallback(
@@ -170,13 +215,14 @@ export function useSceneAutosave(opts: UseSceneAutosaveOptions): SceneAutosave {
         (html: string) => {
             if (!enabled) return;
             pending.current = html;
+            keepLocally(html, revisionRef.current);
             if (!conflict.current) setState('pending');
             if (debounce.current) clearTimeout(debounce.current);
             debounce.current = setTimeout(() => void run(), debounceMs);
             if (idle.current) clearTimeout(idle.current);
             idle.current = setTimeout(() => checkpointNow(false), idleMs);
         },
-        [enabled, run, debounceMs, idleMs, checkpointNow],
+        [enabled, run, debounceMs, idleMs, checkpointNow, keepLocally],
     );
 
     const flush = useCallback(async () => {
@@ -192,14 +238,39 @@ export function useSceneAutosave(opts: UseSceneAutosaveOptions): SceneAutosave {
         void run();
     }, [conflictRevision, run]);
 
-    const rebase = useCallback((next: number) => {
-        conflict.current = false;
-        pending.current = null;
-        revisionRef.current = next;
-        setRevision(next);
-        setConflictRevision(null);
-        setState('idle');
-    }, []);
+    const rebase = useCallback(
+        (next: number) => {
+            conflict.current = false;
+            pending.current = null;
+            revisionRef.current = next;
+            setRevision(next);
+            setConflictRevision(null);
+            setState('idle');
+            // The author took the server's text: nothing of theirs is unsaved now.
+            forgetLocally();
+        },
+        [forgetLocally],
+    );
+
+    const adopt = useCallback(
+        (html: string, baseRevision: number, serverRevision: number) => {
+            if (!enabled) return;
+            pending.current = html;
+            if (baseRevision === serverRevision) {
+                revisionRef.current = serverRevision;
+                setRevision(serverRevision);
+                setState('pending');
+                void run();
+                return;
+            }
+            // Typed over an older revision: never sent unasked. The author reloads theirs or keeps this (5.1's flow).
+            conflict.current = true;
+            revisionRef.current = baseRevision;
+            setConflictRevision(serverRevision);
+            setState('conflict');
+        },
+        [enabled, run],
+    );
 
     const alongside = useCallback(
         async <T extends { revision: number }>(work: (baseRevision: number) => Promise<T>): Promise<T> => {
@@ -244,5 +315,5 @@ export function useSceneAutosave(opts: UseSceneAutosaveOptions): SceneAutosave {
         };
     }, [checkpointNow]);
 
-    return { state, errorReason, conflictRevision, revision, edit, flush, keepMine, rebase, alongside };
+    return { state, errorReason, conflictRevision, revision, edit, flush, keepMine, rebase, alongside, adopt, discardBuffered: forgetLocally };
 }

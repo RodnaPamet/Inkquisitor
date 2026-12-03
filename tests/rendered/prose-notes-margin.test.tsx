@@ -118,3 +118,18 @@ it('has no accessibility violations, open or closed', async () => {
     rerender(<ProseNotesMargin view={view()} placedIds={['f1', 'f2', 'f3']} unplaced={0} layout={{}} activeId="f1" canEdit loadError={false} scheduled={null} onActivate={jest.fn()} onDismiss={jest.fn()} onRuleOff={jest.fn()} onAccept={jest.fn()} onCheckNow={jest.fn()} />);
     expect(await axe(container)).toHaveNoViolations();
 });
+
+it('5.H-b (issue #73 item 3): a check stalled behind the text says it has not finished and offers Check now, not "Checking…"', () => {
+    const m = margin({ view: view({ status: 'PENDING', findings: [] }), placedIds: [], stalled: true });
+    expect(screen.getByTestId('prose-notes-status')).toHaveAttribute('data-status', 'STALLED');
+    expect(screen.getByTestId('prose-notes-status')).toHaveTextContent('has not finished');
+    expect(screen.getByTestId('prose-notes-status').textContent).not.toMatch(/Checking/);
+    fireEvent.click(screen.getByRole('button', { name: 'Check now' }));
+    expect(m.onCheckNow).toHaveBeenCalled();
+});
+
+it('stalled means nothing once the check is current', () => {
+    margin({ view: view({ findings: [] }), placedIds: [], stalled: true });
+    expect(screen.getByTestId('prose-notes-status')).toHaveAttribute('data-status', 'CHECKED');
+    expect(screen.queryByRole('button', { name: 'Check now' })).toBeNull();
+});

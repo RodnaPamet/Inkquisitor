@@ -448,7 +448,7 @@ export function ContinuityPage({ workspaceSlug, book, initial, canEdit }: Contin
                     ) : null}
                     {page.backfill.total > 0 ? (
                         <p className="text-sm text-content-muted" data-testid="continuity-backfill">
-                            {t('backfill.progress', { read: page.backfill.read, total: page.backfill.total })}
+                            {page.backfill.waiting > 0 ? t('backfill.progress', { read: page.backfill.read, total: page.backfill.total }) : t('backfill.finished', { read: page.backfill.read, total: page.backfill.total })}
                             {page.backfill.notRead > 0 ? ` ${t('backfill.notRead', { count: page.backfill.notRead })}` : ''}
                         </p>
                     ) : null}
@@ -568,6 +568,11 @@ export function ContinuityPage({ workspaceSlug, book, initial, canEdit }: Contin
                         );
                     })}
                     {page.threads.truncated ? <p className="text-sm text-content-muted">{t('truncated', { shown: page.threads.items.length })}</p> : null}
+                    {page.threads.linksCut ? (
+                        <p className="text-sm text-content-muted" data-testid="thread-links-cut">
+                            {t('threadLinksCut')}
+                        </p>
+                    ) : null}
                 </section>
 
                 <section className="space-y-default" aria-labelledby="continuity-stale-title" id="continuity-stale">

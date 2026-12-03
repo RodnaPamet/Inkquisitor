@@ -53,6 +53,8 @@ model Workspace {
   sourceLibraries   SourceLibrary[]
   /// Phase 4.1: the vectors waiting to be (re)embedded.
   embeddingTasks    EmbeddingTask[]
+  /// Phase 5.H-b: the owner's overrules of the prose-check usefulness rubric.
+  proseUsefulnessReviews ProseUsefulnessReview[]
 
   /// The purge's scan (5.H-a): workspaces deleted at or before the cutoff.
   @@index([deletedAt])

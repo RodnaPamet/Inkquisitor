@@ -31,6 +31,24 @@ PBKDF2-SHA1 (1,000 iterations, the format's own), so the passphrase's length is 
 IN THE REQUEST, STREAMED: a job would need the passphrase in its payload, or the archive stored unencrypted until it was
 fetched. The archive is written as the response is read, one page and one manuscript in memory at a time.
 
+## The local draft buffer (D37, Phase 5.H-b)
+
+Text an author types in a scene and the server has not yet confirmed is kept in the browser's IndexedDB
+(`src/lib/manuscript/draft-buffer.ts`, database `inkquisitor-drafts`), one entry per person and scene, until the server
+confirms a save that carried it; then it is deleted. So a crash, a closed tab or a dropped connection loses nothing
+typed. The buffer holds ONLY text not yet saved, and nothing in it leaves the browser except through the editor's
+normal save. It is cleared at sign-out, and when a different account opens the editor on the same browser, the other
+account's entries are deleted first.
+
+Reopening a scene that has buffered text offers it back — the editor waits, read-only, until the author restores or
+discards it. Text typed over the revision the server holds is saved like any edit; text typed over an OLDER revision
+(the scene was saved elsewhere since) comes back as 5.1's conflict, for the author to reload the saved text or keep
+theirs: the server's text is never overwritten silently.
+
+**The buffer is readable by anyone with access to this device's browser profile**, as everything a browser stores
+is: on a shared computer, sign out when you leave (which clears it). The database's own encryption at rest does not
+reach a browser.
+
 ## Deleting a scene, a chapter or a part (issue #71; the D36 addendum, decision D)
 
 Soft for 30 days (the database's clock), at every level: the deleted scene, chapter or part — and everything under it —
@@ -60,7 +78,10 @@ workspace lands on. Then the daily `workspace-purge` job deletes, in this order:
 `workspaces/<id>/` in storage, every queued or retained job naming it, and the workspace row, whose cascade takes every
 workspace-scoped row — books, bibles and every version, interviews, sources and facts, vectors, the manuscript and its
 versions, model-call records, memberships and settings — then its AUDIT TRAIL (decision A), and, when asked, the
-requester's account if they belong to no other workspace by then. Every deletion therefore completes within 31 days of
+requester's account if they belong to no other workspace by then. Since 5.H-b (issue #77 item 2) the request is the
+ACCOUNT's own too (`User.deletionRequestedAt`): an account that asked to go with a workspace while it still belonged
+to another deleted one is deleted by whichever purge removes its last membership; restoring the workspace it was asked
+with cancels it. Every deletion therefore completes within 31 days of
 the request. `tests/integration/workspace-deletion.test.ts` counts zero rows of the workspace in every workspace-scoped
 table, enumerated from the Prisma schema, the audit trail included.
 

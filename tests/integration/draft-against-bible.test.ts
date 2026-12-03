@@ -35,6 +35,7 @@ import { stubQuestionEmbedder } from '../helpers/interview';
 import { scripted } from '../helpers/enrichment';
 import { createAccount, workspaceCtx } from '../helpers/workspaces';
 import { purgeScene } from '../helpers/scene-purge';
+import { rebalancedRanks } from '@/lib/bible/story-order';
 
 /** A scripted bible fact extractor: "<Name> has <colour> eyes" in an entry is an APPEARANCE fact. */
 function eyesExtractor(name: string): () => FactExtractor {
@@ -559,4 +560,60 @@ describe('review fixes (5.3 review)', () => {
         expect(rows.map((r) => r.status)).toEqual(['FIXED', 'PENDING']);
         expect(rows[1].newerFactId).toBe(rows[0].newerFactId);
     });
+});
+
+describe('5.H-b: the draft-against-bible limits closed (issue #75)', () => {
+    it('item 6: a settlement is stamped by the DATABASE’s clock, whatever the job’s clock says', async () => {
+        const g = await fixture();
+        await readNight(g.ctx, { reader: draftReader('Mara', []) });
+        const gm = (await getContinuityPage(g.ctx, g.bookId)).draft.mismatches.items[0];
+        await decideDraftMismatch(g.ctx, g.bookId, gm.id, { decision: 'FIX_DRAFT' });
+        await saveSceneText(g.ctx, g.bookId, g.sceneId, { html: '<p>Mara looked up at the lamp, Mara’s green eyes wet. She promised to find the Key before the storm.</p>', baseRevision: g.revision });
+        // The job's clock is twenty-five years wrong.
+        expect(await readNight(g.ctx, { reader: draftReader('Mara', []), now: () => new Date('2001-01-01T00:00:00Z') })).toEqual(['OK']);
+        const [{ dbNow }] = await prisma.$queryRaw<Array<{ dbNow: Date }>>`SELECT (now() AT TIME ZONE 'UTC') AS "dbNow"`;
+        const row = await runWithoutRls({ reason: 'test' }, (db) => db.storyFactProposal.findFirstOrThrow({ where: { id: gm.id }, select: { status: true, settledAt: true } }));
+        expect(row.status).toBe('FIXED');
+        expect(Math.abs(row.settledAt!.getTime() - dbNow.getTime())).toBeLessThan(10 * 60_000);
+        // So the "recently resolved" window (the database's clock) lists it.
+        expect((await getContinuityPage(g.ctx, g.bookId)).draft.recentlyResolved.items.map((r) => r.id)).toContain(gm.id);
+    });
+
+    it('item 2: confirming a plant re-checks that the scene still says the sentence it cites; nothing is written when it does not', async () => {
+        const f = await fixture();
+        await readNight(f.ctx, { reader: draftReader('Mara', []) });
+        const link = (await getContinuityPage(f.ctx, f.bookId)).draft.linkProposals.items[0];
+        // The author rewrote the promise away.
+        const moved = await saveSceneText(f.ctx, f.bookId, f.sceneId, { html: '<p>Mara looked up at the lamp, Mara’s blue eyes wet. The storm came.</p>', baseRevision: f.revision });
+        await expect(decideThreadSceneLink(f.ctx, f.bookId, link.id, { decision: 'CONFIRM' })).rejects.toMatchObject({ details: { reason: 'QUOTE_GONE' } });
+        const still = await runWithoutRls({ reason: 'test' }, (db) => db.storyThreadSceneLink.findFirstOrThrow({ where: { id: link.id }, select: { status: true, decidedAt: true } }));
+        expect(still).toEqual({ status: 'PENDING', decidedAt: null });
+        // The sentence back (elsewhere in a changed scene): the confirmation stands.
+        await saveSceneText(f.ctx, f.bookId, f.sceneId, { html: '<p>The storm came. She promised to find the Key before the storm.</p>', baseRevision: moved.revision });
+        expect((await decideThreadSceneLink(f.ctx, f.bookId, link.id, { decision: 'CONFIRM' })).status).toBe('CONFIRMED');
+    });
+
+    it('item 3: past the links one page reads, the cut is named and no thread is called an unpaid setup', async () => {
+        const f = await fixture();
+        await readNight(f.ctx, { reader: draftReader('Mara', []) });
+        const link = (await getContinuityPage(f.ctx, f.bookId)).draft.linkProposals.items[0];
+        await decideThreadSceneLink(f.ctx, f.bookId, link.id, { decision: 'CONFIRM' });
+        expect((await getContinuityPage(f.ctx, f.bookId)).threads).toMatchObject({ linksCut: false, items: [expect.objectContaining({ id: f.threadId, unpaidSetup: true })] });
+        // 1,000 more confirmed plants of the thread, one a scene (through the product's own sealing).
+        const chapterId = (await createChapter(f.ctx, f.bookId, { title: 'Many' })).id;
+        const ranks = rebalancedRanks(1_000);
+        await runInWorkspaceContext(
+            f.ctx,
+            async (db) => {
+                const scenes = Array.from({ length: 1_000 }, (_, i) => ({ id: `cut${randomUUID().replace(/-/g, '').slice(0, 20)}${i}`, workspaceId: f.ctx.workspaceId, bookId: f.bookId, chapterId, title: null, rank: ranks[i], text: '', wordCount: 0 }));
+                for (let i = 0; i < scenes.length; i += 200) await db.manuscriptScene.createMany({ data: scenes.slice(i, i + 200) });
+                const links = scenes.map((s) => ({ workspaceId: f.ctx.workspaceId, bookId: f.bookId, threadId: f.threadId, sceneId: s.id, role: 'PLANTS', quote: 'She promised.', quoteStart: 0, quoteEnd: 13, sceneTextKey: '0'.repeat(64), status: 'CONFIRMED', decidedAt: new Date() }));
+                for (let i = 0; i < links.length; i += 200) await db.storyThreadSceneLink.createMany({ data: links.slice(i, i + 200) });
+            },
+            { timeout: 120_000 },
+        );
+        const page = await getContinuityPage(f.ctx, f.bookId);
+        expect(page.threads.linksCut).toBe(true);
+        expect(page.threads.items.find((t) => t.id === f.threadId)?.unpaidSetup).toBe(false);
+    }, 180_000);
 });

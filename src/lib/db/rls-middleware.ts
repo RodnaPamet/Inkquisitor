@@ -177,6 +177,12 @@ export type RlsBypassReason =
      * app_user by trigger, so it runs here, as the owning role, after a re-check under the row's lock.
      */
     | 'workspace-purge'
+    /**
+     * An account's own deletion request (Phase 5.H-b, issue #77 item 2): `User.deletionRequestedAt` of the requesting
+     * OWNER, written when they ask for their account to go with a workspace and cleared when that workspace is
+     * restored. Only that column of that user; app_user holds no grant on it.
+     */
+    | 'account-deletion-request'
     /** Tests exercising the bypass path or seeding rows. */
     | 'test';
 
@@ -195,6 +201,7 @@ const KNOWN_REASONS: ReadonlySet<RlsBypassReason> = new Set<RlsBypassReason>([
     'scene-purge',
     'workspace-deletion-discovery',
     'workspace-purge',
+    'account-deletion-request',
     'test',
 ]);
 

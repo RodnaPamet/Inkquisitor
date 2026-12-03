@@ -18,6 +18,8 @@ type Db = Prisma.TransactionClient | PrismaClient;
 
 /** Restorable workspaces an account lists at most (an author has few; the bound is a safety net). */
 export const RESTORABLE_WORKSPACES_MAX = 50;
+/** Members of one workspace whose account deletion a purge honours at most (a workspace has few members). */
+const MEMBERS_ASKING_MAX = 1_000;
 
 export const WorkspaceDeletionRepository = {
     async dbNow(db: Db): Promise<Date> {
@@ -106,6 +108,33 @@ export const WorkspaceDeletionRepository = {
     /** The platform's one record of a purge: the workspace's id and the date (nothing else; never read by a request). */
     async recordPurged(db: Db, workspaceId: string): Promise<void> {
         await db.$executeRaw`INSERT INTO "PurgedWorkspace" ("purgedWorkspaceId", "purgedAt") VALUES (${workspaceId}, (now() AT TIME ZONE 'UTC')) ON CONFLICT ("purgedWorkspaceId") DO NOTHING`;
+    },
+
+    /**
+     * Record the account's own deletion request (5.H-b, issue #77 item 2), by the database's clock; a request already
+     * recorded keeps its time.
+     */
+    async requestAccountDeletion(db: Db, userId: string): Promise<void> {
+        await db.$executeRaw`UPDATE "User" SET "deletionRequestedAt" = (now() AT TIME ZONE 'UTC') WHERE "id" = ${userId} AND "deletionRequestedAt" IS NULL`;
+    },
+
+    /** Cancel it, unless another deleted workspace still carries the same request for this account. */
+    async cancelAccountDeletion(db: Db, userId: string): Promise<void> {
+        await db.$executeRaw`UPDATE "User" SET "deletionRequestedAt" = NULL WHERE "id" = ${userId}
+            AND NOT EXISTS (SELECT 1 FROM "Workspace" w WHERE w."purgeAccountOfId" = ${userId} AND w."deletedAt" IS NOT NULL)`;
+    },
+
+    /**
+     * The workspace's members whose account asked to be deleted (5.H-b): read before the row goes, so the purge that
+     * removes an account's LAST membership honours the request whichever workspace it was asked with. Bounded: a
+     * workspace has few members.
+     */
+    async membersAskingDeletion(db: Db, workspaceId: string): Promise<string[]> {
+        const rows = await db.$queryRaw<Array<{ id: string }>>`
+            SELECT u."id" FROM "WorkspaceMembership" m JOIN "User" u ON u."id" = m."userId"
+            WHERE m."workspaceId" = ${workspaceId} AND u."deletionRequestedAt" IS NOT NULL
+            ORDER BY u."id" LIMIT ${MEMBERS_ASKING_MAX}`;
+        return rows.map((r) => r.id);
     },
 
     /** Delete an account (its sessions and sign-in links go by cascade; the rows it authored keep NULL as their author). */

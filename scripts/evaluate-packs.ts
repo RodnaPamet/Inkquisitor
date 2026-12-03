@@ -63,6 +63,11 @@
  *       the set (src/lib/interview/evals/rephrase-evaluation-record.json).
  *       Re-run after editing the set or the rephrase prompt.
  *
+ *   npm run packs:evaluate -- --prose-judge [--no-packs]
+ *       the prose-check usefulness judge (5.H-b, roadmap 5.H item 3): a model labels each of the 500 sampled prose
+ *       findings (public-domain text) against the rubric, and the report says where it disagrees with the rubric's
+ *       labels. A REPORT, never a gate and never committed: written under --out (or evals-out/), and on a structural
+ *       run (no key) every item reads NOT JUDGED — nothing is called.
  *   npm run packs:evaluate -- --judge
  *       also judge the ungraded behaviours of the pack records the run wrote
  *       (the structural judge here; the model judge on a model run). The
@@ -105,6 +110,10 @@ import { REFERENCE_RECONCILER_ID, referenceReconciler } from '../src/lib/enrichm
 import { meteredReconciler, reconcilerWithinRunMonth, RECONCILE_RECORD_RELATIVE, REPHRASE_RECORD_RELATIVE, runReconcileEvaluation, runRephraseEvaluation } from '../src/lib/interview/evals/run-evaluations';
 import { STRUCTURAL_REPHRASER_ID, structuralRephraser } from '../src/lib/interview/evals/rephrase-evaluation';
 import { modelJudge, structuralJudge, type Judge } from '../src/lib/evals/judge';
+import { judgeProseUsefulness, type ProseJudgeCaller, type ProseJudgeItem } from '../src/lib/evals/prose-judge';
+import { corpusBookInfo } from '../src/lib/prose-checks/usefulness/books';
+import { rubricLabel } from '../src/lib/prose-checks/usefulness/rubric';
+import type { UsefulnessSample } from '../src/lib/prose-checks/usefulness/sample';
 import { writeFileSync, mkdirSync } from 'node:fs';
 import type { FactExtractor } from '../src/lib/sources/extractor';
 import { checkExtractionRecord, EXTRACTION_RECORD_FORMAT, extractionPromptHash, modelExtractionAnswers, structuralExtractionRecord } from '../src/lib/sources/evals/evaluation';
@@ -305,6 +314,20 @@ async function runResearchEvaluation(researcher: Researcher | null, modelId: str
     return check.ok ? { passed: true, detail: `citation validity ${check.validity.toFixed(2)}` } : { passed: false, detail: check.reason };
 }
 
+/** Phase 5.H-b: the model judge over the frozen usefulness sample; its report beside the run's records. */
+async function runProseJudge(call: ProseJudgeCaller | null, outRoot: string) {
+    const sample = JSON.parse(fs.readFileSync(path.resolve('src/lib/prose-checks/usefulness/sample.json'), 'utf8')) as UsefulnessSample;
+    const items: ProseJudgeItem[] = sample.items.map((i) => {
+        const person = corpusBookInfo(i.bookId)?.person ?? null;
+        return { id: i.id, ruleId: i.ruleId, params: i.params, matched: i.matched, paragraph: i.paragraph, sheet: { person }, rubric: rubricLabel({ ...i, person }).label };
+    });
+    const { report } = await judgeProseUsefulness(items, call);
+    const file = path.join(outRoot, 'prose-usefulness', 'judge-report.json');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify(report, null, 2) + '\n');
+    return report;
+}
+
 function out(line: string): void {
     process.stdout.write(line + '\n');
 }
@@ -315,7 +338,7 @@ function fail(message: string, code: number): never {
 }
 
 /** The wired model generator in a throwaway workspace, and what it closes. */
-async function modelGenerator(): Promise<{ generator: QuestionGenerator; reconciler: Reconciler; researcher: Researcher; extractor: FactExtractor; extractorId: string; bibleExtractor: FactExtractor; bibleExtractorId: string; continuityChecker: FactExtractor; continuityCheckerId: string; draftReader: FactExtractor; draftReaderId: string; stressTester: FactExtractor; stressTesterId: string; gapRanker: FactExtractor; gapRankerId: string; summarizer: FactExtractor; summarizerId: string; orderer: FactExtractor; ordererId: string; judge: Judge; id: string; reconcilerId: string; rephraserId: string; close: () => Promise<void> }> {
+async function modelGenerator(): Promise<{ generator: QuestionGenerator; reconciler: Reconciler; researcher: Researcher; extractor: FactExtractor; extractorId: string; bibleExtractor: FactExtractor; bibleExtractorId: string; continuityChecker: FactExtractor; continuityCheckerId: string; draftReader: FactExtractor; draftReaderId: string; stressTester: FactExtractor; stressTesterId: string; gapRanker: FactExtractor; gapRankerId: string; summarizer: FactExtractor; summarizerId: string; orderer: FactExtractor; ordererId: string; judge: Judge; proseJudgeCall: ProseJudgeCaller; id: string; reconcilerId: string; rephraserId: string; close: () => Promise<void> }> {
     if (!process.env.ANTHROPIC_API_KEY?.trim()) fail('ANTHROPIC_API_KEY is not set: a model run never falls back to the structural generator', 2);
     if (!process.env.DATABASE_URL) fail('a model run needs DATABASE_URL (a migrated database: the call ledger and the spend ceiling live there)', 2);
     const budget = (() => {
@@ -365,6 +388,7 @@ async function modelGenerator(): Promise<{ generator: QuestionGenerator; reconci
     const { callStructured } = await import('../src/app-layer/usecases/model-calls');
     // The judge's calls go through the same ledger and ceiling as the run's (2.1), in the same throwaway workspace.
     const judge = modelJudge((input) => callStructured(ctx, { ...input, bookId: null }));
+    const proseJudgeCall: ProseJudgeCaller = (input) => callStructured(ctx, { ...input, bookId: null });
     const { defaultFactExtractor } = await import('../src/lib/sources/model-seam');
     const { EXTRACT_PROMPT } = await import('../src/lib/sources/prompt');
     const extractor = defaultFactExtractor(ctx);
@@ -395,7 +419,7 @@ async function modelGenerator(): Promise<{ generator: QuestionGenerator; reconci
         orderer: defaultQuestionOrderer(ctx),
         ordererId: modelForTier(QUESTION_ORDER_PROMPT.tier),
     };
-    return { ...book, generator, reconciler, researcher, extractor, extractorId: modelForTier(EXTRACT_PROMPT.tier), bibleExtractor, bibleExtractorId: modelForTier(BIBLE_FACTS_PROMPT.tier), continuityChecker, continuityCheckerId: modelForTier(CONTINUITY_PROMPT.tier), draftReader, draftReaderId: modelForTier(DRAFT_READ_PROMPT.tier), judge, id, reconcilerId: modelForTier(RECONCILE_PROMPT.tier), rephraserId: modelForTier(REPHRASE_PROMPT.tier), close: () => prisma.$disconnect() };
+    return { ...book, generator, reconciler, researcher, extractor, extractorId: modelForTier(EXTRACT_PROMPT.tier), bibleExtractor, bibleExtractorId: modelForTier(BIBLE_FACTS_PROMPT.tier), continuityChecker, continuityCheckerId: modelForTier(CONTINUITY_PROMPT.tier), draftReader, draftReaderId: modelForTier(DRAFT_READ_PROMPT.tier), judge, proseJudgeCall, id, reconcilerId: modelForTier(RECONCILE_PROMPT.tier), rephraserId: modelForTier(REPHRASE_PROMPT.tier), close: () => prisma.$disconnect() };
 }
 
 async function main(): Promise<void> {
@@ -470,7 +494,9 @@ async function main(): Promise<void> {
             const file = args.out ? path.join(path.resolve(args.out), 'question-order', 'evaluation-record.json') : path.resolve(QUESTION_ORDER_RECORD_RELATIVE);
             questionOrder = await runQuestionOrderEvaluation(model?.orderer ?? null, model?.ordererId ?? null, file);
         }
+        const proseJudge = args.proseJudge ? await runProseJudge(model?.proseJudgeCall ?? null, args.out ? path.resolve(args.out) : path.resolve('evals-out')) : null;
         for (const line of summaryLines(results, coverage, model ? spent : null, reconcile)) out(line);
+        if (proseJudge) out(`Prose judge (${proseJudge.basis}): ${proseJudge.judged} judged, ${proseJudge.notJudged} not judged, ${proseJudge.disagreements.length} disagreements with the rubric (a report, never a gate).`);
         for (const b of bookLevel ?? []) out(`${b.name}: ${b.passed ? 'passed' : 'NOT passed'} (${b.detail}).`);
         if (questionOrder) out(`Question order: ${questionOrder.passed ? 'passed' : 'NOT passed'} (${questionOrder.detail}).`);
         if (continuity) out(`Continuity: ${continuity.passed ? 'passed' : 'NOT passed'} (${continuity.detail}).`);

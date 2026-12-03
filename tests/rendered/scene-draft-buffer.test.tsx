@@ -1,0 +1,159 @@
+/**
+ * The local draft buffer in the scene autosave (Phase 5.H-b, roadmap 5.H item 1, D37): every edit is kept locally
+ * until a save the server confirmed carried it, then deleted; a save landing while newer text waits keeps that text
+ * over the new revision; taking the server's text deletes it; a buffered draft put back saves like an edit over the
+ * server's revision and is HELD as a conflict over an older one (5.1's flow), never sent unasked. The store is an
+ * in-memory stand-in (jsdom has no IndexedDB; the browser's own is driven by tests/e2e/draft-buffer.spec.ts).
+ */
+import { act, renderHook } from '@testing-library/react';
+import { useSceneAutosave } from '@/components/manuscript/use-scene-autosave';
+import type { BufferedDraft, DraftBufferStore } from '@/lib/manuscript/draft-buffer';
+
+function memoryBuffer() {
+    const rows = new Map<string, BufferedDraft>();
+    const store: DraftBufferStore = {
+        put: async (d) => void rows.set(`${d.userId}:${d.sceneId}`, { ...d, key: `${d.userId}:${d.sceneId}` }),
+        get: async (u, s) => rows.get(`${u}:${s}`) ?? null,
+        delete: async (u, s) => void rows.delete(`${u}:${s}`),
+        deleteOtherUsers: async (u) => {
+            for (const k of [...rows.keys()]) if (!k.startsWith(`${u}:`)) rows.delete(k);
+        },
+        clearAll: async () => rows.clear(),
+    };
+    return { store, rows };
+}
+
+/** The server: each PUT answers the next revision (or the queued answer), after `gate` resolves. */
+function server() {
+    const puts: Array<{ html: string; baseRevision: number }> = [];
+    let revision = 1;
+    let fail: 'network' | 'conflict' | null = null;
+    let gate: Promise<void> = Promise.resolve();
+    global.fetch = jest.fn(async (_url: string, init?: { method?: string; body?: string }) => {
+        if (init?.method !== 'PUT') return { ok: true, status: 200, json: async () => ({}) };
+        const body = JSON.parse(init.body ?? '{}') as { html: string; baseRevision: number };
+        puts.push(body);
+        await gate;
+        if (fail === 'network') throw new TypeError('Failed to fetch');
+        if (fail === 'conflict') return { ok: false, status: 409, json: async () => ({ error: { code: 'CONFLICT', message: 'x', details: { reason: 'VERSION_CONFLICT', currentRevision: 9 } } }) };
+        revision++;
+        return { ok: true, status: 200, json: async () => ({ revision, wordCount: 1, versionNumber: null, linksChanged: false }) };
+    }) as unknown as typeof fetch;
+    return {
+        puts,
+        set: (f: 'network' | 'conflict' | null) => void (fail = f),
+        hold: () => {
+            let release = () => undefined as void;
+            gate = new Promise<void>((r) => (release = r));
+            return () => release();
+        },
+    };
+}
+
+const flush = async (ms = 0) => act(() => jest.advanceTimersByTimeAsync(ms));
+
+beforeEach(() => jest.useFakeTimers());
+afterEach(() => jest.useRealTimers());
+
+function hook(buffer: DraftBufferStore, initialRevision = 1) {
+    return renderHook(() => useSceneAutosave({ workspaceSlug: 'w', bookId: 'b', sceneId: 's', enabled: true, initialRevision, debounceMs: 100, idleMs: 1_000_000, userId: 'u1', buffer }));
+}
+
+it('keeps an edit locally until the server confirms it, then deletes it', async () => {
+    const { store, rows } = memoryBuffer();
+    server();
+    const { result } = hook(store);
+    await flush();
+    act(() => result.current.edit('<p>one</p>'));
+    await flush();
+    expect(rows.get('u1:s')).toMatchObject({ html: '<p>one</p>', baseRevision: 1 });
+    await flush(150);
+    await flush();
+    expect(result.current.state).toBe('saved');
+    expect(rows.has('u1:s')).toBe(false);
+});
+
+it('a failed save loses nothing locally: the text stays buffered', async () => {
+    const { store, rows } = memoryBuffer();
+    const s = server();
+    s.set('network');
+    const { result } = hook(store);
+    await flush();
+    act(() => result.current.edit('<p>offline words</p>'));
+    await flush(150);
+    await flush();
+    expect(result.current.state).toBe('error');
+    expect(rows.get('u1:s')).toMatchObject({ html: '<p>offline words</p>', baseRevision: 1 });
+});
+
+it('newer text typed during a save is kept over the revision that save made', async () => {
+    const { store, rows } = memoryBuffer();
+    const s = server();
+    const { result } = hook(store);
+    await flush();
+    const release = s.hold();
+    act(() => result.current.edit('<p>a</p>'));
+    await flush(150);
+    act(() => result.current.edit('<p>a b</p>'));
+    await flush();
+    // The first save lands while the second is held at the server: the newer text is kept over revision 2.
+    const releaseSecond = s.hold();
+    release();
+    await flush();
+    expect(rows.get('u1:s')).toMatchObject({ html: '<p>a b</p>', baseRevision: 2 });
+    releaseSecond();
+    await flush();
+    await flush();
+    expect(rows.has('u1:s')).toBe(false);
+    expect(s.puts.map((p) => p.baseRevision)).toEqual([1, 2]);
+});
+
+it('taking the server’s text (a reload) deletes the buffered draft', async () => {
+    const { store, rows } = memoryBuffer();
+    const s = server();
+    s.set('conflict');
+    const { result } = hook(store);
+    await flush();
+    act(() => result.current.edit('<p>mine</p>'));
+    await flush(150);
+    await flush();
+    expect(result.current.state).toBe('conflict');
+    expect(rows.has('u1:s')).toBe(true);
+    act(() => result.current.rebase(9));
+    await flush();
+    expect(rows.has('u1:s')).toBe(false);
+});
+
+it('a buffered draft over the server’s revision is saved; over an older one it is held as a conflict and nothing is sent', async () => {
+    const { store } = memoryBuffer();
+    const s = server();
+    const fresh = hook(store, 4);
+    await flush();
+    act(() => fresh.result.current.adopt('<p>kept</p>', 4, 4));
+    await flush();
+    await flush();
+    expect(s.puts).toEqual([expect.objectContaining({ html: '<p>kept</p>', baseRevision: 4 })]);
+
+    const stale = hook(store, 7);
+    await flush();
+    act(() => stale.result.current.adopt('<p>old</p>', 5, 7));
+    await flush(500);
+    expect(stale.result.current.state).toBe('conflict');
+    expect(stale.result.current.conflictRevision).toBe(7);
+    expect(s.puts).toHaveLength(1);
+    // Keep mine: saved over the scene's revision, knowingly.
+    act(() => stale.result.current.keepMine());
+    await flush();
+    await flush();
+    expect(s.puts[1]).toMatchObject({ html: '<p>old</p>', baseRevision: 7 });
+});
+
+it('keeps nothing for a viewer with no account in hand', async () => {
+    const { store, rows } = memoryBuffer();
+    server();
+    const { result } = renderHook(() => useSceneAutosave({ workspaceSlug: 'w', bookId: 'b', sceneId: 's', enabled: true, initialRevision: 1, debounceMs: 100, userId: null, buffer: store }));
+    await flush();
+    act(() => result.current.edit('<p>x</p>'));
+    await flush();
+    expect(rows.size).toBe(0);
+});

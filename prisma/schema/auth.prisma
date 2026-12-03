@@ -31,6 +31,12 @@ model User {
   /// Bumped to sign out every session of the user at once; a JWT minted
   /// under a lower value is refused (`SessionRevokedError`).
   sessionVersion Int       @default(0)
+  /// Phase 5.H-b (issue #77 item 2): when this person asked for their ACCOUNT
+  /// to be deleted with a workspace. The request is the account's own, so
+  /// whichever workspace purge removes its last membership deletes it — not only
+  /// the purge of the workspace it was asked with. Written and read only outside
+  /// row-level security (the owning role); app_user holds no grant on it.
+  deletionRequestedAt DateTime?
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 

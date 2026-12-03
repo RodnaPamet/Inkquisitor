@@ -100,14 +100,16 @@ export const BookRepository = {
      * that many books it could not purge (each failing, due again every day)
      * filled every run and no other workspace's book was ever purged.
      */
-    async listPurgeDue(db: Db, cutoff: Date, take: number): Promise<Array<{ id: string; workspaceId: string }>> {
-        const groups = await db.book.groupBy({
-            by: ['workspaceId'],
-            where: { deletedAt: { lte: cutoff } },
-            _min: { deletedAt: true },
-            orderBy: [{ _min: { deletedAt: 'asc' } }, { workspaceId: 'asc' }],
-            take,
-        });
+    async listPurgeDue(db: Db, cutoff: Date, take: number, workspaceIds?: readonly string[]): Promise<Array<{ id: string; workspaceId: string }>> {
+        const groups = workspaceIds
+            ? workspaceIds.map((workspaceId) => ({ workspaceId }))
+            : await db.book.groupBy({
+                  by: ['workspaceId'],
+                  where: { deletedAt: { lte: cutoff } },
+                  _min: { deletedAt: true },
+                  orderBy: [{ _min: { deletedAt: 'asc' } }, { workspaceId: 'asc' }],
+                  take,
+              });
         if (groups.length === 0) return [];
         const share = Math.max(1, Math.ceil(take / groups.length));
         const lists: Array<Array<{ id: string; workspaceId: string }>> = [];
@@ -115,6 +117,17 @@ export const BookRepository = {
             lists.push(await db.book.findMany({ where: { workspaceId: g.workspaceId, deletedAt: { lte: cutoff } }, orderBy: [{ deletedAt: 'asc' }, { id: 'asc' }], take: share, select: { id: true, workspaceId: true } }));
         }
         return roundRobin(lists, take);
+    },
+
+    /**
+     * The workspaces holding a book due for purge, in workspace-id order AFTER `after` (or up to and including `upTo`,
+     * for the wrap), at most `take`: the purge's round-robin discovery from its `JobCursor` (5.H-b, issue #69 item 1).
+     */
+    async listPurgeDueWorkspaces(db: Db, cutoff: Date, bound: { after?: string; upTo?: string; workspaceIds?: readonly string[] }, take: number): Promise<Array<{ workspaceId: string }>> {
+        const range = bound.upTo !== undefined ? { lte: bound.upTo } : { gt: bound.after ?? '' };
+        const where = { deletedAt: { lte: cutoff }, workspaceId: bound.workspaceIds ? { ...range, in: [...bound.workspaceIds] } : range };
+        const groups = await db.book.groupBy({ by: ['workspaceId'], where, orderBy: [{ workspaceId: 'asc' }], take });
+        return groups.map((g) => ({ workspaceId: g.workspaceId }));
     },
 
     /** Lock a book that is due for purge (deleted at or before `cutoff`) to commit; false when it is not (restored, or gone). */

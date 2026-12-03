@@ -15,6 +15,7 @@
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { CORPUS_BOOKS } from '@/lib/prose-checks/usefulness/books';
 import { corpusFindings } from '@/lib/prose-checks/usefulness/corpus';
 import { corpusHash, loadCorpusBooks, readCorpus } from '@/lib/prose-checks/usefulness/load';
 import { labelFindings, usefulnessByRule, USEFULNESS_BAR, type Overrule } from '@/lib/prose-checks/usefulness/report';
@@ -42,6 +43,11 @@ describe('the corpus', () => {
             expect(words).toBeLessThanOrEqual(21_000);
         }
         expect(Object.values(texts).reduce((n, t) => n + Buffer.byteLength(t), 0)).toBeLessThan(2 * 1024 * 1024);
+    });
+    it('is named for the review page as the manifest names it (the page reads no corpus file)', () => {
+        expect(CORPUS_BOOKS.map((b) => ({ ...b }))).toEqual(
+            manifest.books.map((b) => ({ id: b.id, title: b.title, author: b.author, published: b.published, genre: b.genre, person: String(b.sheet.check_person) })),
+        );
     });
     it('keeps nothing of Project Gutenberg’s header, footer, licence or name', () => {
         for (const t of Object.values(texts)) expect(t).not.toMatch(/gutenberg|\*\*\* ?(start|end) of/i);

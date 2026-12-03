@@ -54,6 +54,8 @@ export const APP_ROUTES = {
     /** The workspace's books deleted in the last 30 days (Phase 1.H; the OWNER's). */
     deletedBooks: (workspaceSlug: string) => `/w/${encodeURIComponent(workspaceSlug)}/deleted-books`,
     settings: (workspaceSlug: string) => `/w/${encodeURIComponent(workspaceSlug)}/settings`,
+    /** Phase 5.H-b: the prose-check usefulness review (an OWNER's, behind `PROSE_REVIEW`). */
+    proseReview: (workspaceSlug: string) => `/w/${encodeURIComponent(workspaceSlug)}/settings/prose-review`,
 } as const;
 
 /**

@@ -126,3 +126,23 @@ model ProseBookBaseline {
 
   @@unique([workspaceId, bookId])
 }
+
+/// Phase 5.H-b (roadmap 5.H item 3, D36): the OWNER's overrule of the usefulness rubric's label for one finding of the
+/// frozen sample (`src/lib/prose-checks/usefulness/sample.json`). The sample is public-domain text; a row holds only
+/// the finding's key (scene of the corpus, rule, offsets) and the label — never text. Exported as JSON and committed,
+/// an overrule takes precedence over the rubric in the usefulness test.
+model ProseUsefulnessReview {
+  id          String   @id @default(cuid())
+  workspaceId String
+  /// `<corpus scene>:<rule>:<start>:<end>` (CHECK: that shape).
+  sampleKey   String
+  /// USEFUL | NOT_USEFUL (CHECK).
+  label       String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, sampleKey])
+  @@index([workspaceId])
+}

@@ -54,7 +54,7 @@ import { VersionNumberParam } from '@/app-layer/schemas/bible';
 import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors/types';
 import { sanitiseThreadForStorage } from '@/lib/continuity/storage';
-import { CONTINUITY_LIST_MAX, threadStateAllowed, THREADS_PER_BOOK_MAX, type ContinuityOutcome, type ThreadKind } from '@/lib/continuity/vocabulary';
+import { CONTINUITY_LIST_MAX, CONTINUITY_THREAD_LINKS_READ_MAX, threadStateAllowed, THREADS_PER_BOOK_MAX, type ContinuityOutcome, type ThreadKind } from '@/lib/continuity/vocabulary';
 import { requireBook } from './bible-common';
 import { storedTextOf } from './interview-state';
 import { views, type FactProposalView } from './fact-proposals';
@@ -144,7 +144,11 @@ export interface ContinuityPage {
     liveFacts: number;
     contradictions: { items: FactProposalView[]; pending: number; truncated: boolean };
     noLongerStated: { items: FactProposalView[]; pending: number; truncated: boolean };
-    threads: { items: ThreadView[]; truncated: boolean };
+    /**
+     * `linksCut` (5.H-b, issue #75 item 3): the shown threads hold more confirmed scene links than one page reads
+     * (`CONTINUITY_THREAD_LINKS_READ_MAX`); their plants and pay-offs may be partial, so no thread is marked unpaid.
+     */
+    threads: { items: ThreadView[]; truncated: boolean; linksCut: boolean };
     threadProposals: { items: ThreadProposalView[]; pending: number; truncated: boolean };
     decideLater: { items: DecideLaterView[]; truncated: boolean };
     stale: { items: StaleFlagView[]; truncated: boolean };
@@ -295,7 +299,11 @@ export async function getContinuityPage(ctx: WorkspaceRequestContext, bookId: st
             }));
 
         // Phase 5.3: the threads' confirmed scene links (one read for the shown threads), in manuscript order.
-        const confirmed = await ThreadSceneLinkRepository.confirmedForThreads(db, ctx.workspaceId, bookId, threadsShown.map((t) => t.id), CONTINUITY_LIST_MAX * 10);
+        // One more than the bound, so a cut is known (5.H-b, issue #75 item 3): past it a thread's pay-off may not have
+        // been read, and an unread pay-off must never make a thread an unpaid setup (rule 6: a cut read decides nothing).
+        const confirmedRead = await ThreadSceneLinkRepository.confirmedForThreads(db, ctx.workspaceId, bookId, threadsShown.map((t) => t.id), CONTINUITY_THREAD_LINKS_READ_MAX + 1);
+        const linksCut = confirmedRead.length > CONTINUITY_THREAD_LINKS_READ_MAX;
+        const confirmed = confirmedRead.slice(0, CONTINUITY_THREAD_LINKS_READ_MAX);
         const linkProposalRows = await ThreadSceneLinkRepository.forBook(db, ctx.workspaceId, bookId, ['PENDING'], DRAFT_LIST_MAX + 1);
         const mismatchRows = await DraftMismatchRepository.forBook(db, ctx.workspaceId, bookId, OPEN_DRAFT_STATUSES, DRAFT_LIST_MAX + 1);
         const linkedScenes = new Map((await scenesInOrder(db, ctx.workspaceId, bookId, [...new Set(confirmed.map((l) => l.sceneId))])).map((sc) => [sc.id, sc] as const));
@@ -308,7 +316,7 @@ export async function getContinuityPage(ctx: WorkspaceRequestContext, bookId: st
             return {
                 plantedIn: ordered.filter((l) => l.role === 'PLANTS').map((l) => ({ sceneId: l.sceneId, sceneTitle: l.sceneTitle })),
                 paidIn: ordered.filter((l) => l.role === 'PAYS').map((l) => ({ sceneId: l.sceneId, sceneTitle: l.sceneTitle })),
-                unpaidSetup: isUnpaidSetup(thread, mine),
+                unpaidSetup: !linksCut && isUnpaidSetup(thread, mine),
             };
         };
         const resolvedRows = await DraftMismatchRepository.recentlySettled(db, ctx.workspaceId, bookId, RECENTLY_RESOLVED_DAYS, RECENTLY_RESOLVED_MAX + 1);
@@ -326,7 +334,7 @@ export async function getContinuityPage(ctx: WorkspaceRequestContext, bookId: st
             liveFacts,
             contradictions: { items: await views(db, ctx, bookId, contradicted.slice(0, CONTINUITY_LIST_MAX)), pending: counts.contradicted, truncated: contradicted.length > CONTINUITY_LIST_MAX },
             noLongerStated: { items: await views(db, ctx, bookId, gone.slice(0, CONTINUITY_LIST_MAX)), pending: counts.noLongerStated, truncated: gone.length > CONTINUITY_LIST_MAX },
-            threads: { items: threadsShown.map((t) => threadView(t, names, linksOf(t.id, t))), truncated: threadRows.length > CONTINUITY_LIST_MAX },
+            threads: { items: threadsShown.map((t) => threadView(t, names, linksOf(t.id, t))), truncated: threadRows.length > CONTINUITY_LIST_MAX, linksCut },
             threadProposals: {
                 items: proposalsShown.map((p) => ({
                     id: p.id,

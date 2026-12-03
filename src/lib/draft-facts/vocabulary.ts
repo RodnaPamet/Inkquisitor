@@ -123,6 +123,7 @@ export const DRAFT_REASONS = [
     'VERSION_CONFLICT',
     'LINK_DECIDED',
     'FIELD_VALUES_REFUSED',
+    'QUOTE_GONE',
 ] as const;
 export type DraftReason = (typeof DRAFT_REASONS)[number];
 

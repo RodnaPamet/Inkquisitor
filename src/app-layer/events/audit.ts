@@ -120,6 +120,7 @@ export type AuditAction =
     | 'PROSE_FINDING_DISMISSED'
     | 'PROSE_DISMISSALS_CLEARED'
     | 'PROSE_CHECK_SETTINGS_CHANGED'
+    | 'PROSE_USEFULNESS_OVERRULED'
     // Phase 5.3 (D35): the nightly draft reading, a draft mismatch decided, the bible updated from a scene, a
     // thread-to-scene link decided, a scene's card saved (ids, counts and codes only).
     | 'DRAFT_READ'

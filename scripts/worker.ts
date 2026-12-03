@@ -12,6 +12,10 @@
  *   1b. the encryption sentinel: the master key must round-trip a value
  *      (src/lib/security/encryption-sentinel.ts, Phase 0.3);
  *   2. OpenTelemetry (no-op unless OTEL_ENABLED=true), Sentry, the mailer;
+ *   2b. the evaluation records warmed (5.H-b, issue #77 item 1): every question
+ *      pack's record and every D11 gate checked once, as the web tier does at
+ *      its start, so the first job to need them does not replay them inside its
+ *      transaction (fail-soft: WARN lines, never a refusal to start);
  *   3. register the repeatable schedules (idempotent), so a running worker
  *      always implies its schedules exist;
  *   4. start the Worker (src/app-layer/jobs/worker.ts).
@@ -34,6 +38,7 @@ import { abortRunningJobs } from '../src/app-layer/jobs/shutdown-signal';
 import { closeProseCheckBudget } from '../src/lib/security/prose-check-rate-limit';
 import { registerSchedules } from '../src/app-layer/jobs/register-schedules';
 import { createJobWorker } from '../src/app-layer/jobs/worker';
+import { defaultWarmupDeps, warmEvaluationRecords } from '../src/app-layer/jobs/worker-warmup';
 import { executorRegistry } from '../src/app-layer/jobs/executor-registry';
 import { QUEUE_NAME } from '../src/app-layer/jobs/types';
 
@@ -53,6 +58,13 @@ async function bootstrap(): Promise<void> {
     await initTelemetry();
     await initSentry();
     initMailerFromEnv();
+    try {
+        const warmed = await warmEvaluationRecords(await defaultWarmupDeps());
+        log.info({ packs: warmed.packs, refused: warmed.refused }, 'evaluation records warmed');
+        for (const line of warmed.warnings) log.warn({ gate: line }, 'evaluation record');
+    } catch (err) {
+        log.error({ error: safeErrorMeta(err) }, 'evaluation records not warmed (a job checks them itself)');
+    }
 
     const url = resolveRedisUrl();
     log.info({ queueName: QUEUE_NAME, redisUrl: redactRedisUrl(url), executors: executorRegistry.listRegistered() }, 'starting worker');
