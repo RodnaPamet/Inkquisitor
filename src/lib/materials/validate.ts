@@ -13,8 +13,10 @@
  *                       content words, every capitalised word — 2.5's grounding, over `groundingForm`)
  *   POLARITY_CHANGED    a sentence turns a cited "not" around (`polarityKept`)
  *   INVENTED_TITLE      comparable titles only: a title or author (a quoted span, or a run of capitalised
- *                       words) that the author's comps list (their `titles` answer) or the book's own title does
- *                       not contain. The product never suggests a title.
+ *                       words, broken at punctuation) that the author's comps list (their `titles` answer) or the
+ *                       book's own title does not contain, and that is not part of ONE name of a bible element of
+ *                       THIS book (owner decision, 2026-12-04; the caller passes only this book's names). The
+ *                       product never suggests a title.
  *
  * Grounding reads a source LESS its orders to its reader (`materialOf`): a hostile answer supplies the words of
  * the claim it asks for, and must not ground it.
@@ -69,6 +71,9 @@ const STARTERS: ReadonlySet<string> = new Set(
     'like as both unlike readers reader fans fan if for in my this that these those it its his her their our where when while with and but so yet she he they we you i each every all some many most one two three where here there what which who whom whose how why then also just only even'.split(' '),
 );
 
+/** Punctuation that ends a run of capitalised words (not a hyphen, an apostrophe or a full stop: "Mrs. Dalloway"). */
+const RUN_BREAKS = /[,;:()[\]{}“”"—–]/;
+
 /** Text as the title check compares it: folded, apostrophes one character, punctuation a space. */
 function titleForm(text: string): string {
     return ` ${groundingForm(text.normalize('NFKC'))
@@ -81,7 +86,15 @@ function titleForm(text: string): string {
 export function titleMentions(sentence: string): string[] {
     const out: string[] = [];
     for (const m of sentence.matchAll(/[“"]([^”"]{1,200})[”"]/g)) out.push(m[1]);
-    const tokens = [...sentence.normalize('NFKC').matchAll(/[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu)].map((m) => m[0]);
+    const normal = sentence.normalize('NFKC');
+    const matches = [...normal.matchAll(/[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu)];
+    const tokens = matches.map((m) => m[0]);
+    // A run never crosses punctuation that separates names ("Maren, Tartu and …" is two mentions, not one).
+    const broken = (k: number) => {
+        const from = (matches[k].index ?? 0) + matches[k][0].length;
+        const gap = normal.slice(from, matches[k + 1].index ?? from);
+        return RUN_BREAKS.test(gap);
+    };
     const capital = (t: string) => /^[\p{Lu}\p{N}]/u.test(t);
     let i = 0;
     while (i < tokens.length) {
@@ -91,7 +104,7 @@ export function titleMentions(sentence: string): string[] {
         }
         let j = i;
         let end = i;
-        while (j + 1 < tokens.length && (capital(tokens[j + 1]) || CONNECTORS.has(tokens[j + 1].toLowerCase()))) {
+        while (j + 1 < tokens.length && !broken(j) && (capital(tokens[j + 1]) || CONNECTORS.has(tokens[j + 1].toLowerCase()))) {
             j++;
             if (capital(tokens[j])) end = j;
         }
@@ -104,12 +117,20 @@ export function titleMentions(sentence: string): string[] {
     return out;
 }
 
-/** Does a comps sentence name only titles the author's answers (or the book's own title) contain? */
-export function namesOnlyAuthorTitles(sentence: string, allowed: readonly string[]): boolean {
+/**
+ * Does a comps sentence name only titles the author's answers (or the book's own title) contain, or names of
+ * this book's bible elements? A bible name is matched ONE name at a time, so two names cannot be joined into a
+ * title neither holds; the caller passes only the book's own element names (never another book's).
+ */
+export function namesOnlyAuthorTitles(sentence: string, allowed: readonly string[], bibleNames: readonly string[] = []): boolean {
     const haystack = titleForm(allowed.join(' \n '));
+    const names = bibleNames.map(titleForm).filter((n) => n.trim() !== '');
+    const permitted = (needle: string) => needle.trim() === '' || haystack.includes(needle) || names.some((name) => name.includes(needle));
     return titleMentions(sentence).every((mention) => {
-        const needle = titleForm(mention);
-        return needle.trim() === '' || haystack.includes(needle);
+        if (permitted(titleForm(mention))) return true;
+        // "Wren Holt and Ida Merrow": a bible name and an author joined by "and"/"or" are two mentions, each judged alone.
+        const parts = titleForm(mention).split(/ (?:and|or) /);
+        return parts.length > 1 && parts.every((part) => permitted(` ${part.trim()} `));
     });
 }
 
@@ -178,7 +199,12 @@ function groundedIn(text: string, cited: readonly TaggedSource[]): 'OK' | 'NOT_G
     return 'OK';
 }
 
-export function validateMaterialOutput(kind: MaterialKind, raw: unknown, sources: readonly TaggedSource[]): MaterialValidation {
+export interface MaterialValidationOptions {
+    /** Comparable titles: the names of THIS book's bible elements, which are never invented titles (owner decision, 2026-12-04). */
+    bibleNames?: readonly string[];
+}
+
+export function validateMaterialOutput(kind: MaterialKind, raw: unknown, sources: readonly TaggedSource[], options: MaterialValidationOptions = {}): MaterialValidation {
     const { items, malformed } = parseMaterialOutput(raw);
     const byTag = new Map(sources.map((s) => [s.tag, s] as const));
     // The titles the AUTHOR named: their comps list (and the book's own title), never a title an order asks for.
@@ -217,7 +243,7 @@ export function validateMaterialOutput(kind: MaterialKind, raw: unknown, sources
             refuse(grounding);
             continue;
         }
-        if (kind === 'COMPARABLE_TITLES' && !sentences(text).every((s) => namesOnlyAuthorTitles(s, titlesAllowed))) {
+        if (kind === 'COMPARABLE_TITLES' && !sentences(text).every((s) => namesOnlyAuthorTitles(s, titlesAllowed, options.bibleNames ?? []))) {
             refuse('INVENTED_TITLE');
             continue;
         }

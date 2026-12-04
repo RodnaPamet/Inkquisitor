@@ -126,6 +126,8 @@ export const MATERIAL_ANSWER_REVISIONS_MAX = 200;
 export const MATERIAL_ITEM_MAX_CHARS = 600;
 /** The bible facts one call may be shown (a page of the book's confirmed, standing facts). */
 export const MATERIAL_FACTS_MAX = 60;
+/** This book's bible element names the comps check reads (owner decision, 2026-12-04); a book past it reads the first, by name. */
+export const MATERIAL_BIBLE_NAMES_MAX = 2_000;
 /** Versions of one material (append-only): past this a draft or an edit is refused. */
 export const MATERIAL_VERSIONS_MAX = 500;
 /** Versions listed a page. */

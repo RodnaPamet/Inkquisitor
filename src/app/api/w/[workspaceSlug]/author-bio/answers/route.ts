@@ -1,6 +1,6 @@
 /**
  * PUT …/author-bio/answers — save the bio's answers `{ answers: [{ key, text }] }` (Phase 6.3, D40; `authorBio.edit`,
- *     the OWNER): each changed answer as its next revision. Personal data: encrypted, never logged.
+ *     the OWNER or an EDITOR): each changed answer as its next revision. Personal data: encrypted, never logged.
  */
 import { NextResponse } from 'next/server';
 import { withApiErrorHandling } from '@/lib/errors/api';

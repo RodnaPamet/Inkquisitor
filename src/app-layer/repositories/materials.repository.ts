@@ -250,6 +250,15 @@ export const MaterialSourceRepository = {
         });
     },
 
+    /**
+     * The names of THIS book's bible elements (characters, places, series, …), at most `take` (the caller asks one
+     * more to know of a cut). The comps check allows them (owner decision, 2026-12-04); another book's never count.
+     */
+    async elementNames(db: Db, workspaceId: string, bookId: string, take: number): Promise<string[]> {
+        const rows = await db.bibleElement.findMany({ where: { workspaceId, bookId }, orderBy: [{ name: 'asc' }, { id: 'asc' }], take, select: { name: true } });
+        return rows.map((r) => r.name);
+    },
+
     /** The facts a draft cites (live or not), by id, within the book. */
     async factsByIds(db: Db, workspaceId: string, bookId: string, ids: readonly string[]): Promise<Array<{ id: string; statement: string; supersededAt: Date | null }>> {
         if (ids.length === 0) return [];

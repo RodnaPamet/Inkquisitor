@@ -53,6 +53,7 @@ import { validateMaterialOutput } from '@/lib/materials/validate';
 import {
     BOOK_MATERIAL_KINDS,
     MATERIAL_ANSWER_REVISIONS_MAX,
+    MATERIAL_BIBLE_NAMES_MAX,
     MATERIAL_FACTS_MAX,
     MATERIAL_QUESTIONS,
     MATERIAL_VERSIONS_MAX,
@@ -418,7 +419,7 @@ interface DraftTarget {
     kind: MaterialKind;
     bookId: string | null;
     /** Reads what the call is made from (in a workspace transaction). */
-    read(db: PrismaTx): Promise<{ input: MaterialInput; missing: string[] }>;
+    read(db: PrismaTx): Promise<{ input: MaterialInput; missing: string[]; bibleNames?: string[] }>;
     lock(db: PrismaTx): Promise<void>;
     latestNumber(db: PrismaTx): Promise<number>;
     create(db: PrismaTx, data: VersionWrite): Promise<{ id: string }>;
@@ -453,7 +454,7 @@ async function draftInto(ctx: WorkspaceRequestContext, target: DraftTarget, inpu
     // THE CALL (outside every transaction).
     const result = await (deps.drafter ?? ((c: WorkspaceRequestContext, k: MaterialKind) => defaultMaterialDrafter(c, k)))(ctx, kind).extract({ data: fitted.blocks, bookId: target.bookId });
     if (!result.ok) refuseFailure(result.failure);
-    const v = validateMaterialOutput(kind, result.output, fitted.sources);
+    const v = validateMaterialOutput(kind, result.output, fitted.sources, { bibleNames: read.bibleNames ?? [] });
     const refusals = Object.fromEntries(Object.entries(v.refusals).filter(([, n]) => (n ?? 0) > 0));
     if (v.items.length === 0) throw new ConflictError('No sentence of the draft could be traced to your answers.', { reason: 'NOTHING_GROUNDED', refusals, malformed: v.malformed });
     const items: MaterialItem[] = draftIds(v.items).map((i) => ({ id: i.id, text: i.text, sources: i.sources, author: false, para: i.para, ...(i.flagged ? { flagged: true } : {}) }));
@@ -495,7 +496,9 @@ function bookTarget(ctx: WorkspaceRequestContext, bookId: string, kind: BookMate
             const book = bookInputOf(await requireBook(db, ctx, bookId));
             const answers = await MaterialAnswerRepository.latest(db, ctx.workspaceId, bookId, kind);
             const facts = await readFacts(db, ctx, bookId);
-            return { input: materialInput(kind, answers, facts, book), missing: missingOf(kind, answers, book) };
+            // Comps: THIS book's element names are not invented titles (owner decision, 2026-12-04); never another book's.
+            const bibleNames = kind === 'COMPARABLE_TITLES' ? await MaterialSourceRepository.elementNames(db, ctx.workspaceId, bookId, MATERIAL_BIBLE_NAMES_MAX) : [];
+            return { input: materialInput(kind, answers, facts, book), missing: missingOf(kind, answers, book), bibleNames };
         },
         async lock(db) {
             await requireBook(db, ctx, bookId);

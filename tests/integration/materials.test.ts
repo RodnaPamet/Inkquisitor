@@ -343,8 +343,40 @@ describe('query letter variants', () => {
     });
 });
 
+describe('comparable titles: this book’s bible names are not invented titles (owner decision, 2026-12-04)', () => {
+    it('keeps a sentence naming this book’s character and refuses one naming another book’s', async () => {
+        const ctx = workspaceCtx(await createAccount());
+        const one = (await createBook(ctx, { title: 'The Weir' })).id;
+        const two = (await createBook(ctx, { title: 'The Lock' })).id;
+        await createElement(ctx, one, { kind: 'CHARACTER', name: 'Wren Holt' });
+        await createElement(ctx, two, { kind: 'CHARACTER', name: 'Tamsin Vale' });
+        const undo = setFakeApiKey();
+        try {
+            await saveMaterialAnswers(ctx, one, 'COMPARABLE_TITLES', {
+                answers: [
+                    { key: 'titles', text: 'The Lantern Fair by Ida Merrow' },
+                    { key: 'why', text: 'Both follow one woman holding a community together through hard winters. Its heroines are Wren Holt and Tamsin Vale.' },
+                ],
+            });
+            const api = model(() => [
+                { text: 'Like The Lantern Fair, it follows Wren Holt holding a community together.', cites: ['A1', 'A2'], newParagraph: false },
+                { text: 'Like The Lantern Fair, it follows Tamsin Vale holding a community together.', cites: ['A1', 'A2'], newParagraph: false },
+                { text: 'Like Hard Winters, it follows Wren Holt holding a community together.', cites: ['A1', 'A2'], newParagraph: false },
+            ]);
+            const drafted = await draft(ctx, one, 'COMPARABLE_TITLES', deps(api));
+            const texts = drafted.latest!.items.map((i) => i.text);
+            expect(texts).toContain('Like The Lantern Fair, it follows Wren Holt holding a community together.');
+            expect(texts.some((t) => t.includes('Tamsin Vale') || t.includes('Hard Winters'))).toBe(false);
+            // Only the title rule refuses them: every word of both is grounded in the cited answers.
+            expect(drafted.latest!.refusals).toEqual({ INVENTED_TITLE: 2 });
+        } finally {
+            undo();
+        }
+    });
+});
+
 describe('the author bio: once a workspace, reused by every book', () => {
-    it('is written by the OWNER, read by everyone, and shown on every book', async () => {
+    it('is written by the OWNER or an EDITOR (owner decision 2026-12-04), read by everyone, and shown on every book', async () => {
         const owner = await createAccount();
         const ctx = workspaceCtx(owner);
         const one = (await createBook(ctx, { title: 'The Weir' })).id;
@@ -352,25 +384,35 @@ describe('the author bio: once a workspace, reused by every book', () => {
         const editor = await createBareUser();
         await addMember(owner.workspaceId, editor.id, 'EDITOR');
         const editorCtx = workspaceCtx({ ...owner, userId: editor.id }, 'EDITOR');
+        const reader = await createBareUser();
+        await addMember(owner.workspaceId, reader.id, 'READER');
+        const readerCtx = workspaceCtx({ ...owner, userId: reader.id }, 'READER');
         const undo = setFakeApiKey();
         try {
-            expect(await refusal(saveAuthorBioAnswers(editorCtx, { answers: [{ key: 'credentials', text: 'x' }] }))).toMatchObject({ status: 403 });
-            await saveAuthorBioAnswers(ctx, { answers: [{ key: 'credentials', text: 'Maren Ilves worked for twenty years as a river engineer.' }, { key: 'location', text: 'She lives in Tartu.' }] });
+            expect(await refusal(saveAuthorBioAnswers(readerCtx, { answers: [{ key: 'credentials', text: 'x' }] }))).toMatchObject({ status: 403 });
+            // An EDITOR (a co-author) answers the interview; the OWNER drafts from it.
+            await saveAuthorBioAnswers(editorCtx, { answers: [{ key: 'credentials', text: 'Maren Ilves worked for twenty years as a river engineer.' }] });
+            await saveAuthorBioAnswers(ctx, { answers: [{ key: 'location', text: 'She lives in Tartu.' }] });
             const bioPage = await getAuthorBio(ctx, deps(model()));
             if (!bioPage.draft.available) throw new Error('bio draft unavailable');
-            expect(await refusal(draftAuthorBio(editorCtx, { confirmWorstCaseMicroUsd: bioPage.draft.worstMicroUsd }, deps(model())))).toMatchObject({ status: 403 });
+            expect(await refusal(draftAuthorBio(readerCtx, { confirmWorstCaseMicroUsd: bioPage.draft.worstMicroUsd }, deps(model())))).toMatchObject({ status: 403 });
             const bio = await draftAuthorBio(ctx, { confirmWorstCaseMicroUsd: bioPage.draft.worstMicroUsd }, deps(model()));
             expect(bio.latest!.items.map((i) => i.text)).toEqual(['Maren Ilves worked for twenty years as a river engineer.', 'She lives in Tartu.']);
             expect(bio.canEdit).toBe(true);
-            // The editor reads it, cannot change it.
-            expect((await getAuthorBio(editorCtx)).canEdit).toBe(false);
-            expect(await refusal(editAuthorBio(editorCtx, { baseVersion: 1, items: [{ text: 'x' }] }))).toMatchObject({ status: 403 });
+            // The editor edits it; the reader reads it and cannot change it.
+            expect((await getAuthorBio(editorCtx)).canEdit).toBe(true);
+            const edited = await editAuthorBio(editorCtx, { baseVersion: 1, items: [{ id: 's1', text: bio.latest!.items[0].text }, { id: 's2', text: 'She lives and writes in Tartu.' }] });
+            expect(edited.latest).toMatchObject({ versionNumber: 2, origin: 'EDIT' });
+            expect(edited.latest!.items[1]).toMatchObject({ author: true, sources: [] });
+            expect((await getAuthorBio(readerCtx)).canEdit).toBe(false);
+            expect(await refusal(editAuthorBio(readerCtx, { baseVersion: 2, items: [{ text: 'x' }] }))).toMatchObject({ status: 403 });
             // Both books show the same bio.
             const p1 = await getMaterialsPage(ctx, one, deps(model()));
-            const p2 = await getMaterialsPage(editorCtx, two, deps(model()));
-            expect(p1.bio.latest!.items).toEqual(bio.latest!.items);
+            const p2 = await getMaterialsPage(readerCtx, two, deps(model()));
+            expect(p1.bio.latest!.items).toEqual(edited.latest!.items);
             expect(p2.bio).toMatchObject({ canEdit: false });
-            expect(p2.bio.latest!.items).toEqual(bio.latest!.items);
+            expect(p2.bio.latest!.items).toEqual(edited.latest!.items);
+            expect((await getMaterialsPage(editorCtx, two, deps(model()))).bio).toMatchObject({ canEdit: true });
             const raw = await runWithoutRls({ reason: 'test' }, (db) => db.$queryRaw<Array<{ content: string }>>`SELECT "content" FROM "AuthorBioVersion" WHERE "workspaceId" = ${ctx.workspaceId}`);
             expect(raw[0].content.startsWith('v2:')).toBe(true);
         } finally {

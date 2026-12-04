@@ -3,8 +3,8 @@
 /**
  * The workspace's author bio (Phase 6.3, D40), under Settings: a short interview about the AUTHOR, stored once a
  * workspace and shown on every book's Materials page. Personal data: it is encrypted, never logged, carried in the
- * workspace export and removed with the workspace. The OWNER answers, drafts and edits it (`authorBio.edit`); every
- * member reads it. The card is the book materials' own (`MaterialCard`).
+ * workspace export and removed with the workspace. The OWNER and every EDITOR answer, draft and edit it
+ * (`authorBio.edit`, owner decision 2026-12-04); every member reads it. The card is the book materials' own (`MaterialCard`).
  */
 import { useState } from 'react';
 import { materialsApi, type AuthorBioPage, type MaterialActions } from '@/lib/materials/api-client';

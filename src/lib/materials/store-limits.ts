@@ -111,6 +111,8 @@ export function checkStore(id: StoreId, meta: StoreMetadata, limits: StoreLimits
     const violations: StoreViolation[] = [];
     const unchecked: string[] = [];
     const empty: StoreField[] = [];
+    /** Limits actually applied to something present (rule 6: none applied is NOT_ASSESSED, never OK). */
+    let applied = 0;
     const description = meta.description?.trim() ? meta.description.trim() : null;
     const keywords = meta.keywords.map((k) => k.trim()).filter((k) => k !== '');
     const categories = meta.categories.map((c) => c.trim()).filter((c) => c !== '');
@@ -119,10 +121,14 @@ export function checkStore(id: StoreId, meta: StoreMetadata, limits: StoreLimits
     else {
         const max = store.description.maxChars.value;
         if (max === null) unchecked.push('description.maxChars');
-        else if (charCount(description) > max) violations.push({ code: 'DESCRIPTION_TOO_LONG', limit: max, actual: charCount(description) });
+        else {
+            applied++;
+            if (charCount(description) > max) violations.push({ code: 'DESCRIPTION_TOO_LONG', limit: max, actual: charCount(description) });
+        }
         const allowed = store.description.allowedTags.value;
         if (allowed === null) unchecked.push('description.allowedTags');
         else {
+            applied++;
             for (const tag of new Set(tagsIn(description))) if (!allowed.includes(tag)) violations.push({ code: 'DESCRIPTION_TAG_NOT_ALLOWED', tag });
             // The product sends paragraphs as paragraphs: a store that takes no paragraph tag takes one block.
             if (!allowed.includes('p') && /\n\s*\n/.test(description)) violations.push({ code: 'DESCRIPTION_PARAGRAPHS_NOT_ALLOWED' });
@@ -133,23 +139,36 @@ export function checkStore(id: StoreId, meta: StoreMetadata, limits: StoreLimits
     else {
         const count = store.keywords.maxCount.value;
         if (count === null) unchecked.push('keywords.maxCount');
-        else if (keywords.length > count) violations.push({ code: 'KEYWORDS_TOO_MANY', limit: count, actual: keywords.length });
+        else {
+            applied++;
+            if (keywords.length > count) violations.push({ code: 'KEYWORDS_TOO_MANY', limit: count, actual: keywords.length });
+        }
         const chars = store.keywords.maxChars.value;
         if (chars === null) unchecked.push('keywords.maxChars');
-        else keywords.forEach((k, index) => charCount(k) > chars && violations.push({ code: 'KEYWORD_TOO_LONG', limit: chars, actual: charCount(k), index }));
+        else {
+            applied++;
+            keywords.forEach((k, index) => charCount(k) > chars && violations.push({ code: 'KEYWORD_TOO_LONG', limit: chars, actual: charCount(k), index }));
+        }
     }
 
     if (categories.length === 0) empty.push('categories');
     else {
         const count = store.categories.maxCount.value;
         if (count === null) unchecked.push('categories.maxCount');
-        else if (categories.length > count) violations.push({ code: 'CATEGORIES_TOO_MANY', limit: count, actual: categories.length });
+        else {
+            applied++;
+            if (categories.length > count) violations.push({ code: 'CATEGORIES_TOO_MANY', limit: count, actual: categories.length });
+        }
         const chars = store.categories.maxChars.value;
         if (chars === null) unchecked.push('categories.maxChars');
-        else categories.forEach((c, index) => charCount(c) > chars && violations.push({ code: 'CATEGORY_TOO_LONG', limit: chars, actual: charCount(c), index }));
+        else {
+            applied++;
+            categories.forEach((c, index) => charCount(c) > chars && violations.push({ code: 'CATEGORY_TOO_LONG', limit: chars, actual: charCount(c), index }));
+        }
     }
 
-    const assessed = empty.length < 3;
+    // Rule 6: something present but no limit known for it is no more an assessment than nothing present.
+    const assessed = applied > 0;
     return { store: id, name: store.name, status: !assessed ? 'NOT_ASSESSED' : violations.length > 0 ? 'VIOLATIONS' : 'OK', violations, unchecked, empty };
 }
 

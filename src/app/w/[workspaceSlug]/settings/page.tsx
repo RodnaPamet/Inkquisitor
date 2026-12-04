@@ -23,7 +23,7 @@ export const dynamic = 'force-dynamic';
  * D36), offered only when the role's permission set holds them. A person who still has a workspace never lands on
  * `/no-workspace`, so the deleted workspaces they may restore (an OWNER's, within 30 days) are listed here too. Since
  * 5.H-b an OWNER also finds the prose-check usefulness review here, while `PROSE_REVIEW` is on; since 6.3 every member
- * finds the workspace's author bio (D40), which the OWNER edits.
+ * finds the workspace's author bio (D40), which the OWNER and EDITORs edit.
  */
 export default async function SettingsPage({ params }: { params: Promise<{ workspaceSlug: string }> }) {
     const t = await getTranslations('pages.settings');

@@ -84,6 +84,15 @@ describe('checkStore', () => {
         expect(check.empty).toEqual(['description', 'keywords', 'categories']);
     });
 
+    it('something present but no known limit for it is NOT ASSESSED, never OK (rule 6)', () => {
+        // Google Play publishes no keyword or category limits in the file: keywords alone check nothing.
+        const check = checkStore('GOOGLE_PLAY', { description: null, keywords: ['river', 'flood'], categories: ['Fiction'] });
+        expect(check.status).toBe('NOT_ASSESSED');
+        expect(check.unchecked).toEqual(['keywords.maxCount', 'keywords.maxChars', 'categories.maxCount', 'categories.maxChars']);
+        // One limit applied is an assessment.
+        expect(checkStore('GOOGLE_PLAY', { description: 'A short one.', keywords: ['river'], categories: [] }).status).toBe('OK');
+    });
+
     it('checks every store, in the file’s order, against the shipped limits', () => {
         expect(checkStores({ description: 'A short one.', keywords: ['river'], categories: ['Fiction'] }).map((c) => c.store)).toEqual([...STORE_IDS]);
     });

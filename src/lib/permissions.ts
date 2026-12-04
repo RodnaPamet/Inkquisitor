@@ -26,12 +26,12 @@
  *                      print PDF, the bible as PDF and
  *                      Markdown), rebuild and download them,
  *                      upload its cover (Phase 6.2, D39)
- *   authorBio.edit     answer the author bio interview,      OWNER
+ *   authorBio.edit     answer the author bio interview,      OWNER, EDITOR
  *                      draft and edit the workspace's bio
  *                      (Phase 6.3, D40: personal data about
  *                      the author; everyone reads it under
- *                      bible.view — an open question in the
- *                      6.3 note)
+ *                      bible.view; EDITOR too by owner
+ *                      decision, 2026-12-04)
  *   audit.view         read the audit trail                  OWNER
  *
  * Adapted from inflect-compliance's `src/lib/permissions.ts` (see
@@ -68,7 +68,7 @@ const ROLE_PERMISSIONS: Readonly<Record<WorkspaceRole, PermissionSet>> = {
         members: { view: true, manage: false },
         bible: { view: true, edit: true },
         books: { delete: false, export: true },
-        authorBio: { edit: false },
+        authorBio: { edit: true },
         audit: { view: false },
     },
     READER: {

@@ -63,7 +63,7 @@ it is based on an older one; choose **Use the newest version** to bring it up to
 The **Store limits** card checks your newest store description and keywords, and the categories you typed, against
 each store's published limits: Amazon KDP, Apple Books, Kobo, Google Play Books and Draft2Digital. It says when the
 description is too long or uses formatting a store does not take, and when there are too many keywords or categories
-or one is too long. A store with nothing to check yet reads **Not assessed**.
+or one is too long. A store reads **Not assessed** when nothing it publishes a limit for has been filled in yet.
 
 The limits were written down from each store's help pages and have not yet been checked against them. Check the
 store's own page before you publish.
@@ -77,7 +77,7 @@ everyone else in the workspace can read it.
 ## Who can do what
 
 Owners and editors answer questions, draft and edit a book's materials and its agents' versions. Readers can read
-them. Only the owner edits the author bio.
+them. Owners and editors answer, draft and edit the author bio; readers can read it.
 
 ## Your data
 

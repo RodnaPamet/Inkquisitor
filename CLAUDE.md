@@ -2465,9 +2465,9 @@ the guard refused is passed over at once and counted there too. The
   optimistic `version`) over a stated query-letter version (`basedOnVersion`; `rebase` moves it to the newest).
   THE STORE VALIDATOR (`store-limits.ts`) checks the newest store description and keywords and the author's typed
   categories (the KEYWORDS `categories` answer, never drafted) against `store-limits.json`: dated, a source URL a
-  value, `verified: false` and the owner review fields null until the owner reads each page; nothing to check is
-  NOT_ASSESSED (rule 6); a null value is "not checked", said. THE BIO is the workspace's, edited under
-  `authorBio.edit` (OWNER) and read under `bible.view` (an open question), shown on every book's page, carried in the
+  value, `verified: false` and the owner review fields null until the owner reads each page; no limit applied
+  (nothing present, or only null limits for what is) is NOT_ASSESSED (rule 6); a null value is "not checked", said. THE BIO is the workspace's, edited under
+  `authorBio.edit` (OWNER and EDITOR, owner decision 2026-12-04; a READER is 403) and read under `bible.view`, shown on every book's page, carried in the
   workspace export and removed by its purge. Book materials: `bible.view` reads, `bible.edit` answers, drafts, edits
   and manages variants. D11 per material (`record-gate.ts`, in `GATE_REPORTS`): production drafts a material only on
   a real model's record whose cases for THAT material pass, else 503 MATERIAL_NOT_EVALUATED naming it. Audit rows

@@ -126,6 +126,52 @@ describe('comparable titles: the author names them, the product never suggests o
         expect(v.items).toHaveLength(0);
     });
 
+    describe('a name of THIS book’s bible is not an invented title (owner decision, 2026-12-04)', () => {
+        const withFacts = sources(
+            'COMPARABLE_TITLES',
+            [
+                ['titles', 'The Lantern Fair by Ida Merrow'],
+                ['why', 'Both follow one woman holding a community together, and both are set in hard winters.'],
+            ],
+            ['Wren Holt is the lock keeper of Holme.'],
+        );
+        const sentence = 'Like The Lantern Fair by Ida Merrow, it follows Wren Holt holding a community together.';
+        const draft = one(sentence, ['A1', 'A2', 'F1']);
+
+        it('is still refused when the caller passes no bible names (the rule stays strict)', () => {
+            expect(validateMaterialOutput('COMPARABLE_TITLES', draft, withFacts).refusals).toEqual({ INVENTED_TITLE: 1 });
+        });
+
+        it('keeps a sentence naming a character of this book', () => {
+            const v = validateMaterialOutput('COMPARABLE_TITLES', draft, withFacts, { bibleNames: ['Wren Holt', 'Holme'] });
+            expect(v.items.map((i) => i.text)).toEqual([sentence]);
+        });
+
+        it('still refuses an invented title beside a bible name', () => {
+            const invented = one('Like Hard Winters by Ida Merrow, it follows Wren Holt holding a community together.', ['A1', 'A2', 'F1']);
+            expect(validateMaterialOutput('COMPARABLE_TITLES', invented, withFacts, { bibleNames: ['Wren Holt', 'Holme'] }).refusals).toEqual({ INVENTED_TITLE: 1 });
+        });
+
+        it('refuses a name that is another book’s element, not this one’s (the caller passes only this book’s names)', () => {
+            // "Wren Holt" belongs to another book: this book's names are only "Holme".
+            expect(validateMaterialOutput('COMPARABLE_TITLES', draft, withFacts, { bibleNames: ['Holme'] }).refusals).toEqual({ INVENTED_TITLE: 1 });
+        });
+
+        it('matches one name at a time: two names never join into a third', () => {
+            expect(namesOnlyAuthorTitles('It follows Wren Holt.', [], ['Wren', 'Holt'])).toBe(false);
+            expect(namesOnlyAuthorTitles('It follows Wren.', [], ['Wren Holt'])).toBe(true);
+        });
+
+        it('a run of capitals breaks at punctuation, so each listed name is judged on its own', () => {
+            expect(titleMentions('It follows Wren Holt, Holme and Ida Merrow.')).toEqual(['Wren Holt', 'Holme and Ida Merrow']);
+            expect(titleMentions('It follows Wren Holt; Holme (Tarn) — Ida.')).toEqual(['Wren Holt', 'Holme', 'Tarn', 'Ida']);
+            expect(namesOnlyAuthorTitles('It follows Wren Holt, Holme.', [], ['Wren Holt', 'Holme'])).toBe(true);
+            // "and" joins a bible name and the author's comp into one run; each half is judged alone, both must pass.
+            expect(namesOnlyAuthorTitles('Readers of Holme and Ida Merrow agree.', ['The Lantern Fair by Ida Merrow'], ['Holme'])).toBe(true);
+            expect(namesOnlyAuthorTitles('Readers of Holme and Pell Haskins agree.', ['The Lantern Fair by Ida Merrow'], ['Holme'])).toBe(false);
+        });
+    });
+
     it('titleMentions reads quoted spans and capitalised runs, dropping a sentence’s opening word', () => {
         expect(titleMentions('Like “Salt and Iron”, it is cold.')).toEqual(expect.arrayContaining(['Salt and Iron']));
         expect(titleMentions('Readers of The Lantern Fair by Ida Merrow will see it.')).toEqual(['Lantern Fair by Ida Merrow']);

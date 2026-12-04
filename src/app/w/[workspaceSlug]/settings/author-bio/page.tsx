@@ -10,7 +10,7 @@ export const dynamic = 'force-dynamic';
 
 /**
  * The workspace's author bio (Phase 6.3, D40): a short interview about the author, drafted from the answers and edited
- * by the OWNER (`authorBio.edit`), read by every member. Stored once a workspace, reused by every book's materials.
+ * by the OWNER or an EDITOR (`authorBio.edit`, owner decision 2026-12-04), read by every member. Stored once a workspace, reused by every book's materials.
  */
 export default async function AuthorBioPage({ params }: { params: Promise<{ workspaceSlug: string }> }) {
     const t = await getTranslations('materials.bio');

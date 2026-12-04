@@ -297,7 +297,7 @@ describe('AuthorBioPanel', () => {
         expect(requests.find((r) => r.method === 'POST')).toMatchObject({ url: '/api/w/ada/author-bio/draft', body: { confirmWorstCaseMicroUsd: 12_000 } });
     });
 
-    it('is read-only for a member who may not edit it (the OWNER edits the bio)', () => {
+    it('is read-only for a member who may not edit it (a READER; the OWNER and EDITORs edit the bio)', () => {
         render(<AuthorBioPanel workspaceSlug="ada" initial={bioPage({ canEdit: false })} />);
         expect(screen.getByText('Twenty years on rivers.')).toBeInTheDocument();
         expect(screen.getByTestId('material-draft-label')).toBeInTheDocument();
