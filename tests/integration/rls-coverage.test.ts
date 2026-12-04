@@ -37,11 +37,11 @@ import { seedFactLayer } from '../helpers/facts';
 import { seedContinuity } from '../helpers/continuity';
 import { seedInterrogation } from '../helpers/interrogation';
 import { seedDraftAgainstBible, seedManuscript, seedPartStyleSheet, seedProseChecks } from '../helpers/manuscript';
-import { seedExports, useTempStorageRoot } from '../helpers/exports';
+import { seedExports, withTempStorageRoot } from '../helpers/exports';
 import { createAccount, workspaceCtx } from '../helpers/workspaces';
 import { setBookInterviewDefaults, setWorkspaceInterviewDefaults } from '@/app-layer/usecases/interview-defaults';
 
-const restoreStorageRoot = useTempStorageRoot('ink-rls-');
+const restoreStorageRoot = withTempStorageRoot('ink-rls-');
 
 afterAll(async () => {
     restoreStorageRoot();

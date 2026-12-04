@@ -48,13 +48,14 @@ export function printCss(trim: TrimSizeId, font: BookFont, words: number, fontSr
   size: ${mm(size.widthMm)} ${mm(size.heightMm)};
   margin-top: ${mm(outside)};
   margin-bottom: ${mm(outside)};
-  @bottom-center { content: counter(page); font-family: "${family}", serif; font-size: ${size.fontPt - 1.5}pt; }
 }
 @page :left { margin-left: ${mm(outside)}; margin-right: ${mm(gutter)};
-  @top-center { content: string(booktitle); font-family: "${family}", serif; font-size: ${size.fontPt - 2}pt; font-variant: small-caps; letter-spacing: 0.05em; } }
+  @top-center { content: string(booktitle); font-family: "${family}", serif; font-size: ${size.fontPt - 2}pt; font-variant: small-caps; letter-spacing: 0.05em; }
+  @bottom-left { content: counter(page); font-family: "${family}", serif; font-size: ${size.fontPt - 1.5}pt; } }
 @page :right { margin-left: ${mm(gutter)}; margin-right: ${mm(outside)};
-  @top-center { content: string(chaptertitle); font-family: "${family}", serif; font-size: ${size.fontPt - 2}pt; font-variant: small-caps; letter-spacing: 0.05em; } }
-@page front { @top-center { content: none; } @bottom-center { content: none; } }
+  @top-center { content: string(chaptertitle); font-family: "${family}", serif; font-size: ${size.fontPt - 2}pt; font-variant: small-caps; letter-spacing: 0.05em; }
+  @bottom-right { content: counter(page); font-family: "${family}", serif; font-size: ${size.fontPt - 1.5}pt; } }
+@page front { @top-center { content: none; } @bottom-left { content: none; } @bottom-right { content: none; } }
 @page opening { @top-center { content: none; } }
 html { font-family: "${family}", serif; font-size: ${size.fontPt}pt; line-height: 1.35; }
 body { margin: 0; hyphens: auto; }

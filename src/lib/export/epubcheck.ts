@@ -101,7 +101,7 @@ export function parseEpubcheckReport(raw: string): EpubcheckResult {
         version: typeof checker.checkerVersion === 'string' ? checker.checkerVersion.slice(0, 20) : 'unknown',
         counts,
         passed: counts.fatal === 0 && counts.error === 0 && !all.some((m) => m.severity === 'FATAL' || m.severity === 'ERROR'),
-        messages: kept.map(({ sentence: _s, ...m }) => m),
+        messages: kept.map((m) => ({ id: m.id, severity: m.severity, path: m.path, line: m.line, column: m.column })),
         sentences: kept.map((m) => m.sentence),
     };
 }

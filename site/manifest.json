@@ -4,7 +4,8 @@
         {
             "label": "Your book",
             "docs": [
-                "docs/user/readiness.md"
+                "docs/user/readiness.md",
+                "docs/user/exports.md"
             ]
         },
         {

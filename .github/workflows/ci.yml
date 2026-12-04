@@ -399,6 +399,13 @@ jobs:
       # (it ships Chrome's system libraries) and whose timeouts failed the
       # job's first run before a single spec ran.
       - run: npx playwright install --only-shell chromium
+      # The exporter (Phase 6.2) runs beside the server, as production, which
+      # requires the pinned EPUBCheck jar (and a JRE to run it) by name.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: bash scripts/fetch-epubcheck.sh .tools/epubcheck
       - name: Start Redis with a password
         run: |
           docker run -d --name e2e-redis -p 6379:6379 mirror.gcr.io/library/redis:7-alpine redis-server --requirepass e2e

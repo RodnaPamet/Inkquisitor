@@ -53,10 +53,10 @@ import { seedManuscript, seedProseChecks } from '../helpers/manuscript';
 import { saveSceneCard } from '@/app-layer/usecases/scene-card';
 import { ThreadSceneLinkRepository } from '@/app-layer/repositories/draft-facts.repository';
 import { sanitiseLinkQuoteForStorage } from '@/lib/draft-facts/storage';
-import { seedExports, useTempStorageRoot } from '../helpers/exports';
+import { seedExports, withTempStorageRoot } from '../helpers/exports';
 
 // Exports (Phase 6.2) store their files: under a directory of this suite's own.
-const restoreStorageRoot = useTempStorageRoot('ink-encryption-');
+const restoreStorageRoot = withTempStorageRoot('ink-encryption-');
 
 afterAll(async () => {
     restoreStorageRoot();

@@ -17,12 +17,12 @@ import { epubcheckConfigured } from '@/lib/export/epubcheck';
 import { LocalStorageProvider } from '@/lib/storage/local-provider';
 import { runWithoutRls } from '@/lib/db/rls-middleware';
 import { seedLoadBook, seedLoadManuscript } from '../helpers/bible-load';
-import { fakeEpubcheck, useTempStorageRoot } from '../helpers/exports';
+import { fakeEpubcheck, withTempStorageRoot } from '../helpers/exports';
 import { createAccount, workspaceCtx } from '../helpers/workspaces';
 
 jest.setTimeout(30 * 60 * 1000);
 
-const restoreStorageRoot = useTempStorageRoot('ink-export-load-');
+const restoreStorageRoot = withTempStorageRoot('ink-export-load-');
 const WORDS = Number(process.env.EXPORT_LOAD_WORDS ?? 30_000);
 const ELEMENTS = Number(process.env.BIBLE_LOAD_ELEMENTS ?? 400);
 /** One whole build, from the queued row to READY. */

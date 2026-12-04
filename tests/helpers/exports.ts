@@ -16,7 +16,7 @@ import type { WorkspaceRequestContext } from '@/app-layer/types';
  * Point FILE_STORAGE_ROOT at a fresh directory for one suite; the returned function puts it back and removes the
  * directory (call it from `afterAll`).
  */
-export function useTempStorageRoot(prefix: string): () => void {
+export function withTempStorageRoot(prefix: string): () => void {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
     const previous = process.env.FILE_STORAGE_ROOT;
     process.env.FILE_STORAGE_ROOT = root;

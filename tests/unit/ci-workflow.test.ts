@@ -206,6 +206,17 @@ describe('.github/workflows/ci.yml', () => {
         expect(commands).not.toMatch(/--with-deps|apt-get/);
     });
 
+    it('E2E fetches the pinned EPUBCheck and a JRE before the specs, for the exporter beside the server (Phase 6.2)', () => {
+        const e2e = all.e2e;
+        const order = ['run: npx playwright install --only-shell chromium', 'uses: actions/setup-java@', 'run: bash scripts/fetch-epubcheck.sh .tools/epubcheck', 'run: npm run test:e2e'].map((s) => e2e.indexOf(s));
+        expect(order.every((i) => i > 0)).toBe(true);
+        expect([...order].sort((a, b) => a - b)).toEqual(order);
+        // playwright.config.ts starts the exporter from source, as production, with that jar.
+        const config = fs.readFileSync(path.resolve(__dirname, '../../playwright.config.ts'), 'utf8');
+        expect(config).toContain("command: 'npx tsx scripts/exporter.ts'");
+        expect(config).toContain("path.resolve('.tools/epubcheck/epubcheck.jar')");
+    });
+
     it('Build succeeds without secrets', () => {
         expect(all.build).toMatch(/SKIP_ENV_VALIDATION: '1'/);
         // The build runs through its checker, which fails on a warning (Phase 0.H).

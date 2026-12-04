@@ -51,6 +51,17 @@ describe('manuscriptEpub', () => {
         expect(xhtml).not.toMatch(/<img\b/);
     });
 
+    it('numbers the NCX table of contents from 1, in spine order, with the title page left out (EPUBCheck RSC-005)', async () => {
+        const files = readZip(await manuscriptEpub(makePayload(), { font: 'EB_GARAMOND', at: AT, identifier: ID, cover: null }), LIMITS);
+        const ncx = text(files, [...files.keys()].find((k) => k.endsWith('toc.ncx'))!);
+        const orders = [...ncx.matchAll(/playOrder="(\d+)"/g)].map((m) => Number(m[1]));
+        expect(orders.length).toBeGreaterThan(0);
+        expect(orders).toEqual(orders.map((_, i) => i + 1));
+        expect(ncx).not.toContain('title.xhtml');
+        const srcs = [...ncx.matchAll(/<content src="([^"]+)"/g)].map((m) => m[1]);
+        expect([...srcs].sort()).toEqual(srcs);
+    });
+
     it('carries a cover as the package’s cover-image', async () => {
         const files = readZip(await manuscriptEpub(makePayload(), { font: 'EB_GARAMOND', at: AT, identifier: ID, cover: { bytes: PNG, mediaType: 'image/png' } }), LIMITS);
         const opfPath = /full-path="([^"]+)"/.exec(text(files, 'META-INF/container.xml'))![1];

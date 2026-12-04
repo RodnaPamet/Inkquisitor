@@ -113,7 +113,7 @@ import { saveSceneCard } from '@/app-layer/usecases/scene-card';
 import { getExportsPage, issueExportDownload, requestExport, serveExportDownload, uploadExportCover } from '@/app-layer/usecases/exports';
 import { executeExportBuild } from '@/app-layer/usecases/export-build';
 import { LocalStorageProvider } from '@/lib/storage/local-provider';
-import { fakeEpubcheck, png, useTempStorageRoot } from '../helpers/exports';
+import { fakeEpubcheck, png, withTempStorageRoot } from '../helpers/exports';
 
 /** One word that appears nowhere but in author text: any sink holding it holds author text. */
 const MARKER = 'Zyxquorblemarkh';
@@ -140,7 +140,7 @@ beforeAll(async () => {
     await initSentry();
 });
 
-const restoreStorageRoot = useTempStorageRoot('ink-privacy-');
+const restoreStorageRoot = withTempStorageRoot('ink-privacy-');
 
 afterAll(async () => {
     restoreStorageRoot();

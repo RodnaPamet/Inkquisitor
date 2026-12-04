@@ -56,8 +56,9 @@ export type ExportRequest = z.infer<typeof ExportRequestSchema>;
 
 /** The options a parsed request stores (the kind is its own column). */
 export function optionsOf(request: ExportRequest): ExportOptions {
-    const { kind: _kind, ...options } = request;
-    return options;
+    const options: Record<string, unknown> = { ...request };
+    delete options.kind;
+    return options as ExportOptions;
 }
 
 /** Read stored options back, refusing anything that is not a known code (a row is never trusted to hold a path). */

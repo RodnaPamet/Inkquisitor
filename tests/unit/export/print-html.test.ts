@@ -41,6 +41,24 @@ describe('trim sizes', () => {
         expect(printCss('A5', 'LIBRE_BASKERVILLE', 1000, src)).toContain('size: 148mm 210mm;');
         expect(printCss('A5', 'LIBRE_BASKERVILLE', 1000, src)).toContain('font-family: "Libre Baskerville", serif');
     });
+
+    it('puts the page number in the outer corner of the foot, and none on the front matter', () => {
+        const css = printCss('6x9', 'EB_GARAMOND', 1000, () => 'data:x');
+        const rule = (selector: string) => css.slice(css.indexOf(`@page ${selector} {`), css.indexOf('\n@page', css.indexOf(`@page ${selector} {`) + 1));
+        expect(rule(':left')).toMatch(/@bottom-left \{ content: counter\(page\);/);
+        expect(rule(':left')).not.toMatch(/@bottom-right/);
+        expect(rule(':right')).toMatch(/@bottom-right \{ content: counter\(page\);/);
+        expect(rule(':right')).not.toMatch(/@bottom-left/);
+        expect(css).not.toMatch(/@bottom-center/);
+        expect(rule('front')).toMatch(/@bottom-left \{ content: none; \} @bottom-right \{ content: none; \}/);
+    });
+
+    it('reads its sizes from the dated data file, every D39 size exactly once', async () => {
+        const file = (await import('@/lib/export/trim-sizes.json')).default as { asOf: string; sizes: Array<{ id: string; widthMm: number }> };
+        expect(file.asOf).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+        expect(file.sizes.map((s) => s.id).sort()).toEqual([...TRIM_SIZE_IDS].sort());
+        for (const s of file.sizes) expect(TRIM_SIZES[s.id as keyof typeof TRIM_SIZES].widthMm).toBe(s.widthMm);
+    });
 });
 
 describe('printHtml', () => {

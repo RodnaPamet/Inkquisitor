@@ -3023,7 +3023,7 @@
             "EMPTY_BIBLE": "The bible has no entries yet, so there is nothing to export.",
             "BIBLE_TOO_LARGE": "The bible is larger than an export can hold.",
             "VERSION_GONE": "The version this export was built from has been deleted with a scene it held, so it cannot be built again.",
-            "COVER_GONE": "The cover this EPUB named was removed before it was built.",
+            "COVER_GONE": "The cover this EPUB was requested with is no longer stored.",
             "SCAN_INFECTED": "The virus scan flagged the built file, so it was not kept.",
             "SCAN_UNAVAILABLE": "The virus scan could not run. Try again later.",
             "RENDER_FAILED": "The print interior could not be laid out.",

@@ -1,0 +1,11 @@
+{
+    "$comment": "The smallest ebook cover each store takes, in pixels (Phase 6.2, decision D39: store minimums kept in a dated data file). Data, not code: when a store changes its rules, this file and asOf change and nothing else. The figures are each store's published MINIMUM, read on asOf; the recommended size (larger) is shown beside them on the Exports page and is not a gate. minShortSide: the shortest side may not be below it (Apple Books states its minimum this way).",
+    "asOf": "2026-12-04",
+    "recommended": { "width": 1600, "height": 2560 },
+    "stores": [
+        { "store": "KINDLE", "minWidth": 625, "minHeight": 1000, "minShortSide": 625 },
+        { "store": "APPLE_BOOKS", "minWidth": 1400, "minHeight": 1400, "minShortSide": 1400 },
+        { "store": "KOBO", "minWidth": 1400, "minHeight": 1400, "minShortSide": 1400 },
+        { "store": "GOOGLE_PLAY", "minWidth": 640, "minHeight": 640, "minShortSide": 640 }
+    ]
+}
