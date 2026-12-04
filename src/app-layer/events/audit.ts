@@ -143,7 +143,16 @@ export type AuditAction =
     | 'EXPORT_EXPIRED'
     | 'EXPORT_SNAPSHOT_EXPIRED'
     | 'EXPORT_COVER_UPLOADED'
-    | 'EXPORT_COVER_REMOVED';
+    | 'EXPORT_COVER_REMOVED'
+    // Phase 6.3 (D40): materials — answers saved, a draft made, an edit saved, a per-agent query letter created,
+    // edited or deleted, the author bio's answers saved. Ids, kinds, counts and codes only: never a sentence or a name.
+    | 'MATERIAL_ANSWERED'
+    | 'MATERIAL_DRAFTED'
+    | 'MATERIAL_EDITED'
+    | 'QUERY_VARIANT_CREATED'
+    | 'QUERY_VARIANT_UPDATED'
+    | 'QUERY_VARIANT_DELETED'
+    | 'AUTHOR_BIO_ANSWERED';
 
 export interface AuditEventPayload {
     action: AuditAction;

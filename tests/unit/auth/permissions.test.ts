@@ -7,8 +7,8 @@ it('OWNER holds every key', () => {
     expect(grants('OWNER')).toEqual(ALL_PERMISSION_KEYS);
 });
 
-it('EDITOR writes content and builds exports but manages nothing and reads no audit trail', () => {
-    expect(grants('EDITOR').sort()).toEqual(['bible.edit', 'bible.view', 'books.export', 'members.view', 'workspace.view']);
+it('EDITOR writes content, the author bio included, and builds exports but manages nothing and reads no audit trail', () => {
+    expect(grants('EDITOR').sort()).toEqual(['authorBio.edit', 'bible.edit', 'bible.view', 'books.export', 'members.view', 'workspace.view']);
 });
 
 it('READER only reads', () => {

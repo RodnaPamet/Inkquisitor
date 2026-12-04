@@ -36,6 +36,7 @@ npm run packs:evaluate -- --no-packs --continuity  # the nightly deep continuity
 npm run packs:evaluate -- --no-packs --book-level  # the stress test's, the gap ranking's and the rounds summary's sets (4.3): their structural records
 npm run packs:evaluate -- --no-packs --question-order  # the interview tie-break's set (4.4): its structural record beside it
 npm run packs:evaluate -- --no-packs --draft-read  # the nightly draft reading's set (5.3): its structural record beside it
+npm run packs:evaluate -- --no-packs --materials   # the nine material prompts' one set, adversarial cases included (6.3): its structural record beside it
 npm run packs:evaluate -- --judge                  # also the judge's report over the pack records written (2.H; a report, never a gate)
 npm run packs:evaluate -- --prose-judge            # the prose-usefulness judge over the 500 sampled findings (5.H-b; Evals only, a report; no key: NOT JUDGED)
 npm run prose:usefulness  # the prose checks' usefulness over the public-domain corpus: per rule, before (the frozen sample), after, and HELD OUT (the pinned figures; 5.H-b)
@@ -71,7 +72,7 @@ builds the help site and deploys it only on main when Pages is enabled;
 `postgres-image.yml` publishes `ghcr.io/rodnapamet/inkquisitor-postgres`
 (main only, weekly and on an upstream digest move; build, smoke, Trivy, then
 push); `evals.yml` (**Evals**, dispatch only, not a check) makes real-model
-pack evaluation records (and, with its `reconcile`, `research`, `rephrase`, `sources`, `bible_facts`, `continuity` and `book_level` inputs, the reconcile step's, the research agent's, the rephrase prompt's, source fact extraction's, bible fact extraction's, the deep continuity check's and 4.3's three book-level prompts' — `book_level` also running 4.4's tie-break, `sources` also 5.3's draft reading)
+pack evaluation records (and, with its `reconcile`, `research`, `rephrase`, `sources`, `bible_facts`, `continuity`, `book_level` and `materials` inputs, the reconcile step's, the research agent's, the rephrase prompt's, source fact extraction's, bible fact extraction's, the deep continuity check's, 4.3's three book-level prompts' and 6.3's nine material prompts' — `book_level` also running 4.4's tie-break, `sources` also 5.3's draft reading)
 on `secrets.ANTHROPIC_API_KEY` and uploads them as an artifact, committing
 nothing, and every run writes the prose-usefulness judge's report beside them (5.H-b) (`tests/unit/evals-workflow.test.ts`); `injection-redteam.yml`
 (**Injection red-team**, nightly once the repository variable
@@ -606,6 +607,22 @@ deploy/exporter/Dockerfile, scripts/fetch-epubcheck.sh → the exporter image (J
 src/app/api/w/[workspaceSlug]/books/[bookId]/exports/** ; src/app/w/[workspaceSlug]/books/[bookId]/exports → src/components/exports/ExportsPage
 tests/integration/{exports,export-load}; tests/unit/export/; tests/rendered/exports-page; tests/helpers/{exports,export-payload}; tests/e2e/exports.spec.ts
 tests/unit/platform/worker-bundle-imports.test.ts → every bundle's external imports resolve under Node's ESM rules (build-worker's `esm-deep-imports`)
+```
+
+Phase 6.3 (submission and launch materials, D40) added:
+
+```
+prisma/schema/materials.prisma → MaterialAnswer, MaterialVersion (append-only, encrypted), QueryLetterVariant (encrypted, editable),
+                               AuthorBioAnswer, AuthorBioVersion (the workspace's, append-only); RLS and the append-only trigger in …_materials
+src/lib/materials/           → vocabulary (kinds, questions, tiers, bounds; client-safe), prompt (one template a material), schema,
+                               validate (THE rules: citation, grounding, polarity, copied instruction, prompt, invented title), edit (by
+                               stable sentence id), cost, storage (sanitisers), model-seam.ts (THE wiring to 2.1), record-gate (D11 per
+                               material), store-limits + store-limits.json (dated, a source URL a value, unverified), api-client;
+                               evals/ (materials.json, eval-set, evaluation, evaluation-record.json)
+src/app-layer/usecases/materials.ts, repositories/materials.repository.ts → the pages, answers, draft, edit, versions, variants, bio
+src/app/api/w/[workspaceSlug]/{books/[bookId]/materials/**,author-bio/**}
+src/app/w/[workspaceSlug]/{books/[bookId]/materials,settings/author-bio} → src/components/materials/{MaterialsPage,MaterialCard,AuthorBioPanel}
+tests/integration/materials.test.ts; tests/helpers/materials.ts (seedMaterials); tests/unit/materials/; tests/rendered/materials-page; tests/e2e/materials.spec.ts
 ```
 
 ## Rules every change obeys
@@ -2422,6 +2439,42 @@ the guard refused is passed over at once and counted there too. The
   Rebuild. Audit rows (`EXPORT_REQUESTED`, `_READY`, `_FAILED`, `_DOWNLOADED`, `_EXPIRED`, the cover's) carry ids
   and codes only; no log line carries a word of the book. No model is called (D3). Tests needing the real tools run
   when `EXPORT_TOOLS=1` (CI's Test job) and fail if a tool is missing; E2E starts the exporter beside the server.
+- **Materials (Phase 6.3; D40).** A book has eight materials (`BOOK_MATERIAL_KINDS`: logline, synopsis, query
+  letter, blurb, comparable titles, series potential, store description, keywords) and the workspace one author bio
+  (`AUTHOR_BIO`); each is a short interview of ORIGINAL questions (`MATERIAL_QUESTIONS`; `questions.test.ts` bans
+  published frameworks' terms) whose keys are stable. A question the book holds (`answeredByBook`: its logline, genre
+  or audience) is not asked and the book's value is cited instead (rule 5). Answers are append-only revisions
+  (`MaterialAnswer`, `AuthorBioAnswer`), encrypted and sanitised. THE DRAFT is ONE `callStructured` call a material
+  (`MATERIAL_PROMPTS`, one `definePrompt` a kind, `MATERIAL_TIERS`: the synopsis deep, the rest balanced, each with
+  its per-call cost budget, ENFORCED: `fitBlocks` halves the facts, else `CALL_OVER_BUDGET` and nothing is sent),
+  made only after the author confirms the "at most" (`confirmWorstCaseMicroUsd`; less is 409 ESTIMATE_CHANGED with
+  the new figure), after `modelUnavailableReason`, the D11 gate, the kill switch and the ceiling, and after
+  `chargeModelCalls`. Author text travels only in the `material-answers`, `material-book` and `material-facts`
+  blocks, each source TAGGED (`A#`, `B#`, `F#`; `taggedSources`); the model cites tags and `validateMaterialOutput`
+  maps them back and refuses, by count, every item its header lists (no citation, an unknown tag, copied instruction
+  — a tag-shaped token counts only when it is a tag THIS call showed, prompt disclosure, a sentence not grounded in
+  what it cites by 2.5's `groundSentence` over the source LESS its orders to the reader, `materialOf` — a
+  one-item-a-line answer skips the opening-verb test but never the speaker label or the guard, a flipped "not", too
+  many items, and for comparable titles a title or author the author's `titles` answer does not name, unless it is
+  part of one name of THIS book's bible: the product never suggests a book; owner decisions 2026-12-04). A sentence that addresses the
+  product is kept and FLAGGED (D14). Nothing kept is 409 NOTHING_GROUNDED and nothing is written. Drafting never
+  writes the bible or the manuscript (D3; `scene-text-stays-off-the-model-path`). VERSIONS are append-only by trigger
+  (`material_append_only`, P0001 `MATERIAL_APPEND_ONLY`; a book's or workspace's cascade and an author's deletion
+  clearing `createdById` pass) and capped (`MATERIAL_VERSIONS_MAX`); a version's items carry STABLE ids
+  (`edit.ts`): an edit names `baseVersion` (409 VERSION_CONFLICT) and the items by id, an untouched item keeps its
+  sources, a changed or added one is the author's own (`author: true`, no citation). Every view says "a draft from
+  your answers". A QUERY LETTER VARIANT is a named agent and a personal line (encrypted, the author's own words,
+  optimistic `version`) over a stated query-letter version (`basedOnVersion`; `rebase` moves it to the newest).
+  THE STORE VALIDATOR (`store-limits.ts`) checks the newest store description and keywords and the author's typed
+  categories (the KEYWORDS `categories` answer, never drafted) against `store-limits.json`: dated, a source URL a
+  value, `verified: false` and the owner review fields null until the owner reads each page; no limit applied
+  (nothing present, or only null limits for what is) is NOT_ASSESSED (rule 6); a null value is "not checked", said. THE BIO is the workspace's, edited under
+  `authorBio.edit` (OWNER and EDITOR, owner decision 2026-12-04; a READER is 403) and read under `bible.view`, shown on every book's page, carried in the
+  workspace export and removed by its purge. Book materials: `bible.view` reads, `bible.edit` answers, drafts, edits
+  and manages variants. D11 per material (`record-gate.ts`, in `GATE_REPORTS`): production drafts a material only on
+  a real model's record whose cases for THAT material pass, else 503 MATERIAL_NOT_EVALUATED naming it. Audit rows
+  (`MATERIAL_ANSWERED`, `_DRAFTED`, `_EDITED`, `QUERY_VARIANT_*`, `AUTHOR_BIO_ANSWERED`) carry ids, counts and codes.
+  After editing a material prompt, its set or its schema, re-run `npm run packs:evaluate -- --no-packs --materials`.
 - **Sanitising author text.** Every author-text write sanitises at the
   usecase layer before it is stored: plain text through `plainLine` /
   `plainBlock` (`src/lib/bible/text.ts`, over `sanitizePlainText`), rich text

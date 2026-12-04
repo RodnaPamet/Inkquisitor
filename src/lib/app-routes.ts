@@ -45,6 +45,8 @@ export const APP_ROUTES = {
     readiness: (workspaceSlug: string, bookId: string) => `${bookPath(workspaceSlug, bookId)}/readiness`,
     /** A book's exports: the manuscript as DOCX, EPUB or print PDF and the bible as PDF or Markdown (Phase 6.2, D39). */
     exports: (workspaceSlug: string, bookId: string) => `${bookPath(workspaceSlug, bookId)}/exports`,
+    /** A book's submission and launch materials, each drafted from a short interview (Phase 6.3, D40). */
+    materials: (workspaceSlug: string, bookId: string) => `${bookPath(workspaceSlug, bookId)}/materials`,
     /** A book's book-level interrogation: the stress test, the gap hunt and the persona panel (Phase 4.3, D29). */
     interrogate: (workspaceSlug: string, bookId: string) => `${bookPath(workspaceSlug, bookId)}/interrogate`,
     /** The workspace's series library (Phase 4.0, D26). */
@@ -58,6 +60,8 @@ export const APP_ROUTES = {
     /** The workspace's books deleted in the last 30 days (Phase 1.H; the OWNER's). */
     deletedBooks: (workspaceSlug: string) => `/w/${encodeURIComponent(workspaceSlug)}/deleted-books`,
     settings: (workspaceSlug: string) => `/w/${encodeURIComponent(workspaceSlug)}/settings`,
+    /** The workspace's author bio, reused by every book's materials (Phase 6.3, D40). */
+    authorBio: (workspaceSlug: string) => `/w/${encodeURIComponent(workspaceSlug)}/settings/author-bio`,
     /** Phase 5.H-b: the prose-check usefulness review (an OWNER's, behind `PROSE_REVIEW`). */
     proseReview: (workspaceSlug: string) => `/w/${encodeURIComponent(workspaceSlug)}/settings/prose-review`,
 } as const;

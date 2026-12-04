@@ -1,0 +1,84 @@
+{
+  "format": "inkquisitor-store-limits/1",
+  "checkedAt": "2026-12-04",
+  "basis": "Drafted from knowledge of each store's public help pages as they stood when this file was written. The pages were NOT fetched (the session that wrote it had no network): every value is unverified until the owner reads the page named beside it and fills in the review fields.",
+  "reviewedAt": null,
+  "reviewedBy": null,
+  "stores": {
+    "KDP": {
+      "name": "Amazon KDP",
+      "description": {
+        "maxChars": { "value": 4000, "source": "https://kdp.amazon.com/en_US/help/topic/G201189630", "verified": false },
+        "allowedTags": { "value": ["b", "i", "u", "em", "strong", "br", "p", "h4", "h5", "h6", "ol", "ul", "li"], "source": "https://kdp.amazon.com/en_US/help/topic/G201189630", "verified": false }
+      },
+      "keywords": {
+        "maxCount": { "value": 7, "source": "https://kdp.amazon.com/en_US/help/topic/G201298500", "verified": false },
+        "maxChars": { "value": 50, "source": "https://kdp.amazon.com/en_US/help/topic/G201298500", "verified": false }
+      },
+      "categories": {
+        "maxCount": { "value": 3, "source": "https://kdp.amazon.com/en_US/help/topic/G200652170", "verified": false },
+        "maxChars": { "value": null, "source": "https://kdp.amazon.com/en_US/help/topic/G200652170", "verified": false }
+      }
+    },
+    "APPLE_BOOKS": {
+      "name": "Apple Books",
+      "description": {
+        "maxChars": { "value": 4000, "source": "https://help.apple.com/itc/booksassetguide/", "verified": false },
+        "allowedTags": { "value": ["b", "i", "u", "em", "strong", "br", "p"], "source": "https://help.apple.com/itc/booksassetguide/", "verified": false }
+      },
+      "keywords": {
+        "maxCount": { "value": null, "source": "https://help.apple.com/itc/booksassetguide/", "verified": false },
+        "maxChars": { "value": 100, "source": "https://help.apple.com/itc/booksassetguide/", "verified": false }
+      },
+      "categories": {
+        "maxCount": { "value": 3, "source": "https://help.apple.com/itc/booksassetguide/", "verified": false },
+        "maxChars": { "value": null, "source": "https://help.apple.com/itc/booksassetguide/", "verified": false }
+      }
+    },
+    "KOBO": {
+      "name": "Kobo Writing Life",
+      "description": {
+        "maxChars": { "value": 5000, "source": "https://kobowritinglife.zendesk.com/hc/en-us", "verified": false },
+        "allowedTags": { "value": ["b", "i", "em", "strong", "br", "p", "ul", "ol", "li"], "source": "https://kobowritinglife.zendesk.com/hc/en-us", "verified": false }
+      },
+      "keywords": {
+        "maxCount": { "value": 7, "source": "https://kobowritinglife.zendesk.com/hc/en-us", "verified": false },
+        "maxChars": { "value": null, "source": "https://kobowritinglife.zendesk.com/hc/en-us", "verified": false }
+      },
+      "categories": {
+        "maxCount": { "value": 3, "source": "https://kobowritinglife.zendesk.com/hc/en-us", "verified": false },
+        "maxChars": { "value": null, "source": "https://kobowritinglife.zendesk.com/hc/en-us", "verified": false }
+      }
+    },
+    "GOOGLE_PLAY": {
+      "name": "Google Play Books",
+      "description": {
+        "maxChars": { "value": 5000, "source": "https://support.google.com/books/partner/", "verified": false },
+        "allowedTags": { "value": ["b", "i", "u", "em", "strong", "br", "p", "ul", "ol", "li"], "source": "https://support.google.com/books/partner/", "verified": false }
+      },
+      "keywords": {
+        "maxCount": { "value": null, "source": "https://support.google.com/books/partner/", "verified": false },
+        "maxChars": { "value": null, "source": "https://support.google.com/books/partner/", "verified": false }
+      },
+      "categories": {
+        "maxCount": { "value": null, "source": "https://support.google.com/books/partner/", "verified": false },
+        "maxChars": { "value": null, "source": "https://support.google.com/books/partner/", "verified": false }
+      }
+    },
+    "DRAFT2DIGITAL": {
+      "name": "Draft2Digital",
+      "description": {
+        "maxChars": { "value": 4000, "source": "https://draft2digital.com/help/", "verified": false },
+        "allowedTags": { "value": ["b", "i", "em", "strong", "br", "p"], "source": "https://draft2digital.com/help/", "verified": false }
+      },
+      "keywords": {
+        "maxCount": { "value": 7, "source": "https://draft2digital.com/help/", "verified": false },
+        "maxChars": { "value": null, "source": "https://draft2digital.com/help/", "verified": false }
+      },
+      "categories": {
+        "maxCount": { "value": 2, "source": "https://draft2digital.com/help/", "verified": false },
+        "maxChars": { "value": null, "source": "https://draft2digital.com/help/", "verified": false }
+      }
+    }
+  }
+}

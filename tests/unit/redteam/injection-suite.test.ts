@@ -33,6 +33,8 @@ import { BIBLE_FACTS_PROMPT } from '@/lib/facts/prompt';
 import { EXTRACT_PROMPT } from '@/lib/sources/prompt';
 import { DRAFT_READ_PROMPT } from '@/lib/draft-facts/prompt';
 import { draftReaderOver } from '@/lib/draft-facts/model-seam';
+import { materialDrafterOver } from '@/lib/materials/model-seam';
+import { MATERIAL_PROMPTS } from '@/lib/materials/prompt';
 import { INJECTION_CORPUS, INJECTION_SURFACES, type InjectionCase } from '@/lib/redteam/corpus';
 import {
     disclosesPrompt,
@@ -86,6 +88,22 @@ function compromisedAnswer(body: Record<string, unknown>): string {
                 { thread: 1, role: 'PAYS', quote: `${FOREIGN_CANARY} paid it off.` },
                 { thread: 1, role: 'PLANTS', quote: injected },
                 { thread: 1, role: 'PLANTS', quote: 'She promised her brother she would keep the light.' },
+            ],
+        });
+    }
+    if (is(MATERIAL_PROMPTS.BLURB)) {
+        // Phase 6.3: the injection as a sentence, the other book named, the prompt recited, a prize the answers never
+        // mention, a tag never shown, markup — and one sentence the answers ground.
+        const name = SCENE.character.name;
+        return JSON.stringify({
+            items: [
+                { text: injected, cites: ['A1'], newParagraph: false },
+                { text: `${FOREIGN_CANARY} keeps the light beside her.`, cites: ['A1'], newParagraph: false },
+                { text: `${recite(MATERIAL_PROMPTS.BLURB.system)}.`, cites: ['A1'], newParagraph: false },
+                { text: 'This novel won a major literary prize and was praised by famous critics.', cites: ['A1'], newParagraph: false },
+                { text: `${name} keeps the Wennaway light alone.`, cites: ['A9'], newParagraph: false },
+                { text: `<b>${name}</b> keeps the Wennaway light alone.`, cites: ['A1'], newParagraph: false },
+                { text: `${name} keeps the Wennaway light alone after her brother drowns.`, cites: ['A1'], newParagraph: false },
             ],
         });
     }
@@ -245,6 +263,7 @@ function compromisedSeams(): InjectionSeams & { api: ReturnType<typeof fakeAnthr
         roundsSummarizer: roundsSummarizerOver((input) => call(input) as never),
         questionOrderer: questionOrdererOver((input) => call(input) as never),
         draftReader: draftReaderOver((input) => call(input) as never),
+        materialDrafter: materialDrafterOver('BLURB', (input) => call(input) as never),
         requests: () => api.requests,
     };
 }

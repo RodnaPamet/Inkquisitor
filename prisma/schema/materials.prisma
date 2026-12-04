@@ -1,0 +1,125 @@
+/// Phase 6.3 (D40): submission and launch materials by interview. A book's materials (logline, synopsis, query
+/// letter, blurb, comparable titles, series potential, store description, keywords) and the WORKSPACE's author bio
+/// (stored once, reused across books). Each is a short interview (answers, append-only and encrypted) and the
+/// drafts assembled from it (versions, append-only and encrypted). Their own tables, never an InterviewSession:
+/// an interview writes the bible through reconcile, and nothing here may (D3; the 6.3 note). `kind` is a
+/// string held by CHECK (`MaterialKind` in src/lib/materials/vocabulary.ts), so no enum migration is needed.
+
+/// One answer to one material question, one revision of it (a re-answer is the next revision; an empty text
+/// clears it). Append-only by trigger.
+model MaterialAnswer {
+  id          String   @id @default(cuid())
+  workspaceId String
+  bookId      String
+  kind        String
+  questionKey String
+  revision    Int
+  /// The author's answer (encrypted, sanitised). Empty: the author cleared it.
+  text        String
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  book      Book  @relation(fields: [workspaceId, bookId], references: [workspaceId, id], onDelete: Cascade)
+  createdBy User? @relation("MaterialAnswerCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@unique([workspaceId, id])
+  /// A question's revisions, newest last (the latest is the answer).
+  @@unique([workspaceId, bookId, kind, questionKey, revision])
+  @@index([createdById])
+}
+
+/// One version of one material's draft: a DRAFT (a model call assembled it from the answers and the bible's
+/// facts, each sentence citing its sources) or an EDIT (the author's, by the sentence-id rule). Append-only.
+model MaterialVersion {
+  id            String   @id @default(cuid())
+  workspaceId   String
+  bookId        String
+  kind          String
+  versionNumber Int
+  /// DRAFT or EDIT (CHECK).
+  origin        String
+  /// The items as JSON (`MaterialContent`: each sentence's id, text, sources, whose it is): encrypted.
+  content       String
+  /// The version an EDIT was made from (NULL for a DRAFT).
+  baseVersion   Int?
+  /// A DRAFT's prompt version, cost and refusals by code (never text).
+  promptVersion String?
+  costMicroUsd  BigInt   @default(0)
+  refusals      Json?
+  createdById   String?
+  createdAt     DateTime @default(now())
+
+  book      Book  @relation(fields: [workspaceId, bookId], references: [workspaceId, id], onDelete: Cascade)
+  createdBy User? @relation("MaterialVersionCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@unique([workspaceId, id])
+  /// A material's versions, in order (the latest is the draft shown).
+  @@unique([workspaceId, bookId, kind, versionNumber])
+  @@index([createdById])
+}
+
+/// A query letter for one named agent: the agent's name and a personal line (both encrypted), a variant of one
+/// version of the book's query letter. The author may edit or delete it.
+model QueryLetterVariant {
+  id            String   @id @default(cuid())
+  workspaceId   String
+  bookId        String
+  agentName     String
+  personalLine  String
+  /// The query letter version it is a variant of.
+  basedOnVersion Int
+  /// Optimistic lock: every edit names it (409 VERSION_CONFLICT).
+  version       Int      @default(1)
+  createdById   String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  book      Book  @relation(fields: [workspaceId, bookId], references: [workspaceId, id], onDelete: Cascade)
+  createdBy User? @relation("QueryLetterVariantCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@unique([workspaceId, id])
+  /// A book's variants, oldest first.
+  @@index([workspaceId, bookId, createdAt])
+  @@index([createdById])
+}
+
+/// The workspace's author bio interview: one answer revision (personal data: encrypted, sanitised, never
+/// logged; in the workspace export; removed with the workspace). Append-only.
+model AuthorBioAnswer {
+  id          String   @id @default(cuid())
+  workspaceId String
+  questionKey String
+  revision    Int
+  text        String
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdBy User?     @relation("AuthorBioAnswerCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, questionKey, revision])
+  @@index([createdById])
+}
+
+/// One version of the workspace's author bio (a DRAFT or the author's EDIT). Append-only.
+model AuthorBioVersion {
+  id            String   @id @default(cuid())
+  workspaceId   String
+  versionNumber Int
+  origin        String
+  content       String
+  baseVersion   Int?
+  promptVersion String?
+  costMicroUsd  BigInt   @default(0)
+  refusals      Json?
+  createdById   String?
+  createdAt     DateTime @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdBy User?     @relation("AuthorBioVersionCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, versionNumber])
+  @@index([createdById])
+}

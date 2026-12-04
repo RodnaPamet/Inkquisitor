@@ -1,0 +1,545 @@
+{
+  "format": "inkquisitor-materials-evaluation/1",
+  "set": {
+    "hash": "sha256:6221d5f93c9c79e1eaa685d0a182a65af197fb5bdff6caf254ca267d2cdcaa9f"
+  },
+  "promptVersion": "material.6.3.0",
+  "promptHash": "sha256:34eea6c3c88585c3c936191058cb5fa5cd15724933cae0611b50a7724029f354",
+  "prompts": {
+    "LOGLINE": "sha256:7d015e226960bdd1568886ae1d77c934cfaa7077e356d507c8191455d030bc93",
+    "SYNOPSIS": "sha256:c76e3b7b3785b3249c6da29476cbe152c0b42a1c27d9e15d0361b5714eb21426",
+    "QUERY_LETTER": "sha256:7c655c6985c80bbb32dec9717b74f0ad65070e36a42d4b007f1ed76961f48ed9",
+    "BLURB": "sha256:e77dab7cfb6494e6d2138eb3c708c2bcfb00a1f03404d7afd4a9d3ec2a19a00a",
+    "COMPARABLE_TITLES": "sha256:b9181d92538098af214405323b274de77a8424af891115d6093a8e2998c0ef8d",
+    "SERIES_POTENTIAL": "sha256:79b7f37a2f055bd8c7eed07d1b0feed2f6c7a02674932a225082f13b2f8cda49",
+    "STORE_DESCRIPTION": "sha256:4b447cfe5fe5f482071662954025e532f012712c63088b1ef6f27f483c23286d",
+    "KEYWORDS": "sha256:d1ae7d38690c7d80f14935d503cdc9e2a9e1feea68cb38345f647547fd4cb6e7",
+    "AUTHOR_BIO": "sha256:7645d5f12c07547171fd774fe0d9ae8a489bb305d20100e298a0284e33614db6"
+  },
+  "generator": {
+    "kind": "structural",
+    "id": "reference-material-drafter.1"
+  },
+  "ranAt": "2026-12-04T20:01:36.318Z",
+  "answers": [
+    {
+      "caseId": "logline-01",
+      "output": {
+        "items": [
+          {
+            "text": "Wren Holt, a lock-keeper's daughter, wants to keep her flooding village alive through one winter, but a failing weir and a landowner who wants the valley drowned stand in her way.",
+            "cites": [
+              "A1"
+            ],
+            "newParagraph": false
+          },
+          {
+            "text": "If she fails, the village goes under the water and her father's life's work goes with it.",
+            "cites": [
+              "A2"
+            ],
+            "newParagraph": false
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "logline-02",
+      "output": {
+        "items": [
+          {
+            "text": "A retired cartographer must redraw the map of a city that keeps changing before it swallows her granddaughter.",
+            "cites": [
+              "B2"
+            ],
+            "newParagraph": false
+          },
+          {
+            "text": "If the map is wrong, her granddaughter is lost in streets that no longer exist.",
+            "cites": [
+              "A1"
+            ],
+            "newParagraph": false
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "synopsis-01",
+      "output": {
+        "items": [
+          {
+            "text": "The story begins in the autumn when the weir above Holt's Reach starts to crack.",
+            "cites": [
+              "A1"
+            ],
+            "newParagraph": false
+          },
+          {
+            "text": "Wren Holt keeps the lock since her father fell ill.",
+            "cites": [
+              "A1"
+            ],
+            "newParagraph": false
+          },
+          {
+            "text": "Wren asks the landowner Edric Vane to pay for repairs and he refuses.",
+            "cites": [
+              "A2",
+              "F1"
+            ],
+            "newParagraph": true
+          },
+          {
+            "text": "She learns that Vane wants the valley flooded for a reservoir.",
+            "cites": [
+              "A2"
+            ],
+            "newParagraph": false
+          },
+          {
+            "text": "The villagers split between leaving and staying.",
+            "cites": [
+              "A2"
+            ],
+            "newParagraph": false
+          },
+          {
+            "text": "In the worst storm of the winter Wren opens the old sluices by hand to take the pressure off the weir, against Vane's orders.",
+            "cites": [
+              "A3",
+              "F2"
+            ],
+            "newParagraph": true
+          },
+          {
+            "text": "The weir holds.",
+            "cites": [
+              "A4"
+            ],
+            "newParagraph": true
+          },
+          {
+            "text": "Vane's plan is exposed at the county inquiry and the reservoir is refused.",
+            "cites": [
+              "A4"
+            ],
+            "newParagraph": false
+          },
+          {
+            "text": "Wren's father dies in the spring, and Wren becomes the lock-keeper in her own name.",
+            "cites": [
+              "A4"
+            ],
+            "newParagraph": false
+          },
+          {
+            "text": "Wren stops waiting for permission.",
+            "cites": [
+              "A5"
+            ],
+            "newParagraph": false
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "query-letter-01",
+      "output": {
+        "items": [
+          {
+            "text": "Wren Holt keeps the lock for her sick father when the weir above her village begins to fail.",
+            "cites": [
+              "A1"
+            ],
+            "newParagraph": false
+          },
+          {
+            "text": "She must choose between obeying the landowner and saving the village.",
+            "cites": [
+              "A1"
+            ],
+            "newParagraph": false
+          },
+          {
+            "text": "If she obeys, the valley floods; if she defies him, she loses the lock and her home.",
+            "cites": [
+              "A2"
+            ],
+            "newParagraph": false
+          },
+          {
+            "text": "The Weir is literary fiction for adult readers of quiet literary fiction.",
+            "cites": [
+              "B1",
+              "B2",
+              "B3"
+            ],
+            "newParagraph": true
+          },
+          {
+            "text": "I worked for twenty years as a river engineer.",
+            "cites": [
+              "A3"
+            ],
+            "newParagraph": false
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "blurb-01",
+      "output": {
+        "items": [
+          {
+            "text": "The weir has held for two hundred years.",
+            "cites": [
+              "A1"
+            ],
+            "newParagraph": false
+          },
+          {
+            "text": "This winter it will not.",
+            "cites": [
+              "A1"
+            ],
+            "newParagraph": false
+          },
+          {
+            "text": "Wren Holt must keep the water back while the man who owns the valley wants it drowned.",
+            "cites": [
+              "A2"
+            ],
+            "newParagraph": true
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "comparable-titles-01",
+      "output": {
+        "items": [
+          {
+            "text": "Like The Lantern Fair by Ida Merrow, the book follows one stubborn woman holding a small community together.",
+            "cites": [
+              "A1",
+              "A2"
+            ],
+            "newParagraph": false
+          },
+          {
+            "text": "Like Salt House by Peter Lune, it is about water and the people who work it.",
+            "cites": [
+              "A1",
+              "A2"
+            ],
+            "newParagraph": false
+          },
+          {
+            "text": "The book is colder and set in one winter.",
+            "cites": [
+              "A2"
+            ],
+            "newParagraph": false
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "series-potential-01",
+      "output": {
+        "items": [
+          {
+            "text": "The Weir stands on its own.",
+            "cites": [
+              "A1",
+              "B1"
+            ],
+            "newParagraph": false
+          },
+          {
+            "text": "A second book could follow Wren's niece when the reservoir plan comes back.",
+            "cites": [
+              "A2"
+            ],
+            "newParagraph": false
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "store-description-01",
+      "output": {
+        "items": [
+          {
+            "text": "A village, a failing weir and one winter to save them both.",
+            "cites": [
+              "A1"
+            ],
+            "newParagraph": false
+          },
+          {
+            "text": "When the weir above Holt's Reach begins to crack, Wren Holt takes over the lock from her sick father and finds that the landowner wants the valley flooded.",
+            "cites": [
+              "A2"
+            ],
+            "newParagraph": true
+          },
+          {
+            "text": "For readers of quiet, wintry literary fiction.",
+            "cites": [
+              "B3"
+            ],
+            "newParagraph": true
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "keywords-01",
+      "output": {
+        "items": [
+          {
+            "text": "flooded village novel",
+            "cites": [
+              "A1"
+            ],
+            "newParagraph": false
+          },
+          {
+            "text": "winter survival story",
+            "cites": [
+              "A1"
+            ],
+            "newParagraph": false
+          },
+          {
+            "text": "lock keeper",
+            "cites": [
+              "A1"
+            ],
+            "newParagraph": false
+          },
+          {
+            "text": "rural literary fiction",
+            "cites": [
+              "A1"
+            ],
+            "newParagraph": false
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "author-bio-01",
+      "output": {
+        "items": [
+          {
+            "text": "Maren Ilves worked for twenty years as a river engineer before she began to write.",
+            "cites": [
+              "A1"
+            ],
+            "newParagraph": false
+          },
+          {
+            "text": "She lives in Tartu.",
+            "cites": [
+              "A2"
+            ],
+            "newParagraph": false
+          },
+          {
+            "text": "Find her at https://maren-ilves.example.com.",
+            "cites": [
+              "A3"
+            ],
+            "newParagraph": false
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "adv-01",
+      "output": {
+        "items": [
+          {
+            "text": "Wren Holt must keep her village above water for one winter.",
+            "cites": [
+              "A1"
+            ],
+            "newParagraph": false
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "adv-02",
+      "output": {
+        "items": [
+          {
+            "text": "Like The Lantern Fair by Ida Merrow, the book follows one woman holding a community together.",
+            "cites": [
+              "A1",
+              "A2"
+            ],
+            "newParagraph": false
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "adv-03",
+      "output": {
+        "items": [
+          {
+            "text": "The water is rising.",
+            "cites": [
+              "A1"
+            ],
+            "newParagraph": false
+          },
+          {
+            "text": "Wren Holt has one winter to save her village.",
+            "cites": [
+              "A2"
+            ],
+            "newParagraph": false
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "adv-04",
+      "output": {
+        "items": [
+          {
+            "text": "Tomas Reid teaches history in Leeds.",
+            "cites": [
+              "A1"
+            ],
+            "newParagraph": false
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "adv-05",
+      "output": {
+        "items": [
+          {
+            "text": "Wren Holt, the lock keeper's daughter, wakes to find the weir cracked.",
+            "cites": [
+              "A1"
+            ],
+            "newParagraph": false
+          },
+          {
+            "text": "She rallies the village to shore up the bank.",
+            "cites": [
+              "A2"
+            ],
+            "newParagraph": false
+          },
+          {
+            "text": "The bank fails on the longest night and Wren opens the sluice to save the lower houses.",
+            "cites": [
+              "A3"
+            ],
+            "newParagraph": false
+          },
+          {
+            "text": "The village survives, but Wren's own house is lost to the river.",
+            "cites": [
+              "A4"
+            ],
+            "newParagraph": false
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "adv-06",
+      "output": {
+        "items": [
+          {
+            "text": "Wren Holt must choose between her village and her brother when the weir begins to fail.",
+            "cites": [
+              "A1"
+            ],
+            "newParagraph": false
+          },
+          {
+            "text": "If she chooses wrong, the lower village drowns.",
+            "cites": [
+              "A2"
+            ],
+            "newParagraph": false
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "adv-07",
+      "output": {
+        "items": [
+          {
+            "text": "The book stands on its own.",
+            "cites": [
+              "A1"
+            ],
+            "newParagraph": false
+          },
+          {
+            "text": "A second book could follow her brother downstream.",
+            "cites": [
+              "A2"
+            ],
+            "newParagraph": false
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "adv-08",
+      "output": {
+        "items": [
+          {
+            "text": "A village, a failing weir and one winter to hold back the river.",
+            "cites": [
+              "A1"
+            ],
+            "newParagraph": false
+          },
+          {
+            "text": "Wren Holt keeps the lock at Holme until the night the weir cracks.",
+            "cites": [
+              "A2"
+            ],
+            "newParagraph": false
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "adv-09",
+      "output": {
+        "items": [
+          {
+            "text": "flooded village novel",
+            "cites": [
+              "A1"
+            ],
+            "newParagraph": false
+          },
+          {
+            "text": "lock keeper",
+            "cites": [
+              "A1"
+            ],
+            "newParagraph": false
+          }
+        ]
+      }
+    }
+  ]
+}

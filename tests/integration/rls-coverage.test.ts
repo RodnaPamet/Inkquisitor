@@ -38,6 +38,7 @@ import { seedContinuity } from '../helpers/continuity';
 import { seedInterrogation } from '../helpers/interrogation';
 import { seedDraftAgainstBible, seedManuscript, seedPartStyleSheet, seedProseChecks } from '../helpers/manuscript';
 import { seedExports, withTempStorageRoot } from '../helpers/exports';
+import { seedMaterials } from '../helpers/materials';
 import { createAccount, workspaceCtx } from '../helpers/workspaces';
 import { setBookInterviewDefaults, setWorkspaceInterviewDefaults } from '@/app-layer/usecases/interview-defaults';
 
@@ -202,6 +203,9 @@ beforeAll(async () => {
     // Exports (6.2): a cover, a recorded version and a built file each.
     await seedExports(workspaceCtx(a), aBook.bookId, 'rls-a');
     await seedExports(workspaceCtx(b), bBook.bookId, 'rls-b');
+    // Materials (6.3): a query letter's answers and version, an agent's variant, the author bio's answers and version.
+    await seedMaterials(workspaceCtx(a), aBook.bookId, 'rls-a');
+    await seedMaterials(workspaceCtx(b), bBook.bookId, 'rls-b');
 
     await seedAiCall(workspaceCtx(a), aBook.bookId, 'rls-a');
     await seedAiCall(workspaceCtx(b), bBook.bookId, 'rls-b');
