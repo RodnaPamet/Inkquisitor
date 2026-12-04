@@ -428,7 +428,7 @@ const tools = process.env.EXPORT_TOOLS === '1';
         const real: ExportBuildDeps = { storage, scan: clean };
         const bare = await exportNow(ctx, bookId, { kind: 'EPUB', bookFont: 'LIBRE_BASKERVILLE' }, real);
         expect(bare.view.validation).toMatchObject({ passed: true, counts: { fatal: 0, error: 0 } });
-        expect(bare.view.validation!.version).toMatch(/5\.3\.0/);
+        expect(bare.view.validation!.version).toMatch(/5\.4\.0/);
         expect(bare.view.storeReadyReasons).toEqual(['NO_COVER']);
         await uploadExportCover(ctx, bookId, png(1600, 2560), { scan: clean, storage });
         const covered = await exportNow(ctx, bookId, { kind: 'EPUB' }, real);
