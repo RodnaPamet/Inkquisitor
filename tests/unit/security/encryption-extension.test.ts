@@ -208,6 +208,9 @@ describe('wiring', () => {
             StoryThreadSceneLink: ['quote'],
             SceneCard: ['goal', 'conflict', 'outcome', 'change'],
             SceneCardVersion: ['snapshot'],
+            ExportSnapshot: ['payload'],
+            Export: ['fileKey', 'validationMessages'],
+            ExportCover: ['fileKey'],
         });
         expect(compileManifest(ENCRYPTED_FIELDS).isEmpty).toBe(false);
     });

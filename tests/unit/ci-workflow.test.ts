@@ -174,13 +174,36 @@ describe('.github/workflows/ci.yml', () => {
         const docker = all.docker;
         expect(docker).toMatch(/run: deploy\/postgres\/smoke\.sh "inkquisitor-postgres:ci-\$\{\{ github\.sha \}\}"$/m);
         expect(docker).toMatch(/image-ref: inkquisitor-postgres:ci-\$\{\{ github\.sha \}\}$/m);
-        // Both Trivy gates block on fixable CRITICAL and HIGH with the long deadline.
-        expect(docker.match(/uses: aquasecurity\/trivy-action@/g)).toHaveLength(2);
-        expect(docker.match(/^ {10}severity: CRITICAL,HIGH$/gm)).toHaveLength(2);
-        expect(docker.match(/^ {10}exit-code: '1'$/gm)).toHaveLength(2);
-        expect(docker.match(/^ {10}ignore-unfixed: true$/gm)).toHaveLength(2);
-        expect(docker.match(/^ {10}timeout: '15m'$/gm)).toHaveLength(2);
+        // All three Trivy gates (app, Postgres, exporter) block on fixable CRITICAL and HIGH with the long deadline.
+        expect(docker.match(/uses: aquasecurity\/trivy-action@/g)).toHaveLength(3);
+        expect(docker.match(/^ {10}severity: CRITICAL,HIGH$/gm)).toHaveLength(3);
+        expect(docker.match(/^ {10}exit-code: '1'$/gm)).toHaveLength(3);
+        expect(docker.match(/^ {10}ignore-unfixed: true$/gm)).toHaveLength(3);
+        expect(docker.match(/^ {10}timeout: '15m'$/gm)).toHaveLength(3);
         expect(ci).not.toMatch(/push: true/);
+    });
+
+    it('Docker builds the exporter image from its own Dockerfile and gates it like the others (Phase 6.2, D39)', () => {
+        const docker = all.docker;
+        expect(docker).toMatch(/^ {10}file: deploy\/exporter\/Dockerfile$/m);
+        expect(docker).toMatch(/^ {10}tags: inkquisitor-exporter:ci-\$\{\{ github\.sha \}\}$/m);
+        const gate = docker.slice(docker.indexOf("name: 'Gate: Trivy of the inkquisitor-exporter image"));
+        expect(gate).toMatch(/^ {10}image-ref: inkquisitor-exporter:ci-\$\{\{ github\.sha \}\}$/m);
+        expect(docker.indexOf('file: deploy/exporter/Dockerfile')).toBeLessThan(docker.indexOf('image-ref: inkquisitor-exporter'));
+        // The app image stays the root Dockerfile, untouched by the exporter.
+        expect(docker).toMatch(/^ {10}file: Dockerfile$/m);
+    });
+
+    it('Test makes the export tool tests required: Java, the pinned EPUBCheck and the headless shell, before the tests (Phase 6.2)', () => {
+        const test = all.test;
+        expect(test).toMatch(/^ {6}EXPORT_TOOLS: '1'$/m);
+        expect(test).toMatch(/^ {6}EPUBCHECK_JAR: \$\{\{ github\.workspace \}\}\/\.tools\/epubcheck\/epubcheck\.jar$/m);
+        expect(test).toMatch(/uses: actions\/setup-java@v\d+/);
+        const order = ['uses: actions/setup-java@', 'run: bash scripts/fetch-epubcheck.sh .tools/epubcheck', 'run: npx playwright install --only-shell chromium', 'run: npm run test:integration'].map((s) => test.indexOf(s));
+        expect(order.every((i) => i > 0)).toBe(true);
+        expect([...order].sort((a, b) => a - b)).toEqual(order);
+        const commands = test.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
+        expect(commands).not.toMatch(/--with-deps|apt-get/);
     });
 
     it('Build succeeds without secrets', () => {

@@ -104,6 +104,8 @@ model Export {
   @@index([workspaceId, bookId, createdAt])
   /// The retention's discovery across workspaces: ready files past their expiry.
   @@index([status, expiresAt])
+  /// The retention's due exports of one workspace, oldest expiry first.
+  @@index([workspaceId, status, expiresAt])
   @@index([workspaceId, snapshotId])
   @@index([workspaceId, coverId])
   @@index([requestedById])

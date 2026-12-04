@@ -96,6 +96,9 @@ CREATE INDEX "Export_workspaceId_bookId_createdAt_idx" ON "Export"("workspaceId"
 CREATE INDEX "Export_status_expiresAt_idx" ON "Export"("status", "expiresAt");
 
 -- CreateIndex
+CREATE INDEX "Export_workspaceId_status_expiresAt_idx" ON "Export"("workspaceId", "status", "expiresAt");
+
+-- CreateIndex
 CREATE INDEX "Export_workspaceId_snapshotId_idx" ON "Export"("workspaceId", "snapshotId");
 
 -- CreateIndex

@@ -33,6 +33,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { logEvent } from '@/app-layer/events/audit';
+import { BookRepository } from '@/app-layer/repositories/book.repository';
 import { ManuscriptSceneRepository } from '@/app-layer/repositories/manuscript.repository';
 import { MembershipRepository } from '@/app-layer/repositories/membership.repository';
 import { WorkspaceRepository } from '@/app-layer/repositories/workspace.repository';
@@ -236,7 +237,7 @@ function validationOf(r: EpubcheckResult): { validation: Prisma.InputJsonValue; 
             passed: r.passed,
             counts: r.counts,
             messages: r.messages.map((m) => ({ id: m.id, severity: m.severity, path: m.path, line: m.line, column: m.column })),
-            cut: r.cut,
+            cut: r.messages.length < r.counts.fatal + r.counts.error + r.counts.warning + r.counts.usage,
         } as Prisma.InputJsonValue,
         sentences: r.sentences,
     };
@@ -263,7 +264,7 @@ async function build(ctx: WorkspaceRequestContext, row: ExportRow, options: Expo
     }
     // EPUB.
     const cover = row.coverId ? await readCover(ctx, row.coverId, storage) : null;
-    const bytes = await manuscriptEpub(m, { font: options.bookFont ?? 'EB_GARAMOND', at: version.at, identifier: epubIdentifier(version.id), cover: cover ?? undefined });
+    const bytes = await manuscriptEpub(m, { font: options.bookFont ?? 'EB_GARAMOND', at: version.at, identifier: epubIdentifier(version.id), cover: cover ?? null });
     const reasons: StoreReadyReason[] = [];
     let validation: Prisma.InputJsonValue | null = null;
     let sentences: string[] | null = null;
@@ -302,7 +303,7 @@ export async function executeExportBuild(payload: { workspaceId: string; exportI
         const row = await ExportFileRepository.findWithKey(db, payload.workspaceId, payload.exportId);
         if (!row || row.status !== 'QUEUED') return null;
         const slug = await WorkspaceRepository.findSlug(db, payload.workspaceId);
-        const book = await ExportReadRepository.liveBook(db, payload.workspaceId, row.bookId);
+        const book = await BookRepository.find(db, payload.workspaceId, row.bookId);
         const membership = row.requestedById ? await MembershipRepository.findForUser(db, payload.workspaceId, row.requestedById) : null;
         const ctx: WorkspaceRequestContext | null =
             slug && membership && row.requestedById

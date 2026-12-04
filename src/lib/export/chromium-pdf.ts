@@ -26,7 +26,7 @@ export const RENDER_TIMEOUT_MS = 15 * 60 * 1000;
 
 export class RenderError extends Error {
     readonly code = 'RENDER_FAILED';
-    constructor(stage: 'launch' | 'layout' | 'print') {
+    constructor(readonly stage: 'launch' | 'layout' | 'print') {
         super(`The print interior could not be rendered (${stage}).`);
         this.name = 'RenderError';
     }

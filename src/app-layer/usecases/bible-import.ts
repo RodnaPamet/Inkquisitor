@@ -138,10 +138,13 @@ export interface ImportDeps {
 /** A bundle's import can touch thousands of rows: its one transaction may run this long. */
 const IMPORT_TX_TIMEOUT_MS = 120_000;
 
-/** The upload through the virus scanner, refused unless the storage policy lets it through. */
-export async function assertUploadClean(ctx: WorkspaceRequestContext, bytes: Uint8Array, deps: ImportDeps, what: 'bundle' | 'concept-note' | 'research-source' | 'source' | 'cover'): Promise<void> {
+/**
+ * The upload through the virus scanner, refused unless the storage policy lets it through. Resolves to the verdict
+ * that let it through: CLEAN, or SKIPPED when the scan could not run and the scan mode is not strict (6.2 records it).
+ */
+export async function assertUploadClean(ctx: WorkspaceRequestContext, bytes: Uint8Array, deps: ImportDeps, what: 'bundle' | 'concept-note' | 'research-source' | 'source' | 'cover'): Promise<'CLEAN' | 'SKIPPED'> {
     const result = await (deps.scan ?? scanBuffer)(Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength));
-    if (result.status === 'CLEAN') return;
+    if (result.status === 'CLEAN') return 'CLEAN';
     if (result.status === 'INFECTED') {
         logger.warn('bible import refused: the virus scan found a threat', { component: 'bible-import', workspaceId: ctx.workspaceId, upload: what, threat: result.threat ?? 'unknown' });
         throw new ValidationError('The upload was refused by the virus scan.', { reason: 'UPLOAD_INFECTED' });
@@ -151,6 +154,7 @@ export async function assertUploadClean(ctx: WorkspaceRequestContext, bytes: Uin
         throw new DomainError('The virus scan is unavailable; try again shortly.', 'EXTERNAL_SERVICE_ERROR', 503, { reason: 'SCAN_UNAVAILABLE' });
     }
     logger.warn('bible import let through unscanned (scan mode is not strict)', { component: 'bible-import', workspaceId: ctx.workspaceId, upload: what, scanMode: scanMode() });
+    return 'SKIPPED';
 }
 
 /** The reason an app error names, or null. */

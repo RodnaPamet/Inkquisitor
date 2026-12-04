@@ -127,6 +127,8 @@ const LIST_QUERY_INDEXES: readonly ListQueryIndex[] = [
     { model: 'StoryThreadSceneLink', fields: ['workspaceId', 'bookId', 'sceneId'], justification: 'a scene’s plant / pay-off links: the scene editor’s side panel (Phase 5.3, D35)' },
     { model: 'SceneCard', fields: ['workspaceId', 'bookId', 'sceneId'], justification: 'the cards of an interview’s or a review’s scenes, by id (its unique key, Phase 5.3)' },
     { model: 'SceneCardVersion', fields: ['sceneId', 'versionNumber'], justification: 'a scene card’s history newest first (its unique key, Phase 5.3), as a scene’s own versions' },
+    { model: 'Export', fields: ['workspaceId', 'bookId', 'createdAt'], justification: 'a book’s exports newest first, and those queued or running: the exports page (Phase 6.2, D39)' },
+    { model: 'Export', fields: ['workspaceId', 'status', 'expiresAt'], justification: 'the retention’s due exports of one workspace, oldest expiry first (Phase 6.2, D39)' },
     { model: 'WorkspaceMembership', fields: ['userId'], justification: 'a person’s workspaces' },
     { model: 'WorkspaceMembership', fields: ['workspaceId', 'userId'], justification: 'a workspace’s members' },
     { model: 'UserSession', fields: ['userId', 'revokedAt'], justification: 'a person’s live sessions' },

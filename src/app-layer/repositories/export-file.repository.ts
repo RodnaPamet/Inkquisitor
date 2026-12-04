@@ -201,7 +201,15 @@ export const ExportReadRepository = {
         const elements = await db.bibleElement.count({ where: { workspaceId, bookId } });
         return { words: words._sum.wordCount ?? 0, scenes, elements };
     },
+
+    /** The requester's display name, the manuscript's byline (app_user reads `User.name`, never more). */
+    requesterName(db: Db, userId: string) {
+        return db.user.findFirst({ where: { id: userId }, select: { name: true } }).then((row) => row?.name ?? null);
+    },
 };
+
+/** Snapshots one scene purge deletes at most (a book holds one per distinct content it was exported at). */
+export const SNAPSHOTS_PER_PURGE_MAX = 10_000;
 
 export const SNAPSHOT_META_SELECT = { id: true, bookId: true, kind: true, contentHash: true, units: true, createdAt: true } as const satisfies Prisma.ExportSnapshotSelect;
 
@@ -226,10 +234,17 @@ export const ExportSnapshotRepository = {
      * Delete every snapshot holding one of `sceneIds` (a purged scene's text must not outlive it, D36): an export that
      * named one keeps its row and reads VERSION_GONE on rebuild (its key is set NULL by the foreign key).
      */
-    async deleteHoldingScenes(db: Db, workspaceId: string, bookId: string, sceneIds: readonly string[]): Promise<number> {
-        if (sceneIds.length === 0) return 0;
-        const r = await db.exportSnapshot.deleteMany({ where: { workspaceId, bookId, sceneIds: { hasSome: [...sceneIds] } } });
-        return r.count;
+    async deleteHoldingScenes(db: Db, workspaceId: string, bookId: string, sceneIds: readonly string[], now: Date): Promise<{ snapshots: number; exportsDue: number }> {
+        if (sceneIds.length === 0) return { snapshots: 0, exportsDue: 0 };
+        // Every snapshot of a book is one per distinct content: a few hundred at most, read whole (never cut).
+        const held = await db.exportSnapshot.findMany({ where: { workspaceId, bookId, sceneIds: { hasSome: [...sceneIds] } }, select: { id: true }, take: SNAPSHOTS_PER_PURGE_MAX + 1 });
+        if (held.length > SNAPSHOTS_PER_PURGE_MAX) throw new Error('export snapshots: more holding a purged scene than one transaction deletes');
+        if (held.length === 0) return { snapshots: 0, exportsDue: 0 };
+        const ids = held.map((h) => h.id);
+        // The files built from them hold the scene too: due now, so the next retention run deletes them.
+        const due = await db.export.updateMany({ where: { workspaceId, bookId, snapshotId: { in: ids }, status: 'READY' }, data: { expiresAt: now } });
+        const r = await db.exportSnapshot.deleteMany({ where: { workspaceId, bookId, id: { in: ids } } });
+        return { snapshots: r.count, exportsDue: due.count };
     },
 };
 

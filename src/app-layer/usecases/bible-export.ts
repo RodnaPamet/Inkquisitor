@@ -162,6 +162,11 @@ export async function bibleBundleBytesInTx(db: PrismaTx, ctx: WorkspaceRequestCo
  * inflated size; an entry that would deflate past the ratio is stored by the
  * writer instead). The reader is the oracle, so the two cannot drift apart.
  */
+/** A read bundle as the importable zip (the 6.2 exporter builds it from a recorded version, D39). */
+export function bibleBundleZip(bundle: BibleBundle): Uint8Array {
+    return importableZip(bundleFiles(bundle));
+}
+
 function importableZip(files: ReadonlyMap<string, string>): Uint8Array {
     const bytes = writeZip(files, { maxRatio: BUNDLE_ZIP_LIMITS.maxRatio });
     if (bytes.byteLength > BUNDLE_UPLOAD_MAX_BYTES) throw tooLarge('bytes', BUNDLE_UPLOAD_MAX_BYTES);

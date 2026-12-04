@@ -359,7 +359,7 @@ export async function uploadExportCover(ctx: WorkspaceRequestContext, bookId: st
     await runInWorkspaceContext(ctx, (db) => requireBook(db, ctx, bookId));
     const sniff = sniffCover(bytes);
     if (!sniff.ok) throw new ValidationError('A cover must be a JPEG or PNG image.', { reason: sniff.reason });
-    await assertUploadClean(ctx, bytes, deps, 'cover');
+    const scanStatus = await assertUploadClean(ctx, bytes, deps, 'cover');
     const id = randomUUID().replace(/-/g, '');
     const objectKey = coverObjectKey(ctx.workspaceId, bookId, id);
     const fileKey = newFileKey();
@@ -377,7 +377,7 @@ export async function uploadExportCover(ctx: WorkspaceRequestContext, bookId: st
                 height: sniff.height,
                 sizeBytes: bytes.byteLength,
                 sha256: createHash('sha256').update(bytes).digest('hex'),
-                scanStatus: 'CLEAN',
+                scanStatus,
                 objectKey,
                 fileKey,
                 uploadedById: ctx.userId,

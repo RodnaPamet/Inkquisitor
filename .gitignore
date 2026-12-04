@@ -36,3 +36,7 @@ site/node_modules/
 site/dist/
 site/.astro/
 site/src/content/docs/
+
+# The dev exporter's shared object store (docker-compose.yml, Phase 6.2)
+/.storage/
+/.tools/

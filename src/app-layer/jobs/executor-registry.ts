@@ -197,6 +197,44 @@ function registerDefaultExecutors(): void {
         });
     });
 
+    // Phase 6.2 (D39): one export build, named by id — run by the EXPORTER process only (its worker's allowlist).
+    executorRegistry.register('export-build', async (payload) => {
+        const startedAt = new Date().toISOString();
+        const startMs = performance.now();
+        return runJob('export-build', async () => {
+            const { executeExportBuild } = await import('@/app-layer/usecases/export-build');
+            const { jobShutdownSignal } = await import('./shutdown-signal');
+            // The exporter's shutdown aborts the build at its next step (FAILED INTERRUPTED; the author rebuilds it).
+            const r = await executeExportBuild(payload, { signal: jobShutdownSignal() });
+            return {
+                ...emptyResult('export-build', startedAt, startMs),
+                itemsScanned: 1,
+                itemsActioned: r.ran ? 1 : 0,
+                itemsSkipped: r.ran ? 0 : 1,
+                details: { exportId: payload.exportId, status: r.status, failureReason: r.failureReason ?? null },
+            };
+        });
+    });
+
+    // Phase 6.2 (D39): ready exports past their expiry: the file deleted, the row kept (rebuildable from its version).
+    executorRegistry.register('export-retention', async () => {
+        const startedAt = new Date().toISOString();
+        const startMs = performance.now();
+        return runJob('export-retention', async () => {
+            const { runExportRetention } = await import('@/app-layer/usecases/export-retention');
+            const r = await runExportRetention();
+            return {
+                ...emptyResult('export-retention', startedAt, startMs),
+                success: r.failedWorkspaces === 0,
+                itemsScanned: r.expired + r.skipped,
+                itemsActioned: r.expired,
+                itemsSkipped: r.skipped,
+                ...(r.failedWorkspaces > 0 ? { errorMessage: `${r.failedWorkspaces} workspace(s) could not be served` } : {}),
+                details: { workspaces: r.workspaces, failedWorkspaces: r.failedWorkspaces, more: r.more },
+            };
+        });
+    });
+
     // Phase 2.6: one research run, named by id (decision D9).
     executorRegistry.register('research-run', async (payload) => {
         const startedAt = new Date().toISOString();

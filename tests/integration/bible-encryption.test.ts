@@ -53,8 +53,15 @@ import { seedManuscript, seedProseChecks } from '../helpers/manuscript';
 import { saveSceneCard } from '@/app-layer/usecases/scene-card';
 import { ThreadSceneLinkRepository } from '@/app-layer/repositories/draft-facts.repository';
 import { sanitiseLinkQuoteForStorage } from '@/lib/draft-facts/storage';
+import { seedExports, useTempStorageRoot } from '../helpers/exports';
 
-afterAll(() => prisma.$disconnect());
+// Exports (Phase 6.2) store their files: under a directory of this suite's own.
+const restoreStorageRoot = useTempStorageRoot('ink-encryption-');
+
+afterAll(async () => {
+    restoreStorageRoot();
+    await prisma.$disconnect();
+});
 
 // Built at run time, so no literal here reads as the stored value.
 const MARK = ['quill', 'mark', Date.now().toString(36)].join('-');
@@ -245,6 +252,10 @@ beforeAll(async () => {
             { bookId: book.id, threadId: clue.id, sceneId: manuscript.sceneId, role: 'PLANTS', quote: sanitiseLinkQuoteForStorage(`The ferry ${MARK} crossed`), quoteStart: 0, quoteEnd: 10, sceneTextKey: 'a'.repeat(64), flags: [], runId: 'seed' },
         ]),
     );
+    // Exports (Phase 6.2, D39): a cover, the recorded version (the manuscript, marked), the file's key and an
+    // EPUBCheck sentence, marked.
+    ids.Export = (await seedExports(ctx, book.id, MARK)).exportId;
+    ids.ExportCover = (await prisma.exportCover.findFirstOrThrow({ where: { bookId: book.id }, select: { id: true } })).id;
     await runInWorkspaceContext(ctx, (db) =>
         InterviewCompactionRepository.create(db, ctx.workspaceId, { sessionId: ids.Session, throughRound: 1, summary: sanitiseSummaryForStorage(`Round one asked about the ${MARK} want.`), promptVersion: 'rounds-summary.4.3.0', tokensUsed: 1, costMicroUsd: 1 }),
     );
@@ -260,7 +271,7 @@ async function rawValues(model: string, field: string): Promise<string[]> {
     const byRelation = model === 'BibleRelationField' || model === 'BibleRelationVersion';
     const bySource = model === 'SourceChunk' || model === 'StoryFact';
     const byBook =
-        model === 'StoryFactOverride' || model === 'StoryThread' || model === 'StoryThreadProposal' || model === 'GapHunt' || model === 'ProseBookBaseline' || model === 'StoryThreadSceneLink' || model === 'SceneCard' || model === 'SceneCardVersion';
+        model === 'ExportSnapshot' || model === 'StoryFactOverride' || model === 'StoryThread' || model === 'StoryThreadProposal' || model === 'GapHunt' || model === 'ProseBookBaseline' || model === 'StoryThreadSceneLink' || model === 'SceneCard' || model === 'SceneCardVersion';
     if (model === 'ProseFinding') {
         const rows = await prisma.$queryRawUnsafe<Array<{ v: string | null }>>(`SELECT f."${field}" AS v FROM "ProseFinding" f JOIN "SceneProseCheck" c ON c."id" = f."checkId" WHERE c."bookId" = $1`, ids.Book);
         return rows.map((r) => r.v).filter((v): v is string => v !== null);
@@ -282,7 +293,7 @@ async function rawValues(model: string, field: string): Promise<string[]> {
 
 const manifest = Object.entries(ENCRYPTED_FIELDS).flatMap(([model, fields]) => fields.map((field) => [model, field] as const));
 
-it('the manifest covers the bible, interview, research, interrogation and manuscript author text the briefs name', () => {
+it('the manifest covers the bible, interview, research, interrogation, manuscript and export author text the briefs name', () => {
     expect(manifest.map(([m, f]) => `${m}.${f}`).sort()).toEqual(
         [
             'BibleElement.summary',
@@ -358,6 +369,10 @@ it('the manifest covers the bible, interview, research, interrogation and manusc
             'SceneCard.outcome',
             'SceneCard.change',
             'SceneCardVersion.snapshot',
+            'ExportSnapshot.payload',
+            'Export.fileKey',
+            'Export.validationMessages',
+            'ExportCover.fileKey',
         ].sort(),
     );
 });

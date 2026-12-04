@@ -66,6 +66,26 @@ const CONTENT_OPF = `<?xml version="1.0" encoding="UTF-8"?>
 </package>
 `;
 
+/**
+ * OUR NCX (the EPUB 2 table of contents reading systems still read): the library's numbered `playOrder` from 0, and
+ * EPUBCheck refuses a first `playOrder` that is not 1 (RSC-005). Ours numbers from 1; the order is the spine's.
+ */
+const TOC_NCX = `<?xml version="1.0" encoding="UTF-8"?>
+<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">
+  <head>
+    <meta name="dtb:uid" content="<%= id %>"/>
+    <meta name="dtb:depth" content="1"/>
+    <meta name="dtb:totalPageCount" content="0"/>
+    <meta name="dtb:maxPageNumber" content="0"/>
+  </head>
+  <docTitle><text><%= title %></text></docTitle>
+  <navMap>
+<% var order = 1; content.forEach(function (c, i) { if (!c.excludeFromToc && c.beforeToc) { %>    <navPoint id="content_<%= i %>" playOrder="<%= order++ %>"><navLabel><text><%= c.title %></text></navLabel><content src="<%= c.filename %>"/></navPoint>
+<% } }) %><% content.forEach(function (c, i) { if (!c.excludeFromToc && !c.beforeToc) { %>    <navPoint id="content_<%= i %>" playOrder="<%= order++ %>"><navLabel><text><%= c.title %></text></navLabel><content src="<%= c.filename %>"/></navPoint>
+<% } }) %>  </navMap>
+</ncx>
+`;
+
 /** A chapter document: our heading and body, the book's language, the stylesheet. */
 const CHAPTER_XHTML = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE html>
@@ -163,10 +183,12 @@ export async function manuscriptEpub(m: ManuscriptPayload, opts: EpubBuildOption
             prependChapterTitles: false,
             css: stylesheet(opts.font),
             contentOPF: CONTENT_OPF,
+            tocNCX: TOC_NCX,
             chapterXHTML: CHAPTER_XHTML,
             fonts: bookFontFaces(opts.font).map((f) => ({ filename: f.file, url: pathToFileURL(fontFilePath(opts.font, f.file)).href })),
-            // A File-like value: the library reads its name (for the type) and its bytes, and fetches nothing.
-            cover: cover ? ({ name: `cover.${extension}`, arrayBuffer: async () => cover.bytes } as unknown as File) : undefined,
+            // A File (the library's schema asks `instanceof File`): it reads the name (for the type) and the bytes, and
+            // fetches nothing.
+            cover: cover ? new File([Buffer.from(cover.bytes)], `cover.${extension}`, { type: cover.mediaType }) : undefined,
             ignoreFailedDownloads: false,
             verbose: false,
             // Extra template data (the package template reads it).

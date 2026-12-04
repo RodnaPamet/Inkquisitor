@@ -9,9 +9,11 @@
  *
  *   dist/worker.mjs               the BullMQ worker  (node dist/worker.mjs)
  *   dist/worker-healthcheck.mjs   its container healthcheck
+ *   dist/exporter.mjs             the exporter (Phase 6.2: the export queue only; its own image)
+ *   dist/exporter-healthcheck.mjs its container healthcheck
  *
- * Lifted from inflect-compliance's `scripts/build-worker.mjs`, cut to the two
- * entry points this repository has.
+ * Lifted from inflect-compliance's `scripts/build-worker.mjs`, cut to the entry
+ * points this repository has.
  */
 import { build } from 'esbuild';
 
@@ -41,3 +43,5 @@ const common = {
 
 await build({ ...common, entryPoints: ['scripts/worker.ts'], outfile: 'dist/worker.mjs' });
 await build({ ...common, entryPoints: ['scripts/worker-healthcheck.ts'], outfile: 'dist/worker-healthcheck.mjs' });
+await build({ ...common, entryPoints: ['scripts/exporter.ts'], outfile: 'dist/exporter.mjs' });
+await build({ ...common, entryPoints: ['scripts/exporter-healthcheck.ts'], outfile: 'dist/exporter-healthcheck.mjs' });

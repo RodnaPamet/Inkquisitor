@@ -32,6 +32,7 @@ export default async function BookPage({ params }: { params: Promise<{ workspace
             board={board}
             canEdit={ctx.permissions.bible.edit}
             canDeleteBook={ctx.permissions.books.delete}
+            canExport={ctx.permissions.books.export}
         />
     );
 }
