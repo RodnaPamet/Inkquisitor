@@ -3063,7 +3063,7 @@
         "sentences": "The draft's sentences",
         "flagged": "This sentence seems to speak to the product rather than about your book. Check it before you use it.",
         "refusedCount": "{count, plural, one {# sentence was} other {# sentences were}} left out because they could not be traced to your answers or your bible.",
-        "interview": "Questions",
+        "interview": "{material}: questions",
         "answersSaved": "Answers saved.",
         "oneALine": "One a line.",
         "unanswered": "Not answered yet.",
@@ -3110,7 +3110,7 @@
             "own": "Your own words"
         },
         "edit": {
-            "title": "Edit the draft",
+            "titleOf": "{material}: edit the draft",
             "help": "A sentence you change becomes your own and no longer cites a source. Sentences you leave alone keep theirs.",
             "sentence": "Sentence {n}",
             "paragraphStarts": "Starts a paragraph",

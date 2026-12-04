@@ -115,7 +115,7 @@ function Interview({ kind, questions, canEdit, actions, onChanged }: { kind: Mat
     return (
         <form
             className="space-y-default"
-            aria-label={t('interview')}
+            aria-label={t('interview', { material: t(`kinds.${kind}.title`) })}
             onSubmit={async (e) => {
                 e.preventDefault();
                 if (changed.length === 0) return;
@@ -158,6 +158,7 @@ function Interview({ kind, questions, canEdit, actions, onChanged }: { kind: Mat
 
 function Editor({ kind, version, actions, onDone }: { kind: MaterialKind; version: VersionView; actions: MaterialActions; onDone: (saved: boolean) => Promise<void> }) {
     const t = useTranslations('materials.edit');
+    const tm = useTranslations('materials');
     const reasonText = useMaterialReasonText();
     const [items, setItems] = useState<Array<EditItem & { key: string }>>(() => version.items.map((i: MaterialItem) => ({ key: i.id, id: i.id, text: i.text, para: i.para })));
     const [saving, setSaving] = useState(false);
@@ -166,7 +167,7 @@ function Editor({ kind, version, actions, onDone }: { kind: MaterialKind; versio
     return (
         <form
             className="space-y-default"
-            aria-label={t('title')}
+            aria-label={t('titleOf', { material: tm(`kinds.${kind}.title`) })}
             onSubmit={async (e) => {
                 e.preventDefault();
                 setSaving(true);

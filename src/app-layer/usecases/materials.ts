@@ -369,10 +369,9 @@ function assertKnownKeys(kind: MaterialKind, input: { answers: ReadonlyArray<{ k
 }
 
 /** Save a material's answers (`bible.edit`): each changed one as its next revision; an unchanged one writes nothing. */
-export async function saveMaterialAnswers(ctx: WorkspaceRequestContext, bookId: string, kindSlug: string, input: { answers: ReadonlyArray<{ key: string; text: string }> }): Promise<MaterialCard> {
+export async function saveMaterialAnswers(ctx: WorkspaceRequestContext, bookId: string, kind: string, input: { answers: ReadonlyArray<{ key: string; text: string }> }): Promise<MaterialCard> {
     await assertPermission(ctx, 'bible.edit');
-    assertBookKind(kindSlug);
-    const kind = kindSlug;
+    assertBookKind(kind);
     assertKnownKeys(kind, input);
     await runInWorkspaceContext(ctx, async (db) => {
         await requireBook(db, ctx, bookId);
@@ -510,11 +509,11 @@ function bookTarget(ctx: WorkspaceRequestContext, bookId: string, kind: BookMate
 }
 
 /** Draft a book material (`bible.edit`; the header's order). Returns its card with the new version. */
-export async function draftMaterial(ctx: WorkspaceRequestContext, bookId: string, kindSlug: string, input: { confirmWorstCaseMicroUsd?: number }, deps: MaterialsDeps = {}): Promise<MaterialCard> {
+export async function draftMaterial(ctx: WorkspaceRequestContext, bookId: string, kind: string, input: { confirmWorstCaseMicroUsd?: number }, deps: MaterialsDeps = {}): Promise<MaterialCard> {
     await assertPermission(ctx, 'bible.edit');
-    assertBookKind(kindSlug);
-    await draftInto(ctx, bookTarget(ctx, bookId, kindSlug), input, deps);
-    return materialCard(ctx, bookId, kindSlug, deps);
+    assertBookKind(kind);
+    await draftInto(ctx, bookTarget(ctx, bookId, kind), input, deps);
+    return materialCard(ctx, bookId, kind, deps);
 }
 
 // ─── Edits ─────────────────────────────────────────────────────────
@@ -558,10 +557,9 @@ async function editInto(ctx: WorkspaceRequestContext, target: EditTarget, input:
 }
 
 /** Save the author's edit of a book material (`bible.edit`): the next version, by the sentence-id rule. */
-export async function editMaterial(ctx: WorkspaceRequestContext, bookId: string, kindSlug: string, input: { baseVersion: number; items: ReadonlyArray<{ id?: string; text: string; para?: boolean }> }): Promise<MaterialCard> {
+export async function editMaterial(ctx: WorkspaceRequestContext, bookId: string, kind: string, input: { baseVersion: number; items: ReadonlyArray<{ id?: string; text: string; para?: boolean }> }): Promise<MaterialCard> {
     await assertPermission(ctx, 'bible.edit');
-    assertBookKind(kindSlug);
-    const kind = kindSlug;
+    assertBookKind(kind);
     await editInto(ctx, {
         kind,
         lock: async (db) => {
@@ -592,10 +590,9 @@ function pageOf(rows: ReadonlyArray<{ versionNumber: number; origin: string; bas
 }
 
 /** A page of a book material's versions, newest first (`bible.view`). */
-export async function listMaterialVersions(ctx: WorkspaceRequestContext, bookId: string, kindSlug: string, query: { before?: number }): Promise<VersionsPage> {
+export async function listMaterialVersions(ctx: WorkspaceRequestContext, bookId: string, kind: string, query: { before?: number }): Promise<VersionsPage> {
     await assertPermission(ctx, 'bible.view');
-    assertBookKind(kindSlug);
-    const kind = kindSlug;
+    assertBookKind(kind);
     return runInWorkspaceContext(ctx, async (db) => {
         await requireBook(db, ctx, bookId);
         return pageOf(await MaterialVersionRepository.page(db, ctx.workspaceId, bookId, kind, query.before ?? null, MATERIAL_VERSIONS_PAGE + 1));
@@ -603,10 +600,9 @@ export async function listMaterialVersions(ctx: WorkspaceRequestContext, bookId:
 }
 
 /** One version of a book material, with what it cites (`bible.view`). */
-export async function getMaterialVersion(ctx: WorkspaceRequestContext, bookId: string, kindSlug: string, versionNumber: number): Promise<VersionView> {
+export async function getMaterialVersion(ctx: WorkspaceRequestContext, bookId: string, kind: string, versionNumber: number): Promise<VersionView> {
     await assertPermission(ctx, 'bible.view');
-    assertBookKind(kindSlug);
-    const kind = kindSlug;
+    assertBookKind(kind);
     if (!Number.isInteger(versionNumber) || versionNumber < 1) throw new NotFoundError('Version not found.');
     return runInWorkspaceContext(ctx, async (db) => {
         await requireBook(db, ctx, bookId);

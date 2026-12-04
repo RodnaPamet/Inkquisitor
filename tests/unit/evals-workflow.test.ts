@@ -42,7 +42,7 @@ describe('.github/workflows/evals.yml', () => {
         expect(Object.keys(wf.jobs)).toEqual(['evals']);
     });
 
-    it('runs only when a person dispatches it, with packs, coverage, reconcile, research, rephrase, sources, bible facts, continuity, book-level and budget inputs (at most ten: GitHub’s limit)', () => {
+    it('runs only when a person dispatches it, with packs, coverage, reconcile, research, rephrase, sources, bible facts, continuity, book-level, materials and budget inputs (at most 25: GitHub’s limit)', () => {
         expect(Object.keys(wf.on)).toEqual(['workflow_dispatch']);
         expect(Object.keys(wf.on.workflow_dispatch.inputs ?? {})).toEqual(['packs', 'coverage', 'reconcile', 'research', 'rephrase', 'sources', 'bible_facts', 'continuity', 'book_level', 'materials', 'budget_usd']);
         // GitHub's dispatch form takes at most 25 inputs (it took ten until December 2025).

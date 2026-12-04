@@ -443,9 +443,9 @@ describe('the author’s data', () => {
         expect(lines(ROOT_FILES.authorBioVersions.path)[0]).toContain('Maren Ilves maps rivers.');
 
         const name = (await prisma.workspace.findUniqueOrThrow({ where: { id: ctx.workspaceId } })).name;
-        await requestWorkspaceDeletion(ctx, { confirmName: name }, { removeJobs: async () => 0 });
+        await requestWorkspaceDeletion(ctx, { confirmName: name }, { removeJobs: async () => ({ removed: 0, active: 0, cut: false }) });
         await runWithoutRls({ reason: 'test' }, (db) => db.$executeRaw`UPDATE "Workspace" SET "deletedAt" = (now() AT TIME ZONE 'UTC') - make_interval(days => 31) WHERE "id" = ${ctx.workspaceId}`);
-        await purgeDeletedWorkspaces({ removeJobs: async () => 0 });
+        await purgeDeletedWorkspaces({ removeJobs: async () => ({ removed: 0, active: 0, cut: false }) });
         expect(await counts(ctx.workspaceId)).toEqual({ answers: 0, versions: 0, variants: 0, bioAnswers: 0, bioVersions: 0 });
     });
 });
