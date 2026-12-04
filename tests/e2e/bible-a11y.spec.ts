@@ -17,6 +17,7 @@ import { SETUP_OPTIONS_TIMEOUT_MS, STUB_BASE_URL } from './stub-server';
  *     Research page with a finished run (Phase 2.6) — against the
  *     stubbed-model server (and its worker), so a round really opens and a
  *     research run really runs;
+ *   - and (Phase 6.1) the Readiness page and the Continuity page's "drop on purpose" dialog;
  *   - and on the story maps (Phase 3.2): the relationship map, the plot
  *     board and the timeline (their own controls; tldraw's canvas is a
  *     third party's and is excluded), the type picker, the element sheet, and
@@ -133,6 +134,17 @@ test('axe finds no WCAG 2.1 AA violation on the bible pages and dialogs', async 
     await main.locator('#thread-add').click();
     await expectNoAxeViolations(page, 'add a thread dialog', '[role="dialog"]');
     await page.keyboard.press('Escape');
+
+    // Phase 6.1 (D38): dropping a promise on purpose asks why (a dialog), and the book's Readiness page.
+    expect((await page.request.post(`/api/w/${slug}/books/${bookId}/threads`, { data: { kind: 'PROMISE', title: 'The second lamp' } })).status()).toBe(201);
+    await page.reload();
+    await main.getByTestId('thread-state-DROPPED').click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await expectNoAxeViolations(page, 'drop a thread dialog', '[role="dialog"]');
+    await page.keyboard.press('Escape');
+    await page.goto(`/w/${slug}/books/${bookId}/readiness`);
+    await expect(main.getByRole('heading', { level: 1, name: 'Readiness' })).toBeVisible();
+    await expectNoAxeViolations(page, 'book readiness');
 
     // Phase 4.3: the Interrogate page with the model off (the stubbed-model test below runs a stress test and opens the panel).
     await page.goto(`/w/${slug}/books/${bookId}/interrogate`);

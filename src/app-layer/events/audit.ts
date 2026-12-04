@@ -131,7 +131,9 @@ export type AuditAction =
     | 'THREAD_SCENE_LINK_DECIDED'
     | 'SCENE_CARD_SAVED'
     // D35 addendum A: a book's continuity settings changed (whether the deep check reads the draft; ids and the value only).
-    | 'CONTINUITY_SETTINGS_SAVED';
+    | 'CONTINUITY_SETTINGS_SAVED'
+    // Phase 6.1 (D38): a book's publishing path chosen or cleared (ids and the value only).
+    | 'BOOK_PUBLISHING_PATH_SET';
 
 export interface AuditEventPayload {
     action: AuditAction;

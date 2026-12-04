@@ -12,7 +12,7 @@
  * `deletedAt: null`, so every usecase that starts from `requireBook` answers
  * 404 for it.
  */
-import type { BookStage, Prisma } from '@prisma/client';
+import type { BookStage, Prisma, PublishingPath } from '@prisma/client';
 import { roundRobin } from './job-cursor.repository';
 
 type Db = Prisma.TransactionClient;
@@ -51,6 +51,12 @@ export const BookRepository = {
     /** The workspace's live books, most recently updated first (`take` of them). */
     list(db: Db, workspaceId: string, take: number) {
         return db.book.findMany({ where: { workspaceId, deletedAt: null }, orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }], take, select: BOOK_SELECT });
+    },
+
+    /** Phase 6.1 (D38): a live book's publishing path (TRADITIONAL, SELF_PUBLISHING or NULL); false when no live book matched. Writes no text. */
+    async setPublishingPath(db: Db, workspaceId: string, bookId: string, path: PublishingPath | null): Promise<boolean> {
+        const r = await db.book.updateMany({ where: { workspaceId, id: bookId, deletedAt: null }, data: { publishingPath: path } });
+        return r.count === 1;
     },
 
     /** A live book of the workspace; a deleted one is not found. */

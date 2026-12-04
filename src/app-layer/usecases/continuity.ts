@@ -17,7 +17,11 @@
  *               an edit naming the version it was made against (409
  *               VERSION_CONFLICT), a state the kind allows (400
  *               STATE_NOT_ALLOWED), an element of the book (404). At most
- *               `THREADS_PER_BOOK_MAX` (409 THREADS_FULL). Audit last.
+ *               `THREADS_PER_BOOK_MAX` (409 THREADS_FULL). Phase 6.1 (D38): a
+ *               promise or clue dropped ON PURPOSE says why — a move into
+ *               DROPPED needs a reason (400 DROP_REASON_REQUIRED), a dropped
+ *               thread keeps it until it moves out (which clears it), and no
+ *               other state carries one (400 DROP_REASON_NOT_DROPPED). Audit last.
  *   proposals   `decideThreadProposal`: ACCEPT a new thread (created OPEN, the
  *               proposal naming it) or a pay-off (the thread, still OPEN, moved
  *               to its closed state; 409 THREAD_NOT_OPEN otherwise, and the
@@ -79,6 +83,8 @@ export interface ThreadView {
     title: string;
     note: string | null;
     state: string;
+    /** Phase 6.1 (D38): why the author dropped it on purpose (DROPPED only); a DROPPED thread without one predates 6.1. */
+    dropReason: string | null;
     subjectElementId: string | null;
     subjectName: string | null;
     version: number;
@@ -219,6 +225,7 @@ function threadView(t: StoryThreadRow, names: Map<string, string>, links: Pick<T
         title: t.title,
         note: t.note,
         state: t.state,
+        dropReason: t.dropReason,
         subjectElementId: t.subjectElementId,
         subjectName: t.subjectElementId ? (names.get(t.subjectElementId) ?? null) : null,
         version: t.version,
@@ -419,6 +426,22 @@ export async function getContinuityPage(ctx: WorkspaceRequestContext, bookId: st
     });
 }
 
+/**
+ * Phase 6.1 (D38): the drop reason a thread stores in `state`. DROPPED needs one — the one given now, else the one it
+ * held — and a move into DROPPED, or a dropped thread's reason taken away, without one is refused; a DROPPED thread
+ * from before 6.1 (no reason) may be edited without giving one, and stays not knowingly dropped. Any other state
+ * carries none: one given with it is refused, and a move out of DROPPED clears the stored one.
+ */
+function dropReasonFor(state: string, t: { previousState: string | null; previousReason: string | null; given: string | null | undefined; sanitised: string | null }): string | null {
+    if (state !== 'DROPPED') {
+        if (t.given !== undefined && t.given !== null) throw new ValidationError('Only a dropped thread says why it was dropped.', { reason: 'DROP_REASON_NOT_DROPPED' });
+        return null;
+    }
+    const legacyDropped = t.previousState === 'DROPPED' && t.previousReason === null && t.given === undefined;
+    if (t.sanitised === null && !legacyDropped) throw new ValidationError('Say why this thread is dropped.', { reason: 'DROP_REASON_REQUIRED' });
+    return t.sanitised;
+}
+
 async function lockThreads(db: PrismaTx, bookId: string): Promise<void> {
     await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'story-threads:' + bookId}))`;
 }
@@ -438,12 +461,13 @@ export async function createThread(ctx: WorkspaceRequestContext, bookId: string,
         const parsed = ContinuityThreadInput.parse(input);
         const state = parsed.state ?? 'OPEN';
         if (!threadStateAllowed(parsed.kind, state)) throw new ValidationError('That state does not fit this kind of thread.', { reason: 'STATE_NOT_ALLOWED' });
-        const clean = sanitiseThreadForStorage({ title: parsed.title, note: parsed.note ?? null });
+        const clean = sanitiseThreadForStorage({ title: parsed.title, note: parsed.note ?? null, dropReason: parsed.dropReason ?? null });
+        const dropReason = dropReasonFor(state, { previousState: null, previousReason: null, given: parsed.dropReason, sanitised: clean.dropReason });
         await lockThreads(db, bookId);
         const subject = await requireSubject(db, ctx, bookId, parsed.subjectElementId);
         if ((await StoryThreadRepository.count(db, ctx.workspaceId, bookId)) >= THREADS_PER_BOOK_MAX) throw new ConflictError('This book holds as many threads as it can.', { reason: 'THREADS_FULL', max: THREADS_PER_BOOK_MAX });
-        const row = await StoryThreadRepository.create(db, ctx.workspaceId, { bookId, kind: parsed.kind, title: clean.title, note: clean.note, state, subjectElementId: subject, createdById: ctx.userId });
-        await logEvent(ctx, { action: 'STORY_THREAD_CREATED', entityType: 'StoryThread', entityId: row.id, details: { bookId, kind: parsed.kind, state, origin: 'AUTHOR' } }, { db });
+        const row = await StoryThreadRepository.create(db, ctx.workspaceId, { bookId, kind: parsed.kind, title: clean.title, note: clean.note, state, dropReason, subjectElementId: subject, createdById: ctx.userId });
+        await logEvent(ctx, { action: 'STORY_THREAD_CREATED', entityType: 'StoryThread', entityId: row.id, details: { bookId, kind: parsed.kind, state, origin: 'AUTHOR', droppedOnPurpose: dropReason !== null } }, { db });
         return threadView(row, new Map());
     });
 }
@@ -460,13 +484,18 @@ export async function updateThread(ctx: WorkspaceRequestContext, bookId: string,
         if (current.version !== parsed.baseVersion) throw new ConflictError('This thread changed since you opened it.', { reason: 'VERSION_CONFLICT', currentVersion: current.version });
         const state = parsed.state ?? current.state;
         if (!threadStateAllowed(current.kind, state)) throw new ValidationError('That state does not fit this kind of thread.', { reason: 'STATE_NOT_ALLOWED' });
-        const clean = sanitiseThreadForStorage({ title: parsed.title ?? current.title, note: parsed.note === undefined ? current.note : parsed.note });
+        const clean = sanitiseThreadForStorage({
+            title: parsed.title ?? current.title,
+            note: parsed.note === undefined ? current.note : parsed.note,
+            dropReason: parsed.dropReason === undefined ? current.dropReason : parsed.dropReason,
+        });
+        const dropReason = dropReasonFor(state, { previousState: current.state, previousReason: current.dropReason, given: parsed.dropReason, sanitised: clean.dropReason });
         const subject = parsed.subjectElementId === undefined ? current.subjectElementId : await requireSubject(db, ctx, bookId, parsed.subjectElementId);
-        if (!(await StoryThreadRepository.update(db, ctx.workspaceId, threadId, parsed.baseVersion, { title: clean.title, note: clean.note, state, subjectElementId: subject, updatedById: ctx.userId }))) {
+        if (!(await StoryThreadRepository.update(db, ctx.workspaceId, threadId, parsed.baseVersion, { title: clean.title, note: clean.note, state, dropReason, subjectElementId: subject, updatedById: ctx.userId }))) {
             throw new ConflictError('This thread changed since you opened it.', { reason: 'VERSION_CONFLICT' });
         }
         const row = (await StoryThreadRepository.find(db, ctx.workspaceId, bookId, threadId))!;
-        await logEvent(ctx, { action: 'STORY_THREAD_UPDATED', entityType: 'StoryThread', entityId: threadId, details: { bookId, kind: current.kind, state, stateChanged: state !== current.state, version: row.version } }, { db });
+        await logEvent(ctx, { action: 'STORY_THREAD_UPDATED', entityType: 'StoryThread', entityId: threadId, details: { bookId, kind: current.kind, state, stateChanged: state !== current.state, droppedOnPurpose: dropReason !== null, version: row.version } }, { db });
         return threadView(row, new Map());
     });
 }
@@ -506,7 +535,7 @@ export async function decideThreadProposal(ctx: WorkspaceRequestContext, bookId:
         } else if (p.op === 'NEW_THREAD') {
             if ((await StoryThreadRepository.count(db, ctx.workspaceId, bookId)) >= THREADS_PER_BOOK_MAX) throw new ConflictError('This book holds as many threads as it can.', { reason: 'THREADS_FULL', max: THREADS_PER_BOOK_MAX });
             const clean = sanitiseThreadForStorage({ title: p.title ?? '', note: null });
-            const row = await StoryThreadRepository.create(db, ctx.workspaceId, { bookId, kind: p.kind, title: clean.title, note: null, state: 'OPEN', subjectElementId: p.subjectElementId, createdById: ctx.userId });
+            const row = await StoryThreadRepository.create(db, ctx.workspaceId, { bookId, kind: p.kind, title: clean.title, note: null, state: 'OPEN', dropReason: null, subjectElementId: p.subjectElementId, createdById: ctx.userId });
             threadId = row.id;
             await StoryThreadProposalRepository.decide(db, ctx.workspaceId, p.id, { status: 'ACCEPTED', decidedById: ctx.userId, at, threadId: row.id });
         } else {

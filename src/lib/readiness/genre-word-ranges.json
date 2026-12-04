@@ -1,0 +1,143 @@
+{
+  "$comment": "Phase 6.1 (D38): the usual length of a finished manuscript, by audience and genre, for the readiness item 'word count in the genre's usual range'. Drafted 2026-12-04 from public guidance (literary agents' and writing organisations' pages). Every range cites its sources; a source marked verified:false was NOT fetched and read by the build session (the hosts were unreachable from it) — its figures are what a web-search summary attributed to the page that day, and must be checked against the page before the range is reviewed. reviewedAt / reviewedBy stay null until the owner reviews a range; the product labels an unreviewed range 'unreviewed' and still assesses against it. A genre the aliases do not name reads 'not assessed'. Young-adult and middle-grade ranges apply to every genre ('*'). Editing this file is a reviewed change: tests/unit/readiness/genre-word-ranges.test.ts holds its shape.",
+  "version": 1,
+  "audiences": [
+    { "key": "ADULT", "aliases": ["adult", "adults", "adult readers", "adult fiction", "general", "general adult", "general readers", "grown up", "grown ups", "grownups"] },
+    { "key": "YOUNG_ADULT", "aliases": ["young adult", "young adults", "ya", "teen", "teens", "teenage", "teenagers", "teen readers"] },
+    { "key": "MIDDLE_GRADE", "aliases": ["middle grade", "middle grades", "mg", "middle school", "upper middle grade", "ages 8 12", "8 12"] }
+  ],
+  "genres": [
+    { "key": "literary", "aliases": ["literary", "literary fiction", "literary novel"] },
+    { "key": "general", "aliases": ["general fiction", "commercial fiction", "commercial", "upmarket", "upmarket fiction", "book club", "book club fiction", "women s fiction", "womens fiction", "contemporary fiction", "mainstream fiction"] },
+    { "key": "romance", "aliases": ["romance", "romantic comedy", "rom com", "romcom", "contemporary romance", "historical romance", "romantic suspense", "romantic fiction", "love story"] },
+    { "key": "crime", "aliases": ["crime", "crime fiction", "mystery", "mysteries", "thriller", "thrillers", "suspense", "detective", "detective fiction", "police procedural", "cozy mystery", "cosy mystery", "psychological thriller", "legal thriller", "domestic thriller", "noir", "whodunit", "whodunnit", "spy thriller", "techno thriller"] },
+    { "key": "science_fiction", "aliases": ["science fiction", "sci fi", "scifi", "sf", "space opera", "cyberpunk", "hard science fiction", "military science fiction"] },
+    { "key": "fantasy", "aliases": ["fantasy", "epic fantasy", "high fantasy", "urban fantasy", "dark fantasy", "sword and sorcery", "historical fantasy", "low fantasy"] },
+    { "key": "horror", "aliases": ["horror", "gothic horror", "supernatural horror", "psychological horror", "folk horror"] }
+  ],
+  "ranges": [
+    {
+      "key": "adult-literary",
+      "audience": "ADULT",
+      "genre": "literary",
+      "label": "Adult literary fiction",
+      "minWords": 80000,
+      "maxWords": 100000,
+      "sources": [
+        { "title": "Word Count for Novels and Children's Books: The Definitive Post", "publisher": "Writer's Digest", "url": "https://writersdigest.com/whats-new/word-count-for-novels-and-childrens-books-the-definitive-post", "accessed": "2026-12-04", "verified": false, "says": "80,000 to 89,999 words given as the safe span for adult fiction, literary included (search summary)" },
+        { "title": "How Long Should My Novel Be?", "publisher": "Writers & Artists (Bloomsbury)", "url": "https://writersandartists.co.uk/advice/how-long-should-my-novel-be", "accessed": "2026-12-04", "verified": false, "says": "adult novels benchmarked around 80,000 to 100,000 words (search summary)" }
+      ],
+      "reviewedAt": null,
+      "reviewedBy": null
+    },
+    {
+      "key": "adult-general",
+      "audience": "ADULT",
+      "genre": "general",
+      "label": "Adult general and upmarket fiction",
+      "minWords": 80000,
+      "maxWords": 100000,
+      "sources": [
+        { "title": "Word Count for Novels and Children's Books: The Definitive Post", "publisher": "Writer's Digest", "url": "https://writersdigest.com/whats-new/word-count-for-novels-and-childrens-books-the-definitive-post", "accessed": "2026-12-04", "verified": false, "says": "80,000 to 89,999 words given as a span no agent would refuse for adult fiction (search summary)" }
+      ],
+      "reviewedAt": null,
+      "reviewedBy": null
+    },
+    {
+      "key": "adult-romance",
+      "audience": "ADULT",
+      "genre": "romance",
+      "label": "Adult romance",
+      "minWords": 70000,
+      "maxWords": 100000,
+      "sources": [
+        { "title": "Word Count for Novels and Children's Books: The Definitive Post", "publisher": "Writer's Digest", "url": "https://writersdigest.com/whats-new/word-count-for-novels-and-childrens-books-the-definitive-post", "accessed": "2026-12-04", "verified": false, "says": "romance among the adult genres given 80,000 to 89,999 as a safe span (search summary)" },
+        { "title": "How Many Words in a Novel?", "publisher": "Kindlepreneur", "url": "https://kindlepreneur.com/how-many-words-in-a-novel/", "accessed": "2026-12-04", "verified": false, "says": "romance cited at roughly 70,000 to 100,000 words across several sources (search summary)" }
+      ],
+      "reviewedAt": null,
+      "reviewedBy": null
+    },
+    {
+      "key": "adult-crime",
+      "audience": "ADULT",
+      "genre": "crime",
+      "label": "Adult crime, mystery and thriller",
+      "minWords": 70000,
+      "maxWords": 100000,
+      "sources": [
+        { "title": "How Long Should My Novel Be?", "publisher": "Writers & Artists (Bloomsbury), by Danielle Zigner", "url": "https://writersandartists.co.uk/advice/how-long-should-my-novel-be", "accessed": "2026-12-04", "verified": false, "says": "about 100,000 words as a benchmark for adult crime and thrillers (search summary)" },
+        { "title": "Word Count for Novels and Children's Books: The Definitive Post", "publisher": "Writer's Digest", "url": "https://writersdigest.com/whats-new/word-count-for-novels-and-childrens-books-the-definitive-post", "accessed": "2026-12-04", "verified": false, "says": "mystery and thriller among the adult genres given 80,000 to 89,999 as a safe span; other sources 70,000 to 90,000 (search summary)" }
+      ],
+      "reviewedAt": null,
+      "reviewedBy": null
+    },
+    {
+      "key": "adult-science-fiction",
+      "audience": "ADULT",
+      "genre": "science_fiction",
+      "label": "Adult science fiction",
+      "minWords": 90000,
+      "maxWords": 125000,
+      "sources": [
+        { "title": "Genre Word Count Guidelines (discussion)", "publisher": "Writers & Artists community", "url": "https://writersandartists.co.uk/community/discussions/genre-word-count-guidelines", "accessed": "2026-12-04", "verified": false, "says": "science fiction: 90,000 to 125,000 words (search summary)" },
+        { "title": "How Many Words in a Novel?", "publisher": "Reedsy", "url": "https://reedsy.com/studio/resources/how-many-words-in-a-novel", "accessed": "2026-12-04", "verified": false, "says": "science fiction and fantasy averaging roughly 100,000 to 115,000 words (search summary)" }
+      ],
+      "reviewedAt": null,
+      "reviewedBy": null
+    },
+    {
+      "key": "adult-fantasy",
+      "audience": "ADULT",
+      "genre": "fantasy",
+      "label": "Adult fantasy",
+      "minWords": 90000,
+      "maxWords": 120000,
+      "sources": [
+        { "title": "How Many Words in a Novel?", "publisher": "Reedsy", "url": "https://reedsy.com/studio/resources/how-many-words-in-a-novel", "accessed": "2026-12-04", "verified": false, "says": "science fiction and fantasy averaging roughly 100,000 to 115,000 words (search summary)" },
+        { "title": "How Many Words Are There In A Novel?", "publisher": "Jericho Writers", "url": "https://jerichowriters.com/hub/average-novel-wordcount/", "accessed": "2026-12-04", "verified": false, "says": "fantasy can run up to about 180,000 words, over 200,000 if the book justifies it; the 90,000 to 120,000 span is one unnamed guide's, reported beside it (search summary)" }
+      ],
+      "reviewedAt": null,
+      "reviewedBy": null
+    },
+    {
+      "key": "adult-horror",
+      "audience": "ADULT",
+      "genre": "horror",
+      "label": "Adult horror",
+      "minWords": 80000,
+      "maxWords": 100000,
+      "sources": [
+        { "title": "How Many Words in a Novel?", "publisher": "Kindlepreneur", "url": "https://kindlepreneur.com/how-many-words-in-a-novel/", "accessed": "2026-12-04", "verified": false, "says": "horror cited at 80,000 to 100,000 words by one source, 70,000 to over 100,000 by another (search summary)" }
+      ],
+      "reviewedAt": null,
+      "reviewedBy": null
+    },
+    {
+      "key": "young-adult",
+      "audience": "YOUNG_ADULT",
+      "genre": "*",
+      "label": "Young adult",
+      "minWords": 55000,
+      "maxWords": 80000,
+      "sources": [
+        { "title": "How Long Should My Novel Be?", "publisher": "Writers & Artists (Bloomsbury), by Danielle Zigner", "url": "https://writersandartists.co.uk/advice/how-long-should-my-novel-be", "accessed": "2026-12-04", "verified": false, "says": "young adult: ideally 55,000 to 80,000 words (search summary)" },
+        { "title": "How Many Words in a Novel?", "publisher": "Reedsy", "url": "https://reedsy.com/studio/resources/how-many-words-in-a-novel", "accessed": "2026-12-04", "verified": false, "says": "young adult: 55,000 to 80,000 words (search summary)" }
+      ],
+      "reviewedAt": null,
+      "reviewedBy": null
+    },
+    {
+      "key": "middle-grade",
+      "audience": "MIDDLE_GRADE",
+      "genre": "*",
+      "label": "Middle grade",
+      "minWords": 30000,
+      "maxWords": 55000,
+      "sources": [
+        { "title": "Word Count for Novels and Children's Books: The Definitive Post", "publisher": "Writer's Digest", "url": "https://writersdigest.com/whats-new/word-count-for-novels-and-childrens-books-the-definitive-post", "accessed": "2026-12-04", "verified": false, "says": "middle grade: 20,000 to 55,000 words, commonly 30,000 to 55,000 (search summary)" }
+      ],
+      "reviewedAt": null,
+      "reviewedBy": null
+    }
+  ]
+}

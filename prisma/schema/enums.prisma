@@ -52,6 +52,13 @@ enum BookStage {
   PUBLISHING
 }
 
+/// Phase 6.1 (D38): the way a book is headed to readers, the author's choice for each book (NULL: not chosen yet, and
+/// the Readiness page shows both final checklists). Changeable at any time; it decides only which final checklist reads.
+enum PublishingPath {
+  TRADITIONAL
+  SELF_PUBLISHING
+}
+
 /// What produced a bible version: the author by hand, an interview the
 /// author accepted (Phase 2), an import (Phase 1.3), or research the author
 /// accepted (Phase 2.6).

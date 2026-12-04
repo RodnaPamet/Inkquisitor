@@ -4,7 +4,7 @@
  * stored bound); the usecases sanitise every value before anything is stored.
  */
 import { z } from 'zod';
-import { ALL_THREAD_STATES, THREAD_KINDS, THREAD_NOTE_MAX, THREAD_TITLE_MAX } from '@/lib/continuity/vocabulary';
+import { ALL_THREAD_STATES, THREAD_DROP_REASON_MAX, THREAD_KINDS, THREAD_NOTE_MAX, THREAD_TITLE_MAX } from '@/lib/continuity/vocabulary';
 
 const RAW = 4;
 const id = z.string().min(1).max(64);
@@ -16,6 +16,8 @@ export const ContinuityThreadInput = z
         title: z.string().min(1).max(THREAD_TITLE_MAX * RAW),
         note: z.string().max(THREAD_NOTE_MAX * RAW).nullable().optional(),
         state: z.enum(ALL_THREAD_STATES).optional(),
+        /** Phase 6.1 (D38): why it is dropped on purpose — required with state DROPPED, refused with any other. */
+        dropReason: z.string().max(THREAD_DROP_REASON_MAX * RAW).nullable().optional(),
         subjectElementId: id.nullable().optional(),
     })
     .strict();
@@ -26,6 +28,8 @@ export const ContinuityThreadUpdateInput = z
         title: z.string().min(1).max(THREAD_TITLE_MAX * RAW).optional(),
         note: z.string().max(THREAD_NOTE_MAX * RAW).nullable().optional(),
         state: z.enum(ALL_THREAD_STATES).optional(),
+        /** Phase 6.1 (D38): why it is dropped on purpose (a thread moved into DROPPED needs one); omitted keeps the stored one. */
+        dropReason: z.string().max(THREAD_DROP_REASON_MAX * RAW).nullable().optional(),
         subjectElementId: id.nullable().optional(),
     })
     .strict();

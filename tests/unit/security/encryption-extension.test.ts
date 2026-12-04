@@ -193,7 +193,7 @@ describe('wiring', () => {
             SourceChunk: ['text', 'headingPath'],
             StoryFact: ['subjectName', 'objectLiteral', 'statement', 'quote', 'storyTimeFrom', 'storyTimeTo'],
             StoryFactOverride: ['text'],
-            StoryThread: ['title', 'note'],
+            StoryThread: ['title', 'note', 'dropReason'],
             StoryThreadProposal: ['title', 'quote'],
             StressWeakPoint: ['title', 'questions'],
             GapHunt: ['picks'],

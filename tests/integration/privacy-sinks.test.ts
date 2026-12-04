@@ -102,6 +102,7 @@ import { executeFactLayerDispatch } from '@/app-layer/usecases/fact-layer-dispat
 import { extractPending } from '../helpers/facts';
 import { StubEmbeddingProvider } from '@/lib/ai/embeddings/stub-provider';
 import { createThread, decideThreadProposal, getContinuityPage, updateThread } from '@/app-layer/usecases/continuity';
+import { getBookReadiness } from '@/app-layer/usecases/readiness';
 import { decideFactProposal } from '@/app-layer/usecases/fact-proposals';
 import { runNight } from '../helpers/continuity';
 import { executeDraftReadDispatch } from '@/app-layer/usecases/draft-read-dispatch';
@@ -444,6 +445,9 @@ it('a marker planted in every author-text path reaches no log line, span, Sentry
     await decideThreadProposal(ctx, bookId, threadPage.threadProposals.items[0].id, { decision: 'ACCEPT' });
     const handThread = await createThread(ctx, bookId, { kind: 'CLUE', title: marked('A wet boot'), note: marked('Planted early') });
     await updateThread(ctx, bookId, handThread.id, { baseVersion: 1, title: marked('A wet boot by the door') });
+    // Phase 6.1 (D38): dropped on purpose, its reason the author's words; then the readiness read, which lists open threads.
+    await updateThread(ctx, bookId, handThread.id, { baseVersion: 2, state: 'DROPPED', dropReason: marked('Cut with the subplot') });
+    await getBookReadiness(ctx, bookId);
     // A second live fact beside the extracted one: its row copied in SQL (its sealed text with it), its claim key its own (64 hex, the key's shape).
     const extractedFact = await prisma.storyFact.findFirstOrThrow({ where: { bookId, sourceKind: 'BIBLE_VERSION' }, select: { id: true } });
     const factColumns = (await prisma.$queryRaw<Array<{ name: string }>>`SELECT column_name AS name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'StoryFact'`)
