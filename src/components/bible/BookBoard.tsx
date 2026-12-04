@@ -37,7 +37,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
-import { BookOpenCheck, BookText, ClipboardCheck, FileDown, FileText, Flame, Library, MessagesSquare, Plus, Search, Trash2, Upload, Waypoints, GitCompareArrows, Crosshair } from 'lucide-react';
+import { BookOpenCheck, BookText, ClipboardCheck, FileDown, FileText, Flame, Library, MessagesSquare, Plus, Search, Trash2, Upload, Waypoints, GitCompareArrows, Crosshair, Megaphone } from 'lucide-react';
 import { InterviewLauncher } from '@/components/interview/InterviewLauncher';
 import { BookSearch } from '@/components/search/BookSearch';
 import { buttonVariants } from '@/components/ui/button-variants';
@@ -84,6 +84,7 @@ export function BookBoard({ workspaceSlug, book, kinds, board, canEdit, canDelet
     const tInterrogation = useTranslations('interrogation');
     const tReadiness = useTranslations('readiness');
     const tExports = useTranslations('exports');
+    const tMaterials = useTranslations('materials');
     const tCanvas = useTranslations('canvas.kinds');
     const [creating, setCreating] = useState<{ kind: BibleKind | null } | null>(null);
     const [importing, setImporting] = useState(false);
@@ -105,6 +106,10 @@ export function BookBoard({ workspaceSlug, book, kinds, board, canEdit, canDelet
                         <Link href={APP_ROUTES.readiness(workspaceSlug, book.id)} className={buttonVariants({ variant: 'secondary' })} id="book-readiness">
                             <ClipboardCheck className="size-4" aria-hidden="true" />
                             {tReadiness('title')}
+                        </Link>
+                        <Link href={APP_ROUTES.materials(workspaceSlug, book.id)} className={buttonVariants({ variant: 'secondary' })} id="book-materials">
+                            <Megaphone className="size-4" aria-hidden="true" />
+                            {tMaterials('title')}
                         </Link>
                         {canExport ? (
                             <Link href={APP_ROUTES.exports(workspaceSlug, book.id)} className={buttonVariants({ variant: 'secondary' })} id="book-exports">

@@ -46,6 +46,8 @@ import { checkQuestionOrderRecord, questionOrderPromptHash } from '@/lib/intervi
 import { checkDraftReadRecord, draftReadPromptHash } from '@/lib/draft-facts/evals/evaluation';
 import draftReadRecord from '@/lib/draft-facts/evals/evaluation-record.json';
 import questionOrderRecord from '@/lib/interview/question-order/evals/evaluation-record.json';
+import { checkMaterialsRecord, materialsPromptHash } from '@/lib/materials/evals/evaluation';
+import materialsRecord from '@/lib/materials/evals/evaluation-record.json';
 
 /** Every exported product prompt, and how its evaluation is re-run. */
 const EVALUATED_PROMPTS: Readonly<Record<string, string>> = {
@@ -63,6 +65,15 @@ const EVALUATED_PROMPTS: Readonly<Record<string, string>> = {
     COMPACTION_PROMPT: 'npm run packs:evaluate -- --no-packs --book-level',
     QUESTION_ORDER_PROMPT: 'npm run packs:evaluate -- --no-packs --question-order',
     DRAFT_READ_PROMPT: 'npm run packs:evaluate -- --no-packs --draft-read',
+    MATERIAL_LOGLINE_PROMPT: 'npm run packs:evaluate -- --no-packs --materials',
+    MATERIAL_SYNOPSIS_PROMPT: 'npm run packs:evaluate -- --no-packs --materials',
+    MATERIAL_QUERY_LETTER_PROMPT: 'npm run packs:evaluate -- --no-packs --materials',
+    MATERIAL_BLURB_PROMPT: 'npm run packs:evaluate -- --no-packs --materials',
+    MATERIAL_COMPARABLE_TITLES_PROMPT: 'npm run packs:evaluate -- --no-packs --materials',
+    MATERIAL_SERIES_POTENTIAL_PROMPT: 'npm run packs:evaluate -- --no-packs --materials',
+    MATERIAL_STORE_DESCRIPTION_PROMPT: 'npm run packs:evaluate -- --no-packs --materials',
+    MATERIAL_KEYWORDS_PROMPT: 'npm run packs:evaluate -- --no-packs --materials',
+    MATERIAL_AUTHOR_BIO_PROMPT: 'npm run packs:evaluate -- --no-packs --materials',
 };
 
 /** Prompts that are not product features, each with the reason it has no product evaluation record. */
@@ -134,6 +145,7 @@ describe('every record pins the prompt and packs as they are now', () => {
         ['COMPACTION_PROMPT', compactionRecord, compactionPromptHash],
         ['QUESTION_ORDER_PROMPT', questionOrderRecord, questionOrderPromptHash],
         ['DRAFT_READ_PROMPT', draftReadRecord, draftReadPromptHash],
+        ['MATERIAL_*_PROMPT (the nine materials)', materialsRecord, materialsPromptHash],
     ] as const)('the %s record names the prompt’s content hash now', (_name, record, current) => {
         expect((record as { promptHash?: string }).promptHash).toBe(current());
     });
@@ -166,6 +178,8 @@ describe('every record pins the prompt and packs as they are now', () => {
         if (!questionOrder.ok) refusals.push(`question order: ${questionOrder.reason}`);
         const draftRead = checkDraftReadRecord(draftReadRecord);
         if (!draftRead.ok) refusals.push(`draft read: ${draftRead.reason}`);
+        const materials = checkMaterialsRecord(materialsRecord);
+        if (!materials.ok) refusals.push(`materials: ${materials.reason}`);
         expect(refusals).toEqual([]);
     });
 });

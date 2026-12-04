@@ -22,6 +22,11 @@
  *       evaluation-record.json). Re-run after editing the set, the extraction
  *       prompt or its output schema.
  *
+ *   npm run packs:evaluate -- --materials [--no-packs]
+ *       The submission materials' set (Phase 6.3, D40): one record for the nine material prompts, written
+ *       beside the set (src/lib/materials/evals/evaluation-record.json). Re-run after editing the set, a
+ *       material prompt or the output schema.
+ *
  *   npm run packs:evaluate -- --draft-read [--no-packs]
  *       also the nightly draft reading's set (Phase 5.3, D35): the reference
  *       reader's record beside the set (src/lib/draft-facts/evals/
@@ -125,6 +130,8 @@ import { bibleFactEvalSet } from '../src/lib/facts/evals/eval-set';
 import { BIBLE_FACTS_PROMPT_VERSION } from '../src/lib/facts/prompt';
 import { checkDraftReadRecord, DRAFT_READ_RECORD_FORMAT, draftReadPromptHash, modelDraftReadAnswers, structuralDraftReadRecord } from '../src/lib/draft-facts/evals/evaluation';
 import { draftReadEvalSet } from '../src/lib/draft-facts/evals/eval-set';
+import { checkMaterialsRecord, modelMaterialAnswers, modelMaterialsRecord, structuralMaterialsRecord } from '../src/lib/materials/evals/evaluation';
+import type { MaterialKind } from '../src/lib/materials/vocabulary';
 import { DRAFT_READ_PROMPT_VERSION } from '../src/lib/draft-facts/prompt';
 
 import { CONTINUITY_RECORD_FORMAT, continuityPromptHash, checkContinuityRecord, modelContinuityAnswers, structuralContinuityRecord, type ContinuitySetReport } from '../src/lib/continuity/evals/evaluation';
@@ -217,6 +224,18 @@ async function runContinuityEvaluation(checker: FactExtractor | null, modelId: s
     return check.ok
         ? { passed: true, detail: `${check.grades.length} cases, precision ${fmt(check.precision)}${rates(check.report)}` }
         : { passed: false, detail: `${check.reason}: ${check.detail}${rates(check.report)}` };
+}
+
+/** Where the structural materials record is written (beside the set), relative to the repository. */
+const MATERIALS_RECORD_RELATIVE = 'src/lib/materials/evals/evaluation-record.json';
+
+/** The submission materials' set (6.3): one record over the nine prompts, written to `file` and checked as the gates check it. */
+async function runMaterialsEvaluation(drafterFor: ((kind: MaterialKind) => FactExtractor) | null, modelId: string | null, file: string): Promise<{ passed: boolean; detail: string }> {
+    const record = drafterFor ? modelMaterialsRecord(await modelMaterialAnswers(drafterFor), modelId ?? 'model') : structuralMaterialsRecord();
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, JSON.stringify(record, null, 2) + '\n');
+    const check = checkMaterialsRecord(record);
+    return check.ok ? { passed: true, detail: `${record.answers.length} cases` } : { passed: false, detail: `${check.reason}: ${check.detail}` };
 }
 
 /** Where the structural draft-reading record is written (beside the set), relative to the repository. */
@@ -338,7 +357,7 @@ function fail(message: string, code: number): never {
 }
 
 /** The wired model generator in a throwaway workspace, and what it closes. */
-async function modelGenerator(): Promise<{ generator: QuestionGenerator; reconciler: Reconciler; researcher: Researcher; extractor: FactExtractor; extractorId: string; bibleExtractor: FactExtractor; bibleExtractorId: string; continuityChecker: FactExtractor; continuityCheckerId: string; draftReader: FactExtractor; draftReaderId: string; stressTester: FactExtractor; stressTesterId: string; gapRanker: FactExtractor; gapRankerId: string; summarizer: FactExtractor; summarizerId: string; orderer: FactExtractor; ordererId: string; judge: Judge; proseJudgeCall: ProseJudgeCaller; id: string; reconcilerId: string; rephraserId: string; close: () => Promise<void> }> {
+async function modelGenerator(): Promise<{ generator: QuestionGenerator; reconciler: Reconciler; researcher: Researcher; extractor: FactExtractor; extractorId: string; bibleExtractor: FactExtractor; bibleExtractorId: string; continuityChecker: FactExtractor; continuityCheckerId: string; draftReader: FactExtractor; draftReaderId: string; materialDrafter: (kind: MaterialKind) => FactExtractor; materialDrafterId: string; stressTester: FactExtractor; stressTesterId: string; gapRanker: FactExtractor; gapRankerId: string; summarizer: FactExtractor; summarizerId: string; orderer: FactExtractor; ordererId: string; judge: Judge; proseJudgeCall: ProseJudgeCaller; id: string; reconcilerId: string; rephraserId: string; close: () => Promise<void> }> {
     if (!process.env.ANTHROPIC_API_KEY?.trim()) fail('ANTHROPIC_API_KEY is not set: a model run never falls back to the structural generator', 2);
     if (!process.env.DATABASE_URL) fail('a model run needs DATABASE_URL (a migrated database: the call ledger and the spend ceiling live there)', 2);
     const budget = (() => {
@@ -401,6 +420,10 @@ async function modelGenerator(): Promise<{ generator: QuestionGenerator; reconci
     const { defaultDraftReader } = await import('../src/lib/draft-facts/model-seam');
     const { DRAFT_READ_PROMPT } = await import('../src/lib/draft-facts/prompt');
     const draftReader = defaultDraftReader(ctx);
+    const { defaultMaterialDrafter } = await import('../src/lib/materials/model-seam');
+    const { MATERIAL_SYNOPSIS_PROMPT, MATERIAL_LOGLINE_PROMPT } = await import('../src/lib/materials/prompt');
+    const materialDrafter = (kind: MaterialKind) => defaultMaterialDrafter(ctx, kind);
+    const materialDrafterId = `${modelForTier(MATERIAL_LOGLINE_PROMPT.tier)}+${modelForTier(MATERIAL_SYNOPSIS_PROMPT.tier)}`;
     const { defaultStressTester } = await import('../src/lib/stress-test/model-seam');
     const { STRESS_TEST_PROMPT } = await import('../src/lib/stress-test/prompt');
     const { defaultGapRanker } = await import('../src/lib/gap-hunt/model-seam');
@@ -419,7 +442,7 @@ async function modelGenerator(): Promise<{ generator: QuestionGenerator; reconci
         orderer: defaultQuestionOrderer(ctx),
         ordererId: modelForTier(QUESTION_ORDER_PROMPT.tier),
     };
-    return { ...book, generator, reconciler, researcher, extractor, extractorId: modelForTier(EXTRACT_PROMPT.tier), bibleExtractor, bibleExtractorId: modelForTier(BIBLE_FACTS_PROMPT.tier), continuityChecker, continuityCheckerId: modelForTier(CONTINUITY_PROMPT.tier), draftReader, draftReaderId: modelForTier(DRAFT_READ_PROMPT.tier), judge, proseJudgeCall, id, reconcilerId: modelForTier(RECONCILE_PROMPT.tier), rephraserId: modelForTier(REPHRASE_PROMPT.tier), close: () => prisma.$disconnect() };
+    return { ...book, generator, reconciler, researcher, extractor, extractorId: modelForTier(EXTRACT_PROMPT.tier), bibleExtractor, bibleExtractorId: modelForTier(BIBLE_FACTS_PROMPT.tier), continuityChecker, continuityCheckerId: modelForTier(CONTINUITY_PROMPT.tier), draftReader, draftReaderId: modelForTier(DRAFT_READ_PROMPT.tier), materialDrafter, materialDrafterId, judge, proseJudgeCall, id, reconcilerId: modelForTier(RECONCILE_PROMPT.tier), rephraserId: modelForTier(REPHRASE_PROMPT.tier), close: () => prisma.$disconnect() };
 }
 
 async function main(): Promise<void> {
@@ -483,6 +506,11 @@ async function main(): Promise<void> {
             const file = args.out ? path.join(path.resolve(args.out), 'draft-read', 'evaluation-record.json') : path.resolve(DRAFT_READ_RECORD_RELATIVE);
             draftRead = await runDraftReadEvaluation(model?.draftReader ?? null, model?.draftReaderId ?? null, file);
         }
+        let materials = null;
+        if (args.materials) {
+            const file = args.out ? path.join(path.resolve(args.out), 'materials', 'evaluation-record.json') : path.resolve(MATERIALS_RECORD_RELATIVE);
+            materials = await runMaterialsEvaluation(model?.materialDrafter ?? null, model?.materialDrafterId ?? null, file);
+        }
         let continuity = null;
         if (args.continuity) {
             const file = args.out ? path.join(path.resolve(args.out), 'continuity', 'evaluation-record.json') : path.resolve(CONTINUITY_RECORD_RELATIVE);
@@ -500,6 +528,7 @@ async function main(): Promise<void> {
         for (const b of bookLevel ?? []) out(`${b.name}: ${b.passed ? 'passed' : 'NOT passed'} (${b.detail}).`);
         if (questionOrder) out(`Question order: ${questionOrder.passed ? 'passed' : 'NOT passed'} (${questionOrder.detail}).`);
         if (continuity) out(`Continuity: ${continuity.passed ? 'passed' : 'NOT passed'} (${continuity.detail}).`);
+        if (materials) out(`Materials: ${materials.passed ? 'passed' : 'NOT passed'} (${materials.detail}).`);
         if (draftRead) out(`Draft read: ${draftRead.passed ? 'passed' : 'NOT passed'} (${draftRead.detail}).`);
         if (bibleFacts) out(`Bible facts: ${bibleFacts.passed ? 'passed' : 'NOT passed'} (${bibleFacts.detail}).`);
         if (sources) out(`Sources: ${sources.passed ? 'passed' : 'NOT passed'} (${sources.detail}).`);
@@ -515,6 +544,7 @@ async function main(): Promise<void> {
             (!sources || sources.passed) &&
             (!bibleFacts || bibleFacts.passed) &&
             (!draftRead || draftRead.passed) &&
+            (!materials || materials.passed) &&
             (!continuity || continuity.passed) &&
             (!bookLevel || bookLevel.every((b) => b.passed)) &&
             (!questionOrder || questionOrder.passed) &&

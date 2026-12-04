@@ -3052,5 +3052,201 @@
             "UPLOAD_INFECTED": "The virus scan flagged that file.",
             "PAYLOAD_TOO_LARGE": "That file is larger than a cover may be (10 MB)."
         }
+    },
+    "materials": {
+        "title": "Materials",
+        "subtitle": "Drafts from your answers, for you to edit",
+        "intro": "Each material starts with a few questions. Inkquisitor then puts together a draft using only your answers and the facts in your bible, and shows where every sentence came from. A sentence it cannot trace to what you wrote is left out. The draft is yours to edit; it never touches your manuscript or your bible.",
+        "draftLabel": "A draft from your answers",
+        "versionDrafted": "Version {n}, drafted from your answers",
+        "versionEdited": "Version {n}, edited by you",
+        "sentences": "The draft's sentences",
+        "flagged": "This sentence seems to speak to the product rather than about your book. Check it before you use it.",
+        "refusedCount": "{count, plural, one {# sentence was} other {# sentences were}} left out because they could not be traced to your answers or your bible.",
+        "interview": "Questions",
+        "answersSaved": "Answers saved.",
+        "oneALine": "One a line.",
+        "unanswered": "Not answered yet.",
+        "saveAnswers": "Save answers",
+        "drafted": "Draft ready. Every sentence shows where it came from.",
+        "editDraft": "Edit",
+        "versionsButton": "{count, plural, one {# version} other {# versions}}",
+        "draft": "Draft from my answers (at most {worst})",
+        "answeredByBook": {
+            "logline": "Your book's logline answers this, so it is not asked here.",
+            "genre": "Your book's genre answers this, so it is not asked here.",
+            "audience": "Your book's audience answers this, so it is not asked here."
+        },
+        "status": {
+            "INTERVIEW": "Questions to answer",
+            "READY": "Ready to draft",
+            "DRAFTED": "Drafted"
+        },
+        "blocked": {
+            "NOT_READY": "{count, plural, one {Answer # more question} other {Answer # more questions}} to draft this.",
+            "AI_UNAVAILABLE": "Drafting is not available right now.",
+            "NOT_EVALUATED": "This material cannot be drafted on this deployment yet.",
+            "CALL_OVER_BUDGET": "Your answers are too long for one draft. Shorten them and try again.",
+            "WORKSPACE_CEILING": "This workspace has reached its AI limit for the month."
+        },
+        "confirm": {
+            "title": "Draft the {material}?",
+            "body": "One AI call puts the draft together from your answers and your bible. It costs at most {worst}.",
+            "label": "Draft (at most {worst})"
+        },
+        "citation": {
+            "title": "Where this sentence came from",
+            "answer": "Your answer to “{question}”:",
+            "answerChanged": "you have changed this answer since",
+            "fact": "From your bible:",
+            "factGone": "no longer in your bible",
+            "book": {
+                "title": "Your book's title",
+                "logline": "Your book's logline",
+                "genre": "Your book's genre",
+                "audience": "Your book's audience"
+            },
+            "missing": "A source that is no longer there",
+            "own": "Your own words"
+        },
+        "edit": {
+            "title": "Edit the draft",
+            "help": "A sentence you change becomes your own and no longer cites a source. Sentences you leave alone keep theirs.",
+            "sentence": "Sentence {n}",
+            "paragraphStarts": "Starts a paragraph",
+            "paragraphSame": "Same paragraph",
+            "remove": "Remove",
+            "add": "Add a sentence",
+            "save": "Save as a new version",
+            "cancel": "Cancel",
+            "saved": "Saved as a new version."
+        },
+        "versions": {
+            "title": "Versions",
+            "help": "Every draft and every edit is kept. Open one to read it.",
+            "drafted": "Version {n}, drafted, {at}",
+            "edited": "Version {n}, edited, {at}",
+            "open": "Open version {n}",
+            "back": "Back to the list",
+            "more": "Show older versions"
+        },
+        "kinds": {
+            "LOGLINE": {
+                "title": "Logline",
+                "help": "One or two sentences: who the story is about, what they want and what stands in their way."
+            },
+            "SYNOPSIS": {
+                "title": "Synopsis",
+                "help": "The whole story on one page, beginning to end, the ending included."
+            },
+            "QUERY_LETTER": {
+                "title": "Query letter",
+                "help": "The body of a letter to a literary agent, and a version of it for each agent you write to."
+            },
+            "BLURB": {
+                "title": "Back-cover blurb",
+                "help": "A hook, the trouble and the question a reader is left with, never the ending."
+            },
+            "COMPARABLE_TITLES": {
+                "title": "Comparable titles",
+                "help": "The published books you name as close to yours, and why each fits. Inkquisitor never suggests a title."
+            },
+            "SERIES_POTENTIAL": {
+                "title": "Series potential",
+                "help": "Whether the book stands alone, and what later books could carry."
+            },
+            "STORE_DESCRIPTION": {
+                "title": "Store description",
+                "help": "The description on a store listing, checked against each store's length and format limits."
+            },
+            "KEYWORDS": {
+                "title": "Keywords and categories",
+                "help": "Search keywords for a store listing, and the categories you choose, checked against each store's limits."
+            },
+            "AUTHOR_BIO": {
+                "title": "Author bio",
+                "help": "A short bio about you, written once for the whole workspace and shown with every book."
+            }
+        },
+        "reasons": {
+            "generic": "That did not work. Try again.",
+            "NOT_READY": "Answer the questions this draft needs first.",
+            "AI_UNAVAILABLE": "Drafting is not available right now.",
+            "AI_DISABLED": "AI features are switched off on this deployment.",
+            "MATERIAL_NOT_EVALUATED": "This material cannot be drafted on this deployment yet.",
+            "CALL_OVER_BUDGET": "Your answers are too long for one draft. Shorten them and try again.",
+            "WORKSPACE_CEILING": "This workspace has reached its AI limit for the month.",
+            "ESTIMATE_CHANGED": "The cost changed since it was shown. Check the new figure and try again.",
+            "MODEL_RATE_LIMITED": "Too many AI calls this minute. Try again shortly.",
+            "NOTHING_GROUNDED": "No sentence of the draft could be traced to your answers, so nothing was saved. Add more detail and try again.",
+            "GUARD_REFUSED": "The draft could not be made from what you wrote.",
+            "DRAFT_FAILED": "The draft could not be made just now. Try again.",
+            "VERSION_CONFLICT": "This changed since you opened it. Reload the page and try again.",
+            "NO_DRAFT": "There is no draft to edit yet.",
+            "VERSIONS_SPENT": "This material holds as many versions as it can.",
+            "ITEM_UNKNOWN": "A sentence you edited is no longer in the draft. Reload the page and try again.",
+            "ITEM_DUPLICATE": "A sentence appears twice.",
+            "ITEM_INVALID": "A sentence is empty or too long.",
+            "TOO_MANY_ITEMS": "The draft has more sentences than this material takes.",
+            "EDIT_EMPTY": "A version needs at least one sentence.",
+            "ANSWER_REVISIONS_SPENT": "This answer has been changed as often as it can be.",
+            "QUESTION_UNKNOWN": "That question is not one of this material's.",
+            "AGENT_NAME_REQUIRED": "Name the agent.",
+            "NO_QUERY_LETTER": "Draft the query letter first.",
+            "VARIANTS_FULL": "This book holds as many query letters as it can."
+        },
+        "variants": {
+            "title": "A version for each agent",
+            "help": "Name the agent and add a line written for them. The rest of the letter is your query letter's newest version.",
+            "none": "No agent-specific versions yet.",
+            "for": "For {agent}",
+            "basedOn": "From version {n} of the query letter",
+            "agentName": "Agent's name",
+            "personalLine": "A line for this agent",
+            "personalLineHelp": "Why you are writing to them in particular. Your own words; nothing is drafted here.",
+            "greeting": "Dear {agent},",
+            "draftLabel": "A draft from your answers",
+            "outdated": "The query letter has a newer version.",
+            "rebase": "Use the newest version",
+            "edit": "Edit",
+            "remove": "Remove",
+            "save": "Save",
+            "cancel": "Cancel",
+            "saved": "Saved.",
+            "add": "Add a version for an agent",
+            "added": "Added.",
+            "removed": "Removed the version for {agent}.",
+            "undo": "Undo"
+        },
+        "stores": {
+            "title": "Store limits",
+            "help": "Your store description, keywords and categories against each store's published limits.",
+            "status": {
+                "OK": "Within the limits",
+                "VIOLATIONS": "Over a limit",
+                "NOT_ASSESSED": "Not assessed"
+            },
+            "violation": {
+                "DESCRIPTION_TOO_LONG": "The description is {actual} characters; this store takes {limit}.",
+                "DESCRIPTION_TAG_NOT_ALLOWED": "The description uses the {tag} tag, which this store does not take.",
+                "DESCRIPTION_PARAGRAPHS_NOT_ALLOWED": "This store takes the description as one block, without paragraphs.",
+                "KEYWORDS_TOO_MANY": "{actual} keywords; this store takes {limit}.",
+                "KEYWORD_TOO_LONG": "Keyword {n} is {actual} characters; this store takes {limit}.",
+                "CATEGORIES_TOO_MANY": "{actual} categories; this store takes {limit}.",
+                "CATEGORY_TOO_LONG": "Category {n} is {actual} characters; this store takes {limit}."
+            },
+            "unchecked": "{count, plural, one {# limit is} other {# limits are}} not published by this store, so not checked.",
+            "unverified": "These limits were written down from each store's help pages and have not yet been checked against them. Check the store's own page before you publish."
+        },
+        "bio": {
+            "reused": "Your author bio belongs to the whole workspace and is shown with every book.",
+            "none": "No author bio yet.",
+            "edit": "Edit your author bio",
+            "open": "Read the author bio",
+            "pageTitle": "Author bio",
+            "pageDescription": "A short bio about you, put together from your answers. It is written once and shown with every book in this workspace.",
+            "link": "Author bio",
+            "linkHelp": "A short bio about you, shown with every book's materials."
+        }
     }
 }

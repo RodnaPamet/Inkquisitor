@@ -106,6 +106,10 @@ model Book {
   exports              Export[]
   exportSnapshots      ExportSnapshot[]
   exportCovers         ExportCover[]
+  /// Phase 6.3 (D40): the book's submission and launch materials (answers, versions, per-agent query letters).
+  materialAnswers      MaterialAnswer[]
+  materialVersions     MaterialVersion[]
+  queryLetterVariants  QueryLetterVariant[]
 
   @@unique([workspaceId, id])
   /// The books list: a workspace's live books, most recently updated first.

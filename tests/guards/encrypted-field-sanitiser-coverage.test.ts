@@ -188,6 +188,14 @@ const COVERAGE: Readonly<Record<string, Classification>> = {
         sanitiser: 'newFileKey',
         derived: 'A random 256-bit key, base64, made by newFileKey: no author text.',
     },
+    // Phase 6.3 (D40): the materials. An answer is plain text (one line an item for a list question); a version's
+    // items are one JSON string, each item's text one plain line; an agent's name one line, the personal line paragraphs.
+    'MaterialAnswer.text': { repository: 'MaterialAnswerRepository', writeMethods: ['create'], sanitiser: 'sanitiseMaterialAnswerForStorage' },
+    'MaterialVersion.content': { repository: 'MaterialVersionRepository', writeMethods: ['create'], sanitiser: 'sanitiseMaterialContentForStorage' },
+    'QueryLetterVariant.agentName': { repository: 'QueryLetterVariantRepository', writeMethods: ['create', 'update'], sanitiser: 'sanitiseQueryVariantForStorage' },
+    'QueryLetterVariant.personalLine': { repository: 'QueryLetterVariantRepository', writeMethods: ['create', 'update'], sanitiser: 'sanitiseQueryVariantForStorage' },
+    'AuthorBioAnswer.text': { repository: 'AuthorBioAnswerRepository', writeMethods: ['create'], sanitiser: 'sanitiseMaterialAnswerForStorage' },
+    'AuthorBioVersion.content': { repository: 'AuthorBioVersionRepository', writeMethods: ['create'], sanitiser: 'sanitiseMaterialContentForStorage' },
 };
 
 /** Each repository object and the one file allowed to write its model through Prisma. */
@@ -232,6 +240,11 @@ const REPOSITORIES: Readonly<Record<string, { file: string; model: string }>> = 
     ExportSnapshotRepository: { file: 'src/app-layer/repositories/export-file.repository.ts', model: 'ExportSnapshot' },
     ExportFileRepository: { file: 'src/app-layer/repositories/export-file.repository.ts', model: 'Export' },
     ExportCoverRepository: { file: 'src/app-layer/repositories/export-file.repository.ts', model: 'ExportCover' },
+    MaterialAnswerRepository: { file: 'src/app-layer/repositories/materials.repository.ts', model: 'MaterialAnswer' },
+    MaterialVersionRepository: { file: 'src/app-layer/repositories/materials.repository.ts', model: 'MaterialVersion' },
+    QueryLetterVariantRepository: { file: 'src/app-layer/repositories/materials.repository.ts', model: 'QueryLetterVariant' },
+    AuthorBioAnswerRepository: { file: 'src/app-layer/repositories/materials.repository.ts', model: 'AuthorBioAnswer' },
+    AuthorBioVersionRepository: { file: 'src/app-layer/repositories/materials.repository.ts', model: 'AuthorBioVersion' },
 };
 
 /** Wrappers, where each is defined and what it must call; the chain must end at a primitive. */
@@ -274,6 +287,9 @@ const WRAPPERS: Readonly<Record<string, { file: string; calls: readonly string[]
     sanitiseFindingDetail: { file: 'src/lib/prose-checks/storage.ts', calls: ['cleanDetailString'] },
     cleanDetailString: { file: 'src/lib/prose-checks/storage.ts', calls: ['plainLine'] },
     sanitiseValidationMessages: { file: 'src/lib/export/storage.ts', calls: ['plainLine'] },
+    sanitiseMaterialAnswerForStorage: { file: 'src/lib/materials/storage.ts', calls: ['plainLine', 'plainBlock'] },
+    sanitiseMaterialContentForStorage: { file: 'src/lib/materials/storage.ts', calls: ['plainLine'] },
+    sanitiseQueryVariantForStorage: { file: 'src/lib/materials/storage.ts', calls: ['plainLine', 'plainBlock'] },
 };
 
 const WRITE_OPS = ['create', 'createMany', 'createManyAndReturn', 'update', 'updateMany', 'updateManyAndReturn', 'upsert'];

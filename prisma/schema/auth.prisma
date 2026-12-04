@@ -82,6 +82,12 @@ model User {
   staleFlagsDismissed     StaleFlag[]            @relation("StaleFlagDismissedBy")
   stressTestsRequested    StressTest[]           @relation("StressTestRequestedBy")
   gapHuntsRun             GapHunt[]              @relation("GapHuntCreatedBy")
+  /// Phase 6.3: material answers, versions and per-agent query letters, and the workspace's author bio.
+  materialAnswers         MaterialAnswer[]       @relation("MaterialAnswerCreatedBy")
+  materialVersions        MaterialVersion[]      @relation("MaterialVersionCreatedBy")
+  queryLetterVariants     QueryLetterVariant[]   @relation("QueryLetterVariantCreatedBy")
+  authorBioAnswers        AuthorBioAnswer[]      @relation("AuthorBioAnswerCreatedBy")
+  authorBioVersions       AuthorBioVersion[]     @relation("AuthorBioVersionCreatedBy")
   /// Phase 3.1: story-map snapshots this person's saves wrote; the link is
   /// cleared (and the snapshot kept) when the person is deleted.
   mapSnapshots            MapSnapshot[]
