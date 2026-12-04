@@ -6,7 +6,7 @@
  * two compared versions are fetched when they are picked and kept (a version never changes); until both have arrived
  * the diff body is hidden, so a half-loaded comparison never reads as a change (the bible history's rule).
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { cn } from '@inkquisitor/ui/lib/cn';
 import { VersionDiff } from '@/components/ui/VersionDiff';
@@ -30,31 +30,29 @@ export function MaterialVersionsDiff({ versions, actions }: { versions: Versions
     const [failed, setFailed] = useState<ReadonlySet<number>>(new Set());
     const requested = useRef(new Set<number>());
 
-    const load = useCallback(
-        async (n: number) => {
-            if (requested.current.has(n)) return;
-            requested.current.add(n);
-            setFailed((s) => {
-                if (!s.has(n)) return s;
-                const next = new Set(s);
-                next.delete(n);
-                return next;
-            });
-            try {
-                const version = await actions.version(n);
-                setTexts((m) => new Map(m).set(n, materialDiffText(version)));
-            } catch {
-                requested.current.delete(n);
-                setFailed((s) => new Set(s).add(n));
-            }
-        },
-        [actions],
-    );
-
+    // Each compared version is fetched once, when it is picked; the state is set in the request's callbacks, never
+    // in the effect itself. A failed one is asked for again when it is picked again.
     useEffect(() => {
-        if (selection.from) void load(selection.from);
-        if (selection.to) void load(selection.to);
-    }, [selection, load]);
+        for (const n of [selection.from, selection.to]) {
+            if (!n || requested.current.has(n)) continue;
+            requested.current.add(n);
+            actions.version(n).then(
+                (version) => {
+                    setTexts((m) => new Map(m).set(n, materialDiffText(version)));
+                    setFailed((f) => {
+                        if (!f.has(n)) return f;
+                        const next = new Set(f);
+                        next.delete(n);
+                        return next;
+                    });
+                },
+                () => {
+                    requested.current.delete(n);
+                    setFailed((f) => new Set(f).add(n));
+                },
+            );
+        }
+    }, [selection, actions]);
 
     if (versions.length < 2) return null;
     const ready = texts.has(selection.from) && texts.has(selection.to);
