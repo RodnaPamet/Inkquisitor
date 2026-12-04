@@ -187,6 +187,22 @@ Apache License, Version 2.0
   project is distributed under the Apache License, Version 2.0:
   https://www.apache.org/licenses/LICENSE-2.0
 
+  FasterXML jackson-core, jackson-databind and jackson-annotations 2.18.11
+  https://github.com/FasterXML/jackson
+  Google Guava 33.8.0-jre
+  https://github.com/google/guava
+  Apache HttpComponents httpcore5 and httpcore5-h2 5.4.3, httpclient5 5.6.4
+  https://hc.apache.org/
+
+  Libraries EPUBCheck 5.4.0 bundles, replaced in the inkquisitor-exporter
+  image by these later releases because the bundled ones carry fixed HIGH
+  vulnerabilities (review of Phase 6.2). Each jar is downloaded from Maven
+  Central at build time by scripts/fetch-epubcheck.sh, pinned by version and
+  SHA-256, and shipped unmodified, carrying its own LICENSE and NOTICE files
+  where the project provides them; none is in this repository. The projects
+  are distributed under the Apache License, Version 2.0:
+  https://www.apache.org/licenses/LICENSE-2.0
+
 BSD 3-Clause License
 
   Snowball (the English stemming algorithm, "Porter2", and its test data)
@@ -276,17 +292,20 @@ BSD 3-Clause License
     NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
     SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-  EPUBCheck (w3c/epubcheck, release 5.3.0)
+  EPUBCheck (w3c/epubcheck, release 5.4.0)
   https://github.com/w3c/epubcheck
   Copyright © 2007 Adobe Systems Incorporated, © 2008 IDPF, © 2017 W3C (MIT,
   ERCIM, Keio, Beihang)
 
   The EPUB validator the exporter runs as a separate process (Phase 6.2,
   decision D39). The release archive is downloaded at build time by
-  scripts/fetch-epubcheck.sh, its SHA-256 verified, and shipped unmodified in
-  the inkquisitor-exporter image (deploy/exporter/Dockerfile) with its own
+  scripts/fetch-epubcheck.sh, its SHA-256 verified, and shipped in the
+  inkquisitor-exporter image (deploy/exporter/Dockerfile) with its own
   LICENSE.txt, THIRD-PARTY.txt and licenses/ folder; it is not in this
-  repository. EPUBCheck is distributed under the BSD 3-Clause License (its
+  repository. epubcheck.jar is unmodified; seven of the libraries in its lib/
+  folder are replaced by later, fixed releases of the same projects (listed
+  under the Apache License, Version 2.0, above), so THIRD-PARTY.txt names the
+  versions the release bundled rather than the ones shipped. EPUBCheck is distributed under the BSD 3-Clause License (its
   terms as reproduced above for Snowball, with EPUBCheck's own copyright
   holders), and bundles third-party libraries under their own
   licences, listed in its THIRD-PARTY.txt.
