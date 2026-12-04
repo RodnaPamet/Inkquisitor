@@ -9,8 +9,34 @@
  * `ExportCoverRepository.create` (the encrypted-field guard holds it).
  */
 import type { ExportKind, ExportSnapshotKind, Prisma } from '@prisma/client';
+import { EXPORT_QUEUED_STALE_MS, EXPORT_RUNNING_STALE_MS } from '@/lib/export/options';
 
 type Db = Prisma.TransactionClient;
+
+/**
+ * `effectiveExportState`'s stale rule as a filter: a QUEUED row past `EXPORT_QUEUED_STALE_MS` since it was made, a
+ * RUNNING one past `EXPORT_RUNNING_STALE_MS` since it started (or was made, when it never says). `stale: false` is
+ * every in-flight row the rule leaves live.
+ */
+function inFlightWhere(now: Date, stale: boolean): Prisma.ExportWhereInput {
+    const queuedEdge = new Date(now.getTime() - EXPORT_QUEUED_STALE_MS);
+    const runningEdge = new Date(now.getTime() - EXPORT_RUNNING_STALE_MS);
+    return stale
+        ? {
+              OR: [
+                  { status: 'QUEUED', createdAt: { lt: queuedEdge } },
+                  { status: 'RUNNING', startedAt: { lt: runningEdge } },
+                  { status: 'RUNNING', startedAt: null, createdAt: { lt: runningEdge } },
+              ],
+          }
+        : {
+              OR: [
+                  { status: 'QUEUED', createdAt: { gte: queuedEdge } },
+                  { status: 'RUNNING', startedAt: { gte: runningEdge } },
+                  { status: 'RUNNING', startedAt: null, createdAt: { gte: runningEdge } },
+              ],
+          };
+}
 
 export const EXPORT_SELECT = {
     id: true,
@@ -38,6 +64,8 @@ export const EXPORT_SELECT = {
     finishedAt: true,
     expiresAt: true,
     createdAt: true,
+    /** When its recorded version was made (it is kept `EXPORT_SNAPSHOT_RETENTION_DAYS` from then). */
+    snapshot: { select: { createdAt: true } },
 } as const satisfies Prisma.ExportSelect;
 
 export type ExportRow = Prisma.ExportGetPayload<{ select: typeof EXPORT_SELECT }>;
@@ -100,14 +128,40 @@ export const ExportFileRepository = {
         return db.export.findMany({ where: { workspaceId, id: { in: [...ids] }, validationMessages: { not: null } }, select: { id: true, validationMessages: true }, take: ids.length });
     },
 
-    /** Exports of the book still queued or running (the in-flight bound reads them, then applies the stale rule). */
-    listInFlight(db: Db, workspaceId: string, bookId: string, take: number) {
+    /**
+     * Serialise the book's export requests (and rebuilds) to commit: the in-flight bound counts and then inserts, and
+     * under READ COMMITTED two requests that both counted four would both insert (review of 6.2). Taken first in the
+     * request's transaction, before the count.
+     */
+    async lockRequests(db: Db, bookId: string): Promise<void> {
+        await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'export-requests:' + bookId}))`;
+    },
+
+    /** The book's exports queued or running and not yet past the stale rule (the in-flight bound counts them). */
+    countInFlight(db: Db, workspaceId: string, bookId: string, now: Date): Promise<number> {
+        return db.export.count({ where: { workspaceId, bookId, ...inFlightWhere(now, false) } });
+    },
+
+    /** Workspaces holding an export its exporter lost (ids only; the retention's discovery). */
+    async listStaleWorkspaces(db: Db, now: Date, take: number): Promise<string[]> {
+        const rows = await db.export.groupBy({ by: ['workspaceId'], where: inFlightWhere(now, true), orderBy: { workspaceId: 'asc' }, take });
+        return rows.map((r) => r.workspaceId);
+    },
+
+    /** A workspace's exports its exporter lost, oldest first (ids, the book and the kind only). */
+    listStale(db: Db, workspaceId: string, now: Date, take: number) {
         return db.export.findMany({
-            where: { workspaceId, bookId, status: { in: ['QUEUED', 'RUNNING'] } },
-            select: { id: true, status: true, failureReason: true, startedAt: true, createdAt: true },
-            orderBy: [{ createdAt: 'desc' }],
+            where: { workspaceId, ...inFlightWhere(now, true) },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            select: { id: true, bookId: true, kind: true },
             take,
         });
+    },
+
+    /** A lost export (still past the stale rule) → FAILED INTERRUPTED, as it already reads. */
+    async markInterrupted(db: Db, workspaceId: string, id: string, now: Date): Promise<boolean> {
+        const r = await db.export.updateMany({ where: { workspaceId, id, ...inFlightWhere(now, true) }, data: { status: 'FAILED', failureReason: 'INTERRUPTED', finishedAt: now } });
+        return r.count === 1;
     },
 
     /** QUEUED → RUNNING, only if still QUEUED (of two exporters, one claims it). */
@@ -121,10 +175,23 @@ export const ExportFileRepository = {
         return r.count === 1;
     },
 
-    /** RUNNING → READY with its file, only if still RUNNING. */
+    /**
+     * Serialise the READY step of the book's exports of one kind to commit. `expireOlderOfKind` only sees exports
+     * already READY when its statement starts, so two builds of a kind finishing together each missed the other and
+     * both were kept (review of 6.2). Taken first in the READY transaction.
+     */
+    async lockKind(db: Db, bookId: string, kind: ExportKind): Promise<void> {
+        await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'export-kind:' + bookId + ':' + kind}))`;
+    },
+
+    /**
+     * RUNNING → READY with its file, only if still RUNNING and its recorded version still stands: the scene purge
+     * deletes a version holding a purged scene (its `snapshotId` set NULL), and a build that read it before then must
+     * not keep that text for another 30 days (review of 6.2).
+     */
     async markReady(db: Db, workspaceId: string, id: string, w: ReadyWrite): Promise<boolean> {
         const r = await db.export.updateMany({
-            where: { workspaceId, id, status: 'RUNNING' },
+            where: { workspaceId, id, status: 'RUNNING', snapshotId: { not: null } },
             data: {
                 status: 'READY',
                 objectKey: w.objectKey,
@@ -202,9 +269,15 @@ export const ExportReadRepository = {
         return { words: words._sum.wordCount ?? 0, scenes, elements };
     },
 
-    /** The requester's display name, the manuscript's byline (app_user reads `User.name`, never more). */
-    requesterName(db: Db, userId: string) {
-        return db.user.findFirst({ where: { id: userId }, select: { name: true } }).then((row) => row?.name ?? null);
+    /**
+     * The workspace OWNER's account name, the byline when the book has no pen name (owner decision 2026-12-04: never
+     * the requester's, so an EDITOR's export carries the author's name). The oldest OWNER membership; app_user reads
+     * `User.name`, never more.
+     */
+    ownerName(db: Db, workspaceId: string): Promise<string | null> {
+        return db.workspaceMembership
+            .findFirst({ where: { workspaceId, role: 'OWNER' }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { user: { select: { name: true } } } })
+            .then((row) => row?.user.name ?? null);
     },
 };
 
@@ -213,7 +286,60 @@ export const SNAPSHOTS_PER_PURGE_MAX = 10_000;
 
 export const SNAPSHOT_META_SELECT = { id: true, bookId: true, kind: true, contentHash: true, units: true, createdAt: true } as const satisfies Prisma.ExportSnapshotSelect;
 
+/**
+ * A recorded version older than `cutoff` that no UNEXPIRED export names: one queued or running (a lost one too: the
+ * job writes it FAILED first), or ready with its file kept. A version an expired or failed export names goes; that
+ * export can then no longer be rebuilt.
+ */
+function snapshotDueWhere(cutoff: Date, now: Date): Prisma.ExportSnapshotWhereInput {
+    return {
+        createdAt: { lt: cutoff },
+        exports: { none: { OR: [{ status: { in: ['QUEUED', 'RUNNING'] } }, { status: 'READY', OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] }] } },
+    };
+}
+
 export const ExportSnapshotRepository = {
+    /**
+     * Serialise "find the recorded version, else record it" for one content: two first builds of the same book read
+     * the same content, both missed the other's uncommitted row, and the second insert failed the unique key, ending
+     * that export INTERNAL_ERROR (review of 6.2). Taken first, before `findByHash`.
+     */
+    async lockContent(db: Db, bookId: string, kind: ExportSnapshotKind, contentHash: string): Promise<void> {
+        await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'export-snapshot:' + bookId + ':' + kind + ':' + contentHash}))`;
+    },
+
+    /**
+     * The workspaces holding a recorded version past its year that no unexpired export names (ids only, under the
+     * retention's closed bypass), a bounded number.
+     */
+    async listDueWorkspaces(db: Db, cutoff: Date, now: Date, take: number): Promise<string[]> {
+        const rows = await db.exportSnapshot.groupBy({ by: ['workspaceId'], where: snapshotDueWhere(cutoff, now), orderBy: { workspaceId: 'asc' }, take });
+        return rows.map((r) => r.workspaceId);
+    },
+
+    /** One workspace's due versions, oldest first (ids, the book, the kind and the key the build's lock names). */
+    listDue(db: Db, workspaceId: string, cutoff: Date, now: Date, take: number) {
+        return db.exportSnapshot.findMany({
+            where: { workspaceId, ...snapshotDueWhere(cutoff, now) },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            select: { id: true, bookId: true, kind: true, contentHash: true },
+            take,
+        });
+    },
+
+    /**
+     * Delete one version if it is still due. Under the book's request lock (a rebuild naming it inserts under the same
+     * lock: it either commits first, so the export it made holds the version, or it reads the export's key cleared
+     * and refuses NOT_REBUILDABLE) and its content lock (a first build that found it by its hash links it under the
+     * same lock), then asked again in the statement itself, so a version an export took meanwhile is kept.
+     */
+    async deleteIfDue(db: Db, workspaceId: string, snap: { id: string; bookId: string; kind: ExportSnapshotKind; contentHash: string }, cutoff: Date, now: Date): Promise<boolean> {
+        await ExportFileRepository.lockRequests(db, snap.bookId);
+        await ExportSnapshotRepository.lockContent(db, snap.bookId, snap.kind, snap.contentHash);
+        const r = await db.exportSnapshot.deleteMany({ where: { workspaceId, id: snap.id, ...snapshotDueWhere(cutoff, now) } });
+        return r.count === 1;
+    },
+
     findByHash(db: Db, workspaceId: string, bookId: string, kind: ExportSnapshotKind, contentHash: string) {
         return db.exportSnapshot.findFirst({ where: { workspaceId, bookId, kind, contentHash }, select: SNAPSHOT_META_SELECT });
     },

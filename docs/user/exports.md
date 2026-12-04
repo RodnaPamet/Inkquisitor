@@ -21,6 +21,10 @@ What goes into a manuscript export:
 - **Not** your scene notes, story times, scene cards or anything you have deleted. A deleted scene, chapter or part is
   left out even while you can still restore it.
 
+Every export names you by your **pen name**, the "author name as published" you set in **Book details** at the foot of
+the Readiness page. A book without one is credited to the name on the workspace owner's account. Scene titles are
+not printed in any export; chapter and part titles are.
+
 There must be something to export: a manuscript with no scene that has words, or a bible with no entries, is refused
 and the page says so.
 
@@ -64,9 +68,17 @@ was built with.
 - After 30 days the file is deleted. The row stays, marked **Expired**.
 
 Every export records the exact version of the book it was built from. **Rebuild** makes the same file again from that
-version, even after the file was deleted and even if you have changed the book since. A rebuild is only impossible
-when a scene the version held has since been deleted for good (30 days after you deleted it): then the page says so,
-and you build a new export from the book as it stands.
+version, even after the file was deleted and even if you have changed the book since.
+
+That recorded version is kept for **one year** from when it was first recorded, and the page shows, for each export,
+the date its exact version is kept until at least. After that date, once no export that is waiting, building or still downloadable
+uses it, the version is deleted, and the export can **no longer be rebuilt exactly**: the page says so, and you build
+a new export from the book as it stands. The same happens sooner if a scene the version held is deleted for good
+(30 days after you deleted it).
+
+The year counts from the first time that exact content was recorded. If you export a book you have not changed, the
+new export uses the version already recorded, so its date can be sooner than a year away: download the file while it
+is kept if you need that exact copy.
 
 ## Your text stays yours
 

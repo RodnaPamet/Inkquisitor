@@ -24,6 +24,7 @@ const BOOK: BookView = {
     id: 'book_1',
     title: 'The Salt Roads',
     logline: 'A ferrywoman crosses a drowned country.',
+    penName: null,
     genre: null,
     audience: null,
     targetLength: null,

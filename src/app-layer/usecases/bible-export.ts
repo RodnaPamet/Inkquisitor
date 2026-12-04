@@ -32,6 +32,8 @@ import { WorkspaceRepository } from '@/app-layer/repositories/workspace.reposito
 import { BUNDLE_MAX_ELEMENTS, BUNDLE_MAX_RELATIONS, BUNDLE_UPLOAD_MAX_BYTES, BUNDLE_ZIP_LIMITS } from '@/app-layer/schemas/bible-transfer';
 import { readZip, writeZip, ZipRefusal } from '@/lib/archive/zip';
 import { renderBiblePdf } from '@/lib/bible/bible-pdf';
+import { bylineFor } from '@/lib/export/book-model';
+import { ExportReadRepository } from '@/app-layer/repositories/export-file.repository';
 import { bundleFiles, type BibleBundle, type BundleElement, type BundleRelation } from '@/lib/bible/bundle-format';
 import { decodeFieldValue, type FieldValue } from '@/lib/bible/field-values';
 import type { BibleElementStatus, BookStage } from '@/lib/bible/kinds';
@@ -100,6 +102,8 @@ export async function readBibleBundle(db: PrismaTx, ctx: WorkspaceRequestContext
         book: {
             title: book.title,
             logline: book.logline,
+            // Only when set, so a bundle (and a recorded bible version) of a book with no pen name is unchanged.
+            ...(book.penName !== null ? { penName: book.penName } : {}),
             genre: book.genre,
             audience: book.audience,
             targetLength: book.targetLength,
@@ -181,7 +185,7 @@ function importableZip(files: ReadonlyMap<string, string>): Uint8Array {
 
 export async function exportBiblePdf(ctx: WorkspaceRequestContext, bookId: string, now: Date = new Date()): Promise<BibleExport> {
     await assertPermission(ctx, 'bible.view');
-    const { bundle, workspaceName } = await runInWorkspaceContext(ctx, async (db) => {
+    const { bundle, workspaceName, byline } = await runInWorkspaceContext(ctx, async (db) => {
         const data = await readBibleBundle(db, ctx, bookId);
         const name = (await WorkspaceRepository.findName(db, ctx.workspaceId)) ?? ctx.workspaceSlug;
         await logEvent(
@@ -194,8 +198,10 @@ export async function exportBiblePdf(ctx: WorkspaceRequestContext, bookId: strin
             },
             { db },
         );
-        return { bundle: data, workspaceName: name };
+        // The byline (6.2, owner decision 2026-12-04): the pen name, else the workspace OWNER's account name.
+        const byline = bylineFor(data.book.penName, await ExportReadRepository.ownerName(db, ctx.workspaceId));
+        return { bundle: data, workspaceName: name, byline };
     });
-    const bytes = await renderBiblePdf(bundle, { workspaceName, generatedAt: now.toISOString() });
+    const bytes = await renderBiblePdf(bundle, { workspaceName, byline, generatedAt: now.toISOString() });
     return { fileName: fileNameFor(bundle.book.title, 'pdf'), contentType: 'application/pdf', bytes: new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength) };
 }

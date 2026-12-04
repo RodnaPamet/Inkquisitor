@@ -18,6 +18,8 @@ import { LIST_ITEMS_MAX, RAW_INPUT_FACTOR, rawListItemMax, rawStringMax } from '
 export const BOOK_TITLE_MAX = 200;
 export const BOOK_LOGLINE_MAX = 2_000;
 export const BOOK_LABEL_MAX = 80;
+/** The author's name as published (6.2, D39): one line, the byline every export prints. */
+export const BOOK_PEN_NAME_MAX = 120;
 export const BOOK_TARGET_LENGTH_MAX = 5_000_000;
 export { ELEMENT_NAME_MAX };
 export const ELEMENT_SUMMARY_MAX = 5_000;
@@ -56,6 +58,7 @@ export const BookCreateInput = z
     .object({
         title: raw(BOOK_TITLE_MAX).min(1),
         logline: raw(BOOK_LOGLINE_MAX).nullish(),
+        penName: raw(BOOK_PEN_NAME_MAX).nullish(),
         genre: raw(BOOK_LABEL_MAX).nullish(),
         audience: raw(BOOK_LABEL_MAX).nullish(),
         targetLength: z.number().int().min(1).max(BOOK_TARGET_LENGTH_MAX).nullish(),

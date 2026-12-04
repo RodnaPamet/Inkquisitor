@@ -132,6 +132,18 @@ export const EXPORT_MAX_BYTES = 200 * 1024 * 1024;
 export const COVER_MAX_BYTES = 10 * 1024 * 1024;
 /** Days a ready file is kept (D39: the newest of each kind per book, 30 days). */
 export const EXPORT_RETENTION_DAYS = 30;
+/**
+ * Days a recorded version (`ExportSnapshot`) is kept from its creation (owner decision 2026-12-04), whatever its
+ * exports' files do: the daily retention job deletes an older one that no unexpired export (queued, running, or ready
+ * with its file kept) names. An export whose version is gone can no longer be rebuilt exactly.
+ */
+export const EXPORT_SNAPSHOT_RETENTION_DAYS = 365;
+
+/** When a version recorded at `createdAt` is deleted at the earliest. */
+export function snapshotKeptUntil(createdAt: Date): Date {
+    return new Date(createdAt.getTime() + EXPORT_SNAPSHOT_RETENTION_DAYS * 24 * 3600 * 1000);
+}
+
 /** Exports listed on the page at most (newest first). */
 export const EXPORTS_LISTED_MAX = 50;
 /** A book may have this many exports queued or running at once. */

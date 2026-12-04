@@ -38,6 +38,9 @@ model Book {
   title        String
   /// The working logline (encrypted).
   logline      String?
+  /// Phase 6.2 (D39, owner decision 2026-12-04): the author's name as published, the byline every export prints
+  /// (encrypted, at most 120 characters after sanitising); NULL falls back to the workspace OWNER's account name.
+  penName      String?
   /// Free text, at most 80 characters, trimmed (CHECK).
   genre        String?
   /// Free text, at most 80 characters, trimmed (CHECK).

@@ -43,6 +43,10 @@ model ExportSnapshot {
 
   @@unique([workspaceId, id])
   @@unique([workspaceId, bookId, kind, contentHash])
+  /// The retention's discovery across workspaces: versions past their year (owner decision 2026-12-04).
+  @@index([createdAt])
+  /// The retention's due versions of one workspace, oldest first.
+  @@index([workspaceId, createdAt])
 }
 
 /// One requested export of a book.

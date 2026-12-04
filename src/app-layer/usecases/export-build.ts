@@ -41,7 +41,7 @@ import { ExportCoverRepository, ExportFileRepository, ExportReadRepository, Expo
 import { renderBiblePdf } from '@/lib/bible/bible-pdf';
 import { runInWorkspaceContext } from '@/lib/db/rls-middleware';
 import { ValidationError } from '@/lib/errors/types';
-import type { ManuscriptPayload } from '@/lib/export/book-model';
+import { bylineFor, type ManuscriptPayload } from '@/lib/export/book-model';
 import { manuscriptDocxSmf } from '@/lib/export/manuscript-docx';
 import { manuscriptEpub, type EpubCover } from '@/lib/export/epub';
 import { EpubcheckUnavailableError, runEpubcheck, type EpubcheckResult } from '@/lib/export/epubcheck';
@@ -104,10 +104,10 @@ class BuildFailure extends Error {
 
 // ─── Reading and recording the version ──────────────────────────────
 
-async function readManuscriptPayload(ctx: WorkspaceRequestContext, bookId: string, bookTitle: string, requestedById: string | null): Promise<{ payload: ManuscriptPayload; sceneIds: string[] }> {
+async function readManuscriptPayload(ctx: WorkspaceRequestContext, bookId: string, book: BookIdentity): Promise<{ payload: ManuscriptPayload; sceneIds: string[] }> {
     const { rows, byline } = await runInWorkspaceContext(ctx, async (db) => ({
         rows: await readOutlineRows(db, ctx, bookId),
-        byline: requestedById ? await ExportReadRepository.requesterName(db, requestedById) : null,
+        byline: bylineFor(book.penName, await ExportReadRepository.ownerName(db, ctx.workspaceId)),
     }));
     const ids = rows.scenes.map((s) => s.id);
     const blocksOf = new Map<string, { title: string | null; blocks: ReturnType<typeof sceneBlocks>; words: number }>();
@@ -134,8 +134,8 @@ async function readManuscriptPayload(ctx: WorkspaceRequestContext, bookId: strin
     }));
     const payload: ManuscriptPayload = {
         v: 1,
-        bookTitle,
-        byline: byline && byline.trim().length > 0 ? byline.trim() : null,
+        bookTitle: book.title,
+        byline,
         singleDefaultPart: parts.length === 1 && parts[0].title === null,
         parts,
         words,
@@ -144,14 +144,15 @@ async function readManuscriptPayload(ctx: WorkspaceRequestContext, bookId: strin
     return { payload, sceneIds };
 }
 
-async function readBiblePayload(ctx: WorkspaceRequestContext, bookId: string): Promise<BiblePayload> {
+async function readBiblePayload(ctx: WorkspaceRequestContext, bookId: string, book: BookIdentity): Promise<BiblePayload> {
     return runInWorkspaceContext(
         ctx,
         async (db) => {
             try {
                 const bundle = await readBibleBundle(db, ctx, bookId);
                 const workspaceName = (await WorkspaceRepository.findName(db, ctx.workspaceId)) ?? ctx.workspaceSlug;
-                return { v: 1 as const, workspaceName, bundle };
+                const byline = bylineFor(book.penName, await ExportReadRepository.ownerName(db, ctx.workspaceId));
+                return { v: 1 as const, workspaceName, byline, bundle };
             } catch (err) {
                 if (err instanceof ValidationError && (err.details as { reason?: string } | undefined)?.reason === 'EXPORT_TOO_LARGE') throw new BuildFailure('BIBLE_TOO_LARGE');
                 throw err;
@@ -164,15 +165,18 @@ async function readBiblePayload(ctx: WorkspaceRequestContext, bookId: string): P
 type RecordedVersion = { kind: 'MANUSCRIPT'; payload: ManuscriptPayload; id: string; at: Date } | { kind: 'BIBLE'; payload: BiblePayload; id: string; at: Date };
 
 /** Read the book as it stands and record it (or find the identical recording); refuses an empty book (rule 6). */
-async function recordVersion(ctx: WorkspaceRequestContext, row: ExportRow, bookTitle: string): Promise<RecordedVersion> {
+/** The book as the build read it when it claimed the row (its title and pen name). */
+type BookIdentity = { title: string; penName: string | null };
+
+async function recordVersion(ctx: WorkspaceRequestContext, row: ExportRow, book: BookIdentity): Promise<RecordedVersion> {
     if (readsManuscript(row.kind)) {
-        const { payload, sceneIds } = await readManuscriptPayload(ctx, row.bookId, bookTitle, row.requestedById);
+        const { payload, sceneIds } = await readManuscriptPayload(ctx, row.bookId, book);
         if (payload.words === 0 || payload.scenes === 0) throw new BuildFailure('EMPTY_MANUSCRIPT');
         const serialised = serialiseManuscriptPayload(payload);
         const snap = await storeSnapshot(ctx, row, 'MANUSCRIPT', serialised, sceneIds, payload.words);
         return { kind: 'MANUSCRIPT', payload, id: snap.id, at: snap.createdAt };
     }
-    const payload = await readBiblePayload(ctx, row.bookId);
+    const payload = await readBiblePayload(ctx, row.bookId, book);
     if (payload.bundle.elements.length === 0) throw new BuildFailure('EMPTY_BIBLE');
     const serialised = serialiseBiblePayload(payload);
     const snap = await storeSnapshot(ctx, row, 'BIBLE', serialised, [], payload.bundle.elements.length);
@@ -185,6 +189,7 @@ async function storeSnapshot(ctx: WorkspaceRequestContext, row: ExportRow, kind:
     return runInWorkspaceContext(
         ctx,
         async (db) => {
+            await ExportSnapshotRepository.lockContent(db, row.bookId, kind, contentHash);
             const found = await ExportSnapshotRepository.findByHash(db, ctx.workspaceId, row.bookId, kind, contentHash);
             const snap = found ?? (await ExportSnapshotRepository.create(db, ctx.workspaceId, { bookId: row.bookId, kind, contentHash, payload: serialised, sceneIds, units }));
             if (!(await ExportFileRepository.setSnapshot(db, ctx.workspaceId, row.id, snap.id))) throw new BuildFailure('INTERRUPTED');
@@ -247,7 +252,7 @@ async function build(ctx: WorkspaceRequestContext, row: ExportRow, options: Expo
     const plain = { pages: null, validation: null, validationSentences: null, storeReady: false, storeReadyReasons: [] as StoreReadyReason[] };
     if (version.kind === 'BIBLE') {
         if (row.kind === 'BIBLE_MARKDOWN') return { ...plain, bytes: bibleBundleZip(version.payload.bundle) };
-        const pdf = await renderBiblePdf(version.payload.bundle, { workspaceName: version.payload.workspaceName, generatedAt: version.at.toISOString() });
+        const pdf = await renderBiblePdf(version.payload.bundle, { workspaceName: version.payload.workspaceName, byline: version.payload.byline, generatedAt: version.at.toISOString() });
         return { ...plain, bytes: new Uint8Array(pdf.buffer, pdf.byteOffset, pdf.byteLength) };
     }
     const m = version.payload;
@@ -327,7 +332,7 @@ export async function executeExportBuild(payload: { workspaceId: string; exportI
     try {
         const options = storedOptions(row.kind, row.options);
         // 2. The recorded version.
-        const version = row.rebuildOfId !== null || row.snapshotId !== null ? await readRecordedVersion(ctx, row) : await recordVersion(ctx, row, book.title);
+        const version = row.rebuildOfId !== null || row.snapshotId !== null ? await readRecordedVersion(ctx, row) : await recordVersion(ctx, row, book);
         if (aborted()) throw new BuildFailure('INTERRUPTED');
 
         // 3. The file.
@@ -353,6 +358,8 @@ export async function executeExportBuild(payload: { workspaceId: string; exportI
         const expiresAt = new Date(finishedAt.getTime() + EXPORT_RETENTION_DAYS * 86_400_000);
         const slug = slugify(version.kind === 'MANUSCRIPT' ? version.payload.bookTitle : version.payload.bundle.book.title);
         const ready = await runInWorkspaceContext(ctx, async (db) => {
+            // One READY step of a kind for the book at a time: the newer of two is then always the one kept.
+            await ExportFileRepository.lockKind(db, row.bookId, row.kind);
             const ok = await ExportFileRepository.markReady(db, ctx.workspaceId, row.id, {
                 objectKey: objectKey!,
                 fileName: exportFileName(slug, row.kind),
@@ -370,7 +377,12 @@ export async function executeExportBuild(payload: { workspaceId: string; exportI
                 finishedAt,
                 expiresAt,
             });
-            if (!ok) return false;
+            if (!ok) {
+                // Still RUNNING, so its recorded version was purged under it: ended VERSION_GONE, its file deleted below.
+                if (!(await ExportFileRepository.markFailed(db, ctx.workspaceId, row.id, 'VERSION_GONE', finishedAt, Math.round(performance.now() - startedMs)))) return 'LOST' as const;
+                await logEvent(ctx, { action: 'EXPORT_FAILED', entityType: 'Export', entityId: row.id, details: { bookId: row.bookId, kind: row.kind, reason: 'VERSION_GONE' } }, { db, actorType: 'SYSTEM' });
+                return 'VERSION_GONE' as const;
+            }
             const older = await ExportFileRepository.expireOlderOfKind(db, ctx.workspaceId, row.bookId, row.kind, row.id, finishedAt);
             await logEvent(
                 ctx,
@@ -382,11 +394,11 @@ export async function executeExportBuild(payload: { workspaceId: string; exportI
                 },
                 { db, actorType: 'SYSTEM' },
             );
-            return true;
+            return 'READY' as const;
         });
-        if (!ready) {
+        if (ready !== 'READY') {
             await storage.delete(objectKey).catch(() => undefined);
-            return { ran: true, status: null };
+            return ready === 'VERSION_GONE' ? { ran: true, status: 'FAILED', failureReason: 'VERSION_GONE' } : { ran: true, status: null };
         }
         logger.info('export.ready', { component: 'export-build', exportId: row.id, kind: row.kind, sizeBytes: built.bytes.byteLength, durationMs: Math.round(performance.now() - startedMs) });
         return { ran: true, status: 'READY' };

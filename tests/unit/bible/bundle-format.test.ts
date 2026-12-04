@@ -101,6 +101,15 @@ describe('bundleFiles', () => {
             stage: 'PLANNING',
         });
     });
+
+    it('carries the pen name (6.2) in book.md only when the book has one', () => {
+        const withPen = sampleBundle();
+        withPen.book = { ...withPen.book, penName: 'M. R. Vell' };
+        const files = bundleFiles(withPen);
+        expect(read(files.get('book.md')!)).toMatchObject({ penName: 'M. R. Vell' });
+        expect(files.get('book.md')).toContain('By M. R. Vell');
+        expect(read(bundleFiles(sampleBundle()).get('book.md')!)).not.toHaveProperty('penName');
+    });
 });
 
 describe('reading frontmatter', () => {

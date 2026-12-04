@@ -39,6 +39,8 @@ function exportOf(over: Partial<ExportView> & Pick<ExportView, 'id' | 'kind' | '
         createdAt: '2026-12-04T10:00:00.000Z',
         finishedAt: null,
         expiresAt: null,
+        versionKeptUntil: over.rebuildable ? '2027-12-04T10:00:00.000Z' : null,
+        versionGone: false,
         ...over,
     };
 }
@@ -99,6 +101,25 @@ describe('ExportsPage', () => {
         expect(document.getElementById('export-rebuild-ex_pdf')).toBeNull();
         expect(document.getElementById('export-download-ex_md')).toBeNull();
         expect(document.getElementById('export-rebuild-ex_md')).not.toBeNull();
+    });
+
+    it('says how long each export can be rebuilt exactly, and plainly when it no longer can (owner decision 2026-12-04)', () => {
+        const readyGone = exportOf({ id: 'ex_gone', kind: 'MANUSCRIPT_DOCX', status: 'READY', downloadable: true, versionGone: true });
+        const expiredGone = exportOf({ id: 'ex_old', kind: 'EPUB', status: 'EXPIRED', versionGone: true });
+        mount(page({ exports: [READY_DOCX, EXPIRED_MD, readyGone, expiredGone] }));
+
+        for (const id of ['ex_docx', 'ex_md']) {
+            const kept = screen.getByTestId(`export-version-kept-${id}`);
+            expect(kept).toHaveTextContent(/kept until at least/);
+            expect(kept).toHaveTextContent(/2027/);
+        }
+        const ready = within(screen.getByTestId('export-status-ex_gone'));
+        expect(ready.getByText('Its version is gone: once this file is deleted it can no longer be rebuilt exactly.')).toBeInTheDocument();
+        expect(screen.queryByTestId('export-version-kept-ex_gone')).toBeNull();
+        expect(document.getElementById('export-rebuild-ex_gone')).toBeNull();
+        const expired = within(screen.getByTestId('export-status-ex_old'));
+        expect(expired.getByText('The file was deleted, and its version is gone: it can no longer be rebuilt exactly.')).toBeInTheDocument();
+        expect(document.getElementById('export-rebuild-ex_old')).toBeNull();
     });
 
     it('says why an EPUB is not store-ready and shows EPUBCheck’s messages as text', async () => {

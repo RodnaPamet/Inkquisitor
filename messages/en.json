@@ -2807,6 +2807,9 @@
             "genre": "Genre",
             "audience": "Audience",
             "audienceHelp": "For example: adult, young adult, middle grade.",
+            "penName": "Author name as published",
+            "penNameHelp": "The name your exports print as the byline. Leave it empty to print the workspace owner's account name.",
+            "penNameUnset": "Not set: exports print the workspace owner's account name",
             "save": "Save details",
             "saved": "Details saved.",
             "unset": "Not set"
@@ -2919,7 +2922,9 @@
         "download": "Download",
         "rebuild": "Rebuild",
         "expiredRebuild": "The file was deleted after 30 days. Rebuild it to download again.",
-        "expiredGone": "The file was deleted, and its version is gone.",
+        "expiredGone": "The file was deleted, and its version is gone: it can no longer be rebuilt exactly.",
+        "readyVersionGone": "Its version is gone: once this file is deleted it can no longer be rebuilt exactly.",
+        "versionKeptUntil": "Its exact version is kept until at least {date}; after that, once no current export uses it, it is deleted.",
         "size": "{kb} KB",
         "sizePages": "{kb} KB · {pages, plural, one {# page} other {# pages}}",
         "columns": {

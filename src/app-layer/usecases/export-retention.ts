@@ -13,11 +13,25 @@
  *      `EXPORT_EXPIRED` audit row (ids and the kind's book). A delete that throws rolls the mark back; the export is due
  *      again tomorrow.
  *
+ *   3. LOST BUILDS (review of 6.2): an export QUEUED or RUNNING past the stale rule (`effectiveExportState`: its
+ *      exporter died, or its job was lost) already READS FAILED INTERRUPTED; the job writes it so, with its
+ *      `EXPORT_FAILED` audit row, so no row stays RUNNING forever in the table. Discovered and served like the expiry,
+ *      each row marked only if it is still past the rule (a build that claimed it meanwhile is left alone).
+ *
+ *   4. RECORDED VERSIONS (owner decision 2026-12-04): a version (`ExportSnapshot`) is kept
+ *      `EXPORT_SNAPSHOT_RETENTION_DAYS` (365) from its creation, not from its exports' files. Past it, a version no
+ *      unexpired export names (queued, running, or ready with its file kept) is deleted, each in ONE transaction under
+ *      the book's request lock and the version's content lock (`deleteIfDue`, asked again in its own statement), with
+ *      an `EXPORT_SNAPSHOT_EXPIRED` audit row (ids and the kind). The exports that named it keep their rows, their
+ *      key cleared by the foreign key: they read "cannot be rebuilt exactly". Runs after the expiry above, so a file
+ *      that expired today no longer holds its year-old version.
+ *
  * A run that finds more than it takes says so (`more`); the next run takes the rest.
  */
 import { randomUUID } from 'node:crypto';
 import { logEvent } from '@/app-layer/events/audit';
-import { ExportFileRepository } from '@/app-layer/repositories/export-file.repository';
+import { ExportFileRepository, ExportSnapshotRepository } from '@/app-layer/repositories/export-file.repository';
+import { EXPORT_SNAPSHOT_RETENTION_DAYS } from '@/lib/export/options';
 import { servedWorkspace } from '@/app-layer/jobs/workspace-isolation';
 import { runInWorkspaceContext, runWithoutRls } from '@/lib/db/rls-middleware';
 import { logger } from '@/lib/observability/logger';
@@ -33,6 +47,10 @@ export interface ExportRetentionResult {
     workspaces: number;
     expired: number;
     skipped: number;
+    /** Lost builds written FAILED INTERRUPTED. */
+    interrupted: number;
+    /** Recorded versions past their year deleted. */
+    snapshotsExpired: number;
     failedWorkspaces: number;
     more: boolean;
 }
@@ -41,7 +59,7 @@ export async function runExportRetention(deps: { storage?: StorageProvider; now?
     const storage = deps.storage ?? getStorageProvider();
     const now = (deps.now ?? (() => new Date()))();
     const workspaceIds = await runWithoutRls({ reason: 'export-retention-discovery' }, (db) => ExportFileRepository.listExpiredWorkspaces(db, now, EXPORT_RETENTION_WORKSPACES_MAX + 1));
-    const result: ExportRetentionResult = { workspaces: 0, expired: 0, skipped: 0, failedWorkspaces: 0, more: workspaceIds.length > EXPORT_RETENTION_WORKSPACES_MAX };
+    const result: ExportRetentionResult = { workspaces: 0, expired: 0, skipped: 0, interrupted: 0, snapshotsExpired: 0, failedWorkspaces: 0, more: workspaceIds.length > EXPORT_RETENTION_WORKSPACES_MAX };
     for (const workspaceId of workspaceIds.slice(0, EXPORT_RETENTION_WORKSPACES_MAX)) {
         const scope = { requestId: randomUUID(), workspaceId };
         const served = await servedWorkspace('export-retention', { workspaceId }, async () => {
@@ -69,6 +87,49 @@ export async function runExportRetention(deps: { storage?: StorageProvider; now?
             result.expired += served.expired;
             result.skipped += served.skipped;
         } else result.failedWorkspaces++;
+    }
+    const lostIn = await runWithoutRls({ reason: 'export-retention-discovery' }, (db) => ExportFileRepository.listStaleWorkspaces(db, now, EXPORT_RETENTION_WORKSPACES_MAX + 1));
+    if (lostIn.length > EXPORT_RETENTION_WORKSPACES_MAX) result.more = true;
+    for (const workspaceId of lostIn.slice(0, EXPORT_RETENTION_WORKSPACES_MAX)) {
+        const scope = { requestId: randomUUID(), workspaceId };
+        const served = await servedWorkspace('export-retention', { workspaceId }, async () => {
+            const lost = await runInWorkspaceContext(scope, (db) => ExportFileRepository.listStale(db, workspaceId, now, EXPORT_RETENTION_BATCH + 1));
+            if (lost.length > EXPORT_RETENTION_BATCH) result.more = true;
+            let interrupted = 0;
+            for (const row of lost.slice(0, EXPORT_RETENTION_BATCH)) {
+                const done = await runInWorkspaceContext(scope, async (db) => {
+                    if (!(await ExportFileRepository.markInterrupted(db, workspaceId, row.id, now))) return false;
+                    await logEvent(scope, { action: 'EXPORT_FAILED', entityType: 'Export', entityId: row.id, details: { bookId: row.bookId, kind: row.kind, reason: 'INTERRUPTED' } }, { db, actorType: 'SYSTEM' });
+                    return true;
+                });
+                if (done) interrupted++;
+            }
+            return interrupted;
+        });
+        if (served === null) result.failedWorkspaces++;
+        else result.interrupted += served;
+    }
+    const cutoff = new Date(now.getTime() - EXPORT_SNAPSHOT_RETENTION_DAYS * 24 * 3600 * 1000);
+    const oldIn = await runWithoutRls({ reason: 'export-retention-discovery' }, (db) => ExportSnapshotRepository.listDueWorkspaces(db, cutoff, now, EXPORT_RETENTION_WORKSPACES_MAX + 1));
+    if (oldIn.length > EXPORT_RETENTION_WORKSPACES_MAX) result.more = true;
+    for (const workspaceId of oldIn.slice(0, EXPORT_RETENTION_WORKSPACES_MAX)) {
+        const scope = { requestId: randomUUID(), workspaceId };
+        const served = await servedWorkspace('export-retention', { workspaceId }, async () => {
+            const due = await runInWorkspaceContext(scope, (db) => ExportSnapshotRepository.listDue(db, workspaceId, cutoff, now, EXPORT_RETENTION_BATCH + 1));
+            if (due.length > EXPORT_RETENTION_BATCH) result.more = true;
+            let deleted = 0;
+            for (const snap of due.slice(0, EXPORT_RETENTION_BATCH)) {
+                const done = await runInWorkspaceContext(scope, async (db) => {
+                    if (!(await ExportSnapshotRepository.deleteIfDue(db, workspaceId, snap, cutoff, now))) return false;
+                    await logEvent(scope, { action: 'EXPORT_SNAPSHOT_EXPIRED', entityType: 'ExportSnapshot', entityId: snap.id, details: { bookId: snap.bookId, kind: snap.kind } }, { db, actorType: 'SYSTEM' });
+                    return true;
+                });
+                if (done) deleted++;
+            }
+            return deleted;
+        });
+        if (served === null) result.failedWorkspaces++;
+        else result.snapshotsExpired += served;
     }
     logger.info('export.retention_done', { component: 'export-retention', ...result });
     return result;

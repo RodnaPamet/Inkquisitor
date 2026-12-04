@@ -59,7 +59,7 @@ async function refusalOf(p: Promise<unknown>): Promise<{ status: number; reason:
 
 /** A book holding a little of everything. */
 async function seedRichBook(title = 'The Salt Roads') {
-    const book = await createBook(ctx, { title, logline: 'A ferrywoman crosses a drowned country.\n\nShe owes a debt.', genre: 'Fantasy', targetLength: 90_000, stage: 'PLANNING' });
+    const book = await createBook(ctx, { title, logline: 'A ferrywoman crosses a drowned country.\n\nShe owes a debt.', genre: 'Fantasy', penName: 'M. R. Vell', targetLength: 90_000, stage: 'PLANNING' });
     const mara = await createElement(ctx, book.id, {
         kind: 'CHARACTER',
         name: 'Mara Vell',
@@ -126,6 +126,8 @@ describe('the round trip', () => {
             expect([item.slug, v1.source, v1.authorId]).toEqual([item.slug, 'IMPORT', owner.userId]);
         }
         expect((await getBook(ctx, empty.id)).title).toBe('The Salt Roads');
+        // The pen name (6.2) travels in book.md's frontmatter like the other details.
+        expect((await getBook(ctx, empty.id)).penName).toBe('M. R. Vell');
     });
 
     it('round-trips a value that deflates past the import’s bomb ratio: the export stores that file', async () => {

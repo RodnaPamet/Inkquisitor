@@ -10,8 +10,8 @@
  *                version's time (`dcterms:modified`) and an identifier derived from the version, and the archive is
  *                re-written in name order with fixed entry times and `mimetype` first and stored (OCF), so a rebuild
  *                is byte-identical.
- *   ESCAPING     every chapter is `xhtml.ts`'s markup around escaped text; titles and the byline pass through the
- *                templates' escaping (`<%= %>`).
+ *   ESCAPING     every chapter is `xhtml.ts`'s markup around escaped text; titles and the byline lose what XML cannot
+ *                hold (`stripXmlInvalid`) and pass through the templates' escaping (`<%= %>`).
  *
  * The book font (one of the two bundled OFL families) is embedded, all four faces in both subsets. With a cover the
  * image is the package's `cover-image`; without one the EPUB still opens on a typeset title page (D39), and is marked
@@ -23,6 +23,7 @@ import { writeZip } from '@/lib/archive/zip';
 import type { ManuscriptPayload } from './book-model';
 import { bookFontFaces, fontFaceCss, fontFamilyName, fontFilePath } from './fonts';
 import type { BookFont } from './options';
+import { stripXmlInvalid } from './manuscript-files';
 import { escapeHtml, manuscriptSections } from './xhtml';
 
 export interface EpubCover {
@@ -130,14 +131,16 @@ interface Chapter {
 function chapters(m: ManuscriptPayload): Chapter[] {
     const title = escapeHtml(m.bookTitle);
     const titlePage: Chapter = {
-        title: m.bookTitle,
+        title: stripXmlInvalid(m.bookTitle),
         filename: 'title.xhtml',
         beforeToc: true,
         excludeFromToc: true,
         content: `<section class="title-page" epub:type="titlepage"><p class="title">${title}</p>${m.byline ? `<p class="byline">${escapeHtml(m.byline)}</p>` : ''}</section>`,
     };
     const body = manuscriptSections(m).map((s, i): Chapter => ({
-        title: s.title,
+        // The templates escape markup (`<%= %>`) but not a character XML cannot hold (U+FFFE, U+FFFF: the sanitiser
+        // keeps them), which would leave the package, the NCX and the chapter's <title> not well-formed.
+        title: stripXmlInvalid(s.title),
         filename: `section-${String(i + 1).padStart(4, '0')}.xhtml`,
         content: s.kind === 'part' ? `<section epub:type="part"><h1>${escapeHtml(s.title)}</h1></section>` : `<section epub:type="chapter"><h2>${escapeHtml(s.title)}</h2>\n${s.body}</section>`,
     }));
@@ -173,8 +176,8 @@ export async function manuscriptEpub(m: ManuscriptPayload, opts: EpubBuildOption
     const extension = cover?.mediaType === 'image/png' ? 'png' : 'jpg';
     const epub = new RecordedEpub(
         {
-            title: m.bookTitle,
-            author: m.byline ?? '',
+            title: stripXmlInvalid(m.bookTitle),
+            author: stripXmlInvalid(m.byline ?? ''),
             lang: 'en',
             date: opts.at.toISOString(),
             tocTitle: 'Contents',

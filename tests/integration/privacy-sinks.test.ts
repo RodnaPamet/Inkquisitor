@@ -2,7 +2,7 @@
  * NO AUTHOR TEXT IN ANY SINK (Phase 2.H, roadmap item 6; rule 4).
  *
  * A marker word is planted in every kind of author text the product takes —
- * a book's title and logline, an element's name, summary and fields, a
+ * a book's title, logline and (Phase 6.2) pen name, an element's name, summary and fields, a
  * relation's note and (Phase 3.3) its fields, a concept note, an interview answer, the reconcile step's
  * proposals, a rephrase, a research brief, an attached file, a fetched page
  * and its findings, a model answer that fails validation, and an unexpected
@@ -178,7 +178,7 @@ it('a marker planted in every author-text path reaches no log line, span, Sentry
 
     // The bible: a book, elements, fields, a relation note, a concept note — through the request wrapper.
     const wrapped = <T,>(fn: () => Promise<T>) => withApiErrorHandling(async () => Response.json(await fn()))(new NextRequest('http://localhost/api/w/x/books', { method: 'POST' }), {});
-    const bookRes = await wrapped(() => createBook(ctx, { title: marked('The Lamp'), logline: marked('A keeper alone') }));
+    const bookRes = await wrapped(() => createBook(ctx, { title: marked('The Lamp'), logline: marked('A keeper alone'), penName: marked('A. Keeper') }));
     const bookId = ((await bookRes.json()) as { id: string }).id;
     const ilse = await createElement(ctx, bookId, { kind: 'CHARACTER', name: marked('Ilse'), summary: marked('A keeper'), fields: [{ key: 'role', value: marked('Keeper of the light.') }] });
     const light = await createElement(ctx, bookId, { kind: 'SETTING', name: 'The Wennaway Light', fields: [{ key: 'place_type', value: 'A lighthouse on a tidal island.' }] });

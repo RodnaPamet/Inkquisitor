@@ -86,4 +86,17 @@ describe('manuscriptEpub', () => {
         expect(all).not.toContain('<x>');
         expect(all).toContain('&lt;img src=x onerror=a()&gt; &amp; done');
     });
+    it('carries no character XML cannot hold, in the package, the tables of contents or a chapter (titles included)', async () => {
+        // The sanitiser strips C0 controls, not U+FFFE / U+FFFF or a lone surrogate: a title may hold them.
+        const bad = 'x\uFFFE\uFFFF\uD800\u0001y';
+        const payload = makePayload({ title: `Book ${bad}`, byline: `By ${bad}`, parts: [{ title: `Part ${bad}`, chapters: [{ title: `Chapter ${bad}`, scenes: [[para(`Text ${bad}`)]] }] }] });
+        const files = readZip(await manuscriptEpub(payload, { font: 'EB_GARAMOND', at: AT, identifier: ID, cover: null }), LIMITS);
+        const xml = [...files.entries()].filter(([k]) => /\.(xhtml|opf|ncx)$/.test(k));
+        expect(xml.length).toBeGreaterThan(3);
+        for (const [name, bytes] of xml) {
+            const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+            expect([name, /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/.test(text)]).toEqual([name, false]);
+            expect([name, text.includes('Chapter xy') || !name.endsWith('.ncx')]).toEqual([name, true]);
+        }
+    });
 });

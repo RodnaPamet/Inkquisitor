@@ -44,6 +44,7 @@ import {
     ExportRequestSchema,
     optionsOf,
     readsManuscript,
+    snapshotKeptUntil,
     storedOptions,
     type ExportKindCode,
     type ExportOptions,
@@ -90,6 +91,10 @@ export interface ExportView {
     createdAt: string;
     finishedAt: string | null;
     expiresAt: string | null;
+    /** Its recorded version is kept until then (a year from when it was recorded); null: it has none. */
+    versionKeptUntil: string | null;
+    /** It was built from a version that is gone (a year old, or a purged scene's): it cannot be rebuilt exactly. */
+    versionGone: boolean;
 }
 
 export interface CoverView {
@@ -161,6 +166,8 @@ export function exportView(row: ExportRow, sentences: string[], now: number = Da
         createdAt: row.createdAt.toISOString(),
         finishedAt: row.finishedAt?.toISOString() ?? null,
         expiresAt: row.expiresAt?.toISOString() ?? null,
+        versionKeptUntil: row.snapshot ? snapshotKeptUntil(row.snapshot.createdAt).toISOString() : null,
+        versionGone: row.snapshotId === null && (state.status === 'READY' || state.status === 'EXPIRED'),
     };
 }
 
@@ -213,12 +220,13 @@ async function queueBuild(ctx: WorkspaceRequestContext, row: ExportRow, deps: Ex
     }
 }
 
-async function assertRoomInFlight(db: Parameters<typeof ExportFileRepository.listInFlight>[0], ctx: WorkspaceRequestContext, bookId: string): Promise<void> {
-    const live = (await ExportFileRepository.listInFlight(db, ctx.workspaceId, bookId, EXPORTS_IN_FLIGHT_MAX + 1)).filter((r) => {
-        const s = effectiveExportState({ ...r, status: r.status as ExportStatusCode });
-        return s.status === 'QUEUED' || s.status === 'RUNNING';
-    });
-    if (live.length >= EXPORTS_IN_FLIGHT_MAX) throw new ConflictError('This book already has exports being built; wait for one to finish.', { reason: 'EXPORTS_IN_FLIGHT', max: EXPORTS_IN_FLIGHT_MAX });
+async function assertRoomInFlight(db: Parameters<typeof ExportFileRepository.countInFlight>[0], ctx: WorkspaceRequestContext, bookId: string): Promise<void> {
+    // The count and the insert after it are one decision: held to commit, so a sixth request waits and then counts five.
+    await ExportFileRepository.lockRequests(db, bookId);
+    // Counted in SQL under the stale rule, never the newest few read and filtered: a lost export reads FAILED and
+    // holds no place, however many of them stand.
+    const live = await ExportFileRepository.countInFlight(db, ctx.workspaceId, bookId, new Date());
+    if (live >= EXPORTS_IN_FLIGHT_MAX) throw new ConflictError('This book already has exports being built; wait for one to finish.', { reason: 'EXPORTS_IN_FLIGHT', max: EXPORTS_IN_FLIGHT_MAX });
 }
 
 /** Request an export (`books.export`; the rules in the header). */
@@ -256,6 +264,10 @@ export async function rebuildExport(ctx: WorkspaceRequestContext, bookId: string
     await assertPermission(ctx, 'books.export');
     const row = await runInWorkspaceContext(ctx, async (db) => {
         await requireBook(db, ctx, bookId);
+        // The book's request lock BEFORE the original is read: the retention job deletes a year-old version under the
+        // same lock, so the version read here is still there when the new row names it (its key is cleared otherwise,
+        // and this refuses NOT_REBUILDABLE rather than failing the foreign key).
+        await ExportFileRepository.lockRequests(db, bookId);
         const original = await ExportFileRepository.find(db, ctx.workspaceId, bookId, exportId);
         if (!original) throw new NotFoundError('Export not found.');
         const state = effectiveExportState(original);

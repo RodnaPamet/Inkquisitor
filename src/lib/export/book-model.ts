@@ -54,6 +54,18 @@ export function approximateWords(words: number): number {
     return Math.max(unit, Math.round(words / unit) * unit);
 }
 
+/**
+ * The byline every export prints (owner decision 2026-12-04): the book's pen name, else the workspace OWNER's account
+ * name, else none. Never the requester's name: an EDITOR's export carries the author's.
+ */
+export function bylineFor(penName: string | null | undefined, ownerName: string | null | undefined): string | null {
+    for (const candidate of [penName, ownerName]) {
+        const trimmed = candidate?.trim();
+        if (trimmed) return trimmed;
+    }
+    return null;
+}
+
 /** The surname for the running header: the byline's last word ("Author" when there is none). */
 export function headerSurname(byline: string | null): string {
     const words = (byline ?? '').trim().split(/\s+/).filter(Boolean);

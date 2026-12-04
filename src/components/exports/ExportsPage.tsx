@@ -24,6 +24,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { DataTable, createColumns } from '@/components/ui/table';
 import { useToastWithUndo } from '@/components/ui/hooks';
+import { formatDate } from '@inkquisitor/ui/lib/format-date';
 import { APP_ROUTES } from '@/lib/app-routes';
 import { reasonOf } from '@/lib/bible/api-client';
 import { exportsApi, type ExportsPageView, type ExportView } from '@/lib/export/api-client';
@@ -271,6 +272,12 @@ function ExportStatus({ e, say }: { e: ExportView; say: (reason: string | null) 
             <StatusBadge variant={variant}>{t(`status.${e.status}`)}</StatusBadge>
             {e.status === 'FAILED' && e.failureReason ? <p className="text-xs text-content-error">{say(e.failureReason)}</p> : null}
             {e.status === 'EXPIRED' ? <p className="text-xs text-content-muted">{e.rebuildable ? t('expiredRebuild') : t('expiredGone')}</p> : null}
+            {e.status === 'READY' && e.versionGone ? <p className="text-xs text-content-muted">{t('readyVersionGone')}</p> : null}
+            {(e.status === 'READY' || e.status === 'EXPIRED') && e.versionKeptUntil ? (
+                <p className="text-xs text-content-muted" data-testid={`export-version-kept-${e.id}`}>
+                    {t('versionKeptUntil', { date: formatDate(e.versionKeptUntil) })}
+                </p>
+            ) : null}
         </div>
     );
 }

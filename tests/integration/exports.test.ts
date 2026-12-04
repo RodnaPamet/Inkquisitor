@@ -12,10 +12,11 @@
  */
 import { createHash, randomBytes } from 'node:crypto';
 import * as fs from 'node:fs';
+import * as http from 'node:http';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { prisma } from '@/lib/db';
-import { createBook, deleteBook } from '@/app-layer/usecases/books';
+import { createBook, deleteBook, updateBook } from '@/app-layer/usecases/books';
 import { createElement } from '@/app-layer/usecases/bible-elements';
 import { createChapter, createPart, createScene, deleteChapter, deletePart, deleteScene } from '@/app-layer/usecases/manuscript';
 import { saveSceneText } from '@/app-layer/usecases/manuscript-scenes';
@@ -24,14 +25,18 @@ import { executeExportBuild, type ExportBuildDeps } from '@/app-layer/usecases/e
 import { runExportRetention } from '@/app-layer/usecases/export-retention';
 import { purgeDeletedBooks } from '@/app-layer/usecases/book-purge';
 import { purgeDeletedScenes } from '@/app-layer/usecases/scene-purge';
-import { readZip } from '@/lib/archive/zip';
+import { readZip, writeZip } from '@/lib/archive/zip';
 import { runWithoutRls } from '@/lib/db/rls-middleware';
-import { epubcheckConfigured } from '@/lib/export/epubcheck';
+import { epubcheckConfigured, runEpubcheck } from '@/lib/export/epubcheck';
 import { TRIM_SIZES, trimSizePoints } from '@/lib/export/trim-sizes';
+import { printHtml } from '@/lib/export/print-html';
+import { renderPrintPdf } from '@/lib/export/chromium-pdf';
 import { LocalStorageProvider } from '@/lib/storage/local-provider';
 import type { ScanResult } from '@/lib/storage/av-scan';
 import { backdateSceneDeletion } from '../helpers/scene-purge';
+import { pdfText } from '../helpers/pdf-text';
 import { fakeEpubcheck as fakeEpubcheckWith, png } from '../helpers/exports';
+import { makePayload, para, run } from '../helpers/export-payload';
 import { addMember, createAccount, createBareUser, workspaceCtx } from '../helpers/workspaces';
 
 jest.setTimeout(180_000);
@@ -194,6 +199,48 @@ describe('request → job → ready → signed download', () => {
     });
 });
 
+describe('the byline (owner decision 2026-12-04)', () => {
+    it('is the book’s pen name, else the workspace OWNER’s account name — never the requester’s — and a rebuild keeps the one it recorded', async () => {
+        const ctx = workspaceCtx(await createAccount({ name: 'Ada Lovelace' }));
+        const editorUser = await createBareUser();
+        await prisma.user.update({ where: { id: editorUser.id }, data: { name: 'Quentin Requester' } });
+        await addMember(ctx.workspaceId, editorUser.id, 'EDITOR');
+        const editor = workspaceCtx({ userId: editorUser.id, workspaceId: ctx.workspaceId, workspaceSlug: ctx.workspaceSlug }, 'EDITOR');
+        const { bookId } = await bookWithScenes(ctx);
+        await createElement(ctx, bookId, { kind: 'CHARACTER', name: 'Wren' });
+
+        // No pen name: the EDITOR's export carries the OWNER's name.
+        const before = await exportNow(editor, bookId, { kind: 'MANUSCRIPT_DOCX' });
+        const beforeText = docxText((await download(editor, bookId, before.requested.id)).served.bytes);
+        expect(beforeText).toContain('by Ada Lovelace');
+        expect(beforeText).not.toContain('Quentin');
+        const bibleBefore = await exportNow(editor, bookId, { kind: 'BIBLE_PDF' });
+        const biblePdfBefore = pdfText((await download(editor, bookId, bibleBefore.requested.id)).served.bytes);
+        expect(biblePdfBefore).toContain('By Ada Lovelace');
+        expect(biblePdfBefore).not.toContain('Quentin');
+
+        // A pen name: every export prints it instead.
+        await updateBook(ctx, bookId, { penName: '<b>Mary</b> Shelley' });
+        const after = await exportNow(editor, bookId, { kind: 'MANUSCRIPT_DOCX' });
+        const afterText = docxText((await download(editor, bookId, after.requested.id)).served.bytes);
+        expect(afterText).toContain('by Mary Shelley');
+        expect(afterText).not.toContain('Lovelace');
+        const bibleAfter = await exportNow(editor, bookId, { kind: 'BIBLE_PDF' });
+        expect(pdfText((await download(editor, bookId, bibleAfter.requested.id)).served.bytes)).toContain('By Mary Shelley');
+        const md = await exportNow(editor, bookId, { kind: 'BIBLE_MARKDOWN' });
+        const bookMd = new TextDecoder().decode(readZip((await download(editor, bookId, md.requested.id)).served.bytes, LIMITS).get('book.md')!);
+        expect(bookMd).toContain('penName: Mary Shelley');
+
+        // The versions recorded before the pen name rebuild to the very same files.
+        for (const first of [before, bibleBefore]) {
+            const q = queue();
+            const rebuilt = await rebuildExport(editor, bookId, first.requested.id, { enqueue: q.enqueue });
+            expect(await executeExportBuild(q.jobs[0].payload, BASE)).toMatchObject({ status: 'READY' });
+            expect((await exportRow(rebuilt.id)).sha256).toBe((await exportRow(first.requested.id)).sha256);
+        }
+    });
+});
+
 describe('who may export', () => {
     it('a READER is refused requesting, listing and downloading; an EDITOR is not', async () => {
         const owner = await createAccount();
@@ -242,6 +289,62 @@ describe('who may export', () => {
         await expect(getExport(b, own.bookId, requested.id)).rejects.toMatchObject({ status: 404 });
         // A job naming the export under another workspace finds nothing to build.
         expect(await executeExportBuild({ workspaceId: b.workspaceId, exportId: requested.id }, BASE)).toMatchObject({ ran: false });
+    });
+});
+
+describe('at most five in flight a book', () => {
+    it('refuses the sixth, also when every request arrives at once (the count is taken under a lock)', async () => {
+        const ctx = workspaceCtx(await createAccount());
+        const { bookId } = await bookWithScenes(ctx);
+        const q = queue();
+        const outcomes = await Promise.allSettled(Array.from({ length: 12 }, () => requestExport(ctx, bookId, { kind: 'MANUSCRIPT_DOCX' }, { enqueue: q.enqueue })));
+        const made = outcomes.filter((o) => o.status === 'fulfilled');
+        const refused = outcomes.filter((o): o is PromiseRejectedResult => o.status === 'rejected');
+        expect(made).toHaveLength(5);
+        expect(refused.map((r) => (r.reason as { details?: { reason?: string } }).details?.reason)).toEqual(Array(7).fill('EXPORTS_IN_FLIGHT'));
+        const live = await runWithoutRls({ reason: 'test' }, (db) => db.export.count({ where: { bookId, status: { in: ['QUEUED', 'RUNNING'] } } }));
+        expect(live).toBe(5);
+        // A rebuild counts too, and so does one sent beside a request.
+        const done = await executeExportBuild(q.jobs[0].payload, BASE);
+        expect(done).toMatchObject({ status: 'READY' });
+        const again = await Promise.allSettled([
+            rebuildExport(ctx, bookId, q.jobs[0].payload.exportId, { enqueue: q.enqueue }),
+            requestExport(ctx, bookId, { kind: 'MANUSCRIPT_DOCX' }, { enqueue: q.enqueue }),
+            rebuildExport(ctx, bookId, q.jobs[0].payload.exportId, { enqueue: q.enqueue }),
+        ]);
+        expect(again.filter((o) => o.status === 'fulfilled')).toHaveLength(1);
+    });
+
+    it('a build its exporter lost holds no place, and the daily job writes it FAILED INTERRUPTED with its audit row', async () => {
+        const ctx = workspaceCtx(await createAccount());
+        const { bookId } = await bookWithScenes(ctx);
+        const q = queue();
+        const lost: string[] = [];
+        for (let i = 0; i < 5; i++) lost.push((await requestExport(ctx, bookId, { kind: 'MANUSCRIPT_DOCX' }, { enqueue: q.enqueue })).id);
+        await expect(requestExport(ctx, bookId, { kind: 'MANUSCRIPT_DOCX' }, { enqueue: q.enqueue })).rejects.toMatchObject({ details: { reason: 'EXPORTS_IN_FLIGHT' } });
+        // Their exporter died: three never claimed for seven hours, two claimed and silent for over 30 minutes.
+        const hoursAgo = (h: number) => new Date(Date.now() - h * 3600_000);
+        await runWithoutRls({ reason: 'test' }, async (db) => {
+            await db.export.updateMany({ where: { id: { in: lost.slice(0, 3) } }, data: { createdAt: hoursAgo(7) } });
+            await db.export.updateMany({ where: { id: { in: lost.slice(3) } }, data: { status: 'RUNNING', startedAt: hoursAgo(0.52), createdAt: hoursAgo(0.6) } });
+        });
+        expect((await getExport(ctx, bookId, lost[0])).status).toBe('FAILED');
+        // Five places free: five more are taken, and the sixth is refused.
+        const fresh: string[] = [];
+        for (let i = 0; i < 5; i++) fresh.push((await requestExport(ctx, bookId, { kind: 'MANUSCRIPT_DOCX' }, { enqueue: q.enqueue })).id);
+        await expect(requestExport(ctx, bookId, { kind: 'MANUSCRIPT_DOCX' }, { enqueue: q.enqueue })).rejects.toMatchObject({ details: { reason: 'EXPORTS_IN_FLIGHT' } });
+
+        const result = await runExportRetention({ storage });
+        expect(result.interrupted).toBeGreaterThanOrEqual(5);
+        const rows = await runWithoutRls({ reason: 'test' }, (db) => db.export.findMany({ where: { bookId }, select: { id: true, status: true, failureReason: true, finishedAt: true }, take: 20 }));
+        for (const id of lost) expect(rows.find((r) => r.id === id)).toMatchObject({ status: 'FAILED', failureReason: 'INTERRUPTED', finishedAt: expect.any(Date) });
+        for (const id of fresh) expect(rows.find((r) => r.id === id)).toMatchObject({ status: 'QUEUED' });
+        const failedAudit = ((await auditRows(ctx.workspaceId)) as Array<{ action: string; entityId: string; detailsJson: unknown }>).filter((a) => a.action === 'EXPORT_FAILED');
+        expect(failedAudit.map((a) => a.entityId).sort()).toEqual([...lost].sort());
+        expect(failedAudit.every((a) => (a.detailsJson as { reason?: string }).reason === 'INTERRUPTED')).toBe(true);
+        // A second run writes nothing more, and a late job for a written-off export builds nothing.
+        expect((await runExportRetention({ storage })).interrupted).toBe(0);
+        expect(await executeExportBuild({ workspaceId: ctx.workspaceId, exportId: lost[0] }, BASE)).toMatchObject({ ran: false });
     });
 });
 
@@ -385,6 +488,170 @@ describe('retention and rebuilds', () => {
         expect((await runExportRetention({ storage, now: () => new Date(Date.now() + 31 * 24 * 3600 * 1000) })).expired).toBe(0);
     });
 
+    it('two of a kind made ready at once keep only one: the newest-of-a-kind rule holds under concurrency', async () => {
+        const ctx = workspaceCtx(await createAccount());
+        const { bookId } = await bookWithScenes(ctx);
+        const first = await exportNow(ctx, bookId, { kind: 'MANUSCRIPT_DOCX' });
+        // A new export of the same content (it shares the recorded version) and a rebuild of the first: no snapshot is
+        // written by either, so the only thing they race on is the READY step.
+        const q = queue();
+        const a = await requestExport(ctx, bookId, { kind: 'MANUSCRIPT_DOCX' }, { enqueue: q.enqueue });
+        const b = await rebuildExport(ctx, bookId, first.requested.id, { enqueue: q.enqueue });
+        // Hold the workspace's audit lock: the first build marks its row READY and makes the older ones due, then waits
+        // to append its audit row; the second waits for it (on the first's row, or on a lock of the READY step), so
+        // both READY transactions are open at once, as two exporters finishing together are.
+        let release!: () => void;
+        let held!: () => void;
+        const isHeld = new Promise<void>((r) => (held = r));
+        const holder = prisma.$transaction(
+            async (tx) => {
+                await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'audit:' + ctx.workspaceId}))`;
+                held();
+                await new Promise<void>((r) => (release = r));
+            },
+            { timeout: 60_000, maxWait: 10_000 },
+        );
+        await isHeld;
+        const builds = q.jobs.map((j) => executeExportBuild(j.payload, BASE));
+        const waiting = async () =>
+            Number((await prisma.$queryRaw<Array<{ n: bigint }>>`SELECT count(*) AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`)[0].n);
+        for (let i = 0; i < 400 && (await waiting()) < 2; i++) await new Promise((r) => setTimeout(r, 25));
+        expect(await waiting()).toBeGreaterThanOrEqual(2);
+        release();
+        await holder;
+        expect((await Promise.all(builds)).map((o) => o.status)).toEqual(['READY', 'READY']);
+        const rows = await runWithoutRls({ reason: 'test' }, (db) => db.export.findMany({ where: { bookId, status: 'READY' }, select: { id: true, expiresAt: true }, take: 10 }));
+        const kept = rows.filter((r) => r.expiresAt!.getTime() > Date.now() + 86_400_000).map((r) => r.id);
+        expect(kept).toHaveLength(1);
+        expect([a.id, b.id]).toContain(kept[0]);
+    });
+
+    it('two first builds of the same content record it once and both finish (the snapshot is found, never raced)', async () => {
+        const ctx = workspaceCtx(await createAccount());
+        const { bookId } = await bookWithScenes(ctx);
+        const q = queue();
+        await requestExport(ctx, bookId, { kind: 'MANUSCRIPT_DOCX' }, { enqueue: q.enqueue });
+        await requestExport(ctx, bookId, { kind: 'PRINT_PDF' }, { enqueue: q.enqueue });
+        // Hold the book's row: the first build's snapshot insert waits on its foreign key with the new row (and its
+        // unique key) uncommitted, and the second build then looks for the same content and does not find it.
+        let release!: () => void;
+        let held!: () => void;
+        const isHeld = new Promise<void>((r) => (held = r));
+        const holder = prisma.$transaction(
+            async (tx) => {
+                await tx.$queryRaw`SELECT id FROM "Book" WHERE id = ${bookId} FOR UPDATE`;
+                held();
+                await new Promise<void>((r) => (release = r));
+            },
+            { timeout: 60_000, maxWait: 10_000 },
+        );
+        await isHeld;
+        const waiting = async () => Number((await prisma.$queryRaw<Array<{ n: bigint }>>`SELECT count(*) AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`)[0].n);
+        const until = async (n: number) => {
+            for (let i = 0; i < 400 && (await waiting()) < n; i++) await new Promise((r) => setTimeout(r, 25));
+            expect(await waiting()).toBeGreaterThanOrEqual(n);
+        };
+        const pdf = { ...BASE, renderPdf: async () => ({ bytes: Buffer.from('%PDF-1.7\n%fake'), pages: 1 }) as never };
+        const first = executeExportBuild(q.jobs[0].payload, pdf);
+        await until(1);
+        const second = executeExportBuild(q.jobs[1].payload, pdf);
+        await until(2);
+        release();
+        await holder;
+        expect((await Promise.all([first, second])).map((o) => o.status)).toEqual(['READY', 'READY']);
+        const snaps = await runWithoutRls({ reason: 'test' }, (db) => db.export.findMany({ where: { bookId }, select: { snapshotId: true }, take: 5 }));
+        expect(new Set(snaps.map((r) => r.snapshotId)).size).toBe(1);
+    });
+
+    it('a recorded version is kept a year from its creation, then deleted once no unexpired export names it (owner decision 2026-12-04)', async () => {
+        const ctx = workspaceCtx(await createAccount());
+        const { bookId } = await bookWithScenes(ctx);
+        const old = await exportNow(ctx, bookId, { kind: 'MANUSCRIPT_DOCX' });
+        const snapshotId = (await exportRow(old.requested.id)).snapshotId!;
+        const recorded = (await runWithoutRls({ reason: 'test' }, (db) => db.exportSnapshot.findUniqueOrThrow({ where: { id: snapshotId }, select: { createdAt: true } }))).createdAt;
+        expect(old.view.versionKeptUntil).toBe(new Date(recorded.getTime() + 365 * 86_400_000).toISOString());
+        const snapshotLeft = () => runWithoutRls({ reason: 'test' }, (db) => db.exportSnapshot.count({ where: { id: snapshotId } }));
+        // A year and a day old, but its file is still kept: the version stays.
+        await runWithoutRls({ reason: 'test' }, (db) => db.exportSnapshot.update({ where: { id: snapshotId }, data: { createdAt: new Date(Date.now() - 366 * 86_400_000) } }));
+        await runExportRetention({ storage });
+        expect(await snapshotLeft()).toBe(1);
+
+        // A version under a year old whose files are all gone stays too.
+        const young = await bookWithScenes(ctx);
+        const youngExport = await exportNow(ctx, young.bookId, { kind: 'MANUSCRIPT_DOCX' });
+        const youngSnapshot = (await exportRow(youngExport.requested.id)).snapshotId!;
+
+        // Thirty-one days on, both files are deleted; only the year-old version goes with them.
+        const later = () => new Date(Date.now() + 31 * 86_400_000);
+        const result = await runExportRetention({ storage, now: later });
+        expect(result.snapshotsExpired).toBeGreaterThanOrEqual(1);
+        expect(await snapshotLeft()).toBe(0);
+        expect(await runWithoutRls({ reason: 'test' }, (db) => db.exportSnapshot.count({ where: { id: youngSnapshot } }))).toBe(1);
+        const view = await getExport(ctx, bookId, old.requested.id);
+        expect(view).toMatchObject({ status: 'EXPIRED', rebuildable: false, versionGone: true, versionKeptUntil: null });
+        await expect(rebuildExport(ctx, bookId, old.requested.id, { enqueue: async () => undefined })).rejects.toMatchObject({ status: 409, details: { reason: 'NOT_REBUILDABLE' } });
+        const audit = (await auditRows(ctx.workspaceId)) as Array<{ action: string; entityId: string; detailsJson: unknown }>;
+        expect(audit.filter((a) => a.action === 'EXPORT_SNAPSHOT_EXPIRED')).toEqual([{ action: 'EXPORT_SNAPSHOT_EXPIRED', entityId: snapshotId, detailsJson: { bookId, kind: 'MANUSCRIPT' } }]);
+        // A second run deletes nothing more.
+        expect((await runExportRetention({ storage, now: later })).snapshotsExpired).toBe(0);
+    });
+
+    it('a rebuild and the deletion of its year-old version never cross: whichever takes the book first decides', async () => {
+        const waiting = async () => Number((await prisma.$queryRaw<Array<{ n: bigint }>>`SELECT count(*) AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`)[0].n);
+        const until = async (n: number) => {
+            for (let i = 0; i < 400 && (await waiting()) < n; i++) await new Promise((r) => setTimeout(r, 25));
+            expect(await waiting()).toBeGreaterThanOrEqual(n);
+        };
+        for (const first of ['rebuild', 'retention'] as const) {
+            const ctx = workspaceCtx(await createAccount());
+            const { bookId } = await bookWithScenes(ctx);
+            const original = await exportNow(ctx, bookId, { kind: 'MANUSCRIPT_DOCX' });
+            const snapshotId = (await exportRow(original.requested.id)).snapshotId!;
+            // The file is gone and the version is a year old: due, unless a rebuild names it first.
+            await runWithoutRls({ reason: 'test' }, async (db) => {
+                await db.exportSnapshot.update({ where: { id: snapshotId }, data: { createdAt: new Date(Date.now() - 366 * 86_400_000) } });
+                await db.export.update({ where: { id: original.requested.id }, data: { status: 'EXPIRED', objectKey: null, expiresAt: new Date(Date.now() - 1000) } });
+            });
+            let release!: () => void;
+            let held!: () => void;
+            const isHeld = new Promise<void>((r) => (held = r));
+            const holder = prisma.$transaction(
+                async (tx) => {
+                    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'export-requests:' + bookId}))`;
+                    held();
+                    await new Promise<void>((r) => (release = r));
+                },
+                { timeout: 60_000, maxWait: 10_000 },
+            );
+            await isHeld;
+            const base = await waiting();
+            const startRebuild = () => rebuildExport(ctx, bookId, original.requested.id, { enqueue: async () => undefined }).then(
+                (v) => ({ ok: true as const, v }),
+                (err: unknown) => ({ ok: false as const, err }),
+            );
+            const startRetention = () => runExportRetention({ storage });
+            const a = first === 'rebuild' ? startRebuild() : startRetention();
+            await until(base + 1);
+            const b = first === 'rebuild' ? startRetention() : startRebuild();
+            await until(base + 2);
+            release();
+            await holder;
+            const [rebuilt] = (first === 'rebuild' ? await Promise.all([a, b]) : (await Promise.all([b, a]))) as [Awaited<ReturnType<typeof startRebuild>>, unknown];
+            const left = await runWithoutRls({ reason: 'test' }, (db) => db.exportSnapshot.count({ where: { id: snapshotId } }));
+            if (first === 'rebuild') {
+                // The rebuild's queued export now names the version, so the deletion keeps it.
+                expect(rebuilt.ok).toBe(true);
+                expect(left).toBe(1);
+                if (rebuilt.ok) expect((await exportRow(rebuilt.v.id)).snapshotId).toBe(snapshotId);
+            } else {
+                // The version went first; the rebuild reads that and refuses by name (never a foreign-key failure).
+                expect(left).toBe(0);
+                expect(rebuilt.ok).toBe(false);
+                if (!rebuilt.ok) expect(rebuilt.err).toMatchObject({ status: 409, details: { reason: 'NOT_REBUILDABLE' } });
+            }
+        }
+    });
+
     it('the scene purge takes the versions holding the scene, and their files become due', async () => {
         const ctx = workspaceCtx(await createAccount());
         const { bookId, scenes } = await bookWithScenes(ctx);
@@ -400,6 +667,25 @@ describe('retention and rebuilds', () => {
         await runExportRetention({ storage });
         expect(await getExport(ctx, bookId, requested.id)).toMatchObject({ status: 'EXPIRED', rebuildable: false });
         await expect(rebuildExport(ctx, bookId, requested.id, { enqueue: async () => undefined })).rejects.toMatchObject({ details: { reason: 'NOT_REBUILDABLE' } });
+    });
+
+    it('a rebuild running while the scene purge takes its version ends VERSION_GONE and keeps no file', async () => {
+        const ctx = workspaceCtx(await createAccount());
+        const { bookId, scenes } = await bookWithScenes(ctx);
+        const { requested } = await exportNow(ctx, bookId, { kind: 'MANUSCRIPT_DOCX' });
+        await deleteScene(ctx, bookId, scenes[0]);
+        await backdateSceneDeletion(scenes[0]);
+        const q = queue();
+        const rebuilt = await rebuildExport(ctx, bookId, requested.id, { enqueue: q.enqueue });
+        // The purge runs while the rebuild is between its read of the version and its READY step.
+        const scan: ExportBuildDeps['scan'] = async () => {
+            expect((await purgeDeletedScenes()).failed).toBe(0);
+            return clean();
+        };
+        expect(await executeExportBuild(q.jobs[0].payload, { ...BASE, scan })).toMatchObject({ status: 'FAILED', failureReason: 'VERSION_GONE' });
+        const row = await exportRow(rebuilt.id);
+        expect(row).toMatchObject({ status: 'FAILED', objectKey: null, snapshotId: null });
+        expect(fs.existsSync(path.join(STORAGE_ROOT, `workspaces/${ctx.workspaceId}/exports/${bookId}/${rebuilt.id}`))).toBe(false);
     });
 
     it('the book purge deletes the book’s export files and covers', async () => {
@@ -428,12 +714,57 @@ const tools = process.env.EXPORT_TOOLS === '1';
         const real: ExportBuildDeps = { storage, scan: clean };
         const bare = await exportNow(ctx, bookId, { kind: 'EPUB', bookFont: 'LIBRE_BASKERVILLE' }, real);
         expect(bare.view.validation).toMatchObject({ passed: true, counts: { fatal: 0, error: 0 } });
-        expect(bare.view.validation!.version).toMatch(/5\.4\.0/);
+        // The version the fetch script pins (EPUBCheck reports its own), run from its patched class path.
+        const pinned = /^EPUBCHECK_VERSION=(\S+)$/m.exec(fs.readFileSync(path.join(__dirname, '../../scripts/fetch-epubcheck.sh'), 'utf8'))![1];
+        expect(bare.view.validation!.version).toContain(pinned);
         expect(bare.view.storeReadyReasons).toEqual(['NO_COVER']);
         await uploadExportCover(ctx, bookId, png(1600, 2560), { scan: clean, storage });
         const covered = await exportNow(ctx, bookId, { kind: 'EPUB' }, real);
         expect(covered.view.validation).toMatchObject({ passed: true });
         expect(covered.view).toMatchObject({ storeReady: true, storeReadyReasons: [] });
+
+        // And an invalid one is reported, not crashed on: a package with no mimetype and no container.
+        const broken = await runEpubcheck(writeZip(new Map([['OEBPS/hello.xhtml', '<html/>']])));
+        expect(broken.passed).toBe(false);
+        expect(broken.counts.fatal + broken.counts.error).toBeGreaterThan(0);
+        expect(broken.messages.map((m) => m.id)).toEqual(expect.arrayContaining([expect.stringMatching(/^(PKG|RSC)-\d{3}$/)]));
+    });
+
+    it('a hostile book fetches nothing while it is laid out, and neither does a hostile document handed to the renderer', async () => {
+        // A loopback server stands in for the network: anything the renderer tried to load would arrive here.
+        const hits: string[] = [];
+        const server = http.createServer((req, res) => {
+            hits.push(req.url ?? '');
+            res.end('/* nothing */');
+        });
+        await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
+        const origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+        try {
+            const attacks = [
+                `<img src="${origin}/img">`,
+                `<link rel="stylesheet" href="${origin}/link">`,
+                `<style>@import url("${origin}/import"); body { background: url(${origin}/url) }</style>`,
+                `<iframe src="${origin}/iframe"></iframe>`,
+                `<script src="${origin}/script"></script><script>fetch("${origin}/fetch")</script>`,
+                `<object data="${origin}/object"></object><video src="${origin}/video"></video>`,
+            ];
+            // 1. The author's text, every piece of it, through the product's own document.
+            const hostile = makePayload({
+                title: attacks[0],
+                byline: attacks[1],
+                parts: [{ title: attacks[2], chapters: [{ title: attacks[3], scenes: [[para(attacks[4]), para(run(attacks[5], { italic: true }))]] }] }],
+            });
+            const { html } = printHtml(hostile, { trim: '5x8', font: 'EB_GARAMOND' });
+            const pdf = await renderPrintPdf(html);
+            expect(pdf.pages).toBeGreaterThanOrEqual(4);
+            expect(hits).toEqual([]);
+            // 2. The renderer's own walls, without the document's CSP: a document that asks for all of it gets none.
+            const raw = `<!doctype html><html><head>${attacks[1]}${attacks[2]}</head><body>${attacks.join('')}<p>x</p><script>window.__inkquisitorPaged = { pages: 1 };</script></body></html>`;
+            expect((await renderPrintPdf(raw)).pages).toBe(1);
+            expect(hits).toEqual([]);
+        } finally {
+            await new Promise<void>((r) => server.close(() => r()));
+        }
     });
 
     it('renders the print interior through Paged.js in headless Chromium at the trim size asked', async () => {

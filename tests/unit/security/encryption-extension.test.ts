@@ -171,7 +171,7 @@ describe('reads', () => {
 describe('wiring', () => {
     it('the shipped manifest lists the bible\'s author text (Phase 1.1), the interview\'s (Phase 2.2) and enrichment\'s (Phase 2.5)', () => {
         expect(ENCRYPTED_FIELDS).toEqual({
-            Book: ['logline'],
+            Book: ['logline', 'penName'],
             BibleElement: ['summary'],
             BibleField: ['value'],
             BibleRelation: ['note'],

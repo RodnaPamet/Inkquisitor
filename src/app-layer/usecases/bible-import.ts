@@ -581,6 +581,7 @@ function bookChanges(fm: BundleBookFrontmatter, current: Awaited<ReturnType<type
     const wanted = bookWrite({
         title: fm.title,
         logline: fm.logline ?? null,
+        penName: fm.penName ?? null,
         genre: fm.genre ?? null,
         audience: fm.audience ?? null,
         targetLength: fm.targetLength ?? null,

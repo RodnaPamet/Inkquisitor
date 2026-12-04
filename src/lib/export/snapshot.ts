@@ -19,6 +19,11 @@ import type { ManuscriptPayload } from './book-model';
 export interface BiblePayload {
     v: 1;
     workspaceName: string;
+    /**
+     * The byline the PDF printed (the pen name, else the OWNER's account name), recorded so a rebuild prints the same
+     * one after either changes. Serialised only when set: a version recorded before it existed reads as none.
+     */
+    byline: string | null;
     bundle: BibleBundle;
 }
 
@@ -54,7 +59,7 @@ export function serialiseManuscriptPayload(p: ManuscriptPayload): string {
 }
 
 export function serialiseBiblePayload(p: BiblePayload): string {
-    return JSON.stringify({ v: p.v, workspaceName: p.workspaceName, bundle: storedBundle(p.bundle) });
+    return JSON.stringify({ v: p.v, workspaceName: p.workspaceName, ...(p.byline !== null ? { byline: p.byline } : {}), bundle: storedBundle(p.bundle) });
 }
 
 export class SnapshotUnreadableError extends Error {
@@ -71,9 +76,9 @@ export function parseManuscriptPayload(stored: string): ManuscriptPayload {
 }
 
 export function parseBiblePayload(stored: string): BiblePayload {
-    const p = JSON.parse(stored) as { v: number; workspaceName: string; bundle: { book: BibleBundle['book']; elements: StoredElement[] } };
+    const p = JSON.parse(stored) as { v: number; workspaceName: string; byline?: string; bundle: { book: BibleBundle['book']; elements: StoredElement[] } };
     if (!p || p.v !== 1 || !p.bundle || !Array.isArray(p.bundle.elements)) throw new SnapshotUnreadableError();
-    return { v: 1, workspaceName: p.workspaceName, bundle: bundleOf(p.bundle) };
+    return { v: 1, workspaceName: p.workspaceName, byline: typeof p.byline === 'string' ? p.byline : null, bundle: bundleOf(p.bundle) };
 }
 
 /** The content key of a serialised payload in one workspace (hex). */
