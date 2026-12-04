@@ -75,7 +75,7 @@ beforeAll(async () => {
     a = await createAccount();
     b = await createAccount();
     ctx = workspaceCtx(a);
-    const book = await createBook(ctx, { title: 'Plain title', logline: `logline ${MARK}` });
+    const book = await createBook(ctx, { title: 'Plain title', logline: `logline ${MARK}`, penName: `pen ${MARK}` });
     const el = await createElement(ctx, book.id, {
         kind: 'CHARACTER',
         name: 'Plain name',
@@ -305,6 +305,7 @@ it('the manifest covers the bible, interview, research, interrogation, manuscrip
             'BibleRelationVersion.changeSummary',
             'BibleRelationVersion.snapshot',
             'Book.logline',
+            'Book.penName',
             'Question.text',
             'Question.options',
             'Question.scaleLabels',
@@ -402,6 +403,7 @@ it('the proposals read back as plaintext in their own workspace (Phase 2.5)', as
 });
 
 it('reads back as plaintext in its own workspace', async () => {
+    expect((await getBook(ctx, ids.Book)).penName).toBe(`pen ${MARK}`);
     expect((await getBook(ctx, ids.Book)).logline).toBe(`logline ${MARK}`);
     const el = await getElement(ctx, ids.Book, ids.BibleElement);
     expect(el.summary).toBe(`summary ${MARK}`);
