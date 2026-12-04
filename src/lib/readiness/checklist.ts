@@ -83,9 +83,18 @@ export function emptyScenes(scenes: readonly SceneRead[]): SceneRead[] {
     return scenes.filter((s) => !(s.words > 0));
 }
 
-/** Scenes whose prose is not reviewed: no current check, or notes still standing (decision 3 of D38). */
+/**
+ * Scenes whose prose is not reviewed: no current check, notes still standing (decision 3 of D38), or a check cut at a
+ * bound with more of the scene to check (6.H-a, #83: its later batches were never shown, so the scene is not reviewed).
+ */
 export function scenesNotReviewed(scenes: readonly SceneRead[]): SceneRead[] {
-    return scenes.filter((s) => !s.proseChecked || s.proseNotes > 0);
+    return scenes.filter((s) => !s.proseChecked || s.proseNotes > 0 || s.proseMore);
+}
+
+/** What a not-reviewed scene lacks: its check, or the notes left and the batches still to come. */
+function proseLacks(s: SceneRead): Array<'NOT_CHECKED' | 'NOTES' | 'MORE_NOTES'> {
+    if (!s.proseChecked) return ['NOT_CHECKED'];
+    return [...(s.proseNotes > 0 ? ['NOTES' as const] : []), ...(s.proseMore ? ['MORE_NOTES' as const] : [])];
 }
 
 /** The scenes any item lists (the first shown of each): the only ones whose titles are decrypted. */
@@ -211,7 +220,7 @@ export const READINESS_CHECKLIST: readonly ReadinessItemDef[] = Object.freeze([
             const compared = m.scenes.filter((s) => !s.proseUncompared);
             const notReviewed = scenesNotReviewed(compared);
             if (notReviewed.length === 0 && compared.length < m.scenes.length) return notAssessed('PROSE_COMPARE_CUT', { to: 'manuscript' }, true);
-            const entries = notReviewed.map((s) => sceneEntry(s, s.proseChecked ? ['NOTES'] : ['NOT_CHECKED'], { to: 'scene', sceneId: s.id }));
+            const entries = notReviewed.map((s) => sceneEntry(s, proseLacks(s), { to: 'scene', sceneId: s.id }));
             return ratio(compared.length - notReviewed.length, m.scenes.length, shown(entries, notReviewed.length), { to: 'manuscript' }, m.proseCompareCut);
         },
     },

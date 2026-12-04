@@ -30,6 +30,8 @@ export interface SceneFactRow {
     checkTextKey: string | null;
     checkRulesVersion: number | null;
     checkConfigKey: string | null;
+    /** The check is one batch of a cut scene with more after it (6.H-a, #83). */
+    checkMore: boolean;
 }
 
 export interface CoreFieldRows {
@@ -109,7 +111,8 @@ export const ReadinessRepository = {
             SELECT s."id", s."chapterId", c."partId", p."rank" AS "partRank", c."rank" AS "chapterRank", s."rank" AS "sceneRank",
                    s."revision", s."wordCount", (s."povElementId" IS NOT NULL) AS "hasPov", (sc."outcome" IS NOT NULL) AS "hasOutcome",
                    octet_length(s."text")::int AS "textBytes",
-                   pc."revision" AS "checkRevision", pc."textKey" AS "checkTextKey", pc."rulesVersion" AS "checkRulesVersion", pc."configKey" AS "checkConfigKey"
+                   pc."revision" AS "checkRevision", pc."textKey" AS "checkTextKey", pc."rulesVersion" AS "checkRulesVersion", pc."configKey" AS "checkConfigKey",
+                   (pc."nextFrom" IS NOT NULL) AS "checkMore"
             FROM "ManuscriptScene" s
             JOIN "ManuscriptChapter" c ON c."workspaceId" = s."workspaceId" AND c."bookId" = s."bookId" AND c."id" = s."chapterId"
             JOIN "ManuscriptPart" p ON p."workspaceId" = c."workspaceId" AND p."bookId" = c."bookId" AND p."id" = c."partId"

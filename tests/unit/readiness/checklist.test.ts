@@ -9,7 +9,7 @@ import { READINESS_ITEM_IDS, READINESS_MISSING_SHOWN_MAX, type ReadinessItemId, 
 const DETAILS = { logline: null, genre: null, audience: null, penName: null, version: 1 };
 
 function scene(i: number, over: Partial<SceneRead> = {}): SceneRead {
-    return { id: `s${i}`, position: i, title: null, hasPov: true, hasOutcome: true, words: 1_000, proseChecked: true, proseUncompared: false, proseNotes: 0, ...over };
+    return { id: `s${i}`, position: i, title: null, hasPov: true, hasOutcome: true, words: 1_000, proseChecked: true, proseUncompared: false, proseNotes: 0, proseMore: false, ...over };
 }
 
 /** A book where every item is DONE (a fantasy for adults of 100,000 words). */
@@ -266,6 +266,19 @@ describe('Revision', () => {
             ['s2', ['NOT_CHECKED'], 0],
             ['s3', ['NOTES'], 4],
         ]);
+    });
+
+    it('prose checks: a scene cut at a bound with more to check is not reviewed, even with every shown note handled (#83)', () => {
+        const m = readyBook();
+        m.scenes = [scene(1), scene(2, { proseMore: true }), scene(3, { proseNotes: 2, proseMore: true })];
+        const r = item(m, 'revision.prose_checks');
+        expect(r).toMatchObject({ status: 'MISSING', measure: { kind: 'ratio', done: 1, total: 3 } });
+        expect(r.missing.entries.map((e) => (e.kind === 'SCENE' ? [e.id, e.lacks, e.notes] : null))).toEqual([
+            ['s2', ['MORE_NOTES'], 0],
+            ['s3', ['NOTES', 'MORE_NOTES'], 2],
+        ]);
+        m.scenes = [scene(1), scene(2)];
+        expect(item(m, 'revision.prose_checks')).toMatchObject({ status: 'DONE' });
     });
 
     it('prose checks: no scenes is NOT assessed', () => {

@@ -15,6 +15,16 @@
  * at most `PROSE_FINDINGS_PER_RULE_MAX`, the scene at most
  * `PROSE_FINDINGS_PER_SCENE_MAX`, by position, and a cut is named.
  *
+ * BATCHES (6.H-a, issue #83; D39 "Also"). A check reads one WINDOW of the
+ * scene, from `from` (the previous batch's split; 0 the first) to the text bound. When it is
+ * cut — at the text bound or at a findings cap — the batch keeps only what it
+ * found COMPLETELY: every finding before the split point (a line start, else a
+ * sentence start, else the first finding a cap dropped, the first of those that
+ * has a kept finding before it), and `nextFrom` names where the next batch
+ * starts. Nothing past the split is kept, so the next batch finds it again
+ * whole, never twice. A cut with no such point keeps everything and has no
+ * next batch (the old reading, named by `findingsCut`).
+ *
  * Rules that need a style-sheet setting the book has not given (tense,
  * person, spelling, a word list, tag punctuation) do not run, and are listed
  * (`rulesNotRun`). Rules the author turned OFF still run: the read hides
@@ -46,6 +56,8 @@ export interface ProseCheckInput {
     baseline: WordBaseline | null;
     /** The dismissal key of a finding's sentence (a keyed hash, supplied by the caller: the engine holds no key). */
     sentenceKey: (ruleId: ProseRuleId, normalisedSentence: string) => string;
+    /** Where this batch starts: an offset into `text`, the previous batch's `nextFrom` (omitted: 0). Every offset out is into `text`. */
+    from?: number;
 }
 
 export interface EngineFinding {
@@ -66,6 +78,11 @@ export interface ProseCheckOutput {
     findingsCut: boolean;
     charsChecked: number;
     wordsChecked: number;
+    /** Where this batch started, and where the text it kept every finding of ends (offsets into the input text). */
+    from: number;
+    checkedThrough: number;
+    /** Where the next batch starts, or null: this batch reached the end of the text (or its cut has no split point). */
+    nextFrom: number | null;
     rulesNotRun: ProseRuleId[];
     work: { chars: number; sentences: number; words: number; stems: number; ops: number };
 }
@@ -83,12 +100,35 @@ export function rulesNotRunFor(sheet: CompiledStyleSheet): ProseRuleId[] {
     });
 }
 
+/**
+ * A batch's start, clamped into the text and never between the two halves of a surrogate pair. It is the split point a
+ * previous batch chose (a line start where it could), taken as it is: moving it back to its line's start would make a
+ * split inside one long paragraph read the same window again, for ever.
+ */
+export function batchStart(text: string, from: number | undefined): number {
+    if (!from || !(from > 0)) return 0;
+    if (from >= text.length) return text.length;
+    return /[\uDC00-\uDFFF]/.test(text[from] ?? '') && /[\uD800-\uDBFF]/.test(text[from - 1] ?? '') ? from - 1 : from;
+}
+
+/** Ranges of the whole text, moved into the window [from, from + length) and clipped to it. */
+function shiftRanges(ranges: readonly TextRange[], from: number, length: number): TextRange[] {
+    const out: TextRange[] = [];
+    for (const r of ranges) {
+        const start = Math.max(r.start - from, 0);
+        const end = Math.min(r.end - from, length);
+        if (end > start) out.push({ start, end });
+    }
+    return out;
+}
+
 export function runProseChecks(input: ProseCheckInput): ProseCheckOutput {
-    const bounded = boundText(input.text, PROSE_CHECK_TEXT_MAX_CHARS);
+    const from = batchStart(input.text, input.from);
+    const bounded = boundText(from === 0 ? input.text : input.text.slice(from), PROSE_CHECK_TEXT_MAX_CHARS);
     const text = bounded.text;
     const speechList = speechRanges(text, input.sheet.quoteMarks);
     const speech = new RangeSet(speechList);
-    const italics = new RangeSet(input.italics.filter((r) => r.start < text.length));
+    const italics = new RangeSet(shiftRanges(input.italics, from, text.length));
     const seg = segment(text, speech, italics);
     const ctx: RuleContext = { text, seg, sheet: input.sheet, speech, italics, characters: input.characters, baseline: input.baseline, work: { ops: 0 } };
 
@@ -112,7 +152,7 @@ export function runProseChecks(input: ProseCheckInput): ProseCheckOutput {
 
     // Scope: a narration rule never reads speech; no rule but similar names reads a mention (an element's name, not prose);
     // a suggestion never covers a mention (replacing part of the atom would replace the whole mention).
-    const mentions = new RangeSet((input.mentions ?? []).filter((r) => r.start < text.length));
+    const mentions = new RangeSet(shiftRanges(input.mentions ?? [], from, text.length));
     const scoped = drafts
         .filter((d) => PROSE_RULES[d.ruleId].scope === 'ALL' || !speech.overlaps(d.start, d.end))
         .filter((d) => d.ruleId === 'similar-names' || !mentions.overlaps(d.start, d.end))
@@ -121,8 +161,9 @@ export function runProseChecks(input: ProseCheckInput): ProseCheckOutput {
 
     // Bounds: per rule, then per scene, by position.
     let findingsCut = false;
+    let firstDropped = -1;
     const perRule = new Map<ProseRuleId, number>();
-    const kept: FindingDraft[] = [];
+    let kept: FindingDraft[] = [];
     const seen = new Set<string>();
     for (const d of scoped) {
         const key = `${d.ruleId}\u0000${d.start}\u0000${d.end}`;
@@ -130,12 +171,28 @@ export function runProseChecks(input: ProseCheckInput): ProseCheckOutput {
         seen.add(key);
         const n = perRule.get(d.ruleId) ?? 0;
         if (n >= PROSE_FINDINGS_PER_RULE_MAX || kept.length >= PROSE_FINDINGS_PER_SCENE_MAX) {
+            if (!findingsCut) firstDropped = d.start;
             findingsCut = true;
             continue;
         }
         perRule.set(d.ruleId, n + 1);
         kept.push(d);
     }
+
+    // The batch's split (#83): what it found completely ends here, and the next batch starts here.
+    let through = text.length;
+    let nextLocal: number | null = bounded.cut ? text.length + (input.text[from + text.length] === '\n' ? 1 : 0) : null;
+    if (findingsCut) {
+        const split = splitPoint(text, seg.sentences, kept, firstDropped);
+        if (split === null) {
+            nextLocal = null;
+        } else {
+            through = split;
+            nextLocal = split;
+            kept = kept.filter((d) => d.start < split);
+        }
+    }
+    const nextFrom = nextLocal !== null && from + nextLocal < input.text.length ? from + nextLocal : null;
 
     const sentenceOf = (pos: number): string => {
         const s = seg.words.length > 0 ? sentenceContaining(seg.sentences, pos) : null;
@@ -148,11 +205,11 @@ export function runProseChecks(input: ProseCheckInput): ProseCheckOutput {
     const findings: EngineFinding[] = kept.map((d) => ({
         ruleId: d.ruleId,
         severity: PROSE_RULES[d.ruleId].severity,
-        start: d.start,
-        end: d.end,
+        start: d.start + from,
+        end: d.end + from,
         sentenceKey: input.sentenceKey(d.ruleId, normaliseSentence(sentenceOf(d.start))),
         params: d.params,
-        suggestion: d.suggestion ?? null,
+        suggestion: d.suggestion ? { ...d.suggestion, start: d.suggestion.start + from, end: d.suggestion.end + from } : null,
     }));
 
     return {
@@ -165,9 +222,27 @@ export function runProseChecks(input: ProseCheckInput): ProseCheckOutput {
         findingsCut,
         charsChecked: text.length,
         wordsChecked: seg.words.length,
+        from,
+        checkedThrough: from + through,
+        nextFrom,
         rulesNotRun: notRun,
         work: { chars: text.length, sentences: seg.work.sentences, words: seg.work.words, stems: seg.work.stems, ops: ctx.work.ops },
     };
+}
+
+/**
+ * Where a batch cut at a findings cap splits: the line start before the first dropped finding, else that finding's
+ * sentence's start, else the finding itself — the first of them with a kept finding before it (so every batch shows
+ * something and the next one starts further on). Null: no such point.
+ */
+function splitPoint(text: string, sentences: readonly { start: number; end: number }[], kept: readonly FindingDraft[], firstDropped: number): number | null {
+    if (!(firstDropped > 0)) return null;
+    const lineStart = text.lastIndexOf('\n', firstDropped - 1) + 1;
+    const sentenceStart = sentenceContaining(sentences, firstDropped)?.start ?? firstDropped;
+    for (const candidate of [lineStart, sentenceStart, firstDropped]) {
+        if (candidate > 0 && kept.length > 0 && kept[0].start < candidate) return candidate;
+    }
+    return null;
 }
 
 function sentenceContaining<T extends { start: number; end: number }>(sentences: readonly T[], pos: number): T | null {

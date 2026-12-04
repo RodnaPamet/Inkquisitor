@@ -31,6 +31,8 @@ export interface SceneRead {
     proseUncompared: boolean;
     /** Prose notes left standing on a current check: not dismissed, their rule shown for the book. */
     proseNotes: number;
+    /** The current check is one batch of a scene cut at a bound, with more of the scene still to check (6.H-a, #83). */
+    proseMore: boolean;
 }
 
 export interface ReadinessReadModel {

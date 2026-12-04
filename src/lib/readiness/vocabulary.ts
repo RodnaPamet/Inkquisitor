@@ -155,8 +155,11 @@ export type MissingEntry =
           /** 1-based place in manuscript order among the live scenes. */
           position: number;
           title: string | null;
-          /** What the scene lacks: POV, OUTCOME, TEXT (no words), NOT_CHECKED (prose check not current), NOTES (notes left). */
-          lacks: Array<'POV' | 'OUTCOME' | 'TEXT' | 'NOT_CHECKED' | 'NOTES'>;
+          /**
+           * What the scene lacks: POV, OUTCOME, TEXT (no words), NOT_CHECKED (prose check not current), NOTES (notes
+           * left), MORE_NOTES (the check was cut and the rest of the scene is checked once these notes are handled, #83).
+           */
+          lacks: Array<'POV' | 'OUTCOME' | 'TEXT' | 'NOT_CHECKED' | 'NOTES' | 'MORE_NOTES'>;
           /** Prose notes still standing (NOTES), else 0. */
           notes: number;
           link: ReadinessLink;

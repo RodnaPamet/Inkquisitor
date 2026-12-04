@@ -13,7 +13,7 @@ import { ProseCheckRepository } from '@/app-layer/repositories/prose-check.repos
 import type { PrismaTx } from '@/lib/db/rls-middleware';
 import { decodeFieldValue, type FieldValue } from '@/lib/bible/field-values';
 import { compileStyleSheet, EMPTY_STYLE_SHEET, partSheetElement, pickStyleSheetElement, type CompiledStyleSheet } from '@/lib/prose-checks/style-sheet';
-import { PROSE_CHARACTER_NAMES_MAX } from '@/lib/prose-checks/vocabulary';
+import { PROSE_CHARACTER_NAMES_MAX, PROSE_RULE_IDS, proseRuleShown, type ProseRuleId } from '@/lib/prose-checks/vocabulary';
 
 /** Style elements a book is read for (its sheet is one of them). */
 const STYLE_ELEMENTS_READ = 50;
@@ -30,6 +30,8 @@ export interface BookCheckSetup {
     /** The STYLE elements scoped to one part, oldest first, with the parts they name (live or deleted). */
     partSheets: Array<{ elementId: string; name: string; partIds: string[]; deletedPartIds: string[] }>;
     alexEnabled: boolean;
+    /** The rules whose notes the book shows (on, opted in, the inclusive-language switch): a note of another is handled (6.H-a, #83). */
+    shownRules: ProseRuleId[];
     characters: Array<{ id: string; name: string }>;
 }
 
@@ -72,6 +74,7 @@ export async function readBookCheckSetup(db: PrismaTx, workspaceId: string, book
                 deletedPartIds: links.filter((l) => l.styleElementId === e.id && !l.live).map((l) => l.partId),
             })),
         alexEnabled: settings?.alexEnabled ?? false,
+        shownRules: PROSE_RULE_IDS.filter((r) => proseRuleShown(r, { alexEnabled: settings?.alexEnabled ?? false, rulesOff: settings?.rulesOff ?? [], rulesOn: settings?.rulesOn ?? [] })),
         characters,
     };
 }

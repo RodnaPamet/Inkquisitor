@@ -9,7 +9,9 @@ import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/db';
 import { createElement, getElement, updateElement, updateElementFields } from '@/app-layer/usecases/bible-elements';
 import { restoreVersion } from '@/app-layer/usecases/bible-versions';
-import { createBook } from '@/app-layer/usecases/books';
+import { createBook, getBook, updateBook } from '@/app-layer/usecases/books';
+import { exportBibleBundle } from '@/app-layer/usecases/bible-export';
+import { importBibleBundle } from '@/app-layer/usecases/bible-import';
 import { ZodError } from 'zod';
 import { ConflictError, ValidationError } from '@/lib/errors/types';
 import { addMember, createAccount, createBareUser, workspaceCtx } from '../helpers/workspaces';
@@ -177,5 +179,75 @@ describe('through the route', () => {
         expect(statuses).toEqual([400, 400, 400, 400]);
         expect(await versions(el.id)).toBe(1);
         expect((await getElement(alice, bookId, el.id)).name).toBe('Unbased');
+    });
+});
+
+describe('the book details carry a version too (6.H-a, #82)', () => {
+    const bookVersion = async (id: string) => (await prisma.book.findUniqueOrThrow({ where: { id }, select: { version: true } })).version;
+    const bookAudits = (id: string) => prisma.auditLog.count({ where: { entityId: id, action: 'BOOK_UPDATED' } });
+
+    it('a PATCH naming no base is a 400; a stale one is a 409 with the current version; neither writes', async () => {
+        const book = await createBook(alice, { title: 'Versioned details' });
+        expect(book.version).toBe(1);
+        await expect(updateBook(alice, book.id, { title: 'No base' })).rejects.toBeInstanceOf(ZodError);
+        const saved = await updateBook(alice, book.id, { logline: 'A ferry crosses.', baseVersion: 1 });
+        expect(saved.version).toBe(2);
+        const audits = await bookAudits(book.id);
+        const details = await conflictOf(updateBook(bob, book.id, { logline: 'A ferry sinks.', baseVersion: 1 }));
+        expect(details).toEqual({ reason: 'VERSION_CONFLICT', currentVersion: 2, baseVersion: 1 });
+        expect((await getBook(alice, book.id)).logline).toBe('A ferry crosses.');
+        expect(await bookVersion(book.id)).toBe(2);
+        expect(await bookAudits(book.id)).toBe(audits);
+    });
+
+    it('a PATCH that changes nothing bumps nothing and audits nothing', async () => {
+        const book = await createBook(alice, { title: 'Same details' });
+        const saved = await updateBook(alice, book.id, { title: 'Same details', baseVersion: 1 });
+        expect(saved.version).toBe(1);
+        expect(await bookVersion(book.id)).toBe(1);
+        expect(await bookAudits(book.id)).toBe(0);
+        // The next real change is from that same version.
+        expect((await updateBook(alice, book.id, { genre: 'Literary', baseVersion: 1 })).version).toBe(2);
+    });
+
+    it('a bundle import that applies the book details bumps the version, so an open details form is refused', async () => {
+        const source = await createBook(alice, { title: 'Imported details', logline: 'From the bundle.' });
+        await createElement(alice, source.id, { kind: 'CHARACTER', name: 'Wren' });
+        const bundle = await exportBibleBundle(alice, source.id);
+        const target = await createBook(alice, { title: 'Open form' });
+        expect(target.version).toBe(1);
+        const report = await importBibleBundle(alice, target.id, bundle.bytes, { bookDetails: 'apply' }, { scan: async () => ({ status: 'CLEAN', engine: 'test', durationMs: 0 }) });
+        expect(report.bookDetailsApplied).toBe(true);
+        expect(await bookVersion(target.id)).toBe(2);
+        // The form opened at version 1 is refused, not written over the imported details.
+        const details = await conflictOf(updateBook(bob, target.id, { logline: 'Typed before the import.', baseVersion: 1 }));
+        expect(details).toMatchObject({ reason: 'VERSION_CONFLICT', currentVersion: 2 });
+        expect((await getBook(alice, target.id)).logline).toBe('From the bundle.');
+        // The same bundle again changes nothing and bumps nothing.
+        expect((await importBibleBundle(alice, target.id, bundle.bytes, { bookDetails: 'apply' }, { scan: async () => ({ status: 'CLEAN', engine: 'test', durationMs: 0 }) })).bookDetailsApplied).toBe(false);
+        expect(await bookVersion(target.id)).toBe(2);
+    });
+
+    it('through the route: PATCH with no base is a 400, a stale base a 409 naming the current version', async () => {
+        const book = await createBook(alice, { title: 'Routed details' });
+        await updateBook(alice, book.id, { genre: 'Mystery', baseVersion: 1 });
+        session.userId = bob.userId;
+        const { PATCH } = await import('@/app/api/w/[workspaceSlug]/books/[bookId]/route');
+        const send = (body: unknown) =>
+            PATCH(
+                new NextRequest(`http://localhost/api/w/${owner.workspaceSlug}/books/${book.id}`, {
+                    method: 'PATCH',
+                    headers: { 'content-type': 'application/json', 'x-forwarded-for': '198.51.100.46' },
+                    body: JSON.stringify(body),
+                }),
+                { params: Promise.resolve({ workspaceSlug: owner.workspaceSlug, bookId: book.id }) },
+            );
+        expect((await send({ genre: 'Thriller' })).status).toBe(400);
+        const stale = await send({ genre: 'Thriller', baseVersion: 1 });
+        expect(stale.status).toBe(409);
+        expect(((await stale.json()) as { error: { details: unknown } }).error.details).toEqual({ reason: 'VERSION_CONFLICT', currentVersion: 2, baseVersion: 1 });
+        const ok = await send({ genre: 'Thriller', baseVersion: 2 });
+        expect(ok.status).toBe(200);
+        expect(await bookVersion(book.id)).toBe(3);
     });
 });

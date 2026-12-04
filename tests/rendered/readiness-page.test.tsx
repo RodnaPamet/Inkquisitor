@@ -35,8 +35,8 @@ function model(over: Partial<ReadinessReadModel> = {}): ReadinessReadModel {
         beats: { total: 0, unplaced: 0, firstUnplaced: [] },
         facts: { live: 4, contradictionsOpen: 0 },
         scenes: [
-            { id: 'sc1', position: 1, title: 'The dark lamp', hasPov: false, hasOutcome: true, words: 95_000, proseChecked: true, proseUncompared: false, proseNotes: 0 },
-            { id: 'sc2', position: 2, title: null, hasPov: true, hasOutcome: false, words: 0, proseChecked: false, proseUncompared: false, proseNotes: 0 },
+            { id: 'sc1', position: 1, title: 'The dark lamp', hasPov: false, hasOutcome: true, words: 95_000, proseChecked: true, proseUncompared: false, proseNotes: 0, proseMore: false },
+            { id: 'sc2', position: 2, title: null, hasPov: true, hasOutcome: false, words: 0, proseChecked: false, proseUncompared: false, proseNotes: 0, proseMore: false },
         ],
         words: 95_000,
         draftReading: { scenesWithText: 1, read: 0, waiting: 1, passedOver: 0, openMismatches: 0 },

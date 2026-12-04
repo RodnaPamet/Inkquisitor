@@ -184,6 +184,7 @@ export async function getBookReadiness(ctx: WorkspaceRequestContext, bookId: str
                 proseChecked,
                 proseUncompared,
                 proseNotes: proseChecked ? (notes.get(r.id) ?? 0) : 0,
+                proseMore: proseChecked && r.checkMore === true,
             };
         });
         // Titles only of the scenes the lists show (one statement), decrypted there and nowhere else.

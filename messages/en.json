@@ -2501,6 +2501,9 @@
             "unplaced": "{count, plural, one {# note} other {# notes}} could not be placed: the text changed under it. The next check will look again.",
             "rulesNotRunSheet": "{count, plural, one {# rule} other {# rules}} did not run: your style sheet does not set what they need.",
             "noStyleSheet": "Some rules did not run: the book has no style sheet (a Prose style entry covering the whole book).",
+            "batchMore": "This scene holds more than one check shows. Dismiss or settle these notes and the rest of the scene is checked next.",
+            "batchReady": "These notes are handled. Check the rest of the scene to see the next ones.",
+            "checkRest": "Check the rest",
             "status": {
                 "loading": "Reading the prose notes…",
                 "loadError": "The prose notes could not be read.",
@@ -2510,6 +2513,7 @@
                 "checked": "{count, plural, =0 {No notes in the text checked.} one {# note.} other {# notes.}}",
                 "empty": "Nothing checked yet: the scene holds no words.",
                 "checkedCut": "{count, plural, =0 {No notes} one {# note} other {# notes}} in the first {words} words (only those were checked).",
+                "batch": "{count, plural, =0 {No notes} one {# note} other {# notes}} in part {batch} of the scene.",
                 "off": "Prose checks are switched off on this server.",
                 "unavailable": "The check could not be queued; try again.",
                 "stalled": "The check of this text has not finished: it may have failed. Try again."
@@ -2901,7 +2905,8 @@
                 "OUTCOME": "no outcome on its card",
                 "TEXT": "no words",
                 "NOT_CHECKED": "prose not checked at its current text",
-                "NOTES": "{count, plural, one {# prose note left} other {# prose notes left}}"
+                "NOTES": "{count, plural, one {# prose note left} other {# prose notes left}}",
+                "MORE_NOTES": "more of the scene to check once its notes are handled"
             },
             "thread": {
                 "OPEN": "{title} — still open",
