@@ -646,7 +646,8 @@ export async function importBibleBundle(
                 for (const kind of ORDERED_KINDS) {
                     if (bundle.elements.some((e) => e.kind === kind && e.orderRank !== undefined)) await BibleElementRepository.lockOrder(db, bookId, kind);
                 }
-                const book = await requireBook(db, ctx, bookId);
+                // The book exists in this workspace (a 404 otherwise); its details are read again under their lock below.
+                await requireBook(db, ctx, bookId);
                 const bundleSlugs = new Set(bundle.elements.map((e) => e.slug));
                 const targets = new Set(bundle.elements.flatMap((e) => e.relations.map((r) => r.to)));
                 const existing = await existingBySlug(db, ctx, bookId, [...new Set([...bundleSlugs, ...targets])]);
