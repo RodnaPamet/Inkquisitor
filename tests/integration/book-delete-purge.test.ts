@@ -39,8 +39,15 @@ import { REPO_ROOT } from '../helpers/repo-files';
 import { seedVectors } from '../helpers/vectors';
 import { addMember, createAccount, createBareUser, workspaceCtx } from '../helpers/workspaces';
 import { seedDraftMismatch } from '../helpers/manuscript';
+import { seedExports, withTempStorageRoot } from '../helpers/exports';
+import { issueExportDownload } from '@/app-layer/usecases/exports';
 
-afterAll(() => prisma.$disconnect());
+// Exports (Phase 6.2) store their files: in a directory of this suite's own.
+const restoreStorageRoot = withTempStorageRoot('ink-book-purge-');
+afterAll(async () => {
+    restoreStorageRoot();
+    await prisma.$disconnect();
+});
 
 const DAY = 24 * 60 * 60 * 1000;
 let owner: Awaited<ReturnType<typeof createAccount>>;
@@ -112,6 +119,9 @@ describe('a deleted book', () => {
         const partId = (await getManuscriptOutline(ctx, seeded.bookId)).parts[0].id;
         // A draft mismatch (Phase 5.3), so "update the bible" has one to open.
         const { mismatchId } = await seedDraftMismatch(ctx, seeded.bookId, chapter.id);
+        // A built export (Phase 6.2) and a download URL signed for the OWNER, so the export routes have a file to serve.
+        const { exportId } = await seedExports(ctx, seeded.bookId, 'routes');
+        const signed = new URL((await issueExportDownload(ctx, seeded.bookId, exportId, 'http://localhost')).url).search;
         const routes = routeHandlerFiles().filter((f) => f.startsWith('src/app/api/w/[workspaceSlug]/books/[bookId]/'));
         expect(routes.length).toBeGreaterThanOrEqual(10);
         const value = (p: string) =>
@@ -134,6 +144,7 @@ describe('a deleted book', () => {
                 partId,
                 chapterId: chapter.id,
                 sceneId: scene.id,
+                exportId,
             })[p] ?? `probe-${p}`;
         const call = async (file: string, method: string) => {
             // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -177,6 +188,7 @@ describe('a deleted book', () => {
                 'POST draft-mismatches/[proposalId]/update-bible/route.ts': { baseVersion: 2, value: 'After deletion.' },
                 'POST thread-scene-links/[linkId]/decision/route.ts': { decision: 'CONFIRM' },
                 'PUT manuscript/scenes/[sceneId]/card/route.ts': { baseVersion: 0, goal: 'After deletion.', conflict: null, outcome: null, change: null },
+                'POST exports/route.ts': { kind: 'MANUSCRIPT_DOCX' },
             };
             const upload = tail === 'research/briefs/[briefId]/sources/route.ts';
             const body = ['GET', 'DELETE'].includes(method)
@@ -188,7 +200,7 @@ describe('a deleted book', () => {
                     : JSON.stringify(valid[`${method} ${tail}`] ?? {});
             const contentType = tail === 'import/bundle/route.ts' ? 'application/zip' : upload ? 'text/plain' : 'application/json';
             return handler(
-                new NextRequest(`http://localhost${url}${upload ? '?filename=notes.txt' : ''}`, {
+                new NextRequest(`http://localhost${url}${upload ? '?filename=notes.txt' : tail === 'exports/[exportId]/file/route.ts' ? signed : ''}`, {
                     method,
                     headers: { 'content-type': contentType, 'x-forwarded-for': '198.51.100.81' },
                     body,
@@ -301,7 +313,7 @@ describe('the purge', () => {
         const row = await prisma.auditLog.findFirstOrThrow({ where: { workspaceId: owner.workspaceId, action: 'BOOK_PURGED', entityId: due.bookId } });
         expect(row.actorType).toBe('SYSTEM');
         expect(row.actorUserId).toBeNull();
-        expect(row.detailsJson).toEqual({ elements: dueBefore.elements, relations: dueBefore.relations, versions: dueBefore.versions });
+        expect(row.detailsJson).toEqual({ elements: dueBefore.elements, relations: dueBefore.relations, versions: dueBefore.versions, exportObjects: 0 });
         // Idempotent: purged once, never found again.
         expect((await purgeDeletedBooks()).due).toBe(0);
     });

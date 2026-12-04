@@ -25,20 +25,32 @@ import { readTraceCarrier, runJobInTraceContext, stripTraceCarrier } from '@/lib
 import { safeErrorMeta } from '@/lib/observability/safe-error';
 import { executorRegistry } from './executor-registry';
 import { beat } from './heartbeat';
-import { QUEUE_NAME, type JobName, type JobPayload } from './types';
+import { EXPORTER_JOBS, QUEUE_NAME, type JobName, type JobPayload } from './types';
 
 export interface JobWorkerOptions {
     connection: Redis;
     log: pino.Logger;
     queueName?: string;
     concurrency?: number;
+    /**
+     * The jobs this worker may run (Phase 6.2): the exporter runs `EXPORTER_JOBS` and nothing else. A job outside the
+     * list is skipped with a warning, never run. Omitted: every job but the exporter's.
+     */
+    jobs?: readonly JobName[];
+    /** Called after every completed job (the exporter refreshes its own heartbeat key). Default: the worker's. */
+    onCompleted?: (connection: Redis) => Promise<void>;
 }
 
-export function createJobWorker({ connection, log, queueName = QUEUE_NAME, concurrency = 5 }: JobWorkerOptions): Worker {
+export function createJobWorker({ connection, log, queueName = QUEUE_NAME, concurrency = 5, jobs, onCompleted = beat }: JobWorkerOptions): Worker {
+    const allowed = (name: JobName) => (jobs ? jobs.includes(name) : !EXPORTER_JOBS.includes(name));
     const worker = new Worker(
         queueName,
         async (job: Job) => {
             const jobName = job.name as JobName;
+            if (!allowed(jobName)) {
+                log.warn({ jobName, jobId: job.id }, 'job not run by this process — skipping');
+                return { skipped: true };
+            }
             if (!executorRegistry.has(jobName)) {
                 log.warn({ jobName, jobId: job.id }, 'no executor registered for job — skipping');
                 return { skipped: true };
@@ -78,7 +90,7 @@ export function createJobWorker({ connection, log, queueName = QUEUE_NAME, concu
         { connection: connection as unknown as ConnectionOptions, concurrency },
     );
 
-    worker.on('completed', () => void beat(connection));
+    worker.on('completed', () => void onCompleted(connection));
     worker.on('failed', (job, error) => {
         log.error({ jobName: job?.name, jobId: job?.id, error: safeErrorMeta(error) }, 'job failed');
     });

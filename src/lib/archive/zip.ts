@@ -72,6 +72,11 @@ export interface WriteZipOptions {
      * function of the content, so the archive stays deterministic.
      */
     maxRatio?: number;
+    /**
+     * One entry written FIRST and STORED (no compression), the rest after it in name order: an EPUB's `mimetype`
+     * (OCF 3.3: the first entry, uncompressed, no extra field). The archive is still a function of the files.
+     */
+    firstStored?: string;
 }
 
 /** The files as a zip archive: byte-identical for identical input. */
@@ -79,7 +84,14 @@ export function writeZip(files: ReadonlyMap<string, string | Uint8Array>, option
     const encoder = new TextEncoder();
     const mtime = fixedZipTime();
     const tree: Zippable = {};
+    const first = options.firstStored;
+    if (first !== undefined) {
+        const content = files.get(first);
+        if (content === undefined) throw new Error('writeZip: the entry to write first is not among the files');
+        tree[first] = [typeof content === 'string' ? encoder.encode(content) : content, { level: 0, mtime }];
+    }
     for (const name of [...files.keys()].sort(byName)) {
+        if (name === first) continue;
         const content = files.get(name)!;
         const data = typeof content === 'string' ? encoder.encode(content) : content;
         // fflate's zipSync deflates each entry with deflateSync at the same

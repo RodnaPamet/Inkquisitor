@@ -22,19 +22,26 @@ export const WORKER_HEARTBEAT_KEY = 'inkquisitor:worker:heartbeat';
 /** Eight minutes: four missed two-minute beats. */
 export const WORKER_HEARTBEAT_TTL_SECONDS = 8 * 60;
 
+/**
+ * The exporter's own key (Phase 6.2): it consumes another queue, so its health is its own. Its queue is quiet unless an
+ * author exports, so the exporter registers the same two-minute `heartbeat` schedule on ITS queue at boot
+ * (`scripts/exporter.ts`) and refreshes this key when it completes one; `scripts/exporter-healthcheck.ts` reads it.
+ */
+export const EXPORTER_HEARTBEAT_KEY = 'inkquisitor:exporter:heartbeat';
+
 /** Refresh the heartbeat. Never throws: a monitoring write must not fail a job. */
-export async function beat(connection: Pick<Redis, 'set'>, now: () => number = Date.now): Promise<void> {
+export async function beat(connection: Pick<Redis, 'set'>, now: () => number = Date.now, key: string = WORKER_HEARTBEAT_KEY): Promise<void> {
     try {
-        await connection.set(WORKER_HEARTBEAT_KEY, String(now()), 'EX', WORKER_HEARTBEAT_TTL_SECONDS);
+        await connection.set(key, String(now()), 'EX', WORKER_HEARTBEAT_TTL_SECONDS);
     } catch {
         // One missed beat; four are needed before anything reads unhealthy.
     }
 }
 
 /** True when the heartbeat key exists, i.e. a job completed within the TTL. */
-export async function isWorkerHealthy(connection: Pick<Redis, 'exists'>): Promise<boolean> {
+export async function isWorkerHealthy(connection: Pick<Redis, 'exists'>, key: string = WORKER_HEARTBEAT_KEY): Promise<boolean> {
     try {
-        return (await connection.exists(WORKER_HEARTBEAT_KEY)) === 1;
+        return (await connection.exists(key)) === 1;
     } catch {
         return false;
     }

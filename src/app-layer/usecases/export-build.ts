@@ -1,0 +1,399 @@
+/**
+ * ONE EXPORT BUILD (Phase 6.2, D39): the body of the `export-build` job, run by the EXPORTER process alone (its image
+ * carries the JRE and Chromium; `scripts/exporter.ts`). The worker hands it `{ workspaceId, exportId }`; nothing else
+ * crosses Redis, and no word of the book is logged: a log line carries ids, codes and sizes.
+ *
+ *   1. CLAIM     the row in its workspace; anything but QUEUED is left alone (a duplicate job). A QUEUED row past
+ *                `EXPORT_QUEUED_STALE_MS` already reads FAILED INTERRUPTED on the page, and is ended as it reads. The
+ *                requester is read again from their CURRENT membership: one who left or lost `books.export` ends it
+ *                FAILED `REQUESTER_NOT_PERMITTED`. Then QUEUED → RUNNING, conditionally.
+ *   2. VERSION   a rebuild reads the snapshot it names (gone: `VERSION_GONE`); otherwise the book is read as it stands
+ *                — the live manuscript in order, soft-deleted scenes, chapters and parts excluded (the outline read
+ *                leaves them out), a batch of scenes a transaction; or the bible bundle — and recorded: one
+ *                `ExportSnapshot` per distinct content (`snapshotContentHash`), shared by every export of it. An
+ *                empty manuscript (no live scene with words) or bible ends `EMPTY_MANUSCRIPT` / `EMPTY_BIBLE` (rule 6).
+ *   3. BUILD     outside every transaction, from the snapshot alone: the standard-manuscript-format DOCX, the EPUB 3
+ *                (then EPUBCheck in its own process: its codes and locations kept plain, its sentences encrypted), the
+ *                print interior through Paged.js in headless Chromium, the bible's PDF or Markdown bundle.
+ *   4. SCAN      ClamAV over the built bytes: INFECTED ends `SCAN_INFECTED`; a scan that cannot run ends
+ *                `SCAN_UNAVAILABLE` in strict mode and is recorded SKIPPED otherwise.
+ *   5. STORE     sealed under a key of its own (`file-seal.ts`) at `workspaces/<ws>/exports/<book>/<export>`, then one
+ *                transaction marks it READY (only if still RUNNING; else the object is deleted again), gives it
+ *                `EXPORT_RETENTION_DAYS`, makes every older ready export of its kind for the book due now (D39: the
+ *                newest is kept), and audits `EXPORT_READY`.
+ *
+ * STORE-READY (an EPUB only): EPUBCheck ran and passed (no fatal, no error), the export carries a cover, and the cover
+ * meets every store minimum. Anything else is a READY file with its reasons (`STORE_READY_REASONS`), never a failure.
+ *
+ * A failure at any step ends the row FAILED with a named reason (`EXPORT_FAILURE_REASONS`) and an `EXPORT_FAILED`
+ * audit row; nothing throws to the job runner for a book's condition. The worker's shutdown aborts a build at its
+ * next step (`INTERRUPTED`).
+ */
+import { createHash, randomUUID } from 'node:crypto';
+import type { Prisma } from '@prisma/client';
+import type { WorkspaceRequestContext } from '@/app-layer/types';
+import { logEvent } from '@/app-layer/events/audit';
+import { BookRepository } from '@/app-layer/repositories/book.repository';
+import { ManuscriptSceneRepository } from '@/app-layer/repositories/manuscript.repository';
+import { MembershipRepository } from '@/app-layer/repositories/membership.repository';
+import { WorkspaceRepository } from '@/app-layer/repositories/workspace.repository';
+import { ExportCoverRepository, ExportFileRepository, ExportReadRepository, ExportSnapshotRepository, type ExportRow } from '@/app-layer/repositories/export-file.repository';
+import { renderBiblePdf } from '@/lib/bible/bible-pdf';
+import { runInWorkspaceContext } from '@/lib/db/rls-middleware';
+import { ValidationError } from '@/lib/errors/types';
+import type { ManuscriptPayload } from '@/lib/export/book-model';
+import { manuscriptDocxSmf } from '@/lib/export/manuscript-docx';
+import { manuscriptEpub, type EpubCover } from '@/lib/export/epub';
+import { EpubcheckUnavailableError, runEpubcheck, type EpubcheckResult } from '@/lib/export/epubcheck';
+import { openFile, newFileKey, sealFile } from '@/lib/export/file-seal';
+import { printHtml } from '@/lib/export/print-html';
+import { renderPrintPdf, RenderError } from '@/lib/export/chromium-pdf';
+import { slugify } from '@/lib/bible/slug';
+import {
+    effectiveExportState,
+    EXPORT_CONTENT_TYPE,
+    EXPORT_MAX_BYTES,
+    EXPORT_RETENTION_DAYS,
+    exportFileName,
+    readsManuscript,
+    storedOptions,
+    type ExportFailureReason,
+    type ExportOptions,
+    type StoreReadyReason,
+} from '@/lib/export/options';
+import { parseBiblePayload, parseManuscriptPayload, serialiseBiblePayload, serialiseManuscriptPayload, snapshotContentHash, type BiblePayload } from '@/lib/export/snapshot';
+import { exportObjectKey, sanitiseValidationMessages } from '@/lib/export/storage';
+import { storesBelowMinimum } from '@/lib/export/store-cover-minimums';
+import { sceneBlocks } from '@/lib/manuscript/scene-blocks';
+import { logger } from '@/lib/observability/logger';
+import { getPermissionsForRole } from '@/lib/permissions';
+import { assertWorkspaceKey, getStorageProvider } from '@/lib/storage';
+import { scanBuffer, scanMode, type ScanResult } from '@/lib/storage/av-scan';
+import type { StorageProvider } from '@/lib/storage/types';
+import { bibleBundleZip, readBibleBundle } from './bible-export';
+import { byRank, readOutlineRows } from './manuscript-common';
+
+/** Scenes whose text is read in one transaction while a manuscript is recorded. */
+export const EXPORT_SCENE_BATCH = 100;
+/** A transaction reading a batch of scenes, or recording a snapshot, may run this long. */
+const READ_TX_TIMEOUT_MS = 60_000;
+
+export interface ExportBuildDeps {
+    storage?: StorageProvider;
+    scan?: (bytes: Buffer) => Promise<ScanResult>;
+    /** EPUBCheck (tests: a fake; omitted: the configured jar, or "not validated" without one). */
+    epubcheck?: (bytes: Uint8Array) => Promise<EpubcheckResult>;
+    /** The print renderer (tests: a fake). */
+    renderPdf?: typeof renderPrintPdf;
+    signal?: AbortSignal;
+    now?: () => Date;
+}
+
+export interface ExportBuildOutcome {
+    ran: boolean;
+    status: 'READY' | 'FAILED' | null;
+    failureReason?: ExportFailureReason;
+}
+
+class BuildFailure extends Error {
+    constructor(readonly reason: ExportFailureReason) {
+        super(reason);
+        this.name = 'BuildFailure';
+    }
+}
+
+// ─── Reading and recording the version ──────────────────────────────
+
+async function readManuscriptPayload(ctx: WorkspaceRequestContext, bookId: string, bookTitle: string, requestedById: string | null): Promise<{ payload: ManuscriptPayload; sceneIds: string[] }> {
+    const { rows, byline } = await runInWorkspaceContext(ctx, async (db) => ({
+        rows: await readOutlineRows(db, ctx, bookId),
+        byline: requestedById ? await ExportReadRepository.requesterName(db, requestedById) : null,
+    }));
+    const ids = rows.scenes.map((s) => s.id);
+    const blocksOf = new Map<string, { title: string | null; blocks: ReturnType<typeof sceneBlocks>; words: number }>();
+    for (let i = 0; i < ids.length; i += EXPORT_SCENE_BATCH) {
+        const batch = ids.slice(i, i + EXPORT_SCENE_BATCH);
+        const full = await runInWorkspaceContext(ctx, (db) => ManuscriptSceneRepository.findFull(db, ctx.workspaceId, bookId, batch), { timeout: READ_TX_TIMEOUT_MS });
+        for (const s of full) blocksOf.set(s.id, { title: s.title, blocks: sceneBlocks(s.text), words: s.wordCount });
+    }
+    let words = 0;
+    let scenes = 0;
+    const sceneIds: string[] = [];
+    const parts = byRank(rows.parts).map((p) => ({
+        title: p.title,
+        chapters: byRank(rows.chapters.filter((c) => c.partId === p.id)).map((c) => ({
+            title: c.title,
+            scenes: byRank(rows.scenes.filter((s) => s.chapterId === c.id && blocksOf.has(s.id))).map((s) => {
+                const scene = blocksOf.get(s.id)!;
+                sceneIds.push(s.id);
+                words += scene.words;
+                if (scene.words > 0) scenes++;
+                return { title: scene.title, blocks: scene.blocks };
+            }),
+        })),
+    }));
+    const payload: ManuscriptPayload = {
+        v: 1,
+        bookTitle,
+        byline: byline && byline.trim().length > 0 ? byline.trim() : null,
+        singleDefaultPart: parts.length === 1 && parts[0].title === null,
+        parts,
+        words,
+        scenes,
+    };
+    return { payload, sceneIds };
+}
+
+async function readBiblePayload(ctx: WorkspaceRequestContext, bookId: string): Promise<BiblePayload> {
+    return runInWorkspaceContext(
+        ctx,
+        async (db) => {
+            try {
+                const bundle = await readBibleBundle(db, ctx, bookId);
+                const workspaceName = (await WorkspaceRepository.findName(db, ctx.workspaceId)) ?? ctx.workspaceSlug;
+                return { v: 1 as const, workspaceName, bundle };
+            } catch (err) {
+                if (err instanceof ValidationError && (err.details as { reason?: string } | undefined)?.reason === 'EXPORT_TOO_LARGE') throw new BuildFailure('BIBLE_TOO_LARGE');
+                throw err;
+            }
+        },
+        { timeout: READ_TX_TIMEOUT_MS },
+    );
+}
+
+type RecordedVersion = { kind: 'MANUSCRIPT'; payload: ManuscriptPayload; id: string; at: Date } | { kind: 'BIBLE'; payload: BiblePayload; id: string; at: Date };
+
+/** Read the book as it stands and record it (or find the identical recording); refuses an empty book (rule 6). */
+async function recordVersion(ctx: WorkspaceRequestContext, row: ExportRow, bookTitle: string): Promise<RecordedVersion> {
+    if (readsManuscript(row.kind)) {
+        const { payload, sceneIds } = await readManuscriptPayload(ctx, row.bookId, bookTitle, row.requestedById);
+        if (payload.words === 0 || payload.scenes === 0) throw new BuildFailure('EMPTY_MANUSCRIPT');
+        const serialised = serialiseManuscriptPayload(payload);
+        const snap = await storeSnapshot(ctx, row, 'MANUSCRIPT', serialised, sceneIds, payload.words);
+        return { kind: 'MANUSCRIPT', payload, id: snap.id, at: snap.createdAt };
+    }
+    const payload = await readBiblePayload(ctx, row.bookId);
+    if (payload.bundle.elements.length === 0) throw new BuildFailure('EMPTY_BIBLE');
+    const serialised = serialiseBiblePayload(payload);
+    const snap = await storeSnapshot(ctx, row, 'BIBLE', serialised, [], payload.bundle.elements.length);
+    // Read back through the parser, so a fresh build and a rebuild read the same shape.
+    return { kind: 'BIBLE', payload: parseBiblePayload(serialised), id: snap.id, at: snap.createdAt };
+}
+
+async function storeSnapshot(ctx: WorkspaceRequestContext, row: ExportRow, kind: 'MANUSCRIPT' | 'BIBLE', serialised: string, sceneIds: string[], units: number) {
+    const contentHash = snapshotContentHash(ctx.workspaceId, kind, serialised);
+    return runInWorkspaceContext(
+        ctx,
+        async (db) => {
+            const found = await ExportSnapshotRepository.findByHash(db, ctx.workspaceId, row.bookId, kind, contentHash);
+            const snap = found ?? (await ExportSnapshotRepository.create(db, ctx.workspaceId, { bookId: row.bookId, kind, contentHash, payload: serialised, sceneIds, units }));
+            if (!(await ExportFileRepository.setSnapshot(db, ctx.workspaceId, row.id, snap.id))) throw new BuildFailure('INTERRUPTED');
+            return snap;
+        },
+        { timeout: READ_TX_TIMEOUT_MS },
+    );
+}
+
+async function readRecordedVersion(ctx: WorkspaceRequestContext, row: ExportRow): Promise<RecordedVersion> {
+    const snap = row.snapshotId ? await runInWorkspaceContext(ctx, (db) => ExportSnapshotRepository.findWithPayload(db, ctx.workspaceId, row.snapshotId!)) : null;
+    if (!snap) throw new BuildFailure('VERSION_GONE');
+    return snap.kind === 'MANUSCRIPT'
+        ? { kind: 'MANUSCRIPT', payload: parseManuscriptPayload(snap.payload), id: snap.id, at: snap.createdAt }
+        : { kind: 'BIBLE', payload: parseBiblePayload(snap.payload), id: snap.id, at: snap.createdAt };
+}
+
+// ─── Building ───────────────────────────────────────────────────────
+
+interface Built {
+    bytes: Uint8Array;
+    pages: number | null;
+    validation: Prisma.InputJsonValue | null;
+    validationSentences: string[] | null;
+    storeReady: boolean;
+    storeReadyReasons: StoreReadyReason[];
+}
+
+/** A stable `urn:uuid:` for a recorded version: the EPUB's identifier does not change between builds of it. */
+export function epubIdentifier(snapshotId: string): string {
+    const h = createHash('sha256').update(`inkquisitor-epub-id/1\u0000${snapshotId}`).digest('hex');
+    return `urn:uuid:${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-${((parseInt(h[16], 16) & 0x3) | 0x8).toString(16)}${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}
+
+async function readCover(ctx: WorkspaceRequestContext, coverId: string, storage: StorageProvider): Promise<EpubCover & { width: number; height: number }> {
+    const cover = await runInWorkspaceContext(ctx, (db) => ExportCoverRepository.findWithKey(db, ctx.workspaceId, coverId));
+    if (!cover) throw new BuildFailure('COVER_GONE');
+    assertWorkspaceKey(cover.objectKey, ctx.workspaceId);
+    const chunks: Buffer[] = [];
+    for await (const chunk of storage.readStream(cover.objectKey)) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array));
+    const bytes = openFile(Buffer.concat(chunks), cover.fileKey);
+    return { bytes, mediaType: cover.mediaType === 'image/png' ? 'image/png' : 'image/jpeg', width: cover.width, height: cover.height };
+}
+
+function validationOf(r: EpubcheckResult): { validation: Prisma.InputJsonValue; sentences: string[] } {
+    return {
+        validation: {
+            checker: r.checker,
+            version: r.version,
+            passed: r.passed,
+            counts: r.counts,
+            messages: r.messages.map((m) => ({ id: m.id, severity: m.severity, path: m.path, line: m.line, column: m.column })),
+            cut: r.messages.length < r.counts.fatal + r.counts.error + r.counts.warning + r.counts.usage,
+        } as Prisma.InputJsonValue,
+        sentences: r.sentences,
+    };
+}
+
+async function build(ctx: WorkspaceRequestContext, row: ExportRow, options: ExportOptions, version: RecordedVersion, deps: ExportBuildDeps, storage: StorageProvider): Promise<Built> {
+    const plain = { pages: null, validation: null, validationSentences: null, storeReady: false, storeReadyReasons: [] as StoreReadyReason[] };
+    if (version.kind === 'BIBLE') {
+        if (row.kind === 'BIBLE_MARKDOWN') return { ...plain, bytes: bibleBundleZip(version.payload.bundle) };
+        const pdf = await renderBiblePdf(version.payload.bundle, { workspaceName: version.payload.workspaceName, generatedAt: version.at.toISOString() });
+        return { ...plain, bytes: new Uint8Array(pdf.buffer, pdf.byteOffset, pdf.byteLength) };
+    }
+    const m = version.payload;
+    if (row.kind === 'MANUSCRIPT_DOCX') return { ...plain, bytes: await manuscriptDocxSmf(m, { font: options.docxFont ?? 'TIMES_NEW_ROMAN', at: version.at }) };
+    if (row.kind === 'PRINT_PDF') {
+        const { html } = printHtml(m, { trim: options.trim ?? '5.5x8.5', font: options.bookFont ?? 'EB_GARAMOND' });
+        try {
+            const pdf = await (deps.renderPdf ?? renderPrintPdf)(html);
+            return { ...plain, bytes: pdf.bytes, pages: pdf.pages };
+        } catch (err) {
+            logger.warn('export.render_failed', { component: 'export-build', exportId: row.id, stage: err instanceof RenderError ? err.stage : 'unknown' });
+            throw new BuildFailure('RENDER_FAILED');
+        }
+    }
+    // EPUB.
+    const cover = row.coverId ? await readCover(ctx, row.coverId, storage) : null;
+    const bytes = await manuscriptEpub(m, { font: options.bookFont ?? 'EB_GARAMOND', at: version.at, identifier: epubIdentifier(version.id), cover: cover ?? null });
+    const reasons: StoreReadyReason[] = [];
+    let validation: Prisma.InputJsonValue | null = null;
+    let sentences: string[] | null = null;
+    try {
+        const result = await (deps.epubcheck ?? runEpubcheck)(bytes);
+        ({ validation, sentences } = validationOf(result));
+        if (!result.passed) reasons.push('EPUBCHECK_FAILED');
+    } catch (err) {
+        if (!(err instanceof EpubcheckUnavailableError)) throw err;
+        logger.warn('export.epubcheck_unavailable', { component: 'export-build', exportId: row.id, why: err.why });
+        reasons.push('NOT_VALIDATED');
+    }
+    if (!cover) reasons.push('NO_COVER');
+    else if (storesBelowMinimum(cover.width, cover.height).length > 0) reasons.push('COVER_BELOW_STORE_MINIMUM');
+    return { bytes, pages: null, validation, validationSentences: sentences, storeReady: reasons.length === 0, storeReadyReasons: reasons };
+}
+
+// ─── The job ────────────────────────────────────────────────────────
+
+async function fail(ctx: { workspaceId: string; requestId: string; userId?: string }, row: ExportRow, reason: ExportFailureReason, startedMs: number | null, now: Date): Promise<ExportBuildOutcome> {
+    await runInWorkspaceContext(ctx, async (db) => {
+        if (await ExportFileRepository.markFailed(db, ctx.workspaceId, row.id, reason, now, startedMs === null ? null : Math.round(performance.now() - startedMs))) {
+            await logEvent(ctx, { action: 'EXPORT_FAILED', entityType: 'Export', entityId: row.id, details: { bookId: row.bookId, kind: row.kind, reason } }, { db, actorType: 'SYSTEM' });
+        }
+    });
+    return { ran: true, status: 'FAILED', failureReason: reason };
+}
+
+export async function executeExportBuild(payload: { workspaceId: string; exportId: string }, deps: ExportBuildDeps = {}): Promise<ExportBuildOutcome> {
+    const now = deps.now ?? (() => new Date());
+    const scope = { workspaceId: payload.workspaceId, requestId: randomUUID() };
+    const storage = deps.storage ?? getStorageProvider();
+
+    // 1. The row, the requester's current standing, the claim.
+    const claimed = await runInWorkspaceContext(scope, async (db) => {
+        const row = await ExportFileRepository.findWithKey(db, payload.workspaceId, payload.exportId);
+        if (!row || row.status !== 'QUEUED') return null;
+        const slug = await WorkspaceRepository.findSlug(db, payload.workspaceId);
+        const book = await BookRepository.find(db, payload.workspaceId, row.bookId);
+        const membership = row.requestedById ? await MembershipRepository.findForUser(db, payload.workspaceId, row.requestedById) : null;
+        const ctx: WorkspaceRequestContext | null =
+            slug && membership && row.requestedById
+                ? { requestId: scope.requestId, userId: row.requestedById, workspaceId: payload.workspaceId, workspaceSlug: slug, role: membership.role, permissions: getPermissionsForRole(membership.role) }
+                : null;
+        return { row, ctx, book };
+    });
+    if (!claimed) return { ran: false, status: null };
+    const { row, book } = claimed;
+    const actor = { ...scope, userId: claimed.ctx?.userId };
+    if (effectiveExportState(row, now().getTime()).status === 'FAILED') return fail(actor, row, 'INTERRUPTED', null, now());
+    if (!book) return fail(actor, row, 'BOOK_GONE', null, now());
+    const ctx = claimed.ctx;
+    if (!ctx || !ctx.permissions.books.export) return fail(actor, row, 'REQUESTER_NOT_PERMITTED', null, now());
+    const won = await runInWorkspaceContext(ctx, (db) => ExportFileRepository.claim(db, ctx.workspaceId, row.id, now()));
+    if (!won) return { ran: false, status: null };
+    const startedMs = performance.now();
+    const aborted = () => deps.signal?.aborted === true;
+    let objectKey: string | null = null;
+
+    try {
+        const options = storedOptions(row.kind, row.options);
+        // 2. The recorded version.
+        const version = row.rebuildOfId !== null || row.snapshotId !== null ? await readRecordedVersion(ctx, row) : await recordVersion(ctx, row, book.title);
+        if (aborted()) throw new BuildFailure('INTERRUPTED');
+
+        // 3. The file.
+        const built = await build(ctx, row, options, version, deps, storage);
+        if (aborted()) throw new BuildFailure('INTERRUPTED');
+        if (built.bytes.byteLength > EXPORT_MAX_BYTES) throw new BuildFailure('TOO_LARGE');
+
+        // 4. The virus scan, over the bytes the author will download.
+        const buffer = Buffer.from(built.bytes.buffer, built.bytes.byteOffset, built.bytes.byteLength);
+        const scan = await (deps.scan ?? scanBuffer)(buffer);
+        if (scan.status === 'INFECTED') {
+            logger.warn('export.scan_infected', { component: 'export-build', exportId: row.id, threat: scan.threat ?? 'unknown' });
+            throw new BuildFailure('SCAN_INFECTED');
+        }
+        if (scan.status !== 'CLEAN' && scanMode() === 'strict') throw new BuildFailure('SCAN_UNAVAILABLE');
+        const scanStatus = scan.status === 'CLEAN' ? 'CLEAN' : 'SKIPPED';
+
+        // 5. Stored, sealed; READY in one transaction with the retention and the audit row.
+        const fileKey = newFileKey();
+        objectKey = exportObjectKey(ctx.workspaceId, row.bookId, row.id);
+        await storage.write(objectKey, sealFile(built.bytes, fileKey));
+        const finishedAt = now();
+        const expiresAt = new Date(finishedAt.getTime() + EXPORT_RETENTION_DAYS * 86_400_000);
+        const slug = slugify(version.kind === 'MANUSCRIPT' ? version.payload.bookTitle : version.payload.bundle.book.title);
+        const ready = await runInWorkspaceContext(ctx, async (db) => {
+            const ok = await ExportFileRepository.markReady(db, ctx.workspaceId, row.id, {
+                objectKey: objectKey!,
+                fileName: exportFileName(slug, row.kind),
+                contentType: EXPORT_CONTENT_TYPE[row.kind],
+                sizeBytes: built.bytes.byteLength,
+                sha256: createHash('sha256').update(buffer).digest('hex'),
+                scanStatus,
+                fileKey,
+                validation: built.validation,
+                validationMessages: built.validationSentences ? sanitiseValidationMessages(built.validationSentences) : null,
+                storeReady: built.storeReady,
+                storeReadyReasons: built.storeReadyReasons,
+                pages: built.pages,
+                durationMs: Math.round(performance.now() - startedMs),
+                finishedAt,
+                expiresAt,
+            });
+            if (!ok) return false;
+            const older = await ExportFileRepository.expireOlderOfKind(db, ctx.workspaceId, row.bookId, row.kind, row.id, finishedAt);
+            await logEvent(
+                ctx,
+                {
+                    action: 'EXPORT_READY',
+                    entityType: 'Export',
+                    entityId: row.id,
+                    details: { bookId: row.bookId, kind: row.kind, snapshotId: version.id, sizeBytes: built.bytes.byteLength, pages: built.pages, storeReady: built.storeReady, storeReadyReasons: built.storeReadyReasons, olderDue: older },
+                },
+                { db, actorType: 'SYSTEM' },
+            );
+            return true;
+        });
+        if (!ready) {
+            await storage.delete(objectKey).catch(() => undefined);
+            return { ran: true, status: null };
+        }
+        logger.info('export.ready', { component: 'export-build', exportId: row.id, kind: row.kind, sizeBytes: built.bytes.byteLength, durationMs: Math.round(performance.now() - startedMs) });
+        return { ran: true, status: 'READY' };
+    } catch (err) {
+        if (objectKey) await storage.delete(objectKey).catch(() => undefined);
+        const reason: ExportFailureReason = err instanceof BuildFailure ? err.reason : aborted() ? 'INTERRUPTED' : 'INTERNAL_ERROR';
+        if (reason === 'INTERNAL_ERROR') logger.error('export.build_failed', { component: 'export-build', exportId: row.id, kind: row.kind, error: err instanceof Error ? err.name : 'unknown' });
+        return fail(ctx, row, reason, startedMs, now());
+    }
+}

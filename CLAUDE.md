@@ -21,7 +21,9 @@ npm run build             # next build --webpack
 npm run build:check       # the build, failing on any warning, a Node-only proxy bundle or server env in a client chunk (CI's Build)
 npm start                 # next start (after build)
 npm run worker            # BullMQ worker from source (tsx; loads .env then .env.local, as next dev does)
-npm run build:worker      # esbuild → dist/worker.mjs, dist/worker-healthcheck.mjs
+npm run build:worker      # esbuild → dist/worker.mjs, dist/worker-healthcheck.mjs, dist/exporter.mjs, dist/exporter-healthcheck.mjs
+npm run exporter          # the export builder from source (tsx; needs EPUBCHECK_JAR and a Chromium, EXPORT_CHROMIUM_PATH or playwright's)
+bash scripts/fetch-epubcheck.sh .tools/epubcheck   # the pinned EPUBCheck, checksum verified (needs a JRE to run)
 npm run secret-scan       # scripts/detect-secrets.sh (staged files; --all for every tracked file)
 npm run packs:evaluate    # re-run the interview packs' evaluation sets, structural records beside the packs (2.3)
 npm run packs:evaluate -- --no-packs --reconcile   # the reconcile step's sets (2.5): its structural record beside them
@@ -42,7 +44,7 @@ npm run lint              # eslint . (flat config, eslint.config.mjs)
 npm run typecheck         # tsc --noEmit, then packages/ui alone (no `@/` imports there)
 npm test                  # Jest, unit (tests/unit, tests/guards, eslint-rules/__tests__) + rendered projects — no DB, no network
 npm run test:integration  # Jest, integration project (tests/integration) — real PostgreSQL and Redis
-npm run test:load         # the load tests at full size: the bible (2,000 elements, 20,000 versions, a 150,000-word manuscript; CI 400 / 4,000 / 30,000), the Continuity page (10,000 facts; CI 2,000), a 150,000-word manuscript's import, outline and scene (CI 30,000) and the Readiness page (2,000 elements, a 150,000-word manuscript; CI 400 / 30,000)
+npm run test:load         # the load tests at full size: the bible (2,000 elements, 20,000 versions, a 150,000-word manuscript; CI 400 / 4,000 / 30,000), the Continuity page (10,000 facts; CI 2,000), a 150,000-word manuscript's import, outline and scene (CI 30,000) and the Readiness page (2,000 elements, a 150,000-word manuscript; CI 400 / 30,000) and the exports (DOCX, EPUB with EPUBCheck, the bible's Markdown; 150,000 words and 2,000 elements, CI 30,000 / 400)
 npm run test:e2e          # Playwright against `next start` on :3100 (E2E_PORT moves it; build first)
 npm run db:generate       # prisma generate (also the postinstall step)
 npm run db:migrate        # prisma migrate dev
@@ -54,14 +56,14 @@ Every one of `lint`, `typecheck`, `test`, `test:integration` and `build` must
 pass before a change is finished. CI (`.github/workflows/ci.yml`) runs them as
 the checks **Lint**, **Typecheck**, **Test** (unit, migrations, integration
 against Postgres with pgvector, built in the job from `deploy/postgres/Dockerfile`,
-and Redis) and **Build** (app through `npm run build:check`,
+and Redis; a JRE, the pinned EPUBCheck and a headless Chromium with `EXPORT_TOOLS=1`) and **Build** (app through `npm run build:check`,
 and the worker bundle), plus
 **Security** (`npm audit --omit=dev --audit-level=moderate` and the secret
 scan), **CodeQL** (javascript-typescript; the SARIF is kept as an artifact and
 `scripts/sarif-gate.js` fails the check on a high-severity security result)
-**Docker** (the app image and the Postgres image: build, Trivy
+**Docker** (the app image, the Postgres image and the exporter image: build, Trivy
 CRITICAL,HIGH, ignore-unfixed; the Postgres image is smoke-tested too) and **E2E** (Playwright against the production
-build, with the same built Postgres and Redis; the report is kept as an artifact on failure). The job names are the check names, so never
+build and the exporter, with the same built Postgres and Redis; the report is kept as an artifact on failure). The job names are the check names, so never
 rename one, and never lower a gate to get a change through
 (`tests/unit/ci-workflow.test.ts`). `release.yml` tags and publishes a GitHub
 Release from conventional commits with GITHUB_TOKEN alone; `docs-site.yml`
@@ -584,6 +586,26 @@ src/app-layer/usecases/readiness.ts, repositories/readiness.repository.ts, schem
 src/app/api/w/[workspaceSlug]/books/[bookId]/readiness{,/path}; src/app/w/[workspaceSlug]/books/[bookId]/readiness
 src/components/readiness/ReadinessPage.tsx; the Continuity page's "drop on purpose" (DropModal); docs/user/readiness.md
 tests/integration/{readiness,readiness-load}; tests/unit/readiness/; tests/rendered/readiness-page; tests/e2e/readiness.spec.ts
+```
+
+Phase 6.2 (exports, D39) added:
+
+```
+prisma/schema/exports.prisma → ExportSnapshot (the recorded version: encrypted, content-keyed, its sceneIds), Export (status, options as
+                               codes, validation, store-ready, the sealed object), ExportCover; RLS in …_exports
+src/lib/export/              → options (kinds, codes, bounds; client-safe), book-model + snapshot (THE recorded version), manuscript-docx
+                               (standard manuscript format), epub + xhtml (EPUB 3, our OPF / NCX / chapter templates), epubcheck (THE
+                               process), print-html + trim-sizes.json (the dated trims) + chromium-pdf (Paged.js, no network), fonts,
+                               cover-image + store-cover-minimums.json (dated), file-seal (per-file AES-256-GCM), download-token, storage, api-client
+assets/fonts/{eb-garamond,libre-baskerville}/ → the two OFL book fonts (WOFF2, OFL.txt), read from <cwd> at run time
+src/app-layer/usecases/      → exports (request side: page, request, rebuild, download, cover), export-build (the job: EXPORTER ONLY),
+                               export-retention (the daily job); repositories/export-file.repository.ts
+src/app-layer/jobs/          → `export-build` on its own queue (`EXPORT_QUEUE_NAME`, `EXPORTER_JOBS`), `export-retention` (03:47 UTC)
+scripts/exporter.ts, exporter-healthcheck.ts → the exporter process (bundled to dist/exporter.mjs by build-worker.mjs)
+deploy/exporter/Dockerfile, scripts/fetch-epubcheck.sh → the exporter image (JRE, Chromium, EPUBCheck); THE EPUBCheck pin
+src/app/api/w/[workspaceSlug]/books/[bookId]/exports/** ; src/app/w/[workspaceSlug]/books/[bookId]/exports → src/components/exports/ExportsPage
+tests/integration/{exports,export-load}; tests/unit/export/; tests/rendered/exports-page; tests/helpers/{exports,export-payload}; tests/e2e/exports.spec.ts
+tests/unit/platform/worker-bundle-imports.test.ts → every bundle's external imports resolve under Node's ESM rules (build-worker's `esm-deep-imports`)
 ```
 
 ## Rules every change obeys
@@ -2366,6 +2388,40 @@ the guard refused is passed over at once and counted there too. The
   DROP_REASON_REQUIRED; trigger `story_thread_drop_reason` for every writer), kept while it stays dropped (taking it
   away is refused), cleared on leaving DROPPED, refused on any other state (DROP_REASON_NOT_DROPPED, CHECK). A DROPPED
   thread without one predates 6.1: it may be edited, and is not handled until the author gives one ("Say why").
+- **Exports (Phase 6.2; D39).** BUILT BY THE EXPORTER ALONE: `export-build` runs on its own queue
+  (`EXPORT_QUEUE_NAME`) in the `exporter` process (`scripts/exporter.ts`, image `deploy/exporter/Dockerfile`: a JRE,
+  Chromium and EPUBCheck); the worker's allowlist excludes `EXPORTER_JOBS`, and nothing on the request path imports
+  `export-build.ts`, an EPUB writer, Chromium or Java. One job per export, payload `{ workspaceId, exportId }`.
+  `books.export` (OWNER, EDITOR) gates every verb, the list and the download included; a READER neither exports nor
+  downloads. A request is refused before anything is written when the book is empty (rule 6: `EMPTY_MANUSCRIPT` — no
+  live scene with words — or `EMPTY_BIBLE`), and past `EXPORTS_IN_FLIGHT_MAX` (5) queued or running a book. THE
+  RECORDED VERSION: the build reads the book once (soft-deleted scenes, chapters and parts excluded) into an
+  `ExportSnapshot` (encrypted, keyed by HMAC under the workspace subkey, shared by equal content) and builds from it
+  alone; a rebuild names the same snapshot and cover, and the DOCX and EPUB are byte-identical (dates from the
+  snapshot, archives rewritten in name order with fixed times) — keep them so. A snapshot lists its `sceneIds`; the
+  scene purge deletes the snapshots holding a purged scene (that export is then not rebuildable). The requester's
+  membership is read again at build (`REQUESTER_NOT_PERMITTED`). Every failure is a named `EXPORT_FAILURE_REASONS`
+  code on a FAILED row, never a throw to the runner. TOOLS: EPUBCheck runs through `spawn` with an argv array, a
+  timeout and an output cap, in a private temp dir; its message ids, severities and locations are stored plain and its
+  sentences encrypted (`validationMessages`); its version and SHA-256 live ONLY in `scripts/fetch-epubcheck.sh`
+  (`epubcheck-pin.test.ts`). Paged.js runs in headless Chromium from `setContent` with every request aborted, a
+  browser per render, the document's own nonce'd CSP; the PDF's page size is the trim's `@page size`. Trim sizes and
+  store cover minimums are DATED JSON files parsed at load; editing either is a reviewed change. FONTS: the DOCX names
+  Times New Roman, Courier New or Garamond at 12 pt and embeds nothing; the EPUB and the print PDF embed EB Garamond or
+  Libre Baskerville from `assets/fonts/` (OFL, NOTICE, the carve manifest's third-party table; SHA-256 pinned by
+  `fonts.test.ts`). A cover is a JPEG or PNG by its magic bytes and header dimensions, through `assertUploadClean`;
+  without one the EPUB opens on a typeset title page and is not store-ready (store-ready = EPUBCheck passed, a cover,
+  every store minimum met; a label, never a failure). STORAGE: ClamAV runs over the built bytes before READY
+  (INFECTED fails; unavailable fails in strict). Files and covers are stored only sealed (`file-seal.ts`, a key per
+  file in an encrypted column) at `workspaces/<ws>/exports/<book>/…`. A download is issued (POST) as a URL from
+  `publicBaseUrl()`, HMAC-signed for the caller and five minutes, and served (GET) only after the session, the
+  membership, `books.export`, the signature, READY, the scan verdict and the file's SHA-256 check. RETENTION: a READY
+  file is kept `EXPORT_RETENTION_DAYS` (30); a newer READY export of the kind makes every older one due at once; the
+  daily `export-retention` job (payload `{}`, discovery under the closed `export-retention-discovery` bypass, each
+  workspace through `servedWorkspace`) deletes the object and marks the row EXPIRED; the row and snapshot stay for
+  Rebuild. Audit rows (`EXPORT_REQUESTED`, `_READY`, `_FAILED`, `_DOWNLOADED`, `_EXPIRED`, the cover's) carry ids
+  and codes only; no log line carries a word of the book. No model is called (D3). Tests needing the real tools run
+  when `EXPORT_TOOLS=1` (CI's Test job) and fail if a tool is missing; E2E starts the exporter beside the server.
 - **Sanitising author text.** Every author-text write sanitises at the
   usecase layer before it is stored: plain text through `plainLine` /
   `plainBlock` (`src/lib/bible/text.ts`, over `sanitizePlainText`), rich text

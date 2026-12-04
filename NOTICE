@@ -105,6 +105,21 @@ MIT License
   dependency). No code of these projects is copied into this repository. Each
   is distributed under the MIT License, whose text is reproduced above.
 
+  The exports' libraries (Phase 6.2, decision D39), dependencies of this
+  project used unmodified from npm, each under the MIT License whose text is
+  reproduced above:
+    docx (dolanmiu/docx, https://github.com/dolanmiu/docx), version 9.16.2:
+      the manuscript DOCX (src/lib/export/manuscript-docx.ts builds Inkquisitor's
+      own standard-manuscript template on it);
+    epub-gen-memory (cpiber/epub-gen-memory,
+      https://github.com/cpiber/epub-gen-memory), version 1.1.2: the EPUB 3
+      container (src/lib/export/epub.ts);
+    pagedjs (Paged.js, https://gitlab.coko.foundation/pagedjs/pagedjs),
+      version 0.4.3: its polyfill script is the one script loaded into the
+      headless Chromium page that lays out the print PDF
+      (src/lib/export/chromium-pdf.ts, print-html.ts).
+  No code of these projects is copied into this repository.
+
 Apache License, Version 2.0
 
   tianon/gosu (release 1.19, commit 6456aaa0f3c854d199d0f037f068eb97515b7513)
@@ -162,6 +177,15 @@ Apache License, Version 2.0
   graphiti code is imported, linked or redistributed, and it is not a
   dependency of this project. The project is distributed under the Apache
   License, Version 2.0: https://www.apache.org/licenses/LICENSE-2.0
+
+  playwright-core (microsoft/playwright, https://github.com/microsoft/playwright),
+  version 1.65.1, Copyright (c) Microsoft Corporation
+
+  Drives the headless Chromium that renders the print PDF and the bible PDF
+  in the exporter (Phase 6.2, src/lib/export/chromium-pdf.ts). A dependency
+  used unmodified from npm; no code of it is copied into this repository. The
+  project is distributed under the Apache License, Version 2.0:
+  https://www.apache.org/licenses/LICENSE-2.0
 
 BSD 3-Clause License
 
@@ -252,6 +276,21 @@ BSD 3-Clause License
     NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
     SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+  EPUBCheck (w3c/epubcheck, release 5.3.0)
+  https://github.com/w3c/epubcheck
+  Copyright © 2007 Adobe Systems Incorporated, © 2008 IDPF, © 2017 W3C (MIT,
+  ERCIM, Keio, Beihang)
+
+  The EPUB validator the exporter runs as a separate process (Phase 6.2,
+  decision D39). The release archive is downloaded at build time by
+  scripts/fetch-epubcheck.sh, its SHA-256 verified, and shipped unmodified in
+  the inkquisitor-exporter image (deploy/exporter/Dockerfile) with its own
+  LICENSE.txt, THIRD-PARTY.txt and licenses/ folder; it is not in this
+  repository. EPUBCheck is distributed under the BSD 3-Clause License (its
+  terms as reproduced above for Snowball, with EPUBCheck's own copyright
+  holders), and bundles third-party libraries under their own
+  licences, listed in its THIRD-PARTY.txt.
+
 PostgreSQL License
 
   pgvector/pgvector (v0.8.7, commit f37c13f68b57d2c3472b2214fbcff699d6d34876)
@@ -303,6 +342,23 @@ SIL Open Font License, Version 1.1
   each. The fonts are distributed under the SIL Open Font License, Version
   1.1, whose full text is fonts/noto-sans/OFL.txt and
   https://openfontlicense.org.
+
+  EB Garamond and Libre Baskerville, regular, italic, bold and bold italic
+  https://github.com/octaviopardo/EBGaramond12
+  Copyright 2017 The EB Garamond Project Authors
+  https://github.com/impallari/Libre-Baskerville
+  Copyright 2012 The Libre Baskerville Project Authors
+
+  The two book fonts the exports embed in the EPUB and the print PDF (Phase
+  6.2, decision D39): assets/fonts/eb-garamond/ and
+  assets/fonts/libre-baskerville/, the unmodified Latin and Latin Extended
+  WOFF2 subsets published by Fontsource (@fontsource/eb-garamond and
+  @fontsource/libre-baskerville, version 5.3.0, files/), their SHA-256 pinned
+  by tests/unit/export/fonts.test.ts. A book embeds the files whole. The
+  fonts are distributed under the SIL Open Font License, Version 1.1, whose
+  full text, with each family's copyright line, is the OFL.txt beside them
+  and https://openfontlicense.org. The OFL allows the fonts to be bundled and
+  embedded with any software and forbids selling them by themselves.
 
 Public domain (no licence required)
 

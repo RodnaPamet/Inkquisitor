@@ -381,3 +381,33 @@ enum StoryFactSourceKind {
   /// answer to a field; compared with the bible's facts and replaced when the scene is read again.
   SCENE_TEXT
 }
+
+/// What an export builds (Phase 6.2, D39).
+enum ExportKind {
+  /// Standard manuscript format, DOCX.
+  MANUSCRIPT_DOCX
+  /// EPUB 3, validated by EPUBCheck.
+  EPUB
+  /// A print-ready PDF interior (Paged.js in headless Chromium) at a trim size.
+  PRINT_PDF
+  /// The bible as PDF.
+  BIBLE_PDF
+  /// The bible as its Markdown bundle (the zip the import reads).
+  BIBLE_MARKDOWN
+}
+
+/// An export's life (Phase 6.2): queued, built by the exporter, ready to download until it expires.
+enum ExportStatus {
+  QUEUED
+  RUNNING
+  READY
+  FAILED
+  /// The file was deleted by the retention; the row stays and can be rebuilt.
+  EXPIRED
+}
+
+/// What an export snapshot records (Phase 6.2).
+enum ExportSnapshotKind {
+  MANUSCRIPT
+  BIBLE
+}

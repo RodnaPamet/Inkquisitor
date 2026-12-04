@@ -1,0 +1,152 @@
+/**
+ * An export's kind and options (Phase 6.2, decision D39). Codes only: an export row's `options` column holds exactly
+ * what `ExportOptionsSchema` parses, nothing an author typed, so it may be stored and audited in plain JSON.
+ *
+ *   MANUSCRIPT_DOCX   standard manuscript format; `docxFont` is the author's choice of Times New Roman, Courier New
+ *                     or Garamond, 12 pt, NAMED in the file and not embedded (D39).
+ *   EPUB              EPUB 3, validated by EPUBCheck; `bookFont` is one of the two bundled SIL OFL families, embedded.
+ *   PRINT_PDF         the print interior at `trim`; `bookFont` embedded as in the EPUB.
+ *   BIBLE_PDF         the bible as PDF (the 1.3 renderer).
+ *   BIBLE_MARKDOWN    the bible's Markdown bundle (the zip the 1.3 import reads).
+ *
+ * Client-safe: no server import, so the exports page builds its form from the same lists.
+ */
+import { z } from 'zod';
+import { DEFAULT_TRIM_SIZE, TRIM_SIZE_IDS, type TrimSizeId } from './trim-sizes';
+
+export const EXPORT_KINDS = ['MANUSCRIPT_DOCX', 'EPUB', 'PRINT_PDF', 'BIBLE_PDF', 'BIBLE_MARKDOWN'] as const;
+export type ExportKindCode = (typeof EXPORT_KINDS)[number];
+
+export const EXPORT_STATUSES = ['QUEUED', 'RUNNING', 'READY', 'FAILED', 'EXPIRED'] as const;
+export type ExportStatusCode = (typeof EXPORT_STATUSES)[number];
+
+/** The DOCX fonts (D39): named in the document, not embedded — the reader's word processor supplies them. */
+export const DOCX_FONTS = ['TIMES_NEW_ROMAN', 'COURIER_NEW', 'GARAMOND'] as const;
+export type DocxFont = (typeof DOCX_FONTS)[number];
+export const DOCX_FONT_NAME: Readonly<Record<DocxFont, string>> = { TIMES_NEW_ROMAN: 'Times New Roman', COURIER_NEW: 'Courier New', GARAMOND: 'Garamond' };
+
+/** The bundled book fonts (D39): two SIL OFL serif families, embedded in the EPUB and the print PDF. */
+export const BOOK_FONTS = ['EB_GARAMOND', 'LIBRE_BASKERVILLE'] as const;
+export type BookFont = (typeof BOOK_FONTS)[number];
+
+/** Which kinds read the manuscript (and so need a scene with words: rule 6) and which the bible. */
+export const MANUSCRIPT_KINDS: readonly ExportKindCode[] = ['MANUSCRIPT_DOCX', 'EPUB', 'PRINT_PDF'];
+export const BIBLE_KINDS: readonly ExportKindCode[] = ['BIBLE_PDF', 'BIBLE_MARKDOWN'];
+export function readsManuscript(kind: ExportKindCode): boolean {
+    return MANUSCRIPT_KINDS.includes(kind);
+}
+
+export interface ExportOptions {
+    docxFont?: DocxFont;
+    bookFont?: BookFont;
+    trim?: TrimSizeId;
+    /** EPUB: carry the book's current cover (when it has one). */
+    cover?: boolean;
+}
+
+/** The request body: a kind and the options that kind takes (others refused, so nothing silent is stored). */
+export const ExportRequestSchema = z.discriminatedUnion('kind', [
+    z.object({ kind: z.literal('MANUSCRIPT_DOCX'), docxFont: z.enum(DOCX_FONTS).default('TIMES_NEW_ROMAN') }).strict(),
+    z.object({ kind: z.literal('EPUB'), bookFont: z.enum(BOOK_FONTS).default('EB_GARAMOND'), cover: z.boolean().default(true) }).strict(),
+    z.object({ kind: z.literal('PRINT_PDF'), bookFont: z.enum(BOOK_FONTS).default('EB_GARAMOND'), trim: z.enum(TRIM_SIZE_IDS).default(DEFAULT_TRIM_SIZE) }).strict(),
+    z.object({ kind: z.literal('BIBLE_PDF') }).strict(),
+    z.object({ kind: z.literal('BIBLE_MARKDOWN') }).strict(),
+]);
+export type ExportRequest = z.infer<typeof ExportRequestSchema>;
+
+/** The options a parsed request stores (the kind is its own column). */
+export function optionsOf(request: ExportRequest): ExportOptions {
+    const options: Record<string, unknown> = { ...request };
+    delete options.kind;
+    return options as ExportOptions;
+}
+
+/** Read stored options back, refusing anything that is not a known code (a row is never trusted to hold a path). */
+export function storedOptions(kind: ExportKindCode, value: unknown): ExportOptions {
+    const parsed = ExportRequestSchema.safeParse({ ...(value && typeof value === 'object' ? value : {}), kind });
+    if (!parsed.success) throw new Error('storedOptions: an export row holds options its kind does not take');
+    return optionsOf(parsed.data);
+}
+
+/** Why an export failed: codes the page names through the message catalogue. */
+export const EXPORT_FAILURE_REASONS = [
+    /** The manuscript has no live scene with words (rule 6: zero is never complete). */
+    'EMPTY_MANUSCRIPT',
+    /** The bible has no element. */
+    'EMPTY_BIBLE',
+    /** The bible is past the bundle's bounds. */
+    'BIBLE_TOO_LARGE',
+    /** The recorded version is gone (a purge took a scene it held): the export cannot be rebuilt. */
+    'VERSION_GONE',
+    /** The cover the export named was removed. */
+    'COVER_GONE',
+    /** The virus scan found a threat in the built file. */
+    'SCAN_INFECTED',
+    /** The virus scan could not run and the scan mode is strict. */
+    'SCAN_UNAVAILABLE',
+    /** Chromium could not be started, or the interior did not render in time. */
+    'RENDER_FAILED',
+    /** The book was deleted while the export waited. */
+    'BOOK_GONE',
+    /** The built file was larger than an export may be. */
+    'TOO_LARGE',
+    /** The exporter stopped (shut down, or the job was lost) before the file was ready. */
+    'INTERRUPTED',
+    /** The job could not be queued (the queue did not answer). */
+    'QUEUE_UNAVAILABLE',
+    /** The person who asked may no longer export (left the workspace, or lost the permission) by the time it ran. */
+    'REQUESTER_NOT_PERMITTED',
+    /** Anything else (logged with the export's id). */
+    'INTERNAL_ERROR',
+] as const;
+export type ExportFailureReason = (typeof EXPORT_FAILURE_REASONS)[number];
+
+/** Why an EPUB is not store-ready. */
+export const STORE_READY_REASONS = ['EPUBCHECK_FAILED', 'NOT_VALIDATED', 'NO_COVER', 'COVER_BELOW_STORE_MINIMUM'] as const;
+export type StoreReadyReason = (typeof STORE_READY_REASONS)[number];
+
+export const EXPORT_CONTENT_TYPE: Readonly<Record<ExportKindCode, string>> = {
+    MANUSCRIPT_DOCX: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    EPUB: 'application/epub+zip',
+    PRINT_PDF: 'application/pdf',
+    BIBLE_PDF: 'application/pdf',
+    BIBLE_MARKDOWN: 'application/zip',
+};
+
+const SUFFIX: Readonly<Record<ExportKindCode, string>> = {
+    MANUSCRIPT_DOCX: '-manuscript.docx',
+    EPUB: '.epub',
+    PRINT_PDF: '-print.pdf',
+    BIBLE_PDF: '-bible.pdf',
+    BIBLE_MARKDOWN: '-bible.zip',
+};
+
+/** `<book slug><suffix>`, ASCII ("book" when the title leaves nothing). */
+export function exportFileName(slug: string, kind: ExportKindCode): string {
+    return `${slug || 'book'}${SUFFIX[kind]}`;
+}
+
+/** An export file may be at most this large (a 150,000-word book's PDF is a few megabytes). */
+export const EXPORT_MAX_BYTES = 200 * 1024 * 1024;
+/** A cover upload may be at most this large. */
+export const COVER_MAX_BYTES = 10 * 1024 * 1024;
+/** Days a ready file is kept (D39: the newest of each kind per book, 30 days). */
+export const EXPORT_RETENTION_DAYS = 30;
+/** Exports listed on the page at most (newest first). */
+export const EXPORTS_LISTED_MAX = 50;
+/** A book may have this many exports queued or running at once. */
+export const EXPORTS_IN_FLIGHT_MAX = 5;
+/** A RUNNING export older than this reads FAILED INTERRUPTED (its exporter died: the render's own bound is 15 minutes). */
+export const EXPORT_RUNNING_STALE_MS = 30 * 60 * 1000;
+/** A QUEUED export older than this reads FAILED INTERRUPTED (no exporter took it), and the exporter will not start it. */
+export const EXPORT_QUEUED_STALE_MS = 6 * 60 * 60 * 1000;
+
+/**
+ * What a row's status READS as, now: a running or queued export past its bound is FAILED INTERRUPTED, so the page
+ * never shows a build that will not finish as one that will (and the in-flight count does not keep it).
+ */
+export function effectiveExportState(row: { status: ExportStatusCode; failureReason: string | null; startedAt: Date | null; createdAt: Date }, now: number = Date.now()): { status: ExportStatusCode; failureReason: string | null } {
+    if (row.status === 'RUNNING' && now - (row.startedAt ?? row.createdAt).getTime() > EXPORT_RUNNING_STALE_MS) return { status: 'FAILED', failureReason: 'INTERRUPTED' };
+    if (row.status === 'QUEUED' && now - row.createdAt.getTime() > EXPORT_QUEUED_STALE_MS) return { status: 'FAILED', failureReason: 'INTERRUPTED' };
+    return { status: row.status, failureReason: row.failureReason };
+}

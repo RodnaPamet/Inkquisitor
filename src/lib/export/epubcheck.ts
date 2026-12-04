@@ -1,0 +1,172 @@
+/**
+ * EPUBCheck, run as a separate process (Phase 6.2, decision D39: "validated by running EPUBCheck as a separate
+ * process; a failed validation is shown with its messages and the file is marked not store-ready"). Server-only.
+ *
+ * THE PROCESS: `java -jar <EPUBCHECK_JAR> --json - <file>` through `child_process.spawn` with an argv ARRAY (never a
+ * shell, so no file name is ever parsed as a command), a timeout that kills it, and a cap on what it may print (a
+ * runaway output is cut and the run counts as failed). The EPUB is written to a private temporary directory (0700)
+ * for the run and removed afterwards. The jar is a pinned release whose checksum is verified when it is fetched
+ * (`scripts/fetch-epubcheck.sh`, used by the exporter image and CI).
+ *
+ * THE RESULT is kept as STRUCTURED DATA: each message's id (`OPF-030`, `RSC-005`, …), severity and location (path,
+ * line, column), and the counts. The message SENTENCES are kept apart (`sentences`): one may quote the book, so the
+ * caller stores them encrypted and nothing here logs them. EPUBCheck's report also carries the publication's
+ * title and creator; they are read past and never kept.
+ */
+import { spawn } from 'node:child_process';
+import * as fs from 'node:fs/promises';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { env } from '@/env';
+
+export const EPUBCHECK_SEVERITIES = ['FATAL', 'ERROR', 'WARNING', 'USAGE', 'INFO'] as const;
+export type EpubcheckSeverity = (typeof EPUBCHECK_SEVERITIES)[number];
+
+export interface EpubcheckMessage {
+    /** EPUBCheck's message id, e.g. `RSC-005`. */
+    id: string;
+    severity: EpubcheckSeverity;
+    path: string | null;
+    line: number | null;
+    column: number | null;
+}
+
+export interface EpubcheckResult {
+    checker: 'epubcheck';
+    version: string;
+    counts: { fatal: number; error: number; warning: number; usage: number };
+    /** Passed: no FATAL and no ERROR. */
+    passed: boolean;
+    /** At most `MESSAGES_KEPT`, the most severe first. */
+    messages: EpubcheckMessage[];
+    /** The messages' sentences, in the same order (may quote the book: store encrypted, never log). */
+    sentences: string[];
+}
+
+export const EPUBCHECK_TIMEOUT_MS = 5 * 60 * 1000;
+/** What EPUBCheck may print before it is cut (its JSON for a large, broken book is a few megabytes at most). */
+export const EPUBCHECK_OUTPUT_MAX_BYTES = 16 * 1024 * 1024;
+/** Messages kept on the export (the counts are always whole). */
+export const MESSAGES_KEPT = 200;
+const SENTENCE_MAX = 500;
+
+export class EpubcheckUnavailableError extends Error {
+    readonly code = 'VALIDATOR_UNAVAILABLE';
+    readonly why: string;
+    constructor(why: 'NOT_CONFIGURED' | 'FAILED_TO_RUN' | 'TIMEOUT' | 'OUTPUT_TOO_LARGE' | 'UNREADABLE_REPORT') {
+        super(`EPUBCheck could not validate the file (${why}).`);
+        this.name = 'EpubcheckUnavailableError';
+        this.why = why;
+    }
+}
+
+const SEVERITY_ORDER: Readonly<Record<EpubcheckSeverity, number>> = { FATAL: 0, ERROR: 1, WARNING: 2, USAGE: 3, INFO: 4 };
+
+function num(v: unknown): number {
+    return typeof v === 'number' && Number.isFinite(v) ? v : 0;
+}
+
+/** EPUBCheck's JSON report as the stored result (pure: the tests feed it reports). */
+export function parseEpubcheckReport(raw: string): EpubcheckResult {
+    let report: unknown;
+    try {
+        report = JSON.parse(raw);
+    } catch {
+        throw new EpubcheckUnavailableError('UNREADABLE_REPORT');
+    }
+    if (!report || typeof report !== 'object') throw new EpubcheckUnavailableError('UNREADABLE_REPORT');
+    const r = report as { checker?: Record<string, unknown>; messages?: unknown };
+    const checker = r.checker ?? {};
+    const all: Array<EpubcheckMessage & { sentence: string }> = [];
+    for (const m of Array.isArray(r.messages) ? r.messages : []) {
+        if (!m || typeof m !== 'object') continue;
+        const o = m as { ID?: unknown; severity?: unknown; message?: unknown; locations?: unknown };
+        const severity = (EPUBCHECK_SEVERITIES as readonly string[]).includes(String(o.severity)) ? (String(o.severity) as EpubcheckSeverity) : 'ERROR';
+        const loc = Array.isArray(o.locations) && o.locations[0] && typeof o.locations[0] === 'object' ? (o.locations[0] as { path?: unknown; line?: unknown; column?: unknown }) : {};
+        const id = typeof o.ID === 'string' && /^[A-Z]{2,5}-\d{3}[a-z]?$/.test(o.ID) ? o.ID : 'UNKNOWN';
+        all.push({
+            id,
+            severity,
+            path: typeof loc.path === 'string' ? loc.path.slice(0, 200) : null,
+            line: typeof loc.line === 'number' && loc.line >= 0 ? loc.line : null,
+            column: typeof loc.column === 'number' && loc.column >= 0 ? loc.column : null,
+            sentence: typeof o.message === 'string' ? o.message.slice(0, SENTENCE_MAX) : '',
+        });
+    }
+    all.sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]);
+    const kept = all.slice(0, MESSAGES_KEPT);
+    const counts = { fatal: num(checker.nFatal), error: num(checker.nError), warning: num(checker.nWarning), usage: num(checker.nUsage) };
+    return {
+        checker: 'epubcheck',
+        version: typeof checker.checkerVersion === 'string' ? checker.checkerVersion.slice(0, 20) : 'unknown',
+        counts,
+        passed: counts.fatal === 0 && counts.error === 0 && !all.some((m) => m.severity === 'FATAL' || m.severity === 'ERROR'),
+        messages: kept.map((m) => ({ id: m.id, severity: m.severity, path: m.path, line: m.line, column: m.column })),
+        sentences: kept.map((m) => m.sentence),
+    };
+}
+
+export interface EpubcheckOptions {
+    jar?: string;
+    java?: string;
+    timeoutMs?: number;
+    maxOutputBytes?: number;
+}
+
+/** Whether a validator is configured (an EPUB is still built without one, and marked NOT_VALIDATED). */
+export function epubcheckConfigured(opts: EpubcheckOptions = {}): boolean {
+    return Boolean(opts.jar ?? env.EPUBCHECK_JAR);
+}
+
+/** Run EPUBCheck over an EPUB's bytes. */
+export async function runEpubcheck(bytes: Uint8Array, opts: EpubcheckOptions = {}): Promise<EpubcheckResult> {
+    const jar = opts.jar ?? env.EPUBCHECK_JAR;
+    if (!jar) throw new EpubcheckUnavailableError('NOT_CONFIGURED');
+    const java = opts.java ?? env.EPUBCHECK_JAVA ?? '/usr/bin/java';
+    const timeoutMs = opts.timeoutMs ?? EPUBCHECK_TIMEOUT_MS;
+    const maxOutput = opts.maxOutputBytes ?? EPUBCHECK_OUTPUT_MAX_BYTES;
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'inkquisitor-epubcheck-'));
+    try {
+        await fs.chmod(dir, 0o700);
+        const file = path.join(dir, 'book.epub');
+        await fs.writeFile(file, bytes, { mode: 0o600 });
+        const stdout = await new Promise<string>((resolve, reject) => {
+            // No shell, an argv array, and an environment of its own: the JVM inherits none of this process's secrets.
+            const childEnv = { HOME: dir, LANG: 'C.UTF-8' } as unknown as NodeJS.ProcessEnv;
+            const child = spawn(java, ['-Xss8m', '-jar', jar, '--json', '-', file], { shell: false, stdio: ['ignore', 'pipe', 'ignore'], env: childEnv });
+            const chunks: Buffer[] = [];
+            let size = 0;
+            let settled = false;
+            const finish = (err: Error | null, out?: string) => {
+                if (settled) return;
+                settled = true;
+                clearTimeout(timer);
+                if (err) reject(err);
+                else resolve(out ?? '');
+            };
+            const timer = setTimeout(() => {
+                child.kill('SIGKILL');
+                finish(new EpubcheckUnavailableError('TIMEOUT'));
+            }, timeoutMs);
+            timer.unref?.();
+            child.stdout.on('data', (chunk: Buffer) => {
+                size += chunk.byteLength;
+                if (size > maxOutput) {
+                    child.kill('SIGKILL');
+                    finish(new EpubcheckUnavailableError('OUTPUT_TOO_LARGE'));
+                    return;
+                }
+                chunks.push(chunk);
+            });
+            child.on('error', () => finish(new EpubcheckUnavailableError('FAILED_TO_RUN')));
+            // EPUBCheck exits 1 when it finds errors: the report decides, not the code.
+            child.on('close', () => finish(null, Buffer.concat(chunks).toString('utf8')));
+        });
+        // The JSON report is the last thing printed; anything a JVM prints first (a JAVA_TOOL_OPTIONS notice goes to stderr) is not read.
+        const start = stdout.indexOf('{');
+        if (start < 0) throw new EpubcheckUnavailableError('UNREADABLE_REPORT');
+        return parseEpubcheckReport(stdout.slice(start));
+    } finally {
+        await fs.rm(dir, { recursive: true, force: true });
+    }
+}

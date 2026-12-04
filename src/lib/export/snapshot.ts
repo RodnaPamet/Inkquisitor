@@ -1,0 +1,82 @@
+/**
+ * THE RECORDED VERSION an export is built from (Phase 6.2, D39: "every export is reproducible from a recorded
+ * manuscript version"), serialised for its encrypted column and keyed by its content.
+ *
+ * A MANUSCRIPT snapshot is the `ManuscriptPayload` (`book-model.ts`); a BIBLE snapshot is the bible bundle the 1.3
+ * writers read (`BibleBundle`, its maps written as entry lists) and the workspace's name the PDF prints. The content
+ * hash is HMAC-SHA256 under the workspace's own subkey over the serialised payload, so two exports of one unchanged
+ * version share one row, and the hash says nothing outside the workspace (never a plain digest of author text).
+ *
+ * The serialised form is canonical: the payload is built in a fixed order (manuscript order; the bundle's own
+ * order), and every key is written in the order it is declared here, so the same rows serialise to the same string.
+ */
+import { createHmac } from 'node:crypto';
+import { workspaceSubkey } from '@/lib/security/encryption';
+import type { BibleBundle, BundleElement, BundleRelation } from '@/lib/bible/bundle-format';
+import type { FieldValue } from '@/lib/bible/field-values';
+import type { ManuscriptPayload } from './book-model';
+
+export interface BiblePayload {
+    v: 1;
+    workspaceName: string;
+    bundle: BibleBundle;
+}
+
+type StoredRelation = Omit<BundleRelation, 'fields'> & { fields: Array<[string, FieldValue]> };
+type StoredElement = Omit<BundleElement, 'fields' | 'relations'> & { fields: Array<[string, FieldValue]>; relations: StoredRelation[] };
+
+/** The bundle with its maps as entry lists (JSON has no map). */
+function storedBundle(b: BibleBundle): { book: BibleBundle['book']; elements: StoredElement[] } {
+    return {
+        book: b.book,
+        elements: b.elements.map((e) => ({
+            ...e,
+            fields: [...e.fields.entries()],
+            relations: e.relations.map((r) => ({ ...r, fields: [...(r.fields ?? new Map()).entries()] })),
+        })),
+    };
+}
+
+function bundleOf(stored: { book: BibleBundle['book']; elements: StoredElement[] }): BibleBundle {
+    return {
+        book: stored.book,
+        elements: stored.elements.map((e) => ({
+            ...e,
+            fields: new Map(e.fields),
+            relations: e.relations.map((r) => ({ ...r, fields: new Map(r.fields) })),
+        })),
+    };
+}
+
+/** The serialised manuscript snapshot (what the column stores, before its encryption). */
+export function serialiseManuscriptPayload(p: ManuscriptPayload): string {
+    return JSON.stringify(p);
+}
+
+export function serialiseBiblePayload(p: BiblePayload): string {
+    return JSON.stringify({ v: p.v, workspaceName: p.workspaceName, bundle: storedBundle(p.bundle) });
+}
+
+export class SnapshotUnreadableError extends Error {
+    constructor() {
+        super('A recorded export version could not be read.');
+        this.name = 'SnapshotUnreadableError';
+    }
+}
+
+export function parseManuscriptPayload(stored: string): ManuscriptPayload {
+    const p = JSON.parse(stored) as ManuscriptPayload;
+    if (!p || p.v !== 1 || !Array.isArray(p.parts)) throw new SnapshotUnreadableError();
+    return p;
+}
+
+export function parseBiblePayload(stored: string): BiblePayload {
+    const p = JSON.parse(stored) as { v: number; workspaceName: string; bundle: { book: BibleBundle['book']; elements: StoredElement[] } };
+    if (!p || p.v !== 1 || !p.bundle || !Array.isArray(p.bundle.elements)) throw new SnapshotUnreadableError();
+    return { v: 1, workspaceName: p.workspaceName, bundle: bundleOf(p.bundle) };
+}
+
+/** The content key of a serialised payload in one workspace (hex). */
+export function snapshotContentHash(workspaceId: string, kind: 'MANUSCRIPT' | 'BIBLE', serialised: string): string {
+    return createHmac('sha256', workspaceSubkey('inkquisitor-export-snapshot/1', workspaceId)).update(`${kind}\u0000${serialised}`, 'utf8').digest('hex');
+}

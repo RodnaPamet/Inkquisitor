@@ -177,3 +177,29 @@ export function enforceProductionConfig(
     for (const p of problems) report(`[startup] FATAL: ${p}`);
     exit(1);
 }
+
+/**
+ * Phase 6.2 (D39): what the EXPORTER process cannot run without in production, beside everything the worker needs.
+ * Its image carries a JRE, EPUBCheck and Chromium; a production exporter missing either path would mark every EPUB
+ * "not validated" or fail every print interior, so it refuses to start instead.
+ */
+export function exporterConfigProblems(e: EnvRecord): string[] {
+    if (e.NODE_ENV !== 'production') return [];
+    const problems: string[] = [];
+    if (!e.EPUBCHECK_JAR) problems.push('EPUBCHECK_JAR is required by the exporter in production (the EPUBCheck jar the image carries).');
+    if (!e.EXPORT_CHROMIUM_PATH) problems.push('EXPORT_CHROMIUM_PATH is required by the exporter in production (the Chromium the image carries).');
+    return problems;
+}
+
+/** The exporter's start: the production checks, then its own. */
+export function enforceExporterConfig(
+    e: EnvRecord,
+    report: (line: string) => void = (line) => process.stderr.write(line + '\n'),
+    exit: (code: number) => void = (code) => process.exit(code),
+): void {
+    for (const w of productionConfigWarnings(e)) report(`[startup] WARN: ${w}`);
+    const problems = [...productionConfigProblems(e), ...exporterConfigProblems(e)];
+    if (problems.length === 0) return;
+    for (const p of problems) report(`[startup] FATAL: ${p}`);
+    exit(1);
+}

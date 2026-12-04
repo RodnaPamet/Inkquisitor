@@ -98,6 +98,40 @@ services:
       retries: 5
       start_period: 120s   # ClamAV needs ~2 min to download defs on first boot
 
+  # ── The exporter (Phase 6.2, D39): the export queue's only consumer ──
+  # Its own image (deploy/exporter/Dockerfile: a JRE, EPUBCheck pinned and
+  # checksummed, Chromium). Under the `exporter` profile, so `docker compose
+  # up -d` starts the services above and `docker compose --profile exporter
+  # up -d exporter` adds this one. It reads the host's .env (the same
+  # DATA_ENCRYPTION_KEY as the app, or it cannot read the book) and reaches
+  # the services above by name. Exports are stored under ./.storage, which the
+  # app on the host must share: set FILE_STORAGE_ROOT=./.storage there. It
+  # publishes no port. EPUBCheck's temporary copy of each EPUB lives in a
+  # tmpfs, never on a disk.
+  exporter:
+    profiles: ["exporter"]
+    build:
+      context: .
+      dockerfile: deploy/exporter/Dockerfile
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgresql://postgres:postgres@pgbouncer:5432/inkquisitor?schema=public
+      REDIS_URL: redis://redis:6379
+      CLAMAV_HOST: clamav
+      FILE_STORAGE_ROOT: /storage
+    volumes:
+      - ./.storage:/storage
+    tmpfs:
+      - /tmp
+    depends_on:
+      pgbouncer:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
 volumes:
   pgdata:
   redisdata:

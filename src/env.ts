@@ -190,6 +190,17 @@ export const env = createEnv({
         AV_SCAN_MODE: z.enum(['strict', 'permissive', 'disabled']).optional(),
         CLAMAV_HOST: z.string().min(1).optional(),
 
+        // ── Exports (Phase 6.2, D39; read by the exporter process: src/lib/export/) ──
+        // The Chromium the print PDF is rendered in (a headless shell). Unset:
+        // playwright-core's own installed browser, when there is one.
+        EXPORT_CHROMIUM_PATH: z.string().min(1).optional(),
+        // The EPUBCheck jar (a pinned, checksummed release: scripts/fetch-epubcheck.sh)
+        // and the Java that runs it (an absolute path; default /usr/bin/java — the child is given no PATH).
+        EPUBCHECK_JAR: z.string().min(1).optional(),
+        EPUBCHECK_JAVA: z.string().min(1).optional(),
+        // The bundled book fonts' folder (default assets/fonts under the working directory).
+        EXPORT_FONTS_DIR: z.string().min(1).optional(),
+
         // ── Embeddings (subphase 2.0; read in src/lib/ai/embeddings/select.ts) ──
         // `stub` (the development and test default: deterministic feature
         // hashing, no network) or `tei` (Hugging Face Text Embeddings
@@ -307,6 +318,10 @@ export const env = createEnv({
         S3_SECRET_ACCESS_KEY: process.env.S3_SECRET_ACCESS_KEY,
         AV_SCAN_MODE: process.env.AV_SCAN_MODE,
         CLAMAV_HOST: process.env.CLAMAV_HOST,
+        EXPORT_CHROMIUM_PATH: process.env.EXPORT_CHROMIUM_PATH,
+        EPUBCHECK_JAR: process.env.EPUBCHECK_JAR,
+        EPUBCHECK_JAVA: process.env.EPUBCHECK_JAVA,
+        EXPORT_FONTS_DIR: process.env.EXPORT_FONTS_DIR,
         EMBEDDING_PROVIDER: process.env.EMBEDDING_PROVIDER,
         EMBEDDING_TEI_BASE_URL: process.env.EMBEDDING_TEI_BASE_URL,
         EMBEDDING_TEI_MODEL: process.env.EMBEDDING_TEI_MODEL,

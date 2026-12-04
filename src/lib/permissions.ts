@@ -22,6 +22,10 @@
  *   books.delete       delete a book (soft: 30 days to       OWNER
  *                      restore), list and restore the
  *                      workspace's deleted books (Phase 1.H)
+ *   books.export       build a book's exports (DOCX, EPUB,   OWNER, EDITOR
+ *                      print PDF, the bible as PDF and
+ *                      Markdown), rebuild and download them,
+ *                      upload its cover (Phase 6.2, D39)
  *   audit.view         read the audit trail                  OWNER
  *
  * Adapted from inflect-compliance's `src/lib/permissions.ts` (see
@@ -34,7 +38,7 @@ export interface PermissionSet {
     workspace: { view: boolean; manage: boolean; export: boolean; delete: boolean };
     members: { view: boolean; manage: boolean };
     bible: { view: boolean; edit: boolean };
-    books: { delete: boolean };
+    books: { delete: boolean; export: boolean };
     audit: { view: boolean };
 }
 
@@ -48,21 +52,21 @@ const ROLE_PERMISSIONS: Readonly<Record<WorkspaceRole, PermissionSet>> = {
         workspace: { view: true, manage: true, export: true, delete: true },
         members: { view: true, manage: true },
         bible: { view: true, edit: true },
-        books: { delete: true },
+        books: { delete: true, export: true },
         audit: { view: true },
     },
     EDITOR: {
         workspace: { view: true, manage: false, export: false, delete: false },
         members: { view: true, manage: false },
         bible: { view: true, edit: true },
-        books: { delete: false },
+        books: { delete: false, export: true },
         audit: { view: false },
     },
     READER: {
         workspace: { view: true, manage: false, export: false, delete: false },
         members: { view: true, manage: false },
         bible: { view: true, edit: false },
-        books: { delete: false },
+        books: { delete: false, export: false },
         audit: { view: false },
     },
 };

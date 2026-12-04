@@ -9,11 +9,65 @@
  *
  *   dist/worker.mjs               the BullMQ worker  (node dist/worker.mjs)
  *   dist/worker-healthcheck.mjs   its container healthcheck
+ *   dist/exporter.mjs             the exporter (Phase 6.2: the export queue only; its own image)
+ *   dist/exporter-healthcheck.mjs its container healthcheck
  *
- * Lifted from inflect-compliance's `scripts/build-worker.mjs`, cut to the two
- * entry points this repository has.
+ * Lifted from inflect-compliance's `scripts/build-worker.mjs`, cut to the entry
+ * points this repository has.
  */
 import { build } from 'esbuild';
+import { statSync } from 'node:fs';
+import * as path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+/**
+ * Where the bundles go: dist/, or `WORKER_BUNDLE_OUTDIR` (the test that proves
+ * every bundle's imports resolve builds into a directory of its own).
+ */
+const outdir = process.env.WORKER_BUNDLE_OUTDIR || 'dist';
+
+/**
+ * Whether Node's ESM resolver, from this repository, finds `specifier` as a
+ * FILE. `import.meta.resolve` maps a deep import into a package with no
+ * `exports` map to a URL without asking whether a file is there, so the URL
+ * is checked too (a directory is refused by the ESM loader as well).
+ */
+function resolvesAsEsm(specifier) {
+    let url;
+    try {
+        url = import.meta.resolve(specifier);
+    } catch {
+        return false;
+    }
+    if (!url.startsWith('file:')) return true;
+    try {
+        return statSync(fileURLToPath(url)).isFile();
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * A bundle is ESM, and every package stays an import Node resolves at run
+ * time with its ESM rules: a deep import into a package with no `exports` map
+ * must name its file. `next/server` is such an import (the route-handler
+ * error and rate-limit helpers reach it), and Node refuses it as written
+ * (ERR_MODULE_NOT_FOUND), so `node dist/worker.mjs` died before its first
+ * line. A deep import that does not resolve as written but does with `.js`
+ * is rewritten to that, still external; anything else is left to esbuild.
+ */
+const esmDeepImports = {
+    name: 'esm-deep-imports',
+    setup(b) {
+        b.onResolve({ filter: /^(?:@[^/.][^/]*\/[^/]+|[^./@][^/]*)\/.+/ }, (args) => {
+            if (args.kind !== 'import-statement' && args.kind !== 'dynamic-import') return undefined;
+            const spec = args.path;
+            if (resolvesAsEsm(spec)) return { path: spec, external: true };
+            if (!/\.[cm]?js$/.test(spec) && resolvesAsEsm(`${spec}.js`)) return { path: `${spec}.js`, external: true };
+            return undefined;
+        });
+    },
+};
 
 const common = {
     bundle: true,
@@ -25,6 +79,7 @@ const common = {
     // Resolves the `@/*` path alias.
     tsconfig: 'tsconfig.json',
     logLevel: 'info',
+    plugins: [esmDeepImports],
     // ESM has no `require`, `__filename` or `__dirname`; an inlined module that
     // reaches for one gets it from here. `__dirname` is dist/, the bundle's
     // directory, not the source module's.
@@ -39,5 +94,7 @@ const common = {
     },
 };
 
-await build({ ...common, entryPoints: ['scripts/worker.ts'], outfile: 'dist/worker.mjs' });
-await build({ ...common, entryPoints: ['scripts/worker-healthcheck.ts'], outfile: 'dist/worker-healthcheck.mjs' });
+await build({ ...common, entryPoints: ['scripts/worker.ts'], outfile: path.join(outdir, 'worker.mjs') });
+await build({ ...common, entryPoints: ['scripts/worker-healthcheck.ts'], outfile: path.join(outdir, 'worker-healthcheck.mjs') });
+await build({ ...common, entryPoints: ['scripts/exporter.ts'], outfile: path.join(outdir, 'exporter.mjs') });
+await build({ ...common, entryPoints: ['scripts/exporter-healthcheck.ts'], outfile: path.join(outdir, 'exporter-healthcheck.mjs') });

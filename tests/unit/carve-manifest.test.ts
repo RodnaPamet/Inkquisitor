@@ -68,4 +68,14 @@ describe('docs/carve-manifest.md', () => {
             .filter((p) => !fs.existsSync(path.join(ROOT, p)));
         expect(missing).toEqual([]);
     });
+
+    it('lists the third-party book fonts the exports embed, each present with its licence (D39)', () => {
+        const rows = tableUnder('Third-party assets (not from inflect-compliance)');
+        const paths = rows.map((r) => code(r[0]) ?? r[0]);
+        expect(paths).toEqual(expect.arrayContaining(['assets/fonts/eb-garamond/', 'assets/fonts/libre-baskerville/']));
+        for (const p of paths) {
+            expect(fs.existsSync(path.join(ROOT, p, 'OFL.txt'))).toBe(true);
+        }
+        for (const r of rows) expect(r).toHaveLength(4);
+    });
 });

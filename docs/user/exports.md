@@ -1,0 +1,74 @@
+# Exporting your book
+
+Every book has an **Exports** page (on the book's home, **Exports**). From it you build your manuscript as a file to
+send or publish, and your bible as a file to keep or share. Owners and editors of a workspace can build and download
+exports; readers cannot.
+
+## What you can export
+
+| Export | What you get |
+|---|---|
+| **Manuscript (DOCX)** | Your manuscript in standard manuscript format, ready to send to an agent or an editor: a title page with your name and the word count, a running header (your surname, the short title in capitals, the page number), double spacing, a first-line indent, each chapter on a new page and a centred `#` between scenes. You choose the font: Times New Roman, Courier New or Garamond, 12 pt. The font is named in the file and not embedded, so the reader's own copy of it is used. |
+| **EPUB** | An EPUB 3 ebook, with your book's cover when it has one. Its text is set in EB Garamond or Libre Baskerville, which are embedded in the file. Every EPUB is checked by EPUBCheck, the standard validator, and the page shows what it found. |
+| **Print interior (PDF)** | A print-ready interior at a trim size: 5 × 8 in, 5.25 × 8 in, 5.5 × 8.5 in, 6 × 9 in or A5. It has running heads (the book's title on left-hand pages, the chapter's on right-hand pages), page numbers in the outer corner, a wider inside margin on the binding side, and each chapter starting on a right-hand page. Its text is set in EB Garamond or Libre Baskerville, embedded. |
+| **Bible (PDF)** | Your book bible as one PDF. |
+| **Bible (Markdown)** | Your book bible as a Markdown bundle (a .zip of plain-text files). It imports back into a book exactly as it was. |
+
+What goes into a manuscript export:
+
+- Every scene, chapter and part in your outline, in order, with its text as you wrote it: italics, bold, quotes and
+  lists are kept.
+- **Not** your scene notes, story times, scene cards or anything you have deleted. A deleted scene, chapter or part is
+  left out even while you can still restore it.
+
+There must be something to export: a manuscript with no scene that has words, or a bible with no entries, is refused
+and the page says so.
+
+## Building an export
+
+1. Choose **Export**.
+2. Choose what to export and its options (the font, the trim size).
+3. Choose **Build export**.
+
+The export is built in the background; the page shows it as **Queued**, then **Building**, then **Ready**, and
+updates by itself. A large book takes a few seconds. A book can have up to five exports waiting or being built at once:
+while it has five, a new request is refused, and you ask again once one has finished.
+
+When it is ready, choose **Download**. The download link is made for you alone and works for a few minutes; choose
+**Download** again for a fresh one.
+
+Every file is checked by a virus scan before it is offered for download. A file the scan flags is not kept.
+
+## The EPUB cover and "store-ready"
+
+Upload a cover on the Exports page, under **EPUB cover**: a JPEG or PNG image of at most 10 MB. Stores recommend about
+1600 × 2560 pixels. The page tells you whether your image meets each store's minimum size (Kindle, Apple Books,
+Kobo and Google Play Books), as those stores published them on the date the page shows.
+
+An EPUB is marked **Store-ready** only when all of these are true:
+
+- EPUBCheck found no errors;
+- it has a cover;
+- the cover meets every store's minimum.
+
+Otherwise it is marked **Not store-ready**, with the reasons. Without a cover the EPUB still works: it opens on a
+typeset title page. Choose **Validation** on an EPUB to read what EPUBCheck reported.
+
+A cover you replace or remove stays with the EPUBs already requested with it: rebuilding one of them uses the cover it
+was built with.
+
+## How long files are kept
+
+- The **newest** ready file of each kind for a book is kept for **30 days**.
+- When you build a newer file of the same kind, the older one is deleted.
+- After 30 days the file is deleted. The row stays, marked **Expired**.
+
+Every export records the exact version of the book it was built from. **Rebuild** makes the same file again from that
+version, even after the file was deleted and even if you have changed the book since. A rebuild is only impossible
+when a scene the version held has since been deleted for good (30 days after you deleted it): then the page says so,
+and you build a new export from the book as it stands.
+
+## Your text stays yours
+
+No AI model is involved in an export: your text is laid out as you wrote it, word for word. The files and the
+versions they were built from are stored encrypted, and nothing of your text is written to logs.

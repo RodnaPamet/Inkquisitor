@@ -42,6 +42,11 @@ export interface ExportManuscript {
 /** Characters XML 1.0 cannot carry (C0 controls but tab, LF and CR; U+FFFE/U+FFFF; a lone surrogate). */
 const XML_INVALID = /[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
 
+/** `text` without the characters XML 1.0 cannot carry (for a writer that escapes the rest itself). */
+export function stripXmlInvalid(text: string): string {
+    return text.replace(XML_INVALID, '');
+}
+
 export function xmlText(text: string): string {
     return text.replace(XML_INVALID, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
