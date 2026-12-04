@@ -125,7 +125,7 @@ import {
     writeFieldValues,
     type FieldEntry,
 } from './bible-common';
-import { bookWrite } from './books';
+import { bookDetailsChanges, bookWrite } from './books';
 import { normaliseRelationFieldEntries, recordRelationVersion, relationForSave, writeRelationFieldValues } from './relation-common';
 
 // ─── Shared ─────────────────────────────────────────────────────────
@@ -578,20 +578,18 @@ async function applyElement(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: 
 
 /** The bundle's book details as the book's write, sanitised by `bookWrite`, keeping only what differs. */
 function bookChanges(fm: BundleBookFrontmatter, current: Awaited<ReturnType<typeof requireBook>>): BookWrite {
-    const wanted = bookWrite({
-        title: fm.title,
-        logline: fm.logline ?? null,
-        penName: fm.penName ?? null,
-        genre: fm.genre ?? null,
-        audience: fm.audience ?? null,
-        targetLength: fm.targetLength ?? null,
-        stage: fm.stage,
-    });
-    const out: BookWrite = {};
-    for (const k of Object.keys(wanted) as Array<keyof BookWrite>) {
-        if (wanted[k] !== current[k]) Object.assign(out, { [k]: wanted[k] });
-    }
-    return out;
+    return bookDetailsChanges(
+        bookWrite({
+            title: fm.title,
+            logline: fm.logline ?? null,
+            penName: fm.penName ?? null,
+            genre: fm.genre ?? null,
+            audience: fm.audience ?? null,
+            targetLength: fm.targetLength ?? null,
+            stage: fm.stage,
+        }),
+        current,
+    );
 }
 
 /**
@@ -724,7 +722,11 @@ export async function importBibleBundle(
 
                 let bookDetailsApplied = false;
                 if (wantBook && bundle.book) {
-                    const changes = bookChanges(bundle.book, book);
+                    // #82: the PATCH's lock, and the book read under it. The import writes over whatever stands (its
+                    // file is the book's details), so it compares no base version, but it bumps the version, so an open
+                    // details form is refused rather than written over.
+                    await BookRepository.lockDetails(db, bookId);
+                    const changes = bookChanges(bundle.book, await requireBook(db, ctx, bookId));
                     if (Object.keys(changes).length > 0) {
                         await BookRepository.update(db, ctx.workspaceId, bookId, changes);
                         bookDetailsApplied = true;

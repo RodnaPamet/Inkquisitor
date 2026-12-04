@@ -394,6 +394,8 @@ enum ExportKind {
   BIBLE_PDF
   /// The bible as its Markdown bundle (the zip the import reads).
   BIBLE_MARKDOWN
+  /// Phase 6.H-a (#86): the manuscript as plain Markdown (one file, no scene titles), from the same recorded version.
+  MANUSCRIPT_MARKDOWN
 }
 
 /// An export's life (Phase 6.2): queued, built by the exporter, ready to download until it expires.

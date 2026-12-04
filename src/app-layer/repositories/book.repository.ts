@@ -26,6 +26,7 @@ export const BOOK_SELECT = {
     audience: true,
     targetLength: true,
     stage: true,
+    version: true,
     createdAt: true,
     updatedAt: true,
 } as const satisfies Prisma.BookSelect;
@@ -159,8 +160,17 @@ export const BookRepository = {
         return db.book.create({ data: { ...data, workspaceId }, select: BOOK_SELECT });
     },
 
+    /**
+     * Phase 6.H-a (#82): the book details' lock. Every change of a book's details (the PATCH and the bundle import's
+     * book details) takes it, then reads the book, then compares and writes: a version read before it is never trusted.
+     */
+    async lockDetails(db: Db, bookId: string): Promise<void> {
+        await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'book-details:' + bookId}))`;
+    },
+
+    /** A change of the book's details, bumping its version (#82). Call it under `lockDetails`, with what differs only. */
     async update(db: Db, workspaceId: string, bookId: string, data: BookWrite) {
-        const res = await db.book.updateMany({ where: { id: bookId, workspaceId, deletedAt: null }, data });
+        const res = await db.book.updateMany({ where: { id: bookId, workspaceId, deletedAt: null }, data: { ...data, version: { increment: 1 } } });
         return res.count;
     },
 

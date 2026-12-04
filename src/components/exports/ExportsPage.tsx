@@ -358,8 +358,8 @@ function RequestModal({ open, setOpen, hasCover, onRequest }: { open: boolean; s
                 return { kind, bookFont, cover: true };
             case 'PRINT_PDF':
                 return { kind, bookFont, trim };
+            case 'MANUSCRIPT_MARKDOWN':
             case 'BIBLE_PDF':
-                return { kind };
             case 'BIBLE_MARKDOWN':
                 return { kind };
         }

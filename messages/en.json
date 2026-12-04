@@ -2924,7 +2924,7 @@
         "expiredRebuild": "The file was deleted after 30 days. Rebuild it to download again.",
         "expiredGone": "The file was deleted, and its version is gone: it can no longer be rebuilt exactly.",
         "readyVersionGone": "Its version is gone: once this file is deleted it can no longer be rebuilt exactly.",
-        "versionKeptUntil": "Its exact version is kept until at least {date}; after that, once no current export uses it, it is deleted.",
+        "versionKeptUntil": "Its exact version is kept until at least {date}, a year after an export last used it; each export that uses it again starts the year again. After that, once no current export uses it, it is deleted.",
         "size": "{kb} KB",
         "sizePages": "{kb} KB · {pages, plural, one {# page} other {# pages}}",
         "columns": {
@@ -2946,6 +2946,7 @@
             "MANUSCRIPT_DOCX": "Manuscript (DOCX)",
             "EPUB": "EPUB",
             "PRINT_PDF": "Print interior (PDF)",
+            "MANUSCRIPT_MARKDOWN": "Manuscript (Markdown)",
             "BIBLE_PDF": "Bible (PDF)",
             "BIBLE_MARKDOWN": "Bible (Markdown)"
         },
@@ -2953,6 +2954,7 @@
             "MANUSCRIPT_DOCX": "standard manuscript format: title page, running header, double spacing, scene breaks",
             "EPUB": "an EPUB 3 ebook, checked by EPUBCheck",
             "PRINT_PDF": "a print-ready interior at a trim size",
+            "MANUSCRIPT_MARKDOWN": "your manuscript as one plain Markdown file, without scene titles",
             "BIBLE_PDF": "your bible as one PDF",
             "BIBLE_MARKDOWN": "your bible's Markdown bundle, which imports back"
         },

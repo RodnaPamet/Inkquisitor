@@ -14,7 +14,8 @@
  *                empty manuscript (no live scene with words) or bible ends `EMPTY_MANUSCRIPT` / `EMPTY_BIBLE` (rule 6).
  *   3. BUILD     outside every transaction, from the snapshot alone: the standard-manuscript-format DOCX, the EPUB 3
  *                (then EPUBCheck in its own process: its codes and locations kept plain, its sentences encrypted), the
- *                print interior through Paged.js in headless Chromium, the bible's PDF or Markdown bundle.
+ *                print interior through Paged.js in headless Chromium, the manuscript's plain Markdown (#86), the bible's
+ *                PDF or Markdown bundle.
  *   4. SCAN      ClamAV over the built bytes: INFECTED ends `SCAN_INFECTED`; a scan that cannot run ends
  *                `SCAN_UNAVAILABLE` in strict mode and is recorded SKIPPED otherwise.
  *   5. STORE     sealed under a key of its own (`file-seal.ts`) at `workspaces/<ws>/exports/<book>/<export>`, then one
@@ -43,6 +44,7 @@ import { runInWorkspaceContext } from '@/lib/db/rls-middleware';
 import { ValidationError } from '@/lib/errors/types';
 import { bylineFor, type ManuscriptPayload } from '@/lib/export/book-model';
 import { manuscriptDocxSmf } from '@/lib/export/manuscript-docx';
+import { manuscriptMarkdown } from '@/lib/export/manuscript-files';
 import { manuscriptEpub, type EpubCover } from '@/lib/export/epub';
 import { EpubcheckUnavailableError, runEpubcheck, type EpubcheckResult } from '@/lib/export/epubcheck';
 import { openFile, newFileKey, sealFile } from '@/lib/export/file-seal';
@@ -193,6 +195,8 @@ async function storeSnapshot(ctx: WorkspaceRequestContext, row: ExportRow, kind:
             const found = await ExportSnapshotRepository.findByHash(db, ctx.workspaceId, row.bookId, kind, contentHash);
             const snap = found ?? (await ExportSnapshotRepository.create(db, ctx.workspaceId, { bookId: row.bookId, kind, contentHash, payload: serialised, sceneIds, units }));
             if (!(await ExportFileRepository.setSnapshot(db, ctx.workspaceId, row.id, snap.id))) throw new BuildFailure('INTERRUPTED');
+            // #88: a version found by its content is used again, so its year starts again (a new one is stamped by its insert).
+            if (found) await ExportSnapshotRepository.markUsed(db, ctx.workspaceId, snap.id);
             return snap;
         },
         { timeout: READ_TX_TIMEOUT_MS },
@@ -257,6 +261,8 @@ async function build(ctx: WorkspaceRequestContext, row: ExportRow, options: Expo
     }
     const m = version.payload;
     if (row.kind === 'MANUSCRIPT_DOCX') return { ...plain, bytes: await manuscriptDocxSmf(m, { font: options.docxFont ?? 'TIMES_NEW_ROMAN', at: version.at }) };
+    // #86: plain Markdown from the same recorded version, scene titles left out (the working labels are not printed).
+    if (row.kind === 'MANUSCRIPT_MARKDOWN') return { ...plain, bytes: new TextEncoder().encode(manuscriptMarkdown(m, { sceneTitles: false, byline: m.byline })) };
     if (row.kind === 'PRINT_PDF') {
         const { html } = printHtml(m, { trim: options.trim ?? '5.5x8.5', font: options.bookFont ?? 'EB_GARAMOND' });
         try {

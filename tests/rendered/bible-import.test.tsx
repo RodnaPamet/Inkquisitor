@@ -30,6 +30,7 @@ const BOOK: BookView = {
     audience: null,
     targetLength: null,
     stage: 'PLANNING',
+    version: 1,
     createdAt: '2026-11-19T10:00:00.000Z',
     updatedAt: '2026-11-19T10:00:00.000Z',
 };

@@ -202,19 +202,52 @@ function blockMarkdown(block: SceneBlock, number: number): string {
     }
 }
 
+export interface ManuscriptMarkdownOptions {
+    /**
+     * Print each scene's title as a heading (the 5.H-a workspace export: the author's own copy, labels included). The
+     * publishing export (6.H-a, #86) passes false: a scene's title is the author's working label and is not printed,
+     * every scene after a chapter's first is parted by `* * *`, and a rule at either end of a scene is dropped, as the
+     * DOCX, EPUB and print interior lay it out.
+     */
+    sceneTitles?: boolean;
+    /** A byline line under the title ("by …"), escaped; none when null or absent. */
+    byline?: string | null;
+}
+
 /** The manuscript as Markdown (deterministic; a trailing newline). */
-export function manuscriptMarkdown(m: ExportManuscript): string {
+export function manuscriptMarkdown(m: ExportManuscript, opts: ManuscriptMarkdownOptions = {}): string {
+    const titles = opts.sceneTitles ?? true;
     const out: string[] = [`# ${markdownText(m.bookTitle)}`];
+    if (opts.byline) out.push(`by ${markdownText(opts.byline)}`);
     const level = m.singleDefaultPart ? 0 : 1;
+    let scenesInChapter = 0;
     for (const item of outline(m)) {
         if (item.kind === 'part') out.push(`## ${markdownText(item.title)}`);
-        else if (item.kind === 'chapter') out.push(`${'#'.repeat(2 + level)} ${markdownText(item.title)}`);
-        else {
+        else if (item.kind === 'chapter') {
+            out.push(`${'#'.repeat(2 + level)} ${markdownText(item.title)}`);
+            scenesInChapter = 0;
+        } else if (titles) {
             if (item.separate) out.push(SEPARATOR);
             if (item.title !== null) out.push(`${'#'.repeat(3 + level)} ${markdownText(item.title)}`);
             const numbers = numbered(item.scene.blocks);
             item.scene.blocks.forEach((b, i) => out.push(blockMarkdown(b, numbers[i])));
+        } else {
+            const blocks = sceneBlocksTrimmed(item.scene.blocks);
+            if (blocks.length === 0) continue;
+            if (scenesInChapter > 0) out.push(SEPARATOR);
+            scenesInChapter++;
+            const numbers = numbered(blocks);
+            blocks.forEach((b, i) => out.push(blockMarkdown(b, numbers[i])));
         }
     }
     return `${out.join('\n\n')}\n`;
+}
+
+/** A scene's blocks without a rule at either end (the scene break between scenes stands for it). */
+function sceneBlocksTrimmed(blocks: readonly SceneBlock[]): SceneBlock[] {
+    let start = 0;
+    let end = blocks.length;
+    while (start < end && blocks[start].kind === 'rule') start++;
+    while (end > start && blocks[end - 1].kind === 'rule') end--;
+    return blocks.slice(start, end);
 }
