@@ -54,6 +54,8 @@ import { saveSceneCard } from '@/app-layer/usecases/scene-card';
 import { ThreadSceneLinkRepository } from '@/app-layer/repositories/draft-facts.repository';
 import { sanitiseLinkQuoteForStorage } from '@/lib/draft-facts/storage';
 import { seedExports, withTempStorageRoot } from '../helpers/exports';
+import { seedMaterials } from '../helpers/materials';
+import { getMaterialsPage } from '@/app-layer/usecases/materials';
 
 // Exports (Phase 6.2) store their files: under a directory of this suite's own.
 const restoreStorageRoot = withTempStorageRoot('ink-encryption-');
@@ -256,6 +258,8 @@ beforeAll(async () => {
     // EPUBCheck sentence, marked.
     ids.Export = (await seedExports(ctx, book.id, MARK)).exportId;
     ids.ExportCover = (await prisma.exportCover.findFirstOrThrow({ where: { bookId: book.id }, select: { id: true } })).id;
+    // Materials (Phase 6.3, D40): a query letter's answers and version, an agent's variant, the author bio's, marked.
+    await seedMaterials(ctx, book.id, MARK);
     await runInWorkspaceContext(ctx, (db) =>
         InterviewCompactionRepository.create(db, ctx.workspaceId, { sessionId: ids.Session, throughRound: 1, summary: sanitiseSummaryForStorage(`Round one asked about the ${MARK} want.`), promptVersion: 'rounds-summary.4.3.0', tokensUsed: 1, costMicroUsd: 1 }),
     );
@@ -271,7 +275,8 @@ async function rawValues(model: string, field: string): Promise<string[]> {
     const byRelation = model === 'BibleRelationField' || model === 'BibleRelationVersion';
     const bySource = model === 'SourceChunk' || model === 'StoryFact';
     const byBook =
-        model === 'ExportSnapshot' || model === 'StoryFactOverride' || model === 'StoryThread' || model === 'StoryThreadProposal' || model === 'GapHunt' || model === 'ProseBookBaseline' || model === 'StoryThreadSceneLink' || model === 'SceneCard' || model === 'SceneCardVersion';
+        model === 'ExportSnapshot' || model === 'StoryFactOverride' || model === 'StoryThread' || model === 'StoryThreadProposal' || model === 'GapHunt' || model === 'ProseBookBaseline' || model === 'StoryThreadSceneLink' || model === 'SceneCard' || model === 'SceneCardVersion' || model === 'MaterialAnswer' || model === 'MaterialVersion' || model === 'QueryLetterVariant';
+    const byWorkspace = model === 'AuthorBioAnswer' || model === 'AuthorBioVersion';
     if (model === 'ProseFinding') {
         const rows = await prisma.$queryRawUnsafe<Array<{ v: string | null }>>(`SELECT f."${field}" AS v FROM "ProseFinding" f JOIN "SceneProseCheck" c ON c."id" = f."checkId" WHERE c."bookId" = $1`, ids.Book);
         return rows.map((r) => r.v).filter((v): v is string => v !== null);
@@ -285,6 +290,10 @@ async function rawValues(model: string, field: string): Promise<string[]> {
         const rows = await prisma.$queryRawUnsafe<Array<{ v: string | null }>>(`SELECT "${field}" AS v FROM "${model}" WHERE "${col}" = $1`, model === 'StressWeakPoint' ? ids.StressTest : ids.Session);
         return rows.map((r) => r.v).filter((v): v is string => v !== null);
     }
+    if (byWorkspace) {
+        const rows = await prisma.$queryRawUnsafe<Array<{ v: string | null }>>(`SELECT "${field}" AS v FROM "${model}" WHERE "workspaceId" = $1`, a.workspaceId);
+        return rows.map((r) => r.v).filter((v): v is string => v !== null);
+    }
     const where = byElement ? `"elementId" = $1` : bySession ? `"sessionId" = $1` : byRun ? `"runId" = $1` : byBrief ? `"briefId" = $1` : byMap ? `"mapId" = $1` : byRelation ? `"relationId" = $1` : bySource ? `"sourceId" = $1` : byBook ? `"bookId" = $1` : `"id" = $1`;
     const id = byElement ? ids.BibleElement : bySession ? ids.Session : byRun ? ids.Run : byBrief ? ids.ResearchBrief : byMap ? ids.StoryMap : byRelation ? ids.BibleRelation : bySource ? ids.Source : byBook ? ids.Book : ids[model];
     const rows = await prisma.$queryRawUnsafe<Array<{ v: string | null }>>(`SELECT "${field}" AS v FROM "${model}" WHERE ${where}`, id);
@@ -293,7 +302,7 @@ async function rawValues(model: string, field: string): Promise<string[]> {
 
 const manifest = Object.entries(ENCRYPTED_FIELDS).flatMap(([model, fields]) => fields.map((field) => [model, field] as const));
 
-it('the manifest covers the bible, interview, research, interrogation, manuscript and export author text the briefs name', () => {
+it('the manifest covers the bible, interview, research, interrogation, manuscript, export and materials author text the briefs name', () => {
     expect(manifest.map(([m, f]) => `${m}.${f}`).sort()).toEqual(
         [
             'BibleElement.summary',
@@ -374,6 +383,12 @@ it('the manifest covers the bible, interview, research, interrogation, manuscrip
             'Export.fileKey',
             'Export.validationMessages',
             'ExportCover.fileKey',
+            'MaterialAnswer.text',
+            'MaterialVersion.content',
+            'QueryLetterVariant.agentName',
+            'QueryLetterVariant.personalLine',
+            'AuthorBioAnswer.text',
+            'AuthorBioVersion.content',
         ].sort(),
     );
 });
@@ -410,6 +425,15 @@ it('reads back as plaintext in its own workspace', async () => {
     expect(el.fields.find((f) => f.key === 'want')?.value).toBe(`want ${MARK}`);
     expect(el.fields.find((f) => f.key === 'defining_traits')?.value).toEqual([`trait ${MARK}`]);
     expect(el.relations[0].note).toBe(`note ${MARK}`);
+});
+
+it('the materials read back as plaintext in their own workspace (Phase 6.3)', async () => {
+    const page = await getMaterialsPage(ctx, ids.Book);
+    const letter = page.materials.find((m) => m.kind === 'QUERY_LETTER')!;
+    expect(letter.questions.find((q) => q.key === 'hook')?.answer?.text).toBe(`Wren ${MARK} must choose between her village and her brother.`);
+    expect(letter.latest!.items[0].text).toBe(`Wren ${MARK} must choose between her village and her brother.`);
+    expect(page.queryVariants[0]).toMatchObject({ agentName: `Agent ${MARK}`, personalLine: `I heard your talk on ${MARK} rivers.` });
+    expect(page.bio.latest!.items[0].text).toBe(`Maren ${MARK} worked for twenty years as a river engineer.`);
 });
 
 it('the snapshot is sealed whole and round-trips to the same structure', async () => {

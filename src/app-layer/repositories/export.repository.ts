@@ -6,7 +6,8 @@
  *
  * Rows are read WHOLE (every scalar column): the export is "everything an author has", and an archive the author
  * holds must not drop a column because a select list forgot it. `toExportJson` turns a row into JSON (BigInt money
- * columns as strings, dates as ISO strings, a stored JSON document — a version's snapshot — parsed).
+ * columns as strings, dates as ISO strings, a stored JSON document — a version's snapshot, a material version's
+ * content — parsed).
  */
 import type { Prisma } from '@prisma/client';
 
@@ -61,6 +62,12 @@ export const BookExportReaders = {
         db.sourceChunk.findMany({ where: { workspaceId, source: { library: { bookId } }, ...after(a) }, orderBy: ID_ORDER, take }),
     stressTests: (db: Db, workspaceId: string, bookId: string, a: string | null, take: number) =>
         db.stressTest.findMany({ where: { workspaceId, bookId, ...after(a) }, orderBy: ID_ORDER, take }),
+    materialAnswers: (db: Db, workspaceId: string, bookId: string, a: string | null, take: number) =>
+        db.materialAnswer.findMany({ where: { workspaceId, bookId, ...after(a) }, orderBy: ID_ORDER, take }),
+    materialVersions: (db: Db, workspaceId: string, bookId: string, a: string | null, take: number) =>
+        db.materialVersion.findMany({ where: { workspaceId, bookId, ...after(a) }, orderBy: ID_ORDER, take }),
+    queryLetterVariants: (db: Db, workspaceId: string, bookId: string, a: string | null, take: number) =>
+        db.queryLetterVariant.findMany({ where: { workspaceId, bookId, ...after(a) }, orderBy: ID_ORDER, take }),
 } as const;
 
 export type BookExportTable = keyof typeof BookExportReaders;
@@ -72,6 +79,12 @@ export const SeriesExportReaders = {
         db.sourceChunk.findMany({ where: { workspaceId, source: { library: { bookId: null } }, ...after(a) }, orderBy: ID_ORDER, take }),
     facts: (db: Db, workspaceId: string, a: string | null, take: number) =>
         db.storyFact.findMany({ where: { workspaceId, bookId: null, source: { library: { bookId: null } }, ...after(a) }, orderBy: ID_ORDER, take }),
+} as const;
+
+/** The workspace's author bio (Phase 6.3, D40): one per workspace, reused by every book — its answers and versions. */
+export const AuthorBioExportReaders = {
+    answers: (db: Db, workspaceId: string, a: string | null, take: number) => db.authorBioAnswer.findMany({ where: { workspaceId, ...after(a) }, orderBy: ID_ORDER, take }),
+    versions: (db: Db, workspaceId: string, a: string | null, take: number) => db.authorBioVersion.findMany({ where: { workspaceId, ...after(a) }, orderBy: ID_ORDER, take }),
 } as const;
 
 export const ExportRepository = {
@@ -117,7 +130,7 @@ export const ExportRepository = {
     },
 };
 
-/** A row as JSON: BigInt as a decimal string, a Date as its ISO string, a stored JSON document (`snapshot`) parsed. */
+/** A row as JSON: BigInt as a decimal string, a Date as its ISO string, a stored JSON document (a version's `snapshot`, a material version's `content`) parsed. */
 export function toExportJson(row: unknown): unknown {
     if (row === null || row === undefined) return null;
     if (typeof row === 'bigint') return row.toString();
@@ -126,7 +139,7 @@ export function toExportJson(row: unknown): unknown {
     if (typeof row === 'object') {
         const out: Record<string, unknown> = {};
         for (const [k, v] of Object.entries(row as Record<string, unknown>)) {
-            if (k === 'snapshot' && typeof v === 'string') {
+            if ((k === 'snapshot' || k === 'content') && typeof v === 'string') {
                 try {
                     out[k] = JSON.parse(v);
                     continue;

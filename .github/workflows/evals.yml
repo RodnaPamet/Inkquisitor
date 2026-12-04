@@ -24,7 +24,11 @@
 # and since Phase 5.3 the nightly draft reading's (--draft-read, run with the
 # `sources` input — both read the author's own drafts: evals-out/draft-read/,
 # committed over src/lib/draft-facts/evals/evaluation-record.json).
-# One input for the four keeps the dispatch form within GitHub's ten inputs.
+# One input for the four kept the dispatch form within GitHub's ten inputs; since
+# Phase 6.3 the submission materials have an input of their own (`materials`:
+# the nine material prompts' one record, evals-out/materials/, committed over
+# src/lib/materials/evals/evaluation-record.json; owner decision D40), which is
+# the eleventh: GitHub raised the dispatch form's limit to 25 inputs.
 #
 # Owner decisions of 2026-11-19: production mounts an interview pack only on a
 # REAL MODEL's evaluation record (D11), and real-model evaluations run here, in
@@ -108,6 +112,11 @@ on:
         type: boolean
       book_level:
         description: "Also run the book-level and continuous-questioning sets: the stress test, the gap ranking, the rounds summary (Phase 4.3) and the interview tie-break (Phase 4.4)"
+        required: false
+        default: false
+        type: boolean
+      materials:
+        description: "Also run the submission materials' evaluation set (the nine material prompts, adversarial cases included, Phase 6.3)"
         required: false
         default: false
         type: boolean
@@ -212,6 +221,7 @@ jobs:
           BIBLE_FACTS: ${{ inputs.bible_facts }}
           CONTINUITY: ${{ inputs.continuity }}
           BOOK_LEVEL: ${{ inputs.book_level }}
+          MATERIALS: ${{ inputs.materials }}
         run: |
           set -uo pipefail
           extra=""
@@ -223,6 +233,7 @@ jobs:
           if [ "$BIBLE_FACTS" = "true" ]; then extra="$extra --bible-facts"; fi
           if [ "$CONTINUITY" = "true" ]; then extra="$extra --continuity"; fi
           if [ "$BOOK_LEVEL" = "true" ]; then extra="$extra --book-level --question-order"; fi
+          if [ "$MATERIALS" = "true" ]; then extra="$extra --materials"; fi
           # shellcheck disable=SC2086
           # --judge: the model judge over the ungraded behaviours of the pack
           # records written (Phase 2.H): a report beside them, never a gate.

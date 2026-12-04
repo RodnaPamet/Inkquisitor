@@ -18,6 +18,7 @@
  *                          question generator's request, and the round's code-worded questions
  *   the draft reading      (5.3, D35) the blocks the nightly reading of a scene was sent, and a scene interview's
  *                          request (its scene text block)
+ *   the materials draft    (6.3, D40) the blocks a blurb's and the author bio's calls were sent, and the Materials page
  *
  * The model steps are scripted; nothing reaches a network.
  */
@@ -39,6 +40,7 @@ import { createChapter, createScene } from '@/app-layer/usecases/manuscript';
 import { saveSceneText, updateSceneMeta } from '@/app-layer/usecases/manuscript-scenes';
 import { executeDraftReadDispatch } from '@/app-layer/usecases/draft-read-dispatch';
 import { executeDraftRead } from '@/app-layer/usecases/draft-read';
+import { draftAuthorBio, draftMaterial, getMaterialsPage, saveAuthorBioAnswers, saveMaterialAnswers, type MaterialsDeps } from '@/app-layer/usecases/materials';
 import { setFakeApiKey } from '../helpers/fake-anthropic';
 import { fakeGenerator } from '../helpers/fake-question-generator';
 import { stubQuestionEmbedder } from '../helpers/interview';
@@ -76,6 +78,8 @@ async function seedBook(ctx: Ctx, title: string, marker: string): Promise<{ book
     const sceneId = (await createScene(ctx, bookId, { chapterId, title: `The ${marker} scene` })).id;
     const saved = await saveSceneText(ctx, bookId, sceneId, { html: `<p>${name} crossed the ${marker} weir at dusk.</p>`, baseRevision: 0 });
     await updateSceneMeta(ctx, bookId, sceneId, { baseRevision: saved.revision, povElementId: wren });
+    // Phase 6.3: a blurb's interview answers (the materials draft's input beside the book's fields and facts).
+    await saveMaterialAnswers(ctx, bookId, 'BLURB', { answers: [{ key: 'hook', text: `${name} must hold the ${marker} weir.` }, { key: 'tension', text: `The ${marker} flood is rising.` }] });
     return { bookId, wren, ida, sceneId };
 }
 
@@ -107,6 +111,9 @@ beforeAll(async () => {
         await ingestText(ctx, { kind: 'series' }, 'Wren Sepia wants the Sepia guild dissolved before spring.', 'series-sepia.txt');
         const joined = await ingestText(ctx, { kind: 'series' }, `Wren ${OWN} wants the ${OWN} archive opened.`, 'series-amber.txt');
         await setSeriesOptIn(ctx, a.bookId, joined, true);
+        // Phase 6.3: each workspace's author bio (one a workspace, shared by its books; never another workspace's).
+        await saveAuthorBioAnswers(ctx, { answers: [{ key: 'credentials', text: `The author ${OWN} maps rivers.` }] });
+        await saveAuthorBioAnswers(other, { answers: [{ key: 'credentials', text: 'The author Cobalt maps lakes.' }] });
     } finally {
         undo();
     }
@@ -221,5 +228,33 @@ describe('a book’s context holds only its own text (roadmap 4.H item 3)', () =
         expect(generator.calls.length).toBeGreaterThan(0);
         expect(JSON.stringify(generator.calls.map((c) => c.data))).toContain(OWN);
         expect(foreignIn(generator.calls.map((c) => c.data))).toEqual([]);
+    });
+
+    it('the materials draft: the blocks a blurb’s and the author bio’s calls were sent, and the Materials page (6.3, D40)', async () => {
+        const seen: Array<ReadonlyArray<{ label: string; text: string }>> = [];
+        const deps: MaterialsDeps = {
+            gate: () => ({ mounted: true, recordKind: 'structural' }),
+            charge: () => undefined,
+            worstCase: () => 1,
+            drafter: () => ({ extract: async (request) => (seen.push(request.data), { ok: true as const, output: { items: [] }, tokensUsed: 1, costMicroUsd: 1, callIds: [] as string[] }) }),
+        };
+        const undo = setFakeApiKey();
+        try {
+            // Nothing grounded comes back, so each draft is refused AFTER its one call: the blocks are what matters here.
+            await expect(draftMaterial(ctx, a.bookId, 'BLURB', { confirmWorstCaseMicroUsd: 1 }, deps)).rejects.toMatchObject({ details: { reason: 'NOTHING_GROUNDED' } });
+            await expect(draftAuthorBio(ctx, { confirmWorstCaseMicroUsd: 1 }, deps)).rejects.toMatchObject({ details: { reason: 'NOTHING_GROUNDED' } });
+            // Another workspace naming this book reads nothing of it, and sends nothing.
+            await expect(draftMaterial(other, a.bookId, 'BLURB', { confirmWorstCaseMicroUsd: 1 }, deps)).rejects.toMatchObject({ status: 404 });
+        } finally {
+            undo();
+        }
+        expect(seen).toHaveLength(2);
+        expect(JSON.stringify(seen[0])).toContain(OWN);
+        expect(JSON.stringify(seen[0])).toContain('material-facts');
+        expect(JSON.stringify(seen[1])).toContain(OWN);
+        expect(foreignIn(seen)).toEqual([]);
+        const page = await getMaterialsPage(ctx, a.bookId);
+        expect(JSON.stringify(page)).toContain(OWN);
+        expect(foreignIn(page)).toEqual([]);
     });
 });

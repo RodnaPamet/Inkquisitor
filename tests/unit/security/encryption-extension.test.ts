@@ -211,6 +211,11 @@ describe('wiring', () => {
             ExportSnapshot: ['payload'],
             Export: ['fileKey', 'validationMessages'],
             ExportCover: ['fileKey'],
+            MaterialAnswer: ['text'],
+            MaterialVersion: ['content'],
+            QueryLetterVariant: ['agentName', 'personalLine'],
+            AuthorBioAnswer: ['text'],
+            AuthorBioVersion: ['content'],
         });
         expect(compileManifest(ENCRYPTED_FIELDS).isEmpty).toBe(false);
     });

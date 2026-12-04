@@ -42,10 +42,11 @@ describe('.github/workflows/evals.yml', () => {
         expect(Object.keys(wf.jobs)).toEqual(['evals']);
     });
 
-    it('runs only when a person dispatches it, with packs, coverage, reconcile, research, rephrase, sources, bible facts, continuity, book-level and budget inputs (at most ten: GitHub’s limit)', () => {
+    it('runs only when a person dispatches it, with packs, coverage, reconcile, research, rephrase, sources, bible facts, continuity, book-level, materials and budget inputs (at most 25: GitHub’s limit)', () => {
         expect(Object.keys(wf.on)).toEqual(['workflow_dispatch']);
-        expect(Object.keys(wf.on.workflow_dispatch.inputs ?? {})).toEqual(['packs', 'coverage', 'reconcile', 'research', 'rephrase', 'sources', 'bible_facts', 'continuity', 'book_level', 'budget_usd']);
-        expect(Object.keys(wf.on.workflow_dispatch.inputs ?? {}).length).toBeLessThanOrEqual(10);
+        expect(Object.keys(wf.on.workflow_dispatch.inputs ?? {})).toEqual(['packs', 'coverage', 'reconcile', 'research', 'rephrase', 'sources', 'bible_facts', 'continuity', 'book_level', 'materials', 'budget_usd']);
+        // GitHub's dispatch form takes at most 25 inputs (it took ten until December 2025).
+        expect(Object.keys(wf.on.workflow_dispatch.inputs ?? {}).length).toBeLessThanOrEqual(25);
         expect(wf.on.workflow_dispatch.inputs!.research.type).toBe('boolean');
         expect(wf.on.workflow_dispatch.inputs!.coverage.type).toBe('boolean');
         expect(wf.on.workflow_dispatch.inputs!.reconcile.type).toBe('boolean');
@@ -81,6 +82,14 @@ describe('.github/workflows/evals.yml', () => {
         const run = job.steps.find((s) => s.run?.includes('packs:evaluate'))!;
         expect(run.env).toMatchObject({ CONTINUITY: '${{ inputs.continuity }}' });
         expect(run.run).toMatch(/if \[ "\$CONTINUITY" = "true" \]; then extra="\$extra --continuity"; fi/);
+    });
+
+    it('runs the submission materials’ set (Phase 6.3) on the same model path, its record uploaded with the others', () => {
+        expect(wf.on.workflow_dispatch.inputs!.materials.type).toBe('boolean');
+        expect(wf.on.workflow_dispatch.inputs!.materials.default).toBe(false);
+        const run = job.steps.find((s) => s.run?.includes('packs:evaluate'))!;
+        expect(run.env).toMatchObject({ MATERIALS: '${{ inputs.materials }}' });
+        expect(run.run).toMatch(/if \[ "\$MATERIALS" = "true" \]; then extra="\$extra --materials"; fi/);
     });
 
     it('runs bible fact extraction’s set (Phase 4.1) on the same model path, its record uploaded with the others', () => {

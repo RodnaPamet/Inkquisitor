@@ -569,6 +569,30 @@ export function stubRoundsSummaryAnswer(body: Record<string, unknown>): { summar
     return fencedBlocks(body).has('earlier-rounds') ? { summary: 'The earlier rounds covered the chosen fields and left some open.' } : null;
 }
 
+/**
+ * The stub's MATERIAL answer (Phase 6.3, D40): from each answer it was shown, its first sentence (a list answer:
+ * each line), cited by the answer's tag — grounded by construction, so the draft keeps it. Pure.
+ */
+export function stubMaterialAnswer(body: Record<string, unknown>): { items: Array<Record<string, unknown>> } | null {
+    const answers = fencedBlocks(body).get('material-answers');
+    if (answers === undefined) return null;
+    const items: Array<Record<string, unknown>> = [];
+    for (const chunk of answers.split('\n\n')) {
+        const newline = chunk.indexOf('\n');
+        const head = newline === -1 ? chunk : chunk.slice(0, newline);
+        const tag = /^(A[1-9][0-9]{0,2}) \(/.exec(head)?.[1];
+        if (!tag || newline === -1) continue;
+        const lines = chunk
+            .slice(newline + 1)
+            .split('\n')
+            .map((l) => l.trim())
+            .filter((l) => l !== '');
+        const picked = lines.length > 1 ? lines.slice(0, 4) : lines.map((l) => (/^[^.!?]{1,400}[.!?]/.exec(l)?.[0] ?? l));
+        for (const text of picked) items.push({ text, cites: [tag], newParagraph: false });
+    }
+    return { items: items.slice(0, 8) };
+}
+
 function sse(events: Array<Record<string, unknown>>): string {
     return events.map((e) => `event: ${String(e.type)}\ndata: ${JSON.stringify(e)}\n\n`).join('');
 }
@@ -612,7 +636,7 @@ export async function stubMessagesFetch(input: string | URL | Request, init?: Re
     const model = typeof body.model === 'string' ? body.model : 'stub-model';
     const gather = stubGatherEvents(body, model);
     if (gather) return new Response(sse(gather), { status: 200, headers: { 'content-type': 'text/event-stream' } });
-    const text = JSON.stringify(stubBibleFactsAnswer(body) ?? stubContinuityAnswer(body) ?? stubStressTestAnswer(body) ?? stubQuestionOrderAnswer(body) ?? stubGapRankAnswer(body) ?? stubRoundsSummaryAnswer(body) ?? stubFactsAnswer(body) ?? stubFindingsAnswer(body) ?? stubFitAnswer(body) ?? stubReconcileAnswer(body) ?? stubAnswer(body));
+    const text = JSON.stringify(stubMaterialAnswer(body) ?? stubBibleFactsAnswer(body) ?? stubContinuityAnswer(body) ?? stubStressTestAnswer(body) ?? stubQuestionOrderAnswer(body) ?? stubGapRankAnswer(body) ?? stubRoundsSummaryAnswer(body) ?? stubFactsAnswer(body) ?? stubFindingsAnswer(body) ?? stubFitAnswer(body) ?? stubReconcileAnswer(body) ?? stubAnswer(body));
     return new Response(streamedMessage(model, text, { input_tokens: 1_500, output_tokens: Math.max(50, Math.ceil(text.length / 4)) }), {
         status: 200,
         headers: { 'content-type': 'text/event-stream' },

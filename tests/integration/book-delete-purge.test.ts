@@ -39,6 +39,7 @@ import { REPO_ROOT } from '../helpers/repo-files';
 import { seedVectors } from '../helpers/vectors';
 import { addMember, createAccount, createBareUser, workspaceCtx } from '../helpers/workspaces';
 import { seedDraftMismatch } from '../helpers/manuscript';
+import { seedMaterials } from '../helpers/materials';
 import { seedExports, withTempStorageRoot } from '../helpers/exports';
 import { issueExportDownload } from '@/app-layer/usecases/exports';
 
@@ -122,6 +123,8 @@ describe('a deleted book', () => {
         // A built export (Phase 6.2) and a download URL signed for the OWNER, so the export routes have a file to serve.
         const { exportId } = await seedExports(ctx, seeded.bookId, 'routes');
         const signed = new URL((await issueExportDownload(ctx, seeded.bookId, exportId, 'http://localhost')).url).search;
+        // Materials (Phase 6.3): a query letter's version 1 and an agent's variant, so their routes have rows to read.
+        const { variantId } = await seedMaterials(ctx, seeded.bookId, 'routes');
         const routes = routeHandlerFiles().filter((f) => f.startsWith('src/app/api/w/[workspaceSlug]/books/[bookId]/'));
         expect(routes.length).toBeGreaterThanOrEqual(10);
         const value = (p: string) =>
@@ -145,12 +148,16 @@ describe('a deleted book', () => {
                 chapterId: chapter.id,
                 sceneId: scene.id,
                 exportId,
+                variantId,
             })[p] ?? `probe-${p}`;
         const call = async (file: string, method: string) => {
             // eslint-disable-next-line @typescript-eslint/no-require-imports
             const handler = (require(path.join(REPO_ROOT, file)) as Record<string, (req: NextRequest, c: { params: Promise<Record<string, string>> }) => Promise<Response>>)[method];
             // A draft mismatch's routes name a mismatch, not a research proposal (both are `proposalId`).
-            const { url, params } = urlAndParamsFor(file, (p) => (p === 'proposalId' && file.includes('/draft-mismatches/') ? mismatchId : value(p)));
+            // A material's `kind` is a material slug, not a map kind.
+            const { url, params } = urlAndParamsFor(file, (p) =>
+                p === 'proposalId' && file.includes('/draft-mismatches/') ? mismatchId : p === 'kind' && file.includes('/materials/') ? 'query-letter' : value(p),
+            );
             // A VALID request for each: a 404 must be about the deletion, not a malformed body.
             const tail = file.replace('src/app/api/w/[workspaceSlug]/books/[bookId]/', '');
             const valid: Record<string, unknown> = {
@@ -189,6 +196,11 @@ describe('a deleted book', () => {
                 'POST thread-scene-links/[linkId]/decision/route.ts': { decision: 'CONFIRM' },
                 'PUT manuscript/scenes/[sceneId]/card/route.ts': { baseVersion: 0, goal: 'After deletion.', conflict: null, outcome: null, change: null },
                 'POST exports/route.ts': { kind: 'MANUSCRIPT_DOCX' },
+                'PUT materials/[kind]/answers/route.ts': { answers: [{ key: 'hook', text: 'After deletion.' }] },
+                'POST materials/[kind]/draft/route.ts': { confirmWorstCaseMicroUsd: 10_000_000 },
+                'POST materials/[kind]/versions/route.ts': { baseVersion: 1, items: [{ text: 'After deletion.' }] },
+                'POST materials/query-letters/route.ts': { agentName: 'Ada Lark', personalLine: 'After deletion.' },
+                'PATCH materials/query-letters/[variantId]/route.ts': { expectedVersion: 1, agentName: 'Ada Lark', personalLine: 'After deletion.' },
             };
             const upload = tail === 'research/briefs/[briefId]/sources/route.ts';
             const body = ['GET', 'DELETE'].includes(method)

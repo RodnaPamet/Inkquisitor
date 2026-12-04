@@ -44,6 +44,9 @@ model Workspace {
 
   memberships       WorkspaceMembership[]
   books             Book[]
+  /// Phase 6.3 (D40): the author bio, stored once a workspace and reused across its books.
+  authorBioAnswers  AuthorBioAnswer[]
+  authorBioVersions AuthorBioVersion[]
   vectorEmbeddings  VectorEmbedding[]
   aiCalls           AiCallLog[]
   aiSpendMonths     AiSpendMonth[]

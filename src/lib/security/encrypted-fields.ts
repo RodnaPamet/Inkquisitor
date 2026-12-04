@@ -96,6 +96,13 @@ export const ENCRYPTED_FIELDS: EncryptedFieldManifest = Object.freeze({
     ExportSnapshot: Object.freeze(['payload']),
     Export: Object.freeze(['fileKey', 'validationMessages']),
     ExportCover: Object.freeze(['fileKey']),
+    // Phase 6.3 (D40): a material's answers and every version of its draft, a per-agent query letter's agent name and
+    // personal line, and the workspace's author bio (answers and versions: personal data).
+    MaterialAnswer: Object.freeze(['text']),
+    MaterialVersion: Object.freeze(['content']),
+    QueryLetterVariant: Object.freeze(['agentName', 'personalLine']),
+    AuthorBioAnswer: Object.freeze(['text']),
+    AuthorBioVersion: Object.freeze(['content']),
 });
 
 /** The lookups the extension runs per operation, compiled once per manifest. */
