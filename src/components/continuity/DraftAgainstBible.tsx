@@ -21,6 +21,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
+import { formatDate, formatDateTime } from '@inkquisitor/ui/lib/format-date';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -225,7 +226,7 @@ function ResolvedRow({ workspaceSlug, bookId, m }: { workspaceSlug: string; book
             </p>
             <p className="text-xs text-content-muted">
                 {m.settled ? t(`resolved.how.${m.settled.reason}`) : null}
-                {m.settled ? ` · ${new Date(m.settled.at).toLocaleDateString()}` : null}
+                {m.settled ? ` · ${formatDate(m.settled.at)}` : null}
             </p>
         </li>
     );
@@ -291,7 +292,7 @@ export function DraftAgainstBible({ workspaceSlug, bookId, canEdit, draft, run, 
                 {reading.scenesPassedOver > 0 ? ` ${t('reading.passedOver', { count: reading.scenesPassedOver })}` : ''}
             </p>
             {reading.lastRunAt ? (
-                <p className="text-xs text-content-muted">{t('reading.lastRun', { when: new Date(reading.lastRunAt).toLocaleString(), outcome: t.has(`outcome.${reading.lastOutcome}`) ? t(`outcome.${reading.lastOutcome}`) : (reading.lastOutcome ?? '') })}</p>
+                <p className="text-xs text-content-muted">{t('reading.lastRun', { when: formatDateTime(reading.lastRunAt), outcome: t.has(`outcome.${reading.lastOutcome}`) ? t(`outcome.${reading.lastOutcome}`) : (reading.lastOutcome ?? '') })}</p>
             ) : null}
             {neverRead ? (
                 <EmptyState title={t('notReadTitle')} description={t('notReadHelp')} />

@@ -15,6 +15,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
+import { formatDateTime } from '@inkquisitor/ui/lib/format-date';
 import { Button } from '@/components/ui/button';
 import { buttonVariants } from '@/components/ui/button-variants';
 import { Card } from '@/components/ui/card';
@@ -129,7 +130,7 @@ export function SceneCardPanel({ workspaceSlug, bookId, sceneId, canEdit }: Scen
                     <p className="text-xs font-semibold uppercase tracking-wide text-content-muted">{t('history')}</p>
                     <ul className="space-y-tight text-xs text-content-muted">
                         {card.versions.map((v) => (
-                            <li key={v.versionNumber}>{t('version', { number: v.versionNumber, source: t(`source.${v.source}`), when: new Date(v.createdAt).toLocaleString() })}</li>
+                            <li key={v.versionNumber}>{t('version', { number: v.versionNumber, source: t(`source.${v.source}`), when: formatDateTime(v.createdAt) })}</li>
                         ))}
                     </ul>
                 </div>

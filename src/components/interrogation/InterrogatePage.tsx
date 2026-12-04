@@ -23,6 +23,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
+import { formatDateTime } from '@inkquisitor/ui/lib/format-date';
 import { toast } from 'sonner';
 import { Play, Users } from 'lucide-react';
 import { EntityDetailLayout } from '@/components/layout/EntityDetailLayout';
@@ -103,9 +104,9 @@ function StressTestCard({ test, workspaceSlug, bookId, canEdit, onChanged }: { t
             ? APP_ROUTES.newInterview(workspaceSlug, bookId, interviewSetupQuery({ scope: 'SELECTION', elementIds: test.sessionElementIds, relationIds: [], stressTestId: test.id }, { ...CODE_SETUP_DEFAULTS, personaKeys: [] }))
             : null;
     return (
-        <Card className="space-y-default p-default" data-testid="stress-test" data-status={test.status} aria-label={t('testLabel', { when: new Date(test.createdAt).toLocaleString() })}>
+        <Card className="space-y-default p-default" data-testid="stress-test" data-status={test.status} aria-label={t('testLabel', { when: formatDateTime(test.createdAt) })}>
             <div className="flex flex-wrap items-center justify-between gap-tight">
-                <p className="text-sm text-content-muted">{t('when', { when: new Date(test.createdAt).toLocaleString() })}</p>
+                <p className="text-sm text-content-muted">{t('when', { when: formatDateTime(test.createdAt) })}</p>
                 <StatusBadge variant={statusVariant(test.status)}>{t(`status.${test.status}`)}</StatusBadge>
             </div>
             {live ? (

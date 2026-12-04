@@ -31,7 +31,9 @@ type StoredRelation = Omit<BundleRelation, 'fields'> & { fields: Array<[string, 
 type StoredElement = Omit<BundleElement, 'fields' | 'relations'> & { fields: Array<[string, FieldValue]>; relations: StoredRelation[] };
 
 /** The bundle with its maps as entry lists (JSON has no map). */
-function storedBundle(b: BibleBundle): { book: BibleBundle['book']; elements: StoredElement[] } {
+type StoredBundle = { book: BibleBundle['book']; elements: StoredElement[]; materials?: BibleBundle['materials'] };
+
+function storedBundle(b: BibleBundle): StoredBundle {
     return {
         book: b.book,
         elements: b.elements.map((e) => ({
@@ -39,12 +41,15 @@ function storedBundle(b: BibleBundle): { book: BibleBundle['book']; elements: St
             fields: [...e.fields.entries()],
             relations: e.relations.map((r) => ({ ...r, fields: [...(r.fields ?? new Map()).entries()] })),
         })),
+        // Export-only materials (6.H-a, #91): written only when present, so a version recorded without them is keyed as before.
+        ...(b.materials && b.materials.length > 0 ? { materials: b.materials } : {}),
     };
 }
 
-function bundleOf(stored: { book: BibleBundle['book']; elements: StoredElement[] }): BibleBundle {
+function bundleOf(stored: StoredBundle): BibleBundle {
     return {
         book: stored.book,
+        ...(Array.isArray(stored.materials) && stored.materials.length > 0 ? { materials: stored.materials } : {}),
         elements: stored.elements.map((e) => ({
             ...e,
             fields: new Map(e.fields),
@@ -76,7 +81,7 @@ export function parseManuscriptPayload(stored: string): ManuscriptPayload {
 }
 
 export function parseBiblePayload(stored: string): BiblePayload {
-    const p = JSON.parse(stored) as { v: number; workspaceName: string; byline?: string; bundle: { book: BibleBundle['book']; elements: StoredElement[] } };
+    const p = JSON.parse(stored) as { v: number; workspaceName: string; byline?: string; bundle: StoredBundle };
     if (!p || p.v !== 1 || !p.bundle || !Array.isArray(p.bundle.elements)) throw new SnapshotUnreadableError();
     return { v: 1, workspaceName: p.workspaceName, byline: typeof p.byline === 'string' ? p.byline : null, bundle: bundleOf(p.bundle) };
 }

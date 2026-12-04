@@ -375,6 +375,26 @@ describe('what an export holds', () => {
         expect(chapterId).toBeTruthy();
     });
 
+    it('the manuscript as Markdown (#86): the same version, no scene titles, no deleted scene, scenes parted', async () => {
+        const ctx = workspaceCtx(await createAccount());
+        const { bookId, scenes } = await bookWithScenes(ctx, ['<p>The lamp was dark.</p>', `<p>Deleted ${MARK}.</p>`, '<p>Morning came <em>grey</em>.</p>']);
+        await deleteScene(ctx, bookId, scenes[1]);
+        const docx = await exportNow(ctx, bookId, { kind: 'MANUSCRIPT_DOCX' });
+        const { requested, view } = await exportNow(ctx, bookId, { kind: 'MANUSCRIPT_MARKDOWN' });
+        expect(view.status).toBe('READY');
+        // One recorded version for both: the same content, one snapshot.
+        expect((await exportRow(requested.id)).snapshotId).toBe((await exportRow(docx.requested.id)).snapshotId);
+        const { served } = await download(ctx, bookId, requested.id);
+        expect(served.contentType).toBe('text/markdown; charset=utf-8');
+        expect(served.fileName).toMatch(/-manuscript\.md$/);
+        const md = new TextDecoder().decode(served.bytes);
+        expect(md).toContain('## One');
+        expect(md).toContain('The lamp was dark.\n\n* * *\n\nMorning came *grey*.');
+        expect(md).not.toContain(MARK);
+        expect(md).not.toMatch(/Scene \d/);
+        await expect(requestExport(ctx, (await createBook(ctx, { title: 'Nothing yet' })).id, { kind: 'MANUSCRIPT_MARKDOWN' }, { enqueue: async () => undefined })).rejects.toMatchObject({ status: 409, details: { reason: 'EMPTY_MANUSCRIPT' } });
+    });
+
     it('refuses an empty book by name, at the request and again at the build', async () => {
         const ctx = workspaceCtx(await createAccount());
         const book = await createBook(ctx, { title: 'Empty' });
@@ -564,16 +584,16 @@ describe('retention and rebuilds', () => {
         expect(new Set(snaps.map((r) => r.snapshotId)).size).toBe(1);
     });
 
-    it('a recorded version is kept a year from its creation, then deleted once no unexpired export names it (owner decision 2026-12-04)', async () => {
+    it('a recorded version is kept a year from its last use, then deleted once no unexpired export names it (owner decision 2026-12-04, #88)', async () => {
         const ctx = workspaceCtx(await createAccount());
         const { bookId } = await bookWithScenes(ctx);
         const old = await exportNow(ctx, bookId, { kind: 'MANUSCRIPT_DOCX' });
         const snapshotId = (await exportRow(old.requested.id)).snapshotId!;
-        const recorded = (await runWithoutRls({ reason: 'test' }, (db) => db.exportSnapshot.findUniqueOrThrow({ where: { id: snapshotId }, select: { createdAt: true } }))).createdAt;
+        const recorded = (await runWithoutRls({ reason: 'test' }, (db) => db.exportSnapshot.findUniqueOrThrow({ where: { id: snapshotId }, select: { lastUsedAt: true } }))).lastUsedAt;
         expect(old.view.versionKeptUntil).toBe(new Date(recorded.getTime() + 365 * 86_400_000).toISOString());
         const snapshotLeft = () => runWithoutRls({ reason: 'test' }, (db) => db.exportSnapshot.count({ where: { id: snapshotId } }));
         // A year and a day old, but its file is still kept: the version stays.
-        await runWithoutRls({ reason: 'test' }, (db) => db.exportSnapshot.update({ where: { id: snapshotId }, data: { createdAt: new Date(Date.now() - 366 * 86_400_000) } }));
+        await runWithoutRls({ reason: 'test' }, (db) => db.exportSnapshot.update({ where: { id: snapshotId }, data: { createdAt: new Date(Date.now() - 366 * 86_400_000), lastUsedAt: new Date(Date.now() - 366 * 86_400_000) } }));
         await runExportRetention({ storage });
         expect(await snapshotLeft()).toBe(1);
 
@@ -597,6 +617,37 @@ describe('retention and rebuilds', () => {
         expect((await runExportRetention({ storage, now: later })).snapshotsExpired).toBe(0);
     });
 
+    it('every reuse renews the year (#88): an export of unchanged content and a rebuild both stamp the last use, and the page dates follow', async () => {
+        const ctx = workspaceCtx(await createAccount());
+        const { bookId } = await bookWithScenes(ctx);
+        const first = await exportNow(ctx, bookId, { kind: 'MANUSCRIPT_DOCX' });
+        const snapshotId = (await exportRow(first.requested.id)).snapshotId!;
+        const lastUse = async () => (await runWithoutRls({ reason: 'test' }, (db) => db.exportSnapshot.findUniqueOrThrow({ where: { id: snapshotId }, select: { createdAt: true, lastUsedAt: true } })));
+        const ageTo = (days: number) => runWithoutRls({ reason: 'test' }, (db) => db.exportSnapshot.update({ where: { id: snapshotId }, data: { createdAt: new Date(Date.now() - days * 86_400_000), lastUsedAt: new Date(Date.now() - days * 86_400_000) } }));
+
+        // Eleven months on, an export of the unchanged book names the same version and renews its year.
+        await ageTo(330);
+        const again = await exportNow(ctx, bookId, { kind: 'MANUSCRIPT_MARKDOWN' });
+        expect((await exportRow(again.requested.id)).snapshotId).toBe(snapshotId);
+        const renewed = await lastUse();
+        expect(Date.now() - renewed.lastUsedAt.getTime()).toBeLessThan(60_000);
+        expect(Date.now() - renewed.createdAt.getTime()).toBeGreaterThan(329 * 86_400_000);
+        // Both exports' "kept until" date is a year from that last use.
+        const keptUntil = new Date(renewed.lastUsedAt.getTime() + 365 * 86_400_000).toISOString();
+        expect((await getExport(ctx, bookId, first.requested.id)).versionKeptUntil).toBe(keptUntil);
+        expect((await getExport(ctx, bookId, again.requested.id)).versionKeptUntil).toBe(keptUntil);
+
+        // A year and a month after its CREATION, with every file gone, it is still kept: its last use is recent.
+        const muchLater = () => new Date(Date.now() + 60 * 86_400_000);
+        await runExportRetention({ storage, now: muchLater });
+        expect(await runWithoutRls({ reason: 'test' }, (db) => db.exportSnapshot.count({ where: { id: snapshotId } }))).toBe(1);
+
+        // A rebuild renews it too.
+        await ageTo(364);
+        await rebuildExport(ctx, bookId, first.requested.id, { enqueue: async () => undefined });
+        expect(Date.now() - (await lastUse()).lastUsedAt.getTime()).toBeLessThan(60_000);
+    });
+
     it('a rebuild and the deletion of its year-old version never cross: whichever takes the book first decides', async () => {
         const waiting = async () => Number((await prisma.$queryRaw<Array<{ n: bigint }>>`SELECT count(*) AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`)[0].n);
         const until = async (n: number) => {
@@ -610,7 +661,7 @@ describe('retention and rebuilds', () => {
             const snapshotId = (await exportRow(original.requested.id)).snapshotId!;
             // The file is gone and the version is a year old: due, unless a rebuild names it first.
             await runWithoutRls({ reason: 'test' }, async (db) => {
-                await db.exportSnapshot.update({ where: { id: snapshotId }, data: { createdAt: new Date(Date.now() - 366 * 86_400_000) } });
+                await db.exportSnapshot.update({ where: { id: snapshotId }, data: { createdAt: new Date(Date.now() - 366 * 86_400_000), lastUsedAt: new Date(Date.now() - 366 * 86_400_000) } });
                 await db.export.update({ where: { id: original.requested.id }, data: { status: 'EXPIRED', objectKey: null, expiresAt: new Date(Date.now() - 1000) } });
             });
             let release!: () => void;

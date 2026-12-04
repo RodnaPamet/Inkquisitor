@@ -98,6 +98,8 @@ import {
     kindDirectory,
     kindOfDirectory,
     MANIFEST_FILE,
+    MATERIALS_DIRECTORY,
+    materialOfPath,
     parseYamlFrontmatter,
     sortElements,
 } from '@/lib/bible/bundle-format';
@@ -370,6 +372,7 @@ const yieldToEventLoop = () => new Promise<void>((resolve) => setImmediate(resol
 async function parseBundle(entries: ReadonlyMap<string, Uint8Array>, wantBook: boolean, problems: Problems): Promise<ParsedBundle> {
     let book: BundleBookFrontmatter | null = null;
     let templateFields: BundleManifest['templateFields'];
+    let exportOnly: ReadonlySet<string> = new Set();
     const manifest = entries.get(MANIFEST_FILE);
     if (!manifest) {
         problems.add({ path: MANIFEST_FILE, reason: 'MANIFEST_MISSING' });
@@ -383,7 +386,10 @@ async function parseBundle(entries: ReadonlyMap<string, Uint8Array>, wantBook: b
         const parsed = BundleManifest.safeParse(value);
         if (!parsed.success) problems.add({ path: MANIFEST_FILE, reason: 'MANIFEST_INVALID' });
         else if (parsed.data.version !== BUNDLE_VERSION) problems.add({ path: MANIFEST_FILE, reason: 'FORMAT_VERSION_UNSUPPORTED' });
-        else templateFields = parsed.data.templateFields;
+        else {
+            templateFields = parsed.data.templateFields;
+            exportOnly = new Set(parsed.data.exportOnly ?? []);
+        }
     }
     const knownKeysOf = (kind: BibleKind): ReadonlySet<string> | null => (templateFields ? new Set(templateFields[kindDirectory(kind)] ?? []) : null);
 
@@ -404,6 +410,9 @@ async function parseBundle(entries: ReadonlyMap<string, Uint8Array>, wantBook: b
             else book = parsed.data;
             continue;
         }
+        // 6.H-a (#91): a material the manifest declares export-only is skipped by its exact name; anything else in that
+        // directory is still an unexpected entry (the import reads no material, and never guesses at one).
+        if (exportOnly.has(`${MATERIALS_DIRECTORY}/`) && materialOfPath(path) !== null) continue;
         const segments = path.split('/');
         const kind = segments.length === 2 ? kindOfDirectory(segments[0]) : null;
         if (!kind || !segments[1].endsWith('.md')) {

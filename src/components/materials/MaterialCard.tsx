@@ -9,6 +9,7 @@
  */
 import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
+import { formatDateTime } from '@inkquisitor/ui/lib/format-date';
 import { toast } from 'sonner';
 import { History, PenLine, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -285,7 +286,7 @@ function Versions({ kind, actions, open, setOpen }: { kind: MaterialKind; action
                     <ul className="space-y-tight" data-testid="material-versions">
                         {(page?.versions ?? []).map((v) => (
                             <li key={v.versionNumber} className="flex flex-wrap items-center justify-between gap-tight">
-                                <span className="text-sm text-content-default">{t(v.origin === 'EDIT' ? 'edited' : 'drafted', { n: v.versionNumber, at: new Date(v.createdAt).toLocaleString() })}</span>
+                                <span className="text-sm text-content-default">{t(v.origin === 'EDIT' ? 'edited' : 'drafted', { n: v.versionNumber, at: formatDateTime(v.createdAt) })}</span>
                                 <Button
                                     type="button"
                                     variant="secondary"

@@ -24,7 +24,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { DataTable, createColumns } from '@/components/ui/table';
 import { useToastWithUndo } from '@/components/ui/hooks';
-import { formatDate } from '@inkquisitor/ui/lib/format-date';
+import { formatDate, formatDateTime } from '@inkquisitor/ui/lib/format-date';
 import { APP_ROUTES } from '@/lib/app-routes';
 import { reasonOf } from '@/lib/bible/api-client';
 import { exportsApi, type ExportsPageView, type ExportView } from '@/lib/export/api-client';
@@ -124,7 +124,7 @@ function ExportsWorkbench({ workspaceSlug, book, initial, breadcrumbs }: { works
                 { id: 'status', header: t('columns.status'), cell: ({ row }) => <ExportStatus e={row.original} say={say} /> },
                 { id: 'storeReady', header: t('columns.storeReady'), cell: ({ row }) => <StoreReady e={row.original} /> },
                 { id: 'file', header: t('columns.file'), cell: ({ row }) => <FileFacts e={row.original} /> },
-                { id: 'created', header: t('columns.created'), cell: ({ row }) => <time dateTime={row.original.createdAt}>{new Date(row.original.createdAt).toLocaleString()}</time> },
+                { id: 'created', header: t('columns.created'), cell: ({ row }) => <time dateTime={row.original.createdAt}>{formatDateTime(row.original.createdAt)}</time> },
                 {
                     id: 'actions',
                     header: t('columns.actions'),

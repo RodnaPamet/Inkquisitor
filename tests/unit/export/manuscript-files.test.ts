@@ -81,6 +81,19 @@ describe('the Markdown', () => {
         expect(md.endsWith('Third.\n')).toBe(true);
     });
 
+    it('as the export (#86): no scene titles, the byline under the title, scenes parted by one rule, none at a scene’s ends', () => {
+        const withRules: ExportManuscript = {
+            ...book,
+            parts: [{ title: null, chapters: [{ title: 'The Harbour', scenes: [{ title: 'Low tide', blocks: sceneBlocks('<hr><p>First.</p><hr>') }, { title: 'Empty', blocks: [] }, { title: 'Working label', blocks: sceneBlocks('<p>Second.</p>') }] }] }],
+        };
+        const md = manuscriptMarkdown(withRules, { sceneTitles: false, byline: 'M. R. *Vell*' });
+        expect(md).toBe('# The Salt Roads\n\nby M. R. \\*Vell\\*\n\n## The Harbour\n\nFirst.\n\n* * *\n\nSecond.\n');
+        expect(md).not.toContain('Low tide');
+        expect(md).not.toContain('Working label');
+        // The default still writes the titles (the full export's file, 5.H-a).
+        expect(manuscriptMarkdown(withRules)).toContain('### Low tide');
+    });
+
     it('escapes what Markdown would read as markup', () => {
         expect(markdownText('*not em* # [link](x) <b>')).toBe('\\*not em\\* \\# \\[link\\](x) \\<b\\>');
     });

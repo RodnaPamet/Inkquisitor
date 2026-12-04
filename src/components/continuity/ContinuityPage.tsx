@@ -29,6 +29,7 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
+import { formatDateTime } from '@inkquisitor/ui/lib/format-date';
 import { toast } from 'sonner';
 import { Plus } from 'lucide-react';
 import { EntityDetailLayout } from '@/components/layout/EntityDetailLayout';
@@ -493,7 +494,7 @@ export function ContinuityPage({ workspaceSlug, book, initial, canEdit }: Contin
                     </h2>
                     <p className="text-sm text-content-muted" data-testid="continuity-nightly">
                         {nightly.lastRunAt
-                            ? t('nightly.lastRun', { when: new Date(nightly.lastRunAt).toLocaleString(), outcome: nightlyOutcomeText(nightly) })
+                            ? t('nightly.lastRun', { when: formatDateTime(nightly.lastRunAt), outcome: nightlyOutcomeText(nightly) })
                             : t('nightly.never')}
                     </p>
                     {nightly.lastRunAt ? (
