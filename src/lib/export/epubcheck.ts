@@ -2,7 +2,9 @@
  * EPUBCheck, run as a separate process (Phase 6.2, decision D39: "validated by running EPUBCheck as a separate
  * process; a failed validation is shown with its messages and the file is marked not store-ready"). Server-only.
  *
- * THE PROCESS: `java -jar <EPUBCHECK_JAR> --json - <file>` through `child_process.spawn` with an argv ARRAY (never a
+ * THE PROCESS: `java -cp <EPUBCHECK_JAR>:<its lib>/* com.adobe.epubcheck.tool.Checker --json - <file>` (`epubcheckArgv`;
+ * never `-jar`, whose manifest Class-Path names the bundled jars `scripts/fetch-epubcheck.sh` replaces with patched
+ * releases) through `child_process.spawn` with an argv ARRAY (never a
  * shell, so no file name is ever parsed as a command), a timeout that kills it, and a cap on what it may print (a
  * runaway output is cut and the run counts as failed). The EPUB is written to a private temporary directory (0700)
  * for the run and removed afterwards. The jar is a pinned release whose checksum is verified when it is fetched
@@ -113,6 +115,19 @@ export interface EpubcheckOptions {
     maxOutputBytes?: number;
 }
 
+/** EPUBCheck's main class (its manifest's `Main-Class`; `EPUBCHECK_MAIN_CLASS` in `scripts/fetch-epubcheck.sh`). */
+export const EPUBCHECK_MAIN_CLASS = 'com.adobe.epubcheck.tool.Checker';
+
+/**
+ * The JVM's argv for one run: the jar and every jar beside it in `lib/` on the class path (the JVM expands the `*`
+ * itself: no shell is involved), the main class named, the report as JSON on stdout. Not `-jar`: the jar's manifest
+ * Class-Path names the bundled libraries' original files, which the fetch script deletes for patched releases.
+ */
+export function epubcheckArgv(jar: string, file: string): string[] {
+    const classPath = [jar, path.join(path.dirname(jar), 'lib', '*')].join(path.delimiter);
+    return ['-Xss8m', '-cp', classPath, EPUBCHECK_MAIN_CLASS, '--json', '-', file];
+}
+
 /** Whether a validator is configured (an EPUB is still built without one, and marked NOT_VALIDATED). */
 export function epubcheckConfigured(opts: EpubcheckOptions = {}): boolean {
     return Boolean(opts.jar ?? env.EPUBCHECK_JAR);
@@ -133,7 +148,7 @@ export async function runEpubcheck(bytes: Uint8Array, opts: EpubcheckOptions = {
         const stdout = await new Promise<string>((resolve, reject) => {
             // No shell, an argv array, and an environment of its own: the JVM inherits none of this process's secrets.
             const childEnv = { HOME: dir, LANG: 'C.UTF-8' } as unknown as NodeJS.ProcessEnv;
-            const child = spawn(java, ['-Xss8m', '-jar', jar, '--json', '-', file], { shell: false, stdio: ['ignore', 'pipe', 'ignore'], env: childEnv });
+            const child = spawn(java, epubcheckArgv(jar, file), { shell: false, stdio: ['ignore', 'pipe', 'ignore'], env: childEnv });
             const chunks: Buffer[] = [];
             let size = 0;
             let settled = false;

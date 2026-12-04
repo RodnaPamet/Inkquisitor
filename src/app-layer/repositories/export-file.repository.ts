@@ -64,6 +64,8 @@ export const EXPORT_SELECT = {
     finishedAt: true,
     expiresAt: true,
     createdAt: true,
+    /** When its recorded version was made (it is kept `EXPORT_SNAPSHOT_RETENTION_DAYS` from then). */
+    snapshot: { select: { createdAt: true } },
 } as const satisfies Prisma.ExportSelect;
 
 export type ExportRow = Prisma.ExportGetPayload<{ select: typeof EXPORT_SELECT }>;
@@ -267,9 +269,15 @@ export const ExportReadRepository = {
         return { words: words._sum.wordCount ?? 0, scenes, elements };
     },
 
-    /** The requester's display name, the manuscript's byline (app_user reads `User.name`, never more). */
-    requesterName(db: Db, userId: string) {
-        return db.user.findFirst({ where: { id: userId }, select: { name: true } }).then((row) => row?.name ?? null);
+    /**
+     * The workspace OWNER's account name, the byline when the book has no pen name (owner decision 2026-12-04: never
+     * the requester's, so an EDITOR's export carries the author's name). The oldest OWNER membership; app_user reads
+     * `User.name`, never more.
+     */
+    ownerName(db: Db, workspaceId: string): Promise<string | null> {
+        return db.workspaceMembership
+            .findFirst({ where: { workspaceId, role: 'OWNER' }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { user: { select: { name: true } } } })
+            .then((row) => row?.user.name ?? null);
     },
 };
 
@@ -277,6 +285,18 @@ export const ExportReadRepository = {
 export const SNAPSHOTS_PER_PURGE_MAX = 10_000;
 
 export const SNAPSHOT_META_SELECT = { id: true, bookId: true, kind: true, contentHash: true, units: true, createdAt: true } as const satisfies Prisma.ExportSnapshotSelect;
+
+/**
+ * A recorded version older than `cutoff` that no UNEXPIRED export names: one queued or running (a lost one too: the
+ * job writes it FAILED first), or ready with its file kept. A version an expired or failed export names goes; that
+ * export can then no longer be rebuilt.
+ */
+function snapshotDueWhere(cutoff: Date, now: Date): Prisma.ExportSnapshotWhereInput {
+    return {
+        createdAt: { lt: cutoff },
+        exports: { none: { OR: [{ status: { in: ['QUEUED', 'RUNNING'] } }, { status: 'READY', OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] }] } },
+    };
+}
 
 export const ExportSnapshotRepository = {
     /**
@@ -286,6 +306,38 @@ export const ExportSnapshotRepository = {
      */
     async lockContent(db: Db, bookId: string, kind: ExportSnapshotKind, contentHash: string): Promise<void> {
         await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'export-snapshot:' + bookId + ':' + kind + ':' + contentHash}))`;
+    },
+
+    /**
+     * The workspaces holding a recorded version past its year that no unexpired export names (ids only, under the
+     * retention's closed bypass), a bounded number.
+     */
+    async listDueWorkspaces(db: Db, cutoff: Date, now: Date, take: number): Promise<string[]> {
+        const rows = await db.exportSnapshot.groupBy({ by: ['workspaceId'], where: snapshotDueWhere(cutoff, now), orderBy: { workspaceId: 'asc' }, take });
+        return rows.map((r) => r.workspaceId);
+    },
+
+    /** One workspace's due versions, oldest first (ids, the book, the kind and the key the build's lock names). */
+    listDue(db: Db, workspaceId: string, cutoff: Date, now: Date, take: number) {
+        return db.exportSnapshot.findMany({
+            where: { workspaceId, ...snapshotDueWhere(cutoff, now) },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            select: { id: true, bookId: true, kind: true, contentHash: true },
+            take,
+        });
+    },
+
+    /**
+     * Delete one version if it is still due. Under the book's request lock (a rebuild naming it inserts under the same
+     * lock: it either commits first, so the export it made holds the version, or it reads the export's key cleared
+     * and refuses NOT_REBUILDABLE) and its content lock (a first build that found it by its hash links it under the
+     * same lock), then asked again in the statement itself, so a version an export took meanwhile is kept.
+     */
+    async deleteIfDue(db: Db, workspaceId: string, snap: { id: string; bookId: string; kind: ExportSnapshotKind; contentHash: string }, cutoff: Date, now: Date): Promise<boolean> {
+        await ExportFileRepository.lockRequests(db, snap.bookId);
+        await ExportSnapshotRepository.lockContent(db, snap.bookId, snap.kind, snap.contentHash);
+        const r = await db.exportSnapshot.deleteMany({ where: { workspaceId, id: snap.id, ...snapshotDueWhere(cutoff, now) } });
+        return r.count === 1;
     },
 
     findByHash(db: Db, workspaceId: string, bookId: string, kind: ExportSnapshotKind, contentHash: string) {

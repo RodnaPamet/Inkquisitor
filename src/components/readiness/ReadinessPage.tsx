@@ -170,6 +170,7 @@ function BookDetails({ workspaceSlug, bookId, details, canEdit, onSaved }: { wor
     const [logline, setLogline] = useState(details.logline ?? '');
     const [genre, setGenre] = useState(details.genre ?? '');
     const [audience, setAudience] = useState(details.audience ?? '');
+    const [penName, setPenName] = useState(details.penName ?? '');
     const [saving, setSaving] = useState(false);
     const orNull = (v: string) => (v.trim() === '' ? null : v);
     return (
@@ -191,6 +192,7 @@ function BookDetails({ workspaceSlug, bookId, details, canEdit, onSaved }: { wor
                         if (orNull(logline) !== details.logline) body.logline = orNull(logline);
                         if (orNull(genre) !== details.genre) body.genre = orNull(genre);
                         if (orNull(audience) !== details.audience) body.audience = orNull(audience);
+                        if (orNull(penName) !== details.penName) body.penName = orNull(penName);
                         if (Object.keys(body).length === 0) {
                             toast.success(t('saved'));
                             return;
@@ -218,6 +220,9 @@ function BookDetails({ workspaceSlug, bookId, details, canEdit, onSaved }: { wor
                             <Input id="readiness-audience" value={audience} onChange={(e) => setAudience(e.target.value)} autoComplete="off" />
                         </FormField>
                     </div>
+                    <FormField label={t('penName')} description={t('penNameHelp')}>
+                        <Input id="readiness-pen-name" value={penName} onChange={(e) => setPenName(e.target.value)} autoComplete="off" />
+                    </FormField>
                     <Button type="submit" variant="primary" loading={saving} id="readiness-details-save">
                         {t('save')}
                     </Button>
@@ -230,6 +235,8 @@ function BookDetails({ workspaceSlug, bookId, details, canEdit, onSaved }: { wor
                     <dd className="text-content-default">{details.genre ?? t('unset')}</dd>
                     <dt className="text-content-muted">{t('audience')}</dt>
                     <dd className="text-content-default">{details.audience ?? t('unset')}</dd>
+                    <dt className="text-content-muted">{t('penName')}</dt>
+                    <dd className="text-content-default">{details.penName ?? t('penNameUnset')}</dd>
                 </dl>
             )}
         </Card>

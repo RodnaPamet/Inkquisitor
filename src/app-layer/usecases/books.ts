@@ -6,7 +6,7 @@
  * `runInWorkspaceContext` as app_user under the workspace's row-level
  * security. Author text is sanitised here before it is stored
  * (`requiredLine` / `optionalLine` / `optionalBlock`, over
- * `sanitizePlainText`); the logline is encrypted at rest by the extension.
+ * `sanitizePlainText`); the logline and the pen name are encrypted at rest by the extension.
  * Every change writes an audit row in the same transaction, carrying ids and
  * counts only.
  *
@@ -27,6 +27,7 @@ import { BookRepository, type BookWrite } from '@/app-layer/repositories/book.re
 import {
     BOOK_LABEL_MAX,
     BOOK_LOGLINE_MAX,
+    BOOK_PEN_NAME_MAX,
     BOOK_TITLE_MAX,
     BookCreateInput,
     BookUpdateInput,
@@ -40,6 +41,8 @@ export interface BookView {
     id: string;
     title: string;
     logline: string | null;
+    /** The author's name as published (6.2): the byline of every export; null prints the OWNER's account name. */
+    penName: string | null;
     genre: string | null;
     audience: string | null;
     targetLength: number | null;
@@ -55,6 +58,7 @@ function toView(b: BookRow): BookView {
         id: b.id,
         title: b.title,
         logline: b.logline,
+        penName: b.penName,
         genre: b.genre,
         audience: b.audience,
         targetLength: b.targetLength,
@@ -69,6 +73,7 @@ export function bookWrite(input: BookUpdateInput): BookWrite {
     return {
         ...(input.title !== undefined ? { title: requiredLine(input.title, BOOK_TITLE_MAX, 'Title') } : {}),
         ...(input.logline !== undefined ? { logline: optionalBlock(input.logline, BOOK_LOGLINE_MAX, 'Logline') } : {}),
+        ...(input.penName !== undefined ? { penName: optionalLine(input.penName, BOOK_PEN_NAME_MAX, 'Pen name') } : {}),
         ...(input.genre !== undefined ? { genre: optionalLine(input.genre, BOOK_LABEL_MAX, 'Genre') } : {}),
         ...(input.audience !== undefined ? { audience: optionalLine(input.audience, BOOK_LABEL_MAX, 'Audience') } : {}),
         ...(input.targetLength !== undefined ? { targetLength: input.targetLength } : {}),

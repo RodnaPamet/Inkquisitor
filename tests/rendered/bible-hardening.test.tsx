@@ -42,6 +42,7 @@ const BOOK: BookView = {
     id: 'book_1',
     title: 'The Salt Roads',
     logline: null,
+    penName: null,
     genre: null,
     audience: null,
     targetLength: null,

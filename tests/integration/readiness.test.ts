@@ -75,7 +75,7 @@ describe('never cached past a change (6.H item 4)', () => {
         let v = await getBookReadiness(ctx, book.id);
         expect(itemOf(v, 'concept.logline').status).toBe('DONE');
         expect(itemOf(v, 'concept.genre_audience').status).toBe('DONE');
-        expect(v.details).toEqual({ logline: 'A keeper must relight the lamp before the ferry comes in.', genre: 'Literary fiction', audience: 'Adult' });
+        expect(v.details).toEqual({ logline: 'A keeper must relight the lamp before the ferry comes in.', genre: 'Literary fiction', audience: 'Adult', penName: null });
 
         // The premise: created (its core fields empty), then filled field by field.
         const premise = await createElement(ctx, book.id, { kind: 'PREMISE', name: 'The seed' });

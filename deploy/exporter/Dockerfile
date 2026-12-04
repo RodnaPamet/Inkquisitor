@@ -78,7 +78,8 @@ ENV EPUBCHECK_JAVA=/usr/lib/jvm/default-jvm/bin/java
 ENV EXPORT_CHROMIUM_PATH=/usr/bin/chromium-browser
 
 # Fail the build, not the first export, if a path above is wrong.
-RUN "$EPUBCHECK_JAVA" -jar "$EPUBCHECK_JAR" --version \
+# EPUBCheck runs from its class path (its manifest names jars the fetch replaced), as the exporter runs it.
+RUN "$EPUBCHECK_JAVA" -cp "$EPUBCHECK_JAR:/opt/epubcheck/lib/*" com.adobe.epubcheck.tool.Checker --version \
     && test -x "$EXPORT_CHROMIUM_PATH"
 
 RUN chown -R exporter:nodejs /app

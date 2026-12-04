@@ -42,7 +42,7 @@
 export type EncryptedFieldManifest = Readonly<Record<string, readonly string[]>>;
 
 export const ENCRYPTED_FIELDS: EncryptedFieldManifest = Object.freeze({
-    Book: Object.freeze(['logline']),
+    Book: Object.freeze(['logline', 'penName']),
     BibleElement: Object.freeze(['summary']),
     BibleField: Object.freeze(['value']),
     BibleRelation: Object.freeze(['note']),

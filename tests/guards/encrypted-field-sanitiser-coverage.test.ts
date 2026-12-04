@@ -45,7 +45,10 @@ interface Classification {
 }
 
 const COVERAGE: Readonly<Record<string, Classification>> = {
-    'Book.logline': { repository: 'BookRepository', writeMethods: ['create', 'update'], sanitiser: 'optionalBlock' },
+    // Through `bookWrite` (6.2 review): every book write's one sanitiser. Classed by `optionalBlock` the logline passed
+    // in the bundle import only because that file sanitises an element's summary with it too.
+    'Book.logline': { repository: 'BookRepository', writeMethods: ['create', 'update'], sanitiser: 'bookWrite' },
+    'Book.penName': { repository: 'BookRepository', writeMethods: ['create', 'update'], sanitiser: 'bookWrite' },
     'BibleElement.summary': { repository: 'BibleElementRepository', writeMethods: ['create', 'update'], sanitiser: 'optionalBlock' },
     'BibleField.value': { repository: 'BibleFieldRepository', writeMethods: ['upsert'], sanitiser: 'normaliseFieldValue' },
     'BibleRelation.note': { repository: 'BibleRelationRepository', writeMethods: ['create', 'updateNote'], sanitiser: 'optionalBlock' },
@@ -234,7 +237,9 @@ const REPOSITORIES: Readonly<Record<string, { file: string; model: string }>> = 
 /** Wrappers, where each is defined and what it must call; the chain must end at a primitive. */
 const PRIMITIVES = ['sanitizePlainText', 'sanitizeRichTextHtml', 'sanitizeSceneHtml'] as const;
 const WRAPPERS: Readonly<Record<string, { file: string; calls: readonly string[] }>> = {
+    bookWrite: { file: 'src/app-layer/usecases/books.ts', calls: ['optionalBlock', 'optionalLine'] },
     optionalBlock: { file: 'src/app-layer/usecases/bible-common.ts', calls: ['plainBlock'] },
+    optionalLine: { file: 'src/app-layer/usecases/bible-common.ts', calls: ['plainLine'] },
     requiredLine: { file: 'src/app-layer/usecases/bible-common.ts', calls: ['plainLine'] },
     plainBlock: { file: 'src/lib/bible/text.ts', calls: ['sanitizePlainText'] },
     plainLine: { file: 'src/lib/bible/text.ts', calls: ['sanitizePlainText'] },

@@ -6,7 +6,7 @@ import { evaluateReadiness, READINESS_CHECKLIST, sceneIdsListed, submissionItems
 import type { ReadinessReadModel, SceneRead } from '@/lib/readiness/read-model';
 import { READINESS_ITEM_IDS, READINESS_MISSING_SHOWN_MAX, type ReadinessItemId, type ReadinessItemResult } from '@/lib/readiness/vocabulary';
 
-const DETAILS = { logline: null, genre: null, audience: null };
+const DETAILS = { logline: null, genre: null, audience: null, penName: null };
 
 function scene(i: number, over: Partial<SceneRead> = {}): SceneRead {
     return { id: `s${i}`, position: i, title: null, hasPov: true, hasOutcome: true, words: 1_000, proseChecked: true, proseUncompared: false, proseNotes: 0, ...over };

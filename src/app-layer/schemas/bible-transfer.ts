@@ -21,6 +21,7 @@ import { LIST_ITEMS_MAX, RAW_INPUT_FACTOR, rawListItemMax, rawStringMax } from '
 import {
     BOOK_LABEL_MAX,
     BOOK_LOGLINE_MAX,
+    BOOK_PEN_NAME_MAX,
     BOOK_TARGET_LENGTH_MAX,
     BOOK_TITLE_MAX,
     CUSTOM_LABEL_MAX,
@@ -92,6 +93,7 @@ export const BundleBookFrontmatter = z
     .object({
         title: raw(BOOK_TITLE_MAX).min(1),
         logline: raw(BOOK_LOGLINE_MAX).optional(),
+        penName: raw(BOOK_PEN_NAME_MAX).optional(),
         genre: raw(BOOK_LABEL_MAX).optional(),
         audience: raw(BOOK_LABEL_MAX).optional(),
         targetLength: z.number().int().min(1).max(BOOK_TARGET_LENGTH_MAX).optional(),

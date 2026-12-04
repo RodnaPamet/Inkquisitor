@@ -164,7 +164,7 @@ export async function getBookReadiness(ctx: WorkspaceRequestContext, bookId: str
             stale: { population: stale.population, standing: stale.standing, firstStanding: stale.first },
             proseCompareCut: compareCut,
         };
-        return evaluateReadiness(model, { logline: live.logline, genre: live.genre, audience: live.audience });
+        return evaluateReadiness(model, { logline: live.logline, genre: live.genre, audience: live.audience, penName: live.penName });
     });
 }
 

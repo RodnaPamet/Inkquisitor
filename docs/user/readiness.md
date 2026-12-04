@@ -22,7 +22,9 @@ set of checklists, one per stage of the work, each item worked out from your boo
 | Genre and audience | The book has a genre and an audience. |
 | Core fields of the premise | Every core field of every premise entry is filled. Not assessed while the book has no premise entry. |
 
-You can set the logline, genre and audience in **Book details** at the foot of the Readiness page.
+You can set the logline, genre and audience in **Book details** at the foot of the Readiness page. There too you can
+set your **pen name**, the author name as published (at most 120 characters), which every export prints; without one,
+exports use the name on the workspace owner's account.
 
 ### Outline
 
