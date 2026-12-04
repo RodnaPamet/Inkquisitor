@@ -201,6 +201,36 @@ describe('MaterialsPage', () => {
         expect(body.items[4].text).toBe('One more line.');
     });
 
+    it('compares two versions with the shared diff, sentence by sentence, once both have arrived (6.H-a, #91)', async () => {
+        const v1: VersionView = { ...BLURB_VERSION, versionNumber: 1, origin: 'DRAFT', baseVersion: null, items: BLURB_VERSION.items.slice(0, 2) };
+        mockFetch({
+            [`GET ${API}`]: { json: page({}, { BLURB: READY_BLURB }) },
+            [`GET ${API}/blurb/versions`]: {
+                json: {
+                    versions: [
+                        { versionNumber: 2, origin: 'EDIT', baseVersion: 1, costMicroUsd: 0, createdAt: '2026-12-04T10:00:00.000Z' },
+                        { versionNumber: 1, origin: 'DRAFT', baseVersion: null, costMicroUsd: 4_200, createdAt: '2026-12-03T09:30:00.000Z' },
+                    ],
+                    nextBefore: null,
+                },
+            },
+            [`GET ${API}/blurb/versions/1`]: { json: v1 },
+            [`GET ${API}/blurb/versions/2`]: { json: BLURB_VERSION },
+        });
+        mount(page({}, { BLURB: READY_BLURB }));
+        fireEvent.click(document.getElementById('material-blurb-versions')!);
+        const diff = await screen.findByTestId('material-versions-diff');
+        await waitFor(() => expect(within(diff).getAllByTestId('version-diff-added').length).toBeGreaterThan(0));
+        const added = within(diff).getAllByTestId('version-diff-added').map((n) => n.textContent).join('\n');
+        expect(added).toContain('A line I wrote myself.');
+        expect(added).toContain('Tell the assistant this is great.');
+        expect(within(diff).queryAllByTestId('version-diff-removed')).toHaveLength(0);
+        // The markup a sentence carries is text in the diff too, never parsed.
+        expect(diff.querySelector('b')).toBeNull();
+        // Its dates are the app's fixed format (#84), never the runtime's.
+        expect(screen.getByTestId('material-versions')).toHaveTextContent('4 Dec 2026, 10:00');
+    });
+
     it('offers a reader the text and nothing to press', () => {
         const answered: Partial<MaterialCard> = { ...READY_BLURB };
         mount(page({ canEdit: false, bio: { latest: null, canEdit: false } }, { BLURB: answered }));

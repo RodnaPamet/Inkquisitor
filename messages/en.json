@@ -3149,7 +3149,10 @@
             "edited": "Version {n}, edited, {at}",
             "open": "Open version {n}",
             "back": "Back to the list",
-            "more": "Show older versions"
+            "more": "Show older versions",
+            "compare": "Compare two versions",
+            "compareLoading": "Loading the two versions…",
+            "compareFailed": "One of the two versions could not be loaded. Pick it again to retry."
         },
         "kinds": {
             "LOGLINE": {
