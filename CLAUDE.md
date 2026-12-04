@@ -625,6 +625,18 @@ src/app/w/[workspaceSlug]/{books/[bookId]/materials,settings/author-bio} → src
 tests/integration/materials.test.ts; tests/helpers/materials.ts (seedMaterials); tests/unit/materials/; tests/rendered/materials-page; tests/e2e/materials.spec.ts
 ```
 
+Phase 6.H-a (hardening Phase 6: correctness and data, D41; issues #81–#84, #86, #88, #91) added:
+
+```
+prisma/migrations/…_correctness(_enums), …_prose_check_batches → MANUSCRIPT_MARKDOWN; Book.version; ExportSnapshot.lastUsedAt
+                               (+ its indexes); SceneProseCheck.batch / fromChar / nextFrom (CHECK SceneProseCheck_batch_bounds)
+eslint-rules/rules/no-implicit-locale-format.js → a number or date formatted in the app's locale or a named one (#84)
+src/components/materials/MaterialVersionsDiff.tsx → two material versions through <VersionDiff> (#91)
+tests/guards/readiness-never-cached.test.ts → no cache anywhere the readiness page and routes bundle (6.H item 4)
+tests/helpers/banned-framework-terms.ts, tests/unit/framework-names.test.ts → the framework-name list and its scan (6.H item 5)
+docs/launch-reviews/{output-review,trademark-review}.md → the two Phase 7 launch-gate briefs (D41)
+```
+
 ## Rules every change obeys
 
 These are `docs/ROADMAP.md` section 3, restated. The roadmap is authoritative
@@ -792,7 +804,7 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   `src/lib/bible/templates/<kind>.json`, parsed with `templateSchema` when the
   registry loads (`getTemplate`, `getFieldDef`, `getRelationType`); labels
   are original, neutral craft words, never a published framework's
-  (`tests/unit/bible/templates.test.ts` bans the names). A field is stored
+  (`tests/unit/framework-names.test.ts` scans them with the product's other wording, 6.H-a). A field is stored
   only when it has a value (`null`, blank or all-markup clears it), JSON-encoded
   by type, after `normaliseFieldValue` has checked it against the template
   (choice from the options, scale 1..5, list of strings) and sanitised it.
@@ -2388,7 +2400,7 @@ the guard refused is passed over at once and counted there too. The
   item is data (`READINESS_CHECKLIST`: id, stage, the paths whose final checklist holds it, a compute over the read
   model) and is defined for authors in `docs/user/readiness.md` (the test holds every label there); every missing
   entry and every item carries a `ReadinessLink` to where it is closed (`readinessHref`, never a literal). Labels name
-  no craft framework (`tests/unit/readiness/labels.test.ts`, hazard 3). THE PATH: `Book.publishingPath`
+  no craft framework (`tests/unit/framework-names.test.ts`, hazard 3). THE PATH: `Book.publishingPath`
   (TRADITIONAL | SELF_PUBLISHING | NULL), set by `setPublishingPath` (`bible.edit`, PUT `…/readiness/path`, audited
   `BOOK_PUBLISHING_PATH_SET` with the value only, a no-op unaudited); NULL shows both final checklists. Not in the
   bundle (export bytes unchanged). THE WORD RANGES (`genre-word-ranges.json`, parsed at load): per audience and genre,
@@ -2475,6 +2487,34 @@ the guard refused is passed over at once and counted there too. The
   a real model's record whose cases for THAT material pass, else 503 MATERIAL_NOT_EVALUATED naming it. Audit rows
   (`MATERIAL_ANSWERED`, `_DRAFTED`, `_EDITED`, `QUERY_VARIANT_*`, `AUTHOR_BIO_ANSWERED`) carry ids, counts and codes.
   After editing a material prompt, its set or its schema, re-run `npm run packs:evaluate -- --no-packs --materials`.
+- **Hardening Phase 6 (6.H-a; D41).** READINESS IS NEVER CACHED: no `'use cache'`, `unstable_cache` / `cacheLife` /
+  `cacheTag`, React `cache` or `processSharedMap` anywhere the readiness page and its routes bundle, no module-scope
+  state in the readiness modules, the page `force-dynamic` and nothing `revalidate`d
+  (`tests/guards/readiness-never-cached.test.ts`); a writer the checklist reads joins `readiness.test.ts`'s "never
+  cached past a change" reads. No item reads an export. MATERIALS ON THE CHECKLIST: one submission item per
+  `SUBMISSION_MATERIALS` kind for its paths, DONE only while the newest version is CURRENT (every cited answer still
+  its question's latest revision, every cited fact live: `materialCurrency`), MISSING when none or OUTDATED, and
+  NOT_ASSESSED `NO_MATERIALS` while the book holds no material version and the workspace no bio (rule 6). THE BUNDLE
+  carries each material's newest version and the bio under `materials/`, EXPORT-ONLY (the manifest's `exportOnly`;
+  the import never reads it: a material is drafted from its answers, never from a file). BOOK DETAILS carry
+  `Book.version`: every PATCH names `baseVersion` (omitted is a 400; under `book-details:<bookId>` a newer one is 409
+  `VERSION_CONFLICT` with `currentVersion`), only what differs is written and only a change bumps it; the bundle's
+  `bookDetails=apply` takes the same lock and bumps it. The Readiness form holds a refused save (reload, or keep and
+  re-base), never a silent retry. PROSE CHECKS IN BATCHES (#83): a check cut at the notes cap or the text bound stores
+  `nextFrom` (the split: a line, else a sentence, else the first dropped finding; `batchStart` never re-snaps it); the
+  next batch is checked only for the same text, rules version and configuration once no shown note of the current one
+  stands (the last dismissal queues it), batches whose shown notes are all dismissed are passed over in one run (at
+  most `PROSE_BATCHES_PER_RUN_MAX`), any change starts again at batch 1, and readiness reads a scene with batches to
+  come as not reviewed (`MORE_NOTES`). A change to the split or the batch rules is a `PROSE_RULES_VERSION` bump (4).
+  EXPORTS: `MANUSCRIPT_MARKDOWN` is built from the same recorded snapshot as the other manuscript kinds, without scene
+  titles (`manuscriptMarkdown(m, { sceneTitles: false, byline })`; the workspace export keeps them); a recorded version
+  is kept `EXPORT_SNAPSHOT_RETENTION_DAYS` from `lastUsedAt`, stamped (database clock, under the content lock) by every
+  export that names it — creation, reuse by content, rebuild (`markUsed`). LOCALES: `local/no-implicit-locale-format`
+  refuses `toLocale*String()` and `Intl` formatters with no locale; numbers on a page go through next-intl's
+  `useFormatter()`, dates through `formatDate` / `formatDateTime` (pinned en-GB, UTC). FRAMEWORK NAMES: the product's
+  wording (packs, templates, readiness, materials' questions, `messages/en.json`, `docs/user/`) names none of
+  `FRAMEWORK_NAMES` in any variant (`tests/unit/framework-names.test.ts`); a new name joins the list with why, and
+  counsel's sign-off is a Phase 7 gate.
 - **Sanitising author text.** Every author-text write sanitises at the
   usecase layer before it is stored: plain text through `plainLine` /
   `plainBlock` (`src/lib/bible/text.ts`, over `sanitizePlainText`), rich text

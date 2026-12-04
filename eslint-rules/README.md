@@ -30,6 +30,7 @@ the scope eslint-config-next registers its plugins for.
 | `no-request-derived-public-url` | `src/app/api/**` | A URL handed outside the process comes from `publicBaseUrl()` (APP_URL), never `req.nextUrl.host`. |
 | `no-brand-focus-indicator` | `src/components/**`, `packages/ui/**` | A focus ring reads the accent token, not a brand token. |
 | `no-translucent-focus-indicator` | same | A focus ring is drawn solid, with no opacity modifier (WCAG 1.4.11). |
+| `no-implicit-locale-format` | `src/**`, `packages/ui/src/**`, `scripts/**/*.ts` | Issue #84: `toLocale*String()` and `Intl` formatters name a locale; a page formats through next-intl's formatter, so the server's render and the browser's hydration agree. |
 
 ## Adding a rule
 
