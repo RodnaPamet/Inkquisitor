@@ -48,7 +48,7 @@ function model(over: Partial<ReadinessReadModel> = {}): ReadinessReadModel {
 }
 
 function view(over: Partial<ReadinessReadModel> = {}): BookReadinessView {
-    return evaluateReadiness(model(over), { logline: null, genre: 'Fantasy', audience: 'Adult' });
+    return evaluateReadiness(model(over), { logline: null, genre: 'Fantasy', audience: 'Adult', penName: null });
 }
 
 function mount(initial: BookReadinessView, canEdit = true) {
@@ -136,7 +136,7 @@ describe('the Readiness page', () => {
     });
 
     it('saves the book details through the book’s own PATCH, then reads readiness again', async () => {
-        const after = evaluateReadiness(model({ book: { ...model().book, hasLogline: true } }), { logline: 'A keeper relights the lamp.', genre: 'Fantasy', audience: 'Adult' });
+        const after = evaluateReadiness(model({ book: { ...model().book, hasLogline: true } }), { logline: 'A keeper relights the lamp.', genre: 'Fantasy', audience: 'Adult', penName: null });
         const { requests } = mockFetch({ [`PATCH ${API}`]: { json: { book: {} } }, [`GET ${API}/readiness`]: { json: { readiness: after } } });
         mount(view());
         fireEvent.change(screen.getByLabelText('Logline'), { target: { value: 'A keeper relights the lamp.' } });
@@ -157,11 +157,20 @@ describe('the Readiness page', () => {
         await waitFor(() => expect(requests.filter((r) => r.method === 'PATCH')).toEqual([{ method: 'PATCH', url: API, body: { audience: null } }]));
     });
 
+    it('the pen name (6.2) is a detail of its own: saved alone, and cleared as null', async () => {
+        const { requests } = mockFetch({ [`PATCH ${API}`]: { json: { book: {} } }, [`GET ${API}/readiness`]: { json: { readiness: view() } } });
+        mount(view());
+        fireEvent.change(screen.getByLabelText('Author name as published'), { target: { value: 'Mary Shelley' } });
+        await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save details' })));
+        await waitFor(() => expect(requests.filter((r) => r.method === 'PATCH')).toEqual([{ method: 'PATCH', url: API, body: { penName: 'Mary Shelley' } }]));
+    });
+
     it('a reader reads: no path control and no form, the details as text', () => {
-        mount(view(), false);
+        mount(evaluateReadiness(model(), { logline: null, genre: 'Fantasy', audience: 'Adult', penName: 'Mary Shelley' }), false);
         expect(screen.queryByRole('radiogroup')).toBeNull();
         expect(screen.queryByRole('button', { name: 'Save details' })).toBeNull();
         expect(screen.getByText('Fantasy')).toBeInTheDocument();
+        expect(screen.getByText('Mary Shelley')).toBeInTheDocument();
     });
 
     it('has no axe violations', async () => {

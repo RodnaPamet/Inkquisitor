@@ -1,0 +1,91 @@
+# The EXPORTER image (Phase 6.2, owner decision D39): the export queue's only
+# consumer, in an image of its own so the app and worker images carry neither a
+# JRE nor a browser. It runs `node dist/exporter.mjs` (scripts/exporter.ts):
+# export builds and their heartbeat, nothing else.
+#
+#   docker build -f deploy/exporter/Dockerfile -t inkquisitor-exporter .
+#
+# What it adds to the worker's runtime:
+#   - a headless JRE, for EPUBCheck;
+#   - EPUBCheck, PINNED by version and verified against its SHA-256 at build
+#     (a mismatch fails the build; never fetch "latest");
+#   - Chromium, which playwright-core drives to lay the print interior out with
+#     Paged.js (no network: the renderer aborts every request);
+#   - the two bundled SIL OFL book fonts (assets/fonts) and the bible PDF's
+#     Noto Sans (fonts/), read from <cwd> at run time.
+#
+# CI's Docker check builds it and gates it with Trivy exactly as the app image
+# (CRITICAL,HIGH, ignore-unfixed).
+
+# ─── Stage 1: Dependencies ─────────────────────────────────
+FROM node:24-alpine AS deps
+WORKDIR /app
+COPY package.json package-lock.json prisma.config.ts ./
+COPY prisma ./prisma
+ENV HUSKY=0
+RUN npm ci
+
+# ─── Stage 2: Builder ──────────────────────────────────────
+FROM node:24-alpine AS builder
+WORKDIR /app
+COPY --from=deps /app/node_modules ./node_modules
+COPY . .
+RUN npx prisma generate
+# dist/exporter.mjs and dist/exporter-healthcheck.mjs (and the worker's two,
+# unused here): first-party code inlined, node_modules external.
+RUN node scripts/build-worker.mjs
+RUN npm prune --omit=dev
+
+# ─── Stage 3: EPUBCheck, pinned and verified ───────────────
+FROM node:24-alpine AS epubcheck
+RUN apk add --no-cache bash curl unzip
+# The version and SHA-256 live in the script alone (CI's Test job runs it too).
+COPY scripts/fetch-epubcheck.sh /tmp/fetch-epubcheck.sh
+RUN bash /tmp/fetch-epubcheck.sh /opt/epubcheck && test -f /opt/epubcheck/epubcheck.jar
+
+# ─── Stage 4: Runner ──────────────────────────────────────
+FROM node:24-alpine AS runner
+WORKDIR /app
+
+ENV NODE_ENV=production
+
+# The same floors as the app image, plus the JRE and Chromium. `--upgrade`
+# takes every fixed version the index holds.
+RUN apk add --no-cache --upgrade "openssl>=3.5.10-r0" "busybox>=1.37.0-r32" \
+        openjdk21-jre-headless chromium
+
+RUN rm -rf /usr/local/lib/node_modules/npm \
+           /usr/local/lib/node_modules/corepack \
+           /usr/local/bin/npm \
+           /usr/local/bin/npx \
+           /usr/local/bin/corepack \
+           /root/.npm \
+    && ! command -v npm \
+    && ! command -v npx
+
+RUN addgroup --system --gid 1001 nodejs && \
+    adduser --system --uid 1001 exporter
+
+COPY --from=builder /app/node_modules ./node_modules
+COPY --from=builder /app/package.json ./package.json
+COPY --from=builder /app/dist ./dist
+COPY --from=builder /app/fonts ./fonts
+COPY --from=builder /app/assets/fonts ./assets/fonts
+COPY --from=epubcheck /opt/epubcheck /opt/epubcheck
+
+ENV EPUBCHECK_JAR=/opt/epubcheck/epubcheck.jar
+ENV EPUBCHECK_JAVA=/usr/lib/jvm/default-jvm/bin/java
+ENV EXPORT_CHROMIUM_PATH=/usr/bin/chromium-browser
+
+# Fail the build, not the first export, if a path above is wrong.
+# EPUBCheck runs from its class path (its manifest names jars the fetch replaced), as the exporter runs it.
+RUN "$EPUBCHECK_JAVA" -cp "$EPUBCHECK_JAR:/opt/epubcheck/lib/*" com.adobe.epubcheck.tool.Checker --version \
+    && test -x "$EXPORT_CHROMIUM_PATH"
+
+RUN chown -R exporter:nodejs /app
+
+USER exporter
+
+HEALTHCHECK --interval=60s --timeout=10s --start-period=60s --retries=3 CMD ["node", "dist/exporter-healthcheck.mjs"]
+
+CMD ["node", "dist/exporter.mjs"]

@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
+import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { STUB_BASE_URL, STUB_PORT } from './tests/e2e/stub-server';
@@ -24,6 +25,34 @@ const isCI = !!process.env.CI;
  * the expected build is not possible. Unset, Playwright's own browser is used.
  */
 const chromiumExecutable = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined;
+
+/**
+ * The exporter's Chromium (Phase 6.2): production requires `EXPORT_CHROMIUM_PATH`, so the E2E exporter is handed
+ * one that exists — the shell's own, else the override above, else the newest headless shell `npx playwright
+ * install --only-shell chromium` put in Playwright's browser folder. Undefined when none is found: the exporter then
+ * refuses to start, by name, and so does the run.
+ */
+function exporterChromium(): string | undefined {
+    if (process.env.EXPORT_CHROMIUM_PATH) return process.env.EXPORT_CHROMIUM_PATH;
+    if (chromiumExecutable) return chromiumExecutable;
+    const root = process.env.PLAYWRIGHT_BROWSERS_PATH || path.join(os.homedir(), '.cache', 'ms-playwright');
+    let builds: string[] = [];
+    try {
+        builds = fs.readdirSync(root).filter((d) => /^chromium_headless_shell-\d+$/.test(d));
+    } catch {
+        return undefined;
+    }
+    builds.sort((a, b) => Number(b.split('-')[1]) - Number(a.split('-')[1]));
+    for (const build of builds) {
+        for (const platform of ['chrome-headless-shell-linux64', 'chrome-linux', 'chrome-headless-shell-mac-arm64', 'chrome-headless-shell-mac-x64']) {
+            const file = path.join(root, build, platform, 'chrome-headless-shell');
+            if (fs.existsSync(file)) return file;
+        }
+    }
+    return undefined;
+}
+
+const exporterChromiumPath = exporterChromium();
 
 /**
  * A stable, obviously-fake value for a production secret the E2E server needs
@@ -125,6 +154,27 @@ export default defineConfig({
                   command: `npx next start -p ${STUB_PORT}`,
                   env: { ...serverEnv(STUB_BASE_URL), APP_URL: STUB_BASE_URL, AI_MODEL_STUB: '1', AI_DISABLED: '0' },
                   url: `${STUB_BASE_URL}/api/health`,
+                  reuseExistingServer: !isCI,
+                  timeout: 120_000,
+              },
+              {
+                  // The EXPORTER (Phase 6.2, D39): the export queue's only consumer, from source (tsx, as `npm run
+                  // exporter`), as production, beside the main server whose Exports page queues the builds. Production
+                  // requires EPUBCheck's jar and a Chromium by name: CI's E2E job fetches the pinned jar into
+                  // .tools/epubcheck (scripts/fetch-epubcheck.sh) and installs the headless shell. The specs build a
+                  // DOCX and a Markdown bible, neither of which runs either tool.
+                  name: 'exporter',
+                  command: 'npx tsx scripts/exporter.ts',
+                  env: {
+                      ...serverEnv(`http://localhost:${port}`),
+                      AI_DISABLED: '1',
+                      NODE_ENV: 'production',
+                      LOG_LEVEL: 'info',
+                      EPUBCHECK_JAR: process.env.EPUBCHECK_JAR || path.resolve('.tools/epubcheck/epubcheck.jar'),
+                      ...(exporterChromiumPath ? { EXPORT_CHROMIUM_PATH: exporterChromiumPath } : {}),
+                  },
+                  wait: { stdout: /listening for exports/ },
+                  stdout: 'pipe',
                   reuseExistingServer: !isCI,
                   timeout: 120_000,
               },

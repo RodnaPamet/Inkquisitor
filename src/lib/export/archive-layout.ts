@@ -71,4 +71,5 @@ export const NOT_INCLUDED: readonly string[] = [
     'Embeddings (vectors): numbers derived from your text, made again from it.',
     'Prose-check notes and the nightly readings’ bookkeeping: worked out again from your text.',
     'Model-call records: what each call cost and how it ended, holding no text.',
+    'Files made on a book’s Exports page (DOCX, EPUB, PDF, the bible’s Markdown) and the covers uploaded for them: each export is made again from its book, and a cover is the image you uploaded.',
 ];

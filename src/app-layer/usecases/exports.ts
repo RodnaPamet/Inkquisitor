@@ -1,0 +1,416 @@
+/**
+ * EXPORTS, ON THE REQUEST PATH (Phase 6.2, D39). The files themselves are built by the separate exporter process
+ * (`export-build.ts`, never imported here: the web tier loads no EPUB writer, no Chromium and no Java); this module
+ * reads the page, takes requests, issues and serves downloads, and keeps the book's cover.
+ *
+ *   PERMISSION  `books.export` (OWNER and EDITOR; a READER may neither export nor download, D39) on every verb, read
+ *               included: the list shows validation messages that may quote the book.
+ *   REQUEST     a kind and its options (codes only, `ExportRequestSchema`), refused before anything is written when
+ *               there is nothing to export (rule 6: zero is never complete): a manuscript kind needs a live scene
+ *               with words (`EMPTY_MANUSCRIPT`), a bible kind an element (`EMPTY_BIBLE`) — both counted by aggregate,
+ *               nothing decrypted. At most `EXPORTS_IN_FLIGHT_MAX` queued or running a book (409
+ *               `EXPORTS_IN_FLIGHT`). An EPUB with `cover` names the book's current cover. The row is written QUEUED
+ *               and audited (`EXPORT_REQUESTED`: ids and codes), then one `export-build` job names it by id; a job
+ *               that cannot be queued ends the row FAILED `QUEUE_UNAVAILABLE` at once.
+ *   REBUILD     a new row of the same kind and options naming the SAME recorded version (`snapshotId`) and cover, so
+ *               it builds the same file; refused (409 `NOT_REBUILDABLE`) for an export that recorded no version.
+ *   DOWNLOAD    two steps. POST issues a URL (`publicBaseUrl()`, never the request's host) signed for the caller
+ *               and five minutes (`download-token.ts`); GET serves it — after the session, the membership and
+ *               `books.export` again, the signature for THIS caller, the row READY with its file kept and its scan
+ *               verdict downloadable — the stored object opened (`file-seal.ts`) and checked against the row's
+ *               SHA-256. Audited `EXPORT_DOWNLOADED` (ids only).
+ *   COVER       a JPEG or PNG through the bounded, virus-scanned upload path (`assertUploadClean`), recognised by its
+ *               magic bytes and measured (`cover-image.ts`), stored sealed; the page shows which store minimums it
+ *               meets (`store-cover-minimums.ts`). Removing it keeps the row and the file (an export that carried it
+ *               rebuilds with it); the book purge deletes both.
+ */
+import { createHash, randomUUID } from 'node:crypto';
+import type { Prisma } from '@prisma/client';
+import type { WorkspaceRequestContext } from '@/app-layer/types';
+import { logEvent } from '@/app-layer/events/audit';
+import { enqueue } from '@/app-layer/jobs/queue';
+import { assertPermission } from '@/app-layer/policies/permission.policy';
+import { ExportCoverRepository, ExportFileRepository, ExportReadRepository, type CoverRow, type ExportRow } from '@/app-layer/repositories/export-file.repository';
+import { runInWorkspaceContext } from '@/lib/db/rls-middleware';
+import { AppError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@/lib/errors/types';
+import { coverObjectKey, decodeValidationMessages } from '@/lib/export/storage';
+import { sniffCover } from '@/lib/export/cover-image';
+import { DOWNLOAD_URL_TTL_SECONDS, signDownload, verifyDownload } from '@/lib/export/download-token';
+import { newFileKey, openFile, sealFile } from '@/lib/export/file-seal';
+import {
+    effectiveExportState,
+    EXPORTS_IN_FLIGHT_MAX,
+    EXPORTS_LISTED_MAX,
+    ExportRequestSchema,
+    optionsOf,
+    readsManuscript,
+    snapshotKeptUntil,
+    storedOptions,
+    type ExportKindCode,
+    type ExportOptions,
+    type ExportStatusCode,
+} from '@/lib/export/options';
+import { COVER_MINIMUMS_AS_OF, RECOMMENDED_COVER, storesBelowMinimum, type StoreCoverMinimum } from '@/lib/export/store-cover-minimums';
+import { logger } from '@/lib/observability/logger';
+import { getStorageProvider, assertWorkspaceKey } from '@/lib/storage';
+import { isDownloadAllowed } from '@/lib/storage/av-scan';
+import type { StorageProvider } from '@/lib/storage/types';
+import { assertUploadClean, type ImportDeps } from './bible-import';
+import { requireBook } from './bible-common';
+
+// ─── The page ───────────────────────────────────────────────────────
+
+export interface ExportValidationView {
+    passed: boolean;
+    version: string | null;
+    counts: { fatal: number; error: number; warning: number; usage: number };
+    /** Each message: EPUBCheck's id and severity, where it is, and its sentence (decrypted for this read only). */
+    messages: Array<{ id: string; severity: string; path: string | null; line: number | null; column: number | null; text: string | null }>;
+    /** More messages than were kept. */
+    cut: boolean;
+}
+
+export interface ExportView {
+    id: string;
+    kind: ExportKindCode;
+    status: ExportStatusCode;
+    options: ExportOptions;
+    failureReason: string | null;
+    storeReady: boolean;
+    storeReadyReasons: string[];
+    validation: ExportValidationView | null;
+    fileName: string | null;
+    sizeBytes: number | null;
+    pages: number | null;
+    hasCover: boolean;
+    /** The file is kept and may be downloaded now. */
+    downloadable: boolean;
+    /** It recorded a version, so it can be built again. */
+    rebuildable: boolean;
+    rebuildOfId: string | null;
+    createdAt: string;
+    finishedAt: string | null;
+    expiresAt: string | null;
+    /** Its recorded version is kept until then (a year from when it was recorded); null: it has none. */
+    versionKeptUntil: string | null;
+    /** It was built from a version that is gone (a year old, or a purged scene's): it cannot be rebuilt exactly. */
+    versionGone: boolean;
+}
+
+export interface CoverView {
+    id: string;
+    mediaType: string;
+    width: number;
+    height: number;
+    sizeBytes: number;
+    /** The stores whose minimum this image does not meet (empty: every one). */
+    belowStores: StoreCoverMinimum['store'][];
+    createdAt: string;
+}
+
+export interface ExportsPageView {
+    book: { id: string; title: string };
+    exports: ExportView[];
+    /** More exports than are listed. */
+    truncated: boolean;
+    cover: CoverView | null;
+    coverMinimums: { asOf: string; recommended: { width: number; height: number } };
+    /** What the book holds, by aggregate: what the request refuses at zero (rule 6). */
+    holds: { words: number; scenes: number; elements: number };
+}
+
+function coverView(c: CoverRow | null): CoverView | null {
+    if (!c) return null;
+    return { id: c.id, mediaType: c.mediaType, width: c.width, height: c.height, sizeBytes: c.sizeBytes, belowStores: storesBelowMinimum(c.width, c.height), createdAt: c.createdAt.toISOString() };
+}
+
+interface StoredValidation {
+    checker?: string;
+    version?: string | null;
+    passed?: boolean;
+    counts?: { fatal: number; error: number; warning: number; usage: number };
+    messages?: Array<{ id: string; severity: string; path?: string | null; line?: number | null; column?: number | null }>;
+    cut?: boolean;
+}
+
+function validationView(stored: Prisma.JsonValue | null, sentences: string[]): ExportValidationView | null {
+    if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return null;
+    const v = stored as StoredValidation;
+    return {
+        passed: v.passed === true,
+        version: v.version ?? null,
+        counts: v.counts ?? { fatal: 0, error: 0, warning: 0, usage: 0 },
+        messages: (v.messages ?? []).map((m, i) => ({ id: m.id, severity: m.severity, path: m.path ?? null, line: m.line ?? null, column: m.column ?? null, text: sentences[i] ?? null })),
+        cut: v.cut === true,
+    };
+}
+
+export function exportView(row: ExportRow, sentences: string[], now: number = Date.now()): ExportView {
+    const state = effectiveExportState(row, now);
+    return {
+        id: row.id,
+        kind: row.kind,
+        status: state.status,
+        options: storedOptions(row.kind, row.options),
+        failureReason: state.failureReason,
+        storeReady: row.storeReady,
+        storeReadyReasons: row.storeReadyReasons,
+        validation: validationView(row.validation, sentences),
+        fileName: row.fileName,
+        sizeBytes: row.sizeBytes,
+        pages: row.pages,
+        hasCover: row.coverId !== null,
+        downloadable: state.status === 'READY' && row.objectKey !== null && isDownloadAllowed(row.scanStatus),
+        rebuildable: row.snapshotId !== null && (state.status === 'READY' || state.status === 'EXPIRED' || state.status === 'FAILED'),
+        rebuildOfId: row.rebuildOfId,
+        createdAt: row.createdAt.toISOString(),
+        finishedAt: row.finishedAt?.toISOString() ?? null,
+        expiresAt: row.expiresAt?.toISOString() ?? null,
+        versionKeptUntil: row.snapshot ? snapshotKeptUntil(row.snapshot.createdAt).toISOString() : null,
+        versionGone: row.snapshotId === null && (state.status === 'READY' || state.status === 'EXPIRED'),
+    };
+}
+
+export async function getExportsPage(ctx: WorkspaceRequestContext, bookId: string): Promise<ExportsPageView> {
+    await assertPermission(ctx, 'books.export');
+    return runInWorkspaceContext(ctx, async (db) => {
+        const book = await requireBook(db, ctx, bookId);
+        const rows = await ExportFileRepository.list(db, ctx.workspaceId, bookId, EXPORTS_LISTED_MAX + 1);
+        const listed = rows.slice(0, EXPORTS_LISTED_MAX);
+        const messages = new Map((await ExportFileRepository.messagesOf(db, ctx.workspaceId, listed.map((r) => r.id))).map((m) => [m.id, decodeValidationMessages(m.validationMessages)] as const));
+        const holds = await ExportReadRepository.holds(db, ctx.workspaceId, bookId);
+        return {
+            book: { id: book.id, title: book.title },
+            exports: listed.map((r) => exportView(r, messages.get(r.id) ?? [])),
+            truncated: rows.length > EXPORTS_LISTED_MAX,
+            cover: coverView(await ExportCoverRepository.current(db, ctx.workspaceId, bookId)),
+            coverMinimums: { asOf: COVER_MINIMUMS_AS_OF, recommended: { ...RECOMMENDED_COVER } },
+            holds,
+        };
+    });
+}
+
+/** One export as the page polls it. */
+export async function getExport(ctx: WorkspaceRequestContext, bookId: string, exportId: string): Promise<ExportView> {
+    await assertPermission(ctx, 'books.export');
+    return runInWorkspaceContext(ctx, async (db) => {
+        await requireBook(db, ctx, bookId);
+        const row = await ExportFileRepository.find(db, ctx.workspaceId, bookId, exportId);
+        if (!row) throw new NotFoundError('Export not found.');
+        const m = await ExportFileRepository.messagesOf(db, ctx.workspaceId, [row.id]);
+        return exportView(row, decodeValidationMessages(m[0]?.validationMessages ?? null));
+    });
+}
+
+// ─── Requests ───────────────────────────────────────────────────────
+
+export interface ExportRequestDeps {
+    /** The enqueue (tests: a spy, or a queue of their own). */
+    enqueue?: (payload: { workspaceId: string; exportId: string }, jobId: string) => Promise<unknown>;
+}
+
+async function queueBuild(ctx: WorkspaceRequestContext, row: ExportRow, deps: ExportRequestDeps): Promise<void> {
+    const payload = { workspaceId: ctx.workspaceId, exportId: row.id };
+    try {
+        await (deps.enqueue ?? ((p, jobId) => enqueue('export-build', p, { jobId })))(payload, `export-build-${row.id}`);
+    } catch (err) {
+        logger.error('export.enqueue_failed', { component: 'exports', exportId: row.id, error: err instanceof AppError ? err.code : 'unknown' });
+        await runInWorkspaceContext(ctx, (db) => ExportFileRepository.markFailed(db, ctx.workspaceId, row.id, 'QUEUE_UNAVAILABLE', new Date(), null));
+        throw err;
+    }
+}
+
+async function assertRoomInFlight(db: Parameters<typeof ExportFileRepository.countInFlight>[0], ctx: WorkspaceRequestContext, bookId: string): Promise<void> {
+    // The count and the insert after it are one decision: held to commit, so a sixth request waits and then counts five.
+    await ExportFileRepository.lockRequests(db, bookId);
+    // Counted in SQL under the stale rule, never the newest few read and filtered: a lost export reads FAILED and
+    // holds no place, however many of them stand.
+    const live = await ExportFileRepository.countInFlight(db, ctx.workspaceId, bookId, new Date());
+    if (live >= EXPORTS_IN_FLIGHT_MAX) throw new ConflictError('This book already has exports being built; wait for one to finish.', { reason: 'EXPORTS_IN_FLIGHT', max: EXPORTS_IN_FLIGHT_MAX });
+}
+
+/** Request an export (`books.export`; the rules in the header). */
+export async function requestExport(ctx: WorkspaceRequestContext, bookId: string, input: unknown, deps: ExportRequestDeps = {}): Promise<ExportView> {
+    await assertPermission(ctx, 'books.export');
+    const parsed = ExportRequestSchema.safeParse(input);
+    if (!parsed.success) throw new ValidationError('That export request is not valid.', { reason: 'EXPORT_REQUEST_INVALID' });
+    const request = parsed.data;
+    const row = await runInWorkspaceContext(ctx, async (db) => {
+        await requireBook(db, ctx, bookId);
+        const holds = await ExportReadRepository.holds(db, ctx.workspaceId, bookId);
+        if (readsManuscript(request.kind) && holds.words === 0) throw new ConflictError('The manuscript has no words to export yet.', { reason: 'EMPTY_MANUSCRIPT' });
+        if (!readsManuscript(request.kind) && holds.elements === 0) throw new ConflictError('The bible has no entries to export yet.', { reason: 'EMPTY_BIBLE' });
+        await assertRoomInFlight(db, ctx, bookId);
+        const options = optionsOf(request);
+        const cover = request.kind === 'EPUB' && request.cover ? await ExportCoverRepository.current(db, ctx.workspaceId, bookId) : null;
+        const created = await ExportFileRepository.create(db, ctx.workspaceId, {
+            bookId,
+            kind: request.kind,
+            options: options as Prisma.InputJsonValue,
+            requestedById: ctx.userId,
+            coverId: cover?.id ?? null,
+            snapshotId: null,
+            rebuildOfId: null,
+        });
+        await logEvent(ctx, { action: 'EXPORT_REQUESTED', entityType: 'Export', entityId: created.id, details: { bookId, kind: request.kind, options, coverId: cover?.id ?? null } }, { db });
+        return created;
+    });
+    await queueBuild(ctx, row, deps);
+    return exportView(row, []);
+}
+
+/** Build an export again from its recorded version (`books.export`). */
+export async function rebuildExport(ctx: WorkspaceRequestContext, bookId: string, exportId: string, deps: ExportRequestDeps = {}): Promise<ExportView> {
+    await assertPermission(ctx, 'books.export');
+    const row = await runInWorkspaceContext(ctx, async (db) => {
+        await requireBook(db, ctx, bookId);
+        // The book's request lock BEFORE the original is read: the retention job deletes a year-old version under the
+        // same lock, so the version read here is still there when the new row names it (its key is cleared otherwise,
+        // and this refuses NOT_REBUILDABLE rather than failing the foreign key).
+        await ExportFileRepository.lockRequests(db, bookId);
+        const original = await ExportFileRepository.find(db, ctx.workspaceId, bookId, exportId);
+        if (!original) throw new NotFoundError('Export not found.');
+        const state = effectiveExportState(original);
+        if (!original.snapshotId || state.status === 'QUEUED' || state.status === 'RUNNING') {
+            throw new ConflictError('This export recorded no version to build again.', { reason: 'NOT_REBUILDABLE' });
+        }
+        await assertRoomInFlight(db, ctx, bookId);
+        const created = await ExportFileRepository.create(db, ctx.workspaceId, {
+            bookId,
+            kind: original.kind,
+            options: storedOptions(original.kind, original.options) as Prisma.InputJsonValue,
+            requestedById: ctx.userId,
+            coverId: original.coverId,
+            snapshotId: original.snapshotId,
+            rebuildOfId: original.id,
+        });
+        await logEvent(ctx, { action: 'EXPORT_REQUESTED', entityType: 'Export', entityId: created.id, details: { bookId, kind: original.kind, rebuildOfId: original.id, snapshotId: original.snapshotId } }, { db });
+        return created;
+    });
+    await queueBuild(ctx, row, deps);
+    return exportView(row, []);
+}
+
+// ─── Downloads ──────────────────────────────────────────────────────
+
+export interface IssuedDownload {
+    url: string;
+    expiresAt: string;
+}
+
+function readyFile(row: ExportRow | null): ExportRow & { objectKey: string } {
+    if (!row) throw new NotFoundError('Export not found.');
+    const state = effectiveExportState(row);
+    if (state.status !== 'READY' || !row.objectKey) throw new ConflictError('This export has no file to download.', { reason: 'EXPORT_NOT_READY', status: state.status });
+    if (!isDownloadAllowed(row.scanStatus)) throw new ConflictError('This file is not cleared for download.', { reason: 'EXPORT_NOT_CLEARED' });
+    return row as ExportRow & { objectKey: string };
+}
+
+/** A signed download URL for a ready export, issued to the caller (`books.export`). `baseUrl` is `publicBaseUrl()`. */
+export async function issueExportDownload(ctx: WorkspaceRequestContext, bookId: string, exportId: string, baseUrl: string, nowMs: number = Date.now()): Promise<IssuedDownload> {
+    await assertPermission(ctx, 'books.export');
+    const row = await runInWorkspaceContext(ctx, async (db) => {
+        await requireBook(db, ctx, bookId);
+        return readyFile(await ExportFileRepository.find(db, ctx.workspaceId, bookId, exportId));
+    });
+    const expires = Math.floor(nowMs / 1000) + DOWNLOAD_URL_TTL_SECONDS;
+    const sig = signDownload({ workspaceId: ctx.workspaceId, exportId: row.id, userId: ctx.userId, expires });
+    const path = `/api/w/${encodeURIComponent(ctx.workspaceSlug)}/books/${encodeURIComponent(bookId)}/exports/${encodeURIComponent(row.id)}/file`;
+    return { url: `${baseUrl}${path}?expires=${expires}&sig=${encodeURIComponent(sig)}`, expiresAt: new Date(expires * 1000).toISOString() };
+}
+
+export interface ServedExport {
+    fileName: string;
+    contentType: string;
+    bytes: Buffer;
+}
+
+export interface ServeDeps {
+    storage?: StorageProvider;
+    now?: number;
+}
+
+async function readObject(storage: StorageProvider, key: string): Promise<Buffer> {
+    const chunks: Buffer[] = [];
+    for await (const chunk of storage.readStream(key)) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array));
+    return Buffer.concat(chunks);
+}
+
+/** Serve a signed download (`books.export`, and the signature must name the caller). */
+export async function serveExportDownload(ctx: WorkspaceRequestContext, bookId: string, exportId: string, query: { expires: string | null; sig: string | null }, deps: ServeDeps = {}): Promise<ServedExport> {
+    await assertPermission(ctx, 'books.export');
+    const expires = Number(query.expires);
+    const verdict = query.sig && Number.isSafeInteger(expires) ? verifyDownload({ workspaceId: ctx.workspaceId, exportId, userId: ctx.userId, expires }, query.sig, deps.now) : 'BAD_SIGNATURE';
+    // A link that is not this caller's, or is spent, opens nothing; it names no export either way.
+    if (verdict !== 'OK') throw new ForbiddenError('This download link is not valid any more; download again from the exports page.', { reason: verdict === 'EXPIRED' ? 'LINK_EXPIRED' : 'LINK_INVALID' });
+    const row = await runInWorkspaceContext(ctx, async (db) => {
+        await requireBook(db, ctx, bookId);
+        readyFile(await ExportFileRepository.find(db, ctx.workspaceId, bookId, exportId));
+        return ExportFileRepository.findWithKey(db, ctx.workspaceId, exportId);
+    });
+    if (!row || !row.objectKey || !row.fileKey) throw new NotFoundError('Export not found.');
+    assertWorkspaceKey(row.objectKey, ctx.workspaceId);
+    const bytes = openFile(await readObject(deps.storage ?? getStorageProvider(), row.objectKey), row.fileKey);
+    if (row.sha256 && createHash('sha256').update(bytes).digest('hex') !== row.sha256) {
+        logger.error('export.download_integrity', { component: 'exports', exportId: row.id });
+        throw new ConflictError('This file does not match what was built; build it again.', { reason: 'EXPORT_INTEGRITY' });
+    }
+    await runInWorkspaceContext(ctx, (db) => logEvent(ctx, { action: 'EXPORT_DOWNLOADED', entityType: 'Export', entityId: row.id, details: { bookId, kind: row.kind, sizeBytes: bytes.length } }, { db }));
+    return { fileName: row.fileName ?? 'export', contentType: row.contentType ?? 'application/octet-stream', bytes };
+}
+
+// ─── The cover ──────────────────────────────────────────────────────
+
+export interface CoverDeps extends ImportDeps {
+    storage?: StorageProvider;
+}
+
+/** Upload the book's cover (`books.export`): a JPEG or PNG, scanned, sniffed, measured, stored sealed. */
+export async function uploadExportCover(ctx: WorkspaceRequestContext, bookId: string, bytes: Uint8Array, deps: CoverDeps = {}): Promise<CoverView> {
+    await assertPermission(ctx, 'books.export');
+    await runInWorkspaceContext(ctx, (db) => requireBook(db, ctx, bookId));
+    const sniff = sniffCover(bytes);
+    if (!sniff.ok) throw new ValidationError('A cover must be a JPEG or PNG image.', { reason: sniff.reason });
+    const scanStatus = await assertUploadClean(ctx, bytes, deps, 'cover');
+    const id = randomUUID().replace(/-/g, '');
+    const objectKey = coverObjectKey(ctx.workspaceId, bookId, id);
+    const fileKey = newFileKey();
+    const storage = deps.storage ?? getStorageProvider();
+    await storage.write(objectKey, sealFile(bytes, fileKey));
+    try {
+        const row = await runInWorkspaceContext(ctx, async (db) => {
+            await requireBook(db, ctx, bookId);
+            await ExportCoverRepository.removeCurrent(db, ctx.workspaceId, bookId, new Date());
+            const created = await ExportCoverRepository.create(db, ctx.workspaceId, {
+                id,
+                bookId,
+                mediaType: sniff.mediaType,
+                width: sniff.width,
+                height: sniff.height,
+                sizeBytes: bytes.byteLength,
+                sha256: createHash('sha256').update(bytes).digest('hex'),
+                scanStatus,
+                objectKey,
+                fileKey,
+                uploadedById: ctx.userId,
+            });
+            await logEvent(ctx, { action: 'EXPORT_COVER_UPLOADED', entityType: 'ExportCover', entityId: id, details: { bookId, mediaType: sniff.mediaType, width: sniff.width, height: sniff.height, sizeBytes: bytes.byteLength } }, { db });
+            return created;
+        });
+        return coverView(row)!;
+    } catch (err) {
+        await storage.delete(objectKey).catch(() => undefined);
+        throw err;
+    }
+}
+
+/** Stop using the book's cover (`books.export`): kept for the exports that carried it. */
+export async function removeExportCover(ctx: WorkspaceRequestContext, bookId: string): Promise<{ removed: number }> {
+    await assertPermission(ctx, 'books.export');
+    return runInWorkspaceContext(ctx, async (db) => {
+        await requireBook(db, ctx, bookId);
+        const removed = await ExportCoverRepository.removeCurrent(db, ctx.workspaceId, bookId, new Date());
+        if (removed > 0) await logEvent(ctx, { action: 'EXPORT_COVER_REMOVED', entityType: 'Book', entityId: bookId, details: { removed } }, { db });
+        return { removed };
+    });
+}

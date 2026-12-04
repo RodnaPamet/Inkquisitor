@@ -54,6 +54,8 @@ model User {
   /// Phase 5.1: the scene text and note versions they saved.
   sceneVersions           SceneVersion[]         @relation("SceneVersionAuthor")
   sceneNoteVersions       SceneNoteVersion[]     @relation("SceneNoteVersionAuthor")
+  exportsRequested        Export[]               @relation("ExportRequestedBy")
+  exportCoversUploaded    ExportCover[]          @relation("ExportCoverUploadedBy")
   /// Phase 5.3: thread-to-scene links decided, scene card versions written.
   threadSceneLinksDecided StoryThreadSceneLink[] @relation("StoryThreadSceneLinkDecidedBy")
   sceneCardVersions       SceneCardVersion[]     @relation("SceneCardVersionAuthor")

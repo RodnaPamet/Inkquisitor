@@ -127,6 +127,8 @@ const LIST_QUERY_INDEXES: readonly ListQueryIndex[] = [
     { model: 'StoryThreadSceneLink', fields: ['workspaceId', 'bookId', 'sceneId'], justification: 'a scene’s plant / pay-off links: the scene editor’s side panel (Phase 5.3, D35)' },
     { model: 'SceneCard', fields: ['workspaceId', 'bookId', 'sceneId'], justification: 'the cards of an interview’s or a review’s scenes, by id (its unique key, Phase 5.3)' },
     { model: 'SceneCardVersion', fields: ['sceneId', 'versionNumber'], justification: 'a scene card’s history newest first (its unique key, Phase 5.3), as a scene’s own versions' },
+    { model: 'Export', fields: ['workspaceId', 'bookId', 'createdAt'], justification: 'a book’s exports newest first, and those queued or running: the exports page (Phase 6.2, D39)' },
+    { model: 'Export', fields: ['workspaceId', 'status', 'expiresAt'], justification: 'the retention’s due exports of one workspace, oldest expiry first (Phase 6.2, D39)' },
     { model: 'WorkspaceMembership', fields: ['userId'], justification: 'a person’s workspaces' },
     { model: 'WorkspaceMembership', fields: ['workspaceId', 'userId'], justification: 'a workspace’s members' },
     { model: 'UserSession', fields: ['userId', 'revokedAt'], justification: 'a person’s live sessions' },
@@ -136,6 +138,8 @@ const LIST_QUERY_INDEXES: readonly ListQueryIndex[] = [
 const LIST_MODELS_INDEX_SUFFICIENT: Readonly<Record<string, string>> = {
     AiSpendReservation:
         'the expired-reservation sweep (2.H, issue #30 item 9): a workspace holds one row per call in flight, so `[workspaceId, periodStart, expiresAt]`, led by the workspace, bounds the read to a handful of rows',
+    ExportSnapshot:
+        'the scene purge’s snapshots holding a purged scene (6.2, D39): `[workspaceId, bookId, kind, contentHash]` (unique), led by the workspace and the book, bounds the read to one book’s recorded versions — one per distinct content, a few hundred at most — and the array test runs over those',
     AuditLog: 'the full export’s pages of one workspace’s trail in id order (5.H-a): `[workspaceId, createdAt]`, led by the workspace, bounds the read to that workspace; a page is 500 rows, read once a download',
     SceneNoteVersion: 'the full export’s pages of one book’s note versions in id order (5.H-a): `[workspaceId, bookId]` bounds the read to the book; read once a download',
 };

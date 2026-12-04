@@ -13,7 +13,7 @@ import pino from 'pino';
 import { env } from '@/env';
 import { loggerOptions, redactChildBindings } from './logger';
 
-export type ProcessName = 'worker';
+export type ProcessName = 'worker' | 'exporter';
 
 export function createProcessLogger(processName: ProcessName, destination?: pino.DestinationStream): pino.Logger {
     const pretty = env.NODE_ENV === 'development' && destination === undefined;

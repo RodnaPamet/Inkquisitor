@@ -163,6 +163,24 @@ export interface ProseCheckPayload {
     sceneId: string;
 }
 
+/**
+ * One export build (Phase 6.2, D39): the export row's id and its workspace, never a word of the book. Run by the
+ * EXPORTER process alone (`scripts/exporter.ts`, the `exporter` image: a JRE for EPUBCheck, Chromium for the print
+ * interior), which consumes `EXPORT_QUEUE_NAME` and nothing else; the worker never sees it (`queueOf`). Idempotent:
+ * an export that is no longer QUEUED is left alone (`usecases/export-build.ts`).
+ */
+export interface ExportBuildPayload {
+    workspaceId: string;
+    exportId: string;
+}
+
+/**
+ * Phase 6.2 (D39): the daily export retention. No payload: it finds the exports past their `expiresAt` itself
+ * (`usecases/export-retention.ts`) and deletes their files; the rows stay (EXPIRED), so any export can be rebuilt
+ * from its recorded version.
+ */
+export type ExportRetentionPayload = Record<string, never>;
+
 export interface JobPayloadMap {
     heartbeat: HeartbeatPayload;
     'book-purge': BookPurgePayload;
@@ -180,6 +198,8 @@ export interface JobPayloadMap {
     'prose-check': ProseCheckPayload;
     'draft-read-dispatch': DraftReadDispatchPayload;
     'draft-read': DraftReadPayload;
+    'export-build': ExportBuildPayload;
+    'export-retention': ExportRetentionPayload;
 }
 
 export type JobName = keyof JobPayloadMap;
@@ -322,7 +342,40 @@ export const JOB_DEFAULTS: Record<JobName, JobDefaults> = {
         removeOnComplete: 100,
         removeOnFail: 200,
     },
+    'export-build': {
+        // One attempt: a build that fails ends FAILED with a named reason and the author rebuilds (a new row), so a
+        // file is never built twice behind the author's back.
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 0 },
+        removeOnComplete: 200,
+        removeOnFail: 200,
+    },
+    'export-retention': {
+        // Idempotent: a failed run is retried; what it left is due tomorrow.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 30,
+        removeOnFail: 100,
+    },
 };
 
-/** The one queue every job travels on. */
+/** The queue every job but the exporter's travels on. */
 export const QUEUE_NAME = 'inkquisitor-jobs';
+
+/**
+ * The exporter's queue (Phase 6.2, D39). The exporter image carries a JRE and Chromium that the worker image does not,
+ * so its job travels on a queue of its own: the worker never takes one it cannot run, and the exporter takes nothing
+ * else (`EXPORTER_JOBS`).
+ */
+export const EXPORT_QUEUE_NAME = 'inkquisitor-exports';
+
+/** The jobs the exporter runs, and the only ones on `EXPORT_QUEUE_NAME`. */
+export const EXPORTER_JOBS: readonly JobName[] = Object.freeze(['export-build']);
+
+/** Every queue a job of this deployment can be on. */
+export const ALL_QUEUE_NAMES: readonly string[] = Object.freeze([QUEUE_NAME, EXPORT_QUEUE_NAME]);
+
+/** The queue a job travels on. */
+export function queueOf(name: JobName): string {
+    return EXPORTER_JOBS.includes(name) ? EXPORT_QUEUE_NAME : QUEUE_NAME;
+}

@@ -2,12 +2,12 @@
  * NO AUTHOR TEXT IN ANY SINK (Phase 2.H, roadmap item 6; rule 4).
  *
  * A marker word is planted in every kind of author text the product takes —
- * a book's title and logline, an element's name, summary and fields, a
+ * a book's title, logline and (Phase 6.2) pen name, an element's name, summary and fields, a
  * relation's note and (Phase 3.3) its fields, a concept note, an interview answer, the reconcile step's
  * proposals, a rephrase, a research brief, an attached file, a fetched page
  * and its findings, a model answer that fails validation, and an unexpected
  * error whose message carries it, (Phase 5.1) a manuscript's titles, a scene's text, story time and note, an
- * import's file and a research note on a scene, (Phase 5.3) a scene's draft facts, plant link and card, (Phase 5.2) a scene's prose check, its notes and a style sheet's
+ * import's file and a research note on a scene, (Phase 5.3) a scene's draft facts, plant link and card, (Phase 6.2) the exports built from them — EPUBCheck's sentences, a renderer's and a checker's error carrying it — (Phase 5.2) a scene's prose check, its notes and a style sheet's
  * words, a model-call rate-limit refusal of a
  * request about it, and a word search for it (Phase 3.4: the query, and the
  * snippets that quote it back, answered and refused — through its route with
@@ -110,6 +110,10 @@ import { executeDraftRead } from '@/app-layer/usecases/draft-read';
 import { getSceneDraftNotes } from '@/app-layer/usecases/draft-mismatches';
 import { decideThreadSceneLink } from '@/app-layer/usecases/thread-scene-links';
 import { saveSceneCard } from '@/app-layer/usecases/scene-card';
+import { getExportsPage, issueExportDownload, requestExport, serveExportDownload, uploadExportCover } from '@/app-layer/usecases/exports';
+import { executeExportBuild } from '@/app-layer/usecases/export-build';
+import { LocalStorageProvider } from '@/lib/storage/local-provider';
+import { fakeEpubcheck, png, withTempStorageRoot } from '../helpers/exports';
 
 /** One word that appears nowhere but in author text: any sink holding it holds author text. */
 const MARKER = 'Zyxquorblemarkh';
@@ -136,7 +140,10 @@ beforeAll(async () => {
     await initSentry();
 });
 
+const restoreStorageRoot = withTempStorageRoot('ink-privacy-');
+
 afterAll(async () => {
+    restoreStorageRoot();
     undoKey();
     delete process.env.SENTRY_DSN;
     _resetSentryForTests();
@@ -171,7 +178,7 @@ it('a marker planted in every author-text path reaches no log line, span, Sentry
 
     // The bible: a book, elements, fields, a relation note, a concept note — through the request wrapper.
     const wrapped = <T,>(fn: () => Promise<T>) => withApiErrorHandling(async () => Response.json(await fn()))(new NextRequest('http://localhost/api/w/x/books', { method: 'POST' }), {});
-    const bookRes = await wrapped(() => createBook(ctx, { title: marked('The Lamp'), logline: marked('A keeper alone') }));
+    const bookRes = await wrapped(() => createBook(ctx, { title: marked('The Lamp'), logline: marked('A keeper alone'), penName: marked('A. Keeper') }));
     const bookId = ((await bookRes.json()) as { id: string }).id;
     const ilse = await createElement(ctx, bookId, { kind: 'CHARACTER', name: marked('Ilse'), summary: marked('A keeper'), fields: [{ key: 'role', value: marked('Keeper of the light.') }] });
     const light = await createElement(ctx, bookId, { kind: 'SETTING', name: 'The Wennaway Light', fields: [{ key: 'place_type', value: 'A lighthouse on a tidal island.' }] });
@@ -566,6 +573,34 @@ it('a marker planted in every author-text path reaches no log line, span, Sentry
         await wrapped(() => restoreScene(ctx, bookId, doomed));
     }
 
+    // Phase 6.2: exports of the marked manuscript — a DOCX, an EPUB with a cover whose EPUBCheck sentence carries
+    // the marker, a print PDF whose renderer fails with it, an EPUB whose checker throws it, and a download.
+    {
+        const storage = new LocalStorageProvider();
+        await wrapped(() => uploadExportCover(ctx, bookId, png(1600, 2560), { scan: CLEAN_SCAN, storage }));
+        const build = async (input: Record<string, unknown>, deps: Parameters<typeof executeExportBuild>[1]) => {
+            const res = await wrapped(() => requestExport(ctx, bookId, input, { enqueue: async () => undefined }));
+            expect(res.status).toBe(200);
+            const { id } = (await res.json()) as { id: string };
+            return { id, outcome: await executeExportBuild({ workspaceId: ctx.workspaceId, exportId: id }, { storage, scan: CLEAN_SCAN, ...deps }) };
+        };
+        const docx = await build({ kind: 'MANUSCRIPT_DOCX' }, {});
+        expect(docx.outcome.status).toBe('READY');
+        expect((await build({ kind: 'EPUB' }, { epubcheck: fakeEpubcheck(false, MARKER) })).outcome.status).toBe('READY');
+        const rendered = await build({ kind: 'PRINT_PDF', trim: '6x9' }, { renderPdf: async () => { throw new Error(marked('render')); } });
+        expect(rendered.outcome).toMatchObject({ status: 'FAILED', failureReason: 'RENDER_FAILED' });
+        const checked = await build({ kind: 'EPUB' }, { epubcheck: async () => { throw new Error(marked('checker')); } });
+        expect(checked.outcome).toMatchObject({ status: 'FAILED', failureReason: 'INTERNAL_ERROR' });
+        const refused = await wrapped(() => requestExport(ctx, bookId, { kind: 'EPUB', note: MARKER }, { enqueue: async () => undefined }));
+        expect(refused.status).toBe(400);
+        expect((await refused.text()).toLowerCase()).not.toContain(MARKER.toLowerCase());
+        expect(await (await wrapped(() => getExportsPage(ctx, bookId))).text()).toContain(MARKER);
+        const issued = await issueExportDownload(ctx, bookId, docx.id, 'https://app.example');
+        const url = new URL(issued.url);
+        const served = await serveExportDownload(ctx, bookId, docx.id, { expires: url.searchParams.get('expires'), sig: url.searchParams.get('sig') }, { storage });
+        expect(served.bytes.byteLength).toBeGreaterThan(0);
+    }
+
     const twoFacts = await prisma.storyFact.findMany({ where: { bookId, sourceKind: 'BIBLE_VERSION' }, orderBy: { createdAt: 'asc' }, take: 2, select: { id: true } });
     expect(twoFacts).toHaveLength(2);
     const pr = await prisma.storyFactProposal.create({ data: { workspaceId: ctx.workspaceId, bookId, factId: twoFacts[0].id, newerFactId: twoFacts[1].id, reason: 'CONTRADICTED', basis: 'RULE', kind: 'VALUE' }, select: { id: true } });
@@ -604,6 +639,10 @@ it('a marker planted in every author-text path reaches no log line, span, Sentry
     expect(read['audit details']).toContain('DRAFT_READ');
     expect(read['audit details']).toContain('THREAD_SCENE_LINK_DECIDED');
     expect(read['audit details']).toContain('SCENE_CARD_SAVED');
+    expect(read['audit details']).toContain('EXPORT_READY');
+    expect(read['audit details']).toContain('EXPORT_FAILED');
+    expect(read['logs (as written, after the redacting formatter)']).toContain('export.render_failed');
+    expect(read['logs (as written, after the redacting formatter)']).toContain('export.build_failed');
     expect(read.Sentry).toContain('Error');
     for (const [sink, text] of Object.entries(read)) {
         expect([sink, text.toLowerCase().includes(MARKER.toLowerCase())]).toEqual([sink, false]);

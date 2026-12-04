@@ -15,7 +15,8 @@
  *      purged scene's book-keyed HISTORY (text, note and card versions, which carry no foreign key to the scene), and
  *      a `MANUSCRIPT_{SCENE,CHAPTER,PART}_PURGED` audit row (ids and counts) commits with it. The version tables'
  *      append-only triggers admit those deletes only once the scene row is gone AND the transaction names that scene
- *      (`SceneHistoryRepository.deleteForGoneScene`). The audit row is appended under the workspace's row-level
+ *      (`SceneHistoryRepository.deleteForGoneScene`). Phase 6.2: every export snapshot holding a purged scene is
+ *      deleted too, and the ready files built from them are made due for the retention run. The audit row is appended under the workspace's row-level
  *      security (`bindWorkspaceInTransaction`), as sign-up does.
  *
  * One row's failure is logged and counted, never thrown: the others still go, and the failed one is due again
@@ -31,6 +32,7 @@ import {
     ManuscriptSceneRepository,
     SceneHistoryRepository,
 } from '@/app-layer/repositories/manuscript.repository';
+import { ExportSnapshotRepository } from '@/app-layer/repositories/export-file.repository';
 import { sceneRestoreCutoff } from '@/lib/manuscript/scene-retention';
 import { SCENES_PER_MANUSCRIPT_MAX } from '@/lib/manuscript/vocabulary';
 import { bindWorkspaceInTransaction, runWithoutRls } from '@/lib/db/rls-middleware';
@@ -70,7 +72,9 @@ function whole(ids: string[], take: number, what: string): string[] {
 
 /** Every purged scene's history, deleted after its row (the trigger admits it only for a gone scene the transaction names). */
 async function deleteHistories(db: Tx, workspaceId: string, bookId: string, sceneIds: readonly string[]) {
-    const total = { versionCount: 0, noteVersionCount: 0, cardVersionCount: 0 };
+    // Phase 6.2 (D39, D36): the export versions holding a purged scene go with it, and the files built from them are due.
+    const exported = await ExportSnapshotRepository.deleteHoldingScenes(db, workspaceId, bookId, sceneIds, new Date());
+    const total = { versionCount: 0, noteVersionCount: 0, cardVersionCount: 0, exportSnapshotCount: exported.snapshots, exportsDueCount: exported.exportsDue };
     for (const id of sceneIds) {
         const h = await SceneHistoryRepository.deleteForGoneScene(db, workspaceId, bookId, id);
         total.versionCount += h.versionCount;

@@ -54,3 +54,6 @@ site/
 release/
 dist/
 .husky/
+# Local tool downloads (CI's EPUBCheck) and the dev stack's export storage (6.2)
+.tools/
+.storage/

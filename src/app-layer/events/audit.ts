@@ -133,7 +133,17 @@ export type AuditAction =
     // D35 addendum A: a book's continuity settings changed (whether the deep check reads the draft; ids and the value only).
     | 'CONTINUITY_SETTINGS_SAVED'
     // Phase 6.1 (D38): a book's publishing path chosen or cleared (ids and the value only).
-    | 'BOOK_PUBLISHING_PATH_SET';
+    | 'BOOK_PUBLISHING_PATH_SET'
+    // Phase 6.2 (D39): exports — requested, built (or failed), downloaded, expired; a book's cover uploaded or removed.
+    // Ids, kinds, option codes, counts and sizes only: never a title, a sentence or a validation message.
+    | 'EXPORT_REQUESTED'
+    | 'EXPORT_READY'
+    | 'EXPORT_FAILED'
+    | 'EXPORT_DOWNLOADED'
+    | 'EXPORT_EXPIRED'
+    | 'EXPORT_SNAPSHOT_EXPIRED'
+    | 'EXPORT_COVER_UPLOADED'
+    | 'EXPORT_COVER_REMOVED';
 
 export interface AuditEventPayload {
     action: AuditAction;

@@ -45,7 +45,10 @@ interface Classification {
 }
 
 const COVERAGE: Readonly<Record<string, Classification>> = {
-    'Book.logline': { repository: 'BookRepository', writeMethods: ['create', 'update'], sanitiser: 'optionalBlock' },
+    // Through `bookWrite` (6.2 review): every book write's one sanitiser. Classed by `optionalBlock` the logline passed
+    // in the bundle import only because that file sanitises an element's summary with it too.
+    'Book.logline': { repository: 'BookRepository', writeMethods: ['create', 'update'], sanitiser: 'bookWrite' },
+    'Book.penName': { repository: 'BookRepository', writeMethods: ['create', 'update'], sanitiser: 'bookWrite' },
     'BibleElement.summary': { repository: 'BibleElementRepository', writeMethods: ['create', 'update'], sanitiser: 'optionalBlock' },
     'BibleField.value': { repository: 'BibleFieldRepository', writeMethods: ['upsert'], sanitiser: 'normaliseFieldValue' },
     'BibleRelation.note': { repository: 'BibleRelationRepository', writeMethods: ['create', 'updateNote'], sanitiser: 'optionalBlock' },
@@ -161,6 +164,30 @@ const COVERAGE: Readonly<Record<string, Classification>> = {
         sanitiser: 'serialiseSceneCardSnapshot',
         derived: "A version's snapshot is the card's four fields exactly as the same transaction stores them, each of which came through sanitiseSceneCardField.",
     },
+    // Phase 6.2 (D39): the version an export was built from, the key its stored file is sealed under, EPUBCheck's
+    // sentences, and the key a cover image is sealed under.
+    'ExportSnapshot.payload': {
+        repository: 'ExportSnapshotRepository',
+        writeMethods: ['create'],
+        sanitiser: 'serialiseManuscriptPayload',
+        derived:
+            "The payload is serialised by code from rows the same build read: the live scenes' stored text (every one of which came " +
+            'through storableSceneHtml), read back as styled blocks, and the titles beside them; or the bible bundle as the 1.3 export ' +
+            'reads it (every value through the bible sanitisers). Nothing in it is new input.',
+    },
+    'Export.fileKey': {
+        repository: 'ExportFileRepository',
+        writeMethods: ['markReady'],
+        sanitiser: 'newFileKey',
+        derived: 'A random 256-bit key, base64, made by newFileKey: no author text.',
+    },
+    'Export.validationMessages': { repository: 'ExportFileRepository', writeMethods: ['markReady'], sanitiser: 'sanitiseValidationMessages' },
+    'ExportCover.fileKey': {
+        repository: 'ExportCoverRepository',
+        writeMethods: ['create'],
+        sanitiser: 'newFileKey',
+        derived: 'A random 256-bit key, base64, made by newFileKey: no author text.',
+    },
 };
 
 /** Each repository object and the one file allowed to write its model through Prisma. */
@@ -202,12 +229,17 @@ const REPOSITORIES: Readonly<Record<string, { file: string; model: string }>> = 
     ThreadSceneLinkRepository: { file: 'src/app-layer/repositories/draft-facts.repository.ts', model: 'StoryThreadSceneLink' },
     SceneCardRepository: { file: 'src/app-layer/repositories/scene-card.repository.ts', model: 'SceneCard' },
     SceneCardVersionRepository: { file: 'src/app-layer/repositories/scene-card.repository.ts', model: 'SceneCardVersion' },
+    ExportSnapshotRepository: { file: 'src/app-layer/repositories/export-file.repository.ts', model: 'ExportSnapshot' },
+    ExportFileRepository: { file: 'src/app-layer/repositories/export-file.repository.ts', model: 'Export' },
+    ExportCoverRepository: { file: 'src/app-layer/repositories/export-file.repository.ts', model: 'ExportCover' },
 };
 
 /** Wrappers, where each is defined and what it must call; the chain must end at a primitive. */
 const PRIMITIVES = ['sanitizePlainText', 'sanitizeRichTextHtml', 'sanitizeSceneHtml'] as const;
 const WRAPPERS: Readonly<Record<string, { file: string; calls: readonly string[] }>> = {
+    bookWrite: { file: 'src/app-layer/usecases/books.ts', calls: ['optionalBlock', 'optionalLine'] },
     optionalBlock: { file: 'src/app-layer/usecases/bible-common.ts', calls: ['plainBlock'] },
+    optionalLine: { file: 'src/app-layer/usecases/bible-common.ts', calls: ['plainLine'] },
     requiredLine: { file: 'src/app-layer/usecases/bible-common.ts', calls: ['plainLine'] },
     plainBlock: { file: 'src/lib/bible/text.ts', calls: ['sanitizePlainText'] },
     plainLine: { file: 'src/lib/bible/text.ts', calls: ['sanitizePlainText'] },
@@ -241,6 +273,7 @@ const WRAPPERS: Readonly<Record<string, { file: string; calls: readonly string[]
     cleanString: { file: 'src/lib/canvas/freeform.ts', calls: ['sanitizePlainText'] },
     sanitiseFindingDetail: { file: 'src/lib/prose-checks/storage.ts', calls: ['cleanDetailString'] },
     cleanDetailString: { file: 'src/lib/prose-checks/storage.ts', calls: ['plainLine'] },
+    sanitiseValidationMessages: { file: 'src/lib/export/storage.ts', calls: ['plainLine'] },
 };
 
 const WRITE_OPS = ['create', 'createMany', 'createManyAndReturn', 'update', 'updateMany', 'updateManyAndReturn', 'upsert'];

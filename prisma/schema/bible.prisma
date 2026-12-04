@@ -38,6 +38,9 @@ model Book {
   title        String
   /// The working logline (encrypted).
   logline      String?
+  /// Phase 6.2 (D39, owner decision 2026-12-04): the author's name as published, the byline every export prints
+  /// (encrypted, at most 120 characters after sanitising); NULL falls back to the workspace OWNER's account name.
+  penName      String?
   /// Free text, at most 80 characters, trimmed (CHECK).
   genre        String?
   /// Free text, at most 80 characters, trimmed (CHECK).
@@ -99,6 +102,10 @@ model Book {
   sceneCardVersions    SceneCardVersion[]
   /// D35 addendum A: the book's continuity settings (whether the deep check reads the draft).
   continuitySettings   ContinuitySettings?
+  /// Phase 6.2 (D39): the book's exports, the versions they were built from, and its cover images.
+  exports              Export[]
+  exportSnapshots      ExportSnapshot[]
+  exportCovers         ExportCover[]
 
   @@unique([workspaceId, id])
   /// The books list: a workspace's live books, most recently updated first.

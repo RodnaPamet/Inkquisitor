@@ -188,8 +188,11 @@ export interface BookReadinessView {
     stages: StageReadiness[];
     /** The chosen path's final checklist, or both side by side while no path is chosen. */
     submission: SubmissionChecklist[];
-    /** The book's details the Concept items read (for the details form on the page). */
-    details: { logline: string | null; genre: string | null; audience: string | null };
+    /**
+     * The book's details the Concept items read (for the details form on the page), and the pen name every export
+     * prints (6.2, owner decision 2026-12-04; null prints the workspace OWNER's account name).
+     */
+    details: { logline: string | null; genre: string | null; audience: string | null; penName: string | null };
 }
 
 /** Counts of a list of results: how many are done, missing, not assessed. Never a percentage. */

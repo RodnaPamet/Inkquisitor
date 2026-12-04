@@ -3,7 +3,7 @@
  * (the `workspace_isolation` policy) AND filters by `workspaceId` (defence in
  * depth). No authorization here; the usecases ask first.
  *
- * `logline` is encrypted at rest by the field-encryption extension; this
+ * `logline` and `penName` are encrypted at rest by the field-encryption extension; this
  * module reads and writes plaintext and never filters on it.
  *
  * A DELETED BOOK (`deletedAt` set, Phase 1.H) is invisible to every read and
@@ -21,6 +21,7 @@ export const BOOK_SELECT = {
     id: true,
     title: true,
     logline: true,
+    penName: true,
     genre: true,
     audience: true,
     targetLength: true,
@@ -32,6 +33,7 @@ export const BOOK_SELECT = {
 export interface BookWrite {
     title?: string;
     logline?: string | null;
+    penName?: string | null;
     genre?: string | null;
     audience?: string | null;
     targetLength?: number | null;

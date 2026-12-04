@@ -100,6 +100,8 @@ export function elementPath(kind: BibleKind, slug: string): string {
 export interface BundleBook {
     title: string;
     logline: string | null;
+    /** The author's name as published (6.2): written to book.md only when set, so a bundle without it is unchanged. */
+    penName?: string | null;
     genre: string | null;
     audience: string | null;
     targetLength: number | null;
@@ -280,6 +282,7 @@ export function bookFrontmatter(book: BundleBook): Record<string, unknown> {
     return {
         title: book.title,
         ...(book.logline !== null ? { logline: book.logline } : {}),
+        ...(book.penName != null ? { penName: book.penName } : {}),
         ...(book.genre !== null ? { genre: book.genre } : {}),
         ...(book.audience !== null ? { audience: book.audience } : {}),
         ...(book.targetLength !== null ? { targetLength: book.targetLength } : {}),
@@ -344,6 +347,7 @@ export function bundleFiles(bundle: BibleBundle): Map<string, string> {
     }
 
     const bookBody = [`# ${bundle.book.title}`, ''];
+    if (bundle.book.penName != null) bookBody.push(`By ${bundle.book.penName}`, '');
     if (bundle.book.logline !== null) bookBody.push(bundle.book.logline, '');
     bookBody.push('## Contents', '', ...(contents.length > 0 ? contents : ['No entries yet.']), '');
     files.set(BOOK_FILE, withFrontmatter(bookFrontmatter(bundle.book), bookBody.join('\n')));

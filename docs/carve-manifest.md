@@ -455,7 +455,7 @@ content matches an inflect-compliance file must be listed).
 | `src/app-layer/jobs/worker.ts` | `scripts/worker.ts` | `5528464fc54a8681956f3b9ce23ca9c075f0420e` | The processor as a function (`createJobWorker`); payload never logged. |
 | `scripts/worker.ts` | `scripts/worker.ts` | `5528464fc54a8681956f3b9ce23ca9c075f0420e` | Bootstrap and shutdown only; production config check; queue-depth gauge, agentic-run pause and compliance bootstraps not carried. Phase 0.3: the encryption sentinel after the config check. |
 | `scripts/worker-healthcheck.ts` | `scripts/worker-healthcheck.ts` | `5528464fc54a8681956f3b9ce23ca9c075f0420e` | Reads `isWorkerHealthy`. |
-| `scripts/build-worker.mjs` | `scripts/build-worker.mjs` | `5528464fc54a8681956f3b9ce23ca9c075f0420e` | Two entry points (worker, healthcheck); target node24. |
+| `scripts/build-worker.mjs` | `scripts/build-worker.mjs` | `5528464fc54a8681956f3b9ce23ca9c075f0420e` | Two entry points (worker, healthcheck); target node24. Phase 6.2: the exporter's two entry points; `WORKER_BUNDLE_OUTDIR`; the `esm-deep-imports` plugin (a deep import Node's ESM loader would refuse, `next/server`, is written with its `.js`, still external), held by `tests/unit/platform/worker-bundle-imports.test.ts`. |
 | `scripts/detect-secrets.sh` | `scripts/detect-secrets.sh` | `5528464fc54a8681956f3b9ce23ca9c075f0420e` | Paths of the tests renamed; site build output skipped; run-mode and path-shape comments rewritten for this repo (no lint-staged, `--all` from CI's Security job). |
 | `.secret-patterns` | `.secret-patterns` | `5528464fc54a8681956f3b9ce23ca9c075f0420e` | Header paths renamed; patterns verbatim. |
 | `.husky/pre-commit` | `.husky/pre-commit` | `5528464fc54a8681956f3b9ce23ca9c075f0420e` | The secret scan only (no lint-staged). |
@@ -679,6 +679,19 @@ text was copied; they are listed so the lineage is findable.
 | `scripts/check-build.js` | the bundle-budget guardrails' first-load reading | Phase 3.1 adds the on-demand check (tldraw in no route's first load), read from each page's client reference manifest. Phase 3.H adds the per-route bundle budget (`scripts/bundle-budget.json`) and the layout worker as on-demand and self-contained. |
 | `tests/unit/evals-workflow.test.ts` | `tests/guardrails/agent-evals-workflow-pinning.test.ts` (the workflow's shape held by a test) | Written new: parses the YAML; dispatch only, read-only, one secret, skip without it, no push, the budget cap. |
 | `src/lib/interview/compaction.ts` | `src/lib/agentic/tool-runner/compaction.ts` at `5528464fc54a8681956f3b9ce23ca9c075f0420e` (Step 2g: the request after a compaction rebuilt by code, what a run must keep never summarised, the summary fenced as model-written data, the summary call an ordinary model call) | Written new for an interview (Phase 4.3, D29): the state block carries the session's scope, pinned packs, every answer of the earlier rounds and every accepted change verbatim and the refusals by code; the last round stays verbatim; the summary is a `callStructured` call (`COMPACTION_PROMPT`, fast tier, its own budget and record). No SDK compaction beta and no tool-runner code is used; the threshold ships off (`COMPACTION_ON_BY_DEFAULT = false`). |
+| `deploy/exporter/Dockerfile` | `Dockerfile` (the multi-stage build, the npm/corepack removal from the runner, the non-root user, the package floors) | Written new for the exporter (Phase 6.2, D39): its own runner adds a headless JRE, Chromium and the pinned, checksum-verified EPUBCheck (`scripts/fetch-epubcheck.sh`, which also replaces seven of its bundled libraries with pinned, fixed releases from Maven Central), and runs `dist/exporter.mjs`. No line of inflect's Dockerfile was copied beyond the shape the app image already carries. |
+
+## Third-party assets (not from inflect-compliance)
+
+Files that are neither copied from nor written after inflect-compliance, but
+come from a third party under its own licence. Each is credited in `NOTICE` in
+the change that added it; they are listed here so every file whose content
+Inkquisitor did not write has its lineage in one place.
+
+| Inkquisitor path | Upstream | Version | Licence and credit |
+|---|---|---|---|
+| `assets/fonts/eb-garamond/` | `@fontsource/eb-garamond` (`files/`, the Latin and Latin Extended WOFF2 subsets), from github.com/octaviopardo/EBGaramond12 | 5.3.0 | SIL OFL 1.1 (`OFL.txt` beside the files); NOTICE. Phase 6.2 (D39): embedded whole in the EPUB and the print PDF; SHA-256 pinned by `tests/unit/export/fonts.test.ts`. Unmodified. |
+| `assets/fonts/libre-baskerville/` | `@fontsource/libre-baskerville` (`files/`, the Latin and Latin Extended WOFF2 subsets), from github.com/impallari/Libre-Baskerville | 5.3.0 | SIL OFL 1.1 (`OFL.txt` beside the files); NOTICE. Phase 6.2 (D39), as above. Unmodified. |
 
 ## Lifted, then removed
 

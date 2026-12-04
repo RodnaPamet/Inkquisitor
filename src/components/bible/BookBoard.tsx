@@ -66,9 +66,11 @@ export interface BookBoardProps {
     canEdit: boolean;
     /** The viewer may delete the book (`books.delete`: the workspace's OWNER). */
     canDeleteBook?: boolean;
+    /** The viewer may build and download exports (`books.export`: OWNER and EDITOR, Phase 6.2). */
+    canExport?: boolean;
 }
 
-export function BookBoard({ workspaceSlug, book, kinds, board, canEdit, canDeleteBook = false }: BookBoardProps) {
+export function BookBoard({ workspaceSlug, book, kinds, board, canEdit, canDeleteBook = false, canExport = false }: BookBoardProps) {
     const t = useTranslations('bible.board');
     const tStage = useTranslations('bible.stage');
     const tTransfer = useTranslations('bible.transfer');
@@ -81,6 +83,7 @@ export function BookBoard({ workspaceSlug, book, kinds, board, canEdit, canDelet
     const tContinuity = useTranslations('continuity');
     const tInterrogation = useTranslations('interrogation');
     const tReadiness = useTranslations('readiness');
+    const tExports = useTranslations('exports');
     const tCanvas = useTranslations('canvas.kinds');
     const [creating, setCreating] = useState<{ kind: BibleKind | null } | null>(null);
     const [importing, setImporting] = useState(false);
@@ -103,6 +106,12 @@ export function BookBoard({ workspaceSlug, book, kinds, board, canEdit, canDelet
                             <ClipboardCheck className="size-4" aria-hidden="true" />
                             {tReadiness('title')}
                         </Link>
+                        {canExport ? (
+                            <Link href={APP_ROUTES.exports(workspaceSlug, book.id)} className={buttonVariants({ variant: 'secondary' })} id="book-exports">
+                                <FileDown className="size-4" aria-hidden="true" />
+                                {tExports('title')}
+                            </Link>
+                        ) : null}
                         <Link href={APP_ROUTES.manuscript(workspaceSlug, book.id)} className={buttonVariants({ variant: 'secondary' })} id="book-manuscript">
                             <BookText className="size-4" aria-hidden="true" />
                             {tManuscript('title')}

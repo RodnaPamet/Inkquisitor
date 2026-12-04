@@ -29,6 +29,8 @@ const STAGE_WORDS: Readonly<Record<string, string>> = {
 
 export interface BiblePdfMeta {
     workspaceName: string;
+    /** The author's name as published (6.2: the book's pen name, else the workspace OWNER's account name); none prints nothing. */
+    byline?: string | null;
     /** ISO timestamp. */
     generatedAt: string;
 }
@@ -102,6 +104,7 @@ export function renderBiblePdf(bundle: BibleBundle, meta: BiblePdfMeta): Promise
     const elements = sortElements(bundle.elements);
     const { book } = bundle;
     doc.font(PDF_FONT.regular).fontSize(11).fillColor(PALETTE.text);
+    if (meta.byline) text(doc, `By ${meta.byline}`, { lineGap: 2 });
     if (book.logline !== null) text(doc, book.logline, { lineGap: 2 });
     doc.moveDown(0.5);
     const details = [`Stage: ${STAGE_WORDS[book.stage] ?? book.stage}`];

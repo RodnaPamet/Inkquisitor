@@ -1,0 +1,178 @@
+/**
+ * The Exports page (Phase 6.2, D39), rendered: what each export's state says (a failure worded from its code, never
+ * the server's sentence; an expired file offered for rebuild), why an EPUB is not store-ready, EPUBCheck's messages as
+ * plain text, Download and Rebuild only where the row allows them, the request form sending codes only and wording a
+ * refusal (an empty book, rule 6) from its reason; a viewer without `books.export` gets nothing to press; axe.
+ */
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { axe } from 'jest-axe';
+import { Toaster } from 'sonner';
+
+jest.mock('next/navigation', () => ({
+    useRouter: () => ({ push: jest.fn(), refresh: jest.fn(), replace: jest.fn(), back: jest.fn(), forward: jest.fn(), prefetch: jest.fn() }),
+    usePathname: () => '/w/ada/books/book_1/exports',
+    useSearchParams: () => new URLSearchParams(),
+}));
+
+import { ExportsPage } from '@/components/exports/ExportsPage';
+import { KeyboardShortcutProvider } from '@/lib/hooks/use-keyboard-shortcut';
+import type { ExportsPageView, ExportView } from '@/lib/export/api-client';
+import { mockFetch } from '../helpers/bible-ui';
+
+const BOOK = { id: 'book_1', title: 'The Salt Roads' };
+const API = '/api/w/ada/books/book_1/exports';
+
+function exportOf(over: Partial<ExportView> & Pick<ExportView, 'id' | 'kind' | 'status'>): ExportView {
+    return {
+        options: { kind: over.kind } as ExportView['options'],
+        failureReason: null,
+        storeReady: false,
+        storeReadyReasons: [],
+        validation: null,
+        fileName: null,
+        sizeBytes: null,
+        pages: null,
+        hasCover: false,
+        downloadable: false,
+        rebuildable: false,
+        rebuildOfId: null,
+        createdAt: '2026-12-04T10:00:00.000Z',
+        finishedAt: null,
+        expiresAt: null,
+        versionKeptUntil: over.rebuildable ? '2027-12-04T10:00:00.000Z' : null,
+        versionGone: false,
+        ...over,
+    };
+}
+
+const READY_DOCX = exportOf({ id: 'ex_docx', kind: 'MANUSCRIPT_DOCX', status: 'READY', sizeBytes: 40_960, downloadable: true, rebuildable: true, fileName: 'the-salt-roads.docx' });
+const EPUB_NOT_READY = exportOf({
+    id: 'ex_epub',
+    kind: 'EPUB',
+    status: 'READY',
+    sizeBytes: 204_800,
+    downloadable: true,
+    rebuildable: true,
+    storeReadyReasons: ['NO_COVER', 'EPUBCHECK_FAILED'],
+    validation: {
+        passed: false,
+        version: '5.3.0',
+        counts: { fatal: 0, error: 1, warning: 0, usage: 0 },
+        messages: [{ id: 'RSC-005', severity: 'ERROR', path: 'OEBPS/chapter_0.xhtml', line: 12, column: 4, text: '<b>Error while parsing</b> the file' }],
+        cut: false,
+    },
+});
+const FAILED_PDF = exportOf({ id: 'ex_pdf', kind: 'PRINT_PDF', status: 'FAILED', failureReason: 'SCAN_INFECTED' });
+const EXPIRED_MD = exportOf({ id: 'ex_md', kind: 'BIBLE_MARKDOWN', status: 'EXPIRED', rebuildable: true });
+
+function page(over: Partial<ExportsPageView> = {}): ExportsPageView {
+    return {
+        book: BOOK,
+        exports: [READY_DOCX, EPUB_NOT_READY, FAILED_PDF, EXPIRED_MD],
+        truncated: false,
+        cover: null,
+        coverMinimums: { asOf: '2026-12-04', recommended: { width: 1600, height: 2560 } },
+        holds: { words: 82_000, scenes: 40, elements: 12 },
+        ...over,
+    };
+}
+
+function mount(initial: ExportsPageView | null) {
+    return render(
+        <KeyboardShortcutProvider>
+            <ExportsPage workspaceSlug="ada" book={BOOK} initial={initial} />
+            <Toaster />
+        </KeyboardShortcutProvider>,
+    );
+}
+
+describe('ExportsPage', () => {
+    beforeEach(() => mockFetch({ [`GET ${API}`]: { json: page() } }));
+
+    it('words each state from its code and offers only what the row allows', async () => {
+        mount(page());
+        expect(within(screen.getByTestId('export-status-ex_pdf')).getByText('The virus scan flagged the built file, so it was not kept.')).toBeInTheDocument();
+        expect(within(screen.getByTestId('export-status-ex_md')).getByText('Expired')).toBeInTheDocument();
+
+        expect(document.getElementById('export-download-ex_docx')).not.toBeNull();
+        expect(document.getElementById('export-rebuild-ex_docx')).not.toBeNull();
+        // A failed export has no file and recorded no version; an expired one has no file but can be built again.
+        expect(document.getElementById('export-download-ex_pdf')).toBeNull();
+        expect(document.getElementById('export-rebuild-ex_pdf')).toBeNull();
+        expect(document.getElementById('export-download-ex_md')).toBeNull();
+        expect(document.getElementById('export-rebuild-ex_md')).not.toBeNull();
+    });
+
+    it('says how long each export can be rebuilt exactly, and plainly when it no longer can (owner decision 2026-12-04)', () => {
+        const readyGone = exportOf({ id: 'ex_gone', kind: 'MANUSCRIPT_DOCX', status: 'READY', downloadable: true, versionGone: true });
+        const expiredGone = exportOf({ id: 'ex_old', kind: 'EPUB', status: 'EXPIRED', versionGone: true });
+        mount(page({ exports: [READY_DOCX, EXPIRED_MD, readyGone, expiredGone] }));
+
+        for (const id of ['ex_docx', 'ex_md']) {
+            const kept = screen.getByTestId(`export-version-kept-${id}`);
+            expect(kept).toHaveTextContent(/kept until at least/);
+            expect(kept).toHaveTextContent(/2027/);
+        }
+        const ready = within(screen.getByTestId('export-status-ex_gone'));
+        expect(ready.getByText('Its version is gone: once this file is deleted it can no longer be rebuilt exactly.')).toBeInTheDocument();
+        expect(screen.queryByTestId('export-version-kept-ex_gone')).toBeNull();
+        expect(document.getElementById('export-rebuild-ex_gone')).toBeNull();
+        const expired = within(screen.getByTestId('export-status-ex_old'));
+        expect(expired.getByText('The file was deleted, and its version is gone: it can no longer be rebuilt exactly.')).toBeInTheDocument();
+        expect(document.getElementById('export-rebuild-ex_old')).toBeNull();
+    });
+
+    it('says why an EPUB is not store-ready and shows EPUBCheck’s messages as text', async () => {
+        mount(page());
+        expect(screen.getByText('Not store-ready')).toBeInTheDocument();
+        expect(screen.getByText('It has no cover image.')).toBeInTheDocument();
+        expect(screen.getByText('EPUBCheck found errors.')).toBeInTheDocument();
+
+        fireEvent.click(document.getElementById('export-validation-ex_epub')!);
+        const dialog = await screen.findByRole('dialog');
+        expect(within(dialog).getByText(/Did not pass EPUBCheck 5\.3\.0\./)).toBeInTheDocument();
+        expect(within(dialog).getByText('ERROR RSC-005')).toBeInTheDocument();
+        expect(within(dialog).getByText('OEBPS/chapter_0.xhtml:12:4')).toBeInTheDocument();
+        // The sentence is rendered as text, its markup visible and never parsed.
+        expect(within(dialog).getByText('<b>Error while parsing</b> the file')).toBeInTheDocument();
+        expect(dialog.querySelector('b')).toBeNull();
+    });
+
+    it('requests an export with codes only, and words an empty book’s refusal from its reason', async () => {
+        const { requests } = mockFetch({
+            [`GET ${API}`]: { json: page() },
+            [`POST ${API}`]: { status: 400, json: { error: { code: 'VALIDATION_ERROR', message: 'server words', details: { reason: 'EMPTY_MANUSCRIPT' } } } },
+        });
+        mount(page());
+        fireEvent.click(document.getElementById('exports-new')!);
+        const dialog = await screen.findByRole('dialog');
+        fireEvent.click(within(dialog).getByRole('radio', { name: /^EPUB/ }));
+        fireEvent.click(document.getElementById('exports-request-submit')!);
+
+        await waitFor(() => expect(requests.some((r) => r.method === 'POST')).toBe(true));
+        const sent = requests.find((r) => r.method === 'POST')!;
+        expect(sent.url).toBe(API);
+        expect(sent.body).toMatchObject({ kind: 'EPUB' });
+        // Nothing but codes and booleans leaves the page.
+        for (const value of Object.values(sent.body as Record<string, unknown>)) expect(['string', 'boolean']).toContain(typeof value);
+        expect(await screen.findByText('The manuscript has no scene with words yet, so there is nothing to export.')).toBeInTheDocument();
+        expect(screen.queryByText('server words')).toBeNull();
+    });
+
+    it('shows the empty list as empty', () => {
+        mount(page({ exports: [] }));
+        expect(document.getElementById('exports-empty')).toHaveTextContent('No exports yet.');
+    });
+
+    it('offers a viewer without books.export nothing to press', () => {
+        mount(null);
+        expect(document.getElementById('exports-not-permitted')).not.toBeNull();
+        expect(document.getElementById('exports-new')).toBeNull();
+        expect(screen.queryByRole('button', { name: /Download|Rebuild|Build export/ })).toBeNull();
+    });
+
+    it('has no axe violations', async () => {
+        const { container } = mount(page());
+        expect(await axe(container)).toHaveNoViolations();
+    });
+});

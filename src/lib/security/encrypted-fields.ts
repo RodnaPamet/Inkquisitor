@@ -42,7 +42,7 @@
 export type EncryptedFieldManifest = Readonly<Record<string, readonly string[]>>;
 
 export const ENCRYPTED_FIELDS: EncryptedFieldManifest = Object.freeze({
-    Book: Object.freeze(['logline']),
+    Book: Object.freeze(['logline', 'penName']),
     BibleElement: Object.freeze(['summary']),
     BibleField: Object.freeze(['value']),
     BibleRelation: Object.freeze(['note']),
@@ -91,6 +91,11 @@ export const ENCRYPTED_FIELDS: EncryptedFieldManifest = Object.freeze({
     StoryThreadSceneLink: Object.freeze(['quote']),
     SceneCard: Object.freeze(['goal', 'conflict', 'outcome', 'change']),
     SceneCardVersion: Object.freeze(['snapshot']),
+    // Phase 6.2 (D39): an export's recorded version (the manuscript or bible it was built from), the key its stored file
+    // is sealed under, EPUBCheck's message sentences (a message may quote the book), and a cover image's key.
+    ExportSnapshot: Object.freeze(['payload']),
+    Export: Object.freeze(['fileKey', 'validationMessages']),
+    ExportCover: Object.freeze(['fileKey']),
 });
 
 /** The lookups the extension runs per operation, compiled once per manifest. */

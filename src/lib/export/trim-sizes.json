@@ -1,0 +1,12 @@
+{
+    "$comment": "The print trim sizes (Phase 6.2, decision D39). Data, not code: a size is added here and nowhere else. Sizes in millimetres (an inch is 25.4 mm); marginMm is the outside, top and bottom margin; fontPt the text size. Checked against the print-on-demand services' published trim lists on asOf.",
+    "asOf": "2026-12-04",
+    "default": "5.5x8.5",
+    "sizes": [
+        { "id": "5x8", "widthMm": 127, "heightMm": 203.2, "marginMm": 15, "fontPt": 10.5 },
+        { "id": "5.25x8", "widthMm": 133.35, "heightMm": 203.2, "marginMm": 15, "fontPt": 10.5 },
+        { "id": "5.5x8.5", "widthMm": 139.7, "heightMm": 215.9, "marginMm": 16, "fontPt": 11 },
+        { "id": "6x9", "widthMm": 152.4, "heightMm": 228.6, "marginMm": 18, "fontPt": 11.5 },
+        { "id": "A5", "widthMm": 148, "heightMm": 210, "marginMm": 16, "fontPt": 11 }
+    ]
+}
