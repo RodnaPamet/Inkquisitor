@@ -20,7 +20,7 @@ import { ReadinessPage } from '@/components/readiness/ReadinessPage';
 import { KeyboardShortcutProvider } from '@/lib/hooks/use-keyboard-shortcut';
 import type { ContinuityPage as ContinuityData, ThreadView } from '@/lib/continuity/api-client';
 import { evaluateReadiness } from '@/lib/readiness/checklist';
-import type { ReadinessReadModel } from '@/lib/readiness/read-model';
+import { noMaterialsRead, type ReadinessReadModel } from '@/lib/readiness/read-model';
 import type { BookReadinessView } from '@/lib/readiness/vocabulary';
 import { mockFetch } from '../helpers/bible-ui';
 
@@ -43,12 +43,13 @@ function model(over: Partial<ReadinessReadModel> = {}): ReadinessReadModel {
         threads: { total: 0, handled: 0, unhandled: 0, firstUnhandled: [] },
         stale: { population: 0, standing: 0, firstStanding: [] },
         proseCompareCut: false,
+        materials: noMaterialsRead(),
         ...over,
     };
 }
 
 function view(over: Partial<ReadinessReadModel> = {}): BookReadinessView {
-    return evaluateReadiness(model(over), { logline: null, genre: 'Fantasy', audience: 'Adult', penName: null });
+    return evaluateReadiness(model(over), { logline: null, genre: 'Fantasy', audience: 'Adult', penName: null, version: 1 });
 }
 
 function mount(initial: BookReadinessView, canEdit = true) {
@@ -136,15 +137,15 @@ describe('the Readiness page', () => {
     });
 
     it('saves the book details through the book’s own PATCH, then reads readiness again', async () => {
-        const after = evaluateReadiness(model({ book: { ...model().book, hasLogline: true } }), { logline: 'A keeper relights the lamp.', genre: 'Fantasy', audience: 'Adult', penName: null });
+        const after = evaluateReadiness(model({ book: { ...model().book, hasLogline: true } }), { logline: 'A keeper relights the lamp.', genre: 'Fantasy', audience: 'Adult', penName: null, version: 1 });
         const { requests } = mockFetch({ [`PATCH ${API}`]: { json: { book: {} } }, [`GET ${API}/readiness`]: { json: { readiness: after } } });
         mount(view());
         fireEvent.change(screen.getByLabelText('Logline'), { target: { value: 'A keeper relights the lamp.' } });
         await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save details' })));
         await waitFor(() => expect(itemEl('concept.logline')).toHaveAttribute('data-status', 'DONE'));
-        // Only the field the author changed: the book's PATCH has no base version, so sending genre and audience back
-        // as this page loaded them would overwrite a change made elsewhere meanwhile (a lost update).
-        expect(requests.filter((r) => r.method === 'PATCH')).toEqual([{ method: 'PATCH', url: API, body: { logline: 'A keeper relights the lamp.' } }]);
+        // Only the field the author changed, with the version the edit began from (#82): a field left alone is never
+        // sent back over a change made elsewhere, and a newer version is refused.
+        expect(requests.filter((r) => r.method === 'PATCH')).toEqual([{ method: 'PATCH', url: API, body: { logline: 'A keeper relights the lamp.', baseVersion: 1 } }]);
     });
 
     it('a cleared field is sent as null; a save that changes nothing sends nothing (an empty PATCH is refused)', async () => {
@@ -154,7 +155,7 @@ describe('the Readiness page', () => {
         expect(requests.filter((r) => r.method === 'PATCH')).toEqual([]);
         fireEvent.change(screen.getByLabelText('Audience'), { target: { value: '  ' } });
         await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save details' })));
-        await waitFor(() => expect(requests.filter((r) => r.method === 'PATCH')).toEqual([{ method: 'PATCH', url: API, body: { audience: null } }]));
+        await waitFor(() => expect(requests.filter((r) => r.method === 'PATCH')).toEqual([{ method: 'PATCH', url: API, body: { audience: null, baseVersion: 1 } }]));
     });
 
     it('the pen name (6.2) is a detail of its own: saved alone, and cleared as null', async () => {
@@ -162,11 +163,48 @@ describe('the Readiness page', () => {
         mount(view());
         fireEvent.change(screen.getByLabelText('Author name as published'), { target: { value: 'Mary Shelley' } });
         await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save details' })));
-        await waitFor(() => expect(requests.filter((r) => r.method === 'PATCH')).toEqual([{ method: 'PATCH', url: API, body: { penName: 'Mary Shelley' } }]));
+        await waitFor(() => expect(requests.filter((r) => r.method === 'PATCH')).toEqual([{ method: 'PATCH', url: API, body: { penName: 'Mary Shelley', baseVersion: 1 } }]));
+    });
+
+    it('a save refused VERSION_CONFLICT (#82) holds the edits and asks; "keep my edits" re-bases, never retries unasked', async () => {
+        let calls = 0;
+        const { requests } = mockFetch({
+            [`PATCH ${API}`]: () => (++calls === 1 ? { status: 409, json: { error: { code: 'CONFLICT', message: 'x', details: { reason: 'VERSION_CONFLICT', currentVersion: 4, baseVersion: 1 } } } } : { json: { book: {} } }),
+            [`GET ${API}/readiness`]: { json: { readiness: view() } },
+        });
+        mount(view());
+        fireEvent.change(screen.getByLabelText('Genre'), { target: { value: 'Gothic' } });
+        await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save details' })));
+        const notice = await screen.findByTestId('readiness-details-conflict');
+        expect(notice).toHaveTextContent('saved by someone else');
+        // Held: the edit stays in the box, nothing more is sent, and saving is closed until the author chooses.
+        expect(screen.getByLabelText('Genre')).toHaveValue('Gothic');
+        expect(screen.getByRole('button', { name: 'Save details' })).toBeDisabled();
+        expect(requests.filter((r) => r.method === 'PATCH')).toHaveLength(1);
+        await act(async () => fireEvent.click(within(notice).getByRole('button', { name: 'Keep my edits' })));
+        expect(requests.filter((r) => r.method === 'PATCH')).toHaveLength(1);
+        await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save details' })));
+        await waitFor(() => expect(requests.filter((r) => r.method === 'PATCH')).toHaveLength(2));
+        expect(requests.filter((r) => r.method === 'PATCH')[1].body).toEqual({ genre: 'Gothic', baseVersion: 4 });
+    });
+
+    it('"reload" after a conflict drops the edits and reads the book again', async () => {
+        const after = evaluateReadiness(model(), { logline: null, genre: 'Horror', audience: 'Adult', penName: null, version: 4 });
+        const { requests } = mockFetch({
+            [`PATCH ${API}`]: { status: 409, json: { error: { code: 'CONFLICT', message: 'x', details: { reason: 'VERSION_CONFLICT', currentVersion: 4, baseVersion: 1 } } } },
+            [`GET ${API}/readiness`]: { json: { readiness: after } },
+        });
+        mount(view());
+        fireEvent.change(screen.getByLabelText('Genre'), { target: { value: 'Gothic' } });
+        await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save details' })));
+        await act(async () => fireEvent.click(within(await screen.findByTestId('readiness-details-conflict')).getByRole('button', { name: 'Reload' })));
+        await waitFor(() => expect(screen.getByLabelText('Genre')).toHaveValue('Horror'));
+        expect(screen.queryByTestId('readiness-details-conflict')).toBeNull();
+        expect(requests.filter((r) => r.method === 'PATCH')).toHaveLength(1);
     });
 
     it('a reader reads: no path control and no form, the details as text', () => {
-        mount(evaluateReadiness(model(), { logline: null, genre: 'Fantasy', audience: 'Adult', penName: 'Mary Shelley' }), false);
+        mount(evaluateReadiness(model(), { logline: null, genre: 'Fantasy', audience: 'Adult', penName: 'Mary Shelley', version: 1 }), false);
         expect(screen.queryByRole('radiogroup')).toBeNull();
         expect(screen.queryByRole('button', { name: 'Save details' })).toBeNull();
         expect(screen.getByText('Fantasy')).toBeInTheDocument();

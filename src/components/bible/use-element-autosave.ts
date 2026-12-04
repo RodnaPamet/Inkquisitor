@@ -50,7 +50,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FieldValue } from '@/lib/bible/field-values';
-import { BIBLE_API, BibleApiError, bibleFetch, reasonOf, type ElementView, type FieldsSaveResult } from '@/lib/bible/api-client';
+import { BIBLE_API, bibleFetch, conflictVersionOf, reasonOf, type ElementView, type FieldsSaveResult } from '@/lib/bible/api-client';
 
 export type AutosaveState = 'idle' | 'pending' | 'saving' | 'saved' | 'error' | 'conflict';
 
@@ -184,13 +184,6 @@ export interface UseElementAutosaveResult {
 
 /** Debounce before a save: long enough that steady typing is one version. */
 export const AUTOSAVE_DEBOUNCE_MS = 1000;
-
-/** The version a `VERSION_CONFLICT` refusal says the element is at, or null for any other error. */
-function conflictVersionOf(err: unknown): number | null {
-    if (!(err instanceof BibleApiError) || err.reason !== 'VERSION_CONFLICT') return null;
-    const v = (err.details as { currentVersion?: unknown } | null)?.currentVersion;
-    return typeof v === 'number' && Number.isInteger(v) ? v : null;
-}
 
 function refusedKeys(details: unknown): string[] {
     const fields = (details as { fields?: unknown } | null)?.fields;

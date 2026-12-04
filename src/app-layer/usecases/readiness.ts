@@ -20,6 +20,7 @@ import { BookRepository } from '@/app-layer/repositories/book.repository';
 import { ContinuityFactRepository } from '@/app-layer/repositories/continuity.repository';
 import { DraftMismatchRepository, SceneDraftReadRepository } from '@/app-layer/repositories/draft-facts.repository';
 import { FactProposalRepository } from '@/app-layer/repositories/fact-layer.repository';
+import { AuthorBioVersionRepository, MaterialVersionRepository } from '@/app-layer/repositories/materials.repository';
 import { ProseCheckRepository } from '@/app-layer/repositories/prose-check.repository';
 import { ReadinessRepository, type CoreFieldRows, type SceneFactRow } from '@/app-layer/repositories/readiness.repository';
 import { PublishingPathInput } from '@/app-layer/schemas/readiness';
@@ -34,7 +35,17 @@ import { proseConfigKey, proseTextKey } from '@/lib/prose-checks/keys';
 import { PROSE_RULE_IDS, PROSE_RULES_VERSION, proseRuleShown } from '@/lib/prose-checks/vocabulary';
 import { evaluateReadiness, sceneIdsListed } from '@/lib/readiness/checklist';
 import type { CoreFieldsRead, ReadinessReadModel, SceneRead } from '@/lib/readiness/read-model';
-import { READINESS_MISSING_SHOWN_MAX, READINESS_PROSE_TEXT_BYTES_MAX, type BookReadinessView, type PublishingPath } from '@/lib/readiness/vocabulary';
+import { decodeMaterialContent } from '@/lib/materials/storage';
+import { MATERIAL_QUESTIONS, type MaterialItem, type MaterialKind } from '@/lib/materials/vocabulary';
+import {
+    READINESS_MISSING_SHOWN_MAX,
+    READINESS_PROSE_TEXT_BYTES_MAX,
+    SUBMISSION_MATERIAL_KINDS,
+    type BookReadinessView,
+    type MaterialCurrency,
+    type PublishingPath,
+    type SubmissionMaterialKind,
+} from '@/lib/readiness/vocabulary';
 import { requireBook } from './bible-common';
 import { readBookCheckSetup } from './prose-check-setup';
 
@@ -61,6 +72,45 @@ function coreFieldsRead(rows: CoreFieldRows, required: ReadonlyArray<{ kind: str
         incompleteElements: rows.incompleteCount,
         incomplete: rows.incomplete.map((e) => ({ id: e.id, kind: e.kind, name: e.name, missingFields: (perKind.get(e.kind) ?? 0) - e.filled })),
     };
+}
+
+/** Material questions there are at most (a book's, and the bio's): the bound of a latest-answer read. */
+const MATERIAL_QUESTION_KEYS_MAX = Object.values(MATERIAL_QUESTIONS).reduce((n, qs) => n + qs.length, 0);
+
+/**
+ * A material's newest version against what it cites (6.H-a, #91): CURRENT while every answer it cites is still its
+ * question's latest revision and every fact it cites is live; OUTDATED otherwise. A sentence the author wrote cites
+ * nothing, so an edited version is as current as the sentences it kept. (A book detail it cites — the title, the
+ * logline — has no history to compare against, and is not counted.)
+ */
+export function materialCurrency(items: readonly MaterialItem[], currentAnswers: ReadonlySet<string>, liveFacts: ReadonlySet<string>): MaterialCurrency {
+    for (const item of items)
+        for (const s of item.sources) {
+            if (s.type === 'ANSWER' && !currentAnswers.has(s.id)) return 'OUTDATED';
+            if (s.type === 'FACT' && !liveFacts.has(s.id)) return 'OUTDATED';
+        }
+    return 'CURRENT';
+}
+
+/** The submission materials' currency (6.H-a, #91): each kind's newest version, read and compared in a few statements. */
+async function readMaterials(db: Parameters<Parameters<typeof runInWorkspaceContext>[1]>[0], ctx: WorkspaceRequestContext, bookId: string): Promise<ReadinessReadModel['materials']> {
+    const versions = await MaterialVersionRepository.latestOfEach(db, ctx.workspaceId, bookId);
+    const bio = await AuthorBioVersionRepository.latest(db, ctx.workspaceId);
+    const decoded = new Map<MaterialKind, { items: MaterialItem[]; versionNumber: number }>();
+    for (const v of versions) decoded.set(v.kind as MaterialKind, { items: decodeMaterialContent(v.kind as MaterialKind, v.content), versionNumber: v.versionNumber });
+    if (bio) decoded.set('AUTHOR_BIO', { items: decodeMaterialContent('AUTHOR_BIO', bio.content), versionNumber: bio.versionNumber });
+    const answers = new Set([
+        ...(await ReadinessRepository.latestMaterialAnswerIds(db, ctx.workspaceId, bookId, MATERIAL_QUESTION_KEYS_MAX)),
+        ...(bio ? await ReadinessRepository.latestBioAnswerIds(db, ctx.workspaceId, MATERIAL_QUESTION_KEYS_MAX) : []),
+    ]);
+    const cited = [...new Set([...decoded.values()].flatMap((d) => d.items.flatMap((i) => i.sources.filter((s) => s.type === 'FACT').map((s) => s.id))))];
+    const live = new Set(await ReadinessRepository.liveFactIds(db, ctx.workspaceId, bookId, cited));
+    const byKind = {} as ReadinessReadModel['materials']['byKind'];
+    for (const kind of SUBMISSION_MATERIAL_KINDS as SubmissionMaterialKind[]) {
+        const d = decoded.get(kind);
+        byKind[kind] = d ? { state: materialCurrency(d.items, answers, live), versionNumber: d.versionNumber } : { state: 'NONE', versionNumber: 0 };
+    }
+    return { any: decoded.size > 0, byKind };
 }
 
 function sceneOrder(a: SceneFactRow, b: SceneFactRow): number {
@@ -163,8 +213,9 @@ export async function getBookReadiness(ctx: WorkspaceRequestContext, bookId: str
             },
             stale: { population: stale.population, standing: stale.standing, firstStanding: stale.first },
             proseCompareCut: compareCut,
+            materials: await readMaterials(db, ctx, bookId),
         };
-        return evaluateReadiness(model, { logline: live.logline, genre: live.genre, audience: live.audience, penName: live.penName });
+        return evaluateReadiness(model, { logline: live.logline, genre: live.genre, audience: live.audience, penName: live.penName, version: live.version });
     });
 }
 

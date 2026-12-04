@@ -109,6 +109,13 @@ export function reasonOf(err: unknown): string | null {
     return err instanceof BibleApiError ? err.reason : null;
 }
 
+/** The version a `VERSION_CONFLICT` refusal says the entry (or the book's details, #82) is at, or null for any other error. */
+export function conflictVersionOf(err: unknown): number | null {
+    if (!(err instanceof BibleApiError) || err.reason !== 'VERSION_CONFLICT') return null;
+    const v = (err.details as { currentVersion?: unknown } | null)?.currentVersion;
+    return typeof v === 'number' && Number.isInteger(v) ? v : null;
+}
+
 /** A JSON request to the bible API; throws `BibleApiError` on a non-2xx answer. */
 export async function bibleFetch<T>(url: string, init: { method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; body?: unknown; signal?: AbortSignal } = {}): Promise<T> {
     const res = await fetch(url, {

@@ -196,4 +196,34 @@ export const ReadinessRepository = {
             LIMIT ${take}`;
         return { population: counts?.population ?? 0, standing: counts?.standing ?? 0, first };
     },
+
+    /**
+     * Phase 6.H-a (#91): the ids of each material question's LATEST answer revision of a book (a cleared answer is a
+     * revision too), and of the workspace's author bio. Ids only, no text: a material version citing any other answer
+     * id was drafted from an answer since revised. Bounded by the question catalogue.
+     */
+    async latestMaterialAnswerIds(db: Db, workspaceId: string, bookId: string, take: number): Promise<string[]> {
+        const rows = await db.$queryRaw<Array<{ id: string }>>`
+            SELECT DISTINCT ON ("kind", "questionKey") "id" FROM "MaterialAnswer"
+            WHERE "workspaceId" = ${workspaceId} AND "bookId" = ${bookId}
+            ORDER BY "kind", "questionKey", "revision" DESC
+            LIMIT ${take}`;
+        return rows.map((r) => r.id);
+    },
+
+    async latestBioAnswerIds(db: Db, workspaceId: string, take: number): Promise<string[]> {
+        const rows = await db.$queryRaw<Array<{ id: string }>>`
+            SELECT DISTINCT ON ("questionKey") "id" FROM "AuthorBioAnswer"
+            WHERE "workspaceId" = ${workspaceId}
+            ORDER BY "questionKey", "revision" DESC
+            LIMIT ${take}`;
+        return rows.map((r) => r.id);
+    },
+
+    /** Of `ids`, the book's facts still live (not invalidated): a material citing another fact is out of date. */
+    async liveFactIds(db: Db, workspaceId: string, bookId: string, ids: readonly string[]): Promise<string[]> {
+        if (ids.length === 0) return [];
+        const rows = await db.storyFact.findMany({ where: { workspaceId, bookId, id: { in: [...ids] }, supersededAt: null }, select: { id: true }, take: ids.length });
+        return rows.map((r) => r.id);
+    },
 };

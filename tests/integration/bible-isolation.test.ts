@@ -69,7 +69,7 @@ describe("A's owner, through the usecases, reaches nothing of B's", () => {
         const before = await bState();
         const b1 = bBible;
         const attempts: Array<() => Promise<unknown>> = [
-            () => updateBook(actx, b1.bookId, { title: 'taken' }),
+            () => updateBook(actx, b1.bookId, { title: 'taken', baseVersion: 1 }),
             () => deleteBook(actx, b1.bookId),
             () => createElement(actx, b1.bookId, { kind: 'THEME', name: 'Intrusion' }),
             () => updateElement(actx, b1.bookId, b1.characterId, { name: 'taken', baseVersion: 1 }),

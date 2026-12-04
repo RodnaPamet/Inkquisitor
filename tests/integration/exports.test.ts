@@ -16,7 +16,8 @@ import * as http from 'node:http';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { prisma } from '@/lib/db';
-import { createBook, deleteBook, updateBook } from '@/app-layer/usecases/books';
+import { createBook, deleteBook } from '@/app-layer/usecases/books';
+import { patchBook } from '../helpers/books';
 import { createElement } from '@/app-layer/usecases/bible-elements';
 import { createChapter, createPart, createScene, deleteChapter, deletePart, deleteScene } from '@/app-layer/usecases/manuscript';
 import { saveSceneText } from '@/app-layer/usecases/manuscript-scenes';
@@ -220,7 +221,7 @@ describe('the byline (owner decision 2026-12-04)', () => {
         expect(biblePdfBefore).not.toContain('Quentin');
 
         // A pen name: every export prints it instead.
-        await updateBook(ctx, bookId, { penName: '<b>Mary</b> Shelley' });
+        await patchBook(ctx, bookId, { penName: '<b>Mary</b> Shelley' });
         const after = await exportNow(editor, bookId, { kind: 'MANUSCRIPT_DOCX' });
         const afterText = docxText((await download(editor, bookId, after.requested.id)).served.bytes);
         expect(afterText).toContain('by Mary Shelley');

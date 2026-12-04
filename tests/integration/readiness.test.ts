@@ -8,7 +8,8 @@
  */
 import { randomBytes } from 'node:crypto';
 import { prisma } from '@/lib/db';
-import { createBook, deleteBook, updateBook } from '@/app-layer/usecases/books';
+import { createBook, deleteBook } from '@/app-layer/usecases/books';
+import { patchBook } from '../helpers/books';
 import { createElement, updateElementFields } from '@/app-layer/usecases/bible-elements';
 import { createThread, deleteThread, dismissStaleFlag, getContinuityPage, updateThread } from '@/app-layer/usecases/continuity';
 import { createChapter, createScene, deleteChapter, deleteScene } from '@/app-layer/usecases/manuscript';
@@ -71,11 +72,11 @@ describe('never cached past a change (6.H item 4)', () => {
         const ctx = workspaceCtx(await createAccount());
         const book = await newBook(ctx);
         expect(itemOf(await getBookReadiness(ctx, book.id), 'concept.logline').status).toBe('MISSING');
-        await updateBook(ctx, book.id, { logline: 'A keeper must relight the lamp before the ferry comes in.', genre: 'Literary fiction', audience: 'Adult' });
+        await patchBook(ctx, book.id, { logline: 'A keeper must relight the lamp before the ferry comes in.', genre: 'Literary fiction', audience: 'Adult' });
         let v = await getBookReadiness(ctx, book.id);
         expect(itemOf(v, 'concept.logline').status).toBe('DONE');
         expect(itemOf(v, 'concept.genre_audience').status).toBe('DONE');
-        expect(v.details).toEqual({ logline: 'A keeper must relight the lamp before the ferry comes in.', genre: 'Literary fiction', audience: 'Adult', penName: null });
+        expect(v.details).toEqual({ logline: 'A keeper must relight the lamp before the ferry comes in.', genre: 'Literary fiction', audience: 'Adult', penName: null, version: 2 });
 
         // The premise: created (its core fields empty), then filled field by field.
         const premise = await createElement(ctx, book.id, { kind: 'PREMISE', name: 'The seed' });
@@ -108,7 +109,7 @@ describe('never cached past a change (6.H item 4)', () => {
         expect(itemOf(await getBookReadiness(ctx, book.id), 'draft.scenes_pov_outcome').status).toBe('DONE');
         // The word count is assessed against the range its genre names (literary fiction for adults) — and is short.
         expect(itemOf(await getBookReadiness(ctx, book.id), 'draft.word_count')).toMatchObject({ status: 'MISSING', measure: { kind: 'words', position: 'BELOW', range: { key: 'adult-literary', reviewed: false } } });
-        await updateBook(ctx, book.id, { genre: 'Gardening' });
+        await patchBook(ctx, book.id, { genre: 'Gardening' });
         expect(itemOf(await getBookReadiness(ctx, book.id), 'draft.word_count')).toMatchObject({ status: 'NOT_ASSESSED', reason: 'GENRE_UNMAPPED' });
     });
 });
