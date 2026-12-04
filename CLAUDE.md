@@ -883,7 +883,9 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   frontmatter; the Markdown body is generated for reading and never imported.
   Rich text stays the stored HTML. Export is a function of the bible alone
   (no time, no id, fixed zip dates), so export → import into an empty book
-  (with `?bookDetails=apply`) → export is byte-identical; keep it so. An
+  (with `?bookDetails=apply`) → export gives back every file the import reads
+  byte for byte, and the whole zip when it carries no material or bio (6.H-a's
+  export-only `materials/` are drafted from answers, never imported); keep it so. An
   import is bounded (`readBoundedBytes`, 20 MiB), virus-scanned (`scanBuffer`:
   INFECTED always refused, an unavailable scan refused in `strict`), unzipped
   by `readZip` (never another unzipper: it bounds count, sizes, ratio and
