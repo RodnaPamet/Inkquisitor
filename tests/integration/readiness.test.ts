@@ -22,6 +22,11 @@ import { runWithoutRls } from '@/lib/db/rls-middleware';
 import type { BookReadinessView, ReadinessItemId, ReadinessItemResult } from '@/lib/readiness/vocabulary';
 import { answerAbout, citeAnswers } from '../helpers/continuity';
 import { seedMaterials } from '../helpers/materials';
+import { seedFactLayer } from '../helpers/facts';
+import { seedDraftMismatch } from '../helpers/manuscript';
+import { moveElementInOrder } from '@/app-layer/usecases/bible-order';
+import { decideFactProposal } from '@/app-layer/usecases/fact-proposals';
+import { decideDraftMismatch } from '@/app-layer/usecases/draft-mismatches';
 import { saveMaterialAnswers } from '@/app-layer/usecases/materials';
 import { addMember, createAccount, createBareUser, workspaceCtx } from '../helpers/workspaces';
 
@@ -113,6 +118,54 @@ describe('never cached past a change (6.H item 4)', () => {
         expect(itemOf(await getBookReadiness(ctx, book.id), 'draft.word_count')).toMatchObject({ status: 'MISSING', measure: { kind: 'words', position: 'BELOW', range: { key: 'adult-literary', reviewed: false } } });
         await patchBook(ctx, book.id, { genre: 'Gardening' });
         expect(itemOf(await getBookReadiness(ctx, book.id), 'draft.word_count')).toMatchObject({ status: 'NOT_ASSESSED', reason: 'GENRE_UNMAPPED' });
+    });
+});
+
+describe('never cached past a change: the outline, continuity, the draft and the path (6.H-a, item 4)', () => {
+    it('each of them is in the very next read', async () => {
+        const ctx = workspaceCtx(await createAccount());
+        const book = await newBook(ctx, { genre: 'Literary fiction', audience: 'Adult' });
+
+        // A beat: created unplaced, then placed in the story order.
+        const beat = await createElement(ctx, book.id, { kind: 'PLOT_BEAT', name: 'The light fails' });
+        expect(itemOf(await getBookReadiness(ctx, book.id), 'outline.beats_placed')).toMatchObject({ status: 'MISSING', measure: { kind: 'ratio', done: 0, total: 1 } });
+        await moveElementInOrder(ctx, book.id, beat.id, { baseVersion: beat.versionNumber, after: null, before: null });
+        expect(itemOf(await getBookReadiness(ctx, book.id), 'outline.beats_placed')).toMatchObject({ status: 'DONE', measure: { kind: 'ratio', done: 1, total: 1 } });
+
+        // A contradiction: raised by the fact layer, then decided.
+        await seedFactLayer(ctx, book.id, 'cache');
+        expect(itemOf(await getBookReadiness(ctx, book.id), 'outline.contradictions')).toMatchObject({ status: 'MISSING', measure: { kind: 'open', open: 1 } });
+        const contradiction = (await getContinuityPage(ctx, book.id)).contradictions.items[0];
+        await decideFactProposal(ctx, book.id, contradiction.id, { decision: 'INVALIDATE' });
+        expect(itemOf(await getBookReadiness(ctx, book.id), 'outline.contradictions')).toMatchObject({ status: 'DONE', measure: { kind: 'open', open: 0 } });
+
+        // A promise: open, then paid off.
+        const promise = await createThread(ctx, book.id, { kind: 'PROMISE', title: 'The second lamp' });
+        expect(itemOf(await getBookReadiness(ctx, book.id), 'revision.threads').status).toBe('MISSING');
+        await updateThread(ctx, book.id, promise.id, { baseVersion: 1, state: 'PAID_OFF' });
+        expect(itemOf(await getBookReadiness(ctx, book.id), 'revision.threads').status).toBe('DONE');
+
+        // A draft mismatch: raised by the night's reading, then decided.
+        const chapter = await createChapter(ctx, book.id, { title: 'One' });
+        const { mismatchId, sceneId } = await seedDraftMismatch(ctx, book.id, chapter.id);
+        expect(itemOf(await getBookReadiness(ctx, book.id), 'revision.draft_mismatches')).toMatchObject({ status: 'MISSING', measure: { kind: 'open', open: 1 } });
+        await decideDraftMismatch(ctx, book.id, mismatchId, { decision: 'BOTH_TRUE', explanation: 'Her eyes change colour in lamplight.' });
+        expect(itemOf(await getBookReadiness(ctx, book.id), 'revision.draft_mismatches')).toMatchObject({ status: 'DONE', measure: { kind: 'open', open: 0 } });
+
+        // The word count moves with the words.
+        const before = itemOf(await getBookReadiness(ctx, book.id), 'draft.word_count').measure;
+        const scene = await prisma.manuscriptScene.findUniqueOrThrow({ where: { id: sceneId }, select: { revision: true } });
+        await saveSceneText(ctx, book.id, sceneId, { html: `<p>${'Word '.repeat(500)}</p>`, baseRevision: scene.revision }, { enqueueProseCheck: async () => undefined });
+        const after = itemOf(await getBookReadiness(ctx, book.id), 'draft.word_count').measure;
+        expect(before).toMatchObject({ kind: 'words' });
+        expect(after).toMatchObject({ kind: 'words', words: 500 });
+        expect(after).not.toEqual(before);
+
+        // The path: chosen, then cleared.
+        await setPublishingPath(ctx, book.id, { path: 'TRADITIONAL' });
+        expect((await getBookReadiness(ctx, book.id)).submission.map((c) => c.path)).toEqual(['TRADITIONAL']);
+        await setPublishingPath(ctx, book.id, { path: null });
+        expect((await getBookReadiness(ctx, book.id)).submission.map((c) => c.path)).toEqual(['TRADITIONAL', 'SELF_PUBLISHING']);
     });
 });
 
