@@ -1,0 +1,280 @@
+{
+    "about": "The prose-check usefulness corpus (Phase 5.H-b, roadmap 5.H item 3, D36): eight public-domain novels across genres, each cut to its first 20,000 words. Provenance, licence and how the texts were made: docs/prose-check-corpus.md. Each book names the style sheet its own text keeps (so a finding is a departure from the book's own conventions) and its main characters (the filter-word subjects and the similar-names pairs).",
+    "books": [
+        {
+            "id": "hound",
+            "title": "The Hound of the Baskervilles",
+            "author": "Arthur Conan Doyle",
+            "published": 1902,
+            "genre": "mystery",
+            "ebook": 2852,
+            "sheet": {
+                "check_tense": "past",
+                "check_person": "first",
+                "check_spelling": "british",
+                "quote_marks": "double",
+                "tag_punctuation": "inside",
+                "avoided_words": [
+                    "suddenly",
+                    "somehow"
+                ],
+                "word_swaps": [
+                    "whilst → while"
+                ]
+            },
+            "characters": [
+                "Sherlock Holmes",
+                "John Watson",
+                "James Mortimer",
+                "Henry Baskerville",
+                "Charles Baskerville",
+                "Jack Stapleton",
+                "Beryl Stapleton",
+                "John Barrymore",
+                "Eliza Barrymore",
+                "Selden",
+                "Frankland",
+                "Laura Lyons"
+            ]
+        },
+        {
+            "id": "pride",
+            "title": "Pride and Prejudice",
+            "author": "Jane Austen",
+            "published": 1813,
+            "genre": "romance",
+            "ebook": 1342,
+            "sheet": {
+                "check_tense": "past",
+                "check_person": "third_omniscient",
+                "check_spelling": "british",
+                "quote_marks": "double",
+                "tag_punctuation": "inside",
+                "avoided_words": [
+                    "suddenly",
+                    "somehow"
+                ],
+                "word_swaps": [
+                    "amongst → among"
+                ]
+            },
+            "characters": [
+                "Elizabeth Bennet",
+                "Jane Bennet",
+                "Lydia Bennet",
+                "Kitty Bennet",
+                "Mary Bennet",
+                "Charles Bingley",
+                "Fitzwilliam Darcy",
+                "Charlotte Lucas",
+                "William Collins",
+                "George Wickham",
+                "Caroline Bingley",
+                "William Lucas"
+            ]
+        },
+        {
+            "id": "time-machine",
+            "title": "The Time Machine",
+            "author": "H. G. Wells",
+            "published": 1895,
+            "genre": "science fiction",
+            "ebook": 35,
+            "sheet": {
+                "check_tense": "past",
+                "check_person": "first",
+                "check_spelling": "british",
+                "quote_marks": "single",
+                "tag_punctuation": "inside",
+                "avoided_words": [
+                    "suddenly",
+                    "somehow"
+                ],
+                "word_swaps": [
+                    "towards → toward"
+                ]
+            },
+            "characters": [
+                "Filby",
+                "Weena",
+                "Hillyer"
+            ]
+        },
+        {
+            "id": "dracula",
+            "title": "Dracula",
+            "author": "Bram Stoker",
+            "published": 1897,
+            "genre": "horror",
+            "ebook": 345,
+            "sheet": {
+                "check_tense": "past",
+                "check_person": "first",
+                "check_spelling": "british",
+                "quote_marks": "double",
+                "tag_punctuation": "inside",
+                "avoided_words": [
+                    "suddenly",
+                    "somehow"
+                ],
+                "word_swaps": [
+                    "whilst → while"
+                ]
+            },
+            "characters": [
+                "Jonathan Harker",
+                "Mina Murray",
+                "Lucy Westenra",
+                "Dracula",
+                "Arthur Holmwood",
+                "Quincey Morris",
+                "John Seward",
+                "Abraham Van Helsing",
+                "Renfield"
+            ]
+        },
+        {
+            "id": "treasure",
+            "title": "Treasure Island",
+            "author": "Robert Louis Stevenson",
+            "published": 1883,
+            "genre": "adventure",
+            "ebook": 120,
+            "sheet": {
+                "check_tense": "past",
+                "check_person": "first",
+                "check_spelling": "british",
+                "quote_marks": "double",
+                "tag_punctuation": "inside",
+                "avoided_words": [
+                    "suddenly",
+                    "somehow"
+                ],
+                "word_swaps": [
+                    "amongst → among"
+                ]
+            },
+            "characters": [
+                "Jim Hawkins",
+                "Billy Bones",
+                "Black Dog",
+                "Pew",
+                "David Livesey",
+                "John Trelawney",
+                "Alexander Smollett",
+                "John Silver",
+                "Israel Hands",
+                "Ben Gunn",
+                "Tom Redruth",
+                "Abraham Gray"
+            ]
+        },
+        {
+            "id": "riders",
+            "title": "Riders of the Purple Sage",
+            "author": "Zane Grey",
+            "published": 1912,
+            "genre": "western",
+            "ebook": 1300,
+            "sheet": {
+                "check_tense": "past",
+                "check_person": "third_limited",
+                "check_spelling": "american",
+                "quote_marks": "double",
+                "tag_punctuation": "inside",
+                "avoided_words": [
+                    "suddenly",
+                    "somehow"
+                ],
+                "word_swaps": [
+                    "towards → toward"
+                ]
+            },
+            "characters": [
+                "Jane Withersteen",
+                "Lassiter",
+                "Bern Venters",
+                "Bess",
+                "Tull",
+                "Fay Larkin",
+                "Judkins",
+                "Oldring",
+                "Mildred Erne",
+                "Jerry Card",
+                "Dyer"
+            ]
+        },
+        {
+            "id": "call-wild",
+            "title": "The Call of the Wild",
+            "author": "Jack London",
+            "published": 1903,
+            "genre": "animal adventure",
+            "ebook": 215,
+            "sheet": {
+                "check_tense": "past",
+                "check_person": "third_limited",
+                "check_spelling": "american",
+                "quote_marks": "double",
+                "tag_punctuation": "inside",
+                "avoided_words": [
+                    "suddenly",
+                    "somehow"
+                ],
+                "word_swaps": [
+                    "towards → toward"
+                ]
+            },
+            "characters": [
+                "Buck",
+                "Spitz",
+                "Perrault",
+                "Francois",
+                "John Thornton",
+                "Manuel",
+                "Curly",
+                "Dave",
+                "Sol-leks",
+                "Billee",
+                "Joe",
+                "Pike",
+                "Dub",
+                "Hal",
+                "Charles",
+                "Mercedes",
+                "Hans",
+                "Pete"
+            ]
+        },
+        {
+            "id": "alice",
+            "title": "Alice's Adventures in Wonderland",
+            "author": "Lewis Carroll",
+            "published": 1865,
+            "genre": "children's fantasy",
+            "ebook": 11,
+            "sheet": {
+                "check_tense": "past",
+                "check_person": "third_limited",
+                "check_spelling": "british",
+                "quote_marks": "single",
+                "tag_punctuation": "inside",
+                "avoided_words": [
+                    "suddenly",
+                    "somehow"
+                ],
+                "word_swaps": [
+                    "whilst → while"
+                ]
+            },
+            "characters": [
+                "Alice",
+                "Dinah",
+                "Bill",
+                "Pat",
+                "Mabel",
+                "Ada"
+            ]
+        }
+    ]
+}

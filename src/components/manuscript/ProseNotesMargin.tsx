@@ -46,6 +46,8 @@ export interface ProseNotesMarginProps {
     canEdit: boolean;
     loadError: boolean;
     scheduled: ScheduleState;
+    /** 5.H-b (issue #73 item 3): every reread spent and the check still behind: show it failed, and Check now. */
+    stalled?: boolean;
     onActivate: (id: string | null) => void;
     onDismiss: (finding: ProseFindingView) => void;
     onRuleOff: (finding: ProseFindingView) => void;
@@ -58,7 +60,7 @@ function messageKey(f: ProseFindingView): string {
     return f.ruleId === 'banned-words' && typeof f.params.replacement === 'string' ? `rules.${f.ruleId}.messageSwap` : `rules.${f.ruleId}.message`;
 }
 
-export function ProseNotesMargin({ view, placedIds, unplaced, layout, activeId, canEdit, loadError, scheduled, onActivate, onDismiss, onRuleOff, onAccept, onCheckNow }: ProseNotesMarginProps) {
+export function ProseNotesMargin({ view, placedIds, unplaced, layout, activeId, canEdit, loadError, scheduled, stalled = false, onActivate, onDismiss, onRuleOff, onAccept, onCheckNow }: ProseNotesMarginProps) {
     const t = useTranslations('manuscript.proseChecks');
     const [filter, setFilter] = useState<ComboboxOption | null>(null);
     const activeRef = useRef<HTMLDivElement | null>(null);
@@ -83,12 +85,14 @@ export function ProseNotesMargin({ view, placedIds, unplaced, layout, activeId, 
         floor = top + (f.id === activeId ? activeHeight : NOTE_HEIGHT) + NOTE_GAP;
     }
 
-    const status = statusText(t, view, scheduled, loadError, placed.length);
+    const behind = view?.status === 'PENDING' || view?.status === 'NOT_CHECKED' || view?.status === 'OUTDATED';
+    const failed = stalled && behind;
+    const status = failed ? t('status.stalled') : statusText(t, view, scheduled, loadError, placed.length);
 
     return (
         <aside className="space-y-tight" aria-label={t('marginLabel')} data-testid="prose-notes-margin">
             <div className="space-y-tight text-xs text-content-muted">
-                <p role="status" aria-live="polite" data-testid="prose-notes-status" data-status={view?.status ?? 'LOADING'}>
+                <p role="status" aria-live="polite" data-testid="prose-notes-status" data-status={failed ? 'STALLED' : (view?.status ?? 'LOADING')}>
                     {status}
                 </p>
                 {view?.readability ? (
@@ -100,7 +104,7 @@ export function ProseNotesMargin({ view, placedIds, unplaced, layout, activeId, 
                 ) : null}
                 {unplaced > 0 ? <p>{t('unplaced', { count: unplaced })}</p> : null}
                 {view && view.rulesNotRun.length > 0 && view.status === 'CHECKED' ? <p>{view.styleSheetElementId ? t('rulesNotRunSheet', { count: view.rulesNotRun.length }) : t('noStyleSheet')}</p> : null}
-                {canEdit && (view?.status === 'NOT_CHECKED' || view?.status === 'OUTDATED' || scheduled === 'UNAVAILABLE') ? (
+                {canEdit && (view?.status === 'NOT_CHECKED' || view?.status === 'OUTDATED' || scheduled === 'UNAVAILABLE' || failed) ? (
                     <Button variant="secondary" size="sm" icon={<RefreshCw className="size-4" aria-hidden="true" />} onClick={onCheckNow} id="prose-check-now">
                         {t('checkNow')}
                     </Button>

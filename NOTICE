@@ -303,3 +303,14 @@ SIL Open Font License, Version 1.1
   each. The fonts are distributed under the SIL Open Font License, Version
   1.1, whose full text is fonts/noto-sans/OFL.txt and
   https://openfontlicense.org.
+
+Public domain (no licence required)
+
+  The prose-check usefulness corpus (Phase 5.H-b), tests/fixtures/prose-corpus/:
+  excerpts of eight novels first published before 1927, in the public domain
+  in the United States (The Hound of the Baskervilles, Pride and Prejudice,
+  The Time Machine, Dracula, Treasure Island, Riders of the Purple Sage, The
+  Call of the Wild, Alice's Adventures in Wonderland), from the Project
+  Gutenberg plain-text editions with every Project Gutenberg header, footer,
+  licence text and trademark removed. Provenance and the method:
+  docs/prose-check-corpus.md.

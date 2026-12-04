@@ -84,6 +84,9 @@ export const BIBLE_API = {
     restoreBook: (slug: string, bookId: string) => `/api/w/${enc(slug)}/deleted-books/${enc(bookId)}/restore`,
     /** Phase 5.H-a: the full export (POST `{ passphrase }`) and the whole workspace's deletion (POST `{ confirmName, deleteAccount }`). */
     workspaceExport: (slug: string) => `/api/w/${enc(slug)}/export`,
+    /** Phase 5.H-b: the prose-check usefulness review (an OWNER's) and its export. */
+    proseUsefulness: (slug: string) => `/api/w/${enc(slug)}/prose-usefulness`,
+    proseUsefulnessExport: (slug: string) => `/api/w/${enc(slug)}/prose-usefulness/export`,
     workspaceDeletion: (slug: string) => `/api/w/${enc(slug)}/deletion`,
     /** The account's deleted workspaces, and one's restore (account routes: a deleted workspace has no context). */
     restorableWorkspaces: () => '/api/account/deleted-workspaces',

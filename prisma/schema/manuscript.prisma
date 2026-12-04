@@ -81,6 +81,8 @@ model ManuscriptPart {
 
   manuscript Manuscript          @relation(fields: [workspaceId, bookId, manuscriptId], references: [workspaceId, bookId, id], onDelete: Cascade)
   chapters   ManuscriptChapter[]
+  /// The 5.H-b review (the D37 addendum, decision A): the part-scoped style sheet covering it, if any.
+  styleSheets StyleSheetPart[]
 
   /// A LIVE part's place is unique: the partial unique index `ManuscriptPart_manuscriptId_rank_live_key` (the
   /// addendum migration; never a `@@unique`).

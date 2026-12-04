@@ -117,6 +117,10 @@
     "/w/[workspaceSlug]/settings/page": {
       "recorded": 320060,
       "budget": 352256
+    },
+    "/w/[workspaceSlug]/settings/prose-review/page": {
+      "recorded": 339618,
+      "budget": 373760
     }
   }
 }

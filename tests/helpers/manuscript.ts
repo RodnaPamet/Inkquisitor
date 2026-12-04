@@ -5,7 +5,7 @@
  */
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { createElement } from '@/app-layer/usecases/bible-elements';
-import { createChapter, createScene, getManuscriptOutline, renamePart } from '@/app-layer/usecases/manuscript';
+import { createChapter, createPart, createScene, getManuscriptOutline, renamePart } from '@/app-layer/usecases/manuscript';
 import { saveSceneNote, saveSceneText, updateSceneMeta } from '@/app-layer/usecases/manuscript-scenes';
 
 export interface SeededManuscript {
@@ -50,7 +50,7 @@ export async function seedManuscript(ctx: WorkspaceRequestContext, bookId: strin
 export async function seedProseChecks(ctx: WorkspaceRequestContext, bookId: string, chapterId: string, mark: string): Promise<{ sceneId: string }> {
     const { executeProseCheck } = await import('@/app-layer/usecases/prose-check-run');
     const { dismissProseFinding, getSceneProseChecks, saveProseCheckSettings } = await import('@/app-layer/usecases/prose-checks');
-    await saveProseCheckSettings(ctx, bookId, { alexEnabled: true, rulesOff: ['wordy'] });
+    await saveProseCheckSettings(ctx, bookId, { alexEnabled: true, rulesOff: ['repeated-openers'], rulesOn: ['wordy'] });
     const scene = await createScene(ctx, bookId, { chapterId, title: `Checked ${mark}` });
     await saveSceneText(ctx, bookId, scene.id, { html: `<p>He was very tired. The the ferry ${mark} waited.</p>`, baseRevision: 0 }, { enqueueProseCheck: async () => undefined });
     const run = await executeProseCheck({ workspaceId: ctx.workspaceId, sceneId: scene.id });
@@ -161,4 +161,13 @@ export async function seedDraftMismatch(ctx: WorkspaceRequestContext, bookId: st
     }
     const row = await runWithoutRls({ reason: 'test' }, (db) => db.storyFactProposal.findFirstOrThrow({ where: { bookId, sceneId: scene.id, basis: 'DRAFT' }, select: { id: true } }));
     return { mismatchId: row.id, sceneId: scene.id };
+}
+
+/** A part-scoped style sheet covering a new part (the 5.H-b review, the D37 addendum A), through the real usecase. */
+export async function seedPartStyleSheet(ctx: WorkspaceRequestContext, bookId: string, mark: string): Promise<{ elementId: string; partId: string }> {
+    const { setStyleSheetParts } = await import('@/app-layer/usecases/prose-checks');
+    const sheet = await createElement(ctx, bookId, { kind: 'STYLE', name: `Part sheet ${mark}`, fields: [{ key: 'style_scope', value: 'one_part' }] });
+    const part = await createPart(ctx, bookId, { title: `Part ${mark}` });
+    await setStyleSheetParts(ctx, bookId, sheet.id, { partIds: [part.id] });
+    return { elementId: sheet.id, partId: part.id };
 }

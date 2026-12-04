@@ -226,7 +226,11 @@ jobs:
           # shellcheck disable=SC2086
           # --judge: the model judge over the ungraded behaviours of the pack
           # records written (Phase 2.H): a report beside them, never a gate.
-          npm run packs:evaluate -- --generator model --out evals-out --judge $PACK_ARGS $extra | tee evals-summary.md
+          # --prose-judge: the model judge over the 500 sampled prose-check
+          # findings (public-domain text) against the usefulness rubric
+          # (Phase 5.H-b): a report of where it disagrees with the rubric,
+          # never a gate and never committed.
+          npm run packs:evaluate -- --generator model --out evals-out --judge --prose-judge $PACK_ARGS $extra | tee evals-summary.md
           status=${PIPESTATUS[0]}
           tee -a "$GITHUB_STEP_SUMMARY" < evals-summary.md > /dev/null || true
           exit "$status"
@@ -240,6 +244,7 @@ jobs:
             evals-out/**/evaluation-record.json
             evals-out/coverage-report.json
             evals-out/judge-report.json
+            evals-out/prose-usefulness/judge-report.json
             evals-summary.md
           if-no-files-found: warn
           retention-days: 30

@@ -105,6 +105,8 @@ export interface EvalArgs {
     rephrase: boolean;
     /** Also judge the ungraded behaviours of the pack records written (Phase 2.H). */
     judge: boolean;
+    /** Phase 5.H-b: the model judge over the prose-check usefulness sample (a report; a model run only judges). */
+    proseJudge?: boolean;
     out: string | null;
 }
 
@@ -129,6 +131,7 @@ export function parseEvalArgs(argv: readonly string[]): EvalArgs {
         else if (a === '--question-order') args.questionOrder = true;
         else if (a === '--rephrase') args.rephrase = true;
         else if (a === '--judge') args.judge = true;
+        else if (a === '--prose-judge') args.proseJudge = true;
         else if (a === '--no-packs') args.packs = [];
         else if (a.startsWith('--generator')) {
             const v = value();

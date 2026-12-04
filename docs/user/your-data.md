@@ -15,6 +15,17 @@ Inkquisitor's models ask you questions, summarise your own answers into your boo
 point out what is missing or does not fit. You can read this in the product too, under **Settings → How Inkquisitor
 uses AI**.
 
+## Text you have not saved yet
+
+While you write, Inkquisitor saves your scene as you go. If the connection drops, or your browser closes before a save
+lands, the text you typed is kept on this device, in your browser's own storage, until it is saved. When you open the
+scene again, the editor offers it back: **Restore my unsaved text** puts it in the scene and saves it; **Discard it**
+goes on from the saved text. If the scene was saved somewhere else in the meantime, you choose which text to keep, as
+you do whenever two saves cross.
+
+This kept text stays on this device only and is deleted as soon as it is saved, or when you sign out. Anyone who can use
+this device's browser profile could read it, so on a shared computer, sign out when you leave.
+
 ## Recently deleted
 
 When you delete a scene, a chapter or a part, it goes to your manuscript's **Recently deleted** list for 30 days, with

@@ -18,7 +18,7 @@
 //  sentence. The book's word baseline is encrypted whole.
 // ─────────────────────────────────────────────────────────────────
 
-/// A book's prose-check settings: rules the author turned off, and the inclusive-language switch (off by default, D34 item 2).
+/// A book's prose-check settings: rules the author turned off, opt-in rules turned on (5.H-b review), and the inclusive-language switch (off by default, D34 item 2).
 model ProseCheckSettings {
   id          String   @id @default(cuid())
   workspaceId String
@@ -27,6 +27,8 @@ model ProseCheckSettings {
   alexEnabled Boolean  @default(false)
   /// Rule ids turned off for the book (their notes are hidden, never deleted).
   rulesOff    String[] @default([])
+  /// The 5.H-b review: OPT-IN rule ids turned on for the book (an opt-in rule's notes are hidden until it is).
+  rulesOn     String[] @default([])
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -125,4 +127,47 @@ model ProseBookBaseline {
   book Book @relation(fields: [workspaceId, bookId], references: [workspaceId, id], onDelete: Cascade)
 
   @@unique([workspaceId, bookId])
+}
+
+/// Phase 5.H-b (roadmap 5.H item 3, D36): the OWNER's overrule of the usefulness rubric's label for one finding of the
+/// frozen sample (`src/lib/prose-checks/usefulness/sample.json`). The sample is public-domain text; a row holds only
+/// the finding's key (scene of the corpus, rule, offsets) and the label — never text. Exported as JSON and committed,
+/// an overrule takes precedence over the rubric in the usefulness test.
+model ProseUsefulnessReview {
+  id          String   @id @default(cuid())
+  workspaceId String
+  /// `<corpus scene>:<rule>:<start>:<end>` (CHECK: that shape).
+  sampleKey   String
+  /// USEFUL | NOT_USEFUL (CHECK).
+  label       String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, sampleKey])
+  @@index([workspaceId])
+}
+
+/// The owner's decision of 2026-12-03 (the D37 addendum, decision A): a manuscript part a PART-SCOPED style sheet covers
+/// (a STYLE element whose `style_scope` is `one_part`). A scene in such a part is checked under that sheet; every other
+/// scene under the whole-book sheet (`pickStyleSheetElement`). One part sheet a part at most: the unique key, and a
+/// save naming a part another sheet covers is refused (409 STYLE_PART_TAKEN). A deleted part keeps its link (restored,
+/// its sheet applies again); the purge's hard delete takes it.
+model StyleSheetPart {
+  id             String   @id @default(cuid())
+  workspaceId    String
+  bookId         String
+  styleElementId String
+  partId         String
+  createdAt      DateTime @default(now())
+
+  styleElement BibleElement   @relation(fields: [bookId, styleElementId], references: [bookId, id], onDelete: Cascade)
+  part         ManuscriptPart @relation(fields: [workspaceId, bookId, partId], references: [workspaceId, bookId, id], onDelete: Cascade)
+
+  @@unique([workspaceId, bookId, partId])
+  /// A book's links, by sheet: the check's read and the settings'.
+  @@index([workspaceId, bookId, styleElementId])
+  /// The element's cascade.
+  @@index([bookId, styleElementId])
 }

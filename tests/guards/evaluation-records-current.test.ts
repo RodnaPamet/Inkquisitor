@@ -68,6 +68,7 @@ const EVALUATED_PROMPTS: Readonly<Record<string, string>> = {
 /** Prompts that are not product features, each with the reason it has no product evaluation record. */
 const NOT_PRODUCT_PROMPTS: Readonly<Record<string, string>> = {
     JUDGE_PROMPT: 'the evaluation-time judge (src/lib/evals/judge.ts): it grades records in the Evals workflow and is never reached from a product path',
+    PROSE_JUDGE_PROMPT: 'the evaluation-time prose-usefulness judge (src/lib/evals/prose-judge.ts, 5.H-b): it labels the frozen public-domain sample in the Evals workflow only, a report beside the rubric’s labels, never reached from a product path',
 };
 
 const recordOf = (rel: string) => (rel ? (JSON.parse(fs.readFileSync(path.join(PACKS_DIR, rel, PACK_RECORD_FILE), 'utf8')) as Record<string, unknown>) : null);

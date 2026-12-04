@@ -35,12 +35,14 @@ npm run packs:evaluate -- --no-packs --book-level  # the stress test's, the gap 
 npm run packs:evaluate -- --no-packs --question-order  # the interview tie-break's set (4.4): its structural record beside it
 npm run packs:evaluate -- --no-packs --draft-read  # the nightly draft reading's set (5.3): its structural record beside it
 npm run packs:evaluate -- --judge                  # also the judge's report over the pack records written (2.H; a report, never a gate)
+npm run packs:evaluate -- --prose-judge            # the prose-usefulness judge over the 500 sampled findings (5.H-b; Evals only, a report; no key: NOT JUDGED)
+npm run prose:usefulness  # the prose checks' usefulness over the public-domain corpus: per rule, before (the frozen sample), after, and HELD OUT (the pinned figures; 5.H-b)
 npm run docs:build        # the Starlight help site (site/), from docs/user/
 npm run lint              # eslint . (flat config, eslint.config.mjs)
 npm run typecheck         # tsc --noEmit, then packages/ui alone (no `@/` imports there)
 npm test                  # Jest, unit (tests/unit, tests/guards, eslint-rules/__tests__) + rendered projects — no DB, no network
 npm run test:integration  # Jest, integration project (tests/integration) — real PostgreSQL and Redis
-npm run test:load         # the load tests at full size: the bible (2,000 elements, 20,000 versions, a 150,000-word manuscript; CI 400 / 4,000 / 30,000) and the Continuity page (10,000 facts; CI 2,000)
+npm run test:load         # the load tests at full size: the bible (2,000 elements, 20,000 versions, a 150,000-word manuscript; CI 400 / 4,000 / 30,000), the Continuity page (10,000 facts; CI 2,000) and a 150,000-word manuscript's import, outline and scene (CI 30,000)
 npm run test:e2e          # Playwright against `next start` on :3100 (E2E_PORT moves it; build first)
 npm run db:generate       # prisma generate (also the postinstall step)
 npm run db:migrate        # prisma migrate dev
@@ -69,7 +71,7 @@ builds the help site and deploys it only on main when Pages is enabled;
 push); `evals.yml` (**Evals**, dispatch only, not a check) makes real-model
 pack evaluation records (and, with its `reconcile`, `research`, `rephrase`, `sources`, `bible_facts`, `continuity` and `book_level` inputs, the reconcile step's, the research agent's, the rephrase prompt's, source fact extraction's, bible fact extraction's, the deep continuity check's and 4.3's three book-level prompts' — `book_level` also running 4.4's tie-break, `sources` also 5.3's draft reading)
 on `secrets.ANTHROPIC_API_KEY` and uploads them as an artifact, committing
-nothing (`tests/unit/evals-workflow.test.ts`); `injection-redteam.yml`
+nothing, and every run writes the prose-usefulness judge's report beside them (5.H-b) (`tests/unit/evals-workflow.test.ts`); `injection-redteam.yml`
 (**Injection red-team**, nightly once the repository variable
 `INJECTION_REDTEAM_ENABLED` is `true`, and on dispatch; not a check) runs the
 prompt-injection corpus against the real model with the same properties
@@ -547,6 +549,27 @@ src/app/w/[workspaceSlug]/books/[bookId]/manuscript/deleted → src/components/m
 src/components/settings/{AiUseStatement,YourDataPanel,RestorableWorkspaces} → Settings (D3 statement, export, deletion), /no-workspace
 docs/backup-restore.md, docs/your-data.md; tests/integration/backup-restore-drill.test.ts (THE drill, run on every CI build)
 tests/helpers/ae2-zip.ts     → an independent WinZip AES (AE-2) reader and writer over node:crypto (the export's proof)
+```
+
+Phase 5.H-b (hardening Phase 5: speed and quality, D36 and D37; issues #73, #75, #77, #69) added:
+
+```
+tests/fixtures/prose-corpus/ → eight public-domain novels (about 20,000 words each), their manifest (corpus.json: each book's own
+                               style sheet and characters) and the owner's committed overrules (overrules.json); docs/prose-check-corpus.md;
+                               held-out/ (the 5.H-b review: the next ~12,000 words of each, and labels.json, labelled independently)
+prisma/migrations/…_part_style_sheets → ProseCheckSettings.rulesOn (opt-in rules), StyleSheetPart (the D37 addendum A, RLS)
+src/lib/prose-checks/usefulness/ → corpus (THE corpus read as a scene is read), sample (the seeded, rule-stratified draw) + sample.json
+                               (THE FROZEN 500, drawn under rules v1), rubric (the rubric in code), report (usefulness per rule), books,
+                               review-view (client-safe), load (tooling only: reads the corpus files)
+scripts/prose-usefulness.ts, scripts/prose-corpus/build-corpus.mjs → the report (before / after) and the corpus build (no network)
+src/lib/evals/prose-judge.ts → the model judge over the sample (Evals only: --prose-judge)
+prisma/migrations/…_speed_and_quality → ProseUsefulnessReview (RLS), User.deletionRequestedAt, the settlement-clock trigger
+src/app-layer/usecases/prose-usefulness-review.ts, src/app/api/w/[workspaceSlug]/prose-usefulness/**,
+src/app/w/[workspaceSlug]/settings/prose-review/ → src/components/settings/ProseReviewPanel (the OWNER's review, behind PROSE_REVIEW)
+src/lib/security/prose-check-rate-limit.ts → the workspace's minute in a SHARED store (Upstash / Redis / memory, Lua, reserved first)
+src/lib/manuscript/draft-buffer.ts, src/components/auth/sign-out.ts → the local draft buffer (IndexedDB) and the sign-out that clears it
+src/app-layer/jobs/worker-warmup.ts → the worker's boot warms the evaluation records (as the web tier's)
+docs/prose-check-usefulness-rubric.md; tests/integration/{manuscript-load,speed-and-quality,typing-never-waits}; tests/e2e/draft-buffer.spec.ts
 ```
 
 ## Rules every change obeys
@@ -1968,10 +1991,12 @@ the guard refused is passed over at once and counted there too. The
   alex's plugins never reach a browser bundle) reads a scene's plain text (3.4's
   `HtmlTextReader`, so offsets map to the editor through `buildEditorTextMap`,
   which rebuilds the same text; the shared samples hold both sides) against the
-  book's STYLE sheet: the oldest whole-book STYLE element, else the oldest with
-  no span; a part-scoped sheet is not applied book-wide; no sheet, and the rules
-  that need one do not run and are named (`rulesNotRun`). Every rule is
-  conservative (5.H samples 500 findings, 70 % useful): filter words only after
+  scene's STYLE sheet: its PART SHEET when a STYLE element scoped to one part
+  names the scene's part (`StyleSheetPart`, the D37 addendum A), else the book's
+  — the oldest whole-book STYLE element, else the oldest with no span; no sheet,
+  and the rules that need one do not run and are named (`rulesNotRun`). Every rule is
+  conservative, and since 5.H-b each is held to 70 % useful over HELD-OUT public-domain
+  prose or made opt-in (below, "Speed and quality"): filter words only after
   a subject, tense and person only after a subject pronoun from closed verb
   lists, never in speech or italics, person only for a third-person sheet;
   write-good narrowed to intensifiers and multi-word wordy phrases; the generic
@@ -2227,6 +2252,75 @@ the guard refused is passed over at once and counted there too. The
   ciphertexts decrypting, the audit chain, every policy, the triggers, vectors);
   CI runs the tools in the Postgres container (`PG_TOOLS_CONTAINER`), locally
   from PATH at the server's major, and missing tools fail it.
+- **Speed and quality (Phase 5.H-b; D36, D37).** THE LOCAL DRAFT BUFFER (D37): every
+  edit is also kept in the browser's IndexedDB (`draft-buffer.ts`, `<userId>:<sceneId>`,
+  one write at a time, the newest text winning) until a save the server CONFIRMED
+  carried it, then deleted; a save landing while newer text waits re-keeps that text
+  over the new revision; taking the server's text (reload, a restored version, Discard)
+  deletes it; sign-out (`signOutOfThisBrowser`, the one sign-out every control calls)
+  clears every entry, and opening the editor deletes another account's. Reopening a
+  scene with buffered text holds the editor read-only and offers it back: over the
+  server's revision it is saved like an edit (`adopt`), over an older one it is HELD as
+  5.1's conflict (reload theirs / keep mine), never sent unasked. Nothing in it leaves
+  the browser but the normal save; `docs/your-data.md` says anyone with the browser
+  profile can read it. A LONG OUTLINE (past `OUTLINE_VIRTUALIZE_SCENES`) is one
+  `VirtualizedList` of rows, each with its controls; the editor reads one scene's text
+  (neighbours are ids); `manuscript-load.test.ts` holds a 150,000-word import under two
+  minutes at p95, the outline and an open scene under 300 ms, in statements that do not
+  grow with the manuscript. TYPING NEVER WAITS: no save route reaches analysis code
+  (`tests/guards/typing-never-waits-on-analysis.test.ts`) and a save's statements do not
+  grow with the scene (`typing-never-waits.test.ts`); the prose checks' 60-a-minute cap
+  is reserved BEFORE a check runs, atomically, in a store every worker shares
+  (`prose-check-rate-limit.ts`, the lockout's pattern: Upstash when configured, Redis in
+  production, memory in development and test, a failing store degrading to memory).
+  PROSE-CHECK USEFULNESS (roadmap 5.H item 3): `sample.json` is FROZEN — 500 findings
+  drawn once, seeded and stratified by rule, under rules v1, over the corpus whose hash
+  it names; never redraw it to make a figure move. A sample finding's label is the
+  owner's committed overrule, else the rubric in code (`rubric.ts`); the model judge
+  reports disagreements from the Evals workflow only. THE RUBRIC IN CODE RESTATES THE
+  RETUNE (its criteria were written beside it), so its figures over the main corpus pin
+  nothing: THE PIN IS THE HELD-OUT TEXT (the 5.H-b review) — `held-out/<id>.txt`, the
+  next ~12,000 words of each novel (`build-corpus.mjs` writes both), which neither the
+  retune nor the rubric saw, every finding the current rules raise there labelled by hand
+  in `held-out/labels.json` by the rubric's DEFINITION (a NOT_USEFUL label says why).
+  `usefulness.test.ts` fails on an unlabelled or stale label, holds every rule there at
+  ≥ 70 % (`USEFULNESS_BAR`) unless it is OPT-IN — and the opt-in rules must be exactly
+  the ones under the bar (`OPT_IN_RULE_IDS`: filter words, wordy, clichés; computed,
+  stored, shown only once the author turns them on, `ProseCheckSettings.rulesOn`,
+  `proseRuleShown`) — holds the SLIP rules (person, tense, repeated words: published prose
+  holds no true slip) to their recorded false notes there and to a positive each must
+  still raise, and names the rules that raise nothing there (not assessed, rule 6). Never
+  label a held-out finding by running the rubric, and never tune a rule on the held-out
+  text: once a change is informed by it, it is no longer held out (draw a fresh excerpt).
+  A rule change bumps `PROSE_RULES_VERSION` (never re-record a hash under the old version:
+  issue #73 item 6), labels its new held-out findings and keeps that test green; a
+  widened rule gets its near misses in `retune.test.ts` first. PART SHEETS (the D37
+  addendum A): `setStyleSheetParts` (`bible.edit`, PUT
+  `…/prose-checks/style-sheets/:elementId/parts`) replaces the LIVE parts a sheet scoped to
+  one part covers, under the book's `style-sheet-parts:<bookId>` lock: 409
+  STYLE_PART_TAKEN (another sheet covers the part; the unique `(workspaceId, bookId,
+  partId)` holds it too), 409 STYLE_SHEET_NOT_PART_SCOPED, 404 for a part that is not live
+  (a deleted part keeps its link for its restore); the check reads `sheetFor(partId)`
+  and keys its configuration on that sheet, so a part sheet's change makes only its part's
+  scenes OUTDATED. THE REVIEW PAGE (Settings → Prose-check review) is `workspace.manage`
+  and a 404 unless `PROSE_REVIEW` is on: on outside production, OFF in production unless
+  the operator sets it (the D37 addendum B; `tests/e2e/prose-review-gate.spec.ts` drives
+  the production build); a `ProseUsefulnessReview` row is a corpus finding's key and a
+  label, never text; its export is `overrules.json`'s format, committed by the owner. CONTINUITY:
+  an APPEARANCE colour another owner possesses ("stared into Ostrik's grey eyes") gives
+  none unless the possessive opens the statement; an OCCUPATION or ROLE value that is one
+  capitalised common trade ("Baker") is a description; a plant / pay-off CONFIRM
+  re-checks that the scene still says the quote (409 QUOTE_GONE); the Continuity page
+  reads one more link than `CONTINUITY_THREAD_LINKS_READ_MAX`, names the cut
+  (`threads.linksCut`) and then calls no thread an unpaid setup; a draft mismatch's
+  `settledAt` is the database's clock (trigger). JOBS: the book purge walks workspaces
+  from its `JobCursor` (`book-purge`) and saves the last one it REACHED; an account's
+  deletion request is the account's own (`User.deletionRequestedAt`, written outside RLS
+  under `account-deletion-request`), honoured by whichever workspace purge removes its
+  last membership, cancelled by restoring the workspace it was asked with; the worker
+  warms the evaluation records at boot. A check whose rereads are spent while still
+  behind the text says it has not finished (`stalled`) and offers Check now. Phase 5
+  closes with 5.H-b.
 - **Sanitising author text.** Every author-text write sanitises at the
   usecase layer before it is stored: plain text through `plainLine` /
   `plainBlock` (`src/lib/bible/text.ts`, over `sanitizePlainText`), rich text

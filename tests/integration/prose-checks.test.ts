@@ -215,28 +215,49 @@ describe('the job', () => {
         const { sceneId } = await newScene('<p>The the harbour was empty.</p>', 'Rule off');
         await executeProseCheck({ workspaceId: ctx.workspaceId, sceneId });
         expect((await getSceneProseChecks(ctx, bookId, sceneId)).findings.map((f) => f.ruleId)).toContain('repeated-words');
-        await saveProseCheckSettings(ctx, bookId, { alexEnabled: false, rulesOff: ['repeated-words'] });
+        await saveProseCheckSettings(ctx, bookId, { alexEnabled: false, rulesOff: ['repeated-words'], rulesOn: [] });
         const off = await getSceneProseChecks(ctx, bookId, sceneId);
         expect(off.findings.map((f) => f.ruleId)).not.toContain('repeated-words');
         expect(off.hiddenByRule).toBeGreaterThanOrEqual(1);
-        await saveProseCheckSettings(ctx, bookId, { alexEnabled: false, rulesOff: [] });
+        await saveProseCheckSettings(ctx, bookId, { alexEnabled: false, rulesOff: [], rulesOn: [] });
         expect((await getSceneProseChecks(ctx, bookId, sceneId)).findings.map((f) => f.ruleId)).toContain('repeated-words');
-        await expect(saveProseCheckSettings(ctx, bookId, { alexEnabled: false, rulesOff: ['inclusive-language'] })).rejects.toMatchObject({ details: { reason: 'UNKNOWN_RULE' } });
+        await expect(saveProseCheckSettings(ctx, bookId, { alexEnabled: false, rulesOff: ['inclusive-language'], rulesOn: [] })).rejects.toMatchObject({ details: { reason: 'UNKNOWN_RULE' } });
+    });
+
+    it('an opt-in rule (5.H-b review) is checked but hidden until the author turns it on, and off again hides it', async () => {
+        const { sceneId } = await newScene('<p>She saw the gulls in order to count them.</p>', 'Opt in');
+        await executeProseCheck({ workspaceId: ctx.workspaceId, sceneId });
+        const before = await getSceneProseChecks(ctx, bookId, sceneId);
+        expect(before.findings.map((f) => f.ruleId)).not.toContain('filter-words');
+        expect(before.findings.map((f) => f.ruleId)).not.toContain('wordy');
+        expect(before.hiddenByRule).toBeGreaterThanOrEqual(2);
+        // Naming an opt-in rule in rulesOff says nothing; rulesOn turns it on (no re-check: it was checked all along).
+        const saved = await saveProseCheckSettings(ctx, bookId, { alexEnabled: false, rulesOff: ['filter-words'], rulesOn: ['filter-words'] });
+        expect(saved).toMatchObject({ rulesOff: [], rulesOn: ['filter-words'] });
+        const on = await getSceneProseChecks(ctx, bookId, sceneId);
+        expect(on.status).toBe('CHECKED');
+        expect(on.findings.filter((f) => f.ruleId === 'filter-words').map((f) => f.matched)).toEqual(['saw']);
+        expect(on.findings.map((f) => f.ruleId)).not.toContain('wordy');
+        await saveProseCheckSettings(ctx, bookId, { alexEnabled: false, rulesOff: [], rulesOn: [] });
+        expect((await getSceneProseChecks(ctx, bookId, sceneId)).findings.map((f) => f.ruleId)).not.toContain('filter-words');
+        // Only an opt-in rule is turned on.
+        await expect(saveProseCheckSettings(ctx, bookId, { alexEnabled: false, rulesOff: [], rulesOn: ['repeated-words'] })).rejects.toMatchObject({ details: { reason: 'UNKNOWN_RULE' } });
     });
 
     it('the inclusive-language check, turned on, reads narration and never speech; turning it on marks old checks OUTDATED', async () => {
         const book = (await createBook(ctx, { title: 'Alex book' })).id;
         const chapter = await createChapter(ctx, book, { title: 'One' });
         const scene = await createScene(ctx, book, { chapterId: chapter.id, title: 'Alex' });
-        await saveSceneText(ctx, book, scene.id, { html: '<p>“The chairman is late,” she said. The fireman waited.</p>', baseRevision: 0 }, { enqueueProseCheck: async () => undefined });
+        // 5.H-b: the check keeps only slurs and loaded terms, never a relation, a title or an occupation ("fireman").
+        await saveSceneText(ctx, book, scene.id, { html: '<p>“The eskimo is late,” she said. The eskimo waited by the fireman’s wife.</p>', baseRevision: 0 }, { enqueueProseCheck: async () => undefined });
         await executeProseCheck({ workspaceId: ctx.workspaceId, sceneId: scene.id });
         expect((await getSceneProseChecks(ctx, book, scene.id)).findings.map((f) => f.ruleId)).not.toContain('inclusive-language');
-        await saveProseCheckSettings(ctx, book, { alexEnabled: true, rulesOff: [] });
+        await saveProseCheckSettings(ctx, book, { alexEnabled: true, rulesOff: [], rulesOn: [] });
         expect((await getSceneProseChecks(ctx, book, scene.id)).status).toBe('OUTDATED');
         await executeProseCheck({ workspaceId: ctx.workspaceId, sceneId: scene.id });
         const view = await getSceneProseChecks(ctx, book, scene.id);
         expect(view.status).toBe('CHECKED');
-        expect(view.findings.filter((f) => f.ruleId === 'inclusive-language').map((f) => f.matched)).toEqual(['fireman']);
+        expect(view.findings.filter((f) => f.ruleId === 'inclusive-language').map((f) => f.matched)).toEqual(['eskimo']);
     });
 
     it('a style sheet change marks a check OUTDATED, and the new check runs its rules', async () => {

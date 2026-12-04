@@ -54,6 +54,8 @@ export const MANUSCRIPT_API = {
     proseDismissals: (slug: string, bookId: string) => `${base(slug, bookId)}/prose-checks/dismissals`,
     /** GET / PUT the book's prose-check settings. */
     proseSettings: (slug: string, bookId: string) => `${base(slug, bookId)}/prose-checks/settings`,
+    /** The parts a part-scoped style sheet covers (the D37 addendum A). */
+    proseStyleSheetParts: (slug: string, bookId: string, elementId: string) => `${base(slug, bookId)}/prose-checks/style-sheets/${encodeURIComponent(elementId)}/parts`,
     /** Recently deleted parts, chapters and scenes (5.H-a, issue #71; the D36 addendum), and one's restore. */
     recentlyDeleted: (slug: string, bookId: string) => `${base(slug, bookId)}/deleted`,
     restoreDeleted: (slug: string, bookId: string, level: DeletedLevel, id: string) => `${base(slug, bookId)}/deleted-${level}s/${enc(id)}/restore`,

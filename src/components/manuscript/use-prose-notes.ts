@@ -11,6 +11,11 @@
  *                  stops (D34 item 1): the hook waits that long and reads again,
  *                  while the check is still of an older text, a bounded number
  *                  of times; nothing here ever blocks typing
+ *   stalled        5.H-b (issue #73 item 3): when every reread is spent and the
+ *                  check is still behind the text (after the one automatic ask
+ *                  for an editor), the hook says so (`stalled`) and stops
+ *                  waiting: the margin shows that the check has not finished
+ *                  and offers Check now, never "Checking…" for ever
  *   each answer    hands the editor a new `token`, and the editor places each
  *                  note only where its own text still reads what was checked
  *   dismiss        one note (it stays dismissed while its sentence is unchanged),
@@ -23,7 +28,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { bibleFetch } from '@/lib/bible/api-client';
 import { MANUSCRIPT_API } from '@/lib/manuscript/api-client';
-import { PROSE_CHECK_DEBOUNCE_MS, type ProseCheckSettingsView, type ProseRuleId, type SceneProseChecksView } from '@/lib/prose-checks/vocabulary';
+import { PROSE_CHECK_DEBOUNCE_MS, PROSE_RULES, type ProseCheckSettingsView, type ProseRuleId, type SceneProseChecksView } from '@/lib/prose-checks/vocabulary';
 
 /** How long after a save the first read waits: the debounce, then a moment for the worker. */
 export const FIRST_READ_AFTER_SAVE_MS = PROSE_CHECK_DEBOUNCE_MS + 1_500;
@@ -51,6 +56,8 @@ export interface ProseNotes {
     token: number;
     loadError: boolean;
     scheduled: ScheduleState;
+    /** Every reread spent and the check still behind the text: it may have failed (5.H-b). */
+    stalled: boolean;
     refresh: () => Promise<void>;
     checkNow: () => Promise<void>;
     dismiss: (findingId: string) => Promise<boolean>;
@@ -67,6 +74,7 @@ export function useProseNotes(opts: UseProseNotesOptions): ProseNotes {
     const [token, setToken] = useState(0);
     const [loadError, setLoadError] = useState(false);
     const [scheduled, setScheduled] = useState<ScheduleState>(null);
+    const [stalled, setStalled] = useState(false);
     const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
     const rereads = useRef(0);
     const asked = useRef(false);
@@ -102,14 +110,19 @@ export function useProseNotes(opts: UseProseNotesOptions): ProseNotes {
                 void read().then((v) => {
                     if (!v || !live.current) return;
                     const behind = v.status === 'PENDING' || v.status === 'NOT_CHECKED' || v.status === 'OUTDATED';
-                    if (behind && rereads.current < REREADS_MAX) {
+                    if (!behind) {
+                        setStalled(false);
+                    } else if (rereads.current < REREADS_MAX) {
                         rereads.current++;
                         wait = rereadMs;
                         timer.current = setTimeout(tick, wait);
-                    } else if (behind && canEdit && !asked.current) {
+                    } else if (canEdit && !asked.current) {
                         // Still behind after every reread (its check was never queued): ask for one, once.
                         asked.current = true;
                         void checkNowRef.current?.();
+                    } else {
+                        // Asked already, and still behind after every reread: the check has not finished (it may have failed).
+                        setStalled(true);
                     }
                 });
             };
@@ -123,6 +136,7 @@ export function useProseNotes(opts: UseProseNotesOptions): ProseNotes {
             const r = await bibleFetch<{ scheduled: Exclude<ScheduleState, null> }>(MANUSCRIPT_API.proseChecks(workspaceSlug, bookId, sceneId), { method: 'POST' });
             if (!live.current) return;
             setScheduled(r.scheduled);
+            setStalled(false);
             if (r.scheduled === 'SCHEDULED') {
                 rereads.current = 0;
                 readSoon(rereadMs);
@@ -192,7 +206,10 @@ export function useProseNotes(opts: UseProseNotesOptions): ProseNotes {
                 const current = await bibleFetch<ProseCheckSettingsView>(MANUSCRIPT_API.proseSettings(workspaceSlug, bookId));
                 await bibleFetch(MANUSCRIPT_API.proseSettings(workspaceSlug, bookId), {
                     method: 'PUT',
-                    body: { alexEnabled: current.alexEnabled, rulesOff: [...new Set([...current.rulesOff, ruleId])] },
+                    // An opt-in rule (5.H-b review) is turned off by taking it out of `rulesOn`; any other by adding it to `rulesOff`.
+                    body: PROSE_RULES[ruleId].optIn
+                        ? { alexEnabled: current.alexEnabled, rulesOff: current.rulesOff, rulesOn: current.rulesOn.filter((r) => r !== ruleId) }
+                        : { alexEnabled: current.alexEnabled, rulesOff: [...new Set([...current.rulesOff, ruleId])], rulesOn: current.rulesOn },
                 });
                 await read();
                 return true;
@@ -207,5 +224,5 @@ export function useProseNotes(opts: UseProseNotesOptions): ProseNotes {
         setView((v) => (v ? { ...v, findings: v.findings.filter((f) => f.id !== findingId) } : v));
     }, []);
 
-    return { view, token, loadError, scheduled, refresh: async () => void (await read()), checkNow, dismiss, turnRuleOff, forget };
+    return { view, token, loadError, scheduled, stalled, refresh: async () => void (await read()), checkNow, dismiss, turnRuleOff, forget };
 }

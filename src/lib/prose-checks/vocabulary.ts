@@ -49,14 +49,20 @@ export interface ProseRuleMeta {
     severity: ProseSeverity;
     source: ProseRuleSource;
     needs: ProseSheetNeed;
-    /** Off by default (only the inclusive-language check, D34: the author turns it on per book). */
+    /** Off by default (only the inclusive-language check, D34: the author turns it on per book, with its own switch). */
     defaultOff?: true;
+    /**
+     * OPT-IN (the 5.H-b review): computed with the others, shown only once the author turns it on for the book
+     * (`ProseCheckSettings.rulesOn`). A rule is opt-in when its usefulness on the HELD-OUT corpus, labelled
+     * independently of its retune, is under the bar (`docs/prose-check-usefulness-rubric.md`, "Held out").
+     */
+    optIn?: true;
     /** It may offer a deterministic replacement the author can accept (D34 item 4). */
     suggests?: true;
 }
 
 export const PROSE_RULES: Readonly<Record<ProseRuleId, ProseRuleMeta>> = {
-    'filter-words': { id: 'filter-words', scope: 'NARRATION', severity: 'NOTE', source: 'ORIGINAL', needs: null },
+    'filter-words': { id: 'filter-words', scope: 'NARRATION', severity: 'NOTE', source: 'ORIGINAL', needs: null, optIn: true },
     'overused-words': { id: 'overused-words', scope: 'NARRATION', severity: 'NOTE', source: 'ORIGINAL', needs: null },
     'repeated-openers': { id: 'repeated-openers', scope: 'NARRATION', severity: 'NOTE', source: 'ORIGINAL', needs: null },
     'similar-names': { id: 'similar-names', scope: 'ALL', severity: 'NOTE', source: 'ORIGINAL', needs: null },
@@ -66,14 +72,27 @@ export const PROSE_RULES: Readonly<Record<ProseRuleId, ProseRuleMeta>> = {
     'spelling-variant': { id: 'spelling-variant', scope: 'ALL', severity: 'WARNING', source: 'ORIGINAL', needs: 'spelling', suggests: true },
     'dialogue-tag-punctuation': { id: 'dialogue-tag-punctuation', scope: 'ALL', severity: 'NOTE', source: 'ORIGINAL', needs: 'tagPunctuation' },
     intensifiers: { id: 'intensifiers', scope: 'NARRATION', severity: 'NOTE', source: 'WRITE_GOOD', needs: null, suggests: true },
-    wordy: { id: 'wordy', scope: 'NARRATION', severity: 'NOTE', source: 'WRITE_GOOD', needs: null },
-    cliches: { id: 'cliches', scope: 'NARRATION', severity: 'NOTE', source: 'WRITE_GOOD', needs: null },
+    wordy: { id: 'wordy', scope: 'NARRATION', severity: 'NOTE', source: 'WRITE_GOOD', needs: null, optIn: true },
+    cliches: { id: 'cliches', scope: 'NARRATION', severity: 'NOTE', source: 'WRITE_GOOD', needs: null, optIn: true },
     'repeated-words': { id: 'repeated-words', scope: 'ALL', severity: 'WARNING', source: 'RETEXT', needs: null, suggests: true },
     'inclusive-language': { id: 'inclusive-language', scope: 'NARRATION', severity: 'NOTE', source: 'ALEX', needs: null, defaultOff: true },
 };
 
-/** The rules an author may turn off for a book (every rule but the inclusive-language check, which has its own switch). */
+/** The rules an author may turn on or off for a book (every rule but the inclusive-language check, which has its own switch). */
 export const TOGGLEABLE_RULE_IDS: readonly ProseRuleId[] = PROSE_RULE_IDS.filter((id) => PROSE_RULES[id].defaultOff !== true);
+
+/** The opt-in rules (5.H-b review): off until the author turns them on for a book. */
+export const OPT_IN_RULE_IDS: readonly ProseRuleId[] = PROSE_RULE_IDS.filter((id) => PROSE_RULES[id].optIn === true);
+
+/**
+ * Whether a rule's notes are shown for a book: an opt-in rule only once turned on (`rulesOn`), every other toggleable
+ * rule unless turned off (`rulesOff`), the inclusive-language check while its switch is on.
+ */
+export function proseRuleShown(ruleId: ProseRuleId, settings: { alexEnabled: boolean; rulesOff: readonly string[]; rulesOn: readonly string[] }): boolean {
+    if (PROSE_RULES[ruleId].defaultOff) return settings.alexEnabled;
+    if (PROSE_RULES[ruleId].optIn) return settings.rulesOn.includes(ruleId);
+    return !settings.rulesOff.includes(ruleId);
+}
 
 // ─── Bounds ─────────────────────────────────────────────────────────
 
@@ -100,8 +119,14 @@ export const PROSE_DISMISSALS_PER_BOOK_MAX = 5_000;
 /** The words a style sheet's word list items may hold to be checkable (a longer item is a construction, not a word). */
 export const STYLE_WORD_ITEM_MAX_WORDS = 4;
 
-/** Increment when any rule's behaviour changes; `tests/unit/prose-checks/rules-version.test.ts` pins it to the rule files' hash. */
-export const PROSE_RULES_VERSION = 1;
+/**
+ * Increment when any rule's behaviour changes; `tests/unit/prose-checks/rules-version.test.ts` pins it to the rule
+ * files' hash. BUMP IT, never re-record a hash under the version it had (issue #73 item 6): a check stored under the
+ * old version must read OUTDATED. 2 = the 5.H-b retune (roadmap 5.H item 3). 3 = the 5.H-b review: the dialogue detector
+ * opens speech on an elided word ("''Tis…"), the tense check reads the verb after an auxiliary and its subject as an
+ * infinitive ("Did they walk…"), and three rules are opt-in (held-out usefulness under the bar).
+ */
+export const PROSE_RULES_VERSION = 3;
 
 // ─── Statuses ───────────────────────────────────────────────────────
 
@@ -147,7 +172,7 @@ export const STYLE_TAG_PUNCTUATION = ['inside', 'outside'] as const;
 export type StyleTagPunctuation = (typeof STYLE_TAG_PUNCTUATION)[number];
 
 /** The refusal codes of the prose-check routes (`details.reason`), worded by `manuscript.proseChecks.reasons`. */
-export const PROSE_CHECK_REASONS = ['FINDING_GONE', 'UNKNOWN_RULE'] as const;
+export const PROSE_CHECK_REASONS = ['FINDING_GONE', 'UNKNOWN_RULE', 'INVALID_PARTS', 'STYLE_PART_TAKEN', 'STYLE_SHEET_NOT_PART_SCOPED'] as const;
 export type ProseCheckReason = (typeof PROSE_CHECK_REASONS)[number];
 
 // ─── The wire (types only) ──────────────────────────────────────────
@@ -210,8 +235,16 @@ export interface SceneProseChecksView {
 export interface ProseCheckSettingsView {
     alexEnabled: boolean;
     rulesOff: ProseRuleId[];
+    /** The opt-in rules turned on (5.H-b review). */
+    rulesOn: ProseRuleId[];
     dismissals: number;
     styleSheet: { elementId: string; name: string } | null;
+    /**
+     * The D37 addendum A: the STYLE elements scoped to one part, each with the LIVE parts it covers (a deleted part keeps
+     * its link, counted in `deletedParts`), and the book's live parts to choose from.
+     */
+    partSheets: Array<{ elementId: string; name: string; partIds: string[]; deletedParts: number }>;
+    parts: Array<{ id: string; title: string | null }>;
     similarNames: Array<{ a: { id: string; name: string }; b: { id: string; name: string }; why: SimilarNameReason }>;
     similarNamesCut: boolean;
 }

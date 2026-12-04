@@ -24,6 +24,10 @@ const RULE_PACKAGES = ['retext', 'retext-english', 'retext-equality', 'retext-pr
 /** Each version and the hash it records. */
 const RECORDED: Readonly<Record<number, string>> = {
     1: 'sha256:8548ac1bb734cade981fc4520536eb3d9581a759da02b3e5306043cc721159fc',
+    // 5.H-b: the retune over the usefulness sample (roadmap 5.H item 3; issue #73 items 1, 4, 6).
+    2: 'sha256:f3d92f19b729f3f22fb53d10b264f0b9d7417f4213e1c503dbac358447f2e206',
+    // The 5.H-b review: the elided-word speech opening, the auxiliary's infinitive, the opt-in rules (held-out usefulness).
+    3: 'sha256:33dee81219b17c65a0ff5e41be4eba30846697fd6a6b91dc5bdc7242ad94c0e4',
 };
 
 /** The source files `file` imports at run time (relative or `@/`), resolved to repository paths. */

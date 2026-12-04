@@ -164,6 +164,8 @@ model BibleElement {
   scenesAsSetting      ManuscriptScene[]     @relation("SceneSetting")
   sceneLinks           SceneElementLink[]    @relation("SceneElementLinkElement")
   sceneBeats           SceneBeatLink[]       @relation("SceneBeatLinkBeat")
+  /// The 5.H-b review (the D37 addendum, decision A): the manuscript parts this STYLE element covers, when part-scoped.
+  styleParts           StyleSheetPart[]
 
   @@unique([bookId, slug])
   @@unique([bookId, id])

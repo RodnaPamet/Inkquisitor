@@ -6,10 +6,12 @@
  * `tests/guards/scene-text-stays-off-the-model-path.test.ts` holds this
  * module's import graph off the model layer and off the text writer).
  *
- *   0. THE MINUTE: `chargeProseCheckRun`; past the workspace's bound the check
- *      is put back on the queue for when the minute frees (RATE_LIMITED)
+ *   0. THE MINUTE: `chargeProseCheckRun`, reserved atomically in the store
+ *      every worker shares (5.H-b); past the workspace's bound the check is put
+ *      back on the queue for when the minute frees (RATE_LIMITED)
  *   1. READ, in the workspace's context: the scene's CURRENT text (decrypted),
- *      the book's style sheet (compiled), its settings, its character names,
+ *      the scene's style sheet (compiled: its part's sheet when one covers the
+ *      part, else the book's — the D37 addendum A), its settings, its character names,
  *      its word baseline (recomputed when older than
  *      `PROSE_BASELINE_MAX_AGE_MS`, every scene's text read a bounded batch at
  *      a time and stored encrypted)
@@ -50,8 +52,8 @@ export type ProseCheckOutcome = 'CHECKED' | 'SUPERSEDED' | 'SCENE_GONE' | 'RATE_
 export interface ProseCheckDeps {
     /** The clock the baseline's age is judged by (tests). */
     now?: () => Date;
-    /** The workspace's minute (tests); omitted: `chargeProseCheckRun`. */
-    charge?: (workspaceId: string) => number;
+    /** The workspace's minute (tests); omitted: `chargeProseCheckRun` (the store every worker shares, 5.H-b). */
+    charge?: (workspaceId: string) => number | Promise<number>;
     /** The queue a rate-limited check goes back on (tests); omitted: BullMQ. */
     requeue?: EnqueueProseCheck;
     /** Test seam: runs after the check, before its store (a save landing meanwhile). */
@@ -97,7 +99,7 @@ async function bookBaseline(scope: { workspaceId: string; requestId: string }, b
 export async function executeProseCheck(payload: { workspaceId: string; sceneId: string }, deps: ProseCheckDeps = {}): Promise<{ outcome: ProseCheckOutcome; findings: number }> {
     const { workspaceId, sceneId } = payload;
     const now = (deps.now ?? (() => new Date()))();
-    const wait = (deps.charge ?? chargeProseCheckRun)(workspaceId);
+    const wait = await (deps.charge ?? ((id: string) => chargeProseCheckRun(id)))(workspaceId);
     if (wait > 0) {
         await scheduleProseCheck(workspaceId, sceneId, { delayMs: wait, enqueue: deps.requeue ?? defaultEnqueueProseCheck });
         logger.info('prose check deferred', { component: 'prose-checks', workspaceId, sceneId, waitMs: wait });
@@ -113,6 +115,8 @@ export async function executeProseCheck(payload: { workspaceId: string; sceneId:
         });
         if (!read) return { outcome: 'SCENE_GONE' as const, findings: 0 };
         const { scene, setup } = read;
+        // The scene's own sheet: its part's, when a part sheet covers it, else the whole-book sheet (the D37 addendum A).
+        const sheet = setup.sheetFor(scene.partId);
         const textKey = proseTextKey(workspaceId, scene.text);
         const baseline = scene.text === '' ? null : await bookBaseline(scope, scene.bookId, now);
 
@@ -122,7 +126,7 @@ export async function executeProseCheck(payload: { workspaceId: string; sceneId:
             text: prose.text,
             italics: prose.italics,
             mentions: prose.mentions,
-            sheet: setup.sheet,
+            sheet,
             alexEnabled: setup.alexEnabled,
             characters: setup.characters,
             baseline,
@@ -162,8 +166,8 @@ export async function executeProseCheck(payload: { workspaceId: string; sceneId:
                         revision: current.revision,
                         textKey,
                         rulesVersion: PROSE_RULES_VERSION,
-                        configKey: proseConfigKey(workspaceId, setup.sheet, setup.alexEnabled),
-                        styleElementId: setup.sheet.elementId,
+                        configKey: proseConfigKey(workspaceId, sheet, setup.alexEnabled),
+                        styleElementId: sheet.elementId,
                         rulesNotRun: out.rulesNotRun.filter(isProseRuleId),
                         textCut: out.textCut,
                         findingsCut: out.findingsCut,

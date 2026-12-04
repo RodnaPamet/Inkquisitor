@@ -110,15 +110,34 @@ const STATE_AFTER = new Set(['with', 'in', 'from']);
 /** A feature followed by one of these is a modifier, not the feature ("a red hair ribbon"). */
 const MODIFIES = new Set(['ribbon', 'ribbons', 'band', 'bands', 'pin', 'pins', 'clip', 'clips', 'net', 'tie', 'ties', 'brush', 'comb', 'dye', 'oil', 'cut']);
 
+/** A word ending in a possessive ("Ostrik's", "the captain’s"): the feature after it is the possessor's. */
+const POSSESSIVE = /['’]s$/;
+
 /**
  * The colour an appearance gives each feature (5.3): a colour word at most two words before the feature ("grey
  * eyes", "bright green eyes") or right after the feature and a linking verb ("her eyes were green"), from that
  * feature's own colours. A feature given two colours ("grey-green eyes", "black and grey hair") gives none: it is not
  * one value. Bounded word lists only.
+ *
+ * 5.H-b (issue #75 item 1): A FEATURE SOMEBODY ELSE POSSESSES GIVES NONE. "Wren stared into Ostrik's grey eyes",
+ * stated in a fact about Wren, is Ostrik's eye colour, not Wren's: a possessive within three words before the feature
+ * ("stared into Ostrik's grey eyes", "the captain's bright blue eyes") or "of" right after it ("the grey eyes of
+ * Ostrik") names another owner, and such a feature is listed in `possessed` instead — unless the possessive OPENS the
+ * statement ("Ostrik's beard is grey", "Wren's eyes were blue"): a fact's statement names its subject first. Decided
+ * conservatively: the rule cannot see whose name a possessive is, so "Then she looked at Wren's grey eyes" in a fact
+ * about Wren gives no colour either — a missed clash, never a wrong one (a personal pronoun, "her grey eyes", is never
+ * a possessor here).
  */
 export function appearanceColours(text: string): Map<string, string> {
-    const ws = text.toLowerCase().match(/\p{L}+/gu) ?? [];
+    return appearanceReading(text).colours;
+}
+
+export function appearanceReading(text: string): { colours: Map<string, string>; possessed: Set<string> } {
+    const ws = text.toLowerCase().match(/\p{L}+(?:['’]\p{L}+)?/gu) ?? [];
     const found = new Map<string, Set<string>>();
+    const possessed = new Set<string>();
+    // A possessive that OPENS the statement ("Ostrik's beard is grey", "The captain's eyes…") is its own subject's.
+    const opensStatement = (j: number) => j === 0 || (j === 1 && (ws[0] === 'the' || ws[0] === 'a' || ws[0] === 'an'));
     const colourAt = (j: number, colours: ReadonlySet<string>): string | null => {
         const c = j >= 0 && j < ws.length ? COLOUR_WORDS[ws[j]] : undefined;
         return c !== undefined && colours.has(c) ? c : null;
@@ -126,6 +145,11 @@ export function appearanceColours(text: string): Map<string, string> {
     ws.forEach((w, i) => {
         const f = COLOUR_FEATURES[w];
         if (!f || MODIFIES.has(ws[i + 1] ?? '')) return;
+        // Another owner: a possessive just before the feature (within its own words), or "of" right after it.
+        if ([i - 1, i - 2, i - 3].some((j) => j >= 0 && POSSESSIVE.test(ws[j]) && !opensStatement(j)) || ws[i + 1] === 'of') {
+            possessed.add(f.feature);
+            return;
+        }
         const near = new Set<string>();
         // Any colour word near the feature counts as one more colour (so "grey-green eyes" gives none), but only the
         // feature's own colours are a value: "red-rimmed eyes" is no eye colour.
@@ -147,16 +171,25 @@ export function appearanceColours(text: string): Map<string, string> {
         if (foreign) set.add('\u0000foreign');
         found.set(f.feature, set);
     });
-    const out = new Map<string, string>();
-    for (const [feature, colours] of found) if (colours.size === 1) out.set(feature, [...colours][0]);
-    return out;
+    const colours = new Map<string, string>();
+    for (const [feature, cs] of found) if (cs.size === 1 && !possessed.has(feature)) colours.set(feature, [...cs][0]);
+    return { colours, possessed };
 }
 
-/** Two appearances that give one feature two different colours (neither negated). */
+/**
+ * Two appearances that give one feature two different colours (neither negated). A feature the STATEMENT gives to
+ * another owner gives no colour from the object either: the object ("grey eyes") is that owner's colour, cut from it.
+ */
 function appearanceClash(a: RuleFact, b: RuleFact): boolean {
     if (negated(a.statement) || negated(b.statement)) return false;
-    const ca = appearanceColours(`${a.statement} ${a.objectLiteral ?? ''}`);
-    const cb = appearanceColours(`${b.statement} ${b.objectLiteral ?? ''}`);
+    const colours = (f: RuleFact) => {
+        const ownedElsewhere = appearanceReading(f.statement).possessed;
+        const c = appearanceReading(`${f.statement} ${f.objectLiteral ?? ''}`).colours;
+        for (const feature of ownedElsewhere) c.delete(feature);
+        return c;
+    };
+    const ca = colours(a);
+    const cb = colours(b);
     for (const [feature, colour] of ca) {
         const other = cb.get(feature);
         if (other !== undefined && other !== colour) return true;
@@ -229,13 +262,29 @@ function foldedKey(value: string): string {
 }
 
 /**
- * A value's SHAPE (4.H-b): a NAME when its first word (after a leading article) is written with a capital ("Paris",
- * "the Iron Keep", "Free City of Harrow"), else a DESCRIPTION ("the mill", "a smith", "the capital of France").
+ * Occupations a model may write with a capital ("Baker", "Blacksmith") that are still a description (issue #69 item
+ * 2): read as one only for an OCCUPATION or ROLE value of this single word. A closed list, decided conservatively —
+ * a capitalised word not on it stays a NAME ("Smith" is a surname as often as a trade, so it is not here), so the
+ * worst a missing trade costs is a clash not raised.
  */
-export function valueShape(value: string): 'NAME' | 'DESCRIPTION' | null {
+const COMMON_OCCUPATIONS: ReadonlySet<string> = new Set([
+    'baker', 'blacksmith', 'butcher', 'carpenter', 'clerk', 'cook', 'doctor', 'farmer', 'fisherman', 'healer', 'herbalist', 'hunter',
+    'innkeeper', 'judge', 'knight', 'lawyer', 'merchant', 'midwife', 'miller', 'miner', 'nurse', 'physician', 'priest', 'priestess',
+    'sailor', 'scholar', 'scribe', 'servant', 'shepherd', 'smuggler', 'soldier', 'surgeon', 'tailor', 'teacher', 'thief', 'trader',
+    'weaver', 'blacksmiths',
+]);
+const OCCUPATION_PREDICATES: ReadonlySet<string> = new Set(['OCCUPATION', 'ROLE']);
+
+/**
+ * A value's SHAPE (4.H-b): a NAME when its first word (after a leading article) is written with a capital ("Paris",
+ * "the Iron Keep", "Free City of Harrow"), else a DESCRIPTION ("the mill", "a smith", "the capital of France"). Since
+ * 5.H-b, an OCCUPATION or ROLE value that is one capitalised common trade ("Baker") is a DESCRIPTION.
+ */
+export function valueShape(value: string, predicate?: string): 'NAME' | 'DESCRIPTION' | null {
     const ws = value.normalize('NFKC').trim().match(/[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu) ?? [];
     const rest = ['the', 'a', 'an'].includes(ws[0]?.toLowerCase() ?? '') ? ws.slice(1) : ws;
     if (rest.length === 0) return null;
+    if (predicate !== undefined && OCCUPATION_PREDICATES.has(predicate) && rest.length === 1 && COMMON_OCCUPATIONS.has(rest[0].toLowerCase())) return 'DESCRIPTION';
     return /^\p{Lu}/u.test(rest[0]) ? 'NAME' : 'DESCRIPTION';
 }
 
@@ -247,8 +296,8 @@ function valuesDiffer(a: RuleFact, b: RuleFact): boolean {
         const y = absoluteAge(b);
         return x !== null && y !== null && x !== y;
     }
-    const sa = valueShape(a.objectLiteral ?? '');
-    const sb = valueShape(b.objectLiteral ?? '');
+    const sa = valueShape(a.objectLiteral ?? '', a.predicate);
+    const sb = valueShape(b.objectLiteral ?? '', b.predicate);
     // A name and a description may name one thing ("Paris", "the capital of France"): not code's to call (4.H-b).
     if (sa === null || sb === null || sa !== sb) return false;
     const x = foldedKey(a.objectLiteral ?? '');

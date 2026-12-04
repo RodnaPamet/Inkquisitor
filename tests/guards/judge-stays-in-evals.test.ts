@@ -17,6 +17,14 @@ it('only the evaluation runner and its script import the judge', () => {
     expect(importers).toEqual([]);
 });
 
+it('only the evaluation script imports the prose-usefulness judge (5.H-b)', () => {
+    const importers = repoRelativeFiles()
+        .filter((rel) => /^(src|scripts)\/.*\.(ts|tsx|js|mjs)$/.test(rel))
+        .filter((rel) => /evals\/prose-judge['"]/.test(fs.readFileSync(rel, 'utf8')))
+        .filter((rel) => rel !== 'scripts/evaluate-packs.ts' && rel !== 'src/lib/evals/prose-judge.ts');
+    expect(importers).toEqual([]);
+});
+
 it('and the runner that imports it is reached by no product module', () => {
     const importers = repoRelativeFiles()
         .filter((rel) => /^src\/.*\.(ts|tsx)$/.test(rel) && !rel.startsWith('src/lib/interview/evals/') && !rel.startsWith('src/lib/evals/'))

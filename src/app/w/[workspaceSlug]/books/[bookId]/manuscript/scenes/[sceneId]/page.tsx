@@ -41,6 +41,7 @@ export default async function ScenePage({
             kindLabels={kindLabels()}
             openAt={openAt}
             initialPanel={initialPanel}
+            userId={ctx.userId}
         />
     );
 }

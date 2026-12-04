@@ -1840,7 +1840,8 @@
         },
         "backfill": {
             "progress": "Entries saved before facts were read: {read} of {total} read so far, in the background.",
-            "notRead": "{count, plural, one {# could not be read (no member who may edit the bible could act for it, or every attempt failed).} other {# could not be read (no member who may edit the bible could act for them, or every attempt failed).}}"
+            "notRead": "{count, plural, one {# could not be read (no member who may edit the bible could act for it, or every attempt failed).} other {# could not be read (no member who may edit the bible could act for them, or every attempt failed).}}",
+            "finished": "Entries saved before facts were read: {read} of {total} read. Nothing is left to read."
         },
         "nightly": {
             "title": "Nightly check",
@@ -2013,7 +2014,8 @@
             "NOTHING_CHANGED": "That would change nothing. Edit the value, or close the sheet.",
             "LINK_DECIDED": "This link has already been decided.",
             "FIELD_VALUES_REFUSED": "That value cannot be saved in this field.",
-            "SETTINGS_INVALID": "Those settings are not valid."
+            "SETTINGS_INVALID": "Those settings are not valid.",
+            "QUOTE_GONE": "The scene no longer says the sentence this link cites. Reject it, or wait for tonight's reading of the scene as it now stands."
         },
         "draft": {
             "title": "Draft vs bible",
@@ -2113,7 +2115,8 @@
             "on": "on",
             "off": "off",
             "saved": "Settings saved."
-        }
+        },
+        "threadLinksCut": "These threads have more confirmed plants and pay-offs than one page reads. Only the first are listed, and no thread is marked as an unpaid setup until they all fit."
     },
     "interrogation": {
         "title": "Interrogate",
@@ -2353,6 +2356,11 @@
                 "saving": "Saving…",
                 "saved": "Saved",
                 "conflict": "Not saved: changed elsewhere"
+            },
+            "buffer": {
+                "found": "This device kept text you typed in this scene on {when} that was never saved. Restore it, or discard it to go on from the saved text.",
+                "restore": "Restore my unsaved text",
+                "discard": "Discard it"
             }
         },
         "history": {
@@ -2489,7 +2497,8 @@
                 "empty": "Nothing checked yet: the scene holds no words.",
                 "checkedCut": "{count, plural, =0 {No notes} one {# note} other {# notes}} in the first {words} words (only those were checked).",
                 "off": "Prose checks are switched off on this server.",
-                "unavailable": "The check could not be queued; try again."
+                "unavailable": "The check could not be queued; try again.",
+                "stalled": "The check of this text has not finished: it may have failed. Try again."
             },
             "bands": {
                 "very_easy": "very easy",
@@ -2584,6 +2593,12 @@
                 "on": "on",
                 "off": "off",
                 "alexHelp": "Off unless you turn it on. Reads narration only, never what your characters say, and never flags he or she.",
+                "optIn": "Off unless you turn it on: in published prose most of its notes were not worth a look.",
+                "partSheetsHelp": "Prose style entries for one part: tick the parts each covers. A scene in a ticked part is checked against that entry; every other scene against the whole-book sheet.",
+                "noParts": "The manuscript has no parts yet.",
+                "untitledPart": "Part {n}",
+                "partCoveredBy": "Covered by {name}",
+                "deletedParts": "{count, plural, one {# deleted part keeps this sheet if it is restored.} other {# deleted parts keep this sheet if they are restored.}}",
                 "dismissals": "{count, plural, =0 {No dismissed notes.} one {# dismissed note.} other {# dismissed notes.}}",
                 "clearDismissals": "Bring dismissed notes back",
                 "similarNames": "Names that look or sound alike",
@@ -2599,7 +2614,10 @@
             },
             "reasons": {
                 "FINDING_GONE": "That note was replaced by a newer check.",
-                "UNKNOWN_RULE": "That rule is not one of the checks."
+                "UNKNOWN_RULE": "That rule is not one of the checks.",
+                "INVALID_PARTS": "Those parts could not be read; reload and try again.",
+                "STYLE_PART_TAKEN": "Another style sheet already covers that part. A part follows one part sheet: take it off the other sheet first.",
+                "STYLE_SHEET_NOT_PART_SCOPED": "Only a Prose style entry whose span is one part or section can cover parts. Change its span first."
             }
         },
         "card": {
@@ -2715,5 +2733,30 @@
         },
         "models": "Inkquisitor's models ask you questions, summarise your own answers into your book bible when you accept them, and point out what is missing or does not fit.",
         "editorLine": "No AI writes or rewrites your manuscript: its words are yours."
+    },
+    "proseReview": {
+        "title": "Prose-check review",
+        "description": "Spot-check how useful the prose checks' notes are, over a sample of 500 notes on public-domain novels, and overrule the rubric where you disagree.",
+        "link": "Prose-check review",
+        "linkHelp": "Spot-check the rubric's labels on 500 sampled prose notes and overrule any of them.",
+        "summary": "{items} sampled notes (drawn under rules version {version}), {overruled} overruled by you. A rule under {bar}% useful is retuned or removed.",
+        "export": "Export overrules",
+        "byRule": "Usefulness by rule",
+        "ruleLine": "{raised} raised, {labelled} sampled:",
+        "rubricRate": "{rate}% useful by the rubric",
+        "effectiveRate": "{rate}% with your overrules",
+        "notAssessed": "not assessed",
+        "chooseRule": "Show the notes of one rule",
+        "findingsOf": "Sampled notes of {rule}",
+        "label": {
+            "USEFUL": "Useful",
+            "NOT_USEFUL": "Not useful"
+        },
+        "rubricSays": "Rubric: {label}",
+        "overruledAs": "You: {label}",
+        "useful": "Useful",
+        "notUseful": "Not useful",
+        "useRubric": "Use the rubric's label",
+        "saveFailed": "That could not be saved. {reason}"
     }
 }

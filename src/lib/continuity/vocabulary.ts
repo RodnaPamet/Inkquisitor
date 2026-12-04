@@ -52,6 +52,11 @@ export const THREAD_NOTE_MAX = 2_000;
 export const THREADS_PER_BOOK_MAX = 500;
 /** Threads, thread proposals, contradictions and stale flags the Continuity page reads at most each (a cut is said). */
 export const CONTINUITY_LIST_MAX = 100;
+/**
+ * Confirmed plant / pay-off links the Continuity page reads for the threads it shows (5.3; 5.H-b, issue #75 item 3:
+ * one more is read, so a cut is named — `threads.linksCut` — and no thread is called an unpaid setup on a cut read).
+ */
+export const CONTINUITY_THREAD_LINKS_READ_MAX = 1_000;
 /** Thread candidates one bible fact call may return, and open promises it is shown (to suggest one paid off). */
 export const THREADS_PER_CALL_MAX = 6;
 export const OPEN_THREADS_SHOWN_MAX = 20;

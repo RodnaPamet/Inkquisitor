@@ -27,6 +27,13 @@
  *                 text still reads the quoted sentence, and the threads the
  *                 scene plants or pays off
  *
+ *   draft buffer  5.H-b (D37): unsaved text is kept in this browser's IndexedDB
+ *                 until the server confirms it (`useSceneAutosave`); reopening a
+ *                 scene with such text offers to restore it — the editor waits,
+ *                 read-only, until the author restores or discards it, and a
+ *                 draft typed over an older revision comes back as 5.1's
+ *                 conflict (reload theirs / keep mine), never a silent save
+ *
  * A reader reads the text and the panel as text: no control is offered.
  * Nothing here calls a model, and nothing writes the text but the autosave and
  * a restore (D3).
@@ -60,6 +67,8 @@ import { useSceneDraftNotes } from './use-scene-draft-notes';
 import { DRAFT_NOTE_PREFIX } from '@/lib/draft-facts/vocabulary';
 import { useManuscriptReason } from './messages';
 import { useSceneAutosave } from './use-scene-autosave';
+import { countWords } from '@/lib/manuscript/word-count';
+import { formatDateTime } from '@inkquisitor/ui/lib/format-date';
 import { SESSION_GOAL_MAX, useSessionGoal } from './use-session-goal';
 
 const SceneTextEditor = dynamic(() => import('./SceneTextEditor'), {
@@ -77,12 +86,14 @@ export interface SceneEditorPageProps {
     openAt?: { start: number; length: number } | null;
     /** The D36 addendum (decision C): the side panel's tab to open on (`?panel=card`, a search result in the card). */
     initialPanel?: PanelTab;
+    /** 5.H-b (D37): the signed-in person, whose local draft buffer this editor keeps (none: nothing is kept). */
+    userId?: string | null;
 }
 
 type PanelTab = ScenePanelTab;
 const PANEL_TABS = SCENE_PANEL_TABS;
 
-export function SceneEditorPage({ workspaceSlug, book, initial, canEdit, kindLabels, openAt = null, initialPanel = 'details' }: SceneEditorPageProps) {
+export function SceneEditorPage({ workspaceSlug, book, initial, canEdit, kindLabels, openAt = null, initialPanel = 'details', userId = null }: SceneEditorPageProps) {
     const t = useTranslations('manuscript.editor');
     const tAi = useTranslations('aiUse');
     const reasonText = useManuscriptReason();
@@ -113,7 +124,32 @@ export function SceneEditorPage({ workspaceSlug, book, initial, canEdit, kindLab
         },
         [refresh],
     );
-    const autosave = useSceneAutosave({ workspaceSlug, bookId: book.id, sceneId: initial.id, enabled: canEdit, initialRevision: initial.revision, onSaved });
+    const autosave = useSceneAutosave({
+        workspaceSlug,
+        bookId: book.id,
+        sceneId: initial.id,
+        enabled: canEdit,
+        initialRevision: initial.revision,
+        onSaved,
+        userId: canEdit ? userId : null,
+        initialText: initial.text,
+    });
+
+    // D37: text an earlier visit kept on this device and the server never confirmed, offered back (the editor waits
+    // meanwhile). The autosave reads it before keeping anything of this visit, so this visit's own typing is never offered.
+    const buffered = autosave.offered;
+    const restoreBuffered = useCallback(() => {
+        if (!buffered) return;
+        setEditorHtml(buffered.html);
+        setEditorKey((k) => k + 1);
+        setWords(countWords(new DOMParser().parseFromString(buffered.html, 'text/html').body.textContent ?? ''));
+        autosave.adopt(buffered.html, buffered.baseRevision, autosave.revision);
+        autosave.clearOffer();
+    }, [buffered, autosave]);
+    const discardBuffered = useCallback(() => {
+        autosave.discardBuffered();
+        autosave.clearOffer();
+    }, [autosave]);
     const session = useSessionGoal(book.id, initial.id, initial.wordCount);
 
     // The prose notes (5.2, D34): read after each save, placed by the editor, acted on here.
@@ -287,6 +323,19 @@ export function SceneEditorPage({ workspaceSlug, book, initial, canEdit, kindLab
                     <h1 className="text-2xl font-semibold text-content-emphasis" data-testid="scene-title">
                         {scene.title ?? t('untitledScene')}
                     </h1>
+                    {buffered ? (
+                        <div className="space-y-tight rounded-md border border-border-default bg-bg-subtle p-3" role="status" data-testid="scene-buffer">
+                            <p className="text-sm text-content-default">{t('buffer.found', { when: formatDateTime(new Date(buffered.savedAt)) })}</p>
+                            <div className="flex flex-wrap gap-tight">
+                                <Button variant="primary" size="sm" onClick={restoreBuffered} id="scene-buffer-restore">
+                                    {t('buffer.restore')}
+                                </Button>
+                                <Button variant="secondary" size="sm" onClick={discardBuffered} id="scene-buffer-discard">
+                                    {t('buffer.discard')}
+                                </Button>
+                            </div>
+                        </div>
+                    ) : null}
                     {autosave.state === 'conflict' ? (
                         <div className="space-y-tight rounded-md border border-border-default bg-bg-warning p-3" role="alert" data-testid="scene-conflict">
                             <p className="text-sm text-content-default">{t('conflict')}</p>
@@ -311,7 +360,7 @@ export function SceneEditorPage({ workspaceSlug, book, initial, canEdit, kindLab
                                 bookId={book.id}
                                 initialHtml={editorHtml}
                                 openAt={editorKey === 0 ? openAt : null}
-                                editable={canEdit}
+                                editable={canEdit && !buffered}
                                 onChange={onChange}
                                 label={t('textLabel')}
                                 kindLabel={kindLabel}
@@ -341,6 +390,7 @@ export function SceneEditorPage({ workspaceSlug, book, initial, canEdit, kindLab
                                     canEdit={canEdit}
                                     loadError={notes.loadError}
                                     scheduled={notes.scheduled}
+                                    stalled={notes.stalled}
                                     onActivate={(id) => {
                                         setActiveNote(id);
                                         if (id) editorApi.current?.revealNote(id);

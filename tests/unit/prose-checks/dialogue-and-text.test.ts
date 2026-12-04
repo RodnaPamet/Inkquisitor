@@ -24,7 +24,12 @@ describe('the dialogue detector', () => {
     });
     it('guillemets, the dash, and none', () => {
         expect(speech('«Entrez», dit-elle.', 'guillemets')).toEqual(['«Entrez»']);
-        expect(speech('— Come in, she said.\nThe door closed.', 'dash')).toEqual(['— Come in, she said.']);
+        // 5.H-b (issue #73 item 4): a dash paragraph's narration tag is narration; what follows it stays speech.
+        expect(speech('— Come in, she said.\nThe door closed.', 'dash')).toEqual(['— Come in,', '.']);
+        expect(speech('— Come in, she said, I will wait.', 'dash')).toEqual(['— Come in,', ', I will wait.']);
+        expect(speech('— Yes, Wren answered — and the door shut.', 'dash')).toEqual(['— Yes,', '— and the door shut.']);
+        // No speech verb, or no subject: no tag ("— Come in, the door is open").
+        expect(speech('— Come in, the door is open.', 'dash')).toEqual(['— Come in, the door is open.']);
         expect(speech('“Come in,” she said.', 'none')).toEqual([]);
     });
     it('with no sheet: double, single (curly and straight) and guillemets, an apostrophe never opening speech', () => {

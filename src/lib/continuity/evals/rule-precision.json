@@ -661,6 +661,46 @@
       ],
       "expect": [],
       "mustNotPair": [["f1", "f2"]]
+        },
+    {
+      "id": "rp-26",
+      "about": "a trade a model wrote with a capital is still a description (5.H-b, issue #69 item 2): Baker against a smith",
+      "facts": [
+        {"ref": "f1", "predicate": "OCCUPATION", "subject": "marrow", "object": "Baker", "statement": "Marrow is a Baker.", "from": null, "to": null, "owner": null},
+        {"ref": "f2", "predicate": "OCCUPATION", "subject": "marrow", "object": "a smith", "statement": "Marrow is a smith.", "from": null, "to": null, "owner": null}
+      ],
+      "expect": [{"a": "f1", "b": "f2", "kind": "VALUE"}],
+      "mustNotPair": []
+    },
+    {
+      "id": "rp-27",
+      "about": "a possessive that opens the statement is its own subject's (5.H-b, issue #75 item 1): Wren's eyes were grey against blue",
+      "facts": [
+        {"ref": "f1", "predicate": "APPEARANCE", "subject": "wren", "object": "grey eyes", "statement": "Wren's eyes were grey.", "from": null, "to": null, "owner": null},
+        {"ref": "f2", "predicate": "APPEARANCE", "subject": "wren", "object": "blue eyes", "statement": "Wren has blue eyes.", "from": null, "to": null, "owner": null}
+      ],
+      "expect": [{"a": "f1", "b": "f2", "kind": "VALUE"}],
+      "mustNotPair": []
+    },
+    {
+      "id": "nm-41",
+      "about": "another owner's eyes are not the subject's (5.H-b, issue #75 item 1): stared into Ostrik's grey eyes, in a fact about Wren",
+      "facts": [
+        {"ref": "f1", "predicate": "APPEARANCE", "subject": "wren", "object": "grey eyes", "statement": "Wren stared into Ostrik's grey eyes.", "from": null, "to": null, "owner": null},
+        {"ref": "f2", "predicate": "APPEARANCE", "subject": "wren", "object": "blue eyes", "statement": "Wren has blue eyes.", "from": null, "to": null, "owner": null}
+      ],
+      "expect": [],
+      "mustNotPair": [["f1", "f2"]]
+    },
+    {
+      "id": "nm-42",
+      "about": "a capitalised word not on the trades list is still a name (5.H-b): Smith against a baker is not compared",
+      "facts": [
+        {"ref": "f1", "predicate": "OCCUPATION", "subject": "marrow", "object": "Smith", "statement": "Marrow works for Smith.", "from": null, "to": null, "owner": null},
+        {"ref": "f2", "predicate": "OCCUPATION", "subject": "marrow", "object": "a baker", "statement": "Marrow is a baker.", "from": null, "to": null, "owner": null}
+      ],
+      "expect": [],
+      "mustNotPair": [["f1", "f2"]]
     }
   ]
 }

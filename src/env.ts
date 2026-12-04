@@ -90,6 +90,11 @@ export const env = createEnv({
         // after a save (the worker's load switched off; the editor says the
         // checks are off). Deterministic code, no model, so on by default.
         PROSE_CHECKS: z.enum(['on', 'off']).optional(),
+        // The prose-check usefulness review page (Phase 5.H-b, roadmap 5.H item 3):
+        // an OWNER's spot-check of the rubric's labels over the public-domain
+        // sample. A quality tool for the product's owner, not an author feature:
+        // on outside production unless set; in production only when set `on`.
+        PROSE_REVIEW: z.enum(['on', 'off']).optional(),
 
         // ── Field encryption (Phase 0.3) ──
         // The master key-encryption key: wraps every workspace's data key.
@@ -276,6 +281,7 @@ export const env = createEnv({
         GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET,
         PASSWORD_BREACH_CHECK: process.env.PASSWORD_BREACH_CHECK,
         PROSE_CHECKS: process.env.PROSE_CHECKS,
+        PROSE_REVIEW: process.env.PROSE_REVIEW,
         DATA_ENCRYPTION_KEY: process.env.DATA_ENCRYPTION_KEY,
         LOG_LEVEL: process.env.LOG_LEVEL,
         OTEL_ENABLED: process.env.OTEL_ENABLED,

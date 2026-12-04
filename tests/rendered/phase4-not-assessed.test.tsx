@@ -28,7 +28,7 @@ function continuity(over: Partial<PageData> = {}, nightly: Partial<PageData['nig
         liveFacts: 12,
         contradictions: { items: [], pending: 0, truncated: false },
         noLongerStated: { items: [], pending: 0, truncated: false },
-        threads: { items: [], truncated: false },
+        threads: { items: [], truncated: false, linksCut: false },
         threadProposals: { items: [], pending: 0, truncated: false },
         decideLater: { items: [], truncated: false },
         stale: { items: [], truncated: false },
@@ -101,6 +101,20 @@ describe('the Continuity page', () => {
         mountContinuity(continuity({ backfill: { total: 40, read: 12, notRead: 1, waiting: 27 } }));
         expect(screen.getByTestId('continuity-backfill')).toHaveTextContent('12 of 40 read so far');
         expect(screen.getByTestId('continuity-backfill')).toHaveTextContent('could not be read');
+    });
+
+    it('5.H-b (issue #69 item 3): once nothing is left to read, the line says the reading finished, never "so far, in the background"', () => {
+        mountContinuity(continuity({ backfill: { total: 40, read: 40, notRead: 0, waiting: 0 } }));
+        expect(screen.getByTestId('continuity-backfill')).toHaveTextContent('40 of 40 read. Nothing is left to read.');
+        expect(screen.getByTestId('continuity-backfill')).not.toHaveTextContent('so far');
+        mountContinuity(continuity({ backfill: { total: 40, read: 39, notRead: 1, waiting: 0 } }));
+        expect(screen.getAllByTestId('continuity-backfill').at(-1)).toHaveTextContent('could not be read');
+    });
+
+    it('5.H-b (issue #75 item 3): a cut read of the threads’ links is named', () => {
+        const page = continuity();
+        mountContinuity({ ...page, threads: { ...page.threads, linksCut: true } });
+        expect(screen.getByTestId('thread-links-cut')).toHaveTextContent('no thread is marked as an unpaid setup');
     });
 
     it('a book with no such entries says nothing about them (rule 6: no claim over zero)', () => {

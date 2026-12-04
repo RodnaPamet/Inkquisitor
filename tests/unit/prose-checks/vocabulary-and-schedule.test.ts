@@ -6,7 +6,7 @@
  */
 import en from '../../../messages/en.json';
 import { proseCheckDedupId, scheduleProseCheck } from '@/app-layer/usecases/prose-check-schedule';
-import { chargeProseCheckRun } from '@/lib/security/prose-check-rate-limit';
+import { chargeProseCheckRun, MemoryRunStore, ProseCheckBudget } from '@/lib/security/prose-check-rate-limit';
 import { PROSE_CHECK_DEBOUNCE_MS, PROSE_CHECK_REASONS, PROSE_RULES, PROSE_RULE_IDS, TOGGLEABLE_RULE_IDS, readabilityBand, READABILITY_BANDS } from '@/lib/prose-checks/vocabulary';
 
 const words = en.manuscript.proseChecks;
@@ -47,12 +47,27 @@ describe('scheduling a check', () => {
 });
 
 describe('the workspace’s minute', () => {
-    it('lets a check run until the bound, then answers how long to wait', () => {
-        const config = { maxAttempts: 2, windowMs: 60_000 };
+    it('lets a check run until the bound, then answers how long to wait', async () => {
+        let t = 1_000_000;
+        const budget = new ProseCheckBudget(new MemoryRunStore(), { maxAttempts: 2, windowMs: 60_000 }, () => t);
         const ws = `ws-${Math.random()}`;
-        expect(chargeProseCheckRun(ws, config, () => false)).toBe(0);
-        expect(chargeProseCheckRun(ws, config, () => false)).toBe(0);
-        expect(chargeProseCheckRun(ws, config, () => false)).toBeGreaterThanOrEqual(1_000);
-        expect(chargeProseCheckRun(ws, config, () => true)).toBe(0);
+        expect(await chargeProseCheckRun(ws, { budget, bypass: () => false })).toBe(0);
+        expect(await chargeProseCheckRun(ws, { budget, bypass: () => false })).toBe(0);
+        // Refused: the oldest run leaves the window in 60 s.
+        expect(await chargeProseCheckRun(ws, { budget, bypass: () => false })).toBe(60_000);
+        t += 30_000;
+        expect(await chargeProseCheckRun(ws, { budget, bypass: () => false })).toBe(30_000);
+        expect(await chargeProseCheckRun(ws, { budget, bypass: () => true })).toBe(0);
+        // Another workspace has its own minute.
+        expect(await chargeProseCheckRun(`${ws}-b`, { budget, bypass: () => false })).toBe(0);
+        t += 30_001;
+        expect(await chargeProseCheckRun(ws, { budget, bypass: () => false })).toBe(0);
+    });
+
+    it('degrades to this process’s memory when the shared store fails, and still holds the bound', async () => {
+        const failing = { kind: 'redis' as const, reserve: async () => Promise.reject(new Error('connection refused')) };
+        const budget = new ProseCheckBudget(failing, { maxAttempts: 1, windowMs: 60_000 }, () => 5_000);
+        expect(await budget.charge('ws')).toBe(0);
+        expect(await budget.charge('ws')).toBeGreaterThanOrEqual(1_000);
     });
 });

@@ -11,6 +11,11 @@
  * Banned and favoured words, the tense, person, spelling and speech marks are
  * the STYLE element's fields, edited on its page like every bible entry. A
  * reader reads the settings as text.
+ *
+ * PART SHEETS (the D37 addendum A): each STYLE entry scoped to one part lists
+ * the manuscript's parts; the author ticks the parts it covers (a part another
+ * sheet covers is shown with that sheet's name and cannot be ticked — the
+ * server refuses it too, 409 STYLE_PART_TAKEN).
  */
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -20,9 +25,9 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { APP_ROUTES } from '@/lib/app-routes';
-import { bibleFetch } from '@/lib/bible/api-client';
+import { bibleFetch, reasonOf } from '@/lib/bible/api-client';
 import { MANUSCRIPT_API } from '@/lib/manuscript/api-client';
-import { TOGGLEABLE_RULE_IDS, type ProseCheckSettingsView, type ProseRuleId } from '@/lib/prose-checks/vocabulary';
+import { PROSE_CHECK_REASONS, PROSE_RULES, TOGGLEABLE_RULE_IDS, type ProseCheckSettingsView, type ProseRuleId } from '@/lib/prose-checks/vocabulary';
 
 export interface ProseCheckSettingsProps {
     workspaceSlug: string;
@@ -51,13 +56,30 @@ export function ProseCheckSettings({ workspaceSlug, bookId, canEdit }: ProseChec
     }, [workspaceSlug, bookId]);
 
     const save = useCallback(
-        async (next: { alexEnabled: boolean; rulesOff: ProseRuleId[] }) => {
+        async (next: { alexEnabled: boolean; rulesOff: ProseRuleId[]; rulesOn: ProseRuleId[] }) => {
             setSaving(true);
             setError(false);
             try {
                 setView(await bibleFetch<ProseCheckSettingsView>(MANUSCRIPT_API.proseSettings(workspaceSlug, bookId), { method: 'PUT', body: next }));
             } catch {
                 setError(true);
+            } finally {
+                setSaving(false);
+            }
+        },
+        [workspaceSlug, bookId],
+    );
+
+    const [partsReason, setPartsReason] = useState<string | null>(null);
+    const saveParts = useCallback(
+        async (elementId: string, partIds: string[]) => {
+            setSaving(true);
+            setPartsReason(null);
+            try {
+                setView(await bibleFetch<ProseCheckSettingsView>(MANUSCRIPT_API.proseStyleSheetParts(workspaceSlug, bookId, elementId), { method: 'PUT', body: { partIds } }));
+            } catch (err) {
+                const reason = reasonOf(err);
+                setPartsReason(reason && (PROSE_CHECK_REASONS as readonly string[]).includes(reason) ? reason : 'UNKNOWN');
             } finally {
                 setSaving(false);
             }
@@ -105,11 +127,64 @@ export function ProseCheckSettings({ workspaceSlug, bookId, canEdit }: ProseChec
                             )}
                         </p>
 
+                        {view.partSheets.length > 0 ? (
+                            <div className="space-y-tight" data-testid="prose-part-sheets">
+                                <p className="text-sm text-content-muted">{t('settings.partSheetsHelp')}</p>
+                                {view.partSheets.map((sheet) => (
+                                    <fieldset key={sheet.elementId} className="space-y-tight" data-testid="prose-part-sheet">
+                                        <legend className="text-sm font-medium text-content-emphasis">
+                                            <Link className="text-content-brand hover:underline" href={APP_ROUTES.bibleElement(workspaceSlug, bookId, sheet.elementId)}>
+                                                {sheet.name}
+                                            </Link>
+                                        </legend>
+                                        {view.parts.length === 0 ? <p className="text-sm text-content-muted">{t('settings.noParts')}</p> : null}
+                                        <ul className="grid gap-tight sm:grid-cols-2">
+                                            {view.parts.map((part, i) => {
+                                                const covers = sheet.partIds.includes(part.id);
+                                                const other = view.partSheets.find((o) => o.elementId !== sheet.elementId && o.partIds.includes(part.id)) ?? null;
+                                                const label = part.title ?? t('settings.untitledPart', { n: i + 1 });
+                                                const box = `prose-part-${sheet.elementId}-${part.id}`;
+                                                return (
+                                                    <li key={part.id} className="flex items-start gap-tight">
+                                                        {canEdit ? (
+                                                            <Checkbox
+                                                                id={box}
+                                                                checked={covers}
+                                                                disabled={saving || other !== null}
+                                                                onCheckedChange={(v) => void saveParts(sheet.elementId, v === true ? [...sheet.partIds, part.id] : sheet.partIds.filter((p) => p !== part.id))}
+                                                            />
+                                                        ) : null}
+                                                        <label htmlFor={canEdit ? box : undefined} className="text-sm text-content-default">
+                                                            {label}
+                                                            {canEdit ? null : <span className="text-content-muted"> · {covers ? t('settings.on') : t('settings.off')}</span>}
+                                                            {other ? <span className="block text-xs text-content-muted">{t('settings.partCoveredBy', { name: other.name })}</span> : null}
+                                                        </label>
+                                                    </li>
+                                                );
+                                            })}
+                                        </ul>
+                                        {sheet.deletedParts > 0 ? <p className="text-xs text-content-muted">{t('settings.deletedParts', { count: sheet.deletedParts })}</p> : null}
+                                    </fieldset>
+                                ))}
+                                {partsReason ? (
+                                    <p className="text-sm text-content-error" role="alert" data-testid="prose-part-sheets-error">
+                                        {partsReason === 'UNKNOWN' ? t('settings.saveError') : t(`reasons.${partsReason}`)}
+                                    </p>
+                                ) : null}
+                            </div>
+                        ) : null}
+
                         <fieldset className="space-y-tight">
                             <legend className="text-sm font-medium text-content-emphasis">{t('settings.rules')}</legend>
                             <ul className="grid gap-tight sm:grid-cols-2">
                                 {TOGGLEABLE_RULE_IDS.map((rule) => {
-                                    const on = !view.rulesOff.includes(rule);
+                                    // 5.H-b review: an opt-in rule is off until turned on (`rulesOn`); every other one on until turned off.
+                                    const optIn = PROSE_RULES[rule].optIn === true;
+                                    const on = optIn ? view.rulesOn.includes(rule) : !view.rulesOff.includes(rule);
+                                    const toggle = (v: boolean) =>
+                                        optIn
+                                            ? { alexEnabled: view.alexEnabled, rulesOff: view.rulesOff, rulesOn: v ? [...view.rulesOn, rule] : view.rulesOn.filter((r) => r !== rule) }
+                                            : { alexEnabled: view.alexEnabled, rulesOff: v ? view.rulesOff.filter((r) => r !== rule) : [...view.rulesOff, rule], rulesOn: view.rulesOn };
                                     return (
                                         <li key={rule} className="flex items-start gap-tight">
                                             {canEdit ? (
@@ -117,15 +192,16 @@ export function ProseCheckSettings({ workspaceSlug, bookId, canEdit }: ProseChec
                                                     id={`prose-rule-${rule}`}
                                                     checked={on}
                                                     disabled={saving}
-                                                    onCheckedChange={(v) =>
-                                                        void save({ alexEnabled: view.alexEnabled, rulesOff: v === true ? view.rulesOff.filter((r) => r !== rule) : [...view.rulesOff, rule] })
-                                                    }
+                                                    onCheckedChange={(v) => void save(toggle(v === true))}
                                                 />
                                             ) : null}
                                             <label htmlFor={canEdit ? `prose-rule-${rule}` : undefined} className="text-sm text-content-default">
                                                 {t(`rules.${rule}.name`)}
                                                 {canEdit ? null : <span className="text-content-muted"> · {on ? t('settings.on') : t('settings.off')}</span>}
-                                                <span className="block text-xs text-content-muted">{t(`rules.${rule}.about`)}</span>
+                                                <span className="block text-xs text-content-muted">
+                                                    {t(`rules.${rule}.about`)}
+                                                    {optIn ? <> {t('settings.optIn')}</> : null}
+                                                </span>
                                             </label>
                                         </li>
                                     );
@@ -135,7 +211,7 @@ export function ProseCheckSettings({ workspaceSlug, bookId, canEdit }: ProseChec
 
                         <div className="flex items-start gap-tight">
                             {canEdit ? (
-                                <Checkbox id="prose-alex" checked={view.alexEnabled} disabled={saving} onCheckedChange={(v) => void save({ alexEnabled: v === true, rulesOff: view.rulesOff })} />
+                                <Checkbox id="prose-alex" checked={view.alexEnabled} disabled={saving} onCheckedChange={(v) => void save({ alexEnabled: v === true, rulesOff: view.rulesOff, rulesOn: view.rulesOn })} />
                             ) : null}
                             <label htmlFor={canEdit ? 'prose-alex' : undefined} className="text-sm text-content-default">
                                 {t('rules.inclusive-language.name')}

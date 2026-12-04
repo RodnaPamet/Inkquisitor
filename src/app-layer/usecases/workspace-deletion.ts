@@ -90,6 +90,12 @@ export async function requestWorkspaceDeletion(
         return { deletedAt: deleted.deletedAt } as const;
     });
     if ('denied' in outcome) return denyPermission(ctx, 'workspace.delete', {}, { currentRole: outcome.denied ?? null });
+    if (parsed.deleteAccount) {
+        // 5.H-b (issue #77 item 2): the request is the ACCOUNT's too, so whichever purge removes its last membership
+        // honours it. The workspace row (`purgeAccountOfId`) already carries it, so a failure here loses nothing that
+        // workspace's own purge would not do.
+        await runWithoutRls({ reason: 'account-deletion-request' }, (db) => WorkspaceDeletionRepository.requestAccountDeletion(db, ctx.userId));
+    }
     try {
         await (deps.removeJobs ?? defaultJobRemover)(ctx.workspaceId);
     } catch (err) {
@@ -139,16 +145,20 @@ export async function restoreWorkspace(ctx: UserRequestContext, workspaceId: unk
     });
     if (!ownerOf) throw new NotFoundError('Workspace not found.');
     const scope = { workspaceId: id, userId: ctx.userId, requestId: ctx.requestId };
-    return runInWorkspaceContext(scope, async (db) => {
+    const restored = await runInWorkspaceContext(scope, async (db) => {
         await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'workspace-owner:' + id}))`;
         const me = await MembershipRepository.findForUser(db, id, ctx.userId);
         if (!me || me.role !== 'OWNER') throw new NotFoundError('Workspace not found.');
         const cutoff = workspaceRestoreCutoff(await WorkspaceDeletionRepository.dbNow(db));
+        const asked = (await db.workspace.findFirst({ where: { id }, select: { purgeAccountOfId: true } }))?.purgeAccountOfId ?? null;
         const slug = await WorkspaceDeletionRepository.restore(db, id, cutoff);
         if (!slug) throw new NotFoundError('Workspace not found.');
         await logEvent(scope, { action: 'WORKSPACE_RESTORED', entityType: 'Workspace', entityId: id, details: {} }, { db });
-        return { slug };
+        return { slug, asked };
     });
+    // The account deletion asked with it is cancelled on the account too (unless another deleted workspace asks it).
+    if (restored.asked) await runWithoutRls({ reason: 'account-deletion-request' }, (db) => WorkspaceDeletionRepository.cancelAccountDeletion(db, restored.asked!));
+    return { slug: restored.slug };
 }
 
 // ─── The purge ──────────────────────────────────────────────────────
@@ -182,7 +192,10 @@ export interface WorkspacePurgeDeps {
  * row deleted first would leave objects or jobs nothing could find again; then (3) one transaction, outside row-level
  * security as the owning role (app_user may never delete a workspace row): the row is locked only while still due,
  * its contents counted, the row deleted (the cascade takes every workspace-scoped row), the requesting OWNER's account
- * deleted when they asked and hold no other membership, the workspace's whole AUDIT TRAIL deleted (decision A), and
+ * deleted when they asked and hold no other membership — and since 5.H-b (issue #77 item 2) every former member's
+ * account that asked for its deletion with ANY workspace (`User.deletionRequestedAt`) and has no membership left,
+ * so a request made while the account still belonged to another deleted workspace is honoured by whichever purge
+ * comes last, the workspace's whole AUDIT TRAIL deleted (decision A), and
  * the platform's `PurgedWorkspace` record written. The counts go to the job's result and the log (ids and counts).
  */
 export async function purgeDeletedWorkspaces(deps: WorkspacePurgeDeps = {}): Promise<WorkspacePurgeResult> {
@@ -205,11 +218,15 @@ export async function purgeDeletedWorkspaces(deps: WorkspacePurgeDeps = {}): Pro
                         const locked = await WorkspaceDeletionRepository.lockPurgeDue(tx, ws.id, cutoff);
                         if (!locked) return null;
                         const counts = await WorkspaceDeletionRepository.contents(tx, ws.id);
+                        // 5.H-b (issue #77 item 2): every member whose account asked to be deleted, with whichever workspace.
+                        const asking = await WorkspaceDeletionRepository.membersAskingDeletion(tx, ws.id);
                         if ((await WorkspaceDeletionRepository.purge(tx, ws.id, cutoff)) !== 1) return null;
-                        let accountDeleted = false;
-                        if (locked.purgeAccountOfId && (await WorkspaceDeletionRepository.countMemberships(tx, locked.purgeAccountOfId)) === 0) {
-                            accountDeleted = (await WorkspaceDeletionRepository.deleteUser(tx, locked.purgeAccountOfId)) === 1;
+                        let accountsDeleted = 0;
+                        for (const userId of [...new Set([...(locked.purgeAccountOfId ? [locked.purgeAccountOfId] : []), ...asking])]) {
+                            // A workspace has few members: each is checked under the purge's lock.
+                            if ((await WorkspaceDeletionRepository.countMemberships(tx, userId)) === 0 && (await WorkspaceDeletionRepository.deleteUser(tx, userId)) === 1) accountsDeleted++;
                         }
+                        const accountDeleted = accountsDeleted > 0;
                         // Full deletion is full (decision A): the trail goes too, and the platform keeps only that it was purged.
                         const auditRows = await WorkspaceDeletionRepository.deleteAuditTrail(tx, ws.id);
                         await WorkspaceDeletionRepository.recordPurged(tx, ws.id);
@@ -223,14 +240,14 @@ export async function purgeDeletedWorkspaces(deps: WorkspacePurgeDeps = {}): Pro
                             jobsActive: jobs.active,
                             accountDeleted,
                         });
-                        return { accountDeleted };
+                        return { accountDeleted, accountsDeleted };
                     },
                     { maxWait: 10_000, timeout: PURGE_TX_TIMEOUT_MS },
                 ),
             );
             if (purged) {
                 result.purged++;
-                if (purged.accountDeleted) result.accountsDeleted++;
+                result.accountsDeleted += purged.accountsDeleted;
                 workspaceKeys.clear(ws.id);
             } else {
                 result.skipped++;

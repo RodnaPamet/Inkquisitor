@@ -121,6 +121,8 @@ const LIST_QUERY_INDEXES: readonly ListQueryIndex[] = [
     { model: 'ProseFinding', fields: ['workspaceId', 'checkId'], justification: 'a scene check’s findings, by position: the editor’s margin (Phase 5.2, D34)' },
     { model: 'ProseDismissal', fields: ['workspaceId', 'bookId', 'sentenceKey'], justification: 'which of a check’s sentence keys the book dismissed (Phase 5.2, D34)' },
     { model: 'ProseDismissal', fields: ['workspaceId', 'bookId', 'createdAt'], justification: 'a book’s oldest dismissals, dropped past the bound (Phase 5.2, D34)' },
+    { model: 'StyleSheetPart', fields: ['workspaceId', 'bookId', 'styleElementId'], justification: 'a book’s part-sheet links, read whole for the check and the settings (the 5.H-b review, the D37 addendum A): led by the workspace and the book' },
+    { model: 'ProseUsefulnessReview', fields: ['workspaceId', 'sampleKey'], justification: 'the owner’s overrules of the usefulness rubric, in key order (Phase 5.H-b): the unique key, led by the workspace' },
     { model: 'StoryThreadSceneLink', fields: ['workspaceId', 'bookId', 'status', 'createdAt'], justification: 'a book’s plant / pay-off proposals by status, newest first: the Continuity page (Phase 5.3, D35)' },
     { model: 'StoryThreadSceneLink', fields: ['workspaceId', 'bookId', 'sceneId'], justification: 'a scene’s plant / pay-off links: the scene editor’s side panel (Phase 5.3, D35)' },
     { model: 'SceneCard', fields: ['workspaceId', 'bookId', 'sceneId'], justification: 'the cards of an interview’s or a review’s scenes, by id (its unique key, Phase 5.3)' },

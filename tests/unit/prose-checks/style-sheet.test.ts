@@ -5,7 +5,7 @@
 import { getTemplate } from '@/lib/bible/templates';
 import { normaliseFieldValue } from '@/lib/bible/field-values';
 import { rulesNotRunFor } from '@/lib/prose-checks/engine';
-import { canonicalSheet, compileStyleSheet, EMPTY_STYLE_SHEET, normaliseWordItem, parseSwap, pickStyleSheetElement } from '@/lib/prose-checks/style-sheet';
+import { canonicalSheet, compileStyleSheet, EMPTY_STYLE_SHEET, normaliseWordItem, parseSwap, partSheetElement, pickStyleSheetElement } from '@/lib/prose-checks/style-sheet';
 import { STYLE_PERSONS, STYLE_QUOTE_MARKS, STYLE_SPELLINGS, STYLE_TAG_PUNCTUATION, STYLE_TENSES } from '@/lib/prose-checks/vocabulary';
 
 const at = (ms: number) => new Date(Date.UTC(2026, 10, 1) + ms);
@@ -20,6 +20,32 @@ describe('which element is the book’s style sheet', () => {
         expect(pickStyleSheetElement([part, unscoped])?.id).toBe('u');
         expect(pickStyleSheetElement([part])).toBeNull();
         expect(pickStyleSheetElement([])).toBeNull();
+    });
+});
+
+describe('which element is a part’s sheet (the D37 addendum A)', () => {
+    const p1 = { id: 'p1', createdAt: at(0), fields: { style_scope: 'one_part' } };
+    const p2 = { id: 'p2', createdAt: at(1), fields: { style_scope: 'one_part' } };
+    const whole = { id: 'w', createdAt: at(2), fields: { style_scope: 'whole_book' } };
+    const moved = { id: 'm', createdAt: at(3), fields: { style_scope: 'one_viewpoint' } };
+    const links = [
+        { styleElementId: 'p1', partId: 'part-a' },
+        { styleElementId: 'p2', partId: 'part-b' },
+        { styleElementId: 'w', partId: 'part-c' },
+        { styleElementId: 'm', partId: 'part-d' },
+    ];
+    it('is the part-scoped element that names the part; a part it does not name falls back (null: the whole-book sheet)', () => {
+        expect(partSheetElement([p1, p2, whole, moved], links, 'part-a')?.id).toBe('p1');
+        expect(partSheetElement([p1, p2, whole, moved], links, 'part-b')?.id).toBe('p2');
+        expect(partSheetElement([p1, p2, whole, moved], links, 'part-z')).toBeNull();
+        expect(partSheetElement([p1, p2, whole, moved], links, null)).toBeNull();
+    });
+    it('reads a link only of an element still scoped to one part (a whole-book or viewpoint sheet covers no part)', () => {
+        expect(partSheetElement([p1, p2, whole, moved], links, 'part-c')).toBeNull();
+        expect(partSheetElement([p1, p2, whole, moved], links, 'part-d')).toBeNull();
+    });
+    it('should two rows ever name a part, the oldest element wins', () => {
+        expect(partSheetElement([p2, p1], [...links, { styleElementId: 'p2', partId: 'part-a' }], 'part-a')?.id).toBe('p1');
     });
 });
 

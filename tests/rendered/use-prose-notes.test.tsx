@@ -82,3 +82,37 @@ it('after a save, waits the debounce before reading; a check still behind the te
     expect(result.current.view?.status).toBe('CHECKED');
     expect(result.current.token).toBe(token + 1);
 });
+
+it('5.H-b (issue #73 item 3): a check that never lands, after the one automatic ask, is STALLED — and Check now clears it', async () => {
+    const posts: string[] = [];
+    respond([{ status: 'PENDING', findings: [] }], posts);
+    const { result } = renderHook(() => useProseNotes({ workspaceSlug: 'w', bookId: 'b', sceneId: 's', canEdit: true, revision: 1, firstReadMs: 100, rereadMs: 50 }));
+    await tick(1);
+    await flush();
+    // Every reread spent, then the automatic ask, then every reread again.
+    for (let i = 0; i < 30; i++) {
+        await tick(60);
+        await flush();
+    }
+    expect(posts).toHaveLength(1);
+    expect(result.current.stalled).toBe(true);
+    await act(async () => {
+        await result.current.checkNow();
+    });
+    expect(posts).toHaveLength(2);
+    expect(result.current.stalled).toBe(false);
+});
+
+it('a reader’s check that never lands is stalled too (no ask is made for a reader)', async () => {
+    const posts: string[] = [];
+    respond([{ status: 'PENDING', findings: [] }], posts);
+    const { result } = renderHook(() => useProseNotes({ workspaceSlug: 'w', bookId: 'b', sceneId: 's', canEdit: false, revision: 1, firstReadMs: 100, rereadMs: 50 }));
+    await tick(1);
+    await flush();
+    for (let i = 0; i < 12; i++) {
+        await tick(60);
+        await flush();
+    }
+    expect(posts).toEqual([]);
+    expect(result.current.stalled).toBe(true);
+});

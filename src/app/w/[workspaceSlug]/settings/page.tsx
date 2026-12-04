@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
+import { Card } from '@/components/ui/card';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { AiUseStatement } from '@/components/settings/AiUseStatement';
 import { SessionsPanel } from '@/components/settings/SessionsPanel';
@@ -8,6 +10,8 @@ import { YourDataPanel } from '@/components/settings/YourDataPanel';
 import { getUserCtx, getWorkspacePageCtx } from '@/app-layer/context';
 import { listMySessions } from '@/app-layer/usecases/sessions';
 import { listRestorableWorkspaces } from '@/app-layer/usecases/workspace-deletion';
+import { proseReviewEnabled } from '@/app-layer/usecases/prose-usefulness-review';
+import { APP_ROUTES } from '@/lib/app-routes';
 import { currentSessionId } from '@/lib/auth/current-session';
 
 export const metadata: Metadata = { title: 'Settings — Inkquisitor' };
@@ -17,10 +21,12 @@ export const dynamic = 'force-dynamic';
  * Settings: the signed-in person's sessions; "How Inkquisitor uses AI", the written D3 statement every member reads
  * (Phase 5.H-a, roadmap 5.H item 5); and "Your data", the OWNER's full export and whole-workspace deletion (5.H-a,
  * D36), offered only when the role's permission set holds them. A person who still has a workspace never lands on
- * `/no-workspace`, so the deleted workspaces they may restore (an OWNER's, within 30 days) are listed here too.
+ * `/no-workspace`, so the deleted workspaces they may restore (an OWNER's, within 30 days) are listed here too. Since
+ * 5.H-b an OWNER also finds the prose-check usefulness review here, while `PROSE_REVIEW` is on.
  */
 export default async function SettingsPage({ params }: { params: Promise<{ workspaceSlug: string }> }) {
     const t = await getTranslations('pages.settings');
+    const tReview = await getTranslations('proseReview');
     const { workspaceSlug } = await params;
     const { ctx: workspace, workspaceName } = await getWorkspacePageCtx(workspaceSlug);
     const ctx = await getUserCtx();
@@ -38,6 +44,14 @@ export default async function SettingsPage({ params }: { params: Promise<{ works
                 canDelete={workspace.permissions.workspace.delete}
             />
             <RestorableWorkspaces workspaces={restorable} />
+            {proseReviewEnabled() && workspace.permissions.workspace.manage ? (
+                <Card className="space-y-tight p-4" data-testid="prose-review-link">
+                    <Link href={APP_ROUTES.proseReview(workspace.workspaceSlug)} className="text-sm font-medium text-content-brand hover:underline" id="settings-prose-review">
+                        {tReview('link')}
+                    </Link>
+                    <p className="text-sm text-content-muted">{tReview('linkHelp')}</p>
+                </Card>
+            ) : null}
         </div>
     );
 }

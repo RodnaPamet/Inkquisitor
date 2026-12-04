@@ -5,7 +5,13 @@
  *   1. DISCOVERY, across workspaces, ids only: the one place a row-level
  *      security bypass is taken (`book-purge-discovery`), reading
  *      `Book(id, workspaceId)` where `deletedAt` is at or before the cutoff,
- *      oldest first, at most `PURGE_BATCH` a run (the next run takes the rest).
+ *      at most `PURGE_BATCH` a run (the next run takes the rest), each
+ *      workspace an even share. 5.H-b (issue #69 item 1): the workspaces are
+ *      taken in id order from a persisted round-robin cursor (`JobCursor`
+ *      `book-purge`, as the fact backfill's), wrapping round, and the cursor
+ *      moves to the last workspace the run REACHED — so `PURGE_BATCH`
+ *      workspaces each holding a book that fails to purge every day no longer
+ *      take every run: the next run starts after them.
  *   2. Each book is then purged in its OWN workspace's context, as a system
  *      actor, in one transaction: the row is locked only if it is still due
  *      (a restore that won the race leaves it alone), its contents are counted,
@@ -21,6 +27,7 @@
 import { randomUUID } from 'node:crypto';
 import { logEvent } from '@/app-layer/events/audit';
 import { BookRepository } from '@/app-layer/repositories/book.repository';
+import { fromCursor, JobCursorRepository } from '@/app-layer/repositories/job-cursor.repository';
 import { restoreCutoff } from '@/lib/bible/book-retention';
 import { runInWorkspaceContext, runWithoutRls } from '@/lib/db/rls-middleware';
 import { logger } from '@/lib/observability/logger';
@@ -42,15 +49,42 @@ export interface PurgeResult {
     more: boolean;
 }
 
-export async function purgeDeletedBooks(options: { now?: Date; batch?: number } = {}): Promise<PurgeResult> {
+/** The purge's round-robin cursor (`JobCursor`): the last workspace a run reached. */
+export const BOOK_PURGE_CURSOR = 'book-purge';
+
+export interface PurgeOptions {
+    now?: Date;
+    batch?: number;
+    /** Tests: the cursor's name (a suite's own), the workspaces discovery may read, and a seam before each book's purge. */
+    cursorName?: string;
+    workspaceIds?: readonly string[];
+    beforePurge?: (book: { id: string; workspaceId: string }) => Promise<void>;
+}
+
+export async function purgeDeletedBooks(options: PurgeOptions = {}): Promise<PurgeResult> {
     const now = options.now ?? new Date();
     const batch = options.batch ?? PURGE_BATCH;
     const cutoff = restoreCutoff(now);
-    const due = await runWithoutRls({ reason: 'book-purge-discovery' }, (db) => BookRepository.listPurgeDue(db, cutoff, batch + 1));
+    const cursorName = options.cursorName ?? BOOK_PURGE_CURSOR;
+    const { due, order } = await runWithoutRls({ reason: 'book-purge-discovery' }, async (db) => {
+        const found = await fromCursor(
+            await JobCursorRepository.read(db, cursorName),
+            batch + 1,
+            (after, n) => BookRepository.listPurgeDueWorkspaces(db, cutoff, { after, workspaceIds: options.workspaceIds }, n),
+            (upTo, n) => BookRepository.listPurgeDueWorkspaces(db, cutoff, { upTo, workspaceIds: options.workspaceIds }, n),
+        );
+        const ids = found.items.map((w) => w.workspaceId);
+        return { due: ids.length > 0 ? await BookRepository.listPurgeDue(db, cutoff, batch + 1, ids) : [], order: ids };
+    });
     const result: PurgeResult = { due: Math.min(due.length, batch), purged: 0, skipped: 0, failed: 0, more: due.length > batch };
-    for (const book of due.slice(0, batch)) {
+    const attempted = due.slice(0, batch);
+    // The cursor moves to the last workspace this run REACHED (in discovery order), never past one it did not.
+    const reached = new Set(attempted.map((b) => b.workspaceId));
+    const last = [...order].reverse().find((w) => reached.has(w));
+    for (const book of attempted) {
         const ctx = { workspaceId: book.workspaceId, requestId: randomUUID() };
         try {
+            await options.beforePurge?.(book);
             const purged = await runInWorkspaceContext(
                 ctx,
                 async (db) => {
@@ -69,5 +103,6 @@ export async function purgeDeletedBooks(options: { now?: Date; batch?: number } 
             logger.error('book purge failed for one book', { component: 'book-purge', workspaceId: book.workspaceId, bookId: book.id, error: safeErrorMessage(err) });
         }
     }
+    if (last) await runWithoutRls({ reason: 'book-purge-discovery' }, (db) => JobCursorRepository.save(db, cursorName, last));
     return result;
 }

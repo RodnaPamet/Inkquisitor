@@ -104,9 +104,11 @@ describe('.github/workflows/evals.yml', () => {
 
     it('runs the judge over the ungraded behaviours on every model run, its report uploaded (Phase 2.H)', () => {
         const run = job.steps.find((s) => s.run?.includes('packs:evaluate'))!;
-        expect(run.run).toMatch(/npm run packs:evaluate -- --generator model --out evals-out --judge /);
+        expect(run.run).toMatch(/npm run packs:evaluate -- --generator model --out evals-out --judge --prose-judge /);
         const upload = job.steps.find((s) => s.uses?.startsWith('actions/upload-artifact@'))!;
         expect(String(upload.with!.path)).toContain('evals-out/judge-report.json');
+        // Phase 5.H-b: the prose-usefulness judge's report, beside it (a report, never committed).
+        expect(String(upload.with!.path)).toContain('evals-out/prose-usefulness/judge-report.json');
     });
 
     it('runs the research sets (Phase 2.6) on the same model path, its record uploaded with the others', () => {

@@ -5,10 +5,18 @@
  * WHICH ELEMENT. A book's style sheet is its STYLE element whose span is the
  * whole book (`style_scope` = `whole_book`); failing one, a STYLE element with
  * no span stated; the oldest of either (by creation, then id). A STYLE element
- * scoped to one part, viewpoint, time frame or to quoted documents is NOT
- * applied to the whole manuscript in 5.2: its tense or spelling would be held
- * against scenes it does not govern. No sheet: the rules that need one do not
- * run, and the check says which (`rulesNotRun`).
+ * scoped to one viewpoint, time frame or to quoted documents is NOT applied to
+ * the manuscript: its tense or spelling would be held against scenes it does
+ * not govern. No sheet: the rules that need one do not run, and the check says
+ * which (`rulesNotRun`).
+ *
+ * PART SHEETS (the owner's decision of 2026-12-03, the D37 addendum A): a STYLE
+ * element scoped to ONE PART (`style_scope` = `one_part`) names the manuscript
+ * parts it covers (`StyleSheetPart`); a scene in such a part is checked under
+ * that sheet (`partSheetElement`), every other scene under the whole-book one.
+ * One part sheet a part at most (the database's unique key; the save refuses
+ * a part another sheet covers). A link of an element no longer scoped to one
+ * part is not read.
  *
  * WHAT IT READS (the template's fields, `src/lib/bible/templates/style.json`):
  *   check_spelling   British / American / Canadian / Australian spelling
@@ -90,6 +98,18 @@ export function pickStyleSheetElement<T extends StyleElementRow>(elements: reado
     if (whole.length > 0) return whole[0];
     const unscoped = elements.filter((e) => e.fields.style_scope === undefined || e.fields.style_scope === null).sort(order);
     return unscoped[0] ?? null;
+}
+
+/**
+ * The part sheet covering `partId` (the D37 addendum A): the element scoped to one part that names it, or null — the
+ * scene is then read under the whole-book sheet. A part names one sheet at most (the unique key); should two rows
+ * ever name it, the oldest element wins, as the whole-book pick does.
+ */
+export function partSheetElement<T extends StyleElementRow>(elements: readonly T[], links: ReadonlyArray<{ styleElementId: string; partId: string }>, partId: string | null): T | null {
+    if (partId === null) return null;
+    const named = new Set(links.filter((l) => l.partId === partId).map((l) => l.styleElementId));
+    const order = (a: T, b: T) => a.createdAt.getTime() - b.createdAt.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+    return elements.filter((e) => e.fields.style_scope === 'one_part' && named.has(e.id)).sort(order)[0] ?? null;
 }
 
 function choice<T extends string>(value: FieldValue | undefined, options: readonly T[]): T | null {
