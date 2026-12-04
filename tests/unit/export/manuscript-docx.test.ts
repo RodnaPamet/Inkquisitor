@@ -33,7 +33,7 @@ describe('manuscriptDocxSmf', () => {
             expect(styles).toContain(`w:ascii="${name}"`);
             expect(styles).toMatch(/<w:sz w:val="24"\/>/);
             expect(styles).toMatch(/<w:spacing w:line="480"/);
-            expect([...files.keys()].some((k) => /^word\/fonts\/|\.(odttf|ttf|otf|woff2?)$/i.test(k))).toBe(false);
+            expect([...files.keys()].some((k) => /^(?:word\/fonts\/.*|.*\.(?:odttf|ttf|otf|woff2?))$/i.test(k))).toBe(false);
             expect(files.get('word/settings.xml') ?? '').not.toMatch(/embedTrueTypeFonts/);
         }
     });
