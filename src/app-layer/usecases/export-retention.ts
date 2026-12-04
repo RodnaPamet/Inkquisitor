@@ -13,6 +13,11 @@
  *      `EXPORT_EXPIRED` audit row (ids and the kind's book). A delete that throws rolls the mark back; the export is due
  *      again tomorrow.
  *
+ *   3. LOST BUILDS (review of 6.2): an export QUEUED or RUNNING past the stale rule (`effectiveExportState`: its
+ *      exporter died, or its job was lost) already READS FAILED INTERRUPTED; the job writes it so, with its
+ *      `EXPORT_FAILED` audit row, so no row stays RUNNING forever in the table. Discovered and served like the expiry,
+ *      each row marked only if it is still past the rule (a build that claimed it meanwhile is left alone).
+ *
  * A run that finds more than it takes says so (`more`); the next run takes the rest.
  */
 import { randomUUID } from 'node:crypto';
@@ -33,6 +38,8 @@ export interface ExportRetentionResult {
     workspaces: number;
     expired: number;
     skipped: number;
+    /** Lost builds written FAILED INTERRUPTED. */
+    interrupted: number;
     failedWorkspaces: number;
     more: boolean;
 }
@@ -41,7 +48,7 @@ export async function runExportRetention(deps: { storage?: StorageProvider; now?
     const storage = deps.storage ?? getStorageProvider();
     const now = (deps.now ?? (() => new Date()))();
     const workspaceIds = await runWithoutRls({ reason: 'export-retention-discovery' }, (db) => ExportFileRepository.listExpiredWorkspaces(db, now, EXPORT_RETENTION_WORKSPACES_MAX + 1));
-    const result: ExportRetentionResult = { workspaces: 0, expired: 0, skipped: 0, failedWorkspaces: 0, more: workspaceIds.length > EXPORT_RETENTION_WORKSPACES_MAX };
+    const result: ExportRetentionResult = { workspaces: 0, expired: 0, skipped: 0, interrupted: 0, failedWorkspaces: 0, more: workspaceIds.length > EXPORT_RETENTION_WORKSPACES_MAX };
     for (const workspaceId of workspaceIds.slice(0, EXPORT_RETENTION_WORKSPACES_MAX)) {
         const scope = { requestId: randomUUID(), workspaceId };
         const served = await servedWorkspace('export-retention', { workspaceId }, async () => {
@@ -69,6 +76,27 @@ export async function runExportRetention(deps: { storage?: StorageProvider; now?
             result.expired += served.expired;
             result.skipped += served.skipped;
         } else result.failedWorkspaces++;
+    }
+    const lostIn = await runWithoutRls({ reason: 'export-retention-discovery' }, (db) => ExportFileRepository.listStaleWorkspaces(db, now, EXPORT_RETENTION_WORKSPACES_MAX + 1));
+    if (lostIn.length > EXPORT_RETENTION_WORKSPACES_MAX) result.more = true;
+    for (const workspaceId of lostIn.slice(0, EXPORT_RETENTION_WORKSPACES_MAX)) {
+        const scope = { requestId: randomUUID(), workspaceId };
+        const served = await servedWorkspace('export-retention', { workspaceId }, async () => {
+            const lost = await runInWorkspaceContext(scope, (db) => ExportFileRepository.listStale(db, workspaceId, now, EXPORT_RETENTION_BATCH + 1));
+            if (lost.length > EXPORT_RETENTION_BATCH) result.more = true;
+            let interrupted = 0;
+            for (const row of lost.slice(0, EXPORT_RETENTION_BATCH)) {
+                const done = await runInWorkspaceContext(scope, async (db) => {
+                    if (!(await ExportFileRepository.markInterrupted(db, workspaceId, row.id, now))) return false;
+                    await logEvent(scope, { action: 'EXPORT_FAILED', entityType: 'Export', entityId: row.id, details: { bookId: row.bookId, kind: row.kind, reason: 'INTERRUPTED' } }, { db, actorType: 'SYSTEM' });
+                    return true;
+                });
+                if (done) interrupted++;
+            }
+            return interrupted;
+        });
+        if (served === null) result.failedWorkspaces++;
+        else result.interrupted += served;
     }
     logger.info('export.retention_done', { component: 'export-retention', ...result });
     return result;

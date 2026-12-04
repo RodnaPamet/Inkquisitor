@@ -213,12 +213,13 @@ async function queueBuild(ctx: WorkspaceRequestContext, row: ExportRow, deps: Ex
     }
 }
 
-async function assertRoomInFlight(db: Parameters<typeof ExportFileRepository.listInFlight>[0], ctx: WorkspaceRequestContext, bookId: string): Promise<void> {
-    const live = (await ExportFileRepository.listInFlight(db, ctx.workspaceId, bookId, EXPORTS_IN_FLIGHT_MAX + 1)).filter((r) => {
-        const s = effectiveExportState({ ...r, status: r.status as ExportStatusCode });
-        return s.status === 'QUEUED' || s.status === 'RUNNING';
-    });
-    if (live.length >= EXPORTS_IN_FLIGHT_MAX) throw new ConflictError('This book already has exports being built; wait for one to finish.', { reason: 'EXPORTS_IN_FLIGHT', max: EXPORTS_IN_FLIGHT_MAX });
+async function assertRoomInFlight(db: Parameters<typeof ExportFileRepository.countInFlight>[0], ctx: WorkspaceRequestContext, bookId: string): Promise<void> {
+    // The count and the insert after it are one decision: held to commit, so a sixth request waits and then counts five.
+    await ExportFileRepository.lockRequests(db, bookId);
+    // Counted in SQL under the stale rule, never the newest few read and filtered: a lost export reads FAILED and
+    // holds no place, however many of them stand.
+    const live = await ExportFileRepository.countInFlight(db, ctx.workspaceId, bookId, new Date());
+    if (live >= EXPORTS_IN_FLIGHT_MAX) throw new ConflictError('This book already has exports being built; wait for one to finish.', { reason: 'EXPORTS_IN_FLIGHT', max: EXPORTS_IN_FLIGHT_MAX });
 }
 
 /** Request an export (`books.export`; the rules in the header). */

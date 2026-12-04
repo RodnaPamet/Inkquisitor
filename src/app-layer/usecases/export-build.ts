@@ -185,6 +185,7 @@ async function storeSnapshot(ctx: WorkspaceRequestContext, row: ExportRow, kind:
     return runInWorkspaceContext(
         ctx,
         async (db) => {
+            await ExportSnapshotRepository.lockContent(db, row.bookId, kind, contentHash);
             const found = await ExportSnapshotRepository.findByHash(db, ctx.workspaceId, row.bookId, kind, contentHash);
             const snap = found ?? (await ExportSnapshotRepository.create(db, ctx.workspaceId, { bookId: row.bookId, kind, contentHash, payload: serialised, sceneIds, units }));
             if (!(await ExportFileRepository.setSnapshot(db, ctx.workspaceId, row.id, snap.id))) throw new BuildFailure('INTERRUPTED');
@@ -353,6 +354,8 @@ export async function executeExportBuild(payload: { workspaceId: string; exportI
         const expiresAt = new Date(finishedAt.getTime() + EXPORT_RETENTION_DAYS * 86_400_000);
         const slug = slugify(version.kind === 'MANUSCRIPT' ? version.payload.bookTitle : version.payload.bundle.book.title);
         const ready = await runInWorkspaceContext(ctx, async (db) => {
+            // One READY step of a kind for the book at a time: the newer of two is then always the one kept.
+            await ExportFileRepository.lockKind(db, row.bookId, row.kind);
             const ok = await ExportFileRepository.markReady(db, ctx.workspaceId, row.id, {
                 objectKey: objectKey!,
                 fileName: exportFileName(slug, row.kind),
@@ -370,7 +373,12 @@ export async function executeExportBuild(payload: { workspaceId: string; exportI
                 finishedAt,
                 expiresAt,
             });
-            if (!ok) return false;
+            if (!ok) {
+                // Still RUNNING, so its recorded version was purged under it: ended VERSION_GONE, its file deleted below.
+                if (!(await ExportFileRepository.markFailed(db, ctx.workspaceId, row.id, 'VERSION_GONE', finishedAt, Math.round(performance.now() - startedMs)))) return 'LOST' as const;
+                await logEvent(ctx, { action: 'EXPORT_FAILED', entityType: 'Export', entityId: row.id, details: { bookId: row.bookId, kind: row.kind, reason: 'VERSION_GONE' } }, { db, actorType: 'SYSTEM' });
+                return 'VERSION_GONE' as const;
+            }
             const older = await ExportFileRepository.expireOlderOfKind(db, ctx.workspaceId, row.bookId, row.kind, row.id, finishedAt);
             await logEvent(
                 ctx,
@@ -382,11 +390,11 @@ export async function executeExportBuild(payload: { workspaceId: string; exportI
                 },
                 { db, actorType: 'SYSTEM' },
             );
-            return true;
+            return 'READY' as const;
         });
-        if (!ready) {
+        if (ready !== 'READY') {
             await storage.delete(objectKey).catch(() => undefined);
-            return { ran: true, status: null };
+            return ready === 'VERSION_GONE' ? { ran: true, status: 'FAILED', failureReason: 'VERSION_GONE' } : { ran: true, status: null };
         }
         logger.info('export.ready', { component: 'export-build', exportId: row.id, kind: row.kind, sizeBytes: built.bytes.byteLength, durationMs: Math.round(performance.now() - startedMs) });
         return { ran: true, status: 'READY' };
