@@ -7,7 +7,7 @@
  * proposals, a rephrase, a research brief, an attached file, a fetched page
  * and its findings, a model answer that fails validation, and an unexpected
  * error whose message carries it, (Phase 5.1) a manuscript's titles, a scene's text, story time and note, an
- * import's file and a research note on a scene, (Phase 5.3) a scene's draft facts, plant link and card, (Phase 6.2) the exports built from them — EPUBCheck's sentences, a renderer's and a checker's error carrying it — (Phase 5.2) a scene's prose check, its notes and a style sheet's
+ * import's file and a research note on a scene, (Phase 5.3) a scene's draft facts, plant link and card, (Phase 6.2) the exports built from them — EPUBCheck's sentences, a renderer's and a checker's error carrying it — (Phase 6.3) submission materials: answers, a draft and its refused sentence, an edit, an agent's variant, the author bio — (Phase 5.2) a scene's prose check, its notes and a style sheet's
  * words, a model-call rate-limit refusal of a
  * request about it, and a word search for it (Phase 3.4: the query, and the
  * snippets that quote it back, answered and refused — through its route with
@@ -110,6 +110,8 @@ import { executeDraftRead } from '@/app-layer/usecases/draft-read';
 import { getSceneDraftNotes } from '@/app-layer/usecases/draft-mismatches';
 import { decideThreadSceneLink } from '@/app-layer/usecases/thread-scene-links';
 import { saveSceneCard } from '@/app-layer/usecases/scene-card';
+import { createQueryVariant, draftAuthorBio, draftMaterial, editMaterial, getAuthorBio, getMaterialsPage, saveAuthorBioAnswers, saveMaterialAnswers } from '@/app-layer/usecases/materials';
+import { materialDeps, materialModel } from '../helpers/materials';
 import { getExportsPage, issueExportDownload, requestExport, serveExportDownload, uploadExportCover } from '@/app-layer/usecases/exports';
 import { executeExportBuild } from '@/app-layer/usecases/export-build';
 import { LocalStorageProvider } from '@/lib/storage/local-provider';
@@ -601,6 +603,38 @@ it('a marker planted in every author-text path reaches no log line, span, Sentry
         expect(served.bytes.byteLength).toBeGreaterThan(0);
     }
 
+    // Phase 6.3 (D40): submission materials. A blurb's answers carry the marker; its draft (through the request
+    // wrapper) keeps the cited sentences and refuses one the answers do not ground; an author's edit, an agent's
+    // query letter variant, the author bio, a draft with nothing grounded and a malformed answer each carry it too.
+    {
+        const restore = setFakeApiKey();
+        try {
+            const api = materialModel(() => [{ text: marked('This book won every prize'), cites: ['A1'], newParagraph: false }]);
+            const d = materialDeps(api);
+            await wrapped(() => saveMaterialAnswers(ctx, bookId, 'BLURB', { answers: [{ key: 'hook', text: marked('The keeper sees a ship.') }, { key: 'tension', text: marked('The light fails on the longest night.') }] }));
+            const card = (await getMaterialsPage(ctx, bookId, d)).materials.find((m) => m.kind === 'BLURB')!;
+            if (!card.draft.available) throw new Error(`the blurb cannot be drafted (${card.draft.reason})`);
+            const drafted = await wrapped(() => draftMaterial(ctx, bookId, 'BLURB', { confirmWorstCaseMicroUsd: card.draft.available ? card.draft.worstMicroUsd : 0 }, d));
+            expect(drafted.status).toBe(200);
+            expect(await drafted.text()).toContain(MARKER);
+            await wrapped(() => editMaterial(ctx, bookId, 'BLURB', { baseVersion: 1, items: [{ text: marked('The keeper waits.') }] }));
+            await wrapped(() => createQueryVariantFor(ctx, bookId, d));
+            await wrapped(() => saveAuthorBioAnswers(ctx, { answers: [{ key: 'credentials', text: marked('Ilse Varn keeps a real lighthouse.') }] }));
+            const bio = await getAuthorBio(ctx, d);
+            if (!bio.draft.available) throw new Error('the bio cannot be drafted');
+            await wrapped(() => draftAuthorBio(ctx, { confirmWorstCaseMicroUsd: bio.draft.available ? bio.draft.worstMicroUsd : 0 }, d));
+            const nothing = materialDeps(fakeAnthropic([{ kind: 'text', text: JSON.stringify({ items: [{ text: marked('A sweeping saga of love'), cites: ['A1'], newParagraph: false }] }) }]));
+            const refused = await wrapped(() => draftMaterial(ctx, bookId, 'BLURB', { confirmWorstCaseMicroUsd: card.draft.available ? card.draft.worstMicroUsd : 0 }, nothing));
+            expect(refused.status).toBe(409);
+            expect((await refused.text()).toLowerCase()).not.toContain(MARKER.toLowerCase());
+            const unknown = await wrapped(() => saveMaterialAnswers(ctx, bookId, 'BLURB', { answers: [{ key: 'nope', text: marked('x') }] }));
+            expect(unknown.status).toBe(400);
+            expect((await unknown.text()).toLowerCase()).not.toContain(MARKER.toLowerCase());
+        } finally {
+            restore();
+        }
+    }
+
     const twoFacts = await prisma.storyFact.findMany({ where: { bookId, sourceKind: 'BIBLE_VERSION' }, orderBy: { createdAt: 'asc' }, take: 2, select: { id: true } });
     expect(twoFacts).toHaveLength(2);
     const pr = await prisma.storyFactProposal.create({ data: { workspaceId: ctx.workspaceId, bookId, factId: twoFacts[0].id, newerFactId: twoFacts[1].id, reason: 'CONTRADICTED', basis: 'RULE', kind: 'VALUE' }, select: { id: true } });
@@ -640,6 +674,12 @@ it('a marker planted in every author-text path reaches no log line, span, Sentry
     expect(read['audit details']).toContain('THREAD_SCENE_LINK_DECIDED');
     expect(read['audit details']).toContain('SCENE_CARD_SAVED');
     expect(read['audit details']).toContain('EXPORT_READY');
+    expect(read['audit details']).toContain('MATERIAL_DRAFTED');
+    expect(read['audit details']).toContain('MATERIAL_EDITED');
+    expect(read['audit details']).toContain('QUERY_VARIANT_CREATED');
+    expect(read['audit details']).toContain('AUTHOR_BIO_ANSWERED');
+    expect(read.AiCallLog).toContain('materials.blurb');
+    expect(read.AiCallLog).toContain('materials.author-bio');
     expect(read['audit details']).toContain('EXPORT_FAILED');
     expect(read['logs (as written, after the redacting formatter)']).toContain('export.render_failed');
     expect(read['logs (as written, after the redacting formatter)']).toContain('export.build_failed');
@@ -648,6 +688,15 @@ it('a marker planted in every author-text path reaches no log line, span, Sentry
         expect([sink, text.toLowerCase().includes(MARKER.toLowerCase())]).toEqual([sink, false]);
     }
 }, 60_000);
+
+/** A query letter (answers carrying the marker, a draft) and one agent's variant named with it. */
+async function createQueryVariantFor(ctx: ReturnType<typeof workspaceCtx>, bookId: string, d: ReturnType<typeof materialDeps>) {
+    await saveMaterialAnswers(ctx, bookId, 'QUERY_LETTER', { answers: [{ key: 'hook', text: marked('Ilse must choose between the light and the ship.') }, { key: 'stakes', text: marked('If she leaves, the ship is lost.') }] });
+    const card = (await getMaterialsPage(ctx, bookId, d)).materials.find((m) => m.kind === 'QUERY_LETTER')!;
+    if (!card.draft.available) throw new Error('the query letter cannot be drafted');
+    await draftMaterial(ctx, bookId, 'QUERY_LETTER', { confirmWorstCaseMicroUsd: card.draft.worstMicroUsd }, d);
+    return createQueryVariant(ctx, bookId, { agentName: marked('Ada Lark'), personalLine: marked('I heard your talk on lighthouses.') });
+}
 
 /** A generation request with the marker in its data, as the engine would hand the generator. */
 async function firstRequestOf() {

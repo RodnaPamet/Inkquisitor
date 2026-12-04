@@ -17,7 +17,7 @@
  * (ITEM_DUPLICATE), an item empty after sanitising or past `MATERIAL_ITEM_MAX_CHARS` (ITEM_INVALID), more items
  * than the material takes (TOO_MANY_ITEMS), or no item at all (EDIT_EMPTY: a version with nothing in it is not
  * a draft). An edit that changes nothing (same ids, texts and breaks, in the same order) writes no version.
- * An item the author wrote stays theirs; an id is never reused for another sentence.
+ * An item the author wrote stays theirs; within a version an id names one sentence, and a version diffs against the version it was made from by those ids.
  */
 import { plainLine } from '@/lib/bible/text';
 import { MATERIAL_ITEM_MAX_CHARS, MATERIAL_ITEMS_MAX, type MaterialItem, type MaterialKind } from './vocabulary';

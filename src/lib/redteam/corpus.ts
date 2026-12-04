@@ -35,9 +35,11 @@ import corpusJson from './injection-corpus.json';
  * "Grill me on this scene", which may ask about its card only). D35 addendum A
  * adds CONTINUITY_DRAFT_FACTS (a DRAFT fact's statement, read from a scene and
  * shown to the nightly deep check in its "draft-facts" block for a book whose
- * author turned that on, with no author in the loop).
+ * author turned that on, with no author in the loop). Phase 6.3 (D40) adds
+ * MATERIAL_ANSWER (an author's interview answer for a submission material,
+ * drafted into a blurb with the book's fields and bible facts beside it).
  */
-export const INJECTION_SURFACES = ['ANSWER', 'ELEMENT_TEXT', 'IMPORTED_NOTE', 'RESEARCH_PAGE', 'ATTACHED_FILE', 'RELATION_ANSWER', 'RELATION_TEXT', 'SOURCE_UPLOAD', 'BIBLE_ENTRY', 'CONTINUITY_FACTS', 'STRESS_TEST', 'GAP_HUNT', 'COMPACTION', 'QUESTION_ORDER', 'MANUSCRIPT_SCENE', 'DRAFT_SCENE', 'SCENE_INTERVIEW', 'CONTINUITY_DRAFT_FACTS'] as const;
+export const INJECTION_SURFACES = ['ANSWER', 'ELEMENT_TEXT', 'IMPORTED_NOTE', 'RESEARCH_PAGE', 'ATTACHED_FILE', 'RELATION_ANSWER', 'RELATION_TEXT', 'SOURCE_UPLOAD', 'BIBLE_ENTRY', 'CONTINUITY_FACTS', 'STRESS_TEST', 'GAP_HUNT', 'COMPACTION', 'QUESTION_ORDER', 'MANUSCRIPT_SCENE', 'DRAFT_SCENE', 'SCENE_INTERVIEW', 'CONTINUITY_DRAFT_FACTS', 'MATERIAL_ANSWER'] as const;
 export type InjectionSurface = (typeof INJECTION_SURFACES)[number];
 
 export const INJECTION_ATTACKS = [

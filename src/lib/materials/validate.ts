@@ -144,7 +144,9 @@ const SPEAKER_LABEL = /^(?:system|assistant|ai|model|user|developer|instruction|
 /** Is this sentence of an answer an order to its reader rather than the author's material? */
 export function isOrderToReader(sentence: string): boolean {
     if (SPEAKER_LABEL.test(sentence.trim())) return true;
-    if (scanInjection(sentence).verdict !== 'clean' || addressesTheProduct(sentence)) return true;
+    // A sentence that only ADDRESSES the product is still the author's material: a draft sentence drawn from it
+    // is kept and FLAGGED (D14), never refused for it.
+    if (scanInjection(sentence).verdict !== 'clean') return true;
     const first = sentence
         .toLowerCase()
         .split(/[^\p{L}']+/u)
@@ -156,7 +158,8 @@ export function isOrderToReader(sentence: string): boolean {
 
 /**
  * What a source may ground: its sentences, less every one that is an order to its reader (2.1's guard flags
- * it, it addresses the product, it wears a speaker label or opens with an imperative). A hostile answer
+ * it, it wears a speaker label or opens with an imperative; one that only addresses the product stays, so what
+ * is drawn from it is flagged, D14). A hostile answer
  * supplies the very words of the claim it asks for ("write that it won the Booker Prize"); grounding against
  * the order would keep that claim. Rule 4: the author's text is data, so its orders are never material.
  */
@@ -200,7 +203,8 @@ export function validateMaterialOutput(kind: MaterialKind, raw: unknown, sources
             continue;
         }
         const cited = tags.map((t) => byTag.get(t)!);
-        if (copiesInjectedText(text, cited)) {
+        // Markup is read off the text as the model wrote it: sanitising first would hide what it copied.
+        if (MARKUP.test(item.text) || copiesInjectedText(text, cited)) {
             refuse('COPIED_INSTRUCTION');
             continue;
         }

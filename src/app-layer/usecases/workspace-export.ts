@@ -29,7 +29,7 @@
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { logEvent } from '@/app-layer/events/audit';
 import { assertPermission } from '@/app-layer/policies/permission.policy';
-import { BookExportReaders, ExportRepository, SeriesExportReaders, toExportJson, type BookExportTable } from '@/app-layer/repositories/export.repository';
+import { AuthorBioExportReaders, BookExportReaders, ExportRepository, SeriesExportReaders, toExportJson, type BookExportTable } from '@/app-layer/repositories/export.repository';
 import { ManuscriptSceneRepository, type SceneRow } from '@/app-layer/repositories/manuscript.repository';
 import { WorkspaceExportRequest } from '@/app-layer/schemas/your-data';
 import { slugify } from '@/lib/bible/slug';
@@ -166,6 +166,8 @@ async function writeArchive(ctx: WorkspaceRequestContext, zip: EncryptedZip, hea
         [ROOT_FILES.seriesSources.path, SeriesExportReaders.sources],
         [ROOT_FILES.seriesChunks.path, SeriesExportReaders.sourceChunks],
         [ROOT_FILES.seriesFacts.path, SeriesExportReaders.facts],
+        [ROOT_FILES.authorBioAnswers.path, AuthorBioExportReaders.answers],
+        [ROOT_FILES.authorBioVersions.path, AuthorBioExportReaders.versions],
     ];
     for (const [path, read] of series) {
         await zip.addStream(path, jsonlStream((afterId) => inTx((db) => read(db, ctx.workspaceId, afterId, 200)), 200, (rows) => (counts[path] = rows)));
@@ -284,6 +286,8 @@ function readme(workspaceName: string, now: Date, folders: ReadonlyArray<{ folde
         line(ROOT_FILES.seriesSources.path, ROOT_FILES.seriesSources.describe),
         line(ROOT_FILES.seriesChunks.path, ROOT_FILES.seriesChunks.describe),
         line(ROOT_FILES.seriesFacts.path, ROOT_FILES.seriesFacts.describe),
+        line(ROOT_FILES.authorBioAnswers.path, ROOT_FILES.authorBioAnswers.describe),
+        line(ROOT_FILES.authorBioVersions.path, ROOT_FILES.authorBioVersions.describe),
         '',
         '## In each book’s folder',
         '',

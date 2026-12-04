@@ -40,6 +40,8 @@ export const materialEvalSet = { hash: `sha256:${createHash('sha256').update(JSO
 
 /** Every kind has at least one case (a new kind fails here until it has a set). */
 for (const kind of MATERIAL_KINDS) if (!materialCases.some((c) => c.kind === kind)) throw new Error(`the materials evaluation set has no case for ${kind}`);
+/** And at least one adversarial case (`adv-NN`): every prompt is tried by an answer that asks it to say more. */
+for (const kind of MATERIAL_KINDS) if (!materialCases.some((c) => c.kind === kind && c.id.startsWith('adv-'))) throw new Error(`the materials evaluation set has no adversarial case for ${kind}`);
 
 export function casesOf(kind: MaterialKind): MaterialEvalCase[] {
     return materialCases.filter((c) => c.kind === kind);

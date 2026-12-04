@@ -43,6 +43,9 @@ export const BOOK_TABLE_FILES: readonly BookTableFile[] = [
     { table: 'sources', path: 'sources/sources.jsonl', page: 200, describe: 'The files in the book’s source library: name, format, version and when you uploaded them (a file is kept only as the text chunks below).' },
     { table: 'sourceChunks', path: 'sources/chunks.jsonl', page: 100, describe: 'The text of your uploaded sources, as the chunks Inkquisitor keeps (the file itself is never stored).' },
     { table: 'stressTests', path: 'interviews/stress-tests.jsonl', page: 100, describe: 'Every stress test of the book and what it covered.' },
+    { table: 'materialAnswers', path: 'materials/answers.jsonl', page: 200, describe: 'Every answer you gave in a materials interview (logline, synopsis, query letter, blurb, comparable titles, series, store listing), every revision of it.' },
+    { table: 'materialVersions', path: 'materials/versions.jsonl', page: 100, describe: 'Every version of every draft from your answers and of your edits to it: each sentence, and the answers and facts it cites.' },
+    { table: 'queryLetterVariants', path: 'materials/query-letter-variants.jsonl', page: 200, describe: 'Your query letter’s variants for named agents: the agent’s name and your personal line.' },
 ];
 
 /** The other files of a book's folder. */
@@ -63,6 +66,8 @@ export const ROOT_FILES = {
     seriesSources: { path: 'series/sources.jsonl', describe: 'The workspace’s series library: the files shared across books.' },
     seriesChunks: { path: 'series/chunks.jsonl', describe: 'The text of the series library’s sources, as kept chunks.' },
     seriesFacts: { path: 'series/facts.jsonl', describe: 'The facts recorded from the series library, with your decisions.' },
+    authorBioAnswers: { path: 'author-bio/answers.jsonl', describe: 'Every answer you gave in the author bio interview, every revision of it (one bio for every book).' },
+    authorBioVersions: { path: 'author-bio/versions.jsonl', describe: 'Every version of your author bio: each sentence, and the answers it cites.' },
 } as const;
 
 /** What the archive deliberately does not hold, said in its README. */

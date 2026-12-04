@@ -44,18 +44,20 @@ export const MATERIAL_MAX_OUTPUT_TOKENS: Readonly<Record<MaterialKind, number>> 
 /**
  * Rule 9: one call's cost budget in micro-dollars. ENFORCED before the call: a call whose worst case (2.1's
  * first attempt plus one repair, over the very blocks it would send) is past it is cut to fewer facts, else not
- * sent (CALL_OVER_BUDGET). The figures sit above each material's worst case with its whole fact page shown.
+ * sent (CALL_OVER_BUDGET). The figures sit above each material's worst case at its bounds — every answer full, every book field full,
+ * the whole fact page at its longest statement (`tests/unit/materials/prompt-cost.test.ts`) — so no author is
+ * refused for writing long answers.
  */
 export const MATERIAL_COST_BUDGET_MICRO_USD: Readonly<Record<MaterialKind, number>> = {
-    LOGLINE: 150_000,
+    LOGLINE: 360_000,
     SYNOPSIS: 1_500_000,
-    QUERY_LETTER: 250_000,
-    BLURB: 200_000,
-    COMPARABLE_TITLES: 200_000,
-    SERIES_POTENTIAL: 180_000,
-    STORE_DESCRIPTION: 250_000,
-    KEYWORDS: 150_000,
-    AUTHOR_BIO: 120_000,
+    QUERY_LETTER: 480_000,
+    BLURB: 420_000,
+    COMPARABLE_TITLES: 400_000,
+    SERIES_POTENTIAL: 410_000,
+    STORE_DESCRIPTION: 460_000,
+    KEYWORDS: 360_000,
+    AUTHOR_BIO: 210_000,
 };
 
 export function materialPromptSpec(kind: MaterialKind): PromptTemplate {

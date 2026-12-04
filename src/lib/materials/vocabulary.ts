@@ -25,9 +25,9 @@ export function isBookMaterialKind(value: string): value is BookMaterialKind {
 export function materialSlug(kind: MaterialKind): string {
     return kind.toLowerCase().replace(/_/g, '-');
 }
+/** The kind a URL's slug names, exactly as `materialSlug` spells it (one spelling a kind), or null. */
 export function kindOfSlug(slug: string): MaterialKind | null {
-    const kind = slug.toUpperCase().replace(/-/g, '_');
-    return (MATERIAL_KINDS as readonly string[]).includes(kind) ? (kind as MaterialKind) : null;
+    return MATERIAL_KINDS.find((kind) => materialSlug(kind) === slug) ?? null;
 }
 
 /** The model tier each material's call runs on (D40: the synopsis is deep, every other balanced). */

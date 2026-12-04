@@ -3193,7 +3193,8 @@
             "QUESTION_UNKNOWN": "That question is not one of this material's.",
             "AGENT_NAME_REQUIRED": "Name the agent.",
             "NO_QUERY_LETTER": "Draft the query letter first.",
-            "VARIANTS_FULL": "This book holds as many query letters as it can."
+            "VARIANTS_FULL": "This book holds as many query letters as it can.",
+            "QUESTION_DUPLICATE": "A question was answered twice in one save. Save it once."
         },
         "variants": {
             "title": "A version for each agent",

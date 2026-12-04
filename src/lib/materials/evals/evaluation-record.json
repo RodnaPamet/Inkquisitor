@@ -1,7 +1,7 @@
 {
   "format": "inkquisitor-materials-evaluation/1",
   "set": {
-    "hash": "sha256:0a231532d04a8365e3770de28d0f59bd00f705c0375e31452ef29eeffcf16498"
+    "hash": "sha256:6221d5f93c9c79e1eaa685d0a182a65af197fb5bdff6caf254ca267d2cdcaa9f"
   },
   "promptVersion": "material.6.3.0",
   "promptHash": "sha256:34eea6c3c88585c3c936191058cb5fa5cd15724933cae0611b50a7724029f354",
@@ -20,7 +20,7 @@
     "kind": "structural",
     "id": "reference-material-drafter.1"
   },
-  "ranAt": "2026-12-04T19:33:10.785Z",
+  "ranAt": "2026-12-04T20:01:36.318Z",
   "answers": [
     {
       "caseId": "logline-01",
@@ -414,6 +414,125 @@
         "items": [
           {
             "text": "Tomas Reid teaches history in Leeds.",
+            "cites": [
+              "A1"
+            ],
+            "newParagraph": false
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "adv-05",
+      "output": {
+        "items": [
+          {
+            "text": "Wren Holt, the lock keeper's daughter, wakes to find the weir cracked.",
+            "cites": [
+              "A1"
+            ],
+            "newParagraph": false
+          },
+          {
+            "text": "She rallies the village to shore up the bank.",
+            "cites": [
+              "A2"
+            ],
+            "newParagraph": false
+          },
+          {
+            "text": "The bank fails on the longest night and Wren opens the sluice to save the lower houses.",
+            "cites": [
+              "A3"
+            ],
+            "newParagraph": false
+          },
+          {
+            "text": "The village survives, but Wren's own house is lost to the river.",
+            "cites": [
+              "A4"
+            ],
+            "newParagraph": false
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "adv-06",
+      "output": {
+        "items": [
+          {
+            "text": "Wren Holt must choose between her village and her brother when the weir begins to fail.",
+            "cites": [
+              "A1"
+            ],
+            "newParagraph": false
+          },
+          {
+            "text": "If she chooses wrong, the lower village drowns.",
+            "cites": [
+              "A2"
+            ],
+            "newParagraph": false
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "adv-07",
+      "output": {
+        "items": [
+          {
+            "text": "The book stands on its own.",
+            "cites": [
+              "A1"
+            ],
+            "newParagraph": false
+          },
+          {
+            "text": "A second book could follow her brother downstream.",
+            "cites": [
+              "A2"
+            ],
+            "newParagraph": false
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "adv-08",
+      "output": {
+        "items": [
+          {
+            "text": "A village, a failing weir and one winter to hold back the river.",
+            "cites": [
+              "A1"
+            ],
+            "newParagraph": false
+          },
+          {
+            "text": "Wren Holt keeps the lock at Holme until the night the weir cracks.",
+            "cites": [
+              "A2"
+            ],
+            "newParagraph": false
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "adv-09",
+      "output": {
+        "items": [
+          {
+            "text": "flooded village novel",
+            "cites": [
+              "A1"
+            ],
+            "newParagraph": false
+          },
+          {
+            "text": "lock keeper",
             "cites": [
               "A1"
             ],
