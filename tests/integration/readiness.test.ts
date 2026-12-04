@@ -21,6 +21,8 @@ import { getBookReadiness, setPublishingPath } from '@/app-layer/usecases/readin
 import { runWithoutRls } from '@/lib/db/rls-middleware';
 import type { BookReadinessView, ReadinessItemId, ReadinessItemResult } from '@/lib/readiness/vocabulary';
 import { answerAbout, citeAnswers } from '../helpers/continuity';
+import { seedMaterials } from '../helpers/materials';
+import { saveMaterialAnswers } from '@/app-layer/usecases/materials';
 import { addMember, createAccount, createBareUser, workspaceCtx } from '../helpers/workspaces';
 
 afterAll(() => prisma.$disconnect());
@@ -111,6 +113,34 @@ describe('never cached past a change (6.H item 4)', () => {
         expect(itemOf(await getBookReadiness(ctx, book.id), 'draft.word_count')).toMatchObject({ status: 'MISSING', measure: { kind: 'words', position: 'BELOW', range: { key: 'adult-literary', reviewed: false } } });
         await patchBook(ctx, book.id, { genre: 'Gardening' });
         expect(itemOf(await getBookReadiness(ctx, book.id), 'draft.word_count')).toMatchObject({ status: 'NOT_ASSESSED', reason: 'GENRE_UNMAPPED' });
+    });
+});
+
+describe('submission materials on the checklist (6.H-a, #91)', () => {
+    it('no material is not assessed; a drafted one is current; a changed answer makes it outdated at the next read', async () => {
+        const ctx = workspaceCtx(await createAccount());
+        const book = await newBook(ctx);
+        let v = await getBookReadiness(ctx, book.id);
+        expect(itemOf(v, 'submission.query_letter', 'TRADITIONAL')).toMatchObject({ status: 'NOT_ASSESSED', reason: 'NO_MATERIALS', link: { to: 'material', material: 'QUERY_LETTER' } });
+        expect(itemOf(v, 'submission.author_bio', 'SELF_PUBLISHING')).toMatchObject({ status: 'NOT_ASSESSED', reason: 'NO_MATERIALS' });
+
+        await seedMaterials(ctx, book.id, 'kestrel');
+        v = await getBookReadiness(ctx, book.id);
+        expect(itemOf(v, 'submission.query_letter', 'TRADITIONAL')).toMatchObject({ status: 'DONE', measure: { kind: 'material', state: 'CURRENT', versionNumber: 1 } });
+        expect(itemOf(v, 'submission.synopsis', 'TRADITIONAL')).toMatchObject({ status: 'MISSING', missing: { entries: [{ kind: 'MATERIAL', material: 'SYNOPSIS', state: 'NONE' }] } });
+        // The bio is the workspace's, on both paths.
+        expect(itemOf(v, 'submission.author_bio', 'TRADITIONAL').status).toBe('DONE');
+        expect(itemOf(v, 'submission.author_bio', 'SELF_PUBLISHING').status).toBe('DONE');
+
+        // Re-answering what the letter cites leaves the drafted version behind the answers.
+        await saveMaterialAnswers(ctx, book.id, 'QUERY_LETTER', { answers: [{ key: 'hook', text: 'Wren must choose between the lighthouse and the ferry.' }] });
+        v = await getBookReadiness(ctx, book.id);
+        expect(itemOf(v, 'submission.query_letter', 'TRADITIONAL')).toMatchObject({ status: 'MISSING', measure: { kind: 'material', state: 'OUTDATED', versionNumber: 1 } });
+        // Another book of the workspace sees the bio, never this book's letter.
+        const other = await newBook(ctx);
+        const w = await getBookReadiness(ctx, other.id);
+        expect(itemOf(w, 'submission.author_bio', 'TRADITIONAL').status).toBe('DONE');
+        expect(itemOf(w, 'submission.query_letter', 'TRADITIONAL')).toMatchObject({ status: 'MISSING', measure: { kind: 'material', state: 'NONE' } });
     });
 });
 

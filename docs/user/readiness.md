@@ -65,9 +65,21 @@ side by side.
 | Word count in the genre's usual range | ✓ | ✓ |
 | A logline to pitch with | ✓ | |
 | No empty scenes (every scene has words) | ✓ | ✓ |
+| A synopsis, current with your answers | ✓ | |
+| A query letter, current with your answers | ✓ | |
+| Comparable titles, current with your answers | ✓ | |
+| A blurb, current with your answers | | ✓ |
+| A store description, current with your answers | | ✓ |
+| Keywords, current with your answers | | ✓ |
+| An author bio, current with your answers | ✓ | ✓ |
 
-This list holds what can be checked from your book today. Query materials, a synopsis and store-ready files are not
-checked here yet.
+**Materials.** Each material is done when its newest version on the **Materials** page is current: none of the answers
+it was drafted from has been answered differently since, and no bible fact it cites has been set aside. A material
+whose answers have changed reads **out of date**; one you have not drafted reads **Not drafted yet**. Each links to its
+card on the Materials page (the author bio to yours, which every book shares). Until anything has been drafted — for
+this book, or your author bio — the materials read **Not assessed**.
+
+Whether an exported file is store-ready (its EPUB validated, its cover large enough) is shown on the **Exports** page.
 
 ## Word ranges
 
@@ -84,10 +96,15 @@ been reviewed is still used, and says **Range not yet reviewed**.
 | Adult science fiction | 90,000–125,000 words |
 | Adult fantasy | 90,000–120,000 words |
 | Adult horror | 80,000–100,000 words |
+| Adult historical fiction | 90,000–120,000 words |
 | Young adult (any genre) | 55,000–80,000 words |
 | Middle grade (any genre) | 30,000–55,000 words |
 
 Your book's genre and audience are read by their words: "Epic fantasy" and "Adult" find adult fantasy, "YA" finds
 young adult. The word count is **not assessed** when the genre names none of these, when it names more than one (a
 blend, such as "fantasy romance"), or when the book has no audience and its genre names none. These ranges are
-guidance about what agents and readers usually expect, not rules.
+guidance about what agents and readers usually expect, not rules. A historical romance or a historical fantasy is read
+as romance or fantasy; a historical mystery names two genres and is not assessed.
+
+**One range for both paths.** Self-publishing uses the same range as traditional submission: a genre's readers expect
+the same length whichever way the book reaches them.
