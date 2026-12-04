@@ -48,7 +48,10 @@ test('request a DOCX and a Markdown bible from the Exports page, built by the ex
     const docxFiles = unzipSync(new Uint8Array(await readFile((await docx.path())!)));
     const body = strFromU8(docxFiles['word/document.xml']);
     expect(body).toContain('The lamp had not been lit for nine years.');
-    expect(body).toContain('THE LAMP ROOM');
+    expect(body).toContain('The Lamp Room');
+    // The running header (standard manuscript format): the short title in capitals.
+    const header = Object.entries(docxFiles).filter(([n]) => /^word\/header\d*\.xml$/.test(n)).map(([, b]) => strFromU8(b)).join('');
+    expect(header).toContain('THE LAMP ROOM');
 
     const md = await requestAndDownload(page, 'Bible (Markdown)');
     expect(md.suggestedFilename()).toMatch(/\.zip$/);
