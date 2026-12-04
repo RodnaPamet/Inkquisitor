@@ -31,7 +31,7 @@ import { externalServiceError } from '@/lib/errors/types';
 import { captureTraceCarrier, OTEL_CARRIER_KEY } from '@/lib/observability/job-trace';
 import { logger } from '@/lib/observability/logger';
 import { safeErrorMessage, toReportableError } from '@/lib/observability/safe-error';
-import { QUEUE_NAME, JOB_DEFAULTS, type JobName, type JobPayload } from './types';
+import { ALL_QUEUE_NAMES, QUEUE_NAME, JOB_DEFAULTS, queueOf, type JobName, type JobPayload } from './types';
 
 interface OpenQueue {
     queue: Queue;
@@ -102,7 +102,8 @@ export async function enqueue<T extends JobName>(
                 '(a colon is accepted only when the id splits into exactly three parts).',
         );
     }
-    const queue = getQueue(queueName);
+    // A job's own queue (`queueOf`: the exporter's job travels apart, Phase 6.2) unless a test names one.
+    const queue = getQueue(queueName ?? queueOf(name));
     const defaults = JOB_DEFAULTS[name];
 
     return trace.getTracer('inkquisitor.jobs').startActiveSpan(
@@ -171,7 +172,19 @@ export interface RemovedWorkspaceJobs {
  * named; an active job is counted and left (it holds a lock, and it finds its rows gone).
  */
 export async function removeWorkspaceJobs(workspaceId: string, options: { queueName?: string } = {}): Promise<RemovedWorkspaceJobs> {
-    const queue = getQueue(options.queueName);
+    // Every queue of the deployment (the exporter's too, Phase 6.2) unless a test names one.
+    const names = options.queueName ? [options.queueName] : ALL_QUEUE_NAMES;
+    const total: RemovedWorkspaceJobs = { removed: 0, active: 0, cut: false };
+    for (const name of names) {
+        const r = await removeWorkspaceJobsFrom(getQueue(name), workspaceId);
+        total.removed += r.removed;
+        total.active += r.active;
+        total.cut ||= r.cut;
+    }
+    return total;
+}
+
+async function removeWorkspaceJobsFrom(queue: Queue, workspaceId: string): Promise<RemovedWorkspaceJobs> {
     const result: RemovedWorkspaceJobs = { removed: 0, active: 0, cut: false };
     for (const state of REMOVABLE_JOB_STATES) {
         const doomed: Array<{ remove(): Promise<unknown> }> = [];

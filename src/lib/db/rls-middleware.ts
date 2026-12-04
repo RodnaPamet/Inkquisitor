@@ -183,6 +183,11 @@ export type RlsBypassReason =
      * restored. Only that column of that user; app_user holds no grant on it.
      */
     | 'account-deletion-request'
+    /**
+     * The daily export retention (Phase 6.2, D39) finding the ready exports past their expiry, in every workspace: ids
+     * only; each file is then deleted and its row marked EXPIRED inside its own workspace's context.
+     */
+    | 'export-retention-discovery'
     /** Tests exercising the bypass path or seeding rows. */
     | 'test';
 
@@ -198,6 +203,7 @@ const KNOWN_REASONS: ReadonlySet<RlsBypassReason> = new Set<RlsBypassReason>([
     'fact-backfill-discovery',
     'draft-discovery',
     'scene-purge-discovery',
+    'export-retention-discovery',
     'scene-purge',
     'workspace-deletion-discovery',
     'workspace-purge',

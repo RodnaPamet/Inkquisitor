@@ -1,0 +1,140 @@
+// ─────────────────────────────────────────────────────────────────
+//  Exports (Phase 6.2, decision D39): a manuscript or a bible built into a
+//  file by the separate `exporter` process, from a RECORDED version.
+//
+//  ExportSnapshot  the version an export was built from: the manuscript
+//                  (or the bible) as it stood, serialised and encrypted, keyed
+//                  by a workspace-keyed hash of its content. Two exports of one
+//                  version share it; a rebuild reads it, never the live rows, so
+//                  it produces the same file. It lists the scenes it holds, so
+//                  the scene purge can take it with the scene (D36: full
+//                  deletion is full).
+//  Export          one requested file: its kind and options, its status, the
+//                  validation result (EPUBCheck), whether it is store-ready,
+//                  and the stored object (encrypted at rest under a key of its
+//                  own, held encrypted here), its size, digest, scan verdict
+//                  and expiry. The row outlives its file: once expired it can
+//                  be rebuilt from its snapshot.
+//  ExportCover     an uploaded cover image (JPEG or PNG), sniffed and
+//                  measured at upload, stored encrypted like an export.
+//
+//  Workspace-scoped (row-level security in the migration); the workspace and
+//  the book travel in every foreign key.
+// ─────────────────────────────────────────────────────────────────
+
+/// The version an export is built from (encrypted, content-keyed, shared by every export of it).
+model ExportSnapshot {
+  id          String             @id @default(cuid())
+  workspaceId String
+  bookId      String
+  kind        ExportSnapshotKind
+  /// HMAC-SHA256 of the payload under the workspace's own subkey (hex): equal for equal content in ONE workspace.
+  contentHash String
+  /// The manuscript or the bible as it stood, one JSON document (encrypted).
+  payload     String
+  /// The scenes the payload holds (a manuscript's), so a purged scene's snapshot goes with it.
+  sceneIds    String[]           @default([])
+  /// Words in the payload's prose (a manuscript's), elements (a bible's).
+  units       Int                @default(0)
+  createdAt   DateTime           @default(now())
+
+  book    Book     @relation(fields: [workspaceId, bookId], references: [workspaceId, id], onDelete: Cascade)
+  exports Export[]
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, bookId, kind, contentHash])
+}
+
+/// One requested export of a book.
+model Export {
+  id                 String       @id @default(cuid())
+  workspaceId        String
+  bookId             String
+  kind               ExportKind
+  status             ExportStatus @default(QUEUED)
+  /// Codes only (`src/lib/export/options.ts`): the DOCX font, the book font, the trim size, whether a cover was asked.
+  options            Json
+  /// The recorded version (NULL until the exporter has read it, and again once a purge took it: then not rebuildable).
+  /// The workspace travels in the key; its deletion sets only this column NULL (the migration; Prisma cannot spell it).
+  snapshotId         String?
+  /// The cover the EPUB carried (NULL: none, or removed since).
+  coverId            String?
+  /// The export this one rebuilt (a plain reference: the earlier row may be gone).
+  rebuildOfId        String?
+  requestedById      String?
+  /// Why a FAILED export failed (a code: `EXPORT_FAILURE_REASONS`).
+  failureReason      String?
+  /// EPUBCheck's verdict, codes and numbers only: `{ checker, version, counts, messages: [{ id, severity, path?, line?, column? }] }`.
+  validation         Json?
+  /// EPUBCheck's message sentences, one JSON array (encrypted: a message may quote the book).
+  validationMessages String?
+  storeReady         Boolean      @default(false)
+  /// Why it is not store-ready (codes).
+  storeReadyReasons  String[]     @default([])
+  /// `workspaces/<workspaceId>/exports/<bookId>/<exportId>`, while the file is kept.
+  objectKey          String?
+  /// The file's name for the download (from the book's title, ASCII).
+  fileName           String?
+  contentType        String?
+  sizeBytes          Int?
+  /// SHA-256 of the file as downloaded (hex).
+  sha256             String?
+  /// The virus scan's verdict on the built file (CLEAN, SKIPPED).
+  scanStatus         String?
+  /// The AES-256-GCM key the stored file is sealed under (base64; encrypted).
+  fileKey            String?
+  /// Pages, for a PDF.
+  pages              Int?
+  durationMs         Int?
+  startedAt          DateTime?
+  finishedAt         DateTime?
+  /// When the file is deleted (30 days after it was built; earlier once a newer export of its kind is ready).
+  expiresAt          DateTime?
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+
+  book        Book            @relation(fields: [workspaceId, bookId], references: [workspaceId, id], onDelete: Cascade)
+  snapshot    ExportSnapshot? @relation(fields: [workspaceId, snapshotId], references: [workspaceId, id], onDelete: NoAction)
+  cover       ExportCover?    @relation(fields: [workspaceId, coverId], references: [workspaceId, id], onDelete: NoAction)
+  requestedBy User?           @relation("ExportRequestedBy", fields: [requestedById], references: [id], onDelete: SetNull)
+
+  /// The exports page: a book's exports, newest first; the retention's newest per kind.
+  @@index([workspaceId, bookId, kind, createdAt])
+  /// The exports page's list, newest first.
+  @@index([workspaceId, bookId, createdAt])
+  /// The retention's discovery across workspaces: ready files past their expiry.
+  @@index([status, expiresAt])
+  @@index([workspaceId, snapshotId])
+  @@index([workspaceId, coverId])
+  @@index([requestedById])
+}
+
+/// An uploaded cover image for a book's EPUB (the newest one not removed is the book's cover).
+model ExportCover {
+  id           String    @id @default(cuid())
+  workspaceId  String
+  bookId       String
+  /// `image/jpeg` or `image/png`, by its magic bytes.
+  mediaType    String
+  width        Int
+  height       Int
+  sizeBytes    Int
+  sha256       String
+  scanStatus   String
+  objectKey    String
+  /// The AES-256-GCM key the stored image is sealed under (base64; encrypted).
+  fileKey      String
+  uploadedById String?
+  /// Set when the author removed it; kept while an export names it.
+  removedAt    DateTime?
+  createdAt    DateTime  @default(now())
+
+  book       Book     @relation(fields: [workspaceId, bookId], references: [workspaceId, id], onDelete: Cascade)
+  uploadedBy User?    @relation("ExportCoverUploadedBy", fields: [uploadedById], references: [id], onDelete: SetNull)
+  exports    Export[]
+
+  @@unique([workspaceId, id])
+  /// A book's covers, newest first.
+  @@index([workspaceId, bookId, createdAt])
+  @@index([uploadedById])
+}

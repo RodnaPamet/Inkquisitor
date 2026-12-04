@@ -106,4 +106,26 @@ export const SCHEDULED_JOBS: readonly ScheduleDefinition[] = [
         description: 'Extract facts from bible entries saved before 4.1, resumably, under each workspace\'s daily share (Phase 4.H-b).',
         defaultPayload: {},
     },
+    {
+        // Daily, off the hour (03:47 UTC), after the purges (Phase 6.2, D39): an export's file is kept 30 days after its
+        // build while it is the newest of its kind for its book, and an older one goes at the next run; a day's
+        // lateness is the most it waits. The rows stay (EXPIRED): any export can be rebuilt from its recorded version.
+        name: 'export-retention',
+        pattern: '47 3 * * *',
+        description: 'Delete the files of exports past their retention: 30 days for the newest of each kind per book, at once for an older one (Phase 6.2).',
+        defaultPayload: {},
+    },
+];
+
+/**
+ * The exporter's own schedule (Phase 6.2): the same two-minute heartbeat, on ITS queue, registered by the exporter at
+ * boot (`scripts/exporter.ts`), so a quiet export queue still gives it a job to complete and its key stays fresh.
+ */
+export const EXPORTER_SCHEDULES: readonly ScheduleDefinition[] = [
+    {
+        name: 'heartbeat',
+        pattern: '*/2 * * * *',
+        description: 'Give the exporter a job to complete on a quiet export queue; completing it refreshes the exporter heartbeat key.',
+        defaultPayload: {},
+    },
 ];

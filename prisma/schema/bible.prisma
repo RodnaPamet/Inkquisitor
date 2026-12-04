@@ -99,6 +99,10 @@ model Book {
   sceneCardVersions    SceneCardVersion[]
   /// D35 addendum A: the book's continuity settings (whether the deep check reads the draft).
   continuitySettings   ContinuitySettings?
+  /// Phase 6.2 (D39): the book's exports, the versions they were built from, and its cover images.
+  exports              Export[]
+  exportSnapshots      ExportSnapshot[]
+  exportCovers         ExportCover[]
 
   @@unique([workspaceId, id])
   /// The books list: a workspace's live books, most recently updated first.
