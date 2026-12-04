@@ -71,7 +71,7 @@ export const ENCRYPTED_FIELDS: EncryptedFieldManifest = Object.freeze({
     StoryFact: Object.freeze(['subjectName', 'objectLiteral', 'statement', 'quote', 'storyTimeFrom', 'storyTimeTo']),
     StoryFactOverride: Object.freeze(['text']),
     // Phase 4.2 (D28): the registries' entries and the threads the product proposes (the quote is the version's words).
-    StoryThread: Object.freeze(['title', 'note']),
+    StoryThread: Object.freeze(['title', 'note', 'dropReason']),
     StoryThreadProposal: Object.freeze(['title', 'quote']),
     // Phase 4.3 (D29): a stress test's weak points (label and questions), a gap hunt's picks (the reasons), a long
     // session's summary of its earlier rounds.

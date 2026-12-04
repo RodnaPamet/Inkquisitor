@@ -42,7 +42,7 @@ npm run lint              # eslint . (flat config, eslint.config.mjs)
 npm run typecheck         # tsc --noEmit, then packages/ui alone (no `@/` imports there)
 npm test                  # Jest, unit (tests/unit, tests/guards, eslint-rules/__tests__) + rendered projects — no DB, no network
 npm run test:integration  # Jest, integration project (tests/integration) — real PostgreSQL and Redis
-npm run test:load         # the load tests at full size: the bible (2,000 elements, 20,000 versions, a 150,000-word manuscript; CI 400 / 4,000 / 30,000), the Continuity page (10,000 facts; CI 2,000) and a 150,000-word manuscript's import, outline and scene (CI 30,000)
+npm run test:load         # the load tests at full size: the bible (2,000 elements, 20,000 versions, a 150,000-word manuscript; CI 400 / 4,000 / 30,000), the Continuity page (10,000 facts; CI 2,000), a 150,000-word manuscript's import, outline and scene (CI 30,000) and the Readiness page (2,000 elements, a 150,000-word manuscript; CI 400 / 30,000)
 npm run test:e2e          # Playwright against `next start` on :3100 (E2E_PORT moves it; build first)
 npm run db:generate       # prisma generate (also the postinstall step)
 npm run db:migrate        # prisma migrate dev
@@ -570,6 +570,20 @@ src/lib/security/prose-check-rate-limit.ts → the workspace's minute in a SHARE
 src/lib/manuscript/draft-buffer.ts, src/components/auth/sign-out.ts → the local draft buffer (IndexedDB) and the sign-out that clears it
 src/app-layer/jobs/worker-warmup.ts → the worker's boot warms the evaluation records (as the web tier's)
 docs/prose-check-usefulness-rubric.md; tests/integration/{manuscript-load,speed-and-quality,typing-never-waits}; tests/e2e/draft-buffer.spec.ts
+```
+
+Phase 6.1 (the readiness model, D38) added:
+
+```
+prisma/migrations/…_readiness(_enums) → PublishingPath; Book.publishingPath; StoryThread.dropReason (encrypted; CHECK only DROPPED,
+                               trigger `story_thread_drop_reason`: a move into DROPPED needs one)
+src/lib/readiness/           → vocabulary (stages, paths, item ids, statuses, wire types; client-safe), read-model, checklist (THE
+                               items as data, `evaluateReadiness`; pure), genre-word-ranges.json + genre-ranges (the ranges, sources,
+                               owner review fields; matching by words), links (`readinessHref` over APP_ROUTES), api-client
+src/app-layer/usecases/readiness.ts, repositories/readiness.repository.ts, schemas/readiness.ts → getBookReadiness, setPublishingPath
+src/app/api/w/[workspaceSlug]/books/[bookId]/readiness{,/path}; src/app/w/[workspaceSlug]/books/[bookId]/readiness
+src/components/readiness/ReadinessPage.tsx; the Continuity page's "drop on purpose" (DropModal); docs/user/readiness.md
+tests/integration/{readiness,readiness-load}; tests/unit/readiness/; tests/rendered/readiness-page; tests/e2e/readiness.spec.ts
 ```
 
 ## Rules every change obeys
@@ -2321,6 +2335,37 @@ the guard refused is passed over at once and counted there too. The
   warms the evaluation records at boot. A check whose rereads are spent while still
   behind the text says it has not finished (`stalled`) and offers Check now. Phase 5
   closes with 5.H-b.
+- **Readiness (Phase 6.1; D38).** COMPUTED, NEVER STORED: `getBookReadiness` (`bible.view`) reads the book in one
+  transaction of bounded reads — counts and ids by aggregate (`readiness.repository.ts`; encrypted columns only tested
+  `IS NOT NULL` or sized), the live scenes once by place (ranks compared in code), and author text decrypted only for
+  the titles a list shows (`sceneIdsListed`, the first `READINESS_MISSING_SHOWN_MAX` of each list) and for the scene
+  texts whose prose check must be compared by key — then the pure checklist (`src/lib/readiness/checklist.ts`) decides
+  every item. No readiness table, column or cache exists, so a change is in the next read (roadmap 6.H item 4;
+  `readiness.test.ts`); keep it so — a memo would have to be keyed by everything it read. Its statements are the same
+  for a small book and a large one and its p95 is under 300 ms (`readiness-load.test.ts`); a new item reads by
+  aggregate or joins an existing statement. RULE 6, ONE WAY: an item whose population is empty is NOT_ASSESSED with a
+  reason (`NOT_ASSESSED_REASONS`, each worded), never DONE; a ratio is DONE only as `total > 0 && done === total`; NO
+  score — no percentage of the book or a stage is computed or shown (the checklist test walks the answer for one). An
+  item is data (`READINESS_CHECKLIST`: id, stage, the paths whose final checklist holds it, a compute over the read
+  model) and is defined for authors in `docs/user/readiness.md` (the test holds every label there); every missing
+  entry and every item carries a `ReadinessLink` to where it is closed (`readinessHref`, never a literal). Labels name
+  no craft framework (`tests/unit/readiness/labels.test.ts`, hazard 3). THE PATH: `Book.publishingPath`
+  (TRADITIONAL | SELF_PUBLISHING | NULL), set by `setPublishingPath` (`bible.edit`, PUT `…/readiness/path`, audited
+  `BOOK_PUBLISHING_PATH_SET` with the value only, a no-op unaudited); NULL shows both final checklists. Not in the
+  bundle (export bytes unchanged). THE WORD RANGES (`genre-word-ranges.json`, parsed at load): per audience and genre,
+  min and max with sources (`verified: false` where the page was not fetched) and `reviewedAt` / `reviewedBy` the
+  owner's to fill (both or neither); an unreviewed range assesses, labelled. A book's genre and audience match by WORDS
+  (`words`: NFKC, case and accents folded; the longest alias stands), never a pattern; a blend is GENRE_AMBIGUOUS, an
+  unknown genre GENRE_UNMAPPED, no audience NO_AUDIENCE; young adult and middle grade apply to every genre. Editing the
+  file is a reviewed change (`genre-word-ranges.test.ts`). PROSE CHECKS REVIEWED: a scene whose check's rules version
+  and configuration key are current stands when its revision is the check's, else when its stored text keys as the
+  check's (`proseTextKey`, a details-only save), the texts decrypted within `READINESS_PROSE_TEXT_BYTES_MAX` (past it the
+  scene is uncompared and the cut named, PROSE_COMPARE_CUT); notes left are findings of a shown rule
+  (`proseRuleShown`) not dismissed (SQL). DROPPED ON PURPOSE: `StoryThread.dropReason` (encrypted,
+  `sanitiseThreadForStorage`, `THREAD_DROP_REASON_MAX`) is required to move a PROMISE or CLUE into DROPPED (400
+  DROP_REASON_REQUIRED; trigger `story_thread_drop_reason` for every writer), kept while it stays dropped (taking it
+  away is refused), cleared on leaving DROPPED, refused on any other state (DROP_REASON_NOT_DROPPED, CHECK). A DROPPED
+  thread without one predates 6.1: it may be edited, and is not handled until the author gives one ("Say why").
 - **Sanitising author text.** Every author-text write sanitises at the
   usecase layer before it is stored: plain text through `plainLine` /
   `plainBlock` (`src/lib/bible/text.ts`, over `sanitizePlainText`), rich text

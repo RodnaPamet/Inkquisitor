@@ -24,6 +24,8 @@
  * `<DeleteBookModal>` (export first, then a typed confirmation), for the
  * workspace's OWNER only (`canDeleteBook`, `books.delete`).
  *
+ * Readiness (Phase 6.1, D38): a link to the book's Readiness page, for every viewer.
+ *
  * Word search (Phase 3.4): `<BookSearch>` above the kinds, for every viewer.
  *
  * Interviews (Phase 2.4): "Grill me" on the whole book (the header) and on a
@@ -35,7 +37,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
-import { BookOpenCheck, BookText, FileDown, FileText, Flame, Library, MessagesSquare, Plus, Search, Trash2, Upload, Waypoints, GitCompareArrows, Crosshair } from 'lucide-react';
+import { BookOpenCheck, BookText, ClipboardCheck, FileDown, FileText, Flame, Library, MessagesSquare, Plus, Search, Trash2, Upload, Waypoints, GitCompareArrows, Crosshair } from 'lucide-react';
 import { InterviewLauncher } from '@/components/interview/InterviewLauncher';
 import { BookSearch } from '@/components/search/BookSearch';
 import { buttonVariants } from '@/components/ui/button-variants';
@@ -78,6 +80,7 @@ export function BookBoard({ workspaceSlug, book, kinds, board, canEdit, canDelet
     const tSources = useTranslations('sources');
     const tContinuity = useTranslations('continuity');
     const tInterrogation = useTranslations('interrogation');
+    const tReadiness = useTranslations('readiness');
     const tCanvas = useTranslations('canvas.kinds');
     const [creating, setCreating] = useState<{ kind: BibleKind | null } | null>(null);
     const [importing, setImporting] = useState(false);
@@ -96,6 +99,10 @@ export function BookBoard({ workspaceSlug, book, kinds, board, canEdit, canDelet
                 meta: <StatusBadge variant="neutral">{tStage(book.stage)}</StatusBadge>,
                 actions: (
                     <div className="flex flex-wrap items-center gap-tight">
+                        <Link href={APP_ROUTES.readiness(workspaceSlug, book.id)} className={buttonVariants({ variant: 'secondary' })} id="book-readiness">
+                            <ClipboardCheck className="size-4" aria-hidden="true" />
+                            {tReadiness('title')}
+                        </Link>
                         <Link href={APP_ROUTES.manuscript(workspaceSlug, book.id)} className={buttonVariants({ variant: 'secondary' })} id="book-manuscript">
                             <BookText className="size-4" aria-hidden="true" />
                             {tManuscript('title')}

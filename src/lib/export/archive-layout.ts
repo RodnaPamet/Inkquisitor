@@ -34,7 +34,7 @@ export const BOOK_TABLE_FILES: readonly BookTableFile[] = [
     { table: 'enrichmentProposals', path: 'decisions/enrichment-proposals.jsonl', page: 200, describe: 'Every change an interview proposed to your bible, and your decision on it.' },
     { table: 'facts', path: 'decisions/facts.jsonl', page: 200, describe: 'Every fact recorded about the book — from your bible, your uploaded sources and your draft — with your decision on each source fact.' },
     { table: 'factProposals', path: 'decisions/fact-proposals.jsonl', page: 200, describe: 'Every contradiction, stale fact and draft-against-bible mismatch raised, and how you decided it.' },
-    { table: 'threads', path: 'decisions/threads.jsonl', page: 200, describe: 'The book’s promises, clues and open questions, and their states.' },
+    { table: 'threads', path: 'decisions/threads.jsonl', page: 200, describe: 'The book’s promises, clues and open questions, their states, and why one was dropped on purpose.' },
     { table: 'threadSceneLinks', path: 'decisions/thread-scene-links.jsonl', page: 200, describe: 'The scenes proposed as planting or paying off a thread, and your decision on each.' },
     { table: 'researchBriefs', path: 'research/briefs.jsonl', page: 200, describe: 'Your research briefs: question, purpose, scope and depth.' },
     { table: 'researchSources', path: 'research/sources.jsonl', page: 100, describe: 'The URLs and files you attached to a brief (a file’s text as you uploaded it).' },

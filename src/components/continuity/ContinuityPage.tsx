@@ -10,7 +10,9 @@
  *     keep the newer, keep the older, both are true (and say how: it becomes a
  *     fact), or not a contradiction; facts their entries no longer state;
  *   • promises, clues and open questions (added, edited, closed and removed by
- *     hand; a removal goes through the undo toast), the threads proposed (each
+ *     hand; a removal goes through the undo toast; Phase 6.1, D38: dropping a
+ *     promise or clue on purpose asks why, and the reason shows on the thread —
+ *     a thread dropped before 6.1 offers "Say why"), the threads proposed (each
  *     citing the entry and its words; a flagged one says so), and "decide later"
  *     answers still open;
  *   • Phase 5.3 (D35): "Draft vs bible" — what the nightly reading of the manuscript found (`DraftAgainstBible`),
@@ -45,7 +47,7 @@ import { useToastWithUndo } from '@/components/ui/hooks';
 import { APP_ROUTES } from '@/lib/app-routes';
 import { BibleApiError } from '@/lib/bible/api-client';
 import { continuityApi, type ContinuityPage as PageData, type StaleFlagView, type ThreadProposalView, type ThreadView } from '@/lib/continuity/api-client';
-import { THREAD_KINDS, THREAD_STATES, type ThreadKind } from '@/lib/continuity/vocabulary';
+import { THREAD_DROP_REASON_MAX, THREAD_KINDS, THREAD_STATES, type ThreadKind } from '@/lib/continuity/vocabulary';
 import type { FactProposalDecision } from '@/lib/facts/vocabulary';
 import { CODE_SETUP_DEFAULTS, interviewSetupQuery } from '@/lib/interview/setup';
 import type { FactProposalView, ProposalFactView } from '@/lib/sources/api-client';
@@ -225,9 +227,65 @@ function ThreadModal({ open, setOpen, initial, onSave }: { open: boolean; setOpe
     );
 }
 
-function ThreadRow({ thread, canEdit, onState, onEdit, onRemove }: { thread: ThreadView; canEdit: boolean; onState: (t: ThreadView, state: string) => void; onEdit: (t: ThreadView) => void; onRemove: (t: ThreadView) => void }) {
+/** Phase 6.1 (D38): drop a promise or clue ON PURPOSE — the reason is required, and is the author's own words. */
+function DropModal({ thread, setOpen, onDrop }: { thread: ThreadView; setOpen: (v: boolean) => void; onDrop: (reason: string) => Promise<boolean> }) {
+    const t = useTranslations('continuity.threads');
+    const [reason, setReason] = useState(thread.dropReason ?? '');
+    const [touched, setTouched] = useState(false);
+    const [saving, setSaving] = useState(false);
+    const empty = reason.trim() === '';
+    return (
+        <Modal showModal setShowModal={(v) => setOpen(typeof v === 'function' ? v(true) : v)} title={t('drop.title')}>
+            <Modal.Form
+                onSubmit={async (e) => {
+                    e.preventDefault();
+                    setTouched(true);
+                    if (empty) return;
+                    setSaving(true);
+                    try {
+                        if (await onDrop(reason)) setOpen(false);
+                    } finally {
+                        setSaving(false);
+                    }
+                }}
+            >
+                <Modal.Header title={t('drop.title')} description={t('drop.help', { title: thread.title })} />
+                <Modal.Body className="space-y-default">
+                    <FormField label={t('drop.reasonLabel')} required error={touched && empty ? t('drop.reasonRequired') : undefined}>
+                        <Input id="thread-drop-reason" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={THREAD_DROP_REASON_MAX} autoComplete="off" />
+                    </FormField>
+                </Modal.Body>
+                <Modal.Actions>
+                    <Button type="button" variant="secondary" onClick={() => setOpen(false)}>
+                        {t('cancel')}
+                    </Button>
+                    <Button type="submit" variant="primary" loading={saving} id="thread-drop-submit">
+                        {t('drop.submit')}
+                    </Button>
+                </Modal.Actions>
+            </Modal.Form>
+        </Modal>
+    );
+}
+
+function ThreadRow({
+    thread,
+    canEdit,
+    onState,
+    onEdit,
+    onRemove,
+    onDrop,
+}: {
+    thread: ThreadView;
+    canEdit: boolean;
+    onState: (t: ThreadView, state: string) => void;
+    onEdit: (t: ThreadView) => void;
+    onRemove: (t: ThreadView) => void;
+    onDrop: (t: ThreadView) => void;
+}) {
     const t = useTranslations('continuity.threads');
     const others = THREAD_STATES[thread.kind].filter((s) => s !== thread.state);
+    const dropped = thread.state === 'DROPPED';
     return (
         <li className="space-y-tight py-default" data-testid="continuity-thread">
             <div className="flex flex-wrap items-baseline justify-between gap-tight">
@@ -252,14 +310,24 @@ function ThreadRow({ thread, canEdit, onState, onEdit, onRemove }: { thread: Thr
                 </p>
             ) : null}
             {thread.note ? <p className="text-sm text-content-muted">{thread.note}</p> : null}
+            {dropped ? (
+                <p className="text-sm text-content-muted" data-testid="thread-drop-reason">
+                    {thread.dropReason ? t('drop.because', { reason: thread.dropReason }) : t('drop.noReason')}
+                </p>
+            ) : null}
             {thread.subjectName ? <p className="text-xs text-content-muted">{t('about', { name: thread.subjectName })}</p> : null}
             {canEdit ? (
                 <div className="flex flex-wrap gap-tight">
                     {others.map((s) => (
-                        <Button key={s} type="button" size="sm" variant="secondary" onClick={() => onState(thread, s)} data-testid={`thread-state-${s}`}>
+                        <Button key={s} type="button" size="sm" variant="secondary" onClick={() => (s === 'DROPPED' ? onDrop(thread) : onState(thread, s))} data-testid={`thread-state-${s}`}>
                             {t(`move.${s}`)}
                         </Button>
                     ))}
+                    {dropped ? (
+                        <Button type="button" size="sm" variant="secondary" onClick={() => onDrop(thread)} data-testid="thread-drop-why">
+                            {thread.dropReason ? t('drop.editReason') : t('drop.giveReason')}
+                        </Button>
+                    ) : null}
                     <Button type="button" size="sm" variant="secondary" onClick={() => onEdit(thread)}>
                         {t('edit')}
                     </Button>
@@ -342,6 +410,7 @@ export function ContinuityPage({ workspaceSlug, book, initial, canEdit }: Contin
     const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
     const [adding, setAdding] = useState(false);
     const [editing, setEditing] = useState<ThreadView | null>(null);
+    const [dropping, setDropping] = useState<ThreadView | null>(null);
     const [savingSettings, setSavingSettings] = useState(false);
 
     const reload = async () => {
@@ -547,6 +616,7 @@ export function ContinuityPage({ workspaceSlug, book, initial, canEdit }: Contin
                                                 onState={(x, state) => void run(() => continuityApi.updateThread(workspaceSlug, book.id, x.id, { baseVersion: x.version, state }), t('threads.saved'))}
                                                 onEdit={setEditing}
                                                 onRemove={removeThread}
+                                                onDrop={setDropping}
                                             />
                                         ))}
                                     </ul>
@@ -592,6 +662,14 @@ export function ContinuityPage({ workspaceSlug, book, initial, canEdit }: Contin
                 </section>
             </div>
             {adding ? <ThreadModal open={adding} setOpen={setAdding} initial={null} onSave={(d) => run(() => continuityApi.createThread(workspaceSlug, book.id, d), t('threads.saved'))} /> : null}
+            {dropping ? (
+                <DropModal
+                    key={dropping.id}
+                    thread={dropping}
+                    setOpen={(v) => (v ? undefined : setDropping(null))}
+                    onDrop={(reason) => run(() => continuityApi.updateThread(workspaceSlug, book.id, dropping.id, { baseVersion: dropping.version, state: 'DROPPED', dropReason: reason }), t('threads.drop.saved'))}
+                />
+            ) : null}
             {editing ? (
                 <ThreadModal
                     open={editing !== null}

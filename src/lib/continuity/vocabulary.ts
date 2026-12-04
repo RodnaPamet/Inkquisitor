@@ -48,6 +48,14 @@ export function threadStateAllowed(kind: string, state: string): boolean {
 /** A thread's title and note, stored bounds. */
 export const THREAD_TITLE_MAX = 200;
 export const THREAD_NOTE_MAX = 2_000;
+/**
+ * Phase 6.1 (D38): why a promise or clue was dropped ON PURPOSE, stored bound (characters). Required to move one into
+ * DROPPED (400 DROP_REASON_REQUIRED; a trigger refuses it too); a thread dropped with a reason counts as handled for
+ * readiness, one dropped before 6.1 (no reason) does not until the author gives one.
+ */
+export const THREAD_DROP_REASON_MAX = 300;
+/** The kinds that may be dropped (the closed state DROPPED). */
+export const DROPPABLE_THREAD_KINDS: readonly ThreadKind[] = ['PROMISE', 'CLUE'];
 /** Threads a book holds at most (a hand-added one past it is refused THREADS_FULL). */
 export const THREADS_PER_BOOK_MAX = 500;
 /** Threads, thread proposals, contradictions and stale flags the Continuity page reads at most each (a cut is said). */

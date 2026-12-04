@@ -133,6 +133,9 @@ model StoryThread {
   note             String?
   /// OPEN, or a kind's closed state: PROMISE PAID_OFF | DROPPED, CLUE REVEALED | DROPPED, OPEN_QUESTION RESOLVED (CHECK).
   state            String    @default("OPEN")
+  /// Phase 6.1 (D38): why the author dropped a promise or clue ON PURPOSE (encrypted, sanitised, required to move one
+  /// into DROPPED: trigger), or NULL. Only a DROPPED thread carries one (CHECK); a move out of DROPPED clears it.
+  dropReason       String?
   /// The element it is about, when the author or its proposal named one; NULL otherwise (and once that element goes).
   subjectElementId String?
   /// 1, 2, 3, … : every edit names the version it was made against (409 VERSION_CONFLICT otherwise).

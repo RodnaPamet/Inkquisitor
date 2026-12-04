@@ -209,6 +209,8 @@ beforeAll(async () => {
 
     // Continuity (Phase 4.2, D28): a thread by hand, title and note marked, and one proposed from a saved entry.
     const clue = await createThread(ctx, book.id, { kind: 'CLUE', title: `A wet boot ${MARK}`, note: `Planted ${MARK} early.` });
+    // Phase 6.1 (D38): a promise dropped on purpose, its reason marked.
+    await createThread(ctx, book.id, { kind: 'PROMISE', title: `The second lamp ${MARK}`, state: 'DROPPED', dropReason: `Cut with the ${MARK} subplot.` });
     const vow = `Mara swears to find the hawk ${MARK} before spring.`;
     await createElement(ctx, book.id, { kind: 'CHARACTER', name: 'Mara', summary: vow });
     await extractPending(ctx, book.id, threadExtractor(vow, `Mara will find the hawk ${MARK}`));
@@ -332,6 +334,7 @@ it('the manifest covers the bible, interview, research, interrogation and manusc
             'StoryFact.storyTimeTo',
             'StoryFactOverride.text',
             'StoryThread.title',
+            'StoryThread.dropReason',
             'StoryThread.note',
             'StoryThreadProposal.title',
             'StoryThreadProposal.quote',

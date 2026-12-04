@@ -108,6 +108,8 @@ const COVERAGE: Readonly<Record<string, Classification>> = {
     // Phase 4.2 (D28): a thread's title and note (by hand, or an accepted proposal's), a proposed thread's title and quote.
     'StoryThread.title': { repository: 'StoryThreadRepository', writeMethods: ['create', 'update'], sanitiser: 'sanitiseThreadForStorage' },
     'StoryThread.note': { repository: 'StoryThreadRepository', writeMethods: ['create', 'update'], sanitiser: 'sanitiseThreadForStorage' },
+    // Phase 6.1 (D38): why a promise or clue was dropped on purpose.
+    'StoryThread.dropReason': { repository: 'StoryThreadRepository', writeMethods: ['create', 'update'], sanitiser: 'sanitiseThreadForStorage' },
     'StoryThreadProposal.title': { repository: 'StoryThreadProposalRepository', writeMethods: ['raise'], sanitiser: 'sanitiseThreadProposalForStorage' },
     'StoryThreadProposal.quote': { repository: 'StoryThreadProposalRepository', writeMethods: ['raise'], sanitiser: 'sanitiseThreadProposalForStorage' },
     'StoryFactOverride.text': { repository: 'StoryFactOverrideRepository', writeMethods: ['upsert'], sanitiser: 'sanitiseOverrideForStorage' },

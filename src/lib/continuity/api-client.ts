@@ -35,7 +35,7 @@ export const continuityApi = {
     decideContradiction: (slug: string, bookId: string, proposalId: string, decision: FactProposalDecision, explanation?: string) =>
         bibleFetch<{ proposal: { id: string; status: string } }>(CONTINUITY_API.contradiction(slug, bookId, proposalId), { method: 'POST', body: explanation === undefined ? { decision } : { decision, explanation } }),
     createThread: (slug: string, bookId: string, draft: ThreadDraft) => bibleFetch<{ thread: ThreadView }>(CONTINUITY_API.threads(slug, bookId), { method: 'POST', body: draft }),
-    updateThread: (slug: string, bookId: string, threadId: string, body: { baseVersion: number; title?: string; note?: string | null; state?: string }) =>
+    updateThread: (slug: string, bookId: string, threadId: string, body: { baseVersion: number; title?: string; note?: string | null; state?: string; dropReason?: string | null }) =>
         bibleFetch<{ thread: ThreadView }>(CONTINUITY_API.thread(slug, bookId, threadId), { method: 'PATCH', body }),
     deleteThread: (slug: string, bookId: string, threadId: string, baseVersion: number) => bibleFetch<{ id: string }>(`${CONTINUITY_API.thread(slug, bookId, threadId)}?baseVersion=${baseVersion}`, { method: 'DELETE' }),
     decideThreadProposal: (slug: string, bookId: string, proposalId: string, decision: 'ACCEPT' | 'REJECT') =>

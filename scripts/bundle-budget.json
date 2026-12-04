@@ -86,6 +86,10 @@
       "recorded": 459843,
       "budget": 505856
     },
+    "/w/[workspaceSlug]/books/[bookId]/readiness/page": {
+      "recorded": 474145,
+      "budget": 522240
+    },
     "/w/[workspaceSlug]/books/[bookId]/research/page": {
       "recorded": 487557,
       "budget": 536576

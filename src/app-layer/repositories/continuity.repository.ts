@@ -327,6 +327,7 @@ const THREAD_SELECT = {
     title: true,
     note: true,
     state: true,
+    dropReason: true,
     subjectElementId: true,
     version: true,
     createdAt: true,
@@ -369,8 +370,12 @@ export const StoryThreadRepository = {
     async find(db: Db, workspaceId: string, bookId: string, id: string): Promise<StoryThreadRow | null> {
         return db.storyThread.findFirst({ where: { workspaceId, bookId, id }, select: THREAD_SELECT });
     },
-    /** A new thread. Its title and note are `sanitiseThreadForStorage`'s. */
-    async create(db: Db, workspaceId: string, data: { bookId: string; kind: string; title: string; note: string | null; state: string; subjectElementId: string | null; createdById: string }): Promise<StoryThreadRow> {
+    /** A new thread. Its title, note and drop reason are `sanitiseThreadForStorage`'s. */
+    async create(
+        db: Db,
+        workspaceId: string,
+        data: { bookId: string; kind: string; title: string; note: string | null; state: string; dropReason: string | null; subjectElementId: string | null; createdById: string },
+    ): Promise<StoryThreadRow> {
         return db.storyThread.create({
             data: {
                 workspaceId,
@@ -379,6 +384,7 @@ export const StoryThreadRepository = {
                 title: data.title,
                 note: data.note,
                 state: data.state,
+                dropReason: data.dropReason,
                 subjectElementId: data.subjectElementId,
                 createdById: data.createdById,
                 updatedById: data.createdById,
@@ -386,17 +392,17 @@ export const StoryThreadRepository = {
             select: THREAD_SELECT,
         });
     },
-    /** Change a thread made against `baseVersion` (false when it moved meanwhile). Its title and note are `sanitiseThreadForStorage`'s. */
+    /** Change a thread made against `baseVersion` (false when it moved meanwhile). Its title, note and drop reason are `sanitiseThreadForStorage`'s. */
     async update(
         db: Db,
         workspaceId: string,
         id: string,
         baseVersion: number,
-        data: { title: string; note: string | null; state: string; subjectElementId: string | null; updatedById: string },
+        data: { title: string; note: string | null; state: string; dropReason: string | null; subjectElementId: string | null; updatedById: string },
     ): Promise<boolean> {
         const r = await db.storyThread.updateMany({
             where: { workspaceId, id, version: baseVersion },
-            data: { title: data.title, note: data.note, state: data.state, subjectElementId: data.subjectElementId, updatedById: data.updatedById, version: { increment: 1 } },
+            data: { title: data.title, note: data.note, state: data.state, dropReason: data.dropReason, subjectElementId: data.subjectElementId, updatedById: data.updatedById, version: { increment: 1 } },
         });
         return r.count === 1;
     },

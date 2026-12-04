@@ -1965,7 +1965,19 @@
             "unpaidSetup": "Planted, not paid off",
             "plantedIn": "Planted in: {scenes}",
             "paidIn": "Paid off in: {scenes}",
-            "untitledScene": "Untitled scene"
+            "untitledScene": "Untitled scene",
+            "drop": {
+                "title": "Drop this thread on purpose",
+                "help": "Say in a few words why “{title}” is dropped. A promise or clue dropped with a reason counts as dealt with on the Readiness page; you can reopen it at any time.",
+                "reasonLabel": "Why it is dropped",
+                "reasonRequired": "Say why it is dropped.",
+                "submit": "Drop it",
+                "saved": "Dropped on purpose.",
+                "because": "Dropped on purpose: {reason}",
+                "noReason": "Dropped, with no reason given yet.",
+                "giveReason": "Say why",
+                "editReason": "Change the reason"
+            }
         },
         "threadProposals": {
             "title": "Proposed threads",
@@ -2015,7 +2027,9 @@
             "LINK_DECIDED": "This link has already been decided.",
             "FIELD_VALUES_REFUSED": "That value cannot be saved in this field.",
             "SETTINGS_INVALID": "Those settings are not valid.",
-            "QUOTE_GONE": "The scene no longer says the sentence this link cites. Reject it, or wait for tonight's reading of the scene as it now stands."
+            "QUOTE_GONE": "The scene no longer says the sentence this link cites. Reject it, or wait for tonight's reading of the scene as it now stands.",
+            "DROP_REASON_REQUIRED": "Say why this thread is dropped.",
+            "DROP_REASON_NOT_DROPPED": "Only a dropped thread says why it was dropped."
         },
         "draft": {
             "title": "Draft vs bible",
@@ -2758,5 +2772,137 @@
         "notUseful": "Not useful",
         "useRubric": "Use the rubric's label",
         "saveFailed": "That could not be saved. {reason}"
+    },
+    "readiness": {
+        "title": "Readiness",
+        "intro": "Each item below is worked out from your book as it stands now — nothing here is ticked by hand, and nothing is scored. An item reads done, what is still missing, or not assessed when there is nothing yet to judge it by.",
+        "status": {
+            "DONE": "Done",
+            "MISSING": "Missing",
+            "NOT_ASSESSED": "Not assessed"
+        },
+        "counts": "{done} done · {missing} missing · {notAssessed} not assessed",
+        "stage": {
+            "CONCEPT": "Concept",
+            "OUTLINE": "Outline",
+            "DRAFT": "Draft",
+            "REVISION": "Revision",
+            "SUBMISSION": "Submission"
+        },
+        "path": {
+            "title": "Publishing path",
+            "help": "Choose how this book will reach readers; it decides which final checklist you see. You can change it at any time. Until you choose, both are shown side by side.",
+            "label": "Publishing path",
+            "NONE": "Not chosen",
+            "TRADITIONAL": "Traditional submission",
+            "SELF_PUBLISHING": "Self-publishing",
+            "saved": "Publishing path saved.",
+            "current": "Path: {path}",
+            "laterNote": "This list holds what can be checked from your book today. Query materials, a synopsis and store-ready files are not checked here yet."
+        },
+        "details": {
+            "title": "Book details",
+            "help": "The logline, genre and audience the Concept items read. The genre and audience also choose the word range your manuscript is held to.",
+            "logline": "Logline",
+            "genre": "Genre",
+            "audience": "Audience",
+            "audienceHelp": "For example: adult, young adult, middle grade.",
+            "save": "Save details",
+            "saved": "Details saved.",
+            "unset": "Not set"
+        },
+        "item": {
+            "concept": {
+                "logline": "A logline",
+                "genre_audience": "Genre and audience",
+                "premise": "Core fields of the premise"
+            },
+            "outline": {
+                "core_fields": "Core fields of characters, settings and plot beats",
+                "beats_placed": "Plot beats placed in story order",
+                "contradictions": "No open contradictions"
+            },
+            "draft": {
+                "scenes_pov_outcome": "Every scene has a point of view and an outcome",
+                "word_count": "Word count in the genre's usual range"
+            },
+            "revision": {
+                "draft_mismatches": "No open draft-against-bible mismatches",
+                "threads": "Every promise and clue paid off or dropped on purpose",
+                "prose_checks": "Prose notes reviewed",
+                "stale_entries": "No entries that may be stale"
+            },
+            "submission": {
+                "word_count": "Word count in the genre's usual range",
+                "logline": "A logline to pitch with",
+                "no_empty_scenes": "No empty scenes"
+            }
+        },
+        "measure": {
+            "ratio": "{done} of {total}",
+            "open": "{count, plural, =0 {None open} one {# open} other {# open}}",
+            "words": "{words} words; {range}: {min}–{max}",
+            "BELOW": "below the usual range",
+            "WITHIN": "within the usual range",
+            "ABOVE": "above the usual range",
+            "unreviewed": "Range not yet reviewed"
+        },
+        "notAssessed": {
+            "NO_PREMISE": "The book has no premise entry yet.",
+            "NO_OUTLINE_ELEMENTS": "The book has no character, setting or plot beat yet.",
+            "NO_BEATS": "The book has no plot beats yet.",
+            "NO_FACTS": "Nothing in the bible has been read for facts yet, so nothing has been checked for contradictions.",
+            "NO_SCENES": "The manuscript has no scenes yet.",
+            "NO_WORDS": "The manuscript has no words yet.",
+            "NO_GENRE": "The book has no genre set.",
+            "GENRE_UNMAPPED": "The genre is not one the word ranges cover yet.",
+            "GENRE_AMBIGUOUS": "The genre names more than one genre; the word ranges cannot tell which applies.",
+            "NO_AUDIENCE": "The book has no audience set.",
+            "AUDIENCE_UNMAPPED": "The audience is not one the word ranges cover.",
+            "NO_RANGE": "There is no word range for this genre and audience.",
+            "DRAFT_NOT_READ": "No scene has been read against the bible yet; the nightly reading does that.",
+            "DRAFT_READING_INCOMPLETE": "Nothing is open, but not every scene has been read against the bible: some are waiting for the nightly reading, or were passed over until their text changes (the Continuity page says which).",
+            "NO_THREADS": "No promises or clues are recorded.",
+            "NOTHING_FROM_ANSWERS": "Nothing in the bible came from interview answers, so nothing can be stale.",
+            "PROSE_COMPARE_CUT": "Some scenes could not be compared with their prose checks in one read."
+        },
+        "missing": {
+            "title": "What is missing",
+            "more": "…and {count} more.",
+            "readCut": "Part of this could not be read in one go; the figures may be incomplete.",
+            "bookField": {
+                "logline": "Write a logline",
+                "genre": "Set the genre",
+                "audience": "Set the audience"
+            },
+            "element": "{name} — {count, plural, one {# core field empty} other {# core fields empty}}",
+            "beat": "{name} — not placed",
+            "scene": "Scene {position}",
+            "sceneTitled": "Scene {position}: {title}",
+            "lacks": {
+                "POV": "no point of view",
+                "OUTCOME": "no outcome on its card",
+                "TEXT": "no words",
+                "NOT_CHECKED": "prose not checked at its current text",
+                "NOTES": "{count, plural, one {# prose note left} other {# prose notes left}}"
+            },
+            "thread": {
+                "OPEN": "{title} — still open",
+                "DROPPED": "{title} — dropped without a reason"
+            },
+            "untitledThread": "Untitled thread",
+            "stale": "{element} — may be stale since {upstream} changed",
+            "unknownElement": "An entry"
+        },
+        "link": {
+            "bookDetails": "Edit book details",
+            "book": "Open the book",
+            "element": "Open the entry",
+            "plotMap": "Open the plot board",
+            "manuscript": "Open the manuscript",
+            "scene": "Open the scene",
+            "sceneCard": "Open the scene's card",
+            "continuity": "Open Continuity"
+        }
     }
 }

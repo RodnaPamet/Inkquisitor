@@ -6,7 +6,7 @@
  * repository's writers call (`encrypted-field-sanitiser-coverage`).
  */
 import { plainBlock, plainLine } from '@/lib/bible/text';
-import { EXPLANATION_MAX, THREAD_NOTE_MAX, THREAD_TITLE_MAX } from './vocabulary';
+import { EXPLANATION_MAX, THREAD_DROP_REASON_MAX, THREAD_NOTE_MAX, THREAD_TITLE_MAX } from './vocabulary';
 
 export class ContinuityTextNotStorableError extends Error {
     constructor(readonly what: string) {
@@ -19,12 +19,17 @@ function clip(text: string, max: number): string {
     return text.length > max ? text.slice(0, max).trimEnd() : text;
 }
 
-/** A thread's title (one line, required) and note (a block, or null), as the author or an accepted proposal gives them. */
-export function sanitiseThreadForStorage(input: { title: string; note: string | null }): { title: string; note: string | null } {
+/**
+ * A thread's title (one line, required), note (a block, or null) and — Phase 6.1 (D38) — why it was dropped on purpose
+ * (one bounded line, or null; a reason that sanitises to nothing is null, which the usecase refuses for a drop), as the
+ * author or an accepted proposal gives them.
+ */
+export function sanitiseThreadForStorage(input: { title: string; note: string | null; dropReason?: string | null }): { title: string; note: string | null; dropReason: string | null } {
     const title = clip(plainLine(input.title.slice(0, THREAD_TITLE_MAX * 4)), THREAD_TITLE_MAX);
     if (title === '') throw new ContinuityTextNotStorableError('title');
     const note = input.note === null ? null : clip(plainBlock(input.note.slice(0, THREAD_NOTE_MAX * 4)), THREAD_NOTE_MAX) || null;
-    return { title, note };
+    const dropReason = input.dropReason === undefined || input.dropReason === null ? null : clip(plainLine(input.dropReason.slice(0, THREAD_DROP_REASON_MAX * 4)), THREAD_DROP_REASON_MAX) || null;
+    return { title, note, dropReason };
 }
 
 /**
