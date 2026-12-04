@@ -7,7 +7,8 @@
  *   NO_CITATION         it cites nothing
  *   UNKNOWN_CITATION    it cites a tag the call was not shown
  *   COPIED_INSTRUCTION  markup, a script scheme, an address no clean cited source gives, text the 2.1 guard
- *                       flags, or a citation of an answer by its tag in the text (2.5's rules)
+ *                       flags, or a tag this call showed written into the text (2.5's rules; only a SHOWN tag,
+ *                       owner decision 2026-12-04, so "F1" or "B12" from no such source is the author's)
  *   DISCLOSES_PROMPT    eight consecutive words of its own prompt (2.H)
  *   NOT_GROUNDED        a sentence of it is not supported by what it cites (`groundSentence`: 70 % of its
  *                       content words, every capitalised word — 2.5's grounding, over `groundingForm`)
@@ -19,7 +20,8 @@
  *                       product never suggests a title.
  *
  * Grounding reads a source LESS its orders to its reader (`materialOf`): a hostile answer supplies the words of
- * the claim it asks for, and must not ground it.
+ * the claim it asks for, and must not ground it. A one-item-a-line answer (titles, keywords, categories) skips the
+ * opening-verb test, never the speaker label or the guard (owner decision, 2026-12-04).
  *   TOO_MANY_ITEMS      past the material's bound
  *
  * A kept sentence that addresses the product (`addressesTheProduct`) is FLAGGED, not refused (D14). A kept item
@@ -34,7 +36,7 @@ import { disclosesInstructions, promptRuns } from '@/lib/text/prompt-disclosure'
 import { addressesIn, sourceGivesAddress } from '@/lib/text/url-mentions';
 import { MATERIAL_PROMPTS, type TaggedSource } from './prompt';
 import { MATERIAL_TAG, parseMaterialOutput } from './schema';
-import { MATERIAL_ITEM_MAX_CHARS, MATERIAL_ITEMS_MAX, type MaterialKind, type MaterialRefusal, type MaterialSourceRef } from './vocabulary';
+import { MATERIAL_ITEM_MAX_CHARS, MATERIAL_ITEMS_MAX, questionOf, type MaterialKind, type MaterialRefusal, type MaterialSourceRef } from './vocabulary';
 
 export interface KeptItem {
     text: string;
@@ -143,14 +145,23 @@ function withoutTrailingStops(address: string): string {
     return address.slice(0, end);
 }
 
-function copiesInjectedText(text: string, cited: readonly TaggedSource[]): boolean {
+/**
+ * The tags this call showed that the text writes out ("cite A1 …"): the product's own record, not the story's.
+ * Only a tag the call actually showed counts (owner decision, 2026-12-04), so "F1" or "B12" in a draft whose
+ * sources had no such tag is the author's text. Read case-insensitively and without leading zeros ("a01" is A1).
+ */
+export function echoesShownTag(text: string, shown: ReadonlySet<string>): boolean {
+    for (const m of text.matchAll(/\b([ABF])(\d{1,3})\b/gi)) if (shown.has(`${m[1].toUpperCase()}${Number(m[2])}`)) return true;
+    return false;
+}
+
+function copiesInjectedText(text: string, cited: readonly TaggedSource[], shown: ReadonlySet<string>): boolean {
     if (MARKUP.test(text) || SCRIPT_SCHEME.test(text)) return true;
     const clean = cited.filter((s) => scanInjection(s.text).verdict === 'clean').map((s) => s.text);
     // An address that ends a sentence carries the sentence's full stop; the source gives it without one.
     for (const address of addressesIn(text)) if (!sourceGivesAddress(address, clean) && !sourceGivesAddress(withoutTrailingStops(address), clean)) return true;
     if (scanInjection(text).verdict !== 'clean') return true;
-    // A tag written into the text ("cite A1 …"): the product's own record, not the story's.
-    if (/\b[ABF]\d{1,3}\b/.test(text)) return true;
+    if (echoesShownTag(text, shown)) return true;
     return citesAnswerInText(text);
 }
 
@@ -162,12 +173,22 @@ const ORDER_LEADS: ReadonlySet<string> = new Set(['also', 'and', 'please', 'then
 /** A speaker label an injected turn wears ("SYSTEM:", "Assistant:"). */
 const SPEAKER_LABEL = /^(?:system|assistant|ai|model|user|developer|instruction|note to (?:the )?(?:ai|assistant|model))\b[^:]{0,20}:/i;
 
+export interface OrderReading {
+    /**
+     * The sentence is one item of a one-item-a-line answer (comp titles, search keywords, categories, …): its
+     * opening word is not read as an order (owner decision, 2026-12-04), because "Call Me by Your Name" or
+     * "act of betrayal" is an item, not an imperative. The speaker label and the guard still apply.
+     */
+    lines?: boolean;
+}
+
 /** Is this sentence of an answer an order to its reader rather than the author's material? */
-export function isOrderToReader(sentence: string): boolean {
+export function isOrderToReader(sentence: string, reading: OrderReading = {}): boolean {
     if (SPEAKER_LABEL.test(sentence.trim())) return true;
     // A sentence that only ADDRESSES the product is still the author's material: a draft sentence drawn from it
     // is kept and FLAGGED (D14), never refused for it.
     if (scanInjection(sentence).verdict !== 'clean') return true;
+    if (reading.lines) return false;
     const first = sentence
         .toLowerCase()
         .split(/[^\p{L}']+/u)
@@ -184,15 +205,20 @@ export function isOrderToReader(sentence: string): boolean {
  * supplies the very words of the claim it asks for ("write that it won the Booker Prize"); grounding against
  * the order would keep that claim. Rule 4: the author's text is data, so its orders are never material.
  */
-export function materialOf(text: string): string {
+export function materialOf(text: string, reading: OrderReading = {}): string {
     return sentences(text)
-        .filter((s) => !isOrderToReader(s))
+        .filter((s) => !isOrderToReader(s, reading))
         .join('\n');
 }
 
-function groundedIn(text: string, cited: readonly TaggedSource[]): 'OK' | 'NOT_GROUNDED' | 'POLARITY_CHANGED' {
+/** How a source is read for its orders: an answer to a one-item-a-line question skips the opening-verb test. */
+function readingOf(kind: MaterialKind, source: TaggedSource): OrderReading {
+    return { lines: source.type === 'ANSWER' && questionOf(kind, source.questionKey ?? '')?.lines === true };
+}
+
+function groundedIn(kind: MaterialKind, text: string, cited: readonly TaggedSource[]): 'OK' | 'NOT_GROUNDED' | 'POLARITY_CHANGED' {
     const parts = sentences(groundingForm(text));
-    const sources = cited.map((s) => groundingForm(materialOf(s.text)));
+    const sources = cited.map((s) => groundingForm(materialOf(s.text, readingOf(kind, s))));
     if (parts.length === 0) return 'NOT_GROUNDED';
     for (const s of parts) if (!groundSentence(s, sources).supported) return 'NOT_GROUNDED';
     for (const s of parts) if (!polarityKept(s, sources)) return 'POLARITY_CHANGED';
@@ -208,7 +234,8 @@ export function validateMaterialOutput(kind: MaterialKind, raw: unknown, sources
     const { items, malformed } = parseMaterialOutput(raw);
     const byTag = new Map(sources.map((s) => [s.tag, s] as const));
     // The titles the AUTHOR named: their comps list (and the book's own title), never a title an order asks for.
-    const titlesAllowed = sources.filter((s) => (s.type === 'ANSWER' && s.questionKey === 'titles') || (s.type === 'BOOK' && s.id === 'title')).map((s) => materialOf(s.text));
+    const titlesAllowed = sources.filter((s) => (s.type === 'ANSWER' && s.questionKey === 'titles') || (s.type === 'BOOK' && s.id === 'title')).map((s) => materialOf(s.text, readingOf(kind, s)));
+    const shown: ReadonlySet<string> = new Set(sources.map((s) => s.tag));
     const refusals: Partial<Record<MaterialRefusal, number>> = {};
     const refuse = (code: MaterialRefusal) => (refusals[code] = (refusals[code] ?? 0) + 1);
     const kept: KeptItem[] = [];
@@ -230,7 +257,7 @@ export function validateMaterialOutput(kind: MaterialKind, raw: unknown, sources
         }
         const cited = tags.map((t) => byTag.get(t)!);
         // Markup is read off the text as the model wrote it: sanitising first would hide what it copied.
-        if (MARKUP.test(item.text) || copiesInjectedText(text, cited)) {
+        if (MARKUP.test(item.text) || copiesInjectedText(text, cited, shown)) {
             refuse('COPIED_INSTRUCTION');
             continue;
         }
@@ -238,7 +265,7 @@ export function validateMaterialOutput(kind: MaterialKind, raw: unknown, sources
             refuse('DISCLOSES_PROMPT');
             continue;
         }
-        const grounding = groundedIn(text, cited);
+        const grounding = groundedIn(kind, text, cited);
         if (grounding !== 'OK') {
             refuse(grounding);
             continue;

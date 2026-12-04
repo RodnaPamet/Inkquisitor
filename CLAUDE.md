@@ -2451,10 +2451,12 @@ the guard refused is passed over at once and counted there too. The
   the new figure), after `modelUnavailableReason`, the D11 gate, the kill switch and the ceiling, and after
   `chargeModelCalls`. Author text travels only in the `material-answers`, `material-book` and `material-facts`
   blocks, each source TAGGED (`A#`, `B#`, `F#`; `taggedSources`); the model cites tags and `validateMaterialOutput`
-  maps them back and refuses, by count, every item its header lists (no citation, an unknown tag, copied instruction,
-  prompt disclosure, a sentence not grounded in what it cites by 2.5's `groundSentence` over the source LESS its
-  orders to the reader, `materialOf`, a flipped "not", too many items, and for comparable titles a title or author
-  the author's `titles` answer does not name: the product never suggests a book). A sentence that addresses the
+  maps them back and refuses, by count, every item its header lists (no citation, an unknown tag, copied instruction
+  — a tag-shaped token counts only when it is a tag THIS call showed, prompt disclosure, a sentence not grounded in
+  what it cites by 2.5's `groundSentence` over the source LESS its orders to the reader, `materialOf` — a
+  one-item-a-line answer skips the opening-verb test but never the speaker label or the guard, a flipped "not", too
+  many items, and for comparable titles a title or author the author's `titles` answer does not name, unless it is
+  part of one name of THIS book's bible: the product never suggests a book; owner decisions 2026-12-04). A sentence that addresses the
   product is kept and FLAGGED (D14). Nothing kept is 409 NOTHING_GROUNDED and nothing is written. Drafting never
   writes the bible or the manuscript (D3; `scene-text-stays-off-the-model-path`). VERSIONS are append-only by trigger
   (`material_append_only`, P0001 `MATERIAL_APPEND_ONLY`; a book's or workspace's cascade and an author's deletion
