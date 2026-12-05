@@ -21,6 +21,9 @@ tests/
 # import tests/helpers, which is not in the context; next build type-checks every
 # file tsconfig includes, so one of them here fails the image build.
 **/__tests__/
+# Dev tooling that reads the test fixtures (6.H-b): it imports tests/helpers, so
+# in the context it would fail the image build's type check the same way.
+scripts/export-goldens.ts
 test-results/
 playwright-report/
 coverage/
