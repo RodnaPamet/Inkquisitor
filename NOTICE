@@ -379,6 +379,30 @@ SIL Open Font License, Version 1.1
   and https://openfontlicense.org. The OFL allows the fonts to be bundled and
   embedded with any software and forbids selling them by themselves.
 
+  Noto Serif, Noto Serif SC, Noto Serif JP, Noto Naskh Arabic, Noto Serif
+  Hebrew and Noto Serif Devanagari
+  https://github.com/notofonts/latin-greek-cyrillic
+  https://github.com/notofonts/arabic
+  https://github.com/notofonts/hebrew
+  https://github.com/notofonts/devanagari
+  Copyright 2022 The Noto Project Authors
+  https://github.com/notofonts/noto-cjk
+  Copyright 2012 Google Inc. All Rights Reserved.
+
+  The fallback fonts the exports embed in the EPUB and the print PDF for the
+  scripts the book fonts do not draw (Phase 6.H-b, decision D42):
+  assets/fonts/noto-serif/, noto-serif-sc/, noto-serif-jp/,
+  noto-naskh-arabic/, noto-serif-hebrew/ and noto-serif-devanagari/. Each is
+  the variable font published in github.com/google/fonts (commit
+  4662aa00aa3cbe69de11428b65ead922c2ab9683, ofl/), converted to WOFF2 with its
+  width axis pinned at normal by scripts/fonts/build-fallback-fonts.mjs; the
+  source files' and the results' SHA-256 are in
+  src/lib/export/fallback-fonts.json and pinned by
+  tests/unit/export/fonts.test.ts. A book embeds only the families it needs,
+  each cut to the characters it uses. The fonts are distributed under the SIL
+  Open Font License, Version 1.1, whose full text, with each family's
+  copyright line, is the OFL.txt beside them and https://openfontlicense.org.
+
 Public domain (no licence required)
 
   The prose-check usefulness corpus (Phase 5.H-b), tests/fixtures/prose-corpus/:

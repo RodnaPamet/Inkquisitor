@@ -1,5 +1,5 @@
 /**
- * The two bundled book fonts (Phase 6.2, D39): EB Garamond and Libre Baskerville under the OFL, embedded in the EPUB
+ * The two bundled book fonts (Phase 6.2, D39), and the Noto serif fallbacks beside them (6.H-b, D42): EB Garamond and Libre Baskerville under the OFL, embedded in the EPUB
  * and the print PDF. Each file is pinned by SHA-256 (the values NOTICE describes), the licence sits beside each
  * family, and every face the CSS names is a file that exists.
  */
@@ -30,6 +30,20 @@ const PINNED: Record<string, string> = {
     'libre-baskerville/libre-baskerville-latin-ext-700-normal.woff2': '676ac40c0c9ed3a60897731cf2879f6006a17b294e423043d5a5505ae05cb9af',
     'eb-garamond/OFL.txt': 'f03c8eda63076cd52317dcd40aa04db8472d4cb592dfaafa385129dfdafc7f9c',
     'libre-baskerville/OFL.txt': '8490e863633e537100d6d18755d994ea30b0b44741876a17809d28becf45ce11',
+    // 6.H-b (D42): the Noto serif fallbacks, built by scripts/fonts/build-fallback-fonts.mjs (fallback-fonts.json).
+    'noto-naskh-arabic/OFL.txt': 'a7a5a25eb188bf1cd96982030d53e23c33485c69b1044a562254226857ee13af',
+    'noto-naskh-arabic/noto-naskh-arabic.woff2': '316f1d7abd778cf276d6826ab314eea7b6fd31d0287912ceb5414b7d399f6dcc',
+    'noto-serif-devanagari/OFL.txt': 'a216f6f8d85c7228093e0ee5e258d9d377e6671f68acb4db1930b29583d0f331',
+    'noto-serif-devanagari/noto-serif-devanagari.woff2': '0c17dd2cb435bd5459cab5778e69b052f408c801b8c5176133f66cadd5ccf40d',
+    'noto-serif-hebrew/OFL.txt': '9b9fe028b5ba74d231659a1bbaf0ed09b11e759d1ca6a070999e16d151616b47',
+    'noto-serif-hebrew/noto-serif-hebrew.woff2': '2cf0334bbdb0a48d1d8a7b7d8da14d98276de2f7f34daa6307a0a0703c8573ba',
+    'noto-serif-jp/OFL.txt': '5e0da210fb04058a8c0087985d2d456b931c2579811a49655721d3cf0c36b6d6',
+    'noto-serif-jp/noto-serif-jp.woff2': 'dce0f82b82866665f17e5b5b1a18fec3f09c346efa153ab07ef1bf751e1f6039',
+    'noto-serif-sc/OFL.txt': '5e0da210fb04058a8c0087985d2d456b931c2579811a49655721d3cf0c36b6d6',
+    'noto-serif-sc/noto-serif-sc.woff2': '6d7233863678a1d54687c251c6b1c91cddfee88b7d54f3ffbbe368994e5475a9',
+    'noto-serif/OFL.txt': 'cee9892f9f0cc8fe882c9e9537ee6a89621d86ee7ceaf70b02e2b2b1c25c061a',
+    'noto-serif/noto-serif-italic.woff2': 'd51e6142d5757a0a5add9be750c5abc973cf7505aed366e8f0e0902ecf1544dc',
+    'noto-serif/noto-serif.woff2': '69e161617eed91b55ed8fff986a9ea5f62ccc90cdcebe8ee5b6e072c863a1bd4',
 };
 
 describe('the bundled book fonts', () => {
@@ -51,6 +65,23 @@ describe('the bundled book fonts', () => {
         const notice = fs.readFileSync(path.resolve(__dirname, '../../../NOTICE'), 'utf8');
         expect(notice).toContain('EB Garamond and Libre Baskerville');
         expect(notice).toContain('assets/fonts/eb-garamond/');
+    });
+
+    it('each Noto fallback family carries the OFL 1.1 naming its holder, and NOTICE credits them (6.H-b, D42)', () => {
+        for (const [family, holder] of [
+            ['noto-serif', 'The Noto Project Authors'],
+            ['noto-naskh-arabic', 'The Noto Project Authors'],
+            ['noto-serif-hebrew', 'The Noto Project Authors'],
+            ['noto-serif-devanagari', 'The Noto Project Authors'],
+            ['noto-serif-sc', 'Google Inc.'],
+            ['noto-serif-jp', 'Google Inc.'],
+        ]) {
+            const ofl = fs.readFileSync(path.join(DIR, family, 'OFL.txt'), 'utf8');
+            expect([family, ofl.includes(holder), ofl.includes('SIL OPEN FONT LICENSE Version 1.1')]).toEqual([family, true, true]);
+        }
+        const notice = fs.readFileSync(path.resolve(__dirname, '../../../NOTICE'), 'utf8');
+        expect(notice).toContain('Noto Serif');
+        expect(notice).toContain('assets/fonts/noto-serif/');
     });
 
     it('every face the stylesheet names is a bundled WOFF2 file, and nothing else is reachable', () => {

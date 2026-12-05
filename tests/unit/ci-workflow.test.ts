@@ -217,6 +217,21 @@ describe('.github/workflows/ci.yml', () => {
         expect(config).toContain("path.resolve('.tools/epubcheck/epubcheck.jar')");
     });
 
+    it('Test and E2E run the export tools SANDBOXED: the pinned bubblewrap and user namespaces, before the tools run (Phase 6.H-b, D42)', () => {
+        for (const job of [all.test, all.e2e]) {
+            expect(job).toMatch(/^ {6}EXPORT_BWRAP_PATH: \$\{\{ github\.workspace \}\}\/\.tools\/bubblewrap\/usr\/bin\/bwrap$/m);
+            const last = job === all.test ? 'run: npm run test:integration' : 'run: npm run test:e2e';
+            const order = ['run: bash scripts/fetch-bubblewrap.sh .tools/bubblewrap', 'sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0', last].map((s) => job.indexOf(s));
+            expect(order.every((i) => i > 0)).toBe(true);
+            expect([...order].sort((a, b) => a - b)).toEqual(order);
+            // Never the unsandboxed escape hatch in CI.
+            expect(job).not.toMatch(/EXPORT_SANDBOX/);
+        }
+        const fetcher = fs.readFileSync(path.resolve(__dirname, '../../scripts/fetch-bubblewrap.sh'), 'utf8');
+        expect(fetcher).toMatch(/^BUBBLEWRAP_SHA256=[0-9a-f]{64}$/m);
+        expect(fetcher).toMatch(/sha256sum -c/);
+    });
+
     it('Build succeeds without secrets', () => {
         expect(all.build).toMatch(/SKIP_ENV_VALIDATION: '1'/);
         // The build runs through its checker, which fails on a warning (Phase 0.H).

@@ -125,6 +125,8 @@ jobs:
       PG_TOOLS_CONTAINER: ci-postgres
       EXPORT_TOOLS: '1'
       EPUBCHECK_JAR: ${{ github.workspace }}/.tools/epubcheck/epubcheck.jar
+      # Phase 6.H-b (D42): EPUBCheck and Chromium run inside bubblewrap, here as in production.
+      EXPORT_BWRAP_PATH: ${{ github.workspace }}/.tools/bubblewrap/usr/bin/bwrap
     steps:
       - uses: actions/checkout@v7
       # Postgres with pgvector, from the Dockerfile in this checkout.
@@ -161,6 +163,14 @@ jobs:
       - name: Fetch EPUBCheck (pinned, checksum verified)
         run: bash scripts/fetch-epubcheck.sh .tools/epubcheck
       - run: npx playwright install --only-shell chromium
+      # Phase 6.H-b (D42): the tools run sandboxed (bubblewrap, pinned and checksum
+      # verified, no apt). Ubuntu 24.04's AppArmor refuses unprivileged user
+      # namespaces to an unconfined binary, which bubblewrap needs: lift that
+      # restriction on this throwaway runner (docs/exporter-sandbox.md).
+      - name: Fetch bubblewrap (pinned, checksum verified)
+        run: bash scripts/fetch-bubblewrap.sh .tools/bubblewrap
+      - name: Allow unprivileged user namespaces (bubblewrap)
+        run: if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0; fi
       - name: Unit tests
         run: npm test -- --ci
       # The integration project runs against the schema the migrations
@@ -368,6 +378,8 @@ jobs:
       # Redis that requires exactly that (a service container cannot pass
       # --requirepass).
       SKIP_ENV_VALIDATION: '1'
+      # Phase 6.H-b (D42): the exporter runs as production, which refuses to start without a working bubblewrap.
+      EXPORT_BWRAP_PATH: ${{ github.workspace }}/.tools/bubblewrap/usr/bin/bwrap
     steps:
       - uses: actions/checkout@v7
       # Postgres with pgvector, from the Dockerfile in this checkout.
@@ -406,6 +418,14 @@ jobs:
           distribution: temurin
           java-version: '21'
       - run: bash scripts/fetch-epubcheck.sh .tools/epubcheck
+      # Phase 6.H-b (D42): the tools run sandboxed (bubblewrap, pinned and checksum
+      # verified, no apt). Ubuntu 24.04's AppArmor refuses unprivileged user
+      # namespaces to an unconfined binary, which bubblewrap needs: lift that
+      # restriction on this throwaway runner (docs/exporter-sandbox.md).
+      - name: Fetch bubblewrap (pinned, checksum verified)
+        run: bash scripts/fetch-bubblewrap.sh .tools/bubblewrap
+      - name: Allow unprivileged user namespaces (bubblewrap)
+        run: if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0; fi
       - name: Start Redis with a password
         run: |
           docker run -d --name e2e-redis -p 6379:6379 mirror.gcr.io/library/redis:7-alpine redis-server --requirepass e2e

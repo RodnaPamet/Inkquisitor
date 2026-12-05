@@ -61,6 +61,8 @@ export const EPUBCHECK_TIMEOUT_MS = 5 * 60 * 1000;
 export const EPUBCHECK_LIMITS: SandboxLimits = { cpuSeconds: 4 * 60, memoryBytes: 2 * 1024 * 1024 * 1024, fileBytes: 64 * 1024 * 1024 };
 /** The exit code `-XX:+ExitOnOutOfMemoryError` ends the JVM with. */
 const JVM_OOM_EXIT = 3;
+/** What `-XX:+ExitOnOutOfMemoryError` prints as it ends the JVM. */
+const JVM_OOM_LINE = 'Terminating due to java.lang.OutOfMemoryError';
 /** What EPUBCheck may print before it is cut (its JSON for a large, broken book is a few megabytes at most). */
 export const EPUBCHECK_OUTPUT_MAX_BYTES = 16 * 1024 * 1024;
 /** Messages kept on the export (the counts are always whole). */
@@ -218,7 +220,7 @@ export async function runEpubcheck(bytes: Uint8Array, opts: EpubcheckOptions = {
             });
             child.on('error', () => finish(new EpubcheckUnavailableError('FAILED_TO_RUN')));
             // EPUBCheck exits 1 when it finds errors: the report decides, not the code.
-            // stderr is read only for the JVM's own out-of-memory line (its last few kilobytes; never logged: a
+            // stderr is read only for the JVM's own out-of-memory line (HotSpot prints it on stdout, before any report) (its last few kilobytes; never logged: a
             // message there could quote the book).
             let tail = '';
             child.stderr.on('data', (chunk: Buffer) => {
@@ -226,7 +228,7 @@ export async function runEpubcheck(bytes: Uint8Array, opts: EpubcheckOptions = {
             });
             child.on('close', (code) => {
                 if (watch?.tripped) finish(new SandboxLimitError(watch.tripped));
-                else if (code === JVM_OOM_EXIT && tail.includes('java.lang.OutOfMemoryError')) finish(new SandboxLimitError('memory'));
+                else if (code === JVM_OOM_EXIT && (tail.includes(JVM_OOM_LINE) || Buffer.concat(chunks).subarray(0, 4096).includes(JVM_OOM_LINE))) finish(new SandboxLimitError('memory'));
                 else finish(null, Buffer.concat(chunks).toString('utf8'));
             });
         });

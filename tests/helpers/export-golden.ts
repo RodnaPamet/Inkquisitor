@@ -17,7 +17,9 @@
  * Chromium and the sandbox); `tests/unit/export/golden.test.ts` and `tests/integration/export-golden.test.ts` compare.
  */
 import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import { z } from 'zod';
 import { readZip } from '@/lib/archive/zip';
@@ -249,28 +251,22 @@ export interface PdfGolden {
 
 /** A print PDF as its golden: pages, sizes, embedded fonts (subset tags removed) and each page's text. */
 export async function pdfGolden(bytes: Uint8Array, uncovered: number): Promise<PdfGolden> {
-    const { getDocumentProxy } = await import('unpdf');
-    const doc = await getDocumentProxy(new Uint8Array(bytes));
-    const text: string[] = [];
-    const sizes = new Map<string, [number, number]>();
-    for (let i = 1; i <= doc.numPages; i++) {
-        const page = await doc.getPage(i);
-        const [x0, y0, x1, y1] = page.view;
-        const size: [number, number] = [Math.round((x1 - x0) * 100) / 100, Math.round((y1 - y0) * 100) / 100];
-        sizes.set(size.join('x'), size);
-        const content = await page.getTextContent();
-        let s = '';
-        for (const item of content.items) {
-            if (!('str' in item)) continue;
-            s += item.str;
-            if (item.hasEOL) s += '\n';
-        }
-        text.push(s.replace(/[ \t]+\n/g, '\n').trimEnd());
+    // The pages are read by unpdf in a child process (tests/helpers/pdf-pages.mjs): it is ESM only, which Jest's
+    // CommonJS runtime cannot load.
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'inkquisitor-pdf-golden-'));
+    try {
+        const file = path.join(dir, 'interior.pdf');
+        fs.writeFileSync(file, bytes);
+        const out = execFileSync(process.execPath, [path.join(__dirname, 'pdf-pages.mjs'), file], { maxBuffer: 256 * 1024 * 1024 });
+        const read = JSON.parse(out.toString('utf8')) as { pages: number; sizes: Array<[number, number]>; text: string[] };
+        const sizes = new Map<string, [number, number]>();
+        for (const size of read.sizes) sizes.set(size.join('x'), size);
+        const latin1 = Buffer.from(bytes).toString('latin1');
+        const fonts = [...new Set([...latin1.matchAll(/\/BaseFont\s*\/([^\s/<>[\]()]+)/g)].map((m) => m[1].replace(/^[A-Z]{6}\+/, '')))].sort();
+        return { pages: read.pages, pageSizes: [...sizes.values()], fonts, uncoveredCharacters: uncovered, text: read.text };
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
     }
-    await doc.cleanup();
-    const latin1 = Buffer.from(bytes).toString('latin1');
-    const fonts = [...new Set([...latin1.matchAll(/\/BaseFont\s*\/([^\s/<>[\]()]+)/g)].map((m) => m[1].replace(/^[A-Z]{6}\+/, '')))].sort();
-    return { pages: doc.numPages, pageSizes: [...sizes.values()], fonts, uncoveredCharacters: uncovered, text };
 }
 
 export function goldenPath(id: string, kind: 'docx' | 'epub' | 'pdf'): string {
