@@ -61,7 +61,8 @@ export interface StripeGateway {
     createPortalSession(input: { customerId: string; returnUrl: string }): Promise<string>;
     retrieveSubscription(subscriptionId: string): Promise<LiveSubscription | null>;
     retrievePrice(priceId: string): Promise<PriceView | null>;
-    constructEvent(payload: string, signature: string): Stripe.Event;
+    /** Verified over the RAW body as received (bytes; a string only in tests that sign one). */
+    constructEvent(payload: string | Buffer, signature: string): Stripe.Event;
 }
 
 /** The live subscription could not be read (not "it does not exist"): nothing was written; Stripe retries the event. */

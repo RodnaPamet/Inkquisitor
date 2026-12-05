@@ -17,7 +17,8 @@ import { handleStripeWebhook, STRIPE_WEBHOOK_MAX_BYTES } from '@/app-layer/useca
 
 export const POST = withApiErrorHandling(
     async (req) => {
-        const payload = new TextDecoder('utf-8', { fatal: false }).decode(await readBoundedBytes(req, STRIPE_WEBHOOK_MAX_BYTES));
+        // The bytes as they arrived: the signature is over them, and a decode (a BOM dropped, a byte replaced) is not them.
+        const payload = Buffer.from(await readBoundedBytes(req, STRIPE_WEBHOOK_MAX_BYTES));
         await handleStripeWebhook(payload, req.headers.get('stripe-signature'));
         return NextResponse.json({ received: true });
     },

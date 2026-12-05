@@ -281,6 +281,43 @@ describe('SaaS mode: checkout, the portal and the webhook', () => {
         expect((await auditRows(ctx.workspaceId)).map((r) => (r.detailsJson as { toPlan?: string }).toPlan).filter(Boolean)).toEqual(['PRO', 'AUTHOR', 'FREE']);
     });
 
+    it('two deliveries about one customer read Stripe one after the other: an earlier read never overwrites a later one', async () => {
+        const fake = new FakeStripe();
+        const { ctx, customer, deps } = await checkedOut(fake);
+        const sub = `sub_${randomBytes(6).toString('hex')}`;
+        fake.subscriptions.set(sub, subscriptionObject({ id: sub, customer, status: 'active', price: TEST_PRICE_AUTHOR }));
+        const done = signedEvent({ id: `evt_${randomBytes(6).toString('hex')}`, type: 'checkout.session.completed', object: { id: 'cs_r', customer, subscription: sub } });
+        expect(await handleStripeWebhook(done.payload, done.signature, deps)).toEqual({ outcome: 'APPLIED' });
+
+        // Delivery A reads the subscription (AUTHOR) and is slow to hear back; meanwhile the plan moves to PRO in Stripe
+        // and delivery B reports it.
+        const base = fake.gateway();
+        let release!: () => void;
+        const gate = new Promise<void>((r) => (release = r));
+        let readA!: () => void;
+        const aRead = new Promise<void>((r) => (readA = r));
+        const slow = { ...base, retrieveSubscription: async (id: string) => { const answer = await base.retrieveSubscription(id); readA(); await gate; return answer; } };
+        const updated = (id: string, price: string) => signedEvent({ id, type: 'customer.subscription.updated', object: subscriptionObject({ id: sub, customer, status: 'active', price }) });
+        const eventA = updated(`evt_${randomBytes(6).toString('hex')}`, TEST_PRICE_AUTHOR);
+        const a = handleStripeWebhook(eventA.payload, eventA.signature, { gateway: () => slow });
+        await aRead;
+        fake.subscriptions.set(sub, subscriptionObject({ id: sub, customer, status: 'active', price: TEST_PRICE_PRO }));
+        const eventB = updated(`evt_${randomBytes(6).toString('hex')}`, TEST_PRICE_PRO);
+        let bSettled = false;
+        const b = handleStripeWebhook(eventB.payload, eventB.signature, deps).finally(() => (bSettled = true));
+        // A is let go once B has finished, or once B waits on the account A holds.
+        for (;;) {
+            if (bSettled) break;
+            const [waiting] = await prisma.$queryRaw<{ n: bigint }[]>`
+                SELECT count(*)::bigint AS n FROM pg_locks l JOIN pg_stat_activity s ON s.pid = l.pid
+                 WHERE NOT l.granted AND s.query LIKE '%BillingAccount%' AND s.datname = current_database()`;
+            if (waiting.n > BigInt(0)) break;
+        }
+        release();
+        await Promise.all([a, b]);
+        expect((await prisma.billingAccount.findUniqueOrThrow({ where: { workspaceId: ctx.workspaceId } })).plan).toBe('PRO');
+    });
+
     it('stale, unknown and unreadable events change nothing, and an outage is retried by Stripe', async () => {
         const fake = new FakeStripe();
         const { ctx, customer, deps } = await checkedOut(fake);
