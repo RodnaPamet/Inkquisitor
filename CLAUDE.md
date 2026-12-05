@@ -2550,17 +2550,24 @@ the guard refused is passed over at once and counted there too. The
   family draws is the non-failing warning `GLYPHS_NOT_COVERED` with its count, never a failure. A paragraph or heading
   whose first strong character is right to left carries `dir="rtl"` (`dirAttr`), and is a bidirectional DOCX
   paragraph. THE SANDBOX: EPUBCheck and Chromium run only through `sandboxedCommand` (`src/lib/export/sandbox.ts`):
-  bubblewrap with every namespace unshared, `--die-with-parent`, `--new-session`, a read-only root of the system
-  directories and the tool's own install directory, ONE writable private directory, a minimal /proc and /dev, a
-  cleared environment, and a ulimit shell (no cores, a file-size cap, a CPU backstop); `watchTree` kills the tree over
+  bubblewrap with every namespace unshared, `--die-with-parent`, `--new-session`, `--cap-drop ALL` (a tool holds no
+  capability even when root starts it), a read-only root of the system directories and the tool's own install
+  directory (never `/`, the app's directory or one holding it: `READ_ONLY_PATH_REFUSED`), ONE writable private
+  directory, a fresh /proc and a READ-ONLY /dev, a cleared environment, and a ulimit shell (no cores, a file-size cap, a CPU backstop); `watchTree` kills the tree over
   its CPU or memory cap (`EPUBCHECK_LIMITS`, `RENDER_LIMITS`), named `VALIDATOR_*` / `RENDER_*_LIMIT`; a sandbox that
   cannot start is `SANDBOX_UNAVAILABLE`. Chromium's own sandbox stays on unless the exporter is root; it reads one
   font directory (the shipped Noto Sans) and every request is still aborted. The exporter probes bubblewrap at start
   (`exporterSandboxCheck`): production refuses to start without it and refuses `EXPORT_SANDBOX=off`, the one way to
   run the tools unsandboxed (development only). The container must allow unprivileged user namespaces
-  (`docs/exporter-sandbox.md`); CI's Test and E2E jobs fetch the pinned bubblewrap (`scripts/fetch-bubblewrap.sh`,
+  and bubblewrap's mounts (`docs/exporter-sandbox.md`): it runs under `deploy/exporter/seccomp.json` (Docker's
+  default, pinned, plus ONE rule for bubblewrap's six calls; never `seccomp=unconfined`,
+  `tests/unit/exporter-seccomp.test.ts`), `systempaths=unconfined` (else the kernel refuses bubblewrap's /proc) and
+  `apparmor=unconfined` (owner decision 2026-12-05); CI's Test and E2E jobs fetch the pinned bubblewrap (`scripts/fetch-bubblewrap.sh`,
   never apt) and lift Ubuntu's AppArmor restriction, and the sandbox tests skip ONLY under `EXPORT_SANDBOX=off`. A
-  new tool the exporter runs goes through the same policy and joins the sandbox test's hostile inputs.
+  new tool the exporter runs goes through the same policy and joins the sandbox test's hostile inputs. WORDS NEVER
+  FUSE (owner decision 2026-12-05): each sanitiser renames a block it drops to a placeholder and `closeBlockBreaks`
+  puts ONE space where the text on both sides would touch, nothing where whitespace or a kept tag already separates
+  them; every profile stays a fixed point. A tool reaching a cap fails the export (owner decision, kept).
 - **Sanitising author text.** Every author-text write sanitises at the
   usecase layer before it is stored: plain text through `plainLine` /
   `plainBlock` (`src/lib/bible/text.ts`, over `sanitizePlainText`), rich text
