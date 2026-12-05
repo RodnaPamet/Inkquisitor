@@ -262,7 +262,10 @@
             "untilWithAccount": "restorable until {date}; your account is deleted with it",
             "restore": "Restore",
             "restoreAria": "Restore {name}",
-            "failed": "The workspace could not be restored."
+            "failed": "The workspace could not be restored.",
+            "subscriptionEnds": "Its subscription ends on {date} and will not renew.",
+            "subscriptionEndsNoDate": "Its subscription ends at the close of the period already paid for.",
+            "subscriptionPending": "Its subscription could not be cancelled yet: the payment provider could not be reached. It is tried again every day; the deletion goes ahead either way."
         }
     },
     "settingsPage": {
@@ -311,6 +314,7 @@
                 "title": "Delete {name}?",
                 "description": "The workspace closes now, for every member. An owner can restore it until {date} ({days} days); after that it, every book in it and their whole history are deleted for good.",
                 "exportFirst": "Export everything first if you want to keep a copy.",
+                "subscription": "If the workspace has a subscription, it ends at the close of the period already paid for, so it is not charged again. Restoring the workspace offers to keep it.",
                 "confirmLabel": "Type {name} to confirm",
                 "confirmHelp": "The workspace's name, exactly.",
                 "account": "Also delete my account when the workspace is deleted (only when this is my only workspace)",
@@ -3359,7 +3363,8 @@
             "PLAN_NOT_OFFERED": "That plan is not on offer on this server.",
             "NO_BILLING_ACCOUNT": "There is nothing to manage yet: choose a plan first.",
             "STRIPE_UNAVAILABLE": "Stripe could not be reached. Try again in a moment.",
-            "generic": "That did not work. Try again in a moment."
+            "generic": "That did not work. Try again in a moment.",
+            "NOT_ENDING": "The subscription is not ending, so there is nothing to keep."
         },
         "refusal": {
             "limit": {
@@ -3413,6 +3418,13 @@
                 "NO_BOOKS_NAMED": "Choose at least one book.",
                 "generic": "The choice could not be saved. Try again."
             }
+        },
+        "ending": {
+            "body": "This subscription ends on {date} and will not renew.",
+            "bodyNoDate": "This subscription ends at the close of the period already paid for and will not renew.",
+            "keep": "Keep my subscription",
+            "help": "Keeping it renews it as before. Nothing renews it unless you choose to.",
+            "kept": "The subscription will renew as before."
         }
     }
 }

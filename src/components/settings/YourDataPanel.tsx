@@ -183,6 +183,7 @@ function DeleteWorkspaceModal({ open, setOpen, workspaceSlug, workspaceName }: {
                 <Modal.Header title={t('title', { name: workspaceName })} description={t('description', { days: WORKSPACE_RESTORE_DAYS, date: until })} />
                 <Modal.Body className="space-y-default">
                     <p className="text-sm text-content-muted">{t('exportFirst')}</p>
+                    <p className="text-sm text-content-muted">{t('subscription')}</p>
                     <FormField label={t('confirmLabel', { name: workspaceName })} description={t('confirmHelp')}>
                         <Input id="workspace-delete-confirm" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" spellCheck={false} />
                     </FormField>

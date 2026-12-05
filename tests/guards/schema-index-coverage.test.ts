@@ -141,6 +141,10 @@ const LIST_QUERY_INDEXES: readonly ListQueryIndex[] = [
 
 /** Models read by a list query whose index the model's leading ones already give, → why. */
 const LIST_MODELS_INDEX_SUFFICIENT: Readonly<Record<string, string>> = {
+    BillingAccount:
+        'the daily purge’s retry of deleted workspaces’ subscription cancellations (the 7.1 review, #98): the read joins each account (one per workspace, unique on `workspaceId`) to its workspace through `Workspace.deletedAt`’s own index, so only deleted workspaces — a 30-day window — are read, at most 50 a run',
+    StripeCustomerCleanup:
+        'purged workspaces’ Stripe customers still to delete (the 7.1 review, #98): a row lives only from a purge until Stripe answers, read oldest first through its `[createdAt]` index, at most 50 a run',
     BookWritableChoice:
         'the books an owner keeps writable past a downgrade (the 7.1 review, #97): its key `[workspaceId, bookId]` leads with the workspace, and a workspace holds at most one row per book its plan allows (five on Author), so the read is a handful of rows',
     AiSpendReservation:

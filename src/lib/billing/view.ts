@@ -62,6 +62,11 @@ export interface BillingPageView {
     readonly status: string;
     /** ISO date-time, or null. */
     readonly currentPeriodEnd: string | null;
+    /**
+     * The 7.1 review (#98): the subscription ends at its period's close (a workspace deletion asked it, or the portal);
+     * the page then offers "Keep my subscription".
+     */
+    readonly cancelAtPeriodEnd: boolean;
     readonly usage: UsageMeter;
     readonly books: number;
     readonly offers: readonly PlanOffer[];

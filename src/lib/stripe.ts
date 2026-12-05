@@ -12,6 +12,11 @@
  *                             snapshot: Stripe delivers events out of order and again); null when Stripe answers that it
  *                             no longer exists; any other failure throws `SubscriptionRefetchError`
  *   retrievePrice             a Price object, for the Billing page's prices (read from Stripe, never hard-coded)
+ *   setCancelAtPeriodEnd      end the subscription at its period's close, or keep it (the 7.1 review, #98: a workspace
+ *                             deletion asks it, the OWNER's "Keep my subscription" undoes it); null when Stripe answers
+ *                             that the subscription no longer exists; any other failure throws `StripeCallError`
+ *   deleteCustomer            delete a purged workspace's customer (#98); `GONE` when Stripe answers that it no longer
+ *                             exists; any other failure throws `StripeCallError`
  *   constructEvent            a webhook event, after its signature is verified against `STRIPE_WEBHOOK_SECRET` (local
  *                             cryptography: no network)
  *
@@ -44,6 +49,8 @@ export interface LiveSubscription {
     /** The plan its price buys (or its metadata names), or null when it names none we sell. */
     readonly paidPlan: PaidPlan | null;
     readonly currentPeriodEnd: Date | null;
+    /** The subscription ends at its period's close (Stripe's `cancel_at_period_end`, or a `cancel_at` set). */
+    readonly cancelAtPeriodEnd: boolean;
 }
 
 /** A price as the Billing page shows it: Stripe's own amount, currency and interval. */
@@ -61,6 +68,8 @@ export interface StripeGateway {
     createPortalSession(input: { customerId: string; returnUrl: string }): Promise<string>;
     retrieveSubscription(subscriptionId: string): Promise<LiveSubscription | null>;
     retrievePrice(priceId: string): Promise<PriceView | null>;
+    setCancelAtPeriodEnd(subscriptionId: string, cancel: boolean): Promise<LiveSubscription | null>;
+    deleteCustomer(customerId: string): Promise<'DELETED' | 'GONE'>;
     /** Verified over the RAW body as received (bytes; a string only in tests that sign one). */
     constructEvent(payload: string | Buffer, signature: string): Stripe.Event;
 }
@@ -71,6 +80,24 @@ export class SubscriptionRefetchError extends DomainError {
         super('The subscription could not be read from Stripe.', 'EXTERNAL_SERVICE_ERROR', 503, { reason: 'STRIPE_UNAVAILABLE', cause: errorCodeOf(cause) });
         this.name = 'SubscriptionRefetchError';
     }
+}
+
+/** A call to Stripe failed (not "it does not exist"). Carries Stripe's code, never its message. */
+export class StripeCallError extends DomainError {
+    readonly stripeCode: string;
+    constructor(cause: unknown) {
+        const code = stripeFailureCode(cause);
+        super('Stripe could not be reached.', 'EXTERNAL_SERVICE_ERROR', 503, { reason: 'STRIPE_UNAVAILABLE', cause: code });
+        this.name = 'StripeCallError';
+        this.stripeCode = code;
+    }
+}
+
+/** A failure as a stored code (`^[A-Za-z0-9_]{1,64}$`, the columns' CHECK): Stripe's own code, else a generic one. */
+export function stripeFailureCode(err: unknown): string {
+    if (err instanceof StripeCallError) return err.stripeCode;
+    const code = errorCodeOf(err);
+    return code && /^[A-Za-z0-9_]{1,64}$/.test(code) ? code : 'stripe_error';
 }
 
 /** A string `code` on an error (Stripe's), if it has one. Never its message. */
@@ -147,7 +174,8 @@ export function liveSubscriptionOf(raw: unknown, e: BillingEnvRecord = env): Liv
     const id = idOf(sub.id);
     const customerId = idOf(sub.customer);
     if (!id || !customerId || typeof sub.status !== 'string') return null;
-    return { id, customerId, status: statusOf(sub.status), paidPlan: paidPlanOf(sub, e), currentPeriodEnd: periodEndOf(sub) };
+    const cancelAtPeriodEnd = sub.cancel_at_period_end === true || typeof sub.cancel_at === 'number';
+    return { id, customerId, status: statusOf(sub.status), paidPlan: paidPlanOf(sub, e), currentPeriodEnd: periodEndOf(sub), cancelAtPeriodEnd };
 }
 
 const INTERVALS = ['day', 'week', 'month', 'year'] as const;
@@ -199,6 +227,23 @@ export function createStripeGateway(stripe: Stripe, e: BillingEnvRecord & { STRI
                 };
             } catch {
                 return null;
+            }
+        },
+        async setCancelAtPeriodEnd(subscriptionId, cancel) {
+            try {
+                return liveSubscriptionOf(await stripe.subscriptions.update(subscriptionId, { cancel_at_period_end: cancel }), e);
+            } catch (err) {
+                if (isResourceMissing(err)) return null;
+                throw new StripeCallError(err);
+            }
+        },
+        async deleteCustomer(customerId) {
+            try {
+                await stripe.customers.del(customerId);
+                return 'DELETED';
+            } catch (err) {
+                if (isResourceMissing(err)) return 'GONE';
+                throw new StripeCallError(err);
             }
         },
         constructEvent(payload, signature) {

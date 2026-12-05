@@ -27,6 +27,11 @@ export interface BillingAccountRow {
     /** The stored ceiling in micro-dollars, or null (the plan's cap; the deployment's default self-hosted). */
     readonly aiCeilingMicroUsd: number | null;
     readonly currentPeriodEnd: Date | null;
+    /** The subscription ends at its period's close (#98: set from Stripe's answer, by the webhook or the call). */
+    readonly cancelAtPeriodEnd: boolean;
+    /** #98: the cancellation a workspace deletion asked for — `PENDING` until Stripe takes it, `DONE`, or null. */
+    readonly deletionCancel: 'PENDING' | 'DONE' | null;
+    readonly deletionCancelAttempts: number;
 }
 
 const SELECT = {
@@ -37,6 +42,9 @@ const SELECT = {
     stripeSubscriptionId: true,
     aiCeilingMicroUsd: true,
     currentPeriodEnd: true,
+    cancelAtPeriodEnd: true,
+    deletionCancel: true,
+    deletionCancelAttempts: true,
 } as const;
 
 type StoredRow = {
@@ -47,6 +55,9 @@ type StoredRow = {
     stripeSubscriptionId: string | null;
     aiCeilingMicroUsd: bigint | null;
     currentPeriodEnd: Date | null;
+    cancelAtPeriodEnd: boolean;
+    deletionCancel: string | null;
+    deletionCancelAttempts: number;
 };
 
 function rowOf(r: StoredRow | null): BillingAccountRow | null {
@@ -60,6 +71,9 @@ function rowOf(r: StoredRow | null): BillingAccountRow | null {
         stripeSubscriptionId: r.stripeSubscriptionId,
         aiCeilingMicroUsd: r.aiCeilingMicroUsd === null ? null : Number(r.aiCeilingMicroUsd),
         currentPeriodEnd: r.currentPeriodEnd,
+        cancelAtPeriodEnd: r.cancelAtPeriodEnd,
+        deletionCancel: r.deletionCancel === 'PENDING' || r.deletionCancel === 'DONE' ? r.deletionCancel : null,
+        deletionCancelAttempts: r.deletionCancelAttempts,
     };
 }
 
@@ -70,6 +84,7 @@ export interface AccountChange {
     readonly stripeSubscriptionId: string | null;
     readonly aiCeilingMicroUsd: number;
     readonly currentPeriodEnd: Date | null;
+    readonly cancelAtPeriodEnd: boolean;
 }
 
 export const BillingRepository = {
@@ -110,8 +125,84 @@ export const BillingRepository = {
                 stripeSubscriptionId: change.stripeSubscriptionId,
                 aiCeilingMicroUsd: BigInt(change.aiCeilingMicroUsd),
                 currentPeriodEnd: change.currentPeriodEnd,
+                cancelAtPeriodEnd: change.cancelAtPeriodEnd,
             },
         });
+    },
+
+    /** Outside row-level security only: a workspace's account, its row locked (#98). */
+    async lockForWorkspace(db: PrismaTx, workspaceId: string): Promise<BillingAccountRow | null> {
+        const ids = await db.$queryRaw<{ workspaceId: string }[]>`
+            SELECT "workspaceId" FROM "BillingAccount" WHERE "workspaceId" = ${workspaceId} FOR UPDATE`;
+        if (ids.length === 0) return null;
+        return rowOf(await db.billingAccount.findUnique({ where: { workspaceId }, select: SELECT }));
+    },
+
+    /** Outside row-level security only (#98): the deletion's cancellation state, and Stripe's answer when one came. */
+    async setDeletionCancel(db: PrismaTx, workspaceId: string, state: 'PENDING' | 'DONE' | null, cancelAtPeriodEnd?: boolean): Promise<void> {
+        await db.billingAccount.update({
+            where: { workspaceId },
+            data: {
+                deletionCancel: state,
+                ...(state === 'PENDING' ? {} : { deletionCancelError: null }),
+                ...(state === null ? { deletionCancelAttempts: 0 } : {}),
+                ...(cancelAtPeriodEnd === undefined ? {} : { cancelAtPeriodEnd }),
+            },
+        });
+    },
+
+    /** Outside row-level security only (#98): a failed cancellation call, counted, its code kept (never a message). */
+    async recordDeletionCancelFailure(db: PrismaTx, workspaceId: string, code: string): Promise<void> {
+        await db.billingAccount.update({ where: { workspaceId }, data: { deletionCancelAttempts: { increment: 1 }, deletionCancelError: code } });
+    },
+
+    /** Outside row-level security only (#98): Stripe's answer about whether the subscription ends at its period's close. */
+    async setCancelAtPeriodEnd(db: PrismaTx, workspaceId: string, cancelAtPeriodEnd: boolean): Promise<void> {
+        await db.billingAccount.update({ where: { workspaceId }, data: { cancelAtPeriodEnd } });
+    },
+
+    /**
+     * Outside row-level security only (#98): deleted workspaces holding a subscription whose cancellation has not
+     * reached Stripe — a failed call (`PENDING`), or one the request could not even mark (NULL) — oldest first.
+     */
+    async pendingDeletionCancels(db: Db, take: number): Promise<string[]> {
+        const rows = await db.billingAccount.findMany({
+            where: {
+                stripeSubscriptionId: { not: null },
+                OR: [{ deletionCancel: 'PENDING' }, { deletionCancel: null }],
+                workspace: { deletedAt: { not: null } },
+            },
+            orderBy: [{ updatedAt: 'asc' }, { workspaceId: 'asc' }],
+            take,
+            select: { workspaceId: true },
+        });
+        return rows.map((r) => r.workspaceId);
+    },
+};
+
+/**
+ * #98: purged workspaces' Stripe customers still to be deleted at Stripe. GLOBAL (no workspace: the workspace is gone),
+ * written and read only outside row-level security by the workspace purge (app_user holds no grant).
+ */
+export const StripeCustomerCleanupRepository = {
+    async add(db: PrismaTx, stripeCustomerId: string): Promise<void> {
+        await db.$executeRaw`
+            INSERT INTO "StripeCustomerCleanup" ("stripeCustomerId", "updatedAt") VALUES (${stripeCustomerId}, now())
+            ON CONFLICT ("stripeCustomerId") DO NOTHING`;
+    },
+
+    /** The customers still to delete, oldest first. */
+    async listDue(db: Db, take: number): Promise<string[]> {
+        const rows = await db.stripeCustomerCleanup.findMany({ orderBy: [{ createdAt: 'asc' }, { stripeCustomerId: 'asc' }], take, select: { stripeCustomerId: true } });
+        return rows.map((r) => r.stripeCustomerId);
+    },
+
+    async recordFailure(db: Db, stripeCustomerId: string, code: string): Promise<void> {
+        await db.stripeCustomerCleanup.updateMany({ where: { stripeCustomerId }, data: { attempts: { increment: 1 }, lastError: code } });
+    },
+
+    async remove(db: Db, stripeCustomerId: string): Promise<void> {
+        await db.stripeCustomerCleanup.deleteMany({ where: { stripeCustomerId } });
     },
 };
 

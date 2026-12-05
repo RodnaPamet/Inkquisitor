@@ -60,3 +60,6 @@ and any other workspace they belong to works as before. For 30 days an owner can
 you have no workspace lists it with a **Restore** button. After 30 days it is deleted for good, with every book, every
 version, your sources, its activity log and your account if you asked. All Inkquisitor keeps is a note that a workspace
 with that internal number was deleted on that date: no name, none of your writing, no one's email.
+
+If the workspace has a paid plan, deleting it also ends the subscription at the close of the period already paid for,
+and deleting it for good deletes its record with the payment provider (see **Plans and usage**).

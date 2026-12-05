@@ -48,7 +48,7 @@ function billingView(over: Partial<BillingPageView> = {}): BillingPageView {
         features: PLAN_FEATURES.filter((f) => PLAN_TABLE[plan].features.has(f)),
         price: plan === 'FREE' ? null : { unitAmount: plan === 'PRO' ? 1900 : 900, currency: 'usd', interval: 'month' },
     }));
-    return { mode: 'SAAS', plan: 'FREE', status: 'NONE', currentPeriodEnd: null, usage: usage(), books: 1, offers, checkoutPlans: ['AUTHOR', 'PRO'], canManage: false, writableBooks: null, ...over };
+    return { mode: 'SAAS', plan: 'FREE', status: 'NONE', currentPeriodEnd: null, cancelAtPeriodEnd: false, usage: usage(), books: 1, offers, checkoutPlans: ['AUTHOR', 'PRO'], canManage: false, writableBooks: null, ...over };
 }
 
 function mountBilling(view: BillingPageView, checkout: 'success' | 'cancelled' | null = null) {
@@ -138,6 +138,32 @@ describe('BillingPanel', () => {
     it('#97: within the plan there is nothing to choose', () => {
         mountBilling(billingView());
         expect(screen.queryByTestId('billing-writable-books')).toBeNull();
+    });
+
+    it('#98: an ending subscription is offered “Keep my subscription”, and keeping it asks the server', async () => {
+        const { requests } = mockFetch({ 'POST /api/w/ada/billing/keep-subscription': { json: { cancelAtPeriodEnd: false } } });
+        const { container } = mountBilling(
+            billingView({ plan: 'AUTHOR', status: 'ACTIVE', currentPeriodEnd: '2027-01-05T00:00:00.000Z', cancelAtPeriodEnd: true, canManage: true, checkoutPlans: [] }),
+        );
+        const ending = screen.getByTestId('billing-ending');
+        expect(ending).toHaveTextContent('will not renew');
+        expect(await axe(container)).toHaveNoViolations();
+        fireEvent.click(document.getElementById('billing-keep-subscription')!);
+        expect(await screen.findByTestId('billing-kept')).toHaveTextContent('will renew as before');
+        expect(requests.filter((r) => r.method === 'POST' && r.url.endsWith('/billing/keep-subscription'))).toHaveLength(1);
+        expect(screen.queryByTestId('billing-ending')).toBeNull();
+    });
+
+    it('#98: a subscription that is not ending offers nothing to keep, and a refusal is worded from its code', async () => {
+        const first = mountBilling(billingView({ plan: 'AUTHOR', status: 'ACTIVE', cancelAtPeriodEnd: false, canManage: true, checkoutPlans: [] }));
+        expect(screen.queryByTestId('billing-ending')).toBeNull();
+        first.unmount();
+        mockFetch({ 'POST /api/w/ada/billing/keep-subscription': { status: 503, json: { error: { message: 'raw server sentence', details: { reason: 'STRIPE_UNAVAILABLE' } } } } });
+        const view = billingView({ plan: 'AUTHOR', status: 'ACTIVE', cancelAtPeriodEnd: true, canManage: true, checkoutPlans: [] });
+        mountBilling(view);
+        fireEvent.click(document.getElementById('billing-keep-subscription')!);
+        expect(await screen.findByRole('alert')).toHaveTextContent('Stripe could not be reached');
+        expect(screen.getByTestId('billing-ending')).toBeInTheDocument();
     });
 
     it('says what happened after checkout without claiming the plan changed', () => {

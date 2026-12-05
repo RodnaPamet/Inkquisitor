@@ -130,13 +130,16 @@ export async function handleStripeWebhook(payload: string | Buffer, signature: s
                     stripeSubscriptionId: ended || status === 'CANCELED' ? null : subject.subscriptionId,
                     aiCeilingMicroUsd: planCeilingMicroUsd(plan),
                     currentPeriodEnd: ended ? null : live!.currentPeriodEnd,
+                    // #98: whether it ends at its period's close (the Billing page then offers to keep it).
+                    cancelAtPeriodEnd: ended ? false : live!.cancelAtPeriodEnd,
                 };
                 const same =
                     account.plan === change.plan &&
                     account.status === change.status &&
                     account.stripeSubscriptionId === change.stripeSubscriptionId &&
                     account.aiCeilingMicroUsd === change.aiCeilingMicroUsd &&
-                    (account.currentPeriodEnd?.getTime() ?? null) === (change.currentPeriodEnd?.getTime() ?? null);
+                    (account.currentPeriodEnd?.getTime() ?? null) === (change.currentPeriodEnd?.getTime() ?? null) &&
+                    account.cancelAtPeriodEnd === change.cancelAtPeriodEnd;
                 if (same) return 'UNCHANGED';
                 const planChanged = account.plan !== change.plan;
                 // The 7.1 review (#97): a plan change moves which books are writable, so it takes the workspace's book

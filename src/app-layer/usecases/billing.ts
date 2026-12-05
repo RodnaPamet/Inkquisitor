@@ -132,6 +132,7 @@ export async function getBillingPage(ctx: WorkspaceRequestContext, deps: Billing
         plan: read.usage.plan,
         status: mode === 'SAAS' ? (read.account?.status ?? 'NONE') : 'NONE',
         currentPeriodEnd: read.account?.currentPeriodEnd?.toISOString() ?? null,
+        cancelAtPeriodEnd: mode === 'SAAS' && subscribed && read.account?.cancelAtPeriodEnd === true,
         usage: read.usage,
         books: read.books,
         offers,

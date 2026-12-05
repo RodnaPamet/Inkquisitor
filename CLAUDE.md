@@ -666,6 +666,9 @@ src/app-layer/repositories/billing.repository.ts → the account (row lock, keep
 src/app/api/w/[workspaceSlug]/{billing,billing/checkout,billing/portal,usage}, src/app/api/stripe/webhook (public)
 src/app/w/[workspaceSlug]/settings/billing → src/components/billing/{BillingPanel,PlanGate,UsageMeterNote,plan-refusal-message}
 docs/user/plans-and-usage.md; tests/helpers/fake-stripe.ts (the real SDK over a scripted fetch); tests/integration/billing.test.ts
+src/app-layer/usecases/book-writability.ts → the review's #97 seam: a book past the plan's limit is read-only (BookWritableChoice, the OWNER's pick)
+src/app-layer/usecases/billing-deletion.ts → #98: a deletion ends the subscription at its period's close, Keep my subscription, the customer's purge
+tests/guards/book-writes-ask-writability.test.ts; tests/integration/{book-writability,billing-deletion}.test.ts
 ```
 
 ## Rules every change obeys
@@ -2607,13 +2610,30 @@ the guard refused is passed over at once and counted there too. The
   backfill's day and month) is a `fraction` of it, resolved in the ledger's transaction (`resolveShareIn`) — never a
   fixed amount computed from D10's default. STRIPE goes through `StripeGateway` (`src/lib/stripe.ts`) only: Stripe
   receives the workspace id and nothing of the author's; prices come from Stripe's Price objects, never code. THE
-  WEBHOOK (`POST /api/stripe/webhook`, `PUBLIC_ROUTES`, not rate-limited, body read bounded) verifies the signature,
-  reads the subscription back from Stripe BEFORE its transaction (an outage is 503 with nothing recorded), then in
-  one transaction claims the event id (`StripeEvent`: a replay is a no-op), locks the account by customer, refuses a
-  stale event about a subscription the account no longer holds, and writes plan, status, period end and ceiling,
+  WEBHOOK (`POST /api/stripe/webhook`, `PUBLIC_ROUTES`, not rate-limited, body read bounded) verifies the signature
+  over the raw body BYTES, then in one transaction claims the event id (`StripeEvent`: a replay is a no-op), locks
+  the account by customer, refuses a stale event about a subscription the account no longer holds, reads the
+  subscription back from Stripe UNDER THAT LOCK (never before it: two deliveries about one customer would race; an
+  outage is 503 and the claim rolls back), and writes plan, status, period end, `cancelAtPeriodEnd` and ceiling,
   audited as SYSTEM with codes. Checkout and the portal are the OWNER's `workspace.billing`; the meter and plan access
   every member's (`workspace.view`). Tests use `tests/helpers/fake-stripe.ts` (the real SDK, a scripted fetch,
-  `generateTestHeaderString`); no test reaches Stripe.
+  `generateTestHeaderString`); no test reaches Stripe. BOOKS PAST THE LIMIT (#97, owner decision 2026-12-05) are
+  READ-ONLY, never deleted: every book write asks `book-writability.ts` (`assertBookWritable`, `requireWritableBook`,
+  `runInWritableBook`, `assertSourceWritable`) as the FIRST statement of its transaction, which takes the workspace's
+  book lock SHARED and refuses 403 `BOOK_READ_ONLY_ON_PLAN`; a book create or restore, the OWNER's choice
+  (`setWritableBooks`, `BookWritableChoice`) and a plan change (the webhook, which clears the choice) take it
+  EXCLUSIVE (`lockBookCount`). The writable set is the choice filled with the books most recently worked on, up to
+  the limit. Reads, search, exports and the book's own deletion stay allowed; a new book write route reaches the seam
+  or `tests/guards/book-writes-ask-writability.test.ts` fails. A nightly job skips a read-only book (`BOOK_READ_ONLY`),
+  never fails. Pages compute `canEdit` with `bookEditAccess`, never `ctx.permissions.bible.edit` alone. DELETING A
+  WORKSPACE (#98) ends its subscription at the period's close AFTER the deletion commits (`billing-deletion.ts`;
+  `deletionCancel` PENDING → DONE, a failure recorded as a code, retried by every daily purge, said on
+  `/no-workspace`); a restore OFFERS to keep it (Plan and billing's "Keep my subscription"), never renews it; the
+  purge records the Stripe customer (`StripeCustomerCleanup`, global, no grant) in its transaction and deletes it at
+  Stripe after the commit. No Stripe call is made inside a transaction but the webhook's read, and no Stripe failure
+  blocks a deletion, a restore or a purge. THE STRESS TEST asks the plan again when its job runs (#99):
+  `PLAN_EXCLUDES_STRESS_TEST`, nothing charged. A new outcome or state is a TEXT code under a CHECK, never an enum
+  value (7.H item 10).
 - **Sanitising author text.** Every author-text write sanitises at the
   usecase layer before it is stored: plain text through `plainLine` /
   `plainBlock` (`src/lib/bible/text.ts`, over `sanitizePlainText`), rich text

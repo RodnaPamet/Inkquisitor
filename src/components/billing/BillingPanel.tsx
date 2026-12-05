@@ -4,7 +4,9 @@
  * The Billing page (Phase 7.1, D43): the workspace's plan and its state, this month's usage against it (generated
  * questions, deep sessions, AI spend against the workspace's ceiling, books), the three plans with Stripe's own prices,
  * and Upgrade / Manage billing, which send the OWNER to Stripe's Checkout or customer portal. Past the plan's book limit
- * (the 7.1 review, #97) it also offers the choice of which books stay writable (`WritableBooksSection`). The plan itself changes
+ * (the 7.1 review, #97) it also offers the choice of which books stay writable (`WritableBooksSection`), and a subscription
+ * that ends at its period's close (#98: a workspace deletion asked it, or the portal) is offered "Keep my subscription",
+ * which asks Stripe to renew it — nothing renews it otherwise. The plan itself changes
  * only when Stripe's webhook confirms it, so nothing here changes it in place.
  */
 import { useState } from 'react';
@@ -17,14 +19,16 @@ import type { PaidPlan, Plan } from '@/lib/billing/plans';
 import type { BillingPageView, PlanOffer } from '@/lib/billing/view';
 import { WritableBooksSection } from './WritableBooksSection';
 
-const KNOWN_ERRORS = ['BILLING_NOT_CONFIGURED', 'SUBSCRIPTION_ACTIVE', 'PLAN_NOT_OFFERED', 'NO_BILLING_ACCOUNT', 'STRIPE_UNAVAILABLE'] as const;
+const KNOWN_ERRORS = ['BILLING_NOT_CONFIGURED', 'SUBSCRIPTION_ACTIVE', 'PLAN_NOT_OFFERED', 'NO_BILLING_ACCOUNT', 'STRIPE_UNAVAILABLE', 'NOT_ENDING'] as const;
 
 export function BillingPanel({ workspaceSlug, initial, checkout }: { workspaceSlug: string; initial: BillingPageView; checkout: 'success' | 'cancelled' | null }) {
     const t = useTranslations('billing');
     const format = useFormatter();
     const view = initial;
-    const [busy, setBusy] = useState<PaidPlan | 'portal' | null>(null);
+    const [busy, setBusy] = useState<PaidPlan | 'portal' | 'keep' | null>(null);
     const [error, setError] = useState<string | null>(null);
+    const [ending, setEnding] = useState(view.cancelAtPeriodEnd);
+    const [kept, setKept] = useState(false);
     const planName = (p: Plan) => t(`planName.${p}`);
 
     const go = async (what: PaidPlan | 'portal') => {
@@ -36,6 +40,21 @@ export function BillingPanel({ workspaceSlug, initial, checkout }: { workspaceSl
         } catch (err) {
             const reason = err instanceof BibleApiError ? err.reason : null;
             setError((KNOWN_ERRORS as readonly string[]).includes(reason ?? '') ? t(`errors.${reason}`) : t('errors.generic'));
+            setBusy(null);
+        }
+    };
+
+    const keep = async () => {
+        setBusy('keep');
+        setError(null);
+        try {
+            const res = await billingApi.keepSubscription(workspaceSlug);
+            setEnding(res.cancelAtPeriodEnd);
+            setKept(!res.cancelAtPeriodEnd);
+        } catch (err) {
+            const reason = err instanceof BibleApiError ? err.reason : null;
+            setError((KNOWN_ERRORS as readonly string[]).includes(reason ?? '') ? t(`errors.${reason}`) : t('errors.generic'));
+        } finally {
             setBusy(null);
         }
     };
@@ -75,6 +94,22 @@ export function BillingPanel({ workspaceSlug, initial, checkout }: { workspaceSl
                         {view.currentPeriodEnd ? ` ${t('periodEnds', { date: format.dateTime(new Date(view.currentPeriodEnd), { dateStyle: 'medium' }) })}` : ''}
                     </p>
                 )}
+                {ending ? (
+                    <div className="space-y-tight" data-testid="billing-ending">
+                        <p className="text-sm text-content-default">
+                            {view.currentPeriodEnd ? t('ending.body', { date: format.dateTime(new Date(view.currentPeriodEnd), { dateStyle: 'medium' }) }) : t('ending.bodyNoDate')}
+                        </p>
+                        <Button onClick={() => void keep()} loading={busy === 'keep'} disabled={busy !== null} id="billing-keep-subscription">
+                            {t('ending.keep')}
+                        </Button>
+                        <p className="text-xs text-content-muted">{t('ending.help')}</p>
+                    </div>
+                ) : null}
+                {kept ? (
+                    <p role="status" className="text-sm text-content-default" data-testid="billing-kept">
+                        {t('ending.kept')}
+                    </p>
+                ) : null}
                 {view.canManage ? (
                     <div className="space-y-tight">
                         <Button variant="secondary" onClick={() => void go('portal')} loading={busy === 'portal'} disabled={busy !== null} id="billing-manage">

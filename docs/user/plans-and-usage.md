@@ -82,8 +82,8 @@ book list marks it.
 ## Deleting the workspace
 
 Asking to delete the workspace (**Settings → Your data**) also ends its subscription at the close of the period
-already paid for, so it is not charged again. If the payment provider cannot be reached, the page says so and the
-cancellation is tried again every day; the deletion goes ahead either way.
+already paid for, so it is not charged again. If the payment provider cannot be reached, the list of workspaces you
+deleted says so and the cancellation is tried again every day; the deletion goes ahead either way.
 
 Restoring the workspace within the 30 days brings it back as it was, and **Plan and billing** offers to keep the
 subscription: nothing renews it unless the owner chooses **Keep my subscription**. When the workspace is finally

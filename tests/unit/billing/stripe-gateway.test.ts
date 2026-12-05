@@ -4,7 +4,7 @@
  * PRICE, the status, the period), a subscription Stripe no longer holds, an outage, and the webhook signature, made and
  * checked by the SDK's own functions.
  */
-import { planForSubscription, statusOf, SubscriptionRefetchError } from '@/lib/stripe';
+import { planForSubscription, statusOf, StripeCallError, SubscriptionRefetchError } from '@/lib/stripe';
 import { FakeStripe, signedEvent, subscriptionObject, TEST_PRICE_AUTHOR, TEST_PRICE_PRO } from '../../helpers/fake-stripe';
 
 describe('the Stripe gateway', () => {
@@ -29,7 +29,7 @@ describe('the Stripe gateway', () => {
         // A plan switched in the portal changes the price; the metadata still names the plan first bought.
         fake.subscriptions.set('sub_1', subscriptionObject({ id: 'sub_1', customer: 'cus_1', status: 'active', price: TEST_PRICE_AUTHOR, metadata: { plan: 'PRO' }, periodEnd: 1_900_000_000 }));
         const live = await fake.gateway().retrieveSubscription('sub_1');
-        expect(live).toEqual({ id: 'sub_1', customerId: 'cus_1', status: 'ACTIVE', paidPlan: 'AUTHOR', currentPeriodEnd: new Date(1_900_000_000_000) });
+        expect(live).toEqual({ id: 'sub_1', customerId: 'cus_1', status: 'ACTIVE', paidPlan: 'AUTHOR', currentPeriodEnd: new Date(1_900_000_000_000), cancelAtPeriodEnd: false });
     });
 
     it('a subscription Stripe no longer holds reads as null; an outage throws, so nothing is applied', async () => {
@@ -37,6 +37,31 @@ describe('the Stripe gateway', () => {
         expect(await fake.gateway().retrieveSubscription('sub_gone')).toBeNull();
         fake.failWith = 500;
         await expect(fake.gateway().retrieveSubscription('sub_1')).rejects.toBeInstanceOf(SubscriptionRefetchError);
+    });
+
+    it('#98: ends a subscription at its period’s close and renews it; a gone one is null, an outage throws with a code only', async () => {
+        const fake = new FakeStripe();
+        fake.subscriptions.set('sub_1', subscriptionObject({ id: 'sub_1', customer: 'cus_1', status: 'active', price: TEST_PRICE_AUTHOR }));
+        const gateway = fake.gateway();
+        expect(await gateway.setCancelAtPeriodEnd('sub_1', true)).toMatchObject({ id: 'sub_1', cancelAtPeriodEnd: true, status: 'ACTIVE' });
+        expect(fake.requests.at(-1)).toMatchObject({ method: 'POST', path: '/v1/subscriptions/sub_1', body: 'cancel_at_period_end=true' });
+        expect(await gateway.setCancelAtPeriodEnd('sub_1', false)).toMatchObject({ cancelAtPeriodEnd: false });
+        expect(await gateway.setCancelAtPeriodEnd('sub_gone', true)).toBeNull();
+        fake.failWith = 500;
+        const err = await gateway.setCancelAtPeriodEnd('sub_1', true).catch((e: unknown) => e);
+        expect(err).toBeInstanceOf(StripeCallError);
+        expect((err as StripeCallError).stripeCode).toMatch(/^[A-Za-z0-9_]{1,64}$/);
+        expect(JSON.stringify((err as StripeCallError).details)).not.toContain('unavailable');
+    });
+
+    it('#98: deletes a customer; one Stripe no longer holds is GONE; an outage throws', async () => {
+        const fake = new FakeStripe();
+        const gateway = fake.gateway();
+        expect(await gateway.deleteCustomer('cus_1')).toBe('DELETED');
+        expect(fake.requests.at(-1)).toMatchObject({ method: 'DELETE', path: '/v1/customers/cus_1' });
+        expect(await gateway.deleteCustomer('cus_1')).toBe('GONE');
+        fake.failWith = 503;
+        await expect(gateway.deleteCustomer('cus_2')).rejects.toBeInstanceOf(StripeCallError);
     });
 
     it('only a paying state keeps the plan; every other state is FREE', () => {

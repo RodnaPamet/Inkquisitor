@@ -40,6 +40,7 @@ export function subscriptionObject(input: { id: string; customer: string; status
         customer: input.customer,
         status: input.status,
         metadata: input.metadata ?? {},
+        cancel_at_period_end: false,
         items: { object: 'list', data: [{ id: `si_${input.id.slice(4)}`, object: 'subscription_item', price: { id: input.price, object: 'price' }, current_period_end: input.periodEnd ?? 1_900_000_000 }] },
     };
 }
@@ -51,6 +52,8 @@ export class FakeStripe {
     readonly subscriptions = new Map<string, Record<string, unknown>>();
     /** A status to answer every request with instead (an outage). */
     failWith: number | null = null;
+    /** Customers deleted (`DELETE /v1/customers/:id`); a deleted one answers `resource_missing` after. */
+    readonly deletedCustomers = new Set<string>();
     private customers = 0;
 
     on(responder: Responder): this {
@@ -78,6 +81,21 @@ export class FakeStripe {
         if (req.method === 'GET' && sub) {
             const held = this.subscriptions.get(sub[1]);
             return held ? json(200, held) : json(404, { error: { type: 'invalid_request_error', code: 'resource_missing', message: 'No such subscription', param: 'id' } });
+        }
+        if (req.method === 'POST' && sub) {
+            const held = this.subscriptions.get(sub[1]);
+            if (!held) return json(404, { error: { type: 'invalid_request_error', code: 'resource_missing', message: 'No such subscription', param: 'id' } });
+            const form = new URLSearchParams(req.body);
+            const cancel = form.get('cancel_at_period_end');
+            const updated = cancel === null ? held : { ...held, cancel_at_period_end: cancel === 'true' };
+            this.subscriptions.set(sub[1], updated);
+            return json(200, updated);
+        }
+        const customer = /^\/v1\/customers\/([^/]+)$/.exec(req.path);
+        if (req.method === 'DELETE' && customer) {
+            if (this.deletedCustomers.has(customer[1])) return json(404, { error: { type: 'invalid_request_error', code: 'resource_missing', message: 'No such customer', param: 'id' } });
+            this.deletedCustomers.add(customer[1]);
+            return json(200, { id: customer[1], object: 'customer', deleted: true });
         }
         const price = /^\/v1\/prices\/([^/]+)$/.exec(req.path);
         if (req.method === 'GET' && price) return json(200, { id: price[1], object: 'price', unit_amount: price[1] === TEST_PRICE_PRO ? 1900 : 900, currency: 'usd', recurring: { interval: 'month' } });

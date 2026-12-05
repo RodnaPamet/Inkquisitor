@@ -13,6 +13,7 @@ export const BILLING_API = {
     checkout: (slug: string) => `/api/w/${enc(slug)}/billing/checkout`,
     portal: (slug: string) => `/api/w/${enc(slug)}/billing/portal`,
     writableBooks: (slug: string) => `/api/w/${enc(slug)}/billing/writable-books`,
+    keepSubscription: (slug: string) => `/api/w/${enc(slug)}/billing/keep-subscription`,
     usage: (slug: string) => `/api/w/${enc(slug)}/usage`,
 } as const;
 
@@ -21,6 +22,7 @@ export const billingApi = {
     usage: (slug: string) => bibleFetch<UsageMeter>(BILLING_API.usage(slug)),
     checkout: (slug: string, plan: PaidPlan) => bibleFetch<{ url: string }>(BILLING_API.checkout(slug), { method: 'POST', body: { plan } }),
     portal: (slug: string) => bibleFetch<{ url: string }>(BILLING_API.portal(slug), { method: 'POST' }),
+    keepSubscription: (slug: string) => bibleFetch<{ cancelAtPeriodEnd: boolean }>(BILLING_API.keepSubscription(slug), { method: 'POST' }),
     setWritableBooks: (slug: string, bookIds: string[]) => bibleFetch<{ writableBooks: WritableBooksView | null }>(BILLING_API.writableBooks(slug), { method: 'PUT', body: { bookIds } }),
 };
 
