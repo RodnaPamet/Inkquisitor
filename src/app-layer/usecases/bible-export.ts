@@ -52,6 +52,7 @@ import { getFieldDef, getRelationFieldDef } from '@/lib/bible/templates';
 import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
 import { ValidationError } from '@/lib/errors/types';
 import { requireBook } from './bible-common';
+import { assertFeature } from './entitlements';
 
 /** Stored field rows read per element (a template has at most a few dozen fields). */
 const FIELDS_PER_ELEMENT = 200;
@@ -212,6 +213,8 @@ function importableZip(files: ReadonlyMap<string, string>): Uint8Array {
 export async function exportBiblePdf(ctx: WorkspaceRequestContext, bookId: string, now: Date = new Date()): Promise<BibleExport> {
     await assertPermission(ctx, 'bible.view');
     const { bundle, workspaceName, byline } = await runInWorkspaceContext(ctx, async (db) => {
+        // Phase 7.1 (D43): the bible as a PDF is a paid plan's export; its Markdown bundle is every plan's.
+        await assertFeature(db, ctx, 'EXPORTS_ALL');
         const data = await readBibleBundle(db, ctx, bookId);
         const name = (await WorkspaceRepository.findName(db, ctx.workspaceId)) ?? ctx.workspaceSlug;
         await logEvent(

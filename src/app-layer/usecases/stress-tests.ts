@@ -86,6 +86,9 @@ import { deploymentPackRecordMode } from './interview-packs';
 import { modelUnavailableReason } from './model-calls';
 import { bookSourceSet } from './source-common';
 import { assembleSourceContext } from './source-retrieval';
+import { UsageRepository } from '@/app-layer/repositories/billing.repository';
+import { assertFeature } from './entitlements';
+import { periodStartOf } from '@/lib/ai/call-record';
 
 export interface StressTestDeps {
     tester?: (ctx: WorkspaceRequestContext) => StressTester;
@@ -315,6 +318,8 @@ export async function startStressTest(ctx: WorkspaceRequestContext, bookId: stri
     const created = await runInWorkspaceContext(
         ctx,
         async (db) => {
+            // Phase 7.1 (D43 item 3): the stress test is the Pro plan's.
+            await assertFeature(db, ctx, 'STRESS_TEST');
             // One live test a book: serialised per book, a stale one ended first.
             await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`stress-test:${bookId}`}))`;
             const at = now();
@@ -330,6 +335,8 @@ export async function startStressTest(ctx: WorkspaceRequestContext, bookId: stri
                 throw new ConflictError('The cost changed since it was shown; confirm the new amount.', { reason: 'ESTIMATE_CHANGED', worstCaseMicroUsd: fitted.worstMicroUsd });
             }
             const row = await StressTestRepository.create(db, ctx.workspaceId, { bookId, confirmedWorstMicroUsd: input.confirmWorstCaseMicroUsd, requestedById: ctx.userId, coverage: fitted.coverage as unknown as Prisma.InputJsonValue });
+            // Phase 7.1 (D43): a stress test is one deep session of the month (counted when it is confirmed).
+            await UsageRepository.addDeepSession(db, ctx.workspaceId, periodStartOf(at));
             // AUDIT LAST.
             await logEvent(ctx, { action: 'STRESS_TEST_REQUESTED', entityType: 'StressTest', entityId: row.id, details: { bookId, worstCaseMicroUsd: fitted.worstMicroUsd, elementsShown: fitted.coverage.elements.shown, cut: fitted.coverage.cut } }, { db });
             return row;

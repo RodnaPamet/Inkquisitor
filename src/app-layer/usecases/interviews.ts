@@ -58,7 +58,7 @@ import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors/types';
 import { BIBLE_KINDS, type BibleKind } from '@/lib/bible/kinds';
 import { resolveDials } from '@/lib/interview/dial-settings';
-import { QUESTION_GENERATORS } from '@/lib/interview/vocabulary';
+import { QUESTION_GENERATORS, isPanelPersona } from '@/lib/interview/vocabulary';
 import { DEFAULT_SESSION_LENGTH, lengthColumns, tokenBudgetFor, type SessionLength } from '@/lib/interview/session-length';
 import { generatorsOn } from '@/lib/interview/dial-settings';
 import { getPacks } from '@/lib/interview/packs';
@@ -103,6 +103,7 @@ import {
     type InterviewView,
     type SessionSummaryView,
 } from './interview-state';
+import { assertFeature, assertQuestionsLeft, questionAllowance } from './entitlements';
 
 export type { InterviewDeps } from './interview-rounds';
 
@@ -202,6 +203,11 @@ export async function startInterview(ctx: WorkspaceRequestContext, bookId: strin
         const { depth, detail, personaKeys } = settings;
         // Phase 4.4 (D23): the session's length is the author's (the request's, else four rounds); the six-round limit is gone.
         const length: SessionLength = parsed.length ?? DEFAULT_SESSION_LENGTH;
+        // Phase 7.1 (D43): the plan, before anything is written. The panel is the Pro plan's; a session is refused
+        // PLAN_LIMIT_EXCEEDED when the month's generated questions are used up, or when a QUESTIONS session asks for more
+        // than are left (a ROUNDS or open-ended session asks what is left and then pauses, its stop worded).
+        if (personaKeys.some((k) => isPanelPersona(k))) await assertFeature(db, ctx, 'PANEL');
+        assertQuestionsLeft(await questionAllowance(db, ctx.workspaceId), length.mode === 'QUESTIONS' ? length.questions : 1);
         const session = await InterviewSessionRepository.create(db, ctx.workspaceId, {
             bookId,
             scope: parsed.scope,
