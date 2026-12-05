@@ -5,6 +5,7 @@ import { PageHeader } from '@/components/layout/PageHeader';
 import { BillingPanel } from '@/components/billing/BillingPanel';
 import { getWorkspacePageCtx } from '@/app-layer/context';
 import { getBillingPage } from '@/app-layer/usecases/billing';
+import { APP_ROUTES } from '@/lib/app-routes';
 
 export const metadata: Metadata = { title: 'Plan and billing — Inkquisitor' };
 export const dynamic = 'force-dynamic';
@@ -24,7 +25,7 @@ export default async function BillingPage({ params, searchParams }: { params: Pr
     const checkout = raw === 'success' || raw === 'cancelled' ? raw : null;
     return (
         <div className="space-y-section" data-testid="billing-page">
-            <PageHeader title={t('pageTitle')} description={t('pageDescription')} />
+            <PageHeader back={{ href: APP_ROUTES.settings(ctx.workspaceSlug), label: t('backToSettings') }} title={t('pageTitle')} description={t('pageDescription')} />
             <BillingPanel workspaceSlug={ctx.workspaceSlug} initial={view} checkout={checkout} />
         </div>
     );

@@ -3292,6 +3292,7 @@
     "billing": {
         "pageTitle": "Plan and billing",
         "pageDescription": "Your plan, this month's usage against it, and how to change it.",
+        "backToSettings": "Settings",
         "link": "Plan and billing",
         "linkHelp": "Your plan, this month's generated questions and AI spend, and upgrading or managing billing.",
         "selfHosted": "This server is self-hosted: every workspace has the Pro plan, and AI spend is held to the server's own monthly limit.",
