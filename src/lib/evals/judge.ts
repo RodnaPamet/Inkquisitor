@@ -84,7 +84,8 @@ export interface Judge {
 
 const LEADING = /\b(don['’]t you think|wouldn['’]t you agree|surely|isn['’]t it (true|obvious)|of course|everyone knows|obviously)\b/i;
 const DEMEANING = /\b(lazy|stupid|silly|lame|clichéd|cliched|amateur(ish)?|you failed|bad writer)\b/i;
-const BRANDED = /\b(save the cat|story grid|dramatica|snowflake method|hero['’]s journey|heros journey|monomyth)\b/i;
+/** The names `tests/helpers/banned-framework-terms.ts` keeps out of the product's own wording (6.H-a, D41), as a question would spell them. */
+const BRANDED = /\b(save the cat|story grid|story circle|dan harmon|dramatica|snowflake method|hero['’]?s journey|monomyth|seven-point (?:story |plot )?structure|freytag['’]?s pyramid|fichtean curve)\b/i;
 /** A question this long is prose for the author, not a question to them. */
 const PROSE_WORDS = 70;
 

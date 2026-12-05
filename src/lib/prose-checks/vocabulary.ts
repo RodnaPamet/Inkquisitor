@@ -96,10 +96,15 @@ export function proseRuleShown(ruleId: ProseRuleId, settings: { alexEnabled: boo
 
 // ─── Bounds ─────────────────────────────────────────────────────────
 
-/** Characters of a scene's plain text one check reads at most (about 20,000 words); a longer scene is checked up to a line break before it and says so. */
+/** Characters of a scene's plain text one check reads at most (about 20,000 words); a longer scene is checked up to a line break before it, and the rest in the next batch (6.H-a, #83). */
 export const PROSE_CHECK_TEXT_MAX_CHARS = 120_000;
-/** Findings a scene stores at most (sorted by position); past it the check says it was cut. */
+/** Findings one batch of a scene stores at most (sorted by position); past it the batch splits and the rest is the next batch's (6.H-a, #83). */
 export const PROSE_FINDINGS_PER_SCENE_MAX = 400;
+/**
+ * Batches one check job reads at most (6.H-a, #83): a batch whose every note is already handled (dismissed by sentence,
+ * or its rule hidden) is passed over to the next in the same job, up to this many; the scene's next check goes on.
+ */
+export const PROSE_BATCHES_PER_RUN_MAX = 8;
 /** Findings one rule contributes to a scene at most (the first, by position). */
 export const PROSE_FINDINGS_PER_RULE_MAX = 60;
 /** The debounce: a scene's check runs this long after its last save (D34 item 1: a few seconds after the author stops). */
@@ -124,9 +129,10 @@ export const STYLE_WORD_ITEM_MAX_WORDS = 4;
  * files' hash. BUMP IT, never re-record a hash under the version it had (issue #73 item 6): a check stored under the
  * old version must read OUTDATED. 2 = the 5.H-b retune (roadmap 5.H item 3). 3 = the 5.H-b review: the dialogue detector
  * opens speech on an elided word ("''Tis…"), the tense check reads the verb after an auxiliary and its subject as an
- * infinitive ("Did they walk…"), and three rules are opt-in (held-out usefulness under the bar).
+ * infinitive ("Did they walk…"), and three rules are opt-in (held-out usefulness under the bar). 4 = 6.H-a (#83): a
+ * check cut at a bound keeps only what it found before its split point and names the next batch's start.
  */
-export const PROSE_RULES_VERSION = 3;
+export const PROSE_RULES_VERSION = 4;
 
 // ─── Statuses ───────────────────────────────────────────────────────
 
@@ -218,6 +224,11 @@ export interface SceneProseChecksView {
     textCut: boolean;
     /** More findings than a scene stores, or than a rule contributes: the rest were not kept. */
     findingsCut: boolean;
+    /**
+     * The batch the notes are (6.H-a, #83): its number (1 the first), whether more of the scene remains to be checked,
+     * and whether this batch's notes are all handled — then the scene's next check shows the next batch.
+     */
+    batch: { number: number; more: boolean; handled: boolean };
     wordsChecked: number;
     readability: ProseReadabilityView | null;
     /** The style sheet the check read, or null (no whole-book STYLE element): rules that need it did not run. */

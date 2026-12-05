@@ -31,6 +31,7 @@ import { AppError, ForbiddenError, NotFoundError } from '@/lib/errors/types';
 import type { ScanResult } from '@/lib/storage/av-scan';
 import { addMember, createAccount, createBareUser, workspaceCtx } from '../helpers/workspaces';
 import { pdfText, pdfTextRuns } from '../helpers/pdf-text';
+import { seedMaterials } from '../helpers/materials';
 
 afterAll(() => prisma.$disconnect());
 
@@ -138,6 +139,43 @@ describe('the round trip', () => {
         const empty = await createBook(ctx, { title: 'Repetitive copy' });
         expect((await importBibleBundle(ctx, empty.id, first.bytes, { bookDetails: 'apply' }, clean)).elements.created).toBe(1);
         expect(Buffer.from((await exportBibleBundle(ctx, empty.id)).bytes).equals(Buffer.from(first.bytes))).toBe(true);
+    });
+
+    it('carries the materials export-only (6.H-a, #91): the import skips them, and every file it reads round-trips', async () => {
+        const other = workspaceCtx(await createAccount({ workspaceName: 'Materials desk' }));
+        const book = await createBook(other, { title: 'Lamp Road' });
+        await createElement(other, book.id, { kind: 'CHARACTER', name: 'Wren', slug: 'wren' });
+        await seedMaterials(other, book.id, 'heron');
+        const first = await exportBibleBundle(other, book.id);
+        const files = readZip(first.bytes, BUNDLE_ZIP_LIMITS);
+        const text = (name: string) => new TextDecoder().decode(files.get(name)!);
+        expect([...files.keys()].filter((n) => n.startsWith('materials/'))).toEqual(['materials/author-bio.md', 'materials/query-letter.md']);
+        expect(JSON.parse(text('manifest.json')).exportOnly).toEqual(['materials/']);
+        expect(text('materials/query-letter.md')).toMatch(/^# Query letter\n\n_Version 1\. A draft from your answers/);
+        expect(text('materials/query-letter.md')).toContain('Wren heron must choose between her village and her brother.');
+        expect(text('materials/author-bio.md')).toContain('Maren heron worked for twenty years as a river engineer.');
+
+        // Imported into an empty book of ANOTHER workspace: the materials are skipped, never written.
+        const third = workspaceCtx(await createAccount({ workspaceName: 'Empty desk' }));
+        const empty = await createBook(third, { title: 'Empty shelf' });
+        const report = await importBibleBundle(third, empty.id, first.bytes, { bookDetails: 'apply' }, clean);
+        expect(report.elements.created).toBe(1);
+        const second = readZip((await exportBibleBundle(third, empty.id)).bytes, BUNDLE_ZIP_LIMITS);
+        // Every file the import reads comes back byte for byte (the manifest included); only the export-only ones differ.
+        const readByImport = [...files.keys()].filter((n) => !n.startsWith('materials/'));
+        expect([...second.keys()]).toEqual(readByImport);
+        for (const n of readByImport) expect(Buffer.from(second.get(n)!).equals(Buffer.from(files.get(n)!))).toBe(true);
+
+        // A file in the materials directory the manifest does not name is still refused; and so is the directory
+        // when the manifest does not declare it export-only.
+        const planted = new Map(files);
+        planted.set('materials/notes.md', new TextEncoder().encode('# planted'));
+        expect((await refusalOf(importBibleBundle(third, empty.id, writeZip(planted), {}, clean))).problems).toContainEqual({ path: 'materials/notes.md', reason: 'UNEXPECTED_ENTRY' });
+        const undeclared = new Map(files);
+        const manifest = JSON.parse(text('manifest.json')) as Record<string, unknown>;
+        delete manifest.exportOnly;
+        undeclared.set('manifest.json', new TextEncoder().encode(JSON.stringify(manifest)));
+        expect((await refusalOf(importBibleBundle(third, empty.id, writeZip(undeclared), {}, clean))).problems).toContainEqual({ path: 'materials/query-letter.md', reason: 'UNEXPECTED_ENTRY' });
     });
 
     it('exporting an unchanged bible twice gives the same bytes', async () => {

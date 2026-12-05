@@ -6,6 +6,10 @@
  *   book.md                  the book's details as frontmatter; a contents list
  *   <kind>/_index.md         one per kind that has entries: the entries, linked
  *   <kind>/<slug>.md         one per element
+ *   materials/<kind>.md      EXPORT-ONLY (6.H-a, #91): the newest version of each submission material the book has,
+ *                            and the workspace's author bio, for reading. The manifest names the directory in
+ *                            `exportOnly`; an import never reads these files (a material is drafted from its own
+ *                            answers, not from a file), so the round trip holds for every file it does read.
  *
  * `<kind>` is the kind in lower case (`character`, `timeline_event`, `custom`),
  * the name of its template file. An index is `_index.md` because no slug can
@@ -72,6 +76,7 @@ import { isAlias, isMap, isNode, isScalar, parseDocument, stringify, visit } fro
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import type { FieldValue } from './field-values';
 import { BIBLE_KINDS, kindRank, type BibleElementStatus, type BibleKind, type BookStage } from './kinds';
+import { MATERIAL_KINDS, materialSlug, type MaterialKind } from '@/lib/materials/vocabulary';
 import { getFieldDef, getRelationType, getTemplate, relationFieldDefs } from './templates';
 
 export const BUNDLE_FORMAT = 'inkquisitor-bible';
@@ -142,18 +147,72 @@ export interface BundleElement {
     relations: readonly BundleRelation[];
 }
 
+/** One material's newest version, export-only (6.H-a, #91): its sentences (a keyword each, for KEYWORDS) and their paragraphs. */
+export interface BundleMaterial {
+    kind: MaterialKind;
+    versionNumber: number;
+    items: ReadonlyArray<{ text: string; para: boolean }>;
+}
+
 export interface BibleBundle {
     book: BundleBook;
     elements: readonly BundleElement[];
+    /** Export-only: present only when the book has a material version or the workspace an author bio, so a bundle (and a recorded bible version) without one is unchanged. */
+    materials?: readonly BundleMaterial[];
+}
+
+/** The export-only directory: written for reading, never imported (the manifest's `exportOnly`). */
+export const MATERIALS_DIRECTORY = 'materials';
+export const EXPORT_ONLY_DIRECTORIES = [`${MATERIALS_DIRECTORY}/`] as const;
+
+/** A material's file: `materials/<kind slug>.md`. */
+export function materialPath(kind: MaterialKind): string {
+    return `${MATERIALS_DIRECTORY}/${materialSlug(kind)}.md`;
+}
+
+/** The material a `materials/…` path names, exactly as `materialPath` spells it, or null. */
+export function materialOfPath(path: string): MaterialKind | null {
+    return MATERIAL_KINDS.find((k) => materialPath(k) === path) ?? null;
+}
+
+const MATERIAL_TITLES: Readonly<Record<MaterialKind, string>> = {
+    LOGLINE: 'Logline',
+    SYNOPSIS: 'Synopsis',
+    QUERY_LETTER: 'Query letter',
+    BLURB: 'Back-cover blurb',
+    COMPARABLE_TITLES: 'Comparable titles',
+    SERIES_POTENTIAL: 'Series potential',
+    STORE_DESCRIPTION: 'Store description',
+    KEYWORDS: 'Keywords and categories',
+    AUTHOR_BIO: 'Author bio',
+};
+
+/** A material as Markdown: its title, the draft label (D40), then its sentences in their paragraphs (keywords as a list). */
+export function materialMarkdown(m: BundleMaterial): string {
+    const lines = [`# ${MATERIAL_TITLES[m.kind]}`, '', `_Version ${m.versionNumber}. A draft from your answers: read every sentence before you use it. This file is for reading; an import does not read it._`, ''];
+    if (m.kind === 'KEYWORDS') {
+        for (const i of m.items) lines.push(`- ${i.text}`);
+    } else {
+        const paragraphs: string[][] = [];
+        for (const i of m.items) {
+            if (i.para || paragraphs.length === 0) paragraphs.push([]);
+            paragraphs[paragraphs.length - 1].push(i.text);
+        }
+        for (const p of paragraphs) lines.push(p.join(' '), '');
+        if (lines[lines.length - 1] === '') lines.pop();
+    }
+    return `${lines.join('\n')}\n`;
 }
 
 // ─── Writing ────────────────────────────────────────────────────────
 
 /** The manifest: the format, its version, and every kind's template field keys as of now. */
-export function bundleManifest(): { format: string; version: number; templateFields: Record<string, string[]> } {
+export function bundleManifest(): { format: string; version: number; templateFields: Record<string, string[]>; exportOnly: string[] } {
     const templateFields: Record<string, string[]> = {};
     for (const kind of BIBLE_KINDS) templateFields[kindDirectory(kind)] = getTemplate(kind).fields.map((f) => f.key);
-    return { format: BUNDLE_FORMAT, version: BUNDLE_VERSION, templateFields };
+    // Always declared (6.H-a), materials or none: so an export, imported into an empty book and exported again, keeps
+    // its manifest byte for byte, and the second export differs from the first only in the export-only files.
+    return { format: BUNDLE_FORMAT, version: BUNDLE_VERSION, templateFields, exportOnly: [...EXPORT_ONLY_DIRECTORIES] };
 }
 
 export const STATUS_WORDS: Readonly<Record<BibleElementStatus, string>> = { DRAFT: 'Draft', IN_PROGRESS: 'In progress', SETTLED: 'Settled' };
@@ -351,6 +410,7 @@ export function bundleFiles(bundle: BibleBundle): Map<string, string> {
     if (bundle.book.logline !== null) bookBody.push(bundle.book.logline, '');
     bookBody.push('## Contents', '', ...(contents.length > 0 ? contents : ['No entries yet.']), '');
     files.set(BOOK_FILE, withFrontmatter(bookFrontmatter(bundle.book), bookBody.join('\n')));
+    for (const m of bundle.materials ?? []) files.set(materialPath(m.kind), materialMarkdown(m));
 
     return new Map([...files.entries()].sort(([a], [b]) => compare(a, b)));
 }

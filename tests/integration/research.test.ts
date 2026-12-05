@@ -19,7 +19,8 @@
 import { createHash } from 'node:crypto';
 import { prisma } from '@/lib/db';
 import { runWithoutRls } from '@/lib/db/rls-middleware';
-import { createBook, updateBook } from '@/app-layer/usecases/books';
+import { createBook } from '@/app-layer/usecases/books';
+import { patchBook } from '../helpers/books';
 import { addRelation } from '@/app-layer/usecases/bible-relations';
 import { createElement, updateElementFields } from '@/app-layer/usecases/bible-elements';
 import { purgeDeletedBooks } from '@/app-layer/usecases/book-purge';
@@ -291,7 +292,7 @@ describe('queries never carry the book’s text (D9)', () => {
 
     it('the brief gate reads ALL the book’s stored text: its title and logline, and every relation’s note', async () => {
         const { ctx, bookId, elementId } = await setup();
-        await updateBook(ctx, bookId, { title: 'The Falconer of Hollow Mere Abbey', logline: 'A disgraced falconer must train a wild merlin before the winter hunt.' });
+        await patchBook(ctx, bookId, { title: 'The Falconer of Hollow Mere Abbey', logline: 'A disgraced falconer must train a wild merlin before the winter hunt.' });
         const other = await createElement(ctx, bookId, { kind: 'CHARACTER', name: 'Brother Aldo' });
         await addRelation(ctx, bookId, { fromElementId: elementId, toElementId: other.id, type: 'related_to', note: 'He secretly sold the abbey’s hawks to the smugglers of Rye.' });
         for (const question of [

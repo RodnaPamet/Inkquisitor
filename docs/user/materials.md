@@ -50,7 +50,9 @@ choose where a new paragraph starts. A sentence you change, or add, becomes **yo
 source; the sentences you leave alone keep theirs.
 
 Each draft and each edit is saved as a new version, and earlier versions are never changed. The button beside
-**Edit** shows how many versions there are; choose it to read them.
+**Edit** shows how many versions there are; choose it to read them. When there are two or more, **Compare two
+versions** shows what changed between any two of them, a sentence a line: pick the two versions to compare, newest
+against the one before it at first.
 
 ## A query letter for each agent
 
@@ -82,5 +84,7 @@ them. Owners and editors answer, draft and edit the author bio; readers can read
 ## Your data
 
 Your answers, drafts, agents' versions and bio are stored encrypted. They are included when you export your
-workspace. A book's materials are removed when the book is deleted for good; the author bio is removed with the
+workspace. The book's **Bible (Markdown)** export also carries the newest version of each material, and the author
+bio, as files to read in a `materials` folder. Importing that bundle into a book does not bring them back: a material
+is drafted from its own answers, never from a file. A book's materials are removed when the book is deleted for good; the author bio is removed with the
 workspace.

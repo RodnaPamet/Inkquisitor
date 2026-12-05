@@ -57,6 +57,12 @@ model SceneProseCheck {
   rulesNotRun      String[] @default([])
   textCut          Boolean  @default(false)
   findingsCut      Boolean  @default(false)
+  /// The batch this check is (6.H-a, #83): 1 the first; a cut check's next batch is read once its notes are handled.
+  batch            Int      @default(1)
+  /// Where this batch started: an offset into the scene's plain text (0 for the first; CHECK).
+  fromChar         Int      @default(0)
+  /// Where the next batch starts, or NULL: this batch reached the end of the text.
+  nextFrom         Int?
   charsChecked     Int
   wordsChecked     Int
   sentences        Int

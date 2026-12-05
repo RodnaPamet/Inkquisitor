@@ -36,6 +36,8 @@ import { executeProseCheck } from '@/app-layer/usecases/prose-check-run';
 import { scheduleProseCheck, type EnqueueProseCheck } from '@/app-layer/usecases/prose-check-schedule';
 import { clearProseDismissals, dismissProseFinding, getProseCheckSettings, getSceneProseChecks, requestSceneProseCheck, rerunChapterProseChecks, saveProseCheckSettings } from '@/app-layer/usecases/prose-checks';
 import { NotFoundError } from '@/lib/errors/types';
+import { getBookReadiness } from '@/app-layer/usecases/readiness';
+import { PROSE_FINDINGS_PER_RULE_MAX } from '@/lib/prose-checks/vocabulary';
 import { createAccount, workspaceCtx } from '../helpers/workspaces';
 import { purgeScene } from '../helpers/scene-purge';
 
@@ -166,6 +168,78 @@ describe('end to end: a save, the debounced job, the real worker, the margin', (
         ]);
         expect(view.findings[0].suggestion).toMatchObject({ replacement: '', matched: 'very ' });
         expect(view.checkedRevision).toBe(saved.revision);
+    });
+});
+
+describe('batches: a check cut at a bound goes on over the rest of the scene (6.H-a, #83)', () => {
+    const LINES = PROSE_FINDINGS_PER_RULE_MAX * 2 + 10;
+    const line = (i: number) => `Line ${i} came and he was very tired.`;
+
+    it('shows one batch, re-runs it while its notes stand, shows the next once they are handled, and reaches the end', async () => {
+        const own = (await createBook(ctx, { title: 'Batched book' })).id;
+        const chapter = await createChapter(ctx, own, { title: 'Long chapter' });
+        const scene = await createScene(ctx, own, { chapterId: chapter.id, title: 'Long scene' });
+        const html = Array.from({ length: LINES }, (_, i) => `<p>${line(i)}</p>`).join('');
+        const saved = await saveSceneText(ctx, own, scene.id, { html, baseRevision: 0 }, { enqueueProseCheck: async () => undefined });
+        const sceneId = scene.id;
+        const lineOf = (matched: { start: number }, text: string) => text.slice(0, matched.start).split('\n').length - 1;
+
+        await executeProseCheck({ workspaceId: ctx.workspaceId, sceneId });
+        const first = await getSceneProseChecks(ctx, own, sceneId);
+        expect(first.status).toBe('CHECKED');
+        expect(first.findingsCut).toBe(true);
+        expect(first.batch).toEqual({ number: 1, more: true, handled: false });
+        // The readiness item does not count the scene reviewed while more of it remains, even once its notes are handled.
+        const notReviewed = async () => {
+            const item = (await getBookReadiness(ctx, own)).stages.flatMap((s) => s.items).find((i) => i.id === 'revision.prose_checks')!;
+            return item.missing.entries.find((e) => e.kind === 'SCENE' && e.id === sceneId);
+        };
+        expect(await notReviewed()).toMatchObject({ lacks: ['NOTES', 'MORE_NOTES'] });
+
+        // A re-run with its notes standing shows the SAME batch.
+        await executeProseCheck({ workspaceId: ctx.workspaceId, sceneId });
+        const again = await getSceneProseChecks(ctx, own, sceneId);
+        expect(again.batch.number).toBe(1);
+        expect(again.findings.map((f) => [f.ruleId, f.start])).toEqual(first.findings.map((f) => [f.ruleId, f.start]));
+
+        // Handle every batch in turn: each note dismissed; only the last dismissal of a batch queues the next.
+        const seenLines: number[] = [];
+        let view = again;
+        const text = Array.from({ length: LINES }, (_, i) => line(i)).join('\n');
+        for (let batch = 1; ; batch++) {
+            expect(view.batch.number).toBe(batch);
+            seenLines.push(...view.findings.filter((f) => f.ruleId === 'intensifiers').map((f) => lineOf(f, text)));
+            const queued: string[] = [];
+            const results = [];
+            for (const f of view.findings) results.push(await dismissProseFinding(ctx, own, { findingId: f.id }, { enqueue: async (payload) => void queued.push(payload.sceneId) }));
+            if (!view.batch.more) {
+                expect(results.every((r) => r.nextBatch === null)).toBe(true);
+                expect(queued).toEqual([]);
+                break;
+            }
+            expect(results.slice(0, -1).every((r) => r.nextBatch === null)).toBe(true);
+            expect(results[results.length - 1].nextBatch).toBe('SCHEDULED');
+            expect(queued).toEqual([sceneId]);
+            const handled = await getSceneProseChecks(ctx, own, sceneId);
+            expect(handled.batch).toEqual({ number: batch, more: true, handled: true });
+            expect(await notReviewed()).toMatchObject({ lacks: ['MORE_NOTES'] });
+            await executeProseCheck({ workspaceId: ctx.workspaceId, sceneId });
+            view = await getSceneProseChecks(ctx, own, sceneId);
+            if (batch > 10) throw new Error('no progress');
+        }
+        // Every line's intensifier was shown exactly once, over the batches, and the scene now reads reviewed.
+        expect(seenLines).toEqual(Array.from({ length: LINES }, (_, i) => i));
+        expect(view.batch.number).toBeGreaterThanOrEqual(3);
+        expect(await notReviewed()).toBeUndefined();
+
+        // A changed text starts again from the first batch; batches whose notes are all handled already are passed
+        // over in the same job, so the author is shown only what is new.
+        await saveSceneText(ctx, own, sceneId, { html: `${html}<p>At the end he was really very cold.</p>`, baseRevision: saved.revision }, { enqueueProseCheck: async () => undefined });
+        await executeProseCheck({ workspaceId: ctx.workspaceId, sceneId });
+        const changed = await getSceneProseChecks(ctx, own, sceneId);
+        expect(changed.batch.number).toBeGreaterThan(1);
+        expect(changed.findings.length).toBeGreaterThan(0);
+        expect(changed.findings.every((f) => f.matched !== '' && f.start >= text.length)).toBe(true);
     });
 });
 

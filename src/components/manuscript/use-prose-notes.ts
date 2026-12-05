@@ -80,6 +80,10 @@ export function useProseNotes(opts: UseProseNotesOptions): ProseNotes {
     const asked = useRef(false);
     const live = useRef(true);
     const checkNowRef = useRef<(() => Promise<void>) | null>(null);
+    const viewRef = useRef<SceneProseChecksView | null>(null);
+    useEffect(() => {
+        viewRef.current = view;
+    }, [view]);
 
     const read = useCallback(async (): Promise<SceneProseChecksView | null> => {
         try {
@@ -100,16 +104,20 @@ export function useProseNotes(opts: UseProseNotesOptions): ProseNotes {
         timer.current = null;
     };
 
-    /** Read after `ms`; read again while the check is behind the text, at most `REREADS_MAX` times. */
+    /**
+     * Read after `ms`; read again while the check is behind the text — or, when `nextAfter` names a batch whose notes
+     * are handled (#83), until a later batch has landed — at most `REREADS_MAX` times.
+     */
     const readSoon = useCallback(
-        (ms: number) => {
+        (ms: number, nextAfter: number | null = null) => {
             clearTimer();
             let wait = ms;
             const tick = () => {
                 timer.current = null;
                 void read().then((v) => {
                     if (!v || !live.current) return;
-                    const behind = v.status === 'PENDING' || v.status === 'NOT_CHECKED' || v.status === 'OUTDATED';
+                    const waitingForBatch = nextAfter !== null && v.status === 'CHECKED' && v.batch.more && v.batch.number <= nextAfter;
+                    const behind = v.status === 'PENDING' || v.status === 'NOT_CHECKED' || v.status === 'OUTDATED' || waitingForBatch;
                     if (!behind) {
                         setStalled(false);
                     } else if (rereads.current < REREADS_MAX) {
@@ -139,7 +147,9 @@ export function useProseNotes(opts: UseProseNotesOptions): ProseNotes {
             setStalled(false);
             if (r.scheduled === 'SCHEDULED') {
                 rereads.current = 0;
-                readSoon(rereadMs);
+                // "Check the rest" (#83): a handled batch waits for the next one to land.
+                const v = viewRef.current;
+                readSoon(rereadMs, v && v.status === 'CHECKED' && v.batch.more && v.batch.handled ? v.batch.number : null);
             }
         } catch {
             if (live.current) setScheduled('UNAVAILABLE');
@@ -190,14 +200,20 @@ export function useProseNotes(opts: UseProseNotesOptions): ProseNotes {
             // The page takes the note off the editor itself (`removeNote`): its place there has moved with the text.
             setView((v) => (v ? { ...v, findings: v.findings.filter((f) => f.id !== findingId), dismissed: v.dismissed + 1 } : v));
             try {
-                await bibleFetch(MANUSCRIPT_API.proseDismissals(workspaceSlug, bookId), { method: 'POST', body: { findingId } });
+                const r = await bibleFetch<{ nextBatch?: ScheduleState }>(MANUSCRIPT_API.proseDismissals(workspaceSlug, bookId), { method: 'POST', body: { findingId } });
+                // The batch's last note (#83): the server queued the next batch; read until it lands.
+                const v = viewRef.current;
+                if (r?.nextBatch === 'SCHEDULED' && v && live.current) {
+                    rereads.current = 0;
+                    readSoon(rereadMs, v.batch.number);
+                }
                 return true;
             } catch {
                 void read();
                 return false;
             }
         },
-        [workspaceSlug, bookId, read],
+        [workspaceSlug, bookId, read, readSoon, rereadMs],
     );
 
     const turnRuleOff = useCallback(

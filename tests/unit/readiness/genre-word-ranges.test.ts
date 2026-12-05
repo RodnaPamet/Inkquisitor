@@ -75,6 +75,12 @@ describe('matching a book’s genre and audience', () => {
         ['Dystopian', 'Young adult', 'young-adult'],
         ['Mystery', 'Middle grade', 'middle-grade'],
         [null, 'Middle grade', 'middle-grade'],
+        // Historical fiction (owner decision 2026-12-04, #81); the longer alias stands, so these stay their genre.
+        ['Historical fiction', 'Adult', 'adult-historical'],
+        ['Historical novel', 'adult', 'adult-historical'],
+        ['Historical romance', 'adult', 'adult-romance'],
+        ['Historical fantasy', 'adult', 'adult-fantasy'],
+        ['Historical fiction', 'Young adult', 'young-adult'],
     ] as const)('%s / %s → %s', (genre, audience, key) => {
         expect(resolveWordRange(genre, audience)).toMatchObject({ status: 'RANGE', range: { key } });
     });
@@ -84,11 +90,20 @@ describe('matching a book’s genre and audience', () => {
         ['  ', 'adult', 'NO_GENRE'],
         ['Cookery', 'adult', 'GENRE_UNMAPPED'],
         ['Fantasy romance', 'adult', 'GENRE_AMBIGUOUS'],
+        ['Historical mystery', 'adult', 'GENRE_AMBIGUOUS'],
         ['Fantasy', null, 'NO_AUDIENCE'],
         ['Fantasy', 'Retired sailors', 'AUDIENCE_UNMAPPED'],
         ['Fantasy', 'adult and young adult', 'AUDIENCE_UNMAPPED'],
     ] as const)('%s / %s is not assessed: %s', (genre, audience, reason) => {
         expect(resolveWordRange(genre, audience)).toEqual({ status: 'NOT_ASSESSED', reason });
+    });
+
+    it('historical fiction: 90,000–120,000 words, one range for both paths, unverified until the owner reviews it', () => {
+        const r = GENRE_RANGES.ranges.find((x) => x.key === 'adult-historical');
+        expect(r).toMatchObject({ minWords: 90_000, maxWords: 120_000, reviewedAt: null, reviewedBy: null });
+        expect(r!.sources.every((x) => x.verified === false)).toBe(true);
+        // One range a genre: the file has no per-path ranges, so self-publishing reads the same one.
+        expect(Object.keys(r!).sort()).toEqual(['audience', 'genre', 'key', 'label', 'maxWords', 'minWords', 'reviewedAt', 'reviewedBy', 'sources']);
     });
 
     it('a word inside another word never matches ("fantasyland" is not fantasy)', () => {

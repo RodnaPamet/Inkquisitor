@@ -8,7 +8,7 @@ import * as path from 'node:path';
 import en from '../../../messages/en.json';
 import { NOT_ASSESSED_REASONS, READINESS_ITEM_IDS } from '@/lib/readiness/vocabulary';
 import { GENRE_RANGES } from '@/lib/readiness/genre-ranges';
-import { BANNED_FRAMEWORK_TERMS } from '../../helpers/banned-framework-terms';
+import { frameworkNamesIn } from '../../helpers/banned-framework-terms';
 
 /** An item's label, as next-intl resolves `readiness.item.<id>` (the dot is nesting). */
 function labelOf(id: string): unknown {
@@ -26,13 +26,12 @@ describe('readiness wording', () => {
     const readiness = (en as Record<string, unknown>).readiness as Record<string, Record<string, unknown>>;
 
     it('names no craft framework anywhere on the page', () => {
-        const text = strings(readiness).join('\n').toLowerCase();
-        for (const term of BANNED_FRAMEWORK_TERMS) expect(text).not.toContain(term);
+        expect(frameworkNamesIn(strings(readiness).join('\n'))).toEqual([]);
     });
 
     it('the check itself finds a planted framework name', () => {
-        const text = strings({ ...readiness, planted: 'Hit every Save the Cat beat' }).join('\n').toLowerCase();
-        expect(BANNED_FRAMEWORK_TERMS.some((term) => text.includes(term))).toBe(true);
+        const text = strings({ ...readiness, planted: 'Hit every Save the Cat beat' }).join('\n');
+        expect(frameworkNamesIn(text).map((h) => h.name)).toEqual(['Save the Cat']);
     });
 
     it('every item and every not-assessed reason is worded', () => {
@@ -49,14 +48,12 @@ describe('the help page (docs/user/readiness.md)', () => {
     });
 
     it('names no craft framework either (the page and its help are held to the same list)', () => {
-        const text = doc.toLowerCase();
-        for (const term of BANNED_FRAMEWORK_TERMS) expect(text).not.toContain(term);
+        expect(frameworkNamesIn(doc)).toEqual([]);
         // The word ranges' labels and aliases are shown too, and the drop-on-purpose wording the help page describes.
-        const ranges = strings(GENRE_RANGES).join('\n').toLowerCase();
-        for (const term of BANNED_FRAMEWORK_TERMS) expect(ranges).not.toContain(term);
-        const drop = strings(((en as Record<string, unknown>).continuity as Record<string, Record<string, unknown>>).threads.drop).join('\n').toLowerCase();
+        expect(frameworkNamesIn(strings(GENRE_RANGES).join('\n'))).toEqual([]);
+        const drop = strings(((en as Record<string, unknown>).continuity as Record<string, Record<string, unknown>>).threads.drop).join('\n');
         expect(drop).not.toBe('');
-        for (const term of BANNED_FRAMEWORK_TERMS) expect(drop).not.toContain(term);
+        expect(frameworkNamesIn(drop)).toEqual([]);
     });
 
     it('lists every word range of the file with its figures', () => {

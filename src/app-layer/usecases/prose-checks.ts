@@ -13,7 +13,9 @@
  *   rerunChapterProseChecks  the author re-runs a chapter: every scene queued
  *   dismissProseFinding      one note dismissed: its rule and its sentence's
  *                            keyed hash, so it stays dismissed while the
- *                            sentence is unchanged and comes back when it changes
+ *                            sentence is unchanged and comes back when it changes;
+ *                            the last standing note of a batch with more of the
+ *                            scene after it queues the next batch (6.H-a, #83)
  *   clearProseDismissals     every dismissal of the book removed
  *   getProseCheckSettings / saveProseCheckSettings   rules off for the book, the
  *                            inclusive-language switch (off by default), the
@@ -89,6 +91,7 @@ export async function getSceneProseChecks(ctx: WorkspaceRequestContext, bookId: 
             checkedRevision: check?.revision ?? null,
             textCut: check?.textCut ?? false,
             findingsCut: check?.findingsCut ?? false,
+            batch: { number: check?.batch ?? 1, more: (check?.nextFrom ?? null) !== null, handled: false },
             wordsChecked: check?.wordsChecked ?? 0,
             readability:
                 check && check.readingEase !== null && check.gradeLevel !== null
@@ -135,7 +138,7 @@ export async function getSceneProseChecks(ctx: WorkspaceRequestContext, bookId: 
                 suggestion: s && PROSE_RULES[r.ruleId].suggests && s.end <= text.length ? { ...s, matched: text.slice(s.start, s.end) } : null,
             });
         }
-        return { ...base, findings, dismissed: dismissedCount, hiddenByRule };
+        return { ...base, batch: { ...base.batch, handled: findings.length === 0 && rows.every((r) => r.end <= text.length) }, findings, dismissed: dismissedCount, hiddenByRule };
     });
 }
 
@@ -179,19 +182,31 @@ export async function rerunChapterProseChecks(
 }
 
 /** Dismiss one note (`bible.edit`): its rule and its sentence's key, so it stays dismissed while the sentence reads the same. */
-export async function dismissProseFinding(ctx: WorkspaceRequestContext, bookId: string, input: unknown): Promise<{ dismissed: true }> {
+export async function dismissProseFinding(
+    ctx: WorkspaceRequestContext,
+    bookId: string,
+    input: unknown,
+    deps: { enqueue?: EnqueueProseCheck } = {},
+): Promise<{ dismissed: true; nextBatch: ProseCheckScheduled | null }> {
     await assertPermission(ctx, 'bible.edit');
-    return runInWorkspaceContext(ctx, async (db) => {
+    const done = await runInWorkspaceContext(ctx, async (db) => {
         // The book first: a deleted book answers 404 whatever the body says.
         await requireBook(db, ctx, bookId);
         const parsed = DismissProseFindingInput.parse(input);
         const finding = await ProseCheckRepository.findFinding(db, ctx.workspaceId, parsed.findingId);
         if (!finding || finding.check.bookId !== bookId) throw new NotFoundError('That note is gone.', { reason: 'FINDING_GONE' });
         await ProseCheckRepository.dismiss(db, ctx.workspaceId, bookId, finding.ruleId, finding.sentenceKey, PROSE_DISMISSALS_PER_BOOK_MAX);
+        // The batch handled (#83): no note of a shown rule left standing on a check with more of the scene after it.
+        const handled =
+            finding.check.nextFrom !== null &&
+            (await ProseCheckRepository.standingNotes(db, ctx.workspaceId, bookId, finding.check.id, (await readBookCheckSetup(db, ctx.workspaceId, bookId)).shownRules)) === 0;
         // AUDIT LAST: ids and the rule, never the sentence.
         await logEvent(ctx, { action: 'PROSE_FINDING_DISMISSED', entityType: 'ProseFinding', entityId: finding.id, details: { bookId, sceneId: finding.check.sceneId, ruleId: finding.ruleId } }, { db });
-        return { dismissed: true as const };
+        return { sceneId: finding.check.sceneId, handled };
     });
+    // After the commit: the next batch's check reads the dismissal.
+    const nextBatch = done.handled ? await scheduleProseCheck(ctx.workspaceId, done.sceneId, { delayMs: 0, enqueue: deps.enqueue }) : null;
+    return { dismissed: true as const, nextBatch };
 }
 
 /** Remove every dismissal of the book (`bible.edit`): the notes come back at the next read. */

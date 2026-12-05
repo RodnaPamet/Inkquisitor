@@ -11,6 +11,7 @@
  * (rule 6: an item over zero things — no scenes, no threads, no facts — says so and why, never "done"). There is NO
  * single score: no percentage of the whole book is computed anywhere.
  */
+import type { MaterialKind } from '@/lib/materials/vocabulary';
 
 export const READINESS_STAGES = ['CONCEPT', 'OUTLINE', 'DRAFT', 'REVISION', 'SUBMISSION'] as const;
 export type ReadinessStage = (typeof READINESS_STAGES)[number];
@@ -47,6 +48,14 @@ export const READINESS_ITEM_IDS = [
     'submission.word_count',
     'submission.logline',
     'submission.no_empty_scenes',
+    // Phase 6.H-a (#91): the 6.3 materials each path submits with, one item a material.
+    'submission.synopsis',
+    'submission.query_letter',
+    'submission.comparable_titles',
+    'submission.blurb',
+    'submission.store_description',
+    'submission.keywords',
+    'submission.author_bio',
 ] as const;
 export type ReadinessItemId = (typeof READINESS_ITEM_IDS)[number];
 
@@ -86,6 +95,8 @@ export const NOT_ASSESSED_REASONS = [
     'NOTHING_FROM_ANSWERS',
     /** Every scene checked so far is clean, but some scenes' texts could not be compared in one read (the bound). */
     'PROSE_COMPARE_CUT',
+    /** No material (6.3) has a version yet, for this book or the workspace's author bio: nothing to check (6.H-a, #91). */
+    'NO_MATERIALS',
 ] as const;
 export type NotAssessedReason = (typeof NOT_ASSESSED_REASONS)[number];
 
@@ -98,6 +109,29 @@ export const READINESS_MISSING_SHOWN_MAX = 10;
  */
 export const READINESS_PROSE_TEXT_BYTES_MAX = 16 * 1024 * 1024;
 
+/**
+ * The 6.3 materials a final checklist holds (6.H-a, #91), and the paths each belongs to. The logline item reads the
+ * book's own logline (6.1); the drafted LOGLINE material and SERIES_POTENTIAL are optional and in neither list.
+ */
+export const SUBMISSION_MATERIALS = {
+    SYNOPSIS: ['TRADITIONAL'],
+    QUERY_LETTER: ['TRADITIONAL'],
+    COMPARABLE_TITLES: ['TRADITIONAL'],
+    BLURB: ['SELF_PUBLISHING'],
+    STORE_DESCRIPTION: ['SELF_PUBLISHING'],
+    KEYWORDS: ['SELF_PUBLISHING'],
+    AUTHOR_BIO: ['TRADITIONAL', 'SELF_PUBLISHING'],
+} as const satisfies Partial<Record<MaterialKind, readonly PublishingPath[]>>;
+export type SubmissionMaterialKind = keyof typeof SUBMISSION_MATERIALS;
+export const SUBMISSION_MATERIAL_KINDS = Object.keys(SUBMISSION_MATERIALS) as SubmissionMaterialKind[];
+
+/**
+ * A material's newest version as the checklist reads it: none drafted, CURRENT, or OUTDATED (an answer it cites was
+ * answered again or cleared, or a fact it cites was invalidated, since it was drafted).
+ */
+export const MATERIAL_CURRENCIES = ['NONE', 'OUTDATED', 'CURRENT'] as const;
+export type MaterialCurrency = (typeof MATERIAL_CURRENCIES)[number];
+
 /** Where the place that closes an item, or one entry of it, is. Mapped to a URL through `APP_ROUTES` (`links.ts`). */
 export type ReadinessLink =
     | { to: 'bookDetails' }
@@ -107,7 +141,8 @@ export type ReadinessLink =
     | { to: 'manuscript' }
     | { to: 'scene'; sceneId: string }
     | { to: 'sceneCard'; sceneId: string }
-    | { to: 'continuity'; section: 'contradictions' | 'draft' | 'threads' | 'stale' };
+    | { to: 'continuity'; section: 'contradictions' | 'draft' | 'threads' | 'stale' }
+    | { to: 'material'; material: SubmissionMaterialKind };
 
 /** One thing an item finds missing. `name` is the entry's own (an element's name, a scene's or thread's title), or null. */
 export type MissingEntry =
@@ -120,14 +155,18 @@ export type MissingEntry =
           /** 1-based place in manuscript order among the live scenes. */
           position: number;
           title: string | null;
-          /** What the scene lacks: POV, OUTCOME, TEXT (no words), NOT_CHECKED (prose check not current), NOTES (notes left). */
-          lacks: Array<'POV' | 'OUTCOME' | 'TEXT' | 'NOT_CHECKED' | 'NOTES'>;
+          /**
+           * What the scene lacks: POV, OUTCOME, TEXT (no words), NOT_CHECKED (prose check not current), NOTES (notes
+           * left), MORE_NOTES (the check was cut and the rest of the scene is checked once these notes are handled, #83).
+           */
+          lacks: Array<'POV' | 'OUTCOME' | 'TEXT' | 'NOT_CHECKED' | 'NOTES' | 'MORE_NOTES'>;
           /** Prose notes still standing (NOTES), else 0. */
           notes: number;
           link: ReadinessLink;
       }
     | { kind: 'THREAD'; id: string; threadKind: 'PROMISE' | 'CLUE'; title: string | null; state: string; link: ReadinessLink }
-    | { kind: 'STALE'; id: string; elementId: string; elementName: string | null; upstreamName: string | null; link: ReadinessLink };
+    | { kind: 'STALE'; id: string; elementId: string; elementName: string | null; upstreamName: string | null; link: ReadinessLink }
+    | { kind: 'MATERIAL'; material: SubmissionMaterialKind; state: 'NONE' | 'OUTDATED'; link: ReadinessLink };
 
 export interface WordRangeView {
     key: string;
@@ -144,7 +183,9 @@ export type ItemMeasure =
     /** How many are open (an item done when none is). */
     | { kind: 'open'; open: number }
     /** The manuscript's words against a genre's usual range. */
-    | { kind: 'words'; words: number; range: WordRangeView; position: 'BELOW' | 'WITHIN' | 'ABOVE' };
+    | { kind: 'words'; words: number; range: WordRangeView; position: 'BELOW' | 'WITHIN' | 'ABOVE' }
+    /** A material's newest version (6.H-a, #91): its number (0: none) and whether it is current. */
+    | { kind: 'material'; state: MaterialCurrency; versionNumber: number };
 
 export interface ReadinessItemResult {
     id: ReadinessItemId;
@@ -192,7 +233,8 @@ export interface BookReadinessView {
      * The book's details the Concept items read (for the details form on the page), and the pen name every export
      * prints (6.2, owner decision 2026-12-04; null prints the workspace OWNER's account name).
      */
-    details: { logline: string | null; genre: string | null; audience: string | null; penName: string | null };
+    /** `version` is the book details' version (6.H-a, #82): the details form sends it as `baseVersion`. */
+    details: { logline: string | null; genre: string | null; audience: string | null; penName: string | null; version: number };
 }
 
 /** Counts of a list of results: how many are done, missing, not assessed. Never a percentage. */

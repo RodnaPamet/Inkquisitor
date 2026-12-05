@@ -183,8 +183,33 @@ function runMarkdown(run: SceneRun): string {
         .join('\\\n');
 }
 
+/**
+ * What escaping single characters cannot prevent, because it depends on where a LINE starts (review of 6.H-a, #86): an
+ * ordered-list marker (`1984. The war…` would start a list numbered 1984; `1. ` after a hard break would interrupt the
+ * paragraph), a setext underline (a line of `=` after a hard break turns the paragraph into a heading), four spaces of
+ * indent at a block's start (an indented code block) and an entity reference (`&copy;` would print ©). `-`, `#`, `*`,
+ * `+`, `>`, `<` and the fences are escaped by `markdownText` already.
+ */
+const MD_ORDERED_MARKER = /^([ \t]*\d{1,9})([.)])(?=[ \t]|$)/;
+const MD_SETEXT_LINE = /^([ \t]*)(=+[ \t]*)$/;
+const MD_ENTITY = /&(?=#?[0-9A-Za-z]+;)/g;
+
+function blockLines(text: string): string {
+    return text
+        .replace(MD_ENTITY, '\\&')
+        .replace(/^[ \t]+/, '')
+        .split('\n')
+        .map((line) => line.replace(MD_SETEXT_LINE, '$1\\$2').replace(MD_ORDERED_MARKER, '$1\\$2'))
+        .join('\n');
+}
+
+/** A heading's or the byline's text: one line (a stored title never breaks the heading it is in), escaped. */
+function markdownLine(text: string): string {
+    return markdownText(text.replace(/\s+/g, ' ').trim()).replace(MD_ENTITY, '\\&');
+}
+
 function blockMarkdown(block: SceneBlock, number: number): string {
-    const text = block.runs.map(runMarkdown).join('');
+    const text = blockLines(block.runs.map(runMarkdown).join(''));
     switch (block.kind) {
         case 'rule':
             return SEPARATOR;
@@ -202,19 +227,52 @@ function blockMarkdown(block: SceneBlock, number: number): string {
     }
 }
 
+export interface ManuscriptMarkdownOptions {
+    /**
+     * Print each scene's title as a heading (the 5.H-a workspace export: the author's own copy, labels included). The
+     * publishing export (6.H-a, #86) passes false: a scene's title is the author's working label and is not printed,
+     * every scene after a chapter's first is parted by `* * *`, and a rule at either end of a scene is dropped, as the
+     * DOCX, EPUB and print interior lay it out.
+     */
+    sceneTitles?: boolean;
+    /** A byline line under the title ("by …"), escaped; none when null or absent. */
+    byline?: string | null;
+}
+
 /** The manuscript as Markdown (deterministic; a trailing newline). */
-export function manuscriptMarkdown(m: ExportManuscript): string {
-    const out: string[] = [`# ${markdownText(m.bookTitle)}`];
+export function manuscriptMarkdown(m: ExportManuscript, opts: ManuscriptMarkdownOptions = {}): string {
+    const titles = opts.sceneTitles ?? true;
+    const out: string[] = [`# ${markdownLine(m.bookTitle)}`];
+    if (opts.byline) out.push(`by ${markdownLine(opts.byline)}`);
     const level = m.singleDefaultPart ? 0 : 1;
+    let scenesInChapter = 0;
     for (const item of outline(m)) {
-        if (item.kind === 'part') out.push(`## ${markdownText(item.title)}`);
-        else if (item.kind === 'chapter') out.push(`${'#'.repeat(2 + level)} ${markdownText(item.title)}`);
-        else {
+        if (item.kind === 'part') out.push(`## ${markdownLine(item.title)}`);
+        else if (item.kind === 'chapter') {
+            out.push(`${'#'.repeat(2 + level)} ${markdownLine(item.title)}`);
+            scenesInChapter = 0;
+        } else if (titles) {
             if (item.separate) out.push(SEPARATOR);
-            if (item.title !== null) out.push(`${'#'.repeat(3 + level)} ${markdownText(item.title)}`);
+            if (item.title !== null) out.push(`${'#'.repeat(3 + level)} ${markdownLine(item.title)}`);
             const numbers = numbered(item.scene.blocks);
             item.scene.blocks.forEach((b, i) => out.push(blockMarkdown(b, numbers[i])));
+        } else {
+            const blocks = sceneBlocksTrimmed(item.scene.blocks);
+            if (blocks.length === 0) continue;
+            if (scenesInChapter > 0) out.push(SEPARATOR);
+            scenesInChapter++;
+            const numbers = numbered(blocks);
+            blocks.forEach((b, i) => out.push(blockMarkdown(b, numbers[i])));
         }
     }
     return `${out.join('\n\n')}\n`;
+}
+
+/** A scene's blocks without a rule at either end (the scene break between scenes stands for it). */
+function sceneBlocksTrimmed(blocks: readonly SceneBlock[]): SceneBlock[] {
+    let start = 0;
+    let end = blocks.length;
+    while (start < end && blocks[start].kind === 'rule') start++;
+    while (end > start && blocks[end - 1].kind === 'rule') end--;
+    return blocks.slice(start, end);
 }

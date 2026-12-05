@@ -13,7 +13,7 @@
  */
 import { useState } from 'react';
 import Link from 'next/link';
-import { useTranslations } from 'next-intl';
+import { useFormatter, useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { EntityDetailLayout } from '@/components/layout/EntityDetailLayout';
 import { Button } from '@/components/ui/button';
@@ -37,7 +37,7 @@ import {
     type StageCounts,
 } from '@/lib/readiness/vocabulary';
 import { useApiErrorMessage } from '@/components/bible/error-messages';
-import { reasonOf } from '@/lib/bible/api-client';
+import { conflictVersionOf, reasonOf } from '@/lib/bible/api-client';
 
 export interface ReadinessPageProps {
     workspaceSlug: string;
@@ -77,6 +77,9 @@ function MissingLine({ entry, workspaceSlug, bookId }: { entry: MissingEntry; wo
         case 'STALE':
             text = t('stale', { element: entry.elementName ?? t('unknownElement'), upstream: entry.upstreamName ?? t('unknownElement') });
             break;
+        case 'MATERIAL':
+            text = t(`material.${entry.state}`);
+            break;
     }
     return (
         <li>
@@ -89,13 +92,15 @@ function MissingLine({ entry, workspaceSlug, bookId }: { entry: MissingEntry; wo
 
 function MeasureText({ item }: { item: ReadinessItemResult }) {
     const t = useTranslations('readiness.measure');
+    const format = useFormatter();
     const m = item.measure;
     if (!m) return null;
     if (m.kind === 'ratio') return <span>{t('ratio', { done: m.done, total: m.total })}</span>;
     if (m.kind === 'open') return <span>{t('open', { count: m.open })}</span>;
+    if (m.kind === 'material') return <span data-testid="readiness-material-state">{m.state === 'NONE' ? t('materialNone') : t(`material${m.state}`, { version: m.versionNumber })}</span>;
     return (
         <span>
-            {t('words', { words: m.words.toLocaleString(), range: m.range.label, min: m.range.minWords.toLocaleString(), max: m.range.maxWords.toLocaleString() })} · {t(m.position)}
+            {t('words', { words: format.number(m.words), range: m.range.label, min: format.number(m.range.minWords), max: format.number(m.range.maxWords) })} · {t(m.position)}
             {m.range.reviewed ? null : (
                 <>
                     {' '}
@@ -172,6 +177,11 @@ function BookDetails({ workspaceSlug, bookId, details, canEdit, onSaved }: { wor
     const [audience, setAudience] = useState(details.audience ?? '');
     const [penName, setPenName] = useState(details.penName ?? '');
     const [saving, setSaving] = useState(false);
+    // #82: the version the edit began from. A save refused VERSION_CONFLICT holds the edits and asks: reload (the
+    // edits go) or keep them (re-based onto the version that stands, sent only when the author saves again). Never a
+    // silent retry over a newer version.
+    const [baseVersion, setBaseVersion] = useState(details.version);
+    const [conflict, setConflict] = useState<number | null>(null);
     const orNull = (v: string) => (v.trim() === '' ? null : v);
     return (
         <Card className="space-y-default p-default" aria-labelledby={`${BOOK_DETAILS_ANCHOR}-title`} id={BOOK_DETAILS_ANCHOR}>
@@ -181,14 +191,44 @@ function BookDetails({ workspaceSlug, bookId, details, canEdit, onSaved }: { wor
                 </h2>
                 <p className="text-sm text-content-muted">{t('help')}</p>
             </div>
+            {canEdit && conflict !== null ? (
+                <div role="alert" className="space-y-tight rounded-md border border-border-emphasis p-default text-sm" data-testid="readiness-details-conflict">
+                    <p className="text-content-default">{t('conflict')}</p>
+                    <div className="flex flex-wrap gap-tight">
+                        <Button
+                            type="button"
+                            variant="secondary"
+                            id="readiness-details-reload"
+                            onClick={() => {
+                                setConflict(null);
+                                void onSaved();
+                            }}
+                        >
+                            {t('conflictReload')}
+                        </Button>
+                        <Button
+                            type="button"
+                            variant="secondary"
+                            id="readiness-details-keep"
+                            onClick={() => {
+                                setBaseVersion(conflict);
+                                setConflict(null);
+                            }}
+                        >
+                            {t('conflictKeep')}
+                        </Button>
+                    </div>
+                </div>
+            ) : null}
             {canEdit ? (
                 <form
                     className="space-y-default"
                     onSubmit={async (e) => {
                         e.preventDefault();
-                        // Only the fields the author changed: the book's PATCH carries no base version, so sending the
-                        // others back would overwrite a change made elsewhere since this page loaded (a lost update).
-                        const body: Record<string, string | null> = {};
+                        // Only the fields the author changed, with the version the edit began from (#82): a newer one
+                        // is refused, and a field the author left alone is never sent back over a change made elsewhere.
+                        if (conflict !== null) return;
+                        const body: Record<string, string | number | null> = {};
                         if (orNull(logline) !== details.logline) body.logline = orNull(logline);
                         if (orNull(genre) !== details.genre) body.genre = orNull(genre);
                         if (orNull(audience) !== details.audience) body.audience = orNull(audience);
@@ -197,13 +237,16 @@ function BookDetails({ workspaceSlug, bookId, details, canEdit, onSaved }: { wor
                             toast.success(t('saved'));
                             return;
                         }
+                        body.baseVersion = baseVersion;
                         setSaving(true);
                         try {
                             await bibleFetch<{ book: BookView }>(BIBLE_API.book(workspaceSlug, bookId), { method: 'PATCH', body });
                             toast.success(t('saved'));
                             await onSaved();
                         } catch (err) {
-                            toast.error(errorMessage(reasonOf(err)));
+                            const current = conflictVersionOf(err);
+                            if (current !== null) setConflict(current);
+                            else toast.error(errorMessage(reasonOf(err)));
                         } finally {
                             setSaving(false);
                         }
@@ -223,7 +266,7 @@ function BookDetails({ workspaceSlug, bookId, details, canEdit, onSaved }: { wor
                     <FormField label={t('penName')} description={t('penNameHelp')}>
                         <Input id="readiness-pen-name" value={penName} onChange={(e) => setPenName(e.target.value)} autoComplete="off" />
                     </FormField>
-                    <Button type="submit" variant="primary" loading={saving} id="readiness-details-save">
+                    <Button type="submit" variant="primary" loading={saving} disabled={conflict !== null} id="readiness-details-save">
                         {t('save')}
                     </Button>
                 </form>
@@ -307,7 +350,7 @@ export function ReadinessPage({ workspaceSlug, book, initial, canEdit }: Readine
                         ))}
                     </div>
                 </section>
-                <BookDetails key={`${view.details.logline ?? ''}\u0000${view.details.genre ?? ''}\u0000${view.details.audience ?? ''}`} workspaceSlug={workspaceSlug} bookId={book.id} details={view.details} canEdit={canEdit} onSaved={reload} />
+                <BookDetails key={view.details.version} workspaceSlug={workspaceSlug} bookId={book.id} details={view.details} canEdit={canEdit} onSaved={reload} />
             </div>
         </EntityDetailLayout>
     );

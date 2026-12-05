@@ -120,6 +120,12 @@ const config = [
         rules: { 'local/no-request-derived-public-url': 'error' },
     },
     {
+        // Issue #84: a number or a date is formatted in the app's locale (next-intl's formatter) or a named one, never
+        // the runtime's — the server renders en-US and a browser in another locale would hydrate over it.
+        files: ['src/**/*.{ts,tsx}', 'packages/ui/src/**/*.{ts,tsx}', 'scripts/**/*.ts'],
+        rules: { 'local/no-implicit-locale-format': 'error' },
+    },
+    {
         // Focus indicators in the shared UI: drawn from the accent token, solid.
         files: ['src/components/**/*.{ts,tsx}', 'packages/ui/**/*.{ts,tsx}', 'src/app/**/*.tsx'],
         rules: {

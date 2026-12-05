@@ -25,6 +25,9 @@ const CHECK_SELECT = {
     rulesNotRun: true,
     textCut: true,
     findingsCut: true,
+    batch: true,
+    fromChar: true,
+    nextFrom: true,
     charsChecked: true,
     wordsChecked: true,
     sentences: true,
@@ -62,8 +65,23 @@ export const ProseCheckRepository = {
     async findFinding(db: Db, workspaceId: string, findingId: string) {
         return db.proseFinding.findFirst({
             where: { workspaceId, id: findingId },
-            select: { id: true, ruleId: true, sentenceKey: true, check: { select: { bookId: true, sceneId: true } } },
+            select: { id: true, ruleId: true, sentenceKey: true, check: { select: { id: true, bookId: true, sceneId: true, nextFrom: true } } },
         });
+    },
+
+    /**
+     * Notes standing on one check (6.H-a, #83): findings whose rule is `shownRules` and whose (rule, sentence) the book
+     * has not dismissed. Zero means the batch is handled, and the next one may be read. Nothing decrypted.
+     */
+    async standingNotes(db: Db, workspaceId: string, bookId: string, checkId: string, shownRules: readonly string[]): Promise<number> {
+        const [row] = await db.$queryRaw<Array<{ n: number }>>`
+            SELECT count(*)::int AS "n"
+            FROM "ProseFinding" f
+            WHERE f."workspaceId" = ${workspaceId} AND f."checkId" = ${checkId} AND f."ruleId" = ANY(${[...shownRules]}::text[])
+              AND NOT EXISTS (
+                  SELECT 1 FROM "ProseDismissal" d
+                  WHERE d."workspaceId" = f."workspaceId" AND d."bookId" = ${bookId} AND d."ruleId" = f."ruleId" AND d."sentenceKey" = f."sentenceKey")`;
+        return row?.n ?? 0;
     },
 
     /** Replace the scene's check (one check a scene): the old findings go with the old row by cascade. Returns the new check's id. */

@@ -15,7 +15,8 @@
  */
 import { prisma } from '@/lib/db';
 import { runInWorkspaceContext, runWithoutRls } from '@/lib/db/rls-middleware';
-import { createBook, updateBook } from '@/app-layer/usecases/books';
+import { createBook } from '@/app-layer/usecases/books';
+import { patchBook } from '../helpers/books';
 import { createElement } from '@/app-layer/usecases/bible-elements';
 import {
     createQueryVariant,
@@ -207,7 +208,7 @@ describe('a material, from interview to draft', () => {
             const book = await runWithoutRls({ reason: 'test' }, (db) => db.book.findUniqueOrThrow({ where: { id: bookId } }));
             expect(book.updatedAt.getTime()).toBe(book.createdAt.getTime());
             // The logline changes only through the book's own PATCH; the draft is untouched by it.
-            await updateBook(ctx, bookId, { logline: 'A new logline.' });
+            await patchBook(ctx, bookId, { logline: 'A new logline.' });
             const after = cardOf(await getMaterialsPage(ctx, bookId, d), 'LOGLINE');
             expect(after.latest!.items[0].text).toBe('A lock keeper’s daughter keeps a village above water for one winter.');
             expect(await runWithoutRls({ reason: 'test' }, (db) => db.bibleEntryVersion.count({ where: { bookId } }))).toBe(0);

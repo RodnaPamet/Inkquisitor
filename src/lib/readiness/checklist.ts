@@ -27,6 +27,8 @@ import {
     type ReadinessStage,
     type WorkingStage,
     PUBLISHING_PATHS,
+    SUBMISSION_MATERIALS,
+    type SubmissionMaterialKind,
     WORKING_STAGES,
 } from './vocabulary';
 
@@ -81,9 +83,18 @@ export function emptyScenes(scenes: readonly SceneRead[]): SceneRead[] {
     return scenes.filter((s) => !(s.words > 0));
 }
 
-/** Scenes whose prose is not reviewed: no current check, or notes still standing (decision 3 of D38). */
+/**
+ * Scenes whose prose is not reviewed: no current check, notes still standing (decision 3 of D38), or a check cut at a
+ * bound with more of the scene to check (6.H-a, #83: its later batches were never shown, so the scene is not reviewed).
+ */
 export function scenesNotReviewed(scenes: readonly SceneRead[]): SceneRead[] {
-    return scenes.filter((s) => !s.proseChecked || s.proseNotes > 0);
+    return scenes.filter((s) => !s.proseChecked || s.proseNotes > 0 || s.proseMore);
+}
+
+/** What a not-reviewed scene lacks: its check, or the notes left and the batches still to come. */
+function proseLacks(s: SceneRead): Array<'NOT_CHECKED' | 'NOTES' | 'MORE_NOTES'> {
+    if (!s.proseChecked) return ['NOT_CHECKED'];
+    return [...(s.proseNotes > 0 ? ['NOTES' as const] : []), ...(s.proseMore ? ['MORE_NOTES' as const] : [])];
 }
 
 /** The scenes any item lists (the first shown of each): the only ones whose titles are decrypted. */
@@ -209,7 +220,7 @@ export const READINESS_CHECKLIST: readonly ReadinessItemDef[] = Object.freeze([
             const compared = m.scenes.filter((s) => !s.proseUncompared);
             const notReviewed = scenesNotReviewed(compared);
             if (notReviewed.length === 0 && compared.length < m.scenes.length) return notAssessed('PROSE_COMPARE_CUT', { to: 'manuscript' }, true);
-            const entries = notReviewed.map((s) => sceneEntry(s, s.proseChecked ? ['NOTES'] : ['NOT_CHECKED'], { to: 'scene', sceneId: s.id }));
+            const entries = notReviewed.map((s) => sceneEntry(s, proseLacks(s), { to: 'scene', sceneId: s.id }));
             return ratio(compared.length - notReviewed.length, m.scenes.length, shown(entries, notReviewed.length), { to: 'manuscript' }, m.proseCompareCut);
         },
     },
@@ -228,7 +239,36 @@ export const READINESS_CHECKLIST: readonly ReadinessItemDef[] = Object.freeze([
     { id: 'submission.word_count', stage: 'SUBMISSION', paths: ['TRADITIONAL', 'SELF_PUBLISHING'], compute: wordCount },
     { id: 'submission.logline', stage: 'SUBMISSION', paths: ['TRADITIONAL'], compute: logline },
     { id: 'submission.no_empty_scenes', stage: 'SUBMISSION', paths: ['TRADITIONAL', 'SELF_PUBLISHING'], compute: noEmptyScenes },
+    // Phase 6.H-a (#91): each material a path submits with, linked to its card on the Materials page.
+    materialItem('submission.synopsis', 'SYNOPSIS'),
+    materialItem('submission.query_letter', 'QUERY_LETTER'),
+    materialItem('submission.comparable_titles', 'COMPARABLE_TITLES'),
+    materialItem('submission.blurb', 'BLURB'),
+    materialItem('submission.store_description', 'STORE_DESCRIPTION'),
+    materialItem('submission.keywords', 'KEYWORDS'),
+    materialItem('submission.author_bio', 'AUTHOR_BIO'),
 ]);
+
+/**
+ * One material's item (6.H-a, #91): DONE when its newest version is CURRENT; MISSING when it has none or its newest
+ * cites an answer or fact that has changed since (one entry naming which); NOT_ASSESSED `NO_MATERIALS` while the book
+ * holds no material version at all and the workspace no author bio (rule 6: nothing drafted is not "checked").
+ */
+function materialItem(id: ReadinessItemId, material: SubmissionMaterialKind): ReadinessItemDef {
+    return {
+        id,
+        stage: 'SUBMISSION',
+        paths: SUBMISSION_MATERIALS[material],
+        compute: (m) => {
+            const link: ReadinessLink = { to: 'material', material };
+            if (!m.materials.any) return notAssessed('NO_MATERIALS', link);
+            const { state, versionNumber } = m.materials.byKind[material];
+            const measure: ItemMeasure = { kind: 'material', state, versionNumber };
+            if (state === 'CURRENT') return { status: 'DONE', measure, reason: null, missing: { entries: [], total: 0, cut: false }, link, readCut: false };
+            return { status: 'MISSING', measure, reason: null, missing: { entries: [{ kind: 'MATERIAL', material, state, link }], total: 1, cut: false }, link, readCut: false };
+        },
+    };
+}
 
 function run(def: ReadinessItemDef, m: ReadinessReadModel): ReadinessItemResult {
     return { id: def.id, stage: def.stage, ...def.compute(m) };

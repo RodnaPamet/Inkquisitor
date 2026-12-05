@@ -37,16 +37,19 @@ model ExportSnapshot {
   /// Words in the payload's prose (a manuscript's), elements (a bible's).
   units       Int                @default(0)
   createdAt   DateTime           @default(now())
+  /// Phase 6.H-a (#88): when an export last named this version (its creation, a reuse by equal content, a rebuild),
+  /// the database's clock, stamped under the content lock. The year it is kept counts from here.
+  lastUsedAt  DateTime           @default(now())
 
   book    Book     @relation(fields: [workspaceId, bookId], references: [workspaceId, id], onDelete: Cascade)
   exports Export[]
 
   @@unique([workspaceId, id])
   @@unique([workspaceId, bookId, kind, contentHash])
-  /// The retention's discovery across workspaces: versions past their year (owner decision 2026-12-04).
-  @@index([createdAt])
-  /// The retention's due versions of one workspace, oldest first.
-  @@index([workspaceId, createdAt])
+  /// The retention's discovery across workspaces: versions a year past their last use (#88).
+  @@index([lastUsedAt])
+  /// The retention's due versions of one workspace, least recently used first.
+  @@index([workspaceId, lastUsedAt])
 }
 
 /// One requested export of a book.

@@ -1,5 +1,5 @@
 {
-  "$comment": "Phase 6.1 (D38): the usual length of a finished manuscript, by audience and genre, for the readiness item 'word count in the genre's usual range'. Drafted 2026-12-04 from public guidance (literary agents' and writing organisations' pages). Every range cites its sources; a source marked verified:false was NOT fetched and read by the build session (the hosts were unreachable from it) — its figures are what a web-search summary attributed to the page that day, and must be checked against the page before the range is reviewed. reviewedAt / reviewedBy stay null until the owner reviews a range; the product labels an unreviewed range 'unreviewed' and still assesses against it. A genre the aliases do not name reads 'not assessed'. Young-adult and middle-grade ranges apply to every genre ('*'). Editing this file is a reviewed change: tests/unit/readiness/genre-word-ranges.test.ts holds its shape.",
+  "$comment": "Phase 6.1 (D38): the usual length of a finished manuscript, by audience and genre, for the readiness item 'word count in the genre's usual range'. Drafted 2026-12-04 from public guidance (literary agents' and writing organisations' pages). Every range cites its sources; a source marked verified:false was NOT fetched and read by the build session (the hosts were unreachable from it) — its figures are what a web-search summary attributed to the page that day, and must be checked against the page before the range is reviewed. reviewedAt / reviewedBy stay null until the owner reviews a range; the product labels an unreviewed range 'unreviewed' and still assesses against it. A genre the aliases do not name reads 'not assessed'. Young-adult and middle-grade ranges apply to every genre ('*'). Editing this file is a reviewed change: tests/unit/readiness/genre-word-ranges.test.ts holds its shape. Historical fiction (owner decision 2026-12-04, issue #81) is 90,000-120,000 words, unverified like the rest; 'historical romance' and 'historical fantasy' stay romance and fantasy (the longer alias stands), and a historical mystery is a blend. Each genre has ONE range: self-publishing is assessed against the same range as traditional submission (owner decision 2026-12-04).",
   "version": 1,
   "audiences": [
     { "key": "ADULT", "aliases": ["adult", "adults", "adult readers", "adult fiction", "general", "general adult", "general readers", "grown up", "grown ups", "grownups"] },
@@ -13,7 +13,8 @@
     { "key": "crime", "aliases": ["crime", "crime fiction", "mystery", "mysteries", "thriller", "thrillers", "suspense", "detective", "detective fiction", "police procedural", "cozy mystery", "cosy mystery", "psychological thriller", "legal thriller", "domestic thriller", "noir", "whodunit", "whodunnit", "spy thriller", "techno thriller"] },
     { "key": "science_fiction", "aliases": ["science fiction", "sci fi", "scifi", "sf", "space opera", "cyberpunk", "hard science fiction", "military science fiction"] },
     { "key": "fantasy", "aliases": ["fantasy", "epic fantasy", "high fantasy", "urban fantasy", "dark fantasy", "sword and sorcery", "historical fantasy", "low fantasy"] },
-    { "key": "horror", "aliases": ["horror", "gothic horror", "supernatural horror", "psychological horror", "folk horror"] }
+    { "key": "horror", "aliases": ["horror", "gothic horror", "supernatural horror", "psychological horror", "folk horror"] },
+    { "key": "historical", "aliases": ["historical", "historical fiction", "historical novel", "historical novels", "historical saga", "historical drama"] }
   ],
   "ranges": [
     {
@@ -108,6 +109,19 @@
       "maxWords": 100000,
       "sources": [
         { "title": "How Many Words in a Novel?", "publisher": "Kindlepreneur", "url": "https://kindlepreneur.com/how-many-words-in-a-novel/", "accessed": "2026-12-04", "verified": false, "says": "horror cited at 80,000 to 100,000 words by one source, 70,000 to over 100,000 by another (search summary)" }
+      ],
+      "reviewedAt": null,
+      "reviewedBy": null
+    },
+    {
+      "key": "adult-historical",
+      "audience": "ADULT",
+      "genre": "historical",
+      "label": "Adult historical fiction",
+      "minWords": 90000,
+      "maxWords": 120000,
+      "sources": [
+        { "title": "Word Count for Novels and Children's Books: The Definitive Post", "publisher": "Writer's Digest", "url": "https://writersdigest.com/whats-new/word-count-for-novels-and-childrens-books-the-definitive-post", "accessed": "2026-12-04", "verified": false, "says": "historical fiction named among the adult genres that may run past the 80,000 to 89,999 safe span (search summary); the 90,000 to 120,000 range is the owner's decision of 2026-12-04, issue #81" }
       ],
       "reviewedAt": null,
       "reviewedBy": null

@@ -2501,6 +2501,9 @@
             "unplaced": "{count, plural, one {# note} other {# notes}} could not be placed: the text changed under it. The next check will look again.",
             "rulesNotRunSheet": "{count, plural, one {# rule} other {# rules}} did not run: your style sheet does not set what they need.",
             "noStyleSheet": "Some rules did not run: the book has no style sheet (a Prose style entry covering the whole book).",
+            "batchMore": "This scene holds more than one check shows. Dismiss or settle these notes and the rest of the scene is checked next.",
+            "batchReady": "These notes are handled. Check the rest of the scene to see the next ones.",
+            "checkRest": "Check the rest",
             "status": {
                 "loading": "Reading the prose notes…",
                 "loadError": "The prose notes could not be read.",
@@ -2510,6 +2513,7 @@
                 "checked": "{count, plural, =0 {No notes in the text checked.} one {# note.} other {# notes.}}",
                 "empty": "Nothing checked yet: the scene holds no words.",
                 "checkedCut": "{count, plural, =0 {No notes} one {# note} other {# notes}} in the first {words} words (only those were checked).",
+                "batch": "{count, plural, =0 {No notes} one {# note} other {# notes}} in part {batch} of the scene.",
                 "off": "Prose checks are switched off on this server.",
                 "unavailable": "The check could not be queued; try again.",
                 "stalled": "The check of this text has not finished: it may have failed. Try again."
@@ -2798,7 +2802,7 @@
             "SELF_PUBLISHING": "Self-publishing",
             "saved": "Publishing path saved.",
             "current": "Path: {path}",
-            "laterNote": "This list holds what can be checked from your book today. Query materials, a synopsis and store-ready files are not checked here yet."
+            "laterNote": "This list holds what can be checked from your book today. Whether a file is store-ready is shown on the Exports page."
         },
         "details": {
             "title": "Book details",
@@ -2812,7 +2816,10 @@
             "penNameUnset": "Not set: exports print the workspace owner's account name",
             "save": "Save details",
             "saved": "Details saved.",
-            "unset": "Not set"
+            "unset": "Not set",
+            "conflict": "These details were saved by someone else since this page loaded. Reload to see what stands now, or keep your edits and save them over it.",
+            "conflictReload": "Reload",
+            "conflictKeep": "Keep my edits"
         },
         "item": {
             "concept": {
@@ -2838,7 +2845,14 @@
             "submission": {
                 "word_count": "Word count in the genre's usual range",
                 "logline": "A logline to pitch with",
-                "no_empty_scenes": "No empty scenes"
+                "no_empty_scenes": "No empty scenes",
+                "synopsis": "A synopsis, current with your answers",
+                "query_letter": "A query letter, current with your answers",
+                "comparable_titles": "Comparable titles, current with your answers",
+                "blurb": "A blurb, current with your answers",
+                "store_description": "A store description, current with your answers",
+                "keywords": "Keywords, current with your answers",
+                "author_bio": "An author bio, current with your answers"
             }
         },
         "measure": {
@@ -2848,7 +2862,10 @@
             "BELOW": "below the usual range",
             "WITHIN": "within the usual range",
             "ABOVE": "above the usual range",
-            "unreviewed": "Range not yet reviewed"
+            "unreviewed": "Range not yet reviewed",
+            "materialNone": "Not drafted yet",
+            "materialCURRENT": "Version {version}, current",
+            "materialOUTDATED": "Version {version}, out of date"
         },
         "notAssessed": {
             "NO_PREMISE": "The book has no premise entry yet.",
@@ -2867,7 +2884,8 @@
             "DRAFT_READING_INCOMPLETE": "Nothing is open, but not every scene has been read against the bible: some are waiting for the nightly reading, or were passed over until their text changes (the Continuity page says which).",
             "NO_THREADS": "No promises or clues are recorded.",
             "NOTHING_FROM_ANSWERS": "Nothing in the bible came from interview answers, so nothing can be stale.",
-            "PROSE_COMPARE_CUT": "Some scenes could not be compared with their prose checks in one read."
+            "PROSE_COMPARE_CUT": "Some scenes could not be compared with their prose checks in one read.",
+            "NO_MATERIALS": "No submission material has been drafted yet, for this book or your author bio."
         },
         "missing": {
             "title": "What is missing",
@@ -2887,7 +2905,8 @@
                 "OUTCOME": "no outcome on its card",
                 "TEXT": "no words",
                 "NOT_CHECKED": "prose not checked at its current text",
-                "NOTES": "{count, plural, one {# prose note left} other {# prose notes left}}"
+                "NOTES": "{count, plural, one {# prose note left} other {# prose notes left}}",
+                "MORE_NOTES": "more of the scene to check once its notes are handled"
             },
             "thread": {
                 "OPEN": "{title} — still open",
@@ -2895,7 +2914,11 @@
             },
             "untitledThread": "Untitled thread",
             "stale": "{element} — may be stale since {upstream} changed",
-            "unknownElement": "An entry"
+            "unknownElement": "An entry",
+            "material": {
+                "NONE": "Not drafted yet",
+                "OUTDATED": "Drafted from an answer or fact that has changed since: draft it again, or edit it"
+            }
         },
         "link": {
             "bookDetails": "Edit book details",
@@ -2905,7 +2928,8 @@
             "manuscript": "Open the manuscript",
             "scene": "Open the scene",
             "sceneCard": "Open the scene's card",
-            "continuity": "Open Continuity"
+            "continuity": "Open Continuity",
+            "material": "Open the material"
         }
     },
     "exports": {
@@ -2924,7 +2948,7 @@
         "expiredRebuild": "The file was deleted after 30 days. Rebuild it to download again.",
         "expiredGone": "The file was deleted, and its version is gone: it can no longer be rebuilt exactly.",
         "readyVersionGone": "Its version is gone: once this file is deleted it can no longer be rebuilt exactly.",
-        "versionKeptUntil": "Its exact version is kept until at least {date}; after that, once no current export uses it, it is deleted.",
+        "versionKeptUntil": "Its exact version is kept until at least {date}, a year after an export last used it; each export that uses it again starts the year again. After that, once no current export uses it, it is deleted.",
         "size": "{kb} KB",
         "sizePages": "{kb} KB · {pages, plural, one {# page} other {# pages}}",
         "columns": {
@@ -2946,6 +2970,7 @@
             "MANUSCRIPT_DOCX": "Manuscript (DOCX)",
             "EPUB": "EPUB",
             "PRINT_PDF": "Print interior (PDF)",
+            "MANUSCRIPT_MARKDOWN": "Manuscript (Markdown)",
             "BIBLE_PDF": "Bible (PDF)",
             "BIBLE_MARKDOWN": "Bible (Markdown)"
         },
@@ -2953,6 +2978,7 @@
             "MANUSCRIPT_DOCX": "standard manuscript format: title page, running header, double spacing, scene breaks",
             "EPUB": "an EPUB 3 ebook, checked by EPUBCheck",
             "PRINT_PDF": "a print-ready interior at a trim size",
+            "MANUSCRIPT_MARKDOWN": "your manuscript as one plain Markdown file, without scene titles",
             "BIBLE_PDF": "your bible as one PDF",
             "BIBLE_MARKDOWN": "your bible's Markdown bundle, which imports back"
         },
@@ -3128,7 +3154,10 @@
             "edited": "Version {n}, edited, {at}",
             "open": "Open version {n}",
             "back": "Back to the list",
-            "more": "Show older versions"
+            "more": "Show older versions",
+            "compare": "Compare two versions",
+            "compareLoading": "Loading the two versions…",
+            "compareFailed": "One of the two versions could not be loaded. Pick it again to retry."
         },
         "kinds": {
             "LOGLINE": {

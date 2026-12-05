@@ -50,6 +50,9 @@ model Book {
   stage        BookStage @default(CONCEPT)
   /// Phase 6.1 (D38): traditional submission or self-publishing, the author's choice (`bible.edit`); NULL is not chosen.
   publishingPath PublishingPath?
+  /// Phase 6.H-a (#82): the book details' version. Every PATCH names it (409 VERSION_CONFLICT on a mismatch) and a change
+  /// bumps it, under the advisory lock `book-details:<bookId>`; the bundle import's book details take the same lock.
+  version      Int       @default(1)
   /// Set when the book is deleted (Phase 1.H): it leaves every list and
   /// route at once, its OWNER may restore it for 30 days, and the daily
   /// `book-purge` job then deletes it and everything in it for good.

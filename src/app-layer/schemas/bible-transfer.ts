@@ -15,7 +15,7 @@ import { ORDER_RANK_MAX } from '@/lib/bible/story-order';
 import { RELATION_FIELDS_MAX } from '@/lib/bible/template-schema';
 import { BIBLE_ELEMENT_STATUSES, BIBLE_KINDS, BOOK_STAGES, IDENTIFIER_MAX, IDENTIFIER_PATTERN } from '@/lib/bible/kinds';
 import { SLUG_MAX, SLUG_PATTERN } from '@/lib/bible/slug';
-import { BUNDLE_FORMAT } from '@/lib/bible/bundle-format';
+import { BUNDLE_FORMAT, EXPORT_ONLY_DIRECTORIES } from '@/lib/bible/bundle-format';
 import { BUNDLE_UPLOAD_MAX_BYTES, CONCEPT_NOTE_MAX } from '@/lib/bible/transfer-limits';
 import { LIST_ITEMS_MAX, RAW_INPUT_FACTOR, rawListItemMax, rawStringMax } from '@/lib/bible/field-values';
 import {
@@ -85,6 +85,8 @@ export const BundleManifest = z
         templateFields: z
             .partialRecord(z.enum(BIBLE_KINDS.map((k) => k.toLowerCase()) as [string, ...string[]]), z.array(identifier).max(TEMPLATE_FIELDS_PER_KIND_MAX))
             .optional(),
+        /** 6.H-a (#91): the directories written for reading only (`materials/`); an import never reads them. */
+        exportOnly: z.array(z.enum(EXPORT_ONLY_DIRECTORIES)).max(EXPORT_ONLY_DIRECTORIES.length).optional(),
     })
     .strict();
 export type BundleManifest = z.infer<typeof BundleManifest>;
