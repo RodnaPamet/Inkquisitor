@@ -652,6 +652,22 @@ tests/fixtures/export-golden/ → ten synthetic manuscripts and their DOCX / EPU
 tests/unit/export/{golden,fallback-fonts,sandbox}.test.ts; tests/integration/export-sandbox.test.ts (the real tools, sandboxed)
 ```
 
+Phase 7.1 (plans, billing and metering, D43) added:
+
+```
+prisma/schema/billing.prisma → BillingAccount (a workspace's plan, status, Stripe ids, period end, STORED AI ceiling; app_user reads only),
+                               StripeEvent (processed webhook ids; global), UsageMonth (questions generated, deep sessions; monotone)
+src/lib/billing/             → plans (THE plan table: limits, AI cap, features; client-safe), billing-config (SAAS vs SELFHOSTED, price ids,
+                               start-up problems), plan-refusal (403 details), view (wire types), api-client
+src/lib/stripe.ts            → StripeGateway: the one Stripe seam (customer, checkout, portal, subscription and price reads, webhook verify)
+src/app-layer/usecases/      → entitlements (plan, assertFeature, assertWithinLimit, questionAllowance, the stored ceiling), workspace-ceiling,
+                               billing (page, meter, plan access, checkout, portal), stripe-webhook (verify, refetch, apply once)
+src/app-layer/repositories/billing.repository.ts → the account (row lock, keep-first customer), event claim, reserveQuestions (THE meter)
+src/app/api/w/[workspaceSlug]/{billing,billing/checkout,billing/portal,usage}, src/app/api/stripe/webhook (public)
+src/app/w/[workspaceSlug]/settings/billing → src/components/billing/{BillingPanel,PlanGate,UsageMeterNote,plan-refusal-message}
+docs/user/plans-and-usage.md; tests/helpers/fake-stripe.ts (the real SDK over a scripted fetch); tests/integration/billing.test.ts
+```
+
 ## Rules every change obeys
 
 These are `docs/ROADMAP.md` section 3, restated. The roadmap is authoritative
@@ -2568,6 +2584,36 @@ the guard refused is passed over at once and counted there too. The
   FUSE (owner decision 2026-12-05): each sanitiser renames a block it drops to a placeholder and `closeBlockBreaks`
   puts ONE space where the text on both sides would touch, nothing where whitespace or a kept tag already separates
   them; every profile stays a fixed point. A tool reaching a cap fails the export (owner decision, kept).
+- **Plans, billing and metering (Phase 7.1; D43).** ONE PLAN TABLE (`src/lib/billing/plans.ts`): Free 1 book, 150
+  generated questions a month, $2 of AI; Author 5, 2,000, $25; Pro unlimited, unlimited, $100; the features
+  (`EXPORTS_ALL`, `DEEP_TIER`, `STRESS_TEST`, `PANEL`, `COLLABORATORS`) and the free export kinds there too; never a
+  second copy of a limit. The mode is `billingMode` alone: a `STRIPE_SECRET_KEY` is SaaS (the plan from
+  `BillingAccount`, Free without a row), none is SELFHOSTED (every workspace Pro, no Stripe call, the webhook a 404).
+  ENFORCED AT THE USECASE, inside its own transaction (`usecases/entitlements.ts`): `assertWithinLimit` where a book
+  is created or restored (under `lockBookCount`), `assertFeature` before the work (exports, the bible PDF, the stress
+  test, the panel personas, a deep-tier material), each a 403 `PLAN_LIMIT_EXCEEDED` / `PLAN_FEATURE_REQUIRED` naming
+  the limit or feature, the plan, and the plan that unlocks it (`plan-refusal.ts`), worded on the client by
+  `usePlanRefusalMessage` before the page's own wording; a scheduled job asks `featureAllowed` per workspace and
+  SKIPS with a recorded reason (the nightly check's deep calls: `PLAN_EXCLUDES_DEEP`), never fails. A page never
+  hides a gated control: `PlanGate` beside it names the plan that unlocks it (the plan read with `getPlanAccess`).
+  THE METER is `UsageMonth` (calendar month, UTC): a round's questions and a rephrase are reserved in the
+  transaction that persists them, under the session's lock, by `UsageRepository.reserveQuestions` (insert-if-absent,
+  `FOR UPDATE`, grant at most what is left), never counted after; a round keeps what was granted, and a spent month
+  PAUSES the session `QUESTION_BUDGET` with `stopDetail.limit = 'PLAN_QUESTIONS'` (`isPlanQuestionsStop`), resumable;
+  a start that cannot be met is refused before writing. Counters only rise (trigger), app_user deletes none. THE
+  CEILING the ledger reads is the workspace's (`storedCeilingMicroUsd`: the stored `aiCeilingMicroUsd`, else the
+  plan's cap in SaaS, else the caller's `AI_MONTHLY_CEILING_USD_DEFAULT`), written with every plan change so it
+  moves for the current month at once, the spend standing; a share of the month (the night's, its halves, the
+  backfill's day and month) is a `fraction` of it, resolved in the ledger's transaction (`resolveShareIn`) — never a
+  fixed amount computed from D10's default. STRIPE goes through `StripeGateway` (`src/lib/stripe.ts`) only: Stripe
+  receives the workspace id and nothing of the author's; prices come from Stripe's Price objects, never code. THE
+  WEBHOOK (`POST /api/stripe/webhook`, `PUBLIC_ROUTES`, not rate-limited, body read bounded) verifies the signature,
+  reads the subscription back from Stripe BEFORE its transaction (an outage is 503 with nothing recorded), then in
+  one transaction claims the event id (`StripeEvent`: a replay is a no-op), locks the account by customer, refuses a
+  stale event about a subscription the account no longer holds, and writes plan, status, period end and ceiling,
+  audited as SYSTEM with codes. Checkout and the portal are the OWNER's `workspace.billing`; the meter and plan access
+  every member's (`workspace.view`). Tests use `tests/helpers/fake-stripe.ts` (the real SDK, a scripted fetch,
+  `generateTestHeaderString`); no test reaches Stripe.
 - **Sanitising author text.** Every author-text write sanitises at the
   usecase layer before it is stored: plain text through `plainLine` /
   `plainBlock` (`src/lib/bible/text.ts`, over `sanitizePlainText`), rich text
