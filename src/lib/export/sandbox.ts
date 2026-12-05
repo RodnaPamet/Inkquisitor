@@ -8,11 +8,17 @@
  *   - `--unshare-all` (network, IPC, PID, UTS, cgroup and, where the kernel allows, a user namespace): no network
  *     interface but loopback, nothing of the host's processes, no host IPC;
  *   - `--die-with-parent` (the tool dies with its sandbox) and `--new-session` (no terminal to inject keystrokes into);
+ *   - `--cap-drop ALL`: no capability inside, whoever starts it. bubblewrap drops them itself for an unprivileged
+ *     caller, but run by ROOT (a development container) it KEEPS every capability in the new user namespace, and a
+ *     tool could then `mount -o remount,bind,rw /usr` and write to the host's /usr through its own read-only bind;
  *   - a root of its own that is READ-ONLY (`--remount-ro /`), holding only what a tool needs to run: /usr, the
  *     /bin, /lib, /lib64 and /sbin of the host (or their symlinks), the dynamic loader's cache, and the tool's own
  *     install directory (and the targets of the symlinks in it, such as a JDK's conf), each read-only;
  *   - ONE writable directory, the run's private temporary directory (0700), bound at its own path;
- *   - a minimal /proc of the new PID namespace and a minimal /dev; no /etc but the loader's cache, no /home, no /run,
+ *   - never a read-only path that is the root or holds the app's directory (`assertBindable`): a JDK link or an
+ *     EPUBCHECK_JAR placed at the app's top level would otherwise put the app's files and env files inside;
+ *   - a minimal /proc of the new PID namespace and a minimal /dev, itself READ-ONLY (`--remount-ro /dev`: bubblewrap's
+ *     /dev is a writable tmpfs, whose files are memory no cap would see); no /etc but the loader's cache, no /home, no /run,
  *     no /var, no /tmp of the host — so neither the app's directory, its env files, /etc/passwd nor another run's
  *     files exist inside;
  *   - an environment of its own (`--clearenv`): PATH, HOME and TMPDIR (the private directory), LANG, TZ, and what
@@ -146,9 +152,28 @@ export function toolPaths(executable: string, root: (real: string) => string = p
     return all.filter((p) => !all.some((q) => q !== p && under(p, q)));
 }
 
+function real(p: string): string {
+    try {
+        return fs.realpathSync(p);
+    } catch {
+        return path.resolve(p);
+    }
+}
+
+/**
+ * Refuse a read-only path that would show a tool the app: the root, or any directory holding the app's working
+ * directory (its code, its env files). A tool's own directory is never one of those; a misplaced EPUBCHECK_JAR or a
+ * link in an install directory can be.
+ */
+export function assertBindable(p: string, cwd: string = process.cwd()): void {
+    const target = real(p);
+    const app = real(cwd);
+    if (!path.isAbsolute(p) || target === '/' || under(app, target)) throw new SandboxUnavailableError('READ_ONLY_PATH_REFUSED');
+}
+
 /** bubblewrap's arguments for a run (everything before `--`). */
 export function bwrapArgs(spec: SandboxSpec): string[] {
-    const args = ['--unshare-all', '--die-with-parent', '--new-session'];
+    const args = ['--unshare-all', '--die-with-parent', '--new-session', '--cap-drop', 'ALL'];
     for (const dir of SYSTEM_DIRS) {
         const st = exists(dir);
         if (!st) continue;
@@ -157,10 +182,11 @@ export function bwrapArgs(spec: SandboxSpec): string[] {
     }
     for (const file of LOADER_FILES) if (exists(file)) args.push('--ro-bind', file, file);
     for (const p of spec.readOnly) {
+        assertBindable(p);
         if (SYSTEM_DIRS.some((d) => under(p, d) && exists(d)?.isDirectory())) continue;
         args.push('--ro-bind', p, p);
     }
-    args.push('--proc', '/proc', '--dev', '/dev');
+    args.push('--proc', '/proc', '--dev', '/dev', '--remount-ro', '/dev');
     args.push('--bind', spec.dir, spec.dir);
     args.push('--remount-ro', '/');
     args.push('--clearenv');
@@ -197,14 +223,17 @@ let probe: Probe | null = null;
 
 /**
  * Whether bubblewrap runs here with this policy: a shell started in a sandbox of the same shape, which must find its
- * private directory writable and no /etc/passwd (a container without unprivileged user namespaces fails it). Asked
+ * private directory writable, no /etc/passwd, /dev read-only and no capability (a container without unprivileged
+ * user namespaces fails it, and so does a bubblewrap that ignores `--cap-drop`). Asked
  * once per process by `sandboxAvailable`, and at the exporter's start (`enforceExporterConfig`).
  */
 export function probeBwrap(bwrap: string = bwrapPath()): Probe {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'inkquisitor-sandbox-probe-'));
     try {
         const spec: SandboxSpec = { dir, readOnly: [], limits: { cpuSeconds: 5, memoryBytes: 64 * 1024 * 1024, fileBytes: 1024 * 1024 } };
-        const cmd = sandboxedCommand(spec, ['/bin/sh', '-c', 'test -w "$HOME" && ! test -e /etc/passwd && exit 0; exit 7'], 'bwrap');
+        // The private directory writable, no /etc/passwd, /dev read-only, and no capability left (CapEff all zero).
+        const policy = 'test -w "$HOME" && ! test -e /etc/passwd && ! test -w /dev && grep -Eq "^CapEff:[[:space:]]+0+$" /proc/self/status && exit 0; exit 7';
+        const cmd = sandboxedCommand(spec, ['/bin/sh', '-c', policy], 'bwrap');
         const r = spawnSync(bwrap, cmd.args, { stdio: ['ignore', 'ignore', 'pipe'], timeout: 15_000, env: {} as unknown as NodeJS.ProcessEnv });
         if (r.error) return { ok: false, why: (r.error as NodeJS.ErrnoException).code === 'ENOENT' ? 'BWRAP_NOT_FOUND' : 'BWRAP_FAILED_TO_RUN' };
         if (r.status === 7) return { ok: false, why: 'POLICY_NOT_HELD' };

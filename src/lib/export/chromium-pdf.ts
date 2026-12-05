@@ -29,7 +29,7 @@ import * as path from 'node:path';
 import { chromium } from 'playwright-core';
 import { env } from '@/env';
 import { PDF_FONT_DIR } from '@/lib/pdf/fonts';
-import { assertSandboxAvailable, sandboxedCommand, sandboxMode, toolEnv, toolPaths, watchTree, type SandboxLimits } from './sandbox';
+import { assertSandboxAvailable, SandboxUnavailableError, sandboxedCommand, sandboxMode, toolEnv, toolPaths, watchTree, type SandboxLimits } from './sandbox';
 
 export interface RenderedPdf {
     bytes: Uint8Array;
@@ -221,7 +221,8 @@ export async function renderPrintPdf(html: string, opts: RenderOptions = {}): Pr
         return { bytes: new Uint8Array(pdf.buffer, pdf.byteOffset, pdf.byteLength), pages };
     } catch (err) {
         // A failure at any step is the cap's when the watchdog tripped (a killed browser fails whatever it was doing).
-        throw limitHit() ?? (err instanceof RenderError ? err : new RenderError('layout'));
+        // A policy the sandbox refuses to build (a read-only path that would show the app) is the sandbox's failure.
+        throw limitHit() ?? (err instanceof RenderError ? err : err instanceof SandboxUnavailableError ? new RenderError('sandbox') : new RenderError('layout'));
     } finally {
         watch?.stop();
         await browser?.close().catch(() => undefined);

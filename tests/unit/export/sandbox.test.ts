@@ -6,7 +6,7 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { bwrapArgs, sandboxedCommand, sandboxMode, symlinkTargetsOutside, toolEnv, toolPaths, ulimitPrefix, type SandboxSpec } from '@/lib/export/sandbox';
+import { assertBindable, bwrapArgs, SandboxUnavailableError, sandboxedCommand, sandboxMode, symlinkTargetsOutside, toolEnv, toolPaths, ulimitPrefix, type SandboxSpec } from '@/lib/export/sandbox';
 
 const LIMITS = { cpuSeconds: 10, memoryBytes: 256 * 1024 * 1024, fileBytes: 1024 * 1024 };
 
@@ -16,7 +16,7 @@ function spec(extra: Partial<SandboxSpec> = {}): SandboxSpec {
 
 /** The pairs and triples of a bwrap argument list, as strings ("--ro-bind /usr /usr"). */
 function options(args: string[]): string[] {
-    const arity: Record<string, number> = { '--ro-bind': 2, '--bind': 2, '--symlink': 2, '--setenv': 2, '--proc': 1, '--dev': 1, '--remount-ro': 1, '--chdir': 1 };
+    const arity: Record<string, number> = { '--cap-drop': 1, '--ro-bind': 2, '--bind': 2, '--symlink': 2, '--setenv': 2, '--proc': 1, '--dev': 1, '--remount-ro': 1, '--chdir': 1 };
     const out: string[] = [];
     for (let i = 0; i < args.length; ) {
         const n = arity[args[i]] ?? 0;
@@ -29,9 +29,30 @@ function options(args: string[]): string[] {
 describe('the bubblewrap policy', () => {
     const opts = options(bwrapArgs(spec({ env: { FONTCONFIG_FILE: '/tmp/inkquisitor-run-abc/fonts.conf' } })));
 
-    it('unshares every namespace, dies with its parent and starts a new session', () => {
-        expect(opts.slice(0, 3)).toEqual(['--unshare-all', '--die-with-parent', '--new-session']);
+    it('unshares every namespace, dies with its parent, starts a new session and drops every capability', () => {
+        // Without --cap-drop, bubblewrap run by root keeps every capability inside, and the tool can remount its
+        // read-only binds writable (the integration suite proves it cannot).
+        expect(opts.slice(0, 4)).toEqual(['--unshare-all', '--die-with-parent', '--new-session', '--cap-drop ALL']);
         expect(opts).not.toContain('--share-net');
+        expect(opts.filter((o) => o.startsWith('--cap-add'))).toEqual([]);
+    });
+
+    it('makes /dev read-only after creating it (bubblewrap’s /dev is a writable tmpfs otherwise)', () => {
+        expect(opts.indexOf('--remount-ro /dev')).toBeGreaterThan(opts.indexOf('--dev /dev'));
+    });
+
+    it('refuses to bind the root, the app’s directory or a directory holding it; a directory inside the app is a tool’s own', () => {
+        const app = fs.mkdtempSync(path.join(os.tmpdir(), 'ink-sandbox-app-'));
+        try {
+            fs.mkdirSync(path.join(app, 'fonts'));
+            for (const p of ['/', app, path.dirname(app), 'relative/dir']) expect(() => assertBindable(p, app)).toThrow(SandboxUnavailableError);
+            expect(() => assertBindable(path.join(app, 'fonts'), app)).not.toThrow();
+            expect(() => assertBindable('/opt/tool', app)).not.toThrow();
+            // Through the policy too: a misplaced EPUBCheck at the app's top level is refused, never bound.
+            expect(() => bwrapArgs(spec({ readOnly: [process.cwd()] }))).toThrow(SandboxUnavailableError);
+        } finally {
+            fs.rmSync(app, { recursive: true, force: true });
+        }
     });
 
     it('binds exactly one writable directory, the run’s own, and remounts the root read-only after it', () => {

@@ -135,6 +135,11 @@ const jar = () => path.resolve(process.env.EPUBCHECK_JAR!);
                 `/usr/bin/curl -s -m 3 ${server.origin}/from-the-sandbox 2>&1; echo "curl=$?"`,
                 `echo x > /usr/written 2>&1 || echo "root=read-only"`,
                 `echo y > "$HOME/written" && echo "home=writable"`,
+                // Nothing but the private directory is writable: not /dev, not a read-only bind remounted (which root
+                // with capabilities could do), and no capability is left to try.
+                `echo z > /dev/written 2>&1 || echo "dev=read-only"`,
+                `mount -o remount,bind,rw /usr 2>/dev/null && echo "remount=allowed"`,
+                `grep '^CapEff' /proc/self/status`,
                 `env`,
             ].join('; ');
             const cmd = sandboxedCommand(spec, ['/bin/sh', '-c', script]);
@@ -145,6 +150,9 @@ const jar = () => path.resolve(process.env.EPUBCHECK_JAR!);
             expect(out).toMatch(/curl=[1-9]/);
             expect(out).toContain('root=read-only');
             expect(out).toContain('home=writable');
+            expect(out).toContain('dev=read-only');
+            expect(out).not.toContain('remount=allowed');
+            expect(out).toMatch(/^CapEff:\s+0+$/m);
             expect(server.hits).toEqual([]);
             // The environment is the tool's own: nothing of this process's (its database URL, its keys) is there.
             expect(out).not.toMatch(/DATABASE_URL|DATA_ENCRYPTION_KEY|AUTH_SECRET|REDIS_URL/);
