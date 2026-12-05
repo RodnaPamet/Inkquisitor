@@ -3398,7 +3398,7 @@
         },
         "readOnly": {
             "title": "This book is read-only on your plan",
-            "body": "Your {plan} plan keeps {allows, plural, one {# book} other {# books}} writable, and this workspace has {current}. You can read, search, export and delete this book; nothing in it can be changed. The {unlockedBy} plan makes every book writable.",
+            "body": "Your {plan} plan keeps {allows, plural, one {# book} other {# books}} writable, and this workspace has {current}. You can read, search, export and delete this book, and delete its elements, relations, scenes, chapters and parts to make room; nothing else in it can be changed, and nothing deleted can be restored into it. The {unlockedBy} plan makes every book writable.",
             "choose": "Choose which books stay writable",
             "askOwner": "The workspace's owner can choose which books stay writable."
         },

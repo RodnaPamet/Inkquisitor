@@ -47,3 +47,15 @@ it(`${OUTLINE_VIRTUALIZE_SCENES} scenes or fewer: the nested outline, every row 
     expect(screen.getAllByTestId('manuscript-scene')).toHaveLength(30);
     expect(screen.getAllByTestId('manuscript-chapter')).toHaveLength(5);
 });
+
+it('a book read-only on the plan: an editor may delete parts, chapters and scenes to make room, and nothing else (owner decision 2026-12-05)', () => {
+    render(<ManuscriptPage workspaceSlug={SLUG} book={{ id: 'book_1', title: 'Read-only' }} initial={outline(2, 2)} canEdit={false} canDelete />);
+    const scene = screen.getAllByTestId('manuscript-scene')[0];
+    expect(within(scene).getByRole('button', { name: /delete/i })).toBeInTheDocument();
+    expect(within(scene).queryByRole('button', { name: /later|earlier/i })).toBeNull();
+    const chapter = screen.getAllByTestId('manuscript-chapter')[0];
+    expect(within(chapter).getAllByRole('button', { name: /delete/i }).length).toBeGreaterThan(0);
+    expect(within(chapter).queryByRole('button', { name: /later|earlier/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /add scene/i })).toBeNull();
+    expect(screen.queryAllByRole('textbox')).toHaveLength(0);
+});

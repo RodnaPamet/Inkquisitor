@@ -6,7 +6,12 @@
  *   createCustomer            a Stripe customer for a workspace; the only data sent is the workspace's id, in
  *                             metadata (never its name, a person's name or an email: Checkout collects the payer's
  *                             own details on Stripe's page)
- *   createCheckoutSession     a subscription checkout for one configured price
+ *   createCheckoutSession     a subscription checkout for one configured price: its id, URL, status and expiry
+ *   retrieveCheckoutSession   a checkout session as Stripe holds it now (the 7.1 review: Checkout reuses a workspace's
+ *                             session while it is still open); null when Stripe no longer holds it
+ *   expireCheckoutSession     expire an open session (a checkout for another plan replaces it, so one stays open)
+ *   cancelSubscription        end a subscription NOW (the 7.1 review: the webhook ends a workspace's second active
+ *                             subscription, the newer one); null when Stripe no longer holds it
  *   createPortalSession       the customer portal (change plan, payment method, cancel)
  *   retrieveSubscription      the subscription as Stripe holds it NOW (the webhook applies this, never the event's
  *                             snapshot: Stripe delivers events out of order and again); null when Stripe answers that it
@@ -51,6 +56,19 @@ export interface LiveSubscription {
     readonly currentPeriodEnd: Date | null;
     /** The subscription ends at its period's close (Stripe's `cancel_at_period_end`, or a `cancel_at` set). */
     readonly cancelAtPeriodEnd: boolean;
+    /** When Stripe created it (its `created`), or null when not reported: which of two is the newer. */
+    readonly createdAt: Date | null;
+}
+
+/** A Checkout session as Checkout reuses it (the 7.1 review: one open session a workspace). */
+export interface CheckoutSessionView {
+    readonly id: string;
+    /** Stripe's hosted page; null once it is no longer open. */
+    readonly url: string | null;
+    /** `open`, `complete` or `expired` (Stripe's three); anything else reads as not open. */
+    readonly status: 'open' | 'complete' | 'expired';
+    /** When Stripe expires it (its `expires_at`). */
+    readonly expiresAt: Date;
 }
 
 /** A price as the Billing page shows it: Stripe's own amount, currency and interval. */
@@ -64,7 +82,10 @@ export interface PriceView {
 
 export interface StripeGateway {
     createCustomer(input: { workspaceId: string }): Promise<string>;
-    createCheckoutSession(input: { customerId: string; priceId: string; plan: PaidPlan; workspaceId: string; successUrl: string; cancelUrl: string }): Promise<string>;
+    createCheckoutSession(input: { customerId: string; priceId: string; plan: PaidPlan; workspaceId: string; successUrl: string; cancelUrl: string }): Promise<CheckoutSessionView & { url: string }>;
+    retrieveCheckoutSession(sessionId: string): Promise<CheckoutSessionView | null>;
+    expireCheckoutSession(sessionId: string): Promise<CheckoutSessionView | null>;
+    cancelSubscription(subscriptionId: string): Promise<LiveSubscription | null>;
     createPortalSession(input: { customerId: string; returnUrl: string }): Promise<string>;
     retrieveSubscription(subscriptionId: string): Promise<LiveSubscription | null>;
     retrievePrice(priceId: string): Promise<PriceView | null>;
@@ -175,7 +196,18 @@ export function liveSubscriptionOf(raw: unknown, e: BillingEnvRecord = env): Liv
     const customerId = idOf(sub.customer);
     if (!id || !customerId || typeof sub.status !== 'string') return null;
     const cancelAtPeriodEnd = sub.cancel_at_period_end === true || typeof sub.cancel_at === 'number';
-    return { id, customerId, status: statusOf(sub.status), paidPlan: paidPlanOf(sub, e), currentPeriodEnd: periodEndOf(sub), cancelAtPeriodEnd };
+    const createdAt = typeof sub.created === 'number' ? new Date(sub.created * 1000) : null;
+    return { id, customerId, status: statusOf(sub.status), paidPlan: paidPlanOf(sub, e), currentPeriodEnd: periodEndOf(sub), cancelAtPeriodEnd, createdAt };
+}
+
+/** A Stripe Checkout session object as Checkout reuses it, or null when it is not one. */
+export function checkoutSessionOf(raw: unknown): CheckoutSessionView | null {
+    if (typeof raw !== 'object' || raw === null) return null;
+    const session = raw as Record<string, unknown>;
+    const id = idOf(session.id);
+    if (!id || typeof session.expires_at !== 'number') return null;
+    const status = session.status === 'open' || session.status === 'complete' || session.status === 'expired' ? session.status : 'expired';
+    return { id, url: typeof session.url === 'string' && session.url ? session.url : null, status, expiresAt: new Date(session.expires_at * 1000) };
 }
 
 const INTERVALS = ['day', 'week', 'month', 'year'] as const;
@@ -201,8 +233,33 @@ export function createStripeGateway(stripe: Stripe, e: BillingEnvRecord & { STRI
                 metadata: { workspaceId, plan },
                 subscription_data: { metadata: { workspaceId, plan } },
             });
-            if (!session.url) throw new SubscriptionRefetchError({ code: 'checkout_without_url' });
-            return session.url;
+            const view = checkoutSessionOf(session);
+            if (!view || !view.url) throw new SubscriptionRefetchError({ code: 'checkout_without_url' });
+            return { ...view, url: view.url };
+        },
+        async retrieveCheckoutSession(sessionId) {
+            try {
+                return checkoutSessionOf(await stripe.checkout.sessions.retrieve(sessionId));
+            } catch (err) {
+                if (isResourceMissing(err)) return null;
+                throw new StripeCallError(err);
+            }
+        },
+        async expireCheckoutSession(sessionId) {
+            try {
+                return checkoutSessionOf(await stripe.checkout.sessions.expire(sessionId));
+            } catch (err) {
+                if (isResourceMissing(err)) return null;
+                throw new StripeCallError(err);
+            }
+        },
+        async cancelSubscription(subscriptionId) {
+            try {
+                return liveSubscriptionOf(await stripe.subscriptions.cancel(subscriptionId), e);
+            } catch (err) {
+                if (isResourceMissing(err)) return null;
+                throw new StripeCallError(err);
+            }
         },
         async createPortalSession({ customerId, returnUrl }) {
             const session = await stripe.billingPortal.sessions.create({ customer: customerId, return_url: returnUrl });

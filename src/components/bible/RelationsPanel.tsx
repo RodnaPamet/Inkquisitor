@@ -53,11 +53,13 @@ export interface RelationsPanelProps {
     options: RelationOption[];
     kindLabels: Record<BibleKind, string>;
     canEdit: boolean;
+    /** Removing a relation: as `canEdit`, and also in a book read-only on the plan (owner decision 2026-12-05). */
+    canRemove?: boolean;
     /** Re-read the element (its relations) after a change. */
     onChanged: () => Promise<void>;
 }
 
-export function RelationsPanel({ workspaceSlug, bookId, element, options, kindLabels, canEdit, onChanged }: RelationsPanelProps) {
+export function RelationsPanel({ workspaceSlug, bookId, element, options, kindLabels, canEdit, canRemove = canEdit, onChanged }: RelationsPanelProps) {
     const t = useTranslations('bible.relations');
     const errorMessage = useApiErrorMessage();
     const triggerUndo = useToastWithUndo();
@@ -206,7 +208,7 @@ export function RelationsPanel({ workspaceSlug, bookId, element, options, kindLa
                                     onClick={() => setOpened({ id: r.id, title: `${r.label} ${r.other.name}` })}
                                     data-testid="relation-open"
                                 />
-                                {canEdit ? (
+                                {canRemove ? (
                                     <Button
                                         variant="secondary"
                                         size="sm"

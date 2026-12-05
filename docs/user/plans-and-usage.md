@@ -40,6 +40,8 @@ session, the setup says so before you start.
 - **Starting an interview** that would need more questions than the month has left is refused, and nothing is written.
 - **An interview under way** asks only as many questions as the month has left. When the month's questions are used
   up, the session pauses and says so; it can be resumed next month, or as soon as the plan allows more.
+- **Upgrading** to a paid plan while a payment page you opened earlier is still open takes you back to that same page,
+  so one workspace is never charged twice; choosing a different plan replaces the old page with a new one.
 - **A new book** past the plan's book limit is refused; so is restoring a deleted book past it.
 - **AI spend** stops at the month's limit: work that needs a model pauses until the next month or a plan with a higher
   limit. The nightly checks spend at most a share of that limit each night.
@@ -71,6 +73,13 @@ Moving to a smaller plan never deletes a book. When the workspace has more books
 beyond it become **read-only**: each can still be read, searched, exported and deleted, and nothing in it can be
 changed — its bible, its manuscript, its interviews, its materials. Every page of a read-only book says so, and the
 book list marks it.
+
+- **Making room inside a read-only book.** You can still delete its elements, relations, scenes, chapters and parts
+  (the manuscript's go to **Recently deleted** for 30 days, as ever). Restoring one of them waits until the book is
+  writable again, and so does every other change, including **Check now** on a scene's prose notes.
+- **An interview under way** in a book that becomes read-only, or in a session the plan no longer covers (the panel,
+  or questions from a stress test on a plan without the deep tier), pauses at its next round and says why. A round
+  already being asked finishes. It resumes once the book is writable or the plan includes it again.
 
 - **Which books stay writable** is the owner's choice: **Plan and billing** lists the books, and the owner picks up to
   the plan's number and saves. The choice can be changed at any time.

@@ -194,30 +194,72 @@ function notConfigured(): ConflictError {
 }
 
 /**
- * Start a Stripe Checkout for `plan` (OWNER). The URL of Stripe's page is returned; the plan changes only when the
- * webhook applies the subscription Stripe then holds. A workspace already subscribed changes plan in the portal
- * (409 SUBSCRIPTION_ACTIVE), so two subscriptions never bill one workspace.
+ * A stored Checkout session is reused only while it has at least this long before Stripe expires it: a page opened in
+ * its last minutes would expire under the payer.
  */
-export async function startCheckout(ctx: WorkspaceRequestContext, input: { plan: PaidPlan; baseUrl: string }, deps: BillingDeps = {}): Promise<{ url: string }> {
+export const CHECKOUT_REUSE_MARGIN_MS = 5 * 60_000;
+
+/** Checkout's transaction holds the account's lock across its Stripe calls (Stripe's client: 20 s, two retries each). */
+export const CHECKOUT_TX_TIMEOUT_MS = 90_000;
+
+/**
+ * Start a Stripe Checkout for a paid plan (OWNER). The URL of Stripe's page is returned; the plan changes only when the
+ * webhook applies the subscription Stripe then holds, and a workspace already subscribed changes plan in the portal
+ * (409 SUBSCRIPTION_ACTIVE). ONE OPEN SESSION A WORKSPACE (the 7.1 review; owner decision
+ * 2026-12-05): under the billing account's lock, a session the account stored that Stripe still holds open (not
+ * completed, not expired) is returned again rather than a second one opened — two open sessions could each be paid,
+ * and a workspace would hold two subscriptions. A stored session for ANOTHER plan is expired first, so one still stays
+ * open. A session that has completed means the subscription is being set (the webhook): 409 SUBSCRIPTION_ACTIVE. The
+ * new session's id, expiry and plan are stored on the account; the webhook clears them when it completes. Should a
+ * second subscription arise all the same, the webhook ends the newer one (`stripe-webhook.ts`).
+ */
+export async function startCheckout(ctx: WorkspaceRequestContext, input: { plan: PaidPlan; baseUrl: string }, deps: BillingDeps = {}): Promise<{ url: string; reused: boolean }> {
     await assertPermission(ctx, 'workspace.billing');
     const e = deps.env ?? env;
     if (billingMode(e) !== 'SAAS') throw notConfigured();
     const priceId = priceIdFor(e, input.plan);
     if (!priceId) throw new ConflictError('That plan has no price configured.', { reason: 'PLAN_NOT_OFFERED', plan: input.plan });
     const account = await runInWorkspaceContext(ctx, (db) => BillingRepository.find(db, ctx.workspaceId));
-    if (account?.stripeSubscriptionId) throw new ConflictError('This workspace already has a subscription.', { reason: 'SUBSCRIPTION_ACTIVE' });
+    if (account?.stripeSubscriptionId) throw subscriptionActive();
     const gateway = (deps.gateway ?? stripeGateway)();
-    let customerId = account?.stripeCustomerId ?? null;
-    if (!customerId) {
+    if (!account?.stripeCustomerId) {
         // The customer is made outside any transaction (a network call); attaching it keeps the first one recorded,
         // so a concurrent checkout uses the stored customer and the other is left unused at Stripe (no subscription).
         const made = await gateway.createCustomer({ workspaceId: ctx.workspaceId });
-        customerId = await runWithoutRls({ reason: 'billing' }, (client) => client.$transaction((tx) => BillingRepository.attachCustomer(tx, ctx.workspaceId, made)));
+        await runWithoutRls({ reason: 'billing' }, (client) => client.$transaction((tx) => BillingRepository.attachCustomer(tx, ctx.workspaceId, made)));
     }
     const urls = billingUrls(ctx.workspaceSlug, input.baseUrl);
-    const url = await gateway.createCheckoutSession({ customerId, priceId, plan: input.plan, workspaceId: ctx.workspaceId, successUrl: urls.success, cancelUrl: urls.cancel });
-    await logEvent(ctx, { action: 'BILLING_CHECKOUT_STARTED', entityType: 'BillingAccount', entityId: ctx.workspaceId, details: { plan: input.plan } });
-    return { url };
+    const opened = await runWithoutRls({ reason: 'billing' }, (client) =>
+        client.$transaction(
+            async (tx): Promise<{ url: string; reused: boolean }> => {
+                // THE ACCOUNT'S LOCK: two checkouts for one workspace run one after the other, and the second sees the
+                // session the first stored (and the webhook, which takes the same lock, sees it complete in order).
+                const locked = await BillingRepository.lockForWorkspace(tx, ctx.workspaceId);
+                if (!locked?.stripeCustomerId) throw new ConflictError('This workspace has no billing account yet.', { reason: 'NO_BILLING_ACCOUNT' });
+                if (locked.stripeSubscriptionId) throw subscriptionActive();
+                const stored = locked.checkoutSession;
+                if (stored && stored.expiresAt.getTime() - Date.now() > CHECKOUT_REUSE_MARGIN_MS) {
+                    const live = await gateway.retrieveCheckoutSession(stored.id);
+                    if (live?.status === 'complete') throw subscriptionActive();
+                    if (live?.status === 'open' && live.url) {
+                        if (stored.plan === input.plan) return { url: live.url, reused: true };
+                        const expired = await gateway.expireCheckoutSession(stored.id);
+                        if (expired?.status === 'complete') throw subscriptionActive();
+                    }
+                }
+                const session = await gateway.createCheckoutSession({ customerId: locked.stripeCustomerId, priceId, plan: input.plan, workspaceId: ctx.workspaceId, successUrl: urls.success, cancelUrl: urls.cancel });
+                await BillingRepository.setCheckoutSession(tx, ctx.workspaceId, { id: session.id, expiresAt: session.expiresAt, plan: input.plan });
+                return { url: session.url, reused: false };
+            },
+            { maxWait: 10_000, timeout: CHECKOUT_TX_TIMEOUT_MS },
+        ),
+    );
+    await logEvent(ctx, { action: 'BILLING_CHECKOUT_STARTED', entityType: 'BillingAccount', entityId: ctx.workspaceId, details: { plan: input.plan, reused: opened.reused } });
+    return opened;
+}
+
+function subscriptionActive(): ConflictError {
+    return new ConflictError('This workspace already has a subscription.', { reason: 'SUBSCRIPTION_ACTIVE' });
 }
 
 /** Open the Stripe customer portal (OWNER): change the plan, the payment method, or end the subscription. */

@@ -313,3 +313,22 @@ describe('a reader', () => {
         expect(within(history).queryByRole('button', { name: /Restore/ })).toBeNull();
     });
 });
+
+describe('an editor in a book read-only on the plan (owner decision 2026-12-05)', () => {
+    const readOnlyBookProps = () =>
+        pageProps({
+            canEdit: false,
+            canDelete: true,
+            element: elementView({ values: { role: 'Ferrywoman' }, relations: [MEMBER_OF] }),
+        });
+
+    it('may delete the element and remove a relation to make room, and change nothing else', () => {
+        mockFetch({});
+        mount(readOnlyBookProps());
+        expect(screen.getByRole('button', { name: 'Delete' })).toBeInTheDocument();
+        expect(within(panel()).getByRole('button', { name: 'Remove "member of The Tidewardens"' })).toBeInTheDocument();
+        expect(screen.queryAllByRole('textbox')).toHaveLength(0);
+        expect(screen.queryByTestId('relation-picker')).toBeNull();
+        expect(screen.queryByTestId('enrich')).toBeNull();
+    });
+});

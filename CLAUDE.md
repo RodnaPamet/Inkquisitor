@@ -2603,7 +2603,13 @@ the guard refused is passed over at once and counted there too. The
   transaction that persists them, under the session's lock, by `UsageRepository.reserveQuestions` (insert-if-absent,
   `FOR UPDATE`, grant at most what is left), never counted after; a round keeps what was granted, and a spent month
   PAUSES the session `QUESTION_BUDGET` with `stopDetail.limit = 'PLAN_QUESTIONS'` (`isPlanQuestionsStop`), resumable;
-  a start that cannot be met is refused before writing. Counters only rise (trigger), app_user deletes none. THE
+  a start that cannot be met is refused before writing. EACH NEW ROUND ASKS THE PLAN AGAIN (owner decision 2026-12-05,
+  `planHoldFor` in `planSession`): a book now read-only, a panel the plan dropped, a stress test's session without the
+  deep tier pause it the same way, `stopDetail.limit` `BOOK_READ_ONLY` / `PLAN_PANEL` / `PLAN_DEEP_TIER`
+  (`PLAN_STOP_LIMITS`, `planStopLimit`; each worded in `interview.stop`), never a new enum value; a round already
+  claimed finishes and saves. The next round takes the seam's lock WITHOUT its refusal
+  (`requireBookUnderWritabilityLock`, `nextRound`'s alone, pinned by the guard), so a read-only book pauses rather
+  than refuses. Counters only rise (trigger), app_user deletes none. THE
   CEILING the ledger reads is the workspace's (`storedCeilingMicroUsd`: the stored `aiCeilingMicroUsd`, else the
   plan's cap in SaaS, else the caller's `AI_MONTHLY_CEILING_USD_DEFAULT`), written with every plan change so it
   moves for the current month at once, the spend standing; a share of the month (the night's, its halves, the
@@ -2615,7 +2621,12 @@ the guard refused is passed over at once and counted there too. The
   the account by customer, refuses a stale event about a subscription the account no longer holds, reads the
   subscription back from Stripe UNDER THAT LOCK (never before it: two deliveries about one customer would race; an
   outage is 503 and the claim rolls back), and writes plan, status, period end, `cancelAtPeriodEnd` and ceiling,
-  audited as SYSTEM with codes. Checkout and the portal are the OWNER's `workspace.billing`; the meter and plan access
+  audited as SYSTEM with codes. ONE OPEN CHECKOUT A WORKSPACE (owner decision 2026-12-05): `startCheckout` runs its
+  Stripe calls under the account's lock (`lockForWorkspace`) and, while the stored session (`checkoutSession*`
+  columns, all or none) is still open with `CHECKOUT_REUSE_MARGIN_MS` to run, returns its URL; a session for another
+  plan is expired first; a completed one is 409 `SUBSCRIPTION_ACTIVE`; the webhook clears it on completion. Behind it,
+  a checkout bringing a SECOND live subscription makes the webhook end the newer one (`cancelSubscription`), keep the
+  older, and write `BILLING_DUPLICATE_SUBSCRIPTION_CANCELLED` (codes only). Checkout and the portal are the OWNER's `workspace.billing`; the meter and plan access
   every member's (`workspace.view`). Tests use `tests/helpers/fake-stripe.ts` (the real SDK, a scripted fetch,
   `generateTestHeaderString`); no test reaches Stripe. BOOKS PAST THE LIMIT (#97, owner decision 2026-12-05) are
   READ-ONLY, never deleted: every book write asks `book-writability.ts` (`assertBookWritable`, `requireWritableBook`,
@@ -2623,15 +2634,18 @@ the guard refused is passed over at once and counted there too. The
   book lock SHARED and refuses 403 `BOOK_READ_ONLY_ON_PLAN`; a book create or restore, the OWNER's choice
   (`setWritableBooks`, `BookWritableChoice`) and a plan change (the webhook, which clears the choice) take it
   EXCLUSIVE (`lockBookCount`). The writable set is the choice filled with the books most recently worked on, up to
-  the limit. Reads, search, exports and the book's own deletion stay allowed; a new book write route reaches the seam
+  the limit. Reads, search, exports and the book's own deletion stay allowed, and so does deleting a part of it to make
+  room (an element, a relation, a scene, a chapter, a part; owner decision 2026-12-05) — restoring one into it, and
+  prose "check now", stay refused; a new book write route reaches the seam
   or `tests/guards/book-writes-ask-writability.test.ts` fails. A nightly job skips a read-only book (`BOOK_READ_ONLY`),
-  never fails. Pages compute `canEdit` with `bookEditAccess`, never `ctx.permissions.bible.edit` alone. DELETING A
+  never fails. Pages compute `canEdit` with `bookEditAccess`, never `ctx.permissions.bible.edit` alone (and its `canDeleteParts`
+  for the delete controls a read-only book keeps). DELETING A
   WORKSPACE (#98) ends its subscription at the period's close AFTER the deletion commits (`billing-deletion.ts`;
   `deletionCancel` PENDING → DONE, a failure recorded as a code, retried by every daily purge, said on
   `/no-workspace`); a restore OFFERS to keep it (Plan and billing's "Keep my subscription"), never renews it; the
   purge records the Stripe customer (`StripeCustomerCleanup`, global, no grant) in its transaction and deletes it at
-  Stripe after the commit. No Stripe call is made inside a transaction but the webhook's read, and no Stripe failure
-  blocks a deletion, a restore or a purge. THE STRESS TEST asks the plan again when its job runs (#99):
+  Stripe after the commit. No Stripe call is made inside a transaction but the webhook's and Checkout's (each under
+  one account's row lock), and no Stripe failure blocks a deletion, a restore or a purge. THE STRESS TEST asks the plan again when its job runs (#99):
   `PLAN_EXCLUDES_STRESS_TEST`, nothing charged. A new outcome or state is a TEXT code under a CHECK, never an enum
   value (7.H item 10).
 - **Sanitising author text.** Every author-text write sanitises at the

@@ -133,12 +133,17 @@ export interface BookEditAccess {
     readonly canEdit: boolean;
     /** The book is read-only on the plan (past its book limit, not among the writable ones). */
     readonly readOnlyOnPlan: boolean;
+    /**
+     * The viewer may delete a part of this book (an element, a relation, a scene, a chapter, a part): `bible.edit`,
+     * whether or not the book is writable — a read-only book may lose parts to make room (owner decision 2026-12-05).
+     */
+    readonly canDeleteParts: boolean;
 }
 
 /** What a book page offers (the server refuses whatever it shows): `bible.edit`, and the book writable on the plan. */
 export async function bookEditAccess(ctx: WorkspaceRequestContext, bookId: string): Promise<BookEditAccess> {
     const readOnlyOnPlan = !(await runInWorkspaceContext(ctx, (db) => bookIsWritable(db, ctx.workspaceId, bookId)));
-    return { canEdit: ctx.permissions.bible.edit && !readOnlyOnPlan, readOnlyOnPlan };
+    return { canEdit: ctx.permissions.bible.edit && !readOnlyOnPlan, readOnlyOnPlan, canDeleteParts: ctx.permissions.bible.edit };
 }
 
 /** The workspace's read-only books among `bookIds` (a list page's badges). */

@@ -374,6 +374,108 @@ describe('SaaS mode: checkout, the portal and the webhook', () => {
         expect(await refusal(startCheckout(ctx, { plan: 'AUTHOR', baseUrl: 'https://app.test' }, deps))).toMatchObject({ status: 409, details: { reason: 'SUBSCRIPTION_ACTIVE' } });
     });
 
+    it('one open Checkout session a workspace: a second checkout returns it, under the account’s lock; another plan replaces it; a completed one refuses', async () => {
+        const fake = new FakeStripe();
+        const ctx = await fresh();
+        const deps = { gateway: () => fake.gateway() };
+        const opened = () => fake.requests.filter((r) => r.method === 'POST' && r.path === '/v1/checkout/sessions').length;
+        // Two at once, for a workspace with no customer yet: one session is opened, and both are sent to it.
+        const [a, b] = await Promise.all([startCheckout(ctx, { plan: 'PRO', baseUrl: 'https://app.test' }, deps), startCheckout(ctx, { plan: 'PRO', baseUrl: 'https://app.test' }, deps)]);
+        expect(opened()).toBe(1);
+        expect(a.url).toBe(b.url);
+        expect([a.reused, b.reused].sort()).toEqual([false, true]);
+        const stored = await prisma.billingAccount.findUniqueOrThrow({ where: { workspaceId: ctx.workspaceId } });
+        const [sessionId] = [...fake.checkoutSessions.keys()];
+        expect(stored).toMatchObject({ checkoutSessionId: sessionId, checkoutSessionPlan: 'PRO' });
+        expect(stored.checkoutSessionExpiresAt!.getTime()).toBe((fake.checkoutSessions.get(sessionId)!.expires_at as number) * 1000);
+        const started = await prisma.auditLog.findMany({ where: { workspaceId: ctx.workspaceId, action: 'BILLING_CHECKOUT_STARTED' }, take: 5 });
+        expect(started.map((r) => (r.detailsJson as { reused: boolean }).reused).sort()).toEqual([false, true]);
+
+        // Asked again later: the same page, still nothing new at Stripe.
+        expect(await startCheckout(ctx, { plan: 'PRO', baseUrl: 'https://app.test' }, deps)).toEqual({ url: a.url, reused: true });
+        expect(opened()).toBe(1);
+
+        // Another plan: the open session is expired first, so one stays open.
+        const author = await startCheckout(ctx, { plan: 'AUTHOR', baseUrl: 'https://app.test' }, deps);
+        expect(author.reused).toBe(false);
+        expect(fake.checkoutSessions.get(sessionId)!.status).toBe('expired');
+        expect([...fake.checkoutSessions.values()].filter((x) => x.status === 'open')).toHaveLength(1);
+        const second = (await prisma.billingAccount.findUniqueOrThrow({ where: { workspaceId: ctx.workspaceId } })).checkoutSessionId!;
+        expect(second).not.toBe(sessionId);
+
+        // A session past (or near) its expiry is not reused: a new one is opened.
+        await runWithoutRls({ reason: 'test' }, (db) => db.billingAccount.update({ where: { workspaceId: ctx.workspaceId }, data: { checkoutSessionExpiresAt: new Date(Date.now() + 60_000) } }));
+        expect((await startCheckout(ctx, { plan: 'AUTHOR', baseUrl: 'https://app.test' }, deps)).reused).toBe(false);
+        expect(opened()).toBe(3);
+
+        // A session that completed: its subscription is being set, so no other checkout is opened.
+        const third = (await prisma.billingAccount.findUniqueOrThrow({ where: { workspaceId: ctx.workspaceId } })).checkoutSessionId!;
+        fake.checkoutSessions.set(third, { ...fake.checkoutSessions.get(third)!, status: 'complete', url: null });
+        expect(await refusal(startCheckout(ctx, { plan: 'AUTHOR', baseUrl: 'https://app.test' }, deps))).toMatchObject({ status: 409, details: { reason: 'SUBSCRIPTION_ACTIVE' } });
+        expect(opened()).toBe(3);
+
+        // The webhook applies it and forgets the stored session.
+        const customer = (await prisma.billingAccount.findUniqueOrThrow({ where: { workspaceId: ctx.workspaceId } })).stripeCustomerId!;
+        const sub = `sub_${randomBytes(6).toString('hex')}`;
+        fake.subscriptions.set(sub, subscriptionObject({ id: sub, customer, status: 'active', price: TEST_PRICE_AUTHOR }));
+        const done = signedEvent({ id: `evt_${randomBytes(6).toString('hex')}`, type: 'checkout.session.completed', object: { id: third, customer, subscription: sub } });
+        expect(await handleStripeWebhook(done.payload, done.signature, deps)).toEqual({ outcome: 'APPLIED' });
+        expect(await prisma.billingAccount.findUniqueOrThrow({ where: { workspaceId: ctx.workspaceId } })).toMatchObject({
+            plan: 'AUTHOR',
+            stripeSubscriptionId: sub,
+            checkoutSessionId: null,
+            checkoutSessionExpiresAt: null,
+            checkoutSessionPlan: null,
+        });
+    });
+
+    it('a second active subscription for one workspace: the webhook ends the newer one, keeps the older, and says so in codes', async () => {
+        const fake = new FakeStripe();
+        const { ctx, customer, deps } = await checkedOut(fake);
+        const complete = (id: string) => signedEvent({ id: `evt_${randomBytes(6).toString('hex')}`, type: 'checkout.session.completed', object: { id: `cs_${randomBytes(4).toString('hex')}`, customer, subscription: id } });
+        const held = `sub_${randomBytes(6).toString('hex')}`;
+        fake.subscriptions.set(held, subscriptionObject({ id: held, customer, status: 'active', price: TEST_PRICE_PRO, created: 1_800_000_000 }));
+        const first = complete(held);
+        expect(await handleStripeWebhook(first.payload, first.signature, deps)).toEqual({ outcome: 'APPLIED' });
+
+        // A newer one arrives (a second checkout paid all the same): it is ended at Stripe, and the account keeps the older.
+        const newer = `sub_${randomBytes(6).toString('hex')}`;
+        fake.subscriptions.set(newer, subscriptionObject({ id: newer, customer, status: 'active', price: TEST_PRICE_AUTHOR, created: 1_800_000_900 }));
+        const second = complete(newer);
+        // Stripe refusing the cancellation writes nothing and is answered 503, so Stripe sends the event again.
+        let refuseCancel = true;
+        fake.on((req) => {
+            if (req.method !== 'DELETE' || !refuseCancel) return null;
+            refuseCancel = false;
+            return { status: 500, body: { error: { type: 'api_error', code: 'api_error' } } };
+        });
+        expect(await refusal(handleStripeWebhook(second.payload, second.signature, deps))).toMatchObject({ status: 503, details: { reason: 'STRIPE_UNAVAILABLE' } });
+        expect((await prisma.billingAccount.findUniqueOrThrow({ where: { workspaceId: ctx.workspaceId } })).stripeSubscriptionId).toBe(held);
+        expect(await prisma.auditLog.count({ where: { workspaceId: ctx.workspaceId, action: 'BILLING_DUPLICATE_SUBSCRIPTION_CANCELLED' } })).toBe(0);
+
+        expect(await handleStripeWebhook(second.payload, second.signature, deps)).toEqual({ outcome: 'DUPLICATE_CANCELLED' });
+        expect(fake.cancelledSubscriptions).toEqual([newer]);
+        expect(await prisma.billingAccount.findUniqueOrThrow({ where: { workspaceId: ctx.workspaceId } })).toMatchObject({ plan: 'PRO', status: 'ACTIVE', stripeSubscriptionId: held });
+        const rows = await prisma.auditLog.findMany({ where: { workspaceId: ctx.workspaceId, action: 'BILLING_DUPLICATE_SUBSCRIPTION_CANCELLED' }, take: 5 });
+        expect(rows).toHaveLength(1);
+        expect(rows[0].detailsJson).toMatchObject({ reason: 'SECOND_ACTIVE_SUBSCRIPTION', cancelled: 'NEWER', which: 'INCOMING', eventType: 'checkout.session.completed' });
+        expect(JSON.stringify(rows[0].detailsJson)).not.toMatch(/sub_|cus_|@/);
+        // The ended one's own deletion event is about a subscription the account does not hold: nothing moves.
+        const gone = signedEvent({ id: `evt_${randomBytes(6).toString('hex')}`, type: 'customer.subscription.deleted', object: fake.subscriptions.get(newer)! });
+        expect(await handleStripeWebhook(gone.payload, gone.signature, deps)).toEqual({ outcome: 'STALE_SUBSCRIPTION' });
+
+        // When the one the account holds is the newer, it is that one that ends, and the account moves to the older.
+        const older = `sub_${randomBytes(6).toString('hex')}`;
+        fake.subscriptions.set(older, subscriptionObject({ id: older, customer, status: 'active', price: TEST_PRICE_AUTHOR, created: 1_700_000_000 }));
+        const third = complete(older);
+        expect(await handleStripeWebhook(third.payload, third.signature, deps)).toEqual({ outcome: 'DUPLICATE_CANCELLED' });
+        expect(fake.cancelledSubscriptions).toEqual([newer, held]);
+        expect(await prisma.billingAccount.findUniqueOrThrow({ where: { workspaceId: ctx.workspaceId } })).toMatchObject({ plan: 'AUTHOR', stripeSubscriptionId: older });
+        const last = await prisma.auditLog.findMany({ where: { workspaceId: ctx.workspaceId, action: { in: ['BILLING_DUPLICATE_SUBSCRIPTION_CANCELLED', 'BILLING_PLAN_CHANGED'] } }, orderBy: { createdAt: 'desc' }, take: 2 });
+        expect(last.map((r) => r.action).sort()).toEqual(['BILLING_DUPLICATE_SUBSCRIPTION_CANCELLED', 'BILLING_PLAN_CHANGED']);
+        expect(last.find((r) => r.action === 'BILLING_DUPLICATE_SUBSCRIPTION_CANCELLED')!.detailsJson).toMatchObject({ which: 'HELD' });
+    });
+
     it('#97: a plan change forgets the OWNER’s choice of writable books (an upgrade makes every book writable; a downgrade starts from the most recently worked on)', async () => {
         const fake = new FakeStripe();
         const { ctx, customer, deps } = await checkedOut(fake);

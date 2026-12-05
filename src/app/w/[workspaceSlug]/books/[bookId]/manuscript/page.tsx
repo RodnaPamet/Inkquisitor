@@ -21,7 +21,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function BookManuscriptPage({ params }: { params: Promise<{ workspaceSlug: string; bookId: string }> }) {
     const { workspaceSlug, bookId } = await params;
     const { ctx } = await getWorkspacePageCtx(workspaceSlug);
-    const { canEdit } = await bookEditAccess(ctx, bookId);
+    const { canEdit, canDeleteParts } = await bookEditAccess(ctx, bookId);
     const data = await orNotFound(loadManuscriptPage(ctx, bookId));
-    return <ManuscriptPage workspaceSlug={ctx.workspaceSlug} book={{ id: data.book.id, title: data.book.title }} initial={data.outline} canEdit={canEdit} />;
+    return <ManuscriptPage workspaceSlug={ctx.workspaceSlug} book={{ id: data.book.id, title: data.book.title }} initial={data.outline} canEdit={canEdit} canDelete={canDeleteParts} />;
 }

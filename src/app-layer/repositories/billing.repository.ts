@@ -14,7 +14,7 @@
 import type { PrismaClient } from '@prisma/client';
 
 import type { PrismaTx } from '@/lib/db/rls-middleware';
-import { isPlan, type Plan } from '@/lib/billing/plans';
+import { isPaidPlan, isPlan, type PaidPlan, type Plan } from '@/lib/billing/plans';
 
 type Db = PrismaTx | PrismaClient;
 
@@ -32,6 +32,15 @@ export interface BillingAccountRow {
     /** #98: the cancellation a workspace deletion asked for — `PENDING` until Stripe takes it, `DONE`, or null. */
     readonly deletionCancel: 'PENDING' | 'DONE' | null;
     readonly deletionCancelAttempts: number;
+    /** The 7.1 review: the Checkout session this workspace last opened, while one is stored (one open at a time). */
+    readonly checkoutSession: StoredCheckoutSession | null;
+}
+
+/** A workspace's stored Checkout session: its id, when Stripe expires it, and the plan it buys. */
+export interface StoredCheckoutSession {
+    readonly id: string;
+    readonly expiresAt: Date;
+    readonly plan: PaidPlan;
 }
 
 const SELECT = {
@@ -45,6 +54,9 @@ const SELECT = {
     cancelAtPeriodEnd: true,
     deletionCancel: true,
     deletionCancelAttempts: true,
+    checkoutSessionId: true,
+    checkoutSessionExpiresAt: true,
+    checkoutSessionPlan: true,
 } as const;
 
 type StoredRow = {
@@ -58,6 +70,9 @@ type StoredRow = {
     cancelAtPeriodEnd: boolean;
     deletionCancel: string | null;
     deletionCancelAttempts: number;
+    checkoutSessionId: string | null;
+    checkoutSessionExpiresAt: Date | null;
+    checkoutSessionPlan: string | null;
 };
 
 function rowOf(r: StoredRow | null): BillingAccountRow | null {
@@ -74,6 +89,11 @@ function rowOf(r: StoredRow | null): BillingAccountRow | null {
         cancelAtPeriodEnd: r.cancelAtPeriodEnd,
         deletionCancel: r.deletionCancel === 'PENDING' || r.deletionCancel === 'DONE' ? r.deletionCancel : null,
         deletionCancelAttempts: r.deletionCancelAttempts,
+        // All three or none (CHECK); a plan this build does not sell reads as no session (a new one is opened).
+        checkoutSession:
+            r.checkoutSessionId && r.checkoutSessionExpiresAt && isPaidPlan(r.checkoutSessionPlan)
+                ? { id: r.checkoutSessionId, expiresAt: r.checkoutSessionExpiresAt, plan: r.checkoutSessionPlan }
+                : null,
     };
 }
 
@@ -90,6 +110,26 @@ export interface AccountChange {
 export const BillingRepository = {
     async find(db: Db, workspaceId: string): Promise<BillingAccountRow | null> {
         return rowOf(await db.billingAccount.findUnique({ where: { workspaceId }, select: SELECT }));
+    },
+
+    /**
+     * Outside row-level security only, on an account the caller holds locked (the 7.1 review): the Checkout session
+     * the workspace has open now, or none.
+     */
+    async setCheckoutSession(db: PrismaTx, workspaceId: string, session: StoredCheckoutSession | null): Promise<void> {
+        await db.billingAccount.update({
+            where: { workspaceId },
+            data: { checkoutSessionId: session?.id ?? null, checkoutSessionExpiresAt: session?.expiresAt ?? null, checkoutSessionPlan: session?.plan ?? null },
+        });
+    },
+
+    /** Outside row-level security only: forget the stored session when it is this one (the webhook, on its completion). */
+    async clearCheckoutSession(db: PrismaTx, workspaceId: string, sessionId: string): Promise<boolean> {
+        const r = await db.billingAccount.updateMany({
+            where: { workspaceId, checkoutSessionId: sessionId },
+            data: { checkoutSessionId: null, checkoutSessionExpiresAt: null, checkoutSessionPlan: null },
+        });
+        return r.count > 0;
     },
 
     /** Outside row-level security only: the account a Stripe customer belongs to, its row locked for the change. */

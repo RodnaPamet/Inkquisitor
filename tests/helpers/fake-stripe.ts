@@ -33,10 +33,11 @@ export interface RecordedRequest {
 type Responder = (req: RecordedRequest) => { status: number; body: unknown } | null;
 
 /** A Stripe subscription object as the API returns it (2025+ shape: the period on the item). */
-export function subscriptionObject(input: { id: string; customer: string; status: string; price: string; periodEnd?: number; metadata?: Record<string, string> }): Record<string, unknown> {
+export function subscriptionObject(input: { id: string; customer: string; status: string; price: string; periodEnd?: number; metadata?: Record<string, string>; created?: number }): Record<string, unknown> {
     return {
         id: input.id,
         object: 'subscription',
+        created: input.created ?? 1_800_000_000,
         customer: input.customer,
         status: input.status,
         metadata: input.metadata ?? {},
@@ -54,7 +55,15 @@ export class FakeStripe {
     failWith: number | null = null;
     /** Customers deleted (`DELETE /v1/customers/:id`); a deleted one answers `resource_missing` after. */
     readonly deletedCustomers = new Set<string>();
+    /**
+     * Checkout sessions the fake opened (`POST /v1/checkout/sessions`), by id: `open` for 24 hours, as Stripe's default.
+     * A test completes one (`status: 'complete'`) or moves its expiry; `GET …/:id` and `POST …/:id/expire` read them.
+     */
+    readonly checkoutSessions = new Map<string, Record<string, unknown>>();
+    /** Subscriptions ended at once (`DELETE /v1/subscriptions/:id`). */
+    readonly cancelledSubscriptions: string[] = [];
     private customers = 0;
+    private sessions = 0;
 
     on(responder: Responder): this {
         this.responders.push(responder);
@@ -75,12 +84,39 @@ export class FakeStripe {
             this.customers += 1;
             return json(200, { id: `cus_test${randomBytes(6).toString('hex')}${this.customers}`, object: 'customer' });
         }
-        if (req.method === 'POST' && req.path === '/v1/checkout/sessions') return json(200, { id: 'cs_test_1', object: 'checkout.session', url: 'https://checkout.stripe.test/c/pay/cs_test_1' });
+        if (req.method === 'POST' && req.path === '/v1/checkout/sessions') {
+            this.sessions += 1;
+            const id = `cs_test_${randomBytes(4).toString('hex')}${this.sessions}`;
+            const plan = new URLSearchParams(req.body).get('metadata[plan]');
+            const session = { id, object: 'checkout.session', status: 'open', url: `https://checkout.stripe.test/c/pay/${id}`, expires_at: Math.floor(Date.now() / 1000) + 24 * 3600, metadata: { plan } };
+            this.checkoutSessions.set(id, session);
+            return json(200, session);
+        }
+        const checkout = /^\/v1\/checkout\/sessions\/([^/]+)(\/expire)?$/.exec(req.path);
+        if (checkout) {
+            const held = this.checkoutSessions.get(checkout[1]);
+            if (!held) return json(404, { error: { type: 'invalid_request_error', code: 'resource_missing', message: 'No such checkout.session', param: 'session' } });
+            if (req.method === 'GET' && !checkout[2]) return json(200, held);
+            if (req.method === 'POST' && checkout[2]) {
+                if (held.status !== 'open') return json(400, { error: { type: 'invalid_request_error', code: 'checkout_session_not_open', message: 'Only open sessions can be expired.' } });
+                const expired = { ...held, status: 'expired', url: null };
+                this.checkoutSessions.set(checkout[1], expired);
+                return json(200, expired);
+            }
+        }
         if (req.method === 'POST' && req.path === '/v1/billing_portal/sessions') return json(200, { id: 'bps_test_1', object: 'billing_portal.session', url: 'https://billing.stripe.test/p/session/bps_test_1' });
         const sub = /^\/v1\/subscriptions\/([^/]+)$/.exec(req.path);
         if (req.method === 'GET' && sub) {
             const held = this.subscriptions.get(sub[1]);
             return held ? json(200, held) : json(404, { error: { type: 'invalid_request_error', code: 'resource_missing', message: 'No such subscription', param: 'id' } });
+        }
+        if (req.method === 'DELETE' && sub) {
+            const held = this.subscriptions.get(sub[1]);
+            if (!held) return json(404, { error: { type: 'invalid_request_error', code: 'resource_missing', message: 'No such subscription', param: 'id' } });
+            const ended = { ...held, status: 'canceled' };
+            this.subscriptions.set(sub[1], ended);
+            this.cancelledSubscriptions.push(sub[1]);
+            return json(200, ended);
         }
         if (req.method === 'POST' && sub) {
             const held = this.subscriptions.get(sub[1]);
