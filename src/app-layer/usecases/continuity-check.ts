@@ -121,6 +121,10 @@ import { nightShareFor } from './night-share';
 import { asDraftRuleFact, sceneBeat, type SceneTime } from '@/lib/draft-facts/compare';
 import { bookSourceSet } from './source-common';
 import { standingStaleFlags } from './stale-flags';
+import { UsageRepository } from '@/app-layer/repositories/billing.repository';
+import { featureAllowed } from './entitlements';
+import { periodStartOf } from '@/lib/ai/call-record';
+import { bookIsWritable } from './book-writability';
 
 export interface ContinuityCheckDeps {
     checker?: (ctx: WorkspaceRequestContext) => ContinuityChecker;
@@ -201,6 +205,8 @@ const STATUS_OF: Readonly<Record<ContinuityOutcome, ContinuityRunStatus>> = {
     ABORTED: 'STOPPED',
     CLAIM_EXPIRED: 'STOPPED',
     INTERNAL: 'FAILED',
+    PLAN_EXCLUDES_DEEP: 'STOPPED',
+    BOOK_READ_ONLY: 'SKIPPED',
 };
 
 /** A call's failures the PAGE causes, so it fails the same way every night (4.H-a, #62 item 3): never a timeout or an outage. */
@@ -347,6 +353,8 @@ export async function executeContinuityCheck(payload: { workspaceId: string; run
         const run = await ContinuityRunRepository.find(db, payload.workspaceId, payload.runId);
         if (!run || run.status !== 'QUEUED') return null;
         if (!(await BookRepository.find(db, payload.workspaceId, run.bookId))) return { run, ctx: null, skip: 'BOOK_DELETED' as const };
+        // The 7.1 review (#97): a book read-only on the plan is skipped with its reason, never failed.
+        if (!(await bookIsWritable(db, payload.workspaceId, run.bookId))) return { run, ctx: null, skip: 'BOOK_READ_ONLY' as const };
         const ctx = await actorFor(db, payload.workspaceId, scope.requestId);
         return { run, ctx, skip: ctx ? null : ('NO_ACTOR' as const) };
     });
@@ -549,6 +557,12 @@ export async function executeContinuityCheck(payload: { workspaceId: string; run
             metrics.errorCode = verdict.reason;
             return await finish('NOT_EVALUATED', claim, { passTarget, passCursor: keep.passCursor });
         }
+        // Phase 7.1 (D43 item 3): the deep call is a deep-tier call, a paid plan's. Without it the rules have run and the
+        // deep step is skipped with its reason (never failed); it runs again once the plan includes it.
+        if (!(await runInWorkspaceContext(ctx, (db) => featureAllowed(db, ctx.workspaceId, 'DEEP_TIER')))) {
+            metrics.errorCode = 'PLAN_FEATURE_REQUIRED';
+            return await finish('PLAN_EXCLUDES_DEEP', claim, { passTarget, passCursor: keep.passCursor });
+        }
 
         const orderNames = (rows: readonly CheckFactRow[]) => {
             const used = new Map<string, Array<{ name: string; position: number }>>();
@@ -593,6 +607,7 @@ export async function executeContinuityCheck(payload: { workspaceId: string; run
         const share: NightlyShare = nightShareFor(ctx, 'continuity', { claim, nightKey: run.nightKey ?? continuityNightKey(claim), capMicroUsd: deps.nightlyCapMicroUsd });
         const checker = (deps.checker ?? ((c: WorkspaceRequestContext) => defaultContinuityChecker(c, {}, share)))(ctx);
         let cursor = keep.passCursor;
+        let deepCounted = false;
         for (const call of plan.calls) {
             if (deps.signal?.aborted) return await finish('ABORTED', claim, { passTarget, passCursor: cursor });
             const callWorst = worst(blocksOf(call.facts.map((f) => f.row)));
@@ -603,6 +618,11 @@ export async function executeContinuityCheck(payload: { workspaceId: string; run
             }
             if (!(await waitForModelRate(ctx, deps.charge ?? chargeModelCalls, deps.sleep ?? defaultSleep, deps.signal))) {
                 return await finish(deps.signal?.aborted ? 'ABORTED' : 'MODEL_RATE_LIMITED', claim, { passTarget, passCursor: cursor });
+            }
+            // Phase 7.1 (D43): a night that calls the deep model is one deep session of the month (metered once a run).
+            if (!deepCounted) {
+                deepCounted = true;
+                await runInWorkspaceContext(ctx, (db) => UsageRepository.addDeepSession(db, ctx.workspaceId, periodStartOf(claim)));
             }
             const rows = shownOrder(call.facts.map((f) => f.row));
             const result = await checker.extract({ data: blocksOf(rows), bookId: run.bookId }, deps.signal);

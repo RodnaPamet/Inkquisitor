@@ -129,6 +129,7 @@ import {
 } from './bible-common';
 import { bookDetailsChanges, bookWrite } from './books';
 import { normaliseRelationFieldEntries, recordRelationVersion, relationForSave, writeRelationFieldValues } from './relation-common';
+import { assertBookWritable, requireWritableBook } from './book-writability';
 
 // ─── Shared ─────────────────────────────────────────────────────────
 
@@ -615,7 +616,7 @@ export async function importBibleBundle(
 ): Promise<BundleImportReport> {
     await assertPermission(ctx, 'bible.edit');
     // A book that is not there (or deleted) is a 404 before the upload is read or scanned.
-    await runInWorkspaceContext(ctx, (db) => requireBook(db, ctx, bookId));
+    await runInWorkspaceContext(ctx, (db) => requireWritableBook(db, ctx, bookId));
     const opts = BundleImportOptions.parse(options);
     if (bytes.byteLength === 0) throw new ValidationError('A bundle is required.', { reason: 'BODY_REQUIRED' });
     await assertUploadClean(ctx, bytes, deps, 'bundle');
@@ -637,6 +638,7 @@ export async function importBibleBundle(
         return await runInWorkspaceContext(
             ctx,
             async (db) => {
+                await assertBookWritable(db, ctx, bookId);
                 await BookRepository.lockForImport(db, bookId);
                 // The bundle may create and rename elements: the names lock
                 // before any element's (its order; issue #39 item 5).
@@ -824,7 +826,7 @@ export function conceptNoteName(text: string): string {
 export async function importConceptNote(ctx: WorkspaceRequestContext, bookId: string, input: unknown, deps: ImportDeps = {}): Promise<ConceptNoteReport> {
     await assertPermission(ctx, 'bible.edit');
     // A book that is not there (or deleted) is a 404 before the note is read or scanned.
-    await runInWorkspaceContext(ctx, (db) => requireBook(db, ctx, bookId));
+    await runInWorkspaceContext(ctx, (db) => requireWritableBook(db, ctx, bookId));
     const parsed = ConceptNoteInput.parse(input);
     await assertUploadClean(ctx, new TextEncoder().encode(parsed.text), deps, 'concept-note');
 
@@ -855,7 +857,7 @@ export async function importConceptNote(ctx: WorkspaceRequestContext, bookId: st
     for (let attempt = 1; ; attempt++) {
         try {
             return await runInWorkspaceContext(ctx, async (db) => {
-                await requireBook(db, ctx, bookId);
+                await requireWritableBook(db, ctx, bookId);
                 await BibleElementRepository.lockNames(db, bookId);
                 let slug: string;
                 if (parsed.slug) {

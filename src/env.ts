@@ -275,6 +275,15 @@ export const env = createEnv({
         AI_MODEL_BALANCED: z.string().regex(/^[a-z0-9][a-z0-9.-]{1,99}$/).optional(),
         AI_MODEL_DEEP: z.string().regex(/^[a-z0-9][a-z0-9.-]{1,99}$/).optional(),
 
+        // ── Billing (Phase 7.1, D43; src/lib/billing/billing-config.ts) ──
+        // A Stripe secret key turns on SaaS mode (plans, checkout, the portal, the webhook); unset, every workspace
+        // is on the top plan (self-hosted) and no Stripe call is made. With a key, production also requires the
+        // webhook's signing secret and the two plans' price ids.
+        STRIPE_SECRET_KEY: z.string().regex(/^(sk|rk)_(test|live)_[A-Za-z0-9]{8,}$/).optional(),
+        STRIPE_WEBHOOK_SECRET: z.string().regex(/^whsec_[A-Za-z0-9+/=]{8,}$/).optional(),
+        STRIPE_PRICE_AUTHOR: z.string().regex(/^price_[A-Za-z0-9]{4,}$/).optional(),
+        STRIPE_PRICE_PRO: z.string().regex(/^price_[A-Za-z0-9]{4,}$/).optional(),
+
         // ── Mail (console sink when SMTP_HOST is unset) ──
         SMTP_HOST: z.string().min(1).optional(),
         SMTP_PORT: z.coerce.number().int().positive().optional(),
@@ -353,6 +362,10 @@ export const env = createEnv({
         AI_MODEL_FAST: process.env.AI_MODEL_FAST,
         AI_MODEL_BALANCED: process.env.AI_MODEL_BALANCED,
         AI_MODEL_DEEP: process.env.AI_MODEL_DEEP,
+        STRIPE_SECRET_KEY: process.env.STRIPE_SECRET_KEY,
+        STRIPE_WEBHOOK_SECRET: process.env.STRIPE_WEBHOOK_SECRET,
+        STRIPE_PRICE_AUTHOR: process.env.STRIPE_PRICE_AUTHOR,
+        STRIPE_PRICE_PRO: process.env.STRIPE_PRICE_PRO,
         SMTP_HOST: process.env.SMTP_HOST,
         SMTP_PORT: process.env.SMTP_PORT,
         SMTP_USER: process.env.SMTP_USER,

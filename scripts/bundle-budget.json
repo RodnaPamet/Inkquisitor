@@ -130,6 +130,10 @@
       "recorded": 349039,
       "budget": 384000
     },
+    "/w/[workspaceSlug]/settings/billing/page": {
+      "recorded": 338173,
+      "budget": 372736
+    },
     "/w/[workspaceSlug]/settings/page": {
       "recorded": 320060,
       "budget": 352256

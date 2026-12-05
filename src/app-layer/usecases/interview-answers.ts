@@ -30,8 +30,8 @@ import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors/type
 import { plainBlock, plainLine } from '@/lib/bible/text';
 import { answerTextMax } from '@/lib/interview/dials';
 import { decodeOptions, decodeRecommendation } from '@/lib/interview/storage';
-import { requireBook } from './bible-common';
 import { questionView, requireSession, type QuestionView } from './interview-state';
+import { requireWritableBook } from './book-writability';
 
 /**
  * Revisions a question's answer may have at most. A session's state reads
@@ -128,7 +128,8 @@ export function answerValueFor(question: QuestionRow, session: SessionRow, input
 
 /** Under the session's lock: the question, in an open round of an active session, not replaced by a rephrase. */
 export async function requireAnswerable(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, sessionId: string, questionId: string) {
-    await requireBook(db, ctx, bookId);
+    // The 7.1 review (#97): an answer writes the book's interview; a read-only book takes none.
+    await requireWritableBook(db, ctx, bookId);
     await InterviewSessionRepository.lock(db, sessionId);
     const session = await requireSession(db, ctx, bookId, sessionId);
     const question = await QuestionRepository.find(db, ctx.workspaceId, sessionId, questionId);

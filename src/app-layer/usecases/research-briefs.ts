@@ -54,7 +54,7 @@ import { deploymentPackRecordMode } from './interview-packs';
 import { modelUnavailableReason } from './model-calls';
 import { assertBriefLeavesNoBookText, readBookText, requireBrief } from './research-common';
 import { ManuscriptChapterRepository, ManuscriptSceneRepository } from '@/app-layer/repositories/manuscript.repository';
-import { requireBook } from './bible-common';
+import { assertBookWritable, requireWritableBook, runInWritableBook } from './book-writability';
 
 export interface ResearchDispatchDeps {
     /** Which evaluation records count (D11); omitted: the deployment's. */
@@ -94,7 +94,7 @@ export async function createResearchBrief(ctx: WorkspaceRequestContext, bookId: 
     return runInWorkspaceContext(
         ctx,
         async (db) => {
-            await requireBook(db, ctx, bookId);
+            await requireWritableBook(db, ctx, bookId);
             const book = await readBookText(db, ctx, bookId);
             for (const id of scopeIds) {
                 if (!book.elements.has(id)) throw new ValidationError('A scope element is not in this book.', { reason: 'SCOPE_ELEMENT_NOT_IN_BOOK' });
@@ -146,7 +146,7 @@ export async function attachResearchSource(
     const mediaType = upload.mediaType.split(';')[0].trim().toLowerCase();
     if (!(SOURCE_MEDIA_TYPES as readonly string[]).includes(mediaType)) throw new ValidationError('Attach a plain-text or Markdown file.', { reason: 'SOURCE_TYPE' });
     // A missing brief (or a deleted book) is a 404 before the file is scanned; checked again under the lock below.
-    await runInWorkspaceContext(ctx, (db) => requireBrief(db, ctx, bookId, id));
+    await runInWritableBook(ctx, bookId, (db) => requireBrief(db, ctx, bookId, id));
     await assertUploadClean(ctx, upload.bytes, { scan: deps.scan }, 'research-source');
     let decoded: string;
     try {
@@ -162,6 +162,7 @@ export async function attachResearchSource(
         throw new ValidationError('The file holds no text.', { reason: 'SOURCE_EMPTY' });
     }
     return runInWorkspaceContext(ctx, async (db) => {
+        await assertBookWritable(db, ctx, bookId);
         await requireBrief(db, ctx, bookId, id);
         await ResearchBriefRepository.lock(db, id);
         if ((await ResearchSourceRepository.countForBrief(db, ctx.workspaceId, id)) >= SOURCES_PER_BRIEF_MAX) {
@@ -183,7 +184,7 @@ export async function dispatchResearchRun(ctx: WorkspaceRequestContext, bookId: 
     await assertPermission(ctx, 'bible.edit');
     const id = ResearchIdParam.parse(briefId);
     // A missing brief (or a deleted book) is a 404 before anything about the deployment is said.
-    await runInWorkspaceContext(ctx, (db) => requireBrief(db, ctx, bookId, id));
+    await runInWritableBook(ctx, bookId, (db) => requireBrief(db, ctx, bookId, id));
     const unavailable = modelUnavailableReason();
     if (unavailable) throw new AiUnavailableError(unavailable);
     const verdict = await (deps.gate ?? (() => researchGate(deps.recordMode ?? deploymentPackRecordMode())))();
@@ -193,6 +194,7 @@ export async function dispatchResearchRun(ctx: WorkspaceRequestContext, bookId: 
     const run = await runInWorkspaceContext(
         ctx,
         async (db) => {
+            await assertBookWritable(db, ctx, bookId);
             const brief = await requireBrief(db, ctx, bookId, id);
             await ResearchBriefRepository.lock(db, id);
             const latest = (await ResearchRunRepository.listForBrief(db, ctx.workspaceId, id, 1))[0];

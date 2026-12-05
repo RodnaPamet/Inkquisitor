@@ -52,6 +52,7 @@ import { deploymentPackRecordMode } from './interview-packs';
 import { storedTextOf } from './interview-state';
 import { modelBudgetState, modelUnavailableReason } from './model-calls';
 import { bibleFactRefs, sourceFactRefs } from './source-retrieval';
+import { assertBookWritable, runInWritableBook } from './book-writability';
 
 export interface GapHuntDeps {
     ranker?: (ctx: WorkspaceRequestContext) => GapRanker;
@@ -202,7 +203,7 @@ export async function getGapHuntPage(ctx: WorkspaceRequestContext, bookId: strin
 /** Run a gap hunt (`bible.edit`; the header): ranked by the model when it can be, else the code's order, labelled. */
 export async function runGapHunt(ctx: WorkspaceRequestContext, bookId: string, input: { confirmWorstCaseMicroUsd?: number }, deps: GapHuntDeps = {}): Promise<GapHuntView> {
     await assertPermission(ctx, 'bible.edit');
-    const read = await runInWorkspaceContext(ctx, (db) => readGapInput(db, ctx, bookId));
+    const read = await runInWritableBook(ctx, bookId, (db) => readGapInput(db, ctx, bookId));
     if (read.elementCount === 0) throw new ConflictError('There is nothing in this book to rank yet.', { reason: 'NOTHING_TO_RANK' });
     if (read.candidates.length === 0) throw new ConflictError('No field the book holds is left empty.', { reason: 'NO_GAPS' });
     const worst = deps.worstCase ?? ((b: readonly AuthorDataBlock[]) => gapRankWorstCase(b));
@@ -254,6 +255,7 @@ export async function runGapHunt(ctx: WorkspaceRequestContext, bookId: string, i
     if (reason) picks = unrankedPicks(read.candidates);
 
     return runInWorkspaceContext(ctx, async (db) => {
+        await assertBookWritable(db, ctx, bookId);
         const row = await GapHuntRepository.create(db, ctx.workspaceId, {
             bookId,
             ranked: reason === null,

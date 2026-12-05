@@ -41,6 +41,10 @@ import { CODE_SETUP_DEFAULTS, interviewSetupQuery } from '@/lib/interview/setup'
 import { formatCost, interrogationApi, type GapHuntPage, type StressTestPage, type StressTestView } from '@/lib/interrogation/api-client';
 import { isLiveStressTest } from '@/lib/stress-test/vocabulary';
 import type { StressCoverage } from '@/lib/stress-test/input';
+import { usePlanRefusalText } from '@/components/billing/plan-refusal-message';
+import { PlanGate } from '@/components/billing/PlanGate';
+import { planAllows, planUnlocking, type PlanFeature } from '@/lib/billing/plans';
+import type { PlanAccess } from '@/lib/billing/view';
 
 export interface InterrogatePageProps {
     workspaceSlug: string;
@@ -48,13 +52,19 @@ export interface InterrogatePageProps {
     stress: StressTestPage;
     gaps: GapHuntPage;
     canEdit: boolean;
+    /** Phase 7.1 (D43): the workspace's plan; the stress test and the panel are the Pro plan's (the server refuses either way). */
+    planAccess?: PlanAccess | null;
 }
 
 const POLL_MS = 3_000;
 
 function useReasonText() {
     const reasons = useTranslations('interrogation.reasons');
+    const plan = usePlanRefusalText();
     return (err: unknown) => {
+        // Phase 7.1 (D43): the stress test is the Pro plan's; the refusal names the plan that unlocks it.
+        const planned = plan(err);
+        if (planned) return planned;
         const reason = err instanceof BibleApiError ? err.reason : null;
         return reason && reasons.has(reason) ? reasons(reason) : reasons('generic');
     };
@@ -157,7 +167,9 @@ function sessionHref(workspaceSlug: string, bookId: string, s: ProposedSession):
     return APP_ROUTES.newInterview(workspaceSlug, bookId, interviewSetupQuery(s.target, { ...CODE_SETUP_DEFAULTS, personaKeys: [], depth: s.depth }));
 }
 
-export function InterrogatePage({ workspaceSlug, book, stress: initialStress, gaps: initialGaps, canEdit }: InterrogatePageProps) {
+export function InterrogatePage({ workspaceSlug, book, stress: initialStress, gaps: initialGaps, canEdit, planAccess = null }: InterrogatePageProps) {
+    const gateFor = (feature: PlanFeature, id: string) =>
+        planAccess && !planAllows(planAccess.plan, feature) ? <PlanGate plan={planUnlocking(feature)} workspaceSlug={workspaceSlug} canManageBilling={planAccess.canManageBilling} id={id} /> : null;
     const t = useTranslations('interrogation');
     const reasonText = useReasonText();
     const [stress, setStress] = useState(initialStress);
@@ -227,9 +239,12 @@ export function InterrogatePage({ workspaceSlug, book, stress: initialStress, ga
             meta={<span className="text-sm text-content-muted">{t('subtitle')}</span>}
             actions={
                 canEdit ? (
-                    <Button type="button" variant="secondary" icon={<Users className="size-4" />} onClick={() => setPanelOpen(true)} id="interrogate-panel">
-                        {t('panel.open')}
-                    </Button>
+                    <span className="inline-flex items-center gap-2">
+                        <Button type="button" variant="secondary" icon={<Users className="size-4" />} onClick={() => setPanelOpen(true)} id="interrogate-panel">
+                            {t('panel.open')}
+                        </Button>
+                        {gateFor('PANEL', 'interrogate-panel-plan')}
+                    </span>
                 ) : null
             }
         >
@@ -260,6 +275,7 @@ export function InterrogatePage({ workspaceSlug, book, stress: initialStress, ga
                                     >
                                         {t('stress.start')}
                                     </Button>
+                                    {gateFor('STRESS_TEST', 'stress-plan-gate')}
                                 </div>
                             ) : null}
                         </Card>

@@ -43,6 +43,8 @@ export const GLOBAL_MODELS: Readonly<Record<string, string>> = Object.freeze({
     VerificationToken: 'An email-verification token keyed by address, before any workspace is known (app_user holds no grant).',
     UserSession: 'A signed-in browser of a person, who may reach several workspaces (app_user holds no grant).',
     PurgedWorkspace: 'The platform\'s record that a workspace was purged (Phase 5.H-a addendum A): a workspace id and a date, never its name or data; written only by the workspace purge as the owning role, append-only, and app_user holds no grant.',
+    StripeEvent: 'A Stripe webhook event already applied (Phase 7.1, D43): its id and type code, never its payload; an event names a customer before its workspace is known, so it is written only through runWithoutRls (reason billing) by the webhook, in the transaction that applies it (app_user holds no grant).',
+    StripeCustomerCleanup: 'A Stripe customer still to be deleted at Stripe after its workspace was purged (7.1 review, #98): the customer id, an attempt count and an error code, never a person or an amount; the workspace is gone, so it is written and read only through runWithoutRls (reason billing) by the workspace purge (app_user holds no grant).',
     JobCursor: 'Where a multi-workspace job\'s discovery stopped last tick (Phase 4.H-b): a job name and a workspace id, never a workspace\'s data; read and written only through runWithoutRls by the job\'s discovery (app_user holds no grant).',
 });
 

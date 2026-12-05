@@ -11,11 +11,13 @@ import { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { BIBLE_API, bibleDownload, reasonOf } from '@/lib/bible/api-client';
+import { usePlanRefusalText } from '@/components/billing/plan-refusal-message';
 
 export type ExportFormat = 'bundle' | 'pdf';
 
 export function useExportDownload(workspaceSlug: string, bookId: string) {
     const t = useTranslations('bible.transfer');
+    const plan = usePlanRefusalText();
     const [busy, setBusy] = useState<ExportFormat | null>(null);
 
     async function start(format: ExportFormat): Promise<boolean> {
@@ -26,7 +28,7 @@ export function useExportDownload(workspaceSlug: string, bookId: string) {
             return true;
         } catch (err) {
             const reason = reasonOf(err);
-            toast.error(reason === 'EXPORT_TOO_LARGE' ? t('exportTooLarge') : t('exportFailed'));
+            toast.error(plan(err) ?? (reason === 'EXPORT_TOO_LARGE' ? t('exportTooLarge') : t('exportFailed')));
             return false;
         } finally {
             setBusy(null);

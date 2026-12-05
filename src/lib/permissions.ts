@@ -14,6 +14,11 @@
  *                      archive (Phase 5.H-a, D36)
  *   workspace.delete   delete the whole workspace (soft: 30  OWNER
  *                      days to restore, then purged; 5.H-a)
+ *   workspace.billing  the Billing page: the plan, the       OWNER
+ *                      month's usage against it, checkout
+ *                      and the customer portal (Phase 7.1,
+ *                      D43; everyone sees the month's meter
+ *                      under workspace.view)
  *   members.view       see who belongs                       all
  *   members.manage     invite, change a role, remove         OWNER
  *   bible.view         read books and their bibles           all
@@ -41,7 +46,7 @@
 import type { WorkspaceRole } from '@/app-layer/types';
 
 export interface PermissionSet {
-    workspace: { view: boolean; manage: boolean; export: boolean; delete: boolean };
+    workspace: { view: boolean; manage: boolean; export: boolean; delete: boolean; billing: boolean };
     members: { view: boolean; manage: boolean };
     bible: { view: boolean; edit: boolean };
     books: { delete: boolean; export: boolean };
@@ -56,7 +61,7 @@ export type PermissionKey = {
 
 const ROLE_PERMISSIONS: Readonly<Record<WorkspaceRole, PermissionSet>> = {
     OWNER: {
-        workspace: { view: true, manage: true, export: true, delete: true },
+        workspace: { view: true, manage: true, export: true, delete: true, billing: true },
         members: { view: true, manage: true },
         bible: { view: true, edit: true },
         books: { delete: true, export: true },
@@ -64,7 +69,7 @@ const ROLE_PERMISSIONS: Readonly<Record<WorkspaceRole, PermissionSet>> = {
         audit: { view: true },
     },
     EDITOR: {
-        workspace: { view: true, manage: false, export: false, delete: false },
+        workspace: { view: true, manage: false, export: false, delete: false, billing: false },
         members: { view: true, manage: false },
         bible: { view: true, edit: true },
         books: { delete: false, export: true },
@@ -72,7 +77,7 @@ const ROLE_PERMISSIONS: Readonly<Record<WorkspaceRole, PermissionSet>> = {
         audit: { view: false },
     },
     READER: {
-        workspace: { view: true, manage: false, export: false, delete: false },
+        workspace: { view: true, manage: false, export: false, delete: false, billing: false },
         members: { view: true, manage: false },
         bible: { view: true, edit: false },
         books: { delete: false, export: false },

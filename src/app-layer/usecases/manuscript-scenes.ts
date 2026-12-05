@@ -45,6 +45,7 @@ import { readOutlineRows, requireScene, tooLong } from './manuscript-common';
 import { writeSceneNoteInTx } from './manuscript-notes';
 import { checkpointSceneText, MENTION_LINKS_MAX, restoreSceneText, writeSceneText, type SceneTextResult } from './manuscript-text';
 import { scheduleProseCheck, type EnqueueProseCheck, type ProseCheckScheduled } from './prose-check-schedule';
+import { requireWritableBook } from './book-writability';
 
 // ─── Views ──────────────────────────────────────────────────────────
 
@@ -183,7 +184,7 @@ export async function saveSceneText(ctx: WorkspaceRequestContext, bookId: string
     const result = await runInWorkspaceContext(
         ctx,
         async (db) => {
-            await requireBook(db, ctx, bookId);
+            await requireWritableBook(db, ctx, bookId);
             await ManuscriptRepository.lockScene(db, id);
             const head = await requireScene(db, ctx, bookId, id);
             assertRevision(head, parsed.baseRevision);
@@ -202,7 +203,7 @@ export async function checkpointScene(ctx: WorkspaceRequestContext, bookId: stri
     const id = ManuscriptIdParam.parse(sceneId);
     const parsed = CheckpointInput.parse(input);
     return runInWorkspaceContext(ctx, async (db) => {
-        await requireBook(db, ctx, bookId);
+        await requireWritableBook(db, ctx, bookId);
         await ManuscriptRepository.lockScene(db, id);
         const head = await requireScene(db, ctx, bookId, id);
         return checkpointSceneText(db, ctx, head, parsed.revision);
@@ -227,7 +228,7 @@ export async function updateSceneMeta(ctx: WorkspaceRequestContext, bookId: stri
     const linked = parsed.linkedElementIds === undefined ? undefined : [...new Set(parsed.linkedElementIds)];
     const beats = parsed.beatElementIds === undefined ? undefined : [...new Set(parsed.beatElementIds)];
     return runInWorkspaceContext(ctx, async (db) => {
-        await requireBook(db, ctx, bookId);
+        await requireWritableBook(db, ctx, bookId);
         await ManuscriptRepository.lockScene(db, id);
         const head = await requireScene(db, ctx, bookId, id);
         assertRevision(head, parsed.baseRevision);
@@ -291,7 +292,7 @@ export async function saveSceneNote(ctx: WorkspaceRequestContext, bookId: string
     const id = ManuscriptIdParam.parse(sceneId);
     const parsed = SaveSceneNoteInput.parse(input);
     return runInWorkspaceContext(ctx, async (db) => {
-        await requireBook(db, ctx, bookId);
+        await requireWritableBook(db, ctx, bookId);
         await ManuscriptRepository.lockScene(db, id);
         const head = await requireScene(db, ctx, bookId, id);
         if (head.noteVersion !== parsed.baseNoteVersion) {
@@ -366,7 +367,7 @@ export async function restoreSceneVersion(
     const restored = await runInWorkspaceContext(
         ctx,
         async (db) => {
-            await requireBook(db, ctx, bookId);
+            await requireWritableBook(db, ctx, bookId);
             await ManuscriptRepository.lockScene(db, id);
             const head = await requireScene(db, ctx, bookId, id);
             assertRevision(head, parsed.baseRevision);

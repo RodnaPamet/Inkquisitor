@@ -3,6 +3,7 @@ import { getTranslations } from 'next-intl/server';
 import { ExportsPage } from '@/components/exports/ExportsPage';
 import { getWorkspacePageCtx } from '@/app-layer/context';
 import { getExportsPage } from '@/app-layer/usecases/exports';
+import { getPlanAccess } from '@/app-layer/usecases/billing';
 import { requireBookForPage } from '@/app-layer/usecases/source-pages';
 import { orNotFound } from '@/lib/bible/page-data';
 
@@ -23,5 +24,6 @@ export default async function BookExportsPage({ params }: { params: Promise<{ wo
     const { ctx } = await getWorkspacePageCtx(workspaceSlug);
     const book = await orNotFound(requireBookForPage(ctx, bookId));
     const initial = ctx.permissions.books.export ? await orNotFound(getExportsPage(ctx, bookId)) : null;
-    return <ExportsPage workspaceSlug={ctx.workspaceSlug} book={{ id: book.id, title: book.title }} initial={initial} />;
+    const planAccess = initial ? await getPlanAccess(ctx) : null;
+    return <ExportsPage workspaceSlug={ctx.workspaceSlug} book={{ id: book.id, title: book.title }} initial={initial} planAccess={planAccess} />;
 }

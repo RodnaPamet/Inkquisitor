@@ -18,6 +18,7 @@ import { SETUP_OPTIONS_TIMEOUT_MS, STUB_BASE_URL } from './stub-server';
  *     stubbed-model server (and its worker), so a round really opens and a
  *     research run really runs;
  *   - and (Phase 6.1) the Readiness page and the Continuity page's "drop on purpose" dialog;
+ *   - and (Phase 7.1) the Plan and billing page;
  *   - and on the story maps (Phase 3.2): the relationship map, the plot
  *     board and the timeline (their own controls; tldraw's canvas is a
  *     third party's and is excluded), the type picker, the element sheet, and
@@ -150,6 +151,11 @@ test('axe finds no WCAG 2.1 AA violation on the bible pages and dialogs', async 
     await page.goto(`/w/${slug}/books/${bookId}/interrogate`);
     await expect(main.getByRole('heading', { level: 1, name: 'Interrogate' })).toBeVisible();
     await expectNoAxeViolations(page, 'book interrogate, model off');
+
+    // Phase 7.1 (D43): the owner's Plan and billing page (self-hosted here: the plan, the month's usage and the plans).
+    await page.goto(`/w/${slug}/settings/billing`);
+    await expect(main.getByTestId('billing-panel')).toBeVisible();
+    await expectNoAxeViolations(page, 'plan and billing');
 });
 
 test('axe finds no WCAG 2.1 AA violation on the manuscript, its prose-check settings, its import dialog and the scene editor with its margin (Phases 5.1, 5.2)', async ({ page }) => {

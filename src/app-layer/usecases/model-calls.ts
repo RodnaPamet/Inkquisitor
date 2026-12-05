@@ -33,6 +33,8 @@ import {
     type StructuredCallResult,
 } from '@/lib/ai/call-structured';
 import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
+import { storedCeilingMicroUsd } from './entitlements';
+import { workspaceCeilingMicroUsd } from './workspace-ceiling';
 import {
     runServerToolLoop as runServerToolLoopCore,
     type ServerToolLoopDeps,
@@ -50,7 +52,14 @@ import {
 export interface NightlyShare {
     readonly purpose: string | readonly string[];
     readonly since: Date;
+    /** The share's cap; when `fraction` is set, a placeholder the ledger replaces (`resolveShare`). */
     readonly capMicroUsd: number;
+    /**
+     * Phase 7.1 (D43 item 2): the share as a FRACTION of the workspace's own monthly ceiling (its plan's cap, or its
+     * stored ceiling), resolved where it is checked — by the ledger under its spend lock, by a job's own check — so a
+     * plan change moves every share with the ceiling.
+     */
+    readonly fraction?: number;
     /**
      * How a refusal at this share is named (default `NIGHTLY_SHARE`): 4.H-b's backfill holds a DAILY share (named as
      * the nightly one, a rolling window) and a share of the calendar month (`MONTHLY_SHARE`, D32), both by its purpose.
@@ -70,6 +79,8 @@ export interface NightlyShare {
 export interface NightShareHalf {
     readonly purpose: string;
     readonly capMicroUsd: number;
+    /** The half as a fraction of the share's resolved cap (Phase 7.1), replacing `capMicroUsd` when set. */
+    readonly fraction?: number;
     readonly otherHasWork: (db: PrismaTx) => Promise<boolean>;
 }
 
@@ -81,6 +92,19 @@ export function sharePurposes(share: Pick<NightlyShare, 'purpose'>): readonly st
 /** One share, several, or none, as a list. */
 function sharesOf(share: NightlyShare | readonly NightlyShare[] | undefined): readonly NightlyShare[] {
     return share === undefined ? [] : Array.isArray(share) ? (share as readonly NightlyShare[]) : [share as NightlyShare];
+}
+
+/** `share` with its caps in micro-dollars, its fractions taken of `ceilingMicroUsd` (the workspace's ceiling). */
+export function resolveShare(share: NightlyShare, ceilingMicroUsd: number): NightlyShare {
+    const capMicroUsd = share.fraction === undefined ? share.capMicroUsd : Math.floor(share.fraction * ceilingMicroUsd);
+    const half = share.half && { ...share.half, capMicroUsd: share.half.fraction === undefined ? share.half.capMicroUsd : Math.floor(share.half.fraction * capMicroUsd), fraction: undefined };
+    return { ...share, capMicroUsd, half, fraction: undefined };
+}
+
+/** `share` resolved against the workspace's ceiling as it stands (a read in the caller's transaction). */
+export async function resolveShareIn(db: PrismaTx, workspaceId: string, share: NightlyShare): Promise<NightlyShare> {
+    if (share.fraction === undefined && share.half?.fraction === undefined) return share;
+    return resolveShare(share, await workspaceCeilingMicroUsd(db, workspaceId));
 }
 
 /** What `share`'s purpose has charged and holds since its `since` (a read in the caller's transaction, no lock). */
@@ -95,7 +119,8 @@ export async function nightlyShareSpent(db: PrismaTx, ctx: Pick<WorkspaceRequest
  * caller's transaction, no lock: the job's own check before a call; the ledger repeats it under its spend lock as the
  * call reserves). `TOTAL`: past the share; `HALF`: past the purpose's half while the other purpose still has work.
  */
-export async function nightShareStop(db: PrismaTx, ctx: Pick<WorkspaceRequestContext, 'workspaceId'>, share: NightlyShare, worstMicroUsd: number): Promise<'TOTAL' | 'HALF' | null> {
+export async function nightShareStop(db: PrismaTx, ctx: Pick<WorkspaceRequestContext, 'workspaceId'>, raw: NightlyShare, worstMicroUsd: number): Promise<'TOTAL' | 'HALF' | null> {
+    const share = await resolveShareIn(db, ctx.workspaceId, raw);
     if ((await nightlyShareSpent(db, ctx, share)) + worstMicroUsd > share.capMicroUsd) return 'TOTAL';
     if (share.half) {
         const mine = await nightlyShareSpent(db, ctx, { ...share, purpose: share.half.purpose });
@@ -132,7 +157,11 @@ export function workspaceAiLedger(ctx: Pick<WorkspaceRequestContext, 'workspaceI
                     recordReservationsReleased(released.length, reservedMicroUsd);
                 }
                 const period = spendPeriod(request.startedAt);
-                for (const s of shares) {
+                // Phase 7.1 (D43 item 2): the WORKSPACE's ceiling, read under the spend lock — its stored ceiling (the
+                // plan's cap since the last plan change), else in SaaS mode its plan's cap; self-hosted with nothing
+                // stored, the caller's default (`AI_MONTHLY_CEILING_USD_DEFAULT`, D10). Every share is of it.
+                const ceilingMicroUsd = (await storedCeilingMicroUsd(db, ctx.workspaceId)) ?? request.ceilingMicroUsd;
+                for (const s of shares.map((raw) => resolveShare(raw, ceilingMicroUsd))) {
                     if (request.purpose === undefined || !sharePurposes(s).includes(request.purpose)) continue;
                     const used = await AiCallRepository.purposeSpendSince(db, ctx.workspaceId, s.purpose, s.since, now, request.callId);
                     if (used.chargedMicroUsd + used.reservedMicroUsd + request.amountMicroUsd > s.capMicroUsd) {
@@ -167,7 +196,7 @@ export function workspaceAiLedger(ctx: Pick<WorkspaceRequestContext, 'workspaceI
                     callId: request.callId,
                     periodStart,
                     amountMicroUsd: request.amountMicroUsd,
-                    ceilingMicroUsd: request.ceilingMicroUsd,
+                    ceilingMicroUsd,
                     expiresAt: new Date(now.getTime() + request.ttlMs),
                     now,
                 });
@@ -178,7 +207,7 @@ export function workspaceAiLedger(ctx: Pick<WorkspaceRequestContext, 'workspaceI
                           period,
                           spentMicroUsd: held.spentMicroUsd,
                           reservedMicroUsd: held.reservedMicroUsd,
-                          ceilingMicroUsd: request.ceilingMicroUsd,
+                          ceilingMicroUsd,
                       };
             });
         },
@@ -241,7 +270,7 @@ export async function modelBudgetState(
 ): Promise<ModelBudgetState> {
     if (aiDisabled(switches)) return { killSwitch: true, workspaceCeilingReached: false };
     const spend = await AiCallRepository.monthSpend(db, ctx.workspaceId, periodStartOf(now), now);
-    const ceiling = monthlyCeilingMicroUsd(switches);
+    const ceiling = (await storedCeilingMicroUsd(db, ctx.workspaceId)) ?? monthlyCeilingMicroUsd(switches);
     return { killSwitch: false, workspaceCeilingReached: spend.spentMicroUsd + spend.reservedMicroUsd + nextCallWorstMicroUsd > ceiling };
 }
 

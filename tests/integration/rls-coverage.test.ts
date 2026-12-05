@@ -22,7 +22,7 @@
  */
 import { randomBytes } from 'node:crypto';
 import { prisma } from '@/lib/db';
-import { runInWorkspaceContext } from '@/lib/db/rls-middleware';
+import { runInWorkspaceContext, runWithoutRls } from '@/lib/db/rls-middleware';
 import { GLOBAL_MODELS, workspaceScopedModelNames } from '@/lib/db/rls-tripwire';
 import { isolationColumn, rlsProblems, type TableRlsFacts } from '../helpers/rls-coverage';
 import { seedBible } from '../helpers/bible';
@@ -123,6 +123,10 @@ async function isolationLeaks(table: string, self: string, other: string): Promi
             // insert, before RLS's WITH CHECK): the probe sets the guard aside, as the owner, inside its own rolled-back
             // transaction, so RLS is what is asked. The guard has its own test (continuity-review).
             if (table === 'StaleFlag') await tx.$executeRawUnsafe('ALTER TABLE "StaleFlag" DISABLE TRIGGER stale_flag_guard');
+            // Phase 7.1: app_user holds no INSERT on a plan (only the billing usecases write one, outside RLS): the probe
+            // grants it inside its own rolled-back transaction, so the policy is what is asked. The missing grant has
+            // its own test (billing).
+            if (table === 'BillingAccount') await tx.$executeRawUnsafe('GRANT INSERT ON "BillingAccount" TO app_user');
             await tx.$executeRaw`SET LOCAL ROLE app_user`;
             await tx.$executeRaw`SELECT set_config('app.workspace_id', ${self}, true)`;
             await tx.$executeRawUnsafe(`INSERT INTO "${table}" SELECT * FROM json_populate_record(NULL::"${table}", $1::json)`, JSON.stringify(row));
@@ -211,6 +215,15 @@ beforeAll(async () => {
     await seedAiCall(workspaceCtx(b), bBook.bookId, 'rls-b');
     await seedReservation(workspaceCtx(a), `rls-a-${randomBytes(4).toString('hex')}`);
     await seedReservation(workspaceCtx(b), `rls-b-${randomBytes(4).toString('hex')}`);
+    // Billing (7.1): an account each, written as the billing usecases write it (app_user may not); the month's usage
+    // row is written by the interview's metered round above.
+    for (const acct of [a, b]) {
+        await runWithoutRls({ reason: 'test' }, (db) => db.billingAccount.create({ data: { workspaceId: acct.workspaceId, plan: 'AUTHOR', status: 'ACTIVE' } }));
+    }
+    // The books an owner chose to keep writable past a plan's book limit (the 7.1 review, #97): one choice each.
+    for (const [acct, book] of [[a, aBook], [b, bBook]] as const) {
+        await runInWorkspaceContext(workspaceCtx(acct), (db) => db.bookWritableChoice.create({ data: { workspaceId: acct.workspaceId, bookId: book.bookId } }));
+    }
     // The interview defaults (2.3): a workspace layer and a book layer each.
     for (const [acct, book] of [[a, aBook], [b, bBook]] as const) {
         await setWorkspaceInterviewDefaults(workspaceCtx(acct), { depth: 2 });
@@ -274,6 +287,9 @@ it('there is something to cover: zero tables is never complete coverage', () => 
             'StressWeakPoint',
             'GapHunt',
             'InterviewCompaction',
+            'BillingAccount',
+            'UsageMonth',
+            'BookWritableChoice',
         ]),
     );
 });

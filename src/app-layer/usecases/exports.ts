@@ -31,7 +31,7 @@ import { logEvent } from '@/app-layer/events/audit';
 import { enqueue } from '@/app-layer/jobs/queue';
 import { assertPermission } from '@/app-layer/policies/permission.policy';
 import { ExportCoverRepository, ExportFileRepository, ExportReadRepository, ExportSnapshotRepository, type CoverRow, type ExportRow } from '@/app-layer/repositories/export-file.repository';
-import { runInWorkspaceContext } from '@/lib/db/rls-middleware';
+import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
 import { AppError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@/lib/errors/types';
 import { coverObjectKey, decodeValidationMessages } from '@/lib/export/storage';
 import { sniffCover } from '@/lib/export/cover-image';
@@ -57,6 +57,14 @@ import { isDownloadAllowed } from '@/lib/storage/av-scan';
 import type { StorageProvider } from '@/lib/storage/types';
 import { assertUploadClean, type ImportDeps } from './bible-import';
 import { requireBook } from './bible-common';
+import { assertFeature } from './entitlements';
+import { exportKindFeature } from '@/lib/billing/plans';
+
+/** Phase 7.1 (D43): 403 PLAN_FEATURE_REQUIRED for an export kind the workspace's plan does not include. */
+async function assertExportKindAllowed(db: PrismaTx, ctx: WorkspaceRequestContext, kind: string): Promise<void> {
+    const feature = exportKindFeature(kind);
+    if (feature) await assertFeature(db, ctx, feature);
+}
 
 // ─── The page ───────────────────────────────────────────────────────
 
@@ -243,6 +251,8 @@ export async function requestExport(ctx: WorkspaceRequestContext, bookId: string
     const request = parsed.data;
     const row = await runInWorkspaceContext(ctx, async (db) => {
         await requireBook(db, ctx, bookId);
+        // Phase 7.1 (D43): every kind but the Markdown manuscript and the bible's Markdown bundle is a paid plan's.
+        await assertExportKindAllowed(db, ctx, request.kind);
         const holds = await ExportReadRepository.holds(db, ctx.workspaceId, bookId);
         if (readsManuscript(request.kind) && holds.words === 0) throw new ConflictError('The manuscript has no words to export yet.', { reason: 'EMPTY_MANUSCRIPT' });
         if (!readsManuscript(request.kind) && holds.elements === 0) throw new ConflictError('The bible has no entries to export yet.', { reason: 'EMPTY_BIBLE' });
@@ -276,6 +286,8 @@ export async function rebuildExport(ctx: WorkspaceRequestContext, bookId: string
         await ExportFileRepository.lockRequests(db, bookId);
         const original = await ExportFileRepository.find(db, ctx.workspaceId, bookId, exportId);
         if (!original) throw new NotFoundError('Export not found.');
+        // Phase 7.1 (D43): a rebuild is a new build, held to the plan as a request is (a downgraded plan's old files stay downloadable).
+        await assertExportKindAllowed(db, ctx, original.kind);
         const state = effectiveExportState(original);
         if (!original.snapshotId || state.status === 'QUEUED' || state.status === 'RUNNING') {
             throw new ConflictError('This export recorded no version to build again.', { reason: 'NOT_REBUILDABLE' });

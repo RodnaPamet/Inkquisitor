@@ -63,6 +63,7 @@ import { renderElementEntry } from '@/lib/facts/entry-text';
 import { fieldAnsweredBy } from '@/lib/sources/vocabulary';
 import { sanitiseFactForStorage } from '@/lib/sources/storage';
 import { assertBaseVersion, readFieldValues, recordVersion, requireBook, requireElement, writeFieldValues } from './bible-common';
+import { requireWritableBook } from './book-writability';
 
 function isSettleReason(x: string | null): x is DraftSettleReason {
     return x !== null && (DRAFT_SETTLE_REASONS as readonly string[]).includes(x);
@@ -202,7 +203,7 @@ export async function getSceneDraftNotes(ctx: WorkspaceRequestContext, bookId: s
 export async function decideDraftMismatch(ctx: WorkspaceRequestContext, bookId: string, proposalId: string, input: unknown): Promise<{ id: string; status: DraftMismatchStatus; explanationFactId: string | null }> {
     await assertPermission(ctx, 'bible.edit');
     return runInWorkspaceContext(ctx, async (db) => {
-        await requireBook(db, ctx, bookId);
+        await requireWritableBook(db, ctx, bookId);
         const parsed = DraftMismatchDecisionInput.parse(input);
         let explanation: string | null = null;
         if (parsed.decision === 'BOTH_TRUE') {
@@ -339,7 +340,7 @@ export async function updateBibleFromDraft(ctx: WorkspaceRequestContext, bookId:
     await assertPermission(ctx, 'bible.edit');
     const parsed = DraftUpdateBibleInput.parse(input);
     return runInWorkspaceContext(ctx, async (db) => {
-        await requireBook(db, ctx, bookId);
+        await requireWritableBook(db, ctx, bookId);
         const peek = await updateTarget(db, ctx, bookId, proposalId);
         // The versioned save (1.1, 1.H): the element's lock, then its base version, then the field's own rules.
         await BibleElementRepository.lock(db, peek.element.id);

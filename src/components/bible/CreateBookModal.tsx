@@ -15,6 +15,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { APP_ROUTES } from '@/lib/app-routes';
 import { BIBLE_API, bibleFetch, reasonOf, type BookView } from '@/lib/bible/api-client';
 import { useApiErrorMessage } from './error-messages';
+import { usePlanRefusalText } from '@/components/billing/plan-refusal-message';
 
 export interface CreateBookModalProps {
     open: boolean;
@@ -25,6 +26,7 @@ export interface CreateBookModalProps {
 export function CreateBookModal({ open, setOpen, workspaceSlug }: CreateBookModalProps) {
     const t = useTranslations('bible.createBook');
     const errorMessage = useApiErrorMessage();
+    const plan = usePlanRefusalText();
     const router = useRouter();
     const [title, setTitle] = useState('');
     const [logline, setLogline] = useState('');
@@ -57,7 +59,7 @@ export function CreateBookModal({ open, setOpen, workspaceSlug }: CreateBookModa
             setOpen(false);
             router.push(APP_ROUTES.book(workspaceSlug, book.id));
         } catch (err) {
-            setError(errorMessage(reasonOf(err)));
+            setError(plan(err) ?? errorMessage(reasonOf(err)));
         } finally {
             setSubmitting(false);
         }

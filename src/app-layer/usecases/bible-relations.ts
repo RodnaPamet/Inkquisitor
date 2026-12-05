@@ -59,6 +59,7 @@ import {
     type RelationForSave,
 } from './relation-common';
 import { lockMapsForBibleDeletion, recordMapsAfterBibleDeletion } from './story-maps';
+import { requireWritableBook } from './book-writability';
 
 export interface CreatedRelationView {
     id: string;
@@ -173,7 +174,7 @@ export async function addRelation(ctx: WorkspaceRequestContext, bookId: string, 
     }
     try {
         return await runInWorkspaceContext(ctx, async (db) => {
-            await requireBook(db, ctx, bookId);
+            await requireWritableBook(db, ctx, bookId);
             const { relation } = await createRelationInTx(db, ctx, bookId, { fromElementId: parsed.fromElementId, toElementId: parsed.toElementId, type: parsed.type, note }, { source: 'MANUAL' });
             return relation;
         });
@@ -253,7 +254,7 @@ export async function saveRelationFields(ctx: WorkspaceRequestContext, bookId: s
     await assertPermission(ctx, 'bible.edit');
     const parsed = RelationFieldsUpdateInput.parse(input);
     return relationGoneAsNotFound(() => runInWorkspaceContext(ctx, async (db) => {
-        await requireBook(db, ctx, bookId);
+        await requireWritableBook(db, ctx, bookId);
         await BibleRelationRepository.lock(db, relationId);
         const r = await requireRelationWithEnds(db, ctx, bookId, relationId);
         await assertRelationBaseVersion(db, ctx, r.id, parsed.baseVersion);
@@ -290,7 +291,7 @@ export async function relationGoneAsNotFound<T>(run: () => Promise<T>): Promise<
 export async function removeRelation(ctx: WorkspaceRequestContext, bookId: string, relationId: string): Promise<{ id: string }> {
     await assertPermission(ctx, 'bible.edit');
     return runInWorkspaceContext(ctx, async (db) => {
-        await requireBook(db, ctx, bookId);
+        await requireWritableBook(db, ctx, bookId);
         // The book's map locks BEFORE the delete, and a snapshot of each map
         // whose edge went with the relation (decision D20); then the
         // relation's own lock (Phase 3.H, issue #53 item 4), last in the book's
