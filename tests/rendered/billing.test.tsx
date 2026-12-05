@@ -17,6 +17,8 @@ jest.mock('next/navigation', () => ({
 
 import { BillingPanel } from '@/components/billing/BillingPanel';
 import { ExportsPage } from '@/components/exports/ExportsPage';
+import { UsageMeterNote } from '@/components/billing/UsageMeterNote';
+import { CODE_SETUP_DEFAULTS } from '@/lib/interview/setup';
 import { KeyboardShortcutProvider } from '@/lib/hooks/use-keyboard-shortcut';
 import { PLAN_FEATURES, PLAN_TABLE, PLANS, planCeilingMicroUsd } from '@/lib/billing/plans';
 import type { BillingPageView, UsageMeter } from '@/lib/billing/view';
@@ -170,5 +172,22 @@ describe('a gated control (D43 item 3: never hidden, names the plan that unlocks
         fireEvent.click(document.getElementById('exports-request-submit')!);
         expect(await screen.findByText('This export is part of the Author plan. Your Free plan exports the manuscript and the bible as Markdown.')).toBeInTheDocument();
         await waitFor(() => expect(screen.queryByText('server words')).toBeNull());
+    });
+});
+
+describe('the setup sheet’s meter (shown before a session starts)', () => {
+    it('shows the month against the plan and what this session uses at most', () => {
+        render(<UsageMeterNote usage={usage()} setup={{ ...CODE_SETUP_DEFAULTS, length: { mode: 'QUESTIONS', questions: 12 } }} />);
+        expect(screen.getByTestId('usage-meter-questions')).toHaveTextContent('120 of 150 generated questions used');
+        expect(screen.getByTestId('usage-meter-estimate')).toHaveTextContent('at most 12 questions');
+        expect(screen.queryByTestId('usage-meter-over')).toBeNull();
+    });
+
+    it('says when the month cannot take the session, and when the usage could not be read', () => {
+        const { unmount } = render(<UsageMeterNote usage={usage()} setup={{ ...CODE_SETUP_DEFAULTS, length: { mode: 'QUESTIONS', questions: 40 } }} />);
+        expect(screen.getByTestId('usage-meter-over')).toHaveTextContent('more questions than your plan has left this month (30)');
+        unmount();
+        render(<UsageMeterNote usage={null} setup={CODE_SETUP_DEFAULTS} />);
+        expect(screen.getByTestId('usage-meter')).toHaveTextContent("This month's usage could not be read.");
     });
 });
