@@ -40,3 +40,6 @@ site/src/content/docs/
 # The dev exporter's shared object store (docker-compose.yml, Phase 6.2)
 /.storage/
 /.tools/
+
+# 6.H-b: the sandbox test's canary files (tests/integration/export-sandbox.test.ts removes them)
+.sandbox-canary-*

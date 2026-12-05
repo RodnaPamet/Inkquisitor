@@ -806,7 +806,7 @@ const tools = process.env.EXPORT_TOOLS === '1';
                 byline: attacks[1],
                 parts: [{ title: attacks[2], chapters: [{ title: attacks[3], scenes: [[para(attacks[4]), para(run(attacks[5], { italic: true }))]] }] }],
             });
-            const { html } = printHtml(hostile, { trim: '5x8', font: 'EB_GARAMOND' });
+            const { html } = await printHtml(hostile, { trim: '5x8', font: 'EB_GARAMOND' });
             const pdf = await renderPrintPdf(html);
             expect(pdf.pages).toBeGreaterThanOrEqual(4);
             expect(hits).toEqual([]);

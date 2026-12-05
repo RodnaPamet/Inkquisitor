@@ -1,0 +1,35 @@
+{
+    "id": "greek-cyrillic",
+    "about": "Greek (monotonic and polytonic) and Cyrillic (Russian, Ukrainian, Serbian, Bulgarian), which neither bundled book font draws: every character goes to the Noto Serif fallback, in Libre Baskerville's book, with Latin running alongside.",
+    "title": "Η Πόλη του Ανέμου · Город ветра",
+    "byline": "Ελένη Παπαδοπούλου",
+    "bookFont": "LIBRE_BASKERVILLE",
+    "docxFont": "GARAMOND",
+    "trim": "6x9",
+    "parts": [
+        {
+            "title": "Μέρος πρώτο",
+            "chapters": [
+                {
+                    "title": "Το λιμάνι",
+                    "scenes": [
+                        { "title": null, "html": "<p>Ο άνεμος ερχόταν από τη θάλασσα κάθε απόγευμα, και οι ψαράδες τραβούσαν τις βάρκες τους ψηλά στην άμμο.</p><p>«Πού πας;» ρώτησε η γιαγιά. «Στο φάρο», απάντησε το κορίτσι, και έτρεξε.</p><p>Πολυτονικό: Ἐν ἀρχῇ ἦν ὁ λόγος· ᾠδή, ῥήτωρ, ᾅδης, Ὦ ξεῖν’.</p>" },
+                        { "title": "Ἑσπέρα", "html": "<p>Η <em>Ευρυδίκη</em> μέτρησε τα κύματα: ένα, δύο, τρία — και σταμάτησε.</p>" }
+                    ]
+                }
+            ]
+        },
+        {
+            "title": "Часть вторая",
+            "chapters": [
+                {
+                    "title": "Дорога на север",
+                    "scenes": [
+                        { "title": null, "html": "<p>Поезд шёл всю ночь, и к утру за окном появился снег. «Скоро приедем», — сказал проводник.</p><p>Українська: Ґанок, їжак, єнот і щастя. Српски: Ђурђевдан, Љубљана, Њива, Џеп. Български: Щъркел, Ъгъл.</p>" },
+                        { "title": null, "html": "<p><strong>Ёлка</strong> стояла в углу; на ней висели <u>игрушки</u>, а под ней — подарки. A Latin sentence runs alongside, unchanged.</p>" }
+                    ]
+                }
+            ]
+        }
+    ]
+}

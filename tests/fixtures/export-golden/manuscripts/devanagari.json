@@ -1,0 +1,23 @@
+{
+    "id": "devanagari",
+    "about": "Hindi in Devanagari: conjuncts, matras, the nukta, nasalisation, Devanagari digits and the danda, which the Noto Serif Devanagari fallback draws whole.",
+    "title": "नदी के किनारे का घर",
+    "byline": "अनन्या शर्मा",
+    "bookFont": "EB_GARAMOND",
+    "docxFont": "GARAMOND",
+    "trim": "5.25x8",
+    "parts": [
+        {
+            "title": null,
+            "chapters": [
+                {
+                    "title": "पहला अध्याय",
+                    "scenes": [
+                        { "title": null, "html": "<p>सुबह की धूप नदी पर चमक रही थी। दादी ने खिड़की खोली और कहा, “आज बारिश नहीं होगी।”</p><p>संयुक्ताक्षर: क्षत्रिय, ज्ञान, श्रद्धा, द्वार, स्त्री। नुक़्ता: ज़मीन, फ़िल्म, क़लम।</p><p>अंक: १२३४५ और ६७८९०। पूर्णविराम के बाद॥</p>" },
+                        { "title": "शाम", "html": "<p>शाम को बच्चे <em>खेलने</em> निकले; हँसी की आवाज़ दूर तक गई।</p>" }
+                    ]
+                }
+            ]
+        }
+    ]
+}

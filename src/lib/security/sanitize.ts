@@ -82,7 +82,8 @@ const RICH_TEXT_ALLOWED_SCHEMES: string[] = ['http', 'https', 'mailto', 'tel'];
  * Behaviour:
  *   - Allowed tags: headings, paragraphs, lists, basic inline marks,
  *     links (`http`, `https`, `mailto`, `tel`), code blocks, tables.
- *   - All other tags are stripped (their text content is preserved).
+ *   - All other tags are stripped (their text content is preserved; a
+ *     dropped block leaves a space where its words would touch the next).
  *   - All attributes outside the per-tag allowlist are stripped — no
  *     `style`, `class`, `id`, `on*`.
  *   - All `<script>`, `<style>`, `<iframe>`, `<object>`, `<embed>` are
@@ -96,8 +97,8 @@ const RICH_TEXT_ALLOWED_SCHEMES: string[] = ['http', 'https', 'mailto', 'tel'];
 export function sanitizeRichTextHtml(input: string | null | undefined): string {
     if (input == null) return '';
     if (typeof input !== 'string') return '';
-    return sanitizeHtml(input, {
-        allowedTags: RICH_TEXT_ALLOWED_TAGS,
+    const html = sanitizeHtml(input, {
+        allowedTags: [...RICH_TEXT_ALLOWED_TAGS, BLOCK_BREAK],
         allowedAttributes: RICH_TEXT_ALLOWED_ATTRS,
         allowedSchemes: RICH_TEXT_ALLOWED_SCHEMES,
         allowedSchemesAppliedToAttributes: ['href'],
@@ -112,6 +113,8 @@ export function sanitizeRichTextHtml(input: string | null | undefined): string {
         // Coerce `<a target="...">`: keep target only when it's a
         // recognised value, and always pair with a safe rel.
         transformTags: {
+            // A block this profile drops leaves a break, so its words never fuse with the next (6.H-b).
+            ...blockBreakTransforms(RICH_TEXT_DROPPED_BLOCK_TAGS),
             a: (tagName, attribs) => {
                 const next: Record<string, string> = { ...attribs };
                 // Force-safe relationship attrs.
@@ -123,7 +126,62 @@ export function sanitizeRichTextHtml(input: string | null | undefined): string {
             },
         },
     });
+    return closeBlockBreaks(html, true);
 }
+
+// ─── Words never fuse (6.H-b, owner decision 2026-12-05) ────────────
+
+/**
+ * Block-level elements a profile may DROP while keeping their text. A block separates its text from what stands
+ * beside it, so removing the tag alone fused the words on either side: `keep<pre>preformatted</pre>` was stored as
+ * `keeppreformatted`. A profile that drops one of these renames it to `BLOCK_BREAK` (allowed, no attributes) and
+ * `closeBlockBreaks` removes them, putting ONE space where the words on either side would otherwise touch. Inline
+ * elements (a link, `<sup>`, `<code>`, `<font>`) are not here: dropping one joins nothing that was apart.
+ */
+const DROPPED_BLOCK_TAGS: readonly string[] = [
+    'address', 'article', 'aside', 'caption', 'center', 'dd', 'details', 'dialog', 'dir', 'div', 'dl', 'dt',
+    'fieldset', 'figcaption', 'figure', 'footer', 'form', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'header', 'hgroup',
+    'legend', 'listing', 'main', 'menu', 'nav', 'optgroup', 'option', 'plaintext', 'pre', 'search', 'section',
+    'summary', 'table', 'tbody', 'td', 'tfoot', 'th', 'thead', 'tr', 'xmp',
+];
+/** The placeholder a dropped block becomes for one pass (a custom element name no profile keeps otherwise). */
+const BLOCK_BREAK = 'inkquisitor-block-break';
+const BLOCK_BREAK_TAG = new RegExp(`</?${BLOCK_BREAK}>`, 'g');
+
+function blockBreakTransforms(tags: readonly string[]): Record<string, sanitizeHtml.Transformer> {
+    const out: Record<string, sanitizeHtml.Transformer> = {};
+    for (const tag of tags) out[tag] = () => ({ tagName: BLOCK_BREAK, attribs: {} });
+    return out;
+}
+
+/**
+ * Every run of block breaks removed, and ONE space put where it stood only when the text on both sides would
+ * otherwise touch: a non-space character before it and one after it. When the profile keeps tags (`keepsTags`), a
+ * kept tag's `>` before or `<` after counts as a separation too (`Gone<p>` stays as it was); in the plain-text profile
+ * every `<` and `>` left is text. Whitespace already there (a newline a caller put in to keep lines apart) is left
+ * exactly as it was, and nothing is added at the very start or end. Linear: a split on the tag (no quantifier) and a
+ * look at one character each side.
+ */
+function closeBlockBreaks(html: string, keepsTags: boolean): string {
+    if (!html.includes(BLOCK_BREAK)) return html;
+    const parts = html.split(BLOCK_BREAK_TAG);
+    let out = parts[0];
+    for (let i = 1; i < parts.length; i++) {
+        const piece = parts[i];
+        if (piece === '') continue;
+        if (out !== '' && touches(out[out.length - 1], piece[0], keepsTags)) out += ' ';
+        out += piece;
+    }
+    return out;
+}
+
+function touches(before: string, after: string, keepsTags: boolean): boolean {
+    if (/\s/.test(before) || /\s/.test(after)) return false;
+    return !keepsTags || (before !== '>' && after !== '<');
+}
+
+/** The blocks the rich-text profile does not keep (a rich-text value keeps its headings, tables, `pre` and `div`). */
+const RICH_TEXT_DROPPED_BLOCK_TAGS: readonly string[] = DROPPED_BLOCK_TAGS.filter((t) => !RICH_TEXT_ALLOWED_TAGS.includes(t));
 
 // ─── Prose profile (Phase 5.1) ──────────────────────────────────────
 
@@ -144,17 +202,19 @@ const MENTION_ID = /^[a-z0-9]{1,64}$/;
  * `data-mention` on a `<span>`, kept only when it is shaped like an element id
  * and `keepMention` accepts it (the usecase passes the ids of elements of the
  * scene's own book, `scene-html.ts`: a mention of anything else is plain text). Script-like elements go with their contents, as in the
- * rich-text profile. Returns '' for a non-string.
+ * rich-text profile. A block element the profile drops (a heading, `pre`, a `div`, a table's cells) leaves a space
+ * where it stood, so the words on either side never fuse (`closeBlockBreaks`). Returns '' for a non-string.
  */
 export function sanitizeSceneHtml(input: string | null | undefined, keepMention: (elementId: string) => boolean = () => true): string {
     if (input == null || typeof input !== 'string') return '';
-    return sanitizeHtml(input, {
-        allowedTags: SCENE_ALLOWED_TAGS,
+    const html = sanitizeHtml(input, {
+        allowedTags: [...SCENE_ALLOWED_TAGS, BLOCK_BREAK],
         allowedAttributes: { span: ['data-mention'] },
         allowedSchemes: [],
         allowProtocolRelative: false,
         nonTextTags: ['script', 'style', 'textarea', 'noscript', 'iframe', 'object', 'embed'],
         transformTags: {
+            ...blockBreakTransforms(DROPPED_BLOCK_TAGS),
             span: (tagName, attribs) => {
                 const id = attribs['data-mention'];
                 const kept: Record<string, string> = {};
@@ -163,9 +223,13 @@ export function sanitizeSceneHtml(input: string | null | undefined, keepMention:
             },
         },
     });
+    return closeBlockBreaks(html, true);
 }
 
 // ─── Plain-text profile ─────────────────────────────────────────────
+
+/** The block elements the other profiles keep, which the plain-text profile drops too (and so separates). */
+const PLAIN_TEXT_BLOCK_TAGS: readonly string[] = ['p', 'br', 'hr', 'blockquote', 'ul', 'ol', 'li'];
 
 /**
  * Decode the HTML entities an attacker could use to smuggle a `<` or `>`
@@ -279,7 +343,17 @@ export function sanitizePlainText(input: string | null | undefined): string {
      * encoded control character (`&#0;`) is the character, which the callers'
      * `stripControlChars` removes, not the parser's replacement character.
      */
-    const strip = (s: string) => sanitizeHtml(escapeUnclosedMarkup(s), { allowedTags: [], allowedAttributes: {}, parser: { decodeEntities: false } });
+    const strip = (s: string) =>
+        closeBlockBreaks(
+            sanitizeHtml(escapeUnclosedMarkup(s), {
+                allowedTags: [BLOCK_BREAK],
+                allowedAttributes: {},
+                // Every block element goes here, the prose ones too: `<p>a</p><p>b</p>` is `a b`, never `ab`.
+                transformTags: blockBreakTransforms([...DROPPED_BLOCK_TAGS, ...PLAIN_TEXT_BLOCK_TAGS]),
+                parser: { decodeEntities: false },
+            }),
+            false,
+        );
     const pass = (s: string) => decodeHtmlEntities(strip(s));
 
     let current = pass(input);

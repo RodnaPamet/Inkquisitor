@@ -32,6 +32,7 @@
     "secret-scan": "bash scripts/detect-secrets.sh",
     "packs:evaluate": "tsx scripts/evaluate-packs.ts",
     "prose:usefulness": "tsx scripts/prose-usefulness.ts",
+    "export:goldens": "SKIP_ENV_VALIDATION=1 tsx scripts/export-goldens.ts",
     "redteam:injection": "tsx scripts/injection-redteam.ts",
     "docs:build": "npm --prefix site ci --no-audit --no-fund && npm --prefix site run build"
   },
@@ -119,6 +120,7 @@
     "retext-repeated-words": "5.0.0",
     "sanitize-html": "^2.18.2",
     "sonner": "^2.0.8",
+    "subset-font": "2.9.0",
     "tailwind-merge": "^3.7.0",
     "tldraw": "^3.15.6",
     "undici": "^8.12.4",

@@ -1,0 +1,152 @@
+# very-long-chapter — EPUB, EB_GARAMOND, regenerate with: npm run export:goldens
+words: 18064, scenes: 3
+fallback fonts: none
+characters no font draws: 0
+entries: 16
+== mimetype (20 bytes, sha256 e468e350d1143eb648f60c7b0bd6031101ec0544a361ca74ecef256ac901f48b)
+== META-INF/container.xml (239 bytes, sha256 62e89b118311cb28477926663b23bcf43e33f8c28afce906bb4de07392062980)
+== OEBPS/content.opf (1839 bytes, sha256 baec6df6c08e667300fcba9d62af3337dfdc796b28ab48404bb8da714a91522d)
+== OEBPS/fonts/eb-garamond-latin-400-italic.woff2 (25388 bytes, sha256 fc5851c4466e73bec048bb62d65f8abadf70d602816687e6d364214e35fa8abb)
+== OEBPS/fonts/eb-garamond-latin-400-normal.woff2 (23820 bytes, sha256 912929dba0faab5e151849ea5e988adba3080ad6d2bcc4dbff27aa427896498d)
+== OEBPS/fonts/eb-garamond-latin-700-italic.woff2 (26900 bytes, sha256 018599ef841106727b93f494622bb55782ed532458eed143c02766faf27dc951)
+== OEBPS/fonts/eb-garamond-latin-700-normal.woff2 (25292 bytes, sha256 ae7cef029eea959654a474fbcaa2c202f205abfca29caaef62e9a0019c3c8370)
+== OEBPS/fonts/eb-garamond-latin-ext-400-italic.woff2 (45468 bytes, sha256 a7aad7b598be80caf14221e4b3066676537a2010bb51c1609e6b68973adb01d7)
+== OEBPS/fonts/eb-garamond-latin-ext-400-normal.woff2 (56964 bytes, sha256 9a1335bd850842fd21a977a8e8a1249e20b3ed7cd405f18ba1d2177044e9a8ea)
+== OEBPS/fonts/eb-garamond-latin-ext-700-italic.woff2 (49388 bytes, sha256 a39004b5d4096f6ff6a9dcf01c56bcded17fcd80e5d5caf650cb61ba21a7a987)
+== OEBPS/fonts/eb-garamond-latin-ext-700-normal.woff2 (63560 bytes, sha256 33db13f493e46192e13da59d5aac5c2dd19d6de441ecd0fae47098616e27e2da)
+== OEBPS/section-0001.xhtml (113710 bytes, sha256 adb17b0b0f433c018cdeef31a941878e2e925bb22eb40ae0f0a025ddfb11c840)
+== OEBPS/style.css (3307 bytes, sha256 d44d7367f631201a468386efe7925c19c8b93ea737d4f304c760cd2154637faa)
+== OEBPS/title.xhtml (451 bytes, sha256 76e3b74ec6e64134afe22c95ef83fd96300515c0ba82a5c2fc394597262c410d)
+== OEBPS/toc.ncx (569 bytes, sha256 81d8c218e6a1ea69a6778c6509927bf9c111e5433286266e017a8ff532d2a3de)
+== OEBPS/toc.xhtml (799 bytes, sha256 cefcfbb0303fcf8eb8bdf64109285921d1c0016e94d16cef5cb7da3d2a6ad7ac)
+
+--- mimetype
+application/epub+zip
+
+--- META-INF/container.xml
+<?xml version="1.0" encoding="UTF-8" ?>
+<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+<rootfiles>
+<rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/>
+</rootfiles>
+</container>
+
+--- OEBPS/content.opf
+<?xml version="1.0" encoding="UTF-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="BookId" xml:lang="en">
+<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+<dc:identifier id="BookId">urn:uuid:0c0ffee0-6b0b-4d42-8a1e-5e7a1b2c3d4e</dc:identifier>
+<dc:title>The Long Watch</dc:title>
+<dc:language>en</dc:language>
+<dc:creator id="creator">Ada Lovelace</dc:creator>
+<meta property="dcterms:modified">2026-12-05T09:00:00Z</meta>
+</metadata>
+<manifest>
+<item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>
+<item id="toc" href="toc.xhtml" media-type="application/xhtml+xml" properties="nav"/>
+<item id="css" href="style.css" media-type="text/css"/>
+<item id="content_0" href="title.xhtml" media-type="application/xhtml+xml"/>
+<item id="content_1" href="section-0001.xhtml" media-type="application/xhtml+xml"/>
+<item id="font_0" href="fonts/eb-garamond-latin-400-normal.woff2" media-type="font/woff2"/>
+<item id="font_1" href="fonts/eb-garamond-latin-400-italic.woff2" media-type="font/woff2"/>
+<item id="font_2" href="fonts/eb-garamond-latin-700-normal.woff2" media-type="font/woff2"/>
+<item id="font_3" href="fonts/eb-garamond-latin-700-italic.woff2" media-type="font/woff2"/>
+<item id="font_4" href="fonts/eb-garamond-latin-ext-400-normal.woff2" media-type="font/woff2"/>
+<item id="font_5" href="fonts/eb-garamond-latin-ext-400-italic.woff2" media-type="font/woff2"/>
+<item id="font_6" href="fonts/eb-garamond-latin-ext-700-normal.woff2" media-type="font/woff2"/>
+<item id="font_7" href="fonts/eb-garamond-latin-ext-700-italic.woff2" media-type="font/woff2"/>
+</manifest>
+<spine toc="ncx">
+<itemref idref="content_0"/>
+<itemref idref="toc"/>
+<itemref idref="content_1"/>
+</spine>
+</package>
+
+
+--- OEBPS/style.css
+@font-face{font-family:"EB Garamond";font-style:normal;font-weight:400;src:url("fonts/eb-garamond-latin-400-normal.woff2") format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;}
+@font-face{font-family:"EB Garamond";font-style:italic;font-weight:400;src:url("fonts/eb-garamond-latin-400-italic.woff2") format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;}
+@font-face{font-family:"EB Garamond";font-style:normal;font-weight:700;src:url("fonts/eb-garamond-latin-700-normal.woff2") format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;}
+@font-face{font-family:"EB Garamond";font-style:italic;font-weight:700;src:url("fonts/eb-garamond-latin-700-italic.woff2") format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;}
+@font-face{font-family:"EB Garamond";font-style:normal;font-weight:400;src:url("fonts/eb-garamond-latin-ext-400-normal.woff2") format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;}
+@font-face{font-family:"EB Garamond";font-style:italic;font-weight:400;src:url("fonts/eb-garamond-latin-ext-400-italic.woff2") format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;}
+@font-face{font-family:"EB Garamond";font-style:normal;font-weight:700;src:url("fonts/eb-garamond-latin-ext-700-normal.woff2") format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;}
+@font-face{font-family:"EB Garamond";font-style:italic;font-weight:700;src:url("fonts/eb-garamond-latin-ext-700-italic.woff2") format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;}
+body { font-family: "EB Garamond", serif; line-height: 1.45; margin: 0 5%; }
+h1, h2 { font-weight: 400; text-align: center; margin: 3em 0 2em; page-break-before: always; break-before: page; }
+h1 { font-size: 1.6em; }
+h2 { font-size: 1.4em; }
+p { margin: 0; text-indent: 1.5em; text-align: justify; }
+p.first, p.item, blockquote p { text-indent: 0; }
+blockquote { margin: 0.75em 1.5em; }
+p.scene-break { text-align: center; text-indent: 0; margin: 1em 0; }
+.title-page { text-align: center; margin-top: 30%; }
+.title-page .title { font-size: 2em; text-indent: 0; text-align: center; margin-bottom: 1em; }
+.title-page .byline { font-size: 1.2em; text-indent: 0; text-align: center; }
+nav ol { list-style: none; padding: 0; }
+
+
+--- OEBPS/title.xhtml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="en" lang="en">
+<head>
+<meta charset="UTF-8"/>
+<title>The Long Watch</title>
+<link rel="stylesheet" type="text/css" href="style.css"/>
+</head>
+<body>
+<section class="title-page" epub:type="titlepage">
+<p class="title">The Long Watch</p>
+<p class="byline">Ada Lovelace</p>
+</section>
+</body>
+</html>
+
+
+--- OEBPS/toc.ncx
+<?xml version="1.0" encoding="UTF-8"?>
+<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">
+<head>
+<meta name="dtb:uid" content="urn:uuid:0c0ffee0-6b0b-4d42-8a1e-5e7a1b2c3d4e"/>
+<meta name="dtb:depth" content="1"/>
+<meta name="dtb:totalPageCount" content="0"/>
+<meta name="dtb:maxPageNumber" content="0"/>
+</head>
+<docTitle>
+<text>The Long Watch</text>
+</docTitle>
+<navMap>
+<navPoint id="content_1" playOrder="1">
+<navLabel>
+<text>The Whole Night</text>
+</navLabel>
+<content src="section-0001.xhtml"/>
+</navPoint>
+</navMap>
+</ncx>
+
+
+--- OEBPS/toc.xhtml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="en" lang="en">
+<head>
+<title>The Long Watch</title>
+<meta charset="UTF-8" />
+<link rel="stylesheet" type="text/css" href="style.css" />
+</head>
+<body>
+<h1 class="h1">Contents</h1>
+<nav id="toc" epub:type="toc">
+<ol style="list-style: none">
+<li class="table-of-content">
+<a href="section-0001.xhtml">The Whole Night
+                            
+                        </a>
+</li>
+</ol>
+</nav>
+</body>
+</html>

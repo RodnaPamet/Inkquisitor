@@ -14,12 +14,20 @@
  * line, column), and the counts. The message SENTENCES are kept apart (`sentences`): one may quote the book, so the
  * caller stores them encrypted and nothing here logs them. EPUBCheck's report also carries the publication's
  * title and creator; they are read past and never kept.
+ *
+ * THE SANDBOX (6.H-b, D42): the JVM runs under bubblewrap (`sandbox.ts`: no network, a read-only root holding only
+ * the system, the JDK and EPUBCheck's own directory, the run's private directory its one writable place, an
+ * environment of its own) with a CPU and a memory cap on its process tree. Its heap is bounded inside that cap
+ * (`-Xmx`, half of it) and an OutOfMemoryError ends the JVM at once (exit 3), so a book that exhausts the validator
+ * stops as a named limit (`SandboxLimitError`), never as a hang or the host's memory. Without a working sandbox the
+ * validator is not run at all (`SandboxUnavailableError`), unless the operator set `EXPORT_SANDBOX=off`.
  */
 import { spawn } from 'node:child_process';
 import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { env } from '@/env';
+import { assertSandboxAvailable, SandboxLimitError, sandboxedCommand, sandboxMode, toolEnv, toolPaths, watchTree, type SandboxLimits } from './sandbox';
 
 export const EPUBCHECK_SEVERITIES = ['FATAL', 'ERROR', 'WARNING', 'USAGE', 'INFO'] as const;
 export type EpubcheckSeverity = (typeof EPUBCHECK_SEVERITIES)[number];
@@ -46,6 +54,15 @@ export interface EpubcheckResult {
 }
 
 export const EPUBCHECK_TIMEOUT_MS = 5 * 60 * 1000;
+/**
+ * The validator's caps (6.H-b): CPU below the wall-clock timeout, so a validator that spins is named as such; memory
+ * for the whole JVM (its heap is half of it); and the largest file it may write (it writes none).
+ */
+export const EPUBCHECK_LIMITS: SandboxLimits = { cpuSeconds: 4 * 60, memoryBytes: 2 * 1024 * 1024 * 1024, fileBytes: 64 * 1024 * 1024 };
+/** The exit code `-XX:+ExitOnOutOfMemoryError` ends the JVM with. */
+const JVM_OOM_EXIT = 3;
+/** What `-XX:+ExitOnOutOfMemoryError` prints as it ends the JVM. */
+const JVM_OOM_LINE = 'Terminating due to java.lang.OutOfMemoryError';
 /** What EPUBCheck may print before it is cut (its JSON for a large, broken book is a few megabytes at most). */
 export const EPUBCHECK_OUTPUT_MAX_BYTES = 16 * 1024 * 1024;
 /** Messages kept on the export (the counts are always whole). */
@@ -113,6 +130,8 @@ export interface EpubcheckOptions {
     java?: string;
     timeoutMs?: number;
     maxOutputBytes?: number;
+    /** The caps (tests lower them). */
+    limits?: SandboxLimits;
 }
 
 /** EPUBCheck's main class (its manifest's `Main-Class`; `EPUBCHECK_MAIN_CLASS` in `scripts/fetch-epubcheck.sh`). */
@@ -123,9 +142,17 @@ export const EPUBCHECK_MAIN_CLASS = 'com.adobe.epubcheck.tool.Checker';
  * itself: no shell is involved), the main class named, the report as JSON on stdout. Not `-jar`: the jar's manifest
  * Class-Path names the bundled libraries' original files, which the fetch script deletes for patched releases.
  */
-export function epubcheckArgv(jar: string, file: string): string[] {
+export function epubcheckArgv(jar: string, file: string, opts: { heapMiB?: number; tmpDir?: string } = {}): string[] {
     const classPath = [jar, path.join(path.dirname(jar), 'lib', '*')].join(path.delimiter);
-    return ['-Xss8m', '-cp', classPath, EPUBCHECK_MAIN_CLASS, '--json', '-', file];
+    const jvm = ['-Xss8m'];
+    if (opts.heapMiB) jvm.push(`-Xmx${opts.heapMiB}m`, '-XX:+ExitOnOutOfMemoryError', '-XX:+UseSerialGC', '-XX:-UsePerfData', '-XX:TieredStopAtLevel=1');
+    if (opts.tmpDir) jvm.push(`-Djava.io.tmpdir=${opts.tmpDir}`, `-XX:ErrorFile=${path.join(opts.tmpDir, 'hs_err.log')}`);
+    return [...jvm, '-cp', classPath, EPUBCHECK_MAIN_CLASS, '--json', '-', file];
+}
+
+/** The JVM's heap inside a memory cap: half of it, at least 64 MiB. */
+export function heapFor(limits: SandboxLimits): number {
+    return Math.max(64, Math.floor(limits.memoryBytes / 2 / (1024 * 1024)));
 }
 
 /** Whether a validator is configured (an EPUB is still built without one, and marked NOT_VALIDATED). */
@@ -140,15 +167,30 @@ export async function runEpubcheck(bytes: Uint8Array, opts: EpubcheckOptions = {
     const java = opts.java ?? env.EPUBCHECK_JAVA ?? '/usr/bin/java';
     const timeoutMs = opts.timeoutMs ?? EPUBCHECK_TIMEOUT_MS;
     const maxOutput = opts.maxOutputBytes ?? EPUBCHECK_OUTPUT_MAX_BYTES;
+    const limits = opts.limits ?? EPUBCHECK_LIMITS;
+    const mode = sandboxMode();
+    assertSandboxAvailable(mode);
+    let javaPaths: string[];
+    try {
+        // The JDK's home (the real java's grandparent) and EPUBCheck's own directory (the jar and its lib/).
+        javaPaths = [...toolPaths(java, (real) => path.dirname(path.dirname(real))), path.dirname(path.resolve(jar))];
+    } catch {
+        throw new EpubcheckUnavailableError('FAILED_TO_RUN');
+    }
+    const javaReal = fs.realpath(java).catch(() => java);
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'inkquisitor-epubcheck-'));
     try {
         await fs.chmod(dir, 0o700);
         const file = path.join(dir, 'book.epub');
         await fs.writeFile(file, bytes, { mode: 0o600 });
+        const spec = { dir, readOnly: javaPaths, limits };
+        const cmd = sandboxedCommand(spec, [await javaReal, ...epubcheckArgv(path.resolve(jar), file, { heapMiB: heapFor(limits), tmpDir: dir })], mode);
         const stdout = await new Promise<string>((resolve, reject) => {
-            // No shell, an argv array, and an environment of its own: the JVM inherits none of this process's secrets.
-            const childEnv = { HOME: dir, LANG: 'C.UTF-8' } as unknown as NodeJS.ProcessEnv;
-            const child = spawn(java, epubcheckArgv(jar, file), { shell: false, stdio: ['ignore', 'pipe', 'ignore'], env: childEnv });
+            // An argv array (the one shell is the sandbox's fixed ulimit prefix, which reads no argument), and an
+            // environment of its own: the JVM inherits none of this process's secrets.
+            const childEnv = (mode === 'off' ? toolEnv(spec) : {}) as unknown as NodeJS.ProcessEnv;
+            const child = spawn(cmd.file, cmd.args, { shell: false, stdio: ['ignore', 'pipe', 'pipe'], env: childEnv });
+            const watch = child.pid === undefined ? null : watchTree(child.pid, limits);
             const chunks: Buffer[] = [];
             let size = 0;
             let settled = false;
@@ -156,10 +198,12 @@ export async function runEpubcheck(bytes: Uint8Array, opts: EpubcheckOptions = {
                 if (settled) return;
                 settled = true;
                 clearTimeout(timer);
+                watch?.stop();
                 if (err) reject(err);
                 else resolve(out ?? '');
             };
             const timer = setTimeout(() => {
+                watch?.kill();
                 child.kill('SIGKILL');
                 finish(new EpubcheckUnavailableError('TIMEOUT'));
             }, timeoutMs);
@@ -167,6 +211,7 @@ export async function runEpubcheck(bytes: Uint8Array, opts: EpubcheckOptions = {
             child.stdout.on('data', (chunk: Buffer) => {
                 size += chunk.byteLength;
                 if (size > maxOutput) {
+                    watch?.kill();
                     child.kill('SIGKILL');
                     finish(new EpubcheckUnavailableError('OUTPUT_TOO_LARGE'));
                     return;
@@ -175,7 +220,17 @@ export async function runEpubcheck(bytes: Uint8Array, opts: EpubcheckOptions = {
             });
             child.on('error', () => finish(new EpubcheckUnavailableError('FAILED_TO_RUN')));
             // EPUBCheck exits 1 when it finds errors: the report decides, not the code.
-            child.on('close', () => finish(null, Buffer.concat(chunks).toString('utf8')));
+            // stderr is read only for the JVM's own out-of-memory line (HotSpot prints it on stdout, before any report) (its last few kilobytes; never logged: a
+            // message there could quote the book).
+            let tail = '';
+            child.stderr.on('data', (chunk: Buffer) => {
+                tail = (tail + chunk.toString('utf8')).slice(-4096);
+            });
+            child.on('close', (code) => {
+                if (watch?.tripped) finish(new SandboxLimitError(watch.tripped));
+                else if (code === JVM_OOM_EXIT && (tail.includes(JVM_OOM_LINE) || Buffer.concat(chunks).subarray(0, 4096).includes(JVM_OOM_LINE))) finish(new SandboxLimitError('memory'));
+                else finish(null, Buffer.concat(chunks).toString('utf8'));
+            });
         });
         // The JSON report is the last thing printed; anything a JVM prints first (a JAVA_TOOL_OPTIONS notice goes to stderr) is not read.
         const start = stdout.indexOf('{');

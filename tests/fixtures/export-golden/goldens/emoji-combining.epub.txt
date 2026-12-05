@@ -1,0 +1,194 @@
+# emoji-combining — EPUB, EB_GARAMOND, regenerate with: npm run export:goldens
+words: 76, scenes: 2
+fallback fonts: NOTO_SERIF, NOTO_SERIF_SC
+characters no font draws: 12
+entries: 22
+== mimetype (20 bytes, sha256 e468e350d1143eb648f60c7b0bd6031101ec0544a361ca74ecef256ac901f48b)
+== META-INF/container.xml (239 bytes, sha256 62e89b118311cb28477926663b23bcf43e33f8c28afce906bb4de07392062980)
+== OEBPS/content.opf (2445 bytes, sha256 4fb8f5d248dfb9b195959bf1186ac82193f66b5d0f5a223632212cde18e4eb92)
+== OEBPS/fonts/eb-garamond-latin-400-italic.woff2 (25388 bytes, sha256 fc5851c4466e73bec048bb62d65f8abadf70d602816687e6d364214e35fa8abb)
+== OEBPS/fonts/eb-garamond-latin-400-normal.woff2 (23820 bytes, sha256 912929dba0faab5e151849ea5e988adba3080ad6d2bcc4dbff27aa427896498d)
+== OEBPS/fonts/eb-garamond-latin-700-italic.woff2 (26900 bytes, sha256 018599ef841106727b93f494622bb55782ed532458eed143c02766faf27dc951)
+== OEBPS/fonts/eb-garamond-latin-700-normal.woff2 (25292 bytes, sha256 ae7cef029eea959654a474fbcaa2c202f205abfca29caaef62e9a0019c3c8370)
+== OEBPS/fonts/eb-garamond-latin-ext-400-italic.woff2 (45468 bytes, sha256 a7aad7b598be80caf14221e4b3066676537a2010bb51c1609e6b68973adb01d7)
+== OEBPS/fonts/eb-garamond-latin-ext-400-normal.woff2 (56964 bytes, sha256 9a1335bd850842fd21a977a8e8a1249e20b3ed7cd405f18ba1d2177044e9a8ea)
+== OEBPS/fonts/eb-garamond-latin-ext-700-italic.woff2 (49388 bytes, sha256 a39004b5d4096f6ff6a9dcf01c56bcded17fcd80e5d5caf650cb61ba21a7a987)
+== OEBPS/fonts/eb-garamond-latin-ext-700-normal.woff2 (63560 bytes, sha256 33db13f493e46192e13da59d5aac5c2dd19d6de441ecd0fae47098616e27e2da)
+== OEBPS/fonts/fallback-noto-serif-400-italic.woff2 (4188 bytes, sha256 ef56f0bc37f611c004cd8868ca639e6a6a823181f5c2577e83fd809ad9a10dc3)
+== OEBPS/fonts/fallback-noto-serif-400-normal.woff2 (3704 bytes, sha256 11a59199dacbebcc2d97e376bd4f763d844add49b7a53ccdf48d3dffebca0b2d)
+== OEBPS/fonts/fallback-noto-serif-700-italic.woff2 (4272 bytes, sha256 c37bc369a856585c5f3e5f61866a88e788caa70dfc465ff83244b746f938d190)
+== OEBPS/fonts/fallback-noto-serif-700-normal.woff2 (3916 bytes, sha256 b35126b1eb3a95615c112b9c26107a9c7503bba56e331f271e6f7e59a8572a1a)
+== OEBPS/fonts/fallback-noto-serif-sc-400-normal.woff2 (1152 bytes, sha256 96482fa6a76ec85a7b1a42e85d63ed59c002bf6675a7adea71812338d4c4495d)
+== OEBPS/fonts/fallback-noto-serif-sc-700-normal.woff2 (1128 bytes, sha256 e1a111a2df79741616688e2d5dd489a67c5a48cce34ef314100ec8b913b5ee8a)
+== OEBPS/section-0001.xhtml (1438 bytes, sha256 3ac58ed4ee493a06f20b1b5df75a0f6894002e6dfecfb56cafd2e4c21e704d27)
+== OEBPS/style.css (5074 bytes, sha256 bbd1637f5c4ad6bcfa2119836a96bade64322cb2901209ef6ac567ecfcb34bc1)
+== OEBPS/title.xhtml (476 bytes, sha256 c8d393e115a5d2abc770b3f85ec7336b508d4b461b2759c9f85c219c6e280e9a)
+== OEBPS/toc.ncx (568 bytes, sha256 937f05bf67bf2dfc3e9b37b3c0aa12f0d9f2266410f6e2cd08d703baea1b3cea)
+== OEBPS/toc.xhtml (798 bytes, sha256 b688bdedb69c136562f992e3ba704ac8843f363f61d3f995b5db4ed85a3584a9)
+
+--- mimetype
+application/epub+zip
+
+--- META-INF/container.xml
+<?xml version="1.0" encoding="UTF-8" ?>
+<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+<rootfiles>
+<rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/>
+</rootfiles>
+</container>
+
+--- OEBPS/content.opf
+<?xml version="1.0" encoding="UTF-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="BookId" xml:lang="en">
+<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+<dc:identifier id="BookId">urn:uuid:0c0ffee0-6b0b-4d42-8a1e-5e7a1b2c3d4e</dc:identifier>
+<dc:title>Small Signs 🌊</dc:title>
+<dc:language>en</dc:language>
+<dc:creator id="creator">Nguyễn Thị Lan</dc:creator>
+<meta property="dcterms:modified">2026-12-05T09:00:00Z</meta>
+</metadata>
+<manifest>
+<item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>
+<item id="toc" href="toc.xhtml" media-type="application/xhtml+xml" properties="nav"/>
+<item id="css" href="style.css" media-type="text/css"/>
+<item id="content_0" href="title.xhtml" media-type="application/xhtml+xml"/>
+<item id="content_1" href="section-0001.xhtml" media-type="application/xhtml+xml"/>
+<item id="font_0" href="fonts/eb-garamond-latin-400-normal.woff2" media-type="font/woff2"/>
+<item id="font_1" href="fonts/eb-garamond-latin-400-italic.woff2" media-type="font/woff2"/>
+<item id="font_2" href="fonts/eb-garamond-latin-700-normal.woff2" media-type="font/woff2"/>
+<item id="font_3" href="fonts/eb-garamond-latin-700-italic.woff2" media-type="font/woff2"/>
+<item id="font_4" href="fonts/eb-garamond-latin-ext-400-normal.woff2" media-type="font/woff2"/>
+<item id="font_5" href="fonts/eb-garamond-latin-ext-400-italic.woff2" media-type="font/woff2"/>
+<item id="font_6" href="fonts/eb-garamond-latin-ext-700-normal.woff2" media-type="font/woff2"/>
+<item id="font_7" href="fonts/eb-garamond-latin-ext-700-italic.woff2" media-type="font/woff2"/>
+<item id="font_8" href="fonts/fallback-noto-serif-400-normal.woff2" media-type="font/woff2"/>
+<item id="font_9" href="fonts/fallback-noto-serif-700-normal.woff2" media-type="font/woff2"/>
+<item id="font_10" href="fonts/fallback-noto-serif-400-italic.woff2" media-type="font/woff2"/>
+<item id="font_11" href="fonts/fallback-noto-serif-700-italic.woff2" media-type="font/woff2"/>
+<item id="font_12" href="fonts/fallback-noto-serif-sc-400-normal.woff2" media-type="font/woff2"/>
+<item id="font_13" href="fonts/fallback-noto-serif-sc-700-normal.woff2" media-type="font/woff2"/>
+</manifest>
+<spine toc="ncx">
+<itemref idref="content_0"/>
+<itemref idref="toc"/>
+<itemref idref="content_1"/>
+</spine>
+</package>
+
+
+--- OEBPS/section-0001.xhtml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="en" lang="en">
+<head>
+<meta charset="UTF-8"/>
+<title>Signals 🚦</title>
+<link rel="stylesheet" type="text/css" href="style.css"/>
+</head>
+<body>
+<section epub:type="chapter">
+<h2>Signals 🚦</h2>
+<p class="first">She sent a wave 👋 and a heart ❤️, then a thumbs-up 👍🏽 in her own shade.</p>
+<p>The family photo: 👨‍👩‍👧‍👦. The flags: 🇻🇳 🇫🇷 🏴󠁧󠁢󠁷󠁬󠁳󠁿. Keycap: 1️⃣. Text presentation: ☺︎ ✈︎.</p>
+<p class="scene-break" aria-label="Scene break">* * *</p>
+<p class="first">Decomposed: Café, naïve, Ångström. Precomposed: Café, naïve.</p>
+<p>Vietnamese: Tiếng Việt có những dấu chồng: ầ ẩ ẫ ậ ề ể ễ ệ ố ổ ỗ ộ ừ ử ữ ự.</p>
+<p>A long stack on one letter: á̀̂̃̄̆̇̈ — still one character.</p>
+<p>Combining under: ḍ ḥ s̱ ṯ, and a combining enclosing circle: A⃝.</p>
+</section>
+</body>
+</html>
+
+
+--- OEBPS/style.css
+@font-face{font-family:"EB Garamond";font-style:normal;font-weight:400;src:url("fonts/eb-garamond-latin-400-normal.woff2") format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;}
+@font-face{font-family:"EB Garamond";font-style:italic;font-weight:400;src:url("fonts/eb-garamond-latin-400-italic.woff2") format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;}
+@font-face{font-family:"EB Garamond";font-style:normal;font-weight:700;src:url("fonts/eb-garamond-latin-700-normal.woff2") format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;}
+@font-face{font-family:"EB Garamond";font-style:italic;font-weight:700;src:url("fonts/eb-garamond-latin-700-italic.woff2") format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;}
+@font-face{font-family:"EB Garamond";font-style:normal;font-weight:400;src:url("fonts/eb-garamond-latin-ext-400-normal.woff2") format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;}
+@font-face{font-family:"EB Garamond";font-style:italic;font-weight:400;src:url("fonts/eb-garamond-latin-ext-400-italic.woff2") format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;}
+@font-face{font-family:"EB Garamond";font-style:normal;font-weight:700;src:url("fonts/eb-garamond-latin-ext-700-normal.woff2") format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;}
+@font-face{font-family:"EB Garamond";font-style:italic;font-weight:700;src:url("fonts/eb-garamond-latin-ext-700-italic.woff2") format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;}
+@font-face{font-family:"Noto Serif";font-style:normal;font-weight:400;src:url("fonts/fallback-noto-serif-400-normal.woff2") format("woff2");unicode-range:U+0061,U+0073-0074,U+0300-0304,U+0306-0308,U+0331,U+1EA5,U+1EA7,U+1EA9,U+1EAB,U+1EAD,U+1EBF,U+1EC1,U+1EC3,U+1EC5,U+1EC7,U+1ECB,U+1ED1,U+1ED3,U+1ED5,U+1ED7,U+1ED9,U+1EEB,U+1EED,U+1EEF,U+1EF1;}
+@font-face{font-family:"Noto Serif";font-style:normal;font-weight:700;src:url("fonts/fallback-noto-serif-700-normal.woff2") format("woff2");unicode-range:U+0061,U+0073-0074,U+0300-0304,U+0306-0308,U+0331,U+1EA5,U+1EA7,U+1EA9,U+1EAB,U+1EAD,U+1EBF,U+1EC1,U+1EC3,U+1EC5,U+1EC7,U+1ECB,U+1ED1,U+1ED3,U+1ED5,U+1ED7,U+1ED9,U+1EEB,U+1EED,U+1EEF,U+1EF1;}
+@font-face{font-family:"Noto Serif";font-style:italic;font-weight:400;src:url("fonts/fallback-noto-serif-400-italic.woff2") format("woff2");unicode-range:U+0061,U+0073-0074,U+0300-0304,U+0306-0308,U+0331,U+1EA5,U+1EA7,U+1EA9,U+1EAB,U+1EAD,U+1EBF,U+1EC1,U+1EC3,U+1EC5,U+1EC7,U+1ECB,U+1ED1,U+1ED3,U+1ED5,U+1ED7,U+1ED9,U+1EEB,U+1EED,U+1EEF,U+1EF1;}
+@font-face{font-family:"Noto Serif";font-style:italic;font-weight:700;src:url("fonts/fallback-noto-serif-700-italic.woff2") format("woff2");unicode-range:U+0061,U+0073-0074,U+0300-0304,U+0306-0308,U+0331,U+1EA5,U+1EA7,U+1EA9,U+1EAB,U+1EAD,U+1EBF,U+1EC1,U+1EC3,U+1EC5,U+1EC7,U+1ECB,U+1ED1,U+1ED3,U+1ED5,U+1ED7,U+1ED9,U+1EEB,U+1EED,U+1EEF,U+1EF1;}
+@font-face{font-family:"Noto Serif SC";font-style:normal;font-weight:400;src:url("fonts/fallback-noto-serif-sc-400-normal.woff2") format("woff2");unicode-range:U+0041,U+20DD;}
+@font-face{font-family:"Noto Serif SC";font-style:normal;font-weight:700;src:url("fonts/fallback-noto-serif-sc-700-normal.woff2") format("woff2");unicode-range:U+0041,U+20DD;}
+body { font-family: "EB Garamond", "Noto Serif", "Noto Serif SC", serif; line-height: 1.45; margin: 0 5%; }
+h1, h2 { font-weight: 400; text-align: center; margin: 3em 0 2em; page-break-before: always; break-before: page; }
+h1 { font-size: 1.6em; }
+h2 { font-size: 1.4em; }
+p { margin: 0; text-indent: 1.5em; text-align: justify; }
+p.first, p.item, blockquote p { text-indent: 0; }
+blockquote { margin: 0.75em 1.5em; }
+p.scene-break { text-align: center; text-indent: 0; margin: 1em 0; }
+.title-page { text-align: center; margin-top: 30%; }
+.title-page .title { font-size: 2em; text-indent: 0; text-align: center; margin-bottom: 1em; }
+.title-page .byline { font-size: 1.2em; text-indent: 0; text-align: center; }
+nav ol { list-style: none; padding: 0; }
+
+
+--- OEBPS/title.xhtml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="en" lang="en">
+<head>
+<meta charset="UTF-8"/>
+<title>Small Signs 🌊</title>
+<link rel="stylesheet" type="text/css" href="style.css"/>
+</head>
+<body>
+<section class="title-page" epub:type="titlepage">
+<p class="title">Small Signs 🌊</p>
+<p class="byline">Nguyễn Thị Lan</p>
+</section>
+</body>
+</html>
+
+
+--- OEBPS/toc.ncx
+<?xml version="1.0" encoding="UTF-8"?>
+<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">
+<head>
+<meta name="dtb:uid" content="urn:uuid:0c0ffee0-6b0b-4d42-8a1e-5e7a1b2c3d4e"/>
+<meta name="dtb:depth" content="1"/>
+<meta name="dtb:totalPageCount" content="0"/>
+<meta name="dtb:maxPageNumber" content="0"/>
+</head>
+<docTitle>
+<text>Small Signs 🌊</text>
+</docTitle>
+<navMap>
+<navPoint id="content_1" playOrder="1">
+<navLabel>
+<text>Signals 🚦</text>
+</navLabel>
+<content src="section-0001.xhtml"/>
+</navPoint>
+</navMap>
+</ncx>
+
+
+--- OEBPS/toc.xhtml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="en" lang="en">
+<head>
+<title>Small Signs 🌊</title>
+<meta charset="UTF-8" />
+<link rel="stylesheet" type="text/css" href="style.css" />
+</head>
+<body>
+<h1 class="h1">Contents</h1>
+<nav id="toc" epub:type="toc">
+<ol style="list-style: none">
+<li class="table-of-content">
+<a href="section-0001.xhtml">Signals 🚦
+                            
+                        </a>
+</li>
+</ol>
+</nav>
+</body>
+</html>
