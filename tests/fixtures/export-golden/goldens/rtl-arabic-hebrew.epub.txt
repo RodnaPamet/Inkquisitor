@@ -1,0 +1,284 @@
+# rtl-arabic-hebrew — EPUB, EB_GARAMOND, regenerate with: npm run export:goldens
+words: 82, scenes: 3
+fallback fonts: NOTO_NASKH_ARABIC, NOTO_SERIF_HEBREW
+characters no font draws: 0
+entries: 23
+== mimetype (20 bytes, sha256 e468e350d1143eb648f60c7b0bd6031101ec0544a361ca74ecef256ac901f48b)
+== META-INF/container.xml (239 bytes, sha256 62e89b118311cb28477926663b23bcf43e33f8c28afce906bb4de07392062980)
+== OEBPS/content.opf (2639 bytes, sha256 cded321ad6436321623da7dd30c7e52390307c3fa3d805dfd49dd98865cbce23)
+== OEBPS/fonts/eb-garamond-latin-400-italic.woff2 (25388 bytes, sha256 fc5851c4466e73bec048bb62d65f8abadf70d602816687e6d364214e35fa8abb)
+== OEBPS/fonts/eb-garamond-latin-400-normal.woff2 (23820 bytes, sha256 912929dba0faab5e151849ea5e988adba3080ad6d2bcc4dbff27aa427896498d)
+== OEBPS/fonts/eb-garamond-latin-700-italic.woff2 (26900 bytes, sha256 018599ef841106727b93f494622bb55782ed532458eed143c02766faf27dc951)
+== OEBPS/fonts/eb-garamond-latin-700-normal.woff2 (25292 bytes, sha256 ae7cef029eea959654a474fbcaa2c202f205abfca29caaef62e9a0019c3c8370)
+== OEBPS/fonts/eb-garamond-latin-ext-400-italic.woff2 (45468 bytes, sha256 a7aad7b598be80caf14221e4b3066676537a2010bb51c1609e6b68973adb01d7)
+== OEBPS/fonts/eb-garamond-latin-ext-400-normal.woff2 (56964 bytes, sha256 9a1335bd850842fd21a977a8e8a1249e20b3ed7cd405f18ba1d2177044e9a8ea)
+== OEBPS/fonts/eb-garamond-latin-ext-700-italic.woff2 (49388 bytes, sha256 a39004b5d4096f6ff6a9dcf01c56bcded17fcd80e5d5caf650cb61ba21a7a987)
+== OEBPS/fonts/eb-garamond-latin-ext-700-normal.woff2 (63560 bytes, sha256 33db13f493e46192e13da59d5aac5c2dd19d6de441ecd0fae47098616e27e2da)
+== OEBPS/fonts/fallback-noto-naskh-arabic-400-normal.woff2 (10156 bytes, sha256 6bb3e174bcd5b1e441bd4a98b243f748d670815404deb4f89e28569e1f5033a9)
+== OEBPS/fonts/fallback-noto-naskh-arabic-700-normal.woff2 (10212 bytes, sha256 a75a0f0d05b96585ddd8ad997ca56ae4705f93c65d2ab72103490ec3a7dda6f3)
+== OEBPS/fonts/fallback-noto-serif-hebrew-400-normal.woff2 (3824 bytes, sha256 7e98dee921a65d2274ecc9fa9c00326d0573dbd44a032722c11fe35f4ae9eec2)
+== OEBPS/fonts/fallback-noto-serif-hebrew-700-normal.woff2 (3964 bytes, sha256 6458ecc8b71dc99b762fa08b8d992c6b6fc4f2acc3cec175b1225df763a55b8d)
+== OEBPS/section-0001.xhtml (455 bytes, sha256 daf6ee12333fd0c9a080fa45a96672a9bbe0bf663746712475de05ea0ba8ee62)
+== OEBPS/section-0002.xhtml (2212 bytes, sha256 cf77f3c7b13eee81ae35d4e70067449a50dae322c5c2d96ac8663b0f152bc4de)
+== OEBPS/section-0003.xhtml (419 bytes, sha256 d229d86d48c531b743a14238f23ef725369c846f03fa33d3b1972de6eff51cad)
+== OEBPS/section-0004.xhtml (1388 bytes, sha256 1d28423398a5f112cd74bffa9a633e642d7f37cabc8918f4d0420a5b6f46f8bd)
+== OEBPS/style.css (4453 bytes, sha256 3e387c32fe5daee87f26d4f510ba4d6af7ffd0a85322fc264e477bca56633fcc)
+== OEBPS/title.xhtml (591 bytes, sha256 b9dd9854f3825eed96fa1bf2fb66e08402d48f8d137dc50eaa8be0066d37650d)
+== OEBPS/toc.ncx (1030 bytes, sha256 07af0f4a67ed048b41f392aec8ca58dbc9ff825b7f7349896b7c5cdd5fa7f0d1)
+== OEBPS/toc.xhtml (1668 bytes, sha256 673614a4739aaed93b8c3db77c0e6494d7ac7f383979a0c7964a292a7581eefa)
+
+--- mimetype
+application/epub+zip
+
+--- META-INF/container.xml
+<?xml version="1.0" encoding="UTF-8" ?>
+<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+<rootfiles>
+<rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/>
+</rootfiles>
+</container>
+
+--- OEBPS/content.opf
+<?xml version="1.0" encoding="UTF-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="BookId" xml:lang="en">
+<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+<dc:identifier id="BookId">urn:uuid:0c0ffee0-6b0b-4d42-8a1e-5e7a1b2c3d4e</dc:identifier>
+<dc:title>بيت على البحر</dc:title>
+<dc:language>en</dc:language>
+<dc:creator id="creator">ليلى حداد</dc:creator>
+<meta property="dcterms:modified">2026-12-05T09:00:00Z</meta>
+</metadata>
+<manifest>
+<item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>
+<item id="toc" href="toc.xhtml" media-type="application/xhtml+xml" properties="nav"/>
+<item id="css" href="style.css" media-type="text/css"/>
+<item id="content_0" href="title.xhtml" media-type="application/xhtml+xml"/>
+<item id="content_1" href="section-0001.xhtml" media-type="application/xhtml+xml"/>
+<item id="content_2" href="section-0002.xhtml" media-type="application/xhtml+xml"/>
+<item id="content_3" href="section-0003.xhtml" media-type="application/xhtml+xml"/>
+<item id="content_4" href="section-0004.xhtml" media-type="application/xhtml+xml"/>
+<item id="font_0" href="fonts/eb-garamond-latin-400-normal.woff2" media-type="font/woff2"/>
+<item id="font_1" href="fonts/eb-garamond-latin-400-italic.woff2" media-type="font/woff2"/>
+<item id="font_2" href="fonts/eb-garamond-latin-700-normal.woff2" media-type="font/woff2"/>
+<item id="font_3" href="fonts/eb-garamond-latin-700-italic.woff2" media-type="font/woff2"/>
+<item id="font_4" href="fonts/eb-garamond-latin-ext-400-normal.woff2" media-type="font/woff2"/>
+<item id="font_5" href="fonts/eb-garamond-latin-ext-400-italic.woff2" media-type="font/woff2"/>
+<item id="font_6" href="fonts/eb-garamond-latin-ext-700-normal.woff2" media-type="font/woff2"/>
+<item id="font_7" href="fonts/eb-garamond-latin-ext-700-italic.woff2" media-type="font/woff2"/>
+<item id="font_8" href="fonts/fallback-noto-naskh-arabic-400-normal.woff2" media-type="font/woff2"/>
+<item id="font_9" href="fonts/fallback-noto-naskh-arabic-700-normal.woff2" media-type="font/woff2"/>
+<item id="font_10" href="fonts/fallback-noto-serif-hebrew-400-normal.woff2" media-type="font/woff2"/>
+<item id="font_11" href="fonts/fallback-noto-serif-hebrew-700-normal.woff2" media-type="font/woff2"/>
+</manifest>
+<spine toc="ncx">
+<itemref idref="content_0"/>
+<itemref idref="toc"/>
+<itemref idref="content_1"/>
+<itemref idref="content_2"/>
+<itemref idref="content_3"/>
+<itemref idref="content_4"/>
+</spine>
+</package>
+
+
+--- OEBPS/section-0001.xhtml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="en" lang="en">
+<head>
+<meta charset="UTF-8"/>
+<title>الجزء الأول</title>
+<link rel="stylesheet" type="text/css" href="style.css"/>
+</head>
+<body>
+<section epub:type="part">
+<h1 dir="rtl">الجزء الأول</h1>
+</section>
+</body>
+</html>
+
+
+--- OEBPS/section-0002.xhtml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="en" lang="en">
+<head>
+<meta charset="UTF-8"/>
+<title>الفصل الأول: الميناء</title>
+<link rel="stylesheet" type="text/css" href="style.css"/>
+</head>
+<body>
+<section epub:type="chapter">
+<h2 dir="rtl">الفصل الأول: الميناء</h2>
+<p class="first" dir="rtl">كانت الشمس تغيب خلف التلال، والقوارب تعود إلى الميناء واحداً تلو الآخر.</p>
+<p dir="rtl">«إلى أين تذهبين؟» سألت الجدة. «إلى المنارة»، قالت الفتاة، وركضت.</p>
+<p dir="rtl">بالتشكيل: بِسْمِ ٱللَّهِ، كَتَبَ ٱلْوَلَدُ. الأرقام: ١٢٣ و٤٥٦.</p>
+<p class="scene-break" aria-label="Scene break">* * *</p>
+<p class="first">The harbour master said “مرحبا” and walked on: a Latin paragraph with Arabic inside stays left to right.</p>
+<p dir="rtl">في عام 2024 وصلت السفينة <em>Aurora</em> إلى المرفأ.</p>
+</section>
+</body>
+</html>
+
+
+--- OEBPS/section-0003.xhtml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="en" lang="en">
+<head>
+<meta charset="UTF-8"/>
+<title>חלק שני</title>
+<link rel="stylesheet" type="text/css" href="style.css"/>
+</head>
+<body>
+<section epub:type="part">
+<h1 dir="rtl">חלק שני</h1>
+</section>
+</body>
+</html>
+
+
+--- OEBPS/section-0004.xhtml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="en" lang="en">
+<head>
+<meta charset="UTF-8"/>
+<title>פרק שני: הגשר</title>
+<link rel="stylesheet" type="text/css" href="style.css"/>
+</head>
+<body>
+<section epub:type="chapter">
+<h2 dir="rtl">פרק שני: הגשר</h2>
+<p class="first" dir="rtl">הגשר הישן חצה את הנהר, והרוח נשבה חזק. ״לאן את הולכת?״ שאל הסבא.</p>
+<p dir="rtl">בְּרֵאשִׁית בָּרָא אֱלֹהִים — ניקוד מלא, ומספרים: 3, 12, 1948.</p>
+<p class="item" dir="rtl">• רשימה בעברית</p>
+<p class="item" dir="rtl">• ועוד פריט</p>
+</section>
+</body>
+</html>
+
+
+--- OEBPS/style.css
+@font-face{font-family:"EB Garamond";font-style:normal;font-weight:400;src:url("fonts/eb-garamond-latin-400-normal.woff2") format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;}
+@font-face{font-family:"EB Garamond";font-style:italic;font-weight:400;src:url("fonts/eb-garamond-latin-400-italic.woff2") format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;}
+@font-face{font-family:"EB Garamond";font-style:normal;font-weight:700;src:url("fonts/eb-garamond-latin-700-normal.woff2") format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;}
+@font-face{font-family:"EB Garamond";font-style:italic;font-weight:700;src:url("fonts/eb-garamond-latin-700-italic.woff2") format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;}
+@font-face{font-family:"EB Garamond";font-style:normal;font-weight:400;src:url("fonts/eb-garamond-latin-ext-400-normal.woff2") format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;}
+@font-face{font-family:"EB Garamond";font-style:italic;font-weight:400;src:url("fonts/eb-garamond-latin-ext-400-italic.woff2") format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;}
+@font-face{font-family:"EB Garamond";font-style:normal;font-weight:700;src:url("fonts/eb-garamond-latin-ext-700-normal.woff2") format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;}
+@font-face{font-family:"EB Garamond";font-style:italic;font-weight:700;src:url("fonts/eb-garamond-latin-ext-700-italic.woff2") format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;}
+@font-face{font-family:"Noto Naskh Arabic";font-style:normal;font-weight:400;src:url("fonts/fallback-noto-naskh-arabic-400-normal.woff2") format("woff2");unicode-range:U+060C,U+061F,U+0621-0623,U+0625,U+0627-062A,U+062C-0636,U+0639-063A,U+0641-064B,U+064E-0652,U+0661-0666,U+0671;}
+@font-face{font-family:"Noto Naskh Arabic";font-style:normal;font-weight:700;src:url("fonts/fallback-noto-naskh-arabic-700-normal.woff2") format("woff2");unicode-range:U+060C,U+061F,U+0621-0623,U+0625,U+0627-062A,U+062C-0636,U+0639-063A,U+0641-064B,U+064E-0652,U+0661-0666,U+0671;}
+@font-face{font-family:"Noto Serif Hebrew";font-style:normal;font-weight:400;src:url("fonts/fallback-noto-serif-hebrew-400-normal.woff2") format("woff2");unicode-range:U+05B0-05B1,U+05B4-05B5,U+05B8-05B9,U+05BC,U+05C1,U+05D0-05D9,U+05DB-05E2,U+05E4,U+05E6-05EA,U+05F4;}
+@font-face{font-family:"Noto Serif Hebrew";font-style:normal;font-weight:700;src:url("fonts/fallback-noto-serif-hebrew-700-normal.woff2") format("woff2");unicode-range:U+05B0-05B1,U+05B4-05B5,U+05B8-05B9,U+05BC,U+05C1,U+05D0-05D9,U+05DB-05E2,U+05E4,U+05E6-05EA,U+05F4;}
+body { font-family: "EB Garamond", "Noto Naskh Arabic", "Noto Serif Hebrew", serif; line-height: 1.45; margin: 0 5%; }
+h1, h2 { font-weight: 400; text-align: center; margin: 3em 0 2em; page-break-before: always; break-before: page; }
+h1 { font-size: 1.6em; }
+h2 { font-size: 1.4em; }
+p { margin: 0; text-indent: 1.5em; text-align: justify; }
+p.first, p.item, blockquote p { text-indent: 0; }
+blockquote { margin: 0.75em 1.5em; }
+p.scene-break { text-align: center; text-indent: 0; margin: 1em 0; }
+.title-page { text-align: center; margin-top: 30%; }
+.title-page .title { font-size: 2em; text-indent: 0; text-align: center; margin-bottom: 1em; }
+.title-page .byline { font-size: 1.2em; text-indent: 0; text-align: center; }
+nav ol { list-style: none; padding: 0; }
+
+
+--- OEBPS/title.xhtml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="en" lang="en">
+<head>
+<meta charset="UTF-8"/>
+<title>بيت على البحر</title>
+<link rel="stylesheet" type="text/css" href="style.css"/>
+</head>
+<body>
+<section class="title-page" epub:type="titlepage">
+<p class="title" dir="rtl">بيت على البحر</p>
+<p class="byline" dir="rtl">ليلى حداد</p>
+</section>
+</body>
+</html>
+
+
+--- OEBPS/toc.ncx
+<?xml version="1.0" encoding="UTF-8"?>
+<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">
+<head>
+<meta name="dtb:uid" content="urn:uuid:0c0ffee0-6b0b-4d42-8a1e-5e7a1b2c3d4e"/>
+<meta name="dtb:depth" content="1"/>
+<meta name="dtb:totalPageCount" content="0"/>
+<meta name="dtb:maxPageNumber" content="0"/>
+</head>
+<docTitle>
+<text>بيت على البحر</text>
+</docTitle>
+<navMap>
+<navPoint id="content_1" playOrder="1">
+<navLabel>
+<text>الجزء الأول</text>
+</navLabel>
+<content src="section-0001.xhtml"/>
+</navPoint>
+<navPoint id="content_2" playOrder="2">
+<navLabel>
+<text>الفصل الأول: الميناء</text>
+</navLabel>
+<content src="section-0002.xhtml"/>
+</navPoint>
+<navPoint id="content_3" playOrder="3">
+<navLabel>
+<text>חלק שני</text>
+</navLabel>
+<content src="section-0003.xhtml"/>
+</navPoint>
+<navPoint id="content_4" playOrder="4">
+<navLabel>
+<text>פרק שני: הגשר</text>
+</navLabel>
+<content src="section-0004.xhtml"/>
+</navPoint>
+</navMap>
+</ncx>
+
+
+--- OEBPS/toc.xhtml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="en" lang="en">
+<head>
+<title>بيت على البحر</title>
+<meta charset="UTF-8" />
+<link rel="stylesheet" type="text/css" href="style.css" />
+</head>
+<body>
+<h1 class="h1">Contents</h1>
+<nav id="toc" epub:type="toc">
+<ol style="list-style: none">
+<li class="table-of-content">
+<a href="section-0001.xhtml">الجزء الأول
+                            
+                        </a>
+</li>
+<li class="table-of-content">
+<a href="section-0002.xhtml">الفصل الأول: الميناء
+                            
+                        </a>
+</li>
+<li class="table-of-content">
+<a href="section-0003.xhtml">חלק שני
+                            
+                        </a>
+</li>
+<li class="table-of-content">
+<a href="section-0004.xhtml">פרק שני: הגשר
+                            
+                        </a>
+</li>
+</ol>
+</nav>
+</body>
+</html>

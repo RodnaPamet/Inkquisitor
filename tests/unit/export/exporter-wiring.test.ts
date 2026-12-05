@@ -5,7 +5,10 @@
  */
 import { EXPORT_QUEUE_NAME, EXPORTER_JOBS, QUEUE_NAME, queueOf } from '@/app-layer/jobs/types';
 import { EXPORTER_SCHEDULES, SCHEDULED_JOBS } from '@/app-layer/jobs/schedules';
-import { enforceExporterConfig, exporterConfigProblems } from '@/lib/startup-checks';
+import { enforceExporterConfig, exporterConfigProblems, exporterSandboxCheck } from '@/lib/startup-checks';
+
+const WORKS = () => ({ ok: true }) as const;
+const FAILS = () => ({ ok: false, why: 'BWRAP_REFUSED' }) as const;
 
 const longValue = (seed: string) => `${seed}-`.repeat(8);
 const GOOD = {
@@ -52,12 +55,41 @@ describe('the exporter’s start-up checks', () => {
     it('exits 1 naming each problem, the web tier’s production checks included', () => {
         const lines: string[] = [];
         const codes: number[] = [];
-        enforceExporterConfig({ ...GOOD, EPUBCHECK_JAR: undefined, AUTH_SECRET: undefined }, (l) => lines.push(l), (c) => codes.push(c));
+        enforceExporterConfig({ ...GOOD, EPUBCHECK_JAR: undefined, AUTH_SECRET: undefined }, WORKS, (l) => lines.push(l), (c) => codes.push(c));
         expect(codes).toEqual([1]);
         expect(lines.some((l) => /FATAL: EPUBCHECK_JAR/.test(l))).toBe(true);
         expect(lines.some((l) => /FATAL: AUTH_SECRET/.test(l))).toBe(true);
         const ok: number[] = [];
-        enforceExporterConfig(GOOD, () => undefined, (c) => ok.push(c));
+        enforceExporterConfig(GOOD, WORKS, () => undefined, (c) => ok.push(c));
         expect(ok).toEqual([]);
+    });
+
+    it('production refuses EXPORT_SANDBOX=off, and a sandbox that cannot run (6.H-b, D42)', () => {
+        expect(exporterConfigProblems({ ...GOOD, EXPORT_SANDBOX: 'off' }).join(' ')).toMatch(/EXPORT_SANDBOX=off is refused in production/);
+        expect(exporterConfigProblems({ ...GOOD, EXPORT_SANDBOX: 'bwrap' })).toEqual([]);
+        expect(exporterSandboxCheck(GOOD, WORKS)).toEqual({ problems: [], warnings: [] });
+        expect(exporterSandboxCheck(GOOD, FAILS).problems.join(' ')).toMatch(/bubblewrap .* cannot run the tools' sandbox here \(BWRAP_REFUSED\)/);
+        const lines: string[] = [];
+        const codes: number[] = [];
+        enforceExporterConfig(GOOD, FAILS, (l) => lines.push(l), (c) => codes.push(c));
+        expect(codes).toEqual([1]);
+        expect(lines.some((l) => /FATAL: bubblewrap/.test(l))).toBe(true);
+        // The probe is asked whatever else is wrong, and not at all when the operator turned the sandbox off.
+        let asked = 0;
+        enforceExporterConfig({ ...GOOD, EXPORT_SANDBOX: 'off' }, () => (asked++, { ok: true }), () => undefined, () => undefined);
+        expect(asked).toBe(0);
+    });
+
+    it('outside production a sandbox that cannot run is a WARN, and EXPORT_SANDBOX=off says the tools run unsandboxed', () => {
+        const dev = { NODE_ENV: 'development' };
+        const failing = exporterSandboxCheck(dev, FAILS);
+        expect(failing.problems).toEqual([]);
+        expect(failing.warnings.join(' ')).toMatch(/will not run; set EXPORT_SANDBOX=off/);
+        expect(exporterSandboxCheck({ ...dev, EXPORT_SANDBOX: 'off' }, FAILS).warnings.join(' ')).toMatch(/WITHOUT the bubblewrap sandbox/);
+        const lines: string[] = [];
+        const codes: number[] = [];
+        enforceExporterConfig(dev, FAILS, (l) => lines.push(l), (c) => codes.push(c));
+        expect(codes).toEqual([]);
+        expect(lines.some((l) => /WARN: bubblewrap/.test(l))).toBe(true);
     });
 });

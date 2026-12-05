@@ -1,0 +1,24 @@
+{
+  "pages": 6,
+  "pageSizes": [
+    [
+      360,
+      576
+    ]
+  ],
+  "fonts": [
+    "EBGaramond-Regular",
+    "NotoSans-Regular",
+    "NotoSerif-Regular",
+    "NotoSerifSC-ExtraLight"
+  ],
+  "uncoveredCharacters": 12,
+  "text": [
+    "1",
+    "Small Signs \u0000",
+    "Small Signs \u0000\nNguyễn Thị Lan",
+    "SMA L L SI GNS \u0000\n4",
+    "5\nSignals \u0000",
+    "SMA L L SI GNS \u0000\n6\nShe sent a wave \u0000 and a heart \u0000 , then a thumbs-up \u0000\u0000 in her own\nshade.\nThe family photo: \u0000 \u0000 \u0000 \u0000 . The flags: \u0000\u0000 \u0000\u0000 \u0000. Keycap: 1\u0000. Text\npresentation: \u0000 \u0000.\n* * *\nDecomposed: Café, naïve, Ångström. Precomposed: Café, naïve.\nVietnamese: Tiếng Việt có những dấu chồng: ầ ẩ ẫ ậ ề ể ễ ệ ố\nổ ỗ ộ ừ ử ữ ự.\nA long stack on one letter: á̀̂̃̄̆̇̈ — still one character.\nCombining under: ḍ ḥ s̱ ṯ, and a combining enclosing circle: A⃝."
+  ]
+}

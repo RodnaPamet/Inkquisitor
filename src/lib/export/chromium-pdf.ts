@@ -11,9 +11,25 @@
  * (`EXPORT_CHROMIUM_PATH`), or playwright's own installed headless shell when that is unset.
  *
  * The page size is the document's own `@page size` (`preferCSSPageSize`), so the PDF's pages are exactly the trim.
+ *
+ * THE SANDBOX (6.H-b, D42): the browser runs under bubblewrap (`sandbox.ts`): playwright starts `bwrap`, which
+ * starts the fixed ulimit shell, which becomes Chromium, so its world is the system's read-only directories, its own
+ * install directory and the run's private directory (its profile, its temporary files, a fontconfig file that names
+ * ONE font directory, the shipped Noto Sans, as the last resort: no system font is read, so the PDF embeds only fonts
+ * the product ships), with
+ * no network namespace to leave. The pipe playwright drives it over is inherited, not a socket. The process tree is
+ * held to a CPU and a memory cap (`RENDER_LIMITS`); a tree over one is killed and the render fails by that name.
+ * Chromium's own sandbox stays ON inside it (a second layer: renderers in namespaces of their own, seccomp) whenever
+ * the exporter is not root; as root Chromium refuses to start sandboxed, so there bubblewrap is the one layer.
+ * Without a working bubblewrap the browser is not started (`RenderError('sandbox')`) unless `EXPORT_SANDBOX=off`.
  */
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
 import { chromium } from 'playwright-core';
 import { env } from '@/env';
+import { PDF_FONT_DIR } from '@/lib/pdf/fonts';
+import { assertSandboxAvailable, SandboxUnavailableError, sandboxedCommand, sandboxMode, toolEnv, toolPaths, watchTree, type SandboxLimits } from './sandbox';
 
 export interface RenderedPdf {
     bytes: Uint8Array;
@@ -23,10 +39,15 @@ export interface RenderedPdf {
 
 /** How long one interior may take to lay out (a 150,000-word novel takes a few minutes). */
 export const RENDER_TIMEOUT_MS = 15 * 60 * 1000;
+/**
+ * The browser's caps (6.H-b): CPU summed over its processes, below what the wall-clock timeout allows a loop; memory
+ * for the whole tree (a 150,000-word interior lays out in well under it); the largest file it may write.
+ */
+export const RENDER_LIMITS: SandboxLimits = { cpuSeconds: 10 * 60, memoryBytes: 3 * 1024 * 1024 * 1024, fileBytes: 512 * 1024 * 1024 };
 
 export class RenderError extends Error {
     readonly code = 'RENDER_FAILED';
-    constructor(readonly stage: 'launch' | 'layout' | 'print') {
+    constructor(readonly stage: 'launch' | 'layout' | 'print' | 'memory' | 'cpu' | 'sandbox') {
         super(`The print interior could not be rendered (${stage}).`);
         this.name = 'RenderError';
     }
@@ -34,25 +55,149 @@ export class RenderError extends Error {
 
 export interface RenderOptions {
     timeoutMs?: number;
-    /** The Chromium binary (default `EXPORT_CHROMIUM_PATH`, then playwright's own). */
+    /** The Chromium binary (default `EXPORT_CHROMIUM_PATH`, then playwright's installed headless shell). */
     executablePath?: string;
+    /** The caps (tests lower them). */
+    limits?: SandboxLimits;
+}
+
+/**
+ * The newest headless shell `npx playwright install --only-shell chromium` put in playwright's browser folder (for a
+ * development machine and CI; production names its Chromium in `EXPORT_CHROMIUM_PATH`).
+ */
+export function installedHeadlessShell(): string | undefined {
+    const root = env.PLAYWRIGHT_BROWSERS_PATH || path.join(os.homedir(), '.cache', 'ms-playwright');
+    let builds: string[] = [];
+    try {
+        builds = fs.readdirSync(root).filter((d) => /^chromium_headless_shell-\d+$/.test(d));
+    } catch {
+        return undefined;
+    }
+    builds.sort((a, b) => Number(b.split('-')[1]) - Number(a.split('-')[1]));
+    for (const build of builds) {
+        for (const platform of ['chrome-headless-shell-linux64', 'chrome-headless-shell-linux-arm64', 'chrome-linux']) {
+            const file = path.join(root, build, platform, 'chrome-headless-shell');
+            if (fs.existsSync(file)) return file;
+        }
+    }
+    return undefined;
+}
+
+/**
+ * Chromium's switches: playwright's own defaults are not used (they are passed to bubblewrap otherwise), so the ones
+ * that matter for a headless, quiet, offline print are named here.
+ */
+export function chromiumArgs(dir: string, ownSandbox: boolean): string[] {
+    return [
+        '--headless',
+        ...(ownSandbox ? [] : ['--no-sandbox']),
+        `--user-data-dir=${path.join(dir, 'profile')}`,
+        '--remote-debugging-pipe',
+        '--no-startup-window',
+        '--disable-gpu',
+        '--disable-dev-shm-usage',
+        '--disable-extensions',
+        '--disable-component-extensions-with-background-pages',
+        '--no-first-run',
+        '--no-default-browser-check',
+        '--disable-background-networking',
+        '--disable-sync',
+        '--disable-component-update',
+        '--disable-default-apps',
+        '--disable-breakpad',
+        '--disable-crash-reporter',
+        '--disable-client-side-phishing-detection',
+        '--disable-field-trial-config',
+        '--disable-background-timer-throttling',
+        '--disable-backgrounding-occluded-windows',
+        '--disable-renderer-backgrounding',
+        '--disable-hang-monitor',
+        '--disable-ipc-flooding-protection',
+        '--disable-popup-blocking',
+        '--disable-prompt-on-repost',
+        '--disable-search-engine-choice-screen',
+        '--disable-features=Translate,MediaRouter,OptimizationHints,AcceptCHFrame,DialMediaRouteProvider,AutofillServerCommunication',
+        '--metrics-recording-only',
+        '--password-store=basic',
+        '--use-mock-keychain',
+        '--no-service-autorun',
+        '--force-color-profile=srgb',
+        '--export-tagged-pdf',
+        '--hide-scrollbars',
+        '--mute-audio',
+    ];
+}
+
+/**
+ * The one font directory Chromium's fontconfig sees: the bible PDF's Noto Sans, which the repository ships. It is
+ * the browser's last resort for a character no font the document embeds draws (Chromium needs one, and stops
+ * otherwise); no system font is ever read, so a PDF embeds only fonts the product ships. Absolute, and bound
+ * read-only into the sandbox.
+ */
+export function lastResortFontDir(): string {
+    return path.resolve(process.cwd(), PDF_FONT_DIR);
+}
+
+/** A fontconfig file naming only `fontDir`, its cache in the run's directory. */
+export function fontconfigFile(dir: string, fontDir: string): string {
+    const file = path.join(dir, 'fonts.conf');
+    const xml = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    fs.writeFileSync(
+        file,
+        `<?xml version="1.0"?>\n<!DOCTYPE fontconfig SYSTEM "fonts.dtd">\n<fontconfig><dir>${xml(fontDir)}</dir><cachedir>${xml(path.join(dir, 'fontconfig-cache'))}</cachedir></fontconfig>\n`,
+        { mode: 0o600 },
+    );
+    return file;
 }
 
 /** Lay `html` out with Paged.js and print it to PDF. */
 export async function renderPrintPdf(html: string, opts: RenderOptions = {}): Promise<RenderedPdf> {
     const timeout = opts.timeoutMs ?? RENDER_TIMEOUT_MS;
-    let browser: Awaited<ReturnType<typeof chromium.launch>>;
+    const limits = opts.limits ?? RENDER_LIMITS;
+    const mode = sandboxMode();
     try {
-        browser = await chromium.launch({
-            executablePath: opts.executablePath ?? env.EXPORT_CHROMIUM_PATH,
-            headless: true,
-            // No GPU, no shared-memory surprises in a container, no extensions, no first-run network.
-            args: ['--disable-gpu', '--disable-dev-shm-usage', '--disable-extensions', '--no-first-run', '--disable-background-networking', '--disable-sync', '--disable-component-update', '--disable-default-apps'],
-        });
+        assertSandboxAvailable(mode);
     } catch {
-        throw new RenderError('launch');
+        throw new RenderError('sandbox');
     }
+    const executable = opts.executablePath ?? env.EXPORT_CHROMIUM_PATH ?? installedHeadlessShell();
+    if (!executable) throw new RenderError('launch');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'inkquisitor-render-'));
+    let watch: ReturnType<typeof watchTree> | null = null;
+    let browser: Awaited<ReturnType<typeof chromium.launch>> | null = null;
+    const limitHit = () => (watch?.tripped ? new RenderError(watch.tripped) : null);
     try {
+        fs.chmodSync(dir, 0o700);
+        fs.mkdirSync(path.join(dir, 'profile'), { mode: 0o700 });
+        let readOnly: string[];
+        let real: string;
+        try {
+            real = fs.realpathSync(executable);
+            readOnly = toolPaths(executable);
+        } catch {
+            throw new RenderError('launch');
+        }
+        const fontDir = lastResortFontDir();
+        const spec = { dir, readOnly: [...readOnly, fontDir], limits, env: { FONTCONFIG_FILE: fontconfigFile(dir, fontDir) } };
+        // Chromium's own sandbox, inside bubblewrap, whenever it can have one (it refuses to start sandboxed as root).
+        const ownSandbox = mode === 'bwrap' && typeof process.getuid === 'function' && process.getuid() !== 0;
+        const cmd = sandboxedCommand(spec, [real, ...chromiumArgs(dir, ownSandbox)], mode);
+        watch = watchTree({ marker: dir }, limits);
+        try {
+            browser = await chromium.launch({
+                executablePath: cmd.file,
+                ignoreDefaultArgs: true,
+                args: cmd.args,
+                // Under bubblewrap the browser's environment is set inside the sandbox; unsandboxed it is this one.
+                env: mode === 'off' ? toolEnv(spec) : {},
+                handleSIGINT: false,
+                handleSIGTERM: false,
+                handleSIGHUP: false,
+                timeout: 60_000,
+            });
+        } catch {
+            throw limitHit() ?? new RenderError('launch');
+        }
         const context = await browser.newContext({ serviceWorkers: 'block', acceptDownloads: false, offline: true, javaScriptEnabled: true });
         await context.route('**/*', (route) => route.abort('blockedbyclient'));
         const page = await context.newPage();
@@ -61,17 +206,27 @@ export async function renderPrintPdf(html: string, opts: RenderOptions = {}): Pr
             await page.setContent(html, { waitUntil: 'load', timeout });
             await page.waitForFunction(() => (window as unknown as { __inkquisitorPaged?: unknown }).__inkquisitorPaged !== undefined, undefined, { timeout, polling: 250 });
         } catch {
-            throw new RenderError('layout');
+            throw limitHit() ?? new RenderError('layout');
         }
-        const pages = await page.evaluate(() => (window as unknown as { __inkquisitorPaged: { pages: number } }).__inkquisitorPaged.pages);
+        let pages: number;
         let pdf: Buffer;
         try {
+            pages = await page.evaluate(() => (window as unknown as { __inkquisitorPaged: { pages: number } }).__inkquisitorPaged.pages);
             pdf = await page.pdf({ preferCSSPageSize: true, printBackground: true, displayHeaderFooter: false, margin: { top: '0', right: '0', bottom: '0', left: '0' } });
         } catch {
-            throw new RenderError('print');
+            throw limitHit() ?? new RenderError('print');
         }
+        const late = limitHit();
+        if (late) throw late;
         return { bytes: new Uint8Array(pdf.buffer, pdf.byteOffset, pdf.byteLength), pages };
+    } catch (err) {
+        // A failure at any step is the cap's when the watchdog tripped (a killed browser fails whatever it was doing).
+        // A policy the sandbox refuses to build (a read-only path that would show the app) is the sandbox's failure.
+        throw limitHit() ?? (err instanceof RenderError ? err : err instanceof SandboxUnavailableError ? new RenderError('sandbox') : new RenderError('layout'));
     } finally {
-        await browser.close().catch(() => undefined);
+        watch?.stop();
+        await browser?.close().catch(() => undefined);
+        watch?.kill();
+        fs.rmSync(dir, { recursive: true, force: true });
     }
 }

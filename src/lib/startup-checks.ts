@@ -188,17 +188,39 @@ export function exporterConfigProblems(e: EnvRecord): string[] {
     const problems: string[] = [];
     if (!e.EPUBCHECK_JAR) problems.push('EPUBCHECK_JAR is required by the exporter in production (the EPUBCheck jar the image carries).');
     if (!e.EXPORT_CHROMIUM_PATH) problems.push('EXPORT_CHROMIUM_PATH is required by the exporter in production (the Chromium the image carries).');
+    if (e.EXPORT_SANDBOX === 'off') problems.push('EXPORT_SANDBOX=off is refused in production: EPUBCheck and Chromium read the author\'s book and run only under bubblewrap there (6.H-b, D42).');
     return problems;
+}
+
+/** What the exporter's sandbox probe answered (`probeBwrap` in src/lib/export/sandbox.ts). */
+export type SandboxProbe = { ok: true } | { ok: false; why: string };
+
+/**
+ * The tools' sandbox at start (6.H-b, D42). With `EXPORT_SANDBOX=off` nothing is probed (production refuses the flag
+ * above; anywhere else it is a WARN: the tools run unsandboxed). Otherwise bubblewrap must run here: in production a
+ * failing probe is FATAL (the container must allow unprivileged user namespaces), elsewhere a WARN (the tools will
+ * not run, and an export that needs one fails SANDBOX_UNAVAILABLE).
+ */
+export function exporterSandboxCheck(e: EnvRecord, probe: () => SandboxProbe): { problems: string[]; warnings: string[] } {
+    if (e.EXPORT_SANDBOX === 'off') {
+        return e.NODE_ENV === 'production' ? { problems: [], warnings: [] } : { problems: [], warnings: ['EXPORT_SANDBOX=off: EPUBCheck and Chromium run WITHOUT the bubblewrap sandbox (development only).'] };
+    }
+    const p = probe();
+    if (p.ok) return { problems: [], warnings: [] };
+    const line = `bubblewrap (${e.EXPORT_BWRAP_PATH ?? '/usr/bin/bwrap'}) cannot run the tools' sandbox here (${p.why}); the container must allow unprivileged user namespaces (docs/exporter-sandbox.md).`;
+    return e.NODE_ENV === 'production' ? { problems: [line], warnings: [] } : { problems: [], warnings: [`${line} EPUBCheck and Chromium will not run; set EXPORT_SANDBOX=off on a development machine to run them unsandboxed.`] };
 }
 
 /** The exporter's start: the production checks, then its own. */
 export function enforceExporterConfig(
     e: EnvRecord,
+    probe: () => SandboxProbe,
     report: (line: string) => void = (line) => process.stderr.write(line + '\n'),
     exit: (code: number) => void = (code) => process.exit(code),
 ): void {
-    for (const w of productionConfigWarnings(e)) report(`[startup] WARN: ${w}`);
-    const problems = [...productionConfigProblems(e), ...exporterConfigProblems(e)];
+    const sandbox = exporterSandboxCheck(e, probe);
+    for (const w of [...productionConfigWarnings(e), ...sandbox.warnings]) report(`[startup] WARN: ${w}`);
+    const problems = [...productionConfigProblems(e), ...exporterConfigProblems(e), ...sandbox.problems];
     if (problems.length === 0) return;
     for (const p of problems) report(`[startup] FATAL: ${p}`);
     exit(1);

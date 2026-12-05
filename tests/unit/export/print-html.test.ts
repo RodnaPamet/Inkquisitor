@@ -68,8 +68,8 @@ describe('printHtml', () => {
         parts: [{ title: 'Part <b>one</b>', chapters: [{ title: '"><script>x()</script>', scenes: [[para(run('<script>alert(3)</script> & <a href="https://evil.example">link</a>'))]] }] }],
     });
 
-    it('escapes every piece of the author’s text', () => {
-        const { html: whole } = printHtml(hostile, { trim: '6x9', font: 'EB_GARAMOND' });
+    it('escapes every piece of the author’s text', async () => {
+        const { html: whole } = await printHtml(hostile, { trim: '6x9', font: 'EB_GARAMOND' });
         // The author's text is in the title and the body (the head's two scripts are the product's own).
         const html = whole.slice(0, whole.indexOf('<style>')) + whole.slice(whole.indexOf('<body>'));
         expect(html).not.toContain('<script>alert');
@@ -80,8 +80,8 @@ describe('printHtml', () => {
         expect(escapeHtml(`<>&"'`)).toBe('&lt;&gt;&amp;&quot;&#39;');
     });
 
-    it('carries exactly two scripts, both under the document’s own nonce, and names no URL a renderer could fetch', () => {
-        const { html, nonce } = printHtml(hostile, { trim: '5x8', font: 'LIBRE_BASKERVILLE' });
+    it('carries exactly two scripts, both under the document’s own nonce, and names no URL a renderer could fetch', async () => {
+        const { html, nonce } = await printHtml(hostile, { trim: '5x8', font: 'LIBRE_BASKERVILLE' });
         const scripts = [...html.matchAll(/<script\b([^>]*)>/gi)];
         expect(scripts).toHaveLength(2);
         for (const s of scripts) expect(s[1]).toBe(` nonce="${nonce}"`);
@@ -92,6 +92,6 @@ describe('printHtml', () => {
         // The font is inlined.
         expect(html).toMatch(/src:url\("data:font\/woff2;base64,[A-Za-z0-9+/]{100,}/);
         // Two documents never share a nonce.
-        expect(printHtml(hostile, { trim: '5x8', font: 'LIBRE_BASKERVILLE' }).nonce).not.toBe(nonce);
+        expect((await printHtml(hostile, { trim: '5x8', font: 'LIBRE_BASKERVILLE' })).nonce).not.toBe(nonce);
     });
 });

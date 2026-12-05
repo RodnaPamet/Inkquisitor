@@ -18,7 +18,7 @@
  * an explicit allowlist", so a new attack should fail loudly here.
  */
 
-import { sanitizeRichTextHtml, sanitizePlainText } from '@/lib/security/sanitize';
+import { sanitizeRichTextHtml, sanitizePlainText, sanitizeSceneHtml } from '@/lib/security/sanitize';
 
 // ─── Rich text — XSS-stripping ─────────────────────────────────────
 
@@ -233,3 +233,76 @@ describe('sanitizePlainText — strips everything', () => {
 });
 
 // ─── URL profile ──────────────────────────────────────────────────
+
+// ─── Words never fuse (6.H-b, owner decision 2026-12-05) ───────────
+
+describe('a dropped block never fuses the words on either side', () => {
+    const fused: Array<[string, string]> = [
+        ['keep<pre>preformatted</pre>tail', 'keep preformatted tail'],
+        ['A caption<table><caption>here</caption><tr><td>one</td><td>two</td></tr></table>', 'A caption here one two'],
+        ['<section>first</section><section>second</section>', 'first second'],
+        ['<div>a</div><div>b</div>', 'a b'],
+        ['x<h2>Heading</h2>y', 'x Heading y'],
+        ['<details><summary>Summary</summary>Details</details>', 'Summary Details'],
+    ];
+
+    it.each(fused)('the scene profile: %s', (input, text) => {
+        expect(sanitizeSceneHtml(input)).toBe(text);
+    });
+
+    it.each(fused)('the plain-text profile: %s', (input, text) => {
+        expect(sanitizePlainText(input)).toBe(text);
+    });
+
+    it('the plain-text profile separates the blocks the others keep: paragraphs, list items, line breaks', () => {
+        expect(sanitizePlainText('<p>one</p><p>two</p>')).toBe('one two');
+        expect(sanitizePlainText('<ul><li>one</li><li>two</li></ul>')).toBe('one two');
+        expect(sanitizePlainText('one<br>two')).toBe('one two');
+    });
+
+    it('the rich-text profile: a block it drops leaves a space, a block it keeps is kept as it was', () => {
+        expect(sanitizeRichTextHtml('<section>first</section><section>second</section>')).toBe('first second');
+        expect(sanitizeRichTextHtml('<article><p>a</p></article><aside>b</aside>')).toBe('<p>a</p>b');
+        expect(sanitizeRichTextHtml('<div>a</div><pre>b</pre>')).toBe('<div>a</div><pre>b</pre>');
+    });
+
+    it('adds nothing where the words were already apart, or beside a tag the profile keeps', () => {
+        // A newline a caller put in to keep lines apart stays exactly as it was (richTextLines splits on it).
+        expect(sanitizePlainText('line one\n</div>line two')).toBe('line one\nline two');
+        expect(sanitizePlainText('<div>a</div>\n<div>b</div>')).toBe('a\nb');
+        expect(sanitizePlainText(' <div>a</div> ')).toBe(' a ');
+        expect(sanitizeSceneHtml('<h1>Gone</h1><p>She ran.</p>')).toBe('Gone<p>She ran.</p>');
+        expect(sanitizeSceneHtml('<p>She ran.</p><div>Home</div>')).toBe('<p>She ran.</p>Home');
+        // An inline element is not a block: dropping it joins nothing that was apart.
+        expect(sanitizeSceneHtml('mark<sup>1</sup>')).toBe('mark1');
+        expect(sanitizePlainText('H<sub>2</sub>O')).toBe('H2O');
+    });
+
+    it('stays a fixed point: a second sanitise changes nothing', () => {
+        const inputs = [
+            'keep<pre>preformatted</pre>tail',
+            '<table><tr><td>a</td><td>b</td></tr></table>',
+            '<p>a</p><p>b</p>',
+            'if a<b then c</div>d',
+            'a&lt;inkquisitor-block-break&gt;b',
+            '<inkquisitor-block-break>x</inkquisitor-block-break>y',
+            '&lt;div&gt;a&lt;/div&gt;b',
+        ];
+        for (const input of inputs) {
+            const plain = sanitizePlainText(input);
+            expect([input, sanitizePlainText(plain)]).toEqual([input, plain]);
+            const scene = sanitizeSceneHtml(input);
+            expect([input, sanitizeSceneHtml(scene)]).toEqual([input, scene]);
+            const rich = sanitizeRichTextHtml(input);
+            expect([input, sanitizeRichTextHtml(rich)]).toEqual([input, rich]);
+        }
+    });
+
+    it('keeps no trace of its placeholder, whatever the input names', () => {
+        for (const input of ['<inkquisitor-block-break>x</inkquisitor-block-break>y', '<pre>a</pre>', '&lt;inkquisitor-block-break&gt;']) {
+            for (const out of [sanitizePlainText(input), sanitizeSceneHtml(input), sanitizeRichTextHtml(input)]) {
+                expect(out).not.toContain('<inkquisitor-block-break');
+            }
+        }
+    });
+});

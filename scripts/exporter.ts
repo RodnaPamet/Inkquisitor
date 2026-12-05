@@ -9,13 +9,14 @@
  *   node dist/exporter.mjs    production
  *
  * Boot order: the production checks and the exporter's own (`enforceExporterConfig`: EPUBCheck's jar and Chromium
- * are required in production); the encryption sentinel (it decrypts author text); telemetry and Sentry; the
+ * are required in production, and the tools' bubblewrap sandbox must run, 6.H-b); the encryption sentinel (it decrypts author text); telemetry and Sentry; the
  * heartbeat schedule on the export queue; the Worker, one build at a time (a print interior holds a Chromium).
  * SIGTERM / SIGINT abort a running build at its next step (FAILED INTERRUPTED), close the Worker and exit.
  */
 import { Queue, type Worker, type ConnectionOptions } from 'bullmq';
 import type Redis from 'ioredis';
 import { enforceExporterConfig } from '../src/lib/startup-checks';
+import { probeBwrap } from '../src/lib/export/sandbox';
 import { runEncryptionSentinel } from '../src/lib/security/encryption-sentinel';
 import { createProcessLogger } from '../src/lib/observability/process-logger';
 import { safeErrorMeta } from '../src/lib/observability/safe-error';
@@ -29,7 +30,9 @@ import { createJobWorker } from '../src/app-layer/jobs/worker';
 import { beat, EXPORTER_HEARTBEAT_KEY } from '../src/app-layer/jobs/heartbeat';
 import { EXPORT_QUEUE_NAME, EXPORTER_JOBS } from '../src/app-layer/jobs/types';
 
-enforceExporterConfig(process.env);
+// The tools' sandbox is probed here, once, as the process starts (6.H-b, D42): FATAL in production when bubblewrap
+// cannot run, a WARN elsewhere.
+enforceExporterConfig(process.env, () => probeBwrap());
 try {
     runEncryptionSentinel();
 } catch (err) {

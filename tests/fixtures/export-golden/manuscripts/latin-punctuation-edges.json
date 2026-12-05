@@ -1,0 +1,37 @@
+{
+    "id": "latin-punctuation-edges",
+    "about": "Latin text at its edges: every quotation-mark convention, dashes, ellipses, non-breaking and zero-width characters, a soft hyphen, accented capitals, XML-invalid noncharacters the writers must drop, every block and mark the editor stores, a scene with an empty title, an untitled chapter, and a scene that is nothing but a scene break.",
+    "title": "“Edges” & ‘Margins’ — a Field Guide…",
+    "byline": "Zoë O’Brien-Łukasiewicz",
+    "bookFont": "EB_GARAMOND",
+    "docxFont": "TIMES_NEW_ROMAN",
+    "trim": "5x8",
+    "parts": [
+        {
+            "title": null,
+            "chapters": [
+                {
+                    "title": "Quotation, in Every Coat",
+                    "scenes": [
+                        {
+                            "title": "",
+                            "html": "<p>“Come in,” she said, “and close the door — the draught is ‘unbearable’ tonight.”</p><p>«Bonsoir», dit-il. „Guten Abend“, sagte sie. ‚Ja‘, flüsterte er. ‹Oui›, répondit-elle.</p><p>He counted: one… two… three…… and stopped at 1–2 and 3—4, a figure ‒ and a minus − sign.</p><p>Prices: £12, €9.50, ¥300, $4 &amp; 5¢; 30 °C; 5 × 7 = 35; ½ + ¼ = ¾; № 9; § 12 ¶ 3; © ® ™.</p><p>Non-breaking: 10&nbsp;km. Narrow: 10 km. Zero-width space between AB:A​B. Soft hyphen in extra­ordinary. Word joiner:x⁠y.</p><p>Capitals: ÀÉÎÕÜ ÇŒÆ ŠŽ ŁĐ Ħ ŊȘȚ. Ligature test: office, affluent, ﬁfty.</p><p>Noncharacters must vanish: [￾] [￿] and a lone control [\u000B] too.</p>"
+                        },
+                        {
+                            "title": "Marks and blocks",
+                            "html": "<p><strong>Bold</strong>, <em>italic</em>, <u>underlined</u>, <s>struck</s>, and <strong><em>both</em></strong>.</p><blockquote><p>A quotation set apart, as an epigraph is.</p></blockquote><ul><li><p>A first point</p></li><li><p>A second, <em>leaning</em></p></li></ul><ol><li><p>One</p></li><li><p>Two</p></li><li><p>Three</p></li></ol><hr><p>After the break, the room was quiet.</p>"
+                        },
+                        { "title": null, "html": "<hr>" }
+                    ]
+                },
+                {
+                    "title": "",
+                    "scenes": [
+                        { "title": "   ", "html": "<p>An untitled chapter keeps its number. Its scene’s title was only spaces.</p>" },
+                        { "title": null, "html": "<p>   </p><p>The last line ends without a full stop</p>" }
+                    ]
+                }
+            ]
+        }
+    ]
+}

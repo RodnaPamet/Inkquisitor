@@ -126,6 +126,24 @@ services:
       - ./.storage:/storage
     tmpfs:
       - /tmp
+    # Phase 6.H-b (D42): the exporter runs EPUBCheck and Chromium inside
+    # bubblewrap, which needs unprivileged user namespaces and its own mounts.
+    # Docker's default seccomp profile allows clone/unshare/setns/mount only
+    # with CAP_SYS_ADMIN, which this container does not hold, so it gets
+    # deploy/exporter/seccomp.json: Docker's default, byte for byte, plus ONE
+    # rule allowing those six calls (clone3 keeps the default's ENOSYS). It is
+    # never run with seccomp off (tests/unit/exporter-seccomp.test.ts).
+    # AppArmor's docker-default profile refuses the mounts on an Ubuntu host,
+    # so it is unconfined here (owner decision, 2026-12-05). systempaths=
+    # unconfined stops Docker masking /proc paths: with them masked the kernel
+    # refuses bubblewrap's fresh /proc for the tool's own PID namespace
+    # ("Can't mount proc"). The image still runs as a non-root user with no
+    # capability added, and every tool runs with none at all (--cap-drop ALL).
+    # Production names the same requirements: docs/exporter-sandbox.md.
+    security_opt:
+      - seccomp=./deploy/exporter/seccomp.json
+      - apparmor=unconfined
+      - systempaths=unconfined
     depends_on:
       pgbouncer:
         condition: service_healthy

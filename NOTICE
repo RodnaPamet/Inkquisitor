@@ -203,6 +203,24 @@ Apache License, Version 2.0
   are distributed under the Apache License, Version 2.0:
   https://www.apache.org/licenses/LICENSE-2.0
 
+  moby/profiles seccomp (Docker's default seccomp profile)
+  https://github.com/moby/profiles (github.com/moby/profiles/seccomp v0.3.0),
+  taken from https://github.com/moby/moby at commit
+  b33fe34839bab1cf65323dfc413a54eeaae137c9,
+  vendor/github.com/moby/profiles/seccomp/default.json
+  (sha256 6416b47770785a41ac59073cdc77d9fe98517df2799dc83ef207e622de3053f6)
+  Docker, Copyright 2012-2017 Docker, Inc. This product includes software
+  developed at Docker, Inc. (https://www.docker.com).
+
+  deploy/exporter/seccomp.json, the seccomp profile the exporter container runs
+  under (Phase 6.H-b, decision D42; owner decision 2026-12-05), is that file,
+  MODIFIED: one rule is appended at the end of its "syscalls" list, allowing
+  clone, mount, pivot_root, setns, umount2 and unshare so bubblewrap can build
+  its sandbox; the rule's own "comment" member says so. Nothing else is
+  changed (tests/unit/exporter-seccomp.test.ts). The project is distributed
+  under the Apache License, Version 2.0:
+  https://www.apache.org/licenses/LICENSE-2.0
+
 BSD 3-Clause License
 
   Snowball (the English stemming algorithm, "Porter2", and its test data)
@@ -378,6 +396,30 @@ SIL Open Font License, Version 1.1
   full text, with each family's copyright line, is the OFL.txt beside them
   and https://openfontlicense.org. The OFL allows the fonts to be bundled and
   embedded with any software and forbids selling them by themselves.
+
+  Noto Serif, Noto Serif SC, Noto Serif JP, Noto Naskh Arabic, Noto Serif
+  Hebrew and Noto Serif Devanagari
+  https://github.com/notofonts/latin-greek-cyrillic
+  https://github.com/notofonts/arabic
+  https://github.com/notofonts/hebrew
+  https://github.com/notofonts/devanagari
+  Copyright 2022 The Noto Project Authors
+  https://github.com/notofonts/noto-cjk
+  Copyright 2012 Google Inc. All Rights Reserved.
+
+  The fallback fonts the exports embed in the EPUB and the print PDF for the
+  scripts the book fonts do not draw (Phase 6.H-b, decision D42):
+  assets/fonts/noto-serif/, noto-serif-sc/, noto-serif-jp/,
+  noto-naskh-arabic/, noto-serif-hebrew/ and noto-serif-devanagari/. Each is
+  the variable font published in github.com/google/fonts (commit
+  4662aa00aa3cbe69de11428b65ead922c2ab9683, ofl/), converted to WOFF2 with its
+  width axis pinned at normal by scripts/fonts/build-fallback-fonts.mjs; the
+  source files' and the results' SHA-256 are in
+  src/lib/export/fallback-fonts.json and pinned by
+  tests/unit/export/fonts.test.ts. A book embeds only the families it needs,
+  each cut to the characters it uses. The fonts are distributed under the SIL
+  Open Font License, Version 1.1, whose full text, with each family's
+  copyright line, is the OFL.txt beside them and https://openfontlicense.org.
 
 Public domain (no licence required)
 

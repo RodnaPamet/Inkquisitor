@@ -1,0 +1,29 @@
+{
+    "id": "hostile-markup",
+    "about": "Markup an editor never stores, pasted or forged: scripts, styles, event handlers, javascript: and data: links, iframes, objects, SVG and MathML with scripts, entities and numeric references (a NUL, a right-to-left override), CDATA and comments, and footnote- and image-like input — <img>, <sup>, <aside epub:type=\"footnote\">, [^1] — which the product does not support (owner decision 2026-12-05) and must strip or show as text.",
+    "title": "<script>alert(1)</script> &amp; ]]> Title",
+    "byline": "<img src=x onerror=alert(2)> Mallory",
+    "bookFont": "LIBRE_BASKERVILLE",
+    "docxFont": "COURIER_NEW",
+    "trim": "5x8",
+    "parts": [
+        {
+            "title": "<b>Part</b> <iframe src=\"https://evil.example\"></iframe>",
+            "chapters": [
+                {
+                    "title": "\"><svg onload=alert(3)>",
+                    "scenes": [
+                        {
+                            "title": "<style>body{display:none}</style>Scene",
+                            "html": "<p>Before<script>alert(4)</script> after.</p><p onclick=\"alert(5)\" style=\"color:red\">Handler and style attributes go.</p><p>A <a href=\"javascript:alert(6)\">javascript link</a>, a <a href=\"data:text/html,<script>alert(7)</script>\">data link</a> and a <a href=\"https://example.org/\">real link</a> keep only their words.</p><iframe src=\"https://evil.example\"></iframe><object data=\"x.swf\"></object><embed src=\"x\"><p>Entities stay text: &lt;script&gt;alert(8)&lt;/script&gt; &amp;amp; &quot;quoted&quot; &#60;b&#62; and &#x3C;i&#x3E;.</p><p>A NUL [&#0;] and a right-to-left override [&#x202E;]reversed? and a BOM [&#xFEFF;].</p><![CDATA[ <p>cdata paragraph</p> ]]><!-- a comment <p>hidden</p> --><p>]]&gt; and ]]> and --&gt; are only text.</p><svg><script>alert(9)</script><text>svg text</text></svg><math><mi>x</mi><annotation-xml encoding=\"text/html\"><script>alert(10)</script></annotation-xml></math>"
+                        },
+                        {
+                            "title": null,
+                            "html": "<p>A figure: <img src=\"https://evil.example/pixel.png\" alt=\"an image\" onerror=\"alert(11)\"> and an inline <img src=\"data:image/png;base64,iVBORw0KGgo=\">.</p><p>A footnote mark<sup>1</sup> and a subscript H<sub>2</sub>O.</p><aside epub:type=\"footnote\" id=\"fn1\"><p>1. The footnote's own text.</p></aside><p>A Markdown footnote[^1] and its definition:</p><p>[^1]: This is not a footnote here.</p><figure><img src=\"x.png\"><figcaption>A caption</figcaption></figure><table><tr><td>a table cell</td></tr></table><p><span style=\"font-size:72px\">Big span</span> <font color=\"red\">font tag</font> <mark>marked</mark> <code>code()</code> <kbd>Ctrl</kbd>.</p><h1>A heading the prose profile does not keep</h1><pre>preformatted    spaces</pre><details><summary>Summary</summary><p>Details</p></details>"
+                        }
+                    ]
+                }
+            ]
+        }
+    ]
+}

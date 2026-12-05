@@ -32,6 +32,8 @@ function exportOf(over: Partial<ExportView> & Pick<ExportView, 'id' | 'kind' | '
         fileName: null,
         sizeBytes: null,
         pages: null,
+        warnings: [],
+        uncoveredGlyphs: null,
         hasCover: false,
         downloadable: false,
         rebuildable: false,
@@ -120,6 +122,17 @@ describe('ExportsPage', () => {
         const expired = within(screen.getByTestId('export-status-ex_old'));
         expect(expired.getByText('The file was deleted, and its version is gone: it can no longer be rebuilt exactly.')).toBeInTheDocument();
         expect(document.getElementById('export-rebuild-ex_old')).toBeNull();
+    });
+
+    it('names the characters no bundled font draws on a ready export, and a cap or sandbox failure by its code (6.H-b, D42)', () => {
+        const glyphs = exportOf({ id: 'ex_glyphs', kind: 'EPUB', status: 'READY', downloadable: true, warnings: ['GLYPHS_NOT_COVERED'], uncoveredGlyphs: 3 });
+        const memory = exportOf({ id: 'ex_mem', kind: 'PRINT_PDF', status: 'FAILED', failureReason: 'RENDER_MEMORY_LIMIT' });
+        const sandbox = exportOf({ id: 'ex_sbx', kind: 'EPUB', status: 'FAILED', failureReason: 'SANDBOX_UNAVAILABLE' });
+        mount(page({ exports: [glyphs, READY_DOCX, memory, sandbox] }));
+        expect(screen.getByTestId('export-warning-ex_glyphs')).toHaveTextContent(/not in any font the file carries/);
+        expect(screen.queryByTestId('export-warning-ex_docx')).toBeNull();
+        expect(within(screen.getByTestId('export-status-ex_mem')).getByText('Laying out the print interior used more memory than an export may, so it was stopped.')).toBeInTheDocument();
+        expect(within(screen.getByTestId('export-status-ex_sbx')).getByText('The exporter could not start its tools safely, so the file was not built. Tell the person who runs this installation.')).toBeInTheDocument();
     });
 
     it('says why an EPUB is not store-ready and shows EPUBCheck’s messages as text', async () => {

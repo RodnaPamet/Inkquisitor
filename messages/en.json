@@ -3014,6 +3014,9 @@
                 "COVER_BELOW_STORE_MINIMUM": "Its cover is smaller than a store's minimum."
             }
         },
+        "warnings": {
+            "GLYPHS_NOT_COVERED": "{count, plural, one {# character} other {# characters}} in this book {count, plural, one {is} other {are}} not in any font the file carries, so a reader shows its own font or an empty box for {count, plural, one {it} other {them}}."
+        },
         "validation": {
             "open": "Validation",
             "title": "EPUBCheck",
@@ -3058,6 +3061,11 @@
             "SCAN_INFECTED": "The virus scan flagged the built file, so it was not kept.",
             "SCAN_UNAVAILABLE": "The virus scan could not run. Try again later.",
             "RENDER_FAILED": "The print interior could not be laid out.",
+            "RENDER_MEMORY_LIMIT": "Laying out the print interior used more memory than an export may, so it was stopped.",
+            "RENDER_CPU_LIMIT": "Laying out the print interior took more processing time than an export may, so it was stopped.",
+            "VALIDATOR_MEMORY_LIMIT": "EPUBCheck used more memory than an export may while checking the file, so it was stopped and the file was not kept.",
+            "VALIDATOR_CPU_LIMIT": "EPUBCheck took more processing time than an export may while checking the file, so it was stopped and the file was not kept.",
+            "SANDBOX_UNAVAILABLE": "The exporter could not start its tools safely, so the file was not built. Tell the person who runs this installation.",
             "BOOK_GONE": "The book was deleted before the export was built.",
             "TOO_LARGE": "The built file was larger than an export may be.",
             "INTERRUPTED": "The exporter stopped before the file was ready. Request it again.",

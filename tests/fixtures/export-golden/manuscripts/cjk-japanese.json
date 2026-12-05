@@ -1,0 +1,23 @@
+{
+    "id": "cjk-japanese",
+    "about": "Japanese: hiragana, katakana, kanji, full-width and half-width forms, and Japanese brackets. The book holds kana, so its Han characters go to Noto Serif JP first.",
+    "title": "海辺の図書館",
+    "byline": "佐藤 美咲",
+    "bookFont": "LIBRE_BASKERVILLE",
+    "docxFont": "COURIER_NEW",
+    "trim": "A5",
+    "parts": [
+        {
+            "title": null,
+            "chapters": [
+                {
+                    "title": "第一話　潮の音",
+                    "scenes": [
+                        { "title": null, "html": "<p>朝、図書館の窓を開けると、潮の音が聞こえた。司書の春子は、古い本を一冊ずつ棚に戻していく。</p><p>「おはようございます」と少年が言った。「この本を借りたいんです」</p><p>カタカナ：コーヒー、ノート、ペン。半角ｶﾀｶﾅ。全角ＡＢＣ１２３。</p>" },
+                        { "title": "夕方", "html": "<p>夕方になると、海は<strong>金色</strong>に光った。『灯台守の日記』という本が、まだ返ってこない。</p><p>彼女は考えた――誰が借りたのだろう？</p>" }
+                    ]
+                }
+            ]
+        }
+    ]
+}

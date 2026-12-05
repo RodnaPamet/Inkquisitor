@@ -172,6 +172,8 @@ export default defineConfig({
                       LOG_LEVEL: 'info',
                       EPUBCHECK_JAR: process.env.EPUBCHECK_JAR || path.resolve('.tools/epubcheck/epubcheck.jar'),
                       ...(exporterChromiumPath ? { EXPORT_CHROMIUM_PATH: exporterChromiumPath } : {}),
+                      // 6.H-b (D42): production refuses to start without a working bubblewrap; CI fetches the pinned one.
+                      ...(process.env.EXPORT_BWRAP_PATH ? { EXPORT_BWRAP_PATH: process.env.EXPORT_BWRAP_PATH } : {}),
                   },
                   wait: { stdout: /listening for exports/ },
                   stdout: 'pipe',

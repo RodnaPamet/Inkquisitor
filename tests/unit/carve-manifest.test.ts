@@ -69,12 +69,13 @@ describe('docs/carve-manifest.md', () => {
         expect(missing).toEqual([]);
     });
 
-    it('lists the third-party book fonts the exports embed, each present with its licence (D39)', () => {
+    it('lists the third-party assets: the book fonts each present with its licence (D39), every other asset present', () => {
         const rows = tableUnder('Third-party assets (not from inflect-compliance)');
         const paths = rows.map((r) => code(r[0]) ?? r[0]);
-        expect(paths).toEqual(expect.arrayContaining(['assets/fonts/eb-garamond/', 'assets/fonts/libre-baskerville/']));
+        expect(paths).toEqual(expect.arrayContaining(['assets/fonts/eb-garamond/', 'assets/fonts/libre-baskerville/', 'deploy/exporter/seccomp.json']));
         for (const p of paths) {
-            expect(fs.existsSync(path.join(ROOT, p, 'OFL.txt'))).toBe(true);
+            const file = p.startsWith('assets/fonts/') ? path.join(ROOT, p, 'OFL.txt') : path.join(ROOT, p);
+            expect([p, fs.existsSync(file)]).toEqual([p, true]);
         }
         for (const r of rows) expect(r).toHaveLength(4);
     });

@@ -24,6 +24,8 @@ npm run worker            # BullMQ worker from source (tsx; loads .env then .env
 npm run build:worker      # esbuild → dist/worker.mjs, dist/worker-healthcheck.mjs, dist/exporter.mjs, dist/exporter-healthcheck.mjs
 npm run exporter          # the export builder from source (tsx; needs EPUBCHECK_JAR and a Chromium, EXPORT_CHROMIUM_PATH or playwright's)
 bash scripts/fetch-epubcheck.sh .tools/epubcheck   # the pinned EPUBCheck, checksum verified (needs a JRE to run)
+bash scripts/fetch-bubblewrap.sh .tools/bubblewrap   # the pinned bubblewrap the tools' sandbox runs in (CI's; set EXPORT_BWRAP_PATH to .tools/bubblewrap/usr/bin/bwrap)
+npm run export:goldens    # regenerate the export goldens (DOCX, EPUB) from tests/fixtures/export-golden; -- --pdf renders the PDFs too (real tools, sandboxed)
 npm run secret-scan       # scripts/detect-secrets.sh (staged files; --all for every tracked file)
 npm run packs:evaluate    # re-run the interview packs' evaluation sets, structural records beside the packs (2.3)
 npm run packs:evaluate -- --no-packs --reconcile   # the reconcile step's sets (2.5): its structural record beside them
@@ -57,7 +59,7 @@ Every one of `lint`, `typecheck`, `test`, `test:integration` and `build` must
 pass before a change is finished. CI (`.github/workflows/ci.yml`) runs them as
 the checks **Lint**, **Typecheck**, **Test** (unit, migrations, integration
 against Postgres with pgvector, built in the job from `deploy/postgres/Dockerfile`,
-and Redis; a JRE, the pinned EPUBCheck and a headless Chromium with `EXPORT_TOOLS=1`) and **Build** (app through `npm run build:check`,
+and Redis; a JRE, the pinned EPUBCheck, a headless Chromium and the pinned bubblewrap with `EXPORT_TOOLS=1`, the tools sandboxed) and **Build** (app through `npm run build:check`,
 and the worker bundle), plus
 **Security** (`npm audit --omit=dev --audit-level=moderate` and the secret
 scan), **CodeQL** (javascript-typescript; the SARIF is kept as an artifact and
@@ -635,6 +637,19 @@ src/components/materials/MaterialVersionsDiff.tsx → two material versions thro
 tests/guards/readiness-never-cached.test.ts → no cache anywhere the readiness page and routes bundle (6.H item 4)
 tests/helpers/banned-framework-terms.ts, tests/unit/framework-names.test.ts → the framework-name list and its scan (6.H item 5)
 docs/launch-reviews/{output-review,trademark-review}.md → the two Phase 7 launch-gate briefs (D41)
+```
+
+Phase 6.H-b (hardening Phase 6: the output itself, D42; issue #94) added:
+
+```
+src/lib/export/fallback-fonts.{ts,json} → the Noto serif fallback plan (grapheme clusters, Han by kana), the faces' coverage and
+                               SHA-256, the subset cut (subset-font, harfbuzz WASM); assets/fonts/noto-*/ (OFL), scripts/fonts/build-fallback-fonts.mjs
+src/lib/export/sandbox.ts    → THE tools' sandbox: the bubblewrap policy, the start-up probe, the CPU / memory watchdog over /proc
+prisma/migrations/…_export_warnings → Export.warnings (GLYPHS_NOT_COVERED) and Export.uncoveredGlyphs (CHECKed)
+scripts/fetch-bubblewrap.sh  → the pinned bubblewrap for CI (no apt), checksum verified; docs/exporter-sandbox.md (what the container must allow)
+tests/fixtures/export-golden/ → ten synthetic manuscripts and their DOCX / EPUB / PDF goldens; tests/helpers/{export-golden.ts,pdf-pages.mjs};
+                               scripts/export-goldens.ts (npm run export:goldens)
+tests/unit/export/{golden,fallback-fonts,sandbox}.test.ts; tests/integration/export-sandbox.test.ts (the real tools, sandboxed)
 ```
 
 ## Rules every change obeys
@@ -2517,6 +2532,42 @@ the guard refused is passed over at once and counted there too. The
   wording (packs, templates, readiness, materials' questions, `messages/en.json`, `docs/user/`) names none of
   `FRAMEWORK_NAMES` in any variant (`tests/unit/framework-names.test.ts`); a new name joins the list with why, and
   counsel's sign-off is a Phase 7 gate.
+- **Hardening Phase 6: the output (6.H-b; D42).** GOLDENS: ten synthetic manuscripts of original text
+  (`tests/fixtures/export-golden/manuscripts/`) run through the product's own path (the scene sanitiser, `sceneBlocks`,
+  the builders) into reviewable goldens: DOCX and EPUB as every archive part in name order, XML one element a line,
+  binaries by size and SHA-256 (`tests/unit/export/golden.test.ts`, in `npm test`); the print PDF as pages, sizes,
+  embedded font names and each page's text, rendered sandboxed with the headless shell the pinned playwright-core
+  installs (`tests/integration/export-sandbox.test.ts`, `EXPORT_TOOLS=1`, which also runs EPUBCheck over every
+  fixture's EPUB: zero errors). A builder change regenerates them with `npm run export:goldens` (`-- --pdf` for the
+  PDFs) and the diff is reviewed; never hand-edit a golden. THE ABSENCE: scenes hold no footnotes or images (the cover
+  is the only image), so the hostile fixture proves footnote- and image-like input stripped or kept as text; adding
+  either is issue #94, never a quiet widening of the sanitiser. FALLBACK FONTS: the characters the book font does not
+  draw are planned (`planFonts`, from the book's text alone, each grapheme cluster whole to the first Noto family that
+  draws all of it, Han to Serif JP when the book holds kana) onto the six bundled Noto families, embedded in the EPUB
+  (WOFF2) and the print interior (TrueType) ONLY WHEN USED and cut to exactly the characters used; coverage is read
+  from `fallback-fonts.json`, which `fallback-fonts.test.ts` recomputes from the files; each file is pinned in
+  `fonts.test.ts` and credited in NOTICE. The DOCX embeds nothing (D39) and passes every script through. A cluster no
+  family draws is the non-failing warning `GLYPHS_NOT_COVERED` with its count, never a failure. A paragraph or heading
+  whose first strong character is right to left carries `dir="rtl"` (`dirAttr`), and is a bidirectional DOCX
+  paragraph. THE SANDBOX: EPUBCheck and Chromium run only through `sandboxedCommand` (`src/lib/export/sandbox.ts`):
+  bubblewrap with every namespace unshared, `--die-with-parent`, `--new-session`, `--cap-drop ALL` (a tool holds no
+  capability even when root starts it), a read-only root of the system directories and the tool's own install
+  directory (never `/`, the app's directory or one holding it: `READ_ONLY_PATH_REFUSED`), ONE writable private
+  directory, a fresh /proc and a READ-ONLY /dev, a cleared environment, and a ulimit shell (no cores, a file-size cap, a CPU backstop); `watchTree` kills the tree over
+  its CPU or memory cap (`EPUBCHECK_LIMITS`, `RENDER_LIMITS`), named `VALIDATOR_*` / `RENDER_*_LIMIT`; a sandbox that
+  cannot start is `SANDBOX_UNAVAILABLE`. Chromium's own sandbox stays on unless the exporter is root; it reads one
+  font directory (the shipped Noto Sans) and every request is still aborted. The exporter probes bubblewrap at start
+  (`exporterSandboxCheck`): production refuses to start without it and refuses `EXPORT_SANDBOX=off`, the one way to
+  run the tools unsandboxed (development only). The container must allow unprivileged user namespaces
+  and bubblewrap's mounts (`docs/exporter-sandbox.md`): it runs under `deploy/exporter/seccomp.json` (Docker's
+  default, pinned, plus ONE rule for bubblewrap's six calls; never `seccomp=unconfined`,
+  `tests/unit/exporter-seccomp.test.ts`), `systempaths=unconfined` (else the kernel refuses bubblewrap's /proc) and
+  `apparmor=unconfined` (owner decision 2026-12-05); CI's Test and E2E jobs fetch the pinned bubblewrap (`scripts/fetch-bubblewrap.sh`,
+  never apt) and lift Ubuntu's AppArmor restriction, and the sandbox tests skip ONLY under `EXPORT_SANDBOX=off`. A
+  new tool the exporter runs goes through the same policy and joins the sandbox test's hostile inputs. WORDS NEVER
+  FUSE (owner decision 2026-12-05): each sanitiser renames a block it drops to a placeholder and `closeBlockBreaks`
+  puts ONE space where the text on both sides would touch, nothing where whitespace or a kept tag already separates
+  them; every profile stays a fixed point. A tool reaching a cap fails the export (owner decision, kept).
 - **Sanitising author text.** Every author-text write sanitises at the
   usecase layer before it is stored: plain text through `plainLine` /
   `plainBlock` (`src/lib/bible/text.ts`, over `sanitizePlainText`), rich text

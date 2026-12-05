@@ -1,0 +1,10 @@
+{
+    "id": "many-sections",
+    "about": "Many parts, chapters and scenes (five parts of eight chapters of four scenes: 160 scenes), titled, untitled and mixed, generated from a fixed seed, so the table of contents, the navigation document and the running structure are exercised at size.",
+    "title": "A Book of Many Rooms",
+    "byline": "Ada Lovelace",
+    "bookFont": "LIBRE_BASKERVILLE",
+    "docxFont": "GARAMOND",
+    "trim": "5.5x8.5",
+    "generate": { "kind": "many-sections", "seed": 7, "parts": 5, "chapters": 8, "scenes": 4 }
+}
