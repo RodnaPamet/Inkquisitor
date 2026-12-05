@@ -70,12 +70,18 @@ const useLocale = () => 'en';
 const useMessages = () => en;
 const useNow = () => new Date(0);
 const useTimeZone = () => 'UTC';
-const useFormatter = () => ({
-    dateTime: (d) => String(d),
-    number: (n) => String(n),
+/**
+ * The formatter as next-intl's, over `Intl` in English and UTC (the provider's time zone in a test), so a rendered test
+ * reads what the page shows ("95,000", "4 Dec 2026"). A named format (a string) is not resolved: it formats plainly.
+ */
+const formatter = {
+    dateTime: (d, opts) => new Intl.DateTimeFormat('en', { timeZone: 'UTC', ...(opts && typeof opts === 'object' ? opts : {}) }).format(d instanceof Date ? d : new Date(d)),
+    number: (n, opts) => new Intl.NumberFormat('en', opts && typeof opts === 'object' ? opts : undefined).format(n),
     relativeTime: (d) => String(d),
-    list: (l) => Array.from(l).join(', '),
-});
+    list: (l) => new Intl.ListFormat('en', { type: 'conjunction' }).format(Array.from(l)),
+    dateTimeRange: (a, b, opts) => new Intl.DateTimeFormat('en', { timeZone: 'UTC', ...(opts && typeof opts === 'object' ? opts : {}) }).formatRange(new Date(a), new Date(b)),
+};
+const useFormatter = () => formatter;
 const NextIntlClientProvider = ({ children }) =>
     React.createElement(React.Fragment, null, children);
 const IntlProvider = NextIntlClientProvider;

@@ -6,7 +6,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import en from '../../../messages/en.json';
-import { BANNED_FRAMEWORK_TERMS } from '../../helpers/banned-framework-terms';
+import { frameworkNamesIn } from '../../helpers/banned-framework-terms';
 import { BOOK_MATERIAL_KINDS, kindOfSlug, MATERIAL_BLOCKERS, MATERIAL_KINDS, MATERIAL_QUESTIONS, materialSlug } from '@/lib/materials/vocabulary';
 import { STORE_VIOLATIONS } from '@/lib/materials/store-limits';
 
@@ -31,13 +31,13 @@ describe('the materials interviews', () => {
     });
 
     it('names no craft framework, in the questions or anywhere on the page', () => {
-        const text = [...MATERIAL_KINDS.flatMap((k) => MATERIAL_QUESTIONS[k].map((q) => q.text)), ...strings(materials)].join('\n').toLowerCase();
-        for (const term of BANNED_FRAMEWORK_TERMS) expect(text).not.toContain(term);
+        const text = [...MATERIAL_KINDS.flatMap((k) => MATERIAL_QUESTIONS[k].map((q) => q.text)), ...strings(materials)].join('\n');
+        expect(frameworkNamesIn(text)).toEqual([]);
     });
 
     it('the check itself finds a planted framework name', () => {
-        const text = [...MATERIAL_QUESTIONS.LOGLINE.map((q) => q.text), 'Which Save the Cat beat opens the book?'].join('\n').toLowerCase();
-        expect(BANNED_FRAMEWORK_TERMS.some((term) => text.includes(term))).toBe(true);
+        const text = [...MATERIAL_QUESTIONS.LOGLINE.map((q) => q.text), 'Which Save the Cat beat opens the book?'].join('\n');
+        expect(frameworkNamesIn(text).map((h) => h.name)).toEqual(['Save the Cat']);
     });
 
     it('only the author bio is a workspace material, and every slug round-trips', () => {

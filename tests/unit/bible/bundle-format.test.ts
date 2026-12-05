@@ -13,6 +13,7 @@ import {
     parseYamlFrontmatter,
     richTextLines,
     type BibleBundle,
+    materialOfPath,
 } from '@/lib/bible/bundle-format';
 import { BIBLE_KINDS } from '@/lib/bible/kinds';
 import { getTemplate } from '@/lib/bible/templates';
@@ -51,6 +52,29 @@ describe('bundleFiles', () => {
         expect(Object.keys(manifest.templateFields)).toEqual(BIBLE_KINDS.map((k) => k.toLowerCase()));
         for (const kind of BIBLE_KINDS) expect(manifest.templateFields[kind.toLowerCase()]).toEqual(getTemplate(kind).fields.map((f) => f.key));
         expect(files.get('character/_index.md')).toContain('- [Mara Vell](mara-vell.md): Draft');
+        // Export-only directories are always declared (6.H-a), so a bundle with materials and one without share a manifest.
+        expect((manifest as unknown as { exportOnly: string[] }).exportOnly).toEqual(['materials/']);
+    });
+
+    it('writes each material for reading, export-only, in its paragraphs (keywords as a list); none adds no file (6.H-a, #91)', () => {
+        const without = bundleFiles(sampleBundle());
+        expect([...without.keys()].some((k) => k.startsWith('materials/'))).toBe(false);
+        const withMaterials = bundleFiles({
+            ...sampleBundle(),
+            materials: [
+                { kind: 'SYNOPSIS', versionNumber: 3, items: [{ text: 'Mara crosses.', para: true }, { text: 'She pays.', para: false }, { text: 'She lands.', para: true }] },
+                { kind: 'KEYWORDS', versionNumber: 1, items: [{ text: 'ferry fantasy', para: true }, { text: 'drowned country', para: false }] },
+                { kind: 'AUTHOR_BIO', versionNumber: 2, items: [{ text: 'M. R. Vell keeps a boat.', para: true }] },
+            ],
+        });
+        expect([...withMaterials.keys()].filter((k) => k.startsWith('materials/'))).toEqual(['materials/author-bio.md', 'materials/keywords.md', 'materials/synopsis.md']);
+        expect(withMaterials.get('materials/synopsis.md')).toBe('# Synopsis\n\n_Version 3. A draft from your answers: read every sentence before you use it. This file is for reading; an import does not read it._\n\nMara crosses. She pays.\n\nShe lands.\n');
+        expect(withMaterials.get('materials/keywords.md')).toContain('\n- ferry fantasy\n- drowned country\n');
+        // Every other file is unchanged by the materials.
+        for (const [name, body] of without) expect(withMaterials.get(name)).toBe(body);
+        expect(materialOfPath('materials/synopsis.md')).toBe('SYNOPSIS');
+        expect(materialOfPath('materials/notes.md')).toBeNull();
+        expect(materialOfPath('materials/synopsis.md.bak')).toBeNull();
     });
 
     it('is a function of the bible alone: the same files for the same bible, whatever order the elements and relations come in', () => {

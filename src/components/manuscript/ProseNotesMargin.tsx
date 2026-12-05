@@ -104,6 +104,15 @@ export function ProseNotesMargin({ view, placedIds, unplaced, layout, activeId, 
                 ) : null}
                 {unplaced > 0 ? <p>{t('unplaced', { count: unplaced })}</p> : null}
                 {view && view.rulesNotRun.length > 0 && view.status === 'CHECKED' ? <p>{view.styleSheetElementId ? t('rulesNotRunSheet', { count: view.rulesNotRun.length }) : t('noStyleSheet')}</p> : null}
+                {view?.status === 'CHECKED' && view.batch.more ? (
+                    // #83: a check cut at a bound shows one batch; the next follows once these notes are handled.
+                    <p data-testid="prose-batch-more">{view.batch.handled && placed.length === 0 ? t('batchReady') : t('batchMore')}</p>
+                ) : null}
+                {canEdit && view?.status === 'CHECKED' && view.batch.more && view.batch.handled && placed.length === 0 && !failed ? (
+                    <Button variant="secondary" size="sm" icon={<RefreshCw className="size-4" aria-hidden="true" />} onClick={onCheckNow} id="prose-check-rest">
+                        {t('checkRest')}
+                    </Button>
+                ) : null}
                 {canEdit && (view?.status === 'NOT_CHECKED' || view?.status === 'OUTDATED' || scheduled === 'UNAVAILABLE' || failed) ? (
                     <Button variant="secondary" size="sm" icon={<RefreshCw className="size-4" aria-hidden="true" />} onClick={onCheckNow} id="prose-check-now">
                         {t('checkNow')}
@@ -200,6 +209,7 @@ function statusText(t: ReturnType<typeof useTranslations>, view: SceneProseCheck
         default:
             // Rule 6: a check of no words found nothing because it read nothing; never "no notes".
             if (view.wordsChecked === 0) return t('status.empty');
+            if (view.batch.more || view.batch.number > 1) return t('status.batch', { count: shown, batch: view.batch.number });
             return view.textCut ? t('status.checkedCut', { count: shown, words: view.wordsChecked }) : t('status.checked', { count: shown });
     }
 }

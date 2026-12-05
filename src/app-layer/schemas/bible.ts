@@ -70,6 +70,16 @@ export type BookCreateInput = z.infer<typeof BookCreateInput>;
 export const BookUpdateInput = BookCreateInput.partial().strict().refine(hasSomeKey(), { message: 'Nothing to change.' });
 export type BookUpdateInput = z.infer<typeof BookUpdateInput>;
 
+/**
+ * The book PATCH (Phase 6.H-a, #82): the details to change and the version the edit began from. `baseVersion` is
+ * REQUIRED (an omitted one is a 400, so no request skips the check), as for a bible entry.
+ */
+export const BookPatchInput = BookCreateInput.partial()
+    .extend({ baseVersion: z.number().int().min(1) })
+    .strict()
+    .refine(hasSomeKey('baseVersion'), { message: 'Nothing to change.' });
+export type BookPatchInput = z.infer<typeof BookPatchInput>;
+
 // ─── Elements and fields ────────────────────────────────────────────
 
 /**

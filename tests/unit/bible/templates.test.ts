@@ -12,6 +12,7 @@ import * as path from 'node:path';
 import { BibleElementKind, BibleElementStatus, BibleVersionSource, BookStage } from '@prisma/client';
 import { BIBLE_ELEMENT_STATUSES, BIBLE_KINDS, BIBLE_VERSION_SOURCES, BOOK_STAGES, IDENTIFIER_PATTERN, kindRank, type BibleKind } from '@/lib/bible/kinds';
 import { templateSchema } from '@/lib/bible/template-schema';
+import { frameworkNamesIn } from '../../helpers/banned-framework-terms';
 import {
     BUILT_IN_RELATION,
     getFieldDef,
@@ -27,8 +28,6 @@ import {
 
 const TEMPLATE_DIR = path.resolve(__dirname, '../../../src/lib/bible/templates');
 
-/** Framework names whose wording the templates must not borrow (roadmap 1.1: neutral labels). */
-const BANNED_TERMS = ['save the cat', 'story grid', 'dramatica', 'snowflake', "hero's journey", 'hero’s journey', 'heros journey', 'monomyth'];
 
 function clone<T>(v: T): T {
     return JSON.parse(JSON.stringify(v)) as T;
@@ -111,9 +110,8 @@ describe.each(BIBLE_KINDS)('the %s template', (kind) => {
         }
     });
 
-    it('borrows no branded framework name', () => {
-        const text = strings(RAW_TEMPLATES[kind]).join('\n').toLowerCase();
-        for (const term of BANNED_TERMS) expect(text).not.toContain(term);
+    it('borrows no branded framework name (the shared list, 6.H-a: tests/unit/framework-names.test.ts)', () => {
+        expect(frameworkNamesIn(strings(RAW_TEMPLATES[kind]).join('\n'))).toEqual([]);
     });
 });
 
@@ -121,7 +119,7 @@ describe('the banned-term check itself', () => {
     it('would catch a framework name in a label', () => {
         const bad = clone(RAW_TEMPLATES.PLOT) as { fields: Array<{ label: string }> };
         bad.fields[0].label = 'Save the Cat beat';
-        expect(BANNED_TERMS.some((t) => strings(bad).join(' ').toLowerCase().includes(t))).toBe(true);
+        expect(frameworkNamesIn(strings(bad).join(' ')).map((h) => h.name)).toEqual(['Save the Cat']);
     });
 });
 

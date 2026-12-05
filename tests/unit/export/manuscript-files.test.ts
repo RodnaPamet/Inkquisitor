@@ -81,8 +81,62 @@ describe('the Markdown', () => {
         expect(md.endsWith('Third.\n')).toBe(true);
     });
 
+    it('as the export (#86): no scene titles, the byline under the title, scenes parted by one rule, none at a scene’s ends', () => {
+        const withRules: ExportManuscript = {
+            ...book,
+            parts: [{ title: null, chapters: [{ title: 'The Harbour', scenes: [{ title: 'Low tide', blocks: sceneBlocks('<hr><p>First.</p><hr>') }, { title: 'Empty', blocks: [] }, { title: 'Working label', blocks: sceneBlocks('<p>Second.</p>') }] }] }],
+        };
+        const md = manuscriptMarkdown(withRules, { sceneTitles: false, byline: 'M. R. *Vell*' });
+        expect(md).toBe('# The Salt Roads\n\nby M. R. \\*Vell\\*\n\n## The Harbour\n\nFirst.\n\n* * *\n\nSecond.\n');
+        expect(md).not.toContain('Low tide');
+        expect(md).not.toContain('Working label');
+        // The default still writes the titles (the full export's file, 5.H-a).
+        expect(manuscriptMarkdown(withRules)).toContain('### Low tide');
+    });
+
     it('escapes what Markdown would read as markup', () => {
         expect(markdownText('*not em* # [link](x) <b>')).toBe('\\*not em\\* \\# \\[link\\](x) \\<b\\>');
+    });
+
+    it('never lets a scene’s line start a list, a heading, a code block or an entity (review of 6.H-a, #86)', () => {
+        const hostile: ExportManuscript = {
+            bookTitle: 'Two\nlines &amp; more',
+            singleDefaultPart: true,
+            parts: [
+                {
+                    title: null,
+                    chapters: [
+                        {
+                            title: '# Not\nmine',
+                            scenes: [
+                                {
+                                    title: null,
+                                    blocks: sceneBlocks(
+                                        '<p>1984. The war began.</p><p>A line<br>===</p><p>Then<br>2) another</p><p>&amp;copy; stays</p><p>    indented</p><p># hash</p><p>---</p><blockquote><p>3. quoted</p></blockquote>',
+                                    ),
+                                },
+                            ],
+                        },
+                    ],
+                },
+            ],
+        };
+        const md = manuscriptMarkdown(hostile, { sceneTitles: false, byline: 'A\nB' });
+        expect(md.split('\n\n')).toEqual([
+            '# Two lines \\&amp; more',
+            'by A B',
+            '## \\# Not mine',
+            '1984\\. The war began.',
+            'A line\\\n\\===',
+            'Then\\\n2\\) another',
+            '\\&copy; stays',
+            'indented',
+            '\\# hash',
+            '\\-\\-\\-',
+            '> 3\\. quoted\n',
+        ]);
+        // A number not followed by a space is prose, left alone.
+        expect(manuscriptMarkdown({ ...hostile, parts: [{ title: null, chapters: [{ title: 'C', scenes: [{ title: null, blocks: sceneBlocks('<p>3.14 is pi</p>') }] }] }] })).toContain('\n3.14 is pi\n');
     });
 });
 

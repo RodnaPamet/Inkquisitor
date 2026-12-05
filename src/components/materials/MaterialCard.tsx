@@ -9,6 +9,8 @@
  */
 import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
+import { formatDateTime } from '@inkquisitor/ui/lib/format-date';
+import { MaterialVersionsDiff } from './MaterialVersionsDiff';
 import { toast } from 'sonner';
 import { History, PenLine, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -282,34 +284,37 @@ function Versions({ kind, actions, open, setOpen }: { kind: MaterialKind; action
                         <DraftView version={viewing} kind={kind} />
                     </div>
                 ) : (
-                    <ul className="space-y-tight" data-testid="material-versions">
-                        {(page?.versions ?? []).map((v) => (
-                            <li key={v.versionNumber} className="flex flex-wrap items-center justify-between gap-tight">
-                                <span className="text-sm text-content-default">{t(v.origin === 'EDIT' ? 'edited' : 'drafted', { n: v.versionNumber, at: new Date(v.createdAt).toLocaleString() })}</span>
-                                <Button
-                                    type="button"
-                                    variant="secondary"
-                                    size="sm"
-                                    onClick={async () => {
-                                        try {
-                                            setViewing(await actions.version(v.versionNumber));
-                                        } catch (err) {
-                                            toast.error(reasonText(err));
-                                        }
-                                    }}
-                                >
-                                    {t('open', { n: v.versionNumber })}
-                                </Button>
-                            </li>
-                        ))}
-                        {page?.nextBefore ? (
-                            <li>
-                                <Button type="button" variant="ghost" loading={loading} onClick={() => void loadMore(page.nextBefore!)}>
-                                    {t('more')}
-                                </Button>
-                            </li>
-                        ) : null}
-                    </ul>
+                    <>
+                        {page && page.versions.length > 1 ? <MaterialVersionsDiff versions={page.versions} actions={actions} /> : null}
+                        <ul className="space-y-tight" data-testid="material-versions">
+                            {(page?.versions ?? []).map((v) => (
+                                <li key={v.versionNumber} className="flex flex-wrap items-center justify-between gap-tight">
+                                    <span className="text-sm text-content-default">{t(v.origin === 'EDIT' ? 'edited' : 'drafted', { n: v.versionNumber, at: formatDateTime(v.createdAt) })}</span>
+                                    <Button
+                                        type="button"
+                                        variant="secondary"
+                                        size="sm"
+                                        onClick={async () => {
+                                            try {
+                                                setViewing(await actions.version(v.versionNumber));
+                                            } catch (err) {
+                                                toast.error(reasonText(err));
+                                            }
+                                        }}
+                                    >
+                                        {t('open', { n: v.versionNumber })}
+                                    </Button>
+                                </li>
+                            ))}
+                            {page?.nextBefore ? (
+                                <li>
+                                    <Button type="button" variant="ghost" loading={loading} onClick={() => void loadMore(page.nextBefore!)}>
+                                        {t('more')}
+                                    </Button>
+                                </li>
+                            ) : null}
+                        </ul>
+                    </>
                 )}
             </Modal.Body>
         </Modal>

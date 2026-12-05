@@ -64,8 +64,8 @@ export const EXPORT_SELECT = {
     finishedAt: true,
     expiresAt: true,
     createdAt: true,
-    /** When its recorded version was made (it is kept `EXPORT_SNAPSHOT_RETENTION_DAYS` from then). */
-    snapshot: { select: { createdAt: true } },
+    /** When its recorded version was last named by an export (it is kept `EXPORT_SNAPSHOT_RETENTION_DAYS` from then, #88). */
+    snapshot: { select: { lastUsedAt: true } },
 } as const satisfies Prisma.ExportSelect;
 
 export type ExportRow = Prisma.ExportGetPayload<{ select: typeof EXPORT_SELECT }>;
@@ -284,16 +284,16 @@ export const ExportReadRepository = {
 /** Snapshots one scene purge deletes at most (a book holds one per distinct content it was exported at). */
 export const SNAPSHOTS_PER_PURGE_MAX = 10_000;
 
-export const SNAPSHOT_META_SELECT = { id: true, bookId: true, kind: true, contentHash: true, units: true, createdAt: true } as const satisfies Prisma.ExportSnapshotSelect;
+export const SNAPSHOT_META_SELECT = { id: true, bookId: true, kind: true, contentHash: true, units: true, createdAt: true, lastUsedAt: true } as const satisfies Prisma.ExportSnapshotSelect;
 
 /**
- * A recorded version older than `cutoff` that no UNEXPIRED export names: one queued or running (a lost one too: the
+ * A recorded version last used before `cutoff` (#88: an export naming it renews its year) that no UNEXPIRED export names: one queued or running (a lost one too: the
  * job writes it FAILED first), or ready with its file kept. A version an expired or failed export names goes; that
  * export can then no longer be rebuilt.
  */
 function snapshotDueWhere(cutoff: Date, now: Date): Prisma.ExportSnapshotWhereInput {
     return {
-        createdAt: { lt: cutoff },
+        lastUsedAt: { lt: cutoff },
         exports: { none: { OR: [{ status: { in: ['QUEUED', 'RUNNING'] } }, { status: 'READY', OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] }] } },
     };
 }
@@ -317,11 +317,11 @@ export const ExportSnapshotRepository = {
         return rows.map((r) => r.workspaceId);
     },
 
-    /** One workspace's due versions, oldest first (ids, the book, the kind and the key the build's lock names). */
+    /** One workspace's due versions, least recently used first (ids, the book, the kind and the key the build's lock names). */
     listDue(db: Db, workspaceId: string, cutoff: Date, now: Date, take: number) {
         return db.exportSnapshot.findMany({
             where: { workspaceId, ...snapshotDueWhere(cutoff, now) },
-            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            orderBy: [{ lastUsedAt: 'asc' }, { id: 'asc' }],
             select: { id: true, bookId: true, kind: true, contentHash: true },
             take,
         });
@@ -338,6 +338,20 @@ export const ExportSnapshotRepository = {
         await ExportSnapshotRepository.lockContent(db, snap.bookId, snap.kind, snap.contentHash);
         const r = await db.exportSnapshot.deleteMany({ where: { workspaceId, id: snap.id, ...snapshotDueWhere(cutoff, now) } });
         return r.count === 1;
+    },
+
+    /**
+     * #88: an export names this version, so its year starts again (the database's clock). Call it under the version's
+     * content lock (`lockContent`), which the retention's delete takes too, in the transaction that names it.
+     */
+    async markUsed(db: Db, workspaceId: string, id: string): Promise<boolean> {
+        const n = await db.$executeRaw`UPDATE "ExportSnapshot" SET "lastUsedAt" = now() WHERE "workspaceId" = ${workspaceId} AND "id" = ${id}`;
+        return n === 1;
+    },
+
+    /** The version an export names, for its content lock (a rebuild's), or null when it is gone. */
+    findMeta(db: Db, workspaceId: string, id: string) {
+        return db.exportSnapshot.findFirst({ where: { workspaceId, id }, select: SNAPSHOT_META_SELECT });
     },
 
     findByHash(db: Db, workspaceId: string, bookId: string, kind: ExportSnapshotKind, contentHash: string) {

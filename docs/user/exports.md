@@ -11,8 +11,9 @@ exports; readers cannot.
 | **Manuscript (DOCX)** | Your manuscript in standard manuscript format, ready to send to an agent or an editor: a title page with your name and the word count, a running header (your surname, the short title in capitals, the page number), double spacing, a first-line indent, each chapter on a new page and a centred `#` between scenes. You choose the font: Times New Roman, Courier New or Garamond, 12 pt. The font is named in the file and not embedded, so the reader's own copy of it is used. |
 | **EPUB** | An EPUB 3 ebook, with your book's cover when it has one. Its text is set in EB Garamond or Libre Baskerville, which are embedded in the file. Every EPUB is checked by EPUBCheck, the standard validator, and the page shows what it found. |
 | **Print interior (PDF)** | A print-ready interior at a trim size: 5 × 8 in, 5.25 × 8 in, 5.5 × 8.5 in, 6 × 9 in or A5. It has running heads (the book's title on left-hand pages, the chapter's on right-hand pages), page numbers in the outer corner, a wider inside margin on the binding side, and each chapter starting on a right-hand page. Its text is set in EB Garamond or Libre Baskerville, embedded. |
+| **Manuscript (Markdown)** | Your manuscript as one plain-text Markdown file, for another writing tool or your own records: the title and your name, part and chapter titles as headings, `* * *` between scenes, and italics, bold, quotes and lists as Markdown. It is built from the same version of your book as the other manuscript exports. |
 | **Bible (PDF)** | Your book bible as one PDF. |
-| **Bible (Markdown)** | Your book bible as a Markdown bundle (a .zip of plain-text files). It imports back into a book exactly as it was. |
+| **Bible (Markdown)** | Your book bible as a Markdown bundle (a .zip of plain-text files). The bible imports back into a book exactly as it was; the submission materials and author bio it also carries, in a `materials` folder, are there to read and are not imported. |
 
 What goes into a manuscript export:
 
@@ -70,15 +71,12 @@ was built with.
 Every export records the exact version of the book it was built from. **Rebuild** makes the same file again from that
 version, even after the file was deleted and even if you have changed the book since.
 
-That recorded version is kept for **one year** from when it was first recorded, and the page shows, for each export,
-the date its exact version is kept until at least. After that date, once no export that is waiting, building or still downloadable
-uses it, the version is deleted, and the export can **no longer be rebuilt exactly**: the page says so, and you build
-a new export from the book as it stands. The same happens sooner if a scene the version held is deleted for good
-(30 days after you deleted it).
-
-The year counts from the first time that exact content was recorded. If you export a book you have not changed, the
-new export uses the version already recorded, so its date can be sooner than a year away: download the file while it
-is kept if you need that exact copy.
+That recorded version is kept for **one year** from when an export **last used** it, and the page shows, for each
+export, the date its exact version is kept until at least. Building an export of a book you have not changed since,
+or choosing **Rebuild**, uses the version again and starts its year again. After that date, once no export that is
+waiting, building or still downloadable uses it, the version is deleted, and the export can **no longer be rebuilt
+exactly**: the page says so, and you build a new export from the book as it stands. The same happens sooner if a
+scene the version held is deleted for good (30 days after you deleted it).
 
 ## Your text stays yours
 

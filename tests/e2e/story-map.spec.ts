@@ -127,6 +127,10 @@ test('a sticky note is author text: typed on the canvas, saved, and there after 
     // shape first, and the editor then mounts with its caret at the start, splitting the words.
     const note = page.locator('[data-story-canvas] .tl-shape [contenteditable="true"]');
     await expect(note).toBeFocused({ timeout: 10_000 });
+    // Creating the note is an edit: the autosave has left `idle` (pending, or already saving or saved) before any
+    // text goes in. A run that once saw `idle` at the final wait (6.H-a review, not reproduced) fails HERE next time,
+    // naming the step that was lost (the creation reaching the store listener) rather than the save at the end.
+    await expect(saveStatus(page)).not.toHaveAttribute('data-status', 'idle');
     // 4.H-b (#60.7): the text goes in as ONE input event. tldraw's rich-text area places the caret AFTER its editor
     // has mounted and focused — `onCreate` (a `setTimeout(0)`) sets the selection at the clicked point, and a 100 ms
     // timer focuses it again (`RichTextArea`) — so per-key typing, which Playwright sends within those frames, could

@@ -159,6 +159,25 @@ describe('ExportsPage', () => {
         expect(screen.queryByText('server words')).toBeNull();
     });
 
+    it('requests the Markdown manuscript (6.H-a, #86) with its kind alone, and names it in the list', async () => {
+        const mdExport = exportOf({ id: 'ex_mmd', kind: 'MANUSCRIPT_MARKDOWN', status: 'QUEUED' });
+        const { requests } = mockFetch({
+            [`GET ${API}`]: { json: page({ exports: [mdExport, ...page().exports] }) },
+            [`POST ${API}`]: { status: 201, json: { export: mdExport } },
+        });
+        mount(page({ exports: [mdExport] }));
+        expect(screen.getAllByText('Manuscript (Markdown)').length).toBeGreaterThan(0);
+        fireEvent.click(document.getElementById('exports-new')!);
+        const dialog = await screen.findByRole('dialog');
+        fireEvent.click(within(dialog).getByRole('radio', { name: /^Manuscript \(Markdown\)/ }));
+        // No font, cover or trim to choose: a plain file has none.
+        expect(within(dialog).queryByRole('radiogroup', { name: /font|trim/i })).toBeNull();
+        fireEvent.click(document.getElementById('exports-request-submit')!);
+
+        await waitFor(() => expect(requests.some((r) => r.method === 'POST')).toBe(true));
+        expect(requests.find((r) => r.method === 'POST')!.body).toEqual({ kind: 'MANUSCRIPT_MARKDOWN' });
+    });
+
     it('shows the empty list as empty', () => {
         mount(page({ exports: [] }));
         expect(document.getElementById('exports-empty')).toHaveTextContent('No exports yet.');

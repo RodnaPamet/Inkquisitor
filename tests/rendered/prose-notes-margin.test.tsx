@@ -26,6 +26,7 @@ function view(over: Partial<SceneProseChecksView> = {}): SceneProseChecksView {
         checkedRevision: 3,
         textCut: false,
         findingsCut: false,
+        batch: { number: 1, more: false, handled: false },
         wordsChecked: 120,
         readability: { words: 120, sentences: 10, readingEase: 71.4, gradeLevel: 6.2, band: 'plain' },
         styleSheetElementId: 'sheet',
@@ -110,6 +111,30 @@ it('names the notes it could not place and a checked text that was cut', () => {
     margin({ view: view({ textCut: true, wordsChecked: 20_000 }), unplaced: 2 });
     expect(screen.getByText(/could not be placed: the text changed under it/)).toBeInTheDocument();
     expect(screen.getByTestId('prose-notes-status')).toHaveTextContent('in the first 20000 words (only those were checked)');
+});
+
+it('6.H-a (#83): a batch of a longer scene names its part and says the rest follows once these notes are handled', () => {
+    margin({ view: view({ findingsCut: true, batch: { number: 2, more: true, handled: false } }) });
+    expect(screen.getByTestId('prose-notes-status')).toHaveTextContent('in part 2 of the scene.');
+    expect(screen.getByTestId('prose-batch-more')).toHaveTextContent('Dismiss or settle these notes and the rest of the scene is checked next.');
+    expect(screen.queryByRole('button', { name: 'Check the rest' })).toBeNull();
+});
+
+it('6.H-a (#83): a handled batch with more to check offers Check the rest; a reader is told, and offered nothing', () => {
+    const m = margin({ view: view({ findings: [], dismissed: 3, batch: { number: 1, more: true, handled: true } }), placedIds: [] });
+    expect(screen.getByTestId('prose-batch-more')).toHaveTextContent('These notes are handled.');
+    fireEvent.click(screen.getByRole('button', { name: 'Check the rest' }));
+    expect(m.onCheckNow).toHaveBeenCalled();
+    m.unmount();
+    margin({ view: view({ findings: [], dismissed: 3, batch: { number: 1, more: true, handled: true } }), placedIds: [], canEdit: false });
+    expect(screen.getByTestId('prose-batch-more')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Check the rest' })).toBeNull();
+});
+
+it('6.H-a (#83): the last batch of a scene still names its part', () => {
+    margin({ view: view({ batch: { number: 3, more: false, handled: false } }) });
+    expect(screen.getByTestId('prose-notes-status')).toHaveTextContent('in part 3 of the scene.');
+    expect(screen.queryByTestId('prose-batch-more')).toBeNull();
 });
 
 it('has no accessibility violations, open or closed', async () => {

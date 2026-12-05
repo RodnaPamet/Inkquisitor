@@ -4,6 +4,7 @@
  */
 import { APP_ROUTES } from '@/lib/app-routes';
 import { mapKindSlug } from '@/lib/canvas/map-kinds';
+import { materialSlug } from '@/lib/materials/vocabulary';
 import type { ReadinessLink } from './vocabulary';
 
 /** The anchor of the book-details form on the Readiness page. */
@@ -34,5 +35,8 @@ export function readinessHref(workspaceSlug: string, bookId: string, link: Readi
             return APP_ROUTES.sceneCard(workspaceSlug, bookId, link.sceneId);
         case 'continuity':
             return `${APP_ROUTES.continuity(workspaceSlug, bookId)}#${CONTINUITY_SECTION_IDS[link.section]}`;
+        case 'material':
+            // The Materials page's card of that material (the author bio's card is on it too).
+            return `${APP_ROUTES.materials(workspaceSlug, bookId)}#${link.material === 'AUTHOR_BIO' ? 'material-bio' : `material-${materialSlug(link.material)}`}`;
     }
 }

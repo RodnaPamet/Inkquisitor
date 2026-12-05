@@ -14,7 +14,8 @@ import { prisma } from '@/lib/db';
 import { createElement, getElement, updateElement, updateElementFields } from '@/app-layer/usecases/bible-elements';
 import { addRelation } from '@/app-layer/usecases/bible-relations';
 import { getVersion } from '@/app-layer/usecases/bible-versions';
-import { createBook, getBook, updateBook } from '@/app-layer/usecases/books';
+import { createBook, getBook } from '@/app-layer/usecases/books';
+import { patchBook } from '../helpers/books';
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors/types';
 import { ZodError } from 'zod';
 import { createAccount, workspaceCtx } from '../helpers/workspaces';
@@ -216,7 +217,7 @@ describe('sanitising on every author-text write path', () => {
         expect(book.title).toBe('Tide');
         expect(book.audience).toBe('Adult');
         clean(await getBook(ctx, book.id));
-        const updated = await updateBook(ctx, book.id, { logline: '&lt;script&gt;alert(3)&lt;/script&gt;Line' });
+        const updated = await patchBook(ctx, book.id, { logline: '&lt;script&gt;alert(3)&lt;/script&gt;Line' });
         clean(updated);
         expect(updated.logline).toBe('Line');
     });
@@ -257,7 +258,7 @@ describe('sanitising on every author-text write path', () => {
             audience: 'Ad\u0000ult',
         });
         expect(book).toMatchObject({ title: 'Tide', logline: 'Line one', genre: 'Saga', audience: 'Adult' });
-        const updated = await updateBook(ctx, book.id, { title: '&#0;Renamed\u0000', genre: '\u0000', audience: '&#0;' });
+        const updated = await patchBook(ctx, book.id, { title: '&#0;Renamed\u0000', genre: '\u0000', audience: '&#0;' });
         expect(updated).toMatchObject({ title: 'Renamed', genre: null, audience: null });
 
         const el = await createElement(ctx, bookId, {

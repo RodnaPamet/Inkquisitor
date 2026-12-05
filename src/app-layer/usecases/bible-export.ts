@@ -10,7 +10,13 @@
  * under a key a template has since dropped stays in the element's history,
  * not in the export, because an import would refuse the key); every
  * relation, written once, in the file of the element that stores it. Version
- * history is not exported: a bundle is the bible as it stands.
+ * history is not exported: a bundle is the bible as it stands. And, EXPORT-ONLY
+ * (6.H-a, #91), the newest version of each submission material of the book and
+ * the workspace's author bio, as Markdown for reading under `materials/`: the
+ * manifest declares the directory export-only and the import skips it, so a
+ * material is never written from a file (it is drafted from its own answers,
+ * D40). Query-letter variants are not carried: each is one agent's line over a
+ * version, and the letter itself is.
  *
  * BOUNDED, NEVER TRUNCATED. A book with more than `BUNDLE_MAX_ELEMENTS`
  * elements or `BUNDLE_MAX_RELATIONS` relations is refused
@@ -34,7 +40,10 @@ import { readZip, writeZip, ZipRefusal } from '@/lib/archive/zip';
 import { renderBiblePdf } from '@/lib/bible/bible-pdf';
 import { bylineFor } from '@/lib/export/book-model';
 import { ExportReadRepository } from '@/app-layer/repositories/export-file.repository';
-import { bundleFiles, type BibleBundle, type BundleElement, type BundleRelation } from '@/lib/bible/bundle-format';
+import { bundleFiles, type BibleBundle, type BundleElement, type BundleMaterial, type BundleRelation } from '@/lib/bible/bundle-format';
+import { AuthorBioVersionRepository, MaterialVersionRepository } from '@/app-layer/repositories/materials.repository';
+import { BOOK_MATERIAL_KINDS, type MaterialKind } from '@/lib/materials/vocabulary';
+import { decodeMaterialContent } from '@/lib/materials/storage';
 import { decodeFieldValue, type FieldValue } from '@/lib/bible/field-values';
 import type { BibleElementStatus, BookStage } from '@/lib/bible/kinds';
 import { slugify } from '@/lib/bible/slug';
@@ -98,6 +107,7 @@ export async function readBibleBundle(db: PrismaTx, ctx: WorkspaceRequestContext
         fields: fieldsById.get(r.id)!,
         relations: relationsById.get(r.id) ?? [],
     }));
+    const materials = await readBundleMaterials(db, ctx, bookId);
     return {
         book: {
             title: book.title,
@@ -110,7 +120,23 @@ export async function readBibleBundle(db: PrismaTx, ctx: WorkspaceRequestContext
             stage: book.stage as BookStage,
         },
         elements,
+        ...(materials.length > 0 ? { materials } : {}),
     };
+}
+
+/** The newest version of each of the book's materials, in the kinds' order, then the workspace's author bio (6.H-a, #91). */
+async function readBundleMaterials(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string): Promise<BundleMaterial[]> {
+    const newest = new Map((await MaterialVersionRepository.latestOfEach(db, ctx.workspaceId, bookId)).map((v) => [v.kind as MaterialKind, v] as const));
+    const out: BundleMaterial[] = [];
+    const add = (kind: MaterialKind, versionNumber: number, content: string) =>
+        out.push({ kind, versionNumber, items: decodeMaterialContent(kind, content).map((i) => ({ text: i.text, para: i.para })) });
+    for (const kind of BOOK_MATERIAL_KINDS) {
+        const v = newest.get(kind);
+        if (v) add(kind, v.versionNumber, v.content);
+    }
+    const bio = await AuthorBioVersionRepository.latest(db, ctx.workspaceId);
+    if (bio) add('AUTHOR_BIO', bio.versionNumber, bio.content);
+    return out;
 }
 
 export interface BibleExport {

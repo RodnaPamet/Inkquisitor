@@ -9,7 +9,7 @@
  * v9 requires. The `ColumnMeta` fields (disableTruncate / headerTooltip) are
  * typed via the module augmentation in `src/types/tanstack-table.d.ts`.
  */
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 
 import { cn, deepEqual, isClickOnInteractiveChild } from "./table-utils";
 // v9 renamed the hook `useReactTable` → `useTable`, which collides with THIS
@@ -972,6 +972,7 @@ export function Table<T extends TableRowData>({
   enableColumnResizing = false,
 }: TableProps<T>) {
   const t = useTranslations("common");
+  const format = useFormatter();
   const selectionEnabled = selectionEnabledProp ?? true;
   const visibleColumns = table.getVisibleLeafColumns();
   // Memoized on the (TanStack-memoized) visible-column array so the
@@ -1752,20 +1753,21 @@ export function Table<T extends TableRowData>({
           <div>
             <span className="hidden sm:inline-block">{t("table.viewing")}</span>{" "}
             <span className="font-medium">
-              {(
-                (pagination.pageIndex - 1) * pagination.pageSize +
-                1
-              ).toLocaleString()}
+              {format.number(
+                (pagination.pageIndex - 1) * pagination.pageSize + 1,
+              )}
               -
-              {Math.min(
-                (pagination.pageIndex - 1) * pagination.pageSize +
-                  pagination.pageSize,
-                table.getRowCount(),
-              ).toLocaleString()}
+              {format.number(
+                Math.min(
+                  (pagination.pageIndex - 1) * pagination.pageSize +
+                    pagination.pageSize,
+                  table.getRowCount(),
+                ),
+              )}
             </span>{" "}
             {t("table.of")}{" "}
             <As href={paginationAllRowsHref ?? "#"} className="font-medium">
-              {table.getRowCount().toLocaleString()}{" "}
+              {format.number(table.getRowCount())}{" "}
               {resourceName?.(table.getRowCount() !== 1) || t("table.items")}
             </As>
           </div>

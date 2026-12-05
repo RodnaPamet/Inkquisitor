@@ -47,7 +47,7 @@ exports use the name on the workspace owner's account.
 |---|---|
 | No open draft-against-bible mismatches | Nothing found by reading your scenes against the bible is waiting for your decision, and every scene with words has been read. Not assessed until the nightly reading has read a scene, and while any scene is still waiting to be read or was passed over (a scene passed over is read again once its text changes; the Continuity page says which). |
 | Every promise and clue paid off or dropped on purpose | Every promise is paid off or dropped on purpose, and every clue revealed or dropped on purpose. Open questions are not counted. Not assessed while no promise or clue is recorded. |
-| Prose notes reviewed | Every scene's prose check is up to date with its text, and every note on it is dismissed, acted on (the text changed), or its rule turned off for the book. Rules you have not turned on are not counted. Not assessed while the manuscript has no scenes. |
+| Prose notes reviewed | Every scene's prose check is up to date with its text, and every note on it is dismissed, acted on (the text changed), or its rule turned off for the book. Rules you have not turned on are not counted. A very long scene, or one with more notes than one check shows, is checked in parts: once you have handled one part's notes the next part is checked, and the scene counts as reviewed only when its last part is done (the list says "more of the scene to check once its notes are handled"). Not assessed while the manuscript has no scenes. |
 | No entries that may be stale | No entry on the Continuity page is flagged as possibly stale. Not assessed while nothing in your bible came from interview answers (nothing can be stale then). |
 
 **Dropping on purpose.** On the Continuity page, **Mark dropped** on a promise or clue asks you why, in a few words.
@@ -65,9 +65,21 @@ side by side.
 | Word count in the genre's usual range | ✓ | ✓ |
 | A logline to pitch with | ✓ | |
 | No empty scenes (every scene has words) | ✓ | ✓ |
+| A synopsis, current with your answers | ✓ | |
+| A query letter, current with your answers | ✓ | |
+| Comparable titles, current with your answers | ✓ | |
+| A blurb, current with your answers | | ✓ |
+| A store description, current with your answers | | ✓ |
+| Keywords, current with your answers | | ✓ |
+| An author bio, current with your answers | ✓ | ✓ |
 
-This list holds what can be checked from your book today. Query materials, a synopsis and store-ready files are not
-checked here yet.
+**Materials.** Each material is done when its newest version on the **Materials** page is current: none of the answers
+it was drafted from has been answered differently since, and no bible fact it cites has been set aside. A material
+whose answers have changed reads **out of date**; one you have not drafted reads **Not drafted yet**. Each links to its
+card on the Materials page (the author bio to yours, which every book shares). Until anything has been drafted — for
+this book, or your author bio — the materials read **Not assessed**.
+
+Whether an exported file is store-ready (its EPUB validated, its cover large enough) is shown on the **Exports** page.
 
 ## Word ranges
 
@@ -84,10 +96,15 @@ been reviewed is still used, and says **Range not yet reviewed**.
 | Adult science fiction | 90,000–125,000 words |
 | Adult fantasy | 90,000–120,000 words |
 | Adult horror | 80,000–100,000 words |
+| Adult historical fiction | 90,000–120,000 words |
 | Young adult (any genre) | 55,000–80,000 words |
 | Middle grade (any genre) | 30,000–55,000 words |
 
 Your book's genre and audience are read by their words: "Epic fantasy" and "Adult" find adult fantasy, "YA" finds
 young adult. The word count is **not assessed** when the genre names none of these, when it names more than one (a
 blend, such as "fantasy romance"), or when the book has no audience and its genre names none. These ranges are
-guidance about what agents and readers usually expect, not rules.
+guidance about what agents and readers usually expect, not rules. A historical romance or a historical fantasy is read
+as romance or fantasy; a historical mystery names two genres and is not assessed.
+
+**One range for both paths.** Self-publishing uses the same range as traditional submission: a genre's readers expect
+the same length whichever way the book reaches them.

@@ -279,13 +279,13 @@ content matches an inflect-compliance file must be listed).
 | `src/components/ui/table/features.ts` | `src/components/ui/table/features.ts` | `5528464fc54a8681956f3b9ce23ca9c075f0420e` | Verbatim. |
 | `src/components/ui/table/index.ts` | `src/components/ui/table/index.ts` | `5528464fc54a8681956f3b9ce23ca9c075f0420e` | Verbatim. |
 | `src/components/ui/table/infinite-scroll-sentinel.tsx` | `src/components/ui/table/infinite-scroll-sentinel.tsx` | `5528464fc54a8681956f3b9ce23ca9c075f0420e` | Verbatim apart from the `@inflect/ui` → `@inkquisitor/ui` specifier rename. |
-| `src/components/ui/table/pagination-controls.tsx` | `src/components/ui/table/pagination-controls.tsx` | `5528464fc54a8681956f3b9ce23ca9c075f0420e` | Verbatim. |
+| `src/components/ui/table/pagination-controls.tsx` | `src/components/ui/table/pagination-controls.tsx` | `5528464fc54a8681956f3b9ce23ca9c075f0420e` | Verbatim; 6.H-a (#84): the range and total formatted through next-intl's `useFormatter().number`, not `toLocaleString()`. |
 | `src/components/ui/table/pagination-utils.ts` | `src/components/ui/table/pagination-utils.ts` | `5528464fc54a8681956f3b9ce23ca9c075f0420e` | Verbatim. |
 | `src/components/ui/table/selection-toolbar.tsx` | `src/components/ui/table/selection-toolbar.tsx` | `5528464fc54a8681956f3b9ce23ca9c075f0420e` | The `TODO(swr-migration)` header dropped (no SWR in Inkquisitor). `inert` passed as a boolean (React 19 drops an empty-string `inert`); the React 18 workaround and the orange/yellow border note rewritten. |
 | `src/components/ui/table/sort-rows.ts` | `src/components/ui/table/sort-rows.ts` | `5528464fc54a8681956f3b9ce23ca9c075f0420e` | Verbatim. |
 | `src/components/ui/table/table-empty-state.tsx` | `src/components/ui/table/table-empty-state.tsx` | `5528464fc54a8681956f3b9ce23ca9c075f0420e` | Verbatim. |
 | `src/components/ui/table/table-utils.ts` | `src/components/ui/table/table-utils.ts` | `5528464fc54a8681956f3b9ce23ca9c075f0420e` | Verbatim. |
-| `src/components/ui/table/table.tsx` | `src/components/ui/table/table.tsx` | `5528464fc54a8681956f3b9ce23ca9c075f0420e` | Nucleo icon replaced by its lucide-react equivalent. |
+| `src/components/ui/table/table.tsx` | `src/components/ui/table/table.tsx` | `5528464fc54a8681956f3b9ce23ca9c075f0420e` | Nucleo icon replaced by its lucide-react equivalent; 6.H-a (#84): the footer's row range formatted through next-intl's `useFormatter().number`, not `toLocaleString()`. |
 | `src/components/ui/table/types.ts` | `src/components/ui/table/types.ts` | `5528464fc54a8681956f3b9ce23ca9c075f0420e` | Verbatim. |
 | `src/components/ui/table/use-columns-dropdown.tsx` | `src/components/ui/table/use-columns-dropdown.tsx` | `5528464fc54a8681956f3b9ce23ca9c075f0420e` | Verbatim. |
 | `src/components/ui/table/use-is-below-md.ts` | `src/components/ui/table/use-is-below-md.ts` | `5528464fc54a8681956f3b9ce23ca9c075f0420e` | Verbatim apart from the `@inflect/ui` → `@inkquisitor/ui` specifier rename. |

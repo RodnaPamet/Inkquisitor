@@ -98,6 +98,8 @@ import {
     kindDirectory,
     kindOfDirectory,
     MANIFEST_FILE,
+    MATERIALS_DIRECTORY,
+    materialOfPath,
     parseYamlFrontmatter,
     sortElements,
 } from '@/lib/bible/bundle-format';
@@ -125,7 +127,7 @@ import {
     writeFieldValues,
     type FieldEntry,
 } from './bible-common';
-import { bookWrite } from './books';
+import { bookDetailsChanges, bookWrite } from './books';
 import { normaliseRelationFieldEntries, recordRelationVersion, relationForSave, writeRelationFieldValues } from './relation-common';
 
 // ─── Shared ─────────────────────────────────────────────────────────
@@ -370,6 +372,7 @@ const yieldToEventLoop = () => new Promise<void>((resolve) => setImmediate(resol
 async function parseBundle(entries: ReadonlyMap<string, Uint8Array>, wantBook: boolean, problems: Problems): Promise<ParsedBundle> {
     let book: BundleBookFrontmatter | null = null;
     let templateFields: BundleManifest['templateFields'];
+    let exportOnly: ReadonlySet<string> = new Set();
     const manifest = entries.get(MANIFEST_FILE);
     if (!manifest) {
         problems.add({ path: MANIFEST_FILE, reason: 'MANIFEST_MISSING' });
@@ -383,7 +386,10 @@ async function parseBundle(entries: ReadonlyMap<string, Uint8Array>, wantBook: b
         const parsed = BundleManifest.safeParse(value);
         if (!parsed.success) problems.add({ path: MANIFEST_FILE, reason: 'MANIFEST_INVALID' });
         else if (parsed.data.version !== BUNDLE_VERSION) problems.add({ path: MANIFEST_FILE, reason: 'FORMAT_VERSION_UNSUPPORTED' });
-        else templateFields = parsed.data.templateFields;
+        else {
+            templateFields = parsed.data.templateFields;
+            exportOnly = new Set(parsed.data.exportOnly ?? []);
+        }
     }
     const knownKeysOf = (kind: BibleKind): ReadonlySet<string> | null => (templateFields ? new Set(templateFields[kindDirectory(kind)] ?? []) : null);
 
@@ -404,6 +410,9 @@ async function parseBundle(entries: ReadonlyMap<string, Uint8Array>, wantBook: b
             else book = parsed.data;
             continue;
         }
+        // 6.H-a (#91): a material the manifest declares export-only is skipped by its exact name; anything else in that
+        // directory is still an unexpected entry (the import reads no material, and never guesses at one).
+        if (exportOnly.has(`${MATERIALS_DIRECTORY}/`) && materialOfPath(path) !== null) continue;
         const segments = path.split('/');
         const kind = segments.length === 2 ? kindOfDirectory(segments[0]) : null;
         if (!kind || !segments[1].endsWith('.md')) {
@@ -578,20 +587,18 @@ async function applyElement(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: 
 
 /** The bundle's book details as the book's write, sanitised by `bookWrite`, keeping only what differs. */
 function bookChanges(fm: BundleBookFrontmatter, current: Awaited<ReturnType<typeof requireBook>>): BookWrite {
-    const wanted = bookWrite({
-        title: fm.title,
-        logline: fm.logline ?? null,
-        penName: fm.penName ?? null,
-        genre: fm.genre ?? null,
-        audience: fm.audience ?? null,
-        targetLength: fm.targetLength ?? null,
-        stage: fm.stage,
-    });
-    const out: BookWrite = {};
-    for (const k of Object.keys(wanted) as Array<keyof BookWrite>) {
-        if (wanted[k] !== current[k]) Object.assign(out, { [k]: wanted[k] });
-    }
-    return out;
+    return bookDetailsChanges(
+        bookWrite({
+            title: fm.title,
+            logline: fm.logline ?? null,
+            penName: fm.penName ?? null,
+            genre: fm.genre ?? null,
+            audience: fm.audience ?? null,
+            targetLength: fm.targetLength ?? null,
+            stage: fm.stage,
+        }),
+        current,
+    );
 }
 
 /**
@@ -639,7 +646,8 @@ export async function importBibleBundle(
                 for (const kind of ORDERED_KINDS) {
                     if (bundle.elements.some((e) => e.kind === kind && e.orderRank !== undefined)) await BibleElementRepository.lockOrder(db, bookId, kind);
                 }
-                const book = await requireBook(db, ctx, bookId);
+                // The book exists in this workspace (a 404 otherwise); its details are read again under their lock below.
+                await requireBook(db, ctx, bookId);
                 const bundleSlugs = new Set(bundle.elements.map((e) => e.slug));
                 const targets = new Set(bundle.elements.flatMap((e) => e.relations.map((r) => r.to)));
                 const existing = await existingBySlug(db, ctx, bookId, [...new Set([...bundleSlugs, ...targets])]);
@@ -724,7 +732,11 @@ export async function importBibleBundle(
 
                 let bookDetailsApplied = false;
                 if (wantBook && bundle.book) {
-                    const changes = bookChanges(bundle.book, book);
+                    // #82: the PATCH's lock, and the book read under it. The import writes over whatever stands (its
+                    // file is the book's details), so it compares no base version, but it bumps the version, so an open
+                    // details form is refused rather than written over.
+                    await BookRepository.lockDetails(db, bookId);
+                    const changes = bookChanges(bundle.book, await requireBook(db, ctx, bookId));
                     if (Object.keys(changes).length > 0) {
                         await BookRepository.update(db, ctx.workspaceId, bookId, changes);
                         bookDetailsApplied = true;

@@ -105,7 +105,7 @@ it('an OWNER walks the whole bible through the routes, and the audit trail holds
 
     expect((await call(relation.DELETE, 'DELETE', { bookId, relationId: str(rel.json, 'relation.id') })).status).toBe(200);
     expect((await call(element.DELETE, 'DELETE', { bookId, elementId: guild })).status).toBe(200);
-    expect(at((await call(book.PATCH, 'PATCH', { bookId }, { stage: 'DRAFTING' })).json, 'book.stage')).toBe('DRAFTING');
+    expect(at((await call(book.PATCH, 'PATCH', { bookId }, { stage: 'DRAFTING', baseVersion: 1 })).json, 'book.stage')).toBe('DRAFTING');
     expect((await call(book.DELETE, 'DELETE', { bookId })).status).toBe(200);
     expect((await call(book.GET, 'GET', { bookId })).status).toBe(404);
 

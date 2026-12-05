@@ -25,6 +25,7 @@ module.exports = {
         'anthropic-client-single-seam': require('./rules/anthropic-client-single-seam'),
         'no-raw-prompt-logging': require('./rules/no-raw-prompt-logging'),
         'no-request-derived-public-url': require('./rules/no-request-derived-public-url'),
+        'no-implicit-locale-format': require('./rules/no-implicit-locale-format'),
         'no-brand-focus-indicator': require('./rules/no-brand-focus-indicator'),
         'no-translucent-focus-indicator': require('./rules/no-translucent-focus-indicator'),
         'vector-store-single-seam': require('./rules/vector-store-single-seam'),

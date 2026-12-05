@@ -4,7 +4,7 @@
  * (a scene's or a thread's title) decrypted only for the few entries a list shows. Plain data: the pure checklist
  * (`checklist.ts`) reads it and nothing else, so every item is unit-tested without a database.
  */
-import type { PublishingPath } from './vocabulary';
+import { SUBMISSION_MATERIAL_KINDS, type MaterialCurrency, type PublishingPath, type SubmissionMaterialKind } from './vocabulary';
 
 /** Required (core) fields of a group of elements: filled of total, and the first elements that miss any. */
 export interface CoreFieldsRead {
@@ -31,6 +31,8 @@ export interface SceneRead {
     proseUncompared: boolean;
     /** Prose notes left standing on a current check: not dismissed, their rule shown for the book. */
     proseNotes: number;
+    /** The current check is one batch of a scene cut at a bound, with more of the scene still to check (6.H-a, #83). */
+    proseMore: boolean;
 }
 
 export interface ReadinessReadModel {
@@ -65,4 +67,18 @@ export interface ReadinessReadModel {
     };
     /** Some prose read was cut (the text bound): its scenes are `proseUncompared`. */
     proseCompareCut: boolean;
+    /**
+     * Phase 6.H-a (#91): the submission materials (6.3) the final checklists read — each one's newest version and
+     * whether it is current (no answer or fact it cites has changed since) — and whether the book (or the workspace's
+     * author bio) holds any material version at all.
+     */
+    materials: {
+        any: boolean;
+        byKind: Record<SubmissionMaterialKind, { state: MaterialCurrency; versionNumber: number }>;
+    };
+}
+
+/** No material drafted: every submission material NONE (a book before 6.3's materials, and tests). */
+export function noMaterialsRead(): ReadinessReadModel['materials'] {
+    return { any: false, byKind: Object.fromEntries(SUBMISSION_MATERIAL_KINDS.map((k) => [k, { state: 'NONE' as const, versionNumber: 0 }])) as ReadinessReadModel['materials']['byKind'] };
 }

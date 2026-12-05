@@ -30,10 +30,11 @@ import {
     BOOK_PEN_NAME_MAX,
     BOOK_TITLE_MAX,
     BookCreateInput,
-    BookUpdateInput,
+    BookPatchInput,
+    type BookUpdateInput,
 } from '@/app-layer/schemas/bible';
 import { runInWorkspaceContext } from '@/lib/db/rls-middleware';
-import { NotFoundError } from '@/lib/errors/types';
+import { ConflictError, NotFoundError } from '@/lib/errors/types';
 import { restorableUntil, restoreCutoff } from '@/lib/bible/book-retention';
 import { optionalBlock, optionalLine, requireBook, requiredLine } from './bible-common';
 
@@ -47,6 +48,8 @@ export interface BookView {
     audience: string | null;
     targetLength: number | null;
     stage: string;
+    /** The book details' version (6.H-a, #82): a PATCH names it as `baseVersion`. */
+    version: number;
     createdAt: string;
     updatedAt: string;
 }
@@ -63,6 +66,7 @@ function toView(b: BookRow): BookView {
         audience: b.audience,
         targetLength: b.targetLength,
         stage: b.stage,
+        version: b.version,
         createdAt: b.createdAt.toISOString(),
         updatedAt: b.updatedAt.toISOString(),
     };
@@ -112,15 +116,37 @@ export async function createBook(ctx: WorkspaceRequestContext, input: unknown): 
     });
 }
 
+/** What of `data` differs from the book as stored (the PATCH and the bundle import write only that). */
+export function bookDetailsChanges(data: BookWrite, current: BookRow): BookWrite {
+    const out: BookWrite = {};
+    for (const k of Object.keys(data) as Array<keyof BookWrite>) {
+        if (data[k] !== current[k]) Object.assign(out, { [k]: data[k] });
+    }
+    return out;
+}
+
+/**
+ * Change a book's details (Phase 6.H-a, #82). The request names `baseVersion`; under the book details' lock
+ * (`book-details:<bookId>`) a newer version refuses it 409 `VERSION_CONFLICT` with `currentVersion`, writing nothing.
+ * Only what differs is written, and a change bumps the version; a PATCH that changes nothing writes nothing.
+ */
 export async function updateBook(ctx: WorkspaceRequestContext, bookId: string, input: unknown): Promise<BookView> {
     await assertPermission(ctx, 'bible.edit');
-    const data = bookWrite(BookUpdateInput.parse(input));
+    const { baseVersion, ...details } = BookPatchInput.parse(input);
+    const data = bookWrite(details);
     return runInWorkspaceContext(ctx, async (db) => {
         await requireBook(db, ctx, bookId);
-        await BookRepository.update(db, ctx.workspaceId, bookId, data);
+        await BookRepository.lockDetails(db, bookId);
+        const current = await requireBook(db, ctx, bookId);
+        if (current.version !== baseVersion) {
+            throw new ConflictError('This book was saved by someone else since your edit began.', { reason: 'VERSION_CONFLICT', currentVersion: current.version, baseVersion });
+        }
+        const changes = bookDetailsChanges(data, current);
+        if (Object.keys(changes).length === 0) return toView(current);
+        await BookRepository.update(db, ctx.workspaceId, bookId, changes);
         await logEvent(
             ctx,
-            { action: 'BOOK_UPDATED', entityType: 'Book', entityId: bookId, details: { changed: Object.keys(data).sort() } },
+            { action: 'BOOK_UPDATED', entityType: 'Book', entityId: bookId, details: { changed: Object.keys(changes).sort() } },
             { db },
         );
         return toView(await requireBook(db, ctx, bookId));

@@ -3,13 +3,13 @@
  * (rule 6) — the path logic (both final checklists while none is chosen), and that nothing anywhere is a single score.
  */
 import { evaluateReadiness, READINESS_CHECKLIST, sceneIdsListed, submissionItemsFor } from '@/lib/readiness/checklist';
-import type { ReadinessReadModel, SceneRead } from '@/lib/readiness/read-model';
+import { noMaterialsRead, type ReadinessReadModel, type SceneRead } from '@/lib/readiness/read-model';
 import { READINESS_ITEM_IDS, READINESS_MISSING_SHOWN_MAX, type ReadinessItemId, type ReadinessItemResult } from '@/lib/readiness/vocabulary';
 
-const DETAILS = { logline: null, genre: null, audience: null, penName: null };
+const DETAILS = { logline: null, genre: null, audience: null, penName: null, version: 1 };
 
 function scene(i: number, over: Partial<SceneRead> = {}): SceneRead {
-    return { id: `s${i}`, position: i, title: null, hasPov: true, hasOutcome: true, words: 1_000, proseChecked: true, proseUncompared: false, proseNotes: 0, ...over };
+    return { id: `s${i}`, position: i, title: null, hasPov: true, hasOutcome: true, words: 1_000, proseChecked: true, proseUncompared: false, proseNotes: 0, proseMore: false, ...over };
 }
 
 /** A book where every item is DONE (a fantasy for adults of 100,000 words). */
@@ -26,7 +26,14 @@ function readyBook(): ReadinessReadModel {
         threads: { total: 3, handled: 3, unhandled: 0, firstUnhandled: [] },
         stale: { population: 2, standing: 0, firstStanding: [] },
         proseCompareCut: false,
+        materials: allCurrent(),
     };
+}
+
+/** Every submission material drafted and current. */
+function allCurrent(): ReadinessReadModel['materials'] {
+    const none = noMaterialsRead();
+    return { any: true, byKind: Object.fromEntries(Object.keys(none.byKind).map((k) => [k, { state: 'CURRENT' as const, versionNumber: 2 }])) as ReadinessReadModel['materials']['byKind'] };
 }
 
 function item(m: ReadinessReadModel, id: ReadinessItemId): ReadinessItemResult {
@@ -261,6 +268,19 @@ describe('Revision', () => {
         ]);
     });
 
+    it('prose checks: a scene cut at a bound with more to check is not reviewed, even with every shown note handled (#83)', () => {
+        const m = readyBook();
+        m.scenes = [scene(1), scene(2, { proseMore: true }), scene(3, { proseNotes: 2, proseMore: true })];
+        const r = item(m, 'revision.prose_checks');
+        expect(r).toMatchObject({ status: 'MISSING', measure: { kind: 'ratio', done: 1, total: 3 } });
+        expect(r.missing.entries.map((e) => (e.kind === 'SCENE' ? [e.id, e.lacks, e.notes] : null))).toEqual([
+            ['s2', ['MORE_NOTES'], 0],
+            ['s3', ['NOTES', 'MORE_NOTES'], 2],
+        ]);
+        m.scenes = [scene(1), scene(2)];
+        expect(item(m, 'revision.prose_checks')).toMatchObject({ status: 'DONE' });
+    });
+
     it('prose checks: no scenes is NOT assessed', () => {
         const m = readyBook();
         m.scenes = [];
@@ -300,5 +320,37 @@ describe('Submission', () => {
         expect(ids.length).toBeLessThanOrEqual(3 * READINESS_MISSING_SHOWN_MAX);
         expect(ids).toContain('s2');
         expect(ids).not.toContain('s50');
+    });
+});
+
+describe('Submission materials (6.H-a, #91)', () => {
+    const MATERIAL_ITEMS = [
+        ['submission.synopsis', 'SYNOPSIS'],
+        ['submission.query_letter', 'QUERY_LETTER'],
+        ['submission.comparable_titles', 'COMPARABLE_TITLES'],
+        ['submission.blurb', 'BLURB'],
+        ['submission.store_description', 'STORE_DESCRIPTION'],
+        ['submission.keywords', 'KEYWORDS'],
+        ['submission.author_bio', 'AUTHOR_BIO'],
+    ] as const;
+
+    it('no material drafted at all is NOT assessed (rule 6), never missing or done — and links to the material', () => {
+        const m = { ...readyBook(), materials: noMaterialsRead() };
+        for (const [id, material] of MATERIAL_ITEMS) expect(item(m, id)).toMatchObject({ status: 'NOT_ASSESSED', reason: 'NO_MATERIALS', link: { to: 'material', material } });
+    });
+
+    it('a current material is DONE with its version; an outdated one or none is MISSING naming its state', () => {
+        const m = readyBook();
+        expect(item(m, 'submission.synopsis')).toMatchObject({ status: 'DONE', measure: { kind: 'material', state: 'CURRENT', versionNumber: 2 } });
+        m.materials.byKind.SYNOPSIS = { state: 'OUTDATED', versionNumber: 3 };
+        m.materials.byKind.BLURB = { state: 'NONE', versionNumber: 0 };
+        expect(item(m, 'submission.synopsis')).toMatchObject({ status: 'MISSING', missing: { entries: [{ kind: 'MATERIAL', material: 'SYNOPSIS', state: 'OUTDATED' }], total: 1 } });
+        expect(item(m, 'submission.blurb')).toMatchObject({ status: 'MISSING', missing: { entries: [{ kind: 'MATERIAL', material: 'BLURB', state: 'NONE' }] } });
+    });
+
+    it('each path lists its own materials, the author bio on both', () => {
+        const ids = (path: 'TRADITIONAL' | 'SELF_PUBLISHING') => submissionItemsFor(path).map((d) => d.id).filter((id) => MATERIAL_ITEMS.some(([i]) => i === id));
+        expect(ids('TRADITIONAL')).toEqual(['submission.synopsis', 'submission.query_letter', 'submission.comparable_titles', 'submission.author_bio']);
+        expect(ids('SELF_PUBLISHING')).toEqual(['submission.blurb', 'submission.store_description', 'submission.keywords', 'submission.author_bio']);
     });
 });

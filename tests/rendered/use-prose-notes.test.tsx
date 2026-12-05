@@ -8,16 +8,16 @@
 import { act, renderHook } from '@testing-library/react';
 import { useProseNotes } from '@/components/manuscript/use-prose-notes';
 
-type Answer = { status: string; findings: unknown[] };
+type Answer = { status: string; findings: unknown[]; batch?: { number: number; more: boolean; handled: boolean } };
 
 function respond(answers: Answer[], posts: string[]) {
     const fetchMock = jest.fn(async (url: string, init?: { method?: string }) => {
         if (init?.method === 'POST') {
             posts.push(url);
-            return { ok: true, status: 200, json: async () => ({ scheduled: 'SCHEDULED' }) };
+            return { ok: true, status: 200, json: async () => ({ scheduled: 'SCHEDULED', dismissed: true, nextBatch: 'SCHEDULED' }) };
         }
         const a = answers.length > 1 ? answers.shift()! : answers[0];
-        const body = { sceneId: 's', checkedRevision: 1, textCut: false, findingsCut: false, wordsChecked: 3, readability: null, styleSheetElementId: null, rulesNotRun: [], dismissed: 0, hiddenByRule: 0, ...a };
+        const body = { sceneId: 's', checkedRevision: 1, textCut: false, findingsCut: false, batch: { number: 1, more: false, handled: false }, wordsChecked: 3, readability: null, styleSheetElementId: null, rulesNotRun: [], dismissed: 0, hiddenByRule: 0, ...a };
         return { ok: true, status: 200, json: async () => body };
     });
     global.fetch = fetchMock as unknown as typeof fetch;
@@ -115,4 +115,36 @@ it('a reader’s check that never lands is stalled too (no ask is made for a rea
     }
     expect(posts).toEqual([]);
     expect(result.current.stalled).toBe(true);
+});
+
+it('6.H-a (#83): dismissing a batch’s last note reads on until the next batch lands, then stops', async () => {
+    const posts: string[] = [];
+    const note = { id: 'f1', ruleId: 'intensifiers', severity: 'NOTE', start: 0, end: 4, matched: 'very', params: {}, suggestion: null };
+    const fetchMock = respond(
+        [
+            { status: 'CHECKED', findings: [note], batch: { number: 1, more: true, handled: false } },
+            { status: 'CHECKED', findings: [], batch: { number: 1, more: true, handled: true } },
+            { status: 'CHECKED', findings: [{ ...note, id: 'f2' }], batch: { number: 2, more: false, handled: false } },
+        ],
+        posts,
+    );
+    const { result } = renderHook(() => useProseNotes({ workspaceSlug: 'w', bookId: 'b', sceneId: 's', canEdit: true, revision: 1, firstReadMs: 100, rereadMs: 50 }));
+    await tick(1);
+    await flush();
+    expect(result.current.view?.batch.number).toBe(1);
+    await act(async () => {
+        await result.current.dismiss('f1');
+    });
+    expect(posts).toEqual(['/api/w/w/books/b/manuscript/prose-checks/dismissals']);
+    for (let i = 0; i < 3; i++) {
+        await tick(60);
+        await flush();
+    }
+    expect(result.current.view?.batch.number).toBe(2);
+    const reads = fetchMock.mock.calls.length;
+    for (let i = 0; i < 5; i++) {
+        await tick(60);
+        await flush();
+    }
+    expect(fetchMock.mock.calls.length).toBe(reads);
 });

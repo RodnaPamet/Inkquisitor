@@ -8,7 +8,8 @@
  */
 import { randomBytes } from 'node:crypto';
 import { prisma } from '@/lib/db';
-import { createBook, deleteBook, updateBook } from '@/app-layer/usecases/books';
+import { createBook, deleteBook } from '@/app-layer/usecases/books';
+import { patchBook } from '../helpers/books';
 import { createElement, updateElementFields } from '@/app-layer/usecases/bible-elements';
 import { createThread, deleteThread, dismissStaleFlag, getContinuityPage, updateThread } from '@/app-layer/usecases/continuity';
 import { createChapter, createScene, deleteChapter, deleteScene } from '@/app-layer/usecases/manuscript';
@@ -20,6 +21,13 @@ import { getBookReadiness, setPublishingPath } from '@/app-layer/usecases/readin
 import { runWithoutRls } from '@/lib/db/rls-middleware';
 import type { BookReadinessView, ReadinessItemId, ReadinessItemResult } from '@/lib/readiness/vocabulary';
 import { answerAbout, citeAnswers } from '../helpers/continuity';
+import { seedMaterials } from '../helpers/materials';
+import { seedFactLayer } from '../helpers/facts';
+import { seedDraftMismatch } from '../helpers/manuscript';
+import { moveElementInOrder } from '@/app-layer/usecases/bible-order';
+import { decideFactProposal } from '@/app-layer/usecases/fact-proposals';
+import { decideDraftMismatch } from '@/app-layer/usecases/draft-mismatches';
+import { saveMaterialAnswers } from '@/app-layer/usecases/materials';
 import { addMember, createAccount, createBareUser, workspaceCtx } from '../helpers/workspaces';
 
 afterAll(() => prisma.$disconnect());
@@ -71,11 +79,11 @@ describe('never cached past a change (6.H item 4)', () => {
         const ctx = workspaceCtx(await createAccount());
         const book = await newBook(ctx);
         expect(itemOf(await getBookReadiness(ctx, book.id), 'concept.logline').status).toBe('MISSING');
-        await updateBook(ctx, book.id, { logline: 'A keeper must relight the lamp before the ferry comes in.', genre: 'Literary fiction', audience: 'Adult' });
+        await patchBook(ctx, book.id, { logline: 'A keeper must relight the lamp before the ferry comes in.', genre: 'Literary fiction', audience: 'Adult' });
         let v = await getBookReadiness(ctx, book.id);
         expect(itemOf(v, 'concept.logline').status).toBe('DONE');
         expect(itemOf(v, 'concept.genre_audience').status).toBe('DONE');
-        expect(v.details).toEqual({ logline: 'A keeper must relight the lamp before the ferry comes in.', genre: 'Literary fiction', audience: 'Adult', penName: null });
+        expect(v.details).toEqual({ logline: 'A keeper must relight the lamp before the ferry comes in.', genre: 'Literary fiction', audience: 'Adult', penName: null, version: 2 });
 
         // The premise: created (its core fields empty), then filled field by field.
         const premise = await createElement(ctx, book.id, { kind: 'PREMISE', name: 'The seed' });
@@ -108,8 +116,84 @@ describe('never cached past a change (6.H item 4)', () => {
         expect(itemOf(await getBookReadiness(ctx, book.id), 'draft.scenes_pov_outcome').status).toBe('DONE');
         // The word count is assessed against the range its genre names (literary fiction for adults) — and is short.
         expect(itemOf(await getBookReadiness(ctx, book.id), 'draft.word_count')).toMatchObject({ status: 'MISSING', measure: { kind: 'words', position: 'BELOW', range: { key: 'adult-literary', reviewed: false } } });
-        await updateBook(ctx, book.id, { genre: 'Gardening' });
+        await patchBook(ctx, book.id, { genre: 'Gardening' });
         expect(itemOf(await getBookReadiness(ctx, book.id), 'draft.word_count')).toMatchObject({ status: 'NOT_ASSESSED', reason: 'GENRE_UNMAPPED' });
+    });
+});
+
+describe('never cached past a change: the outline, continuity, the draft and the path (6.H-a, item 4)', () => {
+    it('each of them is in the very next read', async () => {
+        const ctx = workspaceCtx(await createAccount());
+        const book = await newBook(ctx, { genre: 'Literary fiction', audience: 'Adult' });
+
+        // A beat: created unplaced, then placed in the story order.
+        const beat = await createElement(ctx, book.id, { kind: 'PLOT_BEAT', name: 'The light fails' });
+        expect(itemOf(await getBookReadiness(ctx, book.id), 'outline.beats_placed')).toMatchObject({ status: 'MISSING', measure: { kind: 'ratio', done: 0, total: 1 } });
+        await moveElementInOrder(ctx, book.id, beat.id, { baseVersion: beat.versionNumber, after: null, before: null });
+        expect(itemOf(await getBookReadiness(ctx, book.id), 'outline.beats_placed')).toMatchObject({ status: 'DONE', measure: { kind: 'ratio', done: 1, total: 1 } });
+
+        // A contradiction: raised by the fact layer, then decided.
+        await seedFactLayer(ctx, book.id, 'cache');
+        expect(itemOf(await getBookReadiness(ctx, book.id), 'outline.contradictions')).toMatchObject({ status: 'MISSING', measure: { kind: 'open', open: 1 } });
+        const contradiction = (await getContinuityPage(ctx, book.id)).contradictions.items[0];
+        await decideFactProposal(ctx, book.id, contradiction.id, { decision: 'INVALIDATE' });
+        expect(itemOf(await getBookReadiness(ctx, book.id), 'outline.contradictions')).toMatchObject({ status: 'DONE', measure: { kind: 'open', open: 0 } });
+
+        // A promise: open, then paid off.
+        const promise = await createThread(ctx, book.id, { kind: 'PROMISE', title: 'The second lamp' });
+        expect(itemOf(await getBookReadiness(ctx, book.id), 'revision.threads').status).toBe('MISSING');
+        await updateThread(ctx, book.id, promise.id, { baseVersion: 1, state: 'PAID_OFF' });
+        expect(itemOf(await getBookReadiness(ctx, book.id), 'revision.threads').status).toBe('DONE');
+
+        // A draft mismatch: raised by the night's reading, then decided.
+        const chapter = await createChapter(ctx, book.id, { title: 'One' });
+        const { mismatchId, sceneId } = await seedDraftMismatch(ctx, book.id, chapter.id);
+        expect(itemOf(await getBookReadiness(ctx, book.id), 'revision.draft_mismatches')).toMatchObject({ status: 'MISSING', measure: { kind: 'open', open: 1 } });
+        await decideDraftMismatch(ctx, book.id, mismatchId, { decision: 'BOTH_TRUE', explanation: 'Her eyes change colour in lamplight.' });
+        expect(itemOf(await getBookReadiness(ctx, book.id), 'revision.draft_mismatches')).toMatchObject({ status: 'DONE', measure: { kind: 'open', open: 0 } });
+
+        // The word count moves with the words.
+        const before = itemOf(await getBookReadiness(ctx, book.id), 'draft.word_count').measure;
+        const scene = await prisma.manuscriptScene.findUniqueOrThrow({ where: { id: sceneId }, select: { revision: true } });
+        await saveSceneText(ctx, book.id, sceneId, { html: `<p>${'Word '.repeat(500)}</p>`, baseRevision: scene.revision }, { enqueueProseCheck: async () => undefined });
+        const after = itemOf(await getBookReadiness(ctx, book.id), 'draft.word_count').measure;
+        expect(before).toMatchObject({ kind: 'words' });
+        expect(after).toMatchObject({ kind: 'words', words: 500 });
+        expect(after).not.toEqual(before);
+
+        // The path: chosen, then cleared.
+        await setPublishingPath(ctx, book.id, { path: 'TRADITIONAL' });
+        expect((await getBookReadiness(ctx, book.id)).submission.map((c) => c.path)).toEqual(['TRADITIONAL']);
+        await setPublishingPath(ctx, book.id, { path: null });
+        expect((await getBookReadiness(ctx, book.id)).submission.map((c) => c.path)).toEqual(['TRADITIONAL', 'SELF_PUBLISHING']);
+    });
+});
+
+describe('submission materials on the checklist (6.H-a, #91)', () => {
+    it('no material is not assessed; a drafted one is current; a changed answer makes it outdated at the next read', async () => {
+        const ctx = workspaceCtx(await createAccount());
+        const book = await newBook(ctx);
+        let v = await getBookReadiness(ctx, book.id);
+        expect(itemOf(v, 'submission.query_letter', 'TRADITIONAL')).toMatchObject({ status: 'NOT_ASSESSED', reason: 'NO_MATERIALS', link: { to: 'material', material: 'QUERY_LETTER' } });
+        expect(itemOf(v, 'submission.author_bio', 'SELF_PUBLISHING')).toMatchObject({ status: 'NOT_ASSESSED', reason: 'NO_MATERIALS' });
+
+        await seedMaterials(ctx, book.id, 'kestrel');
+        v = await getBookReadiness(ctx, book.id);
+        expect(itemOf(v, 'submission.query_letter', 'TRADITIONAL')).toMatchObject({ status: 'DONE', measure: { kind: 'material', state: 'CURRENT', versionNumber: 1 } });
+        expect(itemOf(v, 'submission.synopsis', 'TRADITIONAL')).toMatchObject({ status: 'MISSING', missing: { entries: [{ kind: 'MATERIAL', material: 'SYNOPSIS', state: 'NONE' }] } });
+        // The bio is the workspace's, on both paths.
+        expect(itemOf(v, 'submission.author_bio', 'TRADITIONAL').status).toBe('DONE');
+        expect(itemOf(v, 'submission.author_bio', 'SELF_PUBLISHING').status).toBe('DONE');
+
+        // Re-answering what the letter cites leaves the drafted version behind the answers.
+        await saveMaterialAnswers(ctx, book.id, 'QUERY_LETTER', { answers: [{ key: 'hook', text: 'Wren must choose between the lighthouse and the ferry.' }] });
+        v = await getBookReadiness(ctx, book.id);
+        expect(itemOf(v, 'submission.query_letter', 'TRADITIONAL')).toMatchObject({ status: 'MISSING', measure: { kind: 'material', state: 'OUTDATED', versionNumber: 1 } });
+        // Another book of the workspace sees the bio, never this book's letter.
+        const other = await newBook(ctx);
+        const w = await getBookReadiness(ctx, other.id);
+        expect(itemOf(w, 'submission.author_bio', 'TRADITIONAL').status).toBe('DONE');
+        expect(itemOf(w, 'submission.query_letter', 'TRADITIONAL')).toMatchObject({ status: 'MISSING', measure: { kind: 'material', state: 'NONE' } });
     });
 });
 

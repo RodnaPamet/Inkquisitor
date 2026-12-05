@@ -30,7 +30,7 @@ import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { logEvent } from '@/app-layer/events/audit';
 import { enqueue } from '@/app-layer/jobs/queue';
 import { assertPermission } from '@/app-layer/policies/permission.policy';
-import { ExportCoverRepository, ExportFileRepository, ExportReadRepository, type CoverRow, type ExportRow } from '@/app-layer/repositories/export-file.repository';
+import { ExportCoverRepository, ExportFileRepository, ExportReadRepository, ExportSnapshotRepository, type CoverRow, type ExportRow } from '@/app-layer/repositories/export-file.repository';
 import { runInWorkspaceContext } from '@/lib/db/rls-middleware';
 import { AppError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@/lib/errors/types';
 import { coverObjectKey, decodeValidationMessages } from '@/lib/export/storage';
@@ -166,7 +166,7 @@ export function exportView(row: ExportRow, sentences: string[], now: number = Da
         createdAt: row.createdAt.toISOString(),
         finishedAt: row.finishedAt?.toISOString() ?? null,
         expiresAt: row.expiresAt?.toISOString() ?? null,
-        versionKeptUntil: row.snapshot ? snapshotKeptUntil(row.snapshot.createdAt).toISOString() : null,
+        versionKeptUntil: row.snapshot ? snapshotKeptUntil(row.snapshot.lastUsedAt).toISOString() : null,
         versionGone: row.snapshotId === null && (state.status === 'READY' || state.status === 'EXPIRED'),
     };
 }
@@ -275,6 +275,12 @@ export async function rebuildExport(ctx: WorkspaceRequestContext, bookId: string
             throw new ConflictError('This export recorded no version to build again.', { reason: 'NOT_REBUILDABLE' });
         }
         await assertRoomInFlight(db, ctx, bookId);
+        // #88: a rebuild uses the version again, so its year starts again, under its content lock (taken after the
+        // request lock, the retention's order).
+        const snap = await ExportSnapshotRepository.findMeta(db, ctx.workspaceId, original.snapshotId);
+        if (!snap) throw new ConflictError('This export recorded no version to build again.', { reason: 'NOT_REBUILDABLE' });
+        await ExportSnapshotRepository.lockContent(db, bookId, snap.kind, snap.contentHash);
+        await ExportSnapshotRepository.markUsed(db, ctx.workspaceId, snap.id);
         const created = await ExportFileRepository.create(db, ctx.workspaceId, {
             bookId,
             kind: original.kind,

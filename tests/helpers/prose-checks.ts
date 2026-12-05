@@ -14,6 +14,8 @@ export interface CheckOptions {
     alex?: boolean;
     characters?: Array<{ id: string; name: string }>;
     baseline?: WordBaseline | null;
+    /** The batch's start (6.H-a, #83). */
+    from?: number;
 }
 
 export function sheetOf(fields: Record<string, FieldValue> | null | undefined): CompiledStyleSheet {
@@ -32,6 +34,7 @@ export function check(input: string, opts: CheckOptions = {}): ProseCheckOutput 
         characters: opts.characters ?? [],
         baseline: opts.baseline ?? null,
         sentenceKey: (rule, sentence) => `${rule}|${sentence}`,
+        from: opts.from,
     });
     return { ...out, text: prose.text };
 }

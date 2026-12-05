@@ -8,13 +8,16 @@
  *   PRINT_PDF         the print interior at `trim`; `bookFont` embedded as in the EPUB.
  *   BIBLE_PDF         the bible as PDF (the 1.3 renderer).
  *   BIBLE_MARKDOWN    the bible's Markdown bundle (the zip the 1.3 import reads).
+ *   MANUSCRIPT_MARKDOWN  the manuscript as one plain CommonMark file (6.H-a, #86), from the same recorded version as
+ *                     the DOCX, the EPUB and the PDF: the title and byline, part and chapter headings, scenes parted by
+ *                     `* * *`, no scene titles (an author's working labels are not printed).
  *
  * Client-safe: no server import, so the exports page builds its form from the same lists.
  */
 import { z } from 'zod';
 import { DEFAULT_TRIM_SIZE, TRIM_SIZE_IDS, type TrimSizeId } from './trim-sizes';
 
-export const EXPORT_KINDS = ['MANUSCRIPT_DOCX', 'EPUB', 'PRINT_PDF', 'BIBLE_PDF', 'BIBLE_MARKDOWN'] as const;
+export const EXPORT_KINDS = ['MANUSCRIPT_DOCX', 'EPUB', 'PRINT_PDF', 'MANUSCRIPT_MARKDOWN', 'BIBLE_PDF', 'BIBLE_MARKDOWN'] as const;
 export type ExportKindCode = (typeof EXPORT_KINDS)[number];
 
 export const EXPORT_STATUSES = ['QUEUED', 'RUNNING', 'READY', 'FAILED', 'EXPIRED'] as const;
@@ -30,7 +33,7 @@ export const BOOK_FONTS = ['EB_GARAMOND', 'LIBRE_BASKERVILLE'] as const;
 export type BookFont = (typeof BOOK_FONTS)[number];
 
 /** Which kinds read the manuscript (and so need a scene with words: rule 6) and which the bible. */
-export const MANUSCRIPT_KINDS: readonly ExportKindCode[] = ['MANUSCRIPT_DOCX', 'EPUB', 'PRINT_PDF'];
+export const MANUSCRIPT_KINDS: readonly ExportKindCode[] = ['MANUSCRIPT_DOCX', 'EPUB', 'PRINT_PDF', 'MANUSCRIPT_MARKDOWN'];
 export const BIBLE_KINDS: readonly ExportKindCode[] = ['BIBLE_PDF', 'BIBLE_MARKDOWN'];
 export function readsManuscript(kind: ExportKindCode): boolean {
     return MANUSCRIPT_KINDS.includes(kind);
@@ -49,6 +52,7 @@ export const ExportRequestSchema = z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('MANUSCRIPT_DOCX'), docxFont: z.enum(DOCX_FONTS).default('TIMES_NEW_ROMAN') }).strict(),
     z.object({ kind: z.literal('EPUB'), bookFont: z.enum(BOOK_FONTS).default('EB_GARAMOND'), cover: z.boolean().default(true) }).strict(),
     z.object({ kind: z.literal('PRINT_PDF'), bookFont: z.enum(BOOK_FONTS).default('EB_GARAMOND'), trim: z.enum(TRIM_SIZE_IDS).default(DEFAULT_TRIM_SIZE) }).strict(),
+    z.object({ kind: z.literal('MANUSCRIPT_MARKDOWN') }).strict(),
     z.object({ kind: z.literal('BIBLE_PDF') }).strict(),
     z.object({ kind: z.literal('BIBLE_MARKDOWN') }).strict(),
 ]);
@@ -109,6 +113,7 @@ export const EXPORT_CONTENT_TYPE: Readonly<Record<ExportKindCode, string>> = {
     MANUSCRIPT_DOCX: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     EPUB: 'application/epub+zip',
     PRINT_PDF: 'application/pdf',
+    MANUSCRIPT_MARKDOWN: 'text/markdown; charset=utf-8',
     BIBLE_PDF: 'application/pdf',
     BIBLE_MARKDOWN: 'application/zip',
 };
@@ -117,6 +122,7 @@ const SUFFIX: Readonly<Record<ExportKindCode, string>> = {
     MANUSCRIPT_DOCX: '-manuscript.docx',
     EPUB: '.epub',
     PRINT_PDF: '-print.pdf',
+    MANUSCRIPT_MARKDOWN: '-manuscript.md',
     BIBLE_PDF: '-bible.pdf',
     BIBLE_MARKDOWN: '-bible.zip',
 };
@@ -133,15 +139,16 @@ export const COVER_MAX_BYTES = 10 * 1024 * 1024;
 /** Days a ready file is kept (D39: the newest of each kind per book, 30 days). */
 export const EXPORT_RETENTION_DAYS = 30;
 /**
- * Days a recorded version (`ExportSnapshot`) is kept from its creation (owner decision 2026-12-04), whatever its
- * exports' files do: the daily retention job deletes an older one that no unexpired export (queued, running, or ready
- * with its file kept) names. An export whose version is gone can no longer be rebuilt exactly.
+ * Days a recorded version (`ExportSnapshot`) is kept from its LAST USE (owner decision 2026-12-04, #88: its creation,
+ * and every later export that names it — a build of equal content or a rebuild — renews the year), whatever its
+ * exports' files do: the daily retention job deletes a version unused for longer that no unexpired export (queued,
+ * running, or ready with its file kept) names. An export whose version is gone can no longer be rebuilt exactly.
  */
 export const EXPORT_SNAPSHOT_RETENTION_DAYS = 365;
 
-/** When a version recorded at `createdAt` is deleted at the earliest. */
-export function snapshotKeptUntil(createdAt: Date): Date {
-    return new Date(createdAt.getTime() + EXPORT_SNAPSHOT_RETENTION_DAYS * 24 * 3600 * 1000);
+/** When a version last used at `lastUsedAt` is deleted at the earliest. */
+export function snapshotKeptUntil(lastUsedAt: Date): Date {
+    return new Date(lastUsedAt.getTime() + EXPORT_SNAPSHOT_RETENTION_DAYS * 24 * 3600 * 1000);
 }
 
 /** Exports listed on the page at most (newest first). */

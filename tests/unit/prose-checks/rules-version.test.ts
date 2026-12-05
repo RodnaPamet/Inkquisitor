@@ -28,6 +28,8 @@ const RECORDED: Readonly<Record<number, string>> = {
     2: 'sha256:f3d92f19b729f3f22fb53d10b264f0b9d7417f4213e1c503dbac358447f2e206',
     // The 5.H-b review: the elided-word speech opening, the auxiliary's infinitive, the opt-in rules (held-out usefulness).
     3: 'sha256:33dee81219b17c65a0ff5e41be4eba30846697fd6a6b91dc5bdc7242ad94c0e4',
+    // 6.H-a (#83): a cut check keeps what it found before its split and names the next batch.
+    4: 'sha256:834b3851cf671ccab9e58ba8bfc91c85fd8ec437a6a30ef27588fc6eeb16b1d3',
 };
 
 /** The source files `file` imports at run time (relative or `@/`), resolved to repository paths. */

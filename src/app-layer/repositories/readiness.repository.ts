@@ -30,6 +30,8 @@ export interface SceneFactRow {
     checkTextKey: string | null;
     checkRulesVersion: number | null;
     checkConfigKey: string | null;
+    /** The check is one batch of a cut scene with more after it (6.H-a, #83). */
+    checkMore: boolean;
 }
 
 export interface CoreFieldRows {
@@ -109,7 +111,8 @@ export const ReadinessRepository = {
             SELECT s."id", s."chapterId", c."partId", p."rank" AS "partRank", c."rank" AS "chapterRank", s."rank" AS "sceneRank",
                    s."revision", s."wordCount", (s."povElementId" IS NOT NULL) AS "hasPov", (sc."outcome" IS NOT NULL) AS "hasOutcome",
                    octet_length(s."text")::int AS "textBytes",
-                   pc."revision" AS "checkRevision", pc."textKey" AS "checkTextKey", pc."rulesVersion" AS "checkRulesVersion", pc."configKey" AS "checkConfigKey"
+                   pc."revision" AS "checkRevision", pc."textKey" AS "checkTextKey", pc."rulesVersion" AS "checkRulesVersion", pc."configKey" AS "checkConfigKey",
+                   (pc."nextFrom" IS NOT NULL) AS "checkMore"
             FROM "ManuscriptScene" s
             JOIN "ManuscriptChapter" c ON c."workspaceId" = s."workspaceId" AND c."bookId" = s."bookId" AND c."id" = s."chapterId"
             JOIN "ManuscriptPart" p ON p."workspaceId" = c."workspaceId" AND p."bookId" = c."bookId" AND p."id" = c."partId"
@@ -195,5 +198,35 @@ export const ReadinessRepository = {
             ORDER BY f."raisedAt" DESC, f."id"
             LIMIT ${take}`;
         return { population: counts?.population ?? 0, standing: counts?.standing ?? 0, first };
+    },
+
+    /**
+     * Phase 6.H-a (#91): the ids of each material question's LATEST answer revision of a book (a cleared answer is a
+     * revision too), and of the workspace's author bio. Ids only, no text: a material version citing any other answer
+     * id was drafted from an answer since revised. Bounded by the question catalogue.
+     */
+    async latestMaterialAnswerIds(db: Db, workspaceId: string, bookId: string, take: number): Promise<string[]> {
+        const rows = await db.$queryRaw<Array<{ id: string }>>`
+            SELECT DISTINCT ON ("kind", "questionKey") "id" FROM "MaterialAnswer"
+            WHERE "workspaceId" = ${workspaceId} AND "bookId" = ${bookId}
+            ORDER BY "kind", "questionKey", "revision" DESC
+            LIMIT ${take}`;
+        return rows.map((r) => r.id);
+    },
+
+    async latestBioAnswerIds(db: Db, workspaceId: string, take: number): Promise<string[]> {
+        const rows = await db.$queryRaw<Array<{ id: string }>>`
+            SELECT DISTINCT ON ("questionKey") "id" FROM "AuthorBioAnswer"
+            WHERE "workspaceId" = ${workspaceId}
+            ORDER BY "questionKey", "revision" DESC
+            LIMIT ${take}`;
+        return rows.map((r) => r.id);
+    },
+
+    /** Of `ids`, the book's facts still live (not invalidated): a material citing another fact is out of date. */
+    async liveFactIds(db: Db, workspaceId: string, bookId: string, ids: readonly string[]): Promise<string[]> {
+        if (ids.length === 0) return [];
+        const rows = await db.storyFact.findMany({ where: { workspaceId, bookId, id: { in: [...ids] }, supersededAt: null }, select: { id: true }, take: ids.length });
+        return rows.map((r) => r.id);
     },
 };

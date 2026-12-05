@@ -6,7 +6,7 @@ import { signUp } from './helpers';
 /**
  * Exports end to end (Phase 6.2, D39), on the production build with the EXPORTER running beside it (playwright.config.ts
  * starts `scripts/exporter.ts`, the export queue's only consumer): a small book's manuscript is requested as a DOCX
- * and its bible as Markdown from the Exports page, each is built by the exporter while the page polls, and each
+ * and as Markdown (#86), and its bible as Markdown from the Exports page, each is built by the exporter while the page polls, and each
  * downloads through its signed URL — the DOCX holding the scene's words in standard manuscript format, the Markdown
  * bundle the bible's entry.
  */
@@ -26,7 +26,7 @@ async function requestAndDownload(page: Page, kindLabel: string): Promise<Downlo
     return download;
 }
 
-test('request a DOCX and a Markdown bible from the Exports page, built by the exporter, and download both', async ({ page }) => {
+test('request a DOCX, a Markdown manuscript and a Markdown bible from the Exports page, built by the exporter, and download each', async ({ page }) => {
     test.setTimeout(150_000);
     const slug = await signUp(page);
     const api = page.request;
@@ -53,6 +53,15 @@ test('request a DOCX and a Markdown bible from the Exports page, built by the ex
     const header = Object.entries(docxFiles).filter(([n]) => /^word\/header\d*\.xml$/.test(n)).map(([, b]) => strFromU8(b)).join('');
     expect(header).toContain('THE LAMP ROOM');
 
+    // The manuscript as plain Markdown (6.H-a, #86): the chapter as a heading, the scene's words, no scene title.
+    const plain = await requestAndDownload(page, 'Manuscript (Markdown)');
+    expect(plain.suggestedFilename()).toMatch(/-manuscript\.md$/);
+    const text = await readFile((await plain.path())!, 'utf8');
+    expect(text).toMatch(/^# The Lamp Room\n/);
+    expect(text).toContain('## The Stair');
+    expect(text).toContain('The lamp had not been lit for nine years.');
+    expect(text).not.toContain('Dawn');
+
     const md = await requestAndDownload(page, 'Bible (Markdown)');
     expect(md.suggestedFilename()).toMatch(/\.zip$/);
     const mdFiles = unzipSync(new Uint8Array(await readFile((await md.path())!)));
@@ -62,5 +71,6 @@ test('request a DOCX and a Markdown bible from the Exports page, built by the ex
 
     // A READY row says when its file goes and that it can be rebuilt; the list holds both.
     await expect(main.getByRole('row').filter({ hasText: 'Manuscript (DOCX)' })).toHaveCount(1);
+    await expect(main.getByRole('row').filter({ hasText: 'Manuscript (Markdown)' })).toHaveCount(1);
     await expect(main.getByRole('row').filter({ hasText: 'Bible (Markdown)' })).toHaveCount(1);
 });

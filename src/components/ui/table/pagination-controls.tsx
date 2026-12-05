@@ -20,7 +20,7 @@
  *   // PaginationControls is rendered automatically in the table footer.
  */
 
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 
 import { cn } from "./table-utils";
 import { Button } from "../button";
@@ -68,6 +68,7 @@ export function PaginationControls({
   className,
 }: PaginationControlsProps) {
   const t = useTranslations("common");
+  const format = useFormatter();
   const meta: PaginationMeta = { page, pageSize, totalCount };
   const state = getPaginationState(meta);
 
@@ -101,14 +102,14 @@ export function PaginationControls({
       <div>
         <span className="hidden sm:inline-block">{t("table.viewing")}</span>{" "}
         <span className="font-medium">
-          {range.from.toLocaleString()}–{range.to.toLocaleString()}
+          {format.number(range.from)}–{format.number(range.to)}
         </span>{" "}
         {t("table.of")}{" "}
         <As
           href={allRowsHref ?? "#"}
           className={cn("font-medium", allRowsHref && "hover:underline")}
         >
-          {range.total.toLocaleString()}{" "}
+          {format.number(range.total)}{" "}
           {resourceName?.(range.total !== 1) ?? t("table.items")}
         </As>
       </div>
