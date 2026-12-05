@@ -12,6 +12,8 @@ import { useTranslations } from 'next-intl';
 import type { BibleKind } from '@/lib/bible/kinds';
 import { packOfName } from '@/lib/interview/setup';
 import type { StopReason } from '@/lib/interview/vocabulary';
+import { isPlanQuestionsStop } from '@/lib/interview/stop';
+import { usePlanRefusalMessage } from '@/components/billing/plan-refusal-message';
 
 /**
  * Every stop reason, worded. Keyed on the closed `StopReason` list, so a
@@ -89,6 +91,8 @@ export function useStopMessage(): (reason: string | null, detail?: unknown) => s
     return useCallback(
         (reason: string | null, detail?: unknown) => {
             if (reason === 'PACK_CHANGED' && stopProblemOf(detail) === 'PACK_NOT_PINNED') return t('PACK_NOT_PINNED');
+            // Phase 7.1 (D43): QUESTION_BUDGET naming the plan's month is a pause, not the session's own number reached.
+            if (isPlanQuestionsStop(reason, detail)) return t('PLAN_QUESTIONS');
             if (reason && reason in STOP_MESSAGE_KEYS) return t(STOP_MESSAGE_KEYS[reason as StopReason]);
             return t('generic');
         },
@@ -116,8 +120,12 @@ export function refusedPackNames(details: unknown): string[] {
 export function useInterviewErrorMessage(kindLabels?: Partial<Record<BibleKind, string>>): (reason: string | null, status?: number, details?: unknown) => string {
     const t = useTranslations('interview.errors');
     const tPersona = useTranslations('interview.personas');
+    const plan = usePlanRefusalMessage();
     return useCallback(
         (reason: string | null, status?: number, details?: unknown) => {
+            // Phase 7.1 (D43): a plan's limit or feature, worded with the plan that unlocks it.
+            const planned = plan(details);
+            if (planned) return planned;
             if (reason === 'PACKS_NOT_MOUNTABLE') {
                 const named = refusedPackNames(details)
                     .map((name) => {
@@ -135,6 +143,6 @@ export function useInterviewErrorMessage(kindLabels?: Partial<Record<BibleKind, 
             if (status === 503) return t('AI_UNAVAILABLE');
             return t('generic');
         },
-        [t, tPersona, kindLabels],
+        [t, tPersona, kindLabels, plan],
     );
 }

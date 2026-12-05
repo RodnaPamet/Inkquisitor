@@ -33,7 +33,8 @@ import {
     type StructuredCallResult,
 } from '@/lib/ai/call-structured';
 import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
-import { storedCeilingMicroUsd, workspaceCeilingMicroUsd } from './entitlements';
+import { storedCeilingMicroUsd } from './entitlements';
+import { workspaceCeilingMicroUsd } from './workspace-ceiling';
 import {
     runServerToolLoop as runServerToolLoopCore,
     type ServerToolLoopDeps,

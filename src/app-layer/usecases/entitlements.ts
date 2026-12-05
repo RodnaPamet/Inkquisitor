@@ -13,6 +13,10 @@
  *                          lowest plan that takes the request
  *   questionAllowance      the month's generated questions: the plan's allowance (null: unlimited), used, remaining
  *
+ * This module imports nothing of the model layer (`src/lib/ai/config.ts` included): the book and export usecases ask
+ * it, and D3's guard holds the manuscript writer's import graph clear of every model module. The ceiling with the
+ * deployment's default folded in is `workspace-ceiling.ts`.
+ *
  * Adapted from inflect-compliance's `src/lib/billing/entitlements.ts` (see docs/carve-manifest.md): the mode split,
  * `assertWithinLimit` at the create site and the refusal naming the plan are inflect's; the plan comes from this
  * product's account row, features join limits, and the module moved to the usecase layer (it reads a repository).
@@ -22,7 +26,6 @@ import type { PrismaClient } from '@prisma/client';
 import { BillingRepository, UsageRepository } from '@/app-layer/repositories/billing.repository';
 import { env } from '@/env';
 import { periodStartOf } from '@/lib/ai/call-record';
-import { monthlyCeilingMicroUsd, type AiEnvRecord } from '@/lib/ai/config';
 import { billingMode, planWithoutAccount, type BillingEnvRecord } from '@/lib/billing/billing-config';
 import { planFeatureDetails, planLimitDetails } from '@/lib/billing/plan-refusal';
 import {
@@ -39,7 +42,7 @@ import type { PrismaTx } from '@/lib/db/rls-middleware';
 import { ForbiddenError } from '@/lib/errors/types';
 
 type Db = PrismaTx | PrismaClient;
-type Env = BillingEnvRecord & AiEnvRecord;
+type Env = BillingEnvRecord;
 
 /** The plan the workspace has now. */
 export async function effectivePlanIn(db: Db, workspaceId: string, e: Env = env): Promise<Plan> {
@@ -57,11 +60,6 @@ export async function storedCeilingMicroUsd(db: Db, workspaceId: string, e: Env 
     if (row?.aiCeilingMicroUsd !== null && row?.aiCeilingMicroUsd !== undefined) return row.aiCeilingMicroUsd;
     const mode = billingMode(e);
     return mode === 'SAAS' ? planCeilingMicroUsd(row?.plan ?? planWithoutAccount(mode)) : null;
-}
-
-/** The workspace's monthly ceiling in micro-dollars (its own, else the deployment's default). */
-export async function workspaceCeilingMicroUsd(db: Db, workspaceId: string, e: Env = env): Promise<number> {
-    return (await storedCeilingMicroUsd(db, workspaceId, e)) ?? monthlyCeilingMicroUsd(e);
 }
 
 export async function featureAllowed(db: Db, workspaceId: string, feature: PlanFeature, e: Env = env): Promise<boolean> {

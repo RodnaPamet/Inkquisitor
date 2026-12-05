@@ -34,7 +34,8 @@ import type { BillingPageView, PlanOffer, UsageMeter } from '@/lib/billing/view'
 import { runInWorkspaceContext, runWithoutRls, type PrismaTx } from '@/lib/db/rls-middleware';
 import { ConflictError } from '@/lib/errors/types';
 import { stripeGateway, type PriceView, type StripeGateway } from '@/lib/stripe';
-import { effectivePlanIn, workspaceCeilingMicroUsd } from './entitlements';
+import { effectivePlanIn } from './entitlements';
+import { workspaceCeilingMicroUsd } from './workspace-ceiling';
 
 export interface BillingDeps {
     /** The Stripe gateway (default: the deployment's). Tests hand one over a scripted fetch. */
@@ -58,7 +59,7 @@ async function priceOf(gateway: StripeGateway, priceId: string, now: number): Pr
 }
 
 /** The meter, read in the caller's transaction. */
-async function meterIn(db: PrismaTx, workspaceId: string, now: Date, e: BillingEnvRecord): Promise<UsageMeter> {
+async function meterIn(db: PrismaTx, workspaceId: string, now: Date, e: BillingEnvRecord, canManageBilling: boolean): Promise<UsageMeter> {
     const plan = await effectivePlanIn(db, workspaceId, e);
     const periodStart = periodStartOf(now);
     const usage = await UsageRepository.month(db, workspaceId, periodStart);
@@ -73,6 +74,7 @@ async function meterIn(db: PrismaTx, workspaceId: string, now: Date, e: BillingE
         deepSessions: usage.deepSessions,
         ai: { spentMicroUsd: spend.spentMicroUsd, reservedMicroUsd: spend.reservedMicroUsd, ceilingMicroUsd: await workspaceCeilingMicroUsd(db, workspaceId, e) },
         sessionMicroUsdPerToken: priceFor(modelForTier('balanced')).output / 1_000_000,
+        canManageBilling,
     };
 }
 
@@ -80,7 +82,7 @@ async function meterIn(db: PrismaTx, workspaceId: string, now: Date, e: BillingE
 export async function getUsageMeter(ctx: WorkspaceRequestContext, deps: BillingDeps = {}): Promise<UsageMeter> {
     await assertPermission(ctx, 'workspace.view');
     const now = (deps.now ?? (() => new Date()))();
-    return runInWorkspaceContext(ctx, (db) => meterIn(db, ctx.workspaceId, now, deps.env ?? env));
+    return runInWorkspaceContext(ctx, (db) => meterIn(db, ctx.workspaceId, now, deps.env ?? env, ctx.permissions.workspace.billing));
 }
 
 /** The Billing page (OWNER). */
@@ -91,7 +93,7 @@ export async function getBillingPage(ctx: WorkspaceRequestContext, deps: Billing
     const mode = billingMode(e);
     const read = await runInWorkspaceContext(ctx, async (db) => ({
         account: await BillingRepository.find(db, ctx.workspaceId),
-        usage: await meterIn(db, ctx.workspaceId, now, e),
+        usage: await meterIn(db, ctx.workspaceId, now, e, true),
         books: await BookRepository.countLive(db, ctx.workspaceId),
     }));
     const prices = new Map<PaidPlan, PriceView | null>();

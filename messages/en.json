@@ -865,7 +865,8 @@
             "QUESTION_BUDGET": "This interview has asked the questions you chose. Start another to go on.",
             "VALUE_FELL": "The questions left are minor: they would add little to the bible. Go on, or finish here; your answers are kept.",
             "SESSION_LIMIT": "This interview holds as many questions as one interview can. Start another to go on; your answers are kept.",
-            "AWAITING_DECISIONS": "The questions left follow up changes this interview proposed that you have not reviewed yet. Accept or reject them on the review page, then continue."
+            "AWAITING_DECISIONS": "The questions left follow up changes this interview proposed that you have not reviewed yet. Accept or reject them on the review page, then continue.",
+            "PLAN_QUESTIONS": "Paused: your plan's generated questions for this month are used up. It resumes when the month renews or the plan allows more."
         },
         "session": {
             "breadcrumbInterviews": "Interviews",
@@ -3286,6 +3287,100 @@
             "pageDescription": "A short bio about you, put together from your answers. It is written once and shown with every book in this workspace.",
             "link": "Author bio",
             "linkHelp": "A short bio about you, shown with every book's materials."
+        }
+    },
+    "billing": {
+        "pageTitle": "Plan and billing",
+        "pageDescription": "Your plan, this month's usage against it, and how to change it.",
+        "link": "Plan and billing",
+        "linkHelp": "Your plan, this month's generated questions and AI spend, and upgrading or managing billing.",
+        "selfHosted": "This server is self-hosted: every workspace has the Pro plan, and AI spend is held to the server's own monthly limit.",
+        "planName": {
+            "FREE": "Free",
+            "AUTHOR": "Author",
+            "PRO": "Pro"
+        },
+        "yourPlan": "Your plan: {plan}",
+        "status": {
+            "NONE": "No subscription",
+            "ACTIVE": "Active",
+            "TRIALING": "On trial",
+            "PAST_DUE": "Payment overdue",
+            "CANCELED": "Ended",
+            "INCOMPLETE": "Payment not completed"
+        },
+        "periodEnds": "The current period ends {date}.",
+        "usage": {
+            "title": "This month ({period}, UTC)",
+            "questions": "{used} of {allowance} generated questions",
+            "questionsUnlimited": "{used} generated questions (no monthly limit)",
+            "ai": "{spent} of {cap} AI spend",
+            "aiReserved": "{reserved} held for calls under way",
+            "deep": "{count, plural, one {# deep session} other {# deep sessions}}",
+            "books": "{count} of {allowance} books",
+            "booksUnlimited": "{count, plural, one {# book} other {# books}} (no limit)",
+            "questionsLabel": "Generated questions this month",
+            "aiLabel": "AI spend this month"
+        },
+        "offers": {
+            "title": "Plans",
+            "books": "{count, plural, one {# book} other {# books}}",
+            "booksUnlimited": "Unlimited books",
+            "questions": "{count} generated questions a month",
+            "questionsUnlimited": "Unlimited generated questions (within the AI limit)",
+            "cap": "AI spend up to {cap} a month",
+            "free": "Free",
+            "price": "{price} a {interval}",
+            "priceOnce": "{price}",
+            "priceUnknown": "Price shown at checkout",
+            "current": "Current plan",
+            "upgrade": "Upgrade to {plan}",
+            "everyExport": "Markdown manuscript and bible exports"
+        },
+        "feature": {
+            "EXPORTS_ALL": "Every export (DOCX, EPUB, print PDF, the bible as PDF)",
+            "DEEP_TIER": "Deep checks: the nightly deep continuity check and the synopsis draft",
+            "STRESS_TEST": "The book stress test",
+            "PANEL": "The reader panel interview",
+            "COLLABORATORS": "Collaborators"
+        },
+        "manage": "Manage billing",
+        "manageHelp": "Change your plan, your payment method, or end the subscription, on Stripe's page.",
+        "checkoutSuccess": "Thank you. Your plan changes as soon as Stripe confirms the payment.",
+        "checkoutCancelled": "Checkout was cancelled; nothing changed.",
+        "errors": {
+            "BILLING_NOT_CONFIGURED": "Billing is not set up on this server.",
+            "SUBSCRIPTION_ACTIVE": "This workspace already has a subscription: change the plan with Manage billing.",
+            "PLAN_NOT_OFFERED": "That plan is not on offer on this server.",
+            "NO_BILLING_ACCOUNT": "There is nothing to manage yet: choose a plan first.",
+            "STRIPE_UNAVAILABLE": "Stripe could not be reached. Try again in a moment.",
+            "generic": "That did not work. Try again in a moment."
+        },
+        "refusal": {
+            "limit": {
+                "BOOKS": "Your {plan} plan holds {allows, plural, one {# book} other {# books}}. The {unlockedBy} plan holds more.",
+                "QUESTIONS_PER_MONTH": "Your {plan} plan's {allows} generated questions for this month are used up ({current} so far). They renew on the first of the month, or the {unlockedBy} plan allows more."
+            },
+            "feature": {
+                "EXPORTS_ALL": "This export is part of the {unlockedBy} plan. Your {plan} plan exports the manuscript and the bible as Markdown.",
+                "DEEP_TIER": "Deep checks are part of the {unlockedBy} plan.",
+                "STRESS_TEST": "The stress test is part of the {unlockedBy} plan.",
+                "PANEL": "The reader panel is part of the {unlockedBy} plan.",
+                "COLLABORATORS": "Collaborators are part of the {unlockedBy} plan."
+            }
+        },
+        "gate": "Needs the {plan} plan",
+        "seePlans": "See plans",
+        "meter": {
+            "title": "This month",
+            "questions": "{used} of {allowance} generated questions used",
+            "questionsUnlimited": "{used} generated questions so far (no monthly limit)",
+            "ai": "{spent} of {cap} AI spend used",
+            "estimate": "This session asks at most {questions} questions and spends at most {cost} on AI.",
+            "estimateOpen": "This session runs until you stop it; it spends at most {cost} on AI.",
+            "spent": "Your plan's generated questions for this month are used up.",
+            "tooMany": "This session would ask more questions than your plan has left this month ({remaining}).",
+            "unavailable": "This month's usage could not be read."
         }
     }
 }

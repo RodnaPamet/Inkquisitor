@@ -31,6 +31,8 @@ export interface UsageMeter {
      * setup sheet's "at most" for a session is its token budget times this.
      */
     readonly sessionMicroUsdPerToken: number;
+    /** The viewer may open the Billing page (the OWNER): a gated control links to it only then. */
+    readonly canManageBilling: boolean;
 }
 
 /** A plan as the Billing page lists it: its limits and features from the plan table, its price from Stripe. */
