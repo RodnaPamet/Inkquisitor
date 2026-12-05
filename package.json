@@ -32,7 +32,7 @@
     "secret-scan": "bash scripts/detect-secrets.sh",
     "packs:evaluate": "tsx scripts/evaluate-packs.ts",
     "prose:usefulness": "tsx scripts/prose-usefulness.ts",
-    "export:goldens": "tsx scripts/export-goldens.ts",
+    "export:goldens": "SKIP_ENV_VALIDATION=1 tsx scripts/export-goldens.ts",
     "redteam:injection": "tsx scripts/injection-redteam.ts",
     "docs:build": "npm --prefix site ci --no-audit --no-fund && npm --prefix site run build"
   },
