@@ -58,6 +58,9 @@ model Workspace {
   embeddingTasks    EmbeddingTask[]
   /// Phase 5.H-b: the owner's overrules of the prose-check usefulness rubric.
   proseUsefulnessReviews ProseUsefulnessReview[]
+  /// Phase 7.1 (D43): the workspace's plan and stored AI ceiling, and its metered months.
+  billingAccount    BillingAccount?
+  usageMonths       UsageMonth[]
 
   /// The purge's scan (5.H-a): workspaces deleted at or before the cutoff.
   @@index([deletedAt])

@@ -1,0 +1,219 @@
+/**
+ * THE STRIPE GATEWAY (Phase 7.1, D43): the ONE module that constructs a Stripe client and speaks to Stripe. Nothing
+ * here touches the database: the billing usecases (`src/app-layer/usecases/billing.ts`, `stripe-webhook.ts`) decide,
+ * and write through the billing repository.
+ *
+ *   createCustomer            a Stripe customer for a workspace; the only data sent is the workspace's id, in
+ *                             metadata (never its name, a person's name or an email: Checkout collects the payer's
+ *                             own details on Stripe's page)
+ *   createCheckoutSession     a subscription checkout for one configured price
+ *   createPortalSession       the customer portal (change plan, payment method, cancel)
+ *   retrieveSubscription      the subscription as Stripe holds it NOW (the webhook applies this, never the event's
+ *                             snapshot: Stripe delivers events out of order and again); null when Stripe answers that it
+ *                             no longer exists; any other failure throws `SubscriptionRefetchError`
+ *   retrievePrice             a Price object, for the Billing page's prices (read from Stripe, never hard-coded)
+ *   constructEvent            a webhook event, after its signature is verified against `STRIPE_WEBHOOK_SECRET` (local
+ *                             cryptography: no network)
+ *
+ * `stripeGateway()` builds the deployment's from `STRIPE_SECRET_KEY` (SaaS mode only; self-hosted mode never builds
+ * one). Tests build theirs with `createStripeGateway(new Stripe(key, { httpClient }))` over a scripted fetch
+ * (`tests/helpers/fake-stripe.ts`), so no test reaches Stripe.
+ *
+ * Adapted from inflect-compliance's `src/lib/stripe.ts` (see docs/carve-manifest.md): the client, the price map, the
+ * checkout / portal / webhook helpers, the status map and the live re-fetch (#5316) are inflect's; the database writes
+ * moved to the usecases and repository (Inkquisitor's layering), the plan is read from the subscription's PRICE (a
+ * plan switched in the portal changes the price, not the metadata), and a status that is not a paying one entitles to
+ * nothing.
+ */
+import Stripe from 'stripe';
+
+import { env } from '@/env';
+import { DomainError } from '@/lib/errors/types';
+import { billingMode, planOfPriceId, type BillingEnvRecord } from '@/lib/billing/billing-config';
+import { isPaidPlan, type PaidPlan, type Plan } from '@/lib/billing/plans';
+
+/** The subscription states the account stores (`BillingAccount.status`; CHECK). */
+export const BILLING_STATUSES = ['NONE', 'ACTIVE', 'TRIALING', 'PAST_DUE', 'CANCELED', 'INCOMPLETE'] as const;
+export type BillingStatus = (typeof BILLING_STATUSES)[number];
+
+/** A subscription as the webhook applies it. */
+export interface LiveSubscription {
+    readonly id: string;
+    readonly customerId: string;
+    readonly status: BillingStatus;
+    /** The plan its price buys (or its metadata names), or null when it names none we sell. */
+    readonly paidPlan: PaidPlan | null;
+    readonly currentPeriodEnd: Date | null;
+}
+
+/** A price as the Billing page shows it: Stripe's own amount, currency and interval. */
+export interface PriceView {
+    readonly id: string;
+    /** In the currency's smallest unit (cents), as Stripe holds it; null for a price with no fixed amount. */
+    readonly unitAmount: number | null;
+    readonly currency: string;
+    readonly interval: 'day' | 'week' | 'month' | 'year' | null;
+}
+
+export interface StripeGateway {
+    createCustomer(input: { workspaceId: string }): Promise<string>;
+    createCheckoutSession(input: { customerId: string; priceId: string; plan: PaidPlan; workspaceId: string; successUrl: string; cancelUrl: string }): Promise<string>;
+    createPortalSession(input: { customerId: string; returnUrl: string }): Promise<string>;
+    retrieveSubscription(subscriptionId: string): Promise<LiveSubscription | null>;
+    retrievePrice(priceId: string): Promise<PriceView | null>;
+    constructEvent(payload: string, signature: string): Stripe.Event;
+}
+
+/** The live subscription could not be read (not "it does not exist"): nothing was written; Stripe retries the event. */
+export class SubscriptionRefetchError extends DomainError {
+    constructor(cause: unknown) {
+        super('The subscription could not be read from Stripe.', 'EXTERNAL_SERVICE_ERROR', 503, { reason: 'STRIPE_UNAVAILABLE', cause: errorCodeOf(cause) });
+        this.name = 'SubscriptionRefetchError';
+    }
+}
+
+/** A string `code` on an error (Stripe's), if it has one. Never its message. */
+export function errorCodeOf(err: unknown): string | undefined {
+    if (typeof err !== 'object' || err === null) return undefined;
+    const code = (err as { code?: unknown }).code;
+    return typeof code === 'string' ? code : undefined;
+}
+
+function isResourceMissing(err: unknown): boolean {
+    return errorCodeOf(err) === 'resource_missing';
+}
+
+/** Stripe's subscription status → the stored code. A status this build does not know entitles to nothing (#5082). */
+export function statusOf(stripeStatus: string): BillingStatus {
+    switch (stripeStatus) {
+        case 'active':
+            return 'ACTIVE';
+        case 'trialing':
+            return 'TRIALING';
+        case 'past_due':
+        case 'unpaid':
+            return 'PAST_DUE';
+        case 'canceled':
+        case 'incomplete_expired':
+            return 'CANCELED';
+        default:
+            // `incomplete` (the first payment has not succeeded), `paused`, or one added later.
+            return 'INCOMPLETE';
+    }
+}
+
+/**
+ * The plan a subscription in this state entitles its workspace to. A paying state (active, trialing, past due — a
+ * failed renewal keeps the plan while Stripe retries; 7.H item 5 decides what happens then) keeps the plan its price
+ * buys; every other state is FREE. Entitlements read the stored plan alone, so this is what moves a workspace down.
+ */
+export function planForSubscription(sub: Pick<LiveSubscription, 'status' | 'paidPlan'>): Plan {
+    const paying = sub.status === 'ACTIVE' || sub.status === 'TRIALING' || sub.status === 'PAST_DUE';
+    return paying && sub.paidPlan ? sub.paidPlan : 'FREE';
+}
+
+/** A Stripe reference: an id, or an expanded object carrying one. */
+export function idOf(ref: unknown): string | null {
+    if (typeof ref === 'string') return ref || null;
+    if (typeof ref === 'object' && ref !== null) {
+        const id = (ref as { id?: unknown }).id;
+        if (typeof id === 'string' && id) return id;
+    }
+    return null;
+}
+
+/** The end of the subscription's current period: on its items since Stripe's 2025 API versions, at the top before. */
+function periodEndOf(sub: Record<string, unknown>): Date | null {
+    if (typeof sub.current_period_end === 'number') return new Date(sub.current_period_end * 1000);
+    const items = sub.items as { data?: Array<{ current_period_end?: unknown }> } | undefined;
+    const end = items?.data?.[0]?.current_period_end;
+    return typeof end === 'number' ? new Date(end * 1000) : null;
+}
+
+/** The plan a subscription buys: by its first item's price, else by the plan its metadata names. */
+export function paidPlanOf(sub: Record<string, unknown>, e: BillingEnvRecord): PaidPlan | null {
+    const items = sub.items as { data?: Array<{ price?: unknown }> } | undefined;
+    const byPrice = planOfPriceId(e, idOf(items?.data?.[0]?.price));
+    if (byPrice) return byPrice;
+    const meta = (sub.metadata ?? null) as Record<string, unknown> | null;
+    return isPaidPlan(meta?.plan) ? meta.plan : null;
+}
+
+/** A Stripe subscription object as the webhook applies it. */
+export function liveSubscriptionOf(raw: unknown, e: BillingEnvRecord = env): LiveSubscription | null {
+    if (typeof raw !== 'object' || raw === null) return null;
+    const sub = raw as Record<string, unknown>;
+    const id = idOf(sub.id);
+    const customerId = idOf(sub.customer);
+    if (!id || !customerId || typeof sub.status !== 'string') return null;
+    return { id, customerId, status: statusOf(sub.status), paidPlan: paidPlanOf(sub, e), currentPeriodEnd: periodEndOf(sub) };
+}
+
+const INTERVALS = ['day', 'week', 'month', 'year'] as const;
+function intervalOf(value: unknown): PriceView['interval'] {
+    return (INTERVALS as readonly unknown[]).includes(value) ? (value as PriceView['interval']) : null;
+}
+
+/** The gateway over a Stripe client (the deployment's, or a test's over a scripted fetch). */
+export function createStripeGateway(stripe: Stripe, e: BillingEnvRecord & { STRIPE_WEBHOOK_SECRET?: string | undefined } = env): StripeGateway {
+    return {
+        async createCustomer({ workspaceId }) {
+            const customer = await stripe.customers.create({ metadata: { workspaceId } });
+            return customer.id;
+        },
+        async createCheckoutSession({ customerId, priceId, plan, workspaceId, successUrl, cancelUrl }) {
+            const session = await stripe.checkout.sessions.create({
+                customer: customerId,
+                mode: 'subscription',
+                line_items: [{ price: priceId, quantity: 1 }],
+                success_url: successUrl,
+                cancel_url: cancelUrl,
+                client_reference_id: workspaceId,
+                metadata: { workspaceId, plan },
+                subscription_data: { metadata: { workspaceId, plan } },
+            });
+            if (!session.url) throw new SubscriptionRefetchError({ code: 'checkout_without_url' });
+            return session.url;
+        },
+        async createPortalSession({ customerId, returnUrl }) {
+            const session = await stripe.billingPortal.sessions.create({ customer: customerId, return_url: returnUrl });
+            return session.url;
+        },
+        async retrieveSubscription(subscriptionId) {
+            try {
+                return liveSubscriptionOf(await stripe.subscriptions.retrieve(subscriptionId), e);
+            } catch (err) {
+                if (isResourceMissing(err)) return null;
+                throw new SubscriptionRefetchError(err);
+            }
+        },
+        async retrievePrice(priceId) {
+            try {
+                const price = await stripe.prices.retrieve(priceId);
+                return {
+                    id: price.id,
+                    unitAmount: typeof price.unit_amount === 'number' ? price.unit_amount : null,
+                    currency: price.currency,
+                    interval: intervalOf(price.recurring?.interval),
+                };
+            } catch {
+                return null;
+            }
+        },
+        constructEvent(payload, signature) {
+            const secret = e.STRIPE_WEBHOOK_SECRET;
+            if (!secret) throw new Error('STRIPE_WEBHOOK_SECRET is not configured');
+            return stripe.webhooks.constructEvent(payload, signature, secret);
+        },
+    };
+}
+
+let deploymentGateway: StripeGateway | null = null;
+
+/** The deployment's gateway (SaaS mode only), built once per process from `STRIPE_SECRET_KEY`. */
+export function stripeGateway(): StripeGateway {
+    if (deploymentGateway) return deploymentGateway;
+    if (billingMode(env) !== 'SAAS' || !env.STRIPE_SECRET_KEY) throw new Error('stripeGateway: no STRIPE_SECRET_KEY (self-hosted mode)');
+    deploymentGateway = createStripeGateway(new Stripe(env.STRIPE_SECRET_KEY, { maxNetworkRetries: 2, timeout: 20_000 }));
+    return deploymentGateway;
+}
