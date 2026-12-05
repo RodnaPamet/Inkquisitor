@@ -309,7 +309,11 @@ export async function requireStressTestForSession(db: PrismaTx, ctx: WorkspaceRe
 /** Start a stress test (`bible.edit`; the refusals in the header). */
 export async function startStressTest(ctx: WorkspaceRequestContext, bookId: string, input: { confirmWorstCaseMicroUsd: number }, deps: StressTestDeps = {}): Promise<StressTestView> {
     await assertPermission(ctx, 'bible.edit');
-    await runInWorkspaceContext(ctx, (db) => requireBook(db, ctx, bookId));
+    await runInWorkspaceContext(ctx, async (db) => {
+        await requireBook(db, ctx, bookId);
+        // Phase 7.1 (D43 item 3): the stress test is the Pro plan's (asked first: no estimate or model check for a plan without it).
+        await assertFeature(db, ctx, 'STRESS_TEST');
+    });
     const reason = modelUnavailableReason();
     if (reason) throw new AiUnavailableError(reason);
     const verdict = (deps.gate ?? (() => stressTestGate(deps.recordMode ?? deploymentPackRecordMode())))();
@@ -318,8 +322,6 @@ export async function startStressTest(ctx: WorkspaceRequestContext, bookId: stri
     const created = await runInWorkspaceContext(
         ctx,
         async (db) => {
-            // Phase 7.1 (D43 item 3): the stress test is the Pro plan's.
-            await assertFeature(db, ctx, 'STRESS_TEST');
             // One live test a book: serialised per book, a stale one ended first.
             await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`stress-test:${bookId}`}))`;
             const at = now();

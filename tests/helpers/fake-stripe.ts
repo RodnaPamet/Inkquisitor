@@ -5,6 +5,7 @@
  * portal session, the `resource_missing` error). Webhook bodies are signed with the SDK's own
  * `webhooks.generateTestHeaderString`.
  */
+import { randomBytes } from 'node:crypto';
 import Stripe from 'stripe';
 
 import { createStripeGateway, type StripeGateway } from '@/lib/stripe';
@@ -69,7 +70,7 @@ export class FakeStripe {
         }
         if (req.method === 'POST' && req.path === '/v1/customers') {
             this.customers += 1;
-            return json(200, { id: `cus_test${String(this.customers).padStart(4, '0')}`, object: 'customer' });
+            return json(200, { id: `cus_test${randomBytes(6).toString('hex')}${this.customers}`, object: 'customer' });
         }
         if (req.method === 'POST' && req.path === '/v1/checkout/sessions') return json(200, { id: 'cs_test_1', object: 'checkout.session', url: 'https://checkout.stripe.test/c/pay/cs_test_1' });
         if (req.method === 'POST' && req.path === '/v1/billing_portal/sessions') return json(200, { id: 'bps_test_1', object: 'billing_portal.session', url: 'https://billing.stripe.test/p/session/bps_test_1' });
