@@ -21,6 +21,20 @@ What goes into a manuscript export:
   lists are kept.
 - **Not** your scene notes, story times, scene cards or anything you have deleted. A deleted scene, chapter or part is
   left out even while you can still restore it.
+- **Not** footnotes or pictures: a scene holds text only, so text pasted in with footnote marks or images keeps its
+  words and loses the rest (a footnote mark such as `[^1]` stays as the characters you typed). The cover is the only
+  image in any export.
+
+## Other alphabets and right-to-left text
+
+EB Garamond and Libre Baskerville draw the Latin alphabet with its accents. When your book also holds Greek or
+Cyrillic, Chinese, Japanese, Arabic, Hebrew or Devanagari, the EPUB and the print interior carry a matching Noto
+Serif font for those characters, cut down to exactly the characters your book uses, so the file stays small. A
+paragraph or heading that starts in Arabic or Hebrew is set right to left. The Manuscript (DOCX) embeds no font: it
+keeps every character, and the reader's own fonts draw them.
+
+If a character is not in any font the file carries (most emoji, and some rare characters), the export is still built,
+and the page says how many such characters it found: a reader shows them in its own font or as an empty box.
 
 Every export names you by your **pen name**, the "author name as published" you set in **Book details** at the foot of
 the Readiness page. A book without one is credited to the name on the workspace owner's account. Scene titles are
@@ -43,6 +57,11 @@ When it is ready, choose **Download**. The download link is made for you alone a
 **Download** again for a fresh one.
 
 Every file is checked by a virus scan before it is offered for download. A file the scan flags is not kept.
+
+The programs that check an EPUB and lay out the print interior each run shut away from everything else: they can read
+your book and nothing more, reach no network, and are stopped if they use more memory or time than an export may. An
+export stopped that way is marked **Failed** with the reason; if it happens again, tell the person who
+runs your installation.
 
 ## The EPUB cover and "store-ready"
 

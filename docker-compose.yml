@@ -126,6 +126,17 @@ services:
       - ./.storage:/storage
     tmpfs:
       - /tmp
+    # Phase 6.H-b (D42): the exporter runs EPUBCheck and Chromium inside
+    # bubblewrap, which needs unprivileged user namespaces. Docker's default
+    # seccomp profile refuses them (clone/unshare with CLONE_NEWUSER without
+    # CAP_SYS_ADMIN), and on an Ubuntu host AppArmor may too; these two lines
+    # lift exactly that for this container, so each tool gets the stricter
+    # sandbox of its own (no network, read-only root, caps). The image still
+    # runs as a non-root user with no capabilities added. Production names the
+    # same requirement: docs/exporter-sandbox.md.
+    security_opt:
+      - seccomp=unconfined
+      - apparmor=unconfined
     depends_on:
       pgbouncer:
         condition: service_healthy

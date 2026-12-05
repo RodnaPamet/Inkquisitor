@@ -11,8 +11,15 @@
 #     (a mismatch fails the build; never fetch "latest");
 #   - Chromium, which playwright-core drives to lay the print interior out with
 #     Paged.js (no network: the renderer aborts every request);
-#   - the two bundled SIL OFL book fonts (assets/fonts) and the bible PDF's
-#     Noto Sans (fonts/), read from <cwd> at run time.
+#   - the two bundled SIL OFL book fonts and the Noto serif fallbacks
+#     (assets/fonts), and the bible PDF's Noto Sans (fonts/, also the print
+#     renderer's last-resort face), read from <cwd> at run time;
+#   - bubblewrap (Phase 6.H-b, D42), which runs EPUBCheck and Chromium each in
+#     a sandbox of its own: no network, a read-only root with one private
+#     writable directory, CPU and memory caps. It needs UNPRIVILEGED USER
+#     NAMESPACES, which Docker's default seccomp profile refuses: see
+#     docs/exporter-sandbox.md for what the container must allow. In
+#     production the exporter refuses to start when the sandbox cannot run.
 #
 # CI's Docker check builds it and gates it with Trivy exactly as the app image
 # (CRITICAL,HIGH, ignore-unfixed).
@@ -52,7 +59,7 @@ ENV NODE_ENV=production
 # The same floors as the app image, plus the JRE and Chromium. `--upgrade`
 # takes every fixed version the index holds.
 RUN apk add --no-cache --upgrade "openssl>=3.5.10-r0" "busybox>=1.37.0-r32" \
-        openjdk21-jre-headless chromium
+        openjdk21-jre-headless chromium bubblewrap
 
 RUN rm -rf /usr/local/lib/node_modules/npm \
            /usr/local/lib/node_modules/corepack \
@@ -76,11 +83,13 @@ COPY --from=epubcheck /opt/epubcheck /opt/epubcheck
 ENV EPUBCHECK_JAR=/opt/epubcheck/epubcheck.jar
 ENV EPUBCHECK_JAVA=/usr/lib/jvm/default-jvm/bin/java
 ENV EXPORT_CHROMIUM_PATH=/usr/bin/chromium-browser
+ENV EXPORT_BWRAP_PATH=/usr/bin/bwrap
 
 # Fail the build, not the first export, if a path above is wrong.
 # EPUBCheck runs from its class path (its manifest names jars the fetch replaced), as the exporter runs it.
 RUN "$EPUBCHECK_JAVA" -cp "$EPUBCHECK_JAR:/opt/epubcheck/lib/*" com.adobe.epubcheck.tool.Checker --version \
-    && test -x "$EXPORT_CHROMIUM_PATH"
+    && test -x "$EXPORT_CHROMIUM_PATH" \
+    && "$EXPORT_BWRAP_PATH" --version
 
 RUN chown -R exporter:nodejs /app
 
