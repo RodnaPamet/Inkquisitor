@@ -1,0 +1,10 @@
+{
+    "id": "very-long-chapter",
+    "about": "One very long chapter: three scenes, the second over 100,000 characters in one stretch of paragraphs, generated from a fixed seed and an original word list (tests/helpers/export-golden.ts), so the file is small and the text is the same on every machine.",
+    "title": "The Long Watch",
+    "byline": "Ada Lovelace",
+    "bookFont": "EB_GARAMOND",
+    "docxFont": "TIMES_NEW_ROMAN",
+    "trim": "6x9",
+    "generate": { "kind": "very-long-chapter", "seed": 20261205, "longSceneChars": 104000 }
+}

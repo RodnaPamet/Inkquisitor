@@ -1,0 +1,23 @@
+{
+    "id": "emoji-combining",
+    "about": "Emoji (single, skin-toned, zero-width-joined families, flags, keycaps) that no bundled font draws, counted as uncovered characters; and combining marks — decomposed accents, stacked Vietnamese diacritics, a long stack on one base — kept with their base in one font.",
+    "title": "Small Signs 🌊",
+    "byline": "Nguyễn Thị Lan",
+    "bookFont": "EB_GARAMOND",
+    "docxFont": "TIMES_NEW_ROMAN",
+    "trim": "5x8",
+    "parts": [
+        {
+            "title": null,
+            "chapters": [
+                {
+                    "title": "Signals 🚦",
+                    "scenes": [
+                        { "title": null, "html": "<p>She sent a wave 👋 and a heart ❤️, then a thumbs-up 👍🏽 in her own shade.</p><p>The family photo: 👨‍👩‍👧‍👦. The flags: 🇻🇳 🇫🇷 🏴󠁧󠁢󠁷󠁬󠁳󠁿. Keycap: 1️⃣. Text presentation: ☺︎ ✈︎.</p>" },
+                        { "title": "Accents", "html": "<p>Decomposed: Café, naïve, Ångström. Precomposed: Café, naïve.</p><p>Vietnamese: Tiếng Việt có những dấu chồng: ầ ẩ ẫ ậ ề ể ễ ệ ố ổ ỗ ộ ừ ử ữ ự.</p><p>A long stack on one letter: á̀̂̃̄̆̇̈ — still one character.</p><p>Combining under: ḍ ḥ s̱ ṯ, and a combining enclosing circle: A⃝.</p>" }
+                    ]
+                }
+            ]
+        }
+    ]
+}

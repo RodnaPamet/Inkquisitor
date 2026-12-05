@@ -1,0 +1,231 @@
+# hostile-markup — EPUB, LIBRE_BASKERVILLE, regenerate with: npm run export:goldens
+words: 106, scenes: 2
+fallback fonts: NOTO_SERIF
+characters no font draws: 0
+entries: 21
+== mimetype (20 bytes, sha256 e468e350d1143eb648f60c7b0bd6031101ec0544a361ca74ecef256ac901f48b)
+== META-INF/container.xml (239 bytes, sha256 62e89b118311cb28477926663b23bcf43e33f8c28afce906bb4de07392062980)
+== OEBPS/content.opf (2401 bytes, sha256 2abbddf9c906a67fc52a5f79a743e0a6a9a9b61cc0e20407fa7e9de02a409550)
+== OEBPS/fonts/fallback-noto-serif-400-italic.woff2 (732 bytes, sha256 eafc62b8b53be60ad585c8c79a5a417415c2776facefe0b9edd52ceb5d0402ef)
+== OEBPS/fonts/fallback-noto-serif-400-normal.woff2 (736 bytes, sha256 00ec3f9e10fc3e02306d1024978094e204ca5bcc37540252059e7863225be4c8)
+== OEBPS/fonts/fallback-noto-serif-700-italic.woff2 (756 bytes, sha256 b2004eb2a79e48413d6a8ebc11e0cf036a0a40466803053a4f8f7ba3fb9badaa)
+== OEBPS/fonts/fallback-noto-serif-700-normal.woff2 (748 bytes, sha256 29377526a91edd4f14a04eec39bae5d228227da7886d5839f569c0b9dfc14232)
+== OEBPS/fonts/libre-baskerville-latin-400-italic.woff2 (21564 bytes, sha256 efb7e5f4376a557314f5bb9f5197ef837d86c0ab38e1a50a0ff5c60c3400c629)
+== OEBPS/fonts/libre-baskerville-latin-400-normal.woff2 (20108 bytes, sha256 3eb80fbca70498126925ce16ff5c20b2fa35e67ae7123ddb46302d2778dfbf0e)
+== OEBPS/fonts/libre-baskerville-latin-700-italic.woff2 (21840 bytes, sha256 41cee933f4b0f98abfdcee0f5188f96e885f40fff88c7fe771ba95c0e1309579)
+== OEBPS/fonts/libre-baskerville-latin-700-normal.woff2 (20436 bytes, sha256 96fa63376eed93029fa2514a02f5cb80276b016e239426858787de6e794d8619)
+== OEBPS/fonts/libre-baskerville-latin-ext-400-italic.woff2 (23036 bytes, sha256 3874c62309273fb7aea1b2cd50345557940b621b93af608538a3e6a7c6dcc31b)
+== OEBPS/fonts/libre-baskerville-latin-ext-400-normal.woff2 (21272 bytes, sha256 3fc071cd0f715bfcf79df9aa61fe6112278ac62f859b486d3956fe19b64a02fb)
+== OEBPS/fonts/libre-baskerville-latin-ext-700-italic.woff2 (23540 bytes, sha256 76232bbe0c34501524e58a6de833bf6d99bdd2481206113c27fa3a861657e74f)
+== OEBPS/fonts/libre-baskerville-latin-ext-700-normal.woff2 (21708 bytes, sha256 676ac40c0c9ed3a60897731cf2879f6006a17b294e423043d5a5505ae05cb9af)
+== OEBPS/section-0001.xhtml (361 bytes, sha256 8f75eb4f2f7bd3a1c330211d0aae52ed523c44d9c1e4952d52ea955b6a635b3d)
+== OEBPS/section-0002.xhtml (1297 bytes, sha256 f83dae17fe4c32eb8b06783aa8e65a6219dead6dbed892e4c77af68c7b58d01f)
+== OEBPS/style.css (4075 bytes, sha256 eae94bc40db90fbed38f196773c87f09147b81e97610a8db167308ae6157c3da)
+== OEBPS/title.xhtml (454 bytes, sha256 ec80018ba3337ab53f3e6868963453a38caafbbcf7e3f93cfa3d39a410a56900)
+== OEBPS/toc.ncx (695 bytes, sha256 9b575fe4ff1715e0801c704b251f4aa227fc62e0bc8732feb013b5ae36c86433)
+== OEBPS/toc.xhtml (1061 bytes, sha256 bacf61f24feacd9db7ce00f31138e96baf4b5e37374c291e916b4fdb505a6ad3)
+
+--- mimetype
+application/epub+zip
+
+--- META-INF/container.xml
+<?xml version="1.0" encoding="UTF-8" ?>
+<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+<rootfiles>
+<rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/>
+</rootfiles>
+</container>
+
+--- OEBPS/content.opf
+<?xml version="1.0" encoding="UTF-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="BookId" xml:lang="en">
+<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+<dc:identifier id="BookId">urn:uuid:0c0ffee0-6b0b-4d42-8a1e-5e7a1b2c3d4e</dc:identifier>
+<dc:title>&amp; ]]&gt; Title</dc:title>
+<dc:language>en</dc:language>
+<dc:creator id="creator">Mallory</dc:creator>
+<meta property="dcterms:modified">2026-12-05T09:00:00Z</meta>
+</metadata>
+<manifest>
+<item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>
+<item id="toc" href="toc.xhtml" media-type="application/xhtml+xml" properties="nav"/>
+<item id="css" href="style.css" media-type="text/css"/>
+<item id="content_0" href="title.xhtml" media-type="application/xhtml+xml"/>
+<item id="content_1" href="section-0001.xhtml" media-type="application/xhtml+xml"/>
+<item id="content_2" href="section-0002.xhtml" media-type="application/xhtml+xml"/>
+<item id="font_0" href="fonts/libre-baskerville-latin-400-normal.woff2" media-type="font/woff2"/>
+<item id="font_1" href="fonts/libre-baskerville-latin-400-italic.woff2" media-type="font/woff2"/>
+<item id="font_2" href="fonts/libre-baskerville-latin-700-normal.woff2" media-type="font/woff2"/>
+<item id="font_3" href="fonts/libre-baskerville-latin-700-italic.woff2" media-type="font/woff2"/>
+<item id="font_4" href="fonts/libre-baskerville-latin-ext-400-normal.woff2" media-type="font/woff2"/>
+<item id="font_5" href="fonts/libre-baskerville-latin-ext-400-italic.woff2" media-type="font/woff2"/>
+<item id="font_6" href="fonts/libre-baskerville-latin-ext-700-normal.woff2" media-type="font/woff2"/>
+<item id="font_7" href="fonts/libre-baskerville-latin-ext-700-italic.woff2" media-type="font/woff2"/>
+<item id="font_8" href="fonts/fallback-noto-serif-400-normal.woff2" media-type="font/woff2"/>
+<item id="font_9" href="fonts/fallback-noto-serif-700-normal.woff2" media-type="font/woff2"/>
+<item id="font_10" href="fonts/fallback-noto-serif-400-italic.woff2" media-type="font/woff2"/>
+<item id="font_11" href="fonts/fallback-noto-serif-700-italic.woff2" media-type="font/woff2"/>
+</manifest>
+<spine toc="ncx">
+<itemref idref="content_0"/>
+<itemref idref="toc"/>
+<itemref idref="content_1"/>
+<itemref idref="content_2"/>
+</spine>
+</package>
+
+
+--- OEBPS/section-0001.xhtml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="en" lang="en">
+<head>
+<meta charset="UTF-8"/>
+<title>Part</title>
+<link rel="stylesheet" type="text/css" href="style.css"/>
+</head>
+<body>
+<section epub:type="part">
+<h1>Part</h1>
+</section>
+</body>
+</html>
+
+
+--- OEBPS/section-0002.xhtml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="en" lang="en">
+<head>
+<meta charset="UTF-8"/>
+<title>&#34;&gt;</title>
+<link rel="stylesheet" type="text/css" href="style.css"/>
+</head>
+<body>
+<section epub:type="chapter">
+<h2>&quot;&gt;</h2>
+<p class="first">Before after.</p>
+<p>Handler and style attributes go.</p>
+<p>A javascript link, a data link and a real link keep only their words.</p>
+<p>Entities stay text: &lt;script&gt;alert(8)&lt;/script&gt; &amp;amp; &quot;quoted&quot; &lt;b&gt; and &lt;i&gt;.</p>
+<p>A NUL [�] and a right-to-left override [‮]reversed? and a BOM [﻿].</p>
+<p>cdata paragraph</p>
+<p>]]&gt;</p>
+<p>]]&gt; and ]]&gt; and --&gt; are only text.</p>
+<p>svg textx</p>
+<p class="scene-break" aria-label="Scene break">* * *</p>
+<p class="first">A figure:  and an inline .</p>
+<p>A footnote mark1 and a subscript H2O.</p>
+<p>1. The footnote&apos;s own text.</p>
+<p>A Markdown footnote[^1] and its definition:</p>
+<p>[^1]: This is not a footnote here.</p>
+<p>A captiona table cell</p>
+<p>Big span font tag marked code() Ctrl.</p>
+<p>A heading the prose profile does not keeppreformatted    spacesSummary</p>
+<p>Details</p>
+</section>
+</body>
+</html>
+
+
+--- OEBPS/style.css
+@font-face{font-family:"Libre Baskerville";font-style:normal;font-weight:400;src:url("fonts/libre-baskerville-latin-400-normal.woff2") format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;}
+@font-face{font-family:"Libre Baskerville";font-style:italic;font-weight:400;src:url("fonts/libre-baskerville-latin-400-italic.woff2") format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;}
+@font-face{font-family:"Libre Baskerville";font-style:normal;font-weight:700;src:url("fonts/libre-baskerville-latin-700-normal.woff2") format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;}
+@font-face{font-family:"Libre Baskerville";font-style:italic;font-weight:700;src:url("fonts/libre-baskerville-latin-700-italic.woff2") format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;}
+@font-face{font-family:"Libre Baskerville";font-style:normal;font-weight:400;src:url("fonts/libre-baskerville-latin-ext-400-normal.woff2") format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;}
+@font-face{font-family:"Libre Baskerville";font-style:italic;font-weight:400;src:url("fonts/libre-baskerville-latin-ext-400-italic.woff2") format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;}
+@font-face{font-family:"Libre Baskerville";font-style:normal;font-weight:700;src:url("fonts/libre-baskerville-latin-ext-700-normal.woff2") format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;}
+@font-face{font-family:"Libre Baskerville";font-style:italic;font-weight:700;src:url("fonts/libre-baskerville-latin-ext-700-italic.woff2") format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;}
+@font-face{font-family:"Noto Serif";font-style:normal;font-weight:400;src:url("fonts/fallback-noto-serif-400-normal.woff2") format("woff2");unicode-range:U+FFFD;}
+@font-face{font-family:"Noto Serif";font-style:normal;font-weight:700;src:url("fonts/fallback-noto-serif-700-normal.woff2") format("woff2");unicode-range:U+FFFD;}
+@font-face{font-family:"Noto Serif";font-style:italic;font-weight:400;src:url("fonts/fallback-noto-serif-400-italic.woff2") format("woff2");unicode-range:U+FFFD;}
+@font-face{font-family:"Noto Serif";font-style:italic;font-weight:700;src:url("fonts/fallback-noto-serif-700-italic.woff2") format("woff2");unicode-range:U+FFFD;}
+body { font-family: "Libre Baskerville", "Noto Serif", serif; line-height: 1.45; margin: 0 5%; }
+h1, h2 { font-weight: 400; text-align: center; margin: 3em 0 2em; page-break-before: always; break-before: page; }
+h1 { font-size: 1.6em; }
+h2 { font-size: 1.4em; }
+p { margin: 0; text-indent: 1.5em; text-align: justify; }
+p.first, p.item, blockquote p { text-indent: 0; }
+blockquote { margin: 0.75em 1.5em; }
+p.scene-break { text-align: center; text-indent: 0; margin: 1em 0; }
+.title-page { text-align: center; margin-top: 30%; }
+.title-page .title { font-size: 2em; text-indent: 0; text-align: center; margin-bottom: 1em; }
+.title-page .byline { font-size: 1.2em; text-indent: 0; text-align: center; }
+nav ol { list-style: none; padding: 0; }
+
+
+--- OEBPS/title.xhtml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="en" lang="en">
+<head>
+<meta charset="UTF-8"/>
+<title>&amp; ]]&gt; Title</title>
+<link rel="stylesheet" type="text/css" href="style.css"/>
+</head>
+<body>
+<section class="title-page" epub:type="titlepage">
+<p class="title">&amp; ]]&gt; Title</p>
+<p class="byline">Mallory</p>
+</section>
+</body>
+</html>
+
+
+--- OEBPS/toc.ncx
+<?xml version="1.0" encoding="UTF-8"?>
+<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">
+<head>
+<meta name="dtb:uid" content="urn:uuid:0c0ffee0-6b0b-4d42-8a1e-5e7a1b2c3d4e"/>
+<meta name="dtb:depth" content="1"/>
+<meta name="dtb:totalPageCount" content="0"/>
+<meta name="dtb:maxPageNumber" content="0"/>
+</head>
+<docTitle>
+<text>&amp; ]]&gt; Title</text>
+</docTitle>
+<navMap>
+<navPoint id="content_1" playOrder="1">
+<navLabel>
+<text>Part</text>
+</navLabel>
+<content src="section-0001.xhtml"/>
+</navPoint>
+<navPoint id="content_2" playOrder="2">
+<navLabel>
+<text>&#34;&gt;</text>
+</navLabel>
+<content src="section-0002.xhtml"/>
+</navPoint>
+</navMap>
+</ncx>
+
+
+--- OEBPS/toc.xhtml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="en" lang="en">
+<head>
+<title>&amp; ]]&gt; Title</title>
+<meta charset="UTF-8" />
+<link rel="stylesheet" type="text/css" href="style.css" />
+</head>
+<body>
+<h1 class="h1">Contents</h1>
+<nav id="toc" epub:type="toc">
+<ol style="list-style: none">
+<li class="table-of-content">
+<a href="section-0001.xhtml">Part
+                            
+                        </a>
+</li>
+<li class="table-of-content">
+<a href="section-0002.xhtml">&#34;&gt;
+                            
+                        </a>
+</li>
+</ol>
+</nav>
+</body>
+</html>

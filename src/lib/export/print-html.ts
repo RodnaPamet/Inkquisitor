@@ -17,6 +17,9 @@
  * FALLBACK FONTS (6.H-b, D42): the characters the book font does not draw are planned onto the Noto serif families
  * (`fallback-fonts.ts`) and only the faces the book needs are inlined, each cut to exactly the characters it draws
  * (TrueType: Chromium subsets again when it writes the PDF). Right-to-left paragraphs and headings carry `dir="rtl"`.
+ * The hyphen Chromium adds at a line break is the hyphen-minus (`hyphenate-character`), which both book fonts draw:
+ * its default, U+2010, neither does, and it was drawn in another font. Paged.js's own hyphen where it splits a word
+ * across pages (U+2011) is planned onto the fallback like any book character (`PAGED_HYPHEN`).
  */
 import { randomBytes } from 'node:crypto';
 import * as fs from 'node:fs';
@@ -28,6 +31,9 @@ import { fontFaceCss, fontFamilyName, readFontFile } from './fonts';
 import type { BookFont } from './options';
 import { gutterMm, mm, TRIM_SIZES, type TrimSizeId } from './trim-sizes';
 import { dirAttr, escapeHtml, manuscriptSections, manuscriptText } from './xhtml';
+
+/** The hyphen Paged.js inserts when it breaks a word at a page's end (neither book font draws it). */
+export const PAGED_HYPHEN = '\u2011';
 
 /** Words a page of text holds at 11 pt on a 6 × 9 in page, scaled by text area and type size for the others. */
 const WORDS_PER_6X9_PAGE = 330;
@@ -70,7 +76,7 @@ export function printCss(trim: TrimSizeId, font: BookFont, words: number, fontSr
 @page front { @top-center { content: none; } @bottom-left { content: none; } @bottom-right { content: none; } }
 @page opening { @top-center { content: none; } }
 html { font-family: ${stack}; font-size: ${size.fontPt}pt; line-height: 1.35; }
-body { margin: 0; hyphens: auto; }
+body { margin: 0; hyphens: auto; hyphenate-character: "-"; }
 .book-title { string-set: booktitle content(text); display: none; }
 .front { page: front; break-after: page; text-align: center; }
 .half-title { padding-top: 30%; font-size: 1.4em; }
@@ -113,7 +119,8 @@ export interface PrintHtmlOptions {
 /** The interior document (escaped author text, inline fonts, stylesheet and polyfill). */
 export async function printHtml(m: ManuscriptPayload, opts: PrintHtmlOptions): Promise<PrintHtml> {
     const nonce = randomBytes(18).toString('base64');
-    const plan = planFonts(manuscriptText(m), opts.font);
+    // U+2011: the non-breaking hyphen Paged.js writes where it splits a hyphenated word across two pages.
+    const plan = planFonts(manuscriptText(m) + PAGED_HYPHEN, opts.font);
     const faces = await fallbackFaces(plan, 'truetype');
     const css = printCss(opts.trim, opts.font, m.words, (file) => `data:font/woff2;base64,${readFontFile(opts.font, file).toString('base64')}`, { plan, faces });
     const title = escapeHtml(m.bookTitle);

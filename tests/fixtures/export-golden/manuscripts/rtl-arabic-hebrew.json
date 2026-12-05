@@ -1,0 +1,34 @@
+{
+    "id": "rtl-arabic-hebrew",
+    "about": "Right-to-left text: Arabic (joining, harakat, Arabic-Indic digits) and Hebrew (with niqqud), chapter and part titles in both, a right-to-left title, and mixed paragraphs whose first strong letter decides their direction.",
+    "title": "بيت على البحر",
+    "byline": "ليلى حداد",
+    "bookFont": "EB_GARAMOND",
+    "docxFont": "TIMES_NEW_ROMAN",
+    "trim": "6x9",
+    "parts": [
+        {
+            "title": "الجزء الأول",
+            "chapters": [
+                {
+                    "title": "الفصل الأول: الميناء",
+                    "scenes": [
+                        { "title": null, "html": "<p>كانت الشمس تغيب خلف التلال، والقوارب تعود إلى الميناء واحداً تلو الآخر.</p><p>«إلى أين تذهبين؟» سألت الجدة. «إلى المنارة»، قالت الفتاة، وركضت.</p><p>بالتشكيل: بِسْمِ ٱللَّهِ، كَتَبَ ٱلْوَلَدُ. الأرقام: ١٢٣ و٤٥٦.</p>" },
+                        { "title": null, "html": "<p>The harbour master said “مرحبا” and walked on: a Latin paragraph with Arabic inside stays left to right.</p><p>في عام 2024 وصلت السفينة <em>Aurora</em> إلى المرفأ.</p>" }
+                    ]
+                }
+            ]
+        },
+        {
+            "title": "חלק שני",
+            "chapters": [
+                {
+                    "title": "פרק שני: הגשר",
+                    "scenes": [
+                        { "title": null, "html": "<p>הגשר הישן חצה את הנהר, והרוח נשבה חזק. ״לאן את הולכת?״ שאל הסבא.</p><p>בְּרֵאשִׁית בָּרָא אֱלֹהִים — ניקוד מלא, ומספרים: 3, 12, 1948.</p><ul><li><p>רשימה בעברית</p></li><li><p>ועוד פריט</p></li></ul>" }
+                    ]
+                }
+            ]
+        }
+    ]
+}

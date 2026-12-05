@@ -1,0 +1,29 @@
+{
+    "id": "cjk-chinese",
+    "about": "Simplified and Traditional Chinese with full-width punctuation and no kana, so the Han characters go to Noto Serif SC; a rare character outside the bundled subset is counted, never dropped.",
+    "title": "山中的灯塔",
+    "byline": "林雨晴",
+    "bookFont": "EB_GARAMOND",
+    "docxFont": "TIMES_NEW_ROMAN",
+    "trim": "5.5x8.5",
+    "parts": [
+        {
+            "title": null,
+            "chapters": [
+                {
+                    "title": "第一章 雾",
+                    "scenes": [
+                        { "title": null, "html": "<p>清晨的雾从山谷里慢慢升起，像一条白色的河。她站在门口，听见远处传来钟声。</p><p>“你要去哪里？”母亲问。“去山顶，”她说，“去看那座灯塔。”</p><p>繁體字也在這裡：風、雲、燈、龍、鐘、讀書。</p>" },
+                        { "title": "夜", "html": "<p>夜里，星星很亮。她数着：一、二、三……一直数到一百。</p><p>罕见字：𠀀（不在字库中），以及常用的“书”与“書”。</p>" }
+                    ]
+                },
+                {
+                    "title": "第二章 路",
+                    "scenes": [
+                        { "title": null, "html": "<p>路很长，<em>但她不怕</em>。每一步都离灯塔更近一点；每一步都让她想起父亲说过的话。</p><blockquote><p>“走得慢，也是在走。”</p></blockquote>" }
+                    ]
+                }
+            ]
+        }
+    ]
+}

@@ -1,0 +1,27 @@
+{
+  "pages": 8,
+  "pageSizes": [
+    [
+      360,
+      576
+    ]
+  ],
+  "fonts": [
+    "EBGaramond-Bold",
+    "EBGaramond-BoldItalic",
+    "EBGaramond-Italic",
+    "EBGaramond-Regular",
+    "NotoSerif-Regular"
+  ],
+  "uncoveredCharacters": 0,
+  "text": [
+    "1",
+    "“Edges” & ‘Margins’ — a Field Guide…",
+    "“Edges” & ‘Margins’ — a Field\nGuide…\nZoë O’Brien-Łukasiewicz",
+    "“EDGE S ” & ‘MA R GI NS ’ — A FI E L D GUI DE …\n4",
+    "5\nQuotation, in Every Coat",
+    "“EDGE S ” & ‘MA R GI NS ’ — A FI E L D GUI DE …\n6\n“Come in,” she said, “and close the door — the draught is ‘unbear-\nable’ tonight.”\n«Bonsoir», dit-il. „Guten Abend“, sagte sie. ‚Ja‘, flüsterte er. ‹Oui›,\nrépondit-elle.\nHe counted: one… two… three…… and stopped at 1–2 and 3—4,\na figure ‒ and a minus − sign.\nPrices: £12, €9.50, ¥300, $4 & 5¢; 30 °C; 5 × 7 = 35; ½ + ¼ = ¾;\n№ 9; § 12 ¶ 3; © ® ™.\nNon-breaking: 10 km. Narrow: 10 km. Zero-width space be-\ntween AB:AB. Soft hyphen in extraordinary. Word joiner:xy.\nCapitals: ÀÉÎÕÜ ÇŒÆ ŠŽ ŁĐ Ħ ŊȘȚ. Ligature test: office, af-\nfluent, fifty.\nNoncharacters must vanish: [] [] and a lone control [] too.\n* * *\nBold, italic, underlined, struck, and both.\nA quotation set apart, as an epigraph is.\n• A first point\n• A second, leaning\n1. One\n2. Two\n3. Three\n* * *\nAfter the break, the room was quiet.",
+    "7\nChapter 2",
+    "“EDGE S ” & ‘MA R GI NS ’ — A FI E L D GUI DE …\n8\nAn untitled chapter keeps its number. Its scene’s title was only spaces.\n* * *\nThe last line ends without a full stop"
+  ]
+}

@@ -1,0 +1,193 @@
+# cjk-japanese — EPUB, LIBRE_BASKERVILLE, regenerate with: npm run export:goldens
+words: 89, scenes: 2
+fallback fonts: NOTO_SERIF, NOTO_SERIF_JP
+characters no font draws: 0
+entries: 22
+== mimetype (20 bytes, sha256 e468e350d1143eb648f60c7b0bd6031101ec0544a361ca74ecef256ac901f48b)
+== META-INF/container.xml (239 bytes, sha256 62e89b118311cb28477926663b23bcf43e33f8c28afce906bb4de07392062980)
+== OEBPS/content.opf (2490 bytes, sha256 5ff1c16b663854e90ac6ffc4cb549f643a483fff207057bc5afe630f11cb91bb)
+== OEBPS/fonts/fallback-noto-serif-400-italic.woff2 (692 bytes, sha256 d2ea7f8fe59c8f4dce9426da0bd11d6e50d0fa3edc1d32eca12bbd0001edfc53)
+== OEBPS/fonts/fallback-noto-serif-400-normal.woff2 (632 bytes, sha256 455e9be94f3bb71c7332e2dce76ecf237c1d5d6631fd8279c5e5d89534f7f9f1)
+== OEBPS/fonts/fallback-noto-serif-700-italic.woff2 (700 bytes, sha256 5b001414adc0a3c2ca80f5437d031878ceedb717eee1ea02816ae62e8c4e7f0e)
+== OEBPS/fonts/fallback-noto-serif-700-normal.woff2 (628 bytes, sha256 ba527c05e21899e6b5cb52a7dc5350f19c46cd456024915461fb68795983d6b7)
+== OEBPS/fonts/fallback-noto-serif-jp-400-normal.woff2 (28840 bytes, sha256 188e5381be122e4bd8ee7c876a31139547ebb2d169ee24e51d134c419a2ec26a)
+== OEBPS/fonts/fallback-noto-serif-jp-700-normal.woff2 (29176 bytes, sha256 0f78955d83285d232a05ed638d1e7617240522034378863f632589b41d3b5b5c)
+== OEBPS/fonts/libre-baskerville-latin-400-italic.woff2 (21564 bytes, sha256 efb7e5f4376a557314f5bb9f5197ef837d86c0ab38e1a50a0ff5c60c3400c629)
+== OEBPS/fonts/libre-baskerville-latin-400-normal.woff2 (20108 bytes, sha256 3eb80fbca70498126925ce16ff5c20b2fa35e67ae7123ddb46302d2778dfbf0e)
+== OEBPS/fonts/libre-baskerville-latin-700-italic.woff2 (21840 bytes, sha256 41cee933f4b0f98abfdcee0f5188f96e885f40fff88c7fe771ba95c0e1309579)
+== OEBPS/fonts/libre-baskerville-latin-700-normal.woff2 (20436 bytes, sha256 96fa63376eed93029fa2514a02f5cb80276b016e239426858787de6e794d8619)
+== OEBPS/fonts/libre-baskerville-latin-ext-400-italic.woff2 (23036 bytes, sha256 3874c62309273fb7aea1b2cd50345557940b621b93af608538a3e6a7c6dcc31b)
+== OEBPS/fonts/libre-baskerville-latin-ext-400-normal.woff2 (21272 bytes, sha256 3fc071cd0f715bfcf79df9aa61fe6112278ac62f859b486d3956fe19b64a02fb)
+== OEBPS/fonts/libre-baskerville-latin-ext-700-italic.woff2 (23540 bytes, sha256 76232bbe0c34501524e58a6de833bf6d99bdd2481206113c27fa3a861657e74f)
+== OEBPS/fonts/libre-baskerville-latin-ext-700-normal.woff2 (21708 bytes, sha256 676ac40c0c9ed3a60897731cf2879f6006a17b294e423043d5a5505ae05cb9af)
+== OEBPS/section-0001.xhtml (1903 bytes, sha256 ccd9968bb47b7649a7126490eb810b3aa60d2f3c9e44c31c1cf38353d531c0d5)
+== OEBPS/style.css (5774 bytes, sha256 1339e9fea7f9023d4b31bfa268a8bad5ae47887cc3e9e1d6f21dfd6db3ecab43)
+== OEBPS/title.xhtml (510 bytes, sha256 89b0025ea7554d1ee5dacc9297152b4664fa2afe5e02805afe73411cb5e0a448)
+== OEBPS/toc.ncx (577 bytes, sha256 6b0330991799772a99e45cbc908d98f2d7797657cbda08bf6c9740130ad8d8b9)
+== OEBPS/toc.xhtml (807 bytes, sha256 0ff8415be4cfce52e2d78f47d21d8f913a9bde57ce94ca26de0f02d2b5dc0232)
+
+--- mimetype
+application/epub+zip
+
+--- META-INF/container.xml
+<?xml version="1.0" encoding="UTF-8" ?>
+<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+<rootfiles>
+<rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/>
+</rootfiles>
+</container>
+
+--- OEBPS/content.opf
+<?xml version="1.0" encoding="UTF-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="BookId" xml:lang="en">
+<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+<dc:identifier id="BookId">urn:uuid:0c0ffee0-6b0b-4d42-8a1e-5e7a1b2c3d4e</dc:identifier>
+<dc:title>海辺の図書館</dc:title>
+<dc:language>en</dc:language>
+<dc:creator id="creator">佐藤 美咲</dc:creator>
+<meta property="dcterms:modified">2026-12-05T09:00:00Z</meta>
+</metadata>
+<manifest>
+<item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>
+<item id="toc" href="toc.xhtml" media-type="application/xhtml+xml" properties="nav"/>
+<item id="css" href="style.css" media-type="text/css"/>
+<item id="content_0" href="title.xhtml" media-type="application/xhtml+xml"/>
+<item id="content_1" href="section-0001.xhtml" media-type="application/xhtml+xml"/>
+<item id="font_0" href="fonts/libre-baskerville-latin-400-normal.woff2" media-type="font/woff2"/>
+<item id="font_1" href="fonts/libre-baskerville-latin-400-italic.woff2" media-type="font/woff2"/>
+<item id="font_2" href="fonts/libre-baskerville-latin-700-normal.woff2" media-type="font/woff2"/>
+<item id="font_3" href="fonts/libre-baskerville-latin-700-italic.woff2" media-type="font/woff2"/>
+<item id="font_4" href="fonts/libre-baskerville-latin-ext-400-normal.woff2" media-type="font/woff2"/>
+<item id="font_5" href="fonts/libre-baskerville-latin-ext-400-italic.woff2" media-type="font/woff2"/>
+<item id="font_6" href="fonts/libre-baskerville-latin-ext-700-normal.woff2" media-type="font/woff2"/>
+<item id="font_7" href="fonts/libre-baskerville-latin-ext-700-italic.woff2" media-type="font/woff2"/>
+<item id="font_8" href="fonts/fallback-noto-serif-400-normal.woff2" media-type="font/woff2"/>
+<item id="font_9" href="fonts/fallback-noto-serif-700-normal.woff2" media-type="font/woff2"/>
+<item id="font_10" href="fonts/fallback-noto-serif-400-italic.woff2" media-type="font/woff2"/>
+<item id="font_11" href="fonts/fallback-noto-serif-700-italic.woff2" media-type="font/woff2"/>
+<item id="font_12" href="fonts/fallback-noto-serif-jp-400-normal.woff2" media-type="font/woff2"/>
+<item id="font_13" href="fonts/fallback-noto-serif-jp-700-normal.woff2" media-type="font/woff2"/>
+</manifest>
+<spine toc="ncx">
+<itemref idref="content_0"/>
+<itemref idref="toc"/>
+<itemref idref="content_1"/>
+</spine>
+</package>
+
+
+--- OEBPS/section-0001.xhtml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="en" lang="en">
+<head>
+<meta charset="UTF-8"/>
+<title>第一話 潮の音</title>
+<link rel="stylesheet" type="text/css" href="style.css"/>
+</head>
+<body>
+<section epub:type="chapter">
+<h2>第一話 潮の音</h2>
+<p class="first">朝、図書館の窓を開けると、潮の音が聞こえた。司書の春子は、古い本を一冊ずつ棚に戻していく。</p>
+<p>「おはようございます」と少年が言った。「この本を借りたいんです」</p>
+<p>カタカナ：コーヒー、ノート、ペン。半角ｶﾀｶﾅ。全角ＡＢＣ１２３。</p>
+<p class="scene-break" aria-label="Scene break">* * *</p>
+<p class="first">夕方になると、海は<strong>金色</strong>に光った。『灯台守の日記』という本が、まだ返ってこない。</p>
+<p>彼女は考えた――誰が借りたのだろう？</p>
+</section>
+</body>
+</html>
+
+
+--- OEBPS/style.css
+@font-face{font-family:"Libre Baskerville";font-style:normal;font-weight:400;src:url("fonts/libre-baskerville-latin-400-normal.woff2") format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;}
+@font-face{font-family:"Libre Baskerville";font-style:italic;font-weight:400;src:url("fonts/libre-baskerville-latin-400-italic.woff2") format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;}
+@font-face{font-family:"Libre Baskerville";font-style:normal;font-weight:700;src:url("fonts/libre-baskerville-latin-700-normal.woff2") format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;}
+@font-face{font-family:"Libre Baskerville";font-style:italic;font-weight:700;src:url("fonts/libre-baskerville-latin-700-italic.woff2") format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;}
+@font-face{font-family:"Libre Baskerville";font-style:normal;font-weight:400;src:url("fonts/libre-baskerville-latin-ext-400-normal.woff2") format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;}
+@font-face{font-family:"Libre Baskerville";font-style:italic;font-weight:400;src:url("fonts/libre-baskerville-latin-ext-400-italic.woff2") format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;}
+@font-face{font-family:"Libre Baskerville";font-style:normal;font-weight:700;src:url("fonts/libre-baskerville-latin-ext-700-normal.woff2") format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;}
+@font-face{font-family:"Libre Baskerville";font-style:italic;font-weight:700;src:url("fonts/libre-baskerville-latin-ext-700-italic.woff2") format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;}
+@font-face{font-family:"Noto Serif";font-style:normal;font-weight:400;src:url("fonts/fallback-noto-serif-400-normal.woff2") format("woff2");unicode-range:U+2015;}
+@font-face{font-family:"Noto Serif";font-style:normal;font-weight:700;src:url("fonts/fallback-noto-serif-700-normal.woff2") format("woff2");unicode-range:U+2015;}
+@font-face{font-family:"Noto Serif";font-style:italic;font-weight:400;src:url("fonts/fallback-noto-serif-400-italic.woff2") format("woff2");unicode-range:U+2015;}
+@font-face{font-family:"Noto Serif";font-style:italic;font-weight:700;src:url("fonts/fallback-noto-serif-700-italic.woff2") format("woff2");unicode-range:U+2015;}
+@font-face{font-family:"Noto Serif JP";font-style:normal;font-weight:400;src:url("fonts/fallback-noto-serif-jp-400-normal.woff2") format("woff2");unicode-range:U+3001-3002,U+300C-300F,U+3044,U+3046,U+3048,U+304A,U+304C,U+304F,U+3051,U+3053-3054,U+3056-3057,U+3059-305A,U+305F-3060,U+3063-3064,U+3066-3068,U+306A-306B,U+306E-306F,U+307E,U+3088,U+308A-308B,U+308D,U+3092-3093,U+30AB,U+30B3,U+30BF,U+30C8,U+30CA,U+30CE,U+30D2,U+30DA,U+30F3,U+30FC,U+4E00,U+4F50,U+501F,U+5149,U+5168,U+518A,U+534A,U+53E4,U+53F0,U+53F8,U+54B2,U+56F3,U+5915,U+5973,U+5B50,U+5B88,U+5C11,U+5E74,U+5F7C,U+623B,U+65B9,U+65E5,U+6625,U+66F8,U+671D,U+672C,U+68DA,U+6D77,U+6F6E,U+706F,U+7A93,U+7B2C,U+7F8E,U+8003,U+805E,U+8272,U+85E4,U+89D2,U+8A00,U+8A18,U+8A71,U+8AB0,U+8FBA,U+8FD4,U+91D1,U+958B,U+97F3,U+9928,U+FF11-FF13,U+FF1A,U+FF1F,U+FF21-FF23,U+FF76,U+FF80,U+FF85;}
+@font-face{font-family:"Noto Serif JP";font-style:normal;font-weight:700;src:url("fonts/fallback-noto-serif-jp-700-normal.woff2") format("woff2");unicode-range:U+3001-3002,U+300C-300F,U+3044,U+3046,U+3048,U+304A,U+304C,U+304F,U+3051,U+3053-3054,U+3056-3057,U+3059-305A,U+305F-3060,U+3063-3064,U+3066-3068,U+306A-306B,U+306E-306F,U+307E,U+3088,U+308A-308B,U+308D,U+3092-3093,U+30AB,U+30B3,U+30BF,U+30C8,U+30CA,U+30CE,U+30D2,U+30DA,U+30F3,U+30FC,U+4E00,U+4F50,U+501F,U+5149,U+5168,U+518A,U+534A,U+53E4,U+53F0,U+53F8,U+54B2,U+56F3,U+5915,U+5973,U+5B50,U+5B88,U+5C11,U+5E74,U+5F7C,U+623B,U+65B9,U+65E5,U+6625,U+66F8,U+671D,U+672C,U+68DA,U+6D77,U+6F6E,U+706F,U+7A93,U+7B2C,U+7F8E,U+8003,U+805E,U+8272,U+85E4,U+89D2,U+8A00,U+8A18,U+8A71,U+8AB0,U+8FBA,U+8FD4,U+91D1,U+958B,U+97F3,U+9928,U+FF11-FF13,U+FF1A,U+FF1F,U+FF21-FF23,U+FF76,U+FF80,U+FF85;}
+body { font-family: "Libre Baskerville", "Noto Serif", "Noto Serif JP", serif; line-height: 1.45; margin: 0 5%; }
+h1, h2 { font-weight: 400; text-align: center; margin: 3em 0 2em; page-break-before: always; break-before: page; }
+h1 { font-size: 1.6em; }
+h2 { font-size: 1.4em; }
+p { margin: 0; text-indent: 1.5em; text-align: justify; }
+p.first, p.item, blockquote p { text-indent: 0; }
+blockquote { margin: 0.75em 1.5em; }
+p.scene-break { text-align: center; text-indent: 0; margin: 1em 0; }
+.title-page { text-align: center; margin-top: 30%; }
+.title-page .title { font-size: 2em; text-indent: 0; text-align: center; margin-bottom: 1em; }
+.title-page .byline { font-size: 1.2em; text-indent: 0; text-align: center; }
+nav ol { list-style: none; padding: 0; }
+
+
+--- OEBPS/title.xhtml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="en" lang="en">
+<head>
+<meta charset="UTF-8"/>
+<title>海辺の図書館</title>
+<link rel="stylesheet" type="text/css" href="style.css"/>
+</head>
+<body>
+<section class="title-page" epub:type="titlepage">
+<p class="title">海辺の図書館</p>
+<p class="byline">佐藤 美咲</p>
+</section>
+</body>
+</html>
+
+
+--- OEBPS/toc.ncx
+<?xml version="1.0" encoding="UTF-8"?>
+<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">
+<head>
+<meta name="dtb:uid" content="urn:uuid:0c0ffee0-6b0b-4d42-8a1e-5e7a1b2c3d4e"/>
+<meta name="dtb:depth" content="1"/>
+<meta name="dtb:totalPageCount" content="0"/>
+<meta name="dtb:maxPageNumber" content="0"/>
+</head>
+<docTitle>
+<text>海辺の図書館</text>
+</docTitle>
+<navMap>
+<navPoint id="content_1" playOrder="1">
+<navLabel>
+<text>第一話 潮の音</text>
+</navLabel>
+<content src="section-0001.xhtml"/>
+</navPoint>
+</navMap>
+</ncx>
+
+
+--- OEBPS/toc.xhtml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="en" lang="en">
+<head>
+<title>海辺の図書館</title>
+<meta charset="UTF-8" />
+<link rel="stylesheet" type="text/css" href="style.css" />
+</head>
+<body>
+<h1 class="h1">Contents</h1>
+<nav id="toc" epub:type="toc">
+<ol style="list-style: none">
+<li class="table-of-content">
+<a href="section-0001.xhtml">第一話 潮の音
+                            
+                        </a>
+</li>
+</ol>
+</nav>
+</body>
+</html>
