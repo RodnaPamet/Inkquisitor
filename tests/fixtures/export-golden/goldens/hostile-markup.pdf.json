@@ -19,6 +19,6 @@
     "Part",
     "& ]]> TITLE\n6",
     "7\n\">",
-    "& ]]> TITLE\n8\nBefore after.\nHandler and style attributes go.\nA javascript link, a data link and a real link keep\nonly their words.\nEntities stay text: <script>alert(8)</script> &amp;\n\"quoted\" <b> and <i>.\nA NUL [�] and a right-to-left override\n[.[] MOB a dna ?desrever[\ncdata paragraph\n]]>\n]]> and ]]> and --> are only text.\nsvg textx\n* * *\nA figure: and an inline .\nA footnote mark1 and a subscript H2O.\n1. The footnote's own text.\nA Markdown footnote[^1] and its definition:\n[^1]: This is not a footnote here.\nA captiona table cell\nBig span font tag marked code() Ctrl.\nA heading the prose profile does not keeppre-\nformatted spacesSummary\nDetails"
+    "& ]]> TITLE\n8\nBefore after.\nHandler and style attributes go.\nA javascript link, a data link and a real link keep\nonly their words.\nEntities stay text: <script>alert(8)</script> &amp;\n\"quoted\" <b> and <i>.\nA NUL [�] and a right-to-left override\n[.[] MOB a dna ?desrever[\ncdata paragraph\n]]>\n]]> and ]]> and --> are only text.\nsvg textx\n* * *\nA figure: and an inline .\nA footnote mark1 and a subscript H2O.\n1. The footnote's own text.\nA Markdown footnote[^1] and its definition:\n[^1]: This is not a footnote here.\nA caption a table cell\nBig span font tag marked code() Ctrl.\nA heading the prose profile does not keep pre-\nformatted spaces Summary\nDetails"
   ]
 }

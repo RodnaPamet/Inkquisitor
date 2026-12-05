@@ -1,5 +1,5 @@
 # hostile-markup — EPUB, LIBRE_BASKERVILLE, regenerate with: npm run export:goldens
-words: 106, scenes: 2
+words: 109, scenes: 2
 fallback fonts: NOTO_SERIF
 characters no font draws: 0
 entries: 21
@@ -19,7 +19,7 @@ entries: 21
 == OEBPS/fonts/libre-baskerville-latin-ext-700-italic.woff2 (23540 bytes, sha256 76232bbe0c34501524e58a6de833bf6d99bdd2481206113c27fa3a861657e74f)
 == OEBPS/fonts/libre-baskerville-latin-ext-700-normal.woff2 (21708 bytes, sha256 676ac40c0c9ed3a60897731cf2879f6006a17b294e423043d5a5505ae05cb9af)
 == OEBPS/section-0001.xhtml (361 bytes, sha256 8f75eb4f2f7bd3a1c330211d0aae52ed523c44d9c1e4952d52ea955b6a635b3d)
-== OEBPS/section-0002.xhtml (1297 bytes, sha256 f83dae17fe4c32eb8b06783aa8e65a6219dead6dbed892e4c77af68c7b58d01f)
+== OEBPS/section-0002.xhtml (1300 bytes, sha256 c7fd0c3e8554030db79530383e0fd916f64574bd7704da1a380084e442eabd61)
 == OEBPS/style.css (4075 bytes, sha256 eae94bc40db90fbed38f196773c87f09147b81e97610a8db167308ae6157c3da)
 == OEBPS/title.xhtml (454 bytes, sha256 ec80018ba3337ab53f3e6868963453a38caafbbcf7e3f93cfa3d39a410a56900)
 == OEBPS/toc.ncx (695 bytes, sha256 9b575fe4ff1715e0801c704b251f4aa227fc62e0bc8732feb013b5ae36c86433)
@@ -119,9 +119,9 @@ application/epub+zip
 <p>1. The footnote&apos;s own text.</p>
 <p>A Markdown footnote[^1] and its definition:</p>
 <p>[^1]: This is not a footnote here.</p>
-<p>A captiona table cell</p>
+<p>A caption a table cell</p>
 <p>Big span font tag marked code() Ctrl.</p>
-<p>A heading the prose profile does not keeppreformatted    spacesSummary</p>
+<p>A heading the prose profile does not keep preformatted    spaces Summary</p>
 <p>Details</p>
 </section>
 </body>

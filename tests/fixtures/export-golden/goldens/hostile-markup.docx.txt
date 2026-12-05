@@ -1,5 +1,5 @@
 # hostile-markup — DOCX, COURIER_NEW, regenerate with: npm run export:goldens
-words: 106, scenes: 2
+words: 109, scenes: 2
 entries: 19
 == [Content_Types].xml (2216 bytes, sha256 b736267efeefc489bf80d20fec4e06cb1cc42a469f05eb725a0c72849aed0f8b)
 == _rels/.rels (718 bytes, sha256 641d22a23aa9eb550103a7a01471eaeda5e84c69413e6e03e7fd290b4811a756)
@@ -11,7 +11,7 @@ entries: 19
 == word/_rels/fontTable.xml.rels (123 bytes, sha256 bf64631f0bc7bd46712fef822bcfb22e069fa5779e133980ca0c9d81f00efc09)
 == word/_rels/footnotes.xml.rels (123 bytes, sha256 bf64631f0bc7bd46712fef822bcfb22e069fa5779e133980ca0c9d81f00efc09)
 == word/_rels/header1.xml.rels (123 bytes, sha256 bf64631f0bc7bd46712fef822bcfb22e069fa5779e133980ca0c9d81f00efc09)
-== word/document.xml (7403 bytes, sha256 b700492c7d84181038b02dc5bfcd847ef9b085726399f5382db079b823796840)
+== word/document.xml (7406 bytes, sha256 8e327dd6657b13575995378e16805ea75a15d4a9279a275442efa1817f4ce7ee)
 == word/endnotes.xml (1682 bytes, sha256 52f6c33e62c233e0d9f9c41ec259ffd943ea9cdc413293d43e6ffb213682a5cf)
 == word/fontTable.xml (835 bytes, sha256 a746dbb577ec5d68983d659707c0750ca89d40b9d3316e31af331d5e1c736bad)
 == word/footnotes.xml (1709 bytes, sha256 774ce254f01cde1079d43e81a0db30ac82b3b2bae875b07c4fe28403ba30b6a9)
@@ -312,7 +312,7 @@ entries: 19
 <w:ind w:firstLine="720"/>
 </w:pPr>
 <w:r>
-<w:t xml:space="preserve">A captiona table cell</w:t>
+<w:t xml:space="preserve">A caption a table cell</w:t>
 </w:r>
 </w:p>
 <w:p>
@@ -330,7 +330,7 @@ entries: 19
 <w:ind w:firstLine="720"/>
 </w:pPr>
 <w:r>
-<w:t xml:space="preserve">A heading the prose profile does not keeppreformatted    spacesSummary</w:t>
+<w:t xml:space="preserve">A heading the prose profile does not keep preformatted    spaces Summary</w:t>
 </w:r>
 </w:p>
 <w:p>
