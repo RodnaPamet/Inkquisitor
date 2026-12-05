@@ -15,10 +15,13 @@
  *      model PAUSES
  *   3. the workspace's monthly spend ceiling (2.1's ledger): PAUSES
  *   4. the session's token budget: PAUSES
- *   4b. the PLAN's generated questions for the month (Phase 7.1, D43): used up, the session PAUSES with
- *      QUESTION_BUDGET and `stopDetail.limit` PLAN_QUESTIONS (its status read by `statusAfterStop`), and the next round
- *      resumes it once the month or the plan leaves room. The value is reused rather than a new one added: a new value
- *      of a Postgres enum ships in two deploys, readers first (the 7.1 note)
+ *   4b. the PLAN (Phase 7.1, D43), asked again before each new round (owner decision 2026-12-05): a book now
+ *      read-only on the plan (BOOK_READ_ONLY), a panel the plan no longer includes (PLAN_PANEL), a stress test's
+ *      session on a plan without the deep tier (PLAN_DEEP_TIER), or the month's generated questions used up
+ *      (PLAN_QUESTIONS): the session PAUSES with QUESTION_BUDGET and that `stopDetail.limit` (its status read by
+ *      `statusAfterStop`), and the next round resumes it once the plan, the book or the month leaves room. The value is
+ *      reused rather than a new one added: a new value of a Postgres enum ships in two deploys, readers first (the 7.1
+ *      note). A round already claimed finishes and saves; only the next one is held
  *   5. the author's stop
  *   6. the session's length (Phase 4.4, D23): a ROUNDS session's rounds (ROUND_BUDGET), a QUESTIONS session's
  *      questions (QUESTION_BUDGET), and for every session the most questions its reads hold (SESSION_LIMIT): each
@@ -65,6 +68,8 @@ export interface StopState {
     valueFell?: boolean;
     /** Phase 7.1 (D43): the plan's generated questions for this month are used up. */
     planQuestionsSpent?: boolean;
+    /** Phase 7.1 (owner decision 2026-12-05): the plan no longer allows what this session needs (a `PlanHoldLimit`). */
+    planHold?: PlanHoldLimit | null;
 }
 
 export function decideStop(state: StopState): StopReason | null {
@@ -72,7 +77,7 @@ export function decideStop(state: StopState): StopReason | null {
     if (state.killSwitch) return 'KILL_SWITCH';
     if (state.workspaceCeilingReached) return 'WORKSPACE_CEILING';
     if (state.tokensUsed + state.nextRoundTokens > state.tokenBudget) return 'TOKEN_BUDGET';
-    if (state.planQuestionsSpent) return 'QUESTION_BUDGET';
+    if (state.planHold || state.planQuestionsSpent) return 'QUESTION_BUDGET';
     if (state.authorStopped) return 'AUTHOR_STOPPED';
     if (state.roundBudget !== null && state.roundsRun >= state.roundBudget) return 'ROUND_BUDGET';
     if (state.questionBudget !== null && state.questionBudget !== undefined && (state.questionsAsked ?? 0) >= state.questionBudget) return 'QUESTION_BUDGET';
@@ -85,14 +90,32 @@ export function decideStop(state: StopState): StopReason | null {
 /** The `stopDetail.limit` of a QUESTION_BUDGET stop that is the plan's month, not the session's own number (Phase 7.1). */
 export const PLAN_QUESTIONS_LIMIT = 'PLAN_QUESTIONS';
 
-/** Was this stop the plan's month of generated questions (a pause), rather than the session's own budget (complete)? */
-export function isPlanQuestionsStop(reason: StopReason | string | null, detail: unknown): boolean {
-    return reason === 'QUESTION_BUDGET' && typeof detail === 'object' && detail !== null && (detail as { limit?: unknown }).limit === PLAN_QUESTIONS_LIMIT;
+/**
+ * What the plan no longer allows a session's next round (owner decision 2026-12-05), in the order they are asked:
+ * the book is read-only on the plan, the panel is not in the plan, a stress test's session needs the deep tier.
+ */
+export const PLAN_HOLD_LIMITS = ['BOOK_READ_ONLY', 'PLAN_PANEL', 'PLAN_DEEP_TIER'] as const;
+export type PlanHoldLimit = (typeof PLAN_HOLD_LIMITS)[number];
+
+/** Every `stopDetail.limit` of a QUESTION_BUDGET stop that is the plan's, not the session's own number: each a pause. */
+export const PLAN_STOP_LIMITS = [...PLAN_HOLD_LIMITS, PLAN_QUESTIONS_LIMIT] as const;
+export type PlanStopLimit = (typeof PLAN_STOP_LIMITS)[number];
+
+/** The plan's limit a stop names (a pause), or null for any other stop (the session's own budget completes it). */
+export function planStopLimit(reason: StopReason | string | null, detail: unknown): PlanStopLimit | null {
+    if (reason !== 'QUESTION_BUDGET' || typeof detail !== 'object' || detail === null) return null;
+    const limit = (detail as { limit?: unknown }).limit;
+    return (PLAN_STOP_LIMITS as readonly unknown[]).includes(limit) ? (limit as PlanStopLimit) : null;
 }
 
-/** The status a stop leaves a session in: STATUS_AFTER_STOP's, but PAUSED for the plan's month (Phase 7.1). */
+/** Was this stop the plan's month of generated questions (a pause), rather than the session's own budget (complete)? */
+export function isPlanQuestionsStop(reason: StopReason | string | null, detail: unknown): boolean {
+    return planStopLimit(reason, detail) === PLAN_QUESTIONS_LIMIT;
+}
+
+/** The status a stop leaves a session in: STATUS_AFTER_STOP's, but PAUSED for the plan (Phase 7.1). */
 export function statusAfterStop(reason: StopReason, detail: unknown): Exclude<InterviewStatus, 'ACTIVE'> {
-    return isPlanQuestionsStop(reason, detail) ? 'PAUSED' : STATUS_AFTER_STOP[reason];
+    return planStopLimit(reason, detail) !== null ? 'PAUSED' : STATUS_AFTER_STOP[reason];
 }
 
 export type SessionProgress =

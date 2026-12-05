@@ -8,7 +8,8 @@
  * `src/app/api/w/[workspaceSlug]/books/[bookId]/`, and the workspace-level source and fact routes (a book library's
  * source, a book's facts). It comes from git (`routeHandlerFiles`), so a new route is walked the day it lands. Each
  * usecase function such a handler calls must reach the seam (`assertBookWritable`, `requireWritableBook`,
- * `runInWritableBook`, `assertSourceWritable`) in its own body or in a function it calls (same module or another
+ * `runInWritableBook`, `assertSourceWritable`, or `requireBookUnderWritabilityLock` for an interview's next round, which
+ * pauses the session rather than refusing: owner decision 2026-12-05) in its own body or in a function it calls (same module or another
  * usecase module), within three hops. A handler that writes nothing of the book's content is EXEMPT, by method and
  * path, with its reason; the list is closed and every entry must still exist.
  *
@@ -22,7 +23,7 @@ import * as ts from 'typescript';
 import { exportsOf, readRoute, routeHandlerFiles } from '../helpers/api-routes';
 import { REPO_ROOT, repoFiles, repoRelative } from '../helpers/repo-files';
 
-const SEAM = ['assertBookWritable', 'requireWritableBook', 'runInWritableBook', 'assertSourceWritable'] as const;
+const SEAM = ['assertBookWritable', 'requireWritableBook', 'runInWritableBook', 'assertSourceWritable', 'requireBookUnderWritabilityLock'] as const;
 const MUTATING = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 const W = 'src/app/api/w/[workspaceSlug]/';
 
@@ -36,6 +37,11 @@ const EXEMPT: Readonly<Record<string, string>> = {
     [`POST ${W}books/[bookId]/exports/cover/route.ts`]: 'An export’s cover belongs to the exports, which stay allowed; it changes nothing of the book’s text.',
     [`DELETE ${W}books/[bookId]/exports/cover/route.ts`]: 'Removing an export’s cover: as uploading one.',
     [`POST ${W}books/[bookId]/manuscript/import/preview/route.ts`]: 'The import preview reads the file and writes nothing; the confirm that writes asks the seam.',
+    [`DELETE ${W}books/[bookId]/elements/[elementId]/route.ts`]: 'Deleting part of a read-only book makes room (owner decision 2026-12-05, the review’s question 4): an element and its history go as they always do.',
+    [`DELETE ${W}books/[bookId]/relations/[relationId]/route.ts`]: 'Deleting part of a read-only book makes room (owner decision 2026-12-05, the review’s question 4): a relation is removed as it always is.',
+    [`DELETE ${W}books/[bookId]/manuscript/scenes/[sceneId]/route.ts`]: 'Deleting part of a read-only book makes room (owner decision 2026-12-05, the review’s question 4): the soft delete, restorable for 30 days — but its restore asks the seam.',
+    [`DELETE ${W}books/[bookId]/manuscript/chapters/[chapterId]/route.ts`]: 'Deleting part of a read-only book makes room (owner decision 2026-12-05, the review’s question 4): the soft delete, restorable for 30 days — but its restore asks the seam.',
+    [`DELETE ${W}books/[bookId]/manuscript/parts/[partId]/route.ts`]: 'Deleting part of a read-only book makes room (owner decision 2026-12-05, the review’s question 4): the soft delete, restorable for 30 days — but its restore asks the seam.',
 };
 
 function inScope(file: string): boolean {
@@ -148,6 +154,30 @@ it.each(cases.filter((c) => !(c.key in EXEMPT)).map((c) => [c.key, c] as const))
     expect(c.calls.length).toBeGreaterThan(0);
     const missing = c.calls.filter((call) => !reachesSeam(call.module, call.name, 3, new Set())).map((call) => `${call.module}.${call.name}`);
     expect(missing).toEqual([]);
+});
+
+it('restoring a deleted part into a book is NOT exempt: every restore asks the seam', () => {
+    const restores = cases.filter((c) => /deleted-(scenes|chapters|parts)\/\[[a-zA-Z]+\]\/restore\/route\.ts$/.test(c.file));
+    expect(restores.length).toBe(3);
+    expect(restores.filter((c) => c.key in EXEMPT)).toEqual([]);
+    for (const c of restores) expect(c.calls.every((call) => reachesSeam(call.module, call.name, 3, new Set()))).toBe(true);
+});
+
+it('the seam without the refusal is an interview’s next round’s alone (it pauses the session instead)', () => {
+    const callers: string[] = [];
+    for (const f of repoFiles().map(repoRelative).filter((f) => /^src\/.*\.tsx?$/.test(f) && f !== 'src/app-layer/usecases/book-writability.ts')) {
+        const sf = ts.createSourceFile(f, fs.readFileSync(path.join(REPO_ROOT, f), 'utf8'), ts.ScriptTarget.Latest, true);
+        const visit = (n: ts.Node) => {
+            if (ts.isIdentifier(n) && n.text === 'requireBookUnderWritabilityLock' && !ts.isImportSpecifier(n.parent)) {
+                let fn: ts.Node | undefined = n.parent;
+                while (fn && !ts.isFunctionDeclaration(fn)) fn = fn.parent;
+                callers.push(`${f}:${fn && ts.isFunctionDeclaration(fn) ? fn.name?.text : '?'}`);
+            }
+            ts.forEachChild(n, visit);
+        };
+        visit(sf);
+    }
+    expect(callers).toEqual(['src/app-layer/usecases/interviews.ts:nextRound']);
 });
 
 it('the graph walk finds a missing seam (a function that never asks it is reported)', () => {

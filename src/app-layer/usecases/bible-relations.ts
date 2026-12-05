@@ -291,7 +291,9 @@ export async function relationGoneAsNotFound<T>(run: () => Promise<T>): Promise<
 export async function removeRelation(ctx: WorkspaceRequestContext, bookId: string, relationId: string): Promise<{ id: string }> {
     await assertPermission(ctx, 'bible.edit');
     return runInWorkspaceContext(ctx, async (db) => {
-        await requireWritableBook(db, ctx, bookId);
+        // A read-only book (past the plan's limit, #97) may lose parts to make room: deleting one is allowed
+        // (owner decision 2026-12-05, the review's question 4); restoring one into it is not.
+        await requireBook(db, ctx, bookId);
         // The book's map locks BEFORE the delete, and a snapshot of each map
         // whose edge went with the relation (decision D20); then the
         // relation's own lock (Phase 3.H, issue #53 item 4), last in the book's

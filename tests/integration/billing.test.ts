@@ -8,6 +8,9 @@
  *     month), a new session is refused PLAN_LIMIT_EXCEEDED, and concurrent grants never pass the allowance
  *   - the webhook: a signed checkout applies the plan and its ceiling and is audited; a replay changes nothing; a bad
  *     signature is refused; a stale event about a replaced subscription changes nothing; an outage writes nothing
+ *   - a mid-flight downgrade (owner decision 2026-12-05): each new round asks the plan again — the book still writable,
+ *     the panel, a stress test's session's deep tier — and pauses the session naming what is missing; a round already
+ *     claimed finishes and saves
  *   - a downgrade lowers the workspace's ceiling for the current month at once, the spend standing
  *   - app_user cannot write a plan; self-hosted mode is the top plan for everyone and has no webhook
  */
@@ -21,8 +24,8 @@ import { answerQuestion } from '@/app-layer/usecases/interview-answers';
 import { closeRound, nextRound, startInterview } from '@/app-layer/usecases/interviews';
 import { requestExport } from '@/app-layer/usecases/exports';
 import { exportBiblePdf } from '@/app-layer/usecases/bible-export';
-import { executeStressTest, getStressTestPage, startStressTest } from '@/app-layer/usecases/stress-tests';
-import { getBillingPage, getUsageMeter, openPortal, startCheckout } from '@/app-layer/usecases/billing';
+import { executeStressTest, getStressTest, getStressTestPage, startStressTest } from '@/app-layer/usecases/stress-tests';
+import { getBillingPage, getUsageMeter, openPortal, setWritableBooks, startCheckout } from '@/app-layer/usecases/billing';
 import { handleStripeWebhook } from '@/app-layer/usecases/stripe-webhook';
 import { questionAllowance } from '@/app-layer/usecases/entitlements';
 import { workspaceCeilingMicroUsd } from '@/app-layer/usecases/workspace-ceiling';
@@ -189,6 +192,97 @@ describe('SaaS mode: two workspaces on different plans', () => {
         expect(resumed.session.status).toBe('ACTIVE');
         expect(resumed.round!.questions.length).toBeGreaterThan(0);
         expect((await getUsageMeter(ctx)).questions.used).toBe(150 + resumed.round!.questions.length);
+    });
+
+    it('mid-flight downgrade: a round already claimed finishes; the next one pauses PLAN_PANEL, by name, writing nothing more; an upgrade resumes it', async () => {
+        const ctx = await fresh('PRO');
+        const bookId = (await createBook(ctx, { title: 'Panel' })).id;
+        const elementId = (await createElement(ctx, bookId, { kind: 'CHARACTER', name: 'Wren Holt' })).id;
+        const deps = { generator: fakeGenerator(), embedder: stubQuestionEmbedder };
+        const view = await startInterview(ctx, bookId, { scope: 'ELEMENT', elementId, depth: 3, detail: 3, personaKeys: [...PANEL_PERSONA_KEYS], length: { mode: 'ROUNDS', rounds: 6 } }, deps);
+        const first = await answerAndClose(ctx, bookId, view);
+        expect(first.session.status).toBe('ACTIVE');
+
+        // The plan moves while round 2 is being worded (claimed on Pro): the round finishes and its questions are saved.
+        const inner = fakeGenerator();
+        let moved = false;
+        const downgrading = {
+            calls: inner.calls,
+            unavailableReason: inner.unavailableReason,
+            async generateCandidates(request: Parameters<typeof inner.generateCandidates>[0]) {
+                if (!moved) {
+                    moved = true;
+                    await setPlan(ctx.workspaceId, 'AUTHOR');
+                }
+                return inner.generateCandidates(request);
+            },
+        };
+        const second = await nextRound(ctx, bookId, view.session.id, { generator: downgrading, embedder: stubQuestionEmbedder });
+        expect(moved).toBe(true);
+        expect(second.session.status).toBe('ACTIVE');
+        expect(second.round!.questions.length).toBeGreaterThan(0);
+
+        // The next round asks the plan again: the panel is Pro's, so the session pauses, naming it.
+        const closed = await answerAndClose(ctx, bookId, second);
+        const HELD = { status: 'PAUSED', stopReason: 'QUESTION_BUDGET', stopDetail: { limit: 'PLAN_PANEL', plan: 'AUTHOR', unlockedBy: 'PRO' } };
+        expect(closed.session).toMatchObject(HELD);
+        const rounds = await prisma.interviewRound.count({ where: { sessionId: view.session.id } });
+        const ended = await prisma.auditLog.count({ where: { workspaceId: ctx.workspaceId, action: 'INTERVIEW_ENDED' } });
+        const again = await nextRound(ctx, bookId, view.session.id, deps);
+        expect(again.session).toMatchObject(HELD);
+        expect(await prisma.interviewRound.count({ where: { sessionId: view.session.id } })).toBe(rounds);
+        expect(await prisma.auditLog.count({ where: { workspaceId: ctx.workspaceId, action: 'INTERVIEW_ENDED' } })).toBe(ended);
+
+        await setPlan(ctx.workspaceId, 'PRO');
+        const resumed = await nextRound(ctx, bookId, view.session.id, deps);
+        expect(resumed.session.status).toBe('ACTIVE');
+        expect(resumed.round!.questions.length).toBeGreaterThan(0);
+    });
+
+    it('mid-flight downgrade: a stress test’s session pauses PLAN_DEEP_TIER on a plan without the deep tier, and none starts there', async () => {
+        const ctx = await fresh('PRO');
+        const bookId = (await createBook(ctx, { title: 'Stressed' })).id;
+        const wrenId = (await createElement(ctx, bookId, { kind: 'CHARACTER', name: 'Wren Holt', summary: 'A lighthouse keeper who keeps the tide table.' })).id;
+        const r = await runStressTest(ctx, bookId, {
+            tester: scriptedTester((blocks: ReadonlyArray<{ label: string; text: string }>) => {
+                const line = blocks.flatMap((b) => b.text.split('\n')).find((l) => l.includes('Wren Holt'))!;
+                return { weakPoints: [{ kind: 'COSTLESS_PROTAGONIST', title: 'What Wren risks', questions: ['What does Wren stand to lose?'], cites: [/^([EFTP]\d+)\./.exec(line)![1]] }] };
+            }),
+        });
+        const test = await getStressTest(ctx, bookId, r.id);
+        expect(test.sessionElementIds).toEqual([wrenId]);
+        const deps = { generator: fakeGenerator(), embedder: stubQuestionEmbedder };
+        const input = { scope: 'SELECTION', elementIds: test.sessionElementIds, relationIds: [], stressTestId: r.id, depth: 3, detail: 3, length: { mode: 'ROUNDS', rounds: 6 } };
+        const view = await startInterview(ctx, bookId, input, deps);
+        await setPlan(ctx.workspaceId, 'FREE');
+        const closed = await answerAndClose(ctx, bookId, view);
+        expect(closed.session).toMatchObject({ status: 'PAUSED', stopReason: 'QUESTION_BUDGET', stopDetail: { limit: 'PLAN_DEEP_TIER', plan: 'FREE', unlockedBy: 'AUTHOR' } });
+        expect(await refusal(startInterview(ctx, bookId, input, deps))).toMatchObject({ status: 403, details: { reason: 'PLAN_FEATURE_REQUIRED', feature: 'DEEP_TIER', plan: 'FREE', unlockedBy: 'AUTHOR' } });
+        // The Author plan has the deep tier: the session resumes.
+        await setPlan(ctx.workspaceId, 'AUTHOR');
+        const resumed = await nextRound(ctx, bookId, view.session.id, deps);
+        expect(resumed.session.status).toBe('ACTIVE');
+    });
+
+    it('mid-flight downgrade: a book now read-only pauses its session BOOK_READ_ONLY instead of refusing the next round; made writable, it resumes', async () => {
+        const ctx = await fresh('PRO');
+        const bookId = (await createBook(ctx, { title: 'Held' })).id;
+        const elementId = (await createElement(ctx, bookId, { kind: 'CHARACTER', name: 'Wren Holt' })).id;
+        const other = await createBook(ctx, { title: 'Chosen' });
+        const deps = { generator: fakeGenerator(), embedder: stubQuestionEmbedder };
+        const view = await startInterview(ctx, bookId, { scope: 'ELEMENT', elementId, depth: 3, detail: 3, length: { mode: 'ROUNDS', rounds: 6 } }, deps);
+        const first = await answerAndClose(ctx, bookId, view);
+        expect(first.session.status).toBe('ACTIVE');
+        await setPlan(ctx.workspaceId, 'FREE');
+        await setWritableBooks(ctx, { bookIds: [other.id] });
+        const rounds = await prisma.interviewRound.count({ where: { sessionId: view.session.id } });
+        const held = await nextRound(ctx, bookId, view.session.id, deps);
+        expect(held.session).toMatchObject({ status: 'PAUSED', stopReason: 'QUESTION_BUDGET', stopDetail: { limit: 'BOOK_READ_ONLY', plan: 'FREE', allows: 1, current: 2, unlockedBy: 'AUTHOR' } });
+        expect(await prisma.interviewRound.count({ where: { sessionId: view.session.id } })).toBe(rounds);
+        await setWritableBooks(ctx, { bookIds: [bookId] });
+        const resumed = await nextRound(ctx, bookId, view.session.id, deps);
+        expect(resumed.session.status).toBe('ACTIVE');
+        expect(resumed.round!.questions.length).toBeGreaterThan(0);
     });
 
     it('a QUESTIONS session asking for more than the month has left is refused before anything is written', async () => {

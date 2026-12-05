@@ -98,6 +98,19 @@ export async function requireWritableBook(db: PrismaTx, ctx: WorkspaceRequestCon
     return book;
 }
 
+/**
+ * The seam's lock and the book, WITHOUT the refusal: an interview's NEXT ROUND, whose read-only book PAUSES the session
+ * (QUESTION_BUDGET, `stopDetail.limit` BOOK_READ_ONLY) rather than refusing the request (owner decision 2026-12-05).
+ * The lock is the transaction's first statement as ever; the caller asks the writability itself under it
+ * (`planHoldFor`) and writes nothing of the book's content while it is read-only — only the session's own pause.
+ */
+export async function requireBookUnderWritabilityLock(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string) {
+    await BookRepository.lockBookCountShared(db, ctx.workspaceId);
+    const book = await BookRepository.find(db, ctx.workspaceId, bookId);
+    if (!book) throw new NotFoundError('Book not found.');
+    return book;
+}
+
 /** For a job: whether the book is writable now (a nightly job skips a read-only book, BOOK_READ_ONLY). */
 export async function bookIsWritable(db: PrismaTx, workspaceId: string, bookId: string, e: BillingEnvRecord = env): Promise<boolean> {
     return isWritableUnder(await bookWritability(db, workspaceId, e), bookId);

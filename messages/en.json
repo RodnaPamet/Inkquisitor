@@ -871,7 +871,10 @@
             "VALUE_FELL": "The questions left are minor: they would add little to the bible. Go on, or finish here; your answers are kept.",
             "SESSION_LIMIT": "This interview holds as many questions as one interview can. Start another to go on; your answers are kept.",
             "AWAITING_DECISIONS": "The questions left follow up changes this interview proposed that you have not reviewed yet. Accept or reject them on the review page, then continue.",
-            "PLAN_QUESTIONS": "Paused: your plan's generated questions for this month are used up. It resumes when the month renews or the plan allows more."
+            "PLAN_QUESTIONS": "Paused: your plan's generated questions for this month are used up. It resumes when the month renews or the plan allows more.",
+            "BOOK_READ_ONLY": "Paused: this book is read-only on your plan. It resumes when the book is writable again: choose it on Plan and billing, or change the plan.",
+            "PLAN_PANEL": "Paused: the panel is not part of your plan. It resumes on a plan that includes it, or start an interview without the panel.",
+            "PLAN_DEEP_TIER": "Paused: questions from a stress test need a plan with the deep tier. It resumes on a plan that includes it."
         },
         "session": {
             "breadcrumbInterviews": "Interviews",
