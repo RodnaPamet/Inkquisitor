@@ -90,6 +90,16 @@ export const EXPORT_FAILURE_REASONS = [
     'SCAN_UNAVAILABLE',
     /** Chromium could not be started, or the interior did not render in time. */
     'RENDER_FAILED',
+    /** The renderer's processes went over their memory cap and were stopped (6.H-b). */
+    'RENDER_MEMORY_LIMIT',
+    /** The renderer's processes went over their CPU-time cap and were stopped (6.H-b). */
+    'RENDER_CPU_LIMIT',
+    /** EPUBCheck went over its memory cap and was stopped (6.H-b): the file is not handed out unvalidated. */
+    'VALIDATOR_MEMORY_LIMIT',
+    /** EPUBCheck went over its CPU-time cap and was stopped (6.H-b). */
+    'VALIDATOR_CPU_LIMIT',
+    /** The tools' sandbox (bubblewrap) could not run here, so neither tool was started (6.H-b). */
+    'SANDBOX_UNAVAILABLE',
     /** The book was deleted while the export waited. */
     'BOOK_GONE',
     /** The built file was larger than an export may be. */

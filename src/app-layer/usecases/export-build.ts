@@ -51,6 +51,7 @@ import { EpubcheckUnavailableError, runEpubcheck, type EpubcheckResult } from '@
 import { openFile, newFileKey, sealFile } from '@/lib/export/file-seal';
 import { printHtml } from '@/lib/export/print-html';
 import { renderPrintPdf, RenderError } from '@/lib/export/chromium-pdf';
+import { SandboxLimitError, SandboxUnavailableError } from '@/lib/export/sandbox';
 import { slugify } from '@/lib/bible/slug';
 import {
     effectiveExportState,
@@ -279,8 +280,9 @@ async function build(ctx: WorkspaceRequestContext, row: ExportRow, options: Expo
             const pdf = await (deps.renderPdf ?? renderPrintPdf)(html);
             return { ...plain, bytes: pdf.bytes, pages: pdf.pages, ...fontWarnings(fonts) };
         } catch (err) {
-            logger.warn('export.render_failed', { component: 'export-build', exportId: row.id, stage: err instanceof RenderError ? err.stage : 'unknown' });
-            throw new BuildFailure('RENDER_FAILED');
+            const stage = err instanceof RenderError ? err.stage : 'unknown';
+            logger.warn('export.render_failed', { component: 'export-build', exportId: row.id, stage });
+            throw new BuildFailure(stage === 'memory' ? 'RENDER_MEMORY_LIMIT' : stage === 'cpu' ? 'RENDER_CPU_LIMIT' : stage === 'sandbox' ? 'SANDBOX_UNAVAILABLE' : 'RENDER_FAILED');
         }
     }
     // EPUB.
@@ -294,6 +296,16 @@ async function build(ctx: WorkspaceRequestContext, row: ExportRow, options: Expo
         ({ validation, sentences } = validationOf(result));
         if (!result.passed) reasons.push('EPUBCHECK_FAILED');
     } catch (err) {
+        // A validator stopped at a cap, or one that could not be sandboxed, fails the export by name (6.H-b): the file
+        // is not handed out as if a validator had simply been absent.
+        if (err instanceof SandboxLimitError) {
+            logger.warn('export.epubcheck_limit', { component: 'export-build', exportId: row.id, limit: err.limit });
+            throw new BuildFailure(err.limit === 'memory' ? 'VALIDATOR_MEMORY_LIMIT' : 'VALIDATOR_CPU_LIMIT');
+        }
+        if (err instanceof SandboxUnavailableError) {
+            logger.warn('export.sandbox_unavailable', { component: 'export-build', exportId: row.id, why: err.why });
+            throw new BuildFailure('SANDBOX_UNAVAILABLE');
+        }
         if (!(err instanceof EpubcheckUnavailableError)) throw err;
         logger.warn('export.epubcheck_unavailable', { component: 'export-build', exportId: row.id, why: err.why });
         reasons.push('NOT_VALIDATED');

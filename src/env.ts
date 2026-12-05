@@ -200,6 +200,15 @@ export const env = createEnv({
         EPUBCHECK_JAVA: z.string().min(1).optional(),
         // The bundled book fonts' folder (default assets/fonts under the working directory).
         EXPORT_FONTS_DIR: z.string().min(1).optional(),
+        // The tools' sandbox (6.H-b, D42): `bwrap` (the default) runs EPUBCheck and Chromium under
+        // bubblewrap — no network, a read-only root, one private writable directory — with CPU and memory
+        // caps; `off` runs them unsandboxed, for a development machine without bubblewrap (production
+        // refuses it). EXPORT_BWRAP_PATH is the bubblewrap binary (default /usr/bin/bwrap).
+        EXPORT_SANDBOX: z.enum(['bwrap', 'off']).optional(),
+        EXPORT_BWRAP_PATH: z.string().min(1).optional(),
+        // Where playwright installs its browsers (read by the exporter to find the headless shell when
+        // EXPORT_CHROMIUM_PATH is unset; default ~/.cache/ms-playwright).
+        PLAYWRIGHT_BROWSERS_PATH: z.string().min(1).optional(),
 
         // ── Embeddings (subphase 2.0; read in src/lib/ai/embeddings/select.ts) ──
         // `stub` (the development and test default: deterministic feature
@@ -322,6 +331,9 @@ export const env = createEnv({
         EPUBCHECK_JAR: process.env.EPUBCHECK_JAR,
         EPUBCHECK_JAVA: process.env.EPUBCHECK_JAVA,
         EXPORT_FONTS_DIR: process.env.EXPORT_FONTS_DIR,
+        EXPORT_SANDBOX: process.env.EXPORT_SANDBOX,
+        EXPORT_BWRAP_PATH: process.env.EXPORT_BWRAP_PATH,
+        PLAYWRIGHT_BROWSERS_PATH: process.env.PLAYWRIGHT_BROWSERS_PATH,
         EMBEDDING_PROVIDER: process.env.EMBEDDING_PROVIDER,
         EMBEDDING_TEI_BASE_URL: process.env.EMBEDDING_TEI_BASE_URL,
         EMBEDDING_TEI_MODEL: process.env.EMBEDDING_TEI_MODEL,

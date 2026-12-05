@@ -28,7 +28,7 @@ import { formatDate, formatDateTime } from '@inkquisitor/ui/lib/format-date';
 import { APP_ROUTES } from '@/lib/app-routes';
 import { reasonOf } from '@/lib/bible/api-client';
 import { exportsApi, type ExportsPageView, type ExportView } from '@/lib/export/api-client';
-import { BOOK_FONTS, DOCX_FONTS, EXPORT_KINDS, EXPORT_FAILURE_REASONS, STORE_READY_REASONS, type BookFont, type DocxFont, type ExportKindCode, type ExportRequest } from '@/lib/export/options';
+import { BOOK_FONTS, DOCX_FONTS, EXPORT_KINDS, EXPORT_FAILURE_REASONS, EXPORT_WARNINGS, STORE_READY_REASONS, type BookFont, type DocxFont, type ExportKindCode, type ExportRequest } from '@/lib/export/options';
 import { DEFAULT_TRIM_SIZE, TRIM_SIZE_IDS, type TrimSizeId } from '@/lib/export/trim-sizes';
 
 /** How often the page reads again while an export is queued or running. */
@@ -272,6 +272,15 @@ function ExportStatus({ e, say }: { e: ExportView; say: (reason: string | null) 
             <StatusBadge variant={variant}>{t(`status.${e.status}`)}</StatusBadge>
             {e.status === 'FAILED' && e.failureReason ? <p className="text-xs text-content-error">{say(e.failureReason)}</p> : null}
             {e.status === 'EXPIRED' ? <p className="text-xs text-content-muted">{e.rebuildable ? t('expiredRebuild') : t('expiredGone')}</p> : null}
+            {e.status === 'READY'
+                ? e.warnings
+                      .filter((w) => (EXPORT_WARNINGS as readonly string[]).includes(w))
+                      .map((w) => (
+                          <p key={w} className="text-xs text-content-warning" data-testid={`export-warning-${e.id}`}>
+                              {t(`warnings.${w}`, { count: e.uncoveredGlyphs ?? 0 })}
+                          </p>
+                      ))
+                : null}
             {e.status === 'READY' && e.versionGone ? <p className="text-xs text-content-muted">{t('readyVersionGone')}</p> : null}
             {(e.status === 'READY' || e.status === 'EXPIRED') && e.versionKeptUntil ? (
                 <p className="text-xs text-content-muted" data-testid={`export-version-kept-${e.id}`}>
