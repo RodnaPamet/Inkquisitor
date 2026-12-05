@@ -217,6 +217,19 @@ describe('.github/workflows/ci.yml', () => {
         expect(config).toContain("path.resolve('.tools/epubcheck/epubcheck.jar')");
     });
 
+    it('Test and E2E cache the pinned EPUBCheck keyed on the script that pins it, and fetch it (checksums verified) only on a miss', () => {
+        for (const job of [all.test, all.e2e]) {
+            const cache = job.slice(job.indexOf('id: epubcheck-cache'));
+            expect(cache).toMatch(/^ {10}path: \.tools\/epubcheck$/m);
+            // The key moves with the versions and checksums the script pins, and nothing else restores a different pin.
+            expect(cache).toMatch(/^ {10}key: epubcheck-\$\{\{ runner\.os \}\}-\$\{\{ hashFiles\('scripts\/fetch-epubcheck\.sh'\) \}\}$/m);
+            expect(cache.slice(0, cache.indexOf('run: bash scripts/fetch-epubcheck.sh'))).not.toMatch(/restore-keys/);
+            const fetchStep = job.slice(job.indexOf('name: Fetch EPUBCheck (pinned, checksum verified)'), job.indexOf('run: bash scripts/fetch-epubcheck.sh .tools/epubcheck'));
+            expect(fetchStep).toContain("if: steps.epubcheck-cache.outputs.cache-hit != 'true'");
+            expect(job.indexOf('id: epubcheck-cache')).toBeLessThan(job.indexOf('run: bash scripts/fetch-epubcheck.sh .tools/epubcheck'));
+        }
+    });
+
     it('Test and E2E run the export tools SANDBOXED: the pinned bubblewrap and user namespaces, before the tools run (Phase 6.H-b, D42)', () => {
         for (const job of [all.test, all.e2e]) {
             expect(job).toMatch(/^ {6}EXPORT_BWRAP_PATH: \$\{\{ github\.workspace \}\}\/\.tools\/bubblewrap\/usr\/bin\/bwrap$/m);

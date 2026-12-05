@@ -160,7 +160,18 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      # The pinned EPUBCheck is cached, keyed on the script that pins it (its
+      # versions and checksums), so a run fetches it from GitHub and Maven Central
+      # only when the pin moves: Maven Central's rate limit (429) failed E2E
+      # before a single spec ran. The fetch still verifies every checksum.
+      - name: Cache EPUBCheck (pinned)
+        id: epubcheck-cache
+        uses: actions/cache@v4
+        with:
+          path: .tools/epubcheck
+          key: epubcheck-${{ runner.os }}-${{ hashFiles('scripts/fetch-epubcheck.sh') }}
       - name: Fetch EPUBCheck (pinned, checksum verified)
+        if: steps.epubcheck-cache.outputs.cache-hit != 'true'
         run: bash scripts/fetch-epubcheck.sh .tools/epubcheck
       - run: npx playwright install --only-shell chromium
       # Phase 6.H-b (D42): the tools run sandboxed (bubblewrap, pinned and checksum
@@ -417,7 +428,19 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - run: bash scripts/fetch-epubcheck.sh .tools/epubcheck
+      # The pinned EPUBCheck is cached, keyed on the script that pins it (its
+      # versions and checksums), so a run fetches it from GitHub and Maven Central
+      # only when the pin moves: Maven Central's rate limit (429) failed E2E
+      # before a single spec ran. The fetch still verifies every checksum.
+      - name: Cache EPUBCheck (pinned)
+        id: epubcheck-cache
+        uses: actions/cache@v4
+        with:
+          path: .tools/epubcheck
+          key: epubcheck-${{ runner.os }}-${{ hashFiles('scripts/fetch-epubcheck.sh') }}
+      - name: Fetch EPUBCheck (pinned, checksum verified)
+        if: steps.epubcheck-cache.outputs.cache-hit != 'true'
+        run: bash scripts/fetch-epubcheck.sh .tools/epubcheck
       # Phase 6.H-b (D42): the tools run sandboxed (bubblewrap, pinned and checksum
       # verified, no apt). Ubuntu 24.04's AppArmor refuses unprivileged user
       # namespaces to an unconfined binary, which bubblewrap needs: lift that
