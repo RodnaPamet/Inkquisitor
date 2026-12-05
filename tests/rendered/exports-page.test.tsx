@@ -32,6 +32,8 @@ function exportOf(over: Partial<ExportView> & Pick<ExportView, 'id' | 'kind' | '
         fileName: null,
         sizeBytes: null,
         pages: null,
+        warnings: [],
+        uncoveredGlyphs: null,
         hasCover: false,
         downloadable: false,
         rebuildable: false,

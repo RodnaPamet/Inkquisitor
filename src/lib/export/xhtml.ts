@@ -6,6 +6,11 @@
  * the stored HTML (itself sanitised to the prose allowlist at every save), and this module writes only its own
  * element names around escaped text: p, blockquote, br, strong, em, u, s, and the scene break. So no tag, attribute
  * or entity the author typed can reach either document as markup, whatever the stored text holds.
+ *
+ * DIRECTION (6.H-b, D42): a paragraph or heading whose first strong character is right-to-left (Arabic, Hebrew and
+ * their kin) carries `dir="rtl"`, decided here from the text alone, so every reading system and Chromium set it right
+ * to left — an explicit attribute rather than `dir="auto"`, which not every reading system honours. Left-to-right text
+ * carries no attribute; numbers and punctuation inside either kind follow the Unicode bidirectional algorithm.
  */
 import type { SceneBlock, SceneRun } from '@/lib/manuscript/scene-blocks';
 import { listNumbers, manuscriptItems, sceneBody, type ManuscriptPayload } from './book-model';
@@ -17,6 +22,26 @@ const ESCAPES: Readonly<Record<string, string>> = { '&': '&amp;', '<': '&lt;', '
 export function escapeHtml(text: string): string {
     return stripXmlInvalid(text).replace(/[&<>"']/g, (c) => ESCAPES[c]);
 }
+
+/** A letter of a right-to-left script (the strong RTL characters the books here can hold). */
+const RTL_LETTER = /[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}\p{Script=Samaritan}\p{Script=Mandaic}\p{Script=Adlam}\p{Script=Hanifi_Rohingya}]/u;
+const LETTER = /\p{L}/u;
+
+/** Whether `text` reads right to left: its first strong (letter) character is of a right-to-left script. */
+export function isRightToLeft(text: string): boolean {
+    for (const ch of text) {
+        if (!LETTER.test(ch)) continue;
+        return RTL_LETTER.test(ch);
+    }
+    return false;
+}
+
+/** ` dir="rtl"` for right-to-left text, nothing otherwise (left to right is every document's default). */
+export function dirAttr(text: string): string {
+    return isRightToLeft(text) ? ' dir="rtl"' : '';
+}
+
+const runsText = (runs: readonly SceneRun[]): string => runs.map((r) => r.text).join('');
 
 function runHtml(run: SceneRun): string {
     let html = run.text.split('\n').map(escapeHtml).join('<br/>');
@@ -38,19 +63,20 @@ export function blocksHtml(blocks: readonly SceneBlock[]): string {
     return blocks
         .map((b, i) => {
             const cls = flush ? ' class="first"' : '';
+            const dir = dirAttr(runsText(b.runs));
             flush = false;
             switch (b.kind) {
                 case 'rule':
                     flush = true;
                     return SCENE_BREAK_HTML;
                 case 'quote':
-                    return `<blockquote><p>${runsHtml(b.runs)}</p></blockquote>`;
+                    return `<blockquote${dir}><p>${runsHtml(b.runs)}</p></blockquote>`;
                 case 'bullet':
-                    return `<p class="item">• ${runsHtml(b.runs)}</p>`;
+                    return `<p class="item"${dir}>• ${runsHtml(b.runs)}</p>`;
                 case 'number':
-                    return `<p class="item">${numbers[i]}. ${runsHtml(b.runs)}</p>`;
+                    return `<p class="item"${dir}>${numbers[i]}. ${runsHtml(b.runs)}</p>`;
                 default:
-                    return `<p${cls}>${runsHtml(b.runs)}</p>`;
+                    return `<p${cls}${dir}>${runsHtml(b.runs)}</p>`;
             }
         })
         .join('\n');
@@ -70,6 +96,20 @@ export interface HtmlSection {
     title: string;
     /** The section's body (escaped HTML), without its heading. */
     body: string;
+}
+
+/**
+ * Every character the manuscript's documents set: the title, the byline, each heading and every run, and the fixed
+ * text the writers add (scene breaks, list marks, list numbers, the contents' title). What the fallback fonts plan
+ * from (`planFonts`), so a face is embedded for exactly what a reader will be shown.
+ */
+export function manuscriptText(m: ManuscriptPayload): string {
+    const pieces: string[] = [m.bookTitle, m.byline ?? '', '* * * • 0123456789. Contents'];
+    for (const item of manuscriptItems(m)) {
+        pieces.push(item.title);
+        if (item.kind === 'chapter') for (const blocks of item.scenes) for (const b of blocks) pieces.push(runsText(b.runs));
+    }
+    return stripXmlInvalid(pieces.join('\n'));
 }
 
 /** The manuscript as sections in order, each a heading's text and its body's HTML. */

@@ -59,6 +59,8 @@ export const EXPORT_SELECT = {
     sha256: true,
     scanStatus: true,
     pages: true,
+    warnings: true,
+    uncoveredGlyphs: true,
     durationMs: true,
     startedAt: true,
     finishedAt: true,
@@ -83,6 +85,9 @@ export interface ReadyWrite {
     storeReady: boolean;
     storeReadyReasons: string[];
     pages: number | null;
+    /** Non-failing warnings (codes) and, with GLYPHS_NOT_COVERED, the count (6.H-b). */
+    warnings: string[];
+    uncoveredGlyphs: number | null;
     durationMs: number;
     finishedAt: Date;
     expiresAt: Date;
@@ -206,6 +211,8 @@ export const ExportFileRepository = {
                 storeReady: w.storeReady,
                 storeReadyReasons: w.storeReadyReasons,
                 pages: w.pages,
+                warnings: w.warnings,
+                uncoveredGlyphs: w.uncoveredGlyphs,
                 durationMs: w.durationMs,
                 finishedAt: w.finishedAt,
                 expiresAt: w.expiresAt,

@@ -16,15 +16,25 @@
  * The book font (one of the two bundled OFL families) is embedded, all four faces in both subsets. With a cover the
  * image is the package's `cover-image`; without one the EPUB still opens on a typeset title page (D39), and is marked
  * not store-ready by the caller.
+ *
+ * FALLBACK FONTS (6.H-b, D42): the characters the book font does not draw are planned onto the Noto serif families
+ * (`fallback-fonts.ts`), and only the faces the book needs are embedded, each cut to exactly the characters it draws
+ * (WOFF2, named `fonts/fallback-<family>-<weight>-<style>.woff2`), after the book font in the stylesheet's font stack.
+ * The cut files are written to a private temporary directory for the library to read as `file://` URLs, and removed.
+ * Right-to-left paragraphs and headings carry `dir="rtl"` (`xhtml.ts`).
  */
+import * as fs from 'node:fs/promises';
+import * as os from 'node:os';
+import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { EPub } from 'epub-gen-memory';
 import { writeZip } from '@/lib/archive/zip';
 import type { ManuscriptPayload } from './book-model';
+import { fallbackFaces, fallbackFontFaceCss, fontStack, planFonts, type EmbeddedFallbackFace, type EmbeddedFontsReport, type FontPlan } from './fallback-fonts';
 import { bookFontFaces, fontFaceCss, fontFamilyName, fontFilePath } from './fonts';
 import type { BookFont } from './options';
 import { stripXmlInvalid } from './manuscript-files';
-import { escapeHtml, manuscriptSections } from './xhtml';
+import { dirAttr, escapeHtml, manuscriptSections, manuscriptText } from './xhtml';
 
 export interface EpubCover {
     bytes: Uint8Array;
@@ -102,10 +112,10 @@ const CHAPTER_XHTML = `<?xml version="1.0" encoding="UTF-8"?>
 </html>
 `;
 
-function stylesheet(font: BookFont): string {
-    const family = fontFamilyName(font);
-    return `${fontFaceCss(font, (f) => `fonts/${f.file}`)}
-body { font-family: "${family}", serif; line-height: 1.45; margin: 0 5%; }
+function stylesheet(font: BookFont, plan: FontPlan, fallbacks: readonly EmbeddedFallbackFace[]): string {
+    const fallbackCss = fallbacks.length > 0 ? `\n${fallbackFontFaceCss(fallbacks, (f) => `fonts/${f.file}`)}` : '';
+    return `${fontFaceCss(font, (f) => `fonts/${f.file}`)}${fallbackCss}
+body { font-family: ${fontStack(fontFamilyName(font), plan)}; line-height: 1.45; margin: 0 5%; }
 h1, h2 { font-weight: 400; text-align: center; margin: 3em 0 2em; page-break-before: always; break-before: page; }
 h1 { font-size: 1.6em; }
 h2 { font-size: 1.4em; }
@@ -135,14 +145,17 @@ function chapters(m: ManuscriptPayload): Chapter[] {
         filename: 'title.xhtml',
         beforeToc: true,
         excludeFromToc: true,
-        content: `<section class="title-page" epub:type="titlepage"><p class="title">${title}</p>${m.byline ? `<p class="byline">${escapeHtml(m.byline)}</p>` : ''}</section>`,
+        content: `<section class="title-page" epub:type="titlepage"><p class="title"${dirAttr(m.bookTitle)}>${title}</p>${m.byline ? `<p class="byline"${dirAttr(m.byline)}>${escapeHtml(m.byline)}</p>` : ''}</section>`,
     };
     const body = manuscriptSections(m).map((s, i): Chapter => ({
         // The templates escape markup (`<%= %>`) but not a character XML cannot hold (U+FFFE, U+FFFF: the sanitiser
         // keeps them), which would leave the package, the NCX and the chapter's <title> not well-formed.
         title: stripXmlInvalid(s.title),
         filename: `section-${String(i + 1).padStart(4, '0')}.xhtml`,
-        content: s.kind === 'part' ? `<section epub:type="part"><h1>${escapeHtml(s.title)}</h1></section>` : `<section epub:type="chapter"><h2>${escapeHtml(s.title)}</h2>\n${s.body}</section>`,
+        content:
+            s.kind === 'part'
+                ? `<section epub:type="part"><h1${dirAttr(s.title)}>${escapeHtml(s.title)}</h1></section>`
+                : `<section epub:type="chapter"><h2${dirAttr(s.title)}>${escapeHtml(s.title)}</h2>\n${s.body}</section>`,
     }));
     return [titlePage, ...body];
 }
@@ -172,6 +185,29 @@ function modified(at: Date): string {
 
 /** The manuscript as an .epub file's bytes (deterministic for one payload and options). */
 export async function manuscriptEpub(m: ManuscriptPayload, opts: EpubBuildOptions): Promise<Uint8Array> {
+    return (await buildManuscriptEpub(m, opts)).bytes;
+}
+
+/** The EPUB and what it embedded. */
+export async function buildManuscriptEpub(m: ManuscriptPayload, opts: EpubBuildOptions): Promise<{ bytes: Uint8Array; fonts: EmbeddedFontsReport }> {
+    const plan = planFonts(manuscriptText(m), opts.font);
+    const fallbacks = await fallbackFaces(plan, 'woff2');
+    const dir = fallbacks.length > 0 ? await fs.mkdtemp(path.join(os.tmpdir(), 'inkquisitor-epub-fonts-')) : null;
+    try {
+        const fallbackFiles: Array<{ filename: string; url: string }> = [];
+        for (const face of fallbacks) {
+            const file = path.join(dir!, face.file);
+            await fs.writeFile(file, face.bytes, { mode: 0o600 });
+            fallbackFiles.push({ filename: face.file, url: pathToFileURL(file).href });
+        }
+        const bytes = await renderEpub(m, opts, stylesheet(opts.font, plan, fallbacks), fallbackFiles);
+        return { bytes, fonts: { fallbacks: plan.families.map((f) => f.id), uncovered: plan.uncovered } };
+    } finally {
+        if (dir) await fs.rm(dir, { recursive: true, force: true });
+    }
+}
+
+async function renderEpub(m: ManuscriptPayload, opts: EpubBuildOptions, css: string, fallbackFiles: Array<{ filename: string; url: string }>): Promise<Uint8Array> {
     const cover = opts.cover;
     const extension = cover?.mediaType === 'image/png' ? 'png' : 'jpg';
     const epub = new RecordedEpub(
@@ -184,11 +220,11 @@ export async function manuscriptEpub(m: ManuscriptPayload, opts: EpubBuildOption
             tocInTOC: false,
             numberChaptersInTOC: false,
             prependChapterTitles: false,
-            css: stylesheet(opts.font),
+            css,
             contentOPF: CONTENT_OPF,
             tocNCX: TOC_NCX,
             chapterXHTML: CHAPTER_XHTML,
-            fonts: bookFontFaces(opts.font).map((f) => ({ filename: f.file, url: pathToFileURL(fontFilePath(opts.font, f.file)).href })),
+            fonts: [...bookFontFaces(opts.font).map((f) => ({ filename: f.file, url: pathToFileURL(fontFilePath(opts.font, f.file)).href })), ...fallbackFiles],
             // A File (the library's schema asks `instanceof File`): it reads the name (for the type) and the bytes, and
             // fetches nothing.
             cover: cover ? new File([Buffer.from(cover.bytes)], `cover.${extension}`, { type: cover.mediaType }) : undefined,

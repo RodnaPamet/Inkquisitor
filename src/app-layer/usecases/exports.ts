@@ -82,6 +82,10 @@ export interface ExportView {
     fileName: string | null;
     sizeBytes: number | null;
     pages: number | null;
+    /** Non-failing warnings on a ready file (codes, `EXPORT_WARNINGS`; 6.H-b). */
+    warnings: string[];
+    /** With GLYPHS_NOT_COVERED: how many distinct characters no embedded font draws. */
+    uncoveredGlyphs: number | null;
     hasCover: boolean;
     /** The file is kept and may be downloaded now. */
     downloadable: boolean;
@@ -159,6 +163,8 @@ export function exportView(row: ExportRow, sentences: string[], now: number = Da
         fileName: row.fileName,
         sizeBytes: row.sizeBytes,
         pages: row.pages,
+        warnings: row.warnings,
+        uncoveredGlyphs: row.uncoveredGlyphs,
         hasCover: row.coverId !== null,
         downloadable: state.status === 'READY' && row.objectKey !== null && isDownloadAllowed(row.scanStatus),
         rebuildable: row.snapshotId !== null && (state.status === 'READY' || state.status === 'EXPIRED' || state.status === 'FAILED'),

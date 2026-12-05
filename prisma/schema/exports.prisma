@@ -92,6 +92,10 @@ model Export {
   fileKey            String?
   /// Pages, for a PDF.
   pages              Int?
+  /// Non-failing warnings on a ready file (codes: `EXPORT_WARNINGS`; 6.H-b, D42).
+  warnings           String[]     @default([])
+  /// With `GLYPHS_NOT_COVERED`: how many distinct characters no embedded font draws (a count, never the characters).
+  uncoveredGlyphs    Int?
   durationMs         Int?
   startedAt          DateTime?
   finishedAt         DateTime?

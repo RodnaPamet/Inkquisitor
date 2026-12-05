@@ -13,16 +13,21 @@
  * page of its own, each chapter opening on a right-hand page a third of the way down with no running head, running
  * heads elsewhere (the book's title on the left page, the chapter's on the right), page numbers in the outer corner
  * of the foot, justified text with first-line indents, scene breaks as a centred ornament.
+ *
+ * FALLBACK FONTS (6.H-b, D42): the characters the book font does not draw are planned onto the Noto serif families
+ * (`fallback-fonts.ts`) and only the faces the book needs are inlined, each cut to exactly the characters it draws
+ * (TrueType: Chromium subsets again when it writes the PDF). Right-to-left paragraphs and headings carry `dir="rtl"`.
  */
 import { randomBytes } from 'node:crypto';
 import * as fs from 'node:fs';
 import { createRequire } from 'node:module';
 import * as path from 'node:path';
 import type { ManuscriptPayload } from './book-model';
+import { fallbackFaces, fallbackFontFaceCss, fontStack, planFonts, type EmbeddedFallbackFace, type EmbeddedFontsReport, type FontPlan } from './fallback-fonts';
 import { fontFaceCss, fontFamilyName, readFontFile } from './fonts';
 import type { BookFont } from './options';
 import { gutterMm, mm, TRIM_SIZES, type TrimSizeId } from './trim-sizes';
-import { escapeHtml, manuscriptSections } from './xhtml';
+import { dirAttr, escapeHtml, manuscriptSections, manuscriptText } from './xhtml';
 
 /** Words a page of text holds at 11 pt on a 6 × 9 in page, scaled by text area and type size for the others. */
 const WORDS_PER_6X9_PAGE = 330;
@@ -37,27 +42,34 @@ export function estimatePages(words: number, trim: TrimSizeId): number {
     return Math.max(1, Math.ceil(words / perPage));
 }
 
+/** What the interior embeds beside the book font: the plan and the cut faces (none for a Latin-only book). */
+export interface PrintFallbacks {
+    plan: FontPlan;
+    faces: readonly EmbeddedFallbackFace[];
+}
+
 /** The interior's stylesheet for a trim size and font (no author text in it). */
-export function printCss(trim: TrimSizeId, font: BookFont, words: number, fontSrc: (file: string) => string): string {
+export function printCss(trim: TrimSizeId, font: BookFont, words: number, fontSrc: (file: string) => string, fallbacks: PrintFallbacks | null = null): string {
     const size = TRIM_SIZES[trim];
     const gutter = gutterMm(size, estimatePages(words, trim));
     const outside = size.marginMm;
-    const family = fontFamilyName(font);
-    return `${fontFaceCss(font, (f) => fontSrc(f.file))}
+    const stack = fallbacks ? fontStack(fontFamilyName(font), fallbacks.plan) : `"${fontFamilyName(font)}", serif`;
+    const fallbackCss = fallbacks && fallbacks.faces.length > 0 ? `\n${fallbackFontFaceCss(fallbacks.faces, (f) => `data:font/ttf;base64,${Buffer.from(f.bytes).toString('base64')}`)}` : '';
+    return `${fontFaceCss(font, (f) => fontSrc(f.file))}${fallbackCss}
 @page {
   size: ${mm(size.widthMm)} ${mm(size.heightMm)};
   margin-top: ${mm(outside)};
   margin-bottom: ${mm(outside)};
 }
 @page :left { margin-left: ${mm(outside)}; margin-right: ${mm(gutter)};
-  @top-center { content: string(booktitle); font-family: "${family}", serif; font-size: ${size.fontPt - 2}pt; font-variant: small-caps; letter-spacing: 0.05em; }
-  @bottom-left { content: counter(page); font-family: "${family}", serif; font-size: ${size.fontPt - 1.5}pt; } }
+  @top-center { content: string(booktitle); font-family: ${stack}; font-size: ${size.fontPt - 2}pt; font-variant: small-caps; letter-spacing: 0.05em; }
+  @bottom-left { content: counter(page); font-family: ${stack}; font-size: ${size.fontPt - 1.5}pt; } }
 @page :right { margin-left: ${mm(gutter)}; margin-right: ${mm(outside)};
-  @top-center { content: string(chaptertitle); font-family: "${family}", serif; font-size: ${size.fontPt - 2}pt; font-variant: small-caps; letter-spacing: 0.05em; }
-  @bottom-right { content: counter(page); font-family: "${family}", serif; font-size: ${size.fontPt - 1.5}pt; } }
+  @top-center { content: string(chaptertitle); font-family: ${stack}; font-size: ${size.fontPt - 2}pt; font-variant: small-caps; letter-spacing: 0.05em; }
+  @bottom-right { content: counter(page); font-family: ${stack}; font-size: ${size.fontPt - 1.5}pt; } }
 @page front { @top-center { content: none; } @bottom-left { content: none; } @bottom-right { content: none; } }
 @page opening { @top-center { content: none; } }
-html { font-family: "${family}", serif; font-size: ${size.fontPt}pt; line-height: 1.35; }
+html { font-family: ${stack}; font-size: ${size.fontPt}pt; line-height: 1.35; }
 body { margin: 0; hyphens: auto; }
 .book-title { string-set: booktitle content(text); display: none; }
 .front { page: front; break-after: page; text-align: center; }
@@ -89,6 +101,8 @@ function pagedPolyfill(): string {
 export interface PrintHtml {
     html: string;
     nonce: string;
+    /** What the interior embedded beside the book font. */
+    fonts: EmbeddedFontsReport;
 }
 
 export interface PrintHtmlOptions {
@@ -96,14 +110,20 @@ export interface PrintHtmlOptions {
     font: BookFont;
 }
 
-/** The interior document (escaped author text, inline font, stylesheet and polyfill). */
-export function printHtml(m: ManuscriptPayload, opts: PrintHtmlOptions): PrintHtml {
+/** The interior document (escaped author text, inline fonts, stylesheet and polyfill). */
+export async function printHtml(m: ManuscriptPayload, opts: PrintHtmlOptions): Promise<PrintHtml> {
     const nonce = randomBytes(18).toString('base64');
-    const css = printCss(opts.trim, opts.font, m.words, (file) => `data:font/woff2;base64,${readFontFile(opts.font, file).toString('base64')}`);
+    const plan = planFonts(manuscriptText(m), opts.font);
+    const faces = await fallbackFaces(plan, 'truetype');
+    const css = printCss(opts.trim, opts.font, m.words, (file) => `data:font/woff2;base64,${readFontFile(opts.font, file).toString('base64')}`, { plan, faces });
     const title = escapeHtml(m.bookTitle);
     const byline = m.byline ? escapeHtml(m.byline) : '';
     const body = manuscriptSections(m)
-        .map((s) => (s.kind === 'part' ? `<section class="part"><h1>${escapeHtml(s.title)}</h1></section>` : `<section class="chapter"><h2>${escapeHtml(s.title)}</h2>\n${s.body}</section>`))
+        .map((s) =>
+            s.kind === 'part'
+                ? `<section class="part"><h1${dirAttr(s.title)}>${escapeHtml(s.title)}</h1></section>`
+                : `<section class="chapter"><h2${dirAttr(s.title)}>${escapeHtml(s.title)}</h2>\n${s.body}</section>`,
+        )
         .join('\n');
     const csp = "default-src 'none'; script-src 'nonce-" + nonce + "'; style-src 'unsafe-inline'; font-src data:; img-src data:; base-uri 'none'; form-action 'none'";
     const html = `<!DOCTYPE html>
@@ -118,10 +138,10 @@ export function printHtml(m: ManuscriptPayload, opts: PrintHtmlOptions): PrintHt
 </head>
 <body>
 <p class="book-title">${title}</p>
-<section class="front half-title"><p>${title}</p></section>
-<section class="front title-page"><p class="title">${title}</p>${byline ? `<p class="byline">${byline}</p>` : ''}</section>
+<section class="front half-title"><p${dirAttr(m.bookTitle)}>${title}</p></section>
+<section class="front title-page"><p class="title"${dirAttr(m.bookTitle)}>${title}</p>${byline ? `<p class="byline"${dirAttr(m.byline ?? '')}>${byline}</p>` : ''}</section>
 ${body}
 </body>
 </html>`;
-    return { html, nonce };
+    return { html, nonce, fonts: { fallbacks: plan.families.map((f) => f.id), uncovered: plan.uncovered } };
 }

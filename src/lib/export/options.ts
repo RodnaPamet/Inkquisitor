@@ -105,6 +105,14 @@ export const EXPORT_FAILURE_REASONS = [
 ] as const;
 export type ExportFailureReason = (typeof EXPORT_FAILURE_REASONS)[number];
 
+/**
+ * Warnings a READY export may carry (6.H-b, D42): what its file could not do, said, never a failure.
+ *   GLYPHS_NOT_COVERED  the book holds characters neither its font nor a bundled fallback draws (the count is on the
+ *                       row as `uncoveredGlyphs`; a reader shows its own font or a box for them).
+ */
+export const EXPORT_WARNINGS = ['GLYPHS_NOT_COVERED'] as const;
+export type ExportWarning = (typeof EXPORT_WARNINGS)[number];
+
 /** Why an EPUB is not store-ready. */
 export const STORE_READY_REASONS = ['EPUBCHECK_FAILED', 'NOT_VALIDATED', 'NO_COVER', 'COVER_BELOW_STORE_MINIMUM'] as const;
 export type StoreReadyReason = (typeof STORE_READY_REASONS)[number];

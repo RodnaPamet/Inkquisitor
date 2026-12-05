@@ -27,6 +27,7 @@ import { readZip, writeZip } from '@/lib/archive/zip';
 import type { SceneBlock, SceneRun } from '@/lib/manuscript/scene-blocks';
 import { approximateWords, headerSurname, listNumbers, manuscriptItems, sceneBody, type ManuscriptPayload } from './book-model';
 import { stripXmlInvalid } from './manuscript-files';
+import { isRightToLeft } from './xhtml';
 import { DOCX_FONT_NAME, type DocxFont } from './options';
 
 /** Twentieths of a point (1440 to the inch). */
@@ -41,10 +42,10 @@ const MARGIN = { top: INCH, right: INCH, bottom: INCH, left: INCH, header: HALF_
 const TEXT_WIDTH = LETTER.width - MARGIN.left - MARGIN.right;
 export const SCENE_BREAK = '#';
 
-function runsOf(runs: readonly SceneRun[]): TextRun[] {
+function runsOf(runs: readonly SceneRun[], rtl = false): TextRun[] {
     const out: TextRun[] = [];
     for (const run of runs) {
-        const style: IRunOptions = { bold: run.bold || undefined, italics: run.italic || undefined, underline: run.underline ? {} : undefined, strike: run.strike || undefined };
+        const style: IRunOptions = { bold: run.bold || undefined, italics: run.italic || undefined, underline: run.underline ? {} : undefined, strike: run.strike || undefined, rightToLeft: rtl || undefined };
         stripXmlInvalid(run.text)
             .split('\n')
             .forEach((piece, i) => out.push(new TextRun({ ...style, text: piece, break: i > 0 ? 1 : undefined })));
@@ -54,16 +55,24 @@ function runsOf(runs: readonly SceneRun[]): TextRun[] {
 
 const plainRun = (text: string): SceneRun => ({ text, bold: false, italic: false, underline: false, strike: false });
 
-function bodyParagraph(runs: readonly SceneRun[], indent: { left?: number; firstLine?: number } = { firstLine: HALF_INCH }): Paragraph {
-    return new Paragraph({ children: runsOf(runs), indent, spacing: { line: DOUBLE, before: 0, after: 0 } });
+/**
+ * A body paragraph. One whose text reads right to left (6.H-b, D42: its first strong character is Arabic, Hebrew or
+ * their kin, `isRightToLeft`) is a bidirectional paragraph with right-to-left runs, so Word sets it from the right;
+ * its text is the author's, character for character, whatever the script.
+ */
+function bodyParagraph(runs: readonly SceneRun[], indent: { left?: number; firstLine?: number } = { firstLine: HALF_INCH }, prefix: SceneRun[] = []): Paragraph {
+    const rtl = isRightToLeft(runs.map((r) => r.text).join(''));
+    return new Paragraph({ children: runsOf([...prefix, ...runs], rtl), indent, bidirectional: rtl || undefined, spacing: { line: DOUBLE, before: 0, after: 0 } });
 }
 
 function centred(text: string, opts: { pageBreakBefore?: boolean; before?: number } = {}): Paragraph {
+    const rtl = isRightToLeft(text);
     return new Paragraph({
         alignment: AlignmentType.CENTER,
         pageBreakBefore: opts.pageBreakBefore,
+        bidirectional: rtl || undefined,
         spacing: { line: DOUBLE, before: opts.before ?? 0, after: 0 },
-        children: [new TextRun(stripXmlInvalid(text))],
+        children: [new TextRun({ text: stripXmlInvalid(text), rightToLeft: rtl || undefined })],
     });
 }
 
@@ -76,9 +85,9 @@ function blockParagraphs(blocks: readonly SceneBlock[]): Paragraph[] {
             case 'quote':
                 return bodyParagraph(b.runs, { left: HALF_INCH });
             case 'bullet':
-                return bodyParagraph([plainRun('• '), ...b.runs]);
+                return bodyParagraph(b.runs, undefined, [plainRun('• ')]);
             case 'number':
-                return bodyParagraph([plainRun(`${numbers[i]}. `), ...b.runs]);
+                return bodyParagraph(b.runs, undefined, [plainRun(`${numbers[i]}. `)]);
             default:
                 return bodyParagraph(b.runs);
         }

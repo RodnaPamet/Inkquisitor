@@ -45,7 +45,8 @@ import { ValidationError } from '@/lib/errors/types';
 import { bylineFor, type ManuscriptPayload } from '@/lib/export/book-model';
 import { manuscriptDocxSmf } from '@/lib/export/manuscript-docx';
 import { manuscriptMarkdown } from '@/lib/export/manuscript-files';
-import { manuscriptEpub, type EpubCover } from '@/lib/export/epub';
+import { buildManuscriptEpub, type EpubCover } from '@/lib/export/epub';
+import type { EmbeddedFontsReport } from '@/lib/export/fallback-fonts';
 import { EpubcheckUnavailableError, runEpubcheck, type EpubcheckResult } from '@/lib/export/epubcheck';
 import { openFile, newFileKey, sealFile } from '@/lib/export/file-seal';
 import { printHtml } from '@/lib/export/print-html';
@@ -61,6 +62,7 @@ import {
     storedOptions,
     type ExportFailureReason,
     type ExportOptions,
+    type ExportWarning,
     type StoreReadyReason,
 } from '@/lib/export/options';
 import { parseBiblePayload, parseManuscriptPayload, serialiseBiblePayload, serialiseManuscriptPayload, snapshotContentHash, type BiblePayload } from '@/lib/export/snapshot';
@@ -220,6 +222,14 @@ interface Built {
     validationSentences: string[] | null;
     storeReady: boolean;
     storeReadyReasons: StoreReadyReason[];
+    /** Non-failing warnings (6.H-b): today GLYPHS_NOT_COVERED, with its count. */
+    warnings: ExportWarning[];
+    uncoveredGlyphs: number | null;
+}
+
+/** The warnings an EPUB's or a print interior's embedded fonts leave (a count, never the characters). */
+function fontWarnings(fonts: EmbeddedFontsReport): Pick<Built, 'warnings' | 'uncoveredGlyphs'> {
+    return fonts.uncovered > 0 ? { warnings: ['GLYPHS_NOT_COVERED'], uncoveredGlyphs: fonts.uncovered } : { warnings: [], uncoveredGlyphs: null };
 }
 
 /** A stable `urn:uuid:` for a recorded version: the EPUB's identifier does not change between builds of it. */
@@ -253,7 +263,7 @@ function validationOf(r: EpubcheckResult): { validation: Prisma.InputJsonValue; 
 }
 
 async function build(ctx: WorkspaceRequestContext, row: ExportRow, options: ExportOptions, version: RecordedVersion, deps: ExportBuildDeps, storage: StorageProvider): Promise<Built> {
-    const plain = { pages: null, validation: null, validationSentences: null, storeReady: false, storeReadyReasons: [] as StoreReadyReason[] };
+    const plain = { pages: null, validation: null, validationSentences: null, storeReady: false, storeReadyReasons: [] as StoreReadyReason[], warnings: [] as ExportWarning[], uncoveredGlyphs: null };
     if (version.kind === 'BIBLE') {
         if (row.kind === 'BIBLE_MARKDOWN') return { ...plain, bytes: bibleBundleZip(version.payload.bundle) };
         const pdf = await renderBiblePdf(version.payload.bundle, { workspaceName: version.payload.workspaceName, byline: version.payload.byline, generatedAt: version.at.toISOString() });
@@ -264,10 +274,10 @@ async function build(ctx: WorkspaceRequestContext, row: ExportRow, options: Expo
     // #86: plain Markdown from the same recorded version, scene titles left out (the working labels are not printed).
     if (row.kind === 'MANUSCRIPT_MARKDOWN') return { ...plain, bytes: new TextEncoder().encode(manuscriptMarkdown(m, { sceneTitles: false, byline: m.byline })) };
     if (row.kind === 'PRINT_PDF') {
-        const { html } = printHtml(m, { trim: options.trim ?? '5.5x8.5', font: options.bookFont ?? 'EB_GARAMOND' });
+        const { html, fonts } = await printHtml(m, { trim: options.trim ?? '5.5x8.5', font: options.bookFont ?? 'EB_GARAMOND' });
         try {
             const pdf = await (deps.renderPdf ?? renderPrintPdf)(html);
-            return { ...plain, bytes: pdf.bytes, pages: pdf.pages };
+            return { ...plain, bytes: pdf.bytes, pages: pdf.pages, ...fontWarnings(fonts) };
         } catch (err) {
             logger.warn('export.render_failed', { component: 'export-build', exportId: row.id, stage: err instanceof RenderError ? err.stage : 'unknown' });
             throw new BuildFailure('RENDER_FAILED');
@@ -275,7 +285,7 @@ async function build(ctx: WorkspaceRequestContext, row: ExportRow, options: Expo
     }
     // EPUB.
     const cover = row.coverId ? await readCover(ctx, row.coverId, storage) : null;
-    const bytes = await manuscriptEpub(m, { font: options.bookFont ?? 'EB_GARAMOND', at: version.at, identifier: epubIdentifier(version.id), cover: cover ?? null });
+    const { bytes, fonts } = await buildManuscriptEpub(m, { font: options.bookFont ?? 'EB_GARAMOND', at: version.at, identifier: epubIdentifier(version.id), cover: cover ?? null });
     const reasons: StoreReadyReason[] = [];
     let validation: Prisma.InputJsonValue | null = null;
     let sentences: string[] | null = null;
@@ -290,7 +300,7 @@ async function build(ctx: WorkspaceRequestContext, row: ExportRow, options: Expo
     }
     if (!cover) reasons.push('NO_COVER');
     else if (storesBelowMinimum(cover.width, cover.height).length > 0) reasons.push('COVER_BELOW_STORE_MINIMUM');
-    return { bytes, pages: null, validation, validationSentences: sentences, storeReady: reasons.length === 0, storeReadyReasons: reasons };
+    return { bytes, pages: null, validation, validationSentences: sentences, storeReady: reasons.length === 0, storeReadyReasons: reasons, ...fontWarnings(fonts) };
 }
 
 // ─── The job ────────────────────────────────────────────────────────
@@ -379,6 +389,8 @@ export async function executeExportBuild(payload: { workspaceId: string; exportI
                 storeReady: built.storeReady,
                 storeReadyReasons: built.storeReadyReasons,
                 pages: built.pages,
+                warnings: built.warnings,
+                uncoveredGlyphs: built.uncoveredGlyphs,
                 durationMs: Math.round(performance.now() - startedMs),
                 finishedAt,
                 expiresAt,
@@ -396,7 +408,7 @@ export async function executeExportBuild(payload: { workspaceId: string; exportI
                     action: 'EXPORT_READY',
                     entityType: 'Export',
                     entityId: row.id,
-                    details: { bookId: row.bookId, kind: row.kind, snapshotId: version.id, sizeBytes: built.bytes.byteLength, pages: built.pages, storeReady: built.storeReady, storeReadyReasons: built.storeReadyReasons, olderDue: older },
+                    details: { bookId: row.bookId, kind: row.kind, snapshotId: version.id, sizeBytes: built.bytes.byteLength, pages: built.pages, storeReady: built.storeReady, storeReadyReasons: built.storeReadyReasons, warnings: built.warnings, uncoveredGlyphs: built.uncoveredGlyphs, olderDue: older },
                 },
                 { db, actorType: 'SYSTEM' },
             );
