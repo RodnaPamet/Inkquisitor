@@ -22,6 +22,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { BibleApiError } from '@/lib/bible/api-client';
 import { formatCost, type CitationView, type DraftAvailability, type EditItem, type MaterialActions, type QuestionView, type VersionsPage, type VersionView } from '@/lib/materials/api-client';
 import { materialSlug, MATERIAL_REFUSALS, type MaterialItem, type MaterialKind } from '@/lib/materials/vocabulary';
+import { usePlanRefusalText } from '@/components/billing/plan-refusal-message';
 
 export interface MaterialCardProps {
     kind: MaterialKind;
@@ -32,6 +33,8 @@ export interface MaterialCardProps {
     draft: DraftAvailability;
     canEdit: boolean;
     actions: MaterialActions;
+    /** Phase 7.1 (D43): the plan that unlocks this material's draft, when the workspace's plan does not include it. */
+    planGate?: React.ReactNode;
     /** Read the page again (after a change, or a refusal that moved a figure). */
     onChanged: () => Promise<void>;
     children?: React.ReactNode;
@@ -39,7 +42,11 @@ export interface MaterialCardProps {
 
 export function useMaterialReasonText() {
     const t = useTranslations('materials.reasons');
+    const plan = usePlanRefusalText();
     return (err: unknown) => {
+        // Phase 7.1 (D43): a deep-tier draft (the synopsis) needs a plan with the deep tier.
+        const planned = plan(err);
+        if (planned) return planned;
         const reason = err instanceof BibleApiError ? err.reason : null;
         return reason && t.has(reason) ? t(reason) : t('generic');
     };
@@ -321,7 +328,7 @@ function Versions({ kind, actions, open, setOpen }: { kind: MaterialKind; action
     );
 }
 
-export function MaterialCard({ kind, questions, ready, latest, versionCount, draft, canEdit, actions, onChanged, children }: MaterialCardProps) {
+export function MaterialCard({ kind, questions, ready, latest, versionCount, draft, canEdit, actions, planGate = null, onChanged, children }: MaterialCardProps) {
     const t = useTranslations('materials');
     const reasonText = useMaterialReasonText();
     const [confirming, setConfirming] = useState(false);
@@ -382,6 +389,7 @@ export function MaterialCard({ kind, questions, ready, latest, versionCount, dra
                         </span>
                     )
                 ) : null}
+                {canEdit ? planGate : null}
                 {canEdit && latest && !editing ? (
                     <Button type="button" variant="secondary" icon={<PenLine className="size-4" />} onClick={() => setEditing(true)} id={`material-${slug}-edit`}>
                         {t('editDraft')}

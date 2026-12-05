@@ -26,6 +26,9 @@ import { formatDate } from '@inkquisitor/ui/lib/format-date';
 import { APP_ROUTES } from '@/lib/app-routes';
 import type { BookView } from '@/lib/bible/api-client';
 import { CreateBookModal } from './CreateBookModal';
+import { PlanGate } from '@/components/billing/PlanGate';
+import { planAllowing, planLimit } from '@/lib/billing/plans';
+import type { PlanAccess } from '@/lib/billing/view';
 
 export interface BooksListProps {
     workspaceSlug: string;
@@ -35,9 +38,13 @@ export interface BooksListProps {
     canEdit: boolean;
     /** The viewer may see and restore deleted books (`books.delete`). */
     canManageDeleted?: boolean;
+    /** Phase 7.1 (D43): the workspace's plan and its live books; past the plan's book limit, New book names the plan that allows more. */
+    planAccess?: PlanAccess | null;
+    liveBooks?: number;
 }
 
-export function BooksList({ workspaceSlug, books, truncated = false, canEdit, canManageDeleted = false }: BooksListProps) {
+export function BooksList({ workspaceSlug, books, truncated = false, canEdit, canManageDeleted = false, planAccess = null, liveBooks = books.length }: BooksListProps) {
+    const booksAllowed = planAccess ? planLimit(planAccess.plan, 'BOOKS') : null;
     const tSources = useTranslations('sources');
     const t = useTranslations('bible.books');
     const tStage = useTranslations('bible.stage');
@@ -79,6 +86,9 @@ export function BooksList({ workspaceSlug, books, truncated = false, canEdit, ca
                     <Button variant="primary" icon={<Plus className="size-4" aria-hidden="true" />} onClick={() => setCreating(true)} id="create-book">
                         {t('create')}
                     </Button>
+                ) : null}
+                {canEdit && planAccess && booksAllowed !== null && liveBooks >= booksAllowed ? (
+                    <PlanGate plan={planAllowing('BOOKS', liveBooks + 1)} workspaceSlug={workspaceSlug} canManageBilling={planAccess.canManageBilling} id="create-book-plan" />
                 ) : null}
             </div>
         );

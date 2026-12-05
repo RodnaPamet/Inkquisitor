@@ -7,6 +7,7 @@
  */
 import { useCallback } from 'react';
 import { useTranslations } from 'next-intl';
+import { BibleApiError } from '@/lib/bible/api-client';
 import { planRefusalOf } from '@/lib/billing/plan-refusal';
 
 export function usePlanRefusalMessage(): (details: unknown) => string | null {
@@ -22,4 +23,10 @@ export function usePlanRefusalMessage(): (details: unknown) => string | null {
         },
         [t],
     );
+}
+
+/** The same, read off a thrown API error: a plan refusal in words, or null for anything else. */
+export function usePlanRefusalText(): (err: unknown) => string | null {
+    const message = usePlanRefusalMessage();
+    return useCallback((err: unknown) => (err instanceof BibleApiError ? message(err.details) : null), [message]);
 }

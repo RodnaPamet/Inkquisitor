@@ -35,6 +35,15 @@ export interface UsageMeter {
     readonly canManageBilling: boolean;
 }
 
+/**
+ * What a page needs to show a gated control's plan before the author tries (D43 item 3: never hidden): the workspace's
+ * plan, and whether the viewer may open the Billing page (the gate links there only then).
+ */
+export interface PlanAccess {
+    readonly plan: Plan;
+    readonly canManageBilling: boolean;
+}
+
 /** A plan as the Billing page lists it: its limits and features from the plan table, its price from Stripe. */
 export interface PlanOffer {
     readonly plan: Plan;

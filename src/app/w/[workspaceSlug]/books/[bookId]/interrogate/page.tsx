@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
 import { InterrogatePage } from '@/components/interrogation/InterrogatePage';
 import { getWorkspacePageCtx } from '@/app-layer/context';
+import { getPlanAccess } from '@/app-layer/usecases/billing';
 import { getGapHuntPage } from '@/app-layer/usecases/gap-hunts';
 import { requireBookForPage } from '@/app-layer/usecases/source-pages';
 import { getStressTestPage } from '@/app-layer/usecases/stress-tests';
@@ -25,5 +26,6 @@ export default async function BookInterrogatePage({ params }: { params: Promise<
     const book = await orNotFound(requireBookForPage(ctx, bookId));
     const stress = await orNotFound(getStressTestPage(ctx, bookId));
     const gaps = await orNotFound(getGapHuntPage(ctx, bookId));
-    return <InterrogatePage workspaceSlug={ctx.workspaceSlug} book={{ id: book.id, title: book.title }} stress={stress} gaps={gaps} canEdit={ctx.permissions.bible.edit} />;
+    const planAccess = await getPlanAccess(ctx);
+    return <InterrogatePage workspaceSlug={ctx.workspaceSlug} book={{ id: book.id, title: book.title }} stress={stress} gaps={gaps} canEdit={ctx.permissions.bible.edit} planAccess={planAccess} />;
 }

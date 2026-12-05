@@ -20,6 +20,7 @@ import { APP_ROUTES } from '@/lib/app-routes';
 import { BIBLE_API, bibleFetch, reasonOf, type BookView, type DeletedBookView } from '@/lib/bible/api-client';
 import { BOOK_RESTORE_DAYS } from '@/lib/bible/book-retention';
 import { useApiErrorMessage } from './error-messages';
+import { usePlanRefusalText } from '@/components/billing/plan-refusal-message';
 
 export interface DeletedBooksListProps {
     workspaceSlug: string;
@@ -30,6 +31,7 @@ export interface DeletedBooksListProps {
 export function DeletedBooksList({ workspaceSlug, books, truncated = false }: DeletedBooksListProps) {
     const t = useTranslations('bible.deletedBooks');
     const errorMessage = useApiErrorMessage();
+    const plan = usePlanRefusalText();
     const router = useRouter();
     const [restoring, setRestoring] = useState<string | null>(null);
 
@@ -41,7 +43,7 @@ export function DeletedBooksList({ workspaceSlug, books, truncated = false }: De
                 toast.success(t('restored', { title: book.title }));
                 router.push(APP_ROUTES.book(workspaceSlug, book.id));
             } catch (err) {
-                toast.error(errorMessage(reasonOf(err)));
+                toast.error(plan(err) ?? errorMessage(reasonOf(err)));
                 setRestoring(null);
             }
         }
@@ -68,7 +70,7 @@ export function DeletedBooksList({ workspaceSlug, books, truncated = false }: De
                 ),
             },
         ]);
-    }, [t, workspaceSlug, router, errorMessage, restoring]);
+    }, [t, workspaceSlug, router, errorMessage, plan, restoring]);
 
     return (
         <EntityListPage<DeletedBookView>

@@ -30,7 +30,7 @@ import { priceFor } from '@/lib/ai/pricing';
 import { modelForTier } from '@/lib/ai/tiers';
 import { billingMode, priceIdFor, type BillingEnvRecord } from '@/lib/billing/billing-config';
 import { PAID_PLANS, PLAN_FEATURES, PLAN_TABLE, PLANS, planCeilingMicroUsd, planLimit, type PaidPlan } from '@/lib/billing/plans';
-import type { BillingPageView, PlanOffer, UsageMeter } from '@/lib/billing/view';
+import type { BillingPageView, PlanAccess, PlanOffer, UsageMeter } from '@/lib/billing/view';
 import { runInWorkspaceContext, runWithoutRls, type PrismaTx } from '@/lib/db/rls-middleware';
 import { ConflictError } from '@/lib/errors/types';
 import { stripeGateway, type PriceView, type StripeGateway } from '@/lib/stripe';
@@ -83,6 +83,13 @@ export async function getUsageMeter(ctx: WorkspaceRequestContext, deps: BillingD
     await assertPermission(ctx, 'workspace.view');
     const now = (deps.now ?? (() => new Date()))();
     return runInWorkspaceContext(ctx, (db) => meterIn(db, ctx.workspaceId, now, deps.env ?? env, ctx.permissions.workspace.billing));
+}
+
+/** The workspace's plan for a page's gated controls (every member; the server refuses whatever the page shows). */
+export async function getPlanAccess(ctx: WorkspaceRequestContext, deps: Pick<BillingDeps, 'env'> = {}): Promise<PlanAccess> {
+    await assertPermission(ctx, 'workspace.view');
+    const plan = await runInWorkspaceContext(ctx, (db) => effectivePlanIn(db, ctx.workspaceId, deps.env ?? env));
+    return { plan, canManageBilling: ctx.permissions.workspace.billing };
 }
 
 /** The Billing page (OWNER). */

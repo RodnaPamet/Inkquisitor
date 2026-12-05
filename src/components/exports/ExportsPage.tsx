@@ -30,6 +30,10 @@ import { reasonOf } from '@/lib/bible/api-client';
 import { exportsApi, type ExportsPageView, type ExportView } from '@/lib/export/api-client';
 import { BOOK_FONTS, DOCX_FONTS, EXPORT_KINDS, EXPORT_FAILURE_REASONS, EXPORT_WARNINGS, STORE_READY_REASONS, type BookFont, type DocxFont, type ExportKindCode, type ExportRequest } from '@/lib/export/options';
 import { DEFAULT_TRIM_SIZE, TRIM_SIZE_IDS, type TrimSizeId } from '@/lib/export/trim-sizes';
+import { usePlanRefusalText } from '@/components/billing/plan-refusal-message';
+import { PlanGate } from '@/components/billing/PlanGate';
+import { exportKindFeature, planAllows, planUnlocking } from '@/lib/billing/plans';
+import type { PlanAccess } from '@/lib/billing/view';
 
 /** How often the page reads again while an export is queued or running. */
 export const EXPORTS_POLL_MS = 3000;
@@ -41,11 +45,13 @@ export interface ExportsPageProps {
     workspaceSlug: string;
     book: { id: string; title: string };
     initial: ExportsPageView | null;
+    /** Phase 7.1 (D43): the workspace's plan, so a kind the plan does not include says which plan does. */
+    planAccess?: PlanAccess | null;
 }
 
 const inFlight = (e: ExportView) => e.status === 'QUEUED' || e.status === 'RUNNING';
 
-export function ExportsPage({ workspaceSlug, book, initial }: ExportsPageProps) {
+export function ExportsPage({ workspaceSlug, book, initial, planAccess = null }: ExportsPageProps) {
     const t = useTranslations('exports');
     const breadcrumbs = [{ label: book.title, href: APP_ROUTES.book(workspaceSlug, book.id) }, { label: t('title') }];
     if (!initial) {
@@ -57,10 +63,22 @@ export function ExportsPage({ workspaceSlug, book, initial }: ExportsPageProps) 
             </EntityDetailLayout>
         );
     }
-    return <ExportsWorkbench workspaceSlug={workspaceSlug} book={book} initial={initial} breadcrumbs={breadcrumbs} />;
+    return <ExportsWorkbench workspaceSlug={workspaceSlug} book={book} initial={initial} breadcrumbs={breadcrumbs} planAccess={planAccess} />;
 }
 
-function ExportsWorkbench({ workspaceSlug, book, initial, breadcrumbs }: { workspaceSlug: string; book: { id: string; title: string }; initial: ExportsPageView; breadcrumbs: Array<{ label: string; href?: string }> }) {
+function ExportsWorkbench({
+    workspaceSlug,
+    book,
+    initial,
+    breadcrumbs,
+    planAccess,
+}: {
+    workspaceSlug: string;
+    book: { id: string; title: string };
+    initial: ExportsPageView;
+    breadcrumbs: Array<{ label: string; href?: string }>;
+    planAccess: PlanAccess | null;
+}) {
     const t = useTranslations('exports');
     const [view, setView] = useState(initial);
     const [requesting, setRequesting] = useState(false);
@@ -69,6 +87,8 @@ function ExportsWorkbench({ workspaceSlug, book, initial, breadcrumbs }: { works
     const fileInput = useRef<HTMLInputElement>(null);
     const triggerUndo = useToastWithUndo();
 
+    // Phase 7.1 (D43): an export the plan does not include is worded with the plan that unlocks it.
+    const plan = usePlanRefusalText();
     const say = useCallback((reason: string | null) => ((WORDED_REFUSALS as readonly string[]).includes(reason ?? '') ? t(`reasons.${reason}`) : t('reasons.generic')), [t]);
 
     const reload = useCallback(async () => {
@@ -92,13 +112,13 @@ function ExportsWorkbench({ workspaceSlug, book, initial, breadcrumbs }: { works
             try {
                 await exportsApi.download(workspaceSlug, book.id, e.id, e.fileName ?? 'export');
             } catch (err) {
-                toast.error(say(reasonOf(err)));
+                toast.error(plan(err) ?? say(reasonOf(err)));
                 void reload();
             } finally {
                 setBusy(null);
             }
         },
-        [workspaceSlug, book.id, say, reload],
+        [workspaceSlug, book.id, say, plan, reload],
     );
 
     const rebuild = useCallback(
@@ -108,13 +128,13 @@ function ExportsWorkbench({ workspaceSlug, book, initial, breadcrumbs }: { works
                 await exportsApi.rebuild(workspaceSlug, book.id, e.id);
                 toast.success(t('rebuildQueued'));
             } catch (err) {
-                toast.error(say(reasonOf(err)));
+                toast.error(plan(err) ?? say(reasonOf(err)));
             } finally {
                 setBusy(null);
                 void reload();
             }
         },
-        [workspaceSlug, book.id, say, reload, t],
+        [workspaceSlug, book.id, say, plan, reload, t],
     );
 
     const columns = useMemo(
@@ -162,7 +182,7 @@ function ExportsWorkbench({ workspaceSlug, book, initial, breadcrumbs }: { works
             await exportsApi.uploadCover(workspaceSlug, book.id, file);
             toast.success(t('cover.uploaded'));
         } catch (err) {
-            toast.error(say(reasonOf(err)));
+            toast.error(plan(err) ?? say(reasonOf(err)));
         } finally {
             setBusy(null);
             if (fileInput.current) fileInput.current.value = '';
@@ -244,6 +264,8 @@ function ExportsWorkbench({ workspaceSlug, book, initial, breadcrumbs }: { works
                 </section>
             </div>
             <RequestModal
+                workspaceSlug={workspaceSlug}
+                planAccess={planAccess}
                 open={requesting}
                 setOpen={setRequesting}
                 hasCover={view.cover !== null}
@@ -253,7 +275,7 @@ function ExportsWorkbench({ workspaceSlug, book, initial, breadcrumbs }: { works
                         toast.success(t('queued'));
                         setRequesting(false);
                     } catch (err) {
-                        toast.error(say(reasonOf(err)));
+                        toast.error(plan(err) ?? say(reasonOf(err)));
                     } finally {
                         void reload();
                     }
@@ -351,7 +373,21 @@ function ValidationModal({ e, close }: { e: ExportView | null; close: () => void
     );
 }
 
-function RequestModal({ open, setOpen, hasCover, onRequest }: { open: boolean; setOpen: (open: boolean) => void; hasCover: boolean; onRequest: (req: ExportRequest) => Promise<void> }) {
+function RequestModal({
+    workspaceSlug,
+    planAccess,
+    open,
+    setOpen,
+    hasCover,
+    onRequest,
+}: {
+    workspaceSlug: string;
+    planAccess: PlanAccess | null;
+    open: boolean;
+    setOpen: (open: boolean) => void;
+    hasCover: boolean;
+    onRequest: (req: ExportRequest) => Promise<void>;
+}) {
     const t = useTranslations('exports');
     const [kind, setKind] = useState<ExportKindCode>('MANUSCRIPT_DOCX');
     const [docxFont, setDocxFont] = useState<DocxFont>('TIMES_NEW_ROMAN');
@@ -387,6 +423,13 @@ function RequestModal({ open, setOpen, hasCover, onRequest }: { open: boolean; s
                 <Modal.Body>
                     <div className="space-y-default">
                         <Choice legend={t('form.kind')} name="export-kind" value={kind} onChange={(v) => setKind(v as ExportKindCode)} options={EXPORT_KINDS.map((k) => ({ value: k, label: t(`kinds.${k}`), help: t(`kindHelp.${k}`) }))} />
+                        {(() => {
+                            // Phase 7.1 (D43 item 3): every kind stays offered; one the plan does not include names the plan that does.
+                            const feature = exportKindFeature(kind);
+                            return planAccess && feature && !planAllows(planAccess.plan, feature) ? (
+                                <PlanGate plan={planUnlocking(feature)} workspaceSlug={workspaceSlug} canManageBilling={planAccess.canManageBilling} id="exports-plan-gate" />
+                            ) : null;
+                        })()}
                         {kind === 'MANUSCRIPT_DOCX' ? (
                             <Choice legend={t('form.docxFont')} name="export-docx-font" value={docxFont} onChange={(v) => setDocxFont(v as DocxFont)} options={DOCX_FONTS.map((f) => ({ value: f, label: t(`docxFonts.${f}`) }))} />
                         ) : null}

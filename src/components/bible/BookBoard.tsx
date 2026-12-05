@@ -56,6 +56,9 @@ import { CreateElementModal } from './CreateElementModal';
 import { DeleteBookModal } from './DeleteBookModal';
 import { ImportModal } from './ImportModal';
 import { useExportDownload } from './use-export-download';
+import { PlanGate } from '@/components/billing/PlanGate';
+import { planAllows, planUnlocking } from '@/lib/billing/plans';
+import type { PlanAccess } from '@/lib/billing/view';
 
 export interface BookBoardProps {
     workspaceSlug: string;
@@ -68,9 +71,11 @@ export interface BookBoardProps {
     canDeleteBook?: boolean;
     /** The viewer may build and download exports (`books.export`: OWNER and EDITOR, Phase 6.2). */
     canExport?: boolean;
+    /** Phase 7.1 (D43): the workspace's plan; the bible as PDF is a paid plan's export (the bundle is every plan's). */
+    planAccess?: PlanAccess | null;
 }
 
-export function BookBoard({ workspaceSlug, book, kinds, board, canEdit, canDeleteBook = false, canExport = false }: BookBoardProps) {
+export function BookBoard({ workspaceSlug, book, kinds, board, canEdit, canDeleteBook = false, canExport = false, planAccess = null }: BookBoardProps) {
     const t = useTranslations('bible.board');
     const tStage = useTranslations('bible.stage');
     const tTransfer = useTranslations('bible.transfer');
@@ -185,6 +190,9 @@ export function BookBoard({ workspaceSlug, book, kinds, board, canEdit, canDelet
                         >
                             {tTransfer('exportPdf')}
                         </Button>
+                        {planAccess && !planAllows(planAccess.plan, 'EXPORTS_ALL') ? (
+                            <PlanGate plan={planUnlocking('EXPORTS_ALL')} workspaceSlug={workspaceSlug} canManageBilling={planAccess.canManageBilling} id="export-pdf-plan" />
+                        ) : null}
                         {canEdit ? (
                             <>
                                 <Button variant="secondary" icon={<Upload className="size-4" aria-hidden="true" />} onClick={() => setImporting(true)} id="import-open">
