@@ -124,6 +124,7 @@ import { standingStaleFlags } from './stale-flags';
 import { UsageRepository } from '@/app-layer/repositories/billing.repository';
 import { featureAllowed } from './entitlements';
 import { periodStartOf } from '@/lib/ai/call-record';
+import { bookIsWritable } from './book-writability';
 
 export interface ContinuityCheckDeps {
     checker?: (ctx: WorkspaceRequestContext) => ContinuityChecker;
@@ -205,6 +206,7 @@ const STATUS_OF: Readonly<Record<ContinuityOutcome, ContinuityRunStatus>> = {
     CLAIM_EXPIRED: 'STOPPED',
     INTERNAL: 'FAILED',
     PLAN_EXCLUDES_DEEP: 'STOPPED',
+    BOOK_READ_ONLY: 'SKIPPED',
 };
 
 /** A call's failures the PAGE causes, so it fails the same way every night (4.H-a, #62 item 3): never a timeout or an outage. */
@@ -351,6 +353,8 @@ export async function executeContinuityCheck(payload: { workspaceId: string; run
         const run = await ContinuityRunRepository.find(db, payload.workspaceId, payload.runId);
         if (!run || run.status !== 'QUEUED') return null;
         if (!(await BookRepository.find(db, payload.workspaceId, run.bookId))) return { run, ctx: null, skip: 'BOOK_DELETED' as const };
+        // The 7.1 review (#97): a book read-only on the plan is skipped with its reason, never failed.
+        if (!(await bookIsWritable(db, payload.workspaceId, run.bookId))) return { run, ctx: null, skip: 'BOOK_READ_ONLY' as const };
         const ctx = await actorFor(db, payload.workspaceId, scope.requestId);
         return { run, ctx, skip: ctx ? null : ('NO_ACTOR' as const) };
     });

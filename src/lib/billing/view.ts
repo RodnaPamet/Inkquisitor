@@ -69,4 +69,26 @@ export interface BillingPageView {
     readonly checkoutPlans: readonly PaidPlan[];
     /** The customer portal is reachable (SaaS and a Stripe customer exists). */
     readonly canManage: boolean;
+    /**
+     * The 7.1 review (#97): when the workspace holds more books than its plan allows, which stay writable — the
+     * OWNER's choice, else the most recently worked on — and the rest read-only. Null within the plan.
+     */
+    readonly writableBooks: WritableBooksView | null;
 }
+
+/** The books of a workspace past its plan's book limit (#97): each with whether it is writable now. */
+export interface WritableBooksView {
+    /** The plan's book limit. */
+    readonly allows: number;
+    /** The workspace's live books. */
+    readonly current: number;
+    /** Whether the writable ones are the OWNER's choice (false: the most recently worked on). */
+    readonly chosen: boolean;
+    /** The live books, writable first, then by title (at most `WRITABLE_BOOKS_LISTED_MAX`). */
+    readonly books: ReadonlyArray<{ readonly id: string; readonly title: string; readonly writable: boolean }>;
+    /** More live books than are listed. */
+    readonly truncated: boolean;
+}
+
+/** How many books the Plan and billing page lists for the choice (#97). */
+export const WRITABLE_BOOKS_LISTED_MAX = 200;

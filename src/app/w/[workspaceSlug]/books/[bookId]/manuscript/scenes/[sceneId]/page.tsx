@@ -6,6 +6,7 @@ import { getWorkspacePageCtx } from '@/app-layer/context';
 import { loadScenePage } from '@/app-layer/usecases/manuscript-pages';
 import { orNotFound } from '@/lib/bible/page-data';
 import { kindLabels } from '@/lib/interview/page-model';
+import { bookEditAccess } from '@/app-layer/usecases/book-writability';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,6 +31,7 @@ export default async function ScenePage({
     const openAt = openAtOf(sp);
     const initialPanel = panelOf(sp);
     const { ctx } = await getWorkspacePageCtx(workspaceSlug);
+    const { canEdit } = await bookEditAccess(ctx, bookId);
     const data = await orNotFound(loadScenePage(ctx, bookId, sceneId));
     return (
         <SceneEditorPage
@@ -37,7 +39,7 @@ export default async function ScenePage({
             workspaceSlug={ctx.workspaceSlug}
             book={{ id: data.book.id, title: data.book.title }}
             initial={data.scene}
-            canEdit={ctx.permissions.bible.edit}
+            canEdit={canEdit}
             kindLabels={kindLabels()}
             openAt={openAt}
             initialPanel={initialPanel}

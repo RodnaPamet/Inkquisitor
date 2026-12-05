@@ -367,7 +367,8 @@
                 "updated": "Updated"
             },
             "recentlyDeleted": "Recently deleted",
-            "truncated": "Showing the {count} most recently updated books"
+            "truncated": "Showing the {count} most recently updated books",
+            "readOnlyOnPlan": "Read-only on your plan"
         },
         "createBook": {
             "title": "New book",
@@ -1868,6 +1869,7 @@
                 "AI_UNAVAILABLE": "paused: AI is not available here",
                 "NOT_EVALUATED": "rules only: the deep check is not yet approved for this deployment",
                 "PLAN_EXCLUDES_DEEP": "rules only: the deep check is part of the Author and Pro plans",
+                "BOOK_READ_ONLY": "skipped: this book is read-only on your plan",
                 "MODEL_RATE_LIMITED": "paused: too many AI calls this minute",
                 "CALL_FAILED": "paused after a failed call; it resumes tomorrow",
                 "GUARD_REFUSED": "paused: the safety check refused a page, which this check passes over; the rest resumes tomorrow",
@@ -2051,6 +2053,7 @@
                 "NOTHING_TO_READ": "nothing had changed.",
                 "BOOK_DELETED": "the book was deleted.",
                 "NO_ACTOR": "nobody may edit this bible, so nothing was read.",
+                "BOOK_READ_ONLY": "skipped: this book is read-only on your plan.",
                 "CEILING": "paused at this month's spending limit.",
                 "NIGHTLY_CAP": "paused at tonight's share of the spending limit.",
                 "KILL_SWITCH": "the model is switched off.",
@@ -3369,7 +3372,8 @@
                 "STRESS_TEST": "The stress test is part of the {unlockedBy} plan.",
                 "PANEL": "The reader panel is part of the {unlockedBy} plan.",
                 "COLLABORATORS": "Collaborators are part of the {unlockedBy} plan."
-            }
+            },
+            "readOnly": "This book is read-only on your {plan} plan, which keeps {allows, plural, one {# book} other {# books}} writable (you have {current}). Choose which stay writable on the Plan and billing page, or the {unlockedBy} plan makes them all writable."
         },
         "gate": "Needs the {plan} plan",
         "seePlans": "See plans",
@@ -3383,6 +3387,32 @@
             "spent": "Your plan's generated questions for this month are used up.",
             "tooMany": "This session would ask more questions than your plan has left this month ({remaining}).",
             "unavailable": "This month's usage could not be read."
+        },
+        "readOnly": {
+            "title": "This book is read-only on your plan",
+            "body": "Your {plan} plan keeps {allows, plural, one {# book} other {# books}} writable, and this workspace has {current}. You can read, search, export and delete this book; nothing in it can be changed. The {unlockedBy} plan makes every book writable.",
+            "choose": "Choose which books stay writable",
+            "askOwner": "The workspace's owner can choose which books stay writable."
+        },
+        "writable": {
+            "title": "Which books stay writable",
+            "body": "Your {plan} plan keeps {allows, plural, one {# book} other {# books}} writable, and this workspace has {current}. The others are read-only: nothing is deleted, and each can still be read, searched, exported and deleted.",
+            "defaulted": "Until you choose, the books you worked on most recently stay writable.",
+            "chosen": "The writable books are the ones you chose. You can change them at any time.",
+            "legend": "Choose up to {allows, plural, one {# book} other {# books}} to keep writable",
+            "writableNow": "writable now",
+            "readOnlyNow": "read-only now",
+            "picked": "{count} of {allows} chosen",
+            "truncated": "Showing {count} books, and every writable one.",
+            "save": "Save the choice",
+            "savedNote": "Saved. The books you chose are writable; the others are read-only.",
+            "allWritable": "Every book is writable on your plan now.",
+            "errors": {
+                "WITHIN_PLAN": "Every book is writable on your plan now; there is nothing to choose.",
+                "TOO_MANY_BOOKS": "Your plan keeps fewer books writable; choose fewer.",
+                "NO_BOOKS_NAMED": "Choose at least one book.",
+                "generic": "The choice could not be saved. Try again."
+            }
         }
     }
 }

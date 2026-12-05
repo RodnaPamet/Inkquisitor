@@ -280,6 +280,27 @@ describe('SaaS mode: checkout, the portal and the webhook', () => {
         expect(await refusal(startCheckout(ctx, { plan: 'AUTHOR', baseUrl: 'https://app.test' }, deps))).toMatchObject({ status: 409, details: { reason: 'SUBSCRIPTION_ACTIVE' } });
     });
 
+    it('#97: a plan change forgets the OWNER’s choice of writable books (an upgrade makes every book writable; a downgrade starts from the most recently worked on)', async () => {
+        const fake = new FakeStripe();
+        const { ctx, customer, deps } = await checkedOut(fake);
+        const sub = `sub_${randomBytes(6).toString('hex')}`;
+        fake.subscriptions.set(sub, subscriptionObject({ id: sub, customer, status: 'active', price: TEST_PRICE_PRO }));
+        const done = signedEvent({ id: `evt_${randomBytes(6).toString('hex')}`, type: 'checkout.session.completed', object: { id: 'cs_97', customer, subscription: sub } });
+        await handleStripeWebhook(done.payload, done.signature, deps);
+        const a = await createBook(ctx, { title: 'A' });
+        const b = await createBook(ctx, { title: 'B' });
+        await createElement(ctx, b.id, { kind: 'CHARACTER', name: 'Worked on last' });
+        // A choice an earlier downgrade left (written as the usecase writes it).
+        await runInWorkspaceContext(ctx, (db) => db.bookWritableChoice.create({ data: { workspaceId: ctx.workspaceId, bookId: a.id } }));
+        fake.subscriptions.delete(sub);
+        const ended = signedEvent({ id: `evt_${randomBytes(6).toString('hex')}`, type: 'customer.subscription.deleted', object: subscriptionObject({ id: sub, customer, status: 'canceled', price: TEST_PRICE_PRO }) });
+        expect(await handleStripeWebhook(ended.payload, ended.signature, deps)).toEqual({ outcome: 'APPLIED' });
+        expect(await prisma.bookWritableChoice.count({ where: { workspaceId: ctx.workspaceId } })).toBe(0);
+        // FREE holds one: the book worked on last is the writable one.
+        await createElement(ctx, b.id, { kind: 'SETTING', name: 'Still writable' });
+        expect(await refusal(createElement(ctx, a.id, { kind: 'SETTING', name: 'Read-only' }))).toMatchObject({ status: 403, details: { reason: 'BOOK_READ_ONLY_ON_PLAN', plan: 'FREE' } });
+    });
+
     it('a downgrade lowers the ceiling for the current month at once; the spend stands; an ended subscription is FREE', async () => {
         const fake = new FakeStripe();
         const { ctx, customer, deps } = await checkedOut(fake);

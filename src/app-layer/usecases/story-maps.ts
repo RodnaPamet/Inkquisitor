@@ -83,6 +83,7 @@ import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors/types';
 import { requireBook } from './bible-common';
 import { boardBeatScenesInTx, type BoardBeatScenes } from './manuscript-board';
+import { requireWritableBook } from './book-writability';
 
 // ─── Views ──────────────────────────────────────────────────────────
 
@@ -541,7 +542,7 @@ export async function saveStoryMap(ctx: WorkspaceRequestContext, bookId: string,
     assertStructure(state);
     try {
         return await runInWorkspaceContext(ctx, async (db) => {
-            await requireBook(db, ctx, bookId);
+            await requireWritableBook(db, ctx, bookId);
             await StoryMapRepository.lock(db, bookId, kind);
             await lockMapOrders(db, bookId, kind);
             const map = await StoryMapRepository.find(db, ctx.workspaceId, bookId, kind);
@@ -651,7 +652,7 @@ export async function restoreMapSnapshot(
     const { expectedVersion } = MapRestoreInput.parse(input);
     try {
         return await runInWorkspaceContext(ctx, async (db) => {
-            await requireBook(db, ctx, bookId);
+            await requireWritableBook(db, ctx, bookId);
             await StoryMapRepository.lock(db, bookId, kind);
             await lockMapOrders(db, bookId, kind);
             const map = await requireMap(db, ctx, bookId, kind);

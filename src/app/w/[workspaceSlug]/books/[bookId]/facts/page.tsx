@@ -6,6 +6,7 @@ import { requireBookForPage } from '@/app-layer/usecases/source-pages';
 import { listBookFacts } from '@/app-layer/usecases/source-facts';
 import { listFactProposals } from '@/app-layer/usecases/fact-proposals';
 import { orNotFound } from '@/lib/bible/page-data';
+import { bookEditAccess } from '@/app-layer/usecases/book-writability';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,9 +24,10 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function BookFactsPage({ params }: { params: Promise<{ workspaceSlug: string; bookId: string }> }) {
     const { workspaceSlug, bookId } = await params;
     const { ctx } = await getWorkspacePageCtx(workspaceSlug);
+    const { canEdit } = await bookEditAccess(ctx, bookId);
     const book = await orNotFound(requireBookForPage(ctx, bookId));
     const initial = await orNotFound(listBookFacts(ctx, bookId));
     // Phase 4.2 (D28): the proposals to invalidate a fact are decided on the Continuity page; this page links there.
     const proposals = await orNotFound(listFactProposals(ctx, bookId));
-    return <FactsReview workspaceSlug={ctx.workspaceSlug} book={{ id: book.id, title: book.title }} initial={initial} canEdit={ctx.permissions.bible.edit} pendingContinuity={proposals.pending} />;
+    return <FactsReview workspaceSlug={ctx.workspaceSlug} book={{ id: book.id, title: book.title }} initial={initial} canEdit={canEdit} pendingContinuity={proposals.pending} />;
 }

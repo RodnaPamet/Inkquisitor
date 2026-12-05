@@ -74,6 +74,7 @@ import { modelBudgetState, modelUnavailableReason } from './model-calls';
 import { assertFeature } from './entitlements';
 import { UsageRepository } from '@/app-layer/repositories/billing.repository';
 import { periodStartOf } from '@/lib/ai/call-record';
+import { bookIsWritable, requireWritableBook } from './book-writability';
 
 export interface MaterialsDeps {
     drafter?: (ctx: WorkspaceRequestContext, kind: MaterialKind) => MaterialDrafter;
@@ -337,7 +338,8 @@ export async function getMaterialsPage(ctx: WorkspaceRequestContext, bookId: str
 
         return {
             book,
-            canEdit: ctx.permissions.bible.edit,
+            // The 7.1 review (#97): a book read-only on the plan offers no edit.
+            canEdit: ctx.permissions.bible.edit && (await bookIsWritable(db, ctx.workspaceId, bookId)),
             materials,
             queryVariants,
             stores: checkStores(storeMeta(items, categories)),
@@ -379,7 +381,7 @@ export async function saveMaterialAnswers(ctx: WorkspaceRequestContext, bookId: 
     assertBookKind(kind);
     assertKnownKeys(kind, input);
     await runInWorkspaceContext(ctx, async (db) => {
-        await requireBook(db, ctx, bookId);
+        await requireWritableBook(db, ctx, bookId);
         await MaterialLocks.lockMaterial(db, bookId, kind);
         const latest = new Map((await MaterialAnswerRepository.latest(db, ctx.workspaceId, bookId, kind)).map((a) => [a.questionKey, a] as const));
         let saved = 0;
@@ -502,7 +504,8 @@ function bookTarget(ctx: WorkspaceRequestContext, bookId: string, kind: BookMate
         kind,
         bookId,
         async read(db) {
-            const book = bookInputOf(await requireBook(db, ctx, bookId));
+            // The 7.1 review (#97): a read-only book drafts nothing (refused before the call is made).
+            const book = bookInputOf(await requireWritableBook(db, ctx, bookId));
             const answers = await MaterialAnswerRepository.latest(db, ctx.workspaceId, bookId, kind);
             const facts = await readFacts(db, ctx, bookId);
             // Comps: THIS book's element names are not invented titles (owner decision, 2026-12-04); never another book's.
@@ -510,7 +513,7 @@ function bookTarget(ctx: WorkspaceRequestContext, bookId: string, kind: BookMate
             return { input: materialInput(kind, answers, facts, book), missing: missingOf(kind, answers, book), bibleNames };
         },
         async lock(db) {
-            await requireBook(db, ctx, bookId);
+            await requireWritableBook(db, ctx, bookId);
             await MaterialLocks.lockMaterial(db, bookId, kind);
         },
         async latestNumber(db) {
@@ -575,7 +578,7 @@ export async function editMaterial(ctx: WorkspaceRequestContext, bookId: string,
     await editInto(ctx, {
         kind,
         lock: async (db) => {
-            await requireBook(db, ctx, bookId);
+            await requireWritableBook(db, ctx, bookId);
             await MaterialLocks.lockMaterial(db, bookId, kind);
         },
         latest: (db) => MaterialVersionRepository.latest(db, ctx.workspaceId, bookId, kind),
@@ -633,7 +636,7 @@ export async function createQueryVariant(ctx: WorkspaceRequestContext, bookId: s
     const clean = sanitiseQueryVariantForStorage(input);
     if (clean.agentName === '') throw new ValidationError('Name the agent.', { reason: 'AGENT_NAME_REQUIRED' });
     return runInWorkspaceContext(ctx, async (db) => {
-        await requireBook(db, ctx, bookId);
+        await requireWritableBook(db, ctx, bookId);
         await MaterialLocks.lockMaterial(db, bookId, 'QUERY_LETTER');
         const letter = await MaterialVersionRepository.latest(db, ctx.workspaceId, bookId, 'QUERY_LETTER');
         if (!letter) throw new ConflictError('Draft the query letter first.', { reason: 'NO_QUERY_LETTER' });
@@ -650,7 +653,7 @@ export async function updateQueryVariant(ctx: WorkspaceRequestContext, bookId: s
     const clean = sanitiseQueryVariantForStorage(input);
     if (clean.agentName === '') throw new ValidationError('Name the agent.', { reason: 'AGENT_NAME_REQUIRED' });
     return runInWorkspaceContext(ctx, async (db) => {
-        await requireBook(db, ctx, bookId);
+        await requireWritableBook(db, ctx, bookId);
         await MaterialLocks.lockMaterial(db, bookId, 'QUERY_LETTER');
         const was = await QueryLetterVariantRepository.find(db, ctx.workspaceId, bookId, variantId);
         if (!was) throw new NotFoundError('Query letter not found.');
@@ -669,7 +672,7 @@ export async function updateQueryVariant(ctx: WorkspaceRequestContext, bookId: s
 export async function deleteQueryVariant(ctx: WorkspaceRequestContext, bookId: string, variantId: string): Promise<{ deleted: true }> {
     await assertPermission(ctx, 'bible.edit');
     return runInWorkspaceContext(ctx, async (db) => {
-        await requireBook(db, ctx, bookId);
+        await requireWritableBook(db, ctx, bookId);
         await MaterialLocks.lockMaterial(db, bookId, 'QUERY_LETTER');
         if (!(await QueryLetterVariantRepository.remove(db, ctx.workspaceId, bookId, variantId))) throw new NotFoundError('Query letter not found.');
         await logEvent(ctx, { action: 'QUERY_VARIANT_DELETED', entityType: 'QueryLetterVariant', entityId: variantId, details: { bookId } }, { db });

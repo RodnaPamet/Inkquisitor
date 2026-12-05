@@ -4,7 +4,7 @@
  */
 import { bibleFetch } from '@/lib/bible/api-client';
 import type { PaidPlan } from './plans';
-import type { BillingPageView, UsageMeter } from './view';
+import type { BillingPageView, UsageMeter, WritableBooksView } from './view';
 
 const enc = encodeURIComponent;
 
@@ -12,6 +12,7 @@ export const BILLING_API = {
     billing: (slug: string) => `/api/w/${enc(slug)}/billing`,
     checkout: (slug: string) => `/api/w/${enc(slug)}/billing/checkout`,
     portal: (slug: string) => `/api/w/${enc(slug)}/billing/portal`,
+    writableBooks: (slug: string) => `/api/w/${enc(slug)}/billing/writable-books`,
     usage: (slug: string) => `/api/w/${enc(slug)}/usage`,
 } as const;
 
@@ -20,6 +21,7 @@ export const billingApi = {
     usage: (slug: string) => bibleFetch<UsageMeter>(BILLING_API.usage(slug)),
     checkout: (slug: string, plan: PaidPlan) => bibleFetch<{ url: string }>(BILLING_API.checkout(slug), { method: 'POST', body: { plan } }),
     portal: (slug: string) => bibleFetch<{ url: string }>(BILLING_API.portal(slug), { method: 'POST' }),
+    setWritableBooks: (slug: string, bookIds: string[]) => bibleFetch<{ writableBooks: WritableBooksView | null }>(BILLING_API.writableBooks(slug), { method: 'PUT', body: { bookIds } }),
 };
 
 /** Micro-dollars as dollars for display ("$0.42"; under a cent "< $0.01"; nothing "$0.00"). */

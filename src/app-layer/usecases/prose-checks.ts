@@ -60,6 +60,7 @@ import { requireBook } from './bible-common';
 import { requireChapter, requireScene } from './manuscript-common';
 import { readBookCheckSetup } from './prose-check-setup';
 import { scheduleProseCheck, type EnqueueProseCheck, type ProseCheckScheduled } from './prose-check-schedule';
+import { requireWritableBook } from './book-writability';
 
 /** Similar-name pairs the settings list at most. */
 const SIMILAR_PAIRS_SHOWN = 50;
@@ -147,7 +148,7 @@ export async function requestSceneProseCheck(ctx: WorkspaceRequestContext, bookI
     await assertPermission(ctx, 'bible.edit');
     const id = ManuscriptIdParam.parse(sceneId);
     await runInWorkspaceContext(ctx, async (db) => {
-        await requireBook(db, ctx, bookId);
+        await requireWritableBook(db, ctx, bookId);
         await requireScene(db, ctx, bookId, id);
     });
     return { scheduled: await scheduleProseCheck(ctx.workspaceId, id, { delayMs: 0, enqueue: deps.enqueue }) };
@@ -163,7 +164,7 @@ export async function rerunChapterProseChecks(
     await assertPermission(ctx, 'bible.edit');
     const id = ManuscriptIdParam.parse(chapterId);
     const sceneIds = await runInWorkspaceContext(ctx, async (db) => {
-        await requireBook(db, ctx, bookId);
+        await requireWritableBook(db, ctx, bookId);
         await requireChapter(db, ctx, bookId, id);
         return ProseCheckRepository.chapterSceneIds(db, ctx.workspaceId, bookId, id, PROSE_CHAPTER_RERUN_MAX + 1);
     });
@@ -191,7 +192,7 @@ export async function dismissProseFinding(
     await assertPermission(ctx, 'bible.edit');
     const done = await runInWorkspaceContext(ctx, async (db) => {
         // The book first: a deleted book answers 404 whatever the body says.
-        await requireBook(db, ctx, bookId);
+        await requireWritableBook(db, ctx, bookId);
         const parsed = DismissProseFindingInput.parse(input);
         const finding = await ProseCheckRepository.findFinding(db, ctx.workspaceId, parsed.findingId);
         if (!finding || finding.check.bookId !== bookId) throw new NotFoundError('That note is gone.', { reason: 'FINDING_GONE' });
@@ -213,7 +214,7 @@ export async function dismissProseFinding(
 export async function clearProseDismissals(ctx: WorkspaceRequestContext, bookId: string): Promise<{ cleared: number }> {
     await assertPermission(ctx, 'bible.edit');
     return runInWorkspaceContext(ctx, async (db) => {
-        await requireBook(db, ctx, bookId);
+        await requireWritableBook(db, ctx, bookId);
         const cleared = await ProseCheckRepository.clearDismissals(db, ctx.workspaceId, bookId);
         await logEvent(ctx, { action: 'PROSE_DISMISSALS_CLEARED', entityType: 'Book', entityId: bookId, details: { bookId, cleared } }, { db });
         return { cleared };
@@ -247,7 +248,7 @@ export async function saveProseCheckSettings(ctx: WorkspaceRequestContext, bookI
     await assertPermission(ctx, 'bible.edit');
     await runInWorkspaceContext(ctx, async (db) => {
         // The book first: a deleted book answers 404 whatever the body says.
-        await requireBook(db, ctx, bookId);
+        await requireWritableBook(db, ctx, bookId);
         const parsed = ProseCheckSettingsInput.safeParse(input);
         if (!parsed.success) throw new ValidationError('Those settings are not valid.', { reason: 'UNKNOWN_RULE' });
         // An opt-in rule is off unless on: naming it in `rulesOff` says nothing, so it is not stored there.
@@ -282,7 +283,7 @@ export async function setStyleSheetParts(ctx: WorkspaceRequestContext, bookId: s
     await assertPermission(ctx, 'bible.edit');
     const id = ManuscriptIdParam.parse(elementId);
     await runInWorkspaceContext(ctx, async (db) => {
-        await requireBook(db, ctx, bookId);
+        await requireWritableBook(db, ctx, bookId);
         const parsed = StyleSheetPartsInput.safeParse(input);
         if (!parsed.success) throw new ValidationError('Those parts are not valid.', { reason: 'INVALID_PARTS' });
         const partIds = [...new Set(parsed.data.partIds)].sort();

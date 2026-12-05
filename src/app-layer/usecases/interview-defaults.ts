@@ -41,6 +41,7 @@ import {
 import { isDial } from '@/lib/interview/dials';
 import { QUESTION_GENERATORS } from '@/lib/interview/vocabulary';
 import { requireBook } from './bible-common';
+import { requireWritableBook } from './book-writability';
 
 /** A stored layer as the API shows it: each dial set, or null (passed on). */
 export type DefaultsLayerView = { [K in DialKey]: DialSettings[K] | null };
@@ -133,7 +134,7 @@ export async function setBookInterviewDefaults(ctx: WorkspaceRequestContext, boo
     await assertPermission(ctx, 'bible.edit');
     const parsed = InterviewDefaultsInput.parse(input ?? {});
     return runInWorkspaceContext(ctx, async (db) => {
-        await requireBook(db, ctx, bookId);
+        await requireWritableBook(db, ctx, bookId);
         const book = layerOf(await InterviewDefaultsRepository.upsertForBook(db, ctx.workspaceId, bookId, writeOf(parsed)));
         const workspace = layerOf(await InterviewDefaultsRepository.findForWorkspace(db, ctx.workspaceId));
         await logEvent(

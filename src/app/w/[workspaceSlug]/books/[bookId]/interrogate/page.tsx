@@ -7,6 +7,7 @@ import { getGapHuntPage } from '@/app-layer/usecases/gap-hunts';
 import { requireBookForPage } from '@/app-layer/usecases/source-pages';
 import { getStressTestPage } from '@/app-layer/usecases/stress-tests';
 import { orNotFound } from '@/lib/bible/page-data';
+import { bookEditAccess } from '@/app-layer/usecases/book-writability';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,9 +24,10 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function BookInterrogatePage({ params }: { params: Promise<{ workspaceSlug: string; bookId: string }> }) {
     const { workspaceSlug, bookId } = await params;
     const { ctx } = await getWorkspacePageCtx(workspaceSlug);
+    const { canEdit } = await bookEditAccess(ctx, bookId);
     const book = await orNotFound(requireBookForPage(ctx, bookId));
     const stress = await orNotFound(getStressTestPage(ctx, bookId));
     const gaps = await orNotFound(getGapHuntPage(ctx, bookId));
     const planAccess = await getPlanAccess(ctx);
-    return <InterrogatePage workspaceSlug={ctx.workspaceSlug} book={{ id: book.id, title: book.title }} stress={stress} gaps={gaps} canEdit={ctx.permissions.bible.edit} planAccess={planAccess} />;
+    return <InterrogatePage workspaceSlug={ctx.workspaceSlug} book={{ id: book.id, title: book.title }} stress={stress} gaps={gaps} canEdit={canEdit} planAccess={planAccess} />;
 }

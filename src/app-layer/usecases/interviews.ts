@@ -104,6 +104,7 @@ import {
     type SessionSummaryView,
 } from './interview-state';
 import { assertFeature, assertQuestionsLeft, questionAllowance } from './entitlements';
+import { requireWritableBook } from './book-writability';
 
 export type { InterviewDeps } from './interview-rounds';
 
@@ -154,7 +155,7 @@ export async function startInterview(ctx: WorkspaceRequestContext, bookId: strin
     deps = { ...deps, packs: packContext.registry };
 
     const started = await runInWorkspaceContext(ctx, async (db) => {
-        await requireBook(db, ctx, bookId);
+        await requireWritableBook(db, ctx, bookId);
         let kinds: BibleKind[];
         let selection: SelectionScope | null = null;
         let slot: BetweenSlot | null = null;
@@ -405,7 +406,7 @@ export async function nextRound(ctx: WorkspaceRequestContext, bookId: string, se
     const packContext = packContextOf(deps);
     deps = { ...deps, packs: packContext.registry };
     const claimed = await runInWorkspaceContext(ctx, async (db) => {
-        await requireBook(db, ctx, bookId);
+        await requireWritableBook(db, ctx, bookId);
         await InterviewSessionRepository.lock(db, sessionId);
         let session = await requireSession(db, ctx, bookId, sessionId);
         assertNotEnded(session);
@@ -433,7 +434,7 @@ export async function closeRound(ctx: WorkspaceRequestContext, bookId: string, s
     const roundNumber = RoundNumberParam.parse(roundNumberParam);
     const parsed = CloseRoundInput.parse(input ?? {});
     return runInWorkspaceContext(ctx, async (db) => {
-        await requireBook(db, ctx, bookId);
+        await requireWritableBook(db, ctx, bookId);
         await InterviewSessionRepository.lock(db, sessionId);
         const session = await requireSession(db, ctx, bookId, sessionId);
         assertNotEnded(session);
@@ -478,7 +479,7 @@ export async function closeRound(ctx: WorkspaceRequestContext, bookId: string, s
 export async function stopInterview(ctx: WorkspaceRequestContext, bookId: string, sessionId: string): Promise<InterviewView> {
     await assertPermission(ctx, 'bible.edit');
     return runInWorkspaceContext(ctx, async (db) => {
-        await requireBook(db, ctx, bookId);
+        await requireWritableBook(db, ctx, bookId);
         await InterviewSessionRepository.lock(db, sessionId);
         const session = await requireSession(db, ctx, bookId, sessionId);
         assertNotEnded(session);

@@ -60,6 +60,7 @@ import { chargeModelCalls } from '@/lib/security/model-call-rate-limit';
 import { defaultQuestionEmbedder, questionRecord, upsertQuestionVectors } from './question-embeddings';
 import { UsageRepository } from '@/app-layer/repositories/billing.repository';
 import { assertQuestionsLeft, questionAllowance } from './entitlements';
+import { assertBookWritable } from './book-writability';
 
 export { REPHRASES_PER_ROUND_MAX };
 
@@ -168,6 +169,7 @@ export async function rephraseQuestion(
     // 3. Persist: tokens always; the rephrase only if the question still waits for one.
     const embedder = deps.embedder === undefined ? defaultQuestionEmbedder() : deps.embedder;
     const created = await runInWorkspaceContext(ctx, async (db) => {
+        await assertBookWritable(db, ctx, bookId);
         await InterviewSessionRepository.lock(db, sessionId);
         const tokens = stop ? stop.tokensUsed : (output?.tokensUsed ?? 0);
         if (tokens > 0) await InterviewSessionRepository.addTokens(db, ctx.workspaceId, sessionId, tokens);

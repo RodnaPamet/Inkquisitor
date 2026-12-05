@@ -1,7 +1,8 @@
 'use client';
 
 /**
- * A plan refusal in words (Phase 7.1, D43 item 3): 403 PLAN_LIMIT_EXCEEDED or PLAN_FEATURE_REQUIRED, read from the
+ * A plan refusal in words (Phase 7.1, D43 item 3): 403 PLAN_LIMIT_EXCEEDED, PLAN_FEATURE_REQUIRED or (#97)
+ * BOOK_READ_ONLY_ON_PLAN, read from the
  * error's `details` (`planRefusalOf`) and worded from the catalogue (`billing.refusal`), naming the plan that unlocks it
  * — never the server's sentence. Null for any other refusal, so each feature's own wording runs after it.
  */
@@ -18,6 +19,7 @@ export function usePlanRefusalMessage(): (details: unknown) => string | null {
             if (!r) return null;
             const plan = t(`planName.${r.plan}`);
             const unlockedBy = t(`planName.${r.unlockedBy}`);
+            if (r.reason === 'BOOK_READ_ONLY_ON_PLAN') return t('refusal.readOnly', { plan, unlockedBy, allows: r.allows, current: r.current });
             if (r.reason === 'PLAN_LIMIT_EXCEEDED') return t(`refusal.limit.${r.limit}`, { plan, unlockedBy, allows: r.allows, current: r.current });
             return t(`refusal.feature.${r.feature}`, { plan, unlockedBy });
         },

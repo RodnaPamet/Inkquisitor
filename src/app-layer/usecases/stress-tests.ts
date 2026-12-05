@@ -89,6 +89,7 @@ import { assembleSourceContext } from './source-retrieval';
 import { UsageRepository } from '@/app-layer/repositories/billing.repository';
 import { assertFeature, featureAllowed } from './entitlements';
 import { periodStartOf } from '@/lib/ai/call-record';
+import { assertBookWritable, requireWritableBook } from './book-writability';
 
 export interface StressTestDeps {
     tester?: (ctx: WorkspaceRequestContext) => StressTester;
@@ -310,7 +311,7 @@ export async function requireStressTestForSession(db: PrismaTx, ctx: WorkspaceRe
 export async function startStressTest(ctx: WorkspaceRequestContext, bookId: string, input: { confirmWorstCaseMicroUsd: number }, deps: StressTestDeps = {}): Promise<StressTestView> {
     await assertPermission(ctx, 'bible.edit');
     await runInWorkspaceContext(ctx, async (db) => {
-        await requireBook(db, ctx, bookId);
+        await requireWritableBook(db, ctx, bookId);
         // Phase 7.1 (D43 item 3): the stress test is the Pro plan's (asked first: no estimate or model check for a plan without it).
         await assertFeature(db, ctx, 'STRESS_TEST');
     });
@@ -322,6 +323,7 @@ export async function startStressTest(ctx: WorkspaceRequestContext, bookId: stri
     const created = await runInWorkspaceContext(
         ctx,
         async (db) => {
+            await assertBookWritable(db, ctx, bookId);
             // One live test a book: serialised per book, a stale one ended first.
             await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`stress-test:${bookId}`}))`;
             const at = now();

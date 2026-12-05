@@ -69,16 +69,33 @@ export const BookRepository = {
         await db.$executeRaw`SELECT pg_advisory_xact_lock_shared(hashtext(${'workspace-books:' + workspaceId}))`;
     },
 
-    /** 7.1 review (#97): the live books, most recently updated first, outside `exclude`, at most `take` ids. */
-    async mostRecentlyUpdatedIds(db: Db, workspaceId: string, exclude: readonly string[], take: number): Promise<string[]> {
+    /**
+     * 7.1 review (#97): the live books, most recently worked on first, outside `exclude`, at most `take` ids. A book's
+     * last work is the latest of its own row's change, its newest bible version and its most recently saved scene (each
+     * an index probe: `[workspaceId, bookId, createdAt]`, `[workspaceId, bookId, updatedAt]`), so a book written in
+     * every day but never renamed counts as recent.
+     */
+    async mostRecentlyWorkedIds(db: Db, workspaceId: string, exclude: readonly string[], take: number): Promise<string[]> {
         if (take <= 0) return [];
-        const rows = await db.book.findMany({
-            where: { workspaceId, deletedAt: null, ...(exclude.length > 0 ? { id: { notIn: [...exclude] } } : {}) },
-            orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
-            take,
-            select: { id: true },
-        });
+        const rows = await db.$queryRaw<Array<{ id: string }>>`
+            SELECT b."id"
+              FROM "Book" b
+              LEFT JOIN LATERAL (SELECT v."createdAt" AS at FROM "BibleEntryVersion" v
+                                  WHERE v."workspaceId" = b."workspaceId" AND v."bookId" = b."id"
+                                  ORDER BY v."createdAt" DESC LIMIT 1) lv ON true
+              LEFT JOIN LATERAL (SELECT s."updatedAt" AS at FROM "ManuscriptScene" s
+                                  WHERE s."workspaceId" = b."workspaceId" AND s."bookId" = b."id"
+                                  ORDER BY s."updatedAt" DESC LIMIT 1) ls ON true
+             WHERE b."workspaceId" = ${workspaceId} AND b."deletedAt" IS NULL AND NOT (b."id" = ANY(${[...exclude]}::text[]))
+             ORDER BY GREATEST(b."updatedAt", lv.at, ls.at) DESC, b."id" ASC
+             LIMIT ${take}`;
         return rows.map((r) => r.id);
+    },
+
+    /** 7.1 review (#97): the live books among `ids`, with their titles. */
+    titlesOf(db: Db, workspaceId: string, ids: readonly string[]): Promise<Array<{ id: string; title: string }>> {
+        if (ids.length === 0) return Promise.resolve([]);
+        return db.book.findMany({ where: { workspaceId, deletedAt: null, id: { in: [...ids] } }, select: { id: true, title: true }, take: ids.length });
     },
 
     /** Phase 7.1 (D43): how many live books the workspace holds (a plan's BOOKS limit counts these). */

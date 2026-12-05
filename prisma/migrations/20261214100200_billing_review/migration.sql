@@ -84,3 +84,8 @@ ALTER TABLE "BibleFactExtraction" ADD CONSTRAINT "BibleFactExtraction_outcome_kn
     'OK', 'NO_CHANGE', 'SUPERSEDED', 'SUBJECT_GONE', 'BOOK_DELETED', 'AUTHOR_NOT_PERMITTED', 'CEILING', 'KILL_SWITCH', 'AI_UNAVAILABLE',
     'NOT_EVALUATED', 'MODEL_RATE_LIMITED', 'GUARD_REFUSED', 'REPEATS_PROMPT', 'CALL_FAILED', 'ABORTED', 'CLAIM_EXPIRED', 'ATTEMPTS_SPENT',
     'CALL_OVER_BUDGET', 'INTERNAL', 'DAILY_SHARE', 'MONTHLY_SHARE', 'BOOK_READ_ONLY'));
+
+-- #97: "the most recently updated books stay writable" reads each book's newest bible version and most recently
+-- saved scene; one index probe each.
+CREATE INDEX "BibleEntryVersion_workspaceId_bookId_createdAt_idx" ON "BibleEntryVersion"("workspaceId", "bookId", "createdAt");
+CREATE INDEX "ManuscriptScene_workspaceId_bookId_updatedAt_idx" ON "ManuscriptScene"("workspaceId", "bookId", "updatedAt");

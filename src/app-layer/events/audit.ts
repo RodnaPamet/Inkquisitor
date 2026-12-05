@@ -158,6 +158,7 @@ export type AuditAction =
     // Ids and codes only: never an amount paid, a card, a name or an email.
     | 'BILLING_CHECKOUT_STARTED'
     | 'BILLING_PORTAL_OPENED'
+    | 'BOOK_WRITABLE_CHOSEN'
     | 'BILLING_PLAN_CHANGED'
     | 'BILLING_STATUS_CHANGED';
 

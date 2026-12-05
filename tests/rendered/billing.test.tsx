@@ -48,7 +48,7 @@ function billingView(over: Partial<BillingPageView> = {}): BillingPageView {
         features: PLAN_FEATURES.filter((f) => PLAN_TABLE[plan].features.has(f)),
         price: plan === 'FREE' ? null : { unitAmount: plan === 'PRO' ? 1900 : 900, currency: 'usd', interval: 'month' },
     }));
-    return { mode: 'SAAS', plan: 'FREE', status: 'NONE', currentPeriodEnd: null, usage: usage(), books: 1, offers, checkoutPlans: ['AUTHOR', 'PRO'], canManage: false, ...over };
+    return { mode: 'SAAS', plan: 'FREE', status: 'NONE', currentPeriodEnd: null, usage: usage(), books: 1, offers, checkoutPlans: ['AUTHOR', 'PRO'], canManage: false, writableBooks: null, ...over };
 }
 
 function mountBilling(view: BillingPageView, checkout: 'success' | 'cancelled' | null = null) {
@@ -100,6 +100,44 @@ describe('BillingPanel', () => {
         expect(screen.getByTestId('billing-self-hosted')).toBeInTheDocument();
         expect(screen.getByTestId('billing-panel')).toHaveAttribute('data-plan', 'PRO');
         expect(document.querySelector('[id^="billing-upgrade-"]')).toBeNull();
+    });
+
+    it('#97: past the plan’s book limit it offers the choice of writable books, at most the limit, and saves it', async () => {
+        const writableBooks = {
+            allows: 1,
+            current: 2,
+            chosen: false,
+            truncated: false,
+            books: [
+                { id: 'b_new', title: 'The Salt Roads', writable: true },
+                { id: 'b_old', title: 'The Weir', writable: false },
+            ],
+        };
+        const { requests } = mockFetch({
+            'PUT /api/w/ada/billing/writable-books': { json: { writableBooks: { ...writableBooks, chosen: true, books: [{ id: 'b_old', title: 'The Weir', writable: true }, { id: 'b_new', title: 'The Salt Roads', writable: false }] } } },
+        });
+        const { container } = mountBilling(billingView({ books: 2, writableBooks }));
+        const section = screen.getByTestId('billing-writable-books');
+        expect(section).toHaveTextContent('Your Free plan keeps');
+        expect(section).toHaveTextContent('writable, and this workspace has 2');
+        expect(section).toHaveTextContent('Until you choose, the books you worked on most recently stay writable.');
+        expect(await axe(container)).toHaveNoViolations();
+        const save = document.getElementById('billing-writable-books-save')!;
+        // Two chosen is past the limit: Save is off and the count says so.
+        fireEvent.click(document.getElementById('writable-book-b_old')!);
+        expect(section).toHaveTextContent('2 of 1 chosen');
+        expect(save).toBeDisabled();
+        fireEvent.click(document.getElementById('writable-book-b_new')!);
+        expect(save).not.toBeDisabled();
+        fireEvent.click(save);
+        expect(await within(section).findByText('Saved. The books you chose are writable; the others are read-only.')).toBeInTheDocument();
+        expect(requests.find((r) => r.method === 'PUT')!.body).toEqual({ bookIds: ['b_old'] });
+        expect(section).toHaveTextContent('The writable books are the ones you chose.');
+    });
+
+    it('#97: within the plan there is nothing to choose', () => {
+        mountBilling(billingView());
+        expect(screen.queryByTestId('billing-writable-books')).toBeNull();
     });
 
     it('says what happened after checkout without claiming the plan changed', () => {

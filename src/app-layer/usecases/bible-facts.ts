@@ -115,6 +115,7 @@ import { monthlyCeilingMicroUsd } from '@/lib/ai/config';
 import { periodStartOf } from '@/lib/ai/call-record';
 import { bookSourceSet } from './source-common';
 import { bookNamesOf } from './source-library';
+import { bookIsWritable } from './book-writability';
 
 export interface BibleFactDeps {
     /** The extractor (tests: a fake); a BACKFILL extraction hands it the shares its calls are held to (4.H-b: the day's and the month's). */
@@ -178,7 +179,7 @@ export function defaultSleep(ms: number, signal?: AbortSignal): Promise<void> {
 }
 
 /** Stops that wait on the deployment or the month, not on the extraction: they count no attempt (4.H-b: nor the backfill's daily or monthly share). */
-const UNCOUNTED_STOPS: ReadonlySet<FactExtractionOutcome> = new Set(['CEILING', 'KILL_SWITCH', 'DAILY_SHARE', 'MONTHLY_SHARE']);
+const UNCOUNTED_STOPS: ReadonlySet<FactExtractionOutcome> = new Set(['CEILING', 'KILL_SWITCH', 'DAILY_SHARE', 'MONTHLY_SHARE', 'BOOK_READ_ONLY']);
 
 function statusOf(outcome: FactExtractionOutcome): FactExtractionStatus {
     if (outcome === 'OK' || outcome === 'NO_CHANGE') return 'DONE';
@@ -233,6 +234,8 @@ async function look(db: PrismaTx, scope: { workspaceId: string; requestId: strin
     const skip = (outcome: FactExtractionOutcome): Looked => ({ row, ctx: null, skip: outcome });
     if (row.attempts > FACT_EXTRACTION_ATTEMPTS_MAX) return skip('ATTEMPTS_SPENT');
     if (!(await BookRepository.find(db, scope.workspaceId, row.bookId))) return skip('BOOK_DELETED');
+    // The 7.1 review (#97): a book read-only on the plan gains no fact (resumable once it is writable again).
+    if (!(await bookIsWritable(db, scope.workspaceId, row.bookId))) return skip('BOOK_READ_ONLY');
     let authorId: string | null;
     if (row.kind === 'BIBLE_VERSION') {
         const version = await BibleVersionReadRepository.elementVersion(db, scope.workspaceId, row.bibleVersionId!);

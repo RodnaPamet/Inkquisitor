@@ -318,6 +318,8 @@ model BibleEntryVersion {
   /// Phase 4.2 (D28): the versions that cite some answers (propagation debt's trigger asks it).
   @@index([sourceAnswerIds], type: Gin)
   @@index([workspaceId, bookId])
+  /// 7.1 review (#97): a book's newest version, for "most recently worked on" (`BookRepository.mostRecentlyWorkedIds`).
+  @@index([workspaceId, bookId, createdAt])
   @@index([authorId])
 }
 

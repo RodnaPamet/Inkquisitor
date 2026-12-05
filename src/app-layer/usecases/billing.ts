@@ -10,6 +10,8 @@
  *                      first use, sending Stripe the workspace's id and nothing else; audited BILLING_CHECKOUT_STARTED
  *   openPortal         the customer portal (`workspace.billing`), where the plan is changed or ended; audited
  *                      BILLING_PORTAL_OPENED
+ *   setWritableBooks   the 7.1 review (#97): which books stay writable when the workspace holds more than its plan
+ *                      allows (`workspace.billing`, OWNER); audited BOOK_WRITABLE_CHOSEN (ids and a count)
  *
  * Nothing here changes a plan: only the webhook does, from the subscription as Stripe holds it, so the plan a
  * workspace has is always the one it pays for. Self-hosted mode (no `STRIPE_SECRET_KEY`) refuses checkout and the portal
@@ -22,7 +24,7 @@ import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { logEvent } from '@/app-layer/events/audit';
 import { assertPermission } from '@/app-layer/policies/permission.policy';
 import { AiCallRepository } from '@/app-layer/repositories/ai-call.repository';
-import { BillingRepository, UsageRepository } from '@/app-layer/repositories/billing.repository';
+import { BillingRepository, BookWritableChoiceRepository, UsageRepository } from '@/app-layer/repositories/billing.repository';
 import { BookRepository } from '@/app-layer/repositories/book.repository';
 import { env } from '@/env';
 import { periodStartOf, spendPeriod } from '@/lib/ai/call-record';
@@ -30,10 +32,11 @@ import { priceFor } from '@/lib/ai/pricing';
 import { modelForTier } from '@/lib/ai/tiers';
 import { billingMode, priceIdFor, type BillingEnvRecord } from '@/lib/billing/billing-config';
 import { PAID_PLANS, PLAN_FEATURES, PLAN_TABLE, PLANS, planCeilingMicroUsd, planLimit, type PaidPlan } from '@/lib/billing/plans';
-import type { BillingPageView, PlanAccess, PlanOffer, UsageMeter } from '@/lib/billing/view';
+import { WRITABLE_BOOKS_LISTED_MAX, type BillingPageView, type PlanAccess, type PlanOffer, type UsageMeter, type WritableBooksView } from '@/lib/billing/view';
 import { runInWorkspaceContext, runWithoutRls, type PrismaTx } from '@/lib/db/rls-middleware';
-import { ConflictError } from '@/lib/errors/types';
+import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors/types';
 import { stripeGateway, type PriceView, type StripeGateway } from '@/lib/stripe';
+import { bookWritability } from './book-writability';
 import { effectivePlanIn } from './entitlements';
 import { workspaceCeilingMicroUsd } from './workspace-ceiling';
 
@@ -102,6 +105,7 @@ export async function getBillingPage(ctx: WorkspaceRequestContext, deps: Billing
         account: await BillingRepository.find(db, ctx.workspaceId),
         usage: await meterIn(db, ctx.workspaceId, now, e, true),
         books: await BookRepository.countLive(db, ctx.workspaceId),
+        writableBooks: await writableBooksIn(db, ctx.workspaceId, e),
     }));
     const prices = new Map<PaidPlan, PriceView | null>();
     if (mode === 'SAAS') {
@@ -133,7 +137,50 @@ export async function getBillingPage(ctx: WorkspaceRequestContext, deps: Billing
         offers,
         checkoutPlans: mode === 'SAAS' && !subscribed ? PAID_PLANS.filter((p) => priceIdFor(e, p) !== null) : [],
         canManage: mode === 'SAAS' && Boolean(read.account?.stripeCustomerId),
+        writableBooks: read.writableBooks,
     };
+}
+
+/** The workspace's books against its plan's limit (#97), or null within the plan. */
+async function writableBooksIn(db: PrismaTx, workspaceId: string, e: BillingEnvRecord): Promise<WritableBooksView | null> {
+    const w = await bookWritability(db, workspaceId, e);
+    if (w.withinPlan) return null;
+    const rows = await BookRepository.list(db, workspaceId, WRITABLE_BOOKS_LISTED_MAX + 1);
+    const shown = rows.slice(0, WRITABLE_BOOKS_LISTED_MAX);
+    // A writable book the list cut is read again, so every writable book is shown.
+    const listed = new Set(shown.map((b) => b.id));
+    const missing = [...w.writable].filter((id) => !listed.has(id));
+    const extra = missing.length > 0 ? await BookRepository.titlesOf(db, workspaceId, missing) : [];
+    const books = [...shown, ...extra]
+        .map((b) => ({ id: b.id, title: b.title, writable: w.writable.has(b.id) }))
+        .sort((a, b) => Number(b.writable) - Number(a.writable) || a.title.localeCompare(b.title) || (a.id < b.id ? -1 : 1));
+    return { allows: w.allows, current: w.current, chosen: w.chosen, books, truncated: rows.length > WRITABLE_BOOKS_LISTED_MAX };
+}
+
+/**
+ * The 7.1 review (#97): choose which books stay writable while the workspace holds more than its plan allows (OWNER).
+ * `bookIds` names 1 to the plan's limit live books; the rest are read-only until the next choice or a plan that holds
+ * them all. Taken under the workspace's book lock EXCLUSIVE (first in the transaction), so the writes in flight finish
+ * first and a write that starts after it sees the new choice. 409 WITHIN_PLAN when nothing is read-only to choose
+ * among; 400 TOO_MANY_BOOKS / NO_BOOKS_NAMED; 404 for a book the workspace does not hold live.
+ */
+export async function setWritableBooks(ctx: WorkspaceRequestContext, input: { bookIds: readonly string[] }, deps: Pick<BillingDeps, 'env'> = {}): Promise<WritableBooksView | null> {
+    await assertPermission(ctx, 'workspace.billing');
+    const ids = [...new Set(input.bookIds)];
+    if (ids.length === 0) throw new ValidationError('Name the books to keep writable.', { reason: 'NO_BOOKS_NAMED' });
+    const e = deps.env ?? env;
+    return runInWorkspaceContext(ctx, async (db) => {
+        await BookRepository.lockBookCount(db, ctx.workspaceId);
+        const before = await bookWritability(db, ctx.workspaceId, e);
+        if (before.withinPlan) throw new ConflictError('Every book is writable on your plan.', { reason: 'WITHIN_PLAN' });
+        if (ids.length > before.allows) throw new ValidationError('Your plan keeps fewer books writable.', { reason: 'TOO_MANY_BOOKS', allows: before.allows });
+        const live = await BookRepository.titlesOf(db, ctx.workspaceId, ids);
+        if (live.length !== ids.length) throw new NotFoundError('Book not found.');
+        await BookWritableChoiceRepository.replace(db, ctx.workspaceId, ids);
+        // AUDIT LAST: ids and a count.
+        await logEvent(ctx, { action: 'BOOK_WRITABLE_CHOSEN', entityType: 'Workspace', entityId: ctx.workspaceId, details: { bookIds: ids, count: ids.length, allows: before.allows } }, { db });
+        return writableBooksIn(db, ctx.workspaceId, e);
+    });
 }
 
 function billingUrls(slug: string, base: string): { success: string; cancel: string; portalReturn: string } {

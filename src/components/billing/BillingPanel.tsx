@@ -3,7 +3,8 @@
 /**
  * The Billing page (Phase 7.1, D43): the workspace's plan and its state, this month's usage against it (generated
  * questions, deep sessions, AI spend against the workspace's ceiling, books), the three plans with Stripe's own prices,
- * and Upgrade / Manage billing, which send the OWNER to Stripe's Checkout or customer portal. The plan itself changes
+ * and Upgrade / Manage billing, which send the OWNER to Stripe's Checkout or customer portal. Past the plan's book limit
+ * (the 7.1 review, #97) it also offers the choice of which books stay writable (`WritableBooksSection`). The plan itself changes
  * only when Stripe's webhook confirms it, so nothing here changes it in place.
  */
 import { useState } from 'react';
@@ -14,6 +15,7 @@ import { BibleApiError } from '@/lib/bible/api-client';
 import { billingApi, formatCapUsd, formatMicroUsd } from '@/lib/billing/api-client';
 import type { PaidPlan, Plan } from '@/lib/billing/plans';
 import type { BillingPageView, PlanOffer } from '@/lib/billing/view';
+import { WritableBooksSection } from './WritableBooksSection';
 
 const KNOWN_ERRORS = ['BILLING_NOT_CONFIGURED', 'SUBSCRIPTION_ACTIVE', 'PLAN_NOT_OFFERED', 'NO_BILLING_ACCOUNT', 'STRIPE_UNAVAILABLE'] as const;
 
@@ -101,6 +103,8 @@ export function BillingPanel({ workspaceSlug, initial, checkout }: { workspaceSl
                     {booksAllowance === null ? t('usage.booksUnlimited', { count: view.books }) : t('usage.books', { count: view.books, allowance: booksAllowance })}
                 </p>
             </Card>
+
+            {view.writableBooks ? <WritableBooksSection workspaceSlug={workspaceSlug} plan={view.plan} initial={view.writableBooks} /> : null}
 
             <section className="space-y-default" aria-labelledby="billing-offers">
                 <h2 className="text-base font-semibold text-content-emphasis" id="billing-offers">

@@ -16,7 +16,8 @@
  *               reset). A subscription or invoice event lands only on the subscription the account holds (a stale event
  *               about a replaced subscription changes nothing); a completed checkout sets it. The audit row
  *               (BILLING_PLAN_CHANGED / BILLING_STATUS_CHANGED: from, to, the event's type and id) is appended under the
- *               workspace's row-level security in the same transaction.
+ *               workspace's row-level security in the same transaction. A plan change also takes the workspace's
+ *               book lock and clears the OWNER's choice of writable books (#97; `book-writability.ts`).
  *
  * An event for a customer no account holds, or of a type this product does not apply, is answered 200 and recorded,
  * so Stripe stops sending it. Logs carry the event id, its type and codes only: never a customer's details, an amount
@@ -28,14 +29,15 @@
 import type Stripe from 'stripe';
 
 import { logEvent } from '@/app-layer/events/audit';
-import { BillingRepository, StripeEventRepository } from '@/app-layer/repositories/billing.repository';
+import { BillingRepository, BookWritableChoiceRepository, StripeEventRepository } from '@/app-layer/repositories/billing.repository';
+import { BookRepository } from '@/app-layer/repositories/book.repository';
 import { env } from '@/env';
 import { billingMode, type BillingEnvRecord } from '@/lib/billing/billing-config';
 import { planCeilingMicroUsd } from '@/lib/billing/plans';
 import { bindWorkspaceInTransaction, runWithoutRls } from '@/lib/db/rls-middleware';
 import { DomainError, NotFoundError } from '@/lib/errors/types';
 import { logger } from '@/lib/observability/logger';
-import { idOf, planForSubscription, stripeGateway, type LiveSubscription, type StripeGateway } from '@/lib/stripe';
+import { idOf, planForSubscription, stripeGateway, type StripeGateway } from '@/lib/stripe';
 
 /** The events this product applies. Every other type is acknowledged and recorded, never acted on. */
 export const APPLIED_EVENT_TYPES = [
@@ -136,12 +138,20 @@ export async function handleStripeWebhook(payload: string | Buffer, signature: s
                     account.aiCeilingMicroUsd === change.aiCeilingMicroUsd &&
                     (account.currentPeriodEnd?.getTime() ?? null) === (change.currentPeriodEnd?.getTime() ?? null);
                 if (same) return 'UNCHANGED';
+                const planChanged = account.plan !== change.plan;
+                // The 7.1 review (#97): a plan change moves which books are writable, so it takes the workspace's book
+                // lock EXCLUSIVE (after the live read: no write waits on Stripe), waits for the writes in flight, and
+                // forgets the OWNER's choice of writable books (an upgrade makes them all writable; a later downgrade
+                // starts again from the most recently worked on).
+                if (planChanged) {
+                    await BookRepository.lockBookCount(tx, account.workspaceId);
+                    await BookWritableChoiceRepository.clear(tx, account.workspaceId);
+                }
                 await BillingRepository.applyChange(tx, account.workspaceId, change);
 
                 // The audit row, under the workspace's own row-level security, in this transaction.
                 const requestId = `stripe:${event.id}`;
                 await bindWorkspaceInTransaction(tx, { workspaceId: account.workspaceId, requestId });
-                const planChanged = account.plan !== change.plan;
                 await logEvent(
                     { workspaceId: account.workspaceId, requestId, userId: undefined },
                     {

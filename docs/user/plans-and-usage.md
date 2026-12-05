@@ -62,6 +62,32 @@ method, or end the subscription.
 - **The AI limit moves at once.** Moving to a smaller plan lowers this month's limit straight away; what was already
   spent this month stands, and nothing is refunded or reset.
 - **Ending a subscription** moves the workspace to the Free plan.
+- **A stress test you started on Pro** and that runs after a move to a smaller plan stops before it starts, and costs
+  nothing.
+
+## More books than the plan holds
+
+Moving to a smaller plan never deletes a book. When the workspace has more books than the new plan holds, the books
+beyond it become **read-only**: each can still be read, searched, exported and deleted, and nothing in it can be
+changed — its bible, its manuscript, its interviews, its materials. Every page of a read-only book says so, and the
+book list marks it.
+
+- **Which books stay writable** is the owner's choice: **Plan and billing** lists the books, and the owner picks up to
+  the plan's number and saves. The choice can be changed at any time.
+- **Until the owner chooses**, the books worked on most recently stay writable.
+- **A larger plan** makes every book writable again at once. So does deleting books until the workspace is within its
+  plan.
+- **The nightly checks** skip a read-only book and say so on its Continuity page; nothing fails.
+
+## Deleting the workspace
+
+Asking to delete the workspace (**Settings → Your data**) also ends its subscription at the close of the period
+already paid for, so it is not charged again. If the payment provider cannot be reached, the page says so and the
+cancellation is tried again every day; the deletion goes ahead either way.
+
+Restoring the workspace within the 30 days brings it back as it was, and **Plan and billing** offers to keep the
+subscription: nothing renews it unless the owner chooses **Keep my subscription**. When the workspace is finally
+deleted, its record with the payment provider is deleted too.
 
 ## A self-hosted server
 

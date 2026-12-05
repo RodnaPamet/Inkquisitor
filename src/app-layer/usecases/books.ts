@@ -38,6 +38,7 @@ import { ConflictError, NotFoundError } from '@/lib/errors/types';
 import { restorableUntil, restoreCutoff } from '@/lib/bible/book-retention';
 import { optionalBlock, optionalLine, requireBook, requiredLine } from './bible-common';
 import { assertWithinLimit } from './entitlements';
+import { requireWritableBook } from './book-writability';
 
 export interface BookView {
     id: string;
@@ -139,7 +140,7 @@ export async function updateBook(ctx: WorkspaceRequestContext, bookId: string, i
     const { baseVersion, ...details } = BookPatchInput.parse(input);
     const data = bookWrite(details);
     return runInWorkspaceContext(ctx, async (db) => {
-        await requireBook(db, ctx, bookId);
+        await requireWritableBook(db, ctx, bookId);
         await BookRepository.lockDetails(db, bookId);
         const current = await requireBook(db, ctx, bookId);
         if (current.version !== baseVersion) {

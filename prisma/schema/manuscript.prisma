@@ -211,6 +211,8 @@ model ManuscriptScene {
   @@unique([bookId, id])
   /// The outline and the manuscript's word counts: a book's scenes.
   @@index([workspaceId, bookId])
+  /// 7.1 review (#97): a book's most recently saved scene (`BookRepository.mostRecentlyWorkedIds`).
+  @@index([workspaceId, bookId, updatedAt])
   /// A manuscript's Recently deleted list (5.H-a).
   @@index([workspaceId, bookId, deletedAt])
   /// The purge's scan (5.H-a): scenes deleted at or before the cutoff, every workspace.

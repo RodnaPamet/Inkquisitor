@@ -8,6 +8,7 @@ import { APP_ROUTES } from '@/lib/app-routes';
 import { orNotFound } from '@/lib/bible/page-data';
 import { setupFromQuery } from '@/lib/interview/setup';
 import { fieldLabelsFor, kindLabels } from '@/lib/interview/page-model';
+import { bookEditAccess } from '@/app-layer/usecases/book-writability';
 
 export const dynamic = 'force-dynamic';
 
@@ -32,8 +33,9 @@ export default async function NewInterviewPage({
 }) {
     const { workspaceSlug, bookId } = await params;
     const { ctx } = await getWorkspacePageCtx(workspaceSlug);
+    const { canEdit } = await bookEditAccess(ctx, bookId);
     const parsed = setupFromQuery(await searchParams);
-    if (!parsed || !ctx.permissions.bible.edit) redirect(APP_ROUTES.interviews(ctx.workspaceSlug, bookId));
+    if (!parsed || !canEdit) redirect(APP_ROUTES.interviews(ctx.workspaceSlug, bookId));
     const { book, elements } = await orNotFound(loadNewInterviewPage(ctx, bookId, parsed.target));
     return (
         <InterviewSession
