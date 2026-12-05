@@ -37,6 +37,7 @@ import { runInWorkspaceContext } from '@/lib/db/rls-middleware';
 import { ConflictError, NotFoundError } from '@/lib/errors/types';
 import { restorableUntil, restoreCutoff } from '@/lib/bible/book-retention';
 import { optionalBlock, optionalLine, requireBook, requiredLine } from './bible-common';
+import { assertWithinLimit } from './entitlements';
 
 export interface BookView {
     id: string;
@@ -110,6 +111,9 @@ export async function createBook(ctx: WorkspaceRequestContext, input: unknown): 
     const parsed = BookCreateInput.parse(input);
     const data = bookWrite(parsed) as BookWrite & { title: string };
     return runInWorkspaceContext(ctx, async (db) => {
+        // Phase 7.1 (D43): the plan's book limit, counted under the workspace's book lock.
+        await BookRepository.lockBookCount(db, ctx.workspaceId);
+        await assertWithinLimit(db, ctx, 'BOOKS', await BookRepository.countLive(db, ctx.workspaceId));
         const book = await BookRepository.create(db, ctx.workspaceId, data);
         await logEvent(ctx, { action: 'BOOK_CREATED', entityType: 'Book', entityId: book.id, details: { stage: book.stage } }, { db });
         return toView(book);
@@ -201,6 +205,9 @@ export async function listDeletedBooks(ctx: WorkspaceRequestContext): Promise<{ 
 export async function restoreBook(ctx: WorkspaceRequestContext, bookId: string): Promise<BookView> {
     await assertPermission(ctx, 'books.delete');
     return runInWorkspaceContext(ctx, async (db) => {
+        // Phase 7.1 (D43): a restored book counts against the plan's book limit like a new one.
+        await BookRepository.lockBookCount(db, ctx.workspaceId);
+        await assertWithinLimit(db, ctx, 'BOOKS', await BookRepository.countLive(db, ctx.workspaceId));
         if ((await BookRepository.restore(db, ctx.workspaceId, bookId, restoreCutoff(new Date()))) === 0) throw new NotFoundError('Book not found.');
         const contents = await BookRepository.contents(db, ctx.workspaceId, bookId);
         await logEvent(ctx, { action: 'BOOK_RESTORED', entityType: 'Book', entityId: bookId, details: contents }, { db });

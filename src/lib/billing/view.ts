@@ -1,0 +1,61 @@
+/**
+ * The billing surfaces' wire types (Phase 7.1, D43): what the Billing page and the setup sheet's meter receive. Types
+ * only, client-safe: the client words every figure itself and never reads a server module.
+ */
+import type { BillingMode } from './billing-config';
+import type { PaidPlan, Plan, PlanFeature } from './plans';
+
+/** The month's metered figures (a calendar month in UTC, as the ledger's). */
+export interface UsageMeter {
+    readonly mode: BillingMode;
+    readonly plan: Plan;
+    /** `YYYY-MM`. */
+    readonly period: string;
+    readonly questions: {
+        readonly used: number;
+        /** null: unlimited (bounded by the AI cap). */
+        readonly allowance: number | null;
+        readonly remaining: number | null;
+    };
+    readonly deepSessions: number;
+    readonly ai: {
+        /** Settled spend this month, micro-dollars. */
+        readonly spentMicroUsd: number;
+        /** Calls in flight (reservations), micro-dollars. */
+        readonly reservedMicroUsd: number;
+        /** The workspace's ceiling this month, micro-dollars. */
+        readonly ceilingMicroUsd: number;
+    };
+    /**
+     * The most one token of a session's budget can cost (the balanced tier's output price, micro-dollars a token): the
+     * setup sheet's "at most" for a session is its token budget times this.
+     */
+    readonly sessionMicroUsdPerToken: number;
+}
+
+/** A plan as the Billing page lists it: its limits and features from the plan table, its price from Stripe. */
+export interface PlanOffer {
+    readonly plan: Plan;
+    readonly books: number | null;
+    readonly questionsPerMonth: number | null;
+    readonly aiCapMicroUsd: number;
+    readonly features: readonly PlanFeature[];
+    /** Stripe's Price for a paid plan (null: free, self-hosted, not configured or not readable). */
+    readonly price: { readonly unitAmount: number | null; readonly currency: string; readonly interval: string | null } | null;
+}
+
+export interface BillingPageView {
+    readonly mode: BillingMode;
+    readonly plan: Plan;
+    /** The subscription's state as a code (`NONE`, `ACTIVE`, `TRIALING`, `PAST_DUE`, `CANCELED`, `INCOMPLETE`). */
+    readonly status: string;
+    /** ISO date-time, or null. */
+    readonly currentPeriodEnd: string | null;
+    readonly usage: UsageMeter;
+    readonly books: number;
+    readonly offers: readonly PlanOffer[];
+    /** The paid plans a checkout may start for now (SaaS, the plan's price configured, no live subscription). */
+    readonly checkoutPlans: readonly PaidPlan[];
+    /** The customer portal is reachable (SaaS and a Stripe customer exists). */
+    readonly canManage: boolean;
+}

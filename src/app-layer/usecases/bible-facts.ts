@@ -109,7 +109,7 @@ import { chargeModelCalls } from '@/lib/security/model-call-rate-limit';
 import type { FactExtractor } from '@/lib/sources/extractor';
 import { sanitiseFactForStorage } from '@/lib/sources/storage';
 import { deploymentPackRecordMode } from './interview-packs';
-import { modelUnavailableReason, nightlyShareSpent, type NightlyShare } from './model-calls';
+import { modelUnavailableReason, nightlyShareSpent, resolveShareIn, type NightlyShare } from './model-calls';
 import { env } from '@/env';
 import { monthlyCeilingMicroUsd } from '@/lib/ai/config';
 import { periodStartOf } from '@/lib/ai/call-record';
@@ -399,7 +399,13 @@ async function prepare(db: PrismaTx, ctx: WorkspaceRequestContext, row: FactExtr
 
 /** 4.H-b (D32): the backfill's daily share: its purpose's spend in the last day, at most a tenth of the month's ceiling. */
 export function backfillShare(at: Date, capMicroUsd?: number): NightlyShare {
-    return { purpose: BIBLE_FACTS_BACKFILL_PURPOSE, since: new Date(at.getTime() - BACKFILL_DAY_WINDOW_MS), capMicroUsd: capMicroUsd ?? Math.floor(BACKFILL_DAILY_SHARE * monthlyCeilingMicroUsd(env)) };
+    // Phase 7.1 (D43 item 2): a fraction of the WORKSPACE's ceiling, resolved where it is checked; a test's cap stands.
+    return {
+        purpose: BIBLE_FACTS_BACKFILL_PURPOSE,
+        since: new Date(at.getTime() - BACKFILL_DAY_WINDOW_MS),
+        capMicroUsd: capMicroUsd ?? Math.floor(BACKFILL_DAILY_SHARE * monthlyCeilingMicroUsd(env)),
+        fraction: capMicroUsd === undefined ? BACKFILL_DAILY_SHARE : undefined,
+    };
 }
 
 /**
@@ -407,14 +413,21 @@ export function backfillShare(at: Date, capMicroUsd?: number): NightlyShare {
  * the month began, at most half the month's ceiling. Refused at the ledger as `MONTHLY_SHARE`.
  */
 export function backfillMonthlyShare(at: Date, capMicroUsd?: number): NightlyShare {
-    return { purpose: BIBLE_FACTS_BACKFILL_PURPOSE, since: periodStartOf(at), capMicroUsd: capMicroUsd ?? Math.floor(BACKFILL_MONTHLY_SHARE * monthlyCeilingMicroUsd(env)), limit: 'MONTHLY_SHARE' };
+    return {
+        purpose: BIBLE_FACTS_BACKFILL_PURPOSE,
+        since: periodStartOf(at),
+        capMicroUsd: capMicroUsd ?? Math.floor(BACKFILL_MONTHLY_SHARE * monthlyCeilingMicroUsd(env)),
+        fraction: capMicroUsd === undefined ? BACKFILL_MONTHLY_SHARE : undefined,
+        limit: 'MONTHLY_SHARE',
+    };
 }
 
 /**
  * Which of the backfill's shares has no room for `worstMicroUsd` more, read in the caller's transaction (no lock: the
  * ledger asks again under its spend lock as each call reserves). The month first: it is the longer wait.
  */
-export async function backfillShareStop(db: PrismaTx, ctx: Pick<WorkspaceRequestContext, 'workspaceId'>, shares: { daily: NightlyShare; monthly: NightlyShare }, worstMicroUsd: number): Promise<'MONTHLY_SHARE' | 'DAILY_SHARE' | null> {
+export async function backfillShareStop(db: PrismaTx, ctx: Pick<WorkspaceRequestContext, 'workspaceId'>, raw: { daily: NightlyShare; monthly: NightlyShare }, worstMicroUsd: number): Promise<'MONTHLY_SHARE' | 'DAILY_SHARE' | null> {
+    const shares = { daily: await resolveShareIn(db, ctx.workspaceId, raw.daily), monthly: await resolveShareIn(db, ctx.workspaceId, raw.monthly) };
     if ((await nightlyShareSpent(db, ctx, shares.monthly)) + worstMicroUsd > shares.monthly.capMicroUsd) return 'MONTHLY_SHARE';
     if ((await nightlyShareSpent(db, ctx, shares.daily)) + worstMicroUsd > shares.daily.capMicroUsd) return 'DAILY_SHARE';
     return null;

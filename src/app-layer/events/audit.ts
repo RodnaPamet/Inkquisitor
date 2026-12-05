@@ -152,7 +152,14 @@ export type AuditAction =
     | 'QUERY_VARIANT_CREATED'
     | 'QUERY_VARIANT_UPDATED'
     | 'QUERY_VARIANT_DELETED'
-    | 'AUTHOR_BIO_ANSWERED';
+    | 'AUTHOR_BIO_ANSWERED'
+    // Phase 7.1 (D43): billing — a checkout started (the plan asked for), the customer portal opened, and a Stripe
+    // event applied to the account (the plan or the subscription's status changed: from, to, the event's type and id).
+    // Ids and codes only: never an amount paid, a card, a name or an email.
+    | 'BILLING_CHECKOUT_STARTED'
+    | 'BILLING_PORTAL_OPENED'
+    | 'BILLING_PLAN_CHANGED'
+    | 'BILLING_STATUS_CHANGED';
 
 export interface AuditEventPayload {
     action: AuditAction;

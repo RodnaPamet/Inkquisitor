@@ -51,6 +51,19 @@ export const BookRepository = {
         await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'bible-import:' + bookId}))`;
     },
 
+    /**
+     * Phase 7.1 (D43): serialise the creates and restores of one workspace's books, so a plan's book limit is counted
+     * and held under one lock (two creates at once cannot both pass the last free place).
+     */
+    async lockBookCount(db: Db, workspaceId: string) {
+        await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'workspace-books:' + workspaceId}))`;
+    },
+
+    /** Phase 7.1 (D43): how many live books the workspace holds (a plan's BOOKS limit counts these). */
+    countLive(db: Db, workspaceId: string): Promise<number> {
+        return db.book.count({ where: { workspaceId, deletedAt: null } });
+    },
+
     /** The workspace's live books, most recently updated first (`take` of them). */
     list(db: Db, workspaceId: string, take: number) {
         return db.book.findMany({ where: { workspaceId, deletedAt: null }, orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }], take, select: BOOK_SELECT });
