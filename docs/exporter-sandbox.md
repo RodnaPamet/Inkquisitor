@@ -18,7 +18,11 @@ Inside its sandbox a tool has:
   (and the targets of the symlinks in it, such as a JDK's `conf`);
 - **one writable directory**: the run's private temporary directory (mode 0700), which
   the exporter creates and removes;
-- a minimal `/proc` and `/dev`; no `/etc` beyond the loader's cache, no `/home`, `/run`,
+- **no capabilities** (`--cap-drop ALL`): even a tool started by root (a development
+  container) holds none inside its user namespace, so it cannot remount the read-only
+  root writable or mount anything of its own;
+- a fresh `/proc` for its own PID namespace and a minimal `/dev`, **read-only**
+  (`--remount-ro /dev`), so the private directory is the only place a write lands; no `/etc` beyond the loader's cache, no `/home`, `/run`,
   `/var` or host `/tmp` — so neither the app's files, its env files, `/etc/passwd` nor
   another run's files exist inside;
 - an environment of its own (`--clearenv`): `PATH`, `HOME` and `TMPDIR` (the private
@@ -28,6 +32,9 @@ Inside its sandbox a tool has:
 
 It dies with its parent (`--die-with-parent`), has no controlling terminal
 (`--new-session`), writes no core files, and cannot write a file past its size cap.
+The exporter refuses to build a sandbox that binds `/`, the app's own directory or a
+directory holding it (`READ_ONLY_PATH_REFUSED`), so a misconfigured tool path can never
+put the app's files, its env files or its storage inside.
 
 **Caps.** A watchdog polls the tool's process tree every 100 ms and kills the whole
 tree (SIGKILL) when its summed CPU time or its resident memory passes the cap:
@@ -52,24 +59,43 @@ document's own CSP allows nothing but its two inline scripts.
 
 ## What the container must allow
 
-bubblewrap is unprivileged: it builds the sandbox from **unprivileged user namespaces**.
-The exporter image installs it (`apk add bubblewrap`, `EXPORT_BWRAP_PATH=/usr/bin/bwrap`)
-and runs as a non-root user with no added capabilities. Two things on the host side
-commonly refuse user namespaces, and the container must be allowed past both:
+bubblewrap is unprivileged: it builds the sandbox from **unprivileged user namespaces**
+and its own mounts. The exporter image installs it (`apk add bubblewrap`,
+`EXPORT_BWRAP_PATH=/usr/bin/bwrap`) and runs as a non-root user with no added
+capabilities. Three things on the host side refuse what it needs, and the container
+must be allowed past each (owner decision, 2026-12-05), exactly as `docker-compose.yml`
+does it:
 
-1. **Docker's default seccomp profile** refuses `clone`/`unshare` with
-   `CLONE_NEWUSER` to a process without `CAP_SYS_ADMIN`. Run the exporter with
-   `security_opt: [seccomp=unconfined]` (as `docker-compose.yml` does), or with a
-   custom profile derived from Docker's default that allows `clone`, `clone3` and
-   `unshare` with namespace flags. Never grant `CAP_SYS_ADMIN` or `--privileged`
-   instead: that gives the exporter far more than the sandbox needs.
-2. **AppArmor on Ubuntu 23.10 and later** restricts unprivileged user namespaces to
-   binaries with a profile allowing them
-   (`kernel.apparmor_restrict_unprivileged_userns=1`). Either run the container with
-   `security_opt: [apparmor=unconfined]` (as `docker-compose.yml` does) or give
-   bubblewrap a profile with `userns,`; on a host where the restriction applies to the
-   container's processes, `sysctl -w kernel.apparmor_restrict_unprivileged_userns=0`
-   lifts it (CI's Test and E2E jobs do this on their throwaway runners).
+1. **Docker's default seccomp profile** allows `clone`, `unshare`, `setns`, `mount` and
+   `umount2` only to a process holding `CAP_SYS_ADMIN`, and `pivot_root` not at all.
+   Run the exporter with **`deploy/exporter/seccomp.json`**
+   (`security_opt: [seccomp=./deploy/exporter/seccomp.json]`): Docker's default profile,
+   unchanged, plus ONE rule allowing those six calls. `clone3` keeps the default's
+   `ENOSYS` (callers fall back to `clone`). The profile is taken from github.com/moby/moby
+   at commit `b33fe34839bab1cf65323dfc413a54eeaae137c9`
+   (`vendor/github.com/moby/profiles/seccomp/default.json`, Apache-2.0; NOTICE), and
+   `tests/unit/exporter-seccomp.test.ts` holds it to that file plus the one rule, and
+   holds compose to it. **Never `seccomp=unconfined`**, never `CAP_SYS_ADMIN` and never
+   `--privileged`: each gives the exporter far more than the sandbox needs. When Docker
+   moves its default, take the new file at a pinned commit, append the same rule, and
+   record the commit and hash in the test.
+2. **Docker's masked `/proc` paths.** By default Docker mounts over parts of the
+   container's `/proc` (`/proc/kcore`, `/proc/sys` …), and the kernel then refuses a
+   fresh `proc` mount in a new PID namespace ("Can't mount proc on /newroot/proc").
+   Run the exporter with `security_opt: [systempaths=unconfined]`. This unmasks `/proc`
+   for the exporter's own processes, which hold no capability; each tool sees only the
+   `/proc` of its own PID namespace.
+3. **AppArmor.** Docker's `docker-default` profile denies `mount`, and on Ubuntu 23.10
+   and later the host restricts unprivileged user namespaces to binaries with a profile
+   allowing them (`kernel.apparmor_restrict_unprivileged_userns=1`). Run the container
+   with `security_opt: [apparmor=unconfined]`, or give it a profile allowing `userns,`
+   and the sandbox's mounts; on a host where the restriction applies to the container's
+   processes, `sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` lifts it (CI's
+   Test and E2E jobs do this on their throwaway runners).
+
+Outside Compose the same three options apply: `docker run --security-opt
+seccomp=deploy/exporter/seccomp.json --security-opt systempaths=unconfined
+--security-opt apparmor=unconfined …`.
 
 The kernel must also have user namespaces enabled (`/proc/sys/user/max_user_namespaces`
 above 0), which every current distribution does by default.
@@ -77,7 +103,8 @@ above 0), which every current distribution does by default.
 ## How a misconfiguration shows
 
 The exporter **probes** bubblewrap at start: it starts a shell in a sandbox of the
-same shape, which must find its private directory writable and no `/etc/passwd`.
+same shape, which must find its private directory writable, no `/etc/passwd`, `/dev`
+read-only and no capability in its effective set.
 
 - **Production** (`NODE_ENV=production`) refuses to start when the probe fails, with a
   `[startup] FATAL` line naming the reason (`BWRAP_NOT_FOUND`, `BWRAP_FAILED_TO_RUN`,

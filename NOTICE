@@ -203,6 +203,24 @@ Apache License, Version 2.0
   are distributed under the Apache License, Version 2.0:
   https://www.apache.org/licenses/LICENSE-2.0
 
+  moby/profiles seccomp (Docker's default seccomp profile)
+  https://github.com/moby/profiles (github.com/moby/profiles/seccomp v0.3.0),
+  taken from https://github.com/moby/moby at commit
+  b33fe34839bab1cf65323dfc413a54eeaae137c9,
+  vendor/github.com/moby/profiles/seccomp/default.json
+  (sha256 6416b47770785a41ac59073cdc77d9fe98517df2799dc83ef207e622de3053f6)
+  Docker, Copyright 2012-2017 Docker, Inc. This product includes software
+  developed at Docker, Inc. (https://www.docker.com).
+
+  deploy/exporter/seccomp.json, the seccomp profile the exporter container runs
+  under (Phase 6.H-b, decision D42; owner decision 2026-12-05), is that file,
+  MODIFIED: one rule is appended at the end of its "syscalls" list, allowing
+  clone, mount, pivot_root, setns, umount2 and unshare so bubblewrap can build
+  its sandbox; the rule's own "comment" member says so. Nothing else is
+  changed (tests/unit/exporter-seccomp.test.ts). The project is distributed
+  under the Apache License, Version 2.0:
+  https://www.apache.org/licenses/LICENSE-2.0
+
 BSD 3-Clause License
 
   Snowball (the English stemming algorithm, "Porter2", and its test data)

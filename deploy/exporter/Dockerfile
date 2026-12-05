@@ -17,7 +17,9 @@
 #   - bubblewrap (Phase 6.H-b, D42), which runs EPUBCheck and Chromium each in
 #     a sandbox of its own: no network, a read-only root with one private
 #     writable directory, CPU and memory caps. It needs UNPRIVILEGED USER
-#     NAMESPACES, which Docker's default seccomp profile refuses: see
+#     NAMESPACES and its own mounts, which Docker refuses by default; run it
+#     with deploy/exporter/seccomp.json, systempaths=unconfined and
+#     apparmor=unconfined, as docker-compose.yml does. See
 #     docs/exporter-sandbox.md for what the container must allow. In
 #     production the exporter refuses to start when the sandbox cannot run.
 #
