@@ -163,7 +163,7 @@ async function main() {
         const oflBytes = await fetchVerified(`${RAW}/${family.ofl[0]}/OFL.txt`, family.ofl[1]);
         const faces = [];
         for (const face of family.faces) {
-            const url = `${RAW}/${face.source.replace('[', '%5B').replace(']', '%5D')}`;
+            const url = `${RAW}/${face.source.replaceAll('[', '%5B').replaceAll(']', '%5D')}`;
             const source = await fetchVerified(url, face.sha256);
             const font = fontkit.create(source);
             let keep = font.characterSet;
