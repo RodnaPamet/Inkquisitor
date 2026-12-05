@@ -2,9 +2,11 @@ import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
 import { BookBoard } from '@/components/bible/BookBoard';
 import { getWorkspacePageCtx } from '@/app-layer/context';
+import { getPlanAccess } from '@/app-layer/usecases/billing';
 import { loadBookPage } from '@/app-layer/usecases/bible-pages';
 import { orNotFound } from '@/lib/bible/page-data';
 import { kindSummaries } from '@/lib/bible/ui-model';
+import { bookEditAccess } from '@/app-layer/usecases/book-writability';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,16 +25,19 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function BookPage({ params }: { params: Promise<{ workspaceSlug: string; bookId: string }> }) {
     const { workspaceSlug, bookId } = await params;
     const { ctx } = await getWorkspacePageCtx(workspaceSlug);
+    const { canEdit } = await bookEditAccess(ctx, bookId);
     const { book, board } = await orNotFound(loadBookPage(ctx, bookId));
+    const planAccess = ctx.permissions.books.export ? await getPlanAccess(ctx) : null;
     return (
         <BookBoard
             workspaceSlug={ctx.workspaceSlug}
             book={book}
             kinds={kindSummaries()}
             board={board}
-            canEdit={ctx.permissions.bible.edit}
+            canEdit={canEdit}
             canDeleteBook={ctx.permissions.books.delete}
             canExport={ctx.permissions.books.export}
+            planAccess={planAccess}
         />
     );
 }

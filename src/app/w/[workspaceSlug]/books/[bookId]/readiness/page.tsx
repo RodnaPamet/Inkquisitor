@@ -5,6 +5,7 @@ import { getWorkspacePageCtx } from '@/app-layer/context';
 import { getBookReadiness } from '@/app-layer/usecases/readiness';
 import { requireBookForPage } from '@/app-layer/usecases/source-pages';
 import { orNotFound } from '@/lib/bible/page-data';
+import { bookEditAccess } from '@/app-layer/usecases/book-writability';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,7 +21,8 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function BookReadinessPage({ params }: { params: Promise<{ workspaceSlug: string; bookId: string }> }) {
     const { workspaceSlug, bookId } = await params;
     const { ctx } = await getWorkspacePageCtx(workspaceSlug);
+    const { canEdit } = await bookEditAccess(ctx, bookId);
     const book = await orNotFound(requireBookForPage(ctx, bookId));
     const initial = await orNotFound(getBookReadiness(ctx, bookId));
-    return <ReadinessPage workspaceSlug={ctx.workspaceSlug} book={{ id: book.id, title: book.title }} initial={initial} canEdit={ctx.permissions.bible.edit} />;
+    return <ReadinessPage workspaceSlug={ctx.workspaceSlug} book={{ id: book.id, title: book.title }} initial={initial} canEdit={canEdit} />;
 }

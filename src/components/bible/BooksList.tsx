@@ -26,6 +26,9 @@ import { formatDate } from '@inkquisitor/ui/lib/format-date';
 import { APP_ROUTES } from '@/lib/app-routes';
 import type { BookView } from '@/lib/bible/api-client';
 import { CreateBookModal } from './CreateBookModal';
+import { PlanGate } from '@/components/billing/PlanGate';
+import { planAllowing, planLimit } from '@/lib/billing/plans';
+import type { PlanAccess } from '@/lib/billing/view';
 
 export interface BooksListProps {
     workspaceSlug: string;
@@ -35,9 +38,16 @@ export interface BooksListProps {
     canEdit: boolean;
     /** The viewer may see and restore deleted books (`books.delete`). */
     canManageDeleted?: boolean;
+    /** Phase 7.1 (D43): the workspace's plan and its live books; past the plan's book limit, New book names the plan that allows more. */
+    planAccess?: PlanAccess | null;
+    liveBooks?: number;
+    /** The 7.1 review (#97): the books read-only on the plan (past its book limit, not among the writable ones). */
+    readOnlyIds?: readonly string[];
 }
 
-export function BooksList({ workspaceSlug, books, truncated = false, canEdit, canManageDeleted = false }: BooksListProps) {
+export function BooksList({ workspaceSlug, books, truncated = false, canEdit, canManageDeleted = false, planAccess = null, liveBooks = books.length, readOnlyIds = [] }: BooksListProps) {
+    const readOnly = useMemo(() => new Set(readOnlyIds), [readOnlyIds]);
+    const booksAllowed = planAccess ? planLimit(planAccess.plan, 'BOOKS') : null;
     const tSources = useTranslations('sources');
     const t = useTranslations('bible.books');
     const tStage = useTranslations('bible.stage');
@@ -51,16 +61,23 @@ export function BooksList({ workspaceSlug, books, truncated = false, canEdit, ca
                     id: 'title',
                     header: t('columns.title'),
                     cell: ({ row }) => (
-                        <Link href={APP_ROUTES.book(workspaceSlug, row.original.id)} className="font-medium text-content-emphasis hover:underline">
-                            {row.original.title}
-                        </Link>
+                        <span className="inline-flex flex-wrap items-center gap-tight">
+                            <Link href={APP_ROUTES.book(workspaceSlug, row.original.id)} className="font-medium text-content-emphasis hover:underline">
+                                {row.original.title}
+                            </Link>
+                            {readOnly.has(row.original.id) ? (
+                                <StatusBadge variant="warning" data-testid="book-read-only-badge">
+                                    {t('readOnlyOnPlan')}
+                                </StatusBadge>
+                            ) : null}
+                        </span>
                     ),
                 },
                 { id: 'stage', header: t('columns.stage'), cell: ({ row }) => <StatusBadge variant="neutral">{tStage(row.original.stage)}</StatusBadge> },
                 { id: 'genre', header: t('columns.genre'), cell: ({ row }) => row.original.genre ?? '—' },
                 { id: 'updated', header: t('columns.updated'), cell: ({ row }) => formatDate(row.original.updatedAt) },
             ]),
-        [t, tStage, workspaceSlug],
+        [t, tStage, workspaceSlug, readOnly],
     );
 
     const actions = (
@@ -79,6 +96,9 @@ export function BooksList({ workspaceSlug, books, truncated = false, canEdit, ca
                     <Button variant="primary" icon={<Plus className="size-4" aria-hidden="true" />} onClick={() => setCreating(true)} id="create-book">
                         {t('create')}
                     </Button>
+                ) : null}
+                {canEdit && planAccess && booksAllowed !== null && liveBooks >= booksAllowed ? (
+                    <PlanGate plan={planAllowing('BOOKS', liveBooks + 1)} workspaceSlug={workspaceSlug} canManageBilling={planAccess.canManageBilling} id="create-book-plan" />
                 ) : null}
             </div>
         );

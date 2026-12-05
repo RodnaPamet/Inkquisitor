@@ -64,6 +64,8 @@ export const APP_ROUTES = {
     authorBio: (workspaceSlug: string) => `/w/${encodeURIComponent(workspaceSlug)}/settings/author-bio`,
     /** Phase 5.H-b: the prose-check usefulness review (an OWNER's, behind `PROSE_REVIEW`). */
     proseReview: (workspaceSlug: string) => `/w/${encodeURIComponent(workspaceSlug)}/settings/prose-review`,
+    /** Phase 7.1 (D43): the plan, the month's usage against it, checkout and the customer portal (the OWNER's). */
+    billing: (workspaceSlug: string) => `/w/${encodeURIComponent(workspaceSlug)}/settings/billing`,
 } as const;
 
 /**

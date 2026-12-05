@@ -53,8 +53,9 @@ import { FACT_STATUSES, FACTS_PER_VIEW_MAX, fieldAnsweredBy, type FactStatus } f
 import { OverrideInput } from '@/app-layer/schemas/sources';
 import { SOURCE_NO, SOURCE_YES } from '@/lib/interview/generators/wording';
 import { requireBook } from './bible-common';
-import { bookSourceSet, LIBRARY_READ_MAX, requireSource } from './source-common';
+import { assertSourceWritable, bookSourceSet, LIBRARY_READ_MAX, requireSource } from './source-common';
 import { factCounts } from './source-library';
+import { assertBookWritable, requireWritableBook } from './book-writability';
 
 /** Characters of the passage shown either side of a quote. */
 export const PASSAGE_CONTEXT_CHARS = 240;
@@ -260,6 +261,9 @@ export async function decideFact(ctx: WorkspaceRequestContext, factId: string, d
     await assertPermission(ctx, 'bible.edit');
     if (decision !== 'CONFIRM' && decision !== 'REJECT') throw new ValidationError('Unknown decision.', { reason: 'DECISION_INVALID' });
     return runInWorkspaceContext(ctx, async (db) => {
+        // The 7.1 review (#97): a book library's fact is decided only while its book is writable.
+        const peek = /^[a-z0-9]{1,64}$/.test(factId) ? await StoryFactRepository.find(db, ctx.workspaceId, factId) : null;
+        if (peek?.sourceId) await assertSourceWritable(db, ctx, peek.sourceId);
         const fact = await requireFact(db, ctx, factId);
         if (fact.supersededAt) throw new ConflictError('This fact has been replaced.', { reason: 'FACT_SUPERSEDED' });
         await decideFactInTx(db, ctx, fact, decision);
@@ -335,7 +339,7 @@ export async function bulkConfirmFacts(ctx: WorkspaceRequestContext, input: Bulk
         // The view as it stands now: a fact whose source left the view (removed, opted out) is not confirmed.
         let visible: Set<string>;
         if (input.view.kind === 'book') {
-            await requireBook(db, ctx, input.view.bookId);
+            await requireWritableBook(db, ctx, input.view.bookId);
             const set = await bookSourceSet(db, ctx, input.view.bookId);
             visible = new Set([...set.bookSourceIds, ...set.seriesSourceIds]);
         } else {
@@ -364,7 +368,7 @@ async function requireInherited(db: PrismaTx, ctx: WorkspaceRequestContext, book
 export async function setFactOverride(ctx: WorkspaceRequestContext, bookId: string, factId: string, input: unknown): Promise<{ factId: string }> {
     await assertPermission(ctx, 'bible.edit');
     // A missing or deleted book is a 404 before the body is judged.
-    await runInWorkspaceContext(ctx, (db) => requireBook(db, ctx, bookId));
+    await runInWorkspaceContext(ctx, (db) => requireWritableBook(db, ctx, bookId));
     const parsed = OverrideInput.safeParse(input);
     if (!parsed.success) throw new ValidationError('Write the book’s own answer.', { reason: 'OVERRIDE_INVALID' });
     let text: string;
@@ -375,6 +379,7 @@ export async function setFactOverride(ctx: WorkspaceRequestContext, bookId: stri
         throw err;
     }
     return runInWorkspaceContext(ctx, async (db) => {
+        await assertBookWritable(db, ctx, bookId);
         const fact = await requireInherited(db, ctx, bookId, factId);
         await StoryFactOverrideRepository.upsert(db, ctx.workspaceId, { bookId, factId: fact.id, text, createdById: ctx.userId });
         await logEvent(ctx, { action: 'STORY_FACT_OVERRIDE_SET', entityType: 'StoryFact', entityId: fact.id, details: { bookId, sourceId: fact.sourceId } }, { db });
@@ -386,7 +391,7 @@ export async function setFactOverride(ctx: WorkspaceRequestContext, bookId: stri
 export async function clearFactOverride(ctx: WorkspaceRequestContext, bookId: string, factId: string): Promise<{ cleared: boolean }> {
     await assertPermission(ctx, 'bible.edit');
     return runInWorkspaceContext(ctx, async (db) => {
-        await requireBook(db, ctx, bookId);
+        await requireWritableBook(db, ctx, bookId);
         const fact = await requireFact(db, ctx, factId);
         const n = await StoryFactOverrideRepository.remove(db, ctx.workspaceId, bookId, fact.id);
         if (n > 0) await logEvent(ctx, { action: 'STORY_FACT_OVERRIDE_CLEARED', entityType: 'StoryFact', entityId: fact.id, details: { bookId } }, { db });

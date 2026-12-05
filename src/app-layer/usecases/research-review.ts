@@ -70,6 +70,7 @@ import {
 import { createElementInTx } from './bible-elements';
 import { bookHoldsElementName } from './enrichment-names';
 import { appendResearchNoteInTx } from './manuscript-notes';
+import { assertBookWritable, requireWritableBook, runInWritableBook } from './book-writability';
 
 export interface ResearchDecisionResult {
     proposalId: string;
@@ -220,20 +221,21 @@ export async function acceptResearchProposal(ctx: WorkspaceRequestContext, bookI
     await assertPermission(ctx, 'bible.edit');
     const parsed = AcceptResearchInput.parse(input ?? {});
     const op = await runInWorkspaceContext(ctx, async (db) => {
-        await requireBook(db, ctx, bookId);
+        await requireWritableBook(db, ctx, bookId);
         const p = await ResearchProposalRepository.find(db, ctx.workspaceId, ResearchIdParam.parse(proposalId));
         return p && p.bookId === bookId ? p.operation : null;
     });
     if (op === null) throw new NotFoundError('Proposal not found.');
     if (op === 'NEW_ELEMENT') return withSlugRetry(ctx, (db) => acceptNewElement(db, ctx, bookId, proposalId, parsed));
-    if (op === 'SCENE_NOTE') return runInWorkspaceContext(ctx, (db) => acceptSceneNote(db, ctx, bookId, proposalId, parsed));
-    return runInWorkspaceContext(ctx, (db) => acceptField(db, ctx, bookId, proposalId, parsed));
+    if (op === 'SCENE_NOTE') return runInWritableBook(ctx, bookId, (db) => acceptSceneNote(db, ctx, bookId, proposalId, parsed));
+    return runInWritableBook(ctx, bookId, (db) => acceptField(db, ctx, bookId, proposalId, parsed));
 }
 
 /** Reject one research proposal: nothing is written to the bible (`bible.edit`). */
 export async function rejectResearchProposal(ctx: WorkspaceRequestContext, bookId: string, proposalId: string): Promise<ResearchDecisionResult> {
     await assertPermission(ctx, 'bible.edit');
     return runInWorkspaceContext(ctx, async (db) => {
+        await assertBookWritable(db, ctx, bookId);
         const p = await requirePending(db, ctx, bookId, proposalId);
         await decideOrConflict(db, ctx, p.id, { status: 'REJECTED', decidedById: ctx.userId });
         await logEvent(ctx, { action: 'RESEARCH_PROPOSAL_REJECTED', entityType: 'ResearchProposal', entityId: p.id, details: { bookId, runId: p.runId, operation: p.operation, fieldKey: p.fieldKey } }, { db });
@@ -252,7 +254,7 @@ export async function keepFindingAsNote(ctx: WorkspaceRequestContext, bookId: st
     await assertPermission(ctx, 'bible.edit');
     const parsed = KeepFindingInput.parse(input ?? {});
     return withSlugRetry(ctx, async (db) => {
-        await requireBook(db, ctx, bookId);
+        await requireWritableBook(db, ctx, bookId);
         const run = await ResearchRunRepository.find(db, ctx.workspaceId, ResearchIdParam.parse(runId));
         if (!run || run.bookId !== bookId) throw new NotFoundError('Finding not found.');
         const f = await ResearchFindingRepository.find(db, ctx.workspaceId, run.id, ResearchIdParam.parse(findingId));

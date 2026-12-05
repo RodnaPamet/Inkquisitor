@@ -23,12 +23,14 @@ export const dynamic = 'force-dynamic';
  * D36), offered only when the role's permission set holds them. A person who still has a workspace never lands on
  * `/no-workspace`, so the deleted workspaces they may restore (an OWNER's, within 30 days) are listed here too. Since
  * 5.H-b an OWNER also finds the prose-check usefulness review here, while `PROSE_REVIEW` is on; since 6.3 every member
- * finds the workspace's author bio (D40), which the OWNER and EDITORs edit.
+ * finds the workspace's author bio (D40), which the OWNER and EDITORs edit; since 7.1 the OWNER finds the plan and
+ * billing page (D43).
  */
 export default async function SettingsPage({ params }: { params: Promise<{ workspaceSlug: string }> }) {
     const t = await getTranslations('pages.settings');
     const tReview = await getTranslations('proseReview');
     const tBio = await getTranslations('materials.bio');
+    const tBilling = await getTranslations('billing');
     const { workspaceSlug } = await params;
     const { ctx: workspace, workspaceName } = await getWorkspacePageCtx(workspaceSlug);
     const ctx = await getUserCtx();
@@ -46,6 +48,14 @@ export default async function SettingsPage({ params }: { params: Promise<{ works
                 canDelete={workspace.permissions.workspace.delete}
             />
             <RestorableWorkspaces workspaces={restorable} />
+            {workspace.permissions.workspace.billing ? (
+                <Card className="space-y-tight p-4" data-testid="billing-link">
+                    <Link href={APP_ROUTES.billing(workspace.workspaceSlug)} className="text-sm font-medium text-content-brand hover:underline" id="settings-billing">
+                        {tBilling('link')}
+                    </Link>
+                    <p className="text-sm text-content-muted">{tBilling('linkHelp')}</p>
+                </Card>
+            ) : null}
             <Card className="space-y-tight p-4" data-testid="author-bio-link">
                 <Link href={APP_ROUTES.authorBio(workspace.workspaceSlug)} className="text-sm font-medium text-content-brand hover:underline" id="settings-author-bio">
                     {tBio('link')}

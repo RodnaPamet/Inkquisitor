@@ -15,6 +15,7 @@ import {
     packOfName,
     panelSetup,
     previewEffects,
+    sessionEstimate,
     setupFromQuery,
     startRequestBody,
 } from '@/lib/interview/setup';
@@ -26,6 +27,8 @@ import type { PacksView, PackView } from '@/app-layer/usecases/interview-packs';
 import { PERSONAS_PER_SESSION_MAX, dialEffects, resolveDials } from '@/lib/interview/dial-settings';
 import { PANEL_PERSONA_KEYS, PERSONA_KEYS, isPanelPersona } from '@/lib/interview/vocabulary';
 import type { MountRefusal } from '@/lib/interview/pack-mount';
+import { tokenBudgetFor } from '@/lib/interview/session-length';
+import type { UsageMeter } from '@/lib/billing/view';
 
 function persona(key: string, mountable: boolean, reason: MountRefusal = 'STRUCTURAL_RECORD_REFUSED'): PackView {
     return {
@@ -61,21 +64,44 @@ function server(bookLayer: { depth?: number; personaKeys?: string[] }, unmountab
         sources: resolved.sources,
         effects: dialEffects(resolved.settings),
     };
+    // Phase 7.1 (D43): the month's usage against the plan, read beside the two (a failed read is null, never a refusal).
+    const usage = {
+        mode: 'SAAS',
+        plan: 'FREE',
+        period: '2026-12',
+        questions: { used: 140, allowance: 150, remaining: 10 },
+        deepSessions: 0,
+        ai: { spentMicroUsd: 500_000, reservedMicroUsd: 0, ceilingMicroUsd: 2_000_000 },
+        sessionMicroUsdPerToken: 15,
+        canManageBilling: true,
+    };
     const asked: string[] = [];
     const get = async <T,>(url: string): Promise<T> => {
         asked.push(url);
         if (url === SETUP_API.packs('ada')) return packs as T;
         if (url === SETUP_API.bookDefaults('ada', 'b 1')) return { defaults } as T;
+        if (url === SETUP_API.usage('ada')) return usage as T;
         throw new Error(`unexpected ${url}`);
     };
     return { get, asked, defaults };
+}
+
+/** The same server with the usage read failing: the sheet still opens, with no meter. */
+function serverWithoutUsage() {
+    const s = server({});
+    const get = async <T,>(url: string): Promise<T> => {
+        if (url === SETUP_API.usage('ada')) throw new Error('unavailable');
+        return s.get<T>(url);
+    };
+    return { get };
 }
 
 describe('loadSetupOptions (2.3: the packs and the book defaults)', () => {
     it('reads both routes and offers the effective defaults, their sources and their effects', async () => {
         const s = server({ depth: 4, personaKeys: ['socratic', 'ruthless-editor'] });
         const o = await loadSetupOptions('ada', 'b 1', s.get);
-        expect(s.asked.sort()).toEqual([SETUP_API.bookDefaults('ada', 'b 1'), SETUP_API.packs('ada')].sort());
+        expect(s.asked.sort()).toEqual([SETUP_API.bookDefaults('ada', 'b 1'), SETUP_API.packs('ada'), SETUP_API.usage('ada')].sort());
+        expect(o.usage?.questions).toEqual({ used: 140, allowance: 150, remaining: 10 });
         expect(SETUP_API.bookDefaults('ada', 'b 1')).toBe('/api/w/ada/books/b%201/interview-defaults');
         expect(o.maxPersonas).toBe(PERSONAS_PER_SESSION_MAX);
         expect(o.defaults).toEqual({ ...CODE_SETUP_DEFAULTS, depth: 4, personaKeys: ['socratic', 'ruthless-editor'] });
@@ -84,6 +110,12 @@ describe('loadSetupOptions (2.3: the packs and the book defaults)', () => {
         // Phase 4.3: the picker offers the six of 2.3; the panel is offered only through its preset.
         expect(o.personas.map((p) => p.key)).toEqual(PERSONA_KEYS.filter((k) => !isPanelPersona(k)));
         expect(o.panel).toEqual({ mountable: true, refusal: null });
+    });
+
+    it('opens without a meter when the usage read fails (Phase 7.1)', async () => {
+        const o = await loadSetupOptions('ada', 'b 1', serverWithoutUsage().get);
+        expect(o.usage).toBeNull();
+        expect(o.defaults).toEqual(CODE_SETUP_DEFAULTS);
     });
 
     it('offers the Panel preset only when all three of its personas mount, and never opens on a panel default', async () => {
@@ -167,4 +199,35 @@ it('shows a rephrase in the place of the question it replaced, and never the rep
         ({ id, position, replacesQuestionId, supersededAt: superseded ? new Date() : null }) as unknown as QuestionRow;
     const rows = [row('a', 1, null, true), row('b', 2), row('c', 3), row('a2', 4, 'a', true), row('a3', 5, 'a2')];
     expect(askedInOrder(rows).map((q) => q.id)).toEqual(['a3', 'b', 'c']);
+});
+
+describe('sessionEstimate (Phase 7.1, D43: what a session draws on, shown before it starts)', () => {
+    const meter = (remaining: number | null): UsageMeter => ({
+        mode: 'SAAS',
+        plan: remaining === null ? 'PRO' : 'FREE',
+        period: '2026-12',
+        questions: { used: remaining === null ? 900 : 150 - remaining, allowance: remaining === null ? null : 150, remaining },
+        deepSessions: 0,
+        ai: { spentMicroUsd: 0, reservedMicroUsd: 0, ceilingMicroUsd: 2_000_000 },
+        sessionMicroUsdPerToken: 15,
+        canManageBilling: true,
+    });
+
+    it('prices the token budget at the dearest token and says how many questions at most', () => {
+        const setup = { ...CODE_SETUP_DEFAULTS, length: { mode: 'QUESTIONS' as const, questions: 8 } };
+        expect(sessionEstimate(setup, meter(100))).toEqual({
+            questionsAtMost: 8,
+            costAtMostMicroUsd: Math.ceil(tokenBudgetFor(setup.length, setup.detail, setup.personaKeys.length) * 15),
+            overAllowance: null,
+        });
+        expect(sessionEstimate({ ...CODE_SETUP_DEFAULTS, length: { mode: 'UNTIL_STOPPED' as const } }, meter(100)).questionsAtMost).toBeNull();
+    });
+
+    it('says when the month cannot take the session, and never on an unlimited plan', () => {
+        const ask = (n: number) => ({ ...CODE_SETUP_DEFAULTS, length: { mode: 'QUESTIONS' as const, questions: n } });
+        expect(sessionEstimate(ask(20), meter(10)).overAllowance).toBe('TOO_MANY');
+        expect(sessionEstimate(ask(10), meter(10)).overAllowance).toBeNull();
+        expect(sessionEstimate(CODE_SETUP_DEFAULTS, meter(0)).overAllowance).toBe('SPENT');
+        expect(sessionEstimate(ask(300), meter(null)).overAllowance).toBeNull();
+    });
 });

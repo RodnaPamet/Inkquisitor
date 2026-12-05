@@ -5,6 +5,7 @@ import { getWorkspacePageCtx } from '@/app-layer/context';
 import { loadResearchPage } from '@/app-layer/usecases/research-pages';
 import { orNotFound } from '@/lib/bible/page-data';
 import { kindLabels } from '@/lib/interview/page-model';
+import { bookEditAccess } from '@/app-layer/usecases/book-writability';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,6 +22,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function BookResearchPage({ params }: { params: Promise<{ workspaceSlug: string; bookId: string }> }) {
     const { workspaceSlug, bookId } = await params;
     const { ctx } = await getWorkspacePageCtx(workspaceSlug);
+    const { canEdit } = await bookEditAccess(ctx, bookId);
     const data = await orNotFound(loadResearchPage(ctx, bookId));
     return (
         <ResearchPage
@@ -31,7 +33,7 @@ export default async function BookResearchPage({ params }: { params: Promise<{ w
             elements={data.elements}
             chapters={data.chapters}
             kindLabels={kindLabels()}
-            canEdit={ctx.permissions.bible.edit}
+            canEdit={canEdit}
             initialReview={data.initialReview}
         />
     );

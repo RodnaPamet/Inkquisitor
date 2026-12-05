@@ -86,6 +86,10 @@ import { deploymentPackRecordMode } from './interview-packs';
 import { modelUnavailableReason } from './model-calls';
 import { bookSourceSet } from './source-common';
 import { assembleSourceContext } from './source-retrieval';
+import { UsageRepository } from '@/app-layer/repositories/billing.repository';
+import { assertFeature, featureAllowed } from './entitlements';
+import { periodStartOf } from '@/lib/ai/call-record';
+import { assertBookWritable, requireWritableBook } from './book-writability';
 
 export interface StressTestDeps {
     tester?: (ctx: WorkspaceRequestContext) => StressTester;
@@ -306,7 +310,11 @@ export async function requireStressTestForSession(db: PrismaTx, ctx: WorkspaceRe
 /** Start a stress test (`bible.edit`; the refusals in the header). */
 export async function startStressTest(ctx: WorkspaceRequestContext, bookId: string, input: { confirmWorstCaseMicroUsd: number }, deps: StressTestDeps = {}): Promise<StressTestView> {
     await assertPermission(ctx, 'bible.edit');
-    await runInWorkspaceContext(ctx, (db) => requireBook(db, ctx, bookId));
+    await runInWorkspaceContext(ctx, async (db) => {
+        await requireWritableBook(db, ctx, bookId);
+        // Phase 7.1 (D43 item 3): the stress test is the Pro plan's (asked first: no estimate or model check for a plan without it).
+        await assertFeature(db, ctx, 'STRESS_TEST');
+    });
     const reason = modelUnavailableReason();
     if (reason) throw new AiUnavailableError(reason);
     const verdict = (deps.gate ?? (() => stressTestGate(deps.recordMode ?? deploymentPackRecordMode())))();
@@ -315,6 +323,7 @@ export async function startStressTest(ctx: WorkspaceRequestContext, bookId: stri
     const created = await runInWorkspaceContext(
         ctx,
         async (db) => {
+            await assertBookWritable(db, ctx, bookId);
             // One live test a book: serialised per book, a stale one ended first.
             await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`stress-test:${bookId}`}))`;
             const at = now();
@@ -368,6 +377,7 @@ const STATUS_OF: Readonly<Record<StressTestOutcome, Exclude<StressTestStatus, 'Q
     NO_ACTOR: 'STOPPED',
     ENQUEUE_FAILED: 'FAILED',
     INTERNAL: 'FAILED',
+    PLAN_EXCLUDES_STRESS_TEST: 'STOPPED',
 };
 
 interface RunMetrics {
@@ -389,6 +399,10 @@ export async function executeStressTest(payload: { workspaceId: string; stressTe
         const test = await StressTestRepository.find(db, payload.workspaceId, payload.stressTestId);
         if (!test || test.status !== 'QUEUED') return null;
         if (!(await BookRepository.find(db, payload.workspaceId, test.bookId))) return { test, ctx: null, skip: 'BOOK_DELETED' as const };
+        // Phase 7.1 (#99, owner decision 2026-12-05): the plan is asked again when the job runs. A plan that no longer
+        // includes the stress test (a downgrade since the author confirmed it) stops it here: nothing is sent, nothing
+        // is charged or counted.
+        if (!(await featureAllowed(db, payload.workspaceId, 'STRESS_TEST'))) return { test, ctx: null, skip: 'PLAN_EXCLUDES_STRESS_TEST' as const };
         const slug = await WorkspaceRepository.findSlug(db, payload.workspaceId);
         const membership = test.requestedById ? await MembershipRepository.findForUser(db, payload.workspaceId, test.requestedById) : null;
         if (!slug || !membership || !test.requestedById || !getPermissionsForRole(membership.role).bible.edit) return { test, ctx: null, skip: 'NO_ACTOR' as const };
@@ -446,7 +460,12 @@ export async function executeStressTest(payload: { workspaceId: string; stressTe
         if (!(await waitForModelRate(ctx, deps.charge ?? chargeModelCalls, deps.sleep ?? defaultSleep, deps.signal))) {
             return await finish(deps.signal?.aborted ? 'ABORTED' : 'MODEL_RATE_LIMITED', claim, { coverage: fitted.coverage });
         }
-        await runInWorkspaceContext(ctx, (db) => StressTestRepository.heartbeat(db, ctx.workspaceId, test.id, claim, now()));
+        // Phase 7.1 (D43, #99): a stress test is one deep session of the month, counted when its call is about to be
+        // sent (a test stopped before it, by the plan or anything else, counts nothing).
+        await runInWorkspaceContext(ctx, async (db) => {
+            await StressTestRepository.heartbeat(db, ctx.workspaceId, test.id, claim, now());
+            await UsageRepository.addDeepSession(db, ctx.workspaceId, periodStartOf(claim));
+        });
 
         // 4. THE CALL (outside every transaction).
         const tester = (deps.tester ?? ((c: WorkspaceRequestContext) => defaultStressTester(c)))(ctx);

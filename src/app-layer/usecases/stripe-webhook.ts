@@ -1,0 +1,184 @@
+/**
+ * THE STRIPE WEBHOOK (Phase 7.1, D43 item 4): the one path that changes a workspace's plan.
+ *
+ *   1. VERIFY   the event's signature over the raw body (`constructEvent`, `STRIPE_WEBHOOK_SECRET`): a missing or bad
+ *               signature is 400 INVALID_SIGNATURE and nothing is read from the body.
+ *   2. CLAIM    in ONE transaction outside row-level security (reason `billing`): record the event id
+ *               (`StripeEvent`, ON CONFLICT DO NOTHING — a replay finds it and changes nothing) and lock the account the
+ *               event's customer belongs to.
+ *   3. READ     UNDER THAT LOCK, for an event this product applies, the subscription it is about AS STRIPE HOLDS IT NOW
+ *               (`retrieveSubscription`): Stripe delivers events late, twice and out of order, so the event's own
+ *               snapshot never decides (inflect #5316), and two deliveries about one customer read Stripe one after the
+ *               other, so an earlier read is never written over a later one (7.1 review). A subscription that no longer
+ *               exists reads as ended. A read that fails is 503 and the claim rolls back: Stripe retries the event.
+ *   4. APPLY    in the same transaction, write the plan, the status and THE CEILING (the plan's cap, D43 item 2:
+ *               the current month's ceiling moves at once; the spend already made stands, nothing is refunded or
+ *               reset). A subscription or invoice event lands only on the subscription the account holds (a stale event
+ *               about a replaced subscription changes nothing); a completed checkout sets it. The audit row
+ *               (BILLING_PLAN_CHANGED / BILLING_STATUS_CHANGED: from, to, the event's type and id) is appended under the
+ *               workspace's row-level security in the same transaction. A plan change also takes the workspace's
+ *               book lock and clears the OWNER's choice of writable books (#97; `book-writability.ts`).
+ *
+ * An event for a customer no account holds, or of a type this product does not apply, is answered 200 and recorded,
+ * so Stripe stops sending it. Logs carry the event id, its type and codes only: never a customer's details, an amount
+ * or the payload.
+ *
+ * Adapted from inflect-compliance's `src/lib/stripe.ts` `handleWebhookEvent` / `applySubscriptionEvent` and
+ * `src/app/api/stripe/webhook/route.ts` (see docs/carve-manifest.md).
+ */
+import type Stripe from 'stripe';
+
+import { logEvent } from '@/app-layer/events/audit';
+import { BillingRepository, BookWritableChoiceRepository, StripeEventRepository } from '@/app-layer/repositories/billing.repository';
+import { BookRepository } from '@/app-layer/repositories/book.repository';
+import { env } from '@/env';
+import { billingMode, type BillingEnvRecord } from '@/lib/billing/billing-config';
+import { planCeilingMicroUsd } from '@/lib/billing/plans';
+import { bindWorkspaceInTransaction, runWithoutRls } from '@/lib/db/rls-middleware';
+import { DomainError, NotFoundError } from '@/lib/errors/types';
+import { logger } from '@/lib/observability/logger';
+import { idOf, planForSubscription, stripeGateway, type StripeGateway } from '@/lib/stripe';
+
+/** The events this product applies. Every other type is acknowledged and recorded, never acted on. */
+export const APPLIED_EVENT_TYPES = [
+    'checkout.session.completed',
+    'customer.subscription.created',
+    'customer.subscription.updated',
+    'customer.subscription.deleted',
+    'invoice.paid',
+    'invoice.payment_failed',
+] as const;
+
+/** The largest webhook body read (Stripe's events are a few KiB; a subscription with many items stays far below). */
+export const STRIPE_WEBHOOK_MAX_BYTES = 256 * 1024;
+
+/** The webhook's transaction holds the account's lock across the live read (Stripe's client: 20 s, two retries). */
+export const WEBHOOK_TX_TIMEOUT_MS = 90_000;
+
+export type WebhookOutcome = 'APPLIED' | 'UNCHANGED' | 'REPLAY' | 'IGNORED_TYPE' | 'UNKNOWN_CUSTOMER' | 'STALE_SUBSCRIPTION';
+
+export interface WebhookDeps {
+    readonly gateway?: () => StripeGateway;
+    readonly env?: BillingEnvRecord;
+}
+
+export class InvalidSignatureError extends DomainError {
+    constructor() {
+        super('The webhook signature is missing or does not verify.', 'CONFIGURATION_ERROR', 400, { reason: 'INVALID_SIGNATURE' });
+        this.name = 'InvalidSignatureError';
+    }
+}
+
+/** The subscription an applied event is about, and whether it may set the account's subscription. */
+function subjectOf(event: Stripe.Event): { subscriptionId: string | null; customerId: string | null; setsSubscription: boolean } {
+    const obj = event.data.object as unknown as Record<string, unknown>;
+    if (event.type === 'checkout.session.completed') {
+        return { subscriptionId: idOf(obj.subscription), customerId: idOf(obj.customer), setsSubscription: true };
+    }
+    if (event.type.startsWith('customer.subscription.')) {
+        return { subscriptionId: idOf(obj.id), customerId: idOf(obj.customer), setsSubscription: false };
+    }
+    // invoice.*: the subscription is on the invoice's parent (current API versions) or the invoice itself (older ones).
+    const parent = obj.parent as { subscription_details?: { subscription?: unknown } } | null | undefined;
+    const sub = idOf(parent?.subscription_details?.subscription) ?? idOf(obj.subscription);
+    return { subscriptionId: sub, customerId: idOf(obj.customer), setsSubscription: false };
+}
+
+/**
+ * Verify and apply one webhook delivery. Throws `InvalidSignatureError` (400), `SubscriptionRefetchError` (503) or a
+ * NotFoundError in self-hosted mode (the endpoint does not exist there).
+ */
+export async function handleStripeWebhook(payload: string | Buffer, signature: string | null, deps: WebhookDeps = {}): Promise<{ outcome: WebhookOutcome }> {
+    const e = deps.env ?? env;
+    if (billingMode(e) !== 'SAAS') throw new NotFoundError('Not found.');
+    const gateway = (deps.gateway ?? stripeGateway)();
+    if (!signature) throw new InvalidSignatureError();
+    let event: Stripe.Event;
+    try {
+        event = gateway.constructEvent(payload, signature);
+    } catch {
+        throw new InvalidSignatureError();
+    }
+
+    const applied = (APPLIED_EVENT_TYPES as readonly string[]).includes(event.type);
+    const subject = applied ? subjectOf(event) : null;
+
+    const outcome = await runWithoutRls({ reason: 'billing' }, (client) =>
+        client.$transaction(
+            async (tx): Promise<WebhookOutcome> => {
+                if (!(await StripeEventRepository.claim(tx, event.id, event.type))) return 'REPLAY';
+                if (!subject || !subject.subscriptionId) return 'IGNORED_TYPE';
+                if (!subject.customerId) return 'UNKNOWN_CUSTOMER';
+                const account = await BillingRepository.lockByCustomer(tx, subject.customerId);
+                if (!account) return 'UNKNOWN_CUSTOMER';
+                if (!subject.setsSubscription && account.stripeSubscriptionId !== subject.subscriptionId) return 'STALE_SUBSCRIPTION';
+                // THE LIVE READ, UNDER THE ACCOUNT'S LOCK (7.1 review): two deliveries about one customer read Stripe one
+                // after the other, each after the previous one committed, so an earlier read can never be written over a
+                // later one (a read made before the lock could be: event A reads AUTHOR, the plan moves to PRO, event B
+                // reads PRO and commits, then A commits AUTHOR). A failed read throws, rolling the claim back: 503.
+                const live = await gateway.retrieveSubscription(subject.subscriptionId);
+                const ended = live === null;
+                // A subscription is its customer's for life: one that names another customer is not this account's.
+                if (live && live.customerId !== account.stripeCustomerId) return 'UNKNOWN_CUSTOMER';
+
+                const status = ended ? 'CANCELED' : live!.status;
+                const plan = ended ? 'FREE' : planForSubscription(live!);
+                const change = {
+                    plan,
+                    status,
+                    // An ended subscription is let go; the next checkout sets a new one.
+                    stripeSubscriptionId: ended || status === 'CANCELED' ? null : subject.subscriptionId,
+                    aiCeilingMicroUsd: planCeilingMicroUsd(plan),
+                    currentPeriodEnd: ended ? null : live!.currentPeriodEnd,
+                    // #98: whether it ends at its period's close (the Billing page then offers to keep it).
+                    cancelAtPeriodEnd: ended ? false : live!.cancelAtPeriodEnd,
+                };
+                const same =
+                    account.plan === change.plan &&
+                    account.status === change.status &&
+                    account.stripeSubscriptionId === change.stripeSubscriptionId &&
+                    account.aiCeilingMicroUsd === change.aiCeilingMicroUsd &&
+                    (account.currentPeriodEnd?.getTime() ?? null) === (change.currentPeriodEnd?.getTime() ?? null) &&
+                    account.cancelAtPeriodEnd === change.cancelAtPeriodEnd;
+                if (same) return 'UNCHANGED';
+                const planChanged = account.plan !== change.plan;
+                // The 7.1 review (#97): a plan change moves which books are writable, so it takes the workspace's book
+                // lock EXCLUSIVE (after the live read: no write waits on Stripe), waits for the writes in flight, and
+                // forgets the OWNER's choice of writable books (an upgrade makes them all writable; a later downgrade
+                // starts again from the most recently worked on).
+                if (planChanged) {
+                    await BookRepository.lockBookCount(tx, account.workspaceId);
+                    await BookWritableChoiceRepository.clear(tx, account.workspaceId);
+                }
+                await BillingRepository.applyChange(tx, account.workspaceId, change);
+
+                // The audit row, under the workspace's own row-level security, in this transaction.
+                const requestId = `stripe:${event.id}`;
+                await bindWorkspaceInTransaction(tx, { workspaceId: account.workspaceId, requestId });
+                await logEvent(
+                    { workspaceId: account.workspaceId, requestId, userId: undefined },
+                    {
+                        action: planChanged ? 'BILLING_PLAN_CHANGED' : 'BILLING_STATUS_CHANGED',
+                        entityType: 'BillingAccount',
+                        entityId: account.workspaceId,
+                        details: {
+                            fromPlan: account.plan,
+                            toPlan: change.plan,
+                            fromStatus: account.status,
+                            toStatus: change.status,
+                            ceilingMicroUsd: change.aiCeilingMicroUsd,
+                            eventType: event.type,
+                            eventId: event.id,
+                        },
+                    },
+                    { db: tx, actorType: 'SYSTEM' },
+                );
+                return 'APPLIED';
+            },
+            // The live read is inside: Stripe's client gives up after its timeout and two retries, well inside this.
+            { maxWait: 10_000, timeout: WEBHOOK_TX_TIMEOUT_MS },
+        ),
+    );
+    logger.info('billing.webhook', { component: 'billing', eventId: event.id, eventType: event.type, outcome });
+    return { outcome };
+}

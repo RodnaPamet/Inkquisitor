@@ -58,6 +58,9 @@ import { loadInterviewState, questionView, SESSION_QUESTIONS_MAX, type QuestionV
 import { deploymentPackMounts } from './interview-packs';
 import { chargeModelCalls } from '@/lib/security/model-call-rate-limit';
 import { defaultQuestionEmbedder, questionRecord, upsertQuestionVectors } from './question-embeddings';
+import { UsageRepository } from '@/app-layer/repositories/billing.repository';
+import { assertQuestionsLeft, questionAllowance } from './entitlements';
+import { assertBookWritable } from './book-writability';
 
 export { REPHRASES_PER_ROUND_MAX };
 
@@ -107,6 +110,8 @@ export async function rephraseQuestion(
         const rephrases = state.questions.filter((q) => q.roundId === question.roundId && q.replacesQuestionId !== null).length;
         if (rephrases >= REPHRASES_PER_ROUND_MAX) throw new ConflictError('This round has been asked differently as often as it can be.', { reason: 'REPHRASE_LIMIT', max: REPHRASES_PER_ROUND_MAX });
         if (session.tokensUsed + TOKENS_PER_REPHRASE_CALL > session.tokenBudget) throw new ConflictError('This interview has spent its budget.', { reason: 'TOKEN_BUDGET' });
+        // Phase 7.1 (D43): a rephrase is a generated question; the plan's month must hold one more (counted at persist).
+        assertQuestionsLeft(await questionAllowance(db, ctx.workspaceId), 1);
         const signals = await rephraseBudgetSignals(db, ctx);
         if (signals.killSwitch) throw new AiUnavailableError('AI_DISABLED');
         assertModelAvailable(generator);
@@ -164,6 +169,7 @@ export async function rephraseQuestion(
     // 3. Persist: tokens always; the rephrase only if the question still waits for one.
     const embedder = deps.embedder === undefined ? defaultQuestionEmbedder() : deps.embedder;
     const created = await runInWorkspaceContext(ctx, async (db) => {
+        await assertBookWritable(db, ctx, bookId);
         await InterviewSessionRepository.lock(db, sessionId);
         const tokens = stop ? stop.tokensUsed : (output?.tokensUsed ?? 0);
         if (tokens > 0) await InterviewSessionRepository.addTokens(db, ctx.workspaceId, sessionId, tokens);
@@ -192,6 +198,10 @@ export async function rephraseQuestion(
         const key = questionDedupeKey(dedupeTokens(q, textCtx));
         const repeats = await QuestionRepository.findExactRepeats(db, ctx.workspaceId, bookId, [{ elementId: element.elementId, dedupeKey: key, relation: element.relation !== undefined }]);
         if (repeats.length > 0) return { refused: 'NO_REPHRASE' } as const;
+        // THE METER (Phase 7.1, D43): the rephrase counts as one generated question, granted under the month row's lock.
+        const allowance = await questionAllowance(db, ctx.workspaceId);
+        const meter = await UsageRepository.reserveQuestions(db, ctx.workspaceId, allowance.periodStart, allowance.allowance, 1);
+        if (meter.granted === 0) return { refused: 'PLAN_QUESTIONS', allowance: { ...allowance, used: meter.usedBefore } } as const;
         const row = await QuestionRepository.create(db, ctx.workspaceId, {
             bookId,
             sessionId,
@@ -232,6 +242,7 @@ export async function rephraseQuestion(
 
     if ('refused' in created) {
         if (created.refused === 'KILL_SWITCH') throw new AiUnavailableError('AI_DISABLED');
+        if (created.refused === 'PLAN_QUESTIONS') assertQuestionsLeft({ ...created.allowance, remaining: 0 }, 1);
         throw new ConflictError('The question could not be asked differently.', { reason: created.refused });
     }
 

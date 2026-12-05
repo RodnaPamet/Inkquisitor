@@ -82,11 +82,11 @@ import type { PackRecordMode } from '@/lib/interview/pack-records-config';
 import { decodeOptions, decodeScaleLabels } from '@/lib/interview/storage';
 import { TOKENS_PER_RECONCILE_CALL } from '@/lib/interview/dials';
 import { logger } from '@/lib/observability/logger';
-import { requireBook } from './bible-common';
 import { bookHoldsElementName } from './enrichment-names';
 import { deploymentPackRecordMode } from './interview-packs';
 import { closeRound, stopInterview } from './interviews';
 import { SESSION_ANSWERS_MAX, type InterviewView } from './interview-state';
+import { requireWritableBook } from './book-writability';
 
 /** What a usecase may be handed instead of the deployment's own (tests; the evaluation). */
 export interface EnrichmentDeps {
@@ -708,7 +708,7 @@ async function reconcileClosedRound(
     const refusal = await refusalOf(reconciler, deps);
 
     const claimed = await runInWorkspaceContext(ctx, async (db) => {
-        await requireBook(db, ctx, bookId);
+        await requireWritableBook(db, ctx, bookId);
         await InterviewSessionRepository.lock(db, sessionId);
         const session = await InterviewSessionRepository.find(db, ctx.workspaceId, bookId, sessionId);
         if (!session) throw new NotFoundError('Interview not found.');

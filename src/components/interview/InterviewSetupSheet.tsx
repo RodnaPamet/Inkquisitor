@@ -47,6 +47,9 @@ import {
 } from '@/lib/interview/setup';
 import { QUESTION_GENERATORS, type PersonaKey } from '@/lib/interview/vocabulary';
 import type { SessionLength } from '@/lib/interview/session-length';
+import { planAllows, planUnlocking } from '@/lib/billing/plans';
+import { PlanGate } from '@/components/billing/PlanGate';
+import { UsageMeterNote } from '@/components/billing/UsageMeterNote';
 
 export interface InterviewSetupSheetProps {
     open: boolean;
@@ -115,6 +118,8 @@ export function InterviewSetupSheet({ open, setOpen, workspaceSlug, bookId, targ
     };
     const refusalText = (code: string | null) => t.has(`packRefusal.${code}`) ? t(`packRefusal.${code}`) : t('packRefusal.generic');
     const panelOn = setup ? isPanelSetup(setup) : false;
+    // Phase 7.1 (D43): the panel is the Pro plan's (unknown usage: offered, and the start route decides).
+    const panelAllowed = !options?.usage || planAllows(options.usage.plan, 'PANEL');
     const setPanel = (on: boolean) => {
         if (!setup || !options) return;
         setSetup(on ? panelSetup(setup) : { ...setup, personaKeys: [...options.defaults.personaKeys] });
@@ -224,7 +229,7 @@ export function InterviewSetupSheet({ open, setOpen, workspaceSlug, bookId, targ
                                 <Checkbox
                                     id={`${ids}-panel-on`}
                                     checked={panelOn}
-                                    disabled={!options.panel.mountable}
+                                    disabled={!options.panel.mountable || !panelAllowed}
                                     onCheckedChange={(v) => setPanel(v === true)}
                                     aria-describedby={`${ids}-panel-help`}
                                     className="mt-0.5"
@@ -237,6 +242,8 @@ export function InterviewSetupSheet({ open, setOpen, workspaceSlug, bookId, targ
                                     <p id={`${ids}-panel-help`} className="text-xs text-content-muted">
                                         {options.panel.mountable ? t('panel.help') : refusalText(options.panel.refusal)}
                                     </p>
+                                    {/* Phase 7.1 (D43): the panel is the Pro plan's; the control stays, naming the plan. */}
+                                    {!panelAllowed ? <PlanGate plan={planUnlocking('PANEL')} workspaceSlug={workspaceSlug} canManageBilling={options.usage?.canManageBilling ?? false} id={`${ids}-panel-gate`} /> : null}
                                 </div>
                             </div>
                         </div>
@@ -323,6 +330,7 @@ export function InterviewSetupSheet({ open, setOpen, workspaceSlug, bookId, targ
                     </>
                 )}
             </Sheet.Body>
+            {setup && options ? <UsageMeterNote usage={options.usage} setup={setup} /> : null}
             <Sheet.Actions>
                 <Button variant="secondary" onClick={() => setOpen(false)}>
                     {t('cancel')}

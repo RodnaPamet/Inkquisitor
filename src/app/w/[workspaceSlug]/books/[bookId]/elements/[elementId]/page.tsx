@@ -6,6 +6,7 @@ import { loadElementPage, VERSION_PAGE_SIZE } from '@/app-layer/usecases/bible-p
 import { orNotFound } from '@/lib/bible/page-data';
 import { fieldDefsFor, kindSummaries, relationOptionsFor } from '@/lib/bible/ui-model';
 import type { BibleKind } from '@/lib/bible/kinds';
+import { bookEditAccess } from '@/app-layer/usecases/book-writability';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,6 +25,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function BibleElementPage({ params }: { params: Promise<{ workspaceSlug: string; bookId: string; elementId: string }> }) {
     const { workspaceSlug, bookId, elementId } = await params;
     const { ctx } = await getWorkspacePageCtx(workspaceSlug);
+    const { canEdit } = await bookEditAccess(ctx, bookId);
     const { book, element, versions, maps } = await orNotFound(loadElementPage(ctx, bookId, elementId));
     const kindLabels = Object.fromEntries(kindSummaries().map((k) => [k.kind, k.label])) as Record<BibleKind, string>;
     return (
@@ -37,7 +39,7 @@ export default async function BibleElementPage({ params }: { params: Promise<{ w
             initialVersions={versions}
             versionPageSize={VERSION_PAGE_SIZE}
             mapPreviews={maps}
-            canEdit={ctx.permissions.bible.edit}
+            canEdit={canEdit}
         />
     );
 }

@@ -96,6 +96,7 @@ import { actorFor } from './continuity-check';
 import { deploymentPackRecordMode } from './interview-packs';
 import { modelUnavailableReason, nightShareStop, type NightlyShare } from './model-calls';
 import { nightShareFor } from './night-share';
+import { bookIsWritable } from './book-writability';
 
 export interface DraftReadDeps {
     reader?: (ctx: WorkspaceRequestContext, share: NightlyShare) => DraftReader;
@@ -132,6 +133,7 @@ const STATUS_OF: Readonly<Record<DraftReadOutcome, DraftReadRunStatus>> = {
     ABORTED: 'STOPPED',
     CLAIM_EXPIRED: 'STOPPED',
     INTERNAL: 'FAILED',
+    BOOK_READ_ONLY: 'SKIPPED',
 };
 
 /** A call's failures the TEXT causes, so it fails the same way every night: counted on the scene, passed over after `DRAFT_SCENE_FAILURES_MAX`. */
@@ -181,6 +183,8 @@ export async function executeDraftRead(payload: { workspaceId: string; runId: st
         const run = await DraftReadRunRepository.find(db, payload.workspaceId, payload.runId);
         if (!run || run.status !== 'QUEUED') return null;
         if (!(await BookRepository.find(db, payload.workspaceId, run.bookId))) return { run, ctx: null, skip: 'BOOK_DELETED' as const };
+        // The 7.1 review (#97): a book read-only on the plan is skipped with its reason, never failed.
+        if (!(await bookIsWritable(db, payload.workspaceId, run.bookId))) return { run, ctx: null, skip: 'BOOK_READ_ONLY' as const };
         const ctx = await actorFor(db, payload.workspaceId, scope.requestId);
         return { run, ctx, skip: ctx ? null : ('NO_ACTOR' as const) };
     });

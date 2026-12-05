@@ -2,8 +2,10 @@
 
 /**
  * The signed-in person's deleted workspaces they may still restore (Phase 5.H-a, D36), on the page a person with no
- * workspace lands on: each with the date it is deleted for good, and Restore, which brings it back whole (and cancels
- * the account deletion asked with it) and opens it.
+ * workspace lands on: each with the date it is deleted for good, what became of its subscription (the 7.1 review, #98:
+ * it ends at its period's close, or its cancellation is still to reach the payment provider), and Restore, which brings
+ * it back whole (and cancels the account deletion asked with it) and opens it — on Plan and billing when its
+ * subscription is ending, where the owner may choose to keep it (nothing renews it otherwise).
  */
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -25,8 +27,8 @@ export function RestorableWorkspaces({ workspaces }: { workspaces: RestorableWor
     async function restore(w: RestorableWorkspaceView) {
         setBusy(w.workspaceId);
         try {
-            const { slug } = await bibleFetch<{ slug: string }>(BIBLE_API.restoreWorkspace(w.workspaceId), { method: 'POST' });
-            router.push(APP_ROUTES.books(slug));
+            const { slug, offerToKeepSubscription } = await bibleFetch<{ slug: string; offerToKeepSubscription: boolean }>(BIBLE_API.restoreWorkspace(w.workspaceId), { method: 'POST' });
+            router.push(offerToKeepSubscription ? APP_ROUTES.billing(slug) : APP_ROUTES.books(slug));
             router.refresh();
         } catch {
             toast.error(t('failed'));
@@ -45,6 +47,15 @@ export function RestorableWorkspaces({ workspaces }: { workspaces: RestorableWor
                         <span>
                             <span className="font-medium text-content-emphasis">{w.name}</span>{' '}
                             <span className="text-content-muted">{w.accountDeletionRequested ? t('untilWithAccount', { date: formatDate(w.restorableUntil) }) : t('until', { date: formatDate(w.restorableUntil) })}</span>
+                            {w.subscription === 'ENDS_AT_PERIOD_END' ? (
+                                <span className="block text-content-muted" data-testid={`restorable-subscription-${w.workspaceId}`}>
+                                    {w.subscriptionEndsAt ? t('subscriptionEnds', { date: formatDate(w.subscriptionEndsAt) }) : t('subscriptionEndsNoDate')}
+                                </span>
+                            ) : w.subscription === 'CANCELLATION_PENDING' ? (
+                                <span className="block text-content-default" role="status" data-testid={`restorable-subscription-${w.workspaceId}`}>
+                                    {t('subscriptionPending')}
+                                </span>
+                            ) : null}
                         </span>
                         <Button
                             variant="secondary"

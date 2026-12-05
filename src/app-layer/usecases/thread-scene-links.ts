@@ -22,12 +22,12 @@ import type { LinkStatus } from '@/lib/draft-facts/vocabulary';
 import { ProseCheckRepository } from '@/app-layer/repositories/prose-check.repository';
 import { draftTextKey } from '@/lib/draft-facts/keys';
 import { sceneProseText } from '@/lib/prose-checks/scene-text';
-import { requireBook } from './bible-common';
+import { requireWritableBook } from './book-writability';
 
 export async function decideThreadSceneLink(ctx: WorkspaceRequestContext, bookId: string, linkId: string, input: unknown): Promise<{ id: string; status: LinkStatus }> {
     await assertPermission(ctx, 'bible.edit');
     return runInWorkspaceContext(ctx, async (db) => {
-        await requireBook(db, ctx, bookId);
+        await requireWritableBook(db, ctx, bookId);
         const parsed = ThreadSceneLinkDecisionInput.parse(input);
         const link = await ThreadSceneLinkRepository.find(db, ctx.workspaceId, bookId, linkId);
         if (!link) throw new NotFoundError('Link not found.');

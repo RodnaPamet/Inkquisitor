@@ -176,7 +176,16 @@ function registerDefaultExecutors(): void {
                 itemsActioned: r.purged,
                 itemsSkipped: r.skipped,
                 ...(r.failed > 0 ? { errorMessage: `${r.failed} workspace(s) could not be purged` } : {}),
-                details: { failed: r.failed, more: r.more, accountsDeleted: r.accountsDeleted },
+                details: {
+                    failed: r.failed,
+                    more: r.more,
+                    accountsDeleted: r.accountsDeleted,
+                    // #98: Stripe failures never fail the purge; they are counted here and tried again tomorrow.
+                    subscriptionsCancelled: r.subscriptionsCancelled,
+                    cancellationsPending: r.cancellationsPending,
+                    customersDeleted: r.customersDeleted,
+                    customersFailed: r.customersFailed,
+                },
             };
         });
     });

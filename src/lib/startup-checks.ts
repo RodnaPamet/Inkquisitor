@@ -30,6 +30,7 @@ import { isLoopbackUrl } from './ai/model-stub';
 import { packRecordModeOf } from './interview/pack-records-config';
 import { retentionConfigProblems } from './ai/call-log-retention';
 import { cosineThresholdsConfigProblems } from './interview/dedupe-thresholds';
+import { billingConfigProblems } from './billing/billing-config';
 
 export { MIN_AUTH_SECRET_LENGTH };
 
@@ -129,6 +130,10 @@ export function productionConfigProblems(e: EnvRecord): string[] {
                 'AI_MODEL_STUB=1 may do (D13): APP_URL and NEXTAUTH_URL must both be loopback addresses.',
         );
     }
+
+    // ── Billing (Phase 7.1, D43): a Stripe key only with its webhook secret and both plans' prices.
+    // src/lib/billing/billing-config.ts is the one reading.
+    problems.push(...billingConfigProblems(e));
 
     if (present(e.UPSTASH_REDIS_REST_URL) !== present(e.UPSTASH_REDIS_REST_TOKEN)) {
         problems.push(

@@ -58,7 +58,7 @@ import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors/types';
 import { BIBLE_KINDS, type BibleKind } from '@/lib/bible/kinds';
 import { resolveDials } from '@/lib/interview/dial-settings';
-import { QUESTION_GENERATORS } from '@/lib/interview/vocabulary';
+import { QUESTION_GENERATORS, isPanelPersona } from '@/lib/interview/vocabulary';
 import { DEFAULT_SESSION_LENGTH, lengthColumns, tokenBudgetFor, type SessionLength } from '@/lib/interview/session-length';
 import { generatorsOn } from '@/lib/interview/dial-settings';
 import { getPacks } from '@/lib/interview/packs';
@@ -103,6 +103,8 @@ import {
     type InterviewView,
     type SessionSummaryView,
 } from './interview-state';
+import { assertFeature, assertQuestionsLeft, questionAllowance } from './entitlements';
+import { requireWritableBook } from './book-writability';
 
 export type { InterviewDeps } from './interview-rounds';
 
@@ -153,7 +155,7 @@ export async function startInterview(ctx: WorkspaceRequestContext, bookId: strin
     deps = { ...deps, packs: packContext.registry };
 
     const started = await runInWorkspaceContext(ctx, async (db) => {
-        await requireBook(db, ctx, bookId);
+        await requireWritableBook(db, ctx, bookId);
         let kinds: BibleKind[];
         let selection: SelectionScope | null = null;
         let slot: BetweenSlot | null = null;
@@ -202,6 +204,11 @@ export async function startInterview(ctx: WorkspaceRequestContext, bookId: strin
         const { depth, detail, personaKeys } = settings;
         // Phase 4.4 (D23): the session's length is the author's (the request's, else four rounds); the six-round limit is gone.
         const length: SessionLength = parsed.length ?? DEFAULT_SESSION_LENGTH;
+        // Phase 7.1 (D43): the plan, before anything is written. The panel is the Pro plan's; a session is refused
+        // PLAN_LIMIT_EXCEEDED when the month's generated questions are used up, or when a QUESTIONS session asks for more
+        // than are left (a ROUNDS or open-ended session asks what is left and then pauses, its stop worded).
+        if (personaKeys.some((k) => isPanelPersona(k))) await assertFeature(db, ctx, 'PANEL');
+        assertQuestionsLeft(await questionAllowance(db, ctx.workspaceId), length.mode === 'QUESTIONS' ? length.questions : 1);
         const session = await InterviewSessionRepository.create(db, ctx.workspaceId, {
             bookId,
             scope: parsed.scope,
@@ -399,7 +406,7 @@ export async function nextRound(ctx: WorkspaceRequestContext, bookId: string, se
     const packContext = packContextOf(deps);
     deps = { ...deps, packs: packContext.registry };
     const claimed = await runInWorkspaceContext(ctx, async (db) => {
-        await requireBook(db, ctx, bookId);
+        await requireWritableBook(db, ctx, bookId);
         await InterviewSessionRepository.lock(db, sessionId);
         let session = await requireSession(db, ctx, bookId, sessionId);
         assertNotEnded(session);
@@ -427,7 +434,7 @@ export async function closeRound(ctx: WorkspaceRequestContext, bookId: string, s
     const roundNumber = RoundNumberParam.parse(roundNumberParam);
     const parsed = CloseRoundInput.parse(input ?? {});
     return runInWorkspaceContext(ctx, async (db) => {
-        await requireBook(db, ctx, bookId);
+        await requireWritableBook(db, ctx, bookId);
         await InterviewSessionRepository.lock(db, sessionId);
         const session = await requireSession(db, ctx, bookId, sessionId);
         assertNotEnded(session);
@@ -472,7 +479,7 @@ export async function closeRound(ctx: WorkspaceRequestContext, bookId: string, s
 export async function stopInterview(ctx: WorkspaceRequestContext, bookId: string, sessionId: string): Promise<InterviewView> {
     await assertPermission(ctx, 'bible.edit');
     return runInWorkspaceContext(ctx, async (db) => {
-        await requireBook(db, ctx, bookId);
+        await requireWritableBook(db, ctx, bookId);
         await InterviewSessionRepository.lock(db, sessionId);
         const session = await requireSession(db, ctx, bookId, sessionId);
         assertNotEnded(session);

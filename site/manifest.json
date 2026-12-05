@@ -12,7 +12,8 @@
         {
             "label": "Your work",
             "docs": [
-                "docs/user/your-data.md"
+                "docs/user/your-data.md",
+                "docs/user/plans-and-usage.md"
             ]
         }
     ]

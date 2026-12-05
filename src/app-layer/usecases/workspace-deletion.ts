@@ -25,6 +25,12 @@
  * MEMBERS STAY SIGNED IN during the 30 days (decision B): no session is revoked and no version bumped; the deleted
  * workspace is simply missing from every page but the restore list, and every other workspace and the account work on.
  *
+ * THE SUBSCRIPTION (the 7.1 review, #98; owner decision 2026-12-05): a deletion request ends the workspace's Stripe
+ * subscription at the close of the period already paid for; a restore OFFERS to keep it (the Billing page's "Keep my
+ * subscription"), never renews it by itself; the purge deletes the workspace's Stripe customer. Each Stripe call is made
+ * after the deletion, restore or purge has committed, and a failure never blocks one: it is recorded as a code, retried
+ * by the next daily purge and shown on `/no-workspace` (`billing-deletion.ts`).
+ *
  * Every write is audited (ids and counts); audit last.
  */
 import type { UserRequestContext } from '@/app-layer/context';
@@ -42,6 +48,17 @@ import { getPermissionsForRole, hasPermission } from '@/lib/permissions';
 import { deleteWorkspaceObjects } from '@/lib/storage';
 import { workspaceRestorableUntil, workspaceRestoreCutoff } from '@/lib/workspace/workspace-retention';
 import { WorkspaceDeletionRequest } from '@/app-layer/schemas/your-data';
+import { BillingRepository, StripeCustomerCleanupRepository } from '@/app-layer/repositories/billing.repository';
+import { env } from '@/env';
+import { billingMode } from '@/lib/billing/billing-config';
+import {
+    cancelSubscriptionForDeletion,
+    deletePurgedCustomers,
+    offerToKeepSubscription,
+    retryDeletionCancellations,
+    type BillingDeletionDeps,
+    type DeletionSubscriptionState,
+} from './billing-deletion';
 
 /** How a deletion request, a restore and the purge reach the queue (tests pass their own). */
 export interface WorkspaceJobRemover {
@@ -55,6 +72,8 @@ export interface WorkspaceDeletionView {
     deletedAt: string;
     restorableUntil: string;
     accountDeletionRequested: boolean;
+    /** #98: what became of the subscription (none, ends at its period's close, or the cancellation is still to reach Stripe). */
+    subscription: DeletionSubscriptionState;
 }
 
 /**
@@ -68,7 +87,7 @@ export interface WorkspaceDeletionView {
 export async function requestWorkspaceDeletion(
     ctx: WorkspaceRequestContext,
     input: unknown,
-    deps: { removeJobs?: WorkspaceJobRemover } = {},
+    deps: { removeJobs?: WorkspaceJobRemover; billing?: BillingDeletionDeps } = {},
 ): Promise<WorkspaceDeletionView> {
     await assertPermission(ctx, 'workspace.delete');
     const parsed = WorkspaceDeletionRequest.parse(input);
@@ -101,7 +120,16 @@ export async function requestWorkspaceDeletion(
     } catch (err) {
         logger.warn('workspace deletion: queued jobs not removed (the purge removes them)', { component: 'workspace-deletion', workspaceId: ctx.workspaceId, error: safeErrorMessage(err) });
     }
-    return { workspaceId: ctx.workspaceId, deletedAt: outcome.deletedAt.toISOString(), restorableUntil: workspaceRestorableUntil(outcome.deletedAt).toISOString(), accountDeletionRequested: parsed.deleteAccount };
+    // #98: the subscription ends at its period's close. After the commit, and never throwing: a Stripe failure is
+    // recorded and retried by the daily purge, and the deletion stands.
+    const subscription = await cancelSubscriptionForDeletion(ctx.workspaceId, deps.billing);
+    return {
+        workspaceId: ctx.workspaceId,
+        deletedAt: outcome.deletedAt.toISOString(),
+        restorableUntil: workspaceRestorableUntil(outcome.deletedAt).toISOString(),
+        accountDeletionRequested: parsed.deleteAccount,
+        subscription,
+    };
 }
 
 export interface RestorableWorkspaceView {
@@ -111,14 +139,33 @@ export interface RestorableWorkspaceView {
     deletedAt: string;
     restorableUntil: string;
     accountDeletionRequested: boolean;
+    /** #98: the subscription's state as the deletion left it (`/no-workspace` says so). */
+    subscription: DeletionSubscriptionState;
+    /** ISO date-time the subscription ends, when it ends at its period's close and Stripe gave one. */
+    subscriptionEndsAt: string | null;
+}
+
+/** The subscription state a deleted workspace's account shows (#98). */
+function deletionSubscriptionOf(account: { stripeSubscriptionId: string | null; cancelAtPeriodEnd: boolean; deletionCancel: string | null } | undefined): DeletionSubscriptionState {
+    if (!account?.stripeSubscriptionId) return 'NONE';
+    if (account.cancelAtPeriodEnd) return 'ENDS_AT_PERIOD_END';
+    // Asked and not yet taken (PENDING), or never marked (NULL): the daily purge asks Stripe again.
+    return account.deletionCancel === 'DONE' ? 'NONE' : 'CANCELLATION_PENDING';
 }
 
 /** The signed-in person's deleted workspaces they hold OWNER in and may still restore (an account route: no workspace context exists for them). */
-export async function listRestorableWorkspaces(ctx: UserRequestContext): Promise<{ workspaces: RestorableWorkspaceView[] }> {
+export async function listRestorableWorkspaces(ctx: UserRequestContext, deps: Pick<BillingDeletionDeps, 'env'> = {}): Promise<{ workspaces: RestorableWorkspaceView[] }> {
     const rows = await runWithoutRls({ reason: 'workspace-deletion-discovery' }, async (db) => {
         const cutoff = workspaceRestoreCutoff(await WorkspaceDeletionRepository.dbNow(db));
         return WorkspaceDeletionRepository.restorableForOwner(db, ctx.userId, cutoff);
     });
+    // #98: each one's subscription, as the deletion left it (SaaS only; self-hosted has none).
+    const accounts = new Map<string, Awaited<ReturnType<typeof BillingRepository.find>>>();
+    if (billingMode(deps.env ?? env) === 'SAAS' && rows.length > 0) {
+        await runWithoutRls({ reason: 'billing' }, async (db) => {
+            for (const w of rows) accounts.set(w.id, await BillingRepository.find(db, w.id));
+        });
+    }
     return {
         workspaces: rows.map((w) => ({
             workspaceId: w.id,
@@ -127,6 +174,8 @@ export async function listRestorableWorkspaces(ctx: UserRequestContext): Promise
             deletedAt: w.deletedAt!.toISOString(),
             restorableUntil: workspaceRestorableUntil(w.deletedAt!).toISOString(),
             accountDeletionRequested: w.purgeAccountOfId !== null,
+            subscription: deletionSubscriptionOf(accounts.get(w.id) ?? undefined),
+            subscriptionEndsAt: accounts.get(w.id)?.cancelAtPeriodEnd ? (accounts.get(w.id)?.currentPeriodEnd?.toISOString() ?? null) : null,
         })),
     };
 }
@@ -136,7 +185,7 @@ export async function listRestorableWorkspaces(ctx: UserRequestContext): Promise
  * workspace that is not deleted, or one past the window, is the same 404 (a stranger cannot probe). The account
  * deletion asked with it is cancelled. Audited.
  */
-export async function restoreWorkspace(ctx: UserRequestContext, workspaceId: unknown): Promise<{ slug: string }> {
+export async function restoreWorkspace(ctx: UserRequestContext, workspaceId: unknown, deps: { billing?: BillingDeletionDeps } = {}): Promise<{ slug: string; offerToKeepSubscription: boolean }> {
     const id = typeof workspaceId === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(workspaceId) ? workspaceId : null;
     if (!id) throw new NotFoundError('Workspace not found.');
     const ownerOf = await runWithoutRls({ reason: 'workspace-deletion-discovery' }, async (db) => {
@@ -158,7 +207,10 @@ export async function restoreWorkspace(ctx: UserRequestContext, workspaceId: unk
     });
     // The account deletion asked with it is cancelled on the account too (unless another deleted workspace asks it).
     if (restored.asked) await runWithoutRls({ reason: 'account-deletion-request' }, (db) => WorkspaceDeletionRepository.cancelAccountDeletion(db, restored.asked!));
-    return { slug: restored.slug };
+    // #98: the deletion's cancellation is forgotten; an ending subscription is OFFERED to be kept on the Billing page,
+    // never renewed here.
+    const offer = await offerToKeepSubscription(id, deps.billing);
+    return { slug: restored.slug, offerToKeepSubscription: offer };
 }
 
 // ─── The purge ──────────────────────────────────────────────────────
@@ -176,12 +228,19 @@ export interface WorkspacePurgeResult {
     failed: number;
     more: boolean;
     accountsDeleted: number;
+    /** #98: deleted workspaces' subscriptions whose cancellation reached Stripe this run, and those still pending. */
+    subscriptionsCancelled: number;
+    cancellationsPending: number;
+    /** #98: purged workspaces' Stripe customers deleted this run, and those whose deletion failed (tried again tomorrow). */
+    customersDeleted: number;
+    customersFailed: number;
 }
 
 export interface WorkspacePurgeDeps {
     removeJobs?: WorkspaceJobRemover;
     deleteObjects?: (workspaceId: string) => Promise<number>;
     batch?: number;
+    billing?: BillingDeletionDeps;
 }
 
 /**
@@ -202,11 +261,24 @@ export async function purgeDeletedWorkspaces(deps: WorkspacePurgeDeps = {}): Pro
     const batch = deps.batch ?? WORKSPACE_PURGE_BATCH;
     const removeJobs = deps.removeJobs ?? defaultJobRemover;
     const deleteObjects = deps.deleteObjects ?? ((workspaceId: string) => deleteWorkspaceObjects(workspaceId));
+    // #98: first, the deleted workspaces whose subscription's cancellation has not reached Stripe (never throws).
+    const cancels = await retryDeletionCancellations(deps.billing);
     const due = await runWithoutRls({ reason: 'workspace-deletion-discovery' }, async (db) => {
         const cutoff = workspaceRestoreCutoff(await WorkspaceDeletionRepository.dbNow(db));
         return WorkspaceDeletionRepository.listPurgeDue(db, cutoff, batch + 1);
     });
-    const result: WorkspacePurgeResult = { due: Math.min(due.length, batch), purged: 0, skipped: 0, failed: 0, more: due.length > batch, accountsDeleted: 0 };
+    const result: WorkspacePurgeResult = {
+        due: Math.min(due.length, batch),
+        purged: 0,
+        skipped: 0,
+        failed: 0,
+        more: due.length > batch,
+        accountsDeleted: 0,
+        subscriptionsCancelled: cancels.cancelled,
+        cancellationsPending: cancels.pending,
+        customersDeleted: 0,
+        customersFailed: 0,
+    };
     for (const ws of due.slice(0, batch)) {
         try {
             const objects = await deleteObjects(ws.id);
@@ -220,6 +292,10 @@ export async function purgeDeletedWorkspaces(deps: WorkspacePurgeDeps = {}): Pro
                         const counts = await WorkspaceDeletionRepository.contents(tx, ws.id);
                         // 5.H-b (issue #77 item 2): every member whose account asked to be deleted, with whichever workspace.
                         const asking = await WorkspaceDeletionRepository.membersAskingDeletion(tx, ws.id);
+                        // #98: the workspace's Stripe customer goes too — recorded here (its account row goes with the
+                        // workspace) and deleted at Stripe after the commit; a failure stays recorded for the next run.
+                        const customer = (await BillingRepository.find(tx, ws.id))?.stripeCustomerId ?? null;
+                        if (customer) await StripeCustomerCleanupRepository.add(tx, customer);
                         if ((await WorkspaceDeletionRepository.purge(tx, ws.id, cutoff)) !== 1) return null;
                         let accountsDeleted = 0;
                         for (const userId of [...new Set([...(locked.purgeAccountOfId ? [locked.purgeAccountOfId] : []), ...asking])]) {
@@ -257,5 +333,9 @@ export async function purgeDeletedWorkspaces(deps: WorkspacePurgeDeps = {}): Pro
             logger.error('workspace purge failed for one workspace', { component: 'workspace-purge', workspaceId: ws.id, error: safeErrorMessage(err) });
         }
     }
+    // #98: the purged workspaces' Stripe customers (this run's and any a previous run could not delete; never throws).
+    const customers = await deletePurgedCustomers(deps.billing);
+    result.customersDeleted = customers.deleted;
+    result.customersFailed = customers.failed;
     return result;
 }

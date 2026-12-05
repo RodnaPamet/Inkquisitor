@@ -119,11 +119,15 @@ export const CONTINUITY_OUTCOMES = [
     /** A claim whose worker died: resumable. */
     'CLAIM_EXPIRED',
     'INTERNAL',
+    /** Phase 7.1 (D43 item 3): the workspace's plan does not include deep-tier calls: the rules ran; the deep step is skipped, never failed. */
+    'PLAN_EXCLUDES_DEEP',
+    /** The 7.1 review (#97): the book is read-only on the workspace's plan: the night checks nothing and writes nothing (never a failure). */
+    'BOOK_READ_ONLY',
 ] as const;
 export type ContinuityOutcome = (typeof CONTINUITY_OUTCOMES)[number];
 
 /** Outcomes that stop a run resumably and count as no failure (the ceiling, the switch, the deployment). */
-export const UNCOUNTED_CONTINUITY_STOPS: ReadonlySet<ContinuityOutcome> = new Set(['CEILING', 'NIGHTLY_CAP', 'KILL_SWITCH', 'AI_UNAVAILABLE', 'NOT_EVALUATED']);
+export const UNCOUNTED_CONTINUITY_STOPS: ReadonlySet<ContinuityOutcome> = new Set(['CEILING', 'NIGHTLY_CAP', 'KILL_SWITCH', 'AI_UNAVAILABLE', 'NOT_EVALUATED', 'PLAN_EXCLUDES_DEEP', 'BOOK_READ_ONLY']);
 
 /**
  * THE NIGHTLY SHARE (D28 addendum, item 1, decided 2026-11-26): the deep check may spend at most this share of the

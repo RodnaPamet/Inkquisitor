@@ -15,6 +15,10 @@
  *      model PAUSES
  *   3. the workspace's monthly spend ceiling (2.1's ledger): PAUSES
  *   4. the session's token budget: PAUSES
+ *   4b. the PLAN's generated questions for the month (Phase 7.1, D43): used up, the session PAUSES with
+ *      QUESTION_BUDGET and `stopDetail.limit` PLAN_QUESTIONS (its status read by `statusAfterStop`), and the next round
+ *      resumes it once the month or the plan leaves room. The value is reused rather than a new one added: a new value
+ *      of a Postgres enum ships in two deploys, readers first (the 7.1 note)
  *   5. the author's stop
  *   6. the session's length (Phase 4.4, D23): a ROUNDS session's rounds (ROUND_BUDGET), a QUESTIONS session's
  *      questions (QUESTION_BUDGET), and for every session the most questions its reads hold (SESSION_LIMIT): each
@@ -33,7 +37,7 @@
  * `sessionProgress` is the session's figure, and rule 6 holds it: a session
  * that asked nothing is NOT ASSESSED, never 0 % and never 100 %.
  */
-import type { AnswerStatus, StopReason } from './vocabulary';
+import { STATUS_AFTER_STOP, type AnswerStatus, type InterviewStatus, type StopReason } from './vocabulary';
 
 export interface StopState {
     /** The frontier's own stop for this session (nothing left to ask), if any. Checked first. */
@@ -59,6 +63,8 @@ export interface StopState {
     awaitingDecisions?: boolean;
     /** Phase 4.4 (D30): every candidate left is minor, and the author has not chosen to go on. */
     valueFell?: boolean;
+    /** Phase 7.1 (D43): the plan's generated questions for this month are used up. */
+    planQuestionsSpent?: boolean;
 }
 
 export function decideStop(state: StopState): StopReason | null {
@@ -66,6 +72,7 @@ export function decideStop(state: StopState): StopReason | null {
     if (state.killSwitch) return 'KILL_SWITCH';
     if (state.workspaceCeilingReached) return 'WORKSPACE_CEILING';
     if (state.tokensUsed + state.nextRoundTokens > state.tokenBudget) return 'TOKEN_BUDGET';
+    if (state.planQuestionsSpent) return 'QUESTION_BUDGET';
     if (state.authorStopped) return 'AUTHOR_STOPPED';
     if (state.roundBudget !== null && state.roundsRun >= state.roundBudget) return 'ROUND_BUDGET';
     if (state.questionBudget !== null && state.questionBudget !== undefined && (state.questionsAsked ?? 0) >= state.questionBudget) return 'QUESTION_BUDGET';
@@ -73,6 +80,19 @@ export function decideStop(state: StopState): StopReason | null {
     if (state.awaitingDecisions) return 'AWAITING_DECISIONS';
     if (state.valueFell) return 'VALUE_FELL';
     return null;
+}
+
+/** The `stopDetail.limit` of a QUESTION_BUDGET stop that is the plan's month, not the session's own number (Phase 7.1). */
+export const PLAN_QUESTIONS_LIMIT = 'PLAN_QUESTIONS';
+
+/** Was this stop the plan's month of generated questions (a pause), rather than the session's own budget (complete)? */
+export function isPlanQuestionsStop(reason: StopReason | string | null, detail: unknown): boolean {
+    return reason === 'QUESTION_BUDGET' && typeof detail === 'object' && detail !== null && (detail as { limit?: unknown }).limit === PLAN_QUESTIONS_LIMIT;
+}
+
+/** The status a stop leaves a session in: STATUS_AFTER_STOP's, but PAUSED for the plan's month (Phase 7.1). */
+export function statusAfterStop(reason: StopReason, detail: unknown): Exclude<InterviewStatus, 'ACTIVE'> {
+    return isPlanQuestionsStop(reason, detail) ? 'PAUSED' : STATUS_AFTER_STOP[reason];
 }
 
 export type SessionProgress =

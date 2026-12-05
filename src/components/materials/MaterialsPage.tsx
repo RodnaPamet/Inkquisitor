@@ -25,13 +25,18 @@ import { Textarea } from '@/components/ui/textarea';
 import { APP_ROUTES } from '@/lib/app-routes';
 import { materialsApi, type MaterialActions, type MaterialsPage as MaterialsPageView, type QueryVariantView } from '@/lib/materials/api-client';
 import type { StoreCheck } from '@/lib/materials/store-limits';
-import type { MaterialKind } from '@/lib/materials/vocabulary';
+import { MATERIAL_TIERS, materialSlug, type MaterialKind } from '@/lib/materials/vocabulary';
 import { DraftView, MaterialCard, useMaterialReasonText } from './MaterialCard';
+import { PlanGate } from '@/components/billing/PlanGate';
+import { planAllows, planUnlocking } from '@/lib/billing/plans';
+import type { PlanAccess } from '@/lib/billing/view';
 
 export interface MaterialsPageProps {
     workspaceSlug: string;
     book: { id: string; title: string };
     initial: MaterialsPageView;
+    /** Phase 7.1 (D43): the workspace's plan; a deep-tier draft (the synopsis) names the plan that includes it. */
+    planAccess?: PlanAccess | null;
 }
 
 function bookActions(slug: string, bookId: string, kind: MaterialKind): MaterialActions {
@@ -231,7 +236,7 @@ function Stores({ stores }: { stores: StoreCheck[] }) {
     );
 }
 
-export function MaterialsPage({ workspaceSlug, book, initial }: MaterialsPageProps) {
+export function MaterialsPage({ workspaceSlug, book, initial, planAccess = null }: MaterialsPageProps) {
     const t = useTranslations('materials');
     const [view, setView] = useState(initial);
     const reload = async () => {
@@ -262,6 +267,11 @@ export function MaterialsPage({ workspaceSlug, book, initial }: MaterialsPagePro
                         draft={m.draft}
                         canEdit={view.canEdit}
                         actions={bookActions(workspaceSlug, book.id, m.kind)}
+                        planGate={
+                            planAccess && MATERIAL_TIERS[m.kind] === 'deep' && !planAllows(planAccess.plan, 'DEEP_TIER') ? (
+                                <PlanGate plan={planUnlocking('DEEP_TIER')} workspaceSlug={workspaceSlug} canManageBilling={planAccess.canManageBilling} id={`material-${materialSlug(m.kind)}-plan`} />
+                            ) : null
+                        }
                         onChanged={reload}
                     >
                         {m.kind === 'QUERY_LETTER' ? <Variants workspaceSlug={workspaceSlug} bookId={book.id} variants={view.queryVariants} hasLetter={hasLetter} canEdit={view.canEdit} onChanged={reload} /> : null}

@@ -19,6 +19,11 @@ process.env.DATABASE_URL =
 // call out.
 delete process.env.ANTHROPIC_API_KEY;
 
+// No test may reach Stripe (Phase 7.1): without a key every suite runs in self-hosted mode (every workspace on the
+// top plan); a suite that tests SaaS mode sets a fake key around its cases and hands the usecases a fake Stripe client.
+delete process.env.STRIPE_SECRET_KEY;
+delete process.env.STRIPE_WEBHOOK_SECRET;
+
 // The prose checks (Phase 5.2): a scene save queues its check on BullMQ. No
 // suite reaches the queue unless it hands the usecase a queue of its own
 // (`enqueueProseCheck`), so a save in an unrelated suite opens no Redis
