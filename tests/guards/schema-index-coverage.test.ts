@@ -141,6 +141,8 @@ const LIST_QUERY_INDEXES: readonly ListQueryIndex[] = [
 
 /** Models read by a list query whose index the model's leading ones already give, → why. */
 const LIST_MODELS_INDEX_SUFFICIENT: Readonly<Record<string, string>> = {
+    BookWritableChoice:
+        'the books an owner keeps writable past a downgrade (the 7.1 review, #97): its key `[workspaceId, bookId]` leads with the workspace, and a workspace holds at most one row per book its plan allows (five on Author), so the read is a handful of rows',
     AiSpendReservation:
         'the expired-reservation sweep (2.H, issue #30 item 9): a workspace holds one row per call in flight, so `[workspaceId, periodStart, expiresAt]`, led by the workspace, bounds the read to a handful of rows',
     ExportSnapshot:

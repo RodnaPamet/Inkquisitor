@@ -165,3 +165,33 @@ export const UsageRepository = {
             ON CONFLICT ("workspaceId", "periodStart") DO UPDATE SET "deepSessions" = "UsageMonth"."deepSessions" + 1, "updatedAt" = now()`;
     },
 };
+
+/**
+ * 7.1 review (#97): the books an OWNER chose to keep writable past the plan's book limit. Read and written in the
+ * workspace's context, under the workspace's book lock (`BookRepository.lockBookCount`); a plan change clears them
+ * outside it (the webhook, as the owning role).
+ */
+export const BookWritableChoiceRepository = {
+    /** The chosen LIVE books, newest choice first, at most `take`. */
+    async chosenLive(db: Db, workspaceId: string, take: number): Promise<string[]> {
+        if (take <= 0) return [];
+        const rows = await db.bookWritableChoice.findMany({
+            where: { workspaceId, book: { deletedAt: null } },
+            orderBy: [{ chosenAt: 'desc' }, { bookId: 'asc' }],
+            take,
+            select: { bookId: true },
+        });
+        return rows.map((r) => r.bookId);
+    },
+
+    /** Replace the workspace's choice with `bookIds` (the caller holds the book lock and checked them). */
+    async replace(db: PrismaTx, workspaceId: string, bookIds: readonly string[]): Promise<void> {
+        await db.bookWritableChoice.deleteMany({ where: { workspaceId } });
+        if (bookIds.length > 0) await db.bookWritableChoice.createMany({ data: bookIds.map((bookId) => ({ workspaceId, bookId })) });
+    },
+
+    /** Forget the workspace's choice (a plan change: the next downgrade starts again from the most recently updated). */
+    async clear(db: PrismaTx, workspaceId: string): Promise<number> {
+        return (await db.bookWritableChoice.deleteMany({ where: { workspaceId } })).count;
+    },
+};

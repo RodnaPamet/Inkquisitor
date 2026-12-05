@@ -59,6 +59,28 @@ export const BookRepository = {
         await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'workspace-books:' + workspaceId}))`;
     },
 
+    /**
+     * 7.1 review (#97): the same lock, SHARED, taken FIRST by every write to a book (`assertBookWritable`): writes run
+     * side by side, while a create, a restore, a change of which books are writable and a plan change (each EXCLUSIVE,
+     * each first in its own transaction) wait for the writes in flight and are waited on by the next. So a book a swap
+     * or a downgrade makes read-only takes no write that started after it.
+     */
+    async lockBookCountShared(db: Db, workspaceId: string) {
+        await db.$executeRaw`SELECT pg_advisory_xact_lock_shared(hashtext(${'workspace-books:' + workspaceId}))`;
+    },
+
+    /** 7.1 review (#97): the live books, most recently updated first, outside `exclude`, at most `take` ids. */
+    async mostRecentlyUpdatedIds(db: Db, workspaceId: string, exclude: readonly string[], take: number): Promise<string[]> {
+        if (take <= 0) return [];
+        const rows = await db.book.findMany({
+            where: { workspaceId, deletedAt: null, ...(exclude.length > 0 ? { id: { notIn: [...exclude] } } : {}) },
+            orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
+            take,
+            select: { id: true },
+        });
+        return rows.map((r) => r.id);
+    },
+
     /** Phase 7.1 (D43): how many live books the workspace holds (a plan's BOOKS limit counts these). */
     countLive(db: Db, workspaceId: string): Promise<number> {
         return db.book.count({ where: { workspaceId, deletedAt: null } });

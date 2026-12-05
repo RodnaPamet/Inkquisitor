@@ -220,6 +220,10 @@ beforeAll(async () => {
     for (const acct of [a, b]) {
         await runWithoutRls({ reason: 'test' }, (db) => db.billingAccount.create({ data: { workspaceId: acct.workspaceId, plan: 'AUTHOR', status: 'ACTIVE' } }));
     }
+    // The books an owner chose to keep writable past a plan's book limit (the 7.1 review, #97): one choice each.
+    for (const [acct, book] of [[a, aBook], [b, bBook]] as const) {
+        await runInWorkspaceContext(workspaceCtx(acct), (db) => db.bookWritableChoice.create({ data: { workspaceId: acct.workspaceId, bookId: book.bookId } }));
+    }
     // The interview defaults (2.3): a workspace layer and a book layer each.
     for (const [acct, book] of [[a, aBook], [b, bBook]] as const) {
         await setWorkspaceInterviewDefaults(workspaceCtx(acct), { depth: 2 });
@@ -285,6 +289,7 @@ it('there is something to cover: zero tables is never complete coverage', () => 
             'InterviewCompaction',
             'BillingAccount',
             'UsageMonth',
+            'BookWritableChoice',
         ]),
     );
 });

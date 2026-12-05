@@ -62,6 +62,8 @@ model Book {
 
   workspace            Workspace              @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   elements             BibleElement[]
+  /// 7.1 review (#97): this book chosen to stay writable past the plan's book limit.
+  writableChoice       BookWritableChoice?
   relations            BibleRelation[]
   versions             BibleEntryVersion[]
   vectorEmbeddings     VectorEmbedding[]

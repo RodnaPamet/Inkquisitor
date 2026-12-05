@@ -2204,6 +2204,7 @@
                 "NO_ACTOR": "Stopped: the person who started it can no longer edit this book.",
                 "ENQUEUE_FAILED": "Failed to queue. Run it again.",
                 "INTERNAL": "Failed. Run it again.",
+                "PLAN_EXCLUDES_STRESS_TEST": "Stopped before any call: your plan no longer includes the stress test. Nothing was charged.",
                 "generic": "Stopped."
             }
         },

@@ -21,7 +21,7 @@ import { answerQuestion } from '@/app-layer/usecases/interview-answers';
 import { closeRound, nextRound, startInterview } from '@/app-layer/usecases/interviews';
 import { requestExport } from '@/app-layer/usecases/exports';
 import { exportBiblePdf } from '@/app-layer/usecases/bible-export';
-import { startStressTest } from '@/app-layer/usecases/stress-tests';
+import { executeStressTest, getStressTestPage, startStressTest } from '@/app-layer/usecases/stress-tests';
 import { getBillingPage, getUsageMeter, openPortal, startCheckout } from '@/app-layer/usecases/billing';
 import { handleStripeWebhook } from '@/app-layer/usecases/stripe-webhook';
 import { questionAllowance } from '@/app-layer/usecases/entitlements';
@@ -37,6 +37,8 @@ import { fakeGenerator } from '../helpers/fake-question-generator';
 import { stubQuestionEmbedder } from '../helpers/interview';
 import { FakeStripe, signedEvent, subscriptionObject, TEST_BILLING_ENV, TEST_PRICE_AUTHOR, TEST_PRICE_PRO } from '../helpers/fake-stripe';
 import { createAccount, workspaceCtx } from '../helpers/workspaces';
+import { MOUNTED, runStressTest, scriptedTester } from '../helpers/interrogation';
+import { setFakeApiKey } from '../helpers/fake-anthropic';
 
 afterAll(() => prisma.$disconnect());
 jest.setTimeout(120_000);
@@ -132,6 +134,35 @@ describe('SaaS mode: two workspaces on different plans', () => {
             status: 403,
             details: { feature: 'PANEL', unlockedBy: 'PRO' },
         });
+    });
+
+    it('#99: a stress test confirmed on Pro and run after a downgrade stops by name, calling nothing and charging nothing', async () => {
+        const ctx = await fresh('PRO');
+        const book = await createBook(ctx, { title: 'Downgraded' });
+        await createElement(ctx, book.id, { kind: 'CHARACTER', name: 'Wren Holt', summary: 'A lighthouse keeper who keeps the tide table.' });
+        const undo = setFakeApiKey();
+        try {
+            const page = await getStressTestPage(ctx, book.id, { gate: MOUNTED });
+            const queued: string[] = [];
+            await startStressTest(ctx, book.id, { confirmWorstCaseMicroUsd: page.estimate!.worstMicroUsd }, { gate: MOUNTED, enqueue: async (p) => void queued.push(p.stressTestId) });
+            await setPlan(ctx.workspaceId, 'AUTHOR');
+            const seen: unknown[] = [];
+            const r = await executeStressTest({ workspaceId: ctx.workspaceId, stressTestId: queued[0] }, { gate: MOUNTED, charge: () => undefined, tester: scriptedTester({ weakPoints: [] }, seen as never) });
+            expect(r.outcome).toBe('PLAN_EXCLUDES_STRESS_TEST');
+            expect(seen).toHaveLength(0);
+            const row = await prisma.stressTest.findUniqueOrThrow({ where: { id: queued[0] } });
+            expect(row).toMatchObject({ status: 'STOPPED', outcome: 'PLAN_EXCLUDES_STRESS_TEST' });
+            expect(await prisma.aiCallLog.count({ where: { workspaceId: ctx.workspaceId } })).toBe(0);
+            expect((await UsageRepository.month(prisma, ctx.workspaceId, periodStartOf(new Date()))).deepSessions).toBe(0);
+        } finally {
+            undo();
+        }
+        // On a plan that still includes it, the run is one deep session of the month.
+        const kept = await fresh('PRO');
+        const keptBook = await createBook(kept, { title: 'Kept' });
+        await createElement(kept, keptBook.id, { kind: 'CHARACTER', name: 'Wren Holt', summary: 'A lighthouse keeper who keeps the tide table.' });
+        expect((await runStressTest(kept, keptBook.id, { tester: scriptedTester({ weakPoints: [] }) })).outcome).not.toBe('PLAN_EXCLUDES_STRESS_TEST');
+        expect((await UsageRepository.month(prisma, kept.workspaceId, periodStartOf(new Date()))).deepSessions).toBe(1);
     });
 
     it('the meter: a round asks what the month has left, the session pauses on the plan, a new one is refused; an upgrade resumes it', async () => {

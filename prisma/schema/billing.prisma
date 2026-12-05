@@ -44,10 +44,54 @@ model BillingAccount {
   aiCeilingMicroUsd    BigInt?
   /// The end of the subscription's current period, when Stripe reported one.
   currentPeriodEnd     DateTime?
+  /// Whether the subscription ends at the close of its period (Stripe's `cancel_at_period_end`, as the webhook last
+  /// read it, or as a deletion request's cancellation set it): the Billing page then offers to resubscribe (7.1 review,
+  /// #98).
+  cancelAtPeriodEnd    Boolean   @default(false)
+  /// #98 (owner decision 2026-12-05): a workspace deletion request cancels the subscription at the period's end.
+  /// `PENDING` while Stripe has not taken it (a failed call is retried by the daily purge), `DONE` once it has; NULL
+  /// when no deletion asked (a restore clears it). CHECK.
+  deletionCancel       String?
+  /// The cancellation's failed calls so far, and the last failure's code (never a message).
+  deletionCancelAttempts Int     @default(0)
+  deletionCancelError  String?
   createdAt            DateTime  @default(now())
   updatedAt            DateTime  @updatedAt
 
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+/// #98 (owner decision 2026-12-05): a purged workspace's Stripe customer still to be deleted at Stripe. The purge writes
+/// the row in its transaction (the account row goes with the workspace), deletes the customer after it commits and
+/// removes the row; a failure keeps it, and the next daily purge tries again. GLOBAL (`GLOBAL_MODELS`: the workspace is
+/// gone), the customer id only, and app_user holds no grant.
+model StripeCustomerCleanup {
+  /// The Stripe customer (`cus_…`; CHECK).
+  stripeCustomerId String   @id
+  /// Failed deletions so far, and the last failure's code (never a message).
+  attempts         Int      @default(0)
+  lastError        String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  /// The retry reads the oldest first.
+  @@index([createdAt])
+}
+
+/// #97 (owner decision 2026-12-05): a book the OWNER chose to keep writable while the workspace holds more books than
+/// its plan allows. Only consulted while it does: the plan's limit of the chosen books (newest choice first), then the
+/// most recently updated of the rest, are writable; every other live book is read-only, never deleted. A plan change
+/// clears every choice (the webhook), so a later downgrade starts again from "most recently updated". Written by the
+/// OWNER (`setWritableBooks`) under the workspace's book lock; workspace-scoped (row-level security).
+model BookWritableChoice {
+  workspaceId String
+  bookId      String
+  chosenAt    DateTime @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  book      Book      @relation(fields: [workspaceId, bookId], references: [workspaceId, id], onDelete: Cascade)
+
+  @@id([workspaceId, bookId])
 }
 
 /// A Stripe event already applied (its id), so a replay changes nothing. Ids and a type code only.

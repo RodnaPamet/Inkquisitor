@@ -87,7 +87,7 @@ import { modelUnavailableReason } from './model-calls';
 import { bookSourceSet } from './source-common';
 import { assembleSourceContext } from './source-retrieval';
 import { UsageRepository } from '@/app-layer/repositories/billing.repository';
-import { assertFeature } from './entitlements';
+import { assertFeature, featureAllowed } from './entitlements';
 import { periodStartOf } from '@/lib/ai/call-record';
 
 export interface StressTestDeps {
@@ -337,8 +337,6 @@ export async function startStressTest(ctx: WorkspaceRequestContext, bookId: stri
                 throw new ConflictError('The cost changed since it was shown; confirm the new amount.', { reason: 'ESTIMATE_CHANGED', worstCaseMicroUsd: fitted.worstMicroUsd });
             }
             const row = await StressTestRepository.create(db, ctx.workspaceId, { bookId, confirmedWorstMicroUsd: input.confirmWorstCaseMicroUsd, requestedById: ctx.userId, coverage: fitted.coverage as unknown as Prisma.InputJsonValue });
-            // Phase 7.1 (D43): a stress test is one deep session of the month (counted when it is confirmed).
-            await UsageRepository.addDeepSession(db, ctx.workspaceId, periodStartOf(at));
             // AUDIT LAST.
             await logEvent(ctx, { action: 'STRESS_TEST_REQUESTED', entityType: 'StressTest', entityId: row.id, details: { bookId, worstCaseMicroUsd: fitted.worstMicroUsd, elementsShown: fitted.coverage.elements.shown, cut: fitted.coverage.cut } }, { db });
             return row;
@@ -377,6 +375,7 @@ const STATUS_OF: Readonly<Record<StressTestOutcome, Exclude<StressTestStatus, 'Q
     NO_ACTOR: 'STOPPED',
     ENQUEUE_FAILED: 'FAILED',
     INTERNAL: 'FAILED',
+    PLAN_EXCLUDES_STRESS_TEST: 'STOPPED',
 };
 
 interface RunMetrics {
@@ -398,6 +397,10 @@ export async function executeStressTest(payload: { workspaceId: string; stressTe
         const test = await StressTestRepository.find(db, payload.workspaceId, payload.stressTestId);
         if (!test || test.status !== 'QUEUED') return null;
         if (!(await BookRepository.find(db, payload.workspaceId, test.bookId))) return { test, ctx: null, skip: 'BOOK_DELETED' as const };
+        // Phase 7.1 (#99, owner decision 2026-12-05): the plan is asked again when the job runs. A plan that no longer
+        // includes the stress test (a downgrade since the author confirmed it) stops it here: nothing is sent, nothing
+        // is charged or counted.
+        if (!(await featureAllowed(db, payload.workspaceId, 'STRESS_TEST'))) return { test, ctx: null, skip: 'PLAN_EXCLUDES_STRESS_TEST' as const };
         const slug = await WorkspaceRepository.findSlug(db, payload.workspaceId);
         const membership = test.requestedById ? await MembershipRepository.findForUser(db, payload.workspaceId, test.requestedById) : null;
         if (!slug || !membership || !test.requestedById || !getPermissionsForRole(membership.role).bible.edit) return { test, ctx: null, skip: 'NO_ACTOR' as const };
@@ -455,7 +458,12 @@ export async function executeStressTest(payload: { workspaceId: string; stressTe
         if (!(await waitForModelRate(ctx, deps.charge ?? chargeModelCalls, deps.sleep ?? defaultSleep, deps.signal))) {
             return await finish(deps.signal?.aborted ? 'ABORTED' : 'MODEL_RATE_LIMITED', claim, { coverage: fitted.coverage });
         }
-        await runInWorkspaceContext(ctx, (db) => StressTestRepository.heartbeat(db, ctx.workspaceId, test.id, claim, now()));
+        // Phase 7.1 (D43, #99): a stress test is one deep session of the month, counted when its call is about to be
+        // sent (a test stopped before it, by the plan or anything else, counts nothing).
+        await runInWorkspaceContext(ctx, async (db) => {
+            await StressTestRepository.heartbeat(db, ctx.workspaceId, test.id, claim, now());
+            await UsageRepository.addDeepSession(db, ctx.workspaceId, periodStartOf(claim));
+        });
 
         // 4. THE CALL (outside every transaction).
         const tester = (deps.tester ?? ((c: WorkspaceRequestContext) => defaultStressTester(c)))(ctx);
