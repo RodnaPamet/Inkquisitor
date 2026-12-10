@@ -10,13 +10,14 @@ import { parseEnvText } from '@/lib/launch/env-file';
 import { parseLaunchRecord } from '@/lib/launch/record';
 import { fullRecord, passingEnv, passingRepo, TEST_OWNER, TODAY } from '../../helpers/launch';
 import { REPO_ROOT } from '../../helpers/repo-files';
+import type { EnvRecord } from '@/lib/startup-checks';
 
 const composeText = readFileSync(path.join(REPO_ROOT, COMPOSE_FILE), 'utf8');
 
-function inputs(env: Record<string, string>): ChecklistInputs {
+function inputs(env: EnvRecord): ChecklistInputs {
     return { today: TODAY, env, repo: passingRepo(), record: parseLaunchRecord(fullRecord(), TODAY, TEST_OWNER), repoPathCommitted: () => true };
 }
-const gate = (id: string, env: Record<string, string>) => judgeGate(LAUNCH_GATES.find((g) => g.id === id)!, inputs(env));
+const gate = (id: string, env: EnvRecord) => judgeGate(LAUNCH_GATES.find((g) => g.id === id)!, inputs(env));
 
 describe('interpolation, as Compose does it', () => {
     it('reads the forms the compose file uses', () => {
@@ -83,7 +84,7 @@ describe('the production compose file', () => {
 
 describe('the compose-variables gate', () => {
     it('names each missing variable, a password that is not URL-safe and a revision that is not a commit', () => {
-        const env = { ...passingEnv(), REDIS_PASSWORD: ['has@and', 'in-it-and-long-enough-0001'].join('/'), TEI_MODEL_REVISION: 'main' };
+        const env: Record<string, string> = { ...passingEnv(), REDIS_PASSWORD: ['has@and', 'in-it-and-long-enough-0001'].join('/'), TEI_MODEL_REVISION: 'main' };
         delete env.POSTGRES_PASSWORD;
         expect(gate('compose-variables', env).reasons).toEqual([
             { code: 'COMPOSE_VARIABLE_MISSING', detail: 'POSTGRES_PASSWORD' },

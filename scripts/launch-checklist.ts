@@ -92,7 +92,7 @@ function containerEnv(envFile: EnvRecord): EnvRecord {
     const text = readAtHead(REPO_ROOT, COMPOSE_FILE);
     if (text === null) fail(`${COMPOSE_FILE} is not committed at HEAD.`);
     try {
-        return containerEnvironment(envFile as Record<string, string>, text).env;
+        return containerEnvironment(envFile, text).env;
     } catch (err) {
         fail(`${COMPOSE_FILE} cannot be read as Compose would (${err instanceof ComposeEnvError ? err.code : 'error'}).`);
     }

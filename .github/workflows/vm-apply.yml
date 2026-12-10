@@ -1,0 +1,77 @@
+# VM apply — one named WRITE to the production VM (7.4, D47), from a fixed list: the write-side sibling of VM check.
+#
+#   - DISPATCH ONLY, FROM MAIN, the commit deployed is the commit dispatched (github.sha): apply.sh refuses one that
+#     is not on origin/main, whose commits alone have published images.
+#   - THE `production` ENVIRONMENT GUARDS IT, as for VM check: its secret, main only, the owner's approval. The owner
+#     reads the run's commit before approving.
+#   - A FIXED LIST, NO FREE TEXT. preflight (changes nothing that runs), apply, rollback, backup-now, restore-drill:
+#     deploy/vm-apply/remote.sh. Every apply runs its preflight first, in the same run.
+#   - PUBLIC LOGS. APPLY_PUBLIC_LOG=1: the VM prints step names and states; each tool's own output stays in a
+#     root-only log on the VM.
+#
+# Pinned by tests/unit/vm-workflows.test.ts.
+name: VM apply
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: The action (deploy/vm-apply/remote.sh)
+        required: true
+        type: choice
+        default: preflight
+        options: [preflight, apply, rollback, backup-now, restore-drill]
+      environment_name:
+        description: The stack
+        required: true
+        type: choice
+        default: staging
+        options: [staging, production]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vm
+  cancel-in-progress: false
+
+jobs:
+  apply:
+    name: VM apply
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: production
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          # apply.sh asks git whether the commit is on origin/main.
+          fetch-depth: 0
+      - name: Install the SSH key
+        env:
+          KEY: ${{ secrets.VM_SSH_PRIVATE_KEY }}
+          KNOWN_HOSTS: ${{ vars.VM_SSH_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          install -d -m 700 "$RUNNER_TEMP/ssh"
+          printf '%s\n' "$KEY" > "$RUNNER_TEMP/ssh/key"; chmod 600 "$RUNNER_TEMP/ssh/key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$RUNNER_TEMP/ssh/known_hosts"
+      - name: Run the action
+        env:
+          VM_SSH_TARGET: ${{ vars.VM_SSH_TARGET }}
+          ACTION_NAME: ${{ inputs.action }}
+          ENVIRONMENT: ${{ inputs.environment_name }}
+          COMMIT: ${{ github.sha }}
+          APPLY_PUBLIC_LOG: '1'
+        run: |
+          set -euo pipefail
+          export VM_SSH_OPTIONS="-i $RUNNER_TEMP/ssh/key -o UserKnownHostsFile=$RUNNER_TEMP/ssh/known_hosts -o StrictHostKeyChecking=yes"
+          case "$ACTION_NAME" in
+            preflight) ACTION=apply CONFIRM=0 bash deploy/apply.sh ;;
+            apply|rollback|backup-now|restore-drill) ACTION="$ACTION_NAME" CONFIRM=1 bash deploy/apply.sh ;;
+            *) echo "unknown action" >&2; exit 1 ;;
+          esac
+      - name: Remove the SSH key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/ssh"

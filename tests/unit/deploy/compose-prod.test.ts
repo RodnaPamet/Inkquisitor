@@ -1,0 +1,163 @@
+/**
+ * deploy/docker-compose.prod.yml, the repo-canonical production and staging stack (7.4, D47). Each assertion is one a
+ * careless edit undoes with nothing failing until a deploy: a secret inlined or defaulted, a port published to the
+ * world, an image that floats, an auto-updater, a service with no health check, the exporter's sandbox options lost,
+ * the embedding model changed, a migration run from a web start. Parsed as YAML (anchors and merge keys resolved),
+ * so each is on a value. Where the Docker CLI is installed, Compose itself also reads the file with dummy values.
+ */
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { parse } from 'yaml';
+import { PRODUCTION_EMBEDDING } from '@/lib/launch/checklist';
+import { REPO_ROOT } from '../../helpers/repo-files';
+
+const FILE = path.join(REPO_ROOT, 'deploy/docker-compose.prod.yml');
+const text = readFileSync(FILE, 'utf8');
+/** The file with its comments removed: what Compose reads. */
+const code = text.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
+
+interface Service {
+    image: string;
+    profiles?: string[];
+    ports?: string[];
+    environment?: Record<string, string>;
+    env_file?: unknown;
+    healthcheck?: { test: string[] };
+    security_opt?: string[];
+    command?: string[];
+    entrypoint?: string[];
+    restart?: string;
+    logging?: { driver: string; options: Record<string, string> };
+    mem_limit?: string;
+    networks?: unknown;
+}
+const doc = parse(text, { merge: true }) as { name: string; services: Record<string, Service>; networks: Record<string, unknown>; volumes: Record<string, unknown> };
+const services = doc.services;
+
+const APP_SERVICES = ['web', 'worker', 'exporter', 'migrate'];
+const LONG_RUNNING = Object.keys(services).filter((s) => s !== 'migrate');
+
+describe('the production compose file', () => {
+    it('is named per environment and runs the stack D47 decided, with no scheduler container and no auto-updater', () => {
+        expect(doc.name).toBe('inkquisitor-${DEPLOY_ENVIRONMENT:?DEPLOY_ENVIRONMENT is required (production or staging); deploy/apply.sh sets it}');
+        expect(Object.keys(services).sort()).toEqual(['caddy', 'clamav', 'exporter', 'migrate', 'pgbouncer', 'postgres', 'redis', 'tei', 'web', 'worker']);
+        expect(code).not.toMatch(/watchtower|ouroboros|diun/i);
+    });
+
+    it('every secret is a `:?` reference: never inlined, never defaulted', () => {
+        for (const name of ['POSTGRES_PASSWORD', 'REDIS_PASSWORD', 'DATA_ENCRYPTION_KEY', 'AUTH_SECRET']) {
+            const refs = code.match(new RegExp(`\\$\\{${name}[^}]*\\}`, 'g')) ?? [];
+            expect([name, refs.length > 0]).toEqual([name, true]);
+            for (const r of refs) expect(r.startsWith(`\${${name}:?`)).toBe(true);
+        }
+        expect(code).not.toMatch(/\$\{[A-Z_]*(PASSWORD|SECRET|KEY)[A-Z_]*:-/);
+    });
+
+    it('only Caddy publishes ports, and only 80 and 443; any other published port would bind 127.0.0.1', () => {
+        for (const [name, s] of Object.entries(services)) {
+            if (name === 'caddy') expect(s.ports).toEqual(['80:80', '443:443', '443:443/udp']);
+            else for (const p of s.ports ?? []) expect([name, p.startsWith('127.0.0.1:')]).toEqual([name, true]);
+        }
+        expect(services.caddy.profiles).toEqual(['edge']);
+    });
+
+    it('every image is pinned: ours by the commit apply.sh names, every other by version and digest', () => {
+        for (const [name, s] of Object.entries(services)) {
+            if (APP_SERVICES.includes(name)) {
+                const repo = name === 'exporter' ? 'inkquisitor-exporter' : 'inkquisitor';
+                expect(s.image).toMatch(new RegExp(`^ghcr\\.io/rodnapamet/${repo}:\\$\\{INKQUISITOR_IMAGE_TAG:\\?`));
+            } else {
+                expect([name, s.image]).toEqual([name, expect.stringMatching(/^[a-z0-9./_-]+:[A-Za-z0-9._-]+@sha256:[0-9a-f]{64}$/)]);
+            }
+        }
+    });
+
+    it('the Postgres image is the one deploy/postgres builds, by its immutable per-build tag', () => {
+        expect(services.postgres.image).toMatch(/^ghcr\.io\/rodnapamet\/inkquisitor-postgres:16-alpine-pgvector[0-9.]+-\d{8}-[0-9a-f]{9}@sha256:/);
+    });
+
+    it('every long-running service has a health check and a restart policy, and rotates its logs', () => {
+        for (const name of LONG_RUNNING) {
+            const s = services[name];
+            expect([name, Array.isArray(s.healthcheck?.test)]).toEqual([name, true]);
+            expect([name, s.restart]).toEqual([name, 'unless-stopped']);
+            expect([name, s.logging?.driver, s.logging?.options['max-size']]).toEqual([name, 'json-file', '10m']);
+        }
+        // the app's health checks call the product's probes, not a port
+        expect(services.web.healthcheck!.test.join(' ')).toContain('/api/readyz');
+        expect(services.worker.healthcheck!.test.join(' ')).toContain('dist/worker-healthcheck.mjs');
+        expect(services.exporter.healthcheck!.test.join(' ')).toContain('dist/exporter-healthcheck.mjs');
+    });
+
+    it('the exporter keeps its sandbox options: the pinned seccomp profile, never unconfined seccomp', () => {
+        expect(services.exporter.security_opt).toEqual(['seccomp=./exporter/seccomp.json', 'apparmor=unconfined', 'systempaths=unconfined']);
+        expect(code).not.toMatch(/seccomp[=:]unconfined|privileged:\s*true/);
+    });
+
+    it('migrations run only as the `migrate` tool, never from a web start', () => {
+        expect(services.migrate.profiles).toEqual(['tools']);
+        expect(services.migrate.entrypoint).toEqual(['./node_modules/.bin/prisma', 'migrate', 'deploy']);
+        expect(services.web.environment?.MIGRATE_ON_START).toBe('0');
+    });
+
+    it('every app service reads the env file and gets the production embedding model from this file', () => {
+        for (const name of APP_SERVICES) {
+            const e = services[name].environment!;
+            expect(services[name].env_file).toEqual([{ path: expect.stringContaining('${INKQUISITOR_ENV_FILE:?'), required: true }]);
+            expect([name, e.EMBEDDING_PROVIDER, e.EMBEDDING_TEI_MODEL, e.EMBEDDING_TEI_DIMENSIONS, e.EMBEDDING_TEI_QUERY_PREFIX, e.EMBEDDING_TEI_PASSAGE_PREFIX]).toEqual([
+                name,
+                'tei',
+                PRODUCTION_EMBEDDING.model,
+                String(PRODUCTION_EMBEDDING.dimensions),
+                PRODUCTION_EMBEDDING.queryPrefix,
+                PRODUCTION_EMBEDDING.passagePrefix,
+            ]);
+            expect(e.NODE_ENV).toBe('production');
+        }
+        const tei = services.tei.command!;
+        expect(tei.slice(0, 2)).toEqual(['--model-id', PRODUCTION_EMBEDDING.model]);
+        expect(tei[tei.indexOf('--revision') + 1]).toMatch(/^\$\{TEI_MODEL_REVISION:\?/);
+        // TEI gets no env file: no secret of the stack reaches it
+        expect(services.tei.env_file).toBeUndefined();
+    });
+
+    it('the edge network is the only one shared by the two projects', () => {
+        expect(doc.networks.edge).toEqual({ name: 'inkquisitor-edge', external: true });
+        for (const [name, s] of Object.entries(services)) {
+            const nets = s.networks === undefined ? [] : Array.isArray(s.networks) ? s.networks : Object.keys(s.networks as object);
+            if (nets.includes('edge')) expect(['caddy', 'web']).toContain(name);
+        }
+    });
+
+    it('the Caddyfile serves the domains D47 named, and staging is not indexed', () => {
+        const caddy = readFileSync(path.join(REPO_ROOT, 'deploy/caddy/Caddyfile'), 'utf8');
+        expect(caddy).toMatch(/^prosveta\.club \{/m);
+        expect(caddy).toMatch(/reverse_proxy web-production:3000/);
+        expect(caddy).toMatch(/^staging\.prosveta\.club \{[\s\S]*?X-Robots-Tag "noindex, nofollow"[\s\S]*?reverse_proxy web-staging:3000/m);
+    });
+
+    it('Compose itself accepts the file with every required variable set, and refuses it with one missing', () => {
+        const probe = spawnSync('docker', ['compose', 'version'], { encoding: 'utf8' });
+        if (probe.error || probe.status !== 0) {
+            // CI's runners carry the Docker CLI; a machine without it is checked by the parsed assertions above.
+            expect(process.env.CI).toBeFalsy();
+            return;
+        }
+        const dir = mkdtempSync(path.join(os.tmpdir(), 'compose-prod-'));
+        const envFile = path.join(dir, 'production.env');
+        const vars = ['POSTGRES_PASSWORD=p0', 'REDIS_PASSWORD=r0', 'DATA_ENCRYPTION_KEY=k0', 'AUTH_SECRET=a0', `TEI_MODEL_REVISION=${'0'.repeat(40)}`];
+        writeFileSync(envFile, `${vars.join('\n')}\n`);
+        const run = (extra: Record<string, string>) =>
+            spawnSync('docker', ['compose', '--env-file', envFile, '--file', FILE, '--profile', 'edge', '--profile', 'tools', 'config', '--quiet'], {
+                encoding: 'utf8',
+                env: { PATH: process.env.PATH, HOME: process.env.HOME, DEPLOY_ENVIRONMENT: 'production', INKQUISITOR_IMAGE_TAG: `sha-${'0'.repeat(40)}`, INKQUISITOR_ENV_FILE: envFile, ...extra } as unknown as NodeJS.ProcessEnv,
+            });
+        expect(run({}).status).toBe(0);
+        writeFileSync(envFile, `${vars.slice(1).join('\n')}\n`);
+        const refused = run({});
+        expect(refused.status).not.toBe(0);
+        expect(refused.stderr).toContain('POSTGRES_PASSWORD');
+    });
+});

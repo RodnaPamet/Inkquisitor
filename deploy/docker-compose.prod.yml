@@ -80,6 +80,8 @@ x-app-environment: &app-environment
     # Stored objects (export files, covers) on a named volume this stack backs up nightly (deploy/backup/backup.sh).
     STORAGE_PROVIDER: local
     FILE_STORAGE_ROOT: /data/storage
+    # Errors reach Sentry tagged with the project's environment (production or staging), never a value typed twice.
+    SENTRY_ENVIRONMENT: ${DEPLOY_ENVIRONMENT:?DEPLOY_ENVIRONMENT is required; deploy/apply.sh sets it}
     # Caddy is the one proxy in front of the app: the client address is the last X-Forwarded-For entry.
     TRUSTED_PROXY_HOPS: '1'
     # The production embedding model (D41, issue #89): nomic-embed-text-v1.5 in the TEI service below, 768 dimensions,

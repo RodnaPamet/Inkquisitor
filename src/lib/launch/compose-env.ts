@@ -17,6 +17,7 @@
  * but through the returned record, which the checklist reads as it reads the env file (never printed).
  */
 import { parse } from 'yaml';
+import type { EnvRecord } from '@/lib/startup-checks';
 
 export const COMPOSE_FILE = 'deploy/docker-compose.prod.yml';
 /** The service whose environment the CONFIG gates judge. */
@@ -119,7 +120,7 @@ export function composeServiceEnvironment(composeText: string, vars: Vars, servi
 }
 
 /** The env file as the web container sees it, and the required variables the env file leaves unset. */
-export function containerEnvironment(envFile: Readonly<Record<string, string>>, composeText: string): { env: Record<string, string>; missing: string[] } {
+export function containerEnvironment(envFile: EnvRecord, composeText: string): { env: EnvRecord; missing: string[] } {
     const vars = { ...envFile, ...APPLY_TIME_VARIABLES };
     const { environment, missing } = composeServiceEnvironment(composeText, vars);
     return { env: { ...envFile, ...environment }, missing };

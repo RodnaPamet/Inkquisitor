@@ -11,6 +11,7 @@
  *   dist/worker-healthcheck.mjs   its container healthcheck
  *   dist/exporter.mjs             the exporter (Phase 6.2: the export queue only; its own image)
  *   dist/exporter-healthcheck.mjs its container healthcheck
+ *   dist/restore-verify.mjs       the restore drill's verification (7.4; deploy/backup/restore-drill.sh)
  *
  * Lifted from inflect-compliance's `scripts/build-worker.mjs`, cut to the entry
  * points this repository has.
@@ -98,3 +99,5 @@ await build({ ...common, entryPoints: ['scripts/worker.ts'], outfile: path.join(
 await build({ ...common, entryPoints: ['scripts/worker-healthcheck.ts'], outfile: path.join(outdir, 'worker-healthcheck.mjs') });
 await build({ ...common, entryPoints: ['scripts/exporter.ts'], outfile: path.join(outdir, 'exporter.mjs') });
 await build({ ...common, entryPoints: ['scripts/exporter-healthcheck.ts'], outfile: path.join(outdir, 'exporter-healthcheck.mjs') });
+// The restore drill's verification (7.4): run in the app image against a scratch restore, never by the stack itself.
+await build({ ...common, entryPoints: ['scripts/restore-verify.ts'], outfile: path.join(outdir, 'restore-verify.mjs') });

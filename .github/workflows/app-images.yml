@@ -1,0 +1,132 @@
+# App images — the app image and the exporter image, built, scanned, then
+# published to GHCR under the commit they were built from (7.4, D47).
+#
+#   ghcr.io/rodnapamet/inkquisitor:sha-<commit>           (web, worker, migrate)
+#   ghcr.io/rodnapamet/inkquisitor-exporter:sha-<commit>  (the exporter)
+#
+#   - MAIN ONLY. A push to main, or a dispatch from main. A dispatch from any
+#     other branch would publish an image built from unreviewed files under a
+#     tag deploy/apply.sh would accept.
+#   - ONE TAG, IMMUTABLE. `sha-<the full commit>` and nothing else: no
+#     `latest`, no moving tag. A deployment names the commit it runs
+#     (INKQUISITOR_IMAGE_TAG, set by deploy/apply.sh), so nothing auto-updates
+#     a running stack and a rollback is a deploy of an older commit.
+#   - BUILD -> SCAN -> PUSH, per image, on one runner. The gate is ci.yml's
+#     Docker job's: Trivy CRITICAL,HIGH, fixable only, blocking. The push sends
+#     the bytes Trivy saw (a local tag), never a second build.
+#   - NOT A CHECK. ci.yml's jobs are the required checks and this workflow
+#     touches none of them; it publishes what they already gated.
+#
+# Pinned by tests/unit/app-images-workflow.test.ts.
+name: App images
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: app-images-${{ github.sha }}
+  cancel-in-progress: false
+
+# Least privilege: the workflow reads the code; only the publishing job may
+# write the packages.
+permissions:
+  contents: read
+
+env:
+  REGISTRY: ghcr.io
+  APP_IMAGE: rodnapamet/inkquisitor
+  EXPORTER_IMAGE: rodnapamet/inkquisitor-exporter
+
+jobs:
+  publish:
+    name: Build, scan and publish the app images
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # A job's block replaces the workflow's, so it restates contents: read.
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@v4
+        with:
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
+
+      # Loaded into this runner's daemon and nowhere else; the registry does
+      # not see either image until the push step, downstream of both gates.
+      - name: Build the app image (load locally, NO push)
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: Dockerfile
+          push: false
+          load: true
+          platforms: linux/amd64
+          tags: inkquisitor:publish-${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha
+      - name: 'Gate: Trivy of the app image (CRITICAL,HIGH, fixable)'
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: inkquisitor:publish-${{ github.sha }}
+          format: table
+          exit-code: '1'
+          ignore-unfixed: true
+          vuln-type: os,library
+          severity: CRITICAL,HIGH
+          timeout: '15m'
+
+      - name: Build the exporter image (load locally, NO push)
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: deploy/exporter/Dockerfile
+          push: false
+          load: true
+          platforms: linux/amd64
+          tags: inkquisitor-exporter:publish-${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=inkquisitor-exporter
+      - name: 'Gate: Trivy of the exporter image (CRITICAL,HIGH, fixable)'
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: inkquisitor-exporter:publish-${{ github.sha }}
+          format: table
+          exit-code: '1'
+          ignore-unfixed: true
+          vuln-type: os,library
+          severity: CRITICAL,HIGH
+          timeout: '15m'
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # PUSH THE BYTES TRIVY SAW, by tagging the local images, never by a
+      # second build. Both gates passed before either push.
+      - name: Push the scanned images
+        run: |
+          set -euo pipefail
+          TAG="sha-${GITHUB_SHA}"
+          for pair in "inkquisitor:${APP_IMAGE}" "inkquisitor-exporter:${EXPORTER_IMAGE}"; do
+            LOCAL="${pair%%:*}:publish-${GITHUB_SHA}"
+            REMOTE="${REGISTRY}/${pair#*:}:${TAG}"
+            docker image inspect "${LOCAL}" > /dev/null
+            docker tag "${LOCAL}" "${REMOTE}"
+            docker push "${REMOTE}"
+            echo "| \`${REMOTE}\` | published |" >> "$GITHUB_STEP_SUMMARY"
+          done
