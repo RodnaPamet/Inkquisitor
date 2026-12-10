@@ -144,6 +144,8 @@ export async function startOnboarding(ctx: WorkspaceRequestContext, input: unkno
     return runInWorkspaceContext(ctx, async (db) => {
         await BookRepository.lockBookCount(db, ctx.workspaceId);
         const state = await OnboardingRepository.ensure(db, ctx.workspaceId, ctx.userId);
+        // The row before any audit row (the bible's create below appends one): the order "skip for now" takes them in.
+        await OnboardingRepository.lock(db, ctx.workspaceId, ctx.userId);
         if (state.bookId && state.premiseElementId && (await BookRepository.find(db, ctx.workspaceId, state.bookId))) {
             throw new ConflictError('You have already started a book here.', { reason: 'ALREADY_STARTED', bookId: state.bookId, premiseElementId: state.premiseElementId });
         }

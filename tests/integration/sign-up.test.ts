@@ -205,6 +205,17 @@ describe('linking across providers', () => {
         expect(new Set(results.map((r) => r.userId)).size).toBe(1);
         expect(await prisma.user.count({ where: { email } })).toBe(1);
     });
+
+    it('two PROVIDERS\' first sign-ins for one new address at once make one account with both links, and neither fails', async () => {
+        for (let i = 0; i < 4; i++) {
+            const email = uniqueEmail('two-providers');
+            const results = await Promise.all([resolveSocialSignIn(google(email), noMail), resolveSocialSignIn(apple(email), noMail), resolveSocialSignIn(microsoft(email), noMail)]);
+            expect(new Set(results.map((r) => r.userId)).size).toBe(1);
+            const all = await everythingFor(email);
+            expect(all!.accounts.map((a) => a.provider).sort()).toEqual(['apple', 'azure-ad', 'google']);
+            expect(all!.memberships).toHaveLength(1);
+        }
+    });
 });
 
 describe('the NextAuth configuration', () => {

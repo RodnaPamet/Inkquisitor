@@ -289,15 +289,16 @@ export async function resolveSocialSignIn(identity: SocialIdentity, deps: SignIn
     const email = normaliseEmail(raw);
     if (!looksLikeEmail(email) || email.length > EMAIL_MAX) throw new UnvouchedEmailError(identity.provider);
 
+    const proved = { email, name: cleanName(identity.name), image: identity.image ?? null, method: identity.provider, link: { provider: identity.provider, providerAccountId: identity.providerAccountId } };
     try {
-        return await resolveByProvedEmail(
-            { email, name: cleanName(identity.name), image: identity.image ?? null, method: identity.provider, link: { provider: identity.provider, providerAccountId: identity.providerAccountId } },
-            deps,
-        );
+        return await resolveByProvedEmail(proved, deps);
     } catch (err) {
         // Two first sign-ins of one identity at once: the loser finds the winner's link.
         const again = await runWithoutRls({ reason: 'auth-identity' }, (db) => UserRepository.findByAccount(db, identity.provider, identity.providerAccountId));
         if (again) return { userId: again.userId, outcome: 'existing' };
+        // Two PROVIDERS' first sign-ins for one new address at once: the loser's account was made by the winner a
+        // moment ago, so its own vouched identity is linked to it, as it would have been a moment later.
+        if (err instanceof ConflictError && (err.details as { reason?: unknown } | undefined)?.reason === 'EMAIL_ALREADY_REGISTERED') return resolveByProvedEmail(proved, deps);
         throw err;
     }
 }

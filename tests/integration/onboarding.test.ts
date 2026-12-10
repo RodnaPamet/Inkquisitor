@@ -220,6 +220,17 @@ describe('skip and the tour', () => {
         expect(await prisma.auditLog.count({ where: { workspaceId: owner.workspaceId, action: 'ONBOARDING_SKIPPED' } })).toBe(1);
     });
 
+    it('a start and a skip at the same moment both land (the row is taken before any audit row, in both)', async () => {
+        for (let i = 0; i < 6; i++) {
+            const { ctx } = await fresh();
+            // The member's row exists already, so neither waits on the other's insert.
+            await markTour(ctx, { seen: 'BIBLE' });
+            const [started] = await Promise.all([startOnboarding(ctx, { concept: CONCEPT, genre: 'fantasy', audience: 'adult' }), skipOnboarding(ctx)]);
+            const view = await getOnboarding(ctx);
+            expect(view).toMatchObject({ bookId: started.bookId, premiseElementId: started.premiseElementId, skipped: true });
+        }
+    });
+
     it('shows the tour to a member who onboarded, names the widest gap by the bible’s own labels, and goes away when seen or hidden', async () => {
         const { ctx } = await fresh();
         const book = await createBook(ctx, { title: 'No tour here' });

@@ -30,6 +30,15 @@ export const OnboardingRepository = {
         });
     },
 
+    /**
+     * Take the member's row FOR UPDATE. `startOnboarding` writes the row AFTER the bible's own create has appended an
+     * audit row (the audit lock is held to commit), while `skipOnboarding` writes the row and THEN audits: taking the
+     * row first here gives both the one order, row then audit (CLAUDE.md, "AUDIT LAST"), so the two never deadlock.
+     */
+    async lock(db: Db, workspaceId: string, userId: string): Promise<void> {
+        await db.$queryRaw`SELECT "id" FROM "OnboardingState" WHERE "workspaceId" = ${workspaceId} AND "userId" = ${userId} FOR UPDATE`;
+    },
+
     /** The book the welcome page made and its premise entry; only while the row names no book yet (1 when written). */
     async setBook(db: Db, workspaceId: string, userId: string, bookId: string, premiseElementId: string): Promise<number> {
         const res = await db.onboardingState.updateMany({ where: { workspaceId, userId, bookId: null }, data: { bookId, premiseElementId } });
