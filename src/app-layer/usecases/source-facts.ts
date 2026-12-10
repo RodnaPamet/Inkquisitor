@@ -261,15 +261,19 @@ async function decideFactInTx(db: PrismaTx, ctx: WorkspaceRequestContext, fact: 
 export async function decideFact(ctx: WorkspaceRequestContext, factId: string, decision: 'CONFIRM' | 'REJECT'): Promise<{ id: string; status: FactStatus }> {
     await assertPermission(ctx, 'bible.edit');
     if (decision !== 'CONFIRM' && decision !== 'REJECT') throw new ValidationError('Unknown decision.', { reason: 'DECISION_INVALID' });
-    return runInWorkspaceContext(ctx, async (db) => {
-        // A fact out of the caller's reach is the same 404 as an unknown one, asked BEFORE the book's writability (a 403
-        // there would tell a collaborator the fact exists); then the 7.1 review (#97): a book library's fact is decided
-        // only while its book is writable; and a series fact only by a full member (D46 answer 12).
+    // A fact out of the caller's reach is the same 404 as an unknown one, asked BEFORE the book's writability (a 403
+    // there would tell a collaborator the fact exists), in a read of its own so the write's transaction still opens
+    // with the writability seam; then the 7.1 review (#97): a book library's fact is decided only while its book is
+    // writable; and a series fact only by a full member (D46 answer 12). `requireFact` asks the scope again in the write.
+    const sourceId = await runInWorkspaceContext(ctx, async (db) => {
         const peek = /^[a-z0-9]{1,64}$/.test(factId) ? await StoryFactRepository.find(db, ctx.workspaceId, factId) : null;
         if (!peek) throw new NotFoundError('Fact not found.');
-        const reached = await requireSource(db, ctx, peek.sourceId);
-        await assertSourceWritable(db, ctx, peek.sourceId);
-        await assertSeriesWritable(ctx, reached);
+        await requireSource(db, ctx, peek.sourceId);
+        return peek.sourceId;
+    });
+    return runInWorkspaceContext(ctx, async (db) => {
+        await assertSourceWritable(db, ctx, sourceId);
+        await assertSeriesWritable(ctx, await requireSource(db, ctx, sourceId));
         const fact = await requireFact(db, ctx, factId);
         if (fact.supersededAt) throw new ConflictError('This fact has been replaced.', { reason: 'FACT_SUPERSEDED' });
         await decideFactInTx(db, ctx, fact, decision);

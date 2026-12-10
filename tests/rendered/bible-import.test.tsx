@@ -50,8 +50,8 @@ const REPORT: BundleImportReport = {
 
 beforeEach(() => refresh.mockClear());
 
-function board(canEdit = true) {
-    return render(<BookBoard workspaceSlug={SLUG} book={BOOK} kinds={kindSummaries()} board={boardOf([])} canEdit={canEdit} />);
+function board(canEdit = true, canExportBible = true) {
+    return render(<BookBoard workspaceSlug={SLUG} book={BOOK} kinds={kindSummaries()} board={boardOf([])} canEdit={canEdit} canExportBible={canExportBible} />);
 }
 
 function openImport() {
@@ -99,11 +99,17 @@ describe('export', () => {
         expect(screen.queryByRole('button', { name: 'Import' })).toBeNull();
     });
 
+    it('offers neither download to a viewer without bible.export (an editor or a beta reader, D46 answer 11)', () => {
+        board(false, false);
+        expect(screen.queryByRole('button', { name: 'Export Markdown' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Export PDF' })).toBeNull();
+    });
+
     it('saves the file the API answers, under the name it gives', async () => {
         const calls = exportFetch({ status: 200, body: 'PK', type: 'application/zip', disposition: 'attachment; filename="the-salt-roads-bible.zip"' });
         render(
             <>
-                <BookBoard workspaceSlug={SLUG} book={BOOK} kinds={kindSummaries()} board={boardOf([])} canEdit={false} />
+                <BookBoard workspaceSlug={SLUG} book={BOOK} kinds={kindSummaries()} board={boardOf([])} canEdit={false} canExportBible />
                 <Toaster />
             </>,
         );
@@ -120,7 +126,7 @@ describe('export', () => {
         });
         render(
             <>
-                <BookBoard workspaceSlug={SLUG} book={BOOK} kinds={kindSummaries()} board={boardOf([])} canEdit={false} />
+                <BookBoard workspaceSlug={SLUG} book={BOOK} kinds={kindSummaries()} board={boardOf([])} canEdit={false} canExportBible />
                 <Toaster />
             </>,
         );
