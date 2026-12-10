@@ -45,6 +45,7 @@ export default async function StoryMapPage({ params }: { params: Promise<{ works
             relationOptions={Object.fromEntries(drawn.map((k) => [k, relationOptionsFor(k)]))}
             fieldDefs={Object.fromEntries(drawn.map((k) => [k, fieldDefsFor(k)]))}
             canEdit={canEdit}
+            showPresence
         />
     );
 }

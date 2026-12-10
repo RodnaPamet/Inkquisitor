@@ -46,6 +46,9 @@ export const BOOK_TABLE_FILES: readonly BookTableFile[] = [
     { table: 'materialAnswers', path: 'materials/answers.jsonl', page: 200, describe: 'Every answer you gave in a materials interview (logline, synopsis, query letter, blurb, comparable titles, series, store listing), every revision of it.' },
     { table: 'materialVersions', path: 'materials/versions.jsonl', page: 100, describe: 'Every version of every draft from your answers and of your edits to it: each sentence, and the answers and facts it cites.' },
     { table: 'queryLetterVariants', path: 'materials/query-letter-variants.jsonl', page: 200, describe: 'Your query letter’s variants for named agents: the agent’s name and your personal line.' },
+    { table: 'commentThreads', path: 'collaboration/comment-threads.jsonl', page: 200, describe: 'Every comment thread on the book: what it is about (a bible entry, a relation, a scene or a proposed change) and whether it was resolved.' },
+    { table: 'comments', path: 'collaboration/comments.jsonl', page: 200, describe: 'Every comment in those threads: its text, who wrote it and when.' },
+    { table: 'editorQuestions', path: 'collaboration/editor-questions.jsonl', page: 200, describe: 'Every question a collaborator wrote for one of your interviews, and whether it was asked.' },
 ];
 
 /** The other files of a book's folder. */
@@ -77,4 +80,5 @@ export const NOT_INCLUDED: readonly string[] = [
     'Prose-check notes and the nightly readings’ bookkeeping: worked out again from your text.',
     'Model-call records: what each call cost and how it ended, holding no text.',
     'Files made on a book’s Exports page (DOCX, EPUB, PDF, the bible’s Markdown) and the covers uploaded for them: each export is made again from its book, and a cover is the image you uploaded.',
+    'Invitations and read-only share links: only a fingerprint of each link is kept, so a link cannot be exported, and the people you invited are in workspace.json.',
 ];

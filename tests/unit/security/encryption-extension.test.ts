@@ -216,6 +216,8 @@ describe('wiring', () => {
             QueryLetterVariant: ['agentName', 'personalLine'],
             AuthorBioAnswer: ['text'],
             AuthorBioVersion: ['content'],
+            Comment: ['body'],
+            EditorQuestion: ['text'],
         });
         expect(compileManifest(ENCRYPTED_FIELDS).isEmpty).toBe(false);
     });

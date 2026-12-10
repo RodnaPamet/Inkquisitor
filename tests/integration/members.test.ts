@@ -102,6 +102,16 @@ describe('requirePermission at the route', () => {
         session.userId = owner.userId;
         expect((await call(PATCH, 'PATCH', editorMembershipId, { role: 'ADMIN' })).status).toBe(400);
     });
+
+    it('a malformed body → 400, never a 500 (read through readJsonBody)', async () => {
+        session.userId = owner.userId;
+        const req = new NextRequest(`http://localhost/api/w/${owner.workspaceSlug}/members/${editorMembershipId}`, {
+            method: 'PATCH',
+            headers: { 'content-type': 'application/json', 'x-forwarded-for': '198.51.100.20' },
+            body: '{"role": ',
+        });
+        expect((await PATCH(req, { params: Promise.resolve({ workspaceSlug: owner.workspaceSlug, membershipId: editorMembershipId }) })).status).toBe(400);
+    });
 });
 
 describe('the usecase holds its own rules', () => {

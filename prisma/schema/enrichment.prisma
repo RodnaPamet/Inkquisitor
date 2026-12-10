@@ -145,6 +145,11 @@ model EnrichmentProposal {
   scene     ManuscriptScene?     @relation("EnrichmentProposalScene", fields: [workspaceId, bookId, sceneId], references: [workspaceId, bookId, id], onDelete: Cascade)
   citations EnrichmentCitation[]
 
+  /// Phase 7.3 (D46): comment threads on this proposal.
+  commentThreads CommentThread[]
+
+  /// Phase 7.3: the same-book key a comment thread's subject names.
+  @@unique([workspaceId, bookId, id])
   @@unique([workspaceId, sessionId, id])
   /// A session's proposals, in the order they were made (the review page).
   @@index([workspaceId, sessionId, createdAt])

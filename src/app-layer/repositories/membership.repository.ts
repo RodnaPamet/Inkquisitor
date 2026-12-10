@@ -10,9 +10,17 @@ import type { Prisma, WorkspaceRole } from '@prisma/client';
 
 type Db = Prisma.TransactionClient;
 
+/** Phase 7.3: the books one collaborator's membership may name (more than any invitation or grant change allows). */
+export const MEMBERSHIP_GRANTS_READ_MAX = 200;
+
 export const MembershipRepository = {
-    create(db: Db, data: { workspaceId: string; userId: string; role: WorkspaceRole }) {
+    create(db: Db, data: { workspaceId: string; userId: string; role: WorkspaceRole; collaboratorKind?: string | null }) {
         return db.workspaceMembership.create({ data, select: { id: true, role: true } });
+    },
+
+    /** Phase 7.3 (D46): the workspace's collaborators, counted (`COLLABORATORS_MAX`). */
+    countCollaborators(db: Db, workspaceId: string) {
+        return db.workspaceMembership.count({ where: { workspaceId, collaboratorKind: { not: null } } });
     },
 
     /**
@@ -26,7 +34,11 @@ export const MembershipRepository = {
                 id: true,
                 slug: true,
                 name: true,
-                memberships: { where: { userId }, select: { id: true, role: true }, take: 1 },
+                memberships: {
+                    where: { userId },
+                    select: { id: true, role: true, collaboratorKind: true, bookGrants: { select: { bookId: true }, take: MEMBERSHIP_GRANTS_READ_MAX } },
+                    take: 1,
+                },
             },
         });
     },
@@ -50,25 +62,43 @@ export const MembershipRepository = {
             where: { workspaceId },
             orderBy: { createdAt: 'asc' },
             take,
-            select: { id: true, role: true, createdAt: true, user: { select: { id: true, name: true, email: true } } },
+            select: {
+                id: true,
+                role: true,
+                collaboratorKind: true,
+                createdAt: true,
+                user: { select: { id: true, name: true, email: true } },
+                bookGrants: { select: { bookId: true }, take: MEMBERSHIP_GRANTS_READ_MAX },
+            },
         });
     },
 
     find(db: Db, workspaceId: string, membershipId: string) {
         return db.workspaceMembership.findFirst({
             where: { id: membershipId, workspaceId },
-            select: { id: true, role: true, userId: true },
+            select: { id: true, role: true, userId: true, collaboratorKind: true },
         });
     },
 
     /** `userId`'s own membership in the workspace (the actor's current role, re-read inside a transaction). */
-    findForUser(db: Db, workspaceId: string, userId: string) {
-        return db.workspaceMembership.findFirst({ where: { workspaceId, userId }, select: { id: true, role: true } });
+    /** Phase 7.3 (D46): whether the account with this (normalised) address is a member — ONE exact lookup, never a list scanned. */
+    async hasMemberWithEmail(db: Db, workspaceId: string, email: string): Promise<boolean> {
+        return (await db.workspaceMembership.findFirst({ where: { workspaceId, user: { email } }, select: { id: true } })) !== null;
     },
 
-    /** Phase 4.2: the workspace's longest-standing member of a role (the nightly continuity check runs as an OWNER, else an EDITOR). */
+    findForUser(db: Db, workspaceId: string, userId: string) {
+        return db.workspaceMembership.findFirst({
+            where: { workspaceId, userId },
+            select: { id: true, role: true, collaboratorKind: true, bookGrants: { select: { bookId: true }, take: MEMBERSHIP_GRANTS_READ_MAX } },
+        });
+    },
+
+    /**
+     * Phase 4.2: the workspace's longest-standing member of a role (the nightly continuity check runs as an OWNER, else an
+     * EDITOR). Phase 7.3: a FULL member only — a collaborator (a co-author holds the EDITOR role) is never a job's actor.
+     */
     oldestOfRole(db: Db, workspaceId: string, role: WorkspaceRole) {
-        return db.workspaceMembership.findFirst({ where: { workspaceId, role }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { userId: true, role: true } });
+        return db.workspaceMembership.findFirst({ where: { workspaceId, role, collaboratorKind: null }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { userId: true, role: true } });
     },
 
     countOwners(db: Db, workspaceId: string) {

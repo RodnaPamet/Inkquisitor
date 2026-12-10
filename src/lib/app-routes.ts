@@ -68,6 +68,16 @@ export const APP_ROUTES = {
     proseReview: (workspaceSlug: string) => `/w/${encodeURIComponent(workspaceSlug)}/settings/prose-review`,
     /** Phase 7.1 (D43): the plan, the month's usage against it, checkout and the customer portal (the OWNER's). */
     billing: (workspaceSlug: string) => `/w/${encodeURIComponent(workspaceSlug)}/settings/billing`,
+    /** Phase 7.3 (D46): the OWNER's collaborators and invitations, and the book's share links. */
+    collaborators: (workspaceSlug: string) => `/w/${encodeURIComponent(workspaceSlug)}/settings/collaborators`,
+    /** A book's read-only share links (Phase 7.3, D46; the OWNER's). */
+    bookSharing: (workspaceSlug: string, bookId: string) => `${bookPath(workspaceSlug, bookId)}/sharing`,
+    /** A book's comment threads (Phase 7.3, D46). */
+    bookComments: (workspaceSlug: string, bookId: string) => `${bookPath(workspaceSlug, bookId)}/comments`,
+    /** The page an invitation link opens; its token travels in the fragment (`#t=…`), never to a server. */
+    invite: () => '/invite',
+    /** The page a share link opens, signed out; its token travels in the fragment (`#t=…`). */
+    share: () => '/share',
 } as const;
 
 /**

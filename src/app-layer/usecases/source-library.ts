@@ -68,7 +68,7 @@ import { assertUploadClean } from './bible-import';
 import { requireBook } from './bible-common';
 import { deploymentPackRecordMode } from './interview-packs';
 import { modelUnavailableReason } from './model-calls';
-import { assertSourceWritable, LIBRARY_READ_MAX, requireSource } from './source-common';
+import { assertSeriesWritable, assertSourceWritable, LIBRARY_READ_MAX, requireSource } from './source-common';
 import { assertBookWritable, requireWritableBook } from './book-writability';
 
 export type SourceTarget = { kind: 'book'; bookId: string } | { kind: 'series' };
@@ -156,6 +156,8 @@ function refusalOf(err: SourceRefusal): AppError {
 /** Upload a source (`bible.edit`; the rules in the header). */
 export async function uploadSource(ctx: WorkspaceRequestContext, target: SourceTarget, upload: { bytes: Uint8Array; filename: string }, deps: SourceLibraryDeps = {}): Promise<SourceView> {
     await assertPermission(ctx, 'bible.edit');
+    // Phase 7.3 (D46): the series library is the workspace's: a collaborator adds nothing to it.
+    if (target.kind !== 'book') await assertPermission(ctx, 'workspace.shared');
     // A missing or deleted book is a 404 before the file is scanned or read.
     if (target.kind === 'book') await runInWorkspaceContext(ctx, (db) => requireWritableBook(db, ctx, target.bookId));
     await assertUploadClean(ctx, upload.bytes, { scan: deps.scan }, 'source');
@@ -248,7 +250,8 @@ export async function listBookSources(ctx: WorkspaceRequestContext, bookId: stri
         await requireBook(db, ctx, bookId);
         const library = await SourceLibraryRepository.findForBook(db, ctx.workspaceId, bookId);
         const own = library ? await SourceRepository.listForLibrary(db, ctx.workspaceId, library.id, LIBRARY_READ_MAX) : [];
-        const series = await SourceLibraryRepository.findSeries(db, ctx.workspaceId);
+        // Phase 7.3 (D46 answer 12): the series sources are shown to a reader of the series library (a member or a co-author).
+        const series = ctx.permissions.series.view ? await SourceLibraryRepository.findSeries(db, ctx.workspaceId) : null;
         const seriesRows = series ? await SourceRepository.listForLibrary(db, ctx.workspaceId, series.id, LIBRARY_READ_MAX) : [];
         const opted = new Set(await BookSeriesSourceRepository.listForBook(db, ctx.workspaceId, bookId, LIBRARY_READ_MAX));
         const now = new Date();
@@ -256,9 +259,10 @@ export async function listBookSources(ctx: WorkspaceRequestContext, bookId: stri
     });
 }
 
-/** The workspace's series library (`bible.view`). */
+/** The workspace's series library (`series.view`: every member and a co-author, D46 answer 12). */
 export async function listSeriesSources(ctx: WorkspaceRequestContext): Promise<LibraryListing> {
     await assertPermission(ctx, 'bible.view');
+    await assertPermission(ctx, 'series.view');
     return runInWorkspaceContext(ctx, async (db) => {
         const series = await SourceLibraryRepository.findSeries(db, ctx.workspaceId);
         const rows = series ? await SourceRepository.listForLibrary(db, ctx.workspaceId, series.id, LIBRARY_READ_MAX) : [];
@@ -279,6 +283,7 @@ export async function removeSource(ctx: WorkspaceRequestContext, sourceId: strin
     return runInWorkspaceContext(ctx, async (db) => {
         await assertSourceWritable(db, ctx, sourceId);
         const source = await requireSource(db, ctx, sourceId);
+        await assertSeriesWritable(ctx, source);
         await SourceRepository.lock(db, sourceId);
         await SourceRepository.delete(db, ctx.workspaceId, sourceId);
         await logEvent(ctx, { action: 'SOURCE_REMOVED', entityType: 'Source', entityId: sourceId, details: { scope: source.library.scope, chunks: source.chunkCount, facts: source.factCount } }, { db });
@@ -328,7 +333,7 @@ export async function dispatchIngestion(ctx: WorkspaceRequestContext, sourceId: 
     // A missing source (or a deleted book's) is a 404 before anything about the deployment is said.
     await runInWorkspaceContext(ctx, async (db) => {
         await assertSourceWritable(db, ctx, sourceId);
-        return requireSource(db, ctx, sourceId);
+        await assertSeriesWritable(ctx, await requireSource(db, ctx, sourceId));
     });
     const unavailable = modelUnavailableReason();
     if (unavailable) throw new AiUnavailableError(unavailable);

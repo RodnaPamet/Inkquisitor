@@ -37,7 +37,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
-import { BookOpenCheck, BookText, ClipboardCheck, FileDown, FileText, Flame, Library, MessagesSquare, Plus, Search, Trash2, Upload, Waypoints, GitCompareArrows, Crosshair, Megaphone } from 'lucide-react';
+import { BookOpenCheck, BookText, ClipboardCheck, FileDown, FileText, Flame, Library, MessagesSquare, Plus, Search, Trash2, Upload, Waypoints, GitCompareArrows, Crosshair, Megaphone, MessageSquareText, Share2 } from 'lucide-react';
 import { InterviewLauncher } from '@/components/interview/InterviewLauncher';
 import { BookSearch } from '@/components/search/BookSearch';
 import { buttonVariants } from '@/components/ui/button-variants';
@@ -73,13 +73,18 @@ export interface BookBoardProps {
     canDeleteBook?: boolean;
     /** The viewer may build and download exports (`books.export`: OWNER and EDITOR, Phase 6.2). */
     canExport?: boolean;
+    /** Phase 7.3 (D46 answer 11): the bible's bundle and PDF downloads (`bible.export`: a full member or a co-author). */
+    canExportBible?: boolean;
     /** Phase 7.1 (D43): the workspace's plan; the bible as PDF is a paid plan's export (the bundle is every plan's). */
     planAccess?: PlanAccess | null;
     /** Phase 7.2 (D44): the guided tour, or null when the member has none left to see. */
     tour?: BookTourView | null;
+    /** Phase 7.3 (D46): the viewer reads comments (`comments.view`) and may share the book read-only (`books.share`). */
+    canSeeComments?: boolean;
+    canShare?: boolean;
 }
 
-export function BookBoard({ workspaceSlug, book, kinds, board, canEdit, canDeleteBook = false, canExport = false, planAccess = null, tour = null }: BookBoardProps) {
+export function BookBoard({ workspaceSlug, book, kinds, board, canEdit, canDeleteBook = false, canExport = false, canExportBible = false, planAccess = null, tour = null, canSeeComments = false, canShare = false }: BookBoardProps) {
     const t = useTranslations('bible.board');
     const tStage = useTranslations('bible.stage');
     const tTransfer = useTranslations('bible.transfer');
@@ -96,6 +101,7 @@ export function BookBoard({ workspaceSlug, book, kinds, board, canEdit, canDelet
     const tMaterials = useTranslations('materials');
     const tCanvas = useTranslations('canvas.kinds');
     const tSample = useTranslations('onboarding.sample');
+    const tCollab = useTranslations('collaboration.nav');
     const [creating, setCreating] = useState<{ kind: BibleKind | null } | null>(null);
     const [importing, setImporting] = useState(false);
     const [deleting, setDeleting] = useState(false);
@@ -134,6 +140,18 @@ export function BookBoard({ workspaceSlug, book, kinds, board, canEdit, canDelet
                             <Link href={APP_ROUTES.exports(workspaceSlug, book.id)} className={buttonVariants({ variant: 'secondary' })} id="book-exports">
                                 <FileDown className="size-4" aria-hidden="true" />
                                 {tExports('title')}
+                            </Link>
+                        ) : null}
+                        {canSeeComments ? (
+                            <Link href={APP_ROUTES.bookComments(workspaceSlug, book.id)} className={buttonVariants({ variant: 'secondary' })} id="book-comments">
+                                <MessageSquareText className="size-4" aria-hidden="true" />
+                                {tCollab('comments')}
+                            </Link>
+                        ) : null}
+                        {canShare ? (
+                            <Link href={APP_ROUTES.bookSharing(workspaceSlug, book.id)} className={buttonVariants({ variant: 'secondary' })} id="book-sharing">
+                                <Share2 className="size-4" aria-hidden="true" />
+                                {tCollab('sharing')}
                             </Link>
                         ) : null}
                         <Link href={APP_ROUTES.manuscript(workspaceSlug, book.id)} className={buttonVariants({ variant: 'secondary' })} id="book-manuscript">
@@ -186,26 +204,30 @@ export function BookBoard({ workspaceSlug, book, kinds, board, canEdit, canDelet
                                 id="grill-book"
                             />
                         ) : null}
-                        <Button
-                            variant="secondary"
-                            icon={<FileDown className="size-4" aria-hidden="true" />}
-                            loading={download.busy === 'bundle'}
-                            onClick={() => void download.start('bundle')}
-                            id="export-bundle"
-                        >
-                            {tTransfer('exportBundle')}
-                        </Button>
-                        <Button
-                            variant="secondary"
-                            icon={<FileText className="size-4" aria-hidden="true" />}
-                            loading={download.busy === 'pdf'}
-                            onClick={() => void download.start('pdf')}
-                            id="export-pdf"
-                        >
-                            {tTransfer('exportPdf')}
-                        </Button>
-                        {planAccess && !planAllows(planAccess.plan, 'EXPORTS_ALL') ? (
-                            <PlanGate plan={planUnlocking('EXPORTS_ALL')} workspaceSlug={workspaceSlug} canManageBilling={planAccess.canManageBilling} id="export-pdf-plan" />
+                        {canExportBible ? (
+                            <>
+                                <Button
+                                    variant="secondary"
+                                    icon={<FileDown className="size-4" aria-hidden="true" />}
+                                    loading={download.busy === 'bundle'}
+                                    onClick={() => void download.start('bundle')}
+                                    id="export-bundle"
+                                >
+                                    {tTransfer('exportBundle')}
+                                </Button>
+                                <Button
+                                    variant="secondary"
+                                    icon={<FileText className="size-4" aria-hidden="true" />}
+                                    loading={download.busy === 'pdf'}
+                                    onClick={() => void download.start('pdf')}
+                                    id="export-pdf"
+                                >
+                                    {tTransfer('exportPdf')}
+                                </Button>
+                                {planAccess && !planAllows(planAccess.plan, 'EXPORTS_ALL') ? (
+                                    <PlanGate plan={planUnlocking('EXPORTS_ALL')} workspaceSlug={workspaceSlug} canManageBilling={planAccess.canManageBilling} id="export-pdf-plan" />
+                                ) : null}
+                            </>
                         ) : null}
                         {canEdit ? (
                             <>

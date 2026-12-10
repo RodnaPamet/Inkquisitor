@@ -3353,7 +3353,8 @@
             "DEEP_TIER": "Deep checks: the nightly deep continuity check and the synopsis draft",
             "STRESS_TEST": "The book stress test",
             "PANEL": "The reader panel interview",
-            "COLLABORATORS": "Collaborators"
+            "COLLABORATORS": "Collaborators",
+            "SHARE_LINKS": "Read-only share links"
         },
         "manage": "Manage billing",
         "manageHelp": "Change your plan, your payment method, or end the subscription, on Stripe's page.",
@@ -3378,12 +3379,15 @@
                 "DEEP_TIER": "Deep checks are part of the {unlockedBy} plan.",
                 "STRESS_TEST": "The stress test is part of the {unlockedBy} plan.",
                 "PANEL": "The reader panel is part of the {unlockedBy} plan.",
-                "COLLABORATORS": "Collaborators are part of the {unlockedBy} plan."
+                "COLLABORATORS": "Collaborators are part of the {unlockedBy} plan.",
+                "SHARE_LINKS": "Share links are part of the {unlockedBy} plan."
             },
             "readOnly": "This book is read-only on your {plan} plan, which keeps {allows, plural, one {# book} other {# books}} writable (you have {current}). Choose which stay writable on the Plan and billing page, or the {unlockedBy} plan makes them all writable.",
+            "collaborator": "The workspace's plan doesn't include this; ask its owner.",
             "sampleReadOnly": "The sample book is read-only: it can be read, searched, exported and deleted, and nothing in it changed."
         },
         "gate": "Needs the {plan} plan",
+        "gateCollaborator": "The workspace's plan doesn't include this; ask its owner.",
         "seePlans": "See plans",
         "meter": {
             "title": "This month",
@@ -3459,6 +3463,15 @@
             "SESSION_REMINDER": "You get this because you turned on session reminders.",
             "WEEKLY_PROGRESS": "You get this because you turned on the weekly progress email.",
             "action": "Unsubscribe"
+        },
+        "invite": {
+            "subject": "You have been invited to collaborate on Inkquisitor",
+            "subjectNamed": "{name} invited you to collaborate on Inkquisitor",
+            "intro": "An author has invited this address to collaborate on their book in Inkquisitor.",
+            "introNamed": "{name} invited this address to collaborate on their book in Inkquisitor.",
+            "how": "Open the link below and sign in with an account that uses this email address. The invitation works for this address only, once, and expires in {days} days.",
+            "action": "Open the invitation",
+            "ignore": "If you were not expecting this, you can ignore it: nothing happens unless you accept."
         }
     },
     "onboarding": {
@@ -3569,5 +3582,228 @@
             "invalid": "This link does not work. You can change your email preferences in Settings.",
             "toApp": "Open Inkquisitor"
         }
+    },
+    "collaboration": {
+        "kinds": {
+            "CO_AUTHOR": "Co-author",
+            "EDITOR": "Editor",
+            "BETA_READER": "Beta reader"
+        },
+        "kindHelp": {
+            "CO_AUTHOR": "Edits the bible and answers interviews in the books you choose, and comments.",
+            "EDITOR": "Reads the books you choose, comments, and adds their own questions to your interviews.",
+            "BETA_READER": "Reads the books you choose. Nothing else."
+        },
+        "settings": {
+            "link": "Collaborators",
+            "linkHelp": "Invite a co-author, an editor or a beta reader to some of your books."
+        },
+        "page": {
+            "metaTitle": "Collaborators — Inkquisitor",
+            "title": "Collaborators",
+            "description": "Invite people to some of your books. Each reaches only the books you choose, and never your other books, your series library, your author bio or your settings.",
+            "planNote": "Collaborators are part of the Pro plan.",
+            "inviteTitle": "Invite someone",
+            "email": "Email address",
+            "emailHelp": "They accept by signing in with an account that uses this address.",
+            "kind": "Role",
+            "books": "Books",
+            "booksHelp": "Choose at least one. You can change this later.",
+            "days": "Expires after (days)",
+            "send": "Invite",
+            "sent": "Invitation created.",
+            "emailed": "We emailed the link to them.",
+            "notEmailed": "No email was sent. Copy the link below and send it to them yourself.",
+            "linkOnce": "This link is shown once. Anyone who opens it must sign in as the invited address to accept.",
+            "invitesTitle": "Invitations",
+            "noInvites": "No invitations yet.",
+            "collaboratorsTitle": "People collaborating",
+            "noCollaborators": "Nobody collaborates on your books yet.",
+            "revoke": "Revoke invitation",
+            "revoked": "Invitation revoked.",
+            "remove": "Remove collaborator",
+            "removeConfirm": "Remove {name}? They lose access to every book at once.",
+            "removed": "Collaborator removed.",
+            "editBooks": "Change books",
+            "saveBooks": "Save books",
+            "booksSaved": "Books saved.",
+            "bookCount": "{count, plural, one {# book} other {# books}}",
+            "expires": "Expires {date}",
+            "status": {
+                "PENDING": "Waiting",
+                "ACCEPTED": "Accepted",
+                "REVOKED": "Revoked",
+                "EXPIRED": "Expired"
+            }
+        },
+        "invite": {
+            "metaTitle": "Invitation — Inkquisitor",
+            "title": "You have been invited",
+            "noToken": "This page needs the link from your invitation email. Open that link again.",
+            "signIn": "Sign in to accept",
+            "signInHelp": "Sign in with an account that uses the address the invitation was sent to.",
+            "accept": "Accept invitation",
+            "accepting": "Accepting…",
+            "accepted": "Invitation accepted. Opening the books…",
+            "reasons": {
+                "INVITE_NOT_FOUND": "This invitation does not exist. Ask for a new one.",
+                "INVITE_EXPIRED": "This invitation has expired. Ask for a new one.",
+                "INVITE_REVOKED": "This invitation was withdrawn.",
+                "INVITE_USED": "This invitation has already been accepted.",
+                "INVITE_EMAIL_MISMATCH": "This invitation is for another email address. Sign in with the account it was sent to.",
+                "INVITE_BOOKS_GONE": "The books this invitation was for have been deleted.",
+                "ALREADY_MEMBER": "You are already a member of this workspace.",
+                "WORKSPACE_GONE": "This workspace no longer exists.",
+                "COLLABORATORS_FULL": "This workspace has as many collaborators as it may.",
+                "PLAN_FEATURE_REQUIRED": "The workspace's plan no longer includes collaborators.",
+                "unknown": "Something went wrong. Try again."
+            }
+        },
+        "comments": {
+            "title": "Comments",
+            "pageTitle": "Comments on this book",
+            "pageDescription": "Every open conversation on this book's bible, scenes and proposed changes, newest first.",
+            "none": "No comments yet.",
+            "noneOnBook": "Nobody has commented on this book yet.",
+            "start": "Start a thread",
+            "placeholder": "Write a comment…",
+            "post": "Comment",
+            "reply": "Reply",
+            "resolve": "Resolve",
+            "reopen": "Reopen",
+            "resolved": "Resolved",
+            "edit": "Edit",
+            "save": "Save",
+            "cancel": "Cancel",
+            "delete": "Delete comment",
+            "deleted": "Comment deleted.",
+            "edited": "edited",
+            "someone": "Someone",
+            "you": "You",
+            "readOnly": "Comments are read only here.",
+            "truncated": "Only the newest are shown.",
+            "count": "{count, plural, one {# comment} other {# comments}}",
+            "subject": {
+                "ELEMENT": "Bible entry",
+                "RELATION": "Relation",
+                "SCENE": "Scene",
+                "PROPOSAL": "Proposed change"
+            },
+            "open": "Open",
+            "failed": "That did not save. Try again.",
+            "reasons": {
+                "COMMENT_EMPTY": "Write a comment first.",
+                "COMMENT_TOO_LONG": "That comment is too long.",
+                "BOOK_READ_ONLY_ON_PLAN": "This book is read-only on your plan.",
+                "SAMPLE_BOOK_READ_ONLY": "The sample book is read-only."
+            }
+        },
+        "editorQuestions": {
+            "title": "Editor questions",
+            "description": "Questions a collaborator wrote for the author. They are asked first, exactly as written, in the next round.",
+            "authorNote": "{count, plural, =0 {No editor questions are waiting.} one {# editor question waits for the next round.} other {# editor questions wait for the next round.}}",
+            "waitingAfterEnd": "{count, plural, one {This interview ended before # editor question could be asked. Ask it in the author's next interview.} other {This interview ended before # editor questions could be asked. Ask them in the author's next interview.}}",
+            "mineOnly": "You see the questions you wrote.",
+            "add": "Add a question",
+            "element": "About",
+            "field": "Field",
+            "text": "Your question",
+            "queue": "Queue question",
+            "queued": "Question queued.",
+            "withdraw": "Withdraw",
+            "withdrawn": "Question withdrawn.",
+            "none": "No editor questions yet.",
+            "by": "from {name}",
+            "badge": "Editor question",
+            "status": {
+                "QUEUED": "Waiting",
+                "ASKED": "Asked",
+                "WITHDRAWN": "Withdrawn",
+                "REPEAT": "Already asked"
+            },
+            "reasons": {
+                "EDITOR_QUEUE_FULL": "The queue is full. Wait for the author's next round.",
+                "EDITOR_QUESTION_DUPLICATE": "That question is already queued.",
+                "QUESTION_EMPTY": "Write the question first.",
+                "QUESTION_TOO_LONG": "That question is too long.",
+                "INTERVIEW_ENDED": "This interview has ended.",
+                "ELEMENT_NOT_IN_SCOPE": "Choose something this interview asks about.",
+                "FIELD_UNKNOWN": "Choose one of its fields.",
+                "unknown": "That did not save. Try again."
+            }
+        },
+        "sharing": {
+            "link": "Sharing",
+            "metaTitle": "Sharing — Inkquisitor",
+            "title": "Share read-only",
+            "description": "A link anyone can open, signed out, to read this book's bible or one of its maps. It shows no manuscript, no answers, no comments, no research notes and no style sheet, shows relation notes and sticky notes only when you tick them, expires, and can be revoked at any time.",
+            "subject": "What to share",
+            "subjects": {
+                "BIBLE": "The bible",
+                "MAP": "A map"
+            },
+            "map": "Map",
+            "days": "Expires after (days)",
+            "create": "Create link",
+            "created": "Link created. Copy it now: it is shown once.",
+            "includeRelationNotes": "Include relation notes",
+            "includeRelationNotesHelp": "Show the notes you wrote about how two entries relate. Off unless you tick it.",
+            "includeStickyNotes": "Include sticky notes",
+            "includeStickyNotesHelp": "Show the words of the map's sticky notes, as a list under it. Off unless you tick it.",
+            "views": "{count, plural, =0 {Not opened yet} one {Opened once} other {Opened # times}}",
+            "withRelationNotes": "Relation notes",
+            "withStickyNotes": "Sticky notes",
+            "none": "No links yet.",
+            "revoke": "Revoke link",
+            "revoked": "Link revoked.",
+            "expires": "Expires {date}",
+            "status": {
+                "LIVE": "Live",
+                "REVOKED": "Revoked",
+                "EXPIRED": "Expired"
+            },
+            "reasons": {
+                "SAMPLE_BOOK_NOT_SHAREABLE": "The sample book cannot be shared.",
+                "SHARE_LINKS_FULL": "This book has as many live links as it may. Revoke one first.",
+                "PLAN_FEATURE_REQUIRED": "Share links are part of the Author and Pro plans.",
+                "STICKY_NOTES_NOT_A_MAP": "Only a map has sticky notes.",
+                "unknown": "That did not work. Try again."
+            }
+        },
+        "shared": {
+            "metaTitle": "Shared book — Inkquisitor",
+            "loading": "Opening…",
+            "bibleTitle": "{title}: the book bible",
+            "mapTitle": "{title}: {map}",
+            "readOnly": "A read-only copy, shared by its author. It changes when they change the book, until the link expires on {date}.",
+            "noToken": "This page needs the full link you were given. Open it again.",
+            "empty": "This bible has no entries yet.",
+            "truncated": "Only the first entries are shown.",
+            "relations": "Relations",
+            "mapHeading": "The map",
+            "relationsTruncated": "Only the first relations are shown.",
+            "relationNotes": "Relation notes",
+            "stickyNotes": "Sticky notes",
+            "stickyNotesNone": "This map has no sticky notes.",
+            "stickyNotesTruncated": "Only the first sticky notes are shown.",
+            "summary": "Summary",
+            "reasons": {
+                "SHARE_NOT_FOUND": "This link does not open anything. Check you have the whole link.",
+                "SHARE_EXPIRED": "This link has expired.",
+                "SHARE_REVOKED": "This link was withdrawn by its author.",
+                "SHARE_GONE": "What this link shared is no longer there.",
+                "unknown": "Something went wrong. Try again."
+            }
+        },
+        "presence": {
+            "alsoHere": "Also here: {names}",
+            "andMore": "and others",
+            "someone": "someone"
+        },
+        "nav": {
+            "comments": "Comments",
+            "sharing": "Sharing"
+        },
+        "undo": "Undo"
     }
 }

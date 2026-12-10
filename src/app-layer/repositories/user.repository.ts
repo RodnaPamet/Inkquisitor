@@ -21,6 +21,11 @@ export const UserRepository = {
     },
 
     /** Where to write to a person, and whether the address is proved (Phase 7.2: the email jobs). */
+    /** Phase 7.3 (D46 answer 6): an account's display name, which an invitation it sends names; null when it has none. */
+    async displayName(db: Db, id: string): Promise<string | null> {
+        return (await db.user.findUnique({ where: { id }, select: { name: true } }))?.name ?? null;
+    },
+
     findContact(db: Db, id: string) {
         return db.user.findUnique({ where: { id }, select: { id: true, email: true, emailVerified: true } });
     },

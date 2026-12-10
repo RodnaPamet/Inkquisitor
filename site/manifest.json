@@ -20,6 +20,8 @@
             "docs": [
                 "docs/user/your-data.md",
                 "docs/user/plans-and-usage.md",
+                "docs/user/collaboration.md",
+                "docs/user/sharing.md",
                 "docs/user/emails.md"
             ]
         }

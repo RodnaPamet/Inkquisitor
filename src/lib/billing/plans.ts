@@ -20,7 +20,9 @@
  *                   draft (the synopsis)                                                               AUTHOR, PRO
  *   STRESS_TEST     the book-level stress test (4.3)                                                   PRO
  *   PANEL           the persona panel preset (4.3)                                                     PRO
- *   COLLABORATORS   inviting collaborators (7.3 asks this key; declared here so the gate exists)       PRO
+ *   COLLABORATORS   inviting collaborators, and a collaborator's every request (7.3, D46)            PRO
+ *   SHARE_LINKS     read-only share links to a book's bible or a map (7.3, D46 answer 2: the Author
+ *                   and Pro plans, not Pro only)                                                       AUTHOR, PRO
  *
  * Client-safe: no server import, so the Billing page, the setup sheet and the refusal wording read the same table.
  * Adapted from inflect-compliance's `src/lib/billing/entitlements.ts` PLAN_LIMITS (see docs/carve-manifest.md).
@@ -39,7 +41,7 @@ export const TOP_PLAN: Plan = 'PRO';
 export const PLAN_LIMIT_KEYS = ['BOOKS', 'QUESTIONS_PER_MONTH'] as const;
 export type PlanLimitKey = (typeof PLAN_LIMIT_KEYS)[number];
 
-export const PLAN_FEATURES = ['EXPORTS_ALL', 'DEEP_TIER', 'STRESS_TEST', 'PANEL', 'COLLABORATORS'] as const;
+export const PLAN_FEATURES = ['EXPORTS_ALL', 'DEEP_TIER', 'STRESS_TEST', 'PANEL', 'COLLABORATORS', 'SHARE_LINKS'] as const;
 export type PlanFeature = (typeof PLAN_FEATURES)[number];
 
 export interface PlanRow {
@@ -52,7 +54,7 @@ export interface PlanRow {
 
 export const PLAN_TABLE: Readonly<Record<Plan, PlanRow>> = Object.freeze({
     FREE: { limits: { BOOKS: 1, QUESTIONS_PER_MONTH: 150 }, aiCapUsd: 2, features: new Set<PlanFeature>() },
-    AUTHOR: { limits: { BOOKS: 5, QUESTIONS_PER_MONTH: 2_000 }, aiCapUsd: 25, features: new Set<PlanFeature>(['EXPORTS_ALL', 'DEEP_TIER']) },
+    AUTHOR: { limits: { BOOKS: 5, QUESTIONS_PER_MONTH: 2_000 }, aiCapUsd: 25, features: new Set<PlanFeature>(['EXPORTS_ALL', 'DEEP_TIER', 'SHARE_LINKS']) },
     PRO: { limits: { BOOKS: null, QUESTIONS_PER_MONTH: null }, aiCapUsd: 100, features: new Set<PlanFeature>(PLAN_FEATURES) },
 });
 

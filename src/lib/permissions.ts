@@ -39,19 +39,57 @@
  *                      decision, 2026-12-04)
  *   audit.view         read the audit trail                  OWNER
  *
+ * Phase 7.3 (D46) adds COLLABORATORS: a membership with a `collaboratorKind` (CO_AUTHOR on the EDITOR role, EDITOR and
+ * BETA_READER on the READER role) that reaches only the books it was granted (`src/app-layer/policies/book-scope.policy.ts`). Its
+ * set is its role's with the workspace-wide keys taken away, and the collaboration keys its kind holds:
+ *
+ *   bible.export       download a book's bible as a Markdown   OWNER, EDITOR, READER, CO_AUTHOR
+ *                      bundle or a PDF (answer 11, 2026-12-10:
+ *                      a beta reader or an editor collaborator
+ *                      reads the bible but does not take it away)
+ *   series.view        read the workspace's series library,     OWNER, EDITOR, READER, CO_AUTHOR
+ *                      its sources and facts (answer 12: a
+ *                      co-author reads it; changing it stays
+ *                      `workspace.shared`, full members only)
+ *   books.create       make a new book (POST books, the        OWNER, EDITOR
+ *                      welcome page, the sample book)
+ *   books.share        create and revoke a read-only share      OWNER
+ *                      link to a book's bible or a map
+ *   workspace.shared   read and write what belongs to the       OWNER, EDITOR, READER
+ *                      whole workspace rather than one book:
+ *                      the series library and its facts, the
+ *                      author bio, the workspace's defaults
+ *   comments.view      read comment threads                     OWNER, EDITOR, READER, every collaborator
+ *   comments.write     start a thread, reply, edit or delete    OWNER, EDITOR, every collaborator
+ *                      one's own comment
+ *   comments.resolve   resolve or reopen any thread             OWNER, EDITOR, CO_AUTHOR
+ *   interview.ask      add one's own question to an             OWNER, EDITOR, CO_AUTHOR, EDITOR collaborator
+ *                      interview's queue ("editor questions")
+ *
+ * The owner's answers (D46, 2026-12-10), each a constant in `src/lib/collaboration/vocabulary.ts`: a BETA_READER comments
+ * and does not resolve (`BETA_READER_MAY_COMMENT`); a CO_AUTHOR exports its granted books (`books.export`,
+ * `CO_AUTHOR_MAY_EXPORT`), downloads their bibles (`bible.export`) and reads the series library (`series.view`); no
+ * collaborator ever holds `workspace.export`.
+ *
  * Adapted from inflect-compliance's `src/lib/permissions.ts` (see
  * docs/carve-manifest.md): the shape (a nested record of booleans, resolved
  * once per request from the role) is inflect's; the domains are Inkquisitor's.
  */
 import type { WorkspaceRole } from '@/app-layer/types';
+import { BETA_READER_MAY_COMMENT, CO_AUTHOR_MAY_EXPORT, CO_AUTHOR_MAY_EXPORT_BIBLE, CO_AUTHOR_MAY_READ_SERIES, type CollaboratorKind } from '@/lib/collaboration/vocabulary';
 
 export interface PermissionSet {
-    workspace: { view: boolean; manage: boolean; export: boolean; delete: boolean; billing: boolean };
+    workspace: { view: boolean; manage: boolean; export: boolean; delete: boolean; billing: boolean; shared: boolean };
     members: { view: boolean; manage: boolean };
-    bible: { view: boolean; edit: boolean };
-    books: { delete: boolean; export: boolean };
+    bible: { view: boolean; edit: boolean; export: boolean };
+    /** Phase 7.3 (D46, answer 12): reading the workspace's series library. */
+    series: { view: boolean };
+    books: { delete: boolean; export: boolean; create: boolean; share: boolean };
     authorBio: { edit: boolean };
     audit: { view: boolean };
+    /** Phase 7.3 (D46). */
+    comments: { view: boolean; write: boolean; resolve: boolean };
+    interview: { ask: boolean };
 }
 
 /** `'members.manage'`, … — every leaf of `PermissionSet`, compile-time exhaustive. */
@@ -61,34 +99,74 @@ export type PermissionKey = {
 
 const ROLE_PERMISSIONS: Readonly<Record<WorkspaceRole, PermissionSet>> = {
     OWNER: {
-        workspace: { view: true, manage: true, export: true, delete: true, billing: true },
+        workspace: { view: true, manage: true, export: true, delete: true, billing: true, shared: true },
         members: { view: true, manage: true },
-        bible: { view: true, edit: true },
-        books: { delete: true, export: true },
+        bible: { view: true, edit: true, export: true },
+        series: { view: true },
+        books: { delete: true, export: true, create: true, share: true },
         authorBio: { edit: true },
         audit: { view: true },
+        comments: { view: true, write: true, resolve: true },
+        interview: { ask: true },
     },
     EDITOR: {
-        workspace: { view: true, manage: false, export: false, delete: false, billing: false },
+        workspace: { view: true, manage: false, export: false, delete: false, billing: false, shared: true },
         members: { view: true, manage: false },
-        bible: { view: true, edit: true },
-        books: { delete: false, export: true },
+        bible: { view: true, edit: true, export: true },
+        series: { view: true },
+        books: { delete: false, export: true, create: true, share: false },
         authorBio: { edit: true },
         audit: { view: false },
+        comments: { view: true, write: true, resolve: true },
+        interview: { ask: true },
     },
     READER: {
-        workspace: { view: true, manage: false, export: false, delete: false, billing: false },
+        workspace: { view: true, manage: false, export: false, delete: false, billing: false, shared: true },
         members: { view: true, manage: false },
-        bible: { view: true, edit: false },
-        books: { delete: false, export: false },
+        bible: { view: true, edit: false, export: true },
+        series: { view: true },
+        books: { delete: false, export: false, create: false, share: false },
         authorBio: { edit: false },
         audit: { view: false },
+        comments: { view: true, write: false, resolve: false },
+        interview: { ask: false },
     },
 };
 
-/** A fresh copy, so a caller cannot mutate the table. */
+/** A fresh copy, so a caller cannot mutate the table. A full member's set (no collaborator kind). */
 export function getPermissionsForRole(role: WorkspaceRole): PermissionSet {
     return structuredClone(ROLE_PERMISSIONS[role]);
+}
+
+/**
+ * Phase 7.3 (D46): what a COLLABORATOR holds. Its role's set with every workspace-wide key taken away (the member
+ * list, the series library and bio, making books, billing, export of the workspace), then the collaboration keys
+ * its kind holds. Never wider than its role's set.
+ */
+const COLLABORATOR_GRANTS: Readonly<
+    Record<CollaboratorKind, { comments: PermissionSet['comments']; ask: boolean; edit: boolean; export: boolean; bibleExport: boolean; seriesView: boolean }>
+> = {
+    CO_AUTHOR: { comments: { view: true, write: true, resolve: true }, ask: true, edit: true, export: CO_AUTHOR_MAY_EXPORT, bibleExport: CO_AUTHOR_MAY_EXPORT_BIBLE, seriesView: CO_AUTHOR_MAY_READ_SERIES },
+    EDITOR: { comments: { view: true, write: true, resolve: false }, ask: true, edit: false, export: false, bibleExport: false, seriesView: false },
+    BETA_READER: { comments: { view: BETA_READER_MAY_COMMENT, write: BETA_READER_MAY_COMMENT, resolve: false }, ask: false, edit: false, export: false, bibleExport: false, seriesView: false },
+};
+
+/** The set a membership holds: its role's, or a collaborator's when `collaboratorKind` is set. */
+export function permissionsFor(role: WorkspaceRole, collaboratorKind: CollaboratorKind | null | undefined): PermissionSet {
+    const base = getPermissionsForRole(role);
+    if (!collaboratorKind) return base;
+    const grant = COLLABORATOR_GRANTS[collaboratorKind];
+    return {
+        workspace: { view: true, manage: false, export: false, delete: false, billing: false, shared: false },
+        members: { view: false, manage: false },
+        bible: { view: true, edit: base.bible.edit && grant.edit, export: base.bible.export && grant.bibleExport },
+        series: { view: base.series.view && grant.seriesView },
+        books: { delete: false, export: base.books.export && grant.export, create: false, share: false },
+        authorBio: { edit: false },
+        audit: { view: false },
+        comments: { view: base.comments.view && grant.comments.view, write: grant.comments.write && grant.comments.view, resolve: grant.comments.resolve },
+        interview: { ask: grant.ask },
+    };
 }
 
 export function hasPermission(permissions: PermissionSet, key: PermissionKey): boolean {

@@ -7,5 +7,5 @@ import { requirePermission } from '@/lib/security/permission-middleware';
 import { createSampleBook } from '@/app-layer/usecases/onboarding';
 
 export const POST = withApiErrorHandling(
-    requirePermission('bible.edit', async (_req, _args, ctx) => NextResponse.json(await createSampleBook(ctx), { status: 201 })),
+    requirePermission('books.create', async (_req, _args, ctx) => NextResponse.json(await createSampleBook(ctx), { status: 201 })),
 );

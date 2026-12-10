@@ -6,6 +6,9 @@ import { loadInterviewPage } from '@/app-layer/usecases/interview-pages';
 import { orNotFound } from '@/lib/bible/page-data';
 import { fieldLabelsFor, kindLabels } from '@/lib/interview/page-model';
 import { bookEditAccess } from '@/app-layer/usecases/book-writability';
+import { listEditorQuestions } from '@/app-layer/usecases/editor-questions';
+import { EditorQuestionsPanel } from '@/components/collaboration/EditorQuestionsPanel';
+import { fieldDefsFor } from '@/lib/bible/ui-model';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,7 +27,14 @@ export default async function InterviewPage({ params }: { params: Promise<{ work
     const { ctx } = await getWorkspacePageCtx(workspaceSlug);
     const { canEdit } = await bookEditAccess(ctx, bookId);
     const { book, interview, elements, reconcileAttention } = await orNotFound(loadInterviewPage(ctx, bookId, sessionId));
-    return (
+    // Phase 7.3 (D46): editor questions, for the author (who answers them) and a collaborator who may ask.
+    const showQueue = ctx.permissions.bible.edit || ctx.permissions.interview.ask;
+    const queue = showQueue ? await orNotFound(listEditorQuestions(ctx, bookId, sessionId)) : null;
+    const fieldDefsByKind = new Map(elements.map((e) => [e.kind, fieldDefsFor(e.kind)] as const));
+    const askable = elements
+        .filter((e) => !e.relation && !e.pending)
+        .map((e) => ({ id: e.id, name: e.name, fields: (fieldDefsByKind.get(e.kind) ?? []).map((f) => ({ key: f.key, label: f.label })) }));
+    const session = (
         <InterviewSession
             key={interview.session.id}
             workspaceSlug={ctx.workspaceSlug}
@@ -36,5 +46,21 @@ export default async function InterviewPage({ params }: { params: Promise<{ work
             initial={{ kind: 'existing', interview }}
             reconcileAttention={reconcileAttention}
         />
+    );
+    if (!queue) return session;
+    return (
+        <div className="space-y-section">
+            {session}
+            <EditorQuestionsPanel
+                workspaceSlug={ctx.workspaceSlug}
+                bookId={book.id}
+                sessionId={interview.session.id}
+                elements={askable}
+                canAsk={ctx.permissions.interview.ask && interview.session.status !== 'COMPLETED' && interview.session.status !== 'STOPPED'}
+                initial={queue.questions}
+                waitingAfterEnd={queue.waitingAfterEnd}
+                scope={queue.scope}
+            />
+        </div>
     );
 }

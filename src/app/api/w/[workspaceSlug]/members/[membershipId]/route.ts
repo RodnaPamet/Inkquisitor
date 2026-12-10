@@ -8,6 +8,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { withApiErrorHandling } from '@/lib/errors/api';
+import { readJsonBody } from '@/lib/http/json-body';
 import { requirePermission } from '@/lib/security/permission-middleware';
 import { changeMemberRole, removeMember } from '@/app-layer/usecases/members';
 
@@ -17,7 +18,7 @@ const RoleBody = z.object({ role: z.enum(['OWNER', 'EDITOR', 'READER']) }).stric
 
 export const PATCH = withApiErrorHandling(
     requirePermission<Params>('members.manage', async (req, { params }, ctx) => {
-        const { role } = RoleBody.parse(await req.json());
+        const { role } = RoleBody.parse(await readJsonBody(req));
         return NextResponse.json(await changeMemberRole(ctx, params.membershipId, role));
     }),
 );

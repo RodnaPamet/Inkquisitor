@@ -36,6 +36,7 @@ export function question(over: Partial<QuestionView> = {}): QuestionView {
         targetsFieldKeys: ['want'],
         mode: 'FRONTIER',
         origin: 'MODEL',
+        editorAsked: false,
         personaKey: null,
         personaName: null,
         kind,

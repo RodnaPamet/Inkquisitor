@@ -29,6 +29,10 @@
  * send time, by id — never in the job's payload or a log line). No title, no summary, no answer; the link is the
  * deployment's root. See `templates.ts`.
  *
+ * A COLLABORATOR'S EMAILS (Phase 7.3, D46 answer 10) are scoped to the books granted to them: the reminder's topic and
+ * element name come only from those books, and the weekly note counts only their rows there. A full member's are
+ * unchanged. The idle clock is the member's own saves wherever they are (dates only, nothing named).
+ *
  * `EMAILS=off` dispatches and sends nothing.
  */
 import { randomUUID } from 'node:crypto';
@@ -38,7 +42,7 @@ import { servedWorkspace } from '@/app-layer/jobs/workspace-isolation';
 import { BibleElementRepository, BibleFieldRepository } from '@/app-layer/repositories/bible.repository';
 import { BookRepository } from '@/app-layer/repositories/book.repository';
 import { JobCursorRepository, fromCursor } from '@/app-layer/repositories/job-cursor.repository';
-import { LifecycleDiscoveryRepository, LifecycleEmailRepository } from '@/app-layer/repositories/lifecycle-email.repository';
+import { LifecycleDiscoveryRepository, LifecycleEmailRepository, lifecycleBookScope } from '@/app-layer/repositories/lifecycle-email.repository';
 import { getTemplate } from '@/lib/bible/templates';
 import { runInWorkspaceContext, runWithoutRls, type PrismaTx } from '@/lib/db/rls-middleware';
 import { unsubscribeLinks } from '@/lib/email/links';
@@ -141,7 +145,7 @@ export async function dispatchWorkspace(workspaceId: string, now: Date): Promise
         for (const member of members) {
             const r = recipients.get(member.userId);
             if (!receives(r)) continue;
-            if (r.categories.has('WEEKLY_PROGRESS') && !weekClaimed.has(`${member.userId}\u0000WEEKLY_PROGRESS`) && hasProgress(await LifecycleEmailRepository.progress(db, workspaceId, member.userId, week.from, week.to))) {
+            if (r.categories.has('WEEKLY_PROGRESS') && !weekClaimed.has(`${member.userId}\u0000WEEKLY_PROGRESS`) && hasProgress(await LifecycleEmailRepository.progress(db, workspaceId, member.userId, week.from, week.to, lifecycleBookScope(member)))) {
                 const id = await LifecycleEmailRepository.claim(db, { workspaceId, userId: member.userId, category: 'WEEKLY_PROGRESS', periodKey: week.periodKey });
                 if (id) claimed.push(id);
             }
@@ -203,10 +207,17 @@ export async function runLifecycleEmailDispatch(deps: LifecycleDeps = {}): Promi
 
 export type LifecycleSendOutcome = 'SENT' | 'GONE' | 'ALREADY_SETTLED' | LifecycleEmailReason;
 
-async function topicOf(db: PrismaTx, workspaceId: string): Promise<ReminderTopic | null> {
-    // The author's own most recently updated book, never the sample book (the product's content, not theirs to be
-    // reminded of): a workspace holds one live sample at most, so two rows always hold an own book when there is one.
-    const book = (await BookRepository.list(db, workspaceId, 2)).find((b) => !b.sample);
+/**
+ * What a reminder names. `bookScope` (Phase 7.3, D46 answer 10): a collaborator's reminder reads only the books
+ * granted to them — never another book's labels, and never another book's element NAME — and null (a full member)
+ * reads every book, as before.
+ */
+async function topicOf(db: PrismaTx, workspaceId: string, bookScope: readonly string[] | null): Promise<ReminderTopic | null> {
+    // The most recently updated book the member reaches, never the sample book (the product's content, not theirs to
+    // be reminded of): a workspace holds one live sample at most, so one row more than the books asked for always
+    // holds an own book when there is one.
+    if (bookScope !== null && bookScope.length === 0) return null;
+    const book = (await BookRepository.list(db, workspaceId, bookScope === null ? 2 : bookScope.length + 1, bookScope)).find((b) => !b.sample);
     if (!book) return null;
     const topic = nextTopic({
         counts: await BibleElementRepository.countByKind(db, workspaceId, book.id),
@@ -258,13 +269,13 @@ export async function runLifecycleEmail(payload: { workspaceId: string; emailId:
         if (category === 'WEEKLY_PROGRESS') {
             const range = weekRangeOf(row.periodKey);
             if (!range) return 'NO_ACTIVITY';
-            const progress = await LifecycleEmailRepository.progress(db, workspaceId, row.userId, range.from, range.to);
+            const progress = await LifecycleEmailRepository.progress(db, workspaceId, row.userId, range.from, range.to, lifecycleBookScope(member));
             return hasProgress(progress) ? weeklyProgressEmail(contact.email, { progress, links }) : 'NO_ACTIVITY';
         }
         const { last, saved } = await lastActivity(db, workspaceId, member);
         // They saved something since this was queued (or the stretch is another one): no reminder for a stretch that ended.
         if (idlePeriodKey(last) !== row.periodKey || !reminderDue(last, now)) return 'ACTIVE_AGAIN';
-        return sessionReminderEmail(contact.email, { idleDays: wholeDaysBetween(last, now), since: saved ? 'SAVED' : 'JOINED', topic: await topicOf(db, workspaceId), links });
+        return sessionReminderEmail(contact.email, { idleDays: wholeDaysBetween(last, now), since: saved ? 'SAVED' : 'JOINED', topic: await topicOf(db, workspaceId, lifecycleBookScope(member)), links });
     });
     if (typeof built === 'string') return skip(built);
 

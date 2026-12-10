@@ -40,8 +40,11 @@ export default async function BookPage({ params }: { params: Promise<{ workspace
             canEdit={canEdit}
             canDeleteBook={ctx.permissions.books.delete}
             canExport={ctx.permissions.books.export}
+            canExportBible={ctx.permissions.bible.export}
             planAccess={planAccess}
             tour={tour}
+            canSeeComments={ctx.permissions.comments.view}
+            canShare={ctx.permissions.books.share && !book.sample}
         />
     );
 }

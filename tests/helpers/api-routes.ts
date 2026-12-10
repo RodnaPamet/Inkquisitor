@@ -44,6 +44,8 @@ export const PUBLIC_ROUTES: Readonly<Record<string, string>> = Object.freeze({
         'One-click unsubscribe (Phase 7.2, D44; RFC 8058): no sign-in by design; the signed token names one account and one email category and can only turn that category off or on.',
     'src/app/api/stripe/webhook/route.ts':
         'Stripe’s webhook (Phase 7.1, D43): authenticated by its signature over the raw body (STRIPE_WEBHOOK_SECRET), not a session; bounded body, idempotent by event id, a 404 in self-hosted mode; never rate-limited away, as Stripe retries what it is refused.',
+    'src/app/api/share/route.ts':
+        'A read-only share link (Phase 7.3, D46): no sign-in by design; the token in the body (read from the link’s fragment) is checked against its stored SHA-256, names one book’s bible or one map, expires and can be revoked; the read is one book under its workspace’s row-level security with `bible.view` alone; POST, so the mutation tier rate-limits it.',
     'src/app/api/canvas-assets/[...asset]/route.ts':
         'tldraw’s own static files (fonts, icon sprite, embed icons, English translation) from the installed package: the same for every visitor, no data, an allowlist of paths (Phase 3.1).',
 });

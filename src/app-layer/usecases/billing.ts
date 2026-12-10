@@ -81,16 +81,24 @@ async function meterIn(db: PrismaTx, workspaceId: string, now: Date, e: BillingE
     };
 }
 
-/** The month's metered figures against the plan (every member: the setup sheet shows what a session draws on). */
+/**
+ * The month's metered figures against the plan (every full member: the setup sheet shows what a session draws on).
+ * Not a collaborator's (the 7.3 review): the workspace's usage and plan are its members' business, so the key is
+ * `workspace.shared`, and a co-author's setup sheet starts with no meter, as it does when the read fails.
+ */
 export async function getUsageMeter(ctx: WorkspaceRequestContext, deps: BillingDeps = {}): Promise<UsageMeter> {
-    await assertPermission(ctx, 'workspace.view');
+    await assertPermission(ctx, 'workspace.shared');
     const now = (deps.now ?? (() => new Date()))();
     return runInWorkspaceContext(ctx, (db) => meterIn(db, ctx.workspaceId, now, deps.env ?? env, ctx.permissions.workspace.billing));
 }
 
-/** The workspace's plan for a page's gated controls (every member; the server refuses whatever the page shows). */
-export async function getPlanAccess(ctx: WorkspaceRequestContext, deps: Pick<BillingDeps, 'env'> = {}): Promise<PlanAccess> {
+/**
+ * The workspace's plan for a page's gated controls (every full member; the server refuses whatever the page shows).
+ * A collaborator is told no plan (the 7.3 review): null, so its pages draw no plan gate, as for a reader.
+ */
+export async function getPlanAccess(ctx: WorkspaceRequestContext, deps: Pick<BillingDeps, 'env'> = {}): Promise<PlanAccess | null> {
     await assertPermission(ctx, 'workspace.view');
+    if (!ctx.permissions.workspace.shared) return null;
     const plan = await runInWorkspaceContext(ctx, (db) => effectivePlanIn(db, ctx.workspaceId, deps.env ?? env));
     return { plan, canManageBilling: ctx.permissions.workspace.billing };
 }

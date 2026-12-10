@@ -93,6 +93,11 @@ import { stubQuestionEmbedder } from '../helpers/interview';
 import { CLEAN_SCAN, gatherEvents, MOUNTED_GATE } from '../helpers/research';
 import { createAccount, workspaceCtx } from '../helpers/workspaces';
 import { startOnboarding, markTour, createSampleBook } from '@/app-layer/usecases/onboarding';
+import { addComment, createThread as createCommentThread, editComment, listThreads } from '@/app-layer/usecases/comments';
+import { queueEditorQuestion } from '@/app-layer/usecases/editor-questions';
+import { createInvite } from '@/app-layer/usecases/invites';
+import { createShareLink, openShareLink } from '@/app-layer/usecases/share-links';
+import { COMMENT_BODY_MAX } from '@/lib/collaboration/vocabulary';
 import { runAccountEmail } from '@/app-layer/usecases/account-email';
 import { setEmailPreference } from '@/app-layer/usecases/email-preferences';
 import { dispatchWorkspace, runLifecycleEmail } from '@/app-layer/usecases/lifecycle-email';
@@ -646,6 +651,41 @@ it('a marker planted in every author-text path reaches no log line, span, Sentry
     await decideFactProposal(ctx, bookId, pr.id, { decision: 'KEEP_BOTH', explanation: marked('Both hold at different times') });
     await runNight(ctx, { checker: () => ({ extract: async () => ({ ok: true as const, output: { contradictions: [{ first: 1, second: 2, kind: 'OTHER' }] }, tokensUsed: 1, costMicroUsd: 1, callIds: [] as string[] }) }) });
     await getContinuityPage(ctx, bookId);
+
+    // Collaboration (Phase 7.3, D46): a comment thread on a marked element (started, replied to, edited, a refused
+    // one too long, through the request wrapper), an editor question carrying the marker, an invitation, and a share
+    // link opened signed out whose answer carries the marked bible. Each reaches the answer it should and no sink.
+    {
+        const thread = await wrapped(() => createCommentThread(ctx, bookId, { subject: { type: 'ELEMENT', id: ilse.id }, body: marked('Is the keeper older than the light?') }));
+        expect(thread.status).toBe(200);
+        const threadId = ((await thread.json()) as { id: string }).id;
+        const replied = (await addComment(ctx, bookId, threadId, marked('She is not.'))).comments.at(-1)!;
+        await editComment(ctx, bookId, replied.id, marked('She is, by a year.'));
+        const tooLong = await wrapped(() => createCommentThread(ctx, bookId, { subject: { type: 'ELEMENT', id: ilse.id }, body: `${MARKER} ${'z'.repeat(COMMENT_BODY_MAX)}` }));
+        expect(tooLong.status).toBe(400);
+        expect((await tooLong.text()).toLowerCase()).not.toContain(MARKER.toLowerCase());
+        expect(await (await wrapped(() => listThreads(ctx, bookId, { type: 'ELEMENT', id: ilse.id }))).text()).toContain(MARKER);
+        const asked = await startInterview(ctx, bookId, { scope: 'ELEMENT', elementId: light.id, depth: 2, detail: 3 }, { generator: fakeGenerator(), embedder: stubQuestionEmbedder });
+        const queued = await wrapped(() => queueEditorQuestion(ctx, bookId, asked.session.id, { elementId: light.id, fieldKey: 'access', text: marked('Who keeps the causeway open?') }));
+        expect(queued.status).toBe(200);
+        // The invitation names its inviter (D46 answer 6): the inviter's display name, marked here, reaches the mail and
+        // no sink; no book title or workspace name reaches the mail at all.
+        const before = await prisma.user.findUniqueOrThrow({ where: { id: ctx.userId }, select: { name: true } });
+        await prisma.user.update({ where: { id: ctx.userId }, data: { name: `Ada ${MARKER}` } });
+        const invited: EmailMessage[] = [];
+        const invite = await wrapped(() => createInvite(ctx, { email: 'beta.reader@example.test', kind: 'BETA_READER', bookIds: [bookId] }, { send: async (m) => (invited.push(m), { delivered: true }) }));
+        expect(invite.status).toBe(200);
+        expect(await invite.text()).not.toContain(MARKER);
+        expect(invited).toHaveLength(1);
+        expect(invited[0].subject).toBe(`Ada ${MARKER} invited you to collaborate on Inkquisitor`);
+        expect(invited[0].html).toContain(`Ada ${MARKER}`);
+        const book = await prisma.book.findUniqueOrThrow({ where: { id: bookId }, select: { title: true } });
+        expect(JSON.stringify(invited)).not.toContain(book.title);
+        await prisma.user.update({ where: { id: ctx.userId }, data: { name: before.name } });
+        const link = await createShareLink(ctx, bookId, { subject: 'BIBLE' });
+        const shared = await wrapped(() => openShareLink('privacy', link.url.split('#t=')[1]));
+        expect(await shared.text()).toContain(MARKER);
+    }
 
     // Onboarding and emails (Phase 7.2, D44): a concept and a title carrying the marker through the welcome action
     // (through the request wrapper), the tour, the sample book; then every kind of email this account can be sent.
