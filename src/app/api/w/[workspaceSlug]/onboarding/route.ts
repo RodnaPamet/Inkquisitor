@@ -9,9 +9,9 @@ import { requirePermission } from '@/lib/security/permission-middleware';
 import { getOnboarding, startOnboarding } from '@/app-layer/usecases/onboarding';
 
 export const GET = withApiErrorHandling(
-    requirePermission('bible.view', async (_req, _args, ctx) => NextResponse.json(await getOnboarding(ctx))),
+    requirePermission('workspace.shared', async (_req, _args, ctx) => NextResponse.json(await getOnboarding(ctx))),
 );
 
 export const POST = withApiErrorHandling(
-    requirePermission('bible.edit', async (req, _args, ctx) => NextResponse.json(await startOnboarding(ctx, await readJsonBody(req)), { status: 201 })),
+    requirePermission('books.create', async (req, _args, ctx) => NextResponse.json(await startOnboarding(ctx, await readJsonBody(req)), { status: 201 })),
 );

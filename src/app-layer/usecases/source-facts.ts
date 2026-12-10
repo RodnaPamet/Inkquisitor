@@ -210,6 +210,8 @@ export async function listBookFacts(ctx: WorkspaceRequestContext, bookId: string
 /** The series library's facts (`bible.view`). */
 export async function listSeriesFacts(ctx: WorkspaceRequestContext, query: FactsQuery = {}): Promise<FactsPage> {
     await assertPermission(ctx, 'bible.view');
+    // Phase 7.3 (D45): the series library is the workspace's: a collaborator does not read it.
+    await assertPermission(ctx, 'workspace.shared');
     return runInWorkspaceContext(ctx, async (db) => {
         const series = await SourceLibraryRepository.findSeries(db, ctx.workspaceId);
         const ids = series ? (await SourceRepository.listForLibrary(db, ctx.workspaceId, series.id, LIBRARY_READ_MAX)).map((s) => s.id) : [];

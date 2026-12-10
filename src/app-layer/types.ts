@@ -1,4 +1,5 @@
 import type { PermissionSet } from '@/lib/permissions';
+import type { CollaboratorKind } from '@/lib/collaboration/vocabulary';
 
 /**
  * The authorization context every usecase and repository receives, as its
@@ -41,4 +42,15 @@ export type WorkspaceRequestContext = RequestContext & {
     workspaceSlug: string;
     role: WorkspaceRole;
     permissions: PermissionSet;
+    /**
+     * Phase 7.3 (D45): the collaborator's kind, absent (or null) for a full member.
+     */
+    collaboratorKind?: CollaboratorKind | null;
+    /**
+     * Phase 7.3 (D45): the books this context may reach. Absent or null for a full member and for a job acting for
+     * the workspace (every book); for a COLLABORATOR, exactly its granted books — an empty list reaches none. Asked
+     * by `requireBook` and its siblings (`src/app-layer/policies/book-scope.policy.ts`) and by every list that spans
+     * books; built only by `memberContext`.
+     */
+    bookScope?: readonly string[] | null;
 };

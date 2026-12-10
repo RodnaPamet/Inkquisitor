@@ -1,3 +1,5 @@
+import { APP_ROUTES } from '@/lib/app-routes';
+import { redirect } from 'next/navigation';
 import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -20,12 +22,14 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function WelcomePage({ params }: { params: Promise<{ workspaceSlug: string }> }) {
     const { workspaceSlug } = await params;
     const { ctx } = await getWorkspacePageCtx(workspaceSlug);
+    // Phase 7.3 (D45): a collaborator makes no book; its books are on the books page.
+    if (!ctx.permissions.workspace.shared) redirect(APP_ROUTES.books(ctx.workspaceSlug));
     const t = await getTranslations('onboarding.welcome');
     const view = await getOnboarding(ctx);
     return (
         <div className="mx-auto w-full max-w-3xl space-y-section" data-testid="welcome-page">
             <PageHeader title={t('title')} description={t('description')} />
-            <WelcomeForm workspaceSlug={ctx.workspaceSlug} view={view} canEdit={ctx.permissions.bible.edit} />
+            <WelcomeForm workspaceSlug={ctx.workspaceSlug} view={view} canEdit={ctx.permissions.books.create} />
         </div>
     );
 }

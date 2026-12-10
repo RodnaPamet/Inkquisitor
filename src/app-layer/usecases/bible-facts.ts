@@ -105,6 +105,7 @@ import {
 import type { PackRecordMode } from '@/lib/interview/pack-records-config';
 import { logger } from '@/lib/observability/logger';
 import { getPermissionsForRole } from '@/lib/permissions';
+import { memberContext } from '@/app-layer/member-context';
 import { chargeModelCalls } from '@/lib/security/model-call-rate-limit';
 import type { FactExtractor } from '@/lib/sources/extractor';
 import { sanitiseFactForStorage } from '@/lib/sources/storage';
@@ -250,8 +251,10 @@ async function look(db: PrismaTx, scope: { workspaceId: string; requestId: strin
     }
     const slug = await WorkspaceRepository.findSlug(db, scope.workspaceId);
     const membership = authorId ? await MembershipRepository.findForUser(db, scope.workspaceId, authorId) : null;
-    if (slug && membership && authorId && getPermissionsForRole(membership.role).bible.edit) {
-        return { row, skip: null, ctx: { requestId: scope.requestId, userId: authorId, workspaceId: scope.workspaceId, workspaceSlug: slug, role: membership.role, permissions: getPermissionsForRole(membership.role) } };
+    // Phase 7.3 (D45): built as the requests are, so a collaborator's save is read in its granted books' scope.
+    const authorCtx = slug && membership && authorId ? memberContext({ requestId: scope.requestId, userId: authorId, workspaceId: scope.workspaceId, workspaceSlug: slug }, membership) : null;
+    if (authorCtx?.permissions.bible.edit) {
+        return { row, skip: null, ctx: authorCtx };
     }
     // 4.H-b (D31): a BACKFILL row reads an entry saved before 4.1, often by someone long gone. The backfill is the
     // product's own catching up, not the author's act, so it runs as the workspace's longest-standing OWNER (else

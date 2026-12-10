@@ -27,6 +27,7 @@
  * This module imports nothing of the model layer (the manuscript writer asks it; D3's guard).
  */
 import type { WorkspaceRequestContext } from '@/app-layer/types';
+import { assertBookInScope } from '@/app-layer/policies/book-scope.policy';
 import { BookRepository } from '@/app-layer/repositories/book.repository';
 import { BookWritableChoiceRepository } from '@/app-layer/repositories/billing.repository';
 import { env } from '@/env';
@@ -98,8 +99,10 @@ export async function assertNotSampleBook(db: PrismaTx, ctx: { workspaceId: stri
  * holders take none of them before theirs), then refuse 403 BOOK_READ_ONLY_ON_PLAN when the book is past the plan's
  * limit and not among the writable ones.
  */
-export async function assertBookWritable(db: PrismaTx, ctx: { workspaceId: string }, bookId: string, e: BillingEnvRecord = env): Promise<void> {
+export async function assertBookWritable(db: PrismaTx, ctx: { workspaceId: string; bookScope?: readonly string[] | null }, bookId: string, e: BillingEnvRecord = env): Promise<void> {
     await BookRepository.lockBookCountShared(db, ctx.workspaceId);
+    // Phase 7.3 (D45): a collaborator writes only its granted books (after the lock: the lock stays the first statement).
+    assertBookInScope(ctx, bookId);
     await assertNotSampleBook(db, ctx, bookId);
     await refuseReadOnly(db, ctx.workspaceId, bookId, e);
 }
@@ -116,6 +119,7 @@ async function refuseReadOnly(db: PrismaTx, workspaceId: string, bookId: string,
 /** `assertBookWritable` with the book read between the lock and the check: a missing or deleted book is a 404. */
 export async function requireWritableBook(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, e: BillingEnvRecord = env) {
     await BookRepository.lockBookCountShared(db, ctx.workspaceId);
+    assertBookInScope(ctx, bookId);
     const book = await BookRepository.find(db, ctx.workspaceId, bookId);
     if (!book) throw new NotFoundError('Book not found.');
     if (book.sample) throw sampleRefusal();
@@ -131,6 +135,7 @@ export async function requireWritableBook(db: PrismaTx, ctx: WorkspaceRequestCon
  */
 export async function requireBookUnderWritabilityLock(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string) {
     await BookRepository.lockBookCountShared(db, ctx.workspaceId);
+    assertBookInScope(ctx, bookId);
     const book = await BookRepository.find(db, ctx.workspaceId, bookId);
     if (!book) throw new NotFoundError('Book not found.');
     // The sample book has no session to pause: nothing starts one in it. A round asked of it anyway is refused.
