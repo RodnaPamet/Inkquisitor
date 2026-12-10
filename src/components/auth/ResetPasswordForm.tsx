@@ -91,7 +91,7 @@ export function ResetPasswordForm() {
         <form onSubmit={onSubmit} className="space-y-default" noValidate id="reset-form">
             <FormField label={t('reset.newPassword')} required description={t('passwordHint', { min: MIN_PASSWORD_LENGTH })}>
                 <Input
-                    id="reset-password"
+                    id="reset-new-password"
                     type="password"
                     name="password"
                     autoComplete="new-password"

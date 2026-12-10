@@ -9,7 +9,7 @@ import { STUB_BASE_URL } from './stub-server';
  *
  * "A first answered question in under two minutes" is held by COUNTED work, never a wall clock: from the welcome page
  * the author types a concept, picks a genre and an audience, and presses one button; the first question is then on
- * the screen with a suggested answer, and one more click answers it. That is five actions and three writes (the
+ * the screen, and one more click takes a suggested answer. That is five actions and three writes (the
  * welcome action, the interview's start, the answer). The accepted results then become the book's bible entries
  * through the ordinary review, the board shows the tour, and the sample book and the email pages are walked.
  */
@@ -70,12 +70,12 @@ test('from sign-up to a first answered question in five actions; the accepted an
     expect(count).toBeGreaterThan(0);
     expect(count).toBeLessThanOrEqual(5);
 
-    // The first question carries a suggested answer: one click answers it.
-    const accept = cards.first().getByTestId('accept-recommended');
-    await expect(accept).toBeVisible();
-    await accept.click();
+    // The round offers a suggested answer (a pick's suggestion is one of its own options): one click answers it.
+    const suggested = cards.filter({ has: page.getByTestId('accept-recommended') }).first();
+    await expect(suggested).toBeVisible();
+    await suggested.getByTestId('accept-recommended').click();
     actions++;
-    await expect(cards.first()).toHaveAttribute('data-status', 'ANSWERED', { timeout: 10_000 });
+    await expect(suggested).toHaveAttribute('data-status', 'ANSWERED', { timeout: 10_000 });
     page.off('request', onRequest);
 
     expect(actions).toBeLessThanOrEqual(FIRST_ANSWER_ACTIONS_MAX);
@@ -93,7 +93,8 @@ test('from sign-up to a first answered question in five actions; the accepted an
     expect(premise.summary).toContain('ledger of every crossing');
 
     // Answer the rest, finish the round, and accept a proposed change: the premise's first field comes from an answer.
-    for (const card of (await cards.all()).slice(1)) {
+    for (const card of await cards.all()) {
+        if ((await card.getAttribute('data-status')) === 'ANSWERED') continue;
         const kind = await card.getAttribute('data-kind');
         if (kind === 'OPEN' || kind === 'SCENARIO') {
             await card.getByTestId('answer-text').fill('The river takes the memory of whoever she names.');
@@ -194,7 +195,7 @@ test('forgot password, a dead reset link, a dead verification link, a dead unsub
 
     // A reset link that was never issued is refused, and the old password still signs in.
     await page.goto(`/reset-password#token=${'0'.repeat(64)}`);
-    await page.locator('#reset-password').fill(['a', 'fresh', 'long', 'passphrase', Date.now().toString(36)].join('-'));
+    await page.locator('#reset-new-password').fill(['a', 'fresh', 'long', 'passphrase', Date.now().toString(36)].join('-'));
     await page.locator('#reset-submit').click();
     await expect(page.locator('#reset-error')).toBeVisible({ timeout: 10_000 });
     await expectNoAxeViolations(page, 'the reset-password page');
