@@ -18,6 +18,11 @@
  *               (BILLING_PLAN_CHANGED / BILLING_STATUS_CHANGED: from, to, the event's type and id) is appended under the
  *               workspace's row-level security in the same transaction. A plan change also takes the workspace's
  *               book lock and clears the OWNER's choice of writable books (#97; `book-writability.ts`).
+ *   5. ONE SUBSCRIPTION (the 7.1 review; owner decision 2026-12-05): a completed checkout forgets the account's stored
+ *               Checkout session (Checkout reuses it while it is open), and when it brings a second ACTIVE subscription
+ *               beside the one the account holds, the NEWER of the two is ended at Stripe at once
+ *               (`cancelSubscription`), the older kept and applied, and the BILLING_DUPLICATE_SUBSCRIPTION_CANCELLED row
+ *               written (codes only). A cancellation Stripe refuses rolls the claim back: Stripe retries the event.
  *
  * An event for a customer no account holds, or of a type this product does not apply, is answered 200 and recorded,
  * so Stripe stops sending it. Logs carry the event id, its type and codes only: never a customer's details, an amount
@@ -55,7 +60,10 @@ export const STRIPE_WEBHOOK_MAX_BYTES = 256 * 1024;
 /** The webhook's transaction holds the account's lock across the live read (Stripe's client: 20 s, two retries). */
 export const WEBHOOK_TX_TIMEOUT_MS = 90_000;
 
-export type WebhookOutcome = 'APPLIED' | 'UNCHANGED' | 'REPLAY' | 'IGNORED_TYPE' | 'UNKNOWN_CUSTOMER' | 'STALE_SUBSCRIPTION';
+export type WebhookOutcome = 'APPLIED' | 'UNCHANGED' | 'REPLAY' | 'IGNORED_TYPE' | 'UNKNOWN_CUSTOMER' | 'STALE_SUBSCRIPTION' | 'DUPLICATE_CANCELLED';
+
+/** The subscription states that bill a workspace: two of these for one workspace is one too many. */
+const LIVE_STATUSES: ReadonlySet<string> = new Set(['ACTIVE', 'TRIALING', 'PAST_DUE']);
 
 export interface WebhookDeps {
     readonly gateway?: () => StripeGateway;
@@ -70,10 +78,10 @@ export class InvalidSignatureError extends DomainError {
 }
 
 /** The subscription an applied event is about, and whether it may set the account's subscription. */
-function subjectOf(event: Stripe.Event): { subscriptionId: string | null; customerId: string | null; setsSubscription: boolean } {
+function subjectOf(event: Stripe.Event): { subscriptionId: string | null; customerId: string | null; setsSubscription: boolean; checkoutSessionId?: string | null } {
     const obj = event.data.object as unknown as Record<string, unknown>;
     if (event.type === 'checkout.session.completed') {
-        return { subscriptionId: idOf(obj.subscription), customerId: idOf(obj.customer), setsSubscription: true };
+        return { subscriptionId: idOf(obj.subscription), customerId: idOf(obj.customer), setsSubscription: true, checkoutSessionId: idOf(obj.id) };
     }
     if (event.type.startsWith('customer.subscription.')) {
         return { subscriptionId: idOf(obj.id), customerId: idOf(obj.customer), setsSubscription: false };
@@ -116,10 +124,31 @@ export async function handleStripeWebhook(payload: string | Buffer, signature: s
                 // after the other, each after the previous one committed, so an earlier read can never be written over a
                 // later one (a read made before the lock could be: event A reads AUTHOR, the plan moves to PRO, event B
                 // reads PRO and commits, then A commits AUTHOR). A failed read throws, rolling the claim back: 503.
-                const live = await gateway.retrieveSubscription(subject.subscriptionId);
-                const ended = live === null;
+                const incoming = await gateway.retrieveSubscription(subject.subscriptionId);
                 // A subscription is its customer's for life: one that names another customer is not this account's.
-                if (live && live.customerId !== account.stripeCustomerId) return 'UNKNOWN_CUSTOMER';
+                if (incoming && incoming.customerId !== account.stripeCustomerId) return 'UNKNOWN_CUSTOMER';
+                // A completed checkout: the account's stored session (Checkout reuses it while open) is done with.
+                if (subject.checkoutSessionId) await BillingRepository.clearCheckoutSession(tx, account.workspaceId, subject.checkoutSessionId);
+
+                // ONE SUBSCRIPTION A WORKSPACE (owner decision 2026-12-05; defence in depth behind Checkout's lock): a
+                // checkout bringing a second live subscription beside the one the account holds ends the NEWER one now.
+                let live = incoming;
+                let subscriptionId = subject.subscriptionId;
+                let duplicate: { cancelled: 'INCOMING' | 'HELD' } | null = null;
+                if (subject.setsSubscription && incoming && LIVE_STATUSES.has(incoming.status) && account.stripeSubscriptionId && account.stripeSubscriptionId !== incoming.id) {
+                    const held = await gateway.retrieveSubscription(account.stripeSubscriptionId);
+                    if (held && held.customerId === account.stripeCustomerId && LIVE_STATUSES.has(held.status)) {
+                        // The newer by Stripe's `created`; a tie (or no date) ends the one this event brings.
+                        const incomingIsNewer = (incoming.createdAt?.getTime() ?? Number.POSITIVE_INFINITY) >= (held.createdAt?.getTime() ?? Number.NEGATIVE_INFINITY);
+                        const newer = incomingIsNewer ? incoming : held;
+                        // A refusal throws (StripeCallError, 503): the claim rolls back and Stripe retries the event.
+                        await gateway.cancelSubscription(newer.id);
+                        live = incomingIsNewer ? held : incoming;
+                        subscriptionId = live.id;
+                        duplicate = { cancelled: incomingIsNewer ? 'INCOMING' : 'HELD' };
+                    }
+                }
+                const ended = live === null;
 
                 const status = ended ? 'CANCELED' : live!.status;
                 const plan = ended ? 'FREE' : planForSubscription(live!);
@@ -127,7 +156,7 @@ export async function handleStripeWebhook(payload: string | Buffer, signature: s
                     plan,
                     status,
                     // An ended subscription is let go; the next checkout sets a new one.
-                    stripeSubscriptionId: ended || status === 'CANCELED' ? null : subject.subscriptionId,
+                    stripeSubscriptionId: ended || status === 'CANCELED' ? null : subscriptionId,
                     aiCeilingMicroUsd: planCeilingMicroUsd(plan),
                     currentPeriodEnd: ended ? null : live!.currentPeriodEnd,
                     // #98: whether it ends at its period's close (the Billing page then offers to keep it).
@@ -140,40 +169,57 @@ export async function handleStripeWebhook(payload: string | Buffer, signature: s
                     account.aiCeilingMicroUsd === change.aiCeilingMicroUsd &&
                     (account.currentPeriodEnd?.getTime() ?? null) === (change.currentPeriodEnd?.getTime() ?? null) &&
                     account.cancelAtPeriodEnd === change.cancelAtPeriodEnd;
-                if (same) return 'UNCHANGED';
                 const planChanged = account.plan !== change.plan;
-                // The 7.1 review (#97): a plan change moves which books are writable, so it takes the workspace's book
-                // lock EXCLUSIVE (after the live read: no write waits on Stripe), waits for the writes in flight, and
-                // forgets the OWNER's choice of writable books (an upgrade makes them all writable; a later downgrade
-                // starts again from the most recently worked on).
-                if (planChanged) {
-                    await BookRepository.lockBookCount(tx, account.workspaceId);
-                    await BookWritableChoiceRepository.clear(tx, account.workspaceId);
+                if (!same) {
+                    // The 7.1 review (#97): a plan change moves which books are writable, so it takes the workspace's
+                    // book lock EXCLUSIVE (after the live read: no write waits on Stripe), waits for the writes in
+                    // flight, and forgets the OWNER's choice of writable books (an upgrade makes them all writable; a
+                    // later downgrade starts again from the most recently worked on).
+                    if (planChanged) {
+                        await BookRepository.lockBookCount(tx, account.workspaceId);
+                        await BookWritableChoiceRepository.clear(tx, account.workspaceId);
+                    }
+                    await BillingRepository.applyChange(tx, account.workspaceId, change);
                 }
-                await BillingRepository.applyChange(tx, account.workspaceId, change);
+                if (same && !duplicate) return 'UNCHANGED';
 
-                // The audit row, under the workspace's own row-level security, in this transaction.
+                // The audit rows, under the workspace's own row-level security, in this transaction.
                 const requestId = `stripe:${event.id}`;
                 await bindWorkspaceInTransaction(tx, { workspaceId: account.workspaceId, requestId });
-                await logEvent(
-                    { workspaceId: account.workspaceId, requestId, userId: undefined },
-                    {
-                        action: planChanged ? 'BILLING_PLAN_CHANGED' : 'BILLING_STATUS_CHANGED',
-                        entityType: 'BillingAccount',
-                        entityId: account.workspaceId,
-                        details: {
-                            fromPlan: account.plan,
-                            toPlan: change.plan,
-                            fromStatus: account.status,
-                            toStatus: change.status,
-                            ceilingMicroUsd: change.aiCeilingMicroUsd,
-                            eventType: event.type,
-                            eventId: event.id,
+                const actor = { workspaceId: account.workspaceId, requestId, userId: undefined };
+                if (duplicate) {
+                    await logEvent(
+                        actor,
+                        {
+                            action: 'BILLING_DUPLICATE_SUBSCRIPTION_CANCELLED',
+                            entityType: 'BillingAccount',
+                            entityId: account.workspaceId,
+                            details: { reason: 'SECOND_ACTIVE_SUBSCRIPTION', cancelled: 'NEWER', which: duplicate.cancelled, eventType: event.type, eventId: event.id },
                         },
-                    },
-                    { db: tx, actorType: 'SYSTEM' },
-                );
-                return 'APPLIED';
+                        { db: tx, actorType: 'SYSTEM' },
+                    );
+                }
+                if (!same) {
+                    await logEvent(
+                        actor,
+                        {
+                            action: planChanged ? 'BILLING_PLAN_CHANGED' : 'BILLING_STATUS_CHANGED',
+                            entityType: 'BillingAccount',
+                            entityId: account.workspaceId,
+                            details: {
+                                fromPlan: account.plan,
+                                toPlan: change.plan,
+                                fromStatus: account.status,
+                                toStatus: change.status,
+                                ceilingMicroUsd: change.aiCeilingMicroUsd,
+                                eventType: event.type,
+                                eventId: event.id,
+                            },
+                        },
+                        { db: tx, actorType: 'SYSTEM' },
+                    );
+                }
+                return duplicate ? 'DUPLICATE_CANCELLED' : 'APPLIED';
             },
             // The live read is inside: Stripe's client gives up after its timeout and two retries, well inside this.
             { maxWait: 10_000, timeout: WEBHOOK_TX_TIMEOUT_MS },

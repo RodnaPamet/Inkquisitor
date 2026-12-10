@@ -474,7 +474,8 @@ export async function updateElementFields(ctx: WorkspaceRequestContext, bookId: 
 export async function deleteElement(ctx: WorkspaceRequestContext, bookId: string, elementId: string): Promise<{ id: string }> {
     await assertPermission(ctx, 'bible.edit');
     return runInWorkspaceContext(ctx, async (db) => {
-        await assertBookWritable(db, ctx, bookId);
+        // A read-only book (past the plan's limit, #97) may lose parts to make room: deleting one is allowed
+        // (owner decision 2026-12-05, the review's question 4); restoring one into it is not.
         // The book's map locks BEFORE the delete: its cascade takes the
         // element's nodes and edges off the maps, and each map it moves gets
         // its snapshot (decision D20). And before the element's own lock: the

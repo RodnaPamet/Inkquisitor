@@ -25,7 +25,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function BibleElementPage({ params }: { params: Promise<{ workspaceSlug: string; bookId: string; elementId: string }> }) {
     const { workspaceSlug, bookId, elementId } = await params;
     const { ctx } = await getWorkspacePageCtx(workspaceSlug);
-    const { canEdit } = await bookEditAccess(ctx, bookId);
+    const { canEdit, canDeleteParts } = await bookEditAccess(ctx, bookId);
     const { book, element, versions, maps } = await orNotFound(loadElementPage(ctx, bookId, elementId));
     const kindLabels = Object.fromEntries(kindSummaries().map((k) => [k.kind, k.label])) as Record<BibleKind, string>;
     return (
@@ -40,6 +40,7 @@ export default async function BibleElementPage({ params }: { params: Promise<{ w
             versionPageSize={VERSION_PAGE_SIZE}
             mapPreviews={maps}
             canEdit={canEdit}
+            canDelete={canDeleteParts}
         />
     );
 }

@@ -48,6 +48,11 @@ export interface ManuscriptPageProps {
     book: { id: string; title: string };
     initial: OutlineView;
     canEdit: boolean;
+    /**
+     * Deleting a part, chapter or scene: as `canEdit`, and also in a book read-only on the plan, which may lose parts
+     * to make room (owner decision 2026-12-05). Defaults to `canEdit`.
+     */
+    canDelete?: boolean;
 }
 
 type Level = 'part' | 'chapter' | 'scene';
@@ -106,7 +111,7 @@ function InlineTitle({ id, value, placeholder, label, onSave }: { id: string; va
     );
 }
 
-export function ManuscriptPage({ workspaceSlug, book, initial, canEdit }: ManuscriptPageProps) {
+export function ManuscriptPage({ workspaceSlug, book, initial, canEdit, canDelete = canEdit }: ManuscriptPageProps) {
     const t = useTranslations('manuscript.outline');
     const tAi = useTranslations('aiUse');
     const reasonText = useManuscriptReason();
@@ -209,25 +214,31 @@ export function ManuscriptPage({ workspaceSlug, book, initial, canEdit }: Manusc
                 <h2 className="text-lg font-semibold text-content-emphasis">
                     {name} <span className="text-sm font-normal text-content-muted">· {t('words', { count: part.wordCount })}</span>
                 </h2>
-                {canEdit ? (
+                {canEdit || canDelete ? (
                     <div className="flex flex-wrap items-center gap-tight">
-                        <InlineTitle id={`part-${part.id}`} value={part.title} placeholder={t('partTitlePlaceholder')} label={name} onSave={(v) => rename('part', part.id, v)} />
-                        <Button variant="secondary" size="sm" icon={<ArrowUp className="size-4" aria-hidden="true" />} disabled={busy || pi === 0} onClick={() => move('part', part.id, '', parts, -1)} aria-label={t('earlier', { what: name })} />
-                        <Button variant="secondary" size="sm" icon={<ArrowDown className="size-4" aria-hidden="true" />} disabled={busy || pi === parts.length - 1} onClick={() => move('part', part.id, '', parts, 1)} aria-label={t('later', { what: name })} />
-                        <Button variant="secondary" size="sm" icon={<FilePlus2 className="size-4" aria-hidden="true" />} onClick={() => void addChapter(part.id)} disabled={busy}>
-                            {t('addChapterHere')}
-                        </Button>
-                        <Button
-                            variant="secondary"
-                            size="sm"
-                            icon={<Trash2 className="size-4" aria-hidden="true" />}
-                            onClick={() => {
-                                const scenes = part.chapters.reduce((n, c) => n + c.scenes.length, 0);
-                                if (scenes > 0) setConfirm({ id: part.id, title: name, scenes });
-                                else deleteWithUndo('part', part.id, name);
-                            }}
-                            aria-label={t('delete', { what: name })}
-                        />
+                        {canEdit ? (
+                            <>
+                                <InlineTitle id={`part-${part.id}`} value={part.title} placeholder={t('partTitlePlaceholder')} label={name} onSave={(v) => rename('part', part.id, v)} />
+                                <Button variant="secondary" size="sm" icon={<ArrowUp className="size-4" aria-hidden="true" />} disabled={busy || pi === 0} onClick={() => move('part', part.id, '', parts, -1)} aria-label={t('earlier', { what: name })} />
+                                <Button variant="secondary" size="sm" icon={<ArrowDown className="size-4" aria-hidden="true" />} disabled={busy || pi === parts.length - 1} onClick={() => move('part', part.id, '', parts, 1)} aria-label={t('later', { what: name })} />
+                                <Button variant="secondary" size="sm" icon={<FilePlus2 className="size-4" aria-hidden="true" />} onClick={() => void addChapter(part.id)} disabled={busy}>
+                                    {t('addChapterHere')}
+                                </Button>
+                            </>
+                        ) : null}
+                        {canDelete ? (
+                            <Button
+                                variant="secondary"
+                                size="sm"
+                                icon={<Trash2 className="size-4" aria-hidden="true" />}
+                                onClick={() => {
+                                    const scenes = part.chapters.reduce((n, c) => n + c.scenes.length, 0);
+                                    if (scenes > 0) setConfirm({ id: part.id, title: name, scenes });
+                                    else deleteWithUndo('part', part.id, name);
+                                }}
+                                aria-label={t('delete', { what: name })}
+                            />
+                        ) : null}
                     </div>
                 ) : null}
             </div>
@@ -241,22 +252,28 @@ export function ManuscriptPage({ workspaceSlug, book, initial, canEdit }: Manusc
                 <h3 className="text-base font-semibold text-content-emphasis">
                     {chapterName} <span className="text-sm font-normal text-content-muted">· {t('words', { count: chapter.wordCount })}</span>
                 </h3>
-                {canEdit ? (
+                {canEdit || canDelete ? (
                     <div className="flex flex-wrap items-center gap-tight">
-                        <InlineTitle id={`chapter-${chapter.id}`} value={chapter.title} placeholder={t('chapterTitlePlaceholder')} label={chapterName} onSave={(v) => rename('chapter', chapter.id, v)} />
-                        {sceneCount > 0 ? (
-                            <Button
-                                variant="secondary"
-                                size="sm"
-                                icon={<SpellCheck className="size-4" aria-hidden="true" />}
-                                onClick={() => void rerunChecks(chapter.id, chapterName)}
-                                aria-label={t('recheck', { what: chapterName })}
-                                data-testid="chapter-recheck"
-                            />
+                        {canEdit ? (
+                            <>
+                                <InlineTitle id={`chapter-${chapter.id}`} value={chapter.title} placeholder={t('chapterTitlePlaceholder')} label={chapterName} onSave={(v) => rename('chapter', chapter.id, v)} />
+                                {sceneCount > 0 ? (
+                                    <Button
+                                        variant="secondary"
+                                        size="sm"
+                                        icon={<SpellCheck className="size-4" aria-hidden="true" />}
+                                        onClick={() => void rerunChecks(chapter.id, chapterName)}
+                                        aria-label={t('recheck', { what: chapterName })}
+                                        data-testid="chapter-recheck"
+                                    />
+                                ) : null}
+                                <Button variant="secondary" size="sm" icon={<ArrowUp className="size-4" aria-hidden="true" />} disabled={busy || ci === 0} onClick={() => move('chapter', chapter.id, part.id, chapters, -1)} aria-label={t('earlier', { what: chapterName })} />
+                                <Button variant="secondary" size="sm" icon={<ArrowDown className="size-4" aria-hidden="true" />} disabled={busy || ci === chapters.length - 1} onClick={() => move('chapter', chapter.id, part.id, chapters, 1)} aria-label={t('later', { what: chapterName })} />
+                            </>
                         ) : null}
-                        <Button variant="secondary" size="sm" icon={<ArrowUp className="size-4" aria-hidden="true" />} disabled={busy || ci === 0} onClick={() => move('chapter', chapter.id, part.id, chapters, -1)} aria-label={t('earlier', { what: chapterName })} />
-                        <Button variant="secondary" size="sm" icon={<ArrowDown className="size-4" aria-hidden="true" />} disabled={busy || ci === chapters.length - 1} onClick={() => move('chapter', chapter.id, part.id, chapters, 1)} aria-label={t('later', { what: chapterName })} />
-                        <Button variant="secondary" size="sm" icon={<Trash2 className="size-4" aria-hidden="true" />} onClick={() => deleteWithUndo('chapter', chapter.id, chapterName)} aria-label={t('delete', { what: chapterName })} />
+                        {canDelete ? (
+                            <Button variant="secondary" size="sm" icon={<Trash2 className="size-4" aria-hidden="true" />} onClick={() => deleteWithUndo('chapter', chapter.id, chapterName)} aria-label={t('delete', { what: chapterName })} />
+                        ) : null}
                     </div>
                 ) : null}
             </div>
@@ -276,8 +293,10 @@ export function ManuscriptPage({ workspaceSlug, book, initial, canEdit }: Manusc
                         <>
                             <Button variant="secondary" size="sm" icon={<ArrowUp className="size-4" aria-hidden="true" />} disabled={busy || si === 0} onClick={() => move('scene', scene.id, chapter.id, scenes, -1)} aria-label={t('earlier', { what: sceneName })} />
                             <Button variant="secondary" size="sm" icon={<ArrowDown className="size-4" aria-hidden="true" />} disabled={busy || si === scenes.length - 1} onClick={() => move('scene', scene.id, chapter.id, scenes, 1)} aria-label={t('later', { what: sceneName })} />
-                            <Button variant="secondary" size="sm" icon={<Trash2 className="size-4" aria-hidden="true" />} onClick={() => deleteWithUndo('scene', scene.id, sceneName)} aria-label={t('delete', { what: sceneName })} />
                         </>
+                    ) : null}
+                    {canDelete ? (
+                        <Button variant="secondary" size="sm" icon={<Trash2 className="size-4" aria-hidden="true" />} onClick={() => deleteWithUndo('scene', scene.id, sceneName)} aria-label={t('delete', { what: sceneName })} />
                     ) : null}
                 </div>
             </>

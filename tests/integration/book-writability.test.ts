@@ -9,6 +9,8 @@
  *     deletion stay allowed;
  *   - the OWNER chooses which stay writable (`setWritableBooks`, audited), at any time; more than the limit, none, or
  *     a choice within the plan are refused; a READER cannot choose; an upgrade makes every book writable at once;
+ *   - deleting one part of a read-only book (an element, a relation, a scene, a chapter, a part) is allowed, to make
+ *     room (owner decision 2026-12-05); restoring one into it, and "check now", stay refused;
  *   - a swap waits for a write already in flight (the seam's shared lock) and a write that starts after it sees it;
  *   - the nightly jobs skip a read-only book with the recorded reason BOOK_READ_ONLY and fail nothing.
  *
@@ -18,8 +20,10 @@ import { prisma } from '@/lib/db';
 import { runInWorkspaceContext, runWithoutRls } from '@/lib/db/rls-middleware';
 import { AppError } from '@/lib/errors/types';
 import { createBook, deleteBook, getBook, updateBook } from '@/app-layer/usecases/books';
-import { createElement, updateElementFields } from '@/app-layer/usecases/bible-elements';
-import { addRelation } from '@/app-layer/usecases/bible-relations';
+import { createElement, deleteElement, updateElementFields } from '@/app-layer/usecases/bible-elements';
+import { addRelation, removeRelation } from '@/app-layer/usecases/bible-relations';
+import { createChapter, createPart, createScene, deleteChapter, deletePart, deleteScene, restoreChapter, restorePart, restoreScene } from '@/app-layer/usecases/manuscript';
+import { requestSceneProseCheck } from '@/app-layer/usecases/prose-checks';
 import { createThread } from '@/app-layer/usecases/continuity';
 import { saveSceneText } from '@/app-layer/usecases/manuscript-scenes';
 import { saveMaterialAnswers } from '@/app-layer/usecases/materials';
@@ -236,5 +240,55 @@ describe('the manuscript is held too', () => {
         const scene = await prisma.manuscriptScene.findUniqueOrThrow({ where: { id: m.sceneId } });
         expect(await refusal(saveSceneText(ctx, book.id, m.sceneId, { html: '<p>Changed.</p>', baseRevision: scene.revision }))).toMatchObject({ status: 403, details: { reason: 'BOOK_READ_ONLY_ON_PLAN' } });
         expect((await prisma.manuscriptScene.findUniqueOrThrow({ where: { id: m.sceneId } })).revision).toBe(scene.revision);
+    });
+});
+
+describe('a read-only book may lose parts to make room (owner decision 2026-12-05)', () => {
+    it('deletes an element, a relation, a scene, a chapter and a part; restoring any of them, and "check now", stay refused', async () => {
+        const owner = await createAccount();
+        const ctx = workspaceCtx(owner);
+        await setPlan(ctx.workspaceId, 'PRO');
+        const book = await createBook(ctx, { title: 'Too many' });
+        const m = await seedManuscript(ctx, book.id, 'rm');
+        const relation = await addRelation(ctx, book.id, { fromElementId: m.characterId, toElementId: m.settingId, type: 'related_to' });
+        const spare = await createElement(ctx, book.id, { kind: 'CHARACTER', name: 'Spare Hand' });
+        const chapter2 = await createChapter(ctx, book.id, { title: 'Second chapter' });
+        await createScene(ctx, book.id, { chapterId: chapter2.id, title: 'In the second chapter' });
+        const part2 = await createPart(ctx, book.id, { title: 'Second part' });
+        const other = await createBook(ctx, { title: 'Kept writable' });
+        await setPlan(ctx.workspaceId, 'FREE');
+        await setWritableBooks(ctx, { bookIds: [other.id] });
+        expect(await refusal(createElement(ctx, book.id, { kind: 'SETTING', name: 'The weir' }))).toMatchObject({ status: 403, details: { reason: 'BOOK_READ_ONLY_ON_PLAN' } });
+
+        // "Check now" is a write the owner chose NOT to allow in a read-only book.
+        const enqueued: string[] = [];
+        expect(await refusal(requestSceneProseCheck(ctx, book.id, m.sceneId, { enqueue: async (p) => void enqueued.push(p.sceneId) }))).toMatchObject({ status: 403, details: { reason: 'BOOK_READ_ONLY_ON_PLAN' } });
+        expect(enqueued).toEqual([]);
+
+        // Each delete is the existing one: the element and the relation go; the manuscript's parts are soft-deleted.
+        await removeRelation(ctx, book.id, relation.id);
+        expect(await prisma.bibleRelation.count({ where: { id: relation.id } })).toBe(0);
+        await deleteElement(ctx, book.id, spare.id);
+        expect(await prisma.bibleElement.count({ where: { id: spare.id } })).toBe(0);
+        await deleteScene(ctx, book.id, m.sceneId);
+        expect((await prisma.manuscriptScene.findUniqueOrThrow({ where: { id: m.sceneId } })).deletedAt).not.toBeNull();
+        await deleteChapter(ctx, book.id, chapter2.id);
+        expect((await prisma.manuscriptChapter.findUniqueOrThrow({ where: { id: chapter2.id } })).deletedAt).not.toBeNull();
+        await deletePart(ctx, book.id, part2.id);
+        expect((await prisma.manuscriptPart.findUniqueOrThrow({ where: { id: part2.id } })).deletedAt).not.toBeNull();
+
+        // Restoring a deleted part INTO the read-only book stays refused, and nothing comes back.
+        const RO = { status: 403, details: { reason: 'BOOK_READ_ONLY_ON_PLAN' } };
+        expect(await refusal(restoreScene(ctx, book.id, m.sceneId))).toMatchObject(RO);
+        expect(await refusal(restoreChapter(ctx, book.id, chapter2.id))).toMatchObject(RO);
+        expect(await refusal(restorePart(ctx, book.id, part2.id))).toMatchObject(RO);
+        expect((await prisma.manuscriptScene.findUniqueOrThrow({ where: { id: m.sceneId } })).deletedAt).not.toBeNull();
+        expect((await prisma.manuscriptChapter.findUniqueOrThrow({ where: { id: chapter2.id } })).deletedAt).not.toBeNull();
+        expect((await prisma.manuscriptPart.findUniqueOrThrow({ where: { id: part2.id } })).deletedAt).not.toBeNull();
+
+        // Once the book is writable again, its 30-day restore works as ever.
+        await setWritableBooks(ctx, { bookIds: [book.id] });
+        await restoreScene(ctx, book.id, m.sceneId);
+        expect((await prisma.manuscriptScene.findUniqueOrThrow({ where: { id: m.sceneId } })).deletedAt).toBeNull();
     });
 });

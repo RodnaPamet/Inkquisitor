@@ -12,7 +12,7 @@ import { useTranslations } from 'next-intl';
 import type { BibleKind } from '@/lib/bible/kinds';
 import { packOfName } from '@/lib/interview/setup';
 import type { StopReason } from '@/lib/interview/vocabulary';
-import { isPlanQuestionsStop } from '@/lib/interview/stop';
+import { planStopLimit } from '@/lib/interview/stop';
 import { usePlanRefusalMessage } from '@/components/billing/plan-refusal-message';
 
 /**
@@ -91,8 +91,10 @@ export function useStopMessage(): (reason: string | null, detail?: unknown) => s
     return useCallback(
         (reason: string | null, detail?: unknown) => {
             if (reason === 'PACK_CHANGED' && stopProblemOf(detail) === 'PACK_NOT_PINNED') return t('PACK_NOT_PINNED');
-            // Phase 7.1 (D43): QUESTION_BUDGET naming the plan's month is a pause, not the session's own number reached.
-            if (isPlanQuestionsStop(reason, detail)) return t('PLAN_QUESTIONS');
+            // Phase 7.1 (D43): QUESTION_BUDGET naming the plan (its month, a read-only book, the panel, the deep tier) is a
+            // pause, not the session's own number reached; each is worded on its own.
+            const planLimit = planStopLimit(reason, detail);
+            if (planLimit) return t(planLimit);
             if (reason && reason in STOP_MESSAGE_KEYS) return t(STOP_MESSAGE_KEYS[reason as StopReason]);
             return t('generic');
         },

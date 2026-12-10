@@ -55,6 +55,13 @@ model BillingAccount {
   /// The cancellation's failed calls so far, and the last failure's code (never a message).
   deletionCancelAttempts Int     @default(0)
   deletionCancelError  String?
+  /// The 7.1 review (owner decision 2026-12-05): the Checkout session this workspace last opened (`cs_…`), when Stripe
+  /// expires it, and the plan it buys. While it is still open, Checkout returns its URL rather than opening another
+  /// (one open session a workspace, so one subscription); the webhook clears it when the session completes. All three
+  /// or none (CHECK).
+  checkoutSessionId        String?
+  checkoutSessionExpiresAt DateTime?
+  checkoutSessionPlan      String?
   createdAt            DateTime  @default(now())
   updatedAt            DateTime  @updatedAt
 

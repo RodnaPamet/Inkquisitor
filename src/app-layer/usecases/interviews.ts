@@ -104,7 +104,7 @@ import {
     type SessionSummaryView,
 } from './interview-state';
 import { assertFeature, assertQuestionsLeft, questionAllowance } from './entitlements';
-import { requireWritableBook } from './book-writability';
+import { requireBookUnderWritabilityLock, requireWritableBook } from './book-writability';
 
 export type { InterviewDeps } from './interview-rounds';
 
@@ -208,6 +208,9 @@ export async function startInterview(ctx: WorkspaceRequestContext, bookId: strin
         // PLAN_LIMIT_EXCEEDED when the month's generated questions are used up, or when a QUESTIONS session asks for more
         // than are left (a ROUNDS or open-ended session asks what is left and then pauses, its stop worded).
         if (personaKeys.some((k) => isPanelPersona(k))) await assertFeature(db, ctx, 'PANEL');
+        // A stress test's session asks about the deep tier's weak points: its plan must have the deep tier (each new
+        // round asks again, owner decision 2026-12-05).
+        if (parsed.stressTestId) await assertFeature(db, ctx, 'DEEP_TIER');
         assertQuestionsLeft(await questionAllowance(db, ctx.workspaceId), length.mode === 'QUESTIONS' ? length.questions : 1);
         const session = await InterviewSessionRepository.create(db, ctx.workspaceId, {
             bookId,
@@ -406,7 +409,9 @@ export async function nextRound(ctx: WorkspaceRequestContext, bookId: string, se
     const packContext = packContextOf(deps);
     deps = { ...deps, packs: packContext.registry };
     const claimed = await runInWorkspaceContext(ctx, async (db) => {
-        await requireWritableBook(db, ctx, bookId);
+        // Phase 7.1 (owner decision 2026-12-05): a book read-only on the plan does not refuse the next round, it PAUSES
+        // the session (QUESTION_BUDGET, BOOK_READ_ONLY), as the panel and the deep tier do (`planHoldFor` in claimRound).
+        await requireBookUnderWritabilityLock(db, ctx, bookId);
         await InterviewSessionRepository.lock(db, sessionId);
         let session = await requireSession(db, ctx, bookId, sessionId);
         assertNotEnded(session);

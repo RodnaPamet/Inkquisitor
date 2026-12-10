@@ -8,7 +8,7 @@
 import type { SessionRow } from '@/app-layer/repositories/interview.repository';
 import { emptyRoundStopReason, frontierOnlyInputs, planFromInputs, stopNow } from '@/app-layer/usecases/interview-rounds';
 import { frontierOf } from '@/app-layer/usecases/interview-state';
-import { decideStop } from '@/lib/interview/stop';
+import { PLAN_STOP_LIMITS, decideStop, isPlanQuestionsStop, planStopLimit, statusAfterStop } from '@/lib/interview/stop';
 import { refKey } from '@/lib/interview/frontier';
 import type { InterviewState } from '@/app-layer/usecases/interview-state';
 import { getTemplate } from '@/lib/bible/templates';
@@ -106,5 +106,33 @@ describe('AWAITING_DECISIONS (Phase 4.4, owner decision 2026-11-26: hold follow-
         expect(decideStop({ ...base, awaitingDecisions: true, questionBudget: 3, questionsAsked: 3 })).toBe('QUESTION_BUDGET');
         expect(decideStop({ ...base, awaitingDecisions: true, sessionLimitReached: true })).toBe('SESSION_LIMIT');
         expect(decideStop({ ...base, awaitingDecisions: true, frontierStop: 'FRONTIER_EMPTY' })).toBe('FRONTIER_EMPTY');
+    });
+});
+
+describe('the plan, asked again before each new round (Phase 7.1, owner decision 2026-12-05)', () => {
+    it('a plan hold pauses QUESTION_BUDGET after the token budget, before the author and the length; the frontier still comes first', () => {
+        const base = { tokenBudget: 10, tokensUsed: 0, nextRoundTokens: 1, authorStopped: true, roundBudget: 1, roundsRun: 1 };
+        expect(decideStop({ ...base, planHold: 'BOOK_READ_ONLY' })).toBe('QUESTION_BUDGET');
+        expect(decideStop({ ...base, planHold: 'PLAN_PANEL', frontierStop: 'FRONTIER_EMPTY' })).toBe('FRONTIER_EMPTY');
+        expect(decideStop({ ...base, planHold: 'PLAN_DEEP_TIER', tokensUsed: 10 })).toBe('TOKEN_BUDGET');
+        expect(decideStop({ ...base, planHold: null })).toBe('AUTHOR_STOPPED');
+    });
+
+    it('every limit of the plan is a PAUSE, worded on its own; the session’s own question budget still completes', () => {
+        for (const limit of PLAN_STOP_LIMITS) {
+            expect(planStopLimit('QUESTION_BUDGET', { limit, plan: 'FREE' })).toBe(limit);
+            expect(statusAfterStop('QUESTION_BUDGET', { limit })).toBe('PAUSED');
+        }
+        expect(statusAfterStop('QUESTION_BUDGET', { questionsAsked: 3 })).toBe('COMPLETED');
+        expect(planStopLimit('QUESTION_BUDGET', { limit: 'SOMETHING_ELSE' })).toBeNull();
+        expect(planStopLimit('ROUND_BUDGET', { limit: 'BOOK_READ_ONLY' })).toBeNull();
+        expect(isPlanQuestionsStop('QUESTION_BUDGET', { limit: 'PLAN_PANEL' })).toBe(false);
+    });
+
+    it('stopNow names the hold and its figures (codes and counts only)', () => {
+        const st = state({});
+        const s = session();
+        const planned = { ...planFromInputs(s, st, frontierOnlyInputs(s, st, frontierOf(st, s.depth))), planHold: { limit: 'PLAN_PANEL' as const, plan: 'AUTHOR' as const, unlockedBy: 'PRO' as const } };
+        expect(stopNow(s, st, undefined, planned)).toEqual({ reason: 'QUESTION_BUDGET', detail: { limit: 'PLAN_PANEL', plan: 'AUTHOR', unlockedBy: 'PRO' } });
     });
 });

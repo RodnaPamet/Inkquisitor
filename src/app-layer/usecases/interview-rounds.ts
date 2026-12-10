@@ -71,8 +71,9 @@ import { produceRound, TOKENS_PER_CALL_REPORT_MAX, type PlannedQuestion, type Ro
 import type { InterviewStreamEvent, PlannedField } from '@/lib/interview/stream-events';
 import { logger } from '@/lib/observability/logger';
 import type { VectorRecord } from '@/app-layer/repositories/vector.repository';
-import { PLAN_QUESTIONS_LIMIT, decideStop, isPlanQuestionsStop, statusAfterStop } from '@/lib/interview/stop';
-import type { Plan } from '@/lib/billing/plans';
+import { PLAN_QUESTIONS_LIMIT, decideStop, planStopLimit, statusAfterStop, type PlanHoldLimit } from '@/lib/interview/stop';
+import { planAllowing, planAllows, planUnlocking, type Plan } from '@/lib/billing/plans';
+import { bookWritability } from './book-writability';
 import { UsageRepository } from '@/app-layer/repositories/billing.repository';
 import { questionAllowance } from './entitlements';
 import { recordRoundRepetition } from '@/lib/interview/repetition';
@@ -80,7 +81,7 @@ import { cosineThresholdsFor } from '@/lib/interview/dedupe-thresholds';
 import { chargeModelCalls } from '@/lib/security/model-call-rate-limit';
 import { env } from '@/env';
 import { encodeJson, sanitiseQuestionForStorage } from '@/lib/interview/storage';
-import { type PersonaKey, type StopReason } from '@/lib/interview/vocabulary';
+import { isPanelPersona, type PersonaKey, type StopReason } from '@/lib/interview/vocabulary';
 import { PENDING_SUBJECT_ID, pairOfSubject, pairSubjectId, sceneOfSubject, subjectIdOf } from '@/lib/interview/subjects';
 import { assembleSourceContext, EMPTY_SOURCE_CONTEXT, type SourceContext } from './source-retrieval';
 import { compactedSessionFor, roundAnswersOf, type CompactionDeps } from './interview-compaction';
@@ -264,6 +265,33 @@ export interface PlannedRound {
      * when not read (a pure caller). The round asks at most what is left; nothing left pauses the session.
      */
     planQuestions: PlanQuestions | null;
+    /**
+     * Phase 7.1 (owner decision 2026-12-05): what the plan no longer allows this session, asked again before each new
+     * round, or null (nothing, or not read by a pure caller). A hold pauses the session; a round already claimed
+     * finishes and saves.
+     */
+    planHold?: PlanHold | null;
+}
+
+/** What the plan no longer allows a session's next round, with the figures its stop records (codes and counts only). */
+export type PlanHold =
+    | { readonly limit: Extract<PlanHoldLimit, 'BOOK_READ_ONLY'>; readonly plan: Plan; readonly allows: number; readonly current: number; readonly unlockedBy: Plan }
+    | { readonly limit: Exclude<PlanHoldLimit, 'BOOK_READ_ONLY'>; readonly plan: Plan; readonly unlockedBy: Plan };
+
+/**
+ * THE PLAN, ASKED AGAIN FOR A NEW ROUND (owner decision 2026-12-05, mid-flight downgrade): the book must still be
+ * writable on the plan, a panel session's plan must still include the panel, and a stress test's session (the deep
+ * tier's weak points) must still have the deep tier. The month's questions are `PlanQuestions`, asked beside it.
+ * Read in the caller's transaction; a round that is about to be claimed has taken the book lock shared first.
+ */
+export async function planHoldFor(db: PrismaTx, ctx: WorkspaceRequestContext, session: Pick<SessionRow, 'bookId' | 'personaKeys' | 'stressTestId'>): Promise<PlanHold | null> {
+    const w = await bookWritability(db, ctx.workspaceId);
+    if (!w.withinPlan && !w.writable.has(session.bookId)) {
+        return { limit: 'BOOK_READ_ONLY', plan: w.plan, allows: w.allows, current: w.current, unlockedBy: planAllowing('BOOKS', w.current) };
+    }
+    if (session.personaKeys.some((k) => isPanelPersona(k)) && !planAllows(w.plan, 'PANEL')) return { limit: 'PLAN_PANEL', plan: w.plan, unlockedBy: planUnlocking('PANEL') };
+    if (session.stressTestId && !planAllows(w.plan, 'DEEP_TIER')) return { limit: 'PLAN_DEEP_TIER', plan: w.plan, unlockedBy: planUnlocking('DEEP_TIER') };
+    return null;
 }
 
 /** The month's generated questions against the plan, as a round is planned against them (Phase 7.1). */
@@ -359,7 +387,8 @@ export function planFromInputs(session: SessionRow, state: InterviewState, input
 export async function planSession(db: PrismaTx, ctx: WorkspaceRequestContext, session: SessionRow, state: InterviewState): Promise<PlannedRound> {
     const frontier = frontierOf(state, session.depth);
     const a = await questionAllowance(db, ctx.workspaceId);
-    return planFromInputs(session, state, await loadGeneratorInputs(db, ctx, session, state, frontier), { plan: a.plan, allowance: a.allowance, used: a.used, remaining: a.remaining });
+    const planned = planFromInputs(session, state, await loadGeneratorInputs(db, ctx, session, state, frontier), { plan: a.plan, allowance: a.allowance, used: a.used, remaining: a.remaining });
+    return { ...planned, planHold: await planHoldFor(db, ctx, session) };
 }
 
 /**
@@ -383,7 +412,7 @@ export function stopNow(
     signals: { killSwitch: boolean; workspaceCeilingReached: boolean } = { killSwitch: false, workspaceCeilingReached: false },
     planned: PlannedRound = planFromInputs(session, state, frontierOnlyInputs(session, state, frontierOf(state, session.depth))),
 ): { reason: StopReason; detail: Prisma.InputJsonValue } | null {
-    const { frontier, plan, selection, modelCalls, planQuestions } = planned;
+    const { frontier, plan, selection, modelCalls, planQuestions, planHold = null } = planned;
     const planQuestionsSpent = planQuestions !== null && planQuestions.remaining !== null && planQuestions.remaining <= 0;
     const wordedCount = plan.worded?.length ?? 0;
     // Nothing left to ask means no candidate at all: a plan emptied only by its room (a QUESTIONS session's spent
@@ -414,8 +443,11 @@ export function stopNow(
         awaitingDecisions,
         valueFell: selection.valueFell && !session.minorAccepted,
         planQuestionsSpent,
+        planHold: planHold?.limit ?? null,
     });
     if (!reason) return null;
+    // Phase 7.1 (owner decision 2026-12-05): the plan no longer allows this session's next round: it pauses, naming it.
+    if (reason === 'QUESTION_BUDGET' && planHold) return { reason, detail: { ...planHold } };
     // Phase 7.1 (D43): the plan's month, not the session's own number: it pauses, naming the plan and its figures.
     if (reason === 'QUESTION_BUDGET' && planQuestionsSpent && planQuestions) {
         return { reason, detail: planQuestionsDetail(planQuestions) };
@@ -480,11 +512,12 @@ export async function claimRound(
     if (stop) {
         // Asked again while already paused for exactly this (a "next round" without `goOn`): nothing new to record.
         // Likewise while it still waits on the author's decisions (AWAITING_DECISIONS).
-        // Phase 7.1: likewise while it is paused for the plan's month (QUESTION_BUDGET, PLAN_QUESTIONS).
+        // Phase 7.1: likewise while it is paused for the same limit of the plan (QUESTION_BUDGET, `stopDetail.limit`).
+        const planLimit = planStopLimit(stop.reason, stop.detail);
         const alreadyWaiting =
             session.status === 'PAUSED' &&
             session.stopReason === stop.reason &&
-            (stop.reason === 'VALUE_FELL' || stop.reason === 'AWAITING_DECISIONS' || (isPlanQuestionsStop(stop.reason, stop.detail) && isPlanQuestionsStop(session.stopReason, session.stopDetail)));
+            (stop.reason === 'VALUE_FELL' || stop.reason === 'AWAITING_DECISIONS' || (planLimit !== null && planStopLimit(session.stopReason, session.stopDetail) === planLimit));
         if (!alreadyWaiting) await endSession(db, ctx, session, stop.reason, stop.detail);
         return { kind: 'stopped', reason: stop.reason };
     }

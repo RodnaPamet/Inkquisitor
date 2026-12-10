@@ -162,7 +162,8 @@ export async function deletePart(ctx: WorkspaceRequestContext, bookId: string, p
     await assertPermission(ctx, 'bible.edit');
     const id = ManuscriptIdParam.parse(partId);
     return runInWorkspaceContext(ctx, async (db) => {
-        await assertBookWritable(db, ctx, bookId);
+        // A read-only book (past the plan's limit, #97) may lose parts to make room: deleting one is allowed
+        // (owner decision 2026-12-05, the review's question 4); restoring one into it is not.
         await ManuscriptRepository.lockStructure(db, bookId);
         await requireBook(db, ctx, bookId);
         await requirePart(db, ctx, bookId, id);
@@ -244,7 +245,8 @@ export async function deleteChapter(ctx: WorkspaceRequestContext, bookId: string
     await assertPermission(ctx, 'bible.edit');
     const id = ManuscriptIdParam.parse(chapterId);
     return runInWorkspaceContext(ctx, async (db) => {
-        await assertBookWritable(db, ctx, bookId);
+        // A read-only book (past the plan's limit, #97) may lose parts to make room: deleting one is allowed
+        // (owner decision 2026-12-05, the review's question 4); restoring one into it is not.
         await ManuscriptRepository.lockStructure(db, bookId);
         await requireBook(db, ctx, bookId);
         await requireChapter(db, ctx, bookId, id);
@@ -304,7 +306,8 @@ export async function deleteScene(ctx: WorkspaceRequestContext, bookId: string, 
     await assertPermission(ctx, 'bible.edit');
     const id = ManuscriptIdParam.parse(sceneId);
     return runInWorkspaceContext(ctx, async (db) => {
-        await assertBookWritable(db, ctx, bookId);
+        // A read-only book (past the plan's limit, #97) may lose parts to make room: deleting one is allowed
+        // (owner decision 2026-12-05, the review's question 4); restoring one into it is not.
         await ManuscriptRepository.lockStructure(db, bookId);
         await requireBook(db, ctx, bookId);
         await ManuscriptRepository.lockScene(db, id);
