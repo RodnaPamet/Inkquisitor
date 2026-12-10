@@ -1,5 +1,5 @@
 /**
- * READ-ONLY SHARE LINKS (Phase 7.3, decision D45): the OWNER shares one book's bible, or one of its maps, with anyone
+ * READ-ONLY SHARE LINKS (Phase 7.3, decision D46): the OWNER shares one book's bible, or one of its maps, with anyone
  * holding a link — signed out, read only, expiring and revocable.
  *
  * THE TOKEN is 32 random bytes, handed out once and stored only as its SHA-256. The link is `/share#t=<token>`: the

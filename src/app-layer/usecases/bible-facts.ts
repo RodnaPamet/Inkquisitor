@@ -251,7 +251,7 @@ async function look(db: PrismaTx, scope: { workspaceId: string; requestId: strin
     }
     const slug = await WorkspaceRepository.findSlug(db, scope.workspaceId);
     const membership = authorId ? await MembershipRepository.findForUser(db, scope.workspaceId, authorId) : null;
-    // Phase 7.3 (D45): built as the requests are, so a collaborator's save is read in its granted books' scope.
+    // Phase 7.3 (D46): built as the requests are, so a collaborator's save is read in its granted books' scope.
     const authorCtx = slug && membership && authorId ? memberContext({ requestId: scope.requestId, userId: authorId, workspaceId: scope.workspaceId, workspaceSlug: slug }, membership) : null;
     if (authorCtx?.permissions.bible.edit) {
         return { row, skip: null, ctx: authorCtx };

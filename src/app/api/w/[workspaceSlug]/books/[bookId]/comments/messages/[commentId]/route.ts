@@ -1,7 +1,7 @@
 /**
  * PATCH  /api/w/:ws/books/:bookId/comments/messages/:commentId { body } — edit one's own comment (`comments.write`).
  * DELETE /api/w/:ws/books/:bookId/comments/messages/:commentId — delete one's own comment (a thread left empty goes too).
- * Phase 7.3, D45.
+ * Phase 7.3, D46.
  */
 import { NextResponse } from 'next/server';
 import { withApiErrorHandling } from '@/lib/errors/api';

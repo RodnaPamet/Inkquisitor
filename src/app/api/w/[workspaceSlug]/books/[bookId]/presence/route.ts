@@ -1,6 +1,6 @@
 /**
  * POST /api/w/:ws/books/:bookId/presence { subject } — "I have this open"; answers who else does (`bible.view`; Phase
- * 7.3, D45). A POST so its body names the subject, never a URL; a heartbeat every 20 seconds, ids only in the store.
+ * 7.3, D46). A POST so its body names the subject, never a URL; a heartbeat every 20 seconds, ids only in the store.
  */
 import { NextResponse } from 'next/server';
 import { withApiErrorHandling } from '@/lib/errors/api';

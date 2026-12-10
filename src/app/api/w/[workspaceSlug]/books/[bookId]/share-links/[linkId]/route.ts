@@ -1,4 +1,4 @@
-/** DELETE /api/w/:ws/books/:bookId/share-links/:linkId — revoke a share link (`books.share`; Phase 7.3, D45). */
+/** DELETE /api/w/:ws/books/:bookId/share-links/:linkId — revoke a share link (`books.share`; Phase 7.3, D46). */
 import { NextResponse } from 'next/server';
 import { withApiErrorHandling } from '@/lib/errors/api';
 import { requirePermission } from '@/lib/security/permission-middleware';

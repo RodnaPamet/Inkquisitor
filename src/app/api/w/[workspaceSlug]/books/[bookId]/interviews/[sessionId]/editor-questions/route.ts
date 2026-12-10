@@ -1,6 +1,6 @@
 /**
  * GET  …/interviews/:sessionId/editor-questions — the session's editor questions (the author, and a collaborator who
- *      may ask; Phase 7.3, D45).
+ *      may ask; Phase 7.3, D46).
  * POST …/interviews/:sessionId/editor-questions { elementId, fieldKey, text } — queue one (`interview.ask`).
  */
 import { NextResponse } from 'next/server';

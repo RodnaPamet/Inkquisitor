@@ -692,7 +692,7 @@ src/components/onboarding/{WelcomeForm,OnboardingTour}; src/components/email/Uns
 docs/user/{getting-started,emails}.md; tests/integration/{onboarding,account-emails}.test.ts; tests/e2e/onboarding.spec.ts
 ```
 
-Phase 7.3 (collaboration and sharing, D45) added:
+Phase 7.3 (collaboration and sharing, D46) added:
 
 ```
 prisma/schema/collaboration.prisma → MembershipBookGrant (a collaborator's books), WorkspaceInvite (hashed token), CommentThread and
@@ -2773,7 +2773,7 @@ the guard refused is passed over at once and counted there too. The
   codes held by CHECKs, never enums. `EMAILS=off` queues and sends nothing (`jest.setup.js` sets it). An E2E spec
   that is not about onboarding signs up with `signUp` (which skips it); `signUpToWelcome` stays on the page; both go
   in through the test sign-in's form.
-- **Collaboration and sharing (Phase 7.3; D45).** Every open owner question is a NAMED CONSTANT in
+- **Collaboration and sharing (Phase 7.3; D46).** Every open owner question is a NAMED CONSTANT in
   `src/lib/collaboration/vocabulary.ts`, set to its conservative answer; change one there, never around it. ROLES:
   a collaborator is a membership with `collaboratorKind` (TEXT under a CHECK, never an enum value): CO_AUTHOR (role
   EDITOR: edits, comments, resolves, asks), EDITOR (role READER: reads, comments, asks) or BETA_READER (role READER:

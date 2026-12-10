@@ -156,7 +156,7 @@ function refusalOf(err: SourceRefusal): AppError {
 /** Upload a source (`bible.edit`; the rules in the header). */
 export async function uploadSource(ctx: WorkspaceRequestContext, target: SourceTarget, upload: { bytes: Uint8Array; filename: string }, deps: SourceLibraryDeps = {}): Promise<SourceView> {
     await assertPermission(ctx, 'bible.edit');
-    // Phase 7.3 (D45): the series library is the workspace's: a collaborator adds nothing to it.
+    // Phase 7.3 (D46): the series library is the workspace's: a collaborator adds nothing to it.
     if (target.kind !== 'book') await assertPermission(ctx, 'workspace.shared');
     // A missing or deleted book is a 404 before the file is scanned or read.
     if (target.kind === 'book') await runInWorkspaceContext(ctx, (db) => requireWritableBook(db, ctx, target.bookId));
@@ -250,7 +250,7 @@ export async function listBookSources(ctx: WorkspaceRequestContext, bookId: stri
         await requireBook(db, ctx, bookId);
         const library = await SourceLibraryRepository.findForBook(db, ctx.workspaceId, bookId);
         const own = library ? await SourceRepository.listForLibrary(db, ctx.workspaceId, library.id, LIBRARY_READ_MAX) : [];
-        // Phase 7.3 (D45): a collaborator is shown no series source (the workspace's library).
+        // Phase 7.3 (D46): a collaborator is shown no series source (the workspace's library).
         const series = ctx.permissions.workspace.shared ? await SourceLibraryRepository.findSeries(db, ctx.workspaceId) : null;
         const seriesRows = series ? await SourceRepository.listForLibrary(db, ctx.workspaceId, series.id, LIBRARY_READ_MAX) : [];
         const opted = new Set(await BookSeriesSourceRepository.listForBook(db, ctx.workspaceId, bookId, LIBRARY_READ_MAX));
@@ -262,7 +262,7 @@ export async function listBookSources(ctx: WorkspaceRequestContext, bookId: stri
 /** The workspace's series library (`bible.view`). */
 export async function listSeriesSources(ctx: WorkspaceRequestContext): Promise<LibraryListing> {
     await assertPermission(ctx, 'bible.view');
-    // Phase 7.3 (D45): the series library is the workspace's: a collaborator does not read it.
+    // Phase 7.3 (D46): the series library is the workspace's: a collaborator does not read it.
     await assertPermission(ctx, 'workspace.shared');
     return runInWorkspaceContext(ctx, async (db) => {
         const series = await SourceLibraryRepository.findSeries(db, ctx.workspaceId);

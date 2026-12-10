@@ -17,7 +17,7 @@ export async function generateMetadata(): Promise<Metadata> {
     return { title: t('pageTitle') };
 }
 
-/** Every comment thread on a book, newest activity first (Phase 7.3, D45): `comments.view`; a 404 for anyone else. */
+/** Every comment thread on a book, newest activity first (Phase 7.3, D46): `comments.view`; a 404 for anyone else. */
 export default async function BookCommentsPage({ params }: { params: Promise<{ workspaceSlug: string; bookId: string }> }) {
     const t = await getTranslations('collaboration.comments');
     const { workspaceSlug, bookId } = await params;

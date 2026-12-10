@@ -109,7 +109,7 @@ export async function getWorkspaceInterviewDefaults(ctx: WorkspaceRequestContext
 
 export async function setWorkspaceInterviewDefaults(ctx: WorkspaceRequestContext, input: unknown): Promise<DefaultsView> {
     await assertPermission(ctx, 'bible.edit');
-    // Phase 7.3 (D45): the workspace's defaults reach every book: a collaborator does not set them.
+    // Phase 7.3 (D46): the workspace's defaults reach every book: a collaborator does not set them.
     await assertPermission(ctx, 'workspace.shared');
     const parsed = InterviewDefaultsInput.parse(input ?? {});
     return runInWorkspaceContext(ctx, async (db) => {

@@ -123,7 +123,7 @@ model Book {
   materialVersions     MaterialVersion[]
   queryLetterVariants  QueryLetterVariant[]
 
-  /// Phase 7.3 (D45): collaborators' grants, comment threads and share links on this book.
+  /// Phase 7.3 (D46): collaborators' grants, comment threads and share links on this book.
   collaboratorGrants MembershipBookGrant[]
   commentThreads     CommentThread[]
   shareLinks         ShareLink[]
@@ -196,7 +196,7 @@ model BibleElement {
   /// The 5.H-b review (the D37 addendum, decision A): the manuscript parts this STYLE element covers, when part-scoped.
   styleParts           StyleSheetPart[]
 
-  /// Phase 7.3 (D45): comment threads on this element; editor questions about it.
+  /// Phase 7.3 (D46): comment threads on this element; editor questions about it.
   commentThreads  CommentThread[]
   editorQuestions EditorQuestion[]
   @@unique([bookId, slug])
@@ -265,7 +265,7 @@ model BibleRelation {
   /// Phase 4.1 (D27): the facts its accepted versions state; they go with it (a removed relation no longer states them).
   facts               StoryFact[]
 
-  /// Phase 7.3 (D45): comment threads on this relation.
+  /// Phase 7.3 (D46): comment threads on this relation.
   commentThreads CommentThread[]
   @@unique([fromElementId, toElementId, type])
   /// Phase 3.3: the key a relation field references (the workspace in every foreign key).

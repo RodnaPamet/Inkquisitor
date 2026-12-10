@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * A proposed change's comments (Phase 7.3, D45), folded behind a button on each proposal card of the review page. The
+ * A proposed change's comments (Phase 7.3, D46), folded behind a button on each proposal card of the review page. The
  * page provides who may write and resolve (`ProposalCommentsProvider`); without a provider nothing is shown.
  */
 import { createContext, useContext, useState, type ReactNode } from 'react';

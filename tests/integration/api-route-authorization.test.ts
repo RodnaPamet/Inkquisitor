@@ -109,7 +109,7 @@ describe('workspace routes', () => {
 });
 
 /**
- * Phase 7.3 (D45): collaborators. Each kind holds a membership granted ONE book. Every handler whose URL names a
+ * Phase 7.3 (D46): collaborators. Each kind holds a membership granted ONE book. Every handler whose URL names a
  * book answers 404 for another book of the same workspace (the scope is checked before the handler runs, as a
  * missing book is), and every handler whose key the kind lacks answers 403 with an AUTHZ_DENIED row for its own book.
  */

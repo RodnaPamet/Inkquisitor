@@ -1,5 +1,5 @@
 /**
- * Collaboration test helpers (Phase 7.3, D45): one row of every collaboration table for a book, through the product's
+ * Collaboration test helpers (Phase 7.3, D46): one row of every collaboration table for a book, through the product's
  * own usecases where one writes it — an invitation (and one accepted, so a collaborator membership and its book grant),
  * a comment thread with a comment, an editor question, a share link — each carrying a caller's marker.
  */

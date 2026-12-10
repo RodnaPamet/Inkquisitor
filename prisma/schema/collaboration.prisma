@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────
-//  Collaboration and sharing (Phase 7.3, decision D45).
+//  Collaboration and sharing (Phase 7.3, decision D46).
 //
 //  Every table here is workspace-scoped (row-level security, the
 //  workspace's cascade). Every new code is TEXT held by a CHECK, never an
@@ -29,7 +29,7 @@ model MembershipBookGrant {
   @@index([workspaceId, bookId])
 }
 
-/// An invitation to collaborate on some of a workspace's books, by email (D45). The token is never stored: only its
+/// An invitation to collaborate on some of a workspace's books, by email (D46). The token is never stored: only its
 /// SHA-256 (`tokenHash`), so a database read cannot redeem one. Single-use (`acceptedAt`), expiring (`expiresAt`,
 /// at most `INVITE_TTL_DAYS_MAX`), revocable (`revokedAt`), and redeemed only by a signed-in account whose
 /// provider-VOUCHED address is `email` (`redeemInvite`): a leaked link is useless to anyone else.
@@ -61,7 +61,7 @@ model WorkspaceInvite {
   @@index([acceptedById])
 }
 
-/// A comment thread on one subject of one book (D45): an element, a relation, a manuscript scene or an enrichment
+/// A comment thread on one subject of one book (D46): an element, a relation, a manuscript scene or an enrichment
 /// proposal (`subjectType`, CHECK; exactly the matching column set, CHECK). Every subject key is a same-book
 /// composite key that cascades, so a thread goes with its subject, its book and its workspace. Resolving is soft
 /// (`resolvedAt`), and a resolved thread is reopened by a reply or by "Reopen".
@@ -123,7 +123,7 @@ model Comment {
   @@index([authorId])
 }
 
-/// "Editor questions" (D45): a collaborator holding `interview.ask` adds their own question to an interview's queue.
+/// "Editor questions" (D46): a collaborator holding `interview.ask` adds their own question to an interview's queue.
 /// The author's next round asks the queue's questions first, worded EXACTLY as written (never re-worded by a model:
 /// the `Question` row is `origin` GENERATOR with `editorAsked`, so "Ask me this differently" refuses it), each one
 /// targeting one field of one element in the session's book, counted against the plan's question meter, held by the
@@ -160,7 +160,7 @@ model EditorQuestion {
   @@index([askedById])
 }
 
-/// A read-only share link for one book's bible or one of its maps (D45). The token is never stored, only its SHA-256;
+/// A read-only share link for one book's bible or one of its maps (D46). The token is never stored, only its SHA-256;
 /// expiring (at most `SHARE_LINK_TTL_DAYS_MAX`) and revocable. Read by anyone holding the link, signed out, through
 /// `readSharedBook` alone: one book, no edit, no AI.
 model ShareLink {

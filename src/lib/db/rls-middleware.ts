@@ -209,14 +209,14 @@ export type RlsBypassReason =
      */
     | 'lifecycle-email-discovery'
     /**
-     * Phase 7.3 (D45): redeeming an invitation. Before the workspace is known, the invitation its token's SHA-256
+     * Phase 7.3 (D46): redeeming an invitation. Before the workspace is known, the invitation its token's SHA-256
      * names (ids, codes, dates and the invited address), the redeeming account's address and whether its provider
      * proved it, and whether the workspace still stands. The claim, the membership and the grants are then written
      * under the workspace's row-level security.
      */
     | 'invite-redemption'
     /**
-     * Phase 7.3 (D45): opening a read-only share link with no session. The link its token's SHA-256 names (its
+     * Phase 7.3 (D46): opening a read-only share link with no session. The link its token's SHA-256 names (its
      * workspace, book, subject, expiry and revocation) and whether its book and workspace still stand: ids, codes and
      * dates only. The one book is then read under its workspace's row-level security.
      */

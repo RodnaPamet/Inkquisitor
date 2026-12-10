@@ -1,5 +1,5 @@
 /**
- * Collaboration and sharing (Phase 7.3, D45), against the real database:
+ * Collaboration and sharing (Phase 7.3, D46), against the real database:
  *
  *   - an invitation is single-use, expiring and hashed at rest, and is accepted only by a provider-vouched account of
  *     the invited address (a leaked token is useless to anybody else, and a mismatch burns nothing);

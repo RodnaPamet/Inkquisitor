@@ -40,7 +40,7 @@ export type AuditAction =
     | 'ONBOARDING_SKIPPED'
     | 'SAMPLE_BOOK_CREATED'
     | 'LIFECYCLE_EMAIL_SENT'
-    // Phase 7.3 (D45): collaborators, comments, editor questions and share links. Ids, codes and counts only.
+    // Phase 7.3 (D46): collaborators, comments, editor questions and share links. Ids, codes and counts only.
     | 'INVITE_CREATED'
     | 'INVITE_REVOKED'
     | 'INVITE_ACCEPTED'

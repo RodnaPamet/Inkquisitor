@@ -137,7 +137,7 @@ model InterviewSession {
   /// Phase 4.3: the summaries of its earlier rounds (long-session compaction).
   compactions         InterviewCompaction[]
 
-  /// Phase 7.3 (D45): collaborators' questions queued for the author.
+  /// Phase 7.3 (D46): collaborators' questions queued for the author.
   editorQuestions EditorQuestion[]
   @@unique([workspaceId, id])
   @@unique([workspaceId, bookId, id])
@@ -257,7 +257,7 @@ model Question {
   continuityRef        String?
   /// Phase 4.4 (D30): the code's value score when it was asked (0..100): how much new information it adds.
   valueScore           Int?
-  /// Phase 7.3 (D45): a collaborator's EDITOR QUESTION, asked in their own words (origin GENERATOR, never re-worded;
+  /// Phase 7.3 (D46): a collaborator's EDITOR QUESTION, asked in their own words (origin GENERATOR, never re-worded;
   /// its queue row is `EditorQuestion`). The generator column keeps FRONTIER until a later deploy can write a value of
   /// its own (7.H item 10); CHECK `Question_generator_origin` admits it only with this flag.
   editorAsked          Boolean        @default(false)
@@ -276,7 +276,7 @@ model Question {
   storyFact  StoryFact?       @relation("QuestionStoryFact", fields: [workspaceId, storyFactId], references: [workspaceId, id], onDelete: NoAction)
   scene      ManuscriptScene? @relation("QuestionScene", fields: [workspaceId, bookId, sceneId], references: [workspaceId, bookId, id], onDelete: Cascade)
 
-  /// Phase 7.3 (D45): the editor question it asks (its queue row).
+  /// Phase 7.3 (D46): the editor question it asks (its queue row).
   editorQuestion EditorQuestion?
   @@unique([roundId, position])
   @@unique([workspaceId, sessionId, id])

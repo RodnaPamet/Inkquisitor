@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * The share link's page (Phase 7.3, D45): reads the token from the URL's fragment (left there, so the link can be bookmarked),
+ * The share link's page (Phase 7.3, D46): reads the token from the URL's fragment (left there, so the link can be bookmarked),
  * POSTs it to `/api/share`, and draws the answer as text — the bible's entries by kind with their fields, or one map
  * as the element pages' light SVG (`StoryMapPreview`, `shared`: no node is a link). Author text renders as React text,
  * never as markup. A refusal is worded from its `details.reason`.

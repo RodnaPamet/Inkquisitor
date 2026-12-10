@@ -1,5 +1,5 @@
 /**
- * Collaboration (Phase 7.3, decision D45): invitations and a collaborator's book grants. Workspace-scoped (row-level
+ * Collaboration (Phase 7.3, decision D46): invitations and a collaborator's book grants. Workspace-scoped (row-level
  * security), every query also filtered by `workspaceId`. The one read outside a workspace context is
  * `InviteRepository.findByTokenHash`, which the redemption takes from `runWithoutRls({ reason: 'invite-redemption' })`
  * before it knows the workspace: by a token's SHA-256, ids and codes only.

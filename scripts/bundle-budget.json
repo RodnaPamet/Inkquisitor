@@ -14,6 +14,10 @@
       "recorded": 305202,
       "budget": 335872
     },
+    "/invite/page": {
+      "recorded": 309681,
+      "budget": 340992
+    },
     "/login/page": {
       "recorded": 320191,
       "budget": 352256
@@ -26,6 +30,10 @@
       "recorded": 305202,
       "budget": 335872
     },
+    "/share/page": {
+      "recorded": 312931,
+      "budget": 345088
+    },
     "/signout/page": {
       "recorded": 314998,
       "budget": 347136
@@ -37,6 +45,10 @@
     "/unsubscribe/page": {
       "recorded": 308436,
       "budget": 339968
+    },
+    "/w/[workspaceSlug]/books/[bookId]/comments/page": {
+      "recorded": 480977,
+      "budget": 529408
     },
     "/w/[workspaceSlug]/books/[bookId]/continuity/page": {
       "recorded": 477725,
@@ -106,6 +118,10 @@
       "recorded": 487557,
       "budget": 536576
     },
+    "/w/[workspaceSlug]/books/[bookId]/sharing/page": {
+      "recorded": 482188,
+      "budget": 530432
+    },
     "/w/[workspaceSlug]/books/[bookId]/sources/page": {
       "recorded": 473713,
       "budget": 521216
@@ -137,6 +153,10 @@
     "/w/[workspaceSlug]/settings/billing/page": {
       "recorded": 338173,
       "budget": 372736
+    },
+    "/w/[workspaceSlug]/settings/collaborators/page": {
+      "recorded": 400151,
+      "budget": 440320
     },
     "/w/[workspaceSlug]/settings/page": {
       "recorded": 320060,

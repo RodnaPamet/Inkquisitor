@@ -25,7 +25,7 @@ it('the table cannot be mutated through a returned set', () => {
     expect(hasPermission(getPermissionsForRole('READER'), 'members.manage')).toBe(false);
 });
 
-describe('collaborators (Phase 7.3, D45)', () => {
+describe('collaborators (Phase 7.3, D46)', () => {
     const collab = (role: 'EDITOR' | 'READER', kind: CollaboratorKind) =>
         ALL_PERMISSION_KEYS.filter((k) => hasPermission(permissionsFor(role, kind), k)).sort();
 

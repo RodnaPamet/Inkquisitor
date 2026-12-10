@@ -80,7 +80,7 @@ export interface SessionReviewProps {
     kindLabels: Record<BibleKind, string>;
     /** What the interview asked about, worded (the breadcrumb). */
     interviewTitle: string;
-    /** Phase 7.3 (D45): each proposal's comments (null: the viewer reads none). */
+    /** Phase 7.3 (D46): each proposal's comments (null: the viewer reads none). */
     comments?: { canWrite: boolean; canResolve: boolean } | null;
 }
 

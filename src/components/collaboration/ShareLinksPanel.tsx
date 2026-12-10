@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * A book's read-only share links (Phase 7.3, D45), the OWNER's: make a link to the bible or one map, copy it (shown
+ * A book's read-only share links (Phase 7.3, D46), the OWNER's: make a link to the bible or one map, copy it (shown
  * ONCE: only its hash is stored), and revoke one through the undo toast. A refusal is worded from its
  * `details.reason`, a plan refusal through the plan's words; the plan's verdict sits beside the form (`PlanGate`).
  */

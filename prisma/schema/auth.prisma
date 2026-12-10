@@ -98,7 +98,7 @@ model User {
   emailPreferences        EmailPreference[]
   lifecycleEmails         LifecycleEmail[]
   onboardingStates        OnboardingState[]
-  /// Phase 7.3 (D45): invitations sent and accepted, comment threads and comments, editor questions, share links.
+  /// Phase 7.3 (D46): invitations sent and accepted, comment threads and comments, editor questions, share links.
   invitesSent             WorkspaceInvite[]      @relation("WorkspaceInviteInvitedBy")
   invitesAccepted         WorkspaceInvite[]      @relation("WorkspaceInviteAcceptedBy")
   commentThreadsCreated   CommentThread[]        @relation("CommentThreadCreatedBy")

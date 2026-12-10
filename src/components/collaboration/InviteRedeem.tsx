@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * The invitation page's client (Phase 7.3, D45). The token is read from the URL's fragment and kept in this tab's
+ * The invitation page's client (Phase 7.3, D46). The token is read from the URL's fragment and kept in this tab's
  * sessionStorage across the sign-in round trip (a sign-in redirect drops the fragment); it never reaches a URL the
  * server sees. Accepting POSTs it as the signed-in account, refreshes the session's workspace list, and opens the
  * workspace. A refusal is worded from its `details.reason`.

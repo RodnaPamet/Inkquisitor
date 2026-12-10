@@ -3,7 +3,7 @@ import { newCredentials, signIn, signUp } from './helpers';
 import { STUB_BASE_URL } from './stub-server';
 
 /**
- * Collaboration and sharing end to end (Phase 7.3, D45), on the production build with the STUBBED MODEL (D13):
+ * Collaboration and sharing end to end (Phase 7.3, D46), on the production build with the STUBBED MODEL (D13):
  *
  *   - the author invites an editor to one book; the link is opened signed out in another browser, the invited address
  *     signs in (the test sign-in stands for a provider that vouched for it) and accepts;

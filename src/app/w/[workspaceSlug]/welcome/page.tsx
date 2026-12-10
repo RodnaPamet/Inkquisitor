@@ -22,7 +22,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function WelcomePage({ params }: { params: Promise<{ workspaceSlug: string }> }) {
     const { workspaceSlug } = await params;
     const { ctx } = await getWorkspacePageCtx(workspaceSlug);
-    // Phase 7.3 (D45): a collaborator makes no book; its books are on the books page.
+    // Phase 7.3 (D46): a collaborator makes no book; its books are on the books page.
     if (!ctx.permissions.workspace.shared) redirect(APP_ROUTES.books(ctx.workspaceSlug));
     const t = await getTranslations('onboarding.welcome');
     const view = await getOnboarding(ctx);

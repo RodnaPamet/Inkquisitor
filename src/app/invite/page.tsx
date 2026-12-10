@@ -12,7 +12,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 /**
- * Accept an invitation (Phase 7.3, D45). Public: the token is in the URL's fragment (`#t=…`), which no server and no
+ * Accept an invitation (Phase 7.3, D46). Public: the token is in the URL's fragment (`#t=…`), which no server and no
  * referrer ever sees. Signed out, the page keeps the token for this tab and sends the person to sign in; signed in,
  * it offers Accept, which POSTs the token as the signed-in account. Only a provider-vouched sign-in of the invited
  * address is accepted (the usecase decides; a mismatch burns nothing).

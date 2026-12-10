@@ -210,7 +210,7 @@ export async function listBookFacts(ctx: WorkspaceRequestContext, bookId: string
 /** The series library's facts (`bible.view`). */
 export async function listSeriesFacts(ctx: WorkspaceRequestContext, query: FactsQuery = {}): Promise<FactsPage> {
     await assertPermission(ctx, 'bible.view');
-    // Phase 7.3 (D45): the series library is the workspace's: a collaborator does not read it.
+    // Phase 7.3 (D46): the series library is the workspace's: a collaborator does not read it.
     await assertPermission(ctx, 'workspace.shared');
     return runInWorkspaceContext(ctx, async (db) => {
         const series = await SourceLibraryRepository.findSeries(db, ctx.workspaceId);
@@ -330,7 +330,7 @@ export interface BulkConfirmInput {
 /** Confirm facts the view offered (`bible.edit`; the header). */
 export async function bulkConfirmFacts(ctx: WorkspaceRequestContext, input: BulkConfirmInput): Promise<{ confirmed: number; skipped: number }> {
     await assertPermission(ctx, 'bible.edit');
-    // Phase 7.3 (D45): the series library is the workspace's, never a collaborator's.
+    // Phase 7.3 (D46): the series library is the workspace's, never a collaborator's.
     if (input.view.kind !== 'book') await assertPermission(ctx, 'workspace.shared');
     if (input.factIds.length === 0) throw new ValidationError('Name the facts to confirm.', { reason: 'NOTHING_NAMED' });
     const verdict = verifyViewToken({ workspaceId: ctx.workspaceId, userId: ctx.userId, view: input.view, offeredIds: input.offeredIds, issuedAt: input.issuedAt }, input.token);

@@ -67,7 +67,7 @@ export interface StoryMapWorkspaceProps {
     relationOptions: StoryMapEditorProps['relationOptions'];
     fieldDefs: StoryMapEditorProps['fieldDefs'];
     canEdit: boolean;
-    /** Phase 7.3 (D45): show who else has this map open. */
+    /** Phase 7.3 (D46): show who else has this map open. */
     showPresence?: boolean;
 }
 

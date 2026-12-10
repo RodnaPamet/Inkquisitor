@@ -375,7 +375,7 @@ async function buildView(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: str
 }
 
 /**
- * Phase 7.3 (D45): a map as a read-only SHARE LINK shows it — its nodes and edges, the plot board's acts and the
+ * Phase 7.3 (D46): a map as a read-only SHARE LINK shows it — its nodes and edges, the plot board's acts and the
  * timeline's lanes, and NOTHING else: no sticky notes (`SHARE_SHOWS_STICKY_NOTES`), no candidate relations, no scene
  * cards (the manuscript is not shared). Called only by `openShareLink`, inside the share's one-book context.
  */

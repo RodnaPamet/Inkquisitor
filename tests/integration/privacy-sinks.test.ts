@@ -652,7 +652,7 @@ it('a marker planted in every author-text path reaches no log line, span, Sentry
     await runNight(ctx, { checker: () => ({ extract: async () => ({ ok: true as const, output: { contradictions: [{ first: 1, second: 2, kind: 'OTHER' }] }, tokensUsed: 1, costMicroUsd: 1, callIds: [] as string[] }) }) });
     await getContinuityPage(ctx, bookId);
 
-    // Collaboration (Phase 7.3, D45): a comment thread on a marked element (started, replied to, edited, a refused
+    // Collaboration (Phase 7.3, D46): a comment thread on a marked element (started, replied to, edited, a refused
     // one too long, through the request wrapper), an editor question carrying the marker, an invitation, and a share
     // link opened signed out whose answer carries the marked bible. Each reaches the answer it should and no sink.
     {

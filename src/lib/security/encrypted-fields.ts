@@ -103,7 +103,7 @@ export const ENCRYPTED_FIELDS: EncryptedFieldManifest = Object.freeze({
     QueryLetterVariant: Object.freeze(['agentName', 'personalLine']),
     AuthorBioAnswer: Object.freeze(['text']),
     AuthorBioVersion: Object.freeze(['content']),
-    // Phase 7.3 (D45): a comment's body and a collaborator's editor question, as written.
+    // Phase 7.3 (D46): a comment's body and a collaborator's editor question, as written.
     Comment: Object.freeze(['body']),
     EditorQuestion: Object.freeze(['text']),
 });

@@ -68,7 +68,7 @@ export const BookExportReaders = {
         db.materialVersion.findMany({ where: { workspaceId, bookId, ...after(a) }, orderBy: ID_ORDER, take }),
     queryLetterVariants: (db: Db, workspaceId: string, bookId: string, a: string | null, take: number) =>
         db.queryLetterVariant.findMany({ where: { workspaceId, bookId, ...after(a) }, orderBy: ID_ORDER, take }),
-    /** Phase 7.3 (D45): the book's comment threads and comments, and the editor questions collaborators wrote. */
+    /** Phase 7.3 (D46): the book's comment threads and comments, and the editor questions collaborators wrote. */
     commentThreads: (db: Db, workspaceId: string, bookId: string, a: string | null, take: number) =>
         db.commentThread.findMany({ where: { workspaceId, bookId, ...after(a) }, orderBy: ID_ORDER, take }),
     comments: (db: Db, workspaceId: string, bookId: string, a: string | null, take: number) => db.comment.findMany({ where: { workspaceId, bookId, ...after(a) }, orderBy: ID_ORDER, take }),

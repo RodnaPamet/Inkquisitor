@@ -72,7 +72,7 @@ export interface ResolvedWorkspace {
     workspaceSlug: string;
     workspaceName: string;
     role: WorkspaceRole;
-    /** Phase 7.3 (D45): a collaborator's kind and granted books; null and [] for a full member. */
+    /** Phase 7.3 (D46): a collaborator's kind and granted books; null and [] for a full member. */
     collaboratorKind: string | null;
     bookGrants: Array<{ bookId: string }>;
 }
@@ -94,7 +94,7 @@ export async function resolveWorkspaceMembership(userId: string, slug: string): 
 }
 
 /**
- * Phase 7.3 (D45): a COLLABORATOR's access is the Pro plan's `COLLABORATORS` feature. On a plan without it (a downgrade)
+ * Phase 7.3 (D46): a COLLABORATOR's access is the Pro plan's `COLLABORATORS` feature. On a plan without it (a downgrade)
  * a collaborator is refused 403 PLAN_FEATURE_REQUIRED — the membership stays, and is honoured again the moment the plan
  * includes it. A full member is never asked. (Owner question: whether collaborators keep READ access past a downgrade.)
  */
@@ -122,7 +122,7 @@ export async function getWorkspaceCtx(
     mergeRequestContext({ userId: user.userId, workspaceId: resolved.workspaceId });
     await assertCollaboratorPlan(resolved);
     const ctx = memberContext({ requestId, userId: user.userId, workspaceId: resolved.workspaceId, workspaceSlug: resolved.workspaceSlug }, resolved);
-    // Phase 7.3 (D45): a route whose URL names a book is closed, before its handler runs, to a collaborator who was not
+    // Phase 7.3 (D46): a route whose URL names a book is closed, before its handler runs, to a collaborator who was not
     // granted that book — the same 404 a missing book gets.
     const bookId = resolvedParams.bookId;
     if (typeof bookId === 'string') assertBookInScope(ctx, bookId);

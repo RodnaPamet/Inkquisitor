@@ -1,8 +1,8 @@
 /**
- * Collaboration and sharing (Phase 7.3, decision D45): the codes, bounds and owner-decision constants. CLIENT-SAFE
+ * Collaboration and sharing (Phase 7.3, decision D46): the codes, bounds and owner-decision constants. CLIENT-SAFE
  * (no server import), so pages and components read the same values the usecases enforce.
  *
- * Every OWNER QUESTION D45 left open is a named constant here, set to the conservative answer, so changing one is a
+ * Every OWNER QUESTION D46 left open is a named constant here, set to the conservative answer, so changing one is a
  * reviewed one-line diff (the implementation note lists each with its options).
  */
 
@@ -21,7 +21,7 @@ export const COLLABORATOR_ROLE: Readonly<Record<CollaboratorKind, 'EDITOR' | 'RE
     BETA_READER: 'READER',
 };
 
-// ─── Owner questions (D45), the conservative answer built ─────────────────
+// ─── Owner questions (D46), the conservative answer built ─────────────────
 
 /** A beta reader reads its books; it neither reads nor writes comments. */
 export const BETA_READER_MAY_COMMENT = false;

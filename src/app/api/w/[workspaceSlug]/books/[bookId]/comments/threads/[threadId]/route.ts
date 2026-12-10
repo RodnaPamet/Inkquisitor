@@ -1,7 +1,7 @@
 /**
  * POST  /api/w/:ws/books/:bookId/comments/threads/:threadId { body } — reply (`comments.write`; reopens a resolved thread).
  * PATCH /api/w/:ws/books/:bookId/comments/threads/:threadId { resolved } — resolve or reopen (`comments.resolve`).
- * Phase 7.3, D45.
+ * Phase 7.3, D46.
  */
 import { NextResponse } from 'next/server';
 import { withApiErrorHandling } from '@/lib/errors/api';

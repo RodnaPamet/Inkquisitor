@@ -150,7 +150,7 @@ export async function executeResearchRun(payload: { workspaceId: string; runId: 
         const slug = await WorkspaceRepository.findSlug(db, payload.workspaceId);
         const membership = run.requestedById ? await MembershipRepository.findForUser(db, payload.workspaceId, run.requestedById) : null;
         if (!slug || !membership || !run.requestedById) return { run, ctx: null };
-        // Phase 7.3 (D45): a collaborator's run is held to its granted books, as its requests are.
+        // Phase 7.3 (D46): a collaborator's run is held to its granted books, as its requests are.
         const ctx: WorkspaceRequestContext = memberContext({ requestId: scope.requestId, userId: run.requestedById, workspaceId: payload.workspaceId, workspaceSlug: slug }, membership);
         return { run, ctx };
     });

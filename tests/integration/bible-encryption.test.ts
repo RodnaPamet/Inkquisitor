@@ -263,7 +263,7 @@ beforeAll(async () => {
     ids.ExportCover = (await prisma.exportCover.findFirstOrThrow({ where: { bookId: book.id }, select: { id: true } })).id;
     // Materials (Phase 6.3, D40): a query letter's answers and version, an agent's variant, the author bio's, marked.
     await seedMaterials(ctx, book.id, MARK);
-    // Collaboration (Phase 7.3, D45): a comment thread on an element, and an editor question, marked.
+    // Collaboration (Phase 7.3, D46): a comment thread on an element, and an editor question, marked.
     await createCommentThread(ctx, book.id, { subject: { type: 'ELEMENT', id: ids.BibleElement }, body: `Is the ${MARK} keeper older?` });
     await runInWorkspaceContext(ctx, (db) =>
         EditorQuestionRepository.create(db, { workspaceId: ctx.workspaceId, bookId: book.id, sessionId: ids.Session, elementId: ids.BibleElement, fieldKey: 'wound', text: plainLine(`Why does the ${MARK} keeper lie?`), dedupeKey: 'a'.repeat(64), askedById: ctx.userId }),

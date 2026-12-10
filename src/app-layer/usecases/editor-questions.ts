@@ -1,5 +1,5 @@
 /**
- * EDITOR QUESTIONS (Phase 7.3, decision D45): a collaborator holding `interview.ask` (a co-author or an editor) adds
+ * EDITOR QUESTIONS (Phase 7.3, decision D46): a collaborator holding `interview.ask` (a co-author or an editor) adds
  * their own question to an interview's queue, so a human editor can grill the author through the SAME flow.
  *
  * THE QUEUE (`EditorQuestion`): a question about one field of one element of the session's scope, worded by its writer

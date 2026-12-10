@@ -1,4 +1,4 @@
-/** PUT /api/w/:workspaceSlug/collaborators/:membershipId/books { bookIds } — the books a collaborator reaches (`members.manage`; Phase 7.3, D45). */
+/** PUT /api/w/:workspaceSlug/collaborators/:membershipId/books { bookIds } — the books a collaborator reaches (`members.manage`; Phase 7.3, D46). */
 import { NextResponse } from 'next/server';
 import { withApiErrorHandling } from '@/lib/errors/api';
 import { readJsonBody } from '@/lib/http/json-body';

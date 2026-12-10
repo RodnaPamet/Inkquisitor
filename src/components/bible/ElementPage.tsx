@@ -75,7 +75,7 @@ export interface ElementPageProps {
      */
     canDelete?: boolean;
     /**
-     * Phase 7.3 (D45): the element's comment threads (shown when the viewer may read comments; `comments.view`) and
+     * Phase 7.3 (D46): the element's comment threads (shown when the viewer may read comments; `comments.view`) and
      * whether the viewer may write and resolve them. Omitted, no comments and no presence are shown.
      */
     collaboration?: { comments: { canWrite: boolean; canResolve: boolean } | null };

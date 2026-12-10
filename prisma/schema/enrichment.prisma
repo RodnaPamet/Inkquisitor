@@ -145,7 +145,7 @@ model EnrichmentProposal {
   scene     ManuscriptScene?     @relation("EnrichmentProposalScene", fields: [workspaceId, bookId, sceneId], references: [workspaceId, bookId, id], onDelete: Cascade)
   citations EnrichmentCitation[]
 
-  /// Phase 7.3 (D45): comment threads on this proposal.
+  /// Phase 7.3 (D46): comment threads on this proposal.
   commentThreads CommentThread[]
 
   /// Phase 7.3: the same-book key a comment thread's subject names.

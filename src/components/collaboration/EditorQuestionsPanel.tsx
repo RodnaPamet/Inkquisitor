@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * Editor questions (Phase 7.3, D45): on an interview's page, a collaborator who may ask (`interview.ask`) writes a
+ * Editor questions (Phase 7.3, D46): on an interview's page, a collaborator who may ask (`interview.ask`) writes a
  * question about one of the interview's elements and fields; it waits in the session's queue and is asked FIRST, exactly
  * as written, in the author's next round (no model rewords it). The author sees the queue; the writer may withdraw a
  * waiting one. A refusal is worded from its `details.reason`.

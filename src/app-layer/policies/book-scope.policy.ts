@@ -1,5 +1,5 @@
 /**
- * The book scope (Phase 7.3, decision D45): a COLLABORATOR reaches only the books its membership was granted.
+ * The book scope (Phase 7.3, decision D46): a COLLABORATOR reaches only the books its membership was granted.
  *
  * A context's `bookScope` is null (or absent) for a full member and for a job acting for the workspace, and the exact
  * list of granted books for a collaborator; an EMPTY list reaches no book (zero is never "everything"). A book out of

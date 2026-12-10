@@ -41,8 +41,8 @@ const EXEMPT: Readonly<Record<string, string>> = {
     [`DELETE ${W}books/[bookId]/relations/[relationId]/route.ts`]: 'Deleting part of a read-only book makes room (owner decision 2026-12-05, the review’s question 4): a relation is removed as it always is.',
     [`DELETE ${W}books/[bookId]/manuscript/scenes/[sceneId]/route.ts`]: 'Deleting part of a read-only book makes room (owner decision 2026-12-05, the review’s question 4): the soft delete, restorable for 30 days — but its restore asks the seam.',
     [`DELETE ${W}books/[bookId]/manuscript/chapters/[chapterId]/route.ts`]: 'Deleting part of a read-only book makes room (owner decision 2026-12-05, the review’s question 4): the soft delete, restorable for 30 days — but its restore asks the seam.',
-    [`POST ${W}books/[bookId]/presence/route.ts`]: 'Presence (Phase 7.3, D45) is a heartbeat: it writes nothing to the database, only the viewer’s id to a short-lived store.',
-    [`POST ${W}books/[bookId]/share-links/route.ts`]: 'A read-only share link (Phase 7.3, D45) writes nothing of the book; a book read-only on the plan may still be shared (the owner question the note lists).',
+    [`POST ${W}books/[bookId]/presence/route.ts`]: 'Presence (Phase 7.3, D46) is a heartbeat: it writes nothing to the database, only the viewer’s id to a short-lived store.',
+    [`POST ${W}books/[bookId]/share-links/route.ts`]: 'A read-only share link (Phase 7.3, D46) writes nothing of the book; a book read-only on the plan may still be shared (the owner question the note lists).',
     [`DELETE ${W}books/[bookId]/share-links/[linkId]/route.ts`]: 'Revoking a share link only takes access away; it changes nothing of the book.',
     [`DELETE ${W}books/[bookId]/manuscript/parts/[partId]/route.ts`]: 'Deleting part of a read-only book makes room (owner decision 2026-12-05, the review’s question 4): the soft delete, restorable for 30 days — but its restore asks the seam.',
 };

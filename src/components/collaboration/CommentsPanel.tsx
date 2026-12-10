@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * A subject's comment threads (Phase 7.3, D45): an element's, a scene's or a proposed change's. Reads the threads
+ * A subject's comment threads (Phase 7.3, D46): an element's, a scene's or a proposed change's. Reads the threads
  * (newest activity first, bounded), and — for a viewer who may write — starts one, replies, edits or deletes one's
  * own comment (delete through the undo toast), and resolves or reopens a thread when the viewer may. Comments are
  * plain text rendered as React text; they are never shown to a model. What the viewer may do comes from the page

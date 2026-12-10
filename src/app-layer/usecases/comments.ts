@@ -1,5 +1,5 @@
 /**
- * COMMENT THREADS (Phase 7.3, decision D45): ONE generic thread model on four subjects of a book — an element, a
+ * COMMENT THREADS (Phase 7.3, decision D46): ONE generic thread model on four subjects of a book — an element, a
  * relation, a manuscript scene and an enrichment proposal (`COMMENT_SUBJECT_TYPES`). A thread belongs to its subject
  * by a same-book composite key that cascades, so it goes with its subject, its book and its workspace; a deleted
  * scene's threads are hidden with it and come back with its restore.

@@ -333,7 +333,7 @@ export async function getMaterialsPage(ctx: WorkspaceRequestContext, bookId: str
         const items = new Map(BOOK_MATERIAL_KINDS.map((k) => [k, latestByKind.has(k) ? decodeMaterialContent(k, latestByKind.get(k)!.content) : []] as const));
         const categories = answers.find((a) => a.kind === 'KEYWORDS' && a.questionKey === 'categories')?.text ?? null;
 
-        // Phase 7.3 (D45): the workspace's bio is not shown to a collaborator (it reads one book's materials).
+        // Phase 7.3 (D46): the workspace's bio is not shown to a collaborator (it reads one book's materials).
         const bioRow = ctx.permissions.workspace.shared ? await AuthorBioVersionRepository.latest(db, ctx.workspaceId) : null;
         const bioCitations = bioRow ? await bioCitationsOf(db, ctx, [bioRow.content], new Set((await AuthorBioAnswerRepository.latest(db, ctx.workspaceId)).map((a) => a.id))) : new Map<string, CitationView>();
 
@@ -704,7 +704,7 @@ async function bioCitationsOf(db: PrismaTx, ctx: WorkspaceRequestContext, conten
 /** The author bio (`bible.view`: every member reads it; only `authorBio.edit` changes it). */
 export async function getAuthorBio(ctx: WorkspaceRequestContext, deps: MaterialsDeps = {}): Promise<AuthorBioPage> {
     await assertPermission(ctx, 'bible.view');
-    // Phase 7.3 (D45): the bio is the workspace's, not a book's: a collaborator does not read it.
+    // Phase 7.3 (D46): the bio is the workspace's, not a book's: a collaborator does not read it.
     await assertPermission(ctx, 'workspace.shared');
     return runInWorkspaceContext(ctx, async (db) => {
         const answers = await AuthorBioAnswerRepository.latest(db, ctx.workspaceId);

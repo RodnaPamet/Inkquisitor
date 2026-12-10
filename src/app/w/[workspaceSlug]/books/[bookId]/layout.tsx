@@ -19,13 +19,13 @@ export const dynamic = 'force-dynamic';
  * THE SAMPLE BOOK (owner decision 2026-12-10, D44) is read-only for everyone on every plan, with its own sentence: it
  * can be read, searched, exported and deleted whole, and nothing in it changed (403 SAMPLE_BOOK_READ_ONLY).
  *
- * A COLLABORATOR (Phase 7.3, D45) opens only the books its membership was granted: any other is a 404 here, as it is
+ * A COLLABORATOR (Phase 7.3, D46) opens only the books its membership was granted: any other is a 404 here, as it is
  * at every usecase and route.
  */
 export default async function BookLayout({ children, params }: { children: ReactNode; params: Promise<{ workspaceSlug: string; bookId: string }> }) {
     const { workspaceSlug, bookId } = await params;
     const { ctx } = await getWorkspacePageCtx(workspaceSlug);
-    // Phase 7.3 (D45): a collaborator opens only the books it was granted; every usecase refuses the rest too.
+    // Phase 7.3 (D46): a collaborator opens only the books it was granted; every usecase refuses the rest too.
     if (!bookInScope(ctx, bookId)) notFound();
     const notice = await bookReadOnlyNotice(ctx, bookId);
     if (!notice) return children;

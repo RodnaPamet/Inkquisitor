@@ -77,7 +77,7 @@ export interface BookBoardProps {
     planAccess?: PlanAccess | null;
     /** Phase 7.2 (D44): the guided tour, or null when the member has none left to see. */
     tour?: BookTourView | null;
-    /** Phase 7.3 (D45): the viewer reads comments (`comments.view`) and may share the book read-only (`books.share`). */
+    /** Phase 7.3 (D46): the viewer reads comments (`comments.view`) and may share the book read-only (`books.share`). */
     canSeeComments?: boolean;
     canShare?: boolean;
 }

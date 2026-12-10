@@ -19,7 +19,7 @@ export async function generateMetadata(): Promise<Metadata> {
     return { title: t('metaTitle') };
 }
 
-/** A book's read-only share links (Phase 7.3, D45): the OWNER's (`books.share`), a 404 for anyone else. */
+/** A book's read-only share links (Phase 7.3, D46): the OWNER's (`books.share`), a 404 for anyone else. */
 export default async function BookSharingPage({ params }: { params: Promise<{ workspaceSlug: string; bookId: string }> }) {
     const t = await getTranslations('collaboration.sharing');
     const { workspaceSlug, bookId } = await params;

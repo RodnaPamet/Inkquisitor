@@ -10,7 +10,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 /**
- * A read-only share link (Phase 7.3, D45). Public and signed out: the token is in the URL's fragment (`#t=…`), which
+ * A read-only share link (Phase 7.3, D46). Public and signed out: the token is in the URL's fragment (`#t=…`), which
  * the server never sees in a URL and no referrer carries; the page POSTs it to `/api/share` and draws what comes back
  * — a book's bible entries and fields, or one map without its sticky notes. Nothing on it is a link into a workspace,
  * and nothing on it writes. Not indexed (`noindex`, and the route's `X-Robots-Tag`).

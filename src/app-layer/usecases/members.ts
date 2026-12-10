@@ -24,7 +24,7 @@
  * transaction does nothing, an AUTHZ_DENIED row (with `currentRole`) is
  * written on its own, and the answer is the same generic 403.
  *
- * Since Phase 7.3 (D45) a member may be a COLLABORATOR (`collaboratorKind`):
+ * Since Phase 7.3 (D46) a member may be a COLLABORATOR (`collaboratorKind`):
  * its role is fixed by its kind (a CHECK), so a role change is refused
  * (`COLLABORATOR_ROLE_FIXED`); it arrives by invitation (`invites.ts`) and is
  * removed here like any member.
@@ -44,7 +44,7 @@ export interface MemberView {
     name: string | null;
     email: string;
     role: WorkspaceRole;
-    /** Phase 7.3 (D45): a collaborator's kind and books; null and [] for a full member. */
+    /** Phase 7.3 (D46): a collaborator's kind and books; null and [] for a full member. */
     collaboratorKind: string | null;
     bookIds: string[];
     joinedAt: string;

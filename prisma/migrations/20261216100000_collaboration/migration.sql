@@ -1,4 +1,4 @@
--- Phase 7.3 (decision D45): collaboration and sharing.
+-- Phase 7.3 (decision D46): collaboration and sharing.
 --
 --   WorkspaceMembership.collaboratorKind  a COLLABORATOR (CO_AUTHOR, EDITOR, BETA_READER), NULL for a full member
 --   MembershipBookGrant   the books a collaborator reaches (none is none, never "every book")

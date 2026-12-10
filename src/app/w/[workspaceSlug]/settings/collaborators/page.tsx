@@ -14,7 +14,7 @@ export const metadata: Metadata = { title: 'Collaborators — Inkquisitor' };
 export const dynamic = 'force-dynamic';
 
 /**
- * Settings → Collaborators (Phase 7.3, D45): the OWNER's (`members.manage`); a 404 for anyone else, as the routes
+ * Settings → Collaborators (Phase 7.3, D46): the OWNER's (`members.manage`); a 404 for anyone else, as the routes
  * answer 403. The plan's verdict is read here and shown beside the form (`PlanGate`), never by hiding it.
  */
 export default async function CollaboratorsPage({ params }: { params: Promise<{ workspaceSlug: string }> }) {

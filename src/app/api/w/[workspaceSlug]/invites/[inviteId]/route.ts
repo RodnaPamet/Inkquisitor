@@ -1,4 +1,4 @@
-/** DELETE /api/w/:workspaceSlug/invites/:inviteId — revoke an open invitation (`members.manage`; Phase 7.3, D45). */
+/** DELETE /api/w/:workspaceSlug/invites/:inviteId — revoke an open invitation (`members.manage`; Phase 7.3, D46). */
 import { NextResponse } from 'next/server';
 import { withApiErrorHandling } from '@/lib/errors/api';
 import { requirePermission } from '@/lib/security/permission-middleware';

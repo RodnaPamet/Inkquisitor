@@ -39,7 +39,7 @@
  *                      decision, 2026-12-04)
  *   audit.view         read the audit trail                  OWNER
  *
- * Phase 7.3 (D45) adds COLLABORATORS: a membership with a `collaboratorKind` (CO_AUTHOR on the EDITOR role, EDITOR and
+ * Phase 7.3 (D46) adds COLLABORATORS: a membership with a `collaboratorKind` (CO_AUTHOR on the EDITOR role, EDITOR and
  * BETA_READER on the READER role) that reaches only the books it was granted (`src/app-layer/policies/book-scope.policy.ts`). Its
  * set is its role's with the workspace-wide keys taken away, and the collaboration keys its kind holds:
  *
@@ -59,7 +59,7 @@
  *                      interview's queue ("editor questions")
  *
  * A BETA_READER reads its books and nothing more (`BETA_READER_MAY_COMMENT` false); a CO_AUTHOR exports nothing
- * (`CO_AUTHOR_MAY_EXPORT` false). Both are owner questions with the conservative answer built (D45).
+ * (`CO_AUTHOR_MAY_EXPORT` false). Both are owner questions with the conservative answer built (D46).
  *
  * Adapted from inflect-compliance's `src/lib/permissions.ts` (see
  * docs/carve-manifest.md): the shape (a nested record of booleans, resolved
@@ -75,7 +75,7 @@ export interface PermissionSet {
     books: { delete: boolean; export: boolean; create: boolean; share: boolean };
     authorBio: { edit: boolean };
     audit: { view: boolean };
-    /** Phase 7.3 (D45). */
+    /** Phase 7.3 (D46). */
     comments: { view: boolean; write: boolean; resolve: boolean };
     interview: { ask: boolean };
 }
@@ -124,7 +124,7 @@ export function getPermissionsForRole(role: WorkspaceRole): PermissionSet {
 }
 
 /**
- * Phase 7.3 (D45): what a COLLABORATOR holds. Its role's set with every workspace-wide key taken away (the member
+ * Phase 7.3 (D46): what a COLLABORATOR holds. Its role's set with every workspace-wide key taken away (the member
  * list, the series library and bio, making books, billing, export of the workspace), then the collaboration keys
  * its kind holds. Never wider than its role's set.
  */

@@ -20,7 +20,7 @@
  * dramatise says how many (the map view's `beatScenes`, display data), as part
  * of its link's text.
  *
- * Phase 7.3 (D45): `shared` draws the same picture on a read-only share link's page, signed out — no node is a
+ * Phase 7.3 (D46): `shared` draws the same picture on a read-only share link's page, signed out — no node is a
  * link and there is no "Open" link, because nothing behind them is open to the reader.
  */
 import Link from 'next/link';

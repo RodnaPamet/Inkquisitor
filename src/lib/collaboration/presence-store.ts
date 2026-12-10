@@ -1,5 +1,5 @@
 /**
- * PRESENCE (Phase 7.3, decision D45): who else has an element, a scene or a map open. No realtime co-editing, no
+ * PRESENCE (Phase 7.3, decision D46): who else has an element, a scene or a map open. No realtime co-editing, no
  * websocket: an open page says so every `PRESENCE_HEARTBEAT_MS` (`POST …/presence`) and is "here" until
  * `PRESENCE_TTL_MS` after its last word. The version locks are unchanged: presence only tells two people they are both
  * there before one of them meets a 409.

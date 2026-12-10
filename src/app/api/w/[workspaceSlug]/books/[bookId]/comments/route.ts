@@ -1,6 +1,6 @@
 /**
  * GET  /api/w/:ws/books/:bookId/comments[?type=ELEMENT|RELATION|SCENE|PROPOSAL&id=…] — a subject's threads, or the
- *      book's (`comments.view`; Phase 7.3, D45). The query names ids and a code, never text.
+ *      book's (`comments.view`; Phase 7.3, D46). The query names ids and a code, never text.
  * POST /api/w/:ws/books/:bookId/comments { subject: { type, id }, body } — start a thread (`comments.write`).
  */
 import { NextResponse } from 'next/server';

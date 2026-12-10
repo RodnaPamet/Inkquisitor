@@ -316,7 +316,7 @@ export const QuestionCard = forwardRef<QuestionCardHandle, QuestionCardProps>(fu
                 {q.mode === 'CHALLENGE' ? <StatusBadge variant="warning">{t('challenge')}</StatusBadge> : null}
                 {/* Phase 4.4 (D30): which generator asked, when it was not the frontier (a follow-up, a relationship, a source, continuity). */}
                 {q.generator !== 'FRONTIER' ? <StatusBadge variant="neutral" data-testid="generator-badge">{t(`generatorBadge.${q.generator}`)}</StatusBadge> : null}
-                {/* Phase 7.3 (D45): a collaborator wrote this question; it is asked exactly as written. */}
+                {/* Phase 7.3 (D46): a collaborator wrote this question; it is asked exactly as written. */}
                 {q.editorAsked ? (
                     <StatusBadge variant="info" data-testid="editor-question-badge">
                         {tCollab('badge')}

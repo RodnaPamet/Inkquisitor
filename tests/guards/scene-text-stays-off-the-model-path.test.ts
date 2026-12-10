@@ -508,7 +508,7 @@ describe('the draft reading, its decisions and the scene card reach neither the 
 });
 
 /**
- * Collaboration and sharing (7.3, D45): comments, share links, invitations and presence never reach a model module
+ * Collaboration and sharing (7.3, D46): comments, share links, invitations and presence never reach a model module
  * (a comment is never sent to a model), and nothing of the feature reaches the scene text writer. Editor questions are
  * asked by code in the author's interview; they reach the text writer by no path.
  */
@@ -524,7 +524,7 @@ const COLLABORATION_MODEL_FREE = [
     'src/components/collaboration/SharedBook.tsx',
 ];
 
-describe('collaboration and sharing never send a comment to a model, nor reach the text writer (D3, D45)', () => {
+describe('collaboration and sharing never send a comment to a model, nor reach the text writer (D3, D46)', () => {
     const models = new Set(modelModules());
 
     it('finds the feature (a guard that found none would pass vacuously)', () => {

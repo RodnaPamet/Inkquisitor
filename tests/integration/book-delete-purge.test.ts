@@ -201,7 +201,7 @@ describe('a deleted book', () => {
                 'POST materials/[kind]/versions/route.ts': { baseVersion: 1, items: [{ text: 'After deletion.' }] },
                 'POST materials/query-letters/route.ts': { agentName: 'Ada Lark', personalLine: 'After deletion.' },
                 'PATCH materials/query-letters/[variantId]/route.ts': { expectedVersion: 1, agentName: 'Ada Lark', personalLine: 'After deletion.' },
-                // Phase 7.3 (D45): comments, editor questions, share links and presence.
+                // Phase 7.3 (D46): comments, editor questions, share links and presence.
                 'POST comments/route.ts': { subject: { type: 'ELEMENT', id: seeded.characterId }, body: 'After deletion.' },
                 'POST comments/threads/[threadId]/route.ts': { body: 'After deletion.' },
                 'PATCH comments/threads/[threadId]/route.ts': { resolved: true },

@@ -27,7 +27,7 @@ export default async function InterviewPage({ params }: { params: Promise<{ work
     const { ctx } = await getWorkspacePageCtx(workspaceSlug);
     const { canEdit } = await bookEditAccess(ctx, bookId);
     const { book, interview, elements, reconcileAttention } = await orNotFound(loadInterviewPage(ctx, bookId, sessionId));
-    // Phase 7.3 (D45): editor questions, for the author (who answers them) and a collaborator who may ask.
+    // Phase 7.3 (D46): editor questions, for the author (who answers them) and a collaborator who may ask.
     const showQueue = ctx.permissions.bible.edit || ctx.permissions.interview.ask;
     const queue = showQueue ? await orNotFound(listEditorQuestions(ctx, bookId, sessionId)) : null;
     const fieldDefsByKind = new Map(elements.map((e) => [e.kind, fieldDefsFor(e.kind)] as const));

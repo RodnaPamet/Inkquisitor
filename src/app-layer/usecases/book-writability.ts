@@ -101,7 +101,7 @@ export async function assertNotSampleBook(db: PrismaTx, ctx: { workspaceId: stri
  */
 export async function assertBookWritable(db: PrismaTx, ctx: { workspaceId: string; bookScope?: readonly string[] | null }, bookId: string, e: BillingEnvRecord = env): Promise<void> {
     await BookRepository.lockBookCountShared(db, ctx.workspaceId);
-    // Phase 7.3 (D45): a collaborator writes only its granted books (after the lock: the lock stays the first statement).
+    // Phase 7.3 (D46): a collaborator writes only its granted books (after the lock: the lock stays the first statement).
     assertBookInScope(ctx, bookId);
     await assertNotSampleBook(db, ctx, bookId);
     await refuseReadOnly(db, ctx.workspaceId, bookId, e);
@@ -174,7 +174,7 @@ export interface BookEditAccess {
     /** The book is the sample book: read-only for everyone, on every plan, parts included. */
     readonly sample: boolean;
     /**
-     * Phase 7.3 (D45): the viewer may comment here now — `comments.write` and the book writable (a comment is a write
+     * Phase 7.3 (D46): the viewer may comment here now — `comments.write` and the book writable (a comment is a write
      * to the book, so a plan-read-only book and the sample book take none; the comments usecase asks the same seam).
      */
     readonly canComment: boolean;

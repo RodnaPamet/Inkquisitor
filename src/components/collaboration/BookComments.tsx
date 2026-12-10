@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * A book's comment threads, newest activity first (Phase 7.3, D45): each with what it is about and, for an element or a
+ * A book's comment threads, newest activity first (Phase 7.3, D46): each with what it is about and, for an element or a
  * scene, a link to it, where the thread can be answered beside its subject. A thread is resolved or reopened here.
  */
 import { useState } from 'react';

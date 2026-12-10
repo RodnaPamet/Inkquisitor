@@ -406,7 +406,7 @@ export async function executeStressTest(payload: { workspaceId: string; stressTe
         const slug = await WorkspaceRepository.findSlug(db, payload.workspaceId);
         const membership = test.requestedById ? await MembershipRepository.findForUser(db, payload.workspaceId, test.requestedById) : null;
         if (!slug || !membership || !test.requestedById) return { test, ctx: null, skip: 'NO_ACTOR' as const };
-        // Phase 7.3 (D45): built as the requests are, so a collaborator's test is held to its granted books.
+        // Phase 7.3 (D46): built as the requests are, so a collaborator's test is held to its granted books.
         const ctx: WorkspaceRequestContext = memberContext({ requestId: scope.requestId, userId: test.requestedById, workspaceId: payload.workspaceId, workspaceSlug: slug }, membership);
         if (!ctx.permissions.bible.edit) return { test, ctx: null, skip: 'NO_ACTOR' as const };
         return { test, ctx, skip: null };

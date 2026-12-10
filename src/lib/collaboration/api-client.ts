@@ -1,5 +1,5 @@
 /**
- * The browser's side of collaboration and sharing (Phase 7.3, D45): one URL table over the routes, the usecases'
+ * The browser's side of collaboration and sharing (Phase 7.3, D46): one URL table over the routes, the usecases'
  * views as TYPES only, and the session refresh an accepted invitation needs. Client-safe: no import but types and the
  * bible API's `fetch` wrapper.
  */

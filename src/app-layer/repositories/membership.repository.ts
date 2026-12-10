@@ -18,7 +18,7 @@ export const MembershipRepository = {
         return db.workspaceMembership.create({ data, select: { id: true, role: true } });
     },
 
-    /** Phase 7.3 (D45): the workspace's collaborators, counted (`COLLABORATORS_MAX`). */
+    /** Phase 7.3 (D46): the workspace's collaborators, counted (`COLLABORATORS_MAX`). */
     countCollaborators(db: Db, workspaceId: string) {
         return db.workspaceMembership.count({ where: { workspaceId, collaboratorKind: { not: null } } });
     },

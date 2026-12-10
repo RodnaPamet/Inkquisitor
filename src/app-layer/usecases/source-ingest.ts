@@ -226,7 +226,7 @@ export async function executeSourceIngest(payload: { workspaceId: string; source
         const slug = await WorkspaceRepository.findSlug(db, payload.workspaceId);
         const membership = source.requestedById ? await MembershipRepository.findForUser(db, payload.workspaceId, source.requestedById) : null;
         if (!slug || !membership || !source.requestedById) return { source, ctx: null };
-        // Phase 7.3 (D45): a collaborator's ingestion is held to its granted books, as its requests are.
+        // Phase 7.3 (D46): a collaborator's ingestion is held to its granted books, as its requests are.
         const ctx: WorkspaceRequestContext = memberContext({ requestId: scope.requestId, userId: source.requestedById, workspaceId: payload.workspaceId, workspaceSlug: slug }, membership);
         return { source, ctx };
     });

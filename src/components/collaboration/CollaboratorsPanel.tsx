@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * Settings → Collaborators (Phase 7.3, D45), the OWNER's: invite a co-author, an editor or a beta reader to some
+ * Settings → Collaborators (Phase 7.3, D46), the OWNER's: invite a co-author, an editor or a beta reader to some
  * books by email, see the invitations (revoke an open one), and the people collaborating (change their books, remove
  * one). The invitation link is shown ONCE, after it is made (it is never stored); the email, when one is sent, names
  * nobody and no book. A refusal is worded from its `details.reason`, a plan refusal through the plan's words.

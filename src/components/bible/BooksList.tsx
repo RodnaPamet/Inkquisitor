@@ -36,7 +36,7 @@ export interface BooksListProps {
     /** The workspace holds more live books than `books` (the most recently updated). */
     truncated?: boolean;
     canEdit: boolean;
-    /** Phase 7.3 (D45): the series library is the workspace's; a collaborator is not offered it (`workspace.shared`). */
+    /** Phase 7.3 (D46): the series library is the workspace's; a collaborator is not offered it (`workspace.shared`). */
     canSeeSeries?: boolean;
     /** The viewer may see and restore deleted books (`books.delete`). */
     canManageDeleted?: boolean;

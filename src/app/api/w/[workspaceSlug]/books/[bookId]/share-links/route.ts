@@ -1,5 +1,5 @@
 /**
- * GET  /api/w/:ws/books/:bookId/share-links — the book's read-only share links (`books.share`, the OWNER; Phase 7.3, D45).
+ * GET  /api/w/:ws/books/:bookId/share-links — the book's read-only share links (`books.share`, the OWNER; Phase 7.3, D46).
  * POST /api/w/:ws/books/:bookId/share-links { subject, mapKind?, days? } — make one; the answer carries its URL ONCE.
  */
 import { NextResponse } from 'next/server';

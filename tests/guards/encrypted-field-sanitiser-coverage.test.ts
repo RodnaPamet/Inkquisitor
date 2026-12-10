@@ -196,7 +196,7 @@ const COVERAGE: Readonly<Record<string, Classification>> = {
     'QueryLetterVariant.personalLine': { repository: 'QueryLetterVariantRepository', writeMethods: ['create', 'update'], sanitiser: 'sanitiseQueryVariantForStorage' },
     'AuthorBioAnswer.text': { repository: 'AuthorBioAnswerRepository', writeMethods: ['create'], sanitiser: 'sanitiseMaterialAnswerForStorage' },
     'AuthorBioVersion.content': { repository: 'AuthorBioVersionRepository', writeMethods: ['create'], sanitiser: 'sanitiseMaterialContentForStorage' },
-    // Phase 7.3 (D45): a comment's body (paragraphs) and an editor question (one line, as its writer wrote it).
+    // Phase 7.3 (D46): a comment's body (paragraphs) and an editor question (one line, as its writer wrote it).
     'Comment.body': { repository: 'CommentRepository', writeMethods: ['createComment', 'updateComment'], sanitiser: 'sanitiseCommentBody' },
     'EditorQuestion.text': { repository: 'EditorQuestionRepository', writeMethods: ['create'], sanitiser: 'plainLine' },
 };

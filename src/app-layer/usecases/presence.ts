@@ -1,5 +1,5 @@
 /**
- * Presence (Phase 7.3, D45): `POST …/books/:bookId/presence { subject }` — "I have this open" — answering who else
+ * Presence (Phase 7.3, D46): `POST …/books/:bookId/presence { subject }` — "I have this open" — answering who else
  * does. A subject is `element:<id>`, `scene:<id>` or `map:<KIND>` of the book; the caller must be able to read it
  * (`bible.view`, the book in its scope, the subject the book's: a scene a live one), so only someone who may read a
  * subject is ever recorded on it, and only they are told who else is there. The store holds ids only

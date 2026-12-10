@@ -1,5 +1,5 @@
 /**
- * Collaboration and sharing (Phase 7.3, D45), rendered: the shared page reads its token from the fragment, POSTs it
+ * Collaboration and sharing (Phase 7.3, D46), rendered: the shared page reads its token from the fragment, POSTs it
  * (never in a URL), draws author text as text (markup stays visible characters), and words a refusal from its reason;
  * the comments panel gives a reader the threads and nothing to press, lets a writer start a thread and reply, and
  * offers resolve only to a viewer who may; axe.

@@ -40,7 +40,7 @@ import { CHANGE_SUMMARY_MAX, CUSTOM_LABEL_MAX } from '@/app-layer/schemas/bible'
 // ─── Lookups ────────────────────────────────────────────────────────
 
 export async function requireBook(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string) {
-    // Phase 7.3 (D45): a collaborator reaches only its granted books; another is the 404 a missing book gets.
+    // Phase 7.3 (D46): a collaborator reaches only its granted books; another is the 404 a missing book gets.
     assertBookInScope(ctx, bookId);
     const book = await BookRepository.find(db, ctx.workspaceId, bookId);
     if (!book) throw new NotFoundError('Book not found.');

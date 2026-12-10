@@ -1,5 +1,5 @@
 /**
- * The ONE builder of a member's `WorkspaceRequestContext` from a membership row (Phase 7.3, D45): the permission set
+ * The ONE builder of a member's `WorkspaceRequestContext` from a membership row (Phase 7.3, D46): the permission set
  * from the role AND the collaborator kind (`permissionsFor`), and the book scope from the collaborator's grants. The
  * request contexts (`getWorkspaceCtx`, `getWorkspacePageCtx`) and every job that acts as a member (research runs,
  * source ingestion, exports, stress tests, bible fact extraction) build through it, so a collaborator's job is held to

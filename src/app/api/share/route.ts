@@ -1,5 +1,5 @@
 /**
- * POST /api/share { token } — open a read-only share link, signed out (Phase 7.3, D45). PUBLIC by design: the token,
+ * POST /api/share { token } — open a read-only share link, signed out (Phase 7.3, D46). PUBLIC by design: the token,
  * read by the `/share` page from its URL's fragment and sent in this body (never a URL), is checked against its
  * stored SHA-256. It names one book's bible or one of its maps; the answer is that, read only, and nothing else. A
  * POST, so the mutation tier of `withApiErrorHandling` rate-limits it by client address. Never cached.

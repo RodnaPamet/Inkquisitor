@@ -1,5 +1,5 @@
 /**
- * Phase 7.3 (D45): the client-safe pieces of collaboration — presence's store and heartbeat, the token read from a
+ * Phase 7.3 (D46): the client-safe pieces of collaboration — presence's store and heartbeat, the token read from a
  * URL fragment, the invitation email (what it may carry), the comment sanitiser and the owner-decision constants.
  */
 import { MemoryPresenceStore, heartbeat, presenceKey, type PresenceStore } from '@/lib/collaboration/presence-store';

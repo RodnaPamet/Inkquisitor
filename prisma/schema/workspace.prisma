@@ -66,7 +66,7 @@ model Workspace {
   usageMonths       UsageMonth[]
   /// 7.1 review (#97): the books its OWNER chose to keep writable past the plan's book limit.
   writableBookChoices BookWritableChoice[]
-  /// Phase 7.3 (D45): collaborators' books, invitations, comment threads, editor questions and share links.
+  /// Phase 7.3 (D46): collaborators' books, invitations, comment threads, editor questions and share links.
   bookGrants        MembershipBookGrant[]
   invites           WorkspaceInvite[]
   commentThreads    CommentThread[]
@@ -86,7 +86,7 @@ model WorkspaceMembership {
   workspaceId String
   userId      String
   role        WorkspaceRole
-  /// Phase 7.3 (D45): set for a COLLABORATOR, NULL for a full member. CO_AUTHOR (role EDITOR), EDITOR or
+  /// Phase 7.3 (D46): set for a COLLABORATOR, NULL for a full member. CO_AUTHOR (role EDITOR), EDITOR or
   /// BETA_READER (role READER); CHECK `WorkspaceMembership_collaborator_role`. A collaborator reaches only the
   /// books its `bookGrants` name (`src/lib/collaboration/scope.ts`); TEXT, never an enum value (7.H item 10).
   collaboratorKind String?

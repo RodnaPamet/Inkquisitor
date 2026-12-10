@@ -1,5 +1,5 @@
 /**
- * Collaboration's author text, sanitised for storage (Phase 7.3, D45): a comment's body is plain paragraphs
+ * Collaboration's author text, sanitised for storage (Phase 7.3, D46): a comment's body is plain paragraphs
  * (`plainBlock`), an editor question one line (`plainLine`, in its usecase). Bounded after sanitising (the stored
  * value, not the raw input). Encrypted at rest by the manifest (`encrypted-fields.ts`), never logged, never sent to a
  * model.

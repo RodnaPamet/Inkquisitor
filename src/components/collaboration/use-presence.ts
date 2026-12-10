@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * "Who else has this open" (Phase 7.3, D45): a heartbeat every `PRESENCE_HEARTBEAT_MS` while the tab is visible,
+ * "Who else has this open" (Phase 7.3, D46): a heartbeat every `PRESENCE_HEARTBEAT_MS` while the tab is visible,
  * answering the other members recorded on the same subject within `PRESENCE_TTL_MS`. Ids and names only; a failed
  * heartbeat shows nobody (presence is a courtesy, never a lock — the version locks are unchanged). The timer lives in
  * the component's effect and is cleared with it.

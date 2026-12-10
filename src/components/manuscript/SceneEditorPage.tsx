@@ -90,7 +90,7 @@ export interface SceneEditorPageProps {
     initialPanel?: PanelTab;
     /** 5.H-b (D37): the signed-in person, whose local draft buffer this editor keeps (none: nothing is kept). */
     userId?: string | null;
-    /** Phase 7.3 (D45): the scene's comments (null: the viewer reads none) and presence. Omitted, neither is shown. */
+    /** Phase 7.3 (D46): the scene's comments (null: the viewer reads none) and presence. Omitted, neither is shown. */
     collaboration?: { comments: { canWrite: boolean; canResolve: boolean } | null };
 }
 

@@ -1,5 +1,5 @@
 /**
- * Phase 7.3 (D45): the collaboration API's request shapes (Zod, strict). Bounds are the vocabulary's; the usecases ask
+ * Phase 7.3 (D46): the collaboration API's request shapes (Zod, strict). Bounds are the vocabulary's; the usecases ask
  * them again.
  */
 import { z } from 'zod';

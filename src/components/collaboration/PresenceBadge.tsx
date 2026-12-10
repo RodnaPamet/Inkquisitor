@@ -1,6 +1,6 @@
 'use client';
 
-/** "Also here: …" (Phase 7.3, D45): the other members with the same element, scene or map open. Nothing when alone. */
+/** "Also here: …" (Phase 7.3, D46): the other members with the same element, scene or map open. Nothing when alone. */
 import { useTranslations } from 'next-intl';
 import { Users } from 'lucide-react';
 import { StatusBadge } from '@/components/ui/status-badge';

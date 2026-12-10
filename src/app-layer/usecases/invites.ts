@@ -1,5 +1,5 @@
 /**
- * INVITATIONS (Phase 7.3, decision D45): the OWNER invites a co-author, an editor or a beta reader by email, to some
+ * INVITATIONS (Phase 7.3, decision D46): the OWNER invites a co-author, an editor or a beta reader by email, to some
  * of the workspace's books; the invited person redeems it signed in.
  *
  * THE TOKEN is 32 random bytes, handed out ONCE (in the email and in the create answer, for the OWNER to copy) and
