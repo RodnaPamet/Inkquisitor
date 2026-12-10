@@ -8,9 +8,11 @@
  * an export of the book. Nothing stored; one audit row (counts and codes, no text). A sample book's record is
  * allowed (an export, never a write).
  *
- * NO AUTHOR TEXT: the record reads no encrypted column and names the book by its id unless the owner allows its title
- * (`AI_USE_RECORD_SHOWS_TITLE`); `tests/integration/privacy-sinks.test.ts` plants a marker in every kind of author
- * text and finds none in the file.
+ * NO AUTHOR TEXT UNLESS ASKED: the record reads no encrypted column and names the book by its id. The book's title is
+ * the one exception, and only when the author asks for it on this download (`includeTitle`, owner decision
+ * 2026-12-10; off by default, `AI_USE_RECORD_TITLE_DEFAULT`): author text by consent. The audit row records only
+ * whether it was asked (a boolean), never the title. `tests/integration/privacy-sinks.test.ts` plants a marker in
+ * every kind of author text and finds none in the default file, and only the title in the one asked for.
  */
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { env } from '@/env';
@@ -19,7 +21,7 @@ import { assertPermission } from '@/app-layer/policies/permission.policy';
 import { AiUseRecordRepository } from '@/app-layer/repositories/ai-use-record.repository';
 import { retentionDays } from '@/lib/ai/call-log-retention';
 import {
-    AI_USE_RECORD_SHOWS_TITLE,
+    AI_USE_RECORD_TITLE_DEFAULT,
     MATERIAL_LABELS,
     SCENE_VERSION_SOURCES,
     VERSION_SOURCES,
@@ -45,7 +47,13 @@ export interface AiUseRecordFile {
 }
 
 /** The record's data for one book: the aggregates, read in one transaction. The caller has asked `books.export`. */
-export async function readAiUseRecord(ctx: WorkspaceRequestContext, bookId: string): Promise<AiUseRecordData> {
+export interface AiUseRecordOptions {
+    /** Name the book's title in the record: the author's choice on this download (default `AI_USE_RECORD_TITLE_DEFAULT`). */
+    includeTitle?: boolean;
+}
+
+export async function readAiUseRecord(ctx: WorkspaceRequestContext, bookId: string, options: AiUseRecordOptions = {}): Promise<AiUseRecordData> {
+    const includeTitle = options.includeTitle ?? AI_USE_RECORD_TITLE_DEFAULT;
     return runInWorkspaceContext(ctx, async (db) => {
         const book = await requireBook(db, ctx, bookId);
         const calls = await AiUseRecordRepository.calls(db, ctx.workspaceId, bookId);
@@ -73,7 +81,7 @@ export async function readAiUseRecord(ctx: WorkspaceRequestContext, bookId: stri
 
         return {
             bookId: book.id,
-            title: AI_USE_RECORD_SHOWS_TITLE ? book.title : null,
+            title: includeTitle ? book.title : null,
             callLogRetentionDays: retentionDays(env.AI_CALL_LOG_RETENTION_DAYS),
             calls,
             elementVersions,
@@ -87,9 +95,10 @@ export async function readAiUseRecord(ctx: WorkspaceRequestContext, bookId: stri
 }
 
 /** The record as a Markdown file, with its audit row. */
-export async function exportAiUseRecord(ctx: WorkspaceRequestContext, bookId: string): Promise<AiUseRecordFile> {
+export async function exportAiUseRecord(ctx: WorkspaceRequestContext, bookId: string, options: AiUseRecordOptions = {}): Promise<AiUseRecordFile> {
     await assertPermission(ctx, 'books.export');
-    const data = await readAiUseRecord(ctx, bookId);
+    const includeTitle = options.includeTitle ?? AI_USE_RECORD_TITLE_DEFAULT;
+    const data = await readAiUseRecord(ctx, bookId, { includeTitle });
     const markdown = renderAiUseRecord(data);
     await logEvent(ctx, {
         action: 'AI_USE_RECORD_EXPORTED',
@@ -99,6 +108,7 @@ export async function exportAiUseRecord(ctx: WorkspaceRequestContext, bookId: st
             calls: data.calls.reduce((n, c) => n + c.count, 0),
             entryVersions: data.elementVersions.reduce((n, v) => n + v.count, 0),
             sceneVersions: data.sceneVersions.reduce((n, v) => n + v.count, 0),
+            titleIncluded: includeTitle,
         },
     });
     return { bytes: new TextEncoder().encode(markdown), fileName: `ai-use-record-${bookId}.md`, contentType: 'text/markdown; charset=utf-8' };

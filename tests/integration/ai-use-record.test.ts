@@ -3,7 +3,14 @@
  * sources of the book's own rows (and no other book's or workspace's), the same bytes twice, `books.export` asked
  * (a READER refused, a co-author served for a granted book and a 404 for another), one audit row with counts only.
  */
+const session: { userId: string | null } = { userId: null };
+jest.mock('@/auth', () => ({
+    auth: async () => (session.userId ? { user: { id: session.userId, email: 'x@example.test', name: null }, expires: '' } : null),
+}));
+
 import { randomBytes, randomUUID } from 'node:crypto';
+import { NextRequest } from 'next/server';
+import * as aiUseRoute from '@/app/api/w/[workspaceSlug]/books/[bookId]/export/ai-use/route';
 import { prisma } from '@/lib/db';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { memberContext } from '@/app-layer/member-context';
@@ -123,7 +130,7 @@ describe('the AI-use record', () => {
         for (const text of ['Wren', 'quay', 'ferry', 'keep the lamp', 'zqxmark', 'Dusk', title]) expect(md).not.toContain(text);
         const rows = await prisma.auditLog.findMany({ where: { workspaceId: owner.workspaceId, action: 'AI_USE_RECORD_EXPORTED', entityId: bookId }, take: 5 });
         expect(rows).toHaveLength(2);
-        expect(rows[0].detailsJson).toEqual({ calls: expect.any(Number), entryVersions: 4, sceneVersions: 1 });
+        expect(rows[0].detailsJson).toEqual({ calls: expect.any(Number), entryVersions: 4, sceneVersions: 1, titleIncluded: false });
     });
 
     it('asks books.export: a READER is refused', async () => {
@@ -153,5 +160,59 @@ describe('the AI-use record', () => {
         const md = decode((await exportAiUseRecord(owner, empty.id)).bytes);
         expect(md).toContain('Not assessed: the book has no saved manuscript versions yet.');
         expect(md).toContain('Not assessed: the bible has no saved versions yet.');
+    });
+});
+
+describe('the book’s title, only when the author asks (owner decision 2026-12-10)', () => {
+    let account: Awaited<ReturnType<typeof createAccount>>;
+    let bookId: string;
+    let title: string;
+
+    beforeAll(async () => {
+        account = await createAccount();
+        const seeded = await seededBook(workspaceCtx(account));
+        bookId = seeded.book.id;
+        title = seeded.book.title;
+        session.userId = account.userId;
+    });
+    afterAll(() => {
+        session.userId = null;
+    });
+
+    async function download(query: string) {
+        const req = new NextRequest(`http://localhost/api/w/${account.workspaceSlug}/books/${bookId}/export/ai-use${query}`, { headers: { 'x-forwarded-for': '198.51.100.41' } });
+        const res = await aiUseRoute.GET(req, { params: Promise.resolve({ workspaceSlug: account.workspaceSlug, bookId }) });
+        return { status: res.status, text: await res.text() };
+    }
+    const audits = () =>
+        prisma.auditLog.findMany({ where: { workspaceId: account.workspaceId, action: 'AI_USE_RECORD_EXPORTED', entityId: bookId }, orderBy: { createdAt: 'asc' }, take: 5 });
+
+    it('leaves the title out by default and with title=false', async () => {
+        for (const query of ['', '?title=false']) {
+            const res = await download(query);
+            expect(res.status).toBe(200);
+            expect(res.text).toContain(`Book: reference ${bookId}  `);
+            expect(res.text).not.toContain(title);
+        }
+        expect((await audits()).map((r) => (r.detailsJson as { titleIncluded: boolean }).titleIncluded)).toEqual([false, false]);
+    });
+
+    it('names the title with title=true, and the audit row says only that it was asked', async () => {
+        const res = await download('?title=true');
+        expect(res.status).toBe(200);
+        expect(res.text).toContain(`Book: ${title} (reference ${bookId})  `);
+        const rows = await audits();
+        expect(rows).toHaveLength(3);
+        expect(rows[2].detailsJson).toEqual({ calls: expect.any(Number), entryVersions: expect.any(Number), sceneVersions: 1, titleIncluded: true });
+        expect(JSON.stringify(rows.map((r) => r.detailsJson))).not.toContain(title);
+    });
+
+    it('refuses any other value of the flag, writing nothing', async () => {
+        for (const query of ['?title=1', '?title=TRUE', '?title=yes']) {
+            const res = await download(query);
+            expect(res.status).toBe(400);
+            expect(JSON.parse(res.text)).toMatchObject({ error: { details: { reason: 'INVALID_TITLE_FLAG' } } });
+        }
+        expect(await audits()).toHaveLength(3);
     });
 });

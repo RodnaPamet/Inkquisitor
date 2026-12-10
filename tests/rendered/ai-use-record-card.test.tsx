@@ -1,7 +1,8 @@
 /**
  * The AI-use record on the Exports page (Phase 7.4), rendered: the card links to the public statement, downloads the
- * file the API answers under the name it gives, and shows a refusal instead of saving it; a viewer without
- * `books.export` is not offered it; axe.
+ * file the API answers under the name it gives, and shows a refusal instead of saving it; the book's title is asked
+ * for only when the author ticks the box (owner decision 2026-12-10); a viewer without `books.export` is not offered
+ * it; axe.
  */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { axe } from 'jest-axe';
@@ -73,6 +74,21 @@ describe('AiUseRecordCard', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Download the record' }));
         await waitFor(() => expect(clicked).toEqual([{ href: 'blob:record', download: 'ai-use-record-book_1.md' }]));
         expect(calls).toEqual([URL_OF_RECORD]);
+    });
+
+    it('asks for the title only when the box is ticked, which it is not by default', async () => {
+        const calls = fetchAnswering({ status: 200, body: '# AI-use record', type: 'text/markdown', disposition: 'attachment; filename="ai-use-record-book_1.md"' });
+        mount();
+        const box = screen.getByRole('checkbox', { name: "Include the book's title" });
+        expect(box).not.toBeChecked();
+        fireEvent.click(box);
+        expect(box).toBeChecked();
+        fireEvent.click(screen.getByRole('button', { name: 'Download the record' }));
+        await waitFor(() => expect(calls).toEqual([`${URL_OF_RECORD}?title=true`]));
+        fireEvent.click(box);
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Download the record' })).not.toBeDisabled());
+        fireEvent.click(screen.getByRole('button', { name: 'Download the record' }));
+        await waitFor(() => expect(calls).toEqual([`${URL_OF_RECORD}?title=true`, URL_OF_RECORD]));
     });
 
     it('shows a refusal instead of saving the error as the record', async () => {

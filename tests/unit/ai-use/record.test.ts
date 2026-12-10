@@ -2,7 +2,7 @@
  * The per-book AI-use record's renderer (Phase 7.4): deterministic, rule 6 over an empty manuscript and bible, every
  * product prompt worded, and nothing in it but what its data carries.
  */
-import { AI_USE_RECORD_SHOWS_TITLE, featureLabel, renderAiUseRecord, type AiUseRecordData } from '@/lib/ai-use/record';
+import { AI_USE_RECORD_TITLE_DEFAULT, featureLabel, renderAiUseRecord, type AiUseRecordData } from '@/lib/ai-use/record';
 import { BIBLE_FACTS_PROMPT_ID } from '@/lib/facts/prompt';
 import { STRESS_TEST_PROMPT_ID } from '@/lib/stress-test/prompt';
 import { CONTINUITY_PROMPT_ID } from '@/lib/continuity/prompt';
@@ -92,9 +92,15 @@ describe('renderAiUseRecord', () => {
         expect(md).toContain('| Research | balanced | provider_error | 1 | 3 | 2 | 2026-11-05 | 2026-11-05 |');
     });
 
-    it('names the book by its reference unless the owner allows its title', () => {
-        expect(AI_USE_RECORD_SHOWS_TITLE).toBe(false);
-        expect(renderAiUseRecord(full())).toContain('Book: reference book_1');
+    it('names the book by its reference unless the author asked for its title', () => {
+        expect(AI_USE_RECORD_TITLE_DEFAULT).toBe(false);
+        expect(renderAiUseRecord(full())).toContain('Book: reference book_1  ');
+    });
+
+    it('prints an asked-for title as one line of literal text beside the reference', () => {
+        const md = renderAiUseRecord({ ...full(), title: 'The *Tide*\n# Ledger [x](y)' });
+        expect(md).toContain('Book: The \\*Tide\\* \\# Ledger \\[x\\](y) (reference book_1)  ');
+        expect(md.split('\n').filter((l) => l.includes('Tide'))).toHaveLength(1);
     });
 
     it('lists only materials with a version', () => {

@@ -690,13 +690,22 @@ it('a marker planted in every author-text path reaches no log line, span, Sentry
 
     // The AI-use record (Phase 7.4): the book's record, exported after every marked path above, holds counts and dates
     // only — not the marked title, entries, answers, scenes or materials — and its audit row counts.
+    // The title is author text BY CONSENT when the author asks for it (owner decision 2026-12-10): the opted-in record
+    // carries the marked title on its Book line and nowhere else, and its audit row says only that it was asked
+    // (`titleIncluded: true`). The download is the one place it goes: every sink read below must still hold no marker.
     {
         const record = await exportAiUseRecord(ctx, bookId);
         const text = new TextDecoder().decode(record.bytes);
         expect(text).toContain('# AI-use record');
         expect(text).toContain('From interview answers the author accepted');
         expect(text.toLowerCase()).not.toContain(MARKER.toLowerCase());
-        expect(await prisma.auditLog.count({ where: { workspaceId: ctx.workspaceId, action: 'AI_USE_RECORD_EXPORTED', entityId: bookId } })).toBe(1);
+        const asked = new TextDecoder().decode((await exportAiUseRecord(ctx, bookId, { includeTitle: true })).bytes);
+        const markedLines = asked.split('\n').filter((l) => l.toLowerCase().includes(MARKER.toLowerCase()));
+        expect(markedLines).toHaveLength(1);
+        expect(markedLines[0]).toMatch(/^Book: .+ \(reference [^)]+\) {2}$/);
+        const rows = await prisma.auditLog.findMany({ where: { workspaceId: ctx.workspaceId, action: 'AI_USE_RECORD_EXPORTED', entityId: bookId }, orderBy: { createdAt: 'asc' }, take: 3 });
+        expect(rows.map((r) => (r.detailsJson as { titleIncluded?: unknown }).titleIncluded)).toEqual([false, true]);
+        expect(JSON.stringify(rows.map((r) => r.detailsJson)).toLowerCase()).not.toContain(MARKER.toLowerCase());
     }
 
     // Onboarding and emails (Phase 7.2, D44): a concept and a title carrying the marker through the welcome action

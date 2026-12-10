@@ -117,5 +117,6 @@ records, for this book:
   Calls are kept for a limited time (the record says how long), so older calls are not counted.
 
 It holds **no text of your book**: no title, entry, answer, scene or material, only counts and dates. It names the book
-by a reference number. Nothing is stored when you download it, and two downloads of an unchanged book are the same
+by a reference number. If you would like the book's title on it, tick **Include the book's title** before you download;
+it is off unless you tick it, and only the title is added. Nothing is stored when you download it, and two downloads of an unchanged book are the same
 file. Anyone who can export the book can download its record; it is free on every plan.

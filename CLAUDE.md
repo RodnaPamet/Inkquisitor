@@ -2906,11 +2906,15 @@ the guard refused is passed over at once and counted there too. The
   says that signing in accepts the terms and the privacy policy. THE AI-USE RECORD (`renderAiUseRecord`, pure and
   deterministic: no clock, every list sorted) is counts and dates from `AiCallLog` (feature, tier, outcome, web tool
   use) and the version sources (bible entries and relations, scenes, materials), read in one transaction of aggregates
-  (`AiUseRecordRepository`, no encrypted column); it names the book by id (`AI_USE_RECORD_SHOWS_TITLE` false, an owner
-  question), says NOT ASSESSED over no scene or bible versions (rule 6), and is `books.export` (a co-author for a
+  (`AiUseRecordRepository`, no encrypted column); it names the book by id, and its title ONLY when the author asks on that
+  download (owner decision 2026-12-10: the Exports card's checkbox, `?title=true`, exactly `true` / `false` else 400
+  `INVALID_TITLE_FLAG`; `AI_USE_RECORD_TITLE_DEFAULT` false; the audit row a boolean `titleIncluded`, never the
+  title), says NOT ASSESSED over no scene or bible versions (rule 6), and is `books.export` (a co-author for a
   granted book), free on every plan, nothing stored, one audit row of counts (`AI_USE_RECORD_EXPORTED`).
   `privacy-sinks.test.ts` exports it after every marked path. A new product prompt gets a plain label in
-  `featureLabel` (the unit test fails on one shown as its code). THE HELP SITE covers every app page:
+  `featureLabel` (the unit test fails on one shown as its code). NO ANALYTICS: the privacy page says so, and
+  `tests/unit/legal/no-analytics.test.ts` fails on a known analytics product in `package.json` or the CSP; adding one
+  is a page change and an owner decision first. THE HELP SITE covers every app page:
   `tests/unit/help-site-page-guides.test.ts` maps each `page.tsx` route to a published guide and a phrase it must
   hold, or to `EXEMPT` with a reason; a new page fails until triaged. Every `docs/user/` page is published (an
   unlisted guide fails) and names no source path, API route, source file or permission key.

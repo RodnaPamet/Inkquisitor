@@ -7,8 +7,9 @@
  * answer, an accepted research finding, the author's manuscript, an import), and how many entries of each kind carry
  * a version of each source; the manuscript's versions by how each was made (typed, restored, imported) and the live
  * scene count; the submission materials drafted and edited. WHAT IT NEVER HOLDS: a word of the book — no entry name,
- * summary, field, answer, scene, finding or material text. The book's TITLE is the one exception the owner may allow
- * (`AI_USE_RECORD_SHOWS_TITLE`, false: owner question, the implementation note); the record names the book by its id.
+ * summary, field, answer, scene, finding or material text. The book's TITLE is the one exception, and only when the
+ * author asks for it on the download (owner decision 2026-12-10: an opt-in, off by default,
+ * `AI_USE_RECORD_TITLE_DEFAULT`); otherwise the record names the book by its id.
  *
  * D3 IN THE RECORD: a scene version has three sources (`SceneVersionSource`: EDIT, RESTORE, IMPORT), none of them a
  * model; that is what the D3 guard (`tests/guards/scene-text-stays-off-the-model-path.test.ts`) holds. The record
@@ -24,10 +25,14 @@ import type { BookMaterialKind } from '@/lib/materials/vocabulary';
 export const AI_USE_RECORD_FORMAT = 1;
 
 /**
- * OWNER QUESTION (the implementation note): may the record show the book's title? A title is author text (rule 4)
- * and the record is made to be passed on; the default is no, the book named by its id.
+ * Whether the record names the book's title when the request does not say (owner decision 2026-12-10). A title is
+ * author text (rule 4) and the record is made to be passed on, so the default is no, the book named by its id; the
+ * author includes it by asking (`?title=true`, the Exports card's checkbox), and only then.
  */
-export const AI_USE_RECORD_SHOWS_TITLE = false;
+export const AI_USE_RECORD_TITLE_DEFAULT = false;
+
+/** The download's `title` query flag: absent is the default; `true` / `false` exactly; anything else is refused. */
+export const AI_USE_RECORD_TITLE_FLAGS = ['true', 'false'] as const;
 
 /** The book's materials in the record's words (the catalogue's titles, `materials.kinds.*.title`). */
 export const MATERIAL_LABELS = {
@@ -54,7 +59,7 @@ export interface DatedCount {
 
 export interface AiUseRecordData {
     bookId: string;
-    /** Only when the owner allows it (`AI_USE_RECORD_SHOWS_TITLE`); null otherwise. */
+    /** Only when the author asked for it on this download; null otherwise. */
     title: string | null;
     /** The days `AiCallLog` keeps a call (calls older than this have been deleted). */
     callLogRetentionDays: number;
@@ -122,6 +127,11 @@ function table(head: string[], rows: string[][]): string[] {
     return [`| ${head.join(' | ')} |`, `| ${head.map(() => '---').join(' | ')} |`, ...rows.map((r) => `| ${r.map(cell).join(' | ')} |`)];
 }
 
+/** A title the author asked for, as one line of literal Markdown text: whitespace collapsed, markup escaped. */
+function markdownText(s: string): string {
+    return s.replace(/\s+/g, ' ').trim().replace(/[\\`*_{}\[\]<>#|!~]/g, (c) => `\\${c}`);
+}
+
 /** The record as Markdown. Deterministic (see the header). */
 export function renderAiUseRecord(d: AiUseRecordData): string {
     const calls = [...d.calls].sort(byCode((c) => `${c.purpose}\u0000${c.tier}\u0000${c.outcome}`));
@@ -134,7 +144,7 @@ export function renderAiUseRecord(d: AiUseRecordData): string {
 
     const out: string[] = [];
     out.push('# AI-use record', '');
-    out.push(`Book: ${d.title ?? `reference ${d.bookId}`}  `);
+    out.push(`Book: ${d.title === null ? `reference ${d.bookId}` : `${markdownText(d.title)} (reference ${d.bookId})`}  `);
     out.push(`Activity covered: ${period.first ? `${day(period.first)} to ${day(period.last)}` : 'none recorded yet'} (dates in UTC)  `);
     out.push(`Record format: ${AI_USE_RECORD_FORMAT}`, '');
     out.push(

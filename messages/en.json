@@ -3110,6 +3110,8 @@
             "help": "A record you can show a publisher or agent: what Inkquisitor's AI did for this book and where every saved change came from, counted by feature and date. It holds no text of your book.",
             "statement": "Read how Inkquisitor uses AI",
             "download": "Download the record",
+            "includeTitle": "Include the book's title",
+            "includeTitleHelp": "Off unless you tick it. Without it, the record names the book by a reference number, so it holds no words of yours.",
             "failed": "The record could not be downloaded. Try again in a moment."
         }
     },
