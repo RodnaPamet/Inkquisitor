@@ -187,6 +187,7 @@
       "@tiptap/pm": "$@tiptap/pm",
       "@tiptap/react": "$@tiptap/react"
     },
-    "cross-spawn": "7.1.2"
+    "cross-spawn": "7.1.2",
+    "css-what": "8.1.0"
   }
 }
