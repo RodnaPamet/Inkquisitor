@@ -480,8 +480,9 @@ export async function closeRound(ctx: WorkspaceRequestContext, bookId: string, s
         const after = await requireSession(db, ctx, bookId, sessionId);
         const state = await loadInterviewState(db, ctx, after);
         const stop = stopNow(after, state, undefined, await planSession(db, ctx, after, state));
-        // Phase 7.3 (D46): a session whose editor queue still waits is not ended: its next round asks the queue.
-        if (stop && !(await editorQueueWaits(db, ctx, sessionId))) await endSession(db, ctx, after, stop.reason, stop.detail);
+        // Phase 7.3 (D46): a session whose editor queue still waits, and has room to ask it, is not ended: its next round
+        // asks the queue. A session at its limit ends as it would, its queue left waiting.
+        if (stop && !(await editorQueueWaits(db, ctx, after, state))) await endSession(db, ctx, after, stop.reason, stop.detail);
         return viewOf(db, ctx, bookId, sessionId);
     });
 }

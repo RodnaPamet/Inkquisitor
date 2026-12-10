@@ -451,12 +451,50 @@ describe('editor questions', () => {
         expect(await reasonOf(queueEditorQuestion(editor, bookId, started.session.id, { elementId: otherElement, fieldKey: 'wound', text: 'Why?' }))).toBe('ELEMENT_NOT_IN_SCOPE');
     });
 
-    it('the writer withdraws a waiting question; nobody else does', async () => {
+    it('the writer or the interview\'s author withdraws a waiting question; another collaborator, even a co-author, does not', async () => {
         const started = await startInterview(owner, bookId, { scope: 'ELEMENT', elementId, depth: 2, detail: 3 }, { generator: fakeGenerator(), embedder: stubQuestionEmbedder });
         const q = await queueEditorQuestion(editor, bookId, started.session.id, { elementId, fieldKey: 'wound', text: 'Who taught her to lie?' });
         const other = await inviteAndAccept(owner, 'EDITOR', [bookId]);
+        const co = await inviteAndAccept(owner, 'CO_AUTHOR', [bookId]);
         expect(await statusOf(withdrawEditorQuestion(other, bookId, started.session.id, q.id))).toBe(403);
+        expect(await statusOf(withdrawEditorQuestion(co, bookId, started.session.id, q.id))).toBe(403);
         expect((await withdrawEditorQuestion(editor, bookId, started.session.id, q.id)).status).toBe('WITHDRAWN');
+        const q2 = await queueEditorQuestion(editor, bookId, started.session.id, { elementId, fieldKey: 'wound', text: 'Who taught her to forgive?' });
+        expect((await withdrawEditorQuestion(owner, bookId, started.session.id, q2.id)).status).toBe('WITHDRAWN');
+    });
+
+    it('a collaborator lists its own questions; the author lists every one', async () => {
+        const started = await startInterview(owner, bookId, { scope: 'ELEMENT', elementId, depth: 2, detail: 3 }, { generator: fakeGenerator(), embedder: stubQuestionEmbedder });
+        const other = await inviteAndAccept(owner, 'EDITOR', [bookId]);
+        const mine = await queueEditorQuestion(editor, bookId, started.session.id, { elementId, fieldKey: 'wound', text: 'Mine: what scarred her?' });
+        const theirs = await queueEditorQuestion(other, bookId, started.session.id, { elementId, fieldKey: 'wound', text: 'Theirs: who failed her?' });
+        const seenByEditor = await listEditorQuestions(editor, bookId, started.session.id);
+        expect(seenByEditor.scope).toBe('MINE');
+        expect(seenByEditor.questions.map((q) => q.id)).toEqual([mine.id]);
+        expect(JSON.stringify(seenByEditor)).not.toContain('Theirs');
+        const seenByOwner = await listEditorQuestions(owner, bookId, started.session.id);
+        expect(seenByOwner.scope).toBe('ALL');
+        expect(seenByOwner.questions.map((q) => q.id).sort()).toEqual([mine.id, theirs.id].sort());
+        expect(seenByOwner.questions.every((q) => q.canWithdraw)).toBe(true);
+    });
+
+    it('an editor round keeps to the session\'s bounds: a session that ran its rounds ends, its queue left waiting and said', async () => {
+        // A fresh element: the book's earlier sessions asked about Ilse in these very words, and the hard repetition gate drops a repeat.
+        const fresh = (await createElement(owner, bookId, { kind: 'CHARACTER', name: 'Wenna' })).id;
+        const deps = { generator: fakeGenerator(), embedder: stubQuestionEmbedder };
+        const started = await startInterview(owner, bookId, { scope: 'ELEMENT', elementId: fresh, depth: 2, detail: 3, length: { mode: 'ROUNDS', rounds: 1 } }, deps);
+        const sessionId = started.session.id;
+        await queueEditorQuestion(editor, bookId, sessionId, { elementId: fresh, fieldKey: 'wound', text: 'One round only: what does she fear?' });
+        const view = await getInterview(owner, bookId, sessionId);
+        const closed = await closeRound(owner, bookId, sessionId, String(view.round!.number), { skipUnanswered: true });
+        // The one round is run: the session ends as it would, and asks no editor round past its length.
+        expect(closed.session.status).not.toBe('ACTIVE');
+        const session = await prisma.interviewSession.findUniqueOrThrow({ where: { id: sessionId }, select: { roundsRun: true, status: true } });
+        expect(session.roundsRun).toBe(1);
+        expect(await prisma.interviewRound.count({ where: { sessionId } })).toBe(1);
+        const listed = await listEditorQuestions(owner, bookId, sessionId);
+        expect(listed.questions.map((q) => q.status)).toEqual(['QUEUED']);
+        expect(listed.waitingAfterEnd).toBe(1);
     });
 });
 

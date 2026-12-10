@@ -58,6 +58,8 @@ export default async function InterviewPage({ params }: { params: Promise<{ work
                 elements={askable}
                 canAsk={ctx.permissions.interview.ask && interview.session.status !== 'COMPLETED' && interview.session.status !== 'STOPPED'}
                 initial={queue.questions}
+                waitingAfterEnd={queue.waitingAfterEnd}
+                scope={queue.scope}
             />
         </div>
     );

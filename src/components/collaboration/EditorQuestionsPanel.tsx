@@ -29,9 +29,13 @@ export interface EditorQuestionsPanelProps {
     elements: Array<{ id: string; name: string; fields: Array<{ key: string; label: string }> }>;
     canAsk: boolean;
     initial: EditorQuestionView[];
+    /** Questions left queued in a session that ended before asking them (the 7.3 review): said, never hidden. */
+    waitingAfterEnd?: number;
+    /** 'MINE' when the viewer is a collaborator, who sees only its own questions. */
+    scope?: 'ALL' | 'MINE';
 }
 
-export function EditorQuestionsPanel({ workspaceSlug, bookId, sessionId, elements, canAsk, initial }: EditorQuestionsPanelProps) {
+export function EditorQuestionsPanel({ workspaceSlug, bookId, sessionId, elements, canAsk, initial, waitingAfterEnd = 0, scope = 'ALL' }: EditorQuestionsPanelProps) {
     const t = useTranslations('collaboration.editorQuestions');
     const [questions, setQuestions] = useState(initial);
     const [elementId, setElementId] = useState<string | null>(elements[0]?.id ?? null);
@@ -91,8 +95,9 @@ export function EditorQuestionsPanel({ workspaceSlug, bookId, sessionId, element
                 <h2 className="text-lg font-semibold text-content-emphasis">{t('title')}</h2>
                 <p className="text-sm text-content-muted">{t('description')}</p>
                 <p className="text-sm text-content-default" role="status">
-                    {t('authorNote', { count: waiting })}
+                    {waitingAfterEnd > 0 ? t('waitingAfterEnd', { count: waitingAfterEnd }) : t('authorNote', { count: waiting })}
                 </p>
+                {scope === 'MINE' ? <p className="text-xs text-content-muted">{t('mineOnly')}</p> : null}
             </div>
             {questions.length === 0 ? (
                 <p className="text-sm text-content-muted">{t('none')}</p>
@@ -108,7 +113,7 @@ export function EditorQuestionsPanel({ workspaceSlug, bookId, sessionId, element
                                 {q.askedByName ? <span className="text-xs text-content-muted">{t('by', { name: q.askedByName })}</span> : null}
                             </div>
                             <p className="whitespace-pre-wrap text-sm text-content-default">{q.text}</p>
-                            {q.mine && q.status === 'QUEUED' ? (
+                            {q.canWithdraw ? (
                                 <Button size="sm" variant="secondary" disabled={busy} onClick={() => void withdraw(q.id)}>
                                     {t('withdraw')}
                                 </Button>

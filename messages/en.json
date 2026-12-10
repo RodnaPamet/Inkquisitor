@@ -3700,6 +3700,8 @@
             "title": "Editor questions",
             "description": "Questions a collaborator wrote for the author. They are asked first, exactly as written, in the next round.",
             "authorNote": "{count, plural, =0 {No editor questions are waiting.} one {# editor question waits for the next round.} other {# editor questions wait for the next round.}}",
+            "waitingAfterEnd": "{count, plural, one {This interview ended before # editor question could be asked. Ask it in the author's next interview.} other {This interview ended before # editor questions could be asked. Ask them in the author's next interview.}}",
+            "mineOnly": "You see the questions you wrote.",
             "add": "Add a question",
             "element": "About",
             "field": "Field",

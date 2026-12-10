@@ -116,9 +116,9 @@ export const EditorQuestionRepository = {
         return db.editorQuestion.create({ data, select: EDITOR_QUESTION_VIEW });
     },
 
-    /** A session's editor questions, oldest first (`take`, one more than shown to say it was cut). */
-    listForSession(db: Db, workspaceId: string, sessionId: string, take: number) {
-        return db.editorQuestion.findMany({ where: { workspaceId, sessionId }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take, select: EDITOR_QUESTION_VIEW });
+    /** A session's editor questions, oldest first (`take`, one more than shown to say it was cut); `askedById` narrows to one writer's. */
+    listForSession(db: Db, workspaceId: string, sessionId: string, take: number, askedById: string | null = null) {
+        return db.editorQuestion.findMany({ where: { workspaceId, sessionId, ...(askedById ? { askedById } : {}) }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take, select: EDITOR_QUESTION_VIEW });
     },
 
     /** The session's QUEUED questions, oldest first, with what the round needs to ask them. */
