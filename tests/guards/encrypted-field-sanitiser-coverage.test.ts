@@ -196,6 +196,9 @@ const COVERAGE: Readonly<Record<string, Classification>> = {
     'QueryLetterVariant.personalLine': { repository: 'QueryLetterVariantRepository', writeMethods: ['create', 'update'], sanitiser: 'sanitiseQueryVariantForStorage' },
     'AuthorBioAnswer.text': { repository: 'AuthorBioAnswerRepository', writeMethods: ['create'], sanitiser: 'sanitiseMaterialAnswerForStorage' },
     'AuthorBioVersion.content': { repository: 'AuthorBioVersionRepository', writeMethods: ['create'], sanitiser: 'sanitiseMaterialContentForStorage' },
+    // Phase 7.3 (D45): a comment's body (paragraphs) and an editor question (one line, as its writer wrote it).
+    'Comment.body': { repository: 'CommentRepository', writeMethods: ['createComment', 'updateComment'], sanitiser: 'sanitiseCommentBody' },
+    'EditorQuestion.text': { repository: 'EditorQuestionRepository', writeMethods: ['create'], sanitiser: 'plainLine' },
 };
 
 /** Each repository object and the one file allowed to write its model through Prisma. */
@@ -245,6 +248,8 @@ const REPOSITORIES: Readonly<Record<string, { file: string; model: string }>> = 
     QueryLetterVariantRepository: { file: 'src/app-layer/repositories/materials.repository.ts', model: 'QueryLetterVariant' },
     AuthorBioAnswerRepository: { file: 'src/app-layer/repositories/materials.repository.ts', model: 'AuthorBioAnswer' },
     AuthorBioVersionRepository: { file: 'src/app-layer/repositories/materials.repository.ts', model: 'AuthorBioVersion' },
+    CommentRepository: { file: 'src/app-layer/repositories/collaboration.repository.ts', model: 'Comment' },
+    EditorQuestionRepository: { file: 'src/app-layer/repositories/collaboration.repository.ts', model: 'EditorQuestion' },
 };
 
 /** Wrappers, where each is defined and what it must call; the chain must end at a primitive. */
@@ -290,6 +295,7 @@ const WRAPPERS: Readonly<Record<string, { file: string; calls: readonly string[]
     sanitiseMaterialAnswerForStorage: { file: 'src/lib/materials/storage.ts', calls: ['plainLine', 'plainBlock'] },
     sanitiseMaterialContentForStorage: { file: 'src/lib/materials/storage.ts', calls: ['plainLine'] },
     sanitiseQueryVariantForStorage: { file: 'src/lib/materials/storage.ts', calls: ['plainLine', 'plainBlock'] },
+    sanitiseCommentBody: { file: 'src/lib/collaboration/storage.ts', calls: ['plainBlock'] },
 };
 
 const WRITE_OPS = ['create', 'createMany', 'createManyAndReturn', 'update', 'updateMany', 'updateManyAndReturn', 'upsert'];

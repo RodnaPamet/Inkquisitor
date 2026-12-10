@@ -8,10 +8,10 @@ import { assertPermission } from '@/app-layer/policies/permission.policy';
 import { runInWorkspaceContext } from '@/lib/db/rls-middleware';
 import { requireBook } from './bible-common';
 
-export async function requireBookForPage(ctx: WorkspaceRequestContext, bookId: string): Promise<{ id: string; title: string }> {
+export async function requireBookForPage(ctx: WorkspaceRequestContext, bookId: string): Promise<{ id: string; title: string; sample: boolean }> {
     await assertPermission(ctx, 'bible.view');
     return runInWorkspaceContext(ctx, async (db) => {
         const book = await requireBook(db, ctx, bookId);
-        return { id: book.id, title: book.title };
+        return { id: book.id, title: book.title, sample: book.sample };
     });
 }

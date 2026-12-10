@@ -621,6 +621,8 @@ export interface QuestionView {
     reviewRequired: boolean;
     /** Phase 4.4 (D30): the generator that proposed it, its layer or angle, and the fact a source question decides. */
     generator: QuestionRow['generator'];
+    /** Phase 7.3 (D45): a collaborator's editor question, asked exactly as they wrote it. */
+    editorAsked: boolean;
     angle: string | null;
     storyFactId: string | null;
     answer: {
@@ -656,6 +658,7 @@ export function questionView(q: QuestionRow, a: AnswerRow | undefined): Question
         replacesQuestionId: q.replacesQuestionId,
         reviewRequired: q.reviewRequired,
         generator: q.generator,
+        editorAsked: q.editorAsked,
         angle: q.angle,
         storyFactId: q.storyFactId,
         answer: a

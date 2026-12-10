@@ -40,7 +40,7 @@
  *   audit.view         read the audit trail                  OWNER
  *
  * Phase 7.3 (D45) adds COLLABORATORS: a membership with a `collaboratorKind` (CO_AUTHOR on the EDITOR role, EDITOR and
- * BETA_READER on the READER role) that reaches only the books it was granted (`src/lib/collaboration/scope.ts`). Its
+ * BETA_READER on the READER role) that reaches only the books it was granted (`src/app-layer/policies/book-scope.policy.ts`). Its
  * set is its role's with the workspace-wide keys taken away, and the collaboration keys its kind holds:
  *
  *   books.create       make a new book (POST books, the        OWNER, EDITOR

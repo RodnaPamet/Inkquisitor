@@ -37,7 +37,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
-import { BookOpenCheck, BookText, ClipboardCheck, FileDown, FileText, Flame, Library, MessagesSquare, Plus, Search, Trash2, Upload, Waypoints, GitCompareArrows, Crosshair, Megaphone } from 'lucide-react';
+import { BookOpenCheck, BookText, ClipboardCheck, FileDown, FileText, Flame, Library, MessagesSquare, Plus, Search, Trash2, Upload, Waypoints, GitCompareArrows, Crosshair, Megaphone, MessageSquareText, Share2 } from 'lucide-react';
 import { InterviewLauncher } from '@/components/interview/InterviewLauncher';
 import { BookSearch } from '@/components/search/BookSearch';
 import { buttonVariants } from '@/components/ui/button-variants';
@@ -77,9 +77,12 @@ export interface BookBoardProps {
     planAccess?: PlanAccess | null;
     /** Phase 7.2 (D44): the guided tour, or null when the member has none left to see. */
     tour?: BookTourView | null;
+    /** Phase 7.3 (D45): the viewer reads comments (`comments.view`) and may share the book read-only (`books.share`). */
+    canSeeComments?: boolean;
+    canShare?: boolean;
 }
 
-export function BookBoard({ workspaceSlug, book, kinds, board, canEdit, canDeleteBook = false, canExport = false, planAccess = null, tour = null }: BookBoardProps) {
+export function BookBoard({ workspaceSlug, book, kinds, board, canEdit, canDeleteBook = false, canExport = false, planAccess = null, tour = null, canSeeComments = false, canShare = false }: BookBoardProps) {
     const t = useTranslations('bible.board');
     const tStage = useTranslations('bible.stage');
     const tTransfer = useTranslations('bible.transfer');
@@ -96,6 +99,7 @@ export function BookBoard({ workspaceSlug, book, kinds, board, canEdit, canDelet
     const tMaterials = useTranslations('materials');
     const tCanvas = useTranslations('canvas.kinds');
     const tSample = useTranslations('onboarding.sample');
+    const tCollab = useTranslations('collaboration.nav');
     const [creating, setCreating] = useState<{ kind: BibleKind | null } | null>(null);
     const [importing, setImporting] = useState(false);
     const [deleting, setDeleting] = useState(false);
@@ -134,6 +138,18 @@ export function BookBoard({ workspaceSlug, book, kinds, board, canEdit, canDelet
                             <Link href={APP_ROUTES.exports(workspaceSlug, book.id)} className={buttonVariants({ variant: 'secondary' })} id="book-exports">
                                 <FileDown className="size-4" aria-hidden="true" />
                                 {tExports('title')}
+                            </Link>
+                        ) : null}
+                        {canSeeComments ? (
+                            <Link href={APP_ROUTES.bookComments(workspaceSlug, book.id)} className={buttonVariants({ variant: 'secondary' })} id="book-comments">
+                                <MessageSquareText className="size-4" aria-hidden="true" />
+                                {tCollab('comments')}
+                            </Link>
+                        ) : null}
+                        {canShare ? (
+                            <Link href={APP_ROUTES.bookSharing(workspaceSlug, book.id)} className={buttonVariants({ variant: 'secondary' })} id="book-sharing">
+                                <Share2 className="size-4" aria-hidden="true" />
+                                {tCollab('sharing')}
                             </Link>
                         ) : null}
                         <Link href={APP_ROUTES.manuscript(workspaceSlug, book.id)} className={buttonVariants({ variant: 'secondary' })} id="book-manuscript">

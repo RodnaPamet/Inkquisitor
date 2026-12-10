@@ -66,6 +66,7 @@ import {
     type SessionReviewView,
     type SlotPlacement as SlotPlacementChoice,
 } from '@/lib/enrichment/api-client';
+import { ProposalComments, ProposalCommentsProvider } from '@/components/collaboration/ProposalComments';
 import { NewRelationCard, ProposalFlags, ProposalSources, ProposedFields, proposalStatusVariant, SlotPlacement } from './StructuralProposals';
 
 /** The refusals after which the page reads the review again: it is out of date (Phase 3.H adds a changed slot and a stale order). */
@@ -79,6 +80,8 @@ export interface SessionReviewProps {
     kindLabels: Record<BibleKind, string>;
     /** What the interview asked about, worded (the breadcrumb). */
     interviewTitle: string;
+    /** Phase 7.3 (D45): each proposal's comments (null: the viewer reads none). */
+    comments?: { canWrite: boolean; canResolve: boolean } | null;
 }
 
 /** A field value as the lines `<VersionDiff>` compares: escaped HTML, one paragraph per line (an empty field is no line). */
@@ -242,6 +245,7 @@ function FieldProposalCard({ p, answers, canEdit, actions, scaleOf, workspaceSlu
                     )}
                 </div>
             ) : null}
+            <ProposalComments proposalId={p.id} />
         </Card>
     );
 }
@@ -344,11 +348,12 @@ function NewElementCard({
                     )}
                 </div>
             ) : null}
+            <ProposalComments proposalId={p.id} />
         </Card>
     );
 }
 
-export function SessionReview({ workspaceSlug, book, review: initial, canEdit, kindLabels, interviewTitle }: SessionReviewProps) {
+export function SessionReview({ workspaceSlug, book, review: initial, canEdit, kindLabels, interviewTitle, comments = null }: SessionReviewProps) {
     const t = useTranslations('enrichment');
     const tFields = useTranslations('bible.fields');
     const errorText = useErrorText();
@@ -432,127 +437,129 @@ export function SessionReview({ workspaceSlug, book, review: initial, canEdit, k
     const actions: CardActions = { busy, accept: acceptField, reject };
 
     return (
-        <EntityDetailLayout
-            id="session-review"
-            breadcrumbs={[
-                { label: book.title, href: APP_ROUTES.book(workspaceSlug, book.id) },
-                { label: interviewTitle, href: APP_ROUTES.interview(workspaceSlug, book.id, review.session.id) },
-                { label: t('breadcrumbReview') },
-            ]}
-            title={t('title')}
-            meta={<span className="text-sm text-content-muted">{t('description')}</span>}
-            actions={
-                <Link href={APP_ROUTES.interview(workspaceSlug, book.id, review.session.id)} className="text-sm text-content-emphasis hover:underline" id="review-back">
-                    {t('backToInterview')}
-                </Link>
-            }
-        >
-            <div className="space-y-section">
-                {!canEdit ? <p className="text-sm text-content-muted">{t('readOnly')}</p> : null}
-                {review.truncated ? <p className="text-sm text-content-warning">{t('truncated', { count: total })}</p> : null}
+        <ProposalCommentsProvider value={comments ? { workspaceSlug, bookId: book.id, ...comments } : null}>
+            <EntityDetailLayout
+                id="session-review"
+                breadcrumbs={[
+                    { label: book.title, href: APP_ROUTES.book(workspaceSlug, book.id) },
+                    { label: interviewTitle, href: APP_ROUTES.interview(workspaceSlug, book.id, review.session.id) },
+                    { label: t('breadcrumbReview') },
+                ]}
+                title={t('title')}
+                meta={<span className="text-sm text-content-muted">{t('description')}</span>}
+                actions={
+                    <Link href={APP_ROUTES.interview(workspaceSlug, book.id, review.session.id)} className="text-sm text-content-emphasis hover:underline" id="review-back">
+                        {t('backToInterview')}
+                    </Link>
+                }
+            >
+                <div className="space-y-section">
+                    {!canEdit ? <p className="text-sm text-content-muted">{t('readOnly')}</p> : null}
+                    {review.truncated ? <p className="text-sm text-content-warning">{t('truncated', { count: total })}</p> : null}
 
-                {review.runs.length > 0 ? (
-                    <section aria-labelledby="review-runs-title" className="space-y-tight">
-                        <h2 id="review-runs-title" className="text-base font-semibold text-content-emphasis">
-                            {t('runsTitle')}
-                        </h2>
-                        <ul className="space-y-tight" data-testid="reconcile-runs">
-                            {review.runs.map((r, i) => (
-                                <li key={`${r.roundNumber ?? 'x'}-${i}`} className="flex flex-wrap items-center gap-tight text-sm" data-testid="reconcile-run" data-outcome={r.outcome ?? r.status}>
-                                    <span className="font-medium text-content-emphasis">{r.roundNumber !== null ? t('roundLabel', { number: r.roundNumber }) : null}</span>
-                                    <span className="text-content-default">{t(`runStatus.${r.outcome ?? 'RUNNING'}`)}</span>
-                                    {r.reviewRequired ? <span className="text-content-warning">{t('guardFlag')}</span> : null}
-                                    {canEdit && (r.status === 'FAILED' || r.status === 'REFUSED') && r.roundNumber !== null ? (
-                                        <Button variant="secondary" size="sm" icon={<RotateCcw className="size-4" aria-hidden="true" />} disabled={busy} onClick={() => void retry(r.roundNumber!)} id={`retry-round-${r.roundNumber}`}>
-                                            {t('runRetry')}
-                                        </Button>
-                                    ) : null}
-                                </li>
-                            ))}
-                        </ul>
-                    </section>
-                ) : null}
-
-                {nothing ? <EmptyState title={t('emptyTitle')} description={t('empty')} /> : null}
-
-                {review.fields.length > 0 ? (
-                    <section aria-labelledby="review-fields-title" className="space-y-default">
-                        <div className="flex flex-wrap items-center justify-between gap-tight">
-                            <h2 id="review-fields-title" className="text-base font-semibold text-content-emphasis">
-                                {t('fieldsTitle')}
+                    {review.runs.length > 0 ? (
+                        <section aria-labelledby="review-runs-title" className="space-y-tight">
+                            <h2 id="review-runs-title" className="text-base font-semibold text-content-emphasis">
+                                {t('runsTitle')}
                             </h2>
-                            {canEdit && eligible.length > 0 ? (
-                                <Button variant="primary" icon={<Check className="size-4" aria-hidden="true" />} loading={busy} onClick={() => void bulk()} id="bulk-accept">
-                                    {t('bulkAccept', { count: eligible.length })}
-                                </Button>
-                            ) : null}
-                        </div>
-                        {canEdit && eligible.length > 0 ? <p className="text-xs text-content-muted">{t('bulkHelp')}</p> : null}
-                        {review.fields.map((p) => (
-                            <FieldProposalCard key={p.id} p={p} answers={review.answers} canEdit={canEdit} actions={actions} scaleOf={scaleOf} workspaceSlug={workspaceSlug} bookId={book.id} />
-                        ))}
-                    </section>
-                ) : null}
+                            <ul className="space-y-tight" data-testid="reconcile-runs">
+                                {review.runs.map((r, i) => (
+                                    <li key={`${r.roundNumber ?? 'x'}-${i}`} className="flex flex-wrap items-center gap-tight text-sm" data-testid="reconcile-run" data-outcome={r.outcome ?? r.status}>
+                                        <span className="font-medium text-content-emphasis">{r.roundNumber !== null ? t('roundLabel', { number: r.roundNumber }) : null}</span>
+                                        <span className="text-content-default">{t(`runStatus.${r.outcome ?? 'RUNNING'}`)}</span>
+                                        {r.reviewRequired ? <span className="text-content-warning">{t('guardFlag')}</span> : null}
+                                        {canEdit && (r.status === 'FAILED' || r.status === 'REFUSED') && r.roundNumber !== null ? (
+                                            <Button variant="secondary" size="sm" icon={<RotateCcw className="size-4" aria-hidden="true" />} disabled={busy} onClick={() => void retry(r.roundNumber!)} id={`retry-round-${r.roundNumber}`}>
+                                                {t('runRetry')}
+                                            </Button>
+                                        ) : null}
+                                    </li>
+                                ))}
+                            </ul>
+                        </section>
+                    ) : null}
 
-                {review.relationFields.length > 0 ? (
-                    <section aria-labelledby="review-relation-fields-title" className="space-y-default">
-                        <h2 id="review-relation-fields-title" className="text-base font-semibold text-content-emphasis">
-                            {t('relationFieldsTitle')}
-                        </h2>
-                        <p className="text-sm text-content-muted">{t('relationFieldsHelp')}</p>
-                        {review.relationFields.map((p) => (
-                            <FieldProposalCard key={p.id} p={p} answers={review.answers} canEdit={canEdit} actions={actions} scaleOf={scaleOf} workspaceSlug={workspaceSlug} bookId={book.id} />
-                        ))}
-                    </section>
-                ) : null}
+                    {nothing ? <EmptyState title={t('emptyTitle')} description={t('empty')} /> : null}
 
-                {review.sceneCardFields.length > 0 ? (
-                    <section aria-labelledby="review-scene-card-title" className="space-y-default">
-                        <h2 id="review-scene-card-title" className="text-base font-semibold text-content-emphasis">
-                            {t('sceneCardTitle')}
-                        </h2>
-                        <p className="text-sm text-content-muted">{t('sceneCardHelp')}</p>
-                        {review.sceneCardFields.map((p) => (
-                            <FieldProposalCard key={p.id} p={p} answers={review.answers} canEdit={canEdit} actions={actions} scaleOf={scaleOf} workspaceSlug={workspaceSlug} bookId={book.id} />
-                        ))}
-                    </section>
-                ) : null}
+                    {review.fields.length > 0 ? (
+                        <section aria-labelledby="review-fields-title" className="space-y-default">
+                            <div className="flex flex-wrap items-center justify-between gap-tight">
+                                <h2 id="review-fields-title" className="text-base font-semibold text-content-emphasis">
+                                    {t('fieldsTitle')}
+                                </h2>
+                                {canEdit && eligible.length > 0 ? (
+                                    <Button variant="primary" icon={<Check className="size-4" aria-hidden="true" />} loading={busy} onClick={() => void bulk()} id="bulk-accept">
+                                        {t('bulkAccept', { count: eligible.length })}
+                                    </Button>
+                                ) : null}
+                            </div>
+                            {canEdit && eligible.length > 0 ? <p className="text-xs text-content-muted">{t('bulkHelp')}</p> : null}
+                            {review.fields.map((p) => (
+                                <FieldProposalCard key={p.id} p={p} answers={review.answers} canEdit={canEdit} actions={actions} scaleOf={scaleOf} workspaceSlug={workspaceSlug} bookId={book.id} />
+                            ))}
+                        </section>
+                    ) : null}
 
-                {review.newElements.length > 0 ? (
-                    <section aria-labelledby="review-new-title" className="space-y-default">
-                        <h2 id="review-new-title" className="text-base font-semibold text-content-emphasis">
-                            {t('newElementsTitle')}
-                        </h2>
-                        <p className="text-sm text-content-muted">{t('newElementsHelp')}</p>
-                        {review.newElements.map((p) => (
-                            <NewElementCard
-                                key={p.id}
-                                p={p}
-                                answers={review.answers}
-                                canEdit={canEdit}
-                                busy={busy}
-                                kindLabel={kindLabels[p.newKind] ?? p.newKind}
-                                onAccept={acceptNew}
-                                onReject={reject}
-                                workspaceSlug={workspaceSlug}
-                                bookId={book.id}
-                            />
-                        ))}
-                    </section>
-                ) : null}
+                    {review.relationFields.length > 0 ? (
+                        <section aria-labelledby="review-relation-fields-title" className="space-y-default">
+                            <h2 id="review-relation-fields-title" className="text-base font-semibold text-content-emphasis">
+                                {t('relationFieldsTitle')}
+                            </h2>
+                            <p className="text-sm text-content-muted">{t('relationFieldsHelp')}</p>
+                            {review.relationFields.map((p) => (
+                                <FieldProposalCard key={p.id} p={p} answers={review.answers} canEdit={canEdit} actions={actions} scaleOf={scaleOf} workspaceSlug={workspaceSlug} bookId={book.id} />
+                            ))}
+                        </section>
+                    ) : null}
 
-                {review.newRelations.length > 0 ? (
-                    <section aria-labelledby="review-new-relations-title" className="space-y-default">
-                        <h2 id="review-new-relations-title" className="text-base font-semibold text-content-emphasis">
-                            {t('newRelationsTitle')}
-                        </h2>
-                        <p className="text-sm text-content-muted">{t('newRelationsHelp')}</p>
-                        {review.newRelations.map((p) => (
-                            <NewRelationCard key={p.id} p={p} answers={review.answers} canEdit={canEdit} busy={busy} onAccept={acceptRelation} onReject={reject} />
-                        ))}
-                    </section>
-                ) : null}
-            </div>
-        </EntityDetailLayout>
+                    {review.sceneCardFields.length > 0 ? (
+                        <section aria-labelledby="review-scene-card-title" className="space-y-default">
+                            <h2 id="review-scene-card-title" className="text-base font-semibold text-content-emphasis">
+                                {t('sceneCardTitle')}
+                            </h2>
+                            <p className="text-sm text-content-muted">{t('sceneCardHelp')}</p>
+                            {review.sceneCardFields.map((p) => (
+                                <FieldProposalCard key={p.id} p={p} answers={review.answers} canEdit={canEdit} actions={actions} scaleOf={scaleOf} workspaceSlug={workspaceSlug} bookId={book.id} />
+                            ))}
+                        </section>
+                    ) : null}
+
+                    {review.newElements.length > 0 ? (
+                        <section aria-labelledby="review-new-title" className="space-y-default">
+                            <h2 id="review-new-title" className="text-base font-semibold text-content-emphasis">
+                                {t('newElementsTitle')}
+                            </h2>
+                            <p className="text-sm text-content-muted">{t('newElementsHelp')}</p>
+                            {review.newElements.map((p) => (
+                                <NewElementCard
+                                    key={p.id}
+                                    p={p}
+                                    answers={review.answers}
+                                    canEdit={canEdit}
+                                    busy={busy}
+                                    kindLabel={kindLabels[p.newKind] ?? p.newKind}
+                                    onAccept={acceptNew}
+                                    onReject={reject}
+                                    workspaceSlug={workspaceSlug}
+                                    bookId={book.id}
+                                />
+                            ))}
+                        </section>
+                    ) : null}
+
+                    {review.newRelations.length > 0 ? (
+                        <section aria-labelledby="review-new-relations-title" className="space-y-default">
+                            <h2 id="review-new-relations-title" className="text-base font-semibold text-content-emphasis">
+                                {t('newRelationsTitle')}
+                            </h2>
+                            <p className="text-sm text-content-muted">{t('newRelationsHelp')}</p>
+                            {review.newRelations.map((p) => (
+                                <NewRelationCard key={p.id} p={p} answers={review.answers} canEdit={canEdit} busy={busy} onAccept={acceptRelation} onReject={reject} />
+                            ))}
+                        </section>
+                    ) : null}
+                </div>
+            </EntityDetailLayout>
+        </ProposalCommentsProvider>
     );
 }

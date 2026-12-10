@@ -1,0 +1,94 @@
+'use client';
+
+/**
+ * A book's comment threads, newest activity first (Phase 7.3, D45): each with what it is about and, for an element or a
+ * scene, a link to it, where the thread can be answered beside its subject. A thread is resolved or reopened here.
+ */
+import { useState } from 'react';
+import Link from 'next/link';
+import { useTranslations } from 'next-intl';
+import { toast } from 'sonner';
+import { Card } from '@/components/ui/card';
+import { useToastWithUndo } from '@/components/ui/hooks';
+import { StatusBadge } from '@/components/ui/status-badge';
+import { bibleFetch } from '@/lib/bible/api-client';
+import { APP_ROUTES } from '@/lib/app-routes';
+import { COLLAB_API, type ThreadView } from '@/lib/collaboration/api-client';
+import { ThreadCard } from './CommentsPanel';
+
+export interface BookCommentsProps {
+    workspaceSlug: string;
+    bookId: string;
+    initial: { threads: ThreadView[]; truncated: boolean };
+    canWrite: boolean;
+    canResolve: boolean;
+}
+
+export function BookComments({ workspaceSlug, bookId, initial, canWrite, canResolve }: BookCommentsProps) {
+    const t = useTranslations('collaboration.comments');
+    const [view, setView] = useState(initial);
+    const [busy, setBusy] = useState(false);
+    const tCollab = useTranslations('collaboration');
+    const triggerUndo = useToastWithUndo();
+    const reload = async () => setView(await bibleFetch<{ threads: ThreadView[]; truncated: boolean }>(COLLAB_API.comments(workspaceSlug, bookId)));
+
+    function remove(commentId: string) {
+        triggerUndo({
+            message: t('deleted'),
+            undoMessage: tCollab('undo'),
+            action: () => bibleFetch(COLLAB_API.comment(workspaceSlug, bookId, commentId), { method: 'DELETE' }),
+            onCommit: () => void reload(),
+            onError: () => toast.error(t('failed')),
+        });
+    }
+
+    async function act(run: () => Promise<unknown>): Promise<boolean> {
+        setBusy(true);
+        let ok = false;
+        try {
+            await run();
+            ok = true;
+            await reload();
+        } catch {
+            if (!ok) toast.error(t('failed'));
+        }
+        setBusy(false);
+        return ok;
+    }
+
+    const hrefOf = (th: ThreadView) =>
+        th.subject.type === 'ELEMENT' ? APP_ROUTES.bibleElement(workspaceSlug, bookId, th.subject.id) : th.subject.type === 'SCENE' ? APP_ROUTES.scene(workspaceSlug, bookId, th.subject.id) : null;
+
+    if (view.threads.length === 0) return <p className="text-sm text-content-muted">{t('noneOnBook')}</p>;
+    return (
+        <div className="space-y-default">
+            {view.threads.map((th) => {
+                const href = hrefOf(th);
+                return (
+                    <Card key={th.id} className="space-y-tight p-4">
+                        <div className="flex flex-wrap items-center gap-tight">
+                            <StatusBadge variant="neutral">{t(`subject.${th.subject.type}`)}</StatusBadge>
+                            <span className="text-xs text-content-muted">{t('count', { count: th.commentCount })}</span>
+                            {href ? (
+                                <Link href={href} className="text-xs font-medium text-content-brand underline-offset-2 hover:underline">
+                                    {t('open')}
+                                </Link>
+                            ) : null}
+                        </div>
+                        <ThreadCard
+                            thread={th}
+                            canWrite={canWrite}
+                            canResolve={canResolve}
+                            busy={busy}
+                            onReply={(body) => act(() => bibleFetch(COLLAB_API.thread(workspaceSlug, bookId, th.id), { method: 'POST', body: { body } }))}
+                            onResolve={(resolved) => act(() => bibleFetch(COLLAB_API.thread(workspaceSlug, bookId, th.id), { method: 'PATCH', body: { resolved } }))}
+                            onEdit={(commentId, body) => act(() => bibleFetch(COLLAB_API.comment(workspaceSlug, bookId, commentId), { method: 'PATCH', body: { body } }))}
+                            onDelete={remove}
+                        />
+                    </Card>
+                );
+            })}
+            {view.truncated ? <p className="text-xs text-content-muted">{t('truncated')}</p> : null}
+        </div>
+    );
+}

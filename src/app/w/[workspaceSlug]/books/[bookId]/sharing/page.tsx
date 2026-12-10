@@ -1,0 +1,44 @@
+import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
+import { getTranslations } from 'next-intl/server';
+import { PageHeader } from '@/components/layout/PageHeader';
+import { ShareLinksPanel } from '@/components/collaboration/ShareLinksPanel';
+import { getWorkspacePageCtx } from '@/app-layer/context';
+import { listShareLinks } from '@/app-layer/usecases/share-links';
+import { requireBookForPage } from '@/app-layer/usecases/source-pages';
+import { getPlanAccess } from '@/app-layer/usecases/billing';
+import { orNotFound } from '@/lib/bible/page-data';
+import { planAllows, planUnlocking } from '@/lib/billing/plans';
+import { APP_ROUTES } from '@/lib/app-routes';
+import { SHARE_LINKS_NEED_COLLABORATORS } from '@/lib/collaboration/vocabulary';
+
+export const dynamic = 'force-dynamic';
+
+export async function generateMetadata(): Promise<Metadata> {
+    const t = await getTranslations('collaboration.sharing');
+    return { title: t('metaTitle') };
+}
+
+/** A book's read-only share links (Phase 7.3, D45): the OWNER's (`books.share`), a 404 for anyone else. */
+export default async function BookSharingPage({ params }: { params: Promise<{ workspaceSlug: string; bookId: string }> }) {
+    const t = await getTranslations('collaboration.sharing');
+    const { workspaceSlug, bookId } = await params;
+    const { ctx } = await getWorkspacePageCtx(workspaceSlug);
+    if (!ctx.permissions.books.share) notFound();
+    const book = await orNotFound(requireBookForPage(ctx, bookId));
+    const [links, access] = await Promise.all([orNotFound(listShareLinks(ctx, bookId)), getPlanAccess(ctx)]);
+    return (
+        <div className="space-y-section" data-testid="sharing-page">
+            <PageHeader back={{ href: APP_ROUTES.book(ctx.workspaceSlug, bookId), label: book.title }} title={t('title')} description={t('description')} />
+            <ShareLinksPanel
+                workspaceSlug={ctx.workspaceSlug}
+                bookId={bookId}
+                sample={book.sample}
+                initial={links.links}
+                allowed={!SHARE_LINKS_NEED_COLLABORATORS || planAllows(access.plan, 'COLLABORATORS')}
+                unlockedBy={planUnlocking('COLLABORATORS')}
+                canManageBilling={access.canManageBilling}
+            />
+        </div>
+    );
+}

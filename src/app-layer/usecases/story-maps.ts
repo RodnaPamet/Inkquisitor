@@ -300,7 +300,7 @@ async function drawnNodes(
     };
 }
 
-async function buildView(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, kind: StoryMapKind): Promise<StoryMapView> {
+async function buildView(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, kind: StoryMapKind, options: { forShare?: boolean } = {}): Promise<StoryMapView> {
     const map = await StoryMapRepository.find(db, ctx.workspaceId, bookId, kind);
     const stored: MapState = map ? await readState(db, ctx, bookId, map) : { nodes: [], edges: [], freeform: [] };
 
@@ -370,8 +370,18 @@ async function buildView(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: str
         participants: (drawn.participants?.rows ?? []).map((r) => ({ eventId: r.toElementId, characterId: r.from.id, characterName: r.from.name })),
         participantsTruncated: drawn.participants?.truncated ?? false,
         // Phase 5.1 (D33 addendum B): the scenes that dramatise each beat, drawn as read-only cards; display data, never rows.
-        beatScenes: kind === 'PLOT' ? await boardBeatScenesInTx(db, ctx, bookId, state.nodes.map((n) => n.elementId)) : [],
+        beatScenes: kind === 'PLOT' && !options.forShare ? await boardBeatScenesInTx(db, ctx, bookId, state.nodes.map((n) => n.elementId)) : [],
     };
+}
+
+/**
+ * Phase 7.3 (D45): a map as a read-only SHARE LINK shows it — its nodes and edges, the plot board's acts and the
+ * timeline's lanes, and NOTHING else: no sticky notes (`SHARE_SHOWS_STICKY_NOTES`), no candidate relations, no scene
+ * cards (the manuscript is not shared). Called only by `openShareLink`, inside the share's one-book context.
+ */
+export async function readSharedMapInTx(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, kind: StoryMapKind): Promise<StoryMapView> {
+    const view = await buildView(db, ctx, bookId, kind, { forShare: true });
+    return { ...view, version: 0, freeform: [], relations: [], relationsTruncated: false, beatScenes: [] };
 }
 
 export async function getStoryMap(ctx: WorkspaceRequestContext, bookId: string, kindSlug: string): Promise<StoryMapView> {

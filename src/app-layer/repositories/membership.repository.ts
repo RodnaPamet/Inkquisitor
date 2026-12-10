@@ -14,8 +14,13 @@ type Db = Prisma.TransactionClient;
 export const MEMBERSHIP_GRANTS_READ_MAX = 200;
 
 export const MembershipRepository = {
-    create(db: Db, data: { workspaceId: string; userId: string; role: WorkspaceRole }) {
+    create(db: Db, data: { workspaceId: string; userId: string; role: WorkspaceRole; collaboratorKind?: string | null }) {
         return db.workspaceMembership.create({ data, select: { id: true, role: true } });
+    },
+
+    /** Phase 7.3 (D45): the workspace's collaborators, counted (`COLLABORATORS_MAX`). */
+    countCollaborators(db: Db, workspaceId: string) {
+        return db.workspaceMembership.count({ where: { workspaceId, collaboratorKind: { not: null } } });
     },
 
     /**

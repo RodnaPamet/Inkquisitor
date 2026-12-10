@@ -74,6 +74,20 @@ export function welcomeEmail(to: string, input: { appUrl: string }): EmailMessag
     });
 }
 
+/**
+ * An invitation to collaborate (Phase 7.3, D45). It names NOTHING an author wrote and nobody: no workspace name, no
+ * book title, no inviter (`INVITE_EMAIL_NAMES_NOTHING`), only the whole number of days it lasts and its link, whose
+ * token rides in the URL's fragment (`/invite#t=…`) so no server log, proxy or `Referer` ever carries it.
+ */
+export function inviteEmail(to: string, input: { inviteUrl: string; days: number }): EmailMessage {
+    return compose(to, {
+        subject: T.invite.subject,
+        lines: [T.invite.intro, fill(T.invite.how, { days: Math.max(1, Math.floor(input.days)) })],
+        link: { label: T.invite.action, url: input.inviteUrl },
+        after: [T.invite.ignore],
+    });
+}
+
 // ─── Lifecycle emails ──────────────────────────────────────────────
 
 export interface LifecycleLinks {

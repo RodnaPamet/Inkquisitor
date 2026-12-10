@@ -330,6 +330,8 @@ export interface BulkConfirmInput {
 /** Confirm facts the view offered (`bible.edit`; the header). */
 export async function bulkConfirmFacts(ctx: WorkspaceRequestContext, input: BulkConfirmInput): Promise<{ confirmed: number; skipped: number }> {
     await assertPermission(ctx, 'bible.edit');
+    // Phase 7.3 (D45): the series library is the workspace's, never a collaborator's.
+    if (input.view.kind !== 'book') await assertPermission(ctx, 'workspace.shared');
     if (input.factIds.length === 0) throw new ValidationError('Name the facts to confirm.', { reason: 'NOTHING_NAMED' });
     const verdict = verifyViewToken({ workspaceId: ctx.workspaceId, userId: ctx.userId, view: input.view, offeredIds: input.offeredIds, issuedAt: input.issuedAt }, input.token);
     if (verdict !== 'OK') throw new ConflictError('Reload the facts and confirm again.', { reason: 'VIEW_EXPIRED' });

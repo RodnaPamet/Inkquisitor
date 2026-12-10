@@ -88,6 +88,7 @@ import {
     type PackContext,
 } from './interview-rounds';
 import { skipUnanswered } from './interview-answers';
+import { editorQueueWaits, openEditorRound } from './editor-questions';
 import { decideFactsFromRound } from './source-facts';
 import {
     interviewView,
@@ -420,10 +421,14 @@ export async function nextRound(ctx: WorkspaceRequestContext, bookId: string, se
             await logEvent(ctx, { action: 'INTERVIEW_MINOR_ACCEPTED', entityType: 'InterviewSession', entityId: sessionId, details: { bookId, roundsRun: session.roundsRun } }, { db });
             session = await requireSession(db, ctx, bookId, sessionId);
         }
+        // Phase 7.3 (D45): a queue of collaborators' editor questions is asked first, as written, with no model call.
+        if ((await openEditorRound(db, ctx, session)) !== null) return { session, claim: null };
         return { session, claim: await claimRound(db, ctx, session, generator, packContext, !contextEmbedderOf(deps)) };
     });
-    announceClaim(deps, claimed.claim);
-    if (claimed.claim.kind === 'claimed') await generateClaimedRound(ctx, claimed.session, claimed.claim, deps);
+    if (claimed.claim) {
+        announceClaim(deps, claimed.claim);
+        if (claimed.claim.kind === 'claimed') await generateClaimedRound(ctx, claimed.session, claimed.claim, deps);
+    }
     return runInWorkspaceContext(ctx, (db) => viewOf(db, ctx, bookId, sessionId));
 }
 
@@ -475,7 +480,8 @@ export async function closeRound(ctx: WorkspaceRequestContext, bookId: string, s
         const after = await requireSession(db, ctx, bookId, sessionId);
         const state = await loadInterviewState(db, ctx, after);
         const stop = stopNow(after, state, undefined, await planSession(db, ctx, after, state));
-        if (stop) await endSession(db, ctx, after, stop.reason, stop.detail);
+        // Phase 7.3 (D45): a session whose editor queue still waits is not ended: its next round asks the queue.
+        if (stop && !(await editorQueueWaits(db, ctx, sessionId))) await endSession(db, ctx, after, stop.reason, stop.detail);
         return viewOf(db, ctx, bookId, sessionId);
     });
 }

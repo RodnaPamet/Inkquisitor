@@ -55,6 +55,8 @@ import { bibleFetch, reasonOf } from '@/lib/bible/api-client';
 import { BIBLE_KINDS } from '@/lib/bible/kinds';
 import { MANUSCRIPT_API, type SceneTextResult, type SceneView } from '@/lib/manuscript/api-client';
 import { SCENE_PANEL_TABS, type ScenePanelTab } from '@/lib/manuscript/vocabulary';
+import { CommentsPanel } from '@/components/collaboration/CommentsPanel';
+import { PresenceBadge } from '@/components/collaboration/PresenceBadge';
 import { ElementPicker } from './ElementPicker';
 import { ProseNotesMargin } from './ProseNotesMargin';
 import type { SceneEditorApi } from './SceneTextEditor';
@@ -88,12 +90,14 @@ export interface SceneEditorPageProps {
     initialPanel?: PanelTab;
     /** 5.H-b (D37): the signed-in person, whose local draft buffer this editor keeps (none: nothing is kept). */
     userId?: string | null;
+    /** Phase 7.3 (D45): the scene's comments (null: the viewer reads none) and presence. Omitted, neither is shown. */
+    collaboration?: { comments: { canWrite: boolean; canResolve: boolean } | null };
 }
 
 type PanelTab = ScenePanelTab;
 const PANEL_TABS = SCENE_PANEL_TABS;
 
-export function SceneEditorPage({ workspaceSlug, book, initial, canEdit, kindLabels, openAt = null, initialPanel = 'details', userId = null }: SceneEditorPageProps) {
+export function SceneEditorPage({ workspaceSlug, book, initial, canEdit, kindLabels, openAt = null, initialPanel = 'details', userId = null, collaboration }: SceneEditorPageProps) {
     const t = useTranslations('manuscript.editor');
     const tAi = useTranslations('aiUse');
     const reasonText = useManuscriptReason();
@@ -323,6 +327,7 @@ export function SceneEditorPage({ workspaceSlug, book, initial, canEdit, kindLab
                     <h1 className="text-2xl font-semibold text-content-emphasis" data-testid="scene-title">
                         {scene.title ?? t('untitledScene')}
                     </h1>
+                    {collaboration ? <PresenceBadge workspaceSlug={workspaceSlug} bookId={book.id} subject={`scene:${initial.id}`} /> : null}
                     {buffered ? (
                         <div className="space-y-tight rounded-md border border-border-default bg-bg-subtle p-3" role="status" data-testid="scene-buffer">
                             <p className="text-sm text-content-default">{t('buffer.found', { when: formatDateTime(new Date(buffered.savedAt)) })}</p>
@@ -660,6 +665,17 @@ export function SceneEditorPage({ workspaceSlug, book, initial, canEdit, kindLab
                         {tab === 'history' ? (
                             <Card className="p-4">
                                 <SceneHistoryPanel workspaceSlug={workspaceSlug} bookId={book.id} sceneId={initial.id} latestVersion={scene.latestVersion} canEdit={canEdit} onRestore={restore} />
+                            </Card>
+                        ) : null}
+                        {collaboration?.comments ? (
+                            <Card className="p-4">
+                                <CommentsPanel
+                                    workspaceSlug={workspaceSlug}
+                                    bookId={book.id}
+                                    subject={{ type: 'SCENE', id: initial.id }}
+                                    canWrite={collaboration.comments.canWrite}
+                                    canResolve={collaboration.comments.canResolve}
+                                />
                             </Card>
                         ) : null}
                     </aside>

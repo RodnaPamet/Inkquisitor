@@ -119,6 +119,8 @@ export const QUESTION_SELECT = {
     valueScore: true,
     /** Phase 5.3: a question about a scene's card names the scene (it is filed under the scene's carrier element). */
     sceneId: true,
+    /** Phase 7.3 (D45): asked as a collaborator wrote it (an editor question). */
+    editorAsked: true,
     createdAt: true,
 } as const satisfies Prisma.QuestionSelect;
 
@@ -312,6 +314,8 @@ export interface QuestionWrite {
     storyFactId?: string | null;
     continuityRef?: string | null;
     valueScore?: number | null;
+    /** Phase 7.3 (D45): a collaborator's editor question, asked as written (origin GENERATOR, generator FRONTIER). */
+    editorAsked?: boolean;
 }
 
 export const QuestionRepository = {

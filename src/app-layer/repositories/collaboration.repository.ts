@@ -1,0 +1,287 @@
+/**
+ * Collaboration (Phase 7.3, decision D45): invitations and a collaborator's book grants. Workspace-scoped (row-level
+ * security), every query also filtered by `workspaceId`. The one read outside a workspace context is
+ * `InviteRepository.findByTokenHash`, which the redemption takes from `runWithoutRls({ reason: 'invite-redemption' })`
+ * before it knows the workspace: by a token's SHA-256, ids and codes only.
+ */
+import type { Prisma } from '@prisma/client';
+import { INVITES_LIST_MAX } from '@/lib/collaboration/vocabulary';
+import { MEMBERSHIP_GRANTS_READ_MAX } from './membership.repository';
+
+type Db = Prisma.TransactionClient;
+
+const INVITE_VIEW = {
+    id: true,
+    email: true,
+    collaboratorKind: true,
+    bookIds: true,
+    expiresAt: true,
+    acceptedAt: true,
+    revokedAt: true,
+    createdAt: true,
+} as const;
+
+export const InviteRepository = {
+    create(db: Db, data: { workspaceId: string; email: string; tokenHash: string; collaboratorKind: string; bookIds: string[]; invitedById: string; expiresAt: Date }) {
+        return db.workspaceInvite.create({ data, select: INVITE_VIEW });
+    },
+
+    /** The workspace's invitations, newest first (one more than shown, to say it was cut). */
+    list(db: Db, workspaceId: string, take = INVITES_LIST_MAX + 1) {
+        return db.workspaceInvite.findMany({ where: { workspaceId }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take, select: INVITE_VIEW });
+    },
+
+    /** Invitations still open (not accepted, revoked or expired, by the database's clock). */
+    countPending(db: Db, workspaceId: string, now: Date) {
+        return db.workspaceInvite.count({ where: { workspaceId, acceptedAt: null, revokedAt: null, expiresAt: { gt: now } } });
+    },
+
+    find(db: Db, workspaceId: string, id: string) {
+        return db.workspaceInvite.findFirst({ where: { id, workspaceId }, select: INVITE_VIEW });
+    },
+
+    /** Revoke an open invitation; answers how many rows changed (0: already accepted or revoked). */
+    async revoke(db: Db, workspaceId: string, id: string, at: Date) {
+        const r = await db.workspaceInvite.updateMany({ where: { id, workspaceId, acceptedAt: null, revokedAt: null }, data: { revokedAt: at } });
+        return r.count;
+    },
+
+    /** OUTSIDE a workspace context (the redemption's first read): the invitation a token's hash names. */
+    findByTokenHash(db: Db, tokenHash: string) {
+        return db.workspaceInvite.findUnique({
+            where: { tokenHash },
+            select: { id: true, workspaceId: true, email: true, collaboratorKind: true, bookIds: true, expiresAt: true, acceptedAt: true, revokedAt: true },
+        });
+    },
+
+    /**
+     * THE CLAIM: single use, by a conditional update — only an invitation still open (not accepted, not revoked, not
+     * expired by the database's clock) is marked accepted. Answers 1 when this call took it, 0 when another did.
+     */
+    async claim(db: Db, workspaceId: string, id: string, userId: string, now: Date) {
+        const r = await db.workspaceInvite.updateMany({
+            where: { id, workspaceId, acceptedAt: null, revokedAt: null, expiresAt: { gt: now } },
+            data: { acceptedAt: now, acceptedById: userId },
+        });
+        return r.count;
+    },
+};
+
+export const BookGrantRepository = {
+    listForMembership(db: Db, workspaceId: string, membershipId: string) {
+        return db.membershipBookGrant.findMany({ where: { workspaceId, membershipId }, select: { bookId: true }, take: MEMBERSHIP_GRANTS_READ_MAX });
+    },
+
+    async replace(db: Db, workspaceId: string, membershipId: string, bookIds: readonly string[]) {
+        await db.membershipBookGrant.deleteMany({ where: { workspaceId, membershipId } });
+        if (bookIds.length > 0) await db.membershipBookGrant.createMany({ data: bookIds.map((bookId) => ({ workspaceId, membershipId, bookId })) });
+    },
+};
+
+const EDITOR_QUESTION_VIEW = {
+    id: true,
+    sessionId: true,
+    elementId: true,
+    fieldKey: true,
+    text: true,
+    status: true,
+    askedById: true,
+    questionId: true,
+    createdAt: true,
+    askedBy: { select: { name: true } },
+} as const;
+
+export const EditorQuestionRepository = {
+    create(db: Db, data: { workspaceId: string; bookId: string; sessionId: string; elementId: string; fieldKey: string; text: string; dedupeKey: string; askedById: string }) {
+        return db.editorQuestion.create({ data, select: EDITOR_QUESTION_VIEW });
+    },
+
+    /** A session's editor questions, oldest first (`take`, one more than shown to say it was cut). */
+    listForSession(db: Db, workspaceId: string, sessionId: string, take: number) {
+        return db.editorQuestion.findMany({ where: { workspaceId, sessionId }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take, select: EDITOR_QUESTION_VIEW });
+    },
+
+    /** The session's QUEUED questions, oldest first, with what the round needs to ask them. */
+    listQueued(db: Db, workspaceId: string, sessionId: string, take: number) {
+        return db.editorQuestion.findMany({
+            where: { workspaceId, sessionId, status: 'QUEUED' },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            take,
+            select: { id: true, elementId: true, fieldKey: true, text: true, dedupeKey: true },
+        });
+    },
+
+    countQueued(db: Db, workspaceId: string, sessionId: string) {
+        return db.editorQuestion.count({ where: { workspaceId, sessionId, status: 'QUEUED' } });
+    },
+
+    /** A queued question already holding this key (the queue holds one of each). */
+    findQueuedByKey(db: Db, workspaceId: string, sessionId: string, elementId: string, dedupeKey: string) {
+        return db.editorQuestion.findFirst({ where: { workspaceId, sessionId, elementId, dedupeKey, status: 'QUEUED' }, select: { id: true } });
+    },
+
+    find(db: Db, workspaceId: string, sessionId: string, id: string) {
+        return db.editorQuestion.findFirst({ where: { id, workspaceId, sessionId }, select: { id: true, status: true, askedById: true } });
+    },
+
+    /** Settle one QUEUED question (WITHDRAWN or REPEAT); answers how many rows changed. */
+    async settle(db: Db, workspaceId: string, id: string, status: 'WITHDRAWN' | 'REPEAT', at: Date) {
+        const r = await db.editorQuestion.updateMany({ where: { id, workspaceId, status: 'QUEUED' }, data: { status, settledAt: at } });
+        return r.count;
+    },
+
+    async markAsked(db: Db, workspaceId: string, id: string, questionId: string, at: Date) {
+        const r = await db.editorQuestion.updateMany({ where: { id, workspaceId, status: 'QUEUED' }, data: { status: 'ASKED', questionId, settledAt: at } });
+        return r.count;
+    },
+};
+
+const COMMENT_VIEW = { id: true, threadId: true, authorId: true, body: true, editedAt: true, createdAt: true, author: { select: { name: true } } } as const;
+const THREAD_VIEW = {
+    id: true,
+    subjectType: true,
+    elementId: true,
+    relationId: true,
+    sceneId: true,
+    proposalId: true,
+    createdById: true,
+    resolvedAt: true,
+    resolvedById: true,
+    createdAt: true,
+    lastActivityAt: true,
+    _count: { select: { comments: true } },
+} as const satisfies Prisma.CommentThreadSelect;
+
+export type CommentSubjectColumn = 'elementId' | 'relationId' | 'sceneId' | 'proposalId';
+
+/** A live scene's thread only (a deleted scene keeps its threads for its restore, hidden like the scene). */
+const LIVE_SUBJECT: Prisma.CommentThreadWhereInput = { OR: [{ sceneId: null }, { scene: { deletedAt: null } }] };
+
+export const CommentRepository = {
+    /** Whether the subject is one of the book's (a scene: a live one). */
+    async subjectInBook(db: Db, workspaceId: string, bookId: string, column: CommentSubjectColumn, id: string): Promise<boolean> {
+        switch (column) {
+            case 'elementId':
+                return (await db.bibleElement.count({ where: { id, bookId, workspaceId } })) > 0;
+            case 'relationId':
+                return (await db.bibleRelation.count({ where: { id, bookId, workspaceId } })) > 0;
+            case 'sceneId':
+                return (await db.manuscriptScene.count({ where: { id, bookId, workspaceId, deletedAt: null } })) > 0;
+            case 'proposalId':
+                return (await db.enrichmentProposal.count({ where: { id, bookId, workspaceId } })) > 0;
+        }
+    },
+
+    createThread(db: Db, data: { workspaceId: string; bookId: string; subjectType: string; column: CommentSubjectColumn; subjectId: string; createdById: string }) {
+        return db.commentThread.create({
+            data: { workspaceId: data.workspaceId, bookId: data.bookId, subjectType: data.subjectType, [data.column]: data.subjectId, createdById: data.createdById },
+            select: { id: true },
+        });
+    },
+
+    /** A subject's threads, newest activity first (`take`, one more than shown to say it was cut). */
+    listForSubject(db: Db, workspaceId: string, bookId: string, column: CommentSubjectColumn, subjectId: string, take: number) {
+        return db.commentThread.findMany({
+            where: { workspaceId, bookId, [column]: subjectId, ...LIVE_SUBJECT },
+            orderBy: [{ lastActivityAt: 'desc' }, { id: 'desc' }],
+            take,
+            select: THREAD_VIEW,
+        });
+    },
+
+    /** A book's threads, open first then newest activity (`take`). */
+    listForBook(db: Db, workspaceId: string, bookId: string, take: number) {
+        return db.commentThread.findMany({
+            where: { workspaceId, bookId, ...LIVE_SUBJECT },
+            orderBy: [{ lastActivityAt: 'desc' }, { id: 'desc' }],
+            take,
+            select: THREAD_VIEW,
+        });
+    },
+
+    findThread(db: Db, workspaceId: string, bookId: string, threadId: string) {
+        return db.commentThread.findFirst({ where: { id: threadId, workspaceId, bookId, ...LIVE_SUBJECT }, select: THREAD_VIEW });
+    },
+
+    /** The threads' comments, oldest first, at most `perThread` each (one more read to say a thread was cut). */
+    listComments(db: Db, workspaceId: string, threadIds: readonly string[], take: number) {
+        if (threadIds.length === 0) return Promise.resolve([]);
+        return db.comment.findMany({ where: { workspaceId, threadId: { in: [...threadIds] } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take, select: COMMENT_VIEW });
+    },
+
+    createComment(db: Db, data: { workspaceId: string; bookId: string; threadId: string; authorId: string; body: string }) {
+        return db.comment.create({ data, select: COMMENT_VIEW });
+    },
+
+    findComment(db: Db, workspaceId: string, bookId: string, commentId: string) {
+        return db.comment.findFirst({ where: { id: commentId, workspaceId, bookId }, select: { id: true, threadId: true, authorId: true } });
+    },
+
+    async updateComment(db: Db, workspaceId: string, commentId: string, body: string, at: Date) {
+        const r = await db.comment.updateMany({ where: { id: commentId, workspaceId }, data: { body, editedAt: at } });
+        return r.count;
+    },
+
+    async deleteComment(db: Db, workspaceId: string, commentId: string) {
+        const r = await db.comment.deleteMany({ where: { id: commentId, workspaceId } });
+        return r.count;
+    },
+
+    async touchThread(db: Db, workspaceId: string, threadId: string, at: Date, reopen: boolean) {
+        await db.commentThread.updateMany({ where: { id: threadId, workspaceId }, data: { lastActivityAt: at, ...(reopen ? { resolvedAt: null, resolvedById: null } : {}) } });
+    },
+
+    async setResolved(db: Db, workspaceId: string, threadId: string, by: string | null, at: Date | null) {
+        const r = await db.commentThread.updateMany({ where: { id: threadId, workspaceId }, data: { resolvedAt: at, resolvedById: by } });
+        return r.count;
+    },
+
+    async deleteThreadIfEmpty(db: Db, workspaceId: string, threadId: string) {
+        const left = await db.comment.count({ where: { workspaceId, threadId } });
+        if (left === 0) await db.commentThread.deleteMany({ where: { id: threadId, workspaceId } });
+        return left === 0;
+    },
+};
+
+const SHARE_VIEW = { id: true, subject: true, mapKind: true, expiresAt: true, revokedAt: true, createdAt: true } as const;
+
+export const ShareLinkRepository = {
+    create(db: Db, data: { workspaceId: string; bookId: string; subject: string; mapKind: string | null; tokenHash: string; expiresAt: Date; createdById: string }) {
+        return db.shareLink.create({ data, select: SHARE_VIEW });
+    },
+
+    list(db: Db, workspaceId: string, bookId: string, take: number) {
+        return db.shareLink.findMany({ where: { workspaceId, bookId }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take, select: SHARE_VIEW });
+    },
+
+    countLive(db: Db, workspaceId: string, bookId: string, now: Date) {
+        return db.shareLink.count({ where: { workspaceId, bookId, revokedAt: null, expiresAt: { gt: now } } });
+    },
+
+    async revoke(db: Db, workspaceId: string, bookId: string, id: string, at: Date) {
+        const r = await db.shareLink.updateMany({ where: { id, workspaceId, bookId, revokedAt: null }, data: { revokedAt: at } });
+        return r.count;
+    },
+
+    find(db: Db, workspaceId: string, bookId: string, id: string) {
+        return db.shareLink.findFirst({ where: { id, workspaceId, bookId }, select: SHARE_VIEW });
+    },
+
+    /** OUTSIDE a workspace context (`share-link-resolution`): what a token's hash names, and whether its book and workspace stand. */
+    findByTokenHash(db: Db, tokenHash: string) {
+        return db.shareLink.findUnique({
+            where: { tokenHash },
+            select: {
+                id: true,
+                workspaceId: true,
+                bookId: true,
+                subject: true,
+                mapKind: true,
+                expiresAt: true,
+                revokedAt: true,
+                book: { select: { deletedAt: true, sample: true } },
+                workspace: { select: { deletedAt: true } },
+            },
+        });
+    },
+};

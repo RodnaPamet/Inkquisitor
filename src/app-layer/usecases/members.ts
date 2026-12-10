@@ -24,8 +24,10 @@
  * transaction does nothing, an AUTHZ_DENIED row (with `currentRole`) is
  * written on its own, and the answer is the same generic 403.
  *
- * No invitation flow exists yet (memberships other than the sign-up OWNER
- * arrive with invites), but the rules live here so that flow inherits them.
+ * Since Phase 7.3 (D45) a member may be a COLLABORATOR (`collaboratorKind`):
+ * its role is fixed by its kind (a CHECK), so a role change is refused
+ * (`COLLABORATOR_ROLE_FIXED`); it arrives by invitation (`invites.ts`) and is
+ * removed here like any member.
  */
 import type { WorkspaceRequestContext, WorkspaceRole } from '@/app-layer/types';
 import { logEvent } from '@/app-layer/events/audit';
@@ -33,7 +35,8 @@ import { assertPermission, denyPermission } from '@/app-layer/policies/permissio
 import { MembershipRepository } from '@/app-layer/repositories/membership.repository';
 import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
 import { ConflictError, NotFoundError } from '@/lib/errors/types';
-import { getPermissionsForRole, hasPermission, type PermissionKey } from '@/lib/permissions';
+import { hasPermission, permissionsFor, type PermissionKey } from '@/lib/permissions';
+import { isCollaboratorKind } from '@/lib/collaboration/vocabulary';
 
 export interface MemberView {
     membershipId: string;
@@ -41,6 +44,9 @@ export interface MemberView {
     name: string | null;
     email: string;
     role: WorkspaceRole;
+    /** Phase 7.3 (D45): a collaborator's kind and books; null and [] for a full member. */
+    collaboratorKind: string | null;
+    bookIds: string[];
     joinedAt: string;
 }
 
@@ -53,6 +59,8 @@ export async function listMembers(ctx: WorkspaceRequestContext): Promise<MemberV
         name: r.user.name,
         email: r.user.email,
         role: r.role,
+        collaboratorKind: r.collaboratorKind,
+        bookIds: r.bookGrants.map((g) => g.bookId),
         joinedAt: r.createdAt.toISOString(),
     }));
 }
@@ -86,7 +94,7 @@ async function withLiveAuthority<T>(ctx: WorkspaceRequestContext, key: Permissio
         return await runInWorkspaceContext(ctx, async (db) => {
             await lockOwners(db, ctx.workspaceId);
             const own = await MembershipRepository.findForUser(db, ctx.workspaceId, ctx.userId);
-            if (!own || !hasPermission(getPermissionsForRole(own.role), key)) throw new AuthorityLapsed(own?.role ?? null);
+            if (!own || !hasPermission(permissionsFor(own.role, isCollaboratorKind(own.collaboratorKind) ? own.collaboratorKind : null), key)) throw new AuthorityLapsed(own?.role ?? null);
             return fn(db);
         });
     } catch (err) {
@@ -101,6 +109,7 @@ export async function changeMemberRole(ctx: WorkspaceRequestContext, membershipI
     return withLiveAuthority(ctx, 'members.manage', async (db) => {
         const member = await MembershipRepository.find(db, ctx.workspaceId, membershipId);
         if (!member) throw new NotFoundError('Member not found.');
+        if (member.collaboratorKind) throw new ConflictError("A collaborator's role is set by its kind.", { reason: 'COLLABORATOR_ROLE_FIXED' });
         if (member.role === role) return { membershipId, role };
         if (member.role === 'OWNER' && (await MembershipRepository.countOwners(db, ctx.workspaceId)) <= 1) {
             throw new ConflictError('A workspace must keep at least one owner.', LAST_OWNER);
@@ -135,7 +144,7 @@ export async function removeMember(ctx: WorkspaceRequestContext, membershipId: s
                 action: 'MEMBERSHIP_REMOVED',
                 entityType: 'WorkspaceMembership',
                 entityId: membershipId,
-                details: { userId: member.userId, role: member.role },
+                details: { userId: member.userId, role: member.role, ...(member.collaboratorKind ? { kind: member.collaboratorKind } : {}) },
             },
             { db },
         );

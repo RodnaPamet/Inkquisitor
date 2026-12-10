@@ -173,6 +173,11 @@ export interface BookEditAccess {
     readonly canDeleteParts: boolean;
     /** The book is the sample book: read-only for everyone, on every plan, parts included. */
     readonly sample: boolean;
+    /**
+     * Phase 7.3 (D45): the viewer may comment here now — `comments.write` and the book writable (a comment is a write
+     * to the book, so a plan-read-only book and the sample book take none; the comments usecase asks the same seam).
+     */
+    readonly canComment: boolean;
 }
 
 /** What a book page offers (the server refuses whatever it shows): `bible.edit`, and the book writable on the plan. */
@@ -181,7 +186,13 @@ export async function bookEditAccess(ctx: WorkspaceRequestContext, bookId: strin
         const isSample = await BookRepository.isSample(db, ctx.workspaceId, bookId);
         return { sample: isSample, writable: isSample ? false : await bookIsWritable(db, ctx.workspaceId, bookId) };
     });
-    return { canEdit: ctx.permissions.bible.edit && writable, readOnlyOnPlan: !sample && !writable, canDeleteParts: ctx.permissions.bible.edit && !sample, sample };
+    return {
+        canEdit: ctx.permissions.bible.edit && writable,
+        readOnlyOnPlan: !sample && !writable,
+        canDeleteParts: ctx.permissions.bible.edit && !sample,
+        sample,
+        canComment: ctx.permissions.comments.write && writable,
+    };
 }
 
 /** The workspace's read-only books among `bookIds` (a list page's badges). */

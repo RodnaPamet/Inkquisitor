@@ -19,6 +19,9 @@
  * Phase 5.1 (D33 addendum B): on the plot board each beat that scenes
  * dramatise says how many (the map view's `beatScenes`, display data), as part
  * of its link's text.
+ *
+ * Phase 7.3 (D45): `shared` draws the same picture on a read-only share link's page, signed out — no node is a
+ * link and there is no "Open" link, because nothing behind them is open to the reader.
  */
 import Link from 'next/link';
 import { useMemo } from 'react';
@@ -38,6 +41,8 @@ export interface StoryMapPreviewProps {
     /** The page's element, marked on the map. */
     currentElementId: string;
     kindLabels: Readonly<Record<string, string>>;
+    /** Phase 7.3: drawn on a share link's page — no links into the workspace. */
+    shared?: boolean;
 }
 
 const PAD = 24;
@@ -46,7 +51,7 @@ const NAME_MAX = 26;
 /** At most NAME_MAX characters, cut between grapheme clusters (an emoji is never split into a `�`). */
 const short = (s: string) => truncateGraphemes(s, NAME_MAX);
 
-export function StoryMapPreview({ workspaceSlug, bookId, mapKind, map, currentElementId, kindLabels }: StoryMapPreviewProps) {
+export function StoryMapPreview({ workspaceSlug, bookId, mapKind, map, currentElementId, kindLabels, shared = false }: StoryMapPreviewProps) {
     const t = useTranslations('canvas');
     const mapLabel = t(`kinds.${mapKind}`);
     const lanes = useMemo(() => {
@@ -89,12 +94,12 @@ export function StoryMapPreview({ workspaceSlug, bookId, mapKind, map, currentEl
                 <p className="text-xs text-content-muted">{t('preview.empty', { map: mapLabel })}</p>
             ) : (
                 <>
-                    {current ? null : <p className="text-xs text-content-muted">{t('preview.notOnMap', { map: mapLabel })}</p>}
+                    {current || shared ? null : <p className="text-xs text-content-muted">{t('preview.notOnMap', { map: mapLabel })}</p>}
                     <svg
                         viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`}
                         className="block max-h-80 w-full rounded-md border border-border-subtle bg-bg-default"
                         role="group"
-                        aria-label={t('preview.label', { map: mapLabel, name: current?.element.name ?? '' })}
+                        aria-label={shared ? t('preview.title', { map: mapLabel }) : t('preview.label', { map: mapLabel, name: current?.element.name ?? '' })}
                         data-map-preview={mapKind}
                     >
                         {(lanes?.bands ?? []).map((b) => (
@@ -121,14 +126,8 @@ export function StoryMapPreview({ workspaceSlug, bookId, mapKind, map, currentEl
                         {map.nodes.map((n) => {
                             const isCurrent = n.elementId === currentElementId;
                             const kind = n.element.customLabel ?? kindLabels[n.element.kind] ?? n.element.kind;
-                            return (
-                                <a
-                                    key={n.elementId}
-                                    href={APP_ROUTES.bibleElement(workspaceSlug, bookId, n.elementId)}
-                                    aria-current={isCurrent ? 'true' : undefined}
-                                    data-preview-node={n.elementId}
-                                    data-current={isCurrent ? 'true' : undefined}
-                                >
+                            const body = (
+                                <>
                                     {/* The link's name is its text as shown (name, then kind): axe's label-in-name. */}
                                     <rect
                                         x={n.x}
@@ -150,15 +149,32 @@ export function StoryMapPreview({ workspaceSlug, bookId, mapKind, map, currentEl
                                             {t('scenes.previewCount', { count: sceneCounts.get(n.elementId)! })}
                                         </text>
                                     ) : null}
+                                </>
+                            );
+                            return shared ? (
+                                <g key={n.elementId} role="img" aria-label={`${n.element.name}, ${kind}`} data-preview-node={n.elementId}>
+                                    {body}
+                                </g>
+                            ) : (
+                                <a
+                                    key={n.elementId}
+                                    href={APP_ROUTES.bibleElement(workspaceSlug, bookId, n.elementId)}
+                                    aria-current={isCurrent ? 'true' : undefined}
+                                    data-preview-node={n.elementId}
+                                    data-current={isCurrent ? 'true' : undefined}
+                                >
+                                    {body}
                                 </a>
                             );
                         })}
                     </svg>
                 </>
             )}
-            <Link href={mapHref} className="inline-block text-xs font-medium text-content-brand underline-offset-2 hover:underline" data-testid={`map-preview-open-${mapKind}`}>
-                {t('preview.open', { map: mapLabel })}
-            </Link>
+            {shared ? null : (
+                <Link href={mapHref} className="inline-block text-xs font-medium text-content-brand underline-offset-2 hover:underline" data-testid={`map-preview-open-${mapKind}`}>
+                    {t('preview.open', { map: mapLabel })}
+                </Link>
+            )}
         </section>
     );
 }

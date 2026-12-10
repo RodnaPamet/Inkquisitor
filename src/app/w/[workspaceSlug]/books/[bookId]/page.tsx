@@ -42,6 +42,8 @@ export default async function BookPage({ params }: { params: Promise<{ workspace
             canExport={ctx.permissions.books.export}
             planAccess={planAccess}
             tour={tour}
+            canSeeComments={ctx.permissions.comments.view}
+            canShare={ctx.permissions.books.share && !book.sample}
         />
     );
 }

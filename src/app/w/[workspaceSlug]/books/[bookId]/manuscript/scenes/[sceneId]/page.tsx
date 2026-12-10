@@ -31,7 +31,7 @@ export default async function ScenePage({
     const openAt = openAtOf(sp);
     const initialPanel = panelOf(sp);
     const { ctx } = await getWorkspacePageCtx(workspaceSlug);
-    const { canEdit } = await bookEditAccess(ctx, bookId);
+    const { canEdit, canComment } = await bookEditAccess(ctx, bookId);
     const data = await orNotFound(loadScenePage(ctx, bookId, sceneId));
     return (
         <SceneEditorPage
@@ -44,6 +44,7 @@ export default async function ScenePage({
             openAt={openAt}
             initialPanel={initialPanel}
             userId={ctx.userId}
+            collaboration={{ comments: ctx.permissions.comments.view ? { canWrite: canComment, canResolve: canComment && ctx.permissions.comments.resolve } : null }}
         />
     );
 }
