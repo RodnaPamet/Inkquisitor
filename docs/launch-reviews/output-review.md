@@ -1,5 +1,8 @@
 # Output review: a literary agent and a self-published author
 
+> **The launch gate this brief belonged to was replaced by the owner's own test (owner decision 2026-12-10, D45).**
+> The launch checklist no longer reads this file; it stays as a brief the owner may still use.
+
 The roadmap's 6.H item 3, deferred by decision D41 (2026-12-04) to an owner-run review before public launch. It is a
 Phase 7 launch gate (7.H item 11): the launch checklist fails until the findings below are recorded and every change
 asked for is fixed or answered.

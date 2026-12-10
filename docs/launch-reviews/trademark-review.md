@@ -61,6 +61,14 @@ None of the trademark statuses above has been verified; that is counsel's questi
 
 ## Sign-off
 
+The launch checklist (`npm run launch:check`, gate `trademark-review`) reads the last row of this table AS COMMITTED
+(at HEAD, never an uncommitted edit): counsel's name (never an email address), the date (`YYYY-MM-DD`), the commit
+reviewed (a git hash), the changes asked for (`none` when none) and, when changes were asked, the pull request that
+made them (an https URL). The commit must be in the history of what ships, and nothing counsel reviewed (the
+framework-name list and its scan, the packs, bible templates, readiness model, materials vocabulary, sample book,
+message catalogue and help site) may change after it: a later change means the sign-off no longer covers what ships,
+and counsel reviews again. Keep the column order.
+
 | Counsel | Date | Commit reviewed | Changes asked for | Done (pull request) |
 |---|---|---|---|---|
 | | | | | |

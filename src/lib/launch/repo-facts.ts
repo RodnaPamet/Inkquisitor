@@ -1,0 +1,123 @@
+/**
+ * What the repository answers for the launch checklist's REPO and RECORD gates (`checklist.ts`, `RepoFacts`): every
+ * interview pack and every model feature's D11 gate judged by the very functions production calls, in PRODUCTION'S
+ * mode (`'model'`: only a real model's record counts); the trademark brief and the launch record AS COMMITTED; and what
+ * git says of the commit counsel signed off.
+ *
+ * READ FROM HEAD, never the working tree: the launch record and the trademark brief are read with
+ * `git cat-file blob HEAD:<path>`, and repository evidence counts only when it is a regular file in HEAD's tree (not
+ * untracked, ignored, a directory or a symlink). A record or sign-off is therefore judged as it was reviewed and
+ * merged; an edit not yet committed is not read, and the report says so when there is one.
+ *
+ * The gates, the pack judge and git are parameters so the tests hand in fixtures; the script passes the real ones.
+ */
+import type { GateReport } from '@/lib/evals/record-gate-reports';
+import type { PackRecordMode } from '@/lib/interview/pack-records-config';
+import type { RepoFacts, TrademarkCommitStanding } from './checklist';
+import { realGit, type GitRunner } from './git';
+import { trademarkSignOffCommit } from './review-docs';
+
+/** Production's mode, the one the checklist judges in (D11: never structural). */
+export const LAUNCH_RECORD_MODE: PackRecordMode = 'model';
+
+export const LAUNCH_RECORD_PATH = 'docs/launch-reviews/launch-record.json';
+export const TRADEMARK_REVIEW_PATH = 'docs/launch-reviews/trademark-review.md';
+
+/**
+ * What counsel reviewed (D41): the framework-name list and its scan, and the wording that scan reads — the packs, the
+ * bible templates, the readiness model, the materials' vocabulary, the sample book, the message catalogue and the help
+ * site. A change to any of them after the sign-off's commit means the sign-off no longer covers what ships.
+ */
+export const TRADEMARK_REVIEWED_PATHS: readonly string[] = [
+    'tests/helpers/banned-framework-terms.ts',
+    'tests/unit/framework-names.test.ts',
+    'src/lib/interview/packs',
+    'src/lib/bible/templates',
+    'src/lib/readiness',
+    'src/lib/materials/vocabulary.ts',
+    'src/lib/materials/store-limits.json',
+    'src/lib/onboarding',
+    'messages',
+    'docs/user',
+];
+
+export interface RepoFactSources {
+    repoRoot: string;
+    gateReports: Readonly<Record<string, GateReport>>;
+    /** Every pack's verdict under a mode: `{ name, ok, reason? }`. */
+    packVerdicts: (mode: PackRecordMode) => Promise<Array<{ name: string; ok: boolean; reason?: string }>>;
+    git?: GitRunner;
+}
+
+/** A committed file's text at HEAD, or null when HEAD holds no such file. */
+export function readAtHead(root: string, rel: string, git: GitRunner = realGit): string | null {
+    const r = git(['cat-file', 'blob', `HEAD:${rel}`], root);
+    return r.code === 0 ? r.stdout : null;
+}
+
+/** Whether the working tree's copy of a committed file differs from HEAD's (an edit the checklist does not read). */
+export function differsFromHead(root: string, rel: string, git: GitRunner = realGit): boolean {
+    return git(['diff', '--quiet', 'HEAD', '--', rel], root).code !== 0;
+}
+
+/** The regular files of HEAD's tree (symlinks, which have mode 120000, and submodules are not among them). */
+export function committedRegularFiles(root: string, git: GitRunner = realGit): ReadonlySet<string> {
+    const r = git(['ls-tree', '-r', '-z', 'HEAD'], root);
+    if (r.code !== 0) return new Set();
+    const files = new Set<string>();
+    for (const entry of r.stdout.split('\0')) {
+        const tab = entry.indexOf('\t');
+        if (tab < 0) continue;
+        const [mode, type] = entry.slice(0, tab).split(' ');
+        if (type === 'blob' && (mode === '100644' || mode === '100755')) files.add(entry.slice(tab + 1));
+    }
+    return files;
+}
+
+/** Whether a record's repository-path evidence is a regular file committed at HEAD. */
+export function repoPathCommittedAt(root: string, git: GitRunner = realGit): (rel: string) => boolean {
+    let files: ReadonlySet<string> | null = null;
+    return (rel) => {
+        files ??= committedRegularFiles(root, git);
+        return files.has(rel);
+    };
+}
+
+/** What git says of the commit the trademark sign-off names. */
+export function trademarkCommitStanding(root: string, sha: string, git: GitRunner = realGit): TrademarkCommitStanding {
+    if (git(['cat-file', '-e', `${sha}^{commit}`], root).code !== 0) return { standing: 'NOT_A_COMMIT' };
+    const ancestor = git(['merge-base', '--is-ancestor', sha, 'HEAD'], root).code;
+    if (ancestor === 1) return { standing: 'NOT_IN_HISTORY' };
+    if (ancestor !== 0) return { standing: 'UNANSWERED' };
+    const diff = git(['diff', '--name-only', '--no-renames', sha, 'HEAD', '--', ...TRADEMARK_REVIEWED_PATHS], root);
+    if (diff.code !== 0) return { standing: 'UNANSWERED' };
+    const changed = diff.stdout.split('\n').filter(Boolean);
+    return changed.length ? { standing: 'REVIEWED_PATHS_CHANGED', changed } : { standing: 'COVERS' };
+}
+
+export async function gatherRepoFacts(src: RepoFactSources): Promise<RepoFacts> {
+    const git = src.git ?? realGit;
+    let packs: RepoFacts['packs'];
+    try {
+        const verdicts = await src.packVerdicts(LAUNCH_RECORD_MODE);
+        packs = { total: verdicts.length, refused: verdicts.filter((v) => !v.ok).map((v) => ({ name: v.name, reason: v.reason ?? 'REFUSED' })) };
+    } catch (err) {
+        packs = { unreadable: err instanceof Error ? err.name : 'Error' };
+    }
+    const featureGates: RepoFacts['featureGates'] = [];
+    for (const [feature, report] of Object.entries(src.gateReports)) {
+        try {
+            featureGates.push({ feature, report: await report(LAUNCH_RECORD_MODE) });
+        } catch (err) {
+            featureGates.push({ feature, report: `the gate could not be read (${err instanceof Error ? err.name : 'Error'})` });
+        }
+    }
+    const trademarkReview = readAtHead(src.repoRoot, TRADEMARK_REVIEW_PATH, git);
+    const sha = trademarkReview === null ? null : trademarkSignOffCommit(trademarkReview);
+    return {
+        packs,
+        featureGates,
+        trademarkReview,
+        trademarkCommit: sha === null ? null : trademarkCommitStanding(src.repoRoot, sha, git),
+    };
+}
