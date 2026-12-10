@@ -41,6 +41,9 @@ function productionEnv(overrides: Record<string, string | undefined>): NodeJS.Pr
         // Production requires the model key since 2.2, with a declared retention mode.
         ANTHROPIC_API_KEY: fake('model'),
         AI_RETENTION_MODE: 'zdr',
+        // Sign-in is social only (owner decision 2026-12-10): production needs at least one provider.
+        GOOGLE_CLIENT_ID: 'refusal-test.apps.example',
+        GOOGLE_CLIENT_SECRET: fake('google'),
         LOG_LEVEL: 'silent',
         ...overrides,
     };

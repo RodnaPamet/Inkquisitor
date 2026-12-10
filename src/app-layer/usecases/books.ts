@@ -52,13 +52,15 @@ export interface BookView {
     stage: string;
     /** The book details' version (6.H-a, #82): a PATCH names it as `baseVersion`. */
     version: number;
+    /** Phase 7.2 (D44): the sample book, labelled wherever a book is named. */
+    sample: boolean;
     createdAt: string;
     updatedAt: string;
 }
 
 type BookRow = Awaited<ReturnType<typeof BookRepository.find>> & object;
 
-function toView(b: BookRow): BookView {
+export function toView(b: BookRow): BookView {
     return {
         id: b.id,
         title: b.title,
@@ -69,6 +71,7 @@ function toView(b: BookRow): BookView {
         targetLength: b.targetLength,
         stage: b.stage,
         version: b.version,
+        sample: b.sample,
         createdAt: b.createdAt.toISOString(),
         updatedAt: b.updatedAt.toISOString(),
     };
@@ -208,8 +211,17 @@ export async function restoreBook(ctx: WorkspaceRequestContext, bookId: string):
     return runInWorkspaceContext(ctx, async (db) => {
         // Phase 7.1 (D43): a restored book counts against the plan's book limit like a new one.
         await BookRepository.lockBookCount(db, ctx.workspaceId);
-        await assertWithinLimit(db, ctx, 'BOOKS', await BookRepository.countLive(db, ctx.workspaceId));
-        if ((await BookRepository.restore(db, ctx.workspaceId, bookId, restoreCutoff(new Date()))) === 0) throw new NotFoundError('Book not found.');
+        const cutoff = restoreCutoff(new Date());
+        const sample = await BookRepository.deletedIsSample(db, ctx.workspaceId, bookId, cutoff);
+        if (sample === null) throw new NotFoundError('Book not found.');
+        if (sample) {
+            // The sample book is exempt from the plan's limit (D44); a workspace still holds one live sample at most.
+            const live = await BookRepository.findLiveSample(db, ctx.workspaceId);
+            if (live) throw new ConflictError('This workspace already has the sample book.', { reason: 'SAMPLE_BOOK_EXISTS', bookId: live.id });
+        } else {
+            await assertWithinLimit(db, ctx, 'BOOKS', await BookRepository.countLive(db, ctx.workspaceId));
+        }
+        if ((await BookRepository.restore(db, ctx.workspaceId, bookId, cutoff)) === 0) throw new NotFoundError('Book not found.');
         const contents = await BookRepository.contents(db, ctx.workspaceId, bookId);
         await logEvent(ctx, { action: 'BOOK_RESTORED', entityType: 'Book', entityId: bookId, details: contents }, { db });
         return toView(await requireBook(db, ctx, bookId));

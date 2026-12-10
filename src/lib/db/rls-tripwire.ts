@@ -41,6 +41,7 @@ export const GLOBAL_MODELS: Readonly<Record<string, string>> = Object.freeze({
     User: 'A person exists before and across workspaces; app_user may SELECT only id, name and email (member lists), and write nothing.',
     Account: 'An OAuth identity of a person; read on the plain client by sign-in only (app_user holds no grant).',
     VerificationToken: 'An email-verification token keyed by address, before any workspace is known (app_user holds no grant).',
+    EmailPreference: 'A person\'s choice about one lifecycle email category (Phase 7.2, D44): theirs across every workspace, and changed from an unsubscribe link with no session; a category code and a boolean, read and written only through runWithoutRls (reason email-preferences) (app_user holds no grant).',
     UserSession: 'A signed-in browser of a person, who may reach several workspaces (app_user holds no grant).',
     PurgedWorkspace: 'The platform\'s record that a workspace was purged (Phase 5.H-a addendum A): a workspace id and a date, never its name or data; written only by the workspace purge as the owning role, append-only, and app_user holds no grant.',
     StripeEvent: 'A Stripe webhook event already applied (Phase 7.1, D43): its id and type code, never its payload; an event names a customer before its workspace is known, so it is written only through runWithoutRls (reason billing) by the webhook, in the transaction that applies it (app_user holds no grant).',

@@ -94,10 +94,15 @@ model User {
   /// Model calls this person's requests made; the link is cleared (and the
   /// record kept) when the person is deleted.
   aiCalls                 AiCallLog[]
+  /// Phase 7.2 (D44): email choices, the lifecycle emails sent and the onboarding state.
+  emailPreferences        EmailPreference[]
+  lifecycleEmails         LifecycleEmail[]
+  onboardingStates        OnboardingState[]
 }
 
-/// An OAuth identity linked to a user (Google). No provider token is
-/// stored: nothing in the product calls Google after sign-in.
+/// An OAuth identity linked to a user (Google, Microsoft as `azure-ad`, or
+/// Apple; Phase 7.2, D44). No provider token is stored: nothing in the
+/// product calls a provider after sign-in.
 model Account {
   id                String   @id @default(cuid())
   userId            String
@@ -112,9 +117,10 @@ model Account {
   @@index([userId])
 }
 
-/// Single-use tokens for email verification (the NextAuth shape). No
-/// flow writes it yet; it exists so the email-verification step lands
-/// without a schema change. A token is stored as its SHA-256, never raw.
+/// Single-use tokens for email verification (the NextAuth shape). NOTHING
+/// WRITES IT: sign-in is social only (owner decision 2026-12-10, D44), so the
+/// provider proves an address and there is no verification email. The table
+/// stays because dropping it is a later deploy.
 model VerificationToken {
   identifier String
   token      String   @unique
@@ -142,4 +148,20 @@ model UserSession {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, revokedAt])
+}
+
+/// A person's choice about one category of lifecycle email (Phase 7.2, D44):
+/// a row exists only once they chose; absent, the category's default applies
+/// (`EMAIL_CATEGORY_DEFAULTS`). `category` is a TEXT code held by a CHECK.
+/// Global: the choice is the person's, across workspaces, and the one-click
+/// unsubscribe link writes it with no session; app_user holds no grant.
+model EmailPreference {
+  userId     String
+  category   String
+  subscribed Boolean
+  updatedAt  DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, category])
 }

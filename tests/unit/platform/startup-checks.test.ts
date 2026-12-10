@@ -2,6 +2,7 @@
  * Production refuses to start while something it requires is missing; every
  * other environment starts on its defaults.
  */
+import { generateKeyPairSync } from 'node:crypto';
 import { enforceProductionConfig, productionConfigProblems, productionConfigWarnings } from '@/lib/startup-checks';
 import { isNextProductionBuild } from '@/lib/build-phase';
 import { DEV_FALLBACK_AUTH_SECRET } from '@/lib/auth/auth-constants';
@@ -21,6 +22,8 @@ const GOOD = {
     DATA_ENCRYPTION_KEY: longValue('kek'),
     ANTHROPIC_API_KEY: longValue('key'),
     AI_RETENTION_MODE: 'zdr',
+    GOOGLE_CLIENT_ID: 'id.apps.example',
+    GOOGLE_CLIENT_SECRET: longValue('google'),
 };
 
 it('development and test need nothing beyond their defaults', () => {
@@ -48,7 +51,13 @@ it.each([
     ['DATA_ENCRYPTION_KEY missing', { DATA_ENCRYPTION_KEY: undefined }, /DATA_ENCRYPTION_KEY is required/],
     ['DATA_ENCRYPTION_KEY too short', { DATA_ENCRYPTION_KEY: 'x'.repeat(31) }, /DATA_ENCRYPTION_KEY is required/],
     ['DATA_ENCRYPTION_KEY is the development fallback', { DATA_ENCRYPTION_KEY: DEV_FALLBACK_DATA_ENCRYPTION_KEY }, /development fallback/],
-    ['half a Google configuration', { GOOGLE_CLIENT_ID: 'id.apps.example' }, /GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET/],
+    ['half a Google configuration', { GOOGLE_CLIENT_SECRET: undefined }, /GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET are set together or not at all \(missing: GOOGLE_CLIENT_SECRET\)/],
+    ['half a Microsoft configuration', { MICROSOFT_CLIENT_ID: 'app-id' }, /MICROSOFT_CLIENT_ID, MICROSOFT_CLIENT_SECRET are set together or not at all/],
+    ['Apple with its key missing', { APPLE_CLIENT_ID: 'com.example.web', APPLE_TEAM_ID: 'TEAM', APPLE_KEY_ID: 'KEY' }, /missing: APPLE_PRIVATE_KEY/],
+    ['no sign-in provider at all (sign-in is social only)', { GOOGLE_CLIENT_ID: undefined, GOOGLE_CLIENT_SECRET: undefined }, /No sign-in provider is configured/],
+    ['the test sign-in on a real host', { AUTH_TEST_SIGN_IN: '1', APP_URL: 'https://app.example' }, /AUTH_TEST_SIGN_IN=1 signs in anyone who names an address/],
+    ['the test sign-in with only one loopback URL', { AUTH_TEST_SIGN_IN: '1', APP_URL: 'http://localhost:3000' }, /AUTH_TEST_SIGN_IN=1 signs in anyone/],
+    ['a malformed test sign-in flag', { AUTH_TEST_SIGN_IN: 'yes' }, /AUTH_TEST_SIGN_IN must be 1 or unset/],
     ['the embedding stub', { EMBEDDING_PROVIDER: 'stub' }, /EMBEDDING_PROVIDER=stub is for development and test/],
     ['TEI with no URL', { EMBEDDING_PROVIDER: 'tei', EMBEDDING_TEI_MODEL: 'm', EMBEDDING_TEI_DIMENSIONS: '384' }, /EMBEDDING_TEI_BASE_URL is required/],
     [
@@ -146,5 +155,40 @@ describe('next build', () => {
                 /REDIS_URL is required/,
             );
         }
+    });
+});
+
+describe('sign-in is social only (owner decision 2026-12-10)', () => {
+    const NONE = { GOOGLE_CLIENT_ID: undefined, GOOGLE_CLIENT_SECRET: undefined };
+    const LOOPBACK = { APP_URL: 'http://localhost:3100', NEXTAUTH_URL: 'http://localhost:3100' };
+
+    const P8 = generateKeyPairSync('ec', { namedCurve: 'prime256v1' }).privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+
+    it('Apple configured with a key that is not one refuses to start', () => {
+        const apple = { ...GOOD, ...NONE, APPLE_CLIENT_ID: 'com.example.web', APPLE_TEAM_ID: 'TEAM', APPLE_KEY_ID: 'KEY' };
+        expect(productionConfigProblems({ ...apple, APPLE_PRIVATE_KEY: longValue('p8') })).toEqual([expect.stringContaining('APPLE_PRIVATE_KEY is not an EC P-256 private key')]);
+    });
+
+    it('any one provider, fully configured, is enough', () => {
+        expect(productionConfigProblems({ ...GOOD, ...NONE, MICROSOFT_CLIENT_ID: 'app', MICROSOFT_CLIENT_SECRET: longValue('ms') })).toEqual([]);
+        expect(productionConfigProblems({ ...GOOD, ...NONE, APPLE_CLIENT_ID: 'com.example.web', APPLE_TEAM_ID: 'TEAM', APPLE_KEY_ID: 'KEY', APPLE_PRIVATE_KEY: P8 })).toEqual([]);
+    });
+
+    it('a loopback test server may run on the test sign-in alone, and says so at every start', () => {
+        const e = { ...GOOD, ...NONE, ...LOOPBACK, AUTH_TEST_SIGN_IN: '1' };
+        expect(productionConfigProblems(e)).toEqual([]);
+        expect(productionConfigWarnings(e)).toEqual([expect.stringMatching(/^AUTH_TEST_SIGN_IN=1: the test sign-in is on\./)]);
+        // Beside a real provider too, it is said.
+        expect(productionConfigWarnings({ ...GOOD, ...LOOPBACK, AUTH_TEST_SIGN_IN: '1' })).toHaveLength(1);
+        expect(productionConfigWarnings(GOOD)).toEqual([]);
+    });
+
+    it('the flag set to 0 is off: a real host starts, and no provider is still refused', () => {
+        expect(productionConfigProblems({ ...GOOD, AUTH_TEST_SIGN_IN: '0' })).toEqual([]);
+        expect(productionConfigProblems({ ...GOOD, ...NONE, ...LOOPBACK, AUTH_TEST_SIGN_IN: '0' }).join(' ')).toMatch(/No sign-in provider is configured/);
+    });
+
+    it('development starts with nothing configured', () => {
+        expect(productionConfigProblems({ NODE_ENV: 'development' })).toEqual([]);
     });
 });

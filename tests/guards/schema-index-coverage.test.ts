@@ -141,6 +141,11 @@ const LIST_QUERY_INDEXES: readonly ListQueryIndex[] = [
 
 /** Models read by a list query whose index the model's leading ones already give, → why. */
 const LIST_MODELS_INDEX_SUFFICIENT: Readonly<Record<string, string>> = {
+    User: 'the lifecycle email dispatcher’s read of one workspace’s members as recipients (7.2, D44): by primary key (`id IN …`), at most 50 ids a workspace',
+    EmailPreference:
+        'a person’s lifecycle email choices (7.2, D44): its unique `[userId, category]` leads with the person, and a person holds at most one row per category (two)',
+    LifecycleEmail:
+        'the dispatcher’s re-queue of rows a lost job left QUEUED (7.2, D44): `[workspaceId, status, createdAt]` is exactly the read’s filter and order, at most 20 rows a workspace a tick',
     BillingAccount:
         'the daily purge’s retry of deleted workspaces’ subscription cancellations (the 7.1 review, #98): the read joins each account (one per workspace, unique on `workspaceId`) to its workspace through `Workspace.deletedAt`’s own index, so only deleted workspaces — a 30-day window — are read, at most 50 a run',
     StripeCustomerCleanup:

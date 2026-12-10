@@ -83,11 +83,14 @@ function serverEnv(origin: string): Record<string, string> {
         // exports its own wins.
         AUTH_SECRET: process.env.AUTH_SECRET || e2eOnlyValue('auth'),
         NEXTAUTH_URL: origin,
+        APP_URL: origin,
+        // Sign-in is social only (owner decision 2026-12-10), and the specs reach no provider: the TEST sign-in is
+        // their way in. Production registers it only on a loopback server (APP_URL and NEXTAUTH_URL above), and
+        // warns at every start; the refusal on a real host is production-refusal.spec.ts.
+        AUTH_TEST_SIGN_IN: '1',
         DATA_ENCRYPTION_KEY: process.env.DATA_ENCRYPTION_KEY || e2eOnlyValue('kek'),
-        // The specs call no outside service: no breached-password lookup at sign-up.
-        PASSWORD_BREACH_CHECK: process.env.PASSWORD_BREACH_CHECK || 'off',
         // Every spec signs up and in from one address within a minute, which
-        // the auth tier (10 a minute) and the sign-up budget (5 an hour) would
+        // the auth tier (10 a minute) and the sign-in budget would
         // refuse. The tiers are covered by the unit and integration suites; the
         // smoke covers the flow.
         RATE_LIMIT_ENABLED: process.env.RATE_LIMIT_ENABLED || '0',

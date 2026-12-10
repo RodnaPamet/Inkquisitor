@@ -244,6 +244,58 @@ function registerDefaultExecutors(): void {
         });
     });
 
+    // Phase 7.2 (D44): one account email (the welcome email), named by id.
+    executorRegistry.register('account-email', async (payload) => {
+        const startedAt = new Date().toISOString();
+        const startMs = performance.now();
+        return runJob('account-email', async () => {
+            const { runAccountEmail } = await import('@/app-layer/usecases/account-email');
+            const outcome = await runAccountEmail(payload);
+            return {
+                ...emptyResult('account-email', startedAt, startMs),
+                itemsScanned: 1,
+                itemsActioned: outcome === 'SENT' ? 1 : 0,
+                itemsSkipped: outcome === 'SENT' ? 0 : 1,
+                details: { kind: payload.kind, outcome },
+            };
+        });
+    });
+
+    // Phase 7.2 (D44): the hourly lifecycle email dispatcher, and one lifecycle email per ledger row.
+    executorRegistry.register('lifecycle-email-dispatch', async () => {
+        const startedAt = new Date().toISOString();
+        const startMs = performance.now();
+        return runJob('lifecycle-email-dispatch', async () => {
+            const { runLifecycleEmailDispatch } = await import('@/app-layer/usecases/lifecycle-email');
+            const r = await runLifecycleEmailDispatch();
+            return {
+                ...emptyResult('lifecycle-email-dispatch', startedAt, startMs),
+                success: r.failedWorkspaces === 0,
+                itemsScanned: r.workspaces,
+                itemsActioned: r.queued,
+                itemsSkipped: r.enqueueFailed,
+                ...(r.failedWorkspaces > 0 ? { errorMessage: `${r.failedWorkspaces} workspace(s) could not be served` } : {}),
+                details: { ...r },
+            };
+        });
+    });
+
+    executorRegistry.register('lifecycle-email', async (payload) => {
+        const startedAt = new Date().toISOString();
+        const startMs = performance.now();
+        return runJob('lifecycle-email', async () => {
+            const { runLifecycleEmail } = await import('@/app-layer/usecases/lifecycle-email');
+            const outcome = await runLifecycleEmail(payload);
+            return {
+                ...emptyResult('lifecycle-email', startedAt, startMs),
+                itemsScanned: 1,
+                itemsActioned: outcome === 'SENT' ? 1 : 0,
+                itemsSkipped: outcome === 'SENT' ? 0 : 1,
+                details: { emailId: payload.emailId, outcome },
+            };
+        });
+    });
+
     // Phase 2.6: one research run, named by id (decision D9).
     executorRegistry.register('research-run', async (payload) => {
         const startedAt = new Date().toISOString();

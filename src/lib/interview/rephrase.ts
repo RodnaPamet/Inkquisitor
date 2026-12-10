@@ -131,6 +131,7 @@ export function buildRephraseRequest(input: RephraseInput): GenerationRequest {
         stored: [...e.storedText].map(([key, value]) => ({ key, value })),
         assignedKeys: challenge ? [] : [...input.original.targetsFieldKeys],
         challengeKey: challenge ? input.original.targetsFieldKeys[0] : null,
+        ...(e.summary ? { summary: e.summary } : {}),
         ...(e.relation ? { relation: e.relation } : {}),
         ...(e.pending ? { pending: e.pending } : {}),
         ...(e.scene ? { scene: e.scene } : {}),

@@ -15,6 +15,8 @@ export function usePlanRefusalMessage(): (details: unknown) => string | null {
     const t = useTranslations('billing');
     return useCallback(
         (details: unknown) => {
+            // The sample book's refusal (D44) carries no plan: no plan makes it writable.
+            if (typeof details === 'object' && details !== null && (details as { reason?: unknown }).reason === 'SAMPLE_BOOK_READ_ONLY') return t('refusal.sampleReadOnly');
             const r = planRefusalOf(details);
             if (!r) return null;
             const plan = t(`planName.${r.plan}`);

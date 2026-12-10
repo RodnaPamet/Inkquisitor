@@ -323,6 +323,8 @@ model Answer {
   @@unique([workspaceId, id])
   @@index([workspaceId, sessionId, questionId])
   @@index([answeredById])
+  /// 7.2 (D44): a member's newest save here, and a week's count, by index (the lifecycle emails).
+  @@index([workspaceId, answeredById, createdAt])
 }
 
 /// A workspace's interview defaults (Phase 2.3): each dial set, or NULL to

@@ -56,7 +56,7 @@ test('every kind of response carries the headers and a policy', async ({ request
         ['proxy redirect (signed out)', () => request.get('/w/somebody/books', { maxRedirects: 0 }), 307],
         ['proxy 401 (workspace API, signed out)', () => request.get('/api/w/somebody/members'), 401],
         ['route handler 401 (account API)', () => request.get('/api/account/sessions'), 401],
-        ['route handler 400 (bad sign-up body)', () => request.post('/api/auth/register', { data: { nope: 1 } }), 400],
+        ['route handler 400 (bad unsubscribe body)', () => request.post('/api/email/unsubscribe', { data: { nope: 1 } }), 400],
         ['NextAuth route', () => request.get('/api/auth/csrf'), 200],
         ['liveness probe', () => request.get('/api/health'), 200],
         ['readiness probe', () => request.get('/api/readyz'), 'any'],

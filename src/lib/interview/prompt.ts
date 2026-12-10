@@ -110,6 +110,8 @@ export interface PromptElement {
     assignedKeys: readonly string[];
     /** The one stored field this call may challenge, if any. */
     challengeKey: string | null;
+    /** Phase 7.2 (D44): the subject's own summary (an ELEMENT session's one subject), as context. Author text: it travels only in the element's data block. */
+    summary?: string;
     /** Phase 3.3: the subject is a relation (its id is `elementId`). */
     relation?: RelationSubject;
     /** Phase 3.3: the subject is the BETWEEN session's element not yet created. */
@@ -306,6 +308,7 @@ export function questionDataBlocks(input: PromptInput): AuthorDataBlock[] {
                 kind: e.kind,
                 name: e.name,
                 ...(e.customLabel ? { customLabel: e.customLabel } : {}),
+                ...(e.summary ? { summary: e.summary } : {}),
                 ...(e.relation
                     ? { relation: { from: { kind: e.relation.fromKind, name: e.relation.fromName }, label: e.relation.label, to: { kind: e.relation.toKind, name: e.relation.toName } } }
                     : {}),

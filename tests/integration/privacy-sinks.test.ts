@@ -92,6 +92,11 @@ import { questionModelAnswer, systemOf } from '../helpers/fake-question-model';
 import { stubQuestionEmbedder } from '../helpers/interview';
 import { CLEAN_SCAN, gatherEvents, MOUNTED_GATE } from '../helpers/research';
 import { createAccount, workspaceCtx } from '../helpers/workspaces';
+import { startOnboarding, markTour, createSampleBook } from '@/app-layer/usecases/onboarding';
+import { runAccountEmail } from '@/app-layer/usecases/account-email';
+import { setEmailPreference } from '@/app-layer/usecases/email-preferences';
+import { dispatchWorkspace, runLifecycleEmail } from '@/app-layer/usecases/lifecycle-email';
+import type { EmailMessage } from '@/lib/mailer';
 import { makeDocx } from '../helpers/source-files';
 import { dispatchIngestion, uploadSource } from '@/app-layer/usecases/source-library';
 import { executeSourceIngest } from '@/app-layer/usecases/source-ingest';
@@ -642,6 +647,37 @@ it('a marker planted in every author-text path reaches no log line, span, Sentry
     await runNight(ctx, { checker: () => ({ extract: async () => ({ ok: true as const, output: { contradictions: [{ first: 1, second: 2, kind: 'OTHER' }] }, tokensUsed: 1, costMicroUsd: 1, callIds: [] as string[] }) }) });
     await getContinuityPage(ctx, bookId);
 
+    // Onboarding and emails (Phase 7.2, D44): a concept and a title carrying the marker through the welcome action
+    // (through the request wrapper), the tour, the sample book; then every kind of email this account can be sent.
+    // No email carries a word of the book BUT ONE: the reminder names the element to pick up (owner decision
+    // 2026-12-10), inside its quotation marks and nowhere else. That name reaches the mail and NO sink, and no
+    // link's token reaches a sink either.
+    const started = await wrapped(() => startOnboarding(ctx, { concept: marked('A keeper trades her memories to the tide.'), genre: 'fantasy', audience: 'adult', title: marked('The Tide Ledger') }));
+    expect(started.status).toBe(200);
+    await markTour(ctx, { seen: 'BIBLE' });
+    await createSampleBook(ctx);
+    const outbox: EmailMessage[] = [];
+    const send = async (msg: EmailMessage) => (outbox.push(msg), { delivered: true });
+    expect(await runAccountEmail({ userId: owner.userId, kind: 'WELCOME' }, { send })).toBe('SENT');
+    await setEmailPreference({ requestId: 'test', userId: owner.userId }, { category: 'WEEKLY_PROGRESS', subscribed: true });
+    await setEmailPreference({ requestId: 'test', userId: owner.userId }, { category: 'SESSION_REMINDER', subscribed: true });
+    const nextWeek = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    const lifecycle = await dispatchWorkspace(owner.workspaceId, nextWeek);
+    // The weekly note and the reminder (a week on, the author is idle).
+    expect(lifecycle.claimed).toHaveLength(2);
+    for (const emailId of lifecycle.claimed) expect(await runLifecycleEmail({ workspaceId: owner.workspaceId, emailId }, { send, now: nextWeek })).toBe('SENT');
+    expect(outbox.length).toBeGreaterThanOrEqual(3);
+    // Outside the reminder's quoted element name, no email holds the marker: not a subject, not a header, not the
+    // welcome email or the weekly note, not the rest of the reminder.
+    const QUOTED_NAME = /“[^”]*”/g;
+    const reminders = outbox.filter((m) => QUOTED_NAME.test(m.text));
+    expect(reminders).toHaveLength(1);
+    const mailed = JSON.stringify(outbox.map((m) => ({ ...m, text: m.text.replace(QUOTED_NAME, '“”'), html: (m.html ?? '').replace(QUOTED_NAME, '“”') })));
+    expect(mailed.toLowerCase()).not.toContain(MARKER.toLowerCase());
+    expect(JSON.stringify(outbox.map((m) => [m.subject, m.headers ?? {}])).toLowerCase()).not.toContain(MARKER.toLowerCase());
+    const linkTokens = [...mailed.matchAll(/#(?:token|t)=([A-Za-z0-9._-]{20,})/g)].map((m) => m[1]);
+    expect(linkTokens.length).toBeGreaterThanOrEqual(2);
+
     // The paths were really taken (a vacuous pass is no pass).
     expect(logged.length).toBeGreaterThan(10);
     expect(exporter.getFinishedSpans().some((s) => s.name === 'api.request')).toBe(true);
@@ -684,6 +720,12 @@ it('a marker planted in every author-text path reaches no log line, span, Sentry
     expect(read['logs (as written, after the redacting formatter)']).toContain('export.render_failed');
     expect(read['logs (as written, after the redacting formatter)']).toContain('export.build_failed');
     expect(read.Sentry).toContain('Error');
+    expect(read['audit details']).toContain('ONBOARDING_STARTED');
+    expect(read['audit details']).toContain('LIFECYCLE_EMAIL_SENT');
+    for (const [sink, text] of Object.entries(read)) {
+        for (const token of linkTokens) expect([sink, text.includes(token)]).toEqual([sink, false]);
+        expect([sink, text.includes(owner.email)]).toEqual([sink, false]);
+    }
     for (const [sink, text] of Object.entries(read)) {
         expect([sink, text.toLowerCase().includes(MARKER.toLowerCase())]).toEqual([sink, false]);
     }

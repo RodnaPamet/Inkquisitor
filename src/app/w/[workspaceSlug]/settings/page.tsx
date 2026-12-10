@@ -4,10 +4,13 @@ import { getTranslations } from 'next-intl/server';
 import { Card } from '@/components/ui/card';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { AiUseStatement } from '@/components/settings/AiUseStatement';
+import { EmailSettingsPanel } from '@/components/settings/EmailSettingsPanel';
 import { SessionsPanel } from '@/components/settings/SessionsPanel';
 import { RestorableWorkspaces } from '@/components/settings/RestorableWorkspaces';
 import { YourDataPanel } from '@/components/settings/YourDataPanel';
 import { getUserCtx, getWorkspacePageCtx } from '@/app-layer/context';
+import { getAccountEmailStatus } from '@/app-layer/usecases/account-email';
+import { getEmailPreferences } from '@/app-layer/usecases/email-preferences';
 import { listMySessions } from '@/app-layer/usecases/sessions';
 import { listRestorableWorkspaces } from '@/app-layer/usecases/workspace-deletion';
 import { proseReviewEnabled } from '@/app-layer/usecases/prose-usefulness-review';
@@ -24,7 +27,8 @@ export const dynamic = 'force-dynamic';
  * `/no-workspace`, so the deleted workspaces they may restore (an OWNER's, within 30 days) are listed here too. Since
  * 5.H-b an OWNER also finds the prose-check usefulness review here, while `PROSE_REVIEW` is on; since 6.3 every member
  * finds the workspace's author bio (D40), which the OWNER and EDITORs edit; since 7.1 the OWNER finds the plan and
- * billing page (D43).
+ * billing page (D43); since 7.2 every member finds their own email choices (D44): the address emails go to and the
+ * two lifecycle emails, off until turned on.
  */
 export default async function SettingsPage({ params }: { params: Promise<{ workspaceSlug: string }> }) {
     const t = await getTranslations('pages.settings');
@@ -36,10 +40,13 @@ export default async function SettingsPage({ params }: { params: Promise<{ works
     const ctx = await getUserCtx();
     const sessions = await listMySessions(ctx, await currentSessionId());
     const restorable = (await listRestorableWorkspaces(ctx)).workspaces;
+    const emailAccount = await getAccountEmailStatus(ctx);
+    const emailPreferences = (await getEmailPreferences(ctx)).preferences;
     return (
         <div className="space-y-section" data-testid="settings-page">
             <PageHeader title={t('title')} description={t('description')} />
             <SessionsPanel initialSessions={sessions} />
+            <EmailSettingsPanel account={emailAccount} initialPreferences={emailPreferences} />
             <AiUseStatement />
             <YourDataPanel
                 workspaceSlug={workspace.workspaceSlug}

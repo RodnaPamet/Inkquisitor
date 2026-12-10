@@ -88,6 +88,9 @@ const PROD = {
     FILE_STORAGE_ROOT: '/var/lib/inkquisitor/uploads',
     AUTH_SECRET: longValue('auth'),
     DATA_ENCRYPTION_KEY: longValue('kek'),
+    // Sign-in is social only (7.2): production needs at least one provider.
+    GOOGLE_CLIENT_ID: 'id.apps.example',
+    GOOGLE_CLIENT_SECRET: longValue('google'),
 };
 
 describe('the start-up check (D13): a real deployment can use neither the stub nor structural records', () => {

@@ -70,7 +70,7 @@ import {
     type VersionMeta,
 } from './bible-common';
 import { lockMapsForBibleDeletion, recordMapsAfterBibleDeletion } from './story-maps';
-import { assertBookWritable } from './book-writability';
+import { assertBookWritable, assertNotSampleBook } from './book-writability';
 
 // ─── Views ──────────────────────────────────────────────────────────
 
@@ -476,6 +476,8 @@ export async function deleteElement(ctx: WorkspaceRequestContext, bookId: string
     return runInWorkspaceContext(ctx, async (db) => {
         // A read-only book (past the plan's limit, #97) may lose parts to make room: deleting one is allowed
         // (owner decision 2026-12-05, the review's question 4); restoring one into it is not.
+        // The sample book is read-only throughout (D44): not even a part of it is deleted.
+        await assertNotSampleBook(db, ctx, bookId);
         // The book's map locks BEFORE the delete: its cascade takes the
         // element's nodes and edges off the maps, and each map it moves gets
         // its snapshot (decision D20). And before the element's own lock: the

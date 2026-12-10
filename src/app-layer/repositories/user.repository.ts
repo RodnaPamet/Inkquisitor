@@ -12,7 +12,7 @@ export const UserRepository = {
     findByEmail(db: Db, email: string) {
         return db.user.findUnique({
             where: { email },
-            select: { id: true, email: true, name: true, passwordHash: true, emailVerified: true },
+            select: { id: true, email: true, name: true, emailVerified: true },
         });
     },
 
@@ -20,7 +20,13 @@ export const UserRepository = {
         return db.user.findUnique({ where: { id }, select: { id: true, email: true, name: true, image: true } });
     },
 
-    create(db: Db, data: { email: string; name: string | null; passwordHash: string | null; emailVerified: Date | null; image?: string | null }) {
+    /** Where to write to a person, and whether the address is proved (Phase 7.2: the email jobs). */
+    findContact(db: Db, id: string) {
+        return db.user.findUnique({ where: { id }, select: { id: true, email: true, emailVerified: true } });
+    },
+
+    /** `passwordHash` is never written: the column is from before sign-in was social only, and nothing reads it. */
+    create(db: Db, data: { email: string; name: string | null; emailVerified: Date | null; image?: string | null }) {
         return db.user.create({ data, select: { id: true, email: true } });
     },
 
@@ -37,7 +43,9 @@ export const UserRepository = {
 
     /**
      * A provider that vouches for the address takes over an account whose
-     * address nobody proved: the password goes, every session is signed out
+     * address nobody proved (an account from before sign-in was social only):
+     * the stored password hash is cleared (the one statement that names the
+     * column, and it only writes), every session is signed out
      * (`sessionVersion`), and the address is marked verified.
      */
     claimUnverified(db: Db, userId: string) {
@@ -51,9 +59,5 @@ export const UserRepository = {
     /** Sign out every session of `userId` (the claim path: the old sessions may be someone else's). */
     revokeAllSessions(db: Db, userId: string, reason: string) {
         return db.userSession.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date(), revokedReason: reason } });
-    },
-
-    markVerified(db: Db, userId: string) {
-        return db.user.update({ where: { id: userId }, data: { emailVerified: new Date() }, select: { id: true } });
     },
 };

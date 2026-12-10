@@ -39,6 +39,8 @@ import { seedInterrogation } from '../helpers/interrogation';
 import { seedDraftAgainstBible, seedManuscript, seedPartStyleSheet, seedProseChecks } from '../helpers/manuscript';
 import { seedExports, withTempStorageRoot } from '../helpers/exports';
 import { seedMaterials } from '../helpers/materials';
+import { skipOnboarding } from '@/app-layer/usecases/onboarding';
+import { LifecycleEmailRepository } from '@/app-layer/repositories/lifecycle-email.repository';
 import { createAccount, workspaceCtx } from '../helpers/workspaces';
 import { setBookInterviewDefaults, setWorkspaceInterviewDefaults } from '@/app-layer/usecases/interview-defaults';
 
@@ -215,6 +217,14 @@ beforeAll(async () => {
     await seedAiCall(workspaceCtx(b), bBook.bookId, 'rls-b');
     await seedReservation(workspaceCtx(a), `rls-a-${randomBytes(4).toString('hex')}`);
     await seedReservation(workspaceCtx(b), `rls-b-${randomBytes(4).toString('hex')}`);
+    // Onboarding and lifecycle email (7.2): a member's onboarding row and one claimed email each.
+    for (const acct of [a, b]) {
+        await skipOnboarding(workspaceCtx(acct));
+        const claimed = await runInWorkspaceContext(workspaceCtx(acct), (db) =>
+            LifecycleEmailRepository.claim(db, { workspaceId: acct.workspaceId, userId: acct.userId, category: 'WEEKLY_PROGRESS', periodKey: 'week:2026-W01' }),
+        );
+        if (!claimed) throw new Error('the RLS fixture claimed no lifecycle email');
+    }
     // Billing (7.1): an account each, written as the billing usecases write it (app_user may not); the month's usage
     // row is written by the interview's metered round above.
     for (const acct of [a, b]) {

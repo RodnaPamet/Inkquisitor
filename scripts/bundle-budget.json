@@ -34,6 +34,10 @@
       "recorded": 320593,
       "budget": 353280
     },
+    "/unsubscribe/page": {
+      "recorded": 308436,
+      "budget": 339968
+    },
     "/w/[workspaceSlug]/books/[bookId]/continuity/page": {
       "recorded": 477725,
       "budget": 526336
@@ -141,6 +145,10 @@
     "/w/[workspaceSlug]/settings/prose-review/page": {
       "recorded": 339618,
       "budget": 373760
+    },
+    "/w/[workspaceSlug]/welcome/page": {
+      "recorded": 342991,
+      "budget": 377856
     }
   }
 }

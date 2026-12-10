@@ -7,6 +7,7 @@ import { loadBookPage } from '@/app-layer/usecases/bible-pages';
 import { orNotFound } from '@/lib/bible/page-data';
 import { kindSummaries } from '@/lib/bible/ui-model';
 import { bookEditAccess } from '@/app-layer/usecases/book-writability';
+import { getBookTour } from '@/app-layer/usecases/onboarding';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,6 +29,8 @@ export default async function BookPage({ params }: { params: Promise<{ workspace
     const { canEdit } = await bookEditAccess(ctx, bookId);
     const { book, board } = await orNotFound(loadBookPage(ctx, bookId));
     const planAccess = ctx.permissions.books.export ? await getPlanAccess(ctx) : null;
+    // Phase 7.2 (D44): the guided tour, for a member who has one left to see.
+    const tour = await getBookTour(ctx, book.id);
     return (
         <BookBoard
             workspaceSlug={ctx.workspaceSlug}
@@ -38,6 +41,7 @@ export default async function BookPage({ params }: { params: Promise<{ workspace
             canDeleteBook={ctx.permissions.books.delete}
             canExport={ctx.permissions.books.export}
             planAccess={planAccess}
+            tour={tour}
         />
     );
 }

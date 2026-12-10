@@ -45,12 +45,13 @@ export interface BooksListProps {
     readOnlyIds?: readonly string[];
 }
 
-export function BooksList({ workspaceSlug, books, truncated = false, canEdit, canManageDeleted = false, planAccess = null, liveBooks = books.length, readOnlyIds = [] }: BooksListProps) {
+export function BooksList({ workspaceSlug, books, truncated = false, canEdit, canManageDeleted = false, planAccess = null, liveBooks = books.filter((b) => !b.sample).length, readOnlyIds = [] }: BooksListProps) {
     const readOnly = useMemo(() => new Set(readOnlyIds), [readOnlyIds]);
     const booksAllowed = planAccess ? planLimit(planAccess.plan, 'BOOKS') : null;
     const tSources = useTranslations('sources');
     const t = useTranslations('bible.books');
     const tStage = useTranslations('bible.stage');
+    const tSample = useTranslations('onboarding.sample');
     const router = useRouter();
     const [creating, setCreating] = useState(false);
 
@@ -65,6 +66,11 @@ export function BooksList({ workspaceSlug, books, truncated = false, canEdit, ca
                             <Link href={APP_ROUTES.book(workspaceSlug, row.original.id)} className="font-medium text-content-emphasis hover:underline">
                                 {row.original.title}
                             </Link>
+                            {row.original.sample ? (
+                                <StatusBadge variant="info" data-testid="sample-book-badge">
+                                    {tSample('badge')}
+                                </StatusBadge>
+                            ) : null}
                             {readOnly.has(row.original.id) ? (
                                 <StatusBadge variant="warning" data-testid="book-read-only-badge">
                                     {t('readOnlyOnPlan')}

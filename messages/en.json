@@ -213,24 +213,24 @@
     },
     "auth": {
         "email": "Email",
-        "password": "Password",
         "name": "Your name",
-        "workspaceName": "Workspace name",
-        "workspaceNameHint": "You can change it later. Leave it empty to use your name.",
-        "passwordHint": "At least {min} characters.",
-        "or": "or",
-        "continueWithGoogle": "Continue with Google",
+        "providers": {
+            "google": "Continue with Google",
+            "microsoft": "Continue with Microsoft",
+            "apple": "Continue with Apple"
+        },
+        "noProviders": "Sign-in is not set up on this server yet. Whoever runs it needs to configure Google, Microsoft or Apple sign-in.",
         "login": {
             "title": "Sign in",
             "description": "Welcome back to {app}.",
-            "submit": "Sign in",
+            "how": "Use the account you signed up with. There is no password to remember.",
             "noAccount": "No account yet?",
             "toSignUp": "Create one"
         },
         "signup": {
             "title": "Create your account",
             "description": "Your account comes with a workspace of your own.",
-            "submit": "Create account",
+            "how": "Your first sign-in creates your account. There is no password to choose: your provider confirms your email address.",
             "haveAccount": "Already have an account?",
             "toLogin": "Sign in"
         },
@@ -239,16 +239,15 @@
             "description": "Sign out of {app} on this browser.",
             "submit": "Sign out"
         },
+        "test": {
+            "title": "Test sign-in",
+            "help": "This server runs in test mode: anyone can sign in as any address, with no proof. It is never offered on a real deployment.",
+            "submit": "Sign in (test)"
+        },
         "errors": {
-            "invalid": "That email and password do not match an account.",
-            "rateLimited": "Too many attempts. Wait a few minutes and try again.",
-            "googleUnverified": "Google has not verified that email address, so it cannot be used to sign in.",
-            "generic": "Something went wrong. Try again.",
-            "emailTaken": "An account with this email already exists. Sign in instead.",
-            "passwordTooShort": "The password must be at least {min} characters.",
-            "passwordTooLong": "The password is too long: at most {max} characters (fewer for letters outside the basic Latin alphabet).",
-            "passwordBreached": "This password has appeared in a data breach. Choose another.",
-            "invalidEmail": "Enter a valid email address."
+            "unvouched": "Your sign-in provider has not verified that email address, so it cannot be used to sign in.",
+            "invalid": "That did not work. Give an email address.",
+            "generic": "Something went wrong. Try again."
         }
     },
     "noWorkspace": {
@@ -3381,7 +3380,8 @@
                 "PANEL": "The reader panel is part of the {unlockedBy} plan.",
                 "COLLABORATORS": "Collaborators are part of the {unlockedBy} plan."
             },
-            "readOnly": "This book is read-only on your {plan} plan, which keeps {allows, plural, one {# book} other {# books}} writable (you have {current}). Choose which stay writable on the Plan and billing page, or the {unlockedBy} plan makes them all writable."
+            "readOnly": "This book is read-only on your {plan} plan, which keeps {allows, plural, one {# book} other {# books}} writable (you have {current}). Choose which stay writable on the Plan and billing page, or the {unlockedBy} plan makes them all writable.",
+            "sampleReadOnly": "The sample book is read-only: it can be read, searched, exported and deleted, and nothing in it changed."
         },
         "gate": "Needs the {plan} plan",
         "seePlans": "See plans",
@@ -3428,6 +3428,146 @@
             "keep": "Keep my subscription",
             "help": "Keeping it renews it as before. Nothing renews it unless you choose to.",
             "kept": "The subscription will renew as before."
+        }
+    },
+    "emails": {
+        "welcome": {
+            "subject": "Welcome to Inkquisitor",
+            "intro": "Your account and your workspace are ready.",
+            "how": "Inkquisitor asks, you answer, and your answers become your book bible. Start with a sentence or two about your book and the first five questions follow.",
+            "action": "Open Inkquisitor",
+            "promise": "Inkquisitor never writes your manuscript. Every change to your bible is yours to accept."
+        },
+        "reminder": {
+            "subject": "Your book has questions waiting",
+            "intro": "It has been {days} days since you last saved anything in Inkquisitor.",
+            "introJoined": "You joined Inkquisitor {days} days ago, and your book is waiting for its first answer.",
+            "topic": "A good place to pick up: {kind}, {field}.",
+            "topicNamed": "A good place to pick up: {kind} “{name}”, {field}.",
+            "noTopic": "Your bible is where you left it.",
+            "action": "Open Inkquisitor"
+        },
+        "weekly": {
+            "subject": "Your week in Inkquisitor",
+            "intro": "Here is what you did last week.",
+            "questions": "Questions answered: {count}",
+            "bible": "Bible changes saved: {count}",
+            "scenes": "Scene versions saved: {count}",
+            "action": "Open Inkquisitor"
+        },
+        "footer": {
+            "SESSION_REMINDER": "You get this because you turned on session reminders.",
+            "WEEKLY_PROGRESS": "You get this because you turned on the weekly progress email.",
+            "action": "Unsubscribe"
+        }
+    },
+    "onboarding": {
+        "meta": {
+            "welcome": "Welcome — Inkquisitor"
+        },
+        "welcome": {
+            "title": "Tell us about your book",
+            "description": "A sentence or a page: whatever you have. Five questions follow. Where a question offers choices, a suggested answer usually comes with it, yours to take or change.",
+            "concept": "Your concept",
+            "conceptHelp": "Paste or type it. It becomes the summary of your book's premise entry, and you can change it at any time.",
+            "conceptCount": "{count} of {max} characters",
+            "bookTitle": "Working title",
+            "bookTitleHelp": "Optional. You can name the book later.",
+            "genre": "Genre",
+            "audience": "Audience",
+            "submit": "Ask me the first five questions",
+            "resume": "Go to my first session",
+            "started": "You have already started a book here.",
+            "skip": "Skip for now",
+            "readerNote": "You can read this workspace's books. Someone who may edit it starts a new one.",
+            "toBooks": "Go to books",
+            "ai": "Your concept is sent to the AI model as data to word the questions. Inkquisitor never writes your manuscript."
+        },
+        "genres": {
+            "literary": "Literary",
+            "general": "General fiction",
+            "romance": "Romance",
+            "crime": "Crime and mystery",
+            "science_fiction": "Science fiction",
+            "fantasy": "Fantasy",
+            "horror": "Horror",
+            "historical": "Historical",
+            "other": "Something else, or not sure"
+        },
+        "audiences": {
+            "adult": "Adult",
+            "young_adult": "Young adult",
+            "middle_grade": "Middle grade",
+            "unsure": "Not sure yet"
+        },
+        "sample": {
+            "title": "Or look around first",
+            "description": "The sample book is a small, unfinished bible you can open, read, search and export. It is read-only and does not count as one of your plan's books; delete it when you are done.",
+            "add": "Add the sample book",
+            "open": "Open the sample book",
+            "badge": "Sample",
+            "readOnlyTitle": "The sample book is read-only.",
+            "readOnlyBody": "You can read it, search it and export it, and delete it when you are done. Nothing in it can be changed, and no interview or check runs on it. Start a book of your own to write."
+        },
+        "errors": {
+            "CONCEPT_EMPTY": "Write something about your book first.",
+            "CONCEPT_TOO_LONG": "That is too long for this box. Keep it under {max} characters; a longer document can be imported on the book's page as a concept note.",
+            "PLAN_LIMIT_EXCEEDED": "Your plan's books are all in use. Delete a book or change your plan to start another.",
+            "SAMPLE_BOOK_EXISTS": "This workspace already has the sample book.",
+            "SAMPLE_BOOK_FAILED": "The sample book could not be made. Try again.",
+            "generic": "Something went wrong. Try again."
+        },
+        "tour": {
+            "title": "A quick tour",
+            "progress": "{seen} of {total} seen",
+            "dismiss": "Hide the tour",
+            "sampleNote": "This is the sample book: you can look around, and nothing in it can be changed. The same pages in your own book are yours to write.",
+            "steps": {
+                "BIBLE": {
+                    "title": "Your bible",
+                    "body": "Each card on this page is a kind of entry: premise, characters, settings and more. What you accept from a session lands here, and every change keeps its history.",
+                    "action": "Got it"
+                },
+                "CANVAS": {
+                    "title": "The canvas",
+                    "body": "The maps draw the same entries: who is tied to whom, the plot's beats, the timeline. Moving a card there changes the bible, not a separate picture.",
+                    "action": "Open the relationship map"
+                },
+                "GRILL_NEXT": {
+                    "title": "What to grill next",
+                    "body": "When you are not sure what to work on, the interrogation page ranks the gaps in your book and proposes sessions.",
+                    "topic": "Right now the widest gap is {kind}: {field}.",
+                    "action": "See what to grill next"
+                }
+            }
+        }
+    },
+    "emailPrefs": {
+        "title": "Email",
+        "description": "The welcome email is sent once. These two are off until you turn them on.",
+        "address": "Your address: {email}",
+        "emailsOff": "This deployment does not send email.",
+        "categories": {
+            "SESSION_REMINDER": {
+                "label": "Session reminders",
+                "help": "One email when you have not answered a question for {days} days, naming a part of your bible to pick up (for example a character, by name). Nothing else from your book."
+            },
+            "WEEKLY_PROGRESS": {
+                "label": "Weekly progress",
+                "help": "One email a week with counts of what you did. No week with nothing in it is sent."
+            }
+        },
+        "saved": "Saved",
+        "failed": "That could not be saved. Try again.",
+        "unsubscribe": {
+            "metaTitle": "Email preferences — Inkquisitor",
+            "title": "Email preferences",
+            "working": "One moment…",
+            "done": "You will no longer get this email: {category}.",
+            "undone": "Turned back on: {category}.",
+            "undo": "Turn it back on",
+            "invalid": "This link does not work. You can change your email preferences in Settings.",
+            "toApp": "Open Inkquisitor"
         }
     }
 }

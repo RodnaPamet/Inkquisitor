@@ -84,8 +84,8 @@ async function main(): Promise<void> {
     const account = await provisionAccountWithWorkspace({
         email: `redteam-${randomBytes(6).toString('hex')}@example.invalid`,
         name: 'Injection red-team',
-        passwordHash: null,
         emailVerified: null,
+        method: 'test-sign-in',
         workspaceName: 'Injection red-team',
         requestId,
     });

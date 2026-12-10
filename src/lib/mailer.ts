@@ -36,6 +36,8 @@ export interface EmailMessage {
     /** Override the default sender. */
     from?: string;
     attachments?: EmailAttachment[];
+    /** Extra headers (Phase 7.2: a lifecycle email's `List-Unsubscribe` pair, RFC 8058). */
+    headers?: Record<string, string>;
 }
 
 export interface EmailProvider {
@@ -120,6 +122,7 @@ export class NodemailerProvider implements EmailProvider {
             text: msg.text,
             ...(msg.html ? { html: msg.html } : {}),
             ...(msg.attachments ? { attachments: msg.attachments } : {}),
+            ...(msg.headers ? { headers: msg.headers } : {}),
         });
     }
 }

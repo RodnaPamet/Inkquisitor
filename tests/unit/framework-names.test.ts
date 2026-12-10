@@ -23,6 +23,7 @@ const POPULATION: ReadonlyArray<{ area: string; files: string[] }> = [
     { area: 'bible templates', files: repoFiles({ under: 'src/lib/bible/templates' }).filter((f) => TEXT.test(f)) },
     { area: 'the readiness model', files: repoFiles({ under: 'src/lib/readiness' }).filter((f) => TEXT.test(f)) },
     { area: 'the materials vocabulary', files: repoFiles({ under: 'src/lib/materials' }).filter((f) => /vocabulary\.ts$|store-limits\.json$/.test(f)) },
+    { area: 'onboarding (the sample book)', files: repoFiles({ under: 'src/lib/onboarding' }).filter((f) => TEXT.test(f)) },
     { area: 'the message catalogue', files: repoFiles({ under: 'messages' }).filter((f) => f.endsWith('.json')) },
     { area: 'the help site', files: repoFiles({ under: 'docs/user' }).filter((f) => TEXT.test(f)) },
 ];

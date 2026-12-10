@@ -2,13 +2,13 @@
  * The NextAuth v4 endpoints: /api/auth/csrf, /session, /providers, /signin,
  * /callback/*, /signout.
  *
- * Rate limits, three layers deep for a credential guess:
+ * Sign-in is social only (owner decision 2026-12-10): there is no password to
+ * guess here. Rate limits, two layers:
  *   - the edge auth tier (src/lib/rate-limit/authRateLimit.ts), per client address;
  *   - here, `LOGIN_LIMIT` (10 per 15 minutes, then a 15-minute lockout) on the
- *     POSTs that carry a credential — the credentials callback and the sign-in
- *     starts — keyed on the IP (the body is NextAuth's to parse); every other
- *     POST (sign-out, a session update) gets the default mutation budget;
- *   - in `authenticateWithPassword`, the progressive per-email lockout.
+ *     POSTs that start a sign-in (and the test sign-in's callback), keyed on
+ *     the IP (the body is NextAuth's to parse); every other POST (sign-out, a
+ *     session update) gets the default mutation budget.
  *
  * Adapted from inflect-compliance's route (see docs/carve-manifest.md).
  */

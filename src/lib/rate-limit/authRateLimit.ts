@@ -51,10 +51,7 @@ export function classifyAuthEndpoint(pathname: string): AuthEndpointTier {
     if (
         pathname.startsWith('/api/auth/signin') ||
         pathname.startsWith('/api/auth/callback') ||
-        pathname.startsWith('/api/auth/signout') ||
-        pathname.startsWith('/api/auth/register') ||
-        pathname.startsWith('/api/auth/forgot-password') ||
-        pathname.startsWith('/api/auth/reset-password')
+        pathname.startsWith('/api/auth/signout')
     ) {
         return 'high';
     }

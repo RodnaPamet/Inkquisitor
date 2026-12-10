@@ -39,8 +39,9 @@ export const PUBLIC_ROUTES: Readonly<Record<string, string>> = Object.freeze({
     'src/app/api/health/route.ts': 'Liveness probe: answers during an attack, reads nothing, carries no data.',
     'src/app/api/livez/route.ts': 'Liveness probe: process uptime only.',
     'src/app/api/readyz/route.ts': 'Readiness probe: dependency status in a fixed vocabulary, no data and no driver message.',
-    'src/app/api/auth/[...nextauth]/route.ts': 'Sign-in itself (NextAuth): authenticates the caller; LOGIN_LIMIT and the edge auth tier bound it.',
-    'src/app/api/auth/register/route.ts': 'Sign-up: creates the caller’s own account and workspace; WORKSPACE_CREATE_LIMIT bounds it.',
+    'src/app/api/auth/[...nextauth]/route.ts': 'Sign-in itself (NextAuth; social providers only, and the loopback-only test sign-in): authenticates the caller; LOGIN_LIMIT and the edge auth tier bound it.',
+    'src/app/api/email/unsubscribe/route.ts':
+        'One-click unsubscribe (Phase 7.2, D44; RFC 8058): no sign-in by design; the signed token names one account and one email category and can only turn that category off or on.',
     'src/app/api/stripe/webhook/route.ts':
         'Stripe’s webhook (Phase 7.1, D43): authenticated by its signature over the raw body (STRIPE_WEBHOOK_SECRET), not a session; bounded body, idempotent by event id, a 404 in self-hosted mode; never rate-limited away, as Stripe retries what it is refused.',
     'src/app/api/canvas-assets/[...asset]/route.ts':

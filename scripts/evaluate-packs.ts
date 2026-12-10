@@ -383,8 +383,8 @@ async function modelGenerator(): Promise<{ generator: QuestionGenerator; reconci
     const account = await provisionAccountWithWorkspace({
         email: `pack-evals-${randomBytes(6).toString('hex')}@example.invalid`,
         name: 'Pack evaluations',
-        passwordHash: null,
         emailVerified: null,
+        method: 'test-sign-in',
         workspaceName: 'Pack evaluations',
         requestId,
     });

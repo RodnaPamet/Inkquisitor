@@ -59,7 +59,7 @@ import {
     type RelationForSave,
 } from './relation-common';
 import { lockMapsForBibleDeletion, recordMapsAfterBibleDeletion } from './story-maps';
-import { requireWritableBook } from './book-writability';
+import { assertNotSampleBook, requireWritableBook } from './book-writability';
 
 export interface CreatedRelationView {
     id: string;
@@ -293,6 +293,8 @@ export async function removeRelation(ctx: WorkspaceRequestContext, bookId: strin
     return runInWorkspaceContext(ctx, async (db) => {
         // A read-only book (past the plan's limit, #97) may lose parts to make room: deleting one is allowed
         // (owner decision 2026-12-05, the review's question 4); restoring one into it is not.
+        // The sample book is read-only throughout (D44): not even a part of it is deleted.
+        await assertNotSampleBook(db, ctx, bookId);
         await requireBook(db, ctx, bookId);
         // The book's map locks BEFORE the delete, and a snapshot of each map
         // whose edge went with the relation (decision D20); then the
