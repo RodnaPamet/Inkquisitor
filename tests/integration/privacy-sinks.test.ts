@@ -113,6 +113,7 @@ import { extractPending } from '../helpers/facts';
 import { StubEmbeddingProvider } from '@/lib/ai/embeddings/stub-provider';
 import { createThread, decideThreadProposal, getContinuityPage, updateThread } from '@/app-layer/usecases/continuity';
 import { getBookReadiness } from '@/app-layer/usecases/readiness';
+import { exportAiUseRecord } from '@/app-layer/usecases/ai-use-record';
 import { decideFactProposal } from '@/app-layer/usecases/fact-proposals';
 import { runNight } from '../helpers/continuity';
 import { executeDraftReadDispatch } from '@/app-layer/usecases/draft-read-dispatch';
@@ -685,6 +686,17 @@ it('a marker planted in every author-text path reaches no log line, span, Sentry
         const link = await createShareLink(ctx, bookId, { subject: 'BIBLE' });
         const shared = await wrapped(() => openShareLink('privacy', link.url.split('#t=')[1]));
         expect(await shared.text()).toContain(MARKER);
+    }
+
+    // The AI-use record (Phase 7.4): the book's record, exported after every marked path above, holds counts and dates
+    // only — not the marked title, entries, answers, scenes or materials — and its audit row counts.
+    {
+        const record = await exportAiUseRecord(ctx, bookId);
+        const text = new TextDecoder().decode(record.bytes);
+        expect(text).toContain('# AI-use record');
+        expect(text).toContain('From interview answers the author accepted');
+        expect(text.toLowerCase()).not.toContain(MARKER.toLowerCase());
+        expect(await prisma.auditLog.count({ where: { workspaceId: ctx.workspaceId, action: 'AI_USE_RECORD_EXPORTED', entityId: bookId } })).toBe(1);
     }
 
     // Onboarding and emails (Phase 7.2, D44): a concept and a title carrying the marker through the welcome action

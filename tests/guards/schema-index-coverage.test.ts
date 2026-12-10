@@ -141,6 +141,7 @@ const LIST_QUERY_INDEXES: readonly ListQueryIndex[] = [
     { model: 'Comment', fields: ['workspaceId', 'threadId', 'createdAt'], justification: 'the threads’ comments oldest first (Phase 7.3, D46)' },
     { model: 'EditorQuestion', fields: ['workspaceId', 'sessionId', 'status', 'createdAt'], justification: 'a session’s queued editor questions, oldest first (Phase 7.3, D46): the round that asks them' },
     { model: 'ShareLink', fields: ['workspaceId', 'bookId', 'createdAt'], justification: 'a book’s share links newest first (Phase 7.3, D46): the sharing page' },
+    { model: 'AiCallLog', fields: ['workspaceId', 'bookId'], justification: 'a book’s calls grouped by feature, tier and outcome: the AI-use record (Phase 7.4)' },
     { model: 'WorkspaceMembership', fields: ['userId'], justification: 'a person’s workspaces' },
     { model: 'WorkspaceMembership', fields: ['workspaceId', 'userId'], justification: 'a workspace’s members' },
     { model: 'UserSession', fields: ['userId', 'revokedAt'], justification: 'a person’s live sessions' },
