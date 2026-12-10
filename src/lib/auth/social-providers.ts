@@ -19,6 +19,7 @@
  * answer, and it is unit-tested directly.
  */
 import { isLoopbackUrl } from '@/lib/ai/model-stub';
+import { applePrivateKeyProblem } from './apple-client-secret';
 
 export type AuthEnvRecord = Readonly<Record<string, string | undefined>>;
 
@@ -55,8 +56,8 @@ export function testSignInEnabled(e: AuthEnvRecord): boolean {
 }
 
 /**
- * Why this environment's sign-in configuration is not fit to run. A provider set in part is a problem anywhere; the
- * rest are production's (development may run with no way in configured: the sign-in page says so).
+ * Why this environment's sign-in configuration is not fit to run. A provider set in part, or an Apple key that is
+ * not a P-256 key, is a problem anywhere; the rest are production's (development may run with no way in configured: the sign-in page says so).
  */
 export function socialProviderConfigProblems(e: AuthEnvRecord): string[] {
     const problems: string[] = [];
@@ -66,6 +67,12 @@ export function socialProviderConfigProblems(e: AuthEnvRecord): string[] {
         if (set.length > 0 && set.length < names.length) {
             problems.push(`${names.join(', ')} are set together or not at all (missing: ${names.filter((n) => !set.includes(n)).join(', ')}).`);
         }
+    }
+    // Apple's key signs the client secret on every request next-auth handles (a session read included): a key that
+    // is not one is found here, at start, not by the first visitor.
+    if (configuredSocialProviders(e).includes('apple')) {
+        const keyProblem = applePrivateKeyProblem(e.APPLE_PRIVATE_KEY as string);
+        if (keyProblem) problems.push(keyProblem);
     }
     const raw = e.AUTH_TEST_SIGN_IN;
     if (present(raw) && raw.trim() !== '0' && raw.trim() !== '1') problems.push('AUTH_TEST_SIGN_IN must be 1 or unset.');

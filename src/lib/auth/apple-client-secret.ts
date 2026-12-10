@@ -11,7 +11,7 @@
  * it holds is within `APPLE_SECRET_REFRESH_BEFORE_MS` of its end, so a long-lived process never presents an expired
  * one. Synchronous (node:crypto): the provider's options read it as a plain value.
  */
-import { createPrivateKey, sign } from 'node:crypto';
+import { createPrivateKey, sign, type KeyObject } from 'node:crypto';
 
 export const APPLE_AUDIENCE = 'https://appleid.apple.com';
 /** A secret's life: 150 days (Apple's limit is six months). */
@@ -34,12 +34,36 @@ export function applePrivateKeyPem(raw: string): string {
     return raw.includes('\\n') ? raw.replace(/\\n/g, '\n') : raw;
 }
 
+const NOT_A_P256_KEY = 'APPLE_PRIVATE_KEY is not an EC P-256 private key (a "Sign in with Apple" .p8 key).';
+
+/** The parsed key, or a throw that names the variable and nothing of its value (a parser's own message is dropped). */
+function parseApplePrivateKey(raw: string): KeyObject {
+    let key: KeyObject;
+    try {
+        key = createPrivateKey(applePrivateKeyPem(raw));
+    } catch {
+        throw new Error(NOT_A_P256_KEY);
+    }
+    if (key.asymmetricKeyType !== 'ec' || key.asymmetricKeyDetails?.namedCurve !== 'prime256v1') throw new Error(NOT_A_P256_KEY);
+    return key;
+}
+
+/**
+ * Why `raw` cannot sign a client secret, or null when it can. The start-up check asks it: next-auth reads the secret
+ * on every request it handles, so a key that does not parse would otherwise be found by the first visitor.
+ */
+export function applePrivateKeyProblem(raw: string): string | null {
+    try {
+        parseApplePrivateKey(raw);
+        return null;
+    } catch {
+        return NOT_A_P256_KEY;
+    }
+}
+
 /** Sign a client secret valid from `now` for `APPLE_SECRET_TTL_SECONDS`. Throws when the key is not an EC P-256 key. */
 export function appleClientSecret(material: AppleKeyMaterial, now: Date = new Date()): string {
-    const key = createPrivateKey(applePrivateKeyPem(material.privateKey));
-    if (key.asymmetricKeyType !== 'ec' || key.asymmetricKeyDetails?.namedCurve !== 'prime256v1') {
-        throw new Error('APPLE_PRIVATE_KEY is not an EC P-256 private key (a "Sign in with Apple" .p8 key).');
-    }
+    const key = parseApplePrivateKey(material.privateKey);
     const iat = Math.floor(now.getTime() / 1000);
     const header = b64url(JSON.stringify({ alg: 'ES256', kid: material.keyId, typ: 'JWT' }));
     const payload = b64url(JSON.stringify({ iss: material.teamId, iat, exp: iat + APPLE_SECRET_TTL_SECONDS, aud: APPLE_AUDIENCE, sub: material.clientId }));

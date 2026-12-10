@@ -72,7 +72,8 @@ describe('email addresses', () => {
 describe('which providers are configured', () => {
     const GOOGLE = { GOOGLE_CLIENT_ID: 'id', GOOGLE_CLIENT_SECRET: 's' };
     const MICROSOFT = { MICROSOFT_CLIENT_ID: 'id', MICROSOFT_CLIENT_SECRET: 's' };
-    const APPLE = { APPLE_CLIENT_ID: 'id', APPLE_TEAM_ID: 't', APPLE_KEY_ID: 'k', APPLE_PRIVATE_KEY: 'p' };
+    const P8 = generateKeyPairSync('ec', { namedCurve: 'prime256v1' }).privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+    const APPLE = { APPLE_CLIENT_ID: 'id', APPLE_TEAM_ID: 't', APPLE_KEY_ID: 'k', APPLE_PRIVATE_KEY: P8 };
 
     it('a provider counts only with every variable, in the page\'s order; blank is unset', () => {
         expect(configuredSocialProviders({})).toEqual([]);
@@ -90,6 +91,19 @@ describe('which providers are configured', () => {
         expect(socialProviderConfigProblems({ NODE_ENV: 'development', GOOGLE_CLIENT_ID: 'id' })).toEqual([expect.stringContaining('missing: GOOGLE_CLIENT_SECRET')]);
         expect(socialProviderConfigProblems({ NODE_ENV: 'development', ...APPLE, APPLE_KEY_ID: undefined, APPLE_TEAM_ID: undefined })).toEqual([expect.stringContaining('missing: APPLE_TEAM_ID, APPLE_KEY_ID')]);
         expect(socialProviderConfigProblems({ NODE_ENV: 'development' })).toEqual([]);
+    });
+
+    it('an Apple key that is not an EC P-256 key is a problem anywhere, named without echoing it', () => {
+        const rsa = generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+        for (const NODE_ENV of ['development', 'production']) {
+            for (const bad of ['not-a-key-at-all', rsa]) {
+                const problems = socialProviderConfigProblems({ NODE_ENV, ...APPLE, APPLE_PRIVATE_KEY: bad });
+                expect(problems).toEqual([expect.stringContaining('APPLE_PRIVATE_KEY is not an EC P-256 private key')]);
+                expect(problems.join(' ')).not.toContain(bad.slice(0, 16));
+            }
+            // The one-line form of an env file is read.
+            expect(socialProviderConfigProblems({ NODE_ENV, ...APPLE, APPLE_PRIVATE_KEY: P8.trim().replace(/\n/g, '\\n') })).toEqual([]);
+        }
     });
 
     it('production needs at least one whole provider', () => {

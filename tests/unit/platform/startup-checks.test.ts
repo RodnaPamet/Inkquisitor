@@ -2,6 +2,7 @@
  * Production refuses to start while something it requires is missing; every
  * other environment starts on its defaults.
  */
+import { generateKeyPairSync } from 'node:crypto';
 import { enforceProductionConfig, productionConfigProblems, productionConfigWarnings } from '@/lib/startup-checks';
 import { isNextProductionBuild } from '@/lib/build-phase';
 import { DEV_FALLBACK_AUTH_SECRET } from '@/lib/auth/auth-constants';
@@ -161,9 +162,16 @@ describe('sign-in is social only (owner decision 2026-12-10)', () => {
     const NONE = { GOOGLE_CLIENT_ID: undefined, GOOGLE_CLIENT_SECRET: undefined };
     const LOOPBACK = { APP_URL: 'http://localhost:3100', NEXTAUTH_URL: 'http://localhost:3100' };
 
+    const P8 = generateKeyPairSync('ec', { namedCurve: 'prime256v1' }).privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+
+    it('Apple configured with a key that is not one refuses to start', () => {
+        const apple = { ...GOOD, ...NONE, APPLE_CLIENT_ID: 'com.example.web', APPLE_TEAM_ID: 'TEAM', APPLE_KEY_ID: 'KEY' };
+        expect(productionConfigProblems({ ...apple, APPLE_PRIVATE_KEY: longValue('p8') })).toEqual([expect.stringContaining('APPLE_PRIVATE_KEY is not an EC P-256 private key')]);
+    });
+
     it('any one provider, fully configured, is enough', () => {
         expect(productionConfigProblems({ ...GOOD, ...NONE, MICROSOFT_CLIENT_ID: 'app', MICROSOFT_CLIENT_SECRET: longValue('ms') })).toEqual([]);
-        expect(productionConfigProblems({ ...GOOD, ...NONE, APPLE_CLIENT_ID: 'com.example.web', APPLE_TEAM_ID: 'TEAM', APPLE_KEY_ID: 'KEY', APPLE_PRIVATE_KEY: longValue('p8') })).toEqual([]);
+        expect(productionConfigProblems({ ...GOOD, ...NONE, APPLE_CLIENT_ID: 'com.example.web', APPLE_TEAM_ID: 'TEAM', APPLE_KEY_ID: 'KEY', APPLE_PRIVATE_KEY: P8 })).toEqual([]);
     });
 
     it('a loopback test server may run on the test sign-in alone, and says so at every start', () => {

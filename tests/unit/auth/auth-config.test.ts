@@ -158,6 +158,24 @@ describe('providers (sign-in is social only, owner decision 2026-12-10)', () => 
         expect(load().authOptions.cookies).toBeUndefined();
     });
 
+    it('an Apple key that is not a key never throws from the provider\'s options: next-auth reads them on every request, a session read included', () => {
+        process.env.GOOGLE_CLIENT_ID = 'client.apps.example';
+        process.env.GOOGLE_CLIENT_SECRET = notASecret('google');
+        process.env.APPLE_CLIENT_ID = 'com.example.web';
+        process.env.APPLE_TEAM_ID = 'TEAM123456';
+        process.env.APPLE_KEY_ID = 'KEY1234567';
+        process.env.APPLE_PRIVATE_KEY = 'not a key at all';
+        const { authOptions } = load();
+        const apple = authOptions.providers.find((p) => p.id === 'apple') as unknown as { options: Record<string, unknown> };
+        // What next-auth's own provider parsing does with the options, once per request.
+        let entries: Array<[string, unknown]> = [];
+        expect(() => {
+            entries = Object.entries(apple.options);
+        }).not.toThrow();
+        // No usable secret: Apple's own token exchange fails, and nothing else does.
+        expect(Object.fromEntries(entries).clientSecret).toBe('');
+    });
+
     it('the test sign-in is registered only by its flag, and in production only on a loopback server', () => {
         process.env.AUTH_TEST_SIGN_IN = '1';
         expect(ids()).toEqual(['test-sign-in']);

@@ -132,8 +132,16 @@ function buildProviders(): NextAuthOptions['providers'] {
             AppleProvider({
                 clientId: material.clientId,
                 // Read on every request next-auth handles: the secret is a JWT that expires, minted from the key.
+                // It NEVER throws: next-auth reads every provider's options on every request it handles (a session
+                // read included), so a throw here would refuse every session, Google's and Microsoft's with it. An
+                // unusable key (production refuses to start with one) leaves only Apple's own sign-in failing.
                 get clientSecret() {
-                    return currentAppleClientSecret(material);
+                    try {
+                        return currentAppleClientSecret(material);
+                    } catch {
+                        logger.error('auth.apple_client_secret_failed', { component: 'auth' });
+                        return '';
+                    }
                 },
             }),
         );
