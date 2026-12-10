@@ -31,6 +31,7 @@ npm run packs:evaluate    # re-run the interview packs' evaluation sets, structu
 npm run packs:evaluate -- --no-packs --reconcile   # the reconcile step's sets (2.5): its structural record beside them
 npm run packs:evaluate -- --no-packs --research    # the research agent's sets (2.6): its structural record beside them
 npm run redteam:injection -- --out redteam-out   # the injection corpus against the REAL model (the nightly workflow runs it; needs a key and a budget)
+npm run launch:check -- --env-file <path>   # the launch checklist: every public-launch gate PASS / FAIL / NOT RECORDED; exits 1 until all pass (never a CI check); -- --write-doc regenerates docs/launch-reviews/launch-checklist.md
 npm run packs:evaluate -- --no-packs --rephrase    # "Ask me this differently"'s set (2.H): its structural record beside it
 npm run packs:evaluate -- --no-packs --sources     # source fact extraction's set (4.0): its structural record beside it
 npm run packs:evaluate -- --no-packs --bible-facts # bible fact extraction's set (4.1): five synthetic bibles, its structural record beside it
@@ -2753,6 +2754,19 @@ the guard refused is passed over at once and counted there too. The
   codes held by CHECKs, never enums. `EMAILS=off` queues and sends nothing (`jest.setup.js` sets it). An E2E spec
   that is not about onboarding signs up with `signUp` (which skips it); `signUpToWelcome` stays on the page; both go
   in through the test sign-in's form.
+- **The launch checklist (D5, D11, D16, D41).** Every gate a public launch waits on is data in
+  `src/lib/launch/checklist.ts` (`LAUNCH_GATES`), judged one of three ways: CONFIG against the production env file
+  the operator passes (`--env-file`; read by `parseEnvText`, never into `process.env`, and refused inside the
+  repository unless git ignores it), reading presence and enumerated values only and REUSING the product's own
+  readings (`retentionMode`, `configuredSocialProviders`, `billingConfigProblems`, `resolveEmbeddingConfig`,
+  `productionConfigProblems`); REPO from the repository (every `GATE_REPORTS` gate and every pack judged by
+  production's own functions in production's mode, `'model'`, and the tables of the two review briefs); RECORD from
+  `docs/launch-reviews/launch-record.json`, a strict schema per gate (`record.ts`: the SHAPE of the act — 50 authors,
+  28 days, a target agreed before the start — is the schema's; a truthful bad OUTCOME is valid and fails its gate).
+  NO CONFIGURED VALUE IS EVER PRINTED: reasons name variables and rules, and `scrubValues` withholds any value found
+  in a line. A new gate is a `LAUNCH_GATES` entry (a RECORD gate also a `recordSchemas` entry), a worded
+  `REASON_TEXT` code, and `npm run launch:check -- --write-doc` (the doc is held in sync). It is not a CI check and
+  never becomes one: it fails until launch by design.
 - **Sanitising author text.** Every author-text write sanitises at the
   usecase layer before it is stored: plain text through `plainLine` /
   `plainBlock` (`src/lib/bible/text.ts`, over `sanitizePlainText`), rich text
