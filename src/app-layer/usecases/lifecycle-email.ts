@@ -1,0 +1,272 @@
+/**
+ * LIFECYCLE EMAILS (Phase 7.2, D44): the session reminder and the weekly progress note.
+ *
+ *   runLifecycleEmailDispatch   the hourly `lifecycle-email-dispatch` job (payload `{}`).
+ *     1. DISCOVERY, across workspaces, ids only, under the closed bypass `lifecycle-email-discovery`: the live
+ *        workspaces in id order from the job's round-robin cursor (`JobCursor`, `fromCursor`), a bounded number a
+ *        tick, so every workspace is reached within ⌈workspaces ÷ `LIFECYCLE_WORKSPACES_PER_TICK`⌉ hours.
+ *     2. Each workspace through `servedWorkspace` (one workspace's failure is logged with a code, counted and
+ *        skipped). Its members' choices and whether each address is verified are read first (`email-preferences`):
+ *        a member who receives neither category costs the workspace nothing more. For the rest, inside the
+ *        workspace's context: a WEEKLY note is due when last week (Monday to Monday, UTC) holds any activity of
+ *        theirs; a REMINDER is due when their last answer (else the day they joined) is between
+ *        `REMINDER_IDLE_DAYS` and `REMINDER_GIVE_UP_DAYS` old. Each due email is CLAIMED in the ledger
+ *        (`LifecycleEmail`, unique per member, category and period — a reminder's period is the idle stretch, so
+ *        an idle member is reminded once, not every hour) and only a claim this tick made is queued.
+ *     3. Rows still QUEUED from an earlier tick (their job was lost) are queued again.
+ *
+ *   runLifecycleEmail           the `lifecycle-email` job (payload: the workspace and the ledger row, ids only).
+ *     Reads everything again as it stands NOW — the membership, the choice, the verified address, the activity —
+ *     and skips with a recorded reason when any no longer holds (unsubscribed since, active again, nothing to
+ *     report). The row is settled SENT by a conditional update BEFORE the send (so two workers send once, and a
+ *     crash after it sends nothing twice); a send that throws marks it FAILED. Nothing retries a failed send: a
+ *     missed reminder is better than a repeated one.
+ *
+ * WHAT THE EMAIL CARRIES (rule 4): counts, a number of days, and for a reminder the bible's own kind and field
+ * labels (`nextTopic`). No title, no name, no answer; the link is the deployment's root. See `templates.ts`.
+ *
+ * `EMAILS=off` dispatches and sends nothing.
+ */
+import { randomUUID } from 'node:crypto';
+import { logEvent } from '@/app-layer/events/audit';
+import { enqueue } from '@/app-layer/jobs/queue';
+import { servedWorkspace } from '@/app-layer/jobs/workspace-isolation';
+import { BibleElementRepository, BibleFieldRepository } from '@/app-layer/repositories/bible.repository';
+import { BookRepository } from '@/app-layer/repositories/book.repository';
+import { JobCursorRepository, fromCursor } from '@/app-layer/repositories/job-cursor.repository';
+import { LifecycleDiscoveryRepository, LifecycleEmailRepository } from '@/app-layer/repositories/lifecycle-email.repository';
+import { getTemplate } from '@/lib/bible/templates';
+import { runInWorkspaceContext, runWithoutRls, type PrismaTx } from '@/lib/db/rls-middleware';
+import { unsubscribeLinks } from '@/lib/email/links';
+import { hasProgress, sessionReminderEmail, weeklyProgressEmail, type ReminderTopic } from '@/lib/email/templates';
+import {
+    EMAIL_CATEGORY_DEFAULTS,
+    LIFECYCLE_EMAIL_CATEGORIES,
+    LIFECYCLE_REQUIRES_VERIFIED_EMAIL,
+    idlePeriodKey,
+    isLifecycleEmailCategory,
+    lastFullWeek,
+    reminderDue,
+    weekRangeOf,
+    wholeDaysBetween,
+    type LifecycleEmailCategory,
+    type LifecycleEmailReason,
+} from '@/lib/email/vocabulary';
+import { sendEmail, type EmailDelivery, type EmailMessage } from '@/lib/mailer';
+import { logger } from '@/lib/observability/logger';
+import { safeErrorMeta } from '@/lib/observability/safe-error';
+import { nextTopic } from '@/lib/onboarding/next-topic';
+import { emailsOn } from './account-email';
+
+/** Workspaces visited at most a tick. */
+export const LIFECYCLE_WORKSPACES_PER_TICK = 200;
+/** Members considered at most a workspace (oldest first). */
+export const LIFECYCLE_MEMBERS_MAX = 50;
+/** Lost rows queued again at most a workspace a tick. */
+export const LIFECYCLE_REQUEUE_MAX = 20;
+/** A row QUEUED this long was lost by its job. */
+export const LIFECYCLE_QUEUED_STALE_MS = 2 * 60 * 60 * 1000;
+export const LIFECYCLE_CURSOR = 'lifecycle-email-dispatch';
+
+export interface LifecycleDeps {
+    now?: Date;
+    enqueue?: (payload: { workspaceId: string; emailId: string }) => Promise<unknown>;
+    send?: (msg: EmailMessage) => Promise<EmailDelivery>;
+    /** Tests: the workspaces a tick may visit (their own), so a shared database's other tenants are left alone. */
+    onlyWorkspaces?: ReadonlySet<string>;
+}
+
+export interface LifecycleDispatchResult {
+    workspaces: number;
+    failedWorkspaces: number;
+    claimed: number;
+    requeued: number;
+    queued: number;
+    enqueueFailed: number;
+}
+
+interface Recipient {
+    userId: string;
+    verified: boolean;
+    categories: Set<LifecycleEmailCategory>;
+}
+
+/** Each member's standing as a recipient: verified, and the categories they receive. */
+async function recipientsOf(userIds: readonly string[]): Promise<Map<string, Recipient>> {
+    if (userIds.length === 0) return new Map();
+    return runWithoutRls({ reason: 'email-preferences' }, async (db) => {
+        const users = await db.user.findMany({ where: { id: { in: [...userIds] } }, select: { id: true, emailVerified: true }, take: userIds.length });
+        const prefs = await db.emailPreference.findMany({
+            where: { userId: { in: [...userIds] } },
+            select: { userId: true, category: true, subscribed: true },
+            take: userIds.length * LIFECYCLE_EMAIL_CATEGORIES.length,
+        });
+        const chosen = new Map(prefs.map((p) => [`${p.userId}\u0000${p.category}`, p.subscribed]));
+        const out = new Map<string, Recipient>();
+        for (const u of users) {
+            const categories = new Set(LIFECYCLE_EMAIL_CATEGORIES.filter((c) => chosen.get(`${u.id}\u0000${c}`) ?? EMAIL_CATEGORY_DEFAULTS[c]));
+            out.set(u.id, { userId: u.id, verified: u.emailVerified !== null, categories });
+        }
+        return out;
+    });
+}
+
+function receives(r: Recipient | undefined): r is Recipient {
+    return !!r && r.categories.size > 0 && (r.verified || !LIFECYCLE_REQUIRES_VERIFIED_EMAIL);
+}
+
+async function lastActiveAt(db: PrismaTx, workspaceId: string, member: { userId: string; createdAt: Date }): Promise<Date> {
+    return (await LifecycleEmailRepository.lastAnswerAt(db, workspaceId, member.userId)) ?? member.createdAt;
+}
+
+/** One workspace's part of a tick: the ledger rows to queue (claimed now, or lost earlier). */
+export async function dispatchWorkspace(workspaceId: string, now: Date): Promise<{ claimed: string[]; requeued: string[] }> {
+    const scope = { requestId: randomUUID(), workspaceId };
+    const members = await runInWorkspaceContext(scope, (db) => LifecycleEmailRepository.members(db, workspaceId, LIFECYCLE_MEMBERS_MAX));
+    const recipients = await recipientsOf(members.map((m) => m.userId));
+    const week = lastFullWeek(now);
+    return runInWorkspaceContext(scope, async (db) => {
+        const claimed: string[] = [];
+        for (const member of members) {
+            const r = recipients.get(member.userId);
+            if (!receives(r)) continue;
+            if (r.categories.has('WEEKLY_PROGRESS') && hasProgress(await LifecycleEmailRepository.progress(db, workspaceId, member.userId, week.from, week.to))) {
+                const id = await LifecycleEmailRepository.claim(db, { workspaceId, userId: member.userId, category: 'WEEKLY_PROGRESS', periodKey: week.periodKey });
+                if (id) claimed.push(id);
+            }
+            if (r.categories.has('SESSION_REMINDER')) {
+                const last = await lastActiveAt(db, workspaceId, member);
+                if (reminderDue(last, now)) {
+                    const id = await LifecycleEmailRepository.claim(db, { workspaceId, userId: member.userId, category: 'SESSION_REMINDER', periodKey: idlePeriodKey(last) });
+                    if (id) claimed.push(id);
+                }
+            }
+        }
+        const lost = await LifecycleEmailRepository.listQueuedBefore(db, workspaceId, new Date(now.getTime() - LIFECYCLE_QUEUED_STALE_MS), LIFECYCLE_REQUEUE_MAX);
+        return { claimed, requeued: lost.map((l) => l.id) };
+    });
+}
+
+export async function runLifecycleEmailDispatch(deps: LifecycleDeps = {}): Promise<LifecycleDispatchResult> {
+    const result: LifecycleDispatchResult = { workspaces: 0, failedWorkspaces: 0, claimed: 0, requeued: 0, queued: 0, enqueueFailed: 0 };
+    if (!deps.enqueue && !emailsOn()) return result;
+    const now = deps.now ?? new Date();
+    const queue = deps.enqueue ?? ((payload: { workspaceId: string; emailId: string }) => enqueue('lifecycle-email', payload));
+
+    const found = await runWithoutRls({ reason: 'lifecycle-email-discovery' }, async (db) => {
+        const cursor = await JobCursorRepository.read(db, LIFECYCLE_CURSOR);
+        return fromCursor(
+            cursor,
+            LIFECYCLE_WORKSPACES_PER_TICK,
+            (c, take) => LifecycleDiscoveryRepository.after(db, c, take),
+            (c, take) => LifecycleDiscoveryRepository.upTo(db, c, take),
+        );
+    });
+    const visit = deps.onlyWorkspaces ? found.items.filter((w) => deps.onlyWorkspaces!.has(w.workspaceId)) : found.items;
+
+    for (const { workspaceId } of visit) {
+        result.workspaces++;
+        const served = await servedWorkspace('lifecycle-email-dispatch', { workspaceId }, () => dispatchWorkspace(workspaceId, now));
+        if (!served) {
+            result.failedWorkspaces++;
+            continue;
+        }
+        result.claimed += served.claimed.length;
+        result.requeued += served.requeued.length;
+        for (const emailId of [...served.claimed, ...served.requeued]) {
+            try {
+                await queue({ workspaceId, emailId });
+                result.queued++;
+            } catch (err) {
+                // The row stays QUEUED: a later tick queues it again (`LIFECYCLE_QUEUED_STALE_MS`).
+                result.enqueueFailed++;
+                logger.warn('lifecycle-email.enqueue_failed', { component: 'lifecycle-email', workspaceId, emailId, ...safeErrorMeta(err) });
+            }
+        }
+    }
+    // The cursor moves to the last workspace this tick REACHED (never past one it did not).
+    if (found.items.length > 0) await runWithoutRls({ reason: 'lifecycle-email-discovery' }, (db) => JobCursorRepository.save(db, LIFECYCLE_CURSOR, found.next));
+    logger.info('lifecycle-email.dispatch_done', { component: 'lifecycle-email', ...result });
+    return result;
+}
+
+export type LifecycleSendOutcome = 'SENT' | 'GONE' | 'ALREADY_SETTLED' | LifecycleEmailReason;
+
+async function topicOf(db: PrismaTx, workspaceId: string): Promise<ReminderTopic | null> {
+    const [book] = await BookRepository.list(db, workspaceId, 1);
+    if (!book) return null;
+    const topic = nextTopic({
+        counts: await BibleElementRepository.countByKind(db, workspaceId, book.id),
+        filled: await BibleFieldRepository.filledKeysByKind(db, workspaceId, book.id),
+        template: getTemplate,
+    });
+    return topic ? { kindLabel: topic.kindLabel, fieldLabel: topic.fieldLabel } : null;
+}
+
+/** The `lifecycle-email` job's work. Never throws for a condition of the row: every ending is a recorded outcome. */
+export async function runLifecycleEmail(payload: { workspaceId: string; emailId: string }, deps: LifecycleDeps = {}): Promise<LifecycleSendOutcome> {
+    const now = deps.now ?? new Date();
+    const { workspaceId } = payload;
+    const scope = { requestId: randomUUID(), workspaceId };
+    const row = await runInWorkspaceContext(scope, (db) => LifecycleEmailRepository.find(db, workspaceId, payload.emailId));
+    if (!row) return 'GONE';
+    if (row.status !== 'QUEUED') return 'ALREADY_SETTLED';
+    if (!isLifecycleEmailCategory(row.category)) return 'GONE';
+    const category = row.category;
+
+    const skip = async (reason: LifecycleEmailReason): Promise<LifecycleSendOutcome> => {
+        await runInWorkspaceContext(scope, (db) => LifecycleEmailRepository.settle(db, workspaceId, row.id, { status: 'SKIPPED', reason }, now));
+        logger.info('lifecycle-email.skipped', { component: 'lifecycle-email', workspaceId, emailId: row.id, category, reason });
+        return reason;
+    };
+    if (!deps.send && !emailsOn()) return skip('EMAILS_OFF');
+
+    const contact = await runWithoutRls({ reason: 'email-preferences' }, async (db) => {
+        const user = await db.user.findUnique({ where: { id: row.userId }, select: { id: true, email: true, emailVerified: true } });
+        if (!user) return null;
+        const pref = await db.emailPreference.findUnique({ where: { userId_category: { userId: user.id, category } }, select: { subscribed: true } });
+        return { email: user.email, verified: user.emailVerified !== null, subscribed: pref?.subscribed ?? EMAIL_CATEGORY_DEFAULTS[category] };
+    });
+    if (!contact) return skip('NOT_A_MEMBER');
+    if (!contact.subscribed) return skip('UNSUBSCRIBED');
+    if (LIFECYCLE_REQUIRES_VERIFIED_EMAIL && !contact.verified) return skip('EMAIL_UNVERIFIED');
+
+    const links = unsubscribeLinks(row.userId, category);
+    const built = await runInWorkspaceContext(scope, async (db): Promise<EmailMessage | LifecycleEmailReason> => {
+        const member = await LifecycleEmailRepository.membership(db, workspaceId, row.userId);
+        if (!member) return 'NOT_A_MEMBER';
+        if (category === 'WEEKLY_PROGRESS') {
+            const range = weekRangeOf(row.periodKey);
+            if (!range) return 'NO_ACTIVITY';
+            const progress = await LifecycleEmailRepository.progress(db, workspaceId, row.userId, range.from, range.to);
+            return hasProgress(progress) ? weeklyProgressEmail(contact.email, { progress, links }) : 'NO_ACTIVITY';
+        }
+        const last = await lastActiveAt(db, workspaceId, member);
+        // They answered since this was queued (or the stretch is another one): no reminder for a stretch that ended.
+        if (idlePeriodKey(last) !== row.periodKey || !reminderDue(last, now)) return 'ACTIVE_AGAIN';
+        return sessionReminderEmail(contact.email, { idleDays: wholeDaysBetween(last, now), topic: await topicOf(db, workspaceId), links });
+    });
+    if (typeof built === 'string') return skip(built);
+
+    // The claim: SENT before the send, so nothing is ever sent twice.
+    const mine = await runInWorkspaceContext(scope, async (db) => {
+        if (!(await LifecycleEmailRepository.settle(db, workspaceId, row.id, { status: 'SENT' }, now))) return false;
+        await logEvent(scope, { action: 'LIFECYCLE_EMAIL_SENT', entityType: 'LifecycleEmail', entityId: row.id, details: { category, periodKey: row.periodKey, userId: row.userId } }, { db, actorType: 'SYSTEM' });
+        return true;
+    });
+    if (!mine) return 'ALREADY_SETTLED';
+    try {
+        const { delivered } = await (deps.send ?? sendEmail)(built);
+        if (!delivered) {
+            // The console sink: nobody received it. Recorded, so the ledger never says SENT for a dropped email.
+            await runInWorkspaceContext(scope, (db) => LifecycleEmailRepository.unsend(db, workspaceId, row.id, { status: 'SKIPPED', reason: 'NOT_DELIVERED' }, now));
+            return 'NOT_DELIVERED';
+        }
+    } catch (err) {
+        await runInWorkspaceContext(scope, (db) => LifecycleEmailRepository.unsend(db, workspaceId, row.id, { status: 'FAILED', reason: 'SEND_FAILED' }, now));
+        logger.warn('lifecycle-email.send_failed', { component: 'lifecycle-email', workspaceId, emailId: row.id, category, ...safeErrorMeta(err) });
+        return 'SEND_FAILED';
+    }
+    logger.info('lifecycle-email.sent', { component: 'lifecycle-email', workspaceId, emailId: row.id, category });
+    return 'SENT';
+}

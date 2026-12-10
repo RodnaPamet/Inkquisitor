@@ -38,6 +38,7 @@ import { cleanLine } from '@/lib/text-utils';
 import { MembershipRepository } from '@/app-layer/repositories/membership.repository';
 import { UserRepository } from '@/app-layer/repositories/user.repository';
 import { WorkspaceRepository, createWorkspaceWithDek } from '@/app-layer/repositories/workspace.repository';
+import { enqueueAccountEmail } from './account-email';
 
 /** Why sign-up refused, as a code a page can translate (sent in `error.details.reason`). */
 export type SignUpRefusal =
@@ -203,6 +204,8 @@ export interface SignUpDeps {
     /** The breached-password check. Defaults to the HIBP range API; tests pass a stub. */
     breachCheck?: (password: string) => Promise<BreachedPasswordCheckResult>;
     requestId?: string;
+    /** Queue the welcome email (Phase 7.2). Defaults to the `account-email` job; tests pass a recorder. */
+    welcome?: (userId: string) => Promise<unknown>;
 }
 
 function defaultWorkspaceName(name: string | null, email: string): string {
@@ -238,7 +241,7 @@ export async function signUpWithPassword(input: SignUpInput, deps: SignUpDeps = 
     }
 
     const passwordHash = await hashPassword(input.password);
-    return provisionAccountWithWorkspace({
+    const created = await provisionAccountWithWorkspace({
         email,
         name,
         passwordHash,
@@ -246,6 +249,10 @@ export async function signUpWithPassword(input: SignUpInput, deps: SignUpDeps = 
         workspaceName: (input.workspaceName && cleanLine(input.workspaceName)) || defaultWorkspaceName(name, email),
         requestId: deps.requestId,
     });
+    // Phase 7.2 (D44): the welcome email, which asks this unproved address to confirm itself. Queued after the account
+    // is committed and never awaited into a failure: a sign-up does not fail because an email could not be queued.
+    await (deps.welcome ?? ((userId: string) => enqueueAccountEmail(userId, 'WELCOME')))(created.userId);
+    return created;
 }
 
 // ─── Google ─────────────────────────────────────────────────────────
@@ -323,5 +330,7 @@ export async function resolveGoogleSignIn(identity: GoogleIdentity, requestId?: 
         google: { providerAccountId: identity.providerAccountId },
         requestId,
     });
+    // The welcome email; Google proved the address, so it carries no confirmation link.
+    await enqueueAccountEmail(created.userId, 'WELCOME');
     return { userId: created.userId, outcome: 'created' };
 }

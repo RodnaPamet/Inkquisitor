@@ -23,7 +23,17 @@ import { logger } from '@/lib/observability/logger';
 
 export type UserAuthAction = Extract<
     AuditAction,
-    'USER_SIGNED_IN' | 'USER_SIGN_IN_FAILED' | 'USER_SIGNED_OUT' | 'SESSION_REVOKED' | 'ACCOUNT_LINKED' | 'ACCOUNT_CLAIMED'
+    | 'USER_SIGNED_IN'
+    | 'USER_SIGN_IN_FAILED'
+    | 'USER_SIGNED_OUT'
+    | 'SESSION_REVOKED'
+    | 'ACCOUNT_LINKED'
+    | 'ACCOUNT_CLAIMED'
+    | 'EMAIL_VERIFICATION_SENT'
+    | 'EMAIL_VERIFIED'
+    | 'PASSWORD_RESET_REQUESTED'
+    | 'PASSWORD_RESET_COMPLETED'
+    | 'EMAIL_PREFERENCE_CHANGED'
 >;
 
 export async function recordUserAuthEvent(input: {

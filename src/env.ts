@@ -95,6 +95,11 @@ export const env = createEnv({
         // sample. A quality tool for the product's owner, not an author feature:
         // on outside production unless set; in production only when set `on`.
         PROSE_REVIEW: z.enum(['on', 'off']).optional(),
+        // Email (Phase 7.2, D44): `off` queues and sends no email at all — the
+        // welcome and verification emails, password-reset links, session
+        // reminders and weekly progress notes. For an install with no mail
+        // server, and for the test suites, which reach none. On by default.
+        EMAILS: z.enum(['on', 'off']).optional(),
 
         // ── Field encryption (Phase 0.3) ──
         // The master key-encryption key: wraps every workspace's data key.
@@ -310,6 +315,7 @@ export const env = createEnv({
         GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET,
         PASSWORD_BREACH_CHECK: process.env.PASSWORD_BREACH_CHECK,
         PROSE_CHECKS: process.env.PROSE_CHECKS,
+        EMAILS: process.env.EMAILS,
         PROSE_REVIEW: process.env.PROSE_REVIEW,
         DATA_ENCRYPTION_KEY: process.env.DATA_ENCRYPTION_KEY,
         LOG_LEVEL: process.env.LOG_LEVEL,

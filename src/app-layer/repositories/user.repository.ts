@@ -20,6 +20,11 @@ export const UserRepository = {
         return db.user.findUnique({ where: { id }, select: { id: true, email: true, name: true, image: true } });
     },
 
+    /** Where to write to a person, and whether the address is proved (Phase 7.2: the email jobs). */
+    findContact(db: Db, id: string) {
+        return db.user.findUnique({ where: { id }, select: { id: true, email: true, emailVerified: true } });
+    },
+
     create(db: Db, data: { email: string; name: string | null; passwordHash: string | null; emailVerified: Date | null; image?: string | null }) {
         return db.user.create({ data, select: { id: true, email: true } });
     },

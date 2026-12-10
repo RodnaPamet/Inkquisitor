@@ -225,7 +225,9 @@
             "description": "Welcome back to {app}.",
             "submit": "Sign in",
             "noAccount": "No account yet?",
-            "toSignUp": "Create one"
+            "toSignUp": "Create one",
+            "forgot": "Forgot your password?",
+            "resetDone": "Your password was changed. Sign in with the new one."
         },
         "signup": {
             "title": "Create your account",
@@ -249,6 +251,42 @@
             "passwordTooLong": "The password is too long: at most {max} characters (fewer for letters outside the basic Latin alphabet).",
             "passwordBreached": "This password has appeared in a data breach. Choose another.",
             "invalidEmail": "Enter a valid email address."
+        },
+        "forgot": {
+            "metaTitle": "Reset your password — Inkquisitor",
+            "title": "Reset your password",
+            "description": "Enter your account's email address and we will send a link to choose a new password.",
+            "submit": "Send the link",
+            "sent": "If an account with a password uses that address, a link is on its way. It works once, for an hour.",
+            "toLogin": "Back to sign in"
+        },
+        "reset": {
+            "metaTitle": "Choose a new password — Inkquisitor",
+            "title": "Choose a new password",
+            "description": "Setting a new password signs every browser out of your account.",
+            "newPassword": "New password",
+            "submit": "Set the password",
+            "missing": "This page needs the link from the email. Ask for a new one.",
+            "requestNew": "Ask for a new link",
+            "errors": {
+                "TOKEN_INVALID": "This link does not work, or was already used. Ask for a new one.",
+                "TOKEN_EXPIRED": "This link has expired. Ask for a new one."
+            }
+        },
+        "verify": {
+            "metaTitle": "Confirm your email — Inkquisitor",
+            "title": "Confirm your email address",
+            "working": "One moment…",
+            "done": "Your email address is confirmed.",
+            "signIn": "Sign in to confirm your email address. The link keeps working after you do.",
+            "toSignIn": "Sign in",
+            "toApp": "Open Inkquisitor",
+            "errors": {
+                "INVALID": "This link does not work, or was already used. You can send a new one from Settings.",
+                "EXPIRED": "This link has expired. You can send a new one from Settings.",
+                "OTHER_ACCOUNT": "This link belongs to a different account. Sign out, sign in with that account and open the link again.",
+                "generic": "Something went wrong. Try again."
+            }
         }
     },
     "noWorkspace": {
@@ -3428,6 +3466,162 @@
             "keep": "Keep my subscription",
             "help": "Keeping it renews it as before. Nothing renews it unless you choose to.",
             "kept": "The subscription will renew as before."
+        }
+    },
+    "emails": {
+        "welcome": {
+            "subject": "Welcome to Inkquisitor",
+            "intro": "Your account and your workspace are ready.",
+            "how": "Inkquisitor asks, you answer, and your answers become your book bible. Start with a sentence or two about your book and the first five questions follow.",
+            "verify": "Please confirm this email address. The link works for {hours} hours.",
+            "action": "Open Inkquisitor",
+            "promise": "Inkquisitor never writes your manuscript. Every change to your bible is yours to accept."
+        },
+        "verify": {
+            "subject": "Confirm your email address",
+            "intro": "Confirm this email address for your Inkquisitor account. The link works for {hours} hours.",
+            "action": "Confirm email address",
+            "ignore": "If you did not create an Inkquisitor account, you can ignore this email."
+        },
+        "reset": {
+            "subject": "Reset your Inkquisitor password",
+            "intro": "Someone asked to reset the password of the Inkquisitor account with this email address.",
+            "expiry": "The link works once, for {minutes} minutes. Setting a new password signs every browser out.",
+            "action": "Choose a new password",
+            "ignore": "If that was not you, ignore this email: your password stays as it is."
+        },
+        "reminder": {
+            "subject": "Your book has questions waiting",
+            "intro": "It has been {days} days since you last answered a question in Inkquisitor.",
+            "topic": "A good place to pick up: {kind}, {field}.",
+            "noTopic": "Your bible is where you left it.",
+            "action": "Open Inkquisitor"
+        },
+        "weekly": {
+            "subject": "Your week in Inkquisitor",
+            "intro": "Here is what you did last week.",
+            "questions": "Questions answered: {count}",
+            "bible": "Bible changes saved: {count}",
+            "scenes": "Scene versions saved: {count}",
+            "action": "Open Inkquisitor"
+        },
+        "footer": {
+            "SESSION_REMINDER": "You get this because you turned on session reminders.",
+            "WEEKLY_PROGRESS": "You get this because you turned on the weekly progress email.",
+            "action": "Unsubscribe"
+        }
+    },
+    "onboarding": {
+        "meta": {
+            "welcome": "Welcome — Inkquisitor"
+        },
+        "welcome": {
+            "title": "Tell us about your book",
+            "description": "A sentence or a page: whatever you have. Five questions follow, each with a suggested answer you can take or change.",
+            "concept": "Your concept",
+            "conceptHelp": "Paste or type it. It becomes the summary of your book's premise entry, and you can change it at any time.",
+            "conceptCount": "{count} of {max} characters",
+            "bookTitle": "Working title",
+            "bookTitleHelp": "Optional. You can name the book later.",
+            "genre": "Genre",
+            "audience": "Audience",
+            "submit": "Ask me the first five questions",
+            "resume": "Go to my first session",
+            "started": "You have already started a book here.",
+            "skip": "Skip for now",
+            "readerNote": "You can read this workspace's books. Someone who may edit it starts a new one.",
+            "toBooks": "Go to books",
+            "ai": "Your concept is sent to the AI model as data to word the questions. Inkquisitor never writes your manuscript."
+        },
+        "genres": {
+            "literary": "Literary",
+            "general": "General fiction",
+            "romance": "Romance",
+            "crime": "Crime and mystery",
+            "science_fiction": "Science fiction",
+            "fantasy": "Fantasy",
+            "horror": "Horror",
+            "historical": "Historical",
+            "other": "Something else, or not sure"
+        },
+        "audiences": {
+            "adult": "Adult",
+            "young_adult": "Young adult",
+            "middle_grade": "Middle grade",
+            "unsure": "Not sure yet"
+        },
+        "sample": {
+            "title": "Or look around first",
+            "description": "The sample book is a small, unfinished bible you can open, question and edit. It counts as one of your plan's books; delete it when you are done.",
+            "add": "Add the sample book",
+            "open": "Open the sample book",
+            "badge": "Sample",
+            "noRoom": "Your plan's books are all in use, so the sample book cannot be added."
+        },
+        "errors": {
+            "CONCEPT_EMPTY": "Write something about your book first.",
+            "CONCEPT_TOO_LONG": "That is too long for this box. Keep it under {max} characters; a longer document can be imported on the book's page as a concept note.",
+            "PLAN_LIMIT_EXCEEDED": "Your plan's books are all in use. Delete a book (the sample book, for example) or change your plan to start another.",
+            "SAMPLE_BOOK_EXISTS": "This workspace already has the sample book.",
+            "SAMPLE_BOOK_FAILED": "The sample book could not be made. Try again.",
+            "generic": "Something went wrong. Try again."
+        },
+        "tour": {
+            "title": "A quick tour",
+            "progress": "{seen} of {total} seen",
+            "dismiss": "Hide the tour",
+            "done": "Got it",
+            "steps": {
+                "BIBLE": {
+                    "title": "Your bible",
+                    "body": "Each card on this page is a kind of entry: premise, characters, settings and more. What you accept from a session lands here, and every change keeps its history.",
+                    "action": "Got it"
+                },
+                "CANVAS": {
+                    "title": "The canvas",
+                    "body": "The maps draw the same entries: who is tied to whom, the plot's beats, the timeline. Moving a card there changes the bible, not a separate picture.",
+                    "action": "Open the relationship map"
+                },
+                "GRILL_NEXT": {
+                    "title": "What to grill next",
+                    "body": "When you are not sure what to work on, the interrogation page ranks the gaps in your book and proposes sessions.",
+                    "topic": "Right now the widest gap is {kind}: {field}.",
+                    "action": "See what to grill next"
+                }
+            }
+        }
+    },
+    "emailPrefs": {
+        "title": "Email",
+        "description": "Account emails (confirming your address, resetting your password) are always sent. These two are off until you turn them on.",
+        "address": "Your address: {email}",
+        "verified": "Confirmed",
+        "unverified": "Not confirmed yet",
+        "unverifiedHelp": "Reminders and progress emails are sent only to a confirmed address.",
+        "resend": "Send the confirmation link again",
+        "resent": "If a link was not sent in the last few minutes, a new one is on its way.",
+        "emailsOff": "This deployment does not send email.",
+        "categories": {
+            "SESSION_REMINDER": {
+                "label": "Session reminders",
+                "help": "One email when you have not answered a question for {days} days, naming a part of your bible to pick up. Never a word of your book."
+            },
+            "WEEKLY_PROGRESS": {
+                "label": "Weekly progress",
+                "help": "One email a week with counts of what you did. No week with nothing in it is sent."
+            }
+        },
+        "saved": "Saved",
+        "failed": "That could not be saved. Try again.",
+        "unsubscribe": {
+            "metaTitle": "Email preferences — Inkquisitor",
+            "title": "Email preferences",
+            "working": "One moment…",
+            "done": "You will no longer get this email: {category}.",
+            "undone": "Turned back on: {category}.",
+            "undo": "Turn it back on",
+            "invalid": "This link does not work. You can change your email preferences in Settings.",
+            "toApp": "Open Inkquisitor"
         }
     }
 }

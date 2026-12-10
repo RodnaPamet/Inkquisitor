@@ -29,6 +29,8 @@ delete process.env.STRIPE_WEBHOOK_SECRET;
 // (`enqueueProseCheck`), so a save in an unrelated suite opens no Redis
 // connection the open-handle environment would then fail it for.
 process.env.PROSE_CHECKS = process.env.PROSE_CHECKS || 'off';
+// Phase 7.2: no email job is queued by a suite that did not ask for one (a sign-up would otherwise reach Redis).
+process.env.EMAILS = process.env.EMAILS || 'off';
 
 // Quiet logs: the structured logger writes JSON to stdout, which buries test
 // output. A suite that asserts on log lines builds its own logger against a

@@ -53,6 +53,10 @@ model Book {
   /// Phase 6.H-a (#82): the book details' version. Every PATCH names it (409 VERSION_CONFLICT on a mismatch) and a change
   /// bumps it, under the advisory lock `book-details:<bookId>`; the bundle import's book details take the same lock.
   version      Int       @default(1)
+  /// Phase 7.2 (D44): the sample book, seeded on request for exploration and labelled as such wherever a book is
+  /// named. An ordinary book in every other way: it counts against the plan's book limit and is the author's to edit
+  /// or delete. Set only by `createSampleBook`, never by a request body.
+  sample       Boolean   @default(false)
   /// Set when the book is deleted (Phase 1.H): it leaves every list and
   /// route at once, its OWNER may restore it for 30 days, and the daily
   /// `book-purge` job then deletes it and everything in it for good.
@@ -64,6 +68,7 @@ model Book {
   elements             BibleElement[]
   /// 7.1 review (#97): this book chosen to stay writable past the plan's book limit.
   writableChoice       BookWritableChoice?
+  onboardingStates     OnboardingState[]
   relations            BibleRelation[]
   versions             BibleEntryVersion[]
   vectorEmbeddings     VectorEmbedding[]

@@ -115,6 +115,14 @@ export const SCHEDULED_JOBS: readonly ScheduleDefinition[] = [
         description: 'Delete the files of exports past their retention: 30 days for the newest of each kind per book, at once for an older one (Phase 6.2).',
         defaultPayload: {},
     },
+    {
+        // Hourly, off the hour (Phase 7.2, D44): a reminder is due by the day and a weekly note by the week, so an
+        // hour's lateness is nothing; the cursor walks every workspace across ticks.
+        name: 'lifecycle-email-dispatch',
+        pattern: '19 * * * *',
+        description: 'Queue the session reminders and weekly progress notes that are due (Phase 7.2).',
+        defaultPayload: {},
+    },
 ];
 
 /**

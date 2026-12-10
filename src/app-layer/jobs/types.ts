@@ -181,6 +181,31 @@ export interface ExportBuildPayload {
  */
 export type ExportRetentionPayload = Record<string, never>;
 
+/**
+ * One account email (Phase 7.2, D44): the person's id and the kind (WELCOME, VERIFY, PASSWORD_RESET), never an
+ * address and never a token — the link's token is minted by the executor (`usecases/account-email.ts`), so no raw
+ * token is ever stored in Redis.
+ */
+export interface AccountEmailPayload {
+    userId: string;
+    kind: 'WELCOME' | 'VERIFY' | 'PASSWORD_RESET';
+}
+
+/**
+ * Phase 7.2 (D44): the hourly lifecycle email dispatcher. No payload: it walks the live workspaces from its cursor
+ * and finds the reminders and weekly notes due itself (`usecases/lifecycle-email.ts`).
+ */
+export type LifecycleEmailDispatchPayload = Record<string, never>;
+
+/**
+ * One lifecycle email (Phase 7.2, D44): the ledger row's id and its workspace, never an address or a figure. The
+ * executor reads everything again as it stands and sends at most once (`usecases/lifecycle-email.ts`).
+ */
+export interface LifecycleEmailPayload {
+    workspaceId: string;
+    emailId: string;
+}
+
 export interface JobPayloadMap {
     heartbeat: HeartbeatPayload;
     'book-purge': BookPurgePayload;
@@ -200,6 +225,9 @@ export interface JobPayloadMap {
     'draft-read': DraftReadPayload;
     'export-build': ExportBuildPayload;
     'export-retention': ExportRetentionPayload;
+    'account-email': AccountEmailPayload;
+    'lifecycle-email-dispatch': LifecycleEmailDispatchPayload;
+    'lifecycle-email': LifecycleEmailPayload;
 }
 
 export type JobName = keyof JobPayloadMap;
@@ -356,6 +384,29 @@ export const JOB_DEFAULTS: Record<JobName, JobDefaults> = {
         backoff: { type: 'exponential', delay: 60_000 },
         removeOnComplete: 30,
         removeOnFail: 100,
+    },
+    'account-email': {
+        // A failed send (the mail server down) is retried twice. A retry mints a fresh link — a link is issued at
+        // most once per two minutes for an account, so a retry inside that gap sends nothing rather than a second
+        // email; the person asks again.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 30_000 },
+        removeOnComplete: 200,
+        removeOnFail: 200,
+    },
+    'lifecycle-email-dispatch': {
+        // One attempt: the next hour is the retry, and everything it would have queued is still due then.
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 0 },
+        removeOnComplete: 30,
+        removeOnFail: 100,
+    },
+    'lifecycle-email': {
+        // One attempt: a lifecycle email is sent at most once; a failed send is recorded on its row, never retried.
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 0 },
+        removeOnComplete: 200,
+        removeOnFail: 200,
     },
 };
 

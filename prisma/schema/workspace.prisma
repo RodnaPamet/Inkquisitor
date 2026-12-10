@@ -43,6 +43,9 @@ model Workspace {
   purgeAccountOf User? @relation("WorkspacePurgeAccountOf", fields: [purgeAccountOfId], references: [id], onDelete: SetNull)
 
   memberships       WorkspaceMembership[]
+  /// Phase 7.2 (D44): onboarding state per member, and the lifecycle emails sent about this workspace.
+  onboardingStates  OnboardingState[]
+  lifecycleEmails   LifecycleEmail[]
   books             Book[]
   /// Phase 6.3 (D40): the author bio, stored once a workspace and reused across its books.
   authorBioAnswers  AuthorBioAnswer[]

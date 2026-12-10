@@ -1,0 +1,65 @@
+// ─────────────────────────────────────────────────────────────────
+//  Onboarding and lifecycle email (Phase 7.2, decision D44).
+//
+//  Both tables are workspace-scoped (row-level security, the workspace's
+//  cascade). Neither holds a word an author wrote: ids, dates and TEXT
+//  codes held by CHECKs (7.H item 10: no enum value, so no two-deploy
+//  change). The account-level tables of 7.2 (`PasswordResetToken`,
+//  `EmailPreference`) are in auth.prisma.
+// ─────────────────────────────────────────────────────────────────
+
+/// One member's onboarding in one workspace: the book their concept became and its premise entry (for the
+/// page to link back to), whether they skipped the welcome page, and the guided tour's steps they have
+/// seen. Made on the first write; a member with no row has not begun.
+model OnboardingState {
+  id               String    @id @default(cuid())
+  workspaceId      String
+  userId           String
+  /// The book the welcome page made (cleared, alone, when the book is purged).
+  bookId           String?
+  /// The premise entry the first session asks about. No foreign key: read back through the bible's own
+  /// usecases, which answer 404 for one that is gone.
+  premiseElementId String?
+  skippedAt        DateTime?
+  /// Tour steps seen (`TOUR_STEPS`; CHECK: known codes only).
+  tourSeen         String[]  @default([])
+  tourDismissedAt  DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// The migration's action is `ON DELETE SET NULL ("bookId")` (only the id column), which Prisma cannot spell.
+  book      Book?     @relation(fields: [workspaceId, bookId], references: [workspaceId, id], onDelete: NoAction)
+
+  @@unique([workspaceId, userId])
+  @@index([userId])
+  @@index([workspaceId, bookId])
+}
+
+/// One lifecycle email to one member about one workspace (D44): the ledger that makes a send happen once.
+/// `periodKey` names what the email is about (a reminder's idle stretch, a progress week), unique with the
+/// member and the category, so a second dispatch of the same period writes nothing. Codes and dates only.
+model LifecycleEmail {
+  id          String    @id @default(cuid())
+  workspaceId String
+  userId      String
+  /// `LIFECYCLE_EMAIL_CATEGORIES` (CHECK).
+  category    String
+  periodKey   String
+  /// QUEUED, SENT, SKIPPED or FAILED (CHECK).
+  status      String    @default("QUEUED")
+  /// Why it was skipped or failed (`LIFECYCLE_EMAIL_REASONS`; CHECK), NULL otherwise.
+  reason      String?
+  createdAt   DateTime  @default(now())
+  /// When the row last moved (sent, skipped, failed).
+  settledAt   DateTime?
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, userId, category, periodKey])
+  @@index([userId])
+  @@index([workspaceId, status, createdAt])
+  @@index([workspaceId, userId, category, createdAt])
+}
