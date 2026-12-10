@@ -4,7 +4,7 @@
  * other is refused by name. A NAME, never an email address, and never read from the environment: it is configured
  * here and nowhere else, by a reviewed change.
  *
- * Null until the owner writes their name here. While it is null, every record is refused ("the owner's name is not
- * configured"), so no gate can pass on a record nobody may sign.
+ * Were it null, every record would be refused ("the owner's name is not configured"), so no gate could pass on a
+ * record nobody may sign. Set by the owner on 2026-12-10.
  */
-export const LAUNCH_RECORD_OWNER: string | null = null;
+export const LAUNCH_RECORD_OWNER: string | null = 'Ivaylo Ivanov';

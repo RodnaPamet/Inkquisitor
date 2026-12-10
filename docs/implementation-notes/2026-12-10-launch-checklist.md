@@ -100,7 +100,8 @@ configured once in the repository; it is `null` until the owner writes it, and w
 
 ## Owner questions
 
-1. **Your name for `LAUNCH_RECORD_OWNER`.** It is `null`, so every record is refused until it is set (a one-line
-   change in `src/lib/launch/owner.ts`, by a reviewed pull request).
+1. **Your name for `LAUNCH_RECORD_OWNER`.** Answered 2026-12-10: the owner's name is set in `src/lib/launch/owner.ts`
+   (were it `null`, every record would be refused).
 2. **7.4's env-file format.** Docker's `--env-file` or a dotenv file (Compose `env_file:`)? The checklist reads
    Docker's and refuses what the two read differently; the TEI prefixes end in a space, which only Docker's keeps.
+   Answered 2026-12-10: decided in 7.4 with the deployment; the checklist keeps Docker's format until then.
