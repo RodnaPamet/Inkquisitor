@@ -148,6 +148,8 @@ const LIST_QUERY_INDEXES: readonly ListQueryIndex[] = [
 
 /** Models read by a list query whose index the model's leading ones already give, → why. */
 const LIST_MODELS_INDEX_SUFFICIENT: Readonly<Record<string, string>> = {
+    JobCursor:
+        'the embedding backfill’s read of its per-workspace cursors (7.4, D41): by primary key (`name IN …`), at most 50 names a tick',
     User: 'the lifecycle email dispatcher’s read of one workspace’s members as recipients (7.2, D44): by primary key (`id IN …`), at most 50 ids a workspace',
     EmailPreference:
         'a person’s lifecycle email choices (7.2, D44): its unique `[userId, category]` leads with the person, and a person holds at most one row per category (two)',

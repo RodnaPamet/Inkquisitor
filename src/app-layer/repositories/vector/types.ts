@@ -166,6 +166,10 @@ export interface VectorStoreBackend {
     presentSources(db: VectorDb, workspaceId: string, embeddingRevision: string, sourceModel: string, sourceIds: readonly string[]): Promise<string[]>;
     /** Every vector of one source, every revision. */
     deleteSource(db: VectorDb, workspaceId: string, sourceModel: string, sourceId: string): Promise<number>;
+    /** How many vectors the workspace holds, by revision and source model (7.4: a model switch's coverage). */
+    revisionCounts(db: VectorDb, workspaceId: string): Promise<RevisionCount[]>;
+    /** Every vector of one revision in the workspace (7.4: an old model retired). Returns how many went. */
+    deleteRevision(db: VectorDb, workspaceId: string, embeddingRevision: string): Promise<number>;
     /**
      * Make the workspace's rows for `embeddingRevision` exactly the records the
      * batches yield, one transaction per batch through `inWorkspace`. Rows the
@@ -180,9 +184,18 @@ export interface VectorStoreBackend {
     ): Promise<RebuildOutcome & { seen: number }>;
 }
 
+/** One (revision, source model)'s vector count in a workspace. */
+export interface RevisionCount {
+    embeddingRevision: string;
+    sourceModel: string;
+    count: number;
+}
+
 /** Refusal reasons, each named so a caller and a log line can tell them apart. */
 export type VectorStoreRefusal =
     | 'PGVECTOR_NOT_INSTALLED'
+    /** 7.4: a retirement naming the revision still in use. */
+    | 'REVISION_IN_USE'
     /** The transaction is not `runInWorkspaceContext`'s for this workspace. */
     | 'NOT_IN_WORKSPACE_CONTEXT'
     | 'INVALID_RECORD'

@@ -321,9 +321,17 @@ describe('every Postgres the repository runs is deploy/postgres/Dockerfile', () 
         .filter((r) => isPostgresImage(r.image));
 
     it('the Compose Postgres is our line tag, built from deploy/postgres when absent', () => {
-        expect(compose.map((r) => r.where)).toEqual(['docker-compose.yml: postgres']);
-        expect(compose[0].image).toBe(LINE);
-        expect(compose[0].build).toEqual({ context: 'deploy/postgres' });
+        expect(compose.map((r) => r.where)).toEqual(['deploy/docker-compose.prod.yml: postgres', 'docker-compose.yml: postgres']);
+        const dev = compose.find((r) => r.where === 'docker-compose.yml: postgres');
+        expect(dev?.image).toBe(LINE);
+        expect(dev?.build).toEqual({ context: 'deploy/postgres' });
+    });
+
+    it('production runs the image the publish workflow built from that Dockerfile, by its immutable tag and digest (7.4)', () => {
+        const prod = compose.find((r) => r.where === 'deploy/docker-compose.prod.yml: postgres');
+        // Never the moving line tag and never a build on the VM: the per-build tag the publish workflow pushes, and its digest.
+        expect(prod?.image).toMatch(new RegExp(`^${OURS.replace(/[.]/g, '\\.')}:16-alpine-pgvector${PGVECTOR_VERSION.slice(1).replace(/[.]/g, '\\.')}-\\d{8}-[0-9a-f]{9}@sha256:[0-9a-f]{64}$`));
+        expect(prod?.build).toBeUndefined();
     });
 
     it('no workflow job runs a Postgres service or container image (none could carry the Dockerfile under test)', () => {

@@ -212,7 +212,7 @@ services:
         tmpfs:
             - /tmp
         # docs/exporter-sandbox.md: bubblewrap needs unprivileged user namespaces and its own mounts. The seccomp
-        # profile is Docker's default plus ONE rule for bubblewrap's six calls (never seccomp=unconfined;
+        # profile is Docker's default plus ONE rule for bubblewrap's six calls (seccomp is never turned off;
         # tests/unit/exporter-seccomp.test.ts); AppArmor's docker-default refuses the mounts (owner decision,
         # 2026-12-05); systempaths=unconfined lets the kernel mount a fresh /proc for the tool's PID namespace.
         security_opt:

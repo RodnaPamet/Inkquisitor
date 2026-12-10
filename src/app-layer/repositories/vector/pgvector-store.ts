@@ -60,6 +60,7 @@ import {
     VectorStoreError,
     keyOf,
     type RebuildOutcome,
+    type RevisionCount,
     type StoredVectorKey,
     type UpsertOutcome,
     type VectorDb,
@@ -423,6 +424,22 @@ export function createPgvectorStore(): VectorStoreBackend {
             return db.$executeRaw(Prisma.sql`
                 DELETE FROM ${TABLE}
                 WHERE "workspaceId" = ${workspaceId} AND "sourceModel" = ${sourceModel} AND "sourceId" = ${sourceId}`);
+        },
+
+        async revisionCounts(db, workspaceId): Promise<RevisionCount[]> {
+            await assertReady(db, workspaceId);
+            const rows = await db.$queryRaw<Array<{ embeddingRevision: string; sourceModel: string; n: bigint }>>(Prisma.sql`
+                SELECT "embeddingRevision", "sourceModel", count(*)::bigint AS n FROM ${TABLE}
+                WHERE "workspaceId" = ${workspaceId}
+                GROUP BY "embeddingRevision", "sourceModel"
+                ORDER BY "embeddingRevision" COLLATE "C", "sourceModel" COLLATE "C"`);
+            return rows.map((r) => ({ embeddingRevision: r.embeddingRevision, sourceModel: r.sourceModel, count: Number(r.n) }));
+        },
+
+        async deleteRevision(db, workspaceId, embeddingRevision) {
+            await assertReady(db, workspaceId);
+            return db.$executeRaw(Prisma.sql`
+                DELETE FROM ${TABLE} WHERE "workspaceId" = ${workspaceId} AND "embeddingRevision" = ${embeddingRevision}`);
         },
 
         async rebuildRevision(inWorkspace, workspaceId, embeddingRevision, batches): Promise<RebuildOutcome & { seen: number }> {

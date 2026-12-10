@@ -69,6 +69,7 @@ import {
     keyOf,
     type InWorkspace,
     type RebuildOutcome,
+    type RevisionCount,
     type StoredVectorKey,
     type UpsertOutcome,
     type VectorDb,
@@ -82,6 +83,7 @@ export { MAX_LIST_KEYS, MAX_SEARCH_K, MAX_UPSERT_BATCH, VectorStoreError };
 export type {
     InWorkspace,
     RebuildOutcome,
+    RevisionCount,
     StoredVectorKey,
     UpsertOutcome,
     VectorDb,
@@ -202,7 +204,7 @@ function boundedLimit(limit: number | undefined): number {
 
 // ─── Outcome metric ──────────────────────────────────────────────────
 
-type Operation = 'upsert' | 'search' | 'list_keys' | 'list_source_keys' | 'delete_source' | 'rebuild';
+type Operation = 'upsert' | 'search' | 'list_keys' | 'list_source_keys' | 'delete_source' | 'rebuild' | 'revision_counts' | 'delete_revision';
 let requestCounter: ReturnType<ReturnType<typeof metrics.getMeter>['createCounter']> | undefined;
 let requestDuration: ReturnType<ReturnType<typeof metrics.getMeter>['createHistogram']> | undefined;
 
@@ -244,6 +246,13 @@ export interface VectorRepository {
     presentSources(db: VectorDb, workspaceId: string, embeddingRevision: string, sourceModel: string, sourceIds: readonly string[]): Promise<string[]>;
     /** Every vector of one source row, every revision: call it in the transaction that deletes the row. */
     deleteSource(db: VectorDb, workspaceId: string, sourceModel: string, sourceId: string): Promise<number>;
+    /** The workspace's vectors counted by revision and source model (7.4: a model switch's coverage). */
+    revisionCounts(db: VectorDb, workspaceId: string): Promise<RevisionCount[]>;
+    /**
+     * Delete every vector of one revision (7.4: an old model RETIRED). Never the provider's current revision: a caller
+     * names the revision it keeps (`keep`), and asking to delete that one is refused `REVISION_IN_USE`.
+     */
+    deleteRevision(db: VectorDb, workspaceId: string, embeddingRevision: string, options: { keep: string }): Promise<number>;
     /**
      * Re-embed a whole revision: `inWorkspace` opens each transaction
      * (`(fn) => runInWorkspaceContext(ctx, fn)`).
@@ -333,6 +342,23 @@ export function createVectorRepository(store: VectorStoreBackend): VectorReposit
                 must(SOURCE_MODEL, sourceModel, 'sourceModel');
                 must(ROW_ID, sourceId, 'sourceId');
                 return store.deleteSource(db, workspaceId, sourceModel, sourceId);
+            });
+        },
+
+        revisionCounts(db, workspaceId) {
+            return observed('revision_counts', workspaceId, async () => {
+                must(WORKSPACE_ID, workspaceId, 'workspaceId');
+                return store.revisionCounts(db, workspaceId);
+            });
+        },
+
+        deleteRevision(db, workspaceId, embeddingRevision, options) {
+            return observed('delete_revision', workspaceId, async () => {
+                must(WORKSPACE_ID, workspaceId, 'workspaceId');
+                must(EMBEDDING_REVISION, embeddingRevision, 'embeddingRevision');
+                must(EMBEDDING_REVISION, options.keep, 'keep');
+                if (embeddingRevision === options.keep) throw new VectorStoreError('REVISION_IN_USE', 'the revision in use is never deleted');
+                return store.deleteRevision(db, workspaceId, embeddingRevision);
             });
         },
 

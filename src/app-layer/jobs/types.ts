@@ -118,6 +118,12 @@ export interface BibleFactsPayload {
 export type FactBackfillPayload = Record<string, never>;
 
 /**
+ * 7.4 (D41, #89): the embedding backfill after a model switch. No payload: it finds the live workspaces whose vectors
+ * of the current revision it has not verified, from its cursors (`usecases/embedding-backfill.ts`).
+ */
+export type EmbeddingBackfillPayload = Record<string, never>;
+
+/**
  * Phase 4.2 (D28): the nightly continuity dispatcher. No payload: it finds the
  * books changed since their last deep check itself (`usecases/continuity-dispatch.ts`).
  */
@@ -218,6 +224,7 @@ export interface JobPayloadMap {
     'continuity-check': ContinuityCheckPayload;
     'stress-test': StressTestPayload;
     'fact-backfill': FactBackfillPayload;
+    'embedding-backfill': EmbeddingBackfillPayload;
     'prose-check': ProseCheckPayload;
     'draft-read-dispatch': DraftReadDispatchPayload;
     'draft-read': DraftReadPayload;
@@ -337,6 +344,13 @@ export const JOB_DEFAULTS: Record<JobName, JobDefaults> = {
     'fact-backfill': {
         // One attempt: the next hour is the retry, and every entry it would have
         // given a row (and every due row) is still due then.
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 0 },
+        removeOnComplete: 30,
+        removeOnFail: 100,
+    },
+    'embedding-backfill': {
+        // One attempt: the next tick is the retry, and its cursors resume where this one stopped.
         attempts: 1,
         backoff: { type: 'fixed', delay: 0 },
         removeOnComplete: 30,

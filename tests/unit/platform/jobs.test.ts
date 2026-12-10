@@ -20,8 +20,8 @@ import { OTEL_CARRIER_KEY, readTraceCarrier, stripTraceCarrier } from '@/lib/obs
 afterEach(() => executorRegistry._reset());
 
 describe('executor registry', () => {
-    it('registers the heartbeat, the book purge (Phase 1.H), the call-log retention (2.H), the research run (2.6), the source ingestion (4.0), the fact layer’s dispatcher and extraction (4.1) the backfill (4.H-b), and the nightly continuity dispatcher and check (4.2) and the stress test (4.3), the prose check (5.2), the draft reading’s dispatcher and run (5.3), the export build and retention (6.2), the account email and the lifecycle email’s dispatcher and send (7.2), nothing else', () => {
-        expect(executorRegistry.listRegistered()).toEqual(['heartbeat', 'book-purge', 'scene-purge', 'workspace-purge', 'ai-call-log-retention', 'export-build', 'export-retention', 'account-email', 'lifecycle-email-dispatch', 'lifecycle-email', 'research-run', 'source-ingest', 'fact-layer-dispatch', 'bible-facts', 'fact-backfill', 'continuity-dispatch', 'continuity-check', 'draft-read-dispatch', 'draft-read', 'stress-test', 'prose-check']);
+    it('registers the heartbeat, the book purge (Phase 1.H), the call-log retention (2.H), the research run (2.6), the source ingestion (4.0), the fact layer’s dispatcher and extraction (4.1) the backfill (4.H-b), the embedding backfill (7.4), and the nightly continuity dispatcher and check (4.2) and the stress test (4.3), the prose check (5.2), the draft reading’s dispatcher and run (5.3), the export build and retention (6.2), the account email and the lifecycle email’s dispatcher and send (7.2), nothing else', () => {
+        expect(executorRegistry.listRegistered()).toEqual(['heartbeat', 'book-purge', 'scene-purge', 'workspace-purge', 'ai-call-log-retention', 'export-build', 'export-retention', 'account-email', 'lifecycle-email-dispatch', 'lifecycle-email', 'research-run', 'source-ingest', 'fact-layer-dispatch', 'bible-facts', 'embedding-backfill', 'fact-backfill', 'continuity-dispatch', 'continuity-check', 'draft-read-dispatch', 'draft-read', 'stress-test', 'prose-check']);
     });
 
     it('the heartbeat is a no-op that succeeds', async () => {
@@ -118,7 +118,7 @@ describe('cron matcher and tick', () => {
             const due = await scheduler.tick(new Date('2026-11-18T10:04:00Z'));
             expect(due.jobsExecuted).toBe(2); // the heartbeat (every two minutes) and the dispatcher
             expect(due.jobsSucceeded).toBe(2);
-            const odd = await scheduler.tick(new Date('2026-11-18T10:05:00Z'));
+            const odd = await scheduler.tick(new Date('2026-11-18T10:07:00Z'));
             expect(odd.jobsExecuted).toBe(1); // the dispatcher alone
             expect(spy).toHaveBeenCalledTimes(2);
         } finally {

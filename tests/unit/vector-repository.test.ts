@@ -393,3 +393,30 @@ describe('every request is counted and timed, by outcome (vector_store.requests 
         for (const t of timed) expect(t.ms).toBeGreaterThanOrEqual(0);
     });
 });
+
+describe('an old revision is counted and retired, never the one in use (7.4)', () => {
+    const OLD = 'old-embed@4:d4:p00000000';
+    beforeEach(async () => {
+        await repo.upsert(DB, A, [...DOC1, ...DOC2]);
+        await repo.upsert(DB, A, [{ ...DOC1[0], embeddingRevision: OLD }, { ...DOC2[0], embeddingRevision: OLD }]);
+        await repo.upsert(DB, B, [{ ...DOC1[0], embeddingRevision: OLD }]);
+    });
+
+    it("counts one workspace's vectors by revision and source model, and no other workspace's", async () => {
+        const counts = await repo.revisionCounts(DB, A);
+        const byRevision = Object.fromEntries(counts.map((c) => [`${c.embeddingRevision}|${c.sourceModel}`, c.count]));
+        expect(byRevision).toEqual({ [`${REV}|Question`]: 3, [`${OLD}|Question`]: 2 });
+    });
+
+    it("deletes one revision in one workspace, leaving the revision in use and the other workspace's rows", async () => {
+        expect(await repo.deleteRevision(DB, A, OLD, { keep: REV })).toBe(2);
+        expect(await repo.listKeys(DB, A, OLD)).toEqual([]);
+        expect(await repo.listKeys(DB, A, REV)).toHaveLength(3);
+        expect(await repo.listKeys(DB, B, OLD)).toHaveLength(1);
+    });
+
+    it('refuses to delete the revision it is told to keep, and deletes nothing', async () => {
+        expect(await refusal(repo.deleteRevision(DB, A, REV, { keep: REV }))).toBe('REVISION_IN_USE');
+        expect(await repo.listKeys(DB, A, REV)).toHaveLength(3);
+    });
+});

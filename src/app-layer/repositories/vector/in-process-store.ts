@@ -28,6 +28,7 @@ import {
     keyOf,
     VectorStoreError,
     type RebuildOutcome,
+    type RevisionCount,
     type StoredVectorKey,
     type UpsertOutcome,
     type VectorMatch,
@@ -187,6 +188,30 @@ export function createInProcessVectorStore(): VectorStoreBackend {
             let deleted = 0;
             for (const [key, row] of rows) {
                 if (row.sourceModel === sourceModel && row.sourceId === sourceId) {
+                    rows.delete(key);
+                    deleted++;
+                }
+            }
+            return deleted;
+        },
+
+        async revisionCounts(_db, workspaceId): Promise<RevisionCount[]> {
+            const counts = new Map<string, RevisionCount>();
+            for (const r of workspaces.get(workspaceId)?.values() ?? []) {
+                const k = `${r.embeddingRevision}\u0000${r.sourceModel}`;
+                const c = counts.get(k) ?? { embeddingRevision: r.embeddingRevision, sourceModel: r.sourceModel, count: 0 };
+                c.count++;
+                counts.set(k, c);
+            }
+            return [...counts.values()].sort((a, b) => (a.embeddingRevision < b.embeddingRevision ? -1 : a.embeddingRevision > b.embeddingRevision ? 1 : a.sourceModel < b.sourceModel ? -1 : a.sourceModel > b.sourceModel ? 1 : 0));
+        },
+
+        async deleteRevision(_db, workspaceId, embeddingRevision) {
+            const rows = workspaces.get(workspaceId);
+            if (!rows) return 0;
+            let deleted = 0;
+            for (const [key, row] of rows) {
+                if (row.embeddingRevision === embeddingRevision) {
                     rows.delete(key);
                     deleted++;
                 }

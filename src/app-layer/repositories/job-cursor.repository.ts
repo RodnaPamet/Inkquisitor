@@ -13,6 +13,12 @@ export const JobCursorRepository = {
         const row = await db.jobCursor.findUnique({ where: { name }, select: { cursor: true } });
         return row?.cursor ?? '';
     },
+    /** Several cursors at once (7.4: the embedding backfill's per-workspace cursors). Absent ones are absent. */
+    async readMany(db: PrismaClient, names: readonly string[]): Promise<Map<string, string>> {
+        if (names.length === 0) return new Map();
+        const rows = await db.jobCursor.findMany({ where: { name: { in: [...names] } }, take: names.length, select: { name: true, cursor: true } });
+        return new Map(rows.map((r) => [r.name, r.cursor]));
+    },
     async save(db: PrismaClient, name: string, cursor: string): Promise<void> {
         await db.jobCursor.upsert({ where: { name }, create: { name, cursor }, update: { cursor } });
     },

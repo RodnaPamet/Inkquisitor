@@ -233,6 +233,11 @@ export type RlsBypassReason =
      * Counts and codes leave it; no row does.
      */
     | 'restore-verification'
+    /**
+     * The embedding backfill (7.4, D41, #89) finding live workspaces and keeping its cursors (`JobCursor`): ids only;
+     * each workspace's rows are then read, embedded and written inside its own context.
+     */
+    | 'embedding-backfill-discovery'
     /** Tests exercising the bypass path or seeding rows. */
     | 'test';
 
@@ -260,6 +265,7 @@ const KNOWN_REASONS: ReadonlySet<RlsBypassReason> = new Set<RlsBypassReason>([
     'share-link-resolution',
     'collaborator-plan',
     'restore-verification',
+    'embedding-backfill-discovery',
     'test',
 ]);
 

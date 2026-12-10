@@ -65,6 +65,8 @@ export type AuditAction =
     | 'BOOK_DELETED'
     | 'BOOK_RESTORED'
     | 'BOOK_PURGED'
+    // 7.4 (D41, #89): an old embedding revision's vectors deleted, once the backfill verified the new one. Tags and a count.
+    | 'EMBEDDING_REVISION_RETIRED'
     | 'BIBLE_ELEMENT_CREATED'
     | 'BIBLE_ELEMENT_UPDATED'
     | 'BIBLE_ELEMENT_DELETED'
