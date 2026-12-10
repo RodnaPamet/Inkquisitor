@@ -13,6 +13,8 @@
 #   disk                 free space on / and the size of each volume
 #   versions             docker, compose, age, rclone, jq
 #   drift-manifest <env> SHA-256 of every file of the running release (deploy/check-drift.sh compares it to git)
+#   embeddings <env>     the embedding backfill's status: the revision, workspaces verified, vectors per revision
+#   embedding-calibration <env>   the embedding model's calibration report and query-latency gate (writes nothing)
 #
 set -euo pipefail
 
@@ -21,6 +23,14 @@ readonly STATE_DIR=/var/lib/inkquisitor/state
 readonly BACKUP_ROOT=/var/lib/inkquisitor/backups
 
 die() { printf 'REFUSED: %s\n' "$*" >&2; exit 1; }
+# A bundled script in the environment's web container. The scripts print revisions, counts and figures; the app's
+# logger is silenced so no log line (which may name a workspace id) reaches a public log.
+web_script() {
+    local env="$1" c; shift
+    c="$(docker ps --filter "label=com.docker.compose.project=inkquisitor-${env}" --filter 'label=com.docker.compose.service=web' --format '{{.Names}}' | head -n 1)"
+    [[ -n "$c" ]] || die "no web container in inkquisitor-${env}"
+    docker exec -e LOG_LEVEL=silent "$c" node "dist/$1" "${@:2}"
+}
 env_arg() { [[ "${1:-}" == production || "${1:-}" == staging ]] || die "the environment is production or staging"; }
 
 case "${1:-}" in
@@ -70,7 +80,15 @@ case "${1:-}" in
         printf 'commit %s\n' "$(cat "${INKQ_ROOT}/$2/current-commit")"
         (cd "$dir" && find . -type f -printf '%P\n' | LC_ALL=C sort | xargs -r sha256sum)
         ;;
+    embeddings)
+        env_arg "${2:-}"
+        web_script "$2" embeddings-admin.mjs status
+        ;;
+    embedding-calibration)
+        env_arg "${2:-}"
+        web_script "$2" embedding-calibration.mjs
+        ;;
     *)
-        die "the check is one of: containers health release backups disk versions drift-manifest"
+        die "the check is one of: containers health release backups disk versions drift-manifest embeddings embedding-calibration"
         ;;
 esac

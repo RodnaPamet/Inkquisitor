@@ -4,6 +4,8 @@
  *
  *   node dist/embeddings-admin.mjs status                       how far the backfill has verified the current revision
  *   node dist/embeddings-admin.mjs retire <old revision> --confirm   delete the old revision's vectors (audited)
+ *   node dist/embeddings-admin.mjs retire-others --confirm      retire every revision but the current one (the
+ *                                                               VM apply workflow's `retire-embeddings`: no input)
  *   node dist/embeddings-admin.mjs restart                      start every workspace's backfill over
  *
  * The current revision is the deployment's provider's (EMBEDDING_* in the compose file). `retire` is REFUSED until
@@ -52,11 +54,35 @@ async function main(argv: string[]): Promise<number> {
             throw err;
         }
     }
+    if (command === 'retire-others') {
+        if (arg !== '--confirm') {
+            out('usage: retire-others --confirm');
+            return 2;
+        }
+        const others = Object.keys((await embeddingCoverage(current)).vectorsByRevision).filter((r) => r !== current);
+        if (others.length === 0) {
+            out('nothing to retire: every vector is under the current revision');
+            return 0;
+        }
+        let failed = false;
+        for (const rev of others) {
+            try {
+                const r = await retireEmbeddingRevision(rev, current);
+                out(`retired ${rev}: ${r.deleted} vectors deleted in ${r.workspaces - r.skipped} of ${r.workspaces} workspaces`);
+                if (r.skipped > 0) failed = true;
+            } catch (err) {
+                if (!(err instanceof EmbeddingRetirementRefused)) throw err;
+                out(`REFUSED: ${err.reason}${err.pending ? ` (${err.pending} workspaces not verified)` : ''}`);
+                return 1;
+            }
+        }
+        return failed ? 1 : 0;
+    }
     if (command === 'restart') {
         out(`restarted the backfill in ${await restartEmbeddingBackfill()} workspaces`);
         return 0;
     }
-    out('usage: status | retire <old revision> --confirm | restart');
+    out('usage: status | retire <old revision> --confirm | retire-others --confirm | restart');
     return 2;
 }
 

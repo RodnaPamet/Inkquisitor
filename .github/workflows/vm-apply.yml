@@ -4,7 +4,8 @@
 #     is not on origin/main, whose commits alone have published images.
 #   - THE `production` ENVIRONMENT GUARDS IT, as for VM check: its secret, main only, the owner's approval. The owner
 #     reads the run's commit before approving.
-#   - A FIXED LIST, NO FREE TEXT. preflight (changes nothing that runs), apply, rollback, backup-now, restore-drill:
+#   - A FIXED LIST, NO FREE TEXT. preflight (changes nothing that runs), apply, rollback, backup-now, restore-drill,
+#     retire-embeddings (the old embedding revisions, refused until the backfill verified every workspace):
 #     deploy/vm-apply/remote.sh. Every apply runs its preflight first, in the same run.
 #   - PUBLIC LOGS. APPLY_PUBLIC_LOG=1: the VM prints step names and states; each tool's own output stays in a
 #     root-only log on the VM.
@@ -20,7 +21,7 @@ on:
         required: true
         type: choice
         default: preflight
-        options: [preflight, apply, rollback, backup-now, restore-drill]
+        options: [preflight, apply, rollback, backup-now, restore-drill, retire-embeddings]
       environment_name:
         description: The stack
         required: true
@@ -69,7 +70,7 @@ jobs:
           export VM_SSH_OPTIONS="-i $RUNNER_TEMP/ssh/key -o UserKnownHostsFile=$RUNNER_TEMP/ssh/known_hosts -o StrictHostKeyChecking=yes"
           case "$ACTION_NAME" in
             preflight) ACTION=apply CONFIRM=0 bash deploy/apply.sh ;;
-            apply|rollback|backup-now|restore-drill) ACTION="$ACTION_NAME" CONFIRM=1 bash deploy/apply.sh ;;
+            apply|rollback|backup-now|restore-drill|retire-embeddings) ACTION="$ACTION_NAME" CONFIRM=1 bash deploy/apply.sh ;;
             *) echo "unknown action" >&2; exit 1 ;;
           esac
       - name: Remove the SSH key

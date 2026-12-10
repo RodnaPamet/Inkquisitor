@@ -93,7 +93,7 @@ describe('VM apply', () => {
     it('deploys the commit it was dispatched from, with the public log on, and applies only with CONFIRM=1 named', () => {
         expect(run.env).toMatchObject({ COMMIT: '${{ github.sha }}', APPLY_PUBLIC_LOG: '1' });
         expect(run.run).toContain('preflight) ACTION=apply CONFIRM=0 bash deploy/apply.sh');
-        expect(run.run).toMatch(/apply\|rollback\|backup-now\|restore-drill\) ACTION="\$ACTION_NAME" CONFIRM=1 bash deploy\/apply\.sh/);
+        expect(run.run).toMatch(/apply\|rollback\|backup-now\|restore-drill\|retire-embeddings\) ACTION="\$ACTION_NAME" CONFIRM=1 bash deploy\/apply\.sh/);
     });
 
     it('shares one concurrency group with VM check: one hand on the VM at a time', () => {

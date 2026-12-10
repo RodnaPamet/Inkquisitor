@@ -22,7 +22,7 @@ on:
         description: The check (deploy/vm-check/remote.sh)
         required: true
         type: choice
-        options: [containers, health, release, backups, disk, versions, drift-manifest]
+        options: [containers, health, release, backups, disk, versions, drift-manifest, embeddings, embedding-calibration]
       environment_name:
         description: The stack
         required: true

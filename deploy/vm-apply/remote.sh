@@ -9,6 +9,8 @@
 #   rollback      <env>                                   the previous release again: no migration (forward-only)
 #   backup-now    <env>                                   deploy/backup/backup.sh, now
 #   restore-drill <env>                                   deploy/backup/restore-drill.sh (a scratch restore, verified)
+#   retire-embeddings <env>                               delete every embedding revision but the current one, audited;
+#                                                         refused until the backfill has verified every workspace
 #
 # Layout on the VM (docs/deployment.md, "The VM"):
 #   /opt/inkquisitor/env/<env>.env             the environment's env file (0600 root; never in the repository)
@@ -258,6 +260,15 @@ restore_drill() {
     bash "${INKQ_ROOT}/${env}/current/deploy/backup/restore-drill.sh" "$env"
 }
 
+retire_embeddings() {
+    local env="$1" c; check_env_arg "$env"
+    c="$(docker ps --filter "label=com.docker.compose.project=inkquisitor-${env}" --filter 'label=com.docker.compose.service=web' --format '{{.Names}}' | head -n 1)"
+    [[ -n "$c" ]] || die "no web container in inkquisitor-${env}"
+    step "retiring every embedding revision but the current one (refused unless the backfill verified every workspace)"
+    # Revisions and counts only; the app's logger is silenced so no log line reaches a public log.
+    docker exec -e LOG_LEVEL=silent "$c" node dist/embeddings-admin.mjs retire-others --confirm
+}
+
 [[ "$(id -u)" == 0 ]] || die "run as root (sudo)"
 action="${1:-}"; shift || true
 case "$action" in
@@ -266,5 +277,6 @@ case "$action" in
     rollback) rollback "$@" ;;
     backup-now) backup_now "$@" ;;
     restore-drill) restore_drill "$@" ;;
-    *) die "the action is one of: preflight apply rollback backup-now restore-drill" ;;
+    retire-embeddings) retire_embeddings "$@" ;;
+    *) die "the action is one of: preflight apply rollback backup-now restore-drill retire-embeddings" ;;
 esac

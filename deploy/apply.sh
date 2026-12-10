@@ -8,7 +8,7 @@
 #   ENVIRONMENT=production VM_SSH_TARGET=deploy@<vm> ACTION=rollback CONFIRM=1 deploy/apply.sh
 #
 # ACTION is one of the VM's fixed list (deploy/vm-apply/remote.sh): apply (the default), rollback, backup-now,
-# restore-drill. Without CONFIRM=1 an apply is its preflight and every other action is refused. DRY_RUN=1 prints the
+# restore-drill, retire-embeddings. Without CONFIRM=1 an apply is its preflight and every other action is refused. DRY_RUN=1 prints the
 # commands and runs none. Variables:
 #
 #   ENVIRONMENT        production | staging (required)
@@ -40,7 +40,7 @@ SSH_OPTS+=(-o BatchMode=yes -o ServerAliveInterval=30)
 die() { printf 'apply: %s\n' "$*" >&2; exit 1; }
 
 [[ "$ENVIRONMENT" == production || "$ENVIRONMENT" == staging ]] || die "ENVIRONMENT must be production or staging"
-case "$ACTION" in apply|rollback|backup-now|restore-drill) ;; *) die "ACTION must be apply, rollback, backup-now or restore-drill" ;; esac
+case "$ACTION" in apply|rollback|backup-now|restore-drill|retire-embeddings) ;; *) die "ACTION must be apply, rollback, backup-now, restore-drill or retire-embeddings" ;; esac
 [[ -n "$VM_SSH_TARGET" || "$DRY_RUN" == 1 ]] || die "VM_SSH_TARGET (user@host) is required"
 
 COMMIT="$(git rev-parse --verify "${COMMIT:-HEAD}^{commit}")" || die "COMMIT does not name a commit"
