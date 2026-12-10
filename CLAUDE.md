@@ -31,7 +31,6 @@ npm run packs:evaluate    # re-run the interview packs' evaluation sets, structu
 npm run packs:evaluate -- --no-packs --reconcile   # the reconcile step's sets (2.5): its structural record beside them
 npm run packs:evaluate -- --no-packs --research    # the research agent's sets (2.6): its structural record beside them
 npm run redteam:injection -- --out redteam-out   # the injection corpus against the REAL model (the nightly workflow runs it; needs a key and a budget)
-npm run launch:check -- --env-file <path>   # the launch checklist: every public-launch gate PASS / FAIL / NOT RECORDED; exits 1 until all pass (never a CI check); -- --write-doc regenerates docs/launch-reviews/launch-checklist.md
 npm run packs:evaluate -- --no-packs --rephrase    # "Ask me this differently"'s set (2.H): its structural record beside it
 npm run packs:evaluate -- --no-packs --sources     # source fact extraction's set (4.0): its structural record beside it
 npm run packs:evaluate -- --no-packs --bible-facts # bible fact extraction's set (4.1): five synthetic bibles, its structural record beside it
@@ -43,6 +42,7 @@ npm run packs:evaluate -- --no-packs --materials   # the nine material prompts' 
 npm run packs:evaluate -- --judge                  # also the judge's report over the pack records written (2.H; a report, never a gate)
 npm run packs:evaluate -- --prose-judge            # the prose-usefulness judge over the 500 sampled findings (5.H-b; Evals only, a report; no key: NOT JUDGED)
 npm run prose:usefulness  # the prose checks' usefulness over the public-domain corpus: per rule, before (the frozen sample), after, and HELD OUT (the pinned figures; 5.H-b)
+npm run launch:check -- --env-file <path>   # the launch checklist: every public-launch gate PASS / FAIL / NOT RECORDED / NOT CHECKED; exits 1 until all pass (never a required check); -- --no-config judges REPO and RECORD only (the Launch check workflow); -- --write-doc regenerates docs/launch-reviews/launch-checklist.md
 npm run docs:build        # the Starlight help site (site/), from docs/user/
 npm run lint              # eslint . (flat config, eslint.config.mjs)
 npm run typecheck         # tsc --noEmit, then packages/ui alone (no `@/` imports there)
@@ -81,7 +81,10 @@ nothing, and every run writes the prose-usefulness judge's report beside them (5
 (**Injection red-team**, nightly once the repository variable
 `INJECTION_REDTEAM_ENABLED` is `true`, and on dispatch; not a check) runs the
 prompt-injection corpus against the real model with the same properties
-(`tests/unit/injection-redteam-workflow.test.ts`).
+(`tests/unit/injection-redteam-workflow.test.ts`). `launch-check.yml` (**Launch check**,
+dispatch only, not a check; D45) runs the launch checklist's REPO and RECORD
+gates with `--no-config`, no secrets and `contents: read`
+(`tests/unit/launch-check-workflow.test.ts`).
 
 ## Stack
 
@@ -2754,19 +2757,26 @@ the guard refused is passed over at once and counted there too. The
   codes held by CHECKs, never enums. `EMAILS=off` queues and sends nothing (`jest.setup.js` sets it). An E2E spec
   that is not about onboarding signs up with `signUp` (which skips it); `signUpToWelcome` stays on the page; both go
   in through the test sign-in's form.
-- **The launch checklist (D5, D11, D16, D41).** Every gate a public launch waits on is data in
+- **The launch checklist (D5, D11, D41, D45).** Every gate a public launch waits on is data in
   `src/lib/launch/checklist.ts` (`LAUNCH_GATES`), judged one of three ways: CONFIG against the production env file
-  the operator passes (`--env-file`; read by `parseEnvText`, never into `process.env`, and refused inside the
-  repository unless git ignores it), reading presence and enumerated values only and REUSING the product's own
-  readings (`retentionMode`, `configuredSocialProviders`, `billingConfigProblems`, `resolveEmbeddingConfig`,
-  `productionConfigProblems`); REPO from the repository (every `GATE_REPORTS` gate and every pack judged by
-  production's own functions in production's mode, `'model'`, and the tables of the two review briefs); RECORD from
-  `docs/launch-reviews/launch-record.json`, a strict schema per gate (`record.ts`: the SHAPE of the act — 50 authors,
-  28 days, a target agreed before the start — is the schema's; a truthful bad OUTCOME is valid and fails its gate).
-  NO CONFIGURED VALUE IS EVER PRINTED: reasons name variables and rules, and `scrubValues` withholds any value found
-  in a line. A new gate is a `LAUNCH_GATES` entry (a RECORD gate also a `recordSchemas` entry), a worded
-  `REASON_TEXT` code, and `npm run launch:check -- --write-doc` (the doc is held in sync). It is not a CI check and
-  never becomes one: it fails until launch by design.
+  the operator passes (`--env-file`; read by `parseEnvText` in Docker's `--env-file` format, literal values, a
+  quoted value, inline ` #` comment, `export ` or repeated key refused by line and name; never into `process.env`;
+  refused when its REAL path, links resolved, is inside the repository and git tracks it or does not ignore it),
+  reading presence and enumerated values only and REUSING the product's own readings (`retentionMode`,
+  `configuredSocialProviders`, `billingConfigProblems`, `resolveEmbeddingConfig`, `productionConfigProblems`,
+  `exporterConfigProblems` over the exporter image's `ENV`); REPO from the repository (every `GATE_REPORTS` gate and
+  every pack judged by production's own functions in production's mode, `'model'`, and counsel's trademark sign-off,
+  its commit asked of git: a commit, an ancestor of HEAD, and nothing counsel reviewed changed since); RECORD from
+  `docs/launch-reviews/launch-record.json`, a strict schema per gate (`record.ts`; a truthful bad OUTCOME is valid and
+  fails its gate). THE OWNER ALONE SIGNS (D45): `recordedBy` must be `LAUNCH_RECORD_OWNER`
+  (`src/lib/launch/owner.ts`, a name, never an email or an env value; null refuses every record). THE RECORD, THE
+  BRIEF AND REPOSITORY EVIDENCE ARE READ AS COMMITTED AT HEAD (`repo-facts.ts`), never the working copy. NO CONFIGURED
+  VALUE IS EVER PRINTED: reasons name variables and rules, and a free-text detail holding a value is withheld whole
+  (`freeText`), never edited in place. `--no-config` judges REPO and RECORD alone and never says ready for launch; the
+  dispatch-only **Launch check** workflow (`.github/workflows/launch-check.yml`, `contents: read`, no secrets) runs it.
+  The npm script ends in `--` so Node never reads `--env-file` as its own flag. A new gate is a `LAUNCH_GATES` entry
+  (a RECORD gate also a `recordSchemas` entry), a worded `REASON_TEXT` code, and `npm run launch:check -- --write-doc`
+  (the doc is held in sync). Neither the script nor the workflow is a required check: it fails until launch by design.
 - **Sanitising author text.** Every author-text write sanitises at the
   usecase layer before it is stored: plain text through `plainLine` /
   `plainBlock` (`src/lib/bible/text.ts`, over `sanitizePlainText`), rich text
