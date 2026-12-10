@@ -139,11 +139,15 @@ function reminderTopicLine(topic: ReminderTopic | null): string {
         : fill(T.reminder.topicNamed, { kind: topic.kindLabel, field: topic.fieldLabel, name });
 }
 
-export function sessionReminderEmail(to: string, input: { idleDays: number; topic: ReminderTopic | null; links: LifecycleLinks }): EmailMessage {
+/**
+ * `since` says what the idle days are counted from (owner decision 2026-12-10): the member's last SAVE of any kind,
+ * or, for someone who has saved nothing yet, the day they joined — who is never told about a "last time".
+ */
+export function sessionReminderEmail(to: string, input: { idleDays: number; since?: 'SAVED' | 'JOINED'; topic: ReminderTopic | null; links: LifecycleLinks }): EmailMessage {
     return compose(to, {
         subject: T.reminder.subject,
         lines: [
-            fill(T.reminder.intro, { days: input.idleDays }),
+            fill(input.since === 'JOINED' ? T.reminder.introJoined : T.reminder.intro, { days: input.idleDays }),
             reminderTopicLine(input.topic),
         ],
         link: { label: T.reminder.action, url: input.links.appUrl },

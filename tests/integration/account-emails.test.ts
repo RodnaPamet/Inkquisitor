@@ -20,10 +20,16 @@ import { createElement, updateElement } from '@/app-layer/usecases/bible-element
 import { signUnsubscribe } from '@/lib/email/unsubscribe-token';
 import { REMINDER_ELEMENT_NAME_MAX, REMINDER_IDLE_DAYS } from '@/lib/email/vocabulary';
 import { ZodError } from 'zod';
+import { NextRequest } from 'next/server';
+import { GET as unsubscribeGet } from '@/app/api/email/unsubscribe/route';
 import { AppError } from '@/lib/errors/types';
 import type { EmailMessage } from '@/lib/mailer';
 import { getTemplate } from '@/lib/bible/templates';
 import { runWithoutRls } from '@/lib/db/rls-middleware';
+import { addRelation } from '@/app-layer/usecases/bible-relations';
+import { saveMaterialAnswers } from '@/app-layer/usecases/materials';
+import { createChapter, createScene } from '@/app-layer/usecases/manuscript';
+import { saveSceneText } from '@/app-layer/usecases/manuscript-scenes';
 import { createAccount, uniqueEmail, workspaceCtx } from '../helpers/workspaces';
 
 afterAll(() => prisma.$disconnect());
@@ -121,12 +127,43 @@ describe('email preferences and unsubscribe', () => {
     });
 });
 
+describe('the one-click unsubscribe address opened in a browser (GET)', () => {
+    it('changes nothing and sends the browser to the unsubscribe page, the token in the fragment', async () => {
+        const account = await createAccount();
+        await setEmailPreference(userCtx(account.userId), { category: 'WEEKLY_PROGRESS', subscribed: true });
+        const token = signUnsubscribe({ userId: account.userId, category: 'WEEKLY_PROGRESS' });
+        const res = await unsubscribeGet(new NextRequest(`https://attacker.example/api/email/unsubscribe?t=${encodeURIComponent(token)}`), { params: Promise.resolve({}) });
+        expect(res.status).toBe(303);
+        const location = new URL(res.headers.get('location')!);
+        // The deployment's own address, never the request's host; the token after the `#`, in no query string.
+        expect(location.host).not.toBe('attacker.example');
+        expect(location.pathname).toBe('/unsubscribe');
+        expect(location.search).toBe('');
+        expect(decodeURIComponent(location.hash)).toBe(`#t=${token}`);
+        expect(res.headers.get('cache-control')).toBe('no-store');
+        // A GET (a link scanner, a prefetch) unsubscribed nobody.
+        expect((await getEmailPreferences(userCtx(account.userId))).preferences.find((p) => p.category === 'WEEKLY_PROGRESS')).toMatchObject({ subscribed: true });
+        // No token, or an oversized one: the page, with nothing after it.
+        for (const url of ['https://x.example/api/email/unsubscribe', `https://x.example/api/email/unsubscribe?t=${'a'.repeat(700)}`]) {
+            const bare = await unsubscribeGet(new NextRequest(url), { params: Promise.resolve({}) });
+            expect([bare.status, new URL(bare.headers.get('location')!).hash]).toEqual([303, '']);
+        }
+    });
+});
+
 describe('lifecycle emails', () => {
     const BOOK_TITLE = 'Zebraquartz Harbour';
     const CHARACTER = 'Ysolde Marrowick';
 
-    /** An opted-in author with a book, idle long enough (their membership is backdated). */
-    async function idleAuthor(options: { optIn?: boolean; characterName?: string } = {}) {
+    /**
+     * The moment an `idleAuthor` is idle at. Any save resets the idle clock (owner decision 2026-12-10), and the book
+     * and the character made below are saves made now (a bible version is append-only: it cannot be backdated), so
+     * the tests look from `REMINDER_IDLE_DAYS` + 1 days on.
+     */
+    const later = () => new Date(Date.now() + (REMINDER_IDLE_DAYS + 1) * DAY);
+
+    /** An opted-in author with a book, idle long enough when seen from `later()`. */
+    async function idleAuthor(options: { optIn?: boolean; weekly?: boolean; characterName?: string } = {}) {
         const account = await createAccount();
         const ctx = workspaceCtx(account);
         const book = await createBook(ctx, { title: BOOK_TITLE, logline: `${CHARACTER} keeps the light.` });
@@ -136,7 +173,8 @@ describe('lifecycle emails', () => {
         });
         if (options.optIn !== false) {
             await setEmailPreference(userCtx(account.userId), { category: 'SESSION_REMINDER', subscribed: true });
-            await setEmailPreference(userCtx(account.userId), { category: 'WEEKLY_PROGRESS', subscribed: true });
+            // The weekly note only where a test is about it: seen from some days on, last week may hold today's saves.
+            if (options.weekly) await setEmailPreference(userCtx(account.userId), { category: 'WEEKLY_PROGRESS', subscribed: true });
         }
         return { account, ctx, book, element };
     }
@@ -145,16 +183,16 @@ describe('lifecycle emails', () => {
 
     it('sends nothing to someone who did not opt in; the opt-in alone is enough', async () => {
         const silent = await idleAuthor({ optIn: false });
-        expect(await dispatchWorkspace(silent.account.workspaceId, new Date())).toEqual({ claimed: [], requeued: [] });
+        expect(await dispatchWorkspace(silent.account.workspaceId, later())).toEqual({ claimed: [], requeued: [] });
         expect(await rowsOf(silent.account.workspaceId)).toEqual([]);
         // Turning one on is all it takes: there is no confirmation step (the sign-in provider proved the address).
         await setEmailPreference(userCtx(silent.account.userId), { category: 'SESSION_REMINDER', subscribed: true });
-        expect((await dispatchWorkspace(silent.account.workspaceId, new Date())).claimed).toHaveLength(1);
+        expect((await dispatchWorkspace(silent.account.workspaceId, later())).claimed).toHaveLength(1);
     });
 
     it('reminds an idle author once per idle stretch, naming the element to pick up and no other word of the book', async () => {
         const { account } = await idleAuthor();
-        const now = new Date();
+        const now = later();
         const first = await dispatchWorkspace(account.workspaceId, now);
         expect(first.claimed).toHaveLength(1);
         // The same tick again, and the next hour: nothing new.
@@ -176,6 +214,10 @@ describe('lifecycle emails', () => {
             expect(text).not.toContain(account.workspaceSlug);
         }
         expect(msg.subject).not.toContain('Ysolde');
+        // The days are counted from their last save of any kind, and the email says so (never "answered a question":
+        // this author has answered none).
+        expect(msg.text).toContain('since you last saved anything');
+        expect(msg.text).not.toMatch(/answered a question/);
         expect(msg.text).toContain(`${getTemplate('CHARACTER').label} “${CHARACTER}”`);
         expect(msg.html).toContain(`“${CHARACTER}”`);
         expect(msg.text.split(CHARACTER)).toHaveLength(2); // once
@@ -198,7 +240,7 @@ describe('lifecycle emails', () => {
     });
 
     it('the name is read when the email is sent, escaped for HTML, cut to its bound, and never a link', async () => {
-        const now = new Date();
+        const now = later();
         // Renamed between the claim and the send: the email names it as it stands now.
         const renamed = await idleAuthor();
         const first = await dispatchWorkspace(renamed.account.workspaceId, now);
@@ -231,7 +273,7 @@ describe('lifecycle emails', () => {
     });
 
     it('never names the sample book: the reminder is about the author\'s own book, or names no topic', async () => {
-        const now = new Date();
+        const now = later();
         // The sample book is the most recently updated book here, and the author's own book is older.
         const own = await idleAuthor();
         const sample = await createSampleBook(own.ctx);
@@ -249,16 +291,23 @@ describe('lifecycle emails', () => {
             db.workspaceMembership.updateMany({ where: { workspaceId: only.workspaceId, userId: only.userId }, data: { createdAt: new Date(Date.now() - (REMINDER_IDLE_DAYS + 1) * DAY) } }),
         );
         await setEmailPreference(userCtx(only.userId), { category: 'SESSION_REMINDER', subscribed: true });
-        const second = await dispatchWorkspace(only.workspaceId, now);
+        // Seen from TODAY: the sample book was added a moment ago, and its versions are the product's, not a save of
+        // theirs, so the clock still runs from the day they joined.
+        const today = new Date();
+        const second = await dispatchWorkspace(only.workspaceId, today);
+        expect(second.claimed).toHaveLength(1);
         const mail2 = recorder();
-        expect(await runLifecycleEmail({ workspaceId: only.workspaceId, emailId: second.claimed[0] }, { ...mail2, now })).toBe('SENT');
+        expect(await runLifecycleEmail({ workspaceId: only.workspaceId, emailId: second.claimed[0] }, { ...mail2, now: today })).toBe('SENT');
+        // Someone who has saved nothing is never told about a "last time".
+        expect(mail2.sent[0].text).toContain('You joined Inkquisitor');
+        expect(mail2.sent[0].text).not.toMatch(/since you last/);
         for (const e of sampleBookBundle().elements) if (e.name !== 'Premise') expect(mail2.sent[0].text).not.toContain(e.name);
         expect(mail2.sent[0].text).not.toMatch(/“[^”]*”/);
     });
 
     it('re-checks at send: an unsubscribe between the claim and the send skips it', async () => {
         const { account } = await idleAuthor();
-        const now = new Date();
+        const now = later();
         const { claimed } = await dispatchWorkspace(account.workspaceId, now);
         await setPreferenceByToken(signUnsubscribe({ userId: account.userId, category: 'SESSION_REMINDER' }), false);
         const mail = recorder();
@@ -268,7 +317,7 @@ describe('lifecycle emails', () => {
     });
 
     it('sends a weekly note of counts for a week with activity, and none for a week without', async () => {
-        const { account } = await idleAuthor();
+        const { account } = await idleAuthor({ weekly: true });
         await setPreferenceByToken(signUnsubscribe({ userId: account.userId, category: 'SESSION_REMINDER' }), false);
         // Next week, last week is this one: the book and the character made above are its activity.
         const nextWeek = new Date(Date.now() + 7 * DAY);
@@ -287,7 +336,7 @@ describe('lifecycle emails', () => {
 
     it('records a failed send and never retries it', async () => {
         const { account } = await idleAuthor();
-        const now = new Date();
+        const now = later();
         const { claimed } = await dispatchWorkspace(account.workspaceId, now);
         const failing = { send: async () => Promise.reject(new Error('smtp down')) };
         expect(await runLifecycleEmail({ workspaceId: account.workspaceId, emailId: claimed[0] }, { ...failing, now })).toBe('SEND_FAILED');
@@ -306,11 +355,14 @@ describe('lifecycle emails', () => {
         // The cursor may stand anywhere in a shared database: two ticks reach every workspace at most once each way round.
         let claimed = 0;
         for (let tick = 0; tick < 50 && claimed < 2; tick++) {
-            const result = await runLifecycleEmailDispatch({ enqueue: async (p) => void queued.push(p), onlyWorkspaces: only });
+            const result = await runLifecycleEmailDispatch({ enqueue: async (p) => void queued.push(p), onlyWorkspaces: only, now: later() });
             claimed += result.claimed;
             expect(result.failedWorkspaces).toBe(0);
         }
-        expect(queued.map((q) => q.workspaceId).sort()).toEqual([a.account.workspaceId, b.account.workspaceId].sort());
+        // Seen from some days on, a row claimed by an earlier tick of this loop is old enough to be queued again
+        // (`LIFECYCLE_QUEUED_STALE_MS`): one ledger row a workspace all the same.
+        expect([...new Set(queued.map((q) => q.emailId))]).toHaveLength(2);
+        expect([...new Set(queued.map((q) => q.workspaceId))].sort()).toEqual([a.account.workspaceId, b.account.workspaceId].sort());
         for (const q of queued) expect(Object.keys(q).sort()).toEqual(['emailId', 'workspaceId']);
         expect(await runWithoutRls({ reason: 'test' }, (db) => db.jobCursor.findUnique({ where: { name: LIFECYCLE_CURSOR } }))).not.toBeNull();
     });
@@ -320,8 +372,84 @@ describe('lifecycle emails', () => {
         await runWithoutRls({ reason: 'test' }, (db) => db.$executeRaw`UPDATE "Workspace" SET "deletedAt" = now(), "deletedById" = ${account.userId} WHERE "id" = ${account.workspaceId}`);
         const queued: unknown[] = [];
         for (let tick = 0; tick < 50; tick++) {
-            await runLifecycleEmailDispatch({ enqueue: async (p) => void queued.push(p), onlyWorkspaces: new Set([account.workspaceId]) });
+            await runLifecycleEmailDispatch({ enqueue: async (p) => void queued.push(p), onlyWorkspaces: new Set([account.workspaceId]), now: later() });
         }
         expect(queued).toEqual([]);
+    });
+
+    it('sends nothing for a workspace deleted between the claim and the send', async () => {
+        const { account } = await idleAuthor();
+        const now = later();
+        const { claimed } = await dispatchWorkspace(account.workspaceId, now);
+        expect(claimed).toHaveLength(1);
+        await runWithoutRls({ reason: 'test' }, (db) => db.$executeRaw`UPDATE "Workspace" SET "deletedAt" = now(), "deletedById" = ${account.userId} WHERE "id" = ${account.workspaceId}`);
+        const mail = recorder();
+        expect(await runLifecycleEmail({ workspaceId: account.workspaceId, emailId: claimed[0] }, { ...mail, now })).toBe('GONE');
+        expect(mail.sent).toEqual([]);
+        expect(await prisma.auditLog.count({ where: { workspaceId: account.workspaceId, action: 'LIFECYCLE_EMAIL_SENT' } })).toBe(0);
+    });
+
+    describe('the idle clock counts any save (owner decision 2026-12-10)', () => {
+        /** Joined long ago, opted in to the reminder, and has saved nothing. */
+        async function joinedLongAgo() {
+            const account = await createAccount();
+            await runWithoutRls({ reason: 'test' }, (db) =>
+                db.workspaceMembership.updateMany({ where: { workspaceId: account.workspaceId, userId: account.userId }, data: { createdAt: new Date(Date.now() - (REMINDER_IDLE_DAYS + 1) * DAY) } }),
+            );
+            await setEmailPreference(userCtx(account.userId), { category: 'SESSION_REMINDER', subscribed: true });
+            return { account, ctx: workspaceCtx(account) };
+        }
+        const dueToday = async (workspaceId: string) => (await dispatchWorkspace(workspaceId, new Date())).claimed.length;
+
+        it('with no save at all, the clock runs from the day they joined', async () => {
+            const { account } = await joinedLongAgo();
+            expect(await dueToday(account.workspaceId)).toBe(1);
+        });
+
+        it.each([
+            ['a bible entry', async (ctx: ReturnType<typeof workspaceCtx>, bookId: string) => void (await createElement(ctx, bookId, { kind: 'CHARACTER', name: 'Ada Vell' }))],
+            [
+                'a relation',
+                async (ctx: ReturnType<typeof workspaceCtx>, bookId: string) => {
+                    // Two entries written by someone else (no author), then the member's own relation between them.
+                    const ids = await runWithoutRls({ reason: 'test' }, async (db) => {
+                        const make = (name: string, slug: string) => db.bibleElement.create({ data: { workspaceId: ctx.workspaceId, bookId, kind: 'CHARACTER', name, slug }, select: { id: true } });
+                        return [(await make('Ada Vell', 'ada-vell')).id, (await make('Bram Vell', 'bram-vell')).id];
+                    });
+                    await addRelation(ctx, bookId, { fromElementId: ids[0], toElementId: ids[1], type: 'related_to' });
+                },
+            ],
+            ['a material answer', async (ctx: ReturnType<typeof workspaceCtx>, bookId: string) => void (await saveMaterialAnswers(ctx, bookId, 'LOGLINE', { answers: [{ key: 'stakes', text: 'The village goes under.' }] }))],
+            [
+                'a scene',
+                async (ctx: ReturnType<typeof workspaceCtx>, bookId: string) => {
+                    const chapter = await createChapter(ctx, bookId, { title: 'One' });
+                    const scene = await createScene(ctx, bookId, { chapterId: chapter.id, title: 'The quay' });
+                    await saveSceneText(ctx, bookId, scene.id, { html: '<p>The ferry crossed at dusk.</p>', baseRevision: 0, checkpoint: true });
+                    expect(await prisma.sceneVersion.count({ where: { bookId, authorId: ctx.userId } })).toBe(1);
+                },
+            ],
+        ])('%s saved today means no reminder today', async (_what, save) => {
+            const { account, ctx } = await joinedLongAgo();
+            // The book row itself is made outside the member's saves, so only the save under test moves the clock.
+            const book = await runWithoutRls({ reason: 'test' }, (db) => db.book.create({ data: { workspaceId: account.workspaceId, title: 'Mine' }, select: { id: true } }));
+            expect(await dueToday(account.workspaceId)).toBe(1);
+            await prisma.lifecycleEmail.deleteMany({ where: { workspaceId: account.workspaceId } });
+            await save(ctx, book.id);
+            expect(await dueToday(account.workspaceId)).toBe(0);
+        });
+
+        it('the sample book is no save of theirs: adding it neither resets the clock nor counts in the weekly note', async () => {
+            const { account, ctx } = await joinedLongAgo();
+            await setEmailPreference(userCtx(account.userId), { category: 'WEEKLY_PROGRESS', subscribed: true });
+            await createSampleBook(ctx);
+            // Its entries' versions name the member as author (they added it), and still count for nothing.
+            expect(await prisma.bibleEntryVersion.count({ where: { workspaceId: account.workspaceId, authorId: account.userId } })).toBeGreaterThan(0);
+            expect(await dueToday(account.workspaceId)).toBe(1);
+            // Next week, last week is this one: the sample's versions are its only "changes", so no weekly note.
+            const nextWeek = await dispatchWorkspace(account.workspaceId, new Date(Date.now() + 7 * DAY));
+            const rows = await prisma.lifecycleEmail.findMany({ where: { workspaceId: account.workspaceId, id: { in: nextWeek.claimed } } });
+            expect(rows.filter((r) => r.category === 'WEEKLY_PROGRESS')).toEqual([]);
+        });
     });
 });

@@ -139,6 +139,17 @@ describe('email templates', () => {
         expect(none.text).not.toContain('pick up:');
     });
 
+    it('counts the days from the last save of any kind, and tells someone who has saved nothing only when they joined', () => {
+        const saved = sessionReminderEmail('a@example.test', { idleDays: 4, since: 'SAVED', topic: null, links });
+        expect(saved.text).toContain('It has been 4 days since you last saved anything in Inkquisitor.');
+        // The default is the same sentence; neither names answering a question (an author may never have answered one).
+        expect(sessionReminderEmail('a@example.test', { idleDays: 4, topic: null, links }).text).toContain('since you last saved anything');
+        const joined = sessionReminderEmail('a@example.test', { idleDays: 4, since: 'JOINED', topic: null, links });
+        expect(joined.text).toContain('You joined Inkquisitor 4 days ago');
+        for (const m of [saved, joined]) expect(`${m.text}${m.html}`).not.toMatch(/answered a question/);
+        expect(joined.text).not.toMatch(/since you last/);
+    });
+
     it('a name is one clean line, cut between characters to its bound', () => {
         expect(reminderElementName('  Ilse\n\tVarn\u0000 ')).toBe('Ilse Varn');
         expect(reminderElementName('Ilse\u202EnraV')).toBe('IlsenraV'); // no direction override survives

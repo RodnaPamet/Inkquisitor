@@ -169,4 +169,6 @@ model SceneCardVersion {
   @@unique([sceneId, versionNumber])
   @@index([workspaceId, bookId])
   @@index([authorId])
+  /// 7.2 (D44): a member's newest save here, and a week's count, by index (the lifecycle emails).
+  @@index([workspaceId, authorId, createdAt])
 }

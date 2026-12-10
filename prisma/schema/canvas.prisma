@@ -134,4 +134,6 @@ model MapSnapshot {
   @@unique([mapId, version])
   @@index([workspaceId, mapId, version])
   @@index([createdById])
+  /// 7.2 (D44): a member's newest save here, and a week's count, by index (the lifecycle emails).
+  @@index([workspaceId, createdById, createdAt])
 }

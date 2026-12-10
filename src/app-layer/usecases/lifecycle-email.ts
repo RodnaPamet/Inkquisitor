@@ -10,7 +10,8 @@
  *        sign-in provider, so the opt-in alone decides):
  *        a member who receives neither category costs the workspace nothing more. For the rest, inside the
  *        workspace's context: a WEEKLY note is due when last week (Monday to Monday, UTC) holds any activity of
- *        theirs; a REMINDER is due when their last answer (else the day they joined) is between
+ *        theirs; a REMINDER is due when their last SAVE of any kind (an answer, a bible, relation, scene, note or
+ *        card version, a map save, a material edit; never the sample book's; else the day they joined) is between
  *        `REMINDER_IDLE_DAYS` and `REMINDER_GIVE_UP_DAYS` old. Each due email is CLAIMED in the ledger
  *        (`LifecycleEmail`, unique per member, category and period — a reminder's period is the idle stretch, so
  *        an idle member is reminded once, not every hour) and only a claim this tick made is queued.
@@ -116,8 +117,15 @@ function receives(r: Recipient | undefined): r is Recipient {
     return !!r && r.categories.size > 0;
 }
 
-async function lastActiveAt(db: PrismaTx, workspaceId: string, member: { userId: string; createdAt: Date }): Promise<Date> {
-    return (await LifecycleEmailRepository.lastAnswerAt(db, workspaceId, member.userId)) ?? member.createdAt;
+/**
+ * The member's idle clock (owner decision 2026-12-10): their newest SAVE of any kind here — an answer, a bible or
+ * relation version, a scene, note or card version, a map save, a material answer or version — never the sample
+ * book's; else the day they joined. `saved` says which it was (the email's wording: nobody who has saved nothing
+ * is told about a last time).
+ */
+async function lastActivity(db: PrismaTx, workspaceId: string, member: { userId: string; createdAt: Date }): Promise<{ last: Date; saved: boolean }> {
+    const at = await LifecycleEmailRepository.lastSaveAt(db, workspaceId, member.userId);
+    return { last: at ?? member.createdAt, saved: at !== null };
 }
 
 /** One workspace's part of a tick: the ledger rows to queue (claimed now, or lost earlier). */
@@ -128,15 +136,17 @@ export async function dispatchWorkspace(workspaceId: string, now: Date): Promise
     const week = lastFullWeek(now);
     return runInWorkspaceContext(scope, async (db) => {
         const claimed: string[] = [];
+        // A week already claimed for a member is not counted again every hour of that week.
+        const weekClaimed = await LifecycleEmailRepository.claimedFor(db, workspaceId, members.filter((m) => receives(recipients.get(m.userId))).map((m) => m.userId), week.periodKey);
         for (const member of members) {
             const r = recipients.get(member.userId);
             if (!receives(r)) continue;
-            if (r.categories.has('WEEKLY_PROGRESS') && hasProgress(await LifecycleEmailRepository.progress(db, workspaceId, member.userId, week.from, week.to))) {
+            if (r.categories.has('WEEKLY_PROGRESS') && !weekClaimed.has(`${member.userId}\u0000WEEKLY_PROGRESS`) && hasProgress(await LifecycleEmailRepository.progress(db, workspaceId, member.userId, week.from, week.to))) {
                 const id = await LifecycleEmailRepository.claim(db, { workspaceId, userId: member.userId, category: 'WEEKLY_PROGRESS', periodKey: week.periodKey });
                 if (id) claimed.push(id);
             }
             if (r.categories.has('SESSION_REMINDER')) {
-                const last = await lastActiveAt(db, workspaceId, member);
+                const { last } = await lastActivity(db, workspaceId, member);
                 if (reminderDue(last, now)) {
                     const id = await LifecycleEmailRepository.claim(db, { workspaceId, userId: member.userId, category: 'SESSION_REMINDER', periodKey: idlePeriodKey(last) });
                     if (id) claimed.push(id);
@@ -215,6 +225,10 @@ export async function runLifecycleEmail(payload: { workspaceId: string; emailId:
     const now = deps.now ?? new Date();
     const { workspaceId } = payload;
     const scope = { requestId: randomUUID(), workspaceId };
+    // A workspace deleted since the row was queued is sent nothing (its jobs are removed at deletion; this is the
+    // job that was already running, or one queued in the same moment). The row goes with the workspace's purge.
+    const live = await runWithoutRls({ reason: 'lifecycle-email-discovery' }, (db) => LifecycleEmailRepository.workspaceIsLive(db, workspaceId));
+    if (!live) return 'GONE';
     const row = await runInWorkspaceContext(scope, (db) => LifecycleEmailRepository.find(db, workspaceId, payload.emailId));
     if (!row) return 'GONE';
     if (row.status !== 'QUEUED') return 'ALREADY_SETTLED';
@@ -247,10 +261,10 @@ export async function runLifecycleEmail(payload: { workspaceId: string; emailId:
             const progress = await LifecycleEmailRepository.progress(db, workspaceId, row.userId, range.from, range.to);
             return hasProgress(progress) ? weeklyProgressEmail(contact.email, { progress, links }) : 'NO_ACTIVITY';
         }
-        const last = await lastActiveAt(db, workspaceId, member);
-        // They answered since this was queued (or the stretch is another one): no reminder for a stretch that ended.
+        const { last, saved } = await lastActivity(db, workspaceId, member);
+        // They saved something since this was queued (or the stretch is another one): no reminder for a stretch that ended.
         if (idlePeriodKey(last) !== row.periodKey || !reminderDue(last, now)) return 'ACTIVE_AGAIN';
-        return sessionReminderEmail(contact.email, { idleDays: wholeDaysBetween(last, now), topic: await topicOf(db, workspaceId), links });
+        return sessionReminderEmail(contact.email, { idleDays: wholeDaysBetween(last, now), since: saved ? 'SAVED' : 'JOINED', topic: await topicOf(db, workspaceId), links });
     });
     if (typeof built === 'string') return skip(built);
 

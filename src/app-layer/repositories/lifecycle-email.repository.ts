@@ -70,18 +70,79 @@ export const LifecycleEmailRepository = {
         return db.workspaceMembership.findUnique({ where: { workspaceId_userId: { workspaceId, userId } }, select: { userId: true, role: true, createdAt: true } });
     },
 
-    /** When `userId` last answered an interview question here (any status of answer), or null. */
-    async lastAnswerAt(db: Db, workspaceId: string, userId: string): Promise<Date | null> {
-        const row = await db.answer.findFirst({ where: { workspaceId, answeredById: userId }, orderBy: { createdAt: 'desc' }, select: { createdAt: true } });
-        return row?.createdAt ?? null;
+    /**
+     * When `userId` last SAVED anything here (owner decision 2026-12-10, D44: the reminder's idle clock counts any
+     * save, not only answers), or null when they never saved anything. The newest of:
+     * an answer, a bible entry version, a relation version, a scene / scene-note / scene-card version, a map save, a
+     * material answer and a material version. Each is one probe of its `[workspaceId, author, createdAt]` index, newest
+     * first; one statement. THE SAMPLE BOOK IS LEFT OUT: its versions were written by the product when it was added
+     * (a sample book takes no other write), so a table keyed by book skips the rows of a sample book.
+     */
+    async lastSaveAt(db: Db, workspaceId: string, userId: string): Promise<Date | null> {
+        const rows = await db.$queryRaw<Array<{ at: Date | null }>>`
+            SELECT (SELECT max(x.at) FROM (
+                       (SELECT a."createdAt" AS at FROM "Answer" a
+                         WHERE a."workspaceId" = ${workspaceId} AND a."answeredById" = ${userId}
+                         ORDER BY a."createdAt" DESC LIMIT 1)
+                       UNION ALL
+                       (SELECT v."createdAt" FROM "BibleEntryVersion" v
+                         WHERE v."workspaceId" = ${workspaceId} AND v."authorId" = ${userId}
+                           AND NOT EXISTS (SELECT 1 FROM "Book" b WHERE b."id" = v."bookId" AND b."sample")
+                         ORDER BY v."createdAt" DESC LIMIT 1)
+                       UNION ALL
+                       (SELECT v."createdAt" FROM "BibleRelationVersion" v
+                         WHERE v."workspaceId" = ${workspaceId} AND v."authorId" = ${userId}
+                           AND NOT EXISTS (SELECT 1 FROM "Book" b WHERE b."id" = v."bookId" AND b."sample")
+                         ORDER BY v."createdAt" DESC LIMIT 1)
+                       UNION ALL
+                       (SELECT v."createdAt" FROM "SceneVersion" v
+                         WHERE v."workspaceId" = ${workspaceId} AND v."authorId" = ${userId}
+                         ORDER BY v."createdAt" DESC LIMIT 1)
+                       UNION ALL
+                       (SELECT v."createdAt" FROM "SceneNoteVersion" v
+                         WHERE v."workspaceId" = ${workspaceId} AND v."authorId" = ${userId}
+                         ORDER BY v."createdAt" DESC LIMIT 1)
+                       UNION ALL
+                       (SELECT v."createdAt" FROM "SceneCardVersion" v
+                         WHERE v."workspaceId" = ${workspaceId} AND v."authorId" = ${userId}
+                         ORDER BY v."createdAt" DESC LIMIT 1)
+                       UNION ALL
+                       (SELECT m."createdAt" FROM "MapSnapshot" m
+                         WHERE m."workspaceId" = ${workspaceId} AND m."createdById" = ${userId}
+                         ORDER BY m."createdAt" DESC LIMIT 1)
+                       UNION ALL
+                       (SELECT m."createdAt" FROM "MaterialAnswer" m
+                         WHERE m."workspaceId" = ${workspaceId} AND m."createdById" = ${userId}
+                         ORDER BY m."createdAt" DESC LIMIT 1)
+                       UNION ALL
+                       (SELECT m."createdAt" FROM "MaterialVersion" m
+                         WHERE m."workspaceId" = ${workspaceId} AND m."createdById" = ${userId}
+                         ORDER BY m."createdAt" DESC LIMIT 1)
+                   ) x) AS "at"`;
+        return rows[0]?.at ?? null;
     },
 
-    /** A week's figures for one member: counts only. */
+    /** The ledger rows `userIds` already hold for `periodKey`, as `userId\u0000category`: a period claimed is not computed again. */
+    async claimedFor(db: Db, workspaceId: string, userIds: readonly string[], periodKey: string): Promise<Set<string>> {
+        if (userIds.length === 0) return new Set();
+        const rows = await db.lifecycleEmail.findMany({ where: { workspaceId, userId: { in: [...userIds] }, periodKey }, select: { userId: true, category: true }, take: userIds.length * 4 });
+        return new Set(rows.map((r) => `${r.userId}\u0000${r.category}`));
+    },
+
+    /** Whether the workspace is live (a deleted one is sent nothing, even for a row queued before its deletion). */
+    async workspaceIsLive(db: Db, workspaceId: string): Promise<boolean> {
+        return (await db.workspace.count({ where: { id: workspaceId, deletedAt: null } })) === 1;
+    },
+
+    /**
+     * A week's figures for one member: counts only, each by its `[workspaceId, author, createdAt]` index. The sample
+     * book's versions (the product's, written when it was added) are never counted as the member's changes.
+     */
     async progress(db: Db, workspaceId: string, userId: string, from: Date, to: Date): Promise<{ questionsAnswered: number; bibleChanges: number; scenesSaved: number }> {
         const window = { gte: from, lt: to };
         const [questionsAnswered, bibleChanges, scenesSaved] = await Promise.all([
             db.answer.count({ where: { workspaceId, answeredById: userId, status: 'ANSWERED', createdAt: window } }),
-            db.bibleEntryVersion.count({ where: { workspaceId, authorId: userId, createdAt: window } }),
+            db.bibleEntryVersion.count({ where: { workspaceId, authorId: userId, createdAt: window, book: { sample: false } } }),
             db.sceneVersion.count({ where: { workspaceId, authorId: userId, createdAt: window } }),
         ]);
         return { questionsAnswered, bibleChanges, scenesSaved };

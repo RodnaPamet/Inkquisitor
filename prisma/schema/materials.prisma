@@ -26,6 +26,8 @@ model MaterialAnswer {
   /// A question's revisions, newest last (the latest is the answer).
   @@unique([workspaceId, bookId, kind, questionKey, revision])
   @@index([createdById])
+  /// 7.2 (D44): a member's newest save here, and a week's count, by index (the lifecycle emails).
+  @@index([workspaceId, createdById, createdAt])
 }
 
 /// One version of one material's draft: a DRAFT (a model call assembled it from the answers and the bible's
@@ -56,6 +58,8 @@ model MaterialVersion {
   /// A material's versions, in order (the latest is the draft shown).
   @@unique([workspaceId, bookId, kind, versionNumber])
   @@index([createdById])
+  /// 7.2 (D44): a member's newest save here, and a week's count, by index (the lifecycle emails).
+  @@index([workspaceId, createdById, createdAt])
 }
 
 /// A query letter for one named agent: the agent's name and a personal line (both encrypted), a variant of one
