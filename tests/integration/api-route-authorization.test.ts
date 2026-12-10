@@ -28,6 +28,17 @@ import { createBook } from '@/app-layer/usecases/books';
 import { classifyRoute, exportsOf, permissionKeyOf, readRoute, routeHandlerFiles, urlAndParamsFor } from '../helpers/api-routes';
 import { REPO_ROOT } from '../helpers/repo-files';
 import { addMember, createAccount, createBareUser, workspaceCtx } from '../helpers/workspaces';
+import { seedBible } from '../helpers/bible';
+import { seedInterview } from '../helpers/interview';
+import { seedReconciledRound } from '../helpers/enrichment';
+import { seedResearchRun } from '../helpers/research';
+import { seedSourceLibrary } from '../helpers/sources';
+import { seedFactLayer } from '../helpers/facts';
+import { seedContinuity } from '../helpers/continuity';
+import { seedInterrogation } from '../helpers/interrogation';
+import { seedDraftAgainstBible, seedDraftMismatch, seedManuscript } from '../helpers/manuscript';
+import { seedMaterials } from '../helpers/materials';
+import { seedCollaboration } from '../helpers/collaboration';
 
 afterAll(() => prisma.$disconnect());
 
@@ -165,5 +176,158 @@ describe('collaborator routes', () => {
         const before = await denied();
         expect((await callWith(c, granted)).status).toBe(403);
         expect(await denied()).toBe(before + 1);
+    });
+});
+
+/**
+ * The 7.3 review: an id of a book OUTSIDE a collaborator's grant, passed to a route under a book it IS granted (or to
+ * a workspace route that takes the id alone), is answered exactly as an id that names nothing: the same status and the
+ * same refusal reason. The other book holds one real row of every kind a route takes by id (elements, relations,
+ * parts, chapters and scenes, comment threads and comments, sources and facts, every kind of proposal, story threads
+ * and plant links, share links, interviews, their questions and editor questions, research briefs, runs and
+ * findings, stale flags, stress tests, query-letter variants), seeded through the product's own usecases.
+ */
+describe('collaborator routes, given an id of a book not granted', () => {
+    let owner: Awaited<ReturnType<typeof createAccount>>;
+    let granted: string;
+    const people = new Map<CollaboratorKind, string>();
+    const ids = new Map<string, string>();
+
+    beforeAll(async () => {
+        owner = await createAccount();
+        const ctx = workspaceCtx(owner);
+        granted = (await createBook(ctx, { title: 'Granted' })).id;
+        const bible = await seedBible(ctx, 'scope-other');
+        const other = bible.bookId;
+        const interview = await seedInterview(ctx, other, bible.characterId, 'scope-other');
+        await seedReconciledRound(ctx, other, bible.characterId);
+        await seedResearchRun(ctx, other, bible.characterId);
+        await seedSourceLibrary(ctx, other, 'scope-other');
+        await seedFactLayer(ctx, other, 'scope-other');
+        await seedContinuity(ctx, other, 'scope-other');
+        await seedInterrogation(ctx, other, interview.sessionId, 'scope-other');
+        const manuscript = await seedManuscript(ctx, other, 'scope-other');
+        await seedDraftAgainstBible(ctx, other, manuscript.sceneId, 'scope-other');
+        await seedDraftMismatch(ctx, other, manuscript.chapterId);
+        const materials = await seedMaterials(ctx, other, 'scope-other');
+        await seedCollaboration(ctx, { bookId: other, elementId: bible.characterId, sessionId: interview.sessionId }, 'scope-other');
+        for (const kind of COLLABORATOR_KINDS) {
+            const user = await createBareUser();
+            const m = await prisma.workspaceMembership.create({ data: { workspaceId: owner.workspaceId, userId: user.id, role: COLLABORATOR_ROLE[kind], collaboratorKind: kind }, select: { id: true } });
+            await prisma.membershipBookGrant.create({ data: { workspaceId: owner.workspaceId, membershipId: m.id, bookId: granted } });
+            people.set(kind, user.id);
+        }
+        const one = async (name: string, find: Promise<{ id: string } | null>) => {
+            const row = await find;
+            if (!row) throw new Error(`the scope fixture holds no ${name}`);
+            ids.set(name, row.id);
+        };
+        const book = { bookId: other };
+        await one('element', prisma.bibleElement.findFirst({ where: book, select: { id: true } }));
+        await one('relation', prisma.bibleRelation.findFirst({ where: book, select: { id: true } }));
+        ids.set('part', manuscript.partId);
+        ids.set('chapter', manuscript.chapterId);
+        ids.set('scene', manuscript.sceneId);
+        await one('commentThread', prisma.commentThread.findFirst({ where: book, select: { id: true } }));
+        await one('comment', prisma.comment.findFirst({ where: book, select: { id: true } }));
+        await one('source', prisma.source.findFirst({ where: { library: { bookId: other } }, select: { id: true } }));
+        await one('fact', prisma.storyFact.findFirst({ where: { source: { library: { bookId: other } } }, select: { id: true } }));
+        await one('enrichmentProposal', prisma.enrichmentProposal.findFirst({ where: book, select: { id: true } }));
+        await one('factProposal', prisma.storyFactProposal.findFirst({ where: { bookId: other, basis: { not: 'DRAFT' } }, select: { id: true } }));
+        await one('draftMismatch', prisma.storyFactProposal.findFirst({ where: { bookId: other, basis: 'DRAFT' }, select: { id: true } }));
+        await one('threadProposal', prisma.storyThreadProposal.findFirst({ where: book, select: { id: true } }));
+        await one('researchProposal', prisma.researchProposal.findFirst({ where: book, select: { id: true } }));
+        await one('researchBrief', prisma.researchBrief.findFirst({ where: book, select: { id: true } }));
+        await one('researchRun', prisma.researchRun.findFirst({ where: book, select: { id: true } }));
+        await one('researchFinding', prisma.researchFinding.findFirst({ where: book, select: { id: true } }));
+        await one('storyThread', prisma.storyThread.findFirst({ where: book, select: { id: true } }));
+        await one('threadSceneLink', prisma.storyThreadSceneLink.findFirst({ where: book, select: { id: true } }));
+        await one('shareLink', prisma.shareLink.findFirst({ where: book, select: { id: true } }));
+        await one('editorQuestion', prisma.editorQuestion.findFirst({ where: book, select: { id: true } }));
+        await one('question', prisma.question.findFirst({ where: { sessionId: interview.sessionId }, select: { id: true } }));
+        await one('staleFlag', prisma.staleFlag.findFirst({ where: book, select: { id: true } }));
+        await one('stressTest', prisma.stressTest.findFirst({ where: book, select: { id: true } }));
+        ids.set('session', interview.sessionId);
+        ids.set('variant', materials.variantId);
+    });
+
+    /** The real row of the other book a route's parameter names, by the route's path; null for a parameter no row stands for. */
+    function realIdFor(file: string, param: string): string | null {
+        const by: Record<string, string | undefined> = {
+            elementId: 'element',
+            relationId: 'relation',
+            partId: 'part',
+            chapterId: 'chapter',
+            sceneId: 'scene',
+            commentId: 'comment',
+            threadId: file.includes('/comments/') ? 'commentThread' : 'storyThread',
+            sourceId: 'source',
+            factId: 'fact',
+            proposalId: file.includes('/research/')
+                ? 'researchProposal'
+                : file.includes('/draft-mismatches/')
+                  ? 'draftMismatch'
+                  : file.includes('/fact-proposals/')
+                    ? 'factProposal'
+                    : file.includes('/thread-proposals/')
+                      ? 'threadProposal'
+                      : 'enrichmentProposal',
+            linkId: file.includes('/share-links/') ? 'shareLink' : 'threadSceneLink',
+            sessionId: 'session',
+            questionId: file.includes('/editor-questions/') ? 'editorQuestion' : 'question',
+            briefId: 'researchBrief',
+            runId: 'researchRun',
+            findingId: 'researchFinding',
+            flagId: 'staleFlag',
+            stressTestId: 'stressTest',
+            variantId: 'variant',
+        };
+        const name = by[param];
+        return name ? (ids.get(name) ?? null) : null;
+    }
+
+    const idRoutes = cases.filter((c) => c.cls === 'workspace' && /\[(?!workspaceSlug|bookId)[a-zA-Z]+Id\]/.test(c.file));
+
+    async function answer(c: (typeof cases)[number], real: boolean): Promise<{ status: number; reason: unknown }> {
+        const handler = load(c.file)[c.method];
+        const { url, params } = urlAndParamsFor(c.file, (p) => {
+            if (p === 'workspaceSlug') return owner.workspaceSlug;
+            if (p === 'bookId') return granted;
+            if (p === 'versionNumber' || p === 'roundNumber' || p === 'version') return '1';
+            const id = realIdFor(c.file, p);
+            return real && id ? id : id ? `cl${'0'.repeat(23)}` : `probe-${p}`;
+        });
+        const hasBody = !['GET', 'HEAD', 'DELETE', 'OPTIONS'].includes(c.method);
+        const req = new NextRequest(`http://localhost${url}`, { method: c.method, headers: { 'content-type': 'application/json', 'x-forwarded-for': '198.51.100.32' }, body: hasBody ? '{}' : undefined });
+        const res = await handler(req, { params: Promise.resolve(params) });
+        const body = (res.headers.get('content-type') ?? '').includes('application/json') ? ((await res.json()) as { details?: { reason?: unknown } }) : null;
+        if (res.body && !body) await res.body.cancel();
+        return { status: res.status, reason: body?.details?.reason ?? null };
+    }
+
+    it('routes take ids, and the fixture names a row for each of the review\'s families', () => {
+        expect(idRoutes.length).toBeGreaterThan(60);
+        for (const family of ['comments/threads', 'comments/messages', 'sources/[sourceId]', 'facts/[factId]', 'relations/[relationId]', 'proposals/[proposalId]', 'manuscript/scenes/[sceneId]', 'share-links/[linkId]', 'editor-questions/[questionId]']) {
+            expect([family, idRoutes.some((c) => c.file.includes(family))]).toEqual([family, true]);
+        }
+    });
+
+    it.each(COLLABORATOR_KINDS.flatMap((kind) => idRoutes.map((c) => [`${kind} ${c.method} ${c.file}`, kind, c] as const)))('%s: the other book\'s id is answered as an unknown id', async (_label, kind, c) => {
+        session.userId = people.get(kind)!;
+        const unknown = await answer(c, false);
+        const real = await answer(c, true);
+        expect(real).toEqual(unknown);
+    });
+
+    it('a co-author is answered 404 for the other book\'s rows across the families (the comparison above is not all 400s)', async () => {
+        session.userId = people.get('CO_AUTHOR')!;
+        const notFound: string[] = [];
+        for (const c of idRoutes.filter((x) => x.method === 'GET' || x.method === 'DELETE')) {
+            if ((await answer(c, true)).status === 404) notFound.push(`${c.method} ${c.file}`);
+        }
+        // (Share links are not here: no collaborator holds `books.share`, so each is the generic 403 for either id.)
+        for (const family of ['comments/messages', 'sources/[sourceId]', 'relations/[relationId]', 'manuscript/scenes/[sceneId]', 'editor-questions/[questionId]', 'elements/[elementId]']) {
+            expect([family, notFound.some((f) => f.includes(family))]).toEqual([family, true]);
+        }
     });
 });

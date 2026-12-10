@@ -240,6 +240,26 @@ describe('a collaborator reaches its books and nothing else', () => {
         expect(await statusOf(createElement(reach.get('BETA_READER')!, bookA, { kind: 'SETTING', name: 'Nope' }))).toBe(403);
     });
 
+    it('a relation to an element of a book not granted is refused as one to an element that does not exist (the 7.3 review)', async () => {
+        const co = reach.get('CO_AUTHOR')!;
+        const ada = (await createElement(co, bookA, { kind: 'CHARACTER', name: 'Ada Relates' })).id;
+        const refusal = async (p: Promise<unknown>) => {
+            try {
+                await p;
+                return null;
+            } catch (err) {
+                const e = err as { status?: number; details?: { reason?: unknown } };
+                return { status: e.status, reason: e.details?.reason ?? null };
+            }
+        };
+        const toOther = await refusal(addRelation(co, bookA, { fromElementId: ada, toElementId: elementB, type: 'related_to' }));
+        const toNothing = await refusal(addRelation(co, bookA, { fromElementId: ada, toElementId: `cl${'0'.repeat(23)}`, type: 'related_to' }));
+        expect(toOther).toEqual({ status: 404, reason: null });
+        expect(toOther).toEqual(toNothing);
+        // A full member still hears CROSS_BOOK: the book is one it reaches.
+        expect(await reasonOf(addRelation(owner, bookA, { fromElementId: ada, toElementId: elementB, type: 'related_to' }))).toBe('CROSS_BOOK');
+    });
+
     it('a change to a collaborator\'s books is the next request\'s scope; removing a book from the grant closes it', async () => {
         const editor = reach.get('EDITOR')!;
         const membership = (await listCollaborators(owner)).find((c) => c.userId === editor.userId)!;
