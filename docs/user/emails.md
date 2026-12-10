@@ -14,15 +14,16 @@ Both are **off until you turn them on**, in **Settings → Email**. Turning one 
 
 | Email | When | What it carries |
 |---|---|---|
-| Session reminder | Once, after three days without answering a question (or, if you have not answered one yet, three days after you joined). Not again until you have answered and gone quiet again, and never after 30 days of quiet. Editing your bible or writing scenes does not count as a session here. | A part of your bible to pick up next: the kind of entry, the entry's **name** and the field (for example: Character "Ilse Varn", Want), and a link to the app |
-| Weekly progress | Once a week, about the week before. A week with nothing in it sends nothing. | Counts: questions answered, bible changes saved, scene versions saved |
+| Session reminder | Once, after three days in which you saved nothing (or, if you have not saved anything yet, three days after you joined). **Any save counts as activity**: an answer to a question, a change to a bible entry or a relation, a scene, a scene's note or card, a map, a material. Not again until you have saved something and gone quiet again, and never after 30 days of quiet. The sample book is not yours to save in, so adding it does not count. | A part of your bible to pick up next: the kind of entry, the entry's **name** and the field (for example: Character "Ilse Varn", Want), and a link to the app |
+| Weekly progress | Once a week, about the week before. A week with nothing in it sends nothing. | Counts: questions answered, bible changes saved, scene versions saved. The sample book's entries are never counted |
 
 ## What an email contains of your book
 
 **One thing only: the name of one bible entry, in the session reminder.** The reminder names the entry it suggests
 you pick up, so that it is useful: "Character 'Ilse Varn', Want" rather than "a character, Want".
 
-- The name is the entry's name as it stands when the email is sent, shortened if it is long.
+- The name is the entry's name as it stands when the email is sent, shortened if it is long. It is always an entry
+  of a book of your own, never of the sample book.
 - A name that looks like a web or email address is left out, and the reminder names only the kind and the field.
 - Nothing else of your book is ever in an email: no title, no summary, no field's contents, no answer, no scene, and
   not your workspace's name. The weekly progress email carries numbers only.
@@ -34,7 +35,7 @@ reminder passes through the mail service the operator of your Inkquisitor uses.
 ## Unsubscribing
 
 Every reminder and progress email ends with an unsubscribe link, and mail apps that show an "Unsubscribe" button use
-the same link. One click turns that one email off, with no sign-in. The other email is not touched. The page that
+the same link (opened in a browser, that button's address leads to the same page). One click turns that one email off, with no sign-in. The other email is not touched. The page that
 confirms it offers **Turn it back on**, and **Settings → Email** shows and changes both at any time.
 
 An unsubscribe link does nothing else: it signs nobody in and shows nothing of your work.

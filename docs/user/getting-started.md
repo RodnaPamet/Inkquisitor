@@ -54,13 +54,17 @@ tour**, and it does not come back.
 ## The sample book
 
 If you would rather look around first, the welcome page offers **Add the sample book**: a small, unfinished bible for
-an invented novel, labelled **Sample** wherever it is listed. It is an ordinary book: you can open it, question it,
-edit it and delete it.
+an invented novel, labelled **Sample** wherever it is listed.
 
+- **It is read-only.** You can open it, read every page of it, search it and export it. Nothing in it can be changed:
+  no entry, relation, map or scene is edited, added or removed, nothing is imported into it, and no interview,
+  research, stress test or draft runs on it. Every page of it says so at the top, and the tour says so on its board.
+- You can delete the sample book whole when you are done, and restore it for 30 days like any book.
 - A workspace holds one sample book at a time.
 - **It does not count as one of your plan's books.** On the Free plan, which holds one book, you can keep the sample
-  book and write your own beside it, and both stay editable.
-- Like any book, its entries are read for facts in the background, which uses a little of the month's AI allowance.
+  book beside your own.
+- **It uses none of your AI allowance.** Its entries are not read for facts, it is left out of the nightly checks, and
+  nothing in it counts in the reminder or progress emails.
 
 ## Emails
 

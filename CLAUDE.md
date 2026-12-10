@@ -2708,20 +2708,36 @@ the guard refused is passed over at once and counted there too. The
   (`tests/e2e/onboarding.spec.ts`: five actions, three writes), never timed. THE TOUR (`OnboardingTour`, a panel on
   the book's board, never an overlay) is the member's own `OnboardingState` row; "what to grill next" names the
   templates' kind and field LABELS (`nextTopic`), never author text. THE SAMPLE BOOK (`sample-book.ts`, original
-  content, rule 7) is made on request through the bundle import, labelled by `Book.sample`, one live a workspace (409
+  content, rule 7) is made on request in ONE transaction (`createSampleBook`: the row, then the bundle import's own
+  writes through `parseBuiltInBundle`; a failure leaves no book at all), labelled by `Book.sample`, one live a workspace (409
   `SAMPLE_BOOK_EXISTS`; the partial unique index `Book_one_live_sample` holds it), and IS EXEMPT FROM THE PLAN'S BOOK
   LIMIT (owner decision 2026-12-10; `SAMPLE_BOOK_COUNTS_AGAINST_PLAN` false): `BookRepository.countLive` and
   `mostRecentlyWorkedIds` leave it out (so `assertWithinLimit`, the read-only-past-the-limit rule and the OWNER's
-  writable choice never see it), `writableBookIds` always holds it, the choice refuses it (`SAMPLE_BOOK_NOT_CHOSEN`)
+  writable choice never see it), the choice refuses it (`SAMPLE_BOOK_NOT_CHOSEN`)
   and a restore of it skips the limit but not the one-live rule; `countLiveWithSample` is for "does this workspace
-  hold any book" (the welcome redirect) only. A failed fill leaves no live book. THE ONE ACCOUNT EMAIL is the welcome,
+  hold any book" (the welcome redirect) only. IT IS READ-ONLY, for everyone, on every plan (owner decision
+  2026-12-10, the review): every seam of `book-writability.ts` asks the sample question before the plan's and refuses
+  403 `SAMPLE_BOOK_READ_ONLY`, `bookIsWritable` is false for it (so every nightly job skips it), and the part
+  deletions a plan-read-only book still takes each call `assertNotSampleBook` (the guard holds both lists); its only
+  writes are the transaction that makes it, its own deletion and its restore. A new write that a plan-read-only book
+  is allowed must still refuse the sample. IT TAKES NO AI WORK: the outbox triggers write no `BibleFactExtraction`
+  and no `EmbeddingTask` for a version of a sample book (migration `sample_book_no_ai_work`; never move that check
+  into the dispatcher, which would leave a row behind per sample), the backfill's discovery excludes it, and its
+  versions count neither in the weekly note nor in the idle clock. A new job that discovers work by book excludes
+  `sample` books (`tests/integration/sample-book.test.ts` counts zero model calls and zero outbox rows).
+  THE ONE ACCOUNT EMAIL is the welcome,
   queued as `account-email` `{ userId, kind }` for every new account; no account email carries a token, and there is no
   verification or reset email (sign-in is social only: Authentication, above). LIFECYCLE EMAILS (session reminder,
   weekly progress) are OPT-IN per category (`EMAIL_CATEGORY_DEFAULTS`, `EmailPreference`) — the opt-in ALONE decides,
   every address being proved by its provider — and are claimed by the hourly
   `lifecycle-email-dispatch` (JobCursor round-robin, each workspace through `servedWorkspace`, deleted workspaces
   dropped) as ONE `LifecycleEmail` row a person, workspace, category and period (`idle:<date>`, `week:<ISO week>`; the
-  unique key is the guarantee); the `lifecycle-email` job re-reads membership, preference and facts, marks the row
+  unique key is the guarantee). THE REMINDER'S IDLE CLOCK COUNTS ANY SAVE (owner decision 2026-12-10):
+  `LifecycleEmailRepository.lastSaveAt`, the newest of an answer, a bible entry or relation version, a scene, note or
+  card version, a map save and a material answer or version, each a probe of its `[workspaceId, <author>, createdAt]`
+  index, never a sample book's row; else the day they joined (and then the email says "you joined", never "since you
+  last"). A new kind of save joins that statement with its index. The `lifecycle-email` job answers GONE for a
+  workspace deleted since the claim, re-reads membership, preference and facts, marks the row
   SENT and then sends, so a send is AT MOST ONCE (a failure is FAILED, never retried). THE ONLY AUTHOR TEXT ANY EMAIL
   CARRIES IS ONE ELEMENT'S NAME, IN THE REMINDER (rule 4 as the owner decided it, 2026-12-10;
   `REMINDER_TOPIC_NAMES`): the next topic's kind and field labels and the name of the oldest element of that kind
