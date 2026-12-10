@@ -13,7 +13,9 @@
  */
 import messages from '../../../messages/en.json';
 import type { EmailMessage } from '@/lib/mailer';
-import type { LifecycleEmailCategory } from './vocabulary';
+import { addressesIn } from '@/lib/text/url-mentions';
+import { truncateGraphemes } from '@/lib/text/truncate';
+import { REMINDER_ELEMENT_NAME_MAX, type LifecycleEmailCategory } from './vocabulary';
 
 type Catalogue = typeof messages.emails;
 const T: Catalogue = messages.emails;
@@ -62,31 +64,13 @@ function compose(to: string, p: Parts): EmailMessage {
 
 // ─── Account emails ────────────────────────────────────────────────
 
-/** The welcome email. With `verifyUrl` it also asks the person to confirm their address (a password sign-up). */
-export function welcomeEmail(to: string, input: { appUrl: string; verifyUrl: string | null; verifyHours: number }): EmailMessage {
+/** The welcome email: sent once to a new account. Its address is already proved (the sign-in provider vouched). */
+export function welcomeEmail(to: string, input: { appUrl: string }): EmailMessage {
     return compose(to, {
         subject: T.welcome.subject,
-        lines: [T.welcome.intro, T.welcome.how, ...(input.verifyUrl ? [fill(T.welcome.verify, { hours: input.verifyHours })] : [])],
-        link: input.verifyUrl ? { label: T.verify.action, url: input.verifyUrl } : { label: T.welcome.action, url: input.appUrl },
+        lines: [T.welcome.intro, T.welcome.how],
+        link: { label: T.welcome.action, url: input.appUrl },
         after: [T.welcome.promise],
-    });
-}
-
-export function verifyEmail(to: string, input: { verifyUrl: string; verifyHours: number }): EmailMessage {
-    return compose(to, {
-        subject: T.verify.subject,
-        lines: [fill(T.verify.intro, { hours: input.verifyHours })],
-        link: { label: T.verify.action, url: input.verifyUrl },
-        after: [T.verify.ignore],
-    });
-}
-
-export function passwordResetEmail(to: string, input: { resetUrl: string; minutes: number }): EmailMessage {
-    return compose(to, {
-        subject: T.reset.subject,
-        lines: [T.reset.intro, fill(T.reset.expiry, { minutes: input.minutes })],
-        link: { label: T.reset.action, url: input.resetUrl },
-        after: [T.reset.ignore],
     });
 }
 
@@ -107,10 +91,44 @@ function lifecycleFooter(category: LifecycleEmailCategory, links: LifecycleLinks
     };
 }
 
-/** The topic a reminder may name: the bible's own labels, never the author's words (`REMINDER_TOPIC_NAMES`). */
+/**
+ * The topic a reminder may name (`REMINDER_TOPIC_NAMES`): the bible's own labels and the element's NAME — the one
+ * piece of author text an email carries (owner decision 2026-12-10). `elementName` is null when there is none to name.
+ */
 export interface ReminderTopic {
     kindLabel: string;
     fieldLabel: string;
+    elementName: string | null;
+}
+
+/**
+ * An element's name as a reminder prints it, or null when it is not printed. One line (control characters and line
+ * breaks out, runs of white space one space), cut between grapheme clusters to `REMINDER_ELEMENT_NAME_MAX`. A name
+ * that holds a web address is NOT printed (the reminder then names the labels alone): a mail app turns an address in
+ * plain text into a link, and a link in the product's email that the product did not build is how a name written by
+ * one member would become a link in another member's inbox.
+ */
+export function reminderElementName(name: string | null | undefined): string | null {
+    if (typeof name !== 'string') return null;
+    const line = name
+        .normalize('NFC')
+        .replace(/[\u0000-\u001F\u007F-\u009F\u2028\u2029]/g, ' ')
+        // Direction overrides and isolates: a name must not reorder the sentence around it.
+        .replace(/[\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+    if (line.length === 0) return null;
+    if (addressesIn(line).length > 0 || /[a-z][a-z0-9+.-]*:\/\//i.test(line) || /\bwww\./i.test(line) || line.includes('@')) return null;
+    return truncateGraphemes(line, REMINDER_ELEMENT_NAME_MAX);
+}
+
+function reminderTopicLine(topic: ReminderTopic | null): string {
+    if (!topic) return T.reminder.noTopic;
+    const name = reminderElementName(topic.elementName);
+    // `fill` substitutes once and never re-reads its output, so a name holding "{field}" stays those characters.
+    return name === null
+        ? fill(T.reminder.topic, { kind: topic.kindLabel, field: topic.fieldLabel })
+        : fill(T.reminder.topicNamed, { kind: topic.kindLabel, field: topic.fieldLabel, name });
 }
 
 export function sessionReminderEmail(to: string, input: { idleDays: number; topic: ReminderTopic | null; links: LifecycleLinks }): EmailMessage {
@@ -118,7 +136,7 @@ export function sessionReminderEmail(to: string, input: { idleDays: number; topi
         subject: T.reminder.subject,
         lines: [
             fill(T.reminder.intro, { days: input.idleDays }),
-            input.topic ? fill(T.reminder.topic, { kind: input.topic.kindLabel, field: input.topic.fieldLabel }) : T.reminder.noTopic,
+            reminderTopicLine(input.topic),
         ],
         link: { label: T.reminder.action, url: input.links.appUrl },
         ...lifecycleFooter('SESSION_REMINDER', input.links),

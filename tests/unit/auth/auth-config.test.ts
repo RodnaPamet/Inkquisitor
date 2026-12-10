@@ -2,6 +2,7 @@
  * Small pieces of the auth configuration: the secret, which POSTs carry a
  * credential, the sign-in error mapping, the providers.
  */
+import { generateKeyPairSync } from 'node:crypto';
 import { authSecret, DEV_FALLBACK_AUTH_SECRET } from '@/lib/auth/auth-secret';
 import { carriesCredential } from '@/lib/auth/credential-post';
 import { signInErrorKey } from '@/components/auth/sign-in-errors';
@@ -34,20 +35,23 @@ describe('authSecret', () => {
     });
 });
 
-it('carriesCredential: the credentials callback and the sign-in starts, in any case', () => {
-    expect(carriesCredential(['callback', 'credentials'])).toBe(true);
-    expect(carriesCredential(['CALLBACK', 'Credentials'])).toBe(true);
+it('carriesCredential: the sign-in starts and the test sign-in\'s callback, in any case', () => {
+    expect(carriesCredential(['callback', 'test-sign-in'])).toBe(true);
+    expect(carriesCredential(['CALLBACK', 'Test-Sign-In'])).toBe(true);
     expect(carriesCredential(['signin', 'google'])).toBe(true);
+    expect(carriesCredential(['SignIn', 'azure-ad'])).toBe(true);
+    // There is no password provider: its callback is no route NextAuth knows.
+    expect(carriesCredential(['callback', 'credentials'])).toBe(false);
     expect(carriesCredential(['signout'])).toBe(false);
     expect(carriesCredential(['session'])).toBe(false);
     expect(carriesCredential(['callback', 'google'])).toBe(false);
     expect(carriesCredential(undefined)).toBe(false);
 });
 
-it('signInErrorKey never distinguishes an unknown email from a wrong password', () => {
+it('signInErrorKey words an unvouched address, a refused test sign-in, and everything else generically', () => {
+    expect(signInErrorKey('EmailNotVerified')).toBe('unvouched');
     expect(signInErrorKey('CredentialsSignin')).toBe('invalid');
-    expect(signInErrorKey('RateLimited')).toBe('rateLimited');
-    expect(signInErrorKey('GoogleEmailUnverified')).toBe('googleUnverified');
+    expect(signInErrorKey('OAuthAccountNotLinked')).toBe('generic');
     expect(signInErrorKey('OAuthCallback')).toBe('generic');
     expect(signInErrorKey(null)).toBeNull();
 });
@@ -60,31 +64,122 @@ it('slugify makes a URL-safe slug from free text', () => {
     expect(slugify('a-'.repeat(30))).not.toMatch(/-$/);
 });
 
-describe('providers', () => {
-    function loadAuthOptions() {
-        let options: typeof import('@/auth').authOptions | undefined;
+describe('providers (sign-in is social only, owner decision 2026-12-10)', () => {
+    const VARS = [
+        'GOOGLE_CLIENT_ID',
+        'GOOGLE_CLIENT_SECRET',
+        'MICROSOFT_CLIENT_ID',
+        'MICROSOFT_CLIENT_SECRET',
+        'APPLE_CLIENT_ID',
+        'APPLE_TEAM_ID',
+        'APPLE_KEY_ID',
+        'APPLE_PRIVATE_KEY',
+        'AUTH_TEST_SIGN_IN',
+        'APP_URL',
+        'NEXTAUTH_URL',
+    ];
+    function load() {
+        let mod: typeof import('@/auth') | undefined;
         jest.isolateModules(() => {
             // eslint-disable-next-line @typescript-eslint/no-require-imports -- a fresh module per env
-            options = (require('@/auth') as typeof import('@/auth')).authOptions;
+            mod = require('@/auth') as typeof import('@/auth');
         });
-        return options!;
+        return mod!;
     }
+    // next-auth merges a provider's `options` over its defaults per request: the id it answers to is the options' one.
+    const ids = () => load().authOptions.providers.map((p) => (p.options as { id?: string } | undefined)?.id ?? p.id);
+    const notASecret = (name: string) => ['not', 'a', 'secret', name].join('-');
+    const p8 = () => generateKeyPairSync('ec', { namedCurve: 'prime256v1' }).privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
 
     afterEach(() => {
-        delete process.env.GOOGLE_CLIENT_ID;
-        delete process.env.GOOGLE_CLIENT_SECRET;
+        for (const v of VARS) delete process.env[v];
+        mutableEnv.NODE_ENV = 'test';
     });
 
-    it('Credentials only, unless both Google variables are set', () => {
-        expect(loadAuthOptions().providers.map((p) => p.id)).toEqual(['credentials']);
+    it('with nothing configured there is NO provider: never a password one', () => {
+        expect(ids()).toEqual([]);
+        expect(load().signInOptions()).toEqual({ providers: [], testSignIn: false });
+    });
+
+    it('each provider is registered only when EVERY one of its variables is set', () => {
         process.env.GOOGLE_CLIENT_ID = 'client.apps.example';
-        expect(loadAuthOptions().providers.map((p) => p.id)).toEqual(['credentials']);
-        process.env.GOOGLE_CLIENT_SECRET = ['not', 'a', 'secret'].join('-');
-        expect(loadAuthOptions().providers.map((p) => p.id)).toEqual(['credentials', 'google']);
+        expect(ids()).toEqual([]);
+        process.env.GOOGLE_CLIENT_SECRET = notASecret('google');
+        expect(ids()).toEqual(['google']);
+
+        process.env.MICROSOFT_CLIENT_ID = 'app-id';
+        expect(ids()).toEqual(['google']);
+        process.env.MICROSOFT_CLIENT_SECRET = notASecret('microsoft');
+        expect(ids()).toEqual(['google', 'azure-ad']);
+
+        process.env.APPLE_CLIENT_ID = 'com.example.web';
+        process.env.APPLE_TEAM_ID = 'TEAM123456';
+        process.env.APPLE_KEY_ID = 'KEY1234567';
+        expect(ids()).toEqual(['google', 'azure-ad']);
+        process.env.APPLE_PRIVATE_KEY = p8();
+        expect(ids()).toEqual(['google', 'azure-ad', 'apple']);
+        expect(load().signInOptions().providers).toEqual(['google', 'azure-ad', 'apple']);
+    });
+
+    it('Microsoft is the multi-tenant common endpoint, and its profile is the ID token alone (no Graph call)', async () => {
+        process.env.MICROSOFT_CLIENT_ID = 'app-id';
+        process.env.MICROSOFT_CLIENT_SECRET = notASecret('microsoft');
+        const ms = load().authOptions.providers.find((p) => p.id === 'azure-ad') as unknown as {
+            wellKnown: string;
+            options: { tenantId: string; profile: (profile: Record<string, unknown>, tokens: Record<string, unknown>) => unknown };
+        };
+        expect(ms.wellKnown).toContain('login.microsoftonline.com/common/v2.0/');
+        expect(ms.options.tenantId).toBe('common');
+        const before = globalThis.fetch;
+        const fetched = jest.fn();
+        globalThis.fetch = fetched as unknown as typeof fetch;
+        try {
+            expect(await ms.options.profile({ sub: 'ms-sub', name: 'Cal', email: 'cal@example.test' }, { access_token: 'at' })).toEqual({ id: 'ms-sub', name: 'Cal', email: 'cal@example.test', image: null });
+        } finally {
+            globalThis.fetch = before;
+        }
+        expect(fetched).not.toHaveBeenCalled();
+    });
+
+    it('Apple presents a client secret minted from its key, and its PKCE cookie can ride Apple\'s cross-site POST', () => {
+        process.env.APPLE_CLIENT_ID = 'com.example.web';
+        process.env.APPLE_TEAM_ID = 'TEAM123456';
+        process.env.APPLE_KEY_ID = 'KEY1234567';
+        process.env.APPLE_PRIVATE_KEY = p8();
+        const { authOptions } = load();
+        const apple = authOptions.providers.find((p) => p.id === 'apple') as unknown as { options: { clientId: string; clientSecret: string } };
+        expect(apple.options.clientId).toBe('com.example.web');
+        const [header, payload] = apple.options.clientSecret.split('.').slice(0, 2).map((part) => JSON.parse(Buffer.from(part, 'base64url').toString()) as Record<string, unknown>);
+        expect(header).toEqual({ alg: 'ES256', kid: 'KEY1234567', typ: 'JWT' });
+        expect(payload).toMatchObject({ iss: 'TEAM123456', sub: 'com.example.web', aud: 'https://appleid.apple.com' });
+        expect(authOptions.cookies?.pkceCodeVerifier?.options).toMatchObject({ sameSite: 'none', secure: true, httpOnly: true });
+        // Without Apple, next-auth's own cookie defaults stand.
+        for (const v of VARS) delete process.env[v];
+        expect(load().authOptions.cookies).toBeUndefined();
+    });
+
+    it('the test sign-in is registered only by its flag, and in production only on a loopback server', () => {
+        process.env.AUTH_TEST_SIGN_IN = '1';
+        expect(ids()).toEqual(['test-sign-in']);
+        process.env.AUTH_TEST_SIGN_IN = '0';
+        expect(ids()).toEqual([]);
+
+        mutableEnv.NODE_ENV = 'production';
+        process.env.AUTH_SECRET = 'x'.repeat(40);
+        process.env.AUTH_TEST_SIGN_IN = '1';
+        expect(ids()).toEqual([]); // no URLs at all
+        process.env.APP_URL = 'https://app.example';
+        process.env.NEXTAUTH_URL = 'https://app.example';
+        expect(ids()).toEqual([]);
+        process.env.APP_URL = 'http://localhost:3100';
+        expect(ids()).toEqual([]); // one loopback URL is not two
+        process.env.NEXTAUTH_URL = 'http://localhost:3100';
+        expect(ids()).toEqual(['test-sign-in']);
+        expect(load().signInOptions()).toEqual({ providers: [], testSignIn: true });
     });
 
     it('sessions are JWTs that live as long as their session row', () => {
-        const options = loadAuthOptions();
+        const options = load().authOptions;
         expect(options.session).toEqual({ strategy: 'jwt', maxAge: 30 * 24 * 60 * 60 });
         expect(options.pages).toEqual({ signIn: '/login', error: '/login' });
     });

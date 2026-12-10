@@ -1,5 +1,21 @@
 # Getting started
 
+## Signing in
+
+You sign in to Inkquisitor with **Google, Microsoft or Apple**. There is no Inkquisitor password to choose, remember
+or reset.
+
+- **Your first sign-in creates your account** and a workspace of your own.
+- Your account is the **email address** your provider confirms. If you sign in with Google one day and Microsoft the
+  next, and both confirm the same address, you reach the same account.
+- A provider that does not confirm your address cannot be used: Inkquisitor says so and creates nothing. (Some
+  Microsoft work or school accounts do not; use another provider, or ask your organisation's administrator.)
+- With Apple you may choose "Hide My Email". Inkquisitor then knows only the relay address Apple gives it, and that
+  address is your account: signing in with Google or Microsoft under your real address would be a different account.
+- **Settings → Sessions** lists where you are signed in and signs the others out.
+
+Which of the three you see depends on what the operator of your Inkquisitor has set up.
+
 A new workspace opens on a welcome page. It asks for three things and then starts asking you about your book.
 
 ## Your first session
@@ -42,20 +58,11 @@ an invented novel, labelled **Sample** wherever it is listed. It is an ordinary 
 edit it and delete it.
 
 - A workspace holds one sample book at a time.
-- **It counts as one of your plan's books.** On the Free plan, which holds one book, the sample book uses that place:
-  delete it (Recently deleted keeps it for 30 days) before you start your own, or start your own first.
+- **It does not count as one of your plan's books.** On the Free plan, which holds one book, you can keep the sample
+  book and write your own beside it, and both stay editable.
 - Like any book, its entries are read for facts in the background, which uses a little of the month's AI allowance.
 
-## Confirming your email address
+## Emails
 
-The welcome email carries a link that confirms your address. Open it while you are signed in. The link works once and
-for 24 hours; **Settings → Email** sends a new one.
-
-You can use everything in Inkquisitor without confirming. Reminder and progress emails are sent only to a confirmed
-address. See [Emails from Inkquisitor](emails.md).
-
-## If you forget your password
-
-On the sign-in page choose **Forgot your password?** and give your address. If an account with a password uses that
-address, a link is sent to it; the page says the same thing whether or not one does. The link works once and for one
-hour. Choosing a new password signs you out everywhere, so every device signs in again with the new one.
+A welcome email is sent once. Reminder and progress emails are off until you turn them on in **Settings → Email**.
+See [Emails from Inkquisitor](emails.md).

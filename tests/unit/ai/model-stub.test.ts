@@ -26,6 +26,9 @@ const PROD = {
     FILE_STORAGE_ROOT: '/var/lib/inkquisitor/uploads',
     AUTH_SECRET: longValue('auth'),
     DATA_ENCRYPTION_KEY: longValue('kek'),
+    // Sign-in is social only (7.2): production needs at least one provider.
+    GOOGLE_CLIENT_ID: 'id.apps.example',
+    GOOGLE_CLIENT_SECRET: longValue('google'),
     AI_DISABLED: '1',
 };
 

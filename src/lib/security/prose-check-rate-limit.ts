@@ -7,7 +7,7 @@
  *
  * Charged by the WORKER, once a check is about to run (a save that only reschedules a waiting check charges nothing).
  * Until 5.H-b the minute was counted in each worker's memory, so N workers gave a workspace N minutes. It is now
- * counted in a store every worker shares, chosen as the sign-in lockout's is (`progressive-lockout.ts`):
+ * counted in a store every worker shares, chosen as the sign-in lockout's was (removed with password sign-in, Phase 7.2):
  *
  *   Upstash configured (both UPSTASH_REDIS_REST_* set)  → Upstash (REST)
  *   otherwise, a production process                     → Redis (REDIS_URL, which production requires)
@@ -16,8 +16,8 @@
  * THE CHECK IS RESERVED BEFORE IT RUNS, IN ONE ATOMIC STEP: a Lua script on Redis and Upstash (`RESERVE_RUN_SCRIPT`),
  * a body with no await in memory. It drops the window's expired runs, refuses when the workspace has run its limit
  * (answering how long until the oldest leaves the window), and otherwise records this run — so two workers can never
- * both read 59 and both run. A store that fails DEGRADES to this process's memory (logged, names only), as the lockout
- * does: a Redis outage must not stop every check, nor switch the bound off. Off where the other tiers are off
+ * both read 59 and both run. A store that fails DEGRADES to this process's memory (logged, names only):
+ * a Redis outage must not stop every check, nor switch the bound off. Off where the other tiers are off
  * (`isRateLimitBypassed`: tests, `RATE_LIMIT_ENABLED=0`).
  */
 import type Redis from 'ioredis';

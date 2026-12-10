@@ -95,7 +95,6 @@ model User {
   /// record kept) when the person is deleted.
   aiCalls                 AiCallLog[]
   /// Phase 7.2 (D44): password-reset links, email choices, the lifecycle emails sent and the onboarding state.
-  passwordResetTokens     PasswordResetToken[]
   emailPreferences        EmailPreference[]
   lifecycleEmails         LifecycleEmail[]
   onboardingStates        OnboardingState[]
@@ -148,25 +147,6 @@ model UserSession {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, revokedAt])
-}
-
-/// A password-reset link (Phase 7.2, D44). The raw token exists only in the
-/// email; the row holds its SHA-256. Single-use (`usedAt`, claimed by a
-/// conditional update) and short-lived (`PASSWORD_RESET_TOKEN_TTL_MS`).
-/// Global: a person resets a password before any workspace is known; app_user
-/// holds no grant.
-model PasswordResetToken {
-  id        String    @id @default(cuid())
-  userId    String
-  tokenHash String    @unique
-  expiresAt DateTime
-  usedAt    DateTime?
-  createdAt DateTime  @default(now())
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@index([userId])
-  @@index([expiresAt])
 }
 
 /// A person's choice about one category of lifecycle email (Phase 7.2, D44):

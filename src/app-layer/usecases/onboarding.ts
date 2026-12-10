@@ -25,7 +25,6 @@ import { BibleElementRepository, BibleFieldRepository } from '@/app-layer/reposi
 import { BookRepository, type BookWrite } from '@/app-layer/repositories/book.repository';
 import { OnboardingRepository } from '@/app-layer/repositories/onboarding.repository';
 import { BOOK_TITLE_MAX } from '@/app-layer/schemas/bible';
-import { planLimit } from '@/lib/billing/plans';
 import { getTemplate } from '@/lib/bible/templates';
 import { plainBlock } from '@/lib/bible/text';
 import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
@@ -49,7 +48,7 @@ import { createElementInTx } from './bible-elements';
 import { bibleBundleZip } from './bible-export';
 import { importBibleBundle } from './bible-import';
 import { bookWrite } from './books';
-import { assertWithinLimit, effectivePlanIn } from './entitlements';
+import { assertWithinLimit } from './entitlements';
 
 /** Raw input is bounded before it is sanitised (at most four times the stored bound). */
 const RAW_FACTOR = 4;
@@ -75,12 +74,10 @@ export interface OnboardingView {
     bookId: string | null;
     premiseElementId: string | null;
     skipped: boolean;
-    /** Live books in the workspace. */
+    /** Live books in the workspace, the sample book included. */
     bookCount: number;
     /** The workspace's live sample book, if any. */
     sampleBookId: string | null;
-    /** Whether the plan has room for one more book (the welcome page's two actions each make one). */
-    canAddBook: boolean;
     tour: OnboardingTourView;
 }
 
@@ -94,14 +91,9 @@ function tourOf(row: { tourSeen: string[]; tourDismissedAt: Date | null } | null
     return { seen, dismissed: Boolean(row?.tourDismissedAt) };
 }
 
-async function hasRoom(db: PrismaTx, ctx: WorkspaceRequestContext, live: number): Promise<boolean> {
-    const allows = planLimit(await effectivePlanIn(db, ctx.workspaceId), 'BOOKS');
-    return allows === null || live + 1 <= allows;
-}
-
 async function viewIn(db: PrismaTx, ctx: WorkspaceRequestContext): Promise<OnboardingView> {
     const row = await OnboardingRepository.find(db, ctx.workspaceId, ctx.userId);
-    const bookCount = await BookRepository.countLive(db, ctx.workspaceId);
+    const bookCount = await BookRepository.countLiveWithSample(db, ctx.workspaceId);
     const book = row?.bookId ? await BookRepository.find(db, ctx.workspaceId, row.bookId) : null;
     const sample = await BookRepository.findLiveSample(db, ctx.workspaceId);
     return {
@@ -110,7 +102,6 @@ async function viewIn(db: PrismaTx, ctx: WorkspaceRequestContext): Promise<Onboa
         skipped: Boolean(row?.skippedAt),
         bookCount,
         sampleBookId: sample?.id ?? null,
-        canAddBook: await hasRoom(db, ctx, bookCount),
         tour: tourOf(row),
     };
 }
@@ -128,7 +119,7 @@ export async function getOnboarding(ctx: WorkspaceRequestContext): Promise<Onboa
 export async function shouldWelcome(ctx: WorkspaceRequestContext): Promise<boolean> {
     if (!ctx.permissions.bible.edit) return false;
     return runInWorkspaceContext(ctx, async (db) => {
-        if ((await BookRepository.countLive(db, ctx.workspaceId)) > 0) return false;
+        if ((await BookRepository.countLiveWithSample(db, ctx.workspaceId)) > 0) return false;
         const row = await OnboardingRepository.find(db, ctx.workspaceId, ctx.userId);
         return !row?.skippedAt;
     });
@@ -239,8 +230,9 @@ export interface SampleBookDeps {
 
 /**
  * The sample book (`bible.edit`): a book row labelled `sample`, filled through the ordinary bundle import from the
- * product's own bundle. It COUNTS against the plan's book limit (`SAMPLE_BOOK_COUNTS_AGAINST_PLAN`); one live sample
- * a workspace (409 SAMPLE_BOOK_EXISTS naming it). The bytes are the product's own, built in this process, so the
+ * product's own bundle. It is EXEMPT from the plan's book limit (owner decision 2026-12-10, D44:
+ * `SAMPLE_BOOK_COUNTS_AGAINST_PLAN` is false) — never counted, never read-only on the plan; one live sample a
+ * workspace (409 SAMPLE_BOOK_EXISTS naming it; the partial unique index `Book_one_live_sample` is the guarantee). The bytes are the product's own, built in this process, so the
  * upload scan is answered CLEAN here rather than sent to the scanner: nothing a person uploaded is read.
  */
 export async function createSampleBook(ctx: WorkspaceRequestContext, deps: SampleBookDeps = {}): Promise<{ bookId: string }> {
@@ -253,7 +245,6 @@ export async function createSampleBook(ctx: WorkspaceRequestContext, deps: Sampl
         await BookRepository.lockBookCount(db, ctx.workspaceId);
         const existing = await BookRepository.findLiveSample(db, ctx.workspaceId);
         if (existing) throw new ConflictError('This workspace already has the sample book.', { reason: 'SAMPLE_BOOK_EXISTS', bookId: existing.id });
-        await assertWithinLimit(db, ctx, 'BOOKS', await BookRepository.countLive(db, ctx.workspaceId));
         const book = await BookRepository.create(db, ctx.workspaceId, data, { sample: true });
         await OnboardingRepository.ensure(db, ctx.workspaceId, ctx.userId);
         await logEvent(ctx, { action: 'SAMPLE_BOOK_CREATED', entityType: 'Book', entityId: book.id, details: { elements: bundle.elements.length } }, { db });

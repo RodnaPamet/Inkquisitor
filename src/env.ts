@@ -78,14 +78,30 @@ export const env = createEnv({
         // The canonical origin next-auth builds its callback URLs on. REQUIRED
         // in production (startup-checks); next-auth also reads it itself.
         NEXTAUTH_URL: z.string().url().optional(),
-        // Google sign-in. Both or neither: the provider (and its button) exists
-        // only when both are set.
+        // SIGN-IN IS SOCIAL ONLY (owner decision 2026-12-10, D44): Google,
+        // Microsoft and Apple. A provider (and its button) exists only when
+        // EVERY one of its variables is set; one set in part is a start-up
+        // problem, and production refuses to start with none
+        // (src/lib/auth/social-providers.ts is the one reading).
         GOOGLE_CLIENT_ID: z.string().min(1).optional(),
         GOOGLE_CLIENT_SECRET: z.string().min(1).optional(),
-        // The breached-password check at sign-up (HIBP range API, k-anonymity,
-        // fail-open). `off` skips the network call: an air-gapped install, and
-        // the end-to-end suite, which calls no outside service.
-        PASSWORD_BREACH_CHECK: z.enum(['on', 'off']).optional(),
+        // Microsoft: a multi-tenant Entra app registration (the `common`
+        // endpoint). Its ID token must carry the optional claims `email` and
+        // `xms_edov`: an address is trusted only when `xms_edov` says so.
+        MICROSOFT_CLIENT_ID: z.string().min(1).optional(),
+        MICROSOFT_CLIENT_SECRET: z.string().min(1).optional(),
+        // Apple: the Services ID, the team, and the Sign in with Apple key
+        // (its id, and the .p8 file's contents; `\n` may stand for a line
+        // break). The client secret is a short-lived JWT minted from the key.
+        APPLE_CLIENT_ID: z.string().min(1).optional(),
+        APPLE_TEAM_ID: z.string().min(1).optional(),
+        APPLE_KEY_ID: z.string().min(1).optional(),
+        APPLE_PRIVATE_KEY: z.string().min(1).optional(),
+        // The TEST sign-in (D13's rule): `1` registers a provider that signs
+        // in whoever names an address, with no proof. For a local machine and
+        // the test suites only: production refuses it unless APP_URL and
+        // NEXTAUTH_URL are both loopback, and warns at every start.
+        AUTH_TEST_SIGN_IN: z.enum(['0', '1']).optional(),
         // The manuscript's prose checks (Phase 5.2, D34): `off` queues no check
         // after a save (the worker's load switched off; the editor says the
         // checks are off). Deterministic code, no model, so on by default.
@@ -313,7 +329,13 @@ export const env = createEnv({
         NEXTAUTH_URL: process.env.NEXTAUTH_URL,
         GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID,
         GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET,
-        PASSWORD_BREACH_CHECK: process.env.PASSWORD_BREACH_CHECK,
+        MICROSOFT_CLIENT_ID: process.env.MICROSOFT_CLIENT_ID,
+        MICROSOFT_CLIENT_SECRET: process.env.MICROSOFT_CLIENT_SECRET,
+        APPLE_CLIENT_ID: process.env.APPLE_CLIENT_ID,
+        APPLE_TEAM_ID: process.env.APPLE_TEAM_ID,
+        APPLE_KEY_ID: process.env.APPLE_KEY_ID,
+        APPLE_PRIVATE_KEY: process.env.APPLE_PRIVATE_KEY,
+        AUTH_TEST_SIGN_IN: process.env.AUTH_TEST_SIGN_IN,
         PROSE_CHECKS: process.env.PROSE_CHECKS,
         EMAILS: process.env.EMAILS,
         PROSE_REVIEW: process.env.PROSE_REVIEW,

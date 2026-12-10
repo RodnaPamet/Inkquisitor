@@ -1,6 +1,7 @@
--- Phase 7.2 (decision D44): onboarding, email verification, password reset and lifecycle email.
+-- Phase 7.2 (decision D44): onboarding and lifecycle email. (Sign-in is social only, owner decision 2026-12-10: no
+-- password-reset or verification table is made. `User.passwordHash` stays as a column nothing reads; dropping it is
+-- a later deploy.)
 --
---   PasswordResetToken   a reset link's SHA-256, single-use, one hour. GLOBAL, no app_user grant.
 --   EmailPreference      a person's choice per lifecycle email category. GLOBAL, no app_user grant.
 --   OnboardingState      a member's onboarding in a workspace. Workspace-scoped, row-level security.
 --   LifecycleEmail       the lifecycle emails sent about a workspace. Workspace-scoped, row-level security.
@@ -10,24 +11,6 @@
 -- Additive only: a container of the previous build reads every existing table as before.
 
 -- ─── Account tables (global) ───────────────────────────────────────────
-
-CREATE TABLE "PasswordResetToken" (
-    "id" TEXT NOT NULL,
-    "userId" TEXT NOT NULL,
-    "tokenHash" TEXT NOT NULL,
-    "expiresAt" TIMESTAMP(3) NOT NULL,
-    "usedAt" TIMESTAMP(3),
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-
-    CONSTRAINT "PasswordResetToken_pkey" PRIMARY KEY ("id")
-);
-CREATE UNIQUE INDEX "PasswordResetToken_tokenHash_key" ON "PasswordResetToken"("tokenHash");
-CREATE INDEX "PasswordResetToken_userId_idx" ON "PasswordResetToken"("userId");
-CREATE INDEX "PasswordResetToken_expiresAt_idx" ON "PasswordResetToken"("expiresAt");
-ALTER TABLE "PasswordResetToken" ADD CONSTRAINT "PasswordResetToken_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
--- A SHA-256 in hex, never a raw token.
-ALTER TABLE "PasswordResetToken" ADD CONSTRAINT "PasswordResetToken_hash_shape" CHECK ("tokenHash" ~ '^[0-9a-f]{64}$');
-REVOKE ALL ON TABLE "PasswordResetToken" FROM app_user;
 
 CREATE TABLE "EmailPreference" (
     "userId" TEXT NOT NULL,
@@ -44,6 +27,9 @@ REVOKE ALL ON TABLE "EmailPreference" FROM app_user;
 -- ─── The sample book's label ───────────────────────────────────────────
 
 ALTER TABLE "Book" ADD COLUMN "sample" BOOLEAN NOT NULL DEFAULT false;
+-- One LIVE sample book a workspace, whoever writes (the usecase's check is the friendly answer). Prisma cannot spell
+-- a partial unique index, so it lives here only.
+CREATE UNIQUE INDEX "Book_one_live_sample" ON "Book"("workspaceId") WHERE "sample" AND "deletedAt" IS NULL;
 
 -- ─── Onboarding state ──────────────────────────────────────────────────
 
@@ -107,7 +93,7 @@ ALTER TABLE "LifecycleEmail" ADD CONSTRAINT "LifecycleEmail_userId_fkey" FOREIGN
 ALTER TABLE "LifecycleEmail" ADD CONSTRAINT "LifecycleEmail_category_known" CHECK ("category" IN ('SESSION_REMINDER', 'WEEKLY_PROGRESS'));
 ALTER TABLE "LifecycleEmail" ADD CONSTRAINT "LifecycleEmail_status_known" CHECK ("status" IN ('QUEUED', 'SENT', 'SKIPPED', 'FAILED'));
 ALTER TABLE "LifecycleEmail" ADD CONSTRAINT "LifecycleEmail_reason_known" CHECK ("reason" IS NULL OR "reason" IN (
-    'UNSUBSCRIBED', 'EMAIL_UNVERIFIED', 'NOT_A_MEMBER', 'NO_ACTIVITY', 'ACTIVE_AGAIN', 'NOT_DELIVERED', 'SEND_FAILED', 'EMAILS_OFF'));
+    'UNSUBSCRIBED', 'NOT_A_MEMBER', 'NO_ACTIVITY', 'ACTIVE_AGAIN', 'NOT_DELIVERED', 'SEND_FAILED', 'EMAILS_OFF'));
 ALTER TABLE "LifecycleEmail" ADD CONSTRAINT "LifecycleEmail_reason_pairs_status" CHECK (("status" IN ('SKIPPED', 'FAILED')) = ("reason" IS NOT NULL));
 -- A period's shape: an idle stretch's date or an ISO week. Never free text.
 ALTER TABLE "LifecycleEmail" ADD CONSTRAINT "LifecycleEmail_period_shape" CHECK ("periodKey" ~ '^(idle:[0-9]{4}-[0-9]{2}-[0-9]{2}|week:[0-9]{4}-W[0-9]{2})$');

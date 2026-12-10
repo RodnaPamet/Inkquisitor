@@ -20,10 +20,6 @@ export const ONBOARDING_API = {
 
 export const ACCOUNT_EMAIL_API = {
     preferences: '/api/account/email-preferences',
-    resend: '/api/account/email-verification',
-    confirm: '/api/account/email-verification/confirm',
-    forgot: '/api/auth/forgot-password',
-    reset: '/api/auth/reset-password',
     unsubscribe: '/api/email/unsubscribe',
 } as const;
 
@@ -44,16 +40,12 @@ export const onboardingApi = {
 export const accountEmailApi = {
     setPreference: (category: LifecycleEmailCategory, subscribed: boolean) =>
         bibleFetch<{ preferences: EmailPreferenceView[] }>(ACCOUNT_EMAIL_API.preferences, { method: 'PUT', body: { category, subscribed } }),
-    resend: () => bibleFetch<{ queued: boolean; verified: boolean }>(ACCOUNT_EMAIL_API.resend, { method: 'POST' }),
-    confirm: (token: string) => bibleFetch<{ verified: true }>(ACCOUNT_EMAIL_API.confirm, { method: 'POST', body: { token } }),
-    forgot: (email: string) => bibleFetch<{ accepted: true }>(ACCOUNT_EMAIL_API.forgot, { method: 'POST', body: { email } }),
-    reset: (token: string, password: string) => bibleFetch<{ reset: true }>(ACCOUNT_EMAIL_API.reset, { method: 'POST', body: { token, password } }),
     unsubscribe: (token: string, subscribed: boolean) =>
         bibleFetch<{ category: LifecycleEmailCategory; subscribed: boolean }>(ACCOUNT_EMAIL_API.unsubscribe, { method: 'POST', body: { token, subscribed } }),
 };
 
-/** The token an email link carries in its fragment (`#token=…` or `#t=…`), or null. Never read from the query. */
-export function fragmentToken(hash: string, key: 'token' | 't'): string | null {
+/** The token the unsubscribe link carries in its fragment (`#t=…`), or null. Never read from the query. */
+export function fragmentToken(hash: string, key: 't'): string | null {
     const value = new URLSearchParams(hash.replace(/^#/, '')).get(key);
     return value && value.length > 0 ? value : null;
 }

@@ -45,7 +45,7 @@ export interface BooksListProps {
     readOnlyIds?: readonly string[];
 }
 
-export function BooksList({ workspaceSlug, books, truncated = false, canEdit, canManageDeleted = false, planAccess = null, liveBooks = books.length, readOnlyIds = [] }: BooksListProps) {
+export function BooksList({ workspaceSlug, books, truncated = false, canEdit, canManageDeleted = false, planAccess = null, liveBooks = books.filter((b) => !b.sample).length, readOnlyIds = [] }: BooksListProps) {
     const readOnly = useMemo(() => new Set(readOnlyIds), [readOnlyIds]);
     const booksAllowed = planAccess ? planLimit(planAccess.plan, 'BOOKS') : null;
     const tSources = useTranslations('sources');

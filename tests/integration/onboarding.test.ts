@@ -10,7 +10,10 @@
  *   the tour's steps and "skip" are the member's own row
  */
 import { prisma } from '@/lib/db';
-import { createBook, deleteBook, listBooks } from '@/app-layer/usecases/books';
+import { createBook, deleteBook, listBooks, restoreBook } from '@/app-layer/usecases/books';
+import { setWritableBooks } from '@/app-layer/usecases/billing';
+import { bookIsWritable, bookWritability } from '@/app-layer/usecases/book-writability';
+import { createElement } from '@/app-layer/usecases/bible-elements';
 import { callStructured } from '@/app-layer/usecases/model-calls';
 import { startInterview } from '@/app-layer/usecases/interviews';
 import { embedderFrom } from '@/app-layer/usecases/question-embeddings';
@@ -21,7 +24,7 @@ import { StubEmbeddingProvider } from '@/lib/ai/embeddings/stub-provider';
 import { questionGeneratorOver } from '@/lib/interview/model-seam';
 import { setupFromQuery, startRequestBody } from '@/lib/interview/setup';
 import { sampleBookBundle } from '@/lib/onboarding/sample-book';
-import { ONBOARDING_CONCEPT_MAX, PREMISE_SESSION_QUESTIONS, premiseSessionQuery } from '@/lib/onboarding/vocabulary';
+import { ONBOARDING_CONCEPT_MAX, PREMISE_SESSION_QUESTIONS, SAMPLE_BOOK_COUNTS_AGAINST_PLAN, premiseSessionQuery } from '@/lib/onboarding/vocabulary';
 import { runInWorkspaceContext, runWithoutRls } from '@/lib/db/rls-middleware';
 import { AppError } from '@/lib/errors/types';
 import { ZodError } from 'zod';
@@ -161,7 +164,7 @@ describe('the welcome page’s action', () => {
         const { ctx } = await fresh();
         await setPlan(ctx.workspaceId, 'FREE');
         await createBook(ctx, { title: 'Already here' });
-        expect(await getOnboarding(ctx)).toMatchObject({ bookCount: 1, canAddBook: false });
+        expect(await getOnboarding(ctx)).toMatchObject({ bookCount: 1 });
         expect(await refusal(startOnboarding(ctx, { concept: CONCEPT, genre: 'other', audience: 'unsure' }))).toMatchObject({
             status: 403,
             details: { reason: 'PLAN_LIMIT_EXCEEDED', limit: 'BOOKS', plan: 'FREE' },
@@ -287,19 +290,71 @@ describe('the sample book', () => {
         expect(again.bookId).not.toBe(bookId);
     });
 
-    it('counts against the plan’s book limit (SAMPLE_BOOK_COUNTS_AGAINST_PLAN)', async () => {
+    it('is exempt from the plan’s book limit: on Free the sample book and one own book are both writable (D44)', async () => {
         saasMode();
+        expect(SAMPLE_BOOK_COUNTS_AGAINST_PLAN).toBe(false);
+        // The sample first, then the author's own book: the one Free place is still free.
         const { ctx } = await fresh();
         await setPlan(ctx.workspaceId, 'FREE');
-        await createSampleBook(ctx);
-        expect(await getOnboarding(ctx)).toMatchObject({ canAddBook: false });
-        expect(await refusal(startOnboarding(ctx, { concept: CONCEPT, genre: 'other', audience: 'unsure' }))).toMatchObject({ status: 403, details: { reason: 'PLAN_LIMIT_EXCEEDED' } });
+        const sample = await createSampleBook(ctx);
+        const started = await startOnboarding(ctx, { concept: CONCEPT, genre: 'other', audience: 'unsure' });
+        expect((await listBooks(ctx)).books).toHaveLength(2);
+        expect(await runInWorkspaceContext(ctx, (db) => bookWritability(db, ctx.workspaceId))).toMatchObject({ withinPlan: true });
+        for (const id of [sample.bookId, started.bookId]) expect(await runInWorkspaceContext(ctx, (db) => bookIsWritable(db, ctx.workspaceId, id))).toBe(true);
+        // Both take a write.
+        await createElement(ctx, sample.bookId, { kind: 'CHARACTER', name: 'A visitor' });
+        await createElement(ctx, started.bookId, { kind: 'CHARACTER', name: 'A keeper' });
+        // The limit still binds the author's own books.
+        expect(await refusal(createBook(ctx, { title: 'A second' }))).toMatchObject({ status: 403, details: { reason: 'PLAN_LIMIT_EXCEEDED', limit: 'BOOKS' } });
 
+        // The own book first, then the sample: allowed too.
         const { ctx: full } = await fresh();
         await setPlan(full.workspaceId, 'FREE');
         await createBook(full, { title: 'Mine' });
-        expect(await refusal(createSampleBook(full))).toMatchObject({ status: 403, details: { reason: 'PLAN_LIMIT_EXCEEDED', limit: 'BOOKS' } });
-        expect((await listBooks(full)).books).toHaveLength(1);
+        await createSampleBook(full);
+        expect((await listBooks(full)).books).toHaveLength(2);
+    });
+
+    it('past the limit after a downgrade, the sample book stays writable and takes no writable place', async () => {
+        saasMode();
+        const { ctx } = await fresh();
+        await setPlan(ctx.workspaceId, 'AUTHOR');
+        const older = await createBook(ctx, { title: 'Older' });
+        const newer = await createBook(ctx, { title: 'Newer' });
+        const sample = await createSampleBook(ctx);
+        await setPlan(ctx.workspaceId, 'FREE');
+
+        const w = await runInWorkspaceContext(ctx, (db) => bookWritability(db, ctx.workspaceId));
+        // Two own books against a limit of one: the sample is not counted, and is writable beside the one that stays.
+        expect(w).toMatchObject({ withinPlan: false, allows: 1, current: 2 });
+        if (w.withinPlan) throw new Error('expected past the plan');
+        expect(w.writable.has(sample.bookId)).toBe(true);
+        expect([...w.writable].filter((id) => id !== sample.bookId)).toHaveLength(1);
+        await createElement(ctx, sample.bookId, { kind: 'CHARACTER', name: 'Still writable' });
+
+        // The OWNER's choice is among their own books: the sample cannot be named, and is not listed.
+        expect(await refusal(setWritableBooks(ctx, { bookIds: [sample.bookId] }))).toMatchObject({ status: 400, details: { reason: 'SAMPLE_BOOK_NOT_CHOSEN' } });
+        const view = await setWritableBooks(ctx, { bookIds: [older.id] });
+        expect(view?.books.map((b) => b.id).sort()).toEqual([older.id, newer.id].sort());
+        const after = await runInWorkspaceContext(ctx, (db) => bookWritability(db, ctx.workspaceId));
+        if (after.withinPlan) throw new Error('expected past the plan');
+        expect([...after.writable].sort()).toEqual([older.id, sample.bookId].sort());
+        expect(await refusal(createElement(ctx, newer.id, { kind: 'CHARACTER', name: 'Refused' }))).toMatchObject({ status: 403, details: { reason: 'BOOK_READ_ONLY_ON_PLAN' } });
+    });
+
+    it('a deleted sample book restores past the plan’s limit, but never beside another live one', async () => {
+        saasMode();
+        const { ctx } = await fresh();
+        await setPlan(ctx.workspaceId, 'FREE');
+        await createBook(ctx, { title: 'Mine' });
+        const first = await createSampleBook(ctx);
+        await deleteBook(ctx, first.bookId);
+        expect((await restoreBook(ctx, first.bookId)).sample).toBe(true);
+        await deleteBook(ctx, first.bookId);
+        const second = await createSampleBook(ctx);
+        expect(await refusal(restoreBook(ctx, first.bookId))).toMatchObject({ status: 409, details: { reason: 'SAMPLE_BOOK_EXISTS', bookId: second.bookId } });
+        // The database holds it too, whoever writes.
+        await expect(runWithoutRls({ reason: 'test' }, (db) => db.book.update({ where: { id: first.bookId }, data: { deletedAt: null } }))).rejects.toThrow();
     });
 
     it('leaves no live book behind when it cannot be filled', async () => {

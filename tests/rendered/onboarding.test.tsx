@@ -5,7 +5,8 @@
  *   session's address; refusals worded from their codes; a reader gets no form; the sample book offered only with room
  *   the tour: three steps, each marked by its own action, gone when all are seen or it is hidden
  *   the email settings: opt-in boxes saved at once and put back on failure
- *   forgot / reset / verify / unsubscribe: a link's token read from the URL fragment and sent only in a POST body
+ *   unsubscribe: the link's token read from the URL fragment and sent only in a POST body
+ *   the sign-in panel: provider buttons only (no password field), only those configured, and a plain message with none
  */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -19,9 +20,10 @@ jest.mock('next/navigation', () => ({
     useSearchParams: () => new URLSearchParams(),
 }));
 
-import { ForgotPasswordForm } from '@/components/auth/ForgotPasswordForm';
-import { ResetPasswordForm } from '@/components/auth/ResetPasswordForm';
-import { VerifyEmail } from '@/components/auth/VerifyEmail';
+const signInMock = jest.fn();
+jest.mock('next-auth/react', () => ({ signIn: (...args: unknown[]) => signInMock(...args) }));
+
+import { SignInPanel } from '@/components/auth/SignInPanel';
 import { Unsubscribe } from '@/components/email/Unsubscribe';
 import { OnboardingTour } from '@/components/onboarding/OnboardingTour';
 import { WelcomeForm } from '@/components/onboarding/WelcomeForm';
@@ -30,8 +32,7 @@ import type { OnboardingView } from '@/app-layer/usecases/onboarding';
 import { setupFromQuery } from '@/lib/interview/setup';
 import { mockFetch } from '../helpers/bible-ui';
 
-const VIEW: OnboardingView = { bookId: null, premiseElementId: null, skipped: false, bookCount: 0, sampleBookId: null, canAddBook: true, tour: { seen: [], dismissed: false } };
-const TOKEN = 'ab'.repeat(32);
+const VIEW: OnboardingView = { bookId: null, premiseElementId: null, skipped: false, bookCount: 0, sampleBookId: null, tour: { seen: [], dismissed: false } };
 
 beforeEach(() => {
     push.mockReset();
@@ -109,9 +110,6 @@ describe('the welcome form', () => {
         expect(requests.map((r) => r.url)).toEqual(['/api/w/ada/onboarding/sample-book', '/api/w/ada/onboarding/skip']);
         skipping.unmount();
 
-        render(<WelcomeForm workspaceSlug="ada" view={{ ...VIEW, canAddBook: false }} canEdit />);
-        expect(screen.queryByRole('button', { name: 'Add the sample book' })).not.toBeInTheDocument();
-        expect(screen.getByTestId('welcome-sample-no-room')).toBeInTheDocument();
     });
 
     it('links back to the session once a book was started, and to the sample book once it exists', () => {
@@ -180,7 +178,7 @@ describe('the guided tour', () => {
 });
 
 describe('email settings', () => {
-    const account = { email: 'ada@example.test', verified: false, emailsOn: true };
+    const account = { email: 'ada@example.test', emailsOn: true };
     const preferences = [
         { category: 'SESSION_REMINDER' as const, subscribed: false, isDefault: true },
         { category: 'WEEKLY_PROGRESS' as const, subscribed: false, isDefault: true },
@@ -213,94 +211,72 @@ describe('email settings', () => {
         expect(weekly).not.toBeChecked();
     });
 
-    it('offers the confirmation link again only for an unconfirmed address on a deployment that sends email', async () => {
-        const { requests } = mockFetch({ 'POST /api/account/email-verification': { status: 202, json: { queued: true, verified: false } } });
+    it('shows the address with nothing to confirm (the sign-in provider proved it), and says when email is off', () => {
+        mockFetch({});
         const { unmount } = render(<EmailSettingsPanel account={account} initialPreferences={preferences} />);
-        expect(screen.getByTestId('email-verified-badge')).toHaveTextContent('Not confirmed yet');
-        await userEvent.setup().click(screen.getByRole('button', { name: 'Send the confirmation link again' }));
-        await waitFor(() => expect(screen.getByTestId('email-notice')).toBeInTheDocument());
-        expect(requests).toHaveLength(1);
+        expect(screen.getByTestId('email-address')).toHaveTextContent('ada@example.test');
+        expect(screen.queryByTestId('email-verified-badge')).not.toBeInTheDocument();
+        expect(screen.queryByRole('button')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('emails-off')).not.toBeInTheDocument();
         unmount();
-
-        const verified = render(<EmailSettingsPanel account={{ ...account, verified: true }} initialPreferences={preferences} />);
-        expect(screen.getByTestId('email-verified-badge')).toHaveTextContent('Confirmed');
-        expect(screen.queryByRole('button', { name: 'Send the confirmation link again' })).not.toBeInTheDocument();
-        verified.unmount();
-
         render(<EmailSettingsPanel account={{ ...account, emailsOn: false }} initialPreferences={preferences} />);
-        expect(screen.queryByRole('button', { name: 'Send the confirmation link again' })).not.toBeInTheDocument();
         expect(screen.getByTestId('emails-off')).toBeInTheDocument();
     });
 });
 
-describe('forgot and reset password', () => {
-    it('says the same thing whatever the address, and only after the request', async () => {
-        const { requests } = mockFetch({ 'POST /api/auth/forgot-password': { status: 202, json: { accepted: true } } });
-        render(<ForgotPasswordForm />);
+describe('the sign-in panel (sign-in is social only)', () => {
+    beforeEach(() => {
+        signInMock.mockReset();
+        signInMock.mockResolvedValue(undefined);
+    });
+
+    it('offers a button for each configured provider, in order, and no password field or form', async () => {
+        const { container } = render(<SignInPanel mode="login" providers={['google', 'azure-ad', 'apple']} testSignIn={false} callbackUrl="/w/ada/books" initialError={null} />);
+        expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Continue with Google', 'Continue with Microsoft', 'Continue with Apple']);
+        expect(container.querySelector('input')).toBeNull();
+        expect(container.querySelector('form')).toBeNull();
+        expect(screen.queryByText(/password/i)).toHaveTextContent('There is no password to remember.');
+        expect(await axe(container)).toHaveNoViolations();
+
+        await userEvent.setup().click(screen.getByRole('button', { name: 'Continue with Microsoft' }));
+        expect(signInMock).toHaveBeenCalledWith('azure-ad', { callbackUrl: '/w/ada/books' });
+    });
+
+    it('shows only the providers that are configured', () => {
+        render(<SignInPanel mode="signup" providers={['apple']} testSignIn={false} callbackUrl="/" initialError={null} />);
+        expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Continue with Apple']);
+        expect(screen.getByText(/Your first sign-in creates your account/)).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login');
+    });
+
+    it('with no provider configured it says so plainly, and offers no dead button', () => {
+        render(<SignInPanel mode="login" providers={[]} testSignIn={false} callbackUrl="/" initialError={null} />);
+        expect(screen.getByRole('status')).toHaveTextContent('Sign-in is not set up on this server yet.');
+        expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    });
+
+    it('words an unvouched address and any other failure from their codes', () => {
+        const { unmount } = render(<SignInPanel mode="login" providers={['google']} testSignIn={false} callbackUrl="/" initialError="EmailNotVerified" />);
+        expect(screen.getByText('Your sign-in provider has not verified that email address, so it cannot be used to sign in.')).toBeInTheDocument();
+        unmount();
+        render(<SignInPanel mode="login" providers={['google']} testSignIn={false} callbackUrl="/" initialError="OAuthCallback" />);
+        expect(screen.getByText('Something went wrong. Try again.')).toBeInTheDocument();
+    });
+
+    it('the test sign-in form appears only when the server says so, labelled as what it is, and names an address', async () => {
+        signInMock.mockResolvedValue({ ok: true, error: null });
+        render(<SignInPanel mode="signup" providers={[]} testSignIn callbackUrl="/" initialError={null} />);
+        expect(screen.getByText(/anyone can sign in as any address, with no proof/)).toBeInTheDocument();
         const user = userEvent.setup();
         await user.type(screen.getByLabelText(/Email/), 'ada@example.test');
-        await user.click(screen.getByRole('button', { name: 'Send the link' }));
-        expect(await screen.findByTestId('forgot-sent')).toHaveTextContent('If an account with a password uses that address');
-        expect(requests).toEqual([{ method: 'POST', url: '/api/auth/forgot-password', body: { email: 'ada@example.test' } }]);
-    });
-
-    it('reads the token from the fragment, clears it from the address bar and sends it only in the body', async () => {
-        window.history.replaceState(null, '', `/reset-password#token=${TOKEN}`);
-        const { requests } = mockFetch({ 'POST /api/auth/reset-password': { json: { reset: true } } });
-        render(<ResetPasswordForm />);
-        const input = await screen.findByLabelText(/New password/);
-        expect(window.location.hash).toBe('');
-        const user = userEvent.setup();
-        await user.type(input, 'quill-and-parchment-nine');
-        await user.click(screen.getByRole('button', { name: 'Set the password' }));
-        await waitFor(() => expect(replace).toHaveBeenCalledWith('/login?reset=1'));
-        expect(requests).toEqual([{ method: 'POST', url: '/api/auth/reset-password', body: { token: TOKEN, password: 'quill-and-parchment-nine' } }]); // pragma: allowlist secret (a test input, not a credential)
-    });
-
-    it('words a dead link from its code and offers a new one; with no token it asks for the link', async () => {
-        window.history.replaceState(null, '', `/reset-password#token=${TOKEN}`);
-        mockFetch({ 'POST /api/auth/reset-password': { status: 400, json: { error: { code: 'VALIDATION_ERROR', message: 'x', details: { reason: 'TOKEN_EXPIRED' } } } } });
-        const { unmount } = render(<ResetPasswordForm />);
-        const user = userEvent.setup();
-        await user.type(await screen.findByLabelText(/New password/), 'quill-and-parchment-nine');
-        await user.click(screen.getByRole('button', { name: 'Set the password' }));
-        expect(await screen.findByText(/This link has expired/)).toBeInTheDocument();
-        expect(screen.getByRole('link', { name: 'Ask for a new link' })).toHaveAttribute('href', '/forgot-password');
-        expect(replace).not.toHaveBeenCalled();
-        unmount();
-
-        window.history.replaceState(null, '', '/reset-password');
-        render(<ResetPasswordForm />);
-        expect(await screen.findByTestId('reset-missing')).toBeInTheDocument();
+        await user.type(screen.getByLabelText(/Your name/), 'Ada');
+        await user.click(screen.getByRole('button', { name: 'Sign in (test)' }));
+        expect(signInMock).toHaveBeenCalledWith('test-sign-in', { email: 'ada@example.test', name: 'Ada', redirect: false, callbackUrl: '/' });
+        await waitFor(() => expect(replace).toHaveBeenCalledWith('/'));
     });
 });
 
-describe('verify email and unsubscribe', () => {
-    it('confirms with the fragment token; signed out, it keeps the token for after the sign-in', async () => {
-        window.history.replaceState(null, '', `/verify-email#token=${TOKEN}`);
-        const first = mockFetch({ 'POST /api/account/email-verification/confirm': { status: 401, json: { error: { code: 'UNAUTHENTICATED', message: 'x' } } } });
-        const signedOut = render(<VerifyEmail />);
-        expect(await screen.findByTestId('verify-sign-in')).toBeInTheDocument();
-        expect(first.requests[0].body).toEqual({ token: TOKEN });
-        expect(window.location.hash).toBe('');
-        expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login?callbackUrl=%2Fverify-email');
-        signedOut.unmount();
-
-        // Back from the sign-in, with no fragment: the kept token is sent, then forgotten.
-        const second = mockFetch({ 'POST /api/account/email-verification/confirm': { json: { verified: true } } });
-        render(<VerifyEmail />);
-        expect(await screen.findByTestId('verify-done')).toBeInTheDocument();
-        expect(second.requests[0].body).toEqual({ token: TOKEN });
-        expect(window.sessionStorage.length).toBe(0);
-    });
-
-    it('words a refusal from its code', async () => {
-        window.history.replaceState(null, '', `/verify-email#token=${TOKEN}`);
-        mockFetch({ 'POST /api/account/email-verification/confirm': { status: 400, json: { error: { code: 'VALIDATION_ERROR', message: 'x', details: { reason: 'OTHER_ACCOUNT' } } } } });
-        render(<VerifyEmail />);
-        expect(await screen.findByTestId('verify-error')).toHaveTextContent('belongs to a different account');
-    });
-
+describe('unsubscribe', () => {
     it('unsubscribes on opening the link, and the same page turns it back on', async () => {
         window.history.replaceState(null, '', '/unsubscribe#t=signed.token');
         let subscribed = false;

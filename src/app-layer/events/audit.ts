@@ -31,13 +31,10 @@ export type AuditAction =
     | 'MEMBERSHIP_ROLE_CHANGED'
     | 'MEMBERSHIP_REMOVED'
     | 'USER_SIGNED_IN'
+    // No longer written (sign-in is social only since 2026-12-10); earlier trails hold such rows.
     | 'USER_SIGN_IN_FAILED'
     | 'USER_SIGNED_OUT'
-    // Phase 7.2 (D44): email verification, password reset, email choices, onboarding and the sample book.
-    | 'EMAIL_VERIFICATION_SENT'
-    | 'EMAIL_VERIFIED'
-    | 'PASSWORD_RESET_REQUESTED'
-    | 'PASSWORD_RESET_COMPLETED'
+    // Phase 7.2 (D44): email choices, onboarding and the sample book.
     | 'EMAIL_PREFERENCE_CHANGED'
     | 'ONBOARDING_STARTED'
     | 'ONBOARDING_SKIPPED'

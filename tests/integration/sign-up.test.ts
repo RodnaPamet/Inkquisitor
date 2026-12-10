@@ -1,62 +1,73 @@
 /**
- * Sign-up creates a person, their workspace (with its data key) and their
- * OWNER membership — and records it — in ONE transaction: all of it or none
- * of it. Also Google's way in, which shares the provisioning path.
- *
- * No test calls the breached-password service: `breachCheck` is a stub.
+ * A first sign-in creates a person, their workspace (with its data key) and their OWNER membership — and records it —
+ * in ONE transaction: all of it or none of it. SIGN-IN IS SOCIAL ONLY (owner decision 2026-12-10): an address counts
+ * only when its provider vouches for it, an unvouched sign-in is refused and never linked, and two providers are one
+ * person only by the same vouched address.
  */
+import type { JWT } from 'next-auth/jwt';
+import type { Account, User } from 'next-auth';
 import * as auditWriter from '@/lib/audit/audit-writer';
 import { prisma } from '@/lib/db';
-import { signUpWithPassword, resolveGoogleSignIn, provisionAccountWithWorkspace } from '@/app-layer/usecases/sign-up';
+import { authOptions, signInOptions } from '@/auth';
+import { resolveSocialSignIn, resolveTestSignIn, provisionAccountWithWorkspace, UnvouchedEmailError, type SocialIdentity } from '@/app-layer/usecases/sign-up';
 import { unwrapDek } from '@/lib/security/workspace-keys';
-import { verifyPassword } from '@/lib/auth/passwords';
-import { ConflictError, ForbiddenError, ValidationError } from '@/lib/errors/types';
+import { SessionRevokedError } from '@/lib/auth/session-revoked';
 import { recordNewSession } from '@/lib/security/session-tracker';
 import { createAccount, uniqueEmail } from '../helpers/workspaces';
 
 afterAll(() => prisma.$disconnect());
 
-const clean = async () => ({ breached: false as const });
-const PASSWORD = ['correct', 'horse', 'battery', 'staple'].join('-');
+const noMail = { welcome: async () => undefined };
+const pid = (p: string) => `${p}-${Math.random().toString(36).slice(2)}`;
 
-async function everythingFor(email: string) {
-    const user = await prisma.user.findUnique({ where: { email }, include: { memberships: { include: { workspace: true } } } });
-    return user;
+function everythingFor(email: string) {
+    return prisma.user.findUnique({ where: { email }, include: { memberships: { include: { workspace: true } }, accounts: true } });
 }
 
-describe('signUpWithPassword', () => {
-    it('creates the user, the workspace with a data key, the OWNER membership and three audit rows', async () => {
+const google = (email: string, over: Partial<SocialIdentity> = {}): SocialIdentity => ({ provider: 'google', providerAccountId: pid('g'), profile: { email, email_verified: true }, ...over });
+const microsoft = (email: string, over: Partial<SocialIdentity> = {}): SocialIdentity => ({ provider: 'azure-ad', providerAccountId: pid('ms'), profile: { email, xms_edov: true }, ...over });
+const apple = (email: string, over: Partial<SocialIdentity> = {}): SocialIdentity => ({ provider: 'apple', providerAccountId: pid('ap'), profile: { email, email_verified: 'true' }, ...over });
+
+describe('a first sign-in', () => {
+    it('creates the user, the workspace with a data key, the OWNER membership, the provider link and three audit rows', async () => {
         const email = uniqueEmail('signup');
-        const created = await signUpWithPassword(
-            { email: `  ${email.toUpperCase()} `, password: PASSWORD, name: 'Ada Quill', workspaceName: 'Quill Works' },
-            { breachCheck: clean },
-        );
+        const identity = google(`  ${email.toUpperCase()} `, { name: 'Ada Quill' });
+        const res = await resolveSocialSignIn(identity, noMail);
+        expect(res.outcome).toBe('created');
 
         const user = await everythingFor(email);
         expect(user).not.toBeNull();
+        expect(user!.id).toBe(res.userId);
         expect(user!.email).toBe(email); // normalised: trimmed, lower-cased
-        expect(user!.passwordHash).not.toContain(PASSWORD);
-        expect(await verifyPassword(PASSWORD, user!.passwordHash)).toBe(true);
+        expect(user!.name).toBe('Ada Quill');
+        expect(user!.passwordHash).toBeNull(); // never written
+        expect(user!.emailVerified).not.toBeNull(); // the provider proved it
+        expect(user!.accounts.map((a) => [a.provider, a.providerAccountId])).toEqual([['google', identity.providerAccountId]]);
         expect(user!.memberships).toHaveLength(1);
         const [membership] = user!.memberships;
         expect(membership.role).toBe('OWNER');
-        expect(membership.workspace.id).toBe(created.workspaceId);
-        expect(membership.workspace.slug).toBe(created.workspaceSlug);
-        expect(created.workspaceSlug).toMatch(/^quill-works(-[0-9a-f]{6})?$/);
+        expect(membership.workspace.name).toBe("Ada Quill's workspace");
+        expect(membership.workspace.slug).toMatch(/^ada-quill-s-workspace(-[0-9a-f]{6})?$/);
 
         // The data key is stored wrapped (a v1: envelope under the master KEK) and unwraps to 32 bytes.
         expect(membership.workspace.encryptedDek).toMatch(/^v1:/);
         expect(unwrapDek(membership.workspace.encryptedDek!)).toHaveLength(32);
 
-        const audit = await prisma.auditLog.findMany({ where: { workspaceId: created.workspaceId }, orderBy: { createdAt: 'asc' } });
+        const audit = await prisma.auditLog.findMany({ where: { workspaceId: membership.workspace.id }, orderBy: { createdAt: 'asc' } });
         expect(audit.map((r) => r.action)).toEqual(['USER_SIGNED_UP', 'WORKSPACE_CREATED', 'MEMBERSHIP_CREATED']);
         expect(audit.every((r) => r.actorUserId === user!.id)).toBe(true);
+        expect(audit[0].detailsJson).toMatchObject({ method: 'google' });
         // Ids and codes only: nothing the person typed.
         expect(JSON.stringify(audit.map((r) => r.detailsJson))).not.toMatch(/Ada|Quill|@/);
+
+        // The second sign-in resolves through the link, whatever the provider says of the address that day.
+        expect(await resolveSocialSignIn({ ...identity, profile: { email: 'someone-else@example.test', email_verified: false } }, noMail)).toEqual({ userId: user!.id, outcome: 'existing' });
+        expect(await prisma.user.count({ where: { email } })).toBe(1);
     });
 
-    it('is atomic: a failure on the last write leaves no user, workspace or membership behind', async () => {
+    it('is atomic: a failure on the last write leaves no user, workspace, membership or link behind', async () => {
         const email = uniqueEmail('atomic');
+        const identity = microsoft(email);
         const spy = jest.spyOn(auditWriter, 'appendAuditEntryWithin');
         let calls = 0;
         spy.mockImplementation(async (...args) => {
@@ -64,89 +75,28 @@ describe('signUpWithPassword', () => {
             if (calls === 3) throw new Error('injected failure on the MEMBERSHIP_CREATED row');
             return jest.requireActual<typeof auditWriter>('@/lib/audit/audit-writer').appendAuditEntryWithin(...args);
         });
-        // A name only this run uses: other test files create workspaces at the
-        // same time, so a global count would race; this name cannot.
-        const workspaceName = `Never Was ${email}`;
         try {
-            await expect(signUpWithPassword({ email, password: PASSWORD, workspaceName }, { breachCheck: clean })).rejects.toThrow(
-                /injected failure/,
-            );
+            await expect(resolveSocialSignIn(identity, noMail)).rejects.toThrow(/injected failure/);
         } finally {
             spy.mockRestore();
         }
         expect(await prisma.user.findUnique({ where: { email } })).toBeNull();
-        expect(await prisma.workspace.findFirst({ where: { name: workspaceName } })).toBeNull();
+        expect(await prisma.account.findUnique({ where: { provider_providerAccountId: { provider: 'azure-ad', providerAccountId: identity.providerAccountId } } })).toBeNull();
+        expect(await prisma.workspace.findFirst({ where: { name: `${email.split('@')[0]}'s workspace` } })).toBeNull();
     });
 
-    it('refuses a breached password, creating nothing', async () => {
-        const email = uniqueEmail('breached');
-        await expect(
-            signUpWithPassword({ email, password: PASSWORD }, { breachCheck: async () => ({ breached: true, occurrences: 42 }) }),
-        ).rejects.toMatchObject({ details: { reason: 'PASSWORD_BREACHED' } });
-        expect(await prisma.user.findUnique({ where: { email } })).toBeNull();
-    });
-
-    it('fails open when the breach service is unreachable', async () => {
-        const email = uniqueEmail('outage');
-        await signUpWithPassword({ email, password: PASSWORD }, { breachCheck: async () => ({ breached: false, skipped: true, reason: 'timeout' }) });
-        expect(await prisma.user.findUnique({ where: { email } })).not.toBeNull();
-    });
-
-    it('refuses a short password with a reason code', async () => {
-        const err = await signUpWithPassword({ email: uniqueEmail(), password: 'short' }, { breachCheck: clean }).catch((e) => e);
-        expect(err).toBeInstanceOf(ValidationError);
-        expect(err.details).toEqual({ reason: 'PASSWORD_TOO_SHORT' });
-    });
-
-    it('refuses an email that already has an account', async () => {
-        const email = uniqueEmail('dup');
-        await signUpWithPassword({ email, password: PASSWORD }, { breachCheck: clean });
-        const err = await signUpWithPassword({ email: email.toUpperCase(), password: PASSWORD }, { breachCheck: clean }).catch((e) => e);
-        expect(err).toBeInstanceOf(ConflictError);
-        expect(err.details).toEqual({ reason: 'EMAIL_ALREADY_REGISTERED' });
-        expect(await prisma.user.count({ where: { email } })).toBe(1);
-    });
-
-    it('strips control characters from the name and the workspace name (#17: a raw NUL was a 500)', async () => {
+    it('strips control characters from the name (#17: a raw NUL was a 500)', async () => {
         const email = uniqueEmail('nul');
-        const created = await signUpWithPassword(
-            { email, password: PASSWORD, name: 'Ada\u0000 Love\u0007lace\n', workspaceName: '\u0000Night\tDesk\u007f' },
-            { breachCheck: clean },
-        );
+        await resolveSocialSignIn(google(email, { name: 'Ada\u0000 Love\u0007lace\n' }), noMail);
         const user = await everythingFor(email);
         expect(user!.name).toBe('Ada Lovelace');
-        expect(user!.memberships[0].workspace.name).toBe('Night Desk');
-        expect(created.workspaceSlug).toMatch(/^night-desk/);
-        // A workspace name of nothing but controls falls back to the default.
+        expect(user!.memberships[0].workspace.name).toBe("Ada Lovelace's workspace");
+        // A name of nothing but controls falls back to the address's local part.
         const other = uniqueEmail('nul2');
-        await signUpWithPassword({ email: other, password: PASSWORD, name: '\u0000', workspaceName: '\u0001\u0002' }, { breachCheck: clean });
+        await resolveSocialSignIn(google(other, { name: '\u0000' }), noMail);
         const second = await everythingFor(other);
         expect(second!.name).toBeNull();
         expect(second!.memberships[0].workspace.name).toBe(`${other.split('@')[0]}'s workspace`.slice(0, 80));
-    });
-
-    it('the register route answers a NUL in either name with an account, never a 500 (#17)', async () => {
-        const { POST } = await import('@/app/api/auth/register/route');
-        const { NextRequest } = await import('next/server');
-        const email = uniqueEmail('nul-route');
-        const before = process.env.PASSWORD_BREACH_CHECK;
-        process.env.PASSWORD_BREACH_CHECK = 'off'; // no network: the route takes the real check otherwise
-        let res: Response;
-        try {
-            res = await POST(
-                new NextRequest('http://localhost/api/auth/register', {
-                    method: 'POST',
-                    headers: { 'content-type': 'application/json', 'x-forwarded-for': '198.51.100.71' },
-                    body: JSON.stringify({ email, password: PASSWORD, name: 'Nul\u0000Name', workspaceName: 'Nul\u0000Desk' }),
-                }),
-                { params: Promise.resolve({}) },
-            );
-        } finally {
-            if (before === undefined) delete process.env.PASSWORD_BREACH_CHECK;
-            else process.env.PASSWORD_BREACH_CHECK = before;
-        }
-        expect(res.status).toBe(201);
-        expect((await everythingFor(email))!.name).toBe('NulName');
     });
 
     it('gives a second workspace with the same name its own slug', async () => {
@@ -158,54 +108,166 @@ describe('signUpWithPassword', () => {
     });
 });
 
-describe('resolveGoogleSignIn', () => {
-    const googleId = () => `g-${Math.random().toString(36).slice(2)}`;
-
-    it('refuses an address Google did not verify', async () => {
-        await expect(resolveGoogleSignIn({ providerAccountId: googleId(), email: uniqueEmail(), emailVerified: false })).rejects.toBeInstanceOf(
-            ForbiddenError,
-        );
-        await expect(resolveGoogleSignIn({ providerAccountId: googleId(), email: uniqueEmail(), emailVerified: 'true' })).rejects.toBeInstanceOf(
-            ForbiddenError,
-        );
+describe('an address counts only when its provider vouches for it', () => {
+    it.each<[string, (email: string) => SocialIdentity]>([
+        ['Google says email_verified false', (e) => google(e, { profile: { email: e, email_verified: false } })],
+        ['Google says it as the string "true"', (e) => google(e, { profile: { email: e, email_verified: 'true' } })],
+        ['Google says nothing', (e) => google(e, { profile: { email: e } })],
+        ['Microsoft sends a plain email (settable by any directory admin on the common endpoint)', (e) => microsoft(e, { profile: { email: e } })],
+        ['Microsoft says xms_edov false', (e) => microsoft(e, { profile: { email: e, xms_edov: false } })],
+        ['Microsoft sends email_verified, which is not its claim', (e) => microsoft(e, { profile: { email: e, email_verified: true } })],
+        ['Microsoft offers only a preferred_username', (e) => microsoft(e, { profile: { preferred_username: e, xms_edov: true } })],
+        ['Apple says email_verified false', (e) => apple(e, { profile: { email: e, email_verified: 'false' } })],
+        ['Apple says nothing', (e) => apple(e, { profile: { email: e } })],
+        ['the provider sends no address', (e) => google(e, { profile: { email_verified: true } })],
+        ['the provider sends no profile', (e) => google(e, { profile: null })],
+        ['the address is not one', (e) => google(e, { profile: { email: 'not an address', email_verified: true } })],
+    ])('refuses and creates nothing: %s', async (_name, make) => {
+        const email = uniqueEmail('unvouched');
+        const identity = make(email);
+        await expect(resolveSocialSignIn(identity, noMail)).rejects.toBeInstanceOf(UnvouchedEmailError);
+        expect(await prisma.user.findUnique({ where: { email } })).toBeNull();
+        expect(await prisma.account.findUnique({ where: { provider_providerAccountId: { provider: identity.provider, providerAccountId: identity.providerAccountId } } })).toBeNull();
     });
 
-    it('provisions a new person with a workspace and the Google link', async () => {
-        const email = uniqueEmail('google');
-        const id = googleId();
-        const res = await resolveGoogleSignIn({ providerAccountId: id, email, emailVerified: true, name: 'Grace' });
-        expect(res.outcome).toBe('created');
+    it('an unvouched sign-in is NEVER linked to the account that holds the address', async () => {
+        const email = uniqueEmail('victim');
+        const victim = await resolveSocialSignIn(google(email), noMail);
+        const attacker = microsoft(email, { profile: { email } }); // a directory admin set this address
+        await expect(resolveSocialSignIn(attacker, noMail)).rejects.toBeInstanceOf(UnvouchedEmailError);
+        expect(await prisma.account.findMany({ where: { userId: victim.userId }, select: { provider: true } })).toEqual([{ provider: 'google' }]);
+        expect(await prisma.account.findUnique({ where: { provider_providerAccountId: { provider: 'azure-ad', providerAccountId: attacker.providerAccountId } } })).toBeNull();
+    });
+
+    it('Microsoft with xms_edov and Apple (a relay address too) are accepted', async () => {
+        const ms = uniqueEmail('ms');
+        expect((await resolveSocialSignIn(microsoft(ms, { profile: { email: ms, xms_edov: 'true' } }), noMail)).outcome).toBe('created');
+        const relay = `${Math.random().toString(36).slice(2)}@privaterelay.appleid.com`;
+        expect((await resolveSocialSignIn(apple(relay, { profile: { email: relay, email_verified: true, is_private_email: 'true' } }), noMail)).outcome).toBe('created');
+        expect((await everythingFor(relay))!.emailVerified).not.toBeNull();
+    });
+
+    it('an unknown provider is refused', async () => {
+        await expect(resolveSocialSignIn({ ...google(uniqueEmail()), provider: 'github' as never }, noMail)).rejects.toThrow(/Unknown sign-in provider/);
+    });
+});
+
+describe('linking across providers', () => {
+    it('LINKS a second provider only by the same vouched address: one account, two links, sessions kept', async () => {
+        const email = uniqueEmail('link');
+        const first = await resolveSocialSignIn(google(email), noMail);
+        await recordNewSession({ userId: first.userId, headers: null });
+        const before = await prisma.user.findUniqueOrThrow({ where: { id: first.userId } });
+
+        const second = await resolveSocialSignIn(microsoft(email.toUpperCase()), noMail);
+        expect(second).toEqual({ userId: first.userId, outcome: 'linked' });
+        const third = await resolveSocialSignIn(apple(email), noMail);
+        expect(third).toEqual({ userId: first.userId, outcome: 'linked' });
+
         const user = await everythingFor(email);
-        expect(user!.passwordHash).toBeNull();
-        expect(user!.emailVerified).not.toBeNull();
-        expect(user!.memberships.map((m) => m.role)).toEqual(['OWNER']);
-        expect(await prisma.account.findUnique({ where: { provider_providerAccountId: { provider: 'google', providerAccountId: id } } })).toMatchObject({
-            userId: user!.id,
-        });
-        // The second sign-in resolves through the link.
-        expect(await resolveGoogleSignIn({ providerAccountId: id, email, emailVerified: true })).toEqual({ userId: user!.id, outcome: 'existing' });
+        expect(user!.accounts.map((a) => a.provider).sort()).toEqual(['apple', 'azure-ad', 'google']);
+        expect(user!.memberships).toHaveLength(1);
+        expect(user!.sessionVersion).toBe(before.sessionVersion);
+        expect(await prisma.userSession.count({ where: { userId: first.userId, revokedAt: null } })).toBe(1);
+        const audit = await prisma.auditLog.findMany({ where: { workspaceId: user!.memberships[0].workspaceId, action: 'ACCOUNT_LINKED' } });
+        expect(audit.map((a) => (a.detailsJson as { provider: string }).provider).sort()).toEqual(['apple', 'azure-ad']);
     });
 
-    it('CLAIMS an account whose address nobody proved: the password goes and every session is signed out', async () => {
+    it('a different address is a different account, never linked', async () => {
+        const a = await resolveSocialSignIn(google(uniqueEmail('one')), noMail);
+        const b = await resolveSocialSignIn(microsoft(uniqueEmail('two')), noMail);
+        expect(b.userId).not.toBe(a.userId);
+        expect(b.outcome).toBe('created');
+    });
+
+    it('CLAIMS an account from before whose address nobody proved: its stored hash goes and every session is signed out', async () => {
         const email = uniqueEmail('claim');
-        await provisionAccountWithWorkspace({ email, name: null, passwordHash: 'not-a-real-hash', emailVerified: null, workspaceName: 'Claimed' });
+        // An account as a password sign-up left it, when there was one: an unproved address and a stored hash.
+        await provisionAccountWithWorkspace({ email, name: null, emailVerified: null, workspaceName: 'Claimed', method: 'test-sign-in' });
+        await prisma.user.update({ where: { email }, data: { passwordHash: 'a-hash-from-before' } });
         const before = await prisma.user.findUniqueOrThrow({ where: { email } });
         await recordNewSession({ userId: before.id, headers: null });
 
-        const res = await resolveGoogleSignIn({ providerAccountId: googleId(), email, emailVerified: true });
+        const res = await resolveSocialSignIn(google(email), noMail);
         expect(res).toEqual({ userId: before.id, outcome: 'claimed' });
         const after = await prisma.user.findUniqueOrThrow({ where: { email } });
         expect(after.passwordHash).toBeNull();
         expect(after.emailVerified).not.toBeNull();
         expect(after.sessionVersion).toBe(before.sessionVersion + 1);
         expect(await prisma.userSession.count({ where: { userId: before.id, revokedAt: null } })).toBe(0);
+        expect(await prisma.auditLog.count({ where: { actorUserId: before.id, action: 'ACCOUNT_CLAIMED' } })).toBe(1);
     });
 
-    it('LINKS an account whose address is already proved, keeping its password', async () => {
-        const email = uniqueEmail('link');
-        await provisionAccountWithWorkspace({ email, name: null, passwordHash: 'kept-hash', emailVerified: new Date(), workspaceName: 'Linked' });
-        const res = await resolveGoogleSignIn({ providerAccountId: googleId(), email, emailVerified: true });
-        expect(res.outcome).toBe('linked');
-        expect((await prisma.user.findUniqueOrThrow({ where: { email } })).passwordHash).toBe('kept-hash');
+    it('two first sign-ins of one identity at once make one account', async () => {
+        const email = uniqueEmail('race');
+        const identity = google(email);
+        const results = await Promise.all([resolveSocialSignIn(identity, noMail), resolveSocialSignIn(identity, noMail)]);
+        expect(new Set(results.map((r) => r.userId)).size).toBe(1);
+        expect(await prisma.user.count({ where: { email } })).toBe(1);
+    });
+});
+
+describe('the NextAuth configuration', () => {
+    type SignInCallback = (params: { user: User; account: Account | null; profile?: Record<string, unknown> }) => Promise<boolean | string>;
+    type JwtCallback = (params: { token: JWT; user?: User; account?: Account | null; trigger?: 'signIn' | 'signUp' | 'update' }) => Promise<JWT>;
+    const signIn = authOptions.callbacks!.signIn as unknown as SignInCallback;
+    const jwt = authOptions.callbacks!.jwt as unknown as JwtCallback;
+    const oauth = (provider: string, providerAccountId: string): Account => ({ provider, type: 'oauth', providerAccountId });
+
+    it('registers no password provider: under Jest, where nothing is configured, no provider at all', () => {
+        expect(authOptions.providers.map((p) => p.id)).toEqual([]);
+        expect(signInOptions()).toEqual({ providers: [], testSignIn: false });
+    });
+
+    it('an unvouched sign-in is sent back to the sign-in page with a fixed code; a vouched one gets a session', async () => {
+        const email = uniqueEmail('cb');
+        const id = pid('ms');
+        expect(await signIn({ user: { id, email }, account: oauth('azure-ad', id), profile: { email } })).toBe('/login?error=EmailNotVerified');
+        expect(await prisma.user.findUnique({ where: { email } })).toBeNull();
+
+        expect(await signIn({ user: { id, email }, account: oauth('azure-ad', id), profile: { email, xms_edov: true, name: 'Cal' } })).toBe(true);
+        const user = await prisma.user.findUniqueOrThrow({ where: { email } });
+        const token = await jwt({ token: { email, sub: id }, user: { id, email }, account: oauth('azure-ad', id), trigger: 'signIn' });
+        expect(token.userId).toBe(user.id);
+        expect(token.provider).toBe('azure-ad');
+        expect(await prisma.userSession.count({ where: { userId: user.id, revokedAt: null } })).toBe(1);
+
+        // "Sign out everywhere" still ends it: a bumped sessionVersion refuses the token on its next pass.
+        await prisma.user.update({ where: { id: user.id }, data: { sessionVersion: { increment: 1 } } });
+        await expect(jwt({ token: { ...token } })).rejects.toBeInstanceOf(SessionRevokedError);
+    });
+
+    it('a provider it does not know, a credentials sign-in and the test sign-in (not enabled here) are all refused', async () => {
+        const account = await createAccount();
+        const user = { id: account.userId, email: account.email };
+        expect(await signIn({ user, account: oauth('github', 'x') })).toBe(false);
+        expect(await signIn({ user, account: { provider: 'credentials', type: 'credentials', providerAccountId: account.userId } })).toBe(false);
+        expect(await signIn({ user, account: { provider: 'test-sign-in', type: 'credentials', providerAccountId: account.userId } })).toBe(false);
+        expect(await signIn({ user, account: null })).toBe(false);
+        // And the jwt callback mints nothing for them, even handed a real user id.
+        for (const provider of ['credentials', 'test-sign-in', 'github']) {
+            await expect(jwt({ token: { sub: account.userId }, user, account: { provider, type: 'credentials', providerAccountId: account.userId }, trigger: 'signIn' })).rejects.toThrow(/resolved to no account/);
+        }
+        expect(await prisma.userSession.count({ where: { userId: account.userId } })).toBe(0);
+    });
+});
+
+describe('the test sign-in (a loopback test server only)', () => {
+    it('finds the account by address or provisions one, linking no provider', async () => {
+        const email = uniqueEmail('test-in');
+        const first = await resolveTestSignIn({ email: ` ${email.toUpperCase()} `, name: 'Tess' }, noMail);
+        expect(first).toMatchObject({ email, name: 'Tess', outcome: 'created' });
+        const again = await resolveTestSignIn({ email }, noMail);
+        expect(again).toMatchObject({ userId: first.userId, outcome: 'existing' });
+        const user = await everythingFor(email);
+        expect(user!.accounts).toEqual([]);
+        expect(user!.memberships.map((m) => m.role)).toEqual(['OWNER']);
+        const audit = await prisma.auditLog.findMany({ where: { workspaceId: user!.memberships[0].workspaceId, action: 'USER_SIGNED_UP' } });
+        expect(audit[0].detailsJson).toMatchObject({ method: 'test-sign-in' });
+    });
+
+    it('refuses what is not an address', async () => {
+        await expect(resolveTestSignIn({ email: 'nope' }, noMail)).rejects.toMatchObject({ details: { reason: 'EMAIL_INVALID' } });
+        await expect(resolveTestSignIn({ email: '' }, noMail)).rejects.toMatchObject({ details: { reason: 'EMAIL_INVALID' } });
     });
 });

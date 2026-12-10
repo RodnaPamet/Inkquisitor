@@ -2,30 +2,34 @@
 
 Inkquisitor sends two kinds of email.
 
-## Account emails
+## The welcome email
 
-These are sent because you signed up or asked for them. They cannot be turned off.
-
-| Email | When | What it carries |
-|---|---|---|
-| Welcome | Once, when you sign up | A link to the app and a link that confirms your address (24 hours, one use) |
-| Confirm your address | When you ask for a new link in **Settings → Email** | The confirming link |
-| Reset your password | When you ask on the sign-in page | A link that sets a new password (one hour, one use) |
+Sent once, when you create your account. It carries a link to the app and nothing to confirm: you sign in with
+Google, Microsoft or Apple, and that provider has already confirmed your email address. Inkquisitor never sends a
+password, a reset link or a confirmation link, because it has no passwords.
 
 ## Emails you choose
 
-Both are **off until you turn them on**, in **Settings → Email**, and both are sent only to a confirmed address.
+Both are **off until you turn them on**, in **Settings → Email**. Turning one on is all it takes.
 
 | Email | When | What it carries |
 |---|---|---|
-| Session reminder | Once, after three days without a bible change or an answer. Not again until you have worked and gone quiet again, and never after 30 days of quiet. | A part of your bible to pick up next, named by the kind of entry and the field (for example "Character: Want"), and a link to the app |
+| Session reminder | Once, after three days without a bible change or an answer. Not again until you have worked and gone quiet again, and never after 30 days of quiet. | A part of your bible to pick up next: the kind of entry, the entry's **name** and the field (for example: Character "Ilse Varn", Want), and a link to the app |
 | Weekly progress | Once a week, about the week before. A week with nothing in it sends nothing. | Counts: questions answered, bible changes saved, scene versions saved |
 
-## What no email contains
+## What an email contains of your book
 
-No email quotes your book. None carries a title, a name from your bible, an answer, or your workspace's name. The
-reminder's "next topic" is the bible's own label for a kind of entry and a field, never what you wrote there. Links
-open the app's front page, not a page of your book.
+**One thing only: the name of one bible entry, in the session reminder.** The reminder names the entry it suggests
+you pick up, so that it is useful: "Character 'Ilse Varn', Want" rather than "a character, Want".
+
+- The name is the entry's name as it stands when the email is sent, shortened if it is long.
+- A name that looks like a web or email address is left out, and the reminder names only the kind and the field.
+- Nothing else of your book is ever in an email: no title, no summary, no field's contents, no answer, no scene, and
+  not your workspace's name. The weekly progress email carries numbers only.
+- Links open the app's front page, not a page of your book.
+
+If you would rather no entry's name left Inkquisitor by email, leave the session reminder off. Like any email, a
+reminder passes through the mail service the operator of your Inkquisitor uses.
 
 ## Unsubscribing
 
@@ -37,6 +41,6 @@ An unsubscribe link does nothing else: it signs nobody in and shows nothing of y
 
 ## If an email does not arrive
 
-- Check that your address is confirmed in **Settings → Email**.
-- A new confirming or reset link is not sent within two minutes of the last one.
+- Check that the email is turned on in **Settings → Email**, which also shows the address your account uses (the one
+  your sign-in provider gave).
 - A reminder or progress email is attempted once. If it could not be delivered, it is not sent again for that period.

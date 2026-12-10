@@ -197,12 +197,8 @@ export function WelcomeForm({ workspaceSlug, view, canEdit }: WelcomeFormProps) 
                     <Link href={APP_ROUTES.book(workspaceSlug, view.sampleBookId)} className={buttonVariants({ variant: 'secondary' })} id="welcome-sample-open">
                         {t('sample.open')}
                     </Link>
-                ) : view.canAddBook ? (
-                    <Button type="button" variant="secondary" loading={busy === 'sample'} disabled={busy !== null && busy !== 'sample'} onClick={() => void addSample()} id="welcome-sample-add" text={t('sample.add')} />
                 ) : (
-                    <p className="text-sm text-content-muted" data-testid="welcome-sample-no-room">
-                        {t('sample.noRoom')}
-                    </p>
+                    <Button type="button" variant="secondary" loading={busy === 'sample'} disabled={busy !== null && busy !== 'sample'} onClick={() => void addSample()} id="welcome-sample-add" text={t('sample.add')} />
                 )}
                 {sampleError ? <FormError id="welcome-sample-error">{t(`errors.${sampleError}`, { max: ONBOARDING_CONCEPT_MAX })}</FormError> : null}
             </Card>

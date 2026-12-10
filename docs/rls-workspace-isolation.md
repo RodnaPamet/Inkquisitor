@@ -23,8 +23,9 @@ those are read only on the plain client. Nor on `JobCursor` (Phase 4.H-b): a
 job name and the last workspace id a multi-workspace discovery served, read and
 written only through that discovery's bypass (`fact-layer-discovery`,
 `fact-backfill-discovery`); it holds no workspace's data. On `User` it holds SELECT on `id`,
-`name` and `email` only (what a member list shows) and no write: a password
-hash or a session version is never readable from a workspace transaction. `AuditLog` is append-only for every
+`name` and `email` only (what a member list shows) and no write: the
+`passwordHash` column (kept from before sign-in was social only; nothing reads
+it) or a session version is never readable from a workspace transaction. `AuditLog` is append-only for every
 role (a trigger refuses `UPDATE`, `DELETE` and `TRUNCATE`; `app_user` has no
 `UPDATE`/`DELETE` grant either).
 

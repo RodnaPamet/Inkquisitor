@@ -61,7 +61,10 @@ export async function bookWritability(db: PrismaTx, workspaceId: string, e: Bill
     if (current <= allows) return { withinPlan: true, plan };
     const chosen = await BookWritableChoiceRepository.chosenLive(db, workspaceId, allows);
     const filled = await BookRepository.mostRecentlyWorkedIds(db, workspaceId, chosen, allows - chosen.length);
-    return { withinPlan: false, plan, allows, current, writable: new Set([...chosen, ...filled]), chosen: chosen.length > 0 };
+    // The sample book is exempt from the plan's book limit (owner decision 2026-12-10, D44): never counted in
+    // `current`, never chosen or filled, and always writable.
+    const sample = await BookRepository.findLiveSample(db, workspaceId);
+    return { withinPlan: false, plan, allows, current, writable: new Set([...chosen, ...filled, ...(sample ? [sample.id] : [])]), chosen: chosen.length > 0 };
 }
 
 /** Whether `bookId` is writable under `w`. */

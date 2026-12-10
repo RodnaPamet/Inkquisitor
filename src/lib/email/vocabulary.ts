@@ -3,8 +3,9 @@
  *
  * Two kinds of email:
  *
- *   ACCOUNT emails     confirm your address (the welcome email carries the link), reset your password. Sent because
- *                      the person asked or just signed up; they cannot be turned off and carry no unsubscribe link.
+ *   ACCOUNT emails     the welcome email, sent once to a new account; it carries no unsubscribe link. (Sign-in is
+ *                      social only, owner decision 2026-12-10: the provider proves the address, so there is no
+ *                      confirmation email and no password reset.)
  *   LIFECYCLE emails   the session reminder and the weekly progress note. Each is a CATEGORY a person turns on or off
  *                      (Settings, or the one-click link in every such email), and each is recorded once per period in
  *                      `LifecycleEmail`.
@@ -29,26 +30,16 @@ export const EMAIL_CATEGORY_DEFAULTS: Readonly<Record<LifecycleEmailCategory, bo
     WEEKLY_PROGRESS: false,
 });
 
-/** A lifecycle email goes only to an address its owner has proved (the link in the welcome email, or Google). */
-export const LIFECYCLE_REQUIRES_VERIFIED_EMAIL = true;
-
 /**
- * What an unverified address may not do (D44: NOTHING is blocked — verification gates only the lifecycle emails
- * above; the product is usable at once, which the two-minute first session needs). Billing and collaboration read
- * this list when they come to need it.
+ * What the session reminder may name of "the next suggested topic" (owner decision 2026-12-10, D44): the bible KIND's
+ * and FIELD's labels (the templates' words) AND THE ELEMENT'S NAME. The name is the ONLY author text any email
+ * carries (rule 4): read by id when the email is sent, never put in a job payload or a log line, cleaned to one line
+ * and cut to `REMINDER_ELEMENT_NAME_MAX` user-perceived characters (`reminderElementName`), HTML-escaped in the HTML
+ * part. Never a book's title, a summary, a field's value or an answer.
  */
-export const EMAIL_VERIFICATION_REQUIRED_FOR: readonly string[] = Object.freeze([]);
-
-/**
- * What the session reminder may name of "the next suggested topic" (D44): the bible KIND's and FIELD's labels, which
- * are the product's own words (the templates'). Never a book's title, an element's name or any other word the author
- * wrote (rule 4).
- */
-export const REMINDER_TOPIC_NAMES = 'KIND_AND_FIELD_LABEL' as const;
-
-/** Token lifetimes (D44). */
-export const EMAIL_VERIFICATION_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
-export const PASSWORD_RESET_TOKEN_TTL_MS = 60 * 60 * 1000;
+export const REMINDER_TOPIC_NAMES = 'KIND_FIELD_AND_ELEMENT_NAME' as const;
+/** The longest element name a reminder prints, in user-perceived characters (the ellipsis included). */
+export const REMINDER_ELEMENT_NAME_MAX = 60;
 
 /** The reminder: a member idle this long is reminded once per idle stretch; one idle longer than the second is left alone. */
 export const REMINDER_IDLE_DAYS = 3;
@@ -60,7 +51,6 @@ export type LifecycleEmailStatus = (typeof LIFECYCLE_EMAIL_STATUSES)[number];
 /** Why a lifecycle email was not sent (the migration's CHECK names the same). */
 export const LIFECYCLE_EMAIL_REASONS = [
     'UNSUBSCRIBED',
-    'EMAIL_UNVERIFIED',
     'NOT_A_MEMBER',
     'NO_ACTIVITY',
     'ACTIVE_AGAIN',
@@ -70,7 +60,7 @@ export const LIFECYCLE_EMAIL_REASONS = [
 ] as const;
 export type LifecycleEmailReason = (typeof LIFECYCLE_EMAIL_REASONS)[number];
 
-export const ACCOUNT_EMAIL_KINDS = ['WELCOME', 'VERIFY', 'PASSWORD_RESET'] as const;
+export const ACCOUNT_EMAIL_KINDS = ['WELCOME'] as const;
 export type AccountEmailKind = (typeof ACCOUNT_EMAIL_KINDS)[number];
 
 const DAY_MS = 24 * 60 * 60 * 1000;

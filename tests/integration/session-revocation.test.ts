@@ -13,7 +13,7 @@ import { authOptions } from '@/auth';
 import { SessionRevokedError } from '@/lib/auth/session-revoked';
 import { revokeSessionBySessionId } from '@/lib/security/session-tracker';
 import { listMySessions, revokeMyOtherSessions, revokeMySession } from '@/app-layer/usecases/sessions';
-import { createAccount } from '../helpers/workspaces';
+import { createAccount, providerAccountFor } from '../helpers/workspaces';
 
 afterAll(() => prisma.$disconnect());
 
@@ -29,7 +29,7 @@ async function signIn(): Promise<JWT> {
     return jwt({
         token: { email: account.email, name: 'Session Tester', sub: account.userId },
         user: { id: account.userId, email: account.email, name: 'Session Tester' },
-        account: { provider: 'credentials', type: 'credentials', providerAccountId: account.userId },
+        account: await providerAccountFor(account.userId),
         trigger: 'signIn',
     });
 }
@@ -47,7 +47,7 @@ it('a sign-in records a session row and carries its id, the user and the members
     expect(row.revokedAt).toBeNull();
     expect(row.expiresAt.getTime()).toBeGreaterThan(Date.now() + 29 * 24 * 3600 * 1000);
     const audit = await prisma.auditLog.findFirst({ where: { workspaceId: account.workspaceId, action: 'USER_SIGNED_IN' }, orderBy: { createdAt: 'desc' } });
-    expect(audit?.detailsJson).toMatchObject({ method: 'credentials', sessionRowId: row.id });
+    expect(audit?.detailsJson).toMatchObject({ method: 'google', sessionRowId: row.id });
 });
 
 it('a live session passes', async () => {
@@ -101,11 +101,11 @@ it('sign-out revokes the session row and records it', async () => {
 describe("a person's own sessions", () => {
     it('lists them with this one marked, and signs out the others but keeps this one', async () => {
         const person = await createAccount();
-        const signInAs = () =>
+        const signInAs = async () =>
             jwt({
                 token: { email: person.email },
                 user: { id: person.userId, email: person.email },
-                account: { provider: 'credentials', type: 'credentials', providerAccountId: person.userId },
+                account: await providerAccountFor(person.userId),
             });
         const here = await signInAs();
         const elsewhere = await signInAs();
@@ -126,7 +126,7 @@ describe("a person's own sessions", () => {
         const theirToken = await jwt({
             token: { email: theirs.email },
             user: { id: theirs.userId, email: theirs.email },
-            account: { provider: 'credentials', type: 'credentials', providerAccountId: theirs.userId },
+            account: await providerAccountFor(theirs.userId),
         });
         const theirRow = await prisma.userSession.findUniqueOrThrow({ where: { sessionId: theirToken.userSessionId! } });
         await expect(revokeMySession({ requestId: 'x', userId: mine.userId }, theirRow.id)).rejects.toMatchObject({ status: 404 });

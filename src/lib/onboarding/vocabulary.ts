@@ -18,11 +18,11 @@ export const PREMISE_ELEMENT_NAME = 'Premise';
 export const PREMISE_SESSION_QUESTIONS = 5;
 
 /**
- * The sample book and the plan (D44): it is a book like any other — it COUNTS against the plan's book limit, is the
- * author's to edit, question or delete, and is offered only while the plan has room for one more book. One live
- * sample book a workspace.
+ * The sample book and the plan (owner decision 2026-12-10, D44): it is EXEMPT from the plan's book limit. It never
+ * counts, is never read-only on the plan and takes no writable place; it is the author's to edit, question or delete.
+ * One live sample book a workspace.
  */
-export const SAMPLE_BOOK_COUNTS_AGAINST_PLAN = true;
+export const SAMPLE_BOOK_COUNTS_AGAINST_PLAN = false;
 
 /** The guided tour's steps, in order (the migration's CHECK names the same). */
 export const TOUR_STEPS = ['BIBLE', 'CANVAS', 'GRILL_NEXT'] as const;

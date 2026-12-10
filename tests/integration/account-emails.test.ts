@@ -1,38 +1,22 @@
 /**
- * Email verification, password reset, preferences and lifecycle emails (Phase 7.2, D44), against a real PostgreSQL.
+ * The welcome email, email preferences and lifecycle emails (Phase 7.2, D44), against a real PostgreSQL.
  * No test sends mail: every send is a recorder, every queue a recorder.
  *
- *   forgot-password is enumeration-safe; a reset link is single-use, expiring, hashed at rest, held to the password
- *   policy and the breach check, and revokes every session
- *   a verification link counts only for the signed-in account it was sent to, once
- *   lifecycle emails are opt-in, need a verified address, are sent at most once a period, re-check at send, and carry
- *   no word an author wrote
+ *   a new account is sent the welcome email, once, with no link to confirm (its sign-in provider proved the address)
+ *   lifecycle emails are opt-in (and need nothing else), are sent at most once a period, re-check at send, and carry
+ *   no word an author wrote but the ELEMENT'S NAME in a reminder (owner decision 2026-12-10)
  *   unsubscribe is one signed token, per category, no session
  */
-import type { JWT } from 'next-auth/jwt';
-import type { Account, User } from 'next-auth';
 import { prisma } from '@/lib/db';
-import { authOptions } from '@/auth';
 import type { UserRequestContext } from '@/app-layer/context';
-import {
-    completePasswordReset,
-    confirmEmailVerification,
-    getAccountEmailStatus,
-    requestPasswordReset,
-    resendVerification,
-    runAccountEmail,
-} from '@/app-layer/usecases/account-email';
+import { getAccountEmailStatus, runAccountEmail } from '@/app-layer/usecases/account-email';
 import { getEmailPreferences, setEmailPreference, setPreferenceByToken } from '@/app-layer/usecases/email-preferences';
 import { LIFECYCLE_CURSOR, dispatchWorkspace, runLifecycleEmail, runLifecycleEmailDispatch } from '@/app-layer/usecases/lifecycle-email';
-import { signUpWithPassword } from '@/app-layer/usecases/sign-up';
+import { resolveSocialSignIn } from '@/app-layer/usecases/sign-up';
 import { createBook } from '@/app-layer/usecases/books';
-import { createElement } from '@/app-layer/usecases/bible-elements';
-import { authenticateWithPassword } from '@/lib/auth/credentials';
-import { hashToken } from '@/lib/auth/account-tokens';
-import { hashPassword } from '@/lib/auth/passwords';
-import { SessionRevokedError } from '@/lib/auth/session-revoked';
+import { createElement, updateElement } from '@/app-layer/usecases/bible-elements';
 import { signUnsubscribe } from '@/lib/email/unsubscribe-token';
-import { REMINDER_IDLE_DAYS, type AccountEmailKind } from '@/lib/email/vocabulary';
+import { REMINDER_ELEMENT_NAME_MAX, REMINDER_IDLE_DAYS } from '@/lib/email/vocabulary';
 import { ZodError } from 'zod';
 import { AppError } from '@/lib/errors/types';
 import type { EmailMessage } from '@/lib/mailer';
@@ -45,9 +29,6 @@ jest.setTimeout(60_000);
 
 const userCtx = (userId: string): UserRequestContext => ({ requestId: 'test', userId });
 const DAY = 24 * 60 * 60 * 1000;
-const notBreached = async () => ({ breached: false }) as const;
-const OLD_PASSWORD = ['old', 'tide', 'table', 'lamplight'].join('-');
-const NEW_PASSWORD = ['new', 'salt', 'clock', 'harbour'].join('-');
 
 async function refusal(p: Promise<unknown>): Promise<{ status: number; details: Record<string, unknown> }> {
     try {
@@ -64,162 +45,40 @@ function recorder() {
     return { sent, send: async (msg: EmailMessage) => (sent.push(msg), { delivered: true }) };
 }
 
-function queueRecorder() {
-    const queued: Array<{ userId: string; kind: AccountEmailKind }> = [];
-    return { queued, enqueue: async (p: { userId: string; kind: AccountEmailKind }) => void queued.push(p) };
-}
-
-/** The token a message's link carries in its fragment. */
-function tokenIn(msg: EmailMessage, path: string): string {
-    const m = new RegExp(`${path}#token=([0-9a-f]{64})`).exec(msg.text);
-    if (!m) throw new Error(`no ${path} link in the message`);
-    return m[1];
-}
-
-async function passwordAccount() {
-    const account = await createAccount({ passwordHash: await hashPassword(OLD_PASSWORD) });
-    return account;
-}
-
-type JwtCallback = (params: { token: JWT; user?: User; account?: Account | null; trigger?: 'signIn' | 'signUp' | 'update' }) => Promise<JWT>;
-const jwt = authOptions.callbacks!.jwt as unknown as JwtCallback;
-const signInToken = (a: { userId: string; email: string }) =>
-    jwt({
-        token: { email: a.email, sub: a.userId },
-        user: { id: a.userId, email: a.email },
-        account: { provider: 'credentials', type: 'credentials', providerAccountId: a.userId },
-        trigger: 'signIn',
-    });
-
-describe('password reset', () => {
-    it('queues a link only for an account with a password, and says nothing either way', async () => {
-        const withPassword = await passwordAccount();
-        const google = await createAccount();
-        const q = queueRecorder();
-        await expect(requestPasswordReset(withPassword.email.toUpperCase(), q)).resolves.toBeUndefined();
-        await expect(requestPasswordReset(google.email, q)).resolves.toBeUndefined();
-        await expect(requestPasswordReset(uniqueEmail('nobody'), q)).resolves.toBeUndefined();
-        await expect(requestPasswordReset('not an address', q)).resolves.toBeUndefined();
-        expect(q.queued).toEqual([{ userId: withPassword.userId, kind: 'PASSWORD_RESET' }]);
-    });
-
-    it('sends a link whose token is stored only as its hash; the new password signs in and every session is revoked', async () => {
-        const account = await passwordAccount();
-        const session = await signInToken(account);
-        const mail = recorder();
-        expect(await runAccountEmail({ userId: account.userId, kind: 'PASSWORD_RESET' }, mail)).toBe('SENT');
-        expect(mail.sent).toHaveLength(1);
-        expect(mail.sent[0].to).toBe(account.email);
-        const token = tokenIn(mail.sent[0], '/reset-password');
-        const rows = await prisma.passwordResetToken.findMany({ where: { userId: account.userId } });
-        expect(rows).toHaveLength(1);
-        expect(rows[0].tokenHash).toBe(hashToken(token));
-        expect(rows[0].tokenHash).not.toBe(token);
-        expect(rows[0].expiresAt.getTime() - rows[0].createdAt.getTime()).toBe(60 * 60 * 1000);
-
-        // A second request inside the reissue gap sends nothing and leaves the first link working.
-        expect(await runAccountEmail({ userId: account.userId, kind: 'PASSWORD_RESET' }, mail)).toBe('NOTHING_TO_SEND');
-        expect(mail.sent).toHaveLength(1);
-
-        // The policy and the breach check bind; a refusal spends nothing.
-        expect(await refusal(completePasswordReset({ token, password: 'short' }, { breachCheck: notBreached }))).toMatchObject({ status: 400, details: { reason: 'PASSWORD_TOO_SHORT' } });
-        expect(await refusal(completePasswordReset({ token, password: NEW_PASSWORD }, { breachCheck: async () => ({ breached: true, occurrences: 9 }) as const }))).toMatchObject({
-            details: { reason: 'PASSWORD_BREACHED' },
-        });
-        expect((await prisma.passwordResetToken.findFirstOrThrow({ where: { userId: account.userId } })).usedAt).toBeNull();
-
-        await completePasswordReset({ token, password: NEW_PASSWORD }, { breachCheck: notBreached });
-
-        expect((await authenticateWithPassword({ email: account.email, password: NEW_PASSWORD })).ok).toBe(true);
-        expect((await authenticateWithPassword({ email: account.email, password: OLD_PASSWORD })).ok).toBe(false);
-        // The session from before the reset is refused on its next pass.
-        await expect(jwt({ token: { ...session } })).rejects.toBeInstanceOf(SessionRevokedError);
-        // Holding the link proved the address.
-        expect((await prisma.user.findUniqueOrThrow({ where: { id: account.userId } })).emailVerified).not.toBeNull();
-        // Single use.
-        expect(await refusal(completePasswordReset({ token, password: `${NEW_PASSWORD}-2` }, { breachCheck: notBreached }))).toMatchObject({ status: 400, details: { reason: 'TOKEN_INVALID' } });
-
-        const audit = await prisma.auditLog.findMany({ where: { workspaceId: account.workspaceId, action: { in: ['PASSWORD_RESET_REQUESTED', 'PASSWORD_RESET_COMPLETED'] } } });
-        expect(audit.map((a) => a.action).sort()).toEqual(['PASSWORD_RESET_COMPLETED', 'PASSWORD_RESET_REQUESTED']);
-        expect(JSON.stringify(audit)).not.toContain(token);
-        expect(JSON.stringify(audit)).not.toContain(account.email);
-    });
-
-    it('refuses an expired link, a made-up one and a malformed one alike, changing nothing', async () => {
-        const account = await passwordAccount();
-        const mail = recorder();
-        await runAccountEmail({ userId: account.userId, kind: 'PASSWORD_RESET' }, { ...mail, now: new Date(Date.now() - 2 * 60 * 60 * 1000) });
-        const expired = tokenIn(mail.sent[0], '/reset-password');
-        expect(await refusal(completePasswordReset({ token: expired, password: NEW_PASSWORD }, { breachCheck: notBreached }))).toMatchObject({ details: { reason: 'TOKEN_EXPIRED' } });
-        expect(await refusal(completePasswordReset({ token: 'f'.repeat(64), password: NEW_PASSWORD }, { breachCheck: notBreached }))).toMatchObject({ details: { reason: 'TOKEN_INVALID' } });
-        expect(await refusal(completePasswordReset({ token: 'nope', password: NEW_PASSWORD }, { breachCheck: notBreached }))).toMatchObject({ details: { reason: 'TOKEN_INVALID' } });
-        expect((await authenticateWithPassword({ email: account.email, password: OLD_PASSWORD })).ok).toBe(true);
-    });
-
-    it('withdraws a link whose send failed, so the retry sends a fresh one', async () => {
-        const account = await passwordAccount();
-        const failing = { send: async () => Promise.reject(new Error('smtp down')) };
-        await expect(runAccountEmail({ userId: account.userId, kind: 'PASSWORD_RESET' }, failing)).rejects.toThrow('smtp down');
-        expect(await prisma.passwordResetToken.count({ where: { userId: account.userId } })).toBe(0);
-        const mail = recorder();
-        expect(await runAccountEmail({ userId: account.userId, kind: 'PASSWORD_RESET' }, mail)).toBe('SENT');
-    });
-});
-
-describe('email verification', () => {
-    it('sign-up queues the welcome email, which carries the confirmation link', async () => {
+describe('the welcome email', () => {
+    it('is queued once for a new account, and carries no link to confirm, no token and no name', async () => {
         const welcomed: string[] = [];
-        const created = await signUpWithPassword(
-            { email: uniqueEmail('signup'), password: NEW_PASSWORD, name: 'New Author' },
-            { breachCheck: notBreached, welcome: async (userId) => void welcomed.push(userId) },
-        );
+        const email = uniqueEmail('welcome');
+        const identity = { provider: 'google' as const, providerAccountId: `g-${email}`, profile: { email, email_verified: true }, name: 'New Author' };
+        const created = await resolveSocialSignIn(identity, { welcome: async (userId) => void welcomed.push(userId) });
+        expect(created.outcome).toBe('created');
+        // The second sign-in is the same account: no second welcome.
+        await resolveSocialSignIn(identity, { welcome: async (userId) => void welcomed.push(userId) });
         expect(welcomed).toEqual([created.userId]);
+
         const mail = recorder();
         expect(await runAccountEmail({ userId: created.userId, kind: 'WELCOME' }, mail)).toBe('SENT');
-        expect(mail.sent[0].text).toMatch(/\/verify-email#token=[0-9a-f]{64}/);
-        // The welcome email names nobody and no workspace.
-        expect(mail.sent[0].text).not.toContain('New Author');
+        expect(mail.sent).toHaveLength(1);
+        const msg = mail.sent[0];
+        expect(msg.to).toBe(email);
+        for (const text of [msg.subject, msg.text, msg.html ?? '']) {
+            expect(text).not.toContain('New Author');
+            expect(text).not.toMatch(/token|verify|confirm|password/i);
+            expect(text).not.toMatch(/[0-9a-f]{32}/);
+        }
+        // The address is already proved: Settings has nothing to confirm.
+        expect(await getAccountEmailStatus(userCtx(created.userId))).toEqual({ email, emailsOn: expect.any(Boolean) });
+        expect((await prisma.user.findUniqueOrThrow({ where: { id: created.userId } })).emailVerified).not.toBeNull();
+        // No token of any kind was minted for it.
+        expect(await prisma.verificationToken.count({ where: { identifier: { contains: created.userId } } })).toBe(0);
     });
 
-    it('confirms only the signed-in account the link was sent to, once', async () => {
-        const account = await passwordAccount();
-        const other = await passwordAccount();
+    it('answers NO_ACCOUNT for an account that is gone, and a failed send fails the job', async () => {
         const mail = recorder();
-        expect(await runAccountEmail({ userId: account.userId, kind: 'VERIFY' }, mail)).toBe('SENT');
-        const token = tokenIn(mail.sent[0], '/verify-email');
-        expect((await prisma.verificationToken.findFirstOrThrow({ where: { identifier: `email-verify:${account.userId}` } })).token).toBe(hashToken(token));
-        expect(await getAccountEmailStatus(userCtx(account.userId))).toMatchObject({ email: account.email, verified: false });
-
-        // Opened while signed in to another account: refused, and NOT spent.
-        expect(await refusal(confirmEmailVerification(userCtx(other.userId), token))).toMatchObject({ status: 400, details: { reason: 'OTHER_ACCOUNT' } });
-        expect((await prisma.user.findUniqueOrThrow({ where: { id: other.userId } })).emailVerified).toBeNull();
-
-        expect(await confirmEmailVerification(userCtx(account.userId), token)).toEqual({ verified: true });
-        expect(await getAccountEmailStatus(userCtx(account.userId))).toMatchObject({ verified: true });
-        expect(await refusal(confirmEmailVerification(userCtx(account.userId), token))).toMatchObject({ details: { reason: 'INVALID' } });
-        expect(await prisma.auditLog.count({ where: { workspaceId: account.workspaceId, action: 'EMAIL_VERIFIED' } })).toBe(1);
-
-        // Nothing more to send to a verified address.
-        const q = queueRecorder();
-        expect(await resendVerification(userCtx(account.userId), q)).toEqual({ queued: false, verified: true });
-        expect(q.queued).toEqual([]);
-        expect(await runAccountEmail({ userId: account.userId, kind: 'VERIFY' }, mail)).toBe('NOTHING_TO_SEND');
-    });
-
-    it('refuses an expired link and removes it; a resend inside the gap sends one email', async () => {
-        const account = await passwordAccount();
-        const mail = recorder();
-        await runAccountEmail({ userId: account.userId, kind: 'VERIFY' }, { ...mail, now: new Date(Date.now() - 25 * 60 * 60 * 1000) });
-        const expired = tokenIn(mail.sent[0], '/verify-email');
-        expect(await refusal(confirmEmailVerification(userCtx(account.userId), expired))).toMatchObject({ details: { reason: 'EXPIRED' } });
-        expect(await prisma.verificationToken.count({ where: { identifier: `email-verify:${account.userId}` } })).toBe(0);
-
-        const q = queueRecorder();
-        expect(await resendVerification(userCtx(account.userId), q)).toEqual({ queued: true, verified: false });
-        expect(q.queued).toEqual([{ userId: account.userId, kind: 'VERIFY' }]);
-        expect(await runAccountEmail({ userId: account.userId, kind: 'VERIFY' }, mail)).toBe('SENT');
-        expect(await runAccountEmail({ userId: account.userId, kind: 'VERIFY' }, mail)).toBe('NOTHING_TO_SEND');
-        expect(mail.sent).toHaveLength(2);
+        expect(await runAccountEmail({ userId: 'user_that_never_was', kind: 'WELCOME' }, mail)).toBe('NO_ACCOUNT');
+        expect(mail.sent).toEqual([]);
+        const account = await createAccount();
+        await expect(runAccountEmail({ userId: account.userId, kind: 'WELCOME' }, { send: async () => Promise.reject(new Error('smtp down')) })).rejects.toThrow('smtp down');
     });
 });
 
@@ -264,34 +123,34 @@ describe('lifecycle emails', () => {
     const BOOK_TITLE = 'Zebraquartz Harbour';
     const CHARACTER = 'Ysolde Marrowick';
 
-    /** A verified, opted-in author with a book, idle long enough (their membership is backdated). */
-    async function idleAuthor(options: { verified?: boolean; optIn?: boolean } = {}) {
+    /** An opted-in author with a book, idle long enough (their membership is backdated). */
+    async function idleAuthor(options: { optIn?: boolean; characterName?: string } = {}) {
         const account = await createAccount();
         const ctx = workspaceCtx(account);
         const book = await createBook(ctx, { title: BOOK_TITLE, logline: `${CHARACTER} keeps the light.` });
-        await createElement(ctx, book.id, { kind: 'CHARACTER', name: CHARACTER, summary: `${CHARACTER} is the keeper.` });
+        const element = await createElement(ctx, book.id, { kind: 'CHARACTER', name: options.characterName ?? CHARACTER, summary: `${CHARACTER} is the keeper.` });
         await runWithoutRls({ reason: 'test' }, async (db) => {
-            if (options.verified !== false) await db.user.update({ where: { id: account.userId }, data: { emailVerified: new Date() } });
             await db.workspaceMembership.updateMany({ where: { workspaceId: account.workspaceId, userId: account.userId }, data: { createdAt: new Date(Date.now() - (REMINDER_IDLE_DAYS + 1) * DAY) } });
         });
         if (options.optIn !== false) {
             await setEmailPreference(userCtx(account.userId), { category: 'SESSION_REMINDER', subscribed: true });
             await setEmailPreference(userCtx(account.userId), { category: 'WEEKLY_PROGRESS', subscribed: true });
         }
-        return { account, ctx, book };
+        return { account, ctx, book, element };
     }
 
     const rowsOf = (workspaceId: string) => prisma.lifecycleEmail.findMany({ where: { workspaceId }, orderBy: { category: 'asc' } });
 
-    it('sends nothing to someone who did not opt in, or whose address is unverified', async () => {
+    it('sends nothing to someone who did not opt in; the opt-in alone is enough', async () => {
         const silent = await idleAuthor({ optIn: false });
         expect(await dispatchWorkspace(silent.account.workspaceId, new Date())).toEqual({ claimed: [], requeued: [] });
-        const unverified = await idleAuthor({ verified: false });
-        expect(await dispatchWorkspace(unverified.account.workspaceId, new Date())).toEqual({ claimed: [], requeued: [] });
-        expect(await rowsOf(unverified.account.workspaceId)).toEqual([]);
+        expect(await rowsOf(silent.account.workspaceId)).toEqual([]);
+        // Turning one on is all it takes: there is no confirmation step (the sign-in provider proved the address).
+        await setEmailPreference(userCtx(silent.account.userId), { category: 'SESSION_REMINDER', subscribed: true });
+        expect((await dispatchWorkspace(silent.account.workspaceId, new Date())).claimed).toHaveLength(1);
     });
 
-    it('reminds an idle author once per idle stretch, naming the bible’s labels and no word of the book', async () => {
+    it('reminds an idle author once per idle stretch, naming the element to pick up and no other word of the book', async () => {
         const { account } = await idleAuthor();
         const now = new Date();
         const first = await dispatchWorkspace(account.workspaceId, now);
@@ -305,15 +164,19 @@ describe('lifecycle emails', () => {
         expect(mail.sent).toHaveLength(1);
         const msg = mail.sent[0];
         expect(msg.to).toBe(account.email);
-        // Rule 4: counts, days and the templates' own labels. No title, no name, no workspace.
+        // Rule 4, as the owner decided it (2026-12-10): counts, days, the templates' own labels AND the element's
+        // name. No title, no summary, no logline, no workspace.
         for (const text of [msg.subject, msg.text, msg.html ?? '']) {
             expect(text).not.toContain('Zebraquartz');
-            expect(text).not.toContain('Ysolde');
-            expect(text).not.toContain('Marrowick');
+            expect(text).not.toContain('keeper');
+            expect(text).not.toContain('keeps the light');
             expect(text).not.toContain('Desk ');
             expect(text).not.toContain(account.workspaceSlug);
         }
-        expect(msg.text).toContain(getTemplate('CHARACTER').label);
+        expect(msg.subject).not.toContain('Ysolde');
+        expect(msg.text).toContain(`${getTemplate('CHARACTER').label} “${CHARACTER}”`);
+        expect(msg.html).toContain(`“${CHARACTER}”`);
+        expect(msg.text.split(CHARACTER)).toHaveLength(2); // once
         expect(msg.headers?.['List-Unsubscribe-Post']).toBe('List-Unsubscribe=One-Click');
         expect(msg.text).toMatch(/\/unsubscribe#t=/);
 
@@ -327,6 +190,42 @@ describe('lifecycle emails', () => {
         const audit = await prisma.auditLog.findMany({ where: { workspaceId: account.workspaceId, action: 'LIFECYCLE_EMAIL_SENT' } });
         expect(audit).toHaveLength(1);
         expect(JSON.stringify(audit)).not.toContain(account.email);
+        // The name is in the email and nowhere else: not the ledger row, not the audit trail.
+        expect(JSON.stringify(audit)).not.toContain('Ysolde');
+        expect(JSON.stringify(rows)).not.toContain('Ysolde');
+    });
+
+    it('the name is read when the email is sent, escaped for HTML, cut to its bound, and never a link', async () => {
+        const now = new Date();
+        // Renamed between the claim and the send: the email names it as it stands now.
+        const renamed = await idleAuthor();
+        const first = await dispatchWorkspace(renamed.account.workspaceId, now);
+        await updateElement(renamed.ctx, renamed.book.id, renamed.element.id, { name: 'Tam <b>O\'Brine</b> & Sons', baseVersion: renamed.element.versionNumber });
+        const mail = recorder();
+        expect(await runLifecycleEmail({ workspaceId: renamed.account.workspaceId, emailId: first.claimed[0] }, { ...mail, now })).toBe('SENT');
+        expect(mail.sent[0].text).not.toContain('Ysolde');
+        expect(mail.sent[0].text).toContain('O\'Brine');
+        expect(mail.sent[0].html).not.toMatch(/<b>|<\/b>/);
+        expect(mail.sent[0].html).toContain('&amp; Sons');
+
+        // A long name is cut between characters, to the bound.
+        const long = await idleAuthor({ characterName: `${'Æthelwynn '.repeat(9)}the Unbounded` });
+        const second = await dispatchWorkspace(long.account.workspaceId, now);
+        const mail2 = recorder();
+        expect(await runLifecycleEmail({ workspaceId: long.account.workspaceId, emailId: second.claimed[0] }, { ...mail2, now })).toBe('SENT');
+        const shown = /“([^”]*)”/.exec(mail2.sent[0].text)![1];
+        expect([...shown].length).toBeLessThanOrEqual(REMINDER_ELEMENT_NAME_MAX);
+        expect(shown.startsWith('Æthelwynn Æthelwynn')).toBe(true);
+        expect(mail2.sent[0].text).not.toContain('Unbounded');
+
+        // A name that is an address is not printed at all: the labels alone.
+        const link = await idleAuthor({ characterName: 'visit evil.example.com now' });
+        const third = await dispatchWorkspace(link.account.workspaceId, now);
+        const mail3 = recorder();
+        expect(await runLifecycleEmail({ workspaceId: link.account.workspaceId, emailId: third.claimed[0] }, { ...mail3, now })).toBe('SENT');
+        expect(mail3.sent[0].text).not.toContain('evil.example');
+        expect(mail3.sent[0].html).not.toContain('evil.example');
+        expect(mail3.sent[0].text).toContain(getTemplate('CHARACTER').label);
     });
 
     it('re-checks at send: an unsubscribe between the claim and the send skips it', async () => {

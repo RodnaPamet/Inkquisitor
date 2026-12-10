@@ -14,10 +14,10 @@ import {
     weekStart,
     wholeDaysBetween,
 } from '@/lib/email/vocabulary';
-import { hasProgress, passwordResetEmail, sessionReminderEmail, verifyEmail, weeklyProgressEmail, welcomeEmail } from '@/lib/email/templates';
-import { resetPasswordUrl, unsubscribeLinks, verifyEmailUrl } from '@/lib/email/links';
+import { hasProgress, reminderElementName, sessionReminderEmail, weeklyProgressEmail, welcomeEmail } from '@/lib/email/templates';
+import { EMAIL_PATHS, unsubscribeLinks } from '@/lib/email/links';
 import { signUnsubscribe, verifyUnsubscribe } from '@/lib/email/unsubscribe-token';
-import { RAW_TOKEN_PATTERN, generateRawToken, hashToken, rawTokenOf } from '@/lib/auth/account-tokens';
+import { ACCOUNT_EMAIL_KINDS, REMINDER_ELEMENT_NAME_MAX } from '@/lib/email/vocabulary';
 
 const DAY = 24 * 60 * 60 * 1000;
 const at = (iso: string) => new Date(iso);
@@ -65,18 +65,6 @@ describe('lifecycle email periods', () => {
     });
 });
 
-describe('account tokens', () => {
-    it('makes 256-bit hex tokens, stores only their SHA-256 and refuses any other shape before a lookup', () => {
-        const raw = generateRawToken();
-        expect(raw).toMatch(RAW_TOKEN_PATTERN);
-        expect(generateRawToken()).not.toBe(raw);
-        expect(hashToken(raw)).toMatch(/^[0-9a-f]{64}$/);
-        expect(hashToken(raw)).not.toBe(raw);
-        expect(rawTokenOf(` ${raw} `)).toBe(raw);
-        for (const bad of [undefined, null, 7, '', 'abc', raw.slice(1), `${raw}0`, raw.toUpperCase(), { raw }]) expect(rawTokenOf(bad)).toBeNull();
-    });
-});
-
 describe('the unsubscribe token', () => {
     it('round-trips one person and one category, and refuses anything altered', () => {
         const token = signUnsubscribe({ userId: 'user_1', category: 'SESSION_REMINDER' });
@@ -100,14 +88,9 @@ describe('the unsubscribe token', () => {
 });
 
 describe('email links', () => {
-    it('carries a link token in the URL fragment, never the path or query', () => {
-        const raw = generateRawToken();
-        for (const url of [verifyEmailUrl(raw), resetPasswordUrl(raw)]) {
-            const u = new URL(url);
-            expect(u.hash).toBe(`#token=${raw}`);
-            expect(u.search).toBe('');
-            expect(u.pathname).not.toContain(raw);
-        }
+    it('builds no confirmation or reset link: sign-in is social only, so the one account email is the welcome', () => {
+        expect(ACCOUNT_EMAIL_KINDS).toEqual(['WELCOME']);
+        expect(Object.keys(EMAIL_PATHS).sort()).toEqual(['unsubscribe', 'unsubscribeApi']);
     });
 
     it('gives a lifecycle email a fragment link for people and a query link only for the one-click POST', () => {
@@ -137,23 +120,56 @@ describe('email templates', () => {
             expect(m.text).toContain(links.unsubscribeUrl);
             expect(m.html).toContain('href="https://app.example/unsubscribe#t=tok"');
         }
-        const account = [
-            welcomeEmail('a@example.test', { appUrl: links.appUrl, verifyUrl: 'https://app.example/verify-email#token=x', verifyHours: 24 }),
-            verifyEmail('a@example.test', { verifyUrl: 'https://app.example/verify-email#token=x', verifyHours: 24 }),
-            passwordResetEmail('a@example.test', { resetUrl: 'https://app.example/reset-password#token=x', minutes: 60 }),
-        ];
-        for (const m of account) {
-            expect(m.headers).toBeUndefined();
-            expect(m.text).not.toContain('/unsubscribe');
-        }
+        const welcome = welcomeEmail('a@example.test', { appUrl: links.appUrl });
+        expect(welcome.headers).toBeUndefined();
+        expect(welcome.text).not.toContain('/unsubscribe');
     });
 
-    it('names a reminder topic by the labels it is given and nothing else; no topic says so plainly', () => {
-        const withTopic = sessionReminderEmail('a@example.test', { idleDays: 5, topic: { kindLabel: 'Character', fieldLabel: 'Want' }, links });
-        expect(withTopic.text).toContain('Character, Want');
-        expect(withTopic.text).toContain('5 days');
+    it('names a reminder topic by its labels, and by the element\'s name when there is one to print; no topic says so plainly', () => {
+        const labels = sessionReminderEmail('a@example.test', { idleDays: 5, topic: { kindLabel: 'Character', fieldLabel: 'Want', elementName: null }, links });
+        expect(labels.text).toContain('A good place to pick up: Character, Want.');
+        expect(labels.text).toContain('5 days');
+        const named = sessionReminderEmail('a@example.test', { idleDays: 5, topic: { kindLabel: 'Character', fieldLabel: 'Want', elementName: 'Ilse Varn' }, links });
+        expect(named.text).toContain('A good place to pick up: Character “Ilse Varn”, Want.');
+        expect(named.html).toContain('Character “Ilse Varn”, Want.');
+        // The name is in the body only: never the subject or a header.
+        expect(named.subject).toBe(labels.subject);
+        expect(JSON.stringify(named.headers)).not.toContain('Ilse');
         const none = sessionReminderEmail('a@example.test', { idleDays: 5, topic: null, links });
         expect(none.text).not.toContain('pick up:');
+    });
+
+    it('a name is one clean line, cut between characters to its bound', () => {
+        expect(reminderElementName('  Ilse\n\tVarn\u0000 ')).toBe('Ilse Varn');
+        expect(reminderElementName('Ilse\u202EnraV')).toBe('IlsenraV'); // no direction override survives
+        expect(reminderElementName('e\u0301toile')).toBe('étoile'); // NFC
+        for (const empty of [null, undefined, '', '   ', '\u0000\n']) expect(reminderElementName(empty)).toBeNull();
+        const long = reminderElementName('👩‍👩‍👧‍👦'.repeat(100))!;
+        const shown = [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(long)].map((g) => g.segment);
+        expect(shown.length).toBeLessThanOrEqual(REMINDER_ELEMENT_NAME_MAX);
+        // Cut between families, never inside one.
+        for (const g of shown.slice(0, -1)) expect(g).toBe('👩‍👩‍👧‍👦');
+        expect(reminderElementName('x'.repeat(REMINDER_ELEMENT_NAME_MAX))).toBe('x'.repeat(REMINDER_ELEMENT_NAME_MAX));
+    });
+
+    it('a name a mail client would turn into a link is not printed: the labels alone', () => {
+        for (const linky of ['visit evil.example.com', 'https://evil.example/x', 'www.evil.example', 'me@evil.example', 'Call @handle', 'ftp://x']) {
+            expect([linky, reminderElementName(linky)]).toEqual([linky, null]);
+            const m = sessionReminderEmail('a@example.test', { idleDays: 3, topic: { kindLabel: 'Character', fieldLabel: 'Want', elementName: linky }, links });
+            expect(m.text).toContain('A good place to pick up: Character, Want.');
+            expect(m.text).not.toContain('evil');
+            expect(m.html).not.toContain('evil');
+        }
+        // An ordinary name with a full stop or an initial is still a name.
+        expect(reminderElementName('Dr. J. Marrow')).toBe('Dr. J. Marrow');
+        expect(reminderElementName('St. Aldric the Younger')).toBe('St. Aldric the Younger');
+    });
+
+    it('a name is text: escaped in the HTML part, and a placeholder in it is never filled', () => {
+        const m = sessionReminderEmail('a@example.test', { idleDays: 3, topic: { kindLabel: 'Character', fieldLabel: 'Want', elementName: '<img src=x onerror=alert(1)> & "Co" {field} {kind}' }, links });
+        expect(m.html).toContain('&lt;img src=x onerror=alert(1)&gt; &amp; &quot;Co&quot; {field} {kind}');
+        expect(m.html).not.toContain('<img');
+        expect(m.text).toContain('“<img src=x onerror=alert(1)> & "Co" {field} {kind}”, Want.');
     });
 
     it('lists only the figures above zero in a weekly note, and nothing is not progress (rule 6)', () => {
@@ -166,15 +182,16 @@ describe('email templates', () => {
     });
 
     it('escapes every value in the HTML body', () => {
-        const m = sessionReminderEmail('a@example.test', { idleDays: 3, topic: { kindLabel: '<b>Kind</b>', fieldLabel: '"Field" & more' }, links });
+        const m = sessionReminderEmail('a@example.test', { idleDays: 3, topic: { kindLabel: '<b>Kind</b>', fieldLabel: '"Field" & more', elementName: null }, links });
         expect(m.html).toContain('&lt;b&gt;Kind&lt;/b&gt;');
         expect(m.html).toContain('&quot;Field&quot; &amp; more');
         expect(m.html).not.toContain('<b>Kind</b>');
     });
 
-    it('offers the welcome email without a confirmation link when there is none to send (a Google sign-up)', () => {
-        const m = welcomeEmail('a@example.test', { appUrl: links.appUrl, verifyUrl: null, verifyHours: 24 });
+    it('the welcome email links to the product and asks for nothing: no confirmation, no token, no password', () => {
+        const m = welcomeEmail('a@example.test', { appUrl: links.appUrl });
         expect(m.text).toContain(links.appUrl);
-        expect(m.text).not.toContain('confirm this email');
+        for (const text of [m.subject, m.text, m.html ?? '']) expect(text).not.toMatch(/confirm|verify|password|token/i);
+        expect((m.html ?? '').match(/href="/g)).toHaveLength(1);
     });
 });

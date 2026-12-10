@@ -14,10 +14,6 @@
       "recorded": 305202,
       "budget": 335872
     },
-    "/forgot-password/page": {
-      "recorded": 312645,
-      "budget": 344064
-    },
     "/login/page": {
       "recorded": 320191,
       "budget": 352256
@@ -30,10 +26,6 @@
       "recorded": 305202,
       "budget": 335872
     },
-    "/reset-password/page": {
-      "recorded": 313324,
-      "budget": 345088
-    },
     "/signout/page": {
       "recorded": 314998,
       "budget": 347136
@@ -45,10 +37,6 @@
     "/unsubscribe/page": {
       "recorded": 308436,
       "budget": 339968
-    },
-    "/verify-email/page": {
-      "recorded": 309288,
-      "budget": 340992
     },
     "/w/[workspaceSlug]/books/[bookId]/continuity/page": {
       "recorded": 477725,

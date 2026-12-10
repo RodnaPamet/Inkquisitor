@@ -88,7 +88,6 @@ const PROXY_FORBIDDEN = [
     { module: 'ioredis', needle: 'ioredis' },
     { module: '@prisma/client', needle: '@prisma/client' },
     { module: 'pino', needle: 'pino-std-serializers' },
-    { module: 'bcrypt', needle: 'bcrypt_lib' },
 ];
 
 function findProxyNodeOnlyModules(bundle) {

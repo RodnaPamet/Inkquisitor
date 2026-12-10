@@ -87,7 +87,7 @@ export const BookRepository = {
               LEFT JOIN LATERAL (SELECT s."updatedAt" AS at FROM "ManuscriptScene" s
                                   WHERE s."workspaceId" = b."workspaceId" AND s."bookId" = b."id"
                                   ORDER BY s."updatedAt" DESC LIMIT 1) ls ON true
-             WHERE b."workspaceId" = ${workspaceId} AND b."deletedAt" IS NULL AND NOT (b."id" = ANY(${[...exclude]}::text[]))
+             WHERE b."workspaceId" = ${workspaceId} AND b."deletedAt" IS NULL AND NOT b."sample" AND NOT (b."id" = ANY(${[...exclude]}::text[]))
              ORDER BY GREATEST(b."updatedAt", lv.at, ls.at) DESC, b."id" ASC
              LIMIT ${take}`;
         return rows.map((r) => r.id);
@@ -99,9 +99,24 @@ export const BookRepository = {
         return db.book.findMany({ where: { workspaceId, deletedAt: null, id: { in: [...ids] } }, select: { id: true, title: true }, take: ids.length });
     },
 
-    /** Phase 7.1 (D43): how many live books the workspace holds (a plan's BOOKS limit counts these). */
+    /**
+     * Phase 7.1 (D43): how many live books the workspace holds AGAINST ITS PLAN (a plan's BOOKS limit counts these).
+     * The sample book is EXEMPT (owner decision 2026-12-10, D44): it never counts, is never read-only on the plan and
+     * takes no writable place.
+     */
     countLive(db: Db, workspaceId: string): Promise<number> {
+        return db.book.count({ where: { workspaceId, deletedAt: null, sample: false } });
+    },
+
+    /** Every live book, the sample book included (whether the workspace holds any book at all). */
+    countLiveWithSample(db: Db, workspaceId: string): Promise<number> {
         return db.book.count({ where: { workspaceId, deletedAt: null } });
+    },
+
+    /** Whether a book deleted after `since` (still restorable) is the sample book; null when there is no such book. */
+    async deletedIsSample(db: Db, workspaceId: string, bookId: string, since: Date): Promise<boolean | null> {
+        const row = await db.book.findFirst({ where: { id: bookId, workspaceId, deletedAt: { gt: since } }, select: { sample: true } });
+        return row ? row.sample : null;
     },
 
     /** The workspace's live books, most recently updated first (`take` of them). */

@@ -96,7 +96,6 @@ import { startOnboarding, markTour, createSampleBook } from '@/app-layer/usecase
 import { runAccountEmail } from '@/app-layer/usecases/account-email';
 import { setEmailPreference } from '@/app-layer/usecases/email-preferences';
 import { dispatchWorkspace, runLifecycleEmail } from '@/app-layer/usecases/lifecycle-email';
-import { runWithoutRls } from '@/lib/db/rls-middleware';
 import type { EmailMessage } from '@/lib/mailer';
 import { makeDocx } from '../helpers/source-files';
 import { dispatchIngestion, uploadSource } from '@/app-layer/usecases/source-library';
@@ -650,7 +649,9 @@ it('a marker planted in every author-text path reaches no log line, span, Sentry
 
     // Onboarding and emails (Phase 7.2, D44): a concept and a title carrying the marker through the welcome action
     // (through the request wrapper), the tour, the sample book; then every kind of email this account can be sent.
-    // No email carries a word of the book, and no link's token reaches a sink.
+    // No email carries a word of the book BUT ONE: the reminder names the element to pick up (owner decision
+    // 2026-12-10), inside its quotation marks and nowhere else. That name reaches the mail and NO sink, and no
+    // link's token reaches a sink either.
     const started = await wrapped(() => startOnboarding(ctx, { concept: marked('A keeper trades her memories to the tide.'), genre: 'fantasy', audience: 'adult', title: marked('The Tide Ledger') }));
     expect(started.status).toBe(200);
     await markTour(ctx, { seen: 'BIBLE' });
@@ -658,16 +659,22 @@ it('a marker planted in every author-text path reaches no log line, span, Sentry
     const outbox: EmailMessage[] = [];
     const send = async (msg: EmailMessage) => (outbox.push(msg), { delivered: true });
     expect(await runAccountEmail({ userId: owner.userId, kind: 'WELCOME' }, { send })).toBe('SENT');
-    expect(await runAccountEmail({ userId: owner.userId, kind: 'VERIFY' }, { send, now: new Date(Date.now() + 5 * 60 * 1000) })).toBe('SENT'); // past the reissue gap
-    await runWithoutRls({ reason: 'test' }, (db) => db.user.update({ where: { id: owner.userId }, data: { emailVerified: new Date() } }));
     await setEmailPreference({ requestId: 'test', userId: owner.userId }, { category: 'WEEKLY_PROGRESS', subscribed: true });
+    await setEmailPreference({ requestId: 'test', userId: owner.userId }, { category: 'SESSION_REMINDER', subscribed: true });
     const nextWeek = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
     const lifecycle = await dispatchWorkspace(owner.workspaceId, nextWeek);
-    expect(lifecycle.claimed.length).toBeGreaterThan(0);
+    // The weekly note and the reminder (a week on, the author is idle).
+    expect(lifecycle.claimed).toHaveLength(2);
     for (const emailId of lifecycle.claimed) expect(await runLifecycleEmail({ workspaceId: owner.workspaceId, emailId }, { send, now: nextWeek })).toBe('SENT');
     expect(outbox.length).toBeGreaterThanOrEqual(3);
-    const mailed = JSON.stringify(outbox);
+    // Outside the reminder's quoted element name, no email holds the marker: not a subject, not a header, not the
+    // welcome email or the weekly note, not the rest of the reminder.
+    const QUOTED_NAME = /“[^”]*”/g;
+    const reminders = outbox.filter((m) => QUOTED_NAME.test(m.text));
+    expect(reminders).toHaveLength(1);
+    const mailed = JSON.stringify(outbox.map((m) => ({ ...m, text: m.text.replace(QUOTED_NAME, '“”'), html: (m.html ?? '').replace(QUOTED_NAME, '“”') })));
     expect(mailed.toLowerCase()).not.toContain(MARKER.toLowerCase());
+    expect(JSON.stringify(outbox.map((m) => [m.subject, m.headers ?? {}])).toLowerCase()).not.toContain(MARKER.toLowerCase());
     const linkTokens = [...mailed.matchAll(/#(?:token|t)=([A-Za-z0-9._-]{20,})/g)].map((m) => m[1]);
     expect(linkTokens.length).toBeGreaterThanOrEqual(2);
 

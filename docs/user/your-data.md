@@ -15,6 +15,13 @@ Inkquisitor's models ask you questions, summarise your own answers into your boo
 point out what is missing or does not fit. You can read this in the product too, under **Settings → How Inkquisitor
 uses AI**.
 
+## Your account
+
+You sign in with Google, Microsoft or Apple; Inkquisitor holds **no password** for you. From the provider it keeps
+your email address (as that provider confirmed it), your name and profile picture's address if the provider gave them,
+and the provider's own identifier for you, so that the next sign-in finds the same account. It asks the provider for
+nothing else and never reads your mail, contacts or files.
+
 ## Text you have not saved yet
 
 While you write, Inkquisitor saves your scene as you go. If the connection drops, or your browser closes before a save

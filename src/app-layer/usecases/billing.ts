@@ -146,11 +146,13 @@ export async function getBillingPage(ctx: WorkspaceRequestContext, deps: Billing
 async function writableBooksIn(db: PrismaTx, workspaceId: string, e: BillingEnvRecord): Promise<WritableBooksView | null> {
     const w = await bookWritability(db, workspaceId, e);
     if (w.withinPlan) return null;
-    const rows = await BookRepository.list(db, workspaceId, WRITABLE_BOOKS_LISTED_MAX + 1);
+    // The sample book is exempt (D44): always writable, never one of the books chosen among, so it is not listed.
+    const rows = (await BookRepository.list(db, workspaceId, WRITABLE_BOOKS_LISTED_MAX + 2)).filter((b) => !b.sample).slice(0, WRITABLE_BOOKS_LISTED_MAX + 1);
     const shown = rows.slice(0, WRITABLE_BOOKS_LISTED_MAX);
     // A writable book the list cut is read again, so every writable book is shown.
     const listed = new Set(shown.map((b) => b.id));
-    const missing = [...w.writable].filter((id) => !listed.has(id));
+    const sample = await BookRepository.findLiveSample(db, workspaceId);
+    const missing = [...w.writable].filter((id) => !listed.has(id) && id !== sample?.id);
     const extra = missing.length > 0 ? await BookRepository.titlesOf(db, workspaceId, missing) : [];
     const books = [...shown, ...extra]
         .map((b) => ({ id: b.id, title: b.title, writable: w.writable.has(b.id) }))
@@ -177,6 +179,9 @@ export async function setWritableBooks(ctx: WorkspaceRequestContext, input: { bo
         if (ids.length > before.allows) throw new ValidationError('Your plan keeps fewer books writable.', { reason: 'TOO_MANY_BOOKS', allows: before.allows });
         const live = await BookRepository.titlesOf(db, ctx.workspaceId, ids);
         if (live.length !== ids.length) throw new NotFoundError('Book not found.');
+        // The sample book is always writable and is not one of the books chosen among (D44).
+        const sample = await BookRepository.findLiveSample(db, ctx.workspaceId);
+        if (sample && ids.includes(sample.id)) throw new ValidationError('The sample book is always writable.', { reason: 'SAMPLE_BOOK_NOT_CHOSEN' });
         await BookWritableChoiceRepository.replace(db, ctx.workspaceId, ids);
         // AUDIT LAST: ids and a count.
         await logEvent(ctx, { action: 'BOOK_WRITABLE_CHOSEN', entityType: 'Workspace', entityId: ctx.workspaceId, details: { bookIds: ids, count: ids.length, allows: before.allows } }, { db });

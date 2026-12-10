@@ -6,7 +6,8 @@
  *        workspaces in id order from the job's round-robin cursor (`JobCursor`, `fromCursor`), a bounded number a
  *        tick, so every workspace is reached within ⌈workspaces ÷ `LIFECYCLE_WORKSPACES_PER_TICK`⌉ hours.
  *     2. Each workspace through `servedWorkspace` (one workspace's failure is logged with a code, counted and
- *        skipped). Its members' choices and whether each address is verified are read first (`email-preferences`):
+ *        skipped). Its members' choices are read first (`email-preferences`; every address is proved by its
+ *        sign-in provider, so the opt-in alone decides):
  *        a member who receives neither category costs the workspace nothing more. For the rest, inside the
  *        workspace's context: a WEEKLY note is due when last week (Monday to Monday, UTC) holds any activity of
  *        theirs; a REMINDER is due when their last answer (else the day they joined) is between
@@ -16,14 +17,16 @@
  *     3. Rows still QUEUED from an earlier tick (their job was lost) are queued again.
  *
  *   runLifecycleEmail           the `lifecycle-email` job (payload: the workspace and the ledger row, ids only).
- *     Reads everything again as it stands NOW — the membership, the choice, the verified address, the activity —
+ *     Reads everything again as it stands NOW — the membership, the choice, the activity —
  *     and skips with a recorded reason when any no longer holds (unsubscribed since, active again, nothing to
  *     report). The row is settled SENT by a conditional update BEFORE the send (so two workers send once, and a
  *     crash after it sends nothing twice); a send that throws marks it FAILED. Nothing retries a failed send: a
  *     missed reminder is better than a repeated one.
  *
  * WHAT THE EMAIL CARRIES (rule 4): counts, a number of days, and for a reminder the bible's own kind and field
- * labels (`nextTopic`). No title, no name, no answer; the link is the deployment's root. See `templates.ts`.
+ * labels and THE ELEMENT'S NAME (owner decision 2026-12-10: the only author text any email carries; read here, at
+ * send time, by id — never in the job's payload or a log line). No title, no summary, no answer; the link is the
+ * deployment's root. See `templates.ts`.
  *
  * `EMAILS=off` dispatches and sends nothing.
  */
@@ -42,7 +45,6 @@ import { hasProgress, sessionReminderEmail, weeklyProgressEmail, type ReminderTo
 import {
     EMAIL_CATEGORY_DEFAULTS,
     LIFECYCLE_EMAIL_CATEGORIES,
-    LIFECYCLE_REQUIRES_VERIFIED_EMAIL,
     idlePeriodKey,
     isLifecycleEmailCategory,
     lastFullWeek,
@@ -87,15 +89,14 @@ export interface LifecycleDispatchResult {
 
 interface Recipient {
     userId: string;
-    verified: boolean;
     categories: Set<LifecycleEmailCategory>;
 }
 
-/** Each member's standing as a recipient: verified, and the categories they receive. */
+/** Each member's standing as a recipient: the categories they receive. */
 async function recipientsOf(userIds: readonly string[]): Promise<Map<string, Recipient>> {
     if (userIds.length === 0) return new Map();
     return runWithoutRls({ reason: 'email-preferences' }, async (db) => {
-        const users = await db.user.findMany({ where: { id: { in: [...userIds] } }, select: { id: true, emailVerified: true }, take: userIds.length });
+        const users = await db.user.findMany({ where: { id: { in: [...userIds] } }, select: { id: true }, take: userIds.length });
         const prefs = await db.emailPreference.findMany({
             where: { userId: { in: [...userIds] } },
             select: { userId: true, category: true, subscribed: true },
@@ -105,14 +106,14 @@ async function recipientsOf(userIds: readonly string[]): Promise<Map<string, Rec
         const out = new Map<string, Recipient>();
         for (const u of users) {
             const categories = new Set(LIFECYCLE_EMAIL_CATEGORIES.filter((c) => chosen.get(`${u.id}\u0000${c}`) ?? EMAIL_CATEGORY_DEFAULTS[c]));
-            out.set(u.id, { userId: u.id, verified: u.emailVerified !== null, categories });
+            out.set(u.id, { userId: u.id, categories });
         }
         return out;
     });
 }
 
 function receives(r: Recipient | undefined): r is Recipient {
-    return !!r && r.categories.size > 0 && (r.verified || !LIFECYCLE_REQUIRES_VERIFIED_EMAIL);
+    return !!r && r.categories.size > 0;
 }
 
 async function lastActiveAt(db: PrismaTx, workspaceId: string, member: { userId: string; createdAt: Date }): Promise<Date> {
@@ -200,7 +201,11 @@ async function topicOf(db: PrismaTx, workspaceId: string): Promise<ReminderTopic
         filled: await BibleFieldRepository.filledKeysByKind(db, workspaceId, book.id),
         template: getTemplate,
     });
-    return topic ? { kindLabel: topic.kindLabel, fieldLabel: topic.fieldLabel } : null;
+    if (!topic) return null;
+    // The element the reminder names (owner decision 2026-12-10): read here, at send time, by the workspace's own
+    // context; its name goes into the email and nowhere else — no payload, no log line, no audit detail.
+    const element = await BibleElementRepository.firstWithoutField(db, workspaceId, book.id, topic.kind, topic.fieldKey);
+    return { kindLabel: topic.kindLabel, fieldLabel: topic.fieldLabel, elementName: element?.name ?? null };
 }
 
 /** The `lifecycle-email` job's work. Never throws for a condition of the row: every ending is a recorded outcome. */
@@ -222,14 +227,13 @@ export async function runLifecycleEmail(payload: { workspaceId: string; emailId:
     if (!deps.send && !emailsOn()) return skip('EMAILS_OFF');
 
     const contact = await runWithoutRls({ reason: 'email-preferences' }, async (db) => {
-        const user = await db.user.findUnique({ where: { id: row.userId }, select: { id: true, email: true, emailVerified: true } });
+        const user = await db.user.findUnique({ where: { id: row.userId }, select: { id: true, email: true } });
         if (!user) return null;
         const pref = await db.emailPreference.findUnique({ where: { userId_category: { userId: user.id, category } }, select: { subscribed: true } });
-        return { email: user.email, verified: user.emailVerified !== null, subscribed: pref?.subscribed ?? EMAIL_CATEGORY_DEFAULTS[category] };
+        return { email: user.email, subscribed: pref?.subscribed ?? EMAIL_CATEGORY_DEFAULTS[category] };
     });
     if (!contact) return skip('NOT_A_MEMBER');
     if (!contact.subscribed) return skip('UNSUBSCRIBED');
-    if (LIFECYCLE_REQUIRES_VERIFIED_EMAIL && !contact.verified) return skip('EMAIL_UNVERIFIED');
 
     const links = unsubscribeLinks(row.userId, category);
     const built = await runInWorkspaceContext(scope, async (db): Promise<EmailMessage | LifecycleEmailReason> => {

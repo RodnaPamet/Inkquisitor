@@ -41,7 +41,6 @@ export const GLOBAL_MODELS: Readonly<Record<string, string>> = Object.freeze({
     User: 'A person exists before and across workspaces; app_user may SELECT only id, name and email (member lists), and write nothing.',
     Account: 'An OAuth identity of a person; read on the plain client by sign-in only (app_user holds no grant).',
     VerificationToken: 'An email-verification token keyed by address, before any workspace is known (app_user holds no grant).',
-    PasswordResetToken: 'A password reset link\'s SHA-256 (Phase 7.2, D44): the person asking is signed out, so no workspace is known; read and written only through runWithoutRls (reason auth-identity) by the reset flow (app_user holds no grant).',
     EmailPreference: 'A person\'s choice about one lifecycle email category (Phase 7.2, D44): theirs across every workspace, and changed from an unsubscribe link with no session; a category code and a boolean, read and written only through runWithoutRls (reason email-preferences) (app_user holds no grant).',
     UserSession: 'A signed-in browser of a person, who may reach several workspaces (app_user holds no grant).',
     PurgedWorkspace: 'The platform\'s record that a workspace was purged (Phase 5.H-a addendum A): a workspace id and a date, never its name or data; written only by the workspace purge as the owning role, append-only, and app_user holds no grant.',

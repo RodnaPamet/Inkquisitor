@@ -39,12 +39,7 @@ export const PUBLIC_ROUTES: Readonly<Record<string, string>> = Object.freeze({
     'src/app/api/health/route.ts': 'Liveness probe: answers during an attack, reads nothing, carries no data.',
     'src/app/api/livez/route.ts': 'Liveness probe: process uptime only.',
     'src/app/api/readyz/route.ts': 'Readiness probe: dependency status in a fixed vocabulary, no data and no driver message.',
-    'src/app/api/auth/[...nextauth]/route.ts': 'Sign-in itself (NextAuth): authenticates the caller; LOGIN_LIMIT and the edge auth tier bound it.',
-    'src/app/api/auth/register/route.ts': 'Sign-up: creates the caller’s own account and workspace; WORKSPACE_CREATE_LIMIT bounds it.',
-    'src/app/api/auth/forgot-password/route.ts':
-        'Asking for a password reset link (Phase 7.2, D44): the caller has no session by definition; the answer is the same for every address, the link is sent by a job, EMAIL_DISPATCH_LIMIT bounds it.',
-    'src/app/api/auth/reset-password/route.ts':
-        'Setting a new password with a reset link (Phase 7.2, D44): the single-use, one-hour token (hashed at rest) is the credential; LOGIN_LIMIT bounds it.',
+    'src/app/api/auth/[...nextauth]/route.ts': 'Sign-in itself (NextAuth; social providers only, and the loopback-only test sign-in): authenticates the caller; LOGIN_LIMIT and the edge auth tier bound it.',
     'src/app/api/email/unsubscribe/route.ts':
         'One-click unsubscribe (Phase 7.2, D44; RFC 8058): no sign-in by design; the signed token names one account and one email category and can only turn that category off or on.',
     'src/app/api/stripe/webhook/route.ts':

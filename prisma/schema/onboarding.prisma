@@ -4,8 +4,8 @@
 //  Both tables are workspace-scoped (row-level security, the workspace's
 //  cascade). Neither holds a word an author wrote: ids, dates and TEXT
 //  codes held by CHECKs (7.H item 10: no enum value, so no two-deploy
-//  change). The account-level tables of 7.2 (`PasswordResetToken`,
-//  `EmailPreference`) are in auth.prisma.
+//  change). The account-level table of 7.2 (`EmailPreference`) is in
+//  auth.prisma.
 // ─────────────────────────────────────────────────────────────────
 
 /// One member's onboarding in one workspace: the book their concept became and its premise entry (for the

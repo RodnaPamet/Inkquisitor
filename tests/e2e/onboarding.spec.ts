@@ -160,10 +160,12 @@ test('forgot password, a dead reset link, a dead verification link, a dead unsub
     const creds = newCredentials('mail');
     const slug = await signUp(page, creds);
 
-    // Email settings: unverified, both lifecycle emails off until chosen; a choice is saved.
+    // Email settings: the address (proved by the sign-in provider: no confirmation step), both lifecycle emails off
+    // until chosen; a choice is saved.
     await page.goto(`/w/${slug}/settings`);
     const panel = page.getByRole('main').getByTestId('settings-email');
-    await expect(panel.getByTestId('email-verified-badge')).toBeVisible();
+    await expect(panel.getByTestId('email-address')).toContainText(creds.email);
+    await expect(panel.getByTestId('email-verified-badge')).toHaveCount(0);
     const weekly = panel.locator('#email-pref-WEEKLY_PROGRESS');
     await expect(weekly).not.toBeChecked();
     await weekly.click();
@@ -172,35 +174,10 @@ test('forgot password, a dead reset link, a dead verification link, a dead unsub
     await expect(page.getByRole('main').locator('#email-pref-WEEKLY_PROGRESS')).toBeChecked();
     await expect(page.getByRole('main').locator('#email-pref-SESSION_REMINDER')).not.toBeChecked();
 
-    // A verification link that was never issued says so, signed in.
-    await page.goto(`/verify-email#token=${'0'.repeat(64)}`);
-    await expect(page.getByTestId('verify-error')).toBeVisible({ timeout: 10_000 });
-    await expectNoAxeViolations(page, 'the verify-email page');
-
-    // Signed out: the sign-in page links to "forgot password", whose answer is the same for any address.
+    // Signed out: the sign-in page passes axe.
     await page.context().clearCookies();
     await page.goto('/login');
-    await page.locator('#login-forgot').click();
-    await expect(page).toHaveURL(/\/forgot-password$/);
-    await expectNoAxeViolations(page, 'the forgot-password page');
-    await page.locator('#forgot-email').fill('nobody-at-all@example.test');
-    await page.locator('#forgot-submit').click();
-    await expect(page.getByTestId('forgot-sent')).toBeVisible({ timeout: 10_000 });
-    const unknownText = await page.getByTestId('forgot-sent').textContent();
-    await page.goto('/forgot-password');
-    await page.locator('#forgot-email').fill(creds.email);
-    await page.locator('#forgot-submit').click();
-    await expect(page.getByTestId('forgot-sent')).toBeVisible({ timeout: 10_000 });
-    expect(await page.getByTestId('forgot-sent').textContent()).toBe(unknownText);
-
-    // A reset link that was never issued is refused, and the old password still signs in.
-    await page.goto(`/reset-password#token=${'0'.repeat(64)}`);
-    await page.locator('#reset-new-password').fill(['a', 'fresh', 'long', 'passphrase', Date.now().toString(36)].join('-'));
-    await page.locator('#reset-submit').click();
-    await expect(page.locator('#reset-error')).toBeVisible({ timeout: 10_000 });
-    await expectNoAxeViolations(page, 'the reset-password page');
-    await page.goto('/reset-password');
-    await expect(page.getByTestId('reset-missing')).toBeVisible();
+    await expectNoAxeViolations(page, 'the sign-in page');
 
     // An unsubscribe link nobody signed changes nothing and says so; no sign-in is asked for.
     await page.goto('/unsubscribe#t=bm90LWEtdG9rZW4.bm90LWEtc2lnbmF0dXJl');

@@ -244,7 +244,7 @@ function registerDefaultExecutors(): void {
         });
     });
 
-    // Phase 7.2 (D44): one account email (welcome, confirm your address, reset your password), named by id.
+    // Phase 7.2 (D44): one account email (the welcome email), named by id.
     executorRegistry.register('account-email', async (payload) => {
         const startedAt = new Date().toISOString();
         const startMs = performance.now();

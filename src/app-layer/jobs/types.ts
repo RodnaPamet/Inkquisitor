@@ -182,13 +182,11 @@ export interface ExportBuildPayload {
 export type ExportRetentionPayload = Record<string, never>;
 
 /**
- * One account email (Phase 7.2, D44): the person's id and the kind (WELCOME, VERIFY, PASSWORD_RESET), never an
- * address and never a token — the link's token is minted by the executor (`usecases/account-email.ts`), so no raw
- * token is ever stored in Redis.
+ * One account email (Phase 7.2, D44): the person's id and the kind (WELCOME), never an address.
  */
 export interface AccountEmailPayload {
     userId: string;
-    kind: 'WELCOME' | 'VERIFY' | 'PASSWORD_RESET';
+    kind: 'WELCOME';
 }
 
 /**
