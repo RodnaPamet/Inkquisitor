@@ -4,15 +4,15 @@
  * by a same-book composite key that cascades, so it goes with its subject, its book and its workspace; a deleted
  * scene's threads are hidden with it and come back with its restore.
  *
- *   comments.view     read threads (the OWNER, EDITORs, READERs, co-authors and editors; a beta reader only when
- *                     `BETA_READER_MAY_COMMENT`, an owner question)
- *   comments.write    start a thread, reply, and edit or delete one's OWN comment
- *   comments.resolve  resolve and reopen a thread (soft: `resolvedAt`; a reply reopens it)
+ *   comments.view     read threads (the OWNER, EDITORs, READERs, co-authors, editors and beta readers)
+ *   comments.write    start a thread, reply, and edit or delete one's OWN comment (a beta reader too:
+ *                     `BETA_READER_MAY_COMMENT`, the owner's answer 1 of 2026-12-10)
+ *   comments.resolve  resolve and reopen a thread (soft: `resolvedAt`; a reply reopens it) — never a beta reader
  *
  * A comment's body is author text: plain paragraphs (`sanitiseCommentBody`), at most `COMMENT_BODY_MAX` characters,
- * encrypted at rest, in the full export, never logged, never audited, NEVER SENT TO A MODEL (no model module imports
- * this file; `tests/guards/comments-stay-off-the-model-path.test.ts`). Notifications and @-mentions are not built (an
- * owner question).
+ * encrypted at rest, in the full export, never logged, never audited, NEVER SENT TO A MODEL (no model module reaches
+ * this file, and nothing a model module reaches reads a comment: `tests/guards/comments-stay-off-the-model-path.test.ts`).
+ * Notifications and @-mentions are not built (the owner's answer 8: none now).
  *
  * WRITABILITY (the 7.1 review, #97): every comment write runs through the book's writability seam, so a book
  * read-only on the plan and the read-only sample book take no comment (conservative; an owner question). Reads stay.
