@@ -671,6 +671,27 @@ src/app-layer/usecases/billing-deletion.ts → #98: a deletion ends the subscrip
 tests/guards/book-writes-ask-writability.test.ts; tests/integration/{book-writability,billing-deletion}.test.ts
 ```
 
+Phase 7.2 (onboarding and first session, D44) added:
+
+```
+prisma/schema/onboarding.prisma → OnboardingState (a member's welcome and tour, RLS), LifecycleEmail (one row a person, workspace, category
+                               and period, RLS); auth.prisma: PasswordResetToken, EmailPreference (global); Book.sample
+src/lib/onboarding/          → vocabulary (bounds, genre and audience choices, THE premise session's setup; client-safe), next-topic (the
+                               widest gap as labels), sample-book (original content, a bundle), api-client
+src/lib/email/               → vocabulary (categories, defaults, TTLs, cadence; client-safe), templates, links (fragment tokens),
+                               unsubscribe-token (signed, per category)
+src/lib/auth/                → account-tokens (random, hashed at rest), email-verification, password-reset
+src/app-layer/usecases/      → onboarding (welcome action, skip, tour, sample book), account-email (THE account email job, forgot / reset /
+                               verify), lifecycle-email (dispatcher and send), email-preferences
+src/app-layer/jobs/          → `account-email`, `lifecycle-email` (payload ids), `lifecycle-email-dispatch` (hourly at :19)
+src/app/api/w/[workspaceSlug]/onboarding/** ; src/app/api/auth/{forgot-password,reset-password} and src/app/api/email/unsubscribe (public);
+src/app/api/account/{email-verification/**,email-preferences}
+src/app/{forgot-password,reset-password,verify-email,unsubscribe}; src/app/w/[workspaceSlug]/welcome
+src/components/onboarding/{WelcomeForm,OnboardingTour}; src/components/auth/{ForgotPasswordForm,ResetPasswordForm,VerifyEmail};
+src/components/email/Unsubscribe; src/components/settings/EmailSettingsPanel
+docs/user/{getting-started,emails}.md; tests/integration/{onboarding,account-emails}.test.ts; tests/e2e/onboarding.spec.ts
+```
+
 ## Rules every change obeys
 
 These are `docs/ROADMAP.md` section 3, restated. The roadmap is authoritative
@@ -753,7 +774,8 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   belong to more than one workspace later, D4). Build links from
   `APP_ROUTES` (`src/lib/app-routes.ts`), never a literal. `/` sends a
   signed-in person to their first workspace and shows the landing page
-  otherwise; sign-in pages are `/login`, `/signup`, `/signout`, `/no-workspace`.
+  otherwise; sign-in pages are `/login`, `/signup`, `/signout`, `/no-workspace`,
+  and since 7.2 `/forgot-password`, `/reset-password`, `/verify-email`, `/unsubscribe`.
   The proxy gates `/w/**` and `/api/w/**` on the JWT's `memberships`
   claim (capped at 50, `membershipsTruncated` defers to the server) over every
   spelling of the path (`src/lib/auth/workspace-gate.ts`); it is a pre-filter.
@@ -2648,6 +2670,39 @@ the guard refused is passed over at once and counted there too. The
   one account's row lock), and no Stripe failure blocks a deletion, a restore or a purge. THE STRESS TEST asks the plan again when its job runs (#99):
   `PLAN_EXCLUDES_STRESS_TEST`, nothing charged. A new outcome or state is a TEXT code under a CHECK, never an enum
   value (7.H item 10).
+- **Onboarding and emails (Phase 7.2; D44).** NOTHING HERE IS A SECOND ENGINE. A workspace's root sends a member who may
+  edit, has no live book and has not skipped (`shouldWelcome`) to `/w/<slug>/welcome`. `startOnboarding` (`bible.edit`)
+  makes, in ONE transaction under `lockBookCount` and the plan's book limit, a book and its PREMISE element through
+  `createElementInTx`; THE CONCEPT IS STORED ONCE, as that element's `summary` (bounded `ONBOARDING_CONCEPT_MAX`, the
+  summary's own bound), and a second call answers 409 `ALREADY_STARTED` with the ids. The first session is an ORDINARY
+  ELEMENT interview started from `premiseSessionQuery` (`PREMISE_SESSION_SETUP`: five questions, `offerRecommended`,
+  `preferChoice` — an open question's recommendation must restate stored text and a new premise has none); its
+  results reach the bible only through the review (rule 1). An ELEMENT session shows its one subject's `summary` to the
+  question call inside that element's fenced data block (`RoundElement.summary`); no other scope does, and the text
+  never goes in a template. The injection corpus's `CONCEPT` surface holds it. "Under two minutes" is COUNTED
+  (`tests/e2e/onboarding.spec.ts`: five actions, three writes), never timed. THE TOUR (`OnboardingTour`, a panel on
+  the book's board, never an overlay) is the member's own `OnboardingState` row; "what to grill next" names the
+  templates' kind and field LABELS (`nextTopic`), never author text. THE SAMPLE BOOK (`sample-book.ts`, original
+  content, rule 7) is made on request through the bundle import, labelled by `Book.sample`, one live a workspace (409
+  `SAMPLE_BOOK_EXISTS`), and COUNTS against the plan (`SAMPLE_BOOK_COUNTS_AGAINST_PLAN`); a failed fill leaves no live
+  book. ACCOUNT EMAILS (welcome, verify, reset) are queued as `account-email` `{ userId, kind }` and the token is
+  issued IN THE JOB: 256 random bits, SHA-256 at rest, single use by a conditional write, expiring
+  (`EMAIL_VERIFICATION_TOKEN_TTL_MS` 24 h, `PASSWORD_RESET_TOKEN_TTL_MS` 1 h), not reissued inside its gap, withdrawn
+  when the send throws. `forgot-password` answers the same for every address; a reset runs the password policy and
+  the breach check, revokes every session and marks the address verified; a verification link counts only for the
+  signed-in account it was sent to (`OTHER_ACCOUNT`). Verification gates nothing but lifecycle email
+  (`EMAIL_VERIFICATION_REQUIRED_FOR`). LIFECYCLE EMAILS (session reminder, weekly progress) are OPT-IN per category
+  (`EMAIL_CATEGORY_DEFAULTS`, `EmailPreference`), need a verified address, and are claimed by the hourly
+  `lifecycle-email-dispatch` (JobCursor round-robin, each workspace through `servedWorkspace`, deleted workspaces
+  dropped) as ONE `LifecycleEmail` row a person, workspace, category and period (`idle:<date>`, `week:<ISO week>`; the
+  unique key is the guarantee); the `lifecycle-email` job re-reads membership, preference and facts, marks the row
+  SENT and then sends, so a send is AT MOST ONCE (a failure is FAILED, never retried). NO EMAIL CARRIES AUTHOR TEXT
+  (rule 4): counts, days and template labels only; no title, name or workspace name; links open `/`. A link's token
+  travels in the URL FRAGMENT and is POSTed in a body; only the RFC 8058 `List-Unsubscribe` URL carries one in its
+  query. Unsubscribe (`signUnsubscribe`: HMAC over user and category under a data-key subkey) is one click, no
+  sign-in, one category, and reversible with the same link. Categories, statuses, reasons and tour steps are TEXT
+  codes held by CHECKs, never enums. `EMAILS=off` queues and sends nothing (`jest.setup.js` sets it). An E2E spec
+  that is not about onboarding signs up with `signUp` (which skips it); `signUpToWelcome` stays on the page.
 - **Sanitising author text.** Every author-text write sanitises at the
   usecase layer before it is stored: plain text through `plainLine` /
   `plainBlock` (`src/lib/bible/text.ts`, over `sanitizePlainText`), rich text
