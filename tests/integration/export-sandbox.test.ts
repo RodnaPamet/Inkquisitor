@@ -36,6 +36,7 @@ import { resetSandboxProbe, sandboxAvailable, SandboxLimitError, sandboxedComman
 import { LocalStorageProvider } from '@/lib/storage/local-provider';
 import type { ScanResult } from '@/lib/storage/av-scan';
 import { buildGoldens, fixtureIds, fixturePayload, goldenPath, pdfGolden, readFixture, type PdfGolden } from '../helpers/export-golden';
+import { liveToolProcessesNaming } from '../helpers/tool-processes';
 import { createAccount, workspaceCtx } from '../helpers/workspaces';
 
 const tools = process.env.EXPORT_TOOLS === '1';
@@ -81,20 +82,6 @@ async function listen(): Promise<{ origin: string; port: number; hits: string[];
     await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
     const port = (server.address() as { port: number }).port;
     return { origin: `http://127.0.0.1:${port}`, port, hits, close: () => new Promise<void>((r) => server.close(() => r())) };
-}
-
-/** No process on this machine still names `marker` (the tree a cap killed is gone, the sandbox's own included). */
-function processesNaming(marker: string): number[] {
-    const out: number[] = [];
-    for (const name of fs.readdirSync('/proc')) {
-        if (!/^\d+$/.test(name)) continue;
-        try {
-            if (fs.readFileSync(`/proc/${name}/cmdline`, 'utf8').includes(marker)) out.push(Number(name));
-        } catch {
-            // Gone while read.
-        }
-    }
-    return out;
 }
 
 const javaHome = (real: string) => path.dirname(path.dirname(real));
@@ -218,7 +205,7 @@ const jar = () => path.resolve(process.env.EPUBCHECK_JAR!);
         await expect(renderPrintPdf(bomb, { limits: small })).rejects.toEqual(new RenderError('memory'));
         const spin = '<!doctype html><html><body><script>for (;;) {}</script></body></html>';
         await expect(renderPrintPdf(spin, { limits: { ...RENDER_LIMITS, cpuSeconds: 3 } })).rejects.toEqual(new RenderError('cpu'));
-        expect(processesNaming('inkquisitor-render-')).toEqual([]);
+        expect(liveToolProcessesNaming('inkquisitor-render-')).toEqual([]);
     });
 
     it('an EPUB that inflates past EPUBCheck’s memory, and a validation given less CPU than it needs, are stopped by name', async () => {
@@ -230,7 +217,7 @@ const jar = () => path.resolve(process.env.EPUBCHECK_JAR!);
         expect(bomb.byteLength).toBeLessThan(2 * 1024 * 1024);
         await expect(runEpubcheck(bomb, { limits: { ...EPUBCHECK_LIMITS, memoryBytes: 768 * 1024 * 1024 } })).rejects.toEqual(new SandboxLimitError('memory'));
         await expect(runEpubcheck(built.epubBytes, { limits: { ...EPUBCHECK_LIMITS, cpuSeconds: 0.5 } })).rejects.toEqual(new SandboxLimitError('cpu'));
-        expect(processesNaming('inkquisitor-epubcheck-')).toEqual([]);
+        expect(liveToolProcessesNaming('inkquisitor-epubcheck-')).toEqual([]);
     });
 
     it('through the export job, each cap is a named failure on the export', async () => {

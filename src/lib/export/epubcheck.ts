@@ -27,7 +27,7 @@ import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { env } from '@/env';
-import { assertSandboxAvailable, SandboxLimitError, sandboxedCommand, sandboxMode, toolEnv, toolPaths, watchTree, type SandboxLimits } from './sandbox';
+import { assertSandboxAvailable, SandboxLimitError, sandboxedCommand, sandboxMode, toolEnv, toolPaths, watchTree, type SandboxLimits, type TreeWatch } from './sandbox';
 
 export const EPUBCHECK_SEVERITIES = ['FATAL', 'ERROR', 'WARNING', 'USAGE', 'INFO'] as const;
 export type EpubcheckSeverity = (typeof EPUBCHECK_SEVERITIES)[number];
@@ -179,6 +179,7 @@ export async function runEpubcheck(bytes: Uint8Array, opts: EpubcheckOptions = {
     }
     const javaReal = fs.realpath(java).catch(() => java);
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'inkquisitor-epubcheck-'));
+    let watch: TreeWatch | null = null;
     try {
         await fs.chmod(dir, 0o700);
         const file = path.join(dir, 'book.epub');
@@ -190,7 +191,10 @@ export async function runEpubcheck(bytes: Uint8Array, opts: EpubcheckOptions = {
             // environment of its own: the JVM inherits none of this process's secrets.
             const childEnv = (mode === 'off' ? toolEnv(spec) : {}) as unknown as NodeJS.ProcessEnv;
             const child = spawn(cmd.file, cmd.args, { shell: false, stdio: ['ignore', 'pipe', 'pipe'], env: childEnv });
-            const watch = child.pid === undefined ? null : watchTree(child.pid, limits);
+            // A cap reached settles the run AT ONCE: it never waits for the child's stdio to close, which a process the
+            // kill missed (bubblewrap's sandbox process, killed before its setup asked to die with its parent) could
+            // hold open for ever. The kill also sweeps every process naming the run's directory.
+            watch = child.pid === undefined ? null : watchTree(child.pid, limits, (limit) => finish(new SandboxLimitError(limit)), { marker: dir });
             const chunks: Buffer[] = [];
             let size = 0;
             let settled = false;
@@ -199,8 +203,11 @@ export async function runEpubcheck(bytes: Uint8Array, opts: EpubcheckOptions = {
                 settled = true;
                 clearTimeout(timer);
                 watch?.stop();
-                if (err) reject(err);
-                else resolve(out ?? '');
+                if (err) {
+                    child.stdout.destroy();
+                    child.stderr.destroy();
+                    reject(err);
+                } else resolve(out ?? '');
             };
             const timer = setTimeout(() => {
                 watch?.kill();
@@ -237,6 +244,8 @@ export async function runEpubcheck(bytes: Uint8Array, opts: EpubcheckOptions = {
         if (start < 0) throw new EpubcheckUnavailableError('UNREADABLE_REPORT');
         return parseEpubcheckReport(stdout.slice(start));
     } finally {
+        // Whatever ended the run, nothing of its tree outlives it: the kill is awaited, not only sent.
+        await (watch as TreeWatch | null)?.killAndWait();
         await fs.rm(dir, { recursive: true, force: true });
     }
 }
