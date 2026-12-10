@@ -101,3 +101,21 @@ scene the version held is deleted for good (30 days after you deleted it).
 
 No AI model is involved in an export: your text is laid out as you wrote it, word for word. The files and the
 versions they were built from are stored encrypted, and nothing of your text is written to logs.
+
+## The AI-use record
+
+Below the list of exports, **AI-use record** downloads a short Markdown file you can show a publisher or an agent. It
+records, for this book:
+
+- **The manuscript**: how many versions of its scenes were saved, and how each was made (typed or pasted by you,
+  restored from your own earlier version, or imported from a file you chose). None is ever written by an AI model.
+- **The book bible**: how many versions of its entries came from each source (typed by you, accepted from an
+  interview, accepted from research, saved from your manuscript, or imported), and for each kind of entry how many
+  carry a version of each source.
+- **Submission materials**: which were drafted from your interview answers and which you edited since.
+- **AI model calls**: how many calls each feature made for the book, at which tier and with what outcome, by date.
+  Calls are kept for a limited time (the record says how long), so older calls are not counted.
+
+It holds **no text of your book**: no title, entry, answer, scene or material, only counts and dates. It names the book
+by a reference number. Nothing is stored when you download it, and two downloads of an unchanged book are the same
+file. Anyone who can export the book can download its record; it is free on every plan.
