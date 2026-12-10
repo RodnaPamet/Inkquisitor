@@ -72,6 +72,7 @@ import { storesBelowMinimum } from '@/lib/export/store-cover-minimums';
 import { sceneBlocks } from '@/lib/manuscript/scene-blocks';
 import { logger } from '@/lib/observability/logger';
 import { memberContext } from '@/app-layer/member-context';
+import { memberMayStillAct } from './entitlements';
 import { assertWorkspaceKey, getStorageProvider } from '@/lib/storage';
 import { scanBuffer, scanMode, type ScanResult } from '@/lib/storage/av-scan';
 import type { StorageProvider } from '@/lib/storage/types';
@@ -342,6 +343,8 @@ export async function executeExportBuild(payload: { workspaceId: string; exportI
             slug && membership && row.requestedById
                 ? memberContext({ requestId: scope.requestId, userId: row.requestedById, workspaceId: payload.workspaceId, workspaceSlug: slug }, membership)
                 : null;
+        // A collaborator whose workspace no longer includes collaborators no longer acts (REQUESTER_NOT_PERMITTED).
+        if (ctx && !(await memberMayStillAct(db, ctx))) return { row, ctx: null, book };
         return { row, ctx, book };
     });
     if (!claimed) return { ran: false, status: null };

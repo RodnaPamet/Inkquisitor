@@ -87,7 +87,7 @@ import { modelUnavailableReason } from './model-calls';
 import { bookSourceSet } from './source-common';
 import { assembleSourceContext } from './source-retrieval';
 import { UsageRepository } from '@/app-layer/repositories/billing.repository';
-import { assertFeature, featureAllowed } from './entitlements';
+import { assertFeature, featureAllowed, memberMayStillAct } from './entitlements';
 import { periodStartOf } from '@/lib/ai/call-record';
 import { assertBookWritable, requireWritableBook } from './book-writability';
 
@@ -408,7 +408,7 @@ export async function executeStressTest(payload: { workspaceId: string; stressTe
         if (!slug || !membership || !test.requestedById) return { test, ctx: null, skip: 'NO_ACTOR' as const };
         // Phase 7.3 (D46): built as the requests are, so a collaborator's test is held to its granted books.
         const ctx: WorkspaceRequestContext = memberContext({ requestId: scope.requestId, userId: test.requestedById, workspaceId: payload.workspaceId, workspaceSlug: slug }, membership);
-        if (!ctx.permissions.bible.edit) return { test, ctx: null, skip: 'NO_ACTOR' as const };
+        if (!ctx.permissions.bible.edit || !(await memberMayStillAct(db, ctx))) return { test, ctx: null, skip: 'NO_ACTOR' as const };
         return { test, ctx, skip: null };
     });
     if (!looked) return { ran: false, outcome: null };

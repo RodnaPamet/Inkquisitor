@@ -53,6 +53,7 @@ import { RateLimitedError } from '@/lib/errors/types';
 import type { PackRecordMode } from '@/lib/interview/pack-records-config';
 import { logger } from '@/lib/observability/logger';
 import { memberContext } from '@/app-layer/member-context';
+import { memberMayStillAct } from './entitlements';
 import { chargeModelCalls } from '@/lib/security/model-call-rate-limit';
 import { chunkCost } from '@/lib/sources/cost';
 import type { FactExtractor } from '@/lib/sources/extractor';
@@ -228,6 +229,8 @@ export async function executeSourceIngest(payload: { workspaceId: string; source
         if (!slug || !membership || !source.requestedById) return { source, ctx: null };
         // Phase 7.3 (D46): a collaborator's ingestion is held to its granted books, as its requests are.
         const ctx: WorkspaceRequestContext = memberContext({ requestId: scope.requestId, userId: source.requestedById, workspaceId: payload.workspaceId, workspaceSlug: slug }, membership);
+        // And to the plan: a collaborator whose workspace no longer includes collaborators no longer acts.
+        if (!(await memberMayStillAct(db, ctx))) return { source, ctx: null };
         return { source, ctx };
     });
     const source = claimed.source;

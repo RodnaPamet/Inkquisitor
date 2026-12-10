@@ -66,6 +66,16 @@ export async function featureAllowed(db: Db, workspaceId: string, feature: PlanF
     return planAllows(await effectivePlanIn(db, workspaceId, e), feature);
 }
 
+/**
+ * Phase 7.3 (D46, the 7.3 review): whether a job acting for a member may still act as them. A full member always may;
+ * a COLLABORATOR only while the workspace's plan includes collaborators — the request gate's own rule
+ * (`assertCollaboratorPlan`), asked again when a job queued before a downgrade runs. A job that may not act treats
+ * the requester as gone (REQUESTER_NOT_PERMITTED, or its own equivalent).
+ */
+export async function memberMayStillAct(db: Db, ctx: { workspaceId: string; collaboratorKind?: string | null }, e: Env = env): Promise<boolean> {
+    return !ctx.collaboratorKind || featureAllowed(db, ctx.workspaceId, 'COLLABORATORS', e);
+}
+
 /** Refuse 403 PLAN_FEATURE_REQUIRED unless the workspace's plan includes `feature`. */
 export async function assertFeature(db: Db, ctx: { workspaceId: string }, feature: PlanFeature, e: Env = env): Promise<void> {
     const plan = await effectivePlanIn(db, ctx.workspaceId, e);

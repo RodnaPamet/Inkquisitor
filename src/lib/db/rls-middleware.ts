@@ -221,6 +221,12 @@ export type RlsBypassReason =
      * dates only. The one book is then read under its workspace's row-level security.
      */
     | 'share-link-resolution'
+    /**
+     * Phase 7.3 (D46, the 7.3 review): whether a COLLABORATOR's workspace is on a plan that includes collaborators,
+     * asked as the membership gate builds the context (before one exists): the workspace's billing account (plan and
+     * status) and nothing else. A full member never asks it.
+     */
+    | 'collaborator-plan'
     /** Tests exercising the bypass path or seeding rows. */
     | 'test';
 
@@ -246,6 +252,7 @@ const KNOWN_REASONS: ReadonlySet<RlsBypassReason> = new Set<RlsBypassReason>([
     'lifecycle-email-discovery',
     'invite-redemption',
     'share-link-resolution',
+    'collaborator-plan',
     'test',
 ]);
 

@@ -96,11 +96,13 @@ export async function resolveWorkspaceMembership(userId: string, slug: string): 
 /**
  * Phase 7.3 (D46): a COLLABORATOR's access is the Pro plan's `COLLABORATORS` feature. On a plan without it (a downgrade)
  * a collaborator is refused 403 PLAN_FEATURE_REQUIRED — the membership stays, and is honoured again the moment the plan
- * includes it. A full member is never asked. (Owner question: whether collaborators keep READ access past a downgrade.)
+ * includes it. A full member is never asked. The plan is read outside row-level security under its own closed reason,
+ * `collaborator-plan` (the billing account only). (Owner question: whether collaborators keep READ access past a
+ * downgrade.)
  */
 async function assertCollaboratorPlan(resolved: ResolvedWorkspace): Promise<void> {
     if (!resolved.collaboratorKind) return;
-    await runWithoutRls({ reason: 'workspace-discovery' }, (db) => assertFeature(db, { workspaceId: resolved.workspaceId }, 'COLLABORATORS'));
+    await runWithoutRls({ reason: 'collaborator-plan' }, (db) => assertFeature(db, { workspaceId: resolved.workspaceId }, 'COLLABORATORS'));
 }
 
 type SlugParams = { workspaceSlug: string; bookId?: string };

@@ -3,7 +3,8 @@
  * from the role AND the collaborator kind (`permissionsFor`), and the book scope from the collaborator's grants. The
  * request contexts (`getWorkspaceCtx`, `getWorkspacePageCtx`) and every job that acts as a member (research runs,
  * source ingestion, exports, stress tests, bible fact extraction) build through it, so a collaborator's job is held to
- * the same books as its requests.
+ * the same books as its requests. A job also asks `memberMayStillAct` (entitlements) of the context it builds, so a
+ * collaborator whose workspace's plan dropped collaborators since the job was queued no longer acts (the 7.3 review).
  */
 import type { WorkspaceRequestContext, WorkspaceRole } from './types';
 import { permissionsFor } from '@/lib/permissions';

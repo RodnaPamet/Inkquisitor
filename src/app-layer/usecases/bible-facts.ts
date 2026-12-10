@@ -106,6 +106,7 @@ import type { PackRecordMode } from '@/lib/interview/pack-records-config';
 import { logger } from '@/lib/observability/logger';
 import { getPermissionsForRole } from '@/lib/permissions';
 import { memberContext } from '@/app-layer/member-context';
+import { memberMayStillAct } from './entitlements';
 import { chargeModelCalls } from '@/lib/security/model-call-rate-limit';
 import type { FactExtractor } from '@/lib/sources/extractor';
 import { sanitiseFactForStorage } from '@/lib/sources/storage';
@@ -253,7 +254,8 @@ async function look(db: PrismaTx, scope: { workspaceId: string; requestId: strin
     const membership = authorId ? await MembershipRepository.findForUser(db, scope.workspaceId, authorId) : null;
     // Phase 7.3 (D46): built as the requests are, so a collaborator's save is read in its granted books' scope.
     const authorCtx = slug && membership && authorId ? memberContext({ requestId: scope.requestId, userId: authorId, workspaceId: scope.workspaceId, workspaceSlug: slug }, membership) : null;
-    if (authorCtx?.permissions.bible.edit) {
+    // A collaborator author whose workspace no longer includes collaborators is read as one who may no longer edit.
+    if (authorCtx?.permissions.bible.edit && (await memberMayStillAct(db, authorCtx))) {
         return { row, skip: null, ctx: authorCtx };
     }
     // 4.H-b (D31): a BACKFILL row reads an entry saved before 4.1, often by someone long gone. The backfill is the
