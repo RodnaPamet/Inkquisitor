@@ -117,10 +117,9 @@ async function requireInvitableBooks(db: PrismaTx, workspaceId: string, bookIds:
     const ids = [...new Set(bookIds)];
     if (ids.length === 0) throw new ValidationError('Choose at least one book.', { reason: 'BOOKS_REQUIRED' });
     if (ids.length > INVITE_BOOKS_MAX) throw new ValidationError('Too many books.', { reason: 'TOO_MANY_BOOKS', max: INVITE_BOOKS_MAX });
-    for (const id of ids) {
-        const book = await BookRepository.find(db, workspaceId, id);
-        if (!book) throw new NotFoundError('Book not found.');
-    }
+    // One read for every named book; the sample book is never offered to a collaborator (it is read-only for everyone).
+    const found = await BookRepository.list(db, workspaceId, ids.length, ids);
+    if (found.length !== ids.length || found.some((b) => b.sample)) throw new NotFoundError('Book not found.');
     return ids;
 }
 
@@ -267,8 +266,7 @@ export async function redeemInvite(ctx: UserRequestContext, token: string): Prom
     return runInWorkspaceContext(scope, async (db) => {
         await assertFeature(db, scope, 'COLLABORATORS');
         if (await MembershipRepository.findForUser(db, invite.workspaceId, ctx.userId)) refuse('ALREADY_MEMBER');
-        const live: string[] = [];
-        for (const id of invite.bookIds) if (await BookRepository.find(db, invite.workspaceId, id)) live.push(id);
+        const live = invite.bookIds.length === 0 ? [] : (await BookRepository.list(db, invite.workspaceId, invite.bookIds.length, invite.bookIds)).filter((b) => !b.sample).map((b) => b.id);
         if (live.length === 0) refuse('INVITE_BOOKS_GONE');
         if ((await MembershipRepository.countCollaborators(db, invite.workspaceId)) >= COLLABORATORS_MAX) refuse('COLLABORATORS_FULL');
         const now = new Date();

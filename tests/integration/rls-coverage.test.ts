@@ -39,6 +39,7 @@ import { seedInterrogation } from '../helpers/interrogation';
 import { seedDraftAgainstBible, seedManuscript, seedPartStyleSheet, seedProseChecks } from '../helpers/manuscript';
 import { seedExports, withTempStorageRoot } from '../helpers/exports';
 import { seedMaterials } from '../helpers/materials';
+import { seedCollaboration } from '../helpers/collaboration';
 import { skipOnboarding } from '@/app-layer/usecases/onboarding';
 import { LifecycleEmailRepository } from '@/app-layer/repositories/lifecycle-email.repository';
 import { createAccount, workspaceCtx } from '../helpers/workspaces';
@@ -212,6 +213,10 @@ beforeAll(async () => {
     // Materials (6.3): a query letter's answers and version, an agent's variant, the author bio's answers and version.
     await seedMaterials(workspaceCtx(a), aBook.bookId, 'rls-a');
     await seedMaterials(workspaceCtx(b), bBook.bookId, 'rls-b');
+    // Collaboration (7.3): an invitation, a collaborator and its book grant, a comment thread and comment, an editor
+    // question and a share link each.
+    await seedCollaboration(workspaceCtx(a), { bookId: aBook.bookId, elementId: aBook.characterId, sessionId: aInterview.sessionId }, 'rls-a');
+    await seedCollaboration(workspaceCtx(b), { bookId: bBook.bookId, elementId: bBook.characterId, sessionId: bInterview.sessionId }, 'rls-b');
 
     await seedAiCall(workspaceCtx(a), aBook.bookId, 'rls-a');
     await seedAiCall(workspaceCtx(b), bBook.bookId, 'rls-b');

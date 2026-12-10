@@ -15,6 +15,7 @@ The workspace's owner sees the plan, this month's usage and the ways to change i
 | Deep checks (the nightly deep continuity check, the synopsis draft) | No | Yes | Yes |
 | The book stress test | No | No | Yes |
 | The reader panel interview | No | No | Yes |
+| Collaborators and read-only share links | No | No | Yes |
 
 The prices are the ones shown on the **Plan and billing** page, read from the payment provider; nothing on this page
 fixes them.
@@ -23,7 +24,8 @@ fixes them.
 
 - **A month is a calendar month in UTC.** The figures start again on the first of each month.
 - **Generated questions** are every question an interview round asks, whichever way it was worded, and every question
-  you ask to have worded differently. Questions you answer, skip or decide later all count once, when they are asked.
+  you ask to have worded differently, including a collaborator's editor question. Questions you answer, skip or decide
+  later all count once, when they are asked.
 - **AI spend** is what the workspace's AI calls cost this month: interviews, reconciling your answers, research, the
   nightly checks, drafts of your materials. Calls still under way are shown beside it.
 - **Deep sessions** are the runs that use the deepest checks: a stress test, a nightly deep continuity check, a

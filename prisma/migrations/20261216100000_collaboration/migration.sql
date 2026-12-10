@@ -160,7 +160,8 @@ ALTER TABLE "WorkspaceMembership" ADD CONSTRAINT "WorkspaceMembership_collaborat
     OR ("collaboratorKind" = 'CO_AUTHOR' AND "role" = 'EDITOR')
     OR ("collaboratorKind" IN ('EDITOR', 'BETA_READER') AND "role" = 'READER'));
 
--- A grant belongs to a collaborator: a full member reaches every book and holds none.
+-- A grant belongs to a collaborator: a full member reaches every book and holds none. AFTER, so row-level security
+-- refuses another workspace's row first (its WITH CHECK runs before AFTER triggers).
 CREATE OR REPLACE FUNCTION membership_book_grant_collaborator_only() RETURNS trigger AS $$
 DECLARE
     kind TEXT;
@@ -172,7 +173,7 @@ BEGIN
     RETURN NEW;
 END;
 $$ LANGUAGE plpgsql;
-CREATE TRIGGER membership_book_grant_collaborator_only BEFORE INSERT OR UPDATE ON "MembershipBookGrant"
+CREATE TRIGGER membership_book_grant_collaborator_only AFTER INSERT OR UPDATE ON "MembershipBookGrant"
     FOR EACH ROW EXECUTE FUNCTION membership_book_grant_collaborator_only();
 
 ALTER TABLE "WorkspaceInvite" ADD CONSTRAINT "WorkspaceInvite_kind_known" CHECK ("collaboratorKind" IN ('CO_AUTHOR', 'EDITOR', 'BETA_READER'));

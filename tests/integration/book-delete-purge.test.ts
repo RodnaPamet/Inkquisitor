@@ -201,6 +201,14 @@ describe('a deleted book', () => {
                 'POST materials/[kind]/versions/route.ts': { baseVersion: 1, items: [{ text: 'After deletion.' }] },
                 'POST materials/query-letters/route.ts': { agentName: 'Ada Lark', personalLine: 'After deletion.' },
                 'PATCH materials/query-letters/[variantId]/route.ts': { expectedVersion: 1, agentName: 'Ada Lark', personalLine: 'After deletion.' },
+                // Phase 7.3 (D45): comments, editor questions, share links and presence.
+                'POST comments/route.ts': { subject: { type: 'ELEMENT', id: seeded.characterId }, body: 'After deletion.' },
+                'POST comments/threads/[threadId]/route.ts': { body: 'After deletion.' },
+                'PATCH comments/threads/[threadId]/route.ts': { resolved: true },
+                'PATCH comments/messages/[commentId]/route.ts': { body: 'After deletion.' },
+                'POST interviews/[sessionId]/editor-questions/route.ts': { elementId: seeded.characterId, fieldKey: 'wound', text: 'After deletion?' },
+                'POST share-links/route.ts': { subject: 'BIBLE' },
+                'POST presence/route.ts': { subject: 'map:RELATIONSHIP' },
             };
             const upload = tail === 'research/briefs/[briefId]/sources/route.ts';
             const body = ['GET', 'DELETE'].includes(method)
