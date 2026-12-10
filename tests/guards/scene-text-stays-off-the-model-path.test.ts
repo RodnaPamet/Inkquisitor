@@ -507,6 +507,44 @@ describe('the draft reading, its decisions and the scene card reach neither the 
     });
 });
 
+/**
+ * Collaboration and sharing (7.3, D45): comments, share links, invitations and presence never reach a model module
+ * (a comment is never sent to a model), and nothing of the feature reaches the scene text writer. Editor questions are
+ * asked by code in the author's interview; they reach the text writer by no path.
+ */
+const COLLABORATION_MODEL_FREE = [
+    'src/app-layer/usecases/comments.ts',
+    'src/app-layer/usecases/share-links.ts',
+    'src/app-layer/usecases/invites.ts',
+    'src/app-layer/usecases/presence.ts',
+    'src/app-layer/repositories/collaboration.repository.ts',
+    'src/lib/collaboration/storage.ts',
+    'src/lib/collaboration/presence-store.ts',
+    'src/components/collaboration/CommentsPanel.tsx',
+    'src/components/collaboration/SharedBook.tsx',
+];
+
+describe('collaboration and sharing never send a comment to a model, nor reach the text writer (D3, D45)', () => {
+    const models = new Set(modelModules());
+
+    it('finds the feature (a guard that found none would pass vacuously)', () => {
+        for (const m of [...COLLABORATION_MODEL_FREE, 'src/app-layer/usecases/editor-questions.ts']) expect(fs.existsSync(abs(m))).toBe(true);
+    });
+
+    it('comments, share links, invitations and presence reach no model module', () => {
+        const reach = reachFrom(COLLABORATION_MODEL_FREE.map(abs));
+        const hits = [...reach.reached.keys()].filter((f) => models.has(repoRelative(f)));
+        expect(hits.map((h) => reach.via(h))).toEqual([]);
+    });
+
+    it('none of it, editor questions included, reaches the text writer or a text-writing method', () => {
+        const reach = reachFrom([...COLLABORATION_MODEL_FREE, 'src/app-layer/usecases/editor-questions.ts'].map(abs));
+        expect([...reach.reached.keys()].map(repoRelative)).not.toContain(SEAM);
+        const callers = [...reach.reached.keys()].filter((f) => repoRelative(f) !== REPOSITORY && callsOf(fs.readFileSync(f, 'utf8'), f).some(([obj, m]) => TEXT_METHODS.some(([o, mm]) => o === obj && mm === m)));
+        expect(callers.map(repoRelative)).toEqual([]);
+    });
+});
+
 describe('the checker sees what is planted (negative controls)', () => {
     const seamFrom = (file: string) => (spec: string) => resolvesToSeam(spec, file);
     const beside = abs('src/app-layer/usecases/zz-planted.ts');

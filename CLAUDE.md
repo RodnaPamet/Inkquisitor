@@ -692,6 +692,26 @@ src/components/onboarding/{WelcomeForm,OnboardingTour}; src/components/email/Uns
 docs/user/{getting-started,emails}.md; tests/integration/{onboarding,account-emails}.test.ts; tests/e2e/onboarding.spec.ts
 ```
 
+Phase 7.3 (collaboration and sharing, D45) added:
+
+```
+prisma/schema/collaboration.prisma → MembershipBookGrant (a collaborator's books), WorkspaceInvite (hashed token), CommentThread and
+                               Comment (encrypted), EditorQuestion (encrypted, a session's queue), ShareLink (hashed token); every one RLS;
+                               WorkspaceMembership.collaboratorKind (TEXT under a CHECK); Question.editorAsked
+src/lib/collaboration/       → vocabulary (kinds, bounds, refusals, THE owner-question constants; client-safe), presence-store (Redis /
+                               memory, ids only), storage (the comment sanitiser), api-client (URL table, tokenFromHash)
+src/lib/permissions.ts       → permissionsFor(role, collaboratorKind): comments.*, books.share, interview.ask, workspace.shared
+src/app-layer/policies/book-scope.policy.ts → bookScope: a collaborator reaches its granted books only (404 otherwise)
+src/app-layer/usecases/      → invites (create, revoke, redeem, collaborator books), comments, editor-questions (the queue, the
+                               editor round), share-links (create, revoke, openShareLink), presence
+src/app/api/w/[workspaceSlug]/{invites/**,collaborators/[membershipId]/books,books/[bookId]/{comments/**,share-links/**,presence,
+                               interviews/[sessionId]/editor-questions/**}}, src/app/api/account/invites/redeem, src/app/api/share (public)
+src/app/{invite,share}; src/app/w/[workspaceSlug]/{settings/collaborators,books/[bookId]/{comments,sharing}}
+src/components/collaboration/ → CollaboratorsPanel, InviteRedeem, CommentsPanel (+ ThreadCard), BookComments, ProposalComments,
+                               EditorQuestionsPanel, ShareLinksPanel, SharedBook, PresenceBadge, use-presence
+docs/user/{collaboration,sharing}.md; tests/integration/collaboration.test.ts; tests/helpers/collaboration.ts; tests/e2e/collaboration.spec.ts
+```
+
 ## Rules every change obeys
 
 These are `docs/ROADMAP.md` section 3, restated. The roadmap is authoritative
@@ -2753,6 +2773,51 @@ the guard refused is passed over at once and counted there too. The
   codes held by CHECKs, never enums. `EMAILS=off` queues and sends nothing (`jest.setup.js` sets it). An E2E spec
   that is not about onboarding signs up with `signUp` (which skips it); `signUpToWelcome` stays on the page; both go
   in through the test sign-in's form.
+- **Collaboration and sharing (Phase 7.3; D45).** Every open owner question is a NAMED CONSTANT in
+  `src/lib/collaboration/vocabulary.ts`, set to its conservative answer; change one there, never around it. ROLES:
+  a collaborator is a membership with `collaboratorKind` (TEXT under a CHECK, never an enum value): CO_AUTHOR (role
+  EDITOR: edits, comments, resolves, asks), EDITOR (role READER: reads, comments, asks) or BETA_READER (role READER:
+  reads; `BETA_READER_MAY_COMMENT` false); its permissions are `permissionsFor(role, kind)`, never a role read; no
+  collaborator holds `workspace.shared` (the series library, the bio, members, billing, the workspace export and
+  deletion), `books.create`, `books.share` or `books.export` (`CO_AUTHOR_MAY_EXPORT` false). THE BOOK SCOPE: a
+  collaborator's context carries `bookScope`, its `MembershipBookGrant` books (an EMPTY list reaches nothing: rule 6);
+  `getWorkspaceCtx` refuses a route whose `bookId` is out of scope with the SAME 404 a missing book gets, before the
+  permission check, and `requireBook` / `requireBookUnderWritabilityLock` / `requireBookForPage` / `requireSource` and the
+  book list ask again (`book-scope.policy.ts`). Row-level security stays per workspace; the book scope is the
+  application's (an issue to file: a database backstop). A new book route needs nothing more (its `bookId` param is
+  asked); a new workspace-wide read of book data is behind `workspace.shared`. A grant names a live book of the
+  workspace and only a collaborator membership holds one (trigger `membership_book_grant_collaborator_only`, AFTER
+  INSERT OR UPDATE, so row-level security refuses another workspace's row first). INVITATIONS (`invites.ts`, the OWNER's
+  `members.manage`, Pro's `COLLABORATORS` asked at creation, redemption and every collaborator request): a 32-byte
+  token in the link's FRAGMENT (`/invite#t=…`, posted in a body, never a URL), stored as its SHA-256, single-use,
+  expiring, revocable; redeemed (`POST /api/account/invites/redeem`, `getUserCtx`) by ONE conditional claim in the
+  transaction that writes the membership and its grants, outside row-level security under the closed reason
+  `invite-redemption`, only by an account whose `emailVerified` address IS the invited one (a provider vouched for
+  it); a mismatch refuses by name and burns nothing (`INVITE_BURNS_ON_MISMATCH` false). The email carries the link and
+  the days only (`INVITE_EMAIL_NAMES_NOTHING`), sent in the request after the commit, never through a job (a payload
+  would hold the token). COMMENTS (`comments.ts`): ONE thread model on an element, a relation, a scene or an enrichment
+  proposal (same-book composite keys that cascade, so a thread goes with its subject, book and workspace); `body` plain
+  text through `sanitiseCommentBody`, bounded after sanitising, encrypted, never logged, never sent to a model (the D3
+  guard keeps comment modules off the model path); `comments.view` / `.write` / `.resolve`; edits and deletes by the
+  writer alone (delete through the undo toast), a reply reopens a resolved thread; refused on a read-only or the sample
+  book (the writability seam); reads bounded (take + 1, `truncated`). EDITOR QUESTIONS (`editor-questions.ts`,
+  `interview.ask`): queued against a live session about a scope element and one template field, one line, encrypted,
+  at most `EDITOR_QUEUE_MAX`, deduplicated by key; the author's next round, while the queue waits, is the editor round
+  (`openEditorRound`): no model call, each a `Question` of origin GENERATOR with `editorAsked` (CHECK
+  `Question_editor_asked_shape`; "Ask me this differently" refuses it), the hard repetition gate under the book's
+  question lock, and the plan's meter (`EDITOR_QUESTIONS_COUNT_AGAINST_PLAN`); a close does not END a session whose
+  queue waits; answers reconcile as any answer. SHARE LINKS (`share-links.ts`, the OWNER's `books.share`, Pro): a book's
+  bible or one map, hashed token in the fragment, expiring, revocable, never the sample book; `POST /api/share` is
+  PUBLIC (`PUBLIC_ROUTES`), rate-limited by the mutation tier, `no-store`, `X-Robots-Tag: noindex`, no referrer; it
+  resolves the link outside row-level security under `share-link-resolution` (ids, codes and dates) and reads ONE
+  book through a context with `bible.view` alone and `bookScope: [bookId]`: names, kinds, summaries and fields, never
+  relation notes, sticky notes, the manuscript, answers or comments (`SHARE_SHOWS_*`); a deleted book or workspace,
+  revoked or expired link answers 410 by reason. An open is not audited (an owner question). PRESENCE
+  (`presence.ts`, `bible.view` on the subject): `POST …/presence { subject }` every `PRESENCE_HEARTBEAT_MS`, ids only in
+  Redis (memory outside production) until `PRESENCE_TTL_MS`, names read from members, nothing written to the database;
+  a store that fails answers nobody; the version locks are unchanged and realtime co-editing is a later item. AUDIT:
+  `INVITE_*`, `COLLABORATOR_BOOKS_CHANGED`, `COMMENT_*`, `EDITOR_QUESTION_*`, `SHARE_LINK_*` with ids and codes, never an
+  address, a token or a word of a comment.
 - **Sanitising author text.** Every author-text write sanitises at the
   usecase layer before it is stored: plain text through `plainLine` /
   `plainBlock` (`src/lib/bible/text.ts`, over `sanitizePlainText`), rich text

@@ -11,8 +11,9 @@
  *     the usecases' own lookups (the second line, and the one a page reaches);
  *   - every workspace-wide read is behind `workspace.shared`, which no collaborator holds.
  *
- * `tests/integration/collaboration-isolation.test.ts` calls every book route as a collaborator scoped to one book with
- * another book's ids, and every readable route of its own book, looking for the other book's text.
+ * `tests/integration/api-route-authorization.test.ts` ("collaborator routes") calls every book route as each kind of
+ * collaborator scoped to one book with another book's id (404) and every key the kind lacks (403);
+ * `tests/integration/collaboration.test.ts` holds the book list, reads, search and every workspace-wide read to it.
  */
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { NotFoundError } from '@/lib/errors/types';
