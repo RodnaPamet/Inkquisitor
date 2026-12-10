@@ -13,7 +13,7 @@
  * redeemed only by a signed-in account whose address IS the invited address and whose address its sign-in provider
  * vouched for (`User.emailVerified`, set only by a vouched sign-in since 7.2): a leaked link is useless to any other
  * account. A mismatch is refused and the invitation stays usable by its own address (`INVITE_BURNS_ON_MISMATCH`
- * false: an owner question — inflect burns it).
+ * false: the owner kept it, 2026-12-10 — inflect burns it).
  *
  * THE PLAN: collaborators are the Pro plan's `COLLABORATORS` feature, asked at creation AND at redemption (a plan
  * that dropped since refuses the redemption), and at every request a collaborator makes (`getWorkspaceCtx`). No seat

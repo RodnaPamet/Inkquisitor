@@ -18,9 +18,9 @@
  * and `editorAsked`, so "Ask me this differently" refuses it (QUESTION_NOT_REPHRASABLE: never re-worded by a model)
  * and the CHECK `Question_editor_asked_shape` holds its shape (one target, no recommendation, no challenge, no persona).
  * Each question passes the HARD REPETITION GATE (the book's question lock, then the book's exact repeats by key: a
- * repeat is settled REPEAT and not asked) and the plan's MONTHLY METER (`EDITOR_QUESTIONS_COUNT_AGAINST_PLAN`; an
- * owner question): what the month cannot take waits in the queue for the next round. The author answers it as any
- * question, and closing the round reconciles it as every answer is (rules 1 and 2 unchanged).
+ * repeat is settled REPEAT and not asked) and the plan's MONTHLY METER (`EDITOR_QUESTIONS_COUNT_AGAINST_PLAN`; the
+ * owner kept it, 2026-12-10): what the month cannot take waits in the queue for the next round. The author answers it
+ * as any question, and closing the round reconciles it as every answer is (rules 1 and 2 unchanged).
  *
  * THE SESSION'S BOUNDS (the 7.3 review): an editor round is held to the session's own limits exactly as a generators'
  * round is (`editorRoomOf`): no round once a ROUNDS session has run its rounds, no more questions than a QUESTIONS
