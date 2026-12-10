@@ -32,7 +32,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Search
                     <p className="text-center text-xs uppercase text-content-subtle">{t('or')}</p>
                 </>
             ) : null}
-            <LoginForm callbackUrl={callbackUrl} initialError={first(params.error)} />
+            <LoginForm callbackUrl={callbackUrl} initialError={first(params.error)} passwordReset={first(params.reset) === '1'} />
         </AuthCard>
     );
 }

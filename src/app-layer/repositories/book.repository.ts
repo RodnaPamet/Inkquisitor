@@ -27,6 +27,7 @@ export const BOOK_SELECT = {
     targetLength: true,
     stage: true,
     version: true,
+    sample: true,
     createdAt: true,
     updatedAt: true,
 } as const satisfies Prisma.BookSelect;
@@ -208,8 +209,14 @@ export const BookRepository = {
         return res.count;
     },
 
-    create(db: Db, workspaceId: string, data: BookWrite & { title: string }) {
-        return db.book.create({ data: { ...data, workspaceId }, select: BOOK_SELECT });
+    /** `sample` (Phase 7.2, D44) labels the sample book's row; only `createSampleBook` passes it. */
+    create(db: Db, workspaceId: string, data: BookWrite & { title: string }, options: { sample?: boolean } = {}) {
+        return db.book.create({ data: { ...data, workspaceId, sample: options.sample === true }, select: BOOK_SELECT });
+    },
+
+    /** The workspace's live sample book, if it has one (at most one: `createSampleBook` asks under the book lock). */
+    findLiveSample(db: Db, workspaceId: string) {
+        return db.book.findFirst({ where: { workspaceId, sample: true, deletedAt: null }, select: { id: true } });
     },
 
     /**

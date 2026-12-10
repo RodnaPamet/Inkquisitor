@@ -17,7 +17,7 @@ import { Input } from '@/components/ui/input';
 import { FormError } from '@/components/ui/form-error';
 import { signInErrorKey } from './sign-in-errors';
 
-export function LoginForm({ callbackUrl, initialError }: { callbackUrl: string; initialError: string | null }) {
+export function LoginForm({ callbackUrl, initialError, passwordReset = false }: { callbackUrl: string; initialError: string | null; passwordReset?: boolean }) {
     const t = useTranslations('auth');
     const router = useRouter();
     const [email, setEmail] = useState('');
@@ -45,6 +45,11 @@ export function LoginForm({ callbackUrl, initialError }: { callbackUrl: string; 
 
     return (
         <form onSubmit={onSubmit} className="space-y-default" noValidate id="login-form">
+            {passwordReset ? (
+                <p className="text-sm text-content-default" role="status" data-testid="login-reset-done">
+                    {t('login.resetDone')}
+                </p>
+            ) : null}
             <FormField label={t('email')} required>
                 <Input id="login-email" type="email" name="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
             </FormField>
@@ -60,6 +65,11 @@ export function LoginForm({ callbackUrl, initialError }: { callbackUrl: string; 
             </FormField>
             {errorKey ? <FormError id="login-error">{t(`errors.${errorKey}`)}</FormError> : null}
             <Button type="submit" variant="primary" className="w-full" loading={pending} id="login-submit" text={t('login.submit')} />
+            <p className="text-sm text-content-muted">
+                <Link href="/forgot-password" className="font-medium text-content-emphasis underline" id="login-forgot">
+                    {t('login.forgot')}
+                </Link>
+            </p>
             <p className="text-sm text-content-muted">
                 {t('login.noAccount')}{' '}
                 <Link href="/signup" className="font-medium text-content-emphasis underline">

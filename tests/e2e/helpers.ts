@@ -25,7 +25,26 @@ export async function signUp(page: Page, creds: Credentials = newCredentials()):
     await page.locator('#signup-submit').click();
     // Sign-up hashes the password, makes the workspace's data key and signs in: slower than
     // the 5 s default when two workers and two servers share the machine.
-    await expect(page).toHaveURL(/\/w\/[a-z0-9-]+\/books$/, { timeout: 20_000 });
+    // Since 7.2 a new workspace opens on the welcome page (D44). Specs that are not about onboarding skip it, as an
+    // author may, and start from the books list as before; `signUpToWelcome` stays on it.
+    const slug = await signUpToWelcome(page, creds, true);
+    await expect((await page.request.post(`/api/w/${slug}/onboarding/skip`)).status()).toBe(200);
+    await page.goto(`/w/${slug}/books`);
+    await expect(page).toHaveURL(/\/w\/[a-z0-9-]+\/books$/);
+    return slug;
+}
+
+/** Sign up through the form and stay on the welcome page the new workspace opens on. Returns its slug. */
+export async function signUpToWelcome(page: Page, creds: Credentials = newCredentials(), filled = false): Promise<string> {
+    if (!filled) {
+        await page.goto('/signup');
+        await page.locator('#signup-name').fill(creds.name);
+        await page.locator('#signup-email').fill(creds.email);
+        await page.locator('#signup-password').fill(creds.password);
+        await page.locator('#signup-workspace').fill(creds.workspaceName);
+        await page.locator('#signup-submit').click();
+    }
+    await expect(page).toHaveURL(/\/w\/[a-z0-9-]+\/welcome$/, { timeout: 20_000 });
     return new URL(page.url()).pathname.split('/')[2];
 }
 

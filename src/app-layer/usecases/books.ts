@@ -52,13 +52,15 @@ export interface BookView {
     stage: string;
     /** The book details' version (6.H-a, #82): a PATCH names it as `baseVersion`. */
     version: number;
+    /** Phase 7.2 (D44): the sample book, labelled wherever a book is named. */
+    sample: boolean;
     createdAt: string;
     updatedAt: string;
 }
 
 type BookRow = Awaited<ReturnType<typeof BookRepository.find>> & object;
 
-function toView(b: BookRow): BookView {
+export function toView(b: BookRow): BookView {
     return {
         id: b.id,
         title: b.title,
@@ -69,6 +71,7 @@ function toView(b: BookRow): BookView {
         targetLength: b.targetLength,
         stage: b.stage,
         version: b.version,
+        sample: b.sample,
         createdAt: b.createdAt.toISOString(),
         updatedAt: b.updatedAt.toISOString(),
     };

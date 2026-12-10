@@ -1,0 +1,52 @@
+/**
+ * One member's onboarding in one workspace (Phase 7.2, D44). Ids, dates and codes only: no column here holds a word
+ * an author wrote. Every method takes the usecase's `runInWorkspaceContext` transaction and filters by workspace.
+ */
+import type { PrismaTx } from '@/lib/db/rls-middleware';
+
+type Db = PrismaTx;
+
+const SELECT = {
+    id: true,
+    bookId: true,
+    premiseElementId: true,
+    skippedAt: true,
+    tourSeen: true,
+    tourDismissedAt: true,
+} as const;
+
+export const OnboardingRepository = {
+    find(db: Db, workspaceId: string, userId: string) {
+        return db.onboardingState.findUnique({ where: { workspaceId_userId: { workspaceId, userId } }, select: SELECT });
+    },
+
+    /** The member's row, made when there is none. */
+    ensure(db: Db, workspaceId: string, userId: string) {
+        return db.onboardingState.upsert({
+            where: { workspaceId_userId: { workspaceId, userId } },
+            create: { workspaceId, userId },
+            update: {},
+            select: SELECT,
+        });
+    },
+
+    /** The book the welcome page made and its premise entry; only while the row names no book yet (1 when written). */
+    async setBook(db: Db, workspaceId: string, userId: string, bookId: string, premiseElementId: string): Promise<number> {
+        const res = await db.onboardingState.updateMany({ where: { workspaceId, userId, bookId: null }, data: { bookId, premiseElementId } });
+        return res.count;
+    },
+
+    /** A row naming a book that is gone gives it up, so the next start can name a new one. */
+    async clearBook(db: Db, workspaceId: string, userId: string): Promise<void> {
+        await db.onboardingState.updateMany({ where: { workspaceId, userId }, data: { bookId: null, premiseElementId: null } });
+    },
+
+    async setSkipped(db: Db, workspaceId: string, userId: string, at: Date): Promise<number> {
+        const res = await db.onboardingState.updateMany({ where: { workspaceId, userId, skippedAt: null }, data: { skippedAt: at } });
+        return res.count;
+    },
+
+    async setTour(db: Db, workspaceId: string, userId: string, data: { tourSeen?: string[]; tourDismissedAt?: Date }): Promise<void> {
+        await db.onboardingState.updateMany({ where: { workspaceId, userId }, data });
+    },
+};
