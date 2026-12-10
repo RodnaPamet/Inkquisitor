@@ -15,7 +15,8 @@ The workspace's owner sees the plan, this month's usage and the ways to change i
 | Deep checks (the nightly deep continuity check, the synopsis draft) | No | Yes | Yes |
 | The book stress test | No | No | Yes |
 | The reader panel interview | No | No | Yes |
-| Collaborators and read-only share links | No | No | Yes |
+| Read-only share links | No | Yes | Yes |
+| Collaborators | No | No | Yes |
 
 The prices are the ones shown on the **Plan and billing** page, read from the payment provider; nothing on this page
 fixes them.

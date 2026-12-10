@@ -1,8 +1,8 @@
 # Collaborators
 
 You can invite other people to some of your books: a co-author who writes with you, an editor who questions you, or a
-beta reader who reads. Each person reaches only the books you choose, and never your other books, your series library,
-your author bio, your workspace's settings or its members. Collaborators are part of the **Pro** plan.
+beta reader who reads and comments. Each person reaches only the books you choose, and never your other books, your
+author bio, your workspace's settings, plan, usage or members. Collaborators are part of the **Pro** plan.
 
 ## The three roles
 
@@ -10,10 +10,12 @@ your author bio, your workspace's settings or its members. Collaborators are par
 |---|---|---|---|
 | Reads the books you choose | Yes | Yes | Yes |
 | Edits their bible, answers interviews, writes in the manuscript | Yes | No | No |
-| Comments | Yes, and resolves threads | Yes | No |
+| Comments | Yes, and resolves threads | Yes | Yes, but does not resolve threads |
 | Adds their own questions to your interviews | Yes | Yes | No |
-| Makes exports | No | No | No |
-| Sees your other books, series library, author bio, members or settings | No | No | No |
+| Exports the books you choose (every kind, and the bible's Markdown and PDF) | Yes | No | No |
+| Reads your series library | Yes (only you and your workspace's members change it) | No | No |
+| Exports your whole workspace | No | No | No |
+| Sees your other books, author bio, members, plan, usage or settings | No | No | No |
 
 A collaborator's role is fixed when they accept. To change it, remove them and invite them again.
 
@@ -23,7 +25,10 @@ On **Settings → Collaborators**, the workspace's owner enters the person's ema
 book, and chooses how long the invitation lasts (at most 14 days).
 
 - **The link is shown once.** Copy it then. If the workspace can send email, the person is emailed it too. The email
-  names nobody and no book: it says only that they have been invited and how to accept.
+  says who invited them ("Ada Lovelace invited you to collaborate on Inkquisitor") and how to accept; it never names
+  the book or the workspace.
+- **One invitation an address.** Inviting an address that already has an invitation waiting replaces the old one: its
+  link stops working and only the new link opens.
 - **Only the invited address can accept.** The person opens the link and signs in with an account that uses that
   address, through a sign-in provider that confirms the address belongs to them. Anyone else who opens the link is
   told it is for another address, and the invitation stays open for the right person.
@@ -36,14 +41,16 @@ book, and chooses how long the invitation lasts (at most 14 days).
 On **Settings → Collaborators** you can change a collaborator's books at any time; the change applies to their next
 page or request. **Remove collaborator** takes away their access to every book at once (you have five seconds to undo).
 
-If the workspace leaves the Pro plan, collaborators can no longer open it until it returns to Pro. Nothing they wrote is
-lost.
+If the workspace leaves the Pro plan, collaborators can no longer open it until it returns to Pro, and work they
+started before (an export, a research run, reading an uploaded source) stops rather than finishing for them. Nothing
+they wrote is lost.
 
 ## Comments
 
-Anyone who may comment can start a thread on a bible entry, a scene or a proposed change from an interview, and reply to
-one. You edit or delete only your own comments. The author, a co-author and other members who may edit resolve a thread;
-a reply reopens it. **Comments** on a book's page lists every thread on the book, newest first.
+Anyone who may comment (every role, beta readers included) can start a thread on a bible entry, a scene or a proposed
+change from an interview, and reply to one. You edit or delete only your own comments. The author, a co-author and other
+members who may edit resolve a thread; a beta reader does not; a reply reopens it. Nobody is notified of a comment: it
+is there the next time someone opens the page. **Comments** on a book's page lists every thread on the book, newest first.
 
 Comments are kept encrypted, are never sent to an AI model, and go with what they are about: delete a bible entry or a
 scene and its threads go too. They are in the workspace's full export.
@@ -59,7 +66,16 @@ author answers them like any other question, and the answers are reconciled into
 
 - An editor question counts as one generated question against the plan's monthly allowance, when it is asked.
 - A question already asked in the book, in the same words, is not asked again.
-- Whoever wrote a question can withdraw it while it waits.
+- An interview's own limits hold: an interview that has run all its rounds, or reached its number of questions, asks no
+  more editor questions. They stay waiting, and the interview's page says how many; the author starts a new interview
+  to ask them.
+- A collaborator sees the questions they wrote; the author sees everyone's. Whoever wrote a question, or the author, can
+  withdraw it while it waits.
+
+## Emails to a collaborator
+
+If a collaborator has turned on the session reminder or the weekly progress note, those emails are about the books
+they were given only: the reminder names an entry of one of those books, and the weekly note counts their work there.
 
 ## Who else is here
 
