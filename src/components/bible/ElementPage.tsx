@@ -67,6 +67,11 @@ export interface ElementPageProps {
     /** The story maps that draw this element's kind (Phase 3.2), shown read-only in the rail. */
     mapPreviews?: Array<{ kind: StoryMapKindValue; map: StoryMapView }>;
     canEdit: boolean;
+    /**
+     * Deleting the element or removing a relation: as `canEdit`, and also in a book read-only on the plan, which may
+     * lose parts to make room (owner decision 2026-12-05). Defaults to `canEdit`.
+     */
+    canDelete?: boolean;
 }
 
 type Tab = 'fields' | 'history';
@@ -82,7 +87,7 @@ const detailsOf = (e: ElementView): Details => ({ name: e.name, status: e.status
 const valuesOf = (e: ElementView) => new Map<string, FieldValue | null>(e.fields.map((f) => [f.key, f.value as FieldValue | null]));
 
 export function ElementPage(props: ElementPageProps) {
-    const { workspaceSlug, book, fieldDefs, kindLabels, relationOptions, canEdit, versionPageSize, mapPreviews = [] } = props;
+    const { workspaceSlug, book, fieldDefs, kindLabels, relationOptions, canEdit, canDelete = canEdit, versionPageSize, mapPreviews = [] } = props;
     const t = useTranslations('bible.element');
     const tDetails = useTranslations('bible.details');
     const tStatus = useTranslations('bible.status');
@@ -311,7 +316,7 @@ export function ElementPage(props: ElementPageProps) {
                             id="element-enrich"
                         />
                     ) : null}
-                    {canEdit ? (
+                    {canDelete ? (
                         <Button variant="secondary" icon={<Trash2 className="size-4" aria-hidden="true" />} onClick={remove} disabled={deleting} id="element-delete">
                             {t('delete')}
                         </Button>
@@ -333,6 +338,7 @@ export function ElementPage(props: ElementPageProps) {
                         options={relationOptions}
                         kindLabels={kindLabels}
                         canEdit={editable}
+                        canRemove={canDelete && !deleting}
                         onChanged={async () => {
                             await reloadElement();
                         }}

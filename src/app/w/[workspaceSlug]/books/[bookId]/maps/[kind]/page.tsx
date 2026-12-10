@@ -6,6 +6,7 @@ import { loadStoryMapPage } from '@/app-layer/usecases/story-maps';
 import { orNotFound } from '@/lib/bible/page-data';
 import { fieldDefsFor, kindSummaries, relationOptionsFor } from '@/lib/bible/ui-model';
 import { MAP_ELEMENT_KINDS, mapKindFromSlug } from '@/lib/canvas/map-kinds';
+import { bookEditAccess } from '@/app-layer/usecases/book-writability';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,6 +29,7 @@ export async function generateMetadata({ params }: { params: Promise<{ kind: str
 export default async function StoryMapPage({ params }: { params: Promise<{ workspaceSlug: string; bookId: string; kind: string }> }) {
     const { workspaceSlug, bookId, kind } = await params;
     const { ctx } = await getWorkspacePageCtx(workspaceSlug);
+    const { canEdit } = await bookEditAccess(ctx, bookId);
     const data = await orNotFound(loadStoryMapPage(ctx, bookId, kind));
     const kinds = kindSummaries();
     const drawn = MAP_ELEMENT_KINDS[data.kind];
@@ -42,7 +44,7 @@ export default async function StoryMapPage({ params }: { params: Promise<{ works
             fieldCounts={Object.fromEntries(kinds.map((k) => [k.kind, k.fieldCount]))}
             relationOptions={Object.fromEntries(drawn.map((k) => [k, relationOptionsFor(k)]))}
             fieldDefs={Object.fromEntries(drawn.map((k) => [k, fieldDefsFor(k)]))}
-            canEdit={ctx.permissions.bible.edit}
+            canEdit={canEdit}
         />
     );
 }

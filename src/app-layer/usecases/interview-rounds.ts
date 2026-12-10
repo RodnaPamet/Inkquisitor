@@ -71,13 +71,17 @@ import { produceRound, TOKENS_PER_CALL_REPORT_MAX, type PlannedQuestion, type Ro
 import type { InterviewStreamEvent, PlannedField } from '@/lib/interview/stream-events';
 import { logger } from '@/lib/observability/logger';
 import type { VectorRecord } from '@/app-layer/repositories/vector.repository';
-import { decideStop } from '@/lib/interview/stop';
+import { PLAN_QUESTIONS_LIMIT, decideStop, planStopLimit, statusAfterStop, type PlanHoldLimit } from '@/lib/interview/stop';
+import { planAllowing, planAllows, planUnlocking, type Plan } from '@/lib/billing/plans';
+import { bookWritability } from './book-writability';
+import { UsageRepository } from '@/app-layer/repositories/billing.repository';
+import { questionAllowance } from './entitlements';
 import { recordRoundRepetition } from '@/lib/interview/repetition';
 import { cosineThresholdsFor } from '@/lib/interview/dedupe-thresholds';
 import { chargeModelCalls } from '@/lib/security/model-call-rate-limit';
 import { env } from '@/env';
 import { encodeJson, sanitiseQuestionForStorage } from '@/lib/interview/storage';
-import { STATUS_AFTER_STOP, type PersonaKey, type StopReason } from '@/lib/interview/vocabulary';
+import { isPanelPersona, type PersonaKey, type StopReason } from '@/lib/interview/vocabulary';
 import { PENDING_SUBJECT_ID, pairOfSubject, pairSubjectId, sceneOfSubject, subjectIdOf } from '@/lib/interview/subjects';
 import { assembleSourceContext, EMPTY_SOURCE_CONTEXT, type SourceContext } from './source-retrieval';
 import { compactedSessionFor, roundAnswersOf, type CompactionDeps } from './interview-compaction';
@@ -220,7 +224,8 @@ export async function endSession(
     detail: Prisma.InputJsonValue,
     statusOverride?: 'STOPPED',
 ): Promise<void> {
-    const status = statusOverride ?? STATUS_AFTER_STOP[reason];
+    // Phase 7.1 (D43): the plan's month of generated questions pauses (QUESTION_BUDGET, `limit` PLAN_QUESTIONS).
+    const status = statusOverride ?? statusAfterStop(reason, detail);
     await InterviewSessionRepository.update(db, ctx.workspaceId, session.id, {
         status,
         stopReason: reason,
@@ -255,6 +260,46 @@ export interface PlannedRound {
     modelCalls: number;
     /** The generator inputs it was planned from (the persist re-reads the book against them). */
     inputs: GeneratorInput;
+    /**
+     * Phase 7.1 (D43): the plan's generated questions for the month as they stood when the round was planned, or null
+     * when not read (a pure caller). The round asks at most what is left; nothing left pauses the session.
+     */
+    planQuestions: PlanQuestions | null;
+    /**
+     * Phase 7.1 (owner decision 2026-12-05): what the plan no longer allows this session, asked again before each new
+     * round, or null (nothing, or not read by a pure caller). A hold pauses the session; a round already claimed
+     * finishes and saves.
+     */
+    planHold?: PlanHold | null;
+}
+
+/** What the plan no longer allows a session's next round, with the figures its stop records (codes and counts only). */
+export type PlanHold =
+    | { readonly limit: Extract<PlanHoldLimit, 'BOOK_READ_ONLY'>; readonly plan: Plan; readonly allows: number; readonly current: number; readonly unlockedBy: Plan }
+    | { readonly limit: Exclude<PlanHoldLimit, 'BOOK_READ_ONLY'>; readonly plan: Plan; readonly unlockedBy: Plan };
+
+/**
+ * THE PLAN, ASKED AGAIN FOR A NEW ROUND (owner decision 2026-12-05, mid-flight downgrade): the book must still be
+ * writable on the plan, a panel session's plan must still include the panel, and a stress test's session (the deep
+ * tier's weak points) must still have the deep tier. The month's questions are `PlanQuestions`, asked beside it.
+ * Read in the caller's transaction; a round that is about to be claimed has taken the book lock shared first.
+ */
+export async function planHoldFor(db: PrismaTx, ctx: WorkspaceRequestContext, session: Pick<SessionRow, 'bookId' | 'personaKeys' | 'stressTestId'>): Promise<PlanHold | null> {
+    const w = await bookWritability(db, ctx.workspaceId);
+    if (!w.withinPlan && !w.writable.has(session.bookId)) {
+        return { limit: 'BOOK_READ_ONLY', plan: w.plan, allows: w.allows, current: w.current, unlockedBy: planAllowing('BOOKS', w.current) };
+    }
+    if (session.personaKeys.some((k) => isPanelPersona(k)) && !planAllows(w.plan, 'PANEL')) return { limit: 'PLAN_PANEL', plan: w.plan, unlockedBy: planUnlocking('PANEL') };
+    if (session.stressTestId && !planAllows(w.plan, 'DEEP_TIER')) return { limit: 'PLAN_DEEP_TIER', plan: w.plan, unlockedBy: planUnlocking('DEEP_TIER') };
+    return null;
+}
+
+/** The month's generated questions against the plan, as a round is planned against them (Phase 7.1). */
+export interface PlanQuestions {
+    readonly plan: Plan;
+    readonly allowance: number | null;
+    readonly used: number;
+    readonly remaining: number | null;
 }
 
 /**
@@ -288,7 +333,7 @@ export function questionsAsked(state: Pick<InterviewState, 'questions'>): number
  * best value first, cut to the round's room — then 2.2's persona deal and challenge over the model-worded ones. Pure
  * over a loaded state and the generators' inputs.
  */
-export function planFromInputs(session: SessionRow, state: InterviewState, inputs: GeneratorInput): PlannedRound {
+export function planFromInputs(session: SessionRow, state: InterviewState, inputs: GeneratorInput, planQuestions: PlanQuestions | null = null): PlannedRound {
     const frontier = inputs.frontier;
     const challengeable = challengeableOf(frontier, session.depth);
     // Phase 4.2 (D28): a grill on what changed challenges the stale entry's fields first, one a round, each once.
@@ -301,7 +346,9 @@ export function planFromInputs(session: SessionRow, state: InterviewState, input
     const open = challengeable.filter((r) => !held.has(refKey(r)));
     const staleFirst = focus.length > 0 ? [...open.filter(focused), ...open.filter((r) => !focused(r))] : open;
 
-    const left = session.lengthMode === 'QUESTIONS' && session.questionBudget !== null ? Math.max(0, session.questionBudget - questionsAsked(state)) : Number.POSITIVE_INFINITY;
+    const sessionLeft = session.lengthMode === 'QUESTIONS' && session.questionBudget !== null ? Math.max(0, session.questionBudget - questionsAsked(state)) : Number.POSITIVE_INFINITY;
+    // Phase 7.1 (D43): and no more than the plan's month has left (the meter at persist is the guarantee).
+    const left = Math.min(sessionLeft, planQuestions?.remaining ?? Number.POSITIVE_INFINITY);
     const cap = Math.min(roundCapFor(session.detail), left);
     const subjects = new Map<string, Pick<GeneratorSubject, 'elementId' | 'fields'>>(state.elements.map((e) => [e.elementId, e] as const));
     for (const p of inputs.pairs) subjects.set(pairSubjectId(p.firstElementId, p.secondElementId), { elementId: pairSubjectId(p.firstElementId, p.secondElementId), fields: PAIR_FIELDS });
@@ -333,13 +380,15 @@ export function planFromInputs(session: SessionRow, state: InterviewState, input
     const withGenerators: RoundPlan = { ...plan, worded, rank };
     const shares = session.personaKeys.length === 0 ? [null] : session.personaKeys;
     const modelCalls = shares.filter((p) => withGenerators.targets.some((t) => t.personaKey === p) || withGenerators.challenge?.personaKey === p).length;
-    return { frontier, plan: withGenerators, selection, modelCalls, inputs };
+    return { frontier, plan: withGenerators, selection, modelCalls, inputs, planQuestions };
 }
 
 /** The round's plan with the generators' inputs read in the caller's transaction (Phase 4.4). */
 export async function planSession(db: PrismaTx, ctx: WorkspaceRequestContext, session: SessionRow, state: InterviewState): Promise<PlannedRound> {
     const frontier = frontierOf(state, session.depth);
-    return planFromInputs(session, state, await loadGeneratorInputs(db, ctx, session, state, frontier));
+    const a = await questionAllowance(db, ctx.workspaceId);
+    const planned = planFromInputs(session, state, await loadGeneratorInputs(db, ctx, session, state, frontier), { plan: a.plan, allowance: a.allowance, used: a.used, remaining: a.remaining });
+    return { ...planned, planHold: await planHoldFor(db, ctx, session) };
 }
 
 /**
@@ -363,7 +412,8 @@ export function stopNow(
     signals: { killSwitch: boolean; workspaceCeilingReached: boolean } = { killSwitch: false, workspaceCeilingReached: false },
     planned: PlannedRound = planFromInputs(session, state, frontierOnlyInputs(session, state, frontierOf(state, session.depth))),
 ): { reason: StopReason; detail: Prisma.InputJsonValue } | null {
-    const { frontier, plan, selection, modelCalls } = planned;
+    const { frontier, plan, selection, modelCalls, planQuestions, planHold = null } = planned;
+    const planQuestionsSpent = planQuestions !== null && planQuestions.remaining !== null && planQuestions.remaining <= 0;
     const wordedCount = plan.worded?.length ?? 0;
     // Nothing left to ask means no candidate at all: a plan emptied only by its room (a QUESTIONS session's spent
     // budget) is that budget's stop, never FRONTIER_EMPTY.
@@ -392,8 +442,16 @@ export function stopNow(
         sessionLimitReached: state.questions.length + ROUND_QUESTIONS_WORST > SESSION_QUESTIONS_MAX,
         awaitingDecisions,
         valueFell: selection.valueFell && !session.minorAccepted,
+        planQuestionsSpent,
+        planHold: planHold?.limit ?? null,
     });
     if (!reason) return null;
+    // Phase 7.1 (owner decision 2026-12-05): the plan no longer allows this session's next round: it pauses, naming it.
+    if (reason === 'QUESTION_BUDGET' && planHold) return { reason, detail: { ...planHold } };
+    // Phase 7.1 (D43): the plan's month, not the session's own number: it pauses, naming the plan and its figures.
+    if (reason === 'QUESTION_BUDGET' && planQuestionsSpent && planQuestions) {
+        return { reason, detail: planQuestionsDetail(planQuestions) };
+    }
     const extra =
         reason === fromFrontier
             ? { scopeElements: state.elements.length }
@@ -407,6 +465,11 @@ export function stopNow(
                   ? { questions: state.questions.length, max: SESSION_QUESTIONS_MAX }
                   : undefined;
     return { reason, detail: stopDetailFor(reason, frontier, extra) };
+}
+
+/** A plan-month stop's detail: the plan, its allowance and what the month has used (Phase 7.1). Codes and counts only. */
+export function planQuestionsDetail(p: PlanQuestions): Prisma.InputJsonValue {
+    return { limit: PLAN_QUESTIONS_LIMIT, plan: p.plan, allowance: p.allowance, used: p.used };
 }
 
 /** The session is already paused PACK_CHANGED for exactly these packs: a retry has nothing new to record. */
@@ -449,7 +512,12 @@ export async function claimRound(
     if (stop) {
         // Asked again while already paused for exactly this (a "next round" without `goOn`): nothing new to record.
         // Likewise while it still waits on the author's decisions (AWAITING_DECISIONS).
-        const alreadyWaiting = (stop.reason === 'VALUE_FELL' || stop.reason === 'AWAITING_DECISIONS') && session.status === 'PAUSED' && session.stopReason === stop.reason;
+        // Phase 7.1: likewise while it is paused for the same limit of the plan (QUESTION_BUDGET, `stopDetail.limit`).
+        const planLimit = planStopLimit(stop.reason, stop.detail);
+        const alreadyWaiting =
+            session.status === 'PAUSED' &&
+            session.stopReason === stop.reason &&
+            (stop.reason === 'VALUE_FELL' || stop.reason === 'AWAITING_DECISIONS' || (planLimit !== null && planStopLimit(session.stopReason, session.stopDetail) === planLimit));
         if (!alreadyWaiting) await endSession(db, ctx, session, stop.reason, stop.detail);
         return { kind: 'stopped', reason: stop.reason };
     }
@@ -712,17 +780,30 @@ export async function generateClaimedRound(
         // reached this point through a degraded read (the vector store, the exact-repeat index) stops here.
         await InterviewSessionRepository.lockBookQuestions(db, session.bookId);
         const textCtx = { elementNames: new Map(state.elements.map((e) => [e.elementId, e.name])) };
-        const askable = await withoutRepeats(db, ctx, session, stillThere, textCtx, new Set(state.elements.filter((e) => e.relation).map((e) => e.elementId)));
+        const unmetered = await withoutRepeats(db, ctx, session, stillThere, textCtx, new Set(state.elements.filter((e) => e.relation).map((e) => e.elementId)));
+        // THE METER (Phase 7.1, D43): the month's generated questions, granted under the month row's lock against the
+        // plan's allowance and counted in this transaction; a round never stores more than the month has left. Nothing
+        // left at all fails the round and pauses the session (the model's cost was charged above, as for any round).
+        const allowance = await questionAllowance(db, ctx.workspaceId);
+        const meter = await UsageRepository.reserveQuestions(db, ctx.workspaceId, allowance.periodStart, allowance.allowance, unmetered.length);
+        const askable = unmetered.slice(0, meter.granted);
         const questions = askable.map((q, i) => ({ ...q, position: i + 1 }));
         const metrics = {
             ...output.metrics,
             staleAtPersist: output.questions.length - stillThere.length,
-            repeatsBlocked: stillThere.length - askable.length,
+            repeatsBlocked: stillThere.length - unmetered.length,
+            planCut: unmetered.length - askable.length,
             order: orderMetrics,
         } as unknown as Prisma.InputJsonValue;
 
         if (questions.length === 0) {
             await InterviewRoundRepository.update(db, ctx.workspaceId, claim.roundId, { status: 'FAILED', metrics });
+            if (unmetered.length > 0) {
+                // The plan's month was used up while the round was worded (another session, a rephrase).
+                const used = { plan: allowance.plan, allowance: allowance.allowance, used: meter.usedBefore, remaining: 0 };
+                await endSession(db, ctx, current, 'QUESTION_BUDGET', planQuestionsDetail(used));
+                return [];
+            }
             if (output.questions.length > 0) {
                 // Everything it worded was overtaken by the book: say what the book now says.
                 const after = await InterviewSessionRepository.find(db, ctx.workspaceId, session.bookId, session.id);

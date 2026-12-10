@@ -46,6 +46,8 @@ const NODE_ESM_ALLOW_LIST = [
     'dom-serializer',
     'domelementtype',
     'entities',
+    // css-what 8 is ESM-only (the override for GHSA-4x64-245j-54h4; epub-gen-memory's css-select requires it).
+    'css-what',
     '@tldraw/assets',
     'retext[^/]*',
     'unified',

@@ -68,7 +68,8 @@ import { assertUploadClean } from './bible-import';
 import { requireBook } from './bible-common';
 import { deploymentPackRecordMode } from './interview-packs';
 import { modelUnavailableReason } from './model-calls';
-import { LIBRARY_READ_MAX, requireSource } from './source-common';
+import { assertSourceWritable, LIBRARY_READ_MAX, requireSource } from './source-common';
+import { assertBookWritable, requireWritableBook } from './book-writability';
 
 export type SourceTarget = { kind: 'book'; bookId: string } | { kind: 'series' };
 
@@ -156,7 +157,7 @@ function refusalOf(err: SourceRefusal): AppError {
 export async function uploadSource(ctx: WorkspaceRequestContext, target: SourceTarget, upload: { bytes: Uint8Array; filename: string }, deps: SourceLibraryDeps = {}): Promise<SourceView> {
     await assertPermission(ctx, 'bible.edit');
     // A missing or deleted book is a 404 before the file is scanned or read.
-    if (target.kind === 'book') await runInWorkspaceContext(ctx, (db) => requireBook(db, ctx, target.bookId));
+    if (target.kind === 'book') await runInWorkspaceContext(ctx, (db) => requireWritableBook(db, ctx, target.bookId));
     await assertUploadClean(ctx, upload.bytes, { scan: deps.scan }, 'source');
     let parsed: Awaited<ReturnType<typeof parseSource>>;
     try {
@@ -184,6 +185,7 @@ export async function uploadSource(ctx: WorkspaceRequestContext, target: SourceT
     const created = await runInWorkspaceContext(
         ctx,
         async (db) => {
+            if (target.kind === 'book') await assertBookWritable(db, ctx, target.bookId);
             // 4.H-a (#57 item 4): the book is checked again IN THIS transaction, its row held to commit, so a book deleted
             // while the file was scanned and parsed never gains a library or a source.
             if (target.kind === 'book' && !(await BookRepository.findLiveForShare(db, ctx.workspaceId, target.bookId))) throw new NotFoundError('Book not found.');
@@ -275,6 +277,7 @@ export async function getSource(ctx: WorkspaceRequestContext, sourceId: string):
 export async function removeSource(ctx: WorkspaceRequestContext, sourceId: string): Promise<{ removed: true }> {
     await assertPermission(ctx, 'bible.edit');
     return runInWorkspaceContext(ctx, async (db) => {
+        await assertSourceWritable(db, ctx, sourceId);
         const source = await requireSource(db, ctx, sourceId);
         await SourceRepository.lock(db, sourceId);
         await SourceRepository.delete(db, ctx.workspaceId, sourceId);
@@ -287,7 +290,7 @@ export async function removeSource(ctx: WorkspaceRequestContext, sourceId: strin
 export async function setSeriesOptIn(ctx: WorkspaceRequestContext, bookId: string, sourceId: string, optedIn: boolean): Promise<{ optedIn: boolean }> {
     await assertPermission(ctx, 'bible.edit');
     return runInWorkspaceContext(ctx, async (db) => {
-        await requireBook(db, ctx, bookId);
+        await requireWritableBook(db, ctx, bookId);
         const source = await requireSource(db, ctx, sourceId);
         if (source.library.scope !== 'SERIES') throw new ValidationError('Only a series source can be drawn on by a book.', { reason: 'NOT_A_SERIES_SOURCE' });
         if (optedIn) await BookSeriesSourceRepository.add(db, ctx.workspaceId, bookId, sourceId);
@@ -323,7 +326,10 @@ async function remainingCost(db: PrismaTx, ctx: WorkspaceRequestContext, source:
 export async function dispatchIngestion(ctx: WorkspaceRequestContext, sourceId: string, input: { confirmWorstCaseMicroUsd: number }, deps: SourceLibraryDeps = {}): Promise<{ sourceId: string; budgetMicroUsd: number }> {
     await assertPermission(ctx, 'bible.edit');
     // A missing source (or a deleted book's) is a 404 before anything about the deployment is said.
-    await runInWorkspaceContext(ctx, (db) => requireSource(db, ctx, sourceId));
+    await runInWorkspaceContext(ctx, async (db) => {
+        await assertSourceWritable(db, ctx, sourceId);
+        return requireSource(db, ctx, sourceId);
+    });
     const unavailable = modelUnavailableReason();
     if (unavailable) throw new AiUnavailableError(unavailable);
     const verdict = (deps.gate ?? (() => extractionGate(deps.recordMode ?? deploymentPackRecordMode())))();
@@ -331,6 +337,7 @@ export async function dispatchIngestion(ctx: WorkspaceRequestContext, sourceId: 
     const queued = await runInWorkspaceContext(
         ctx,
         async (db) => {
+            await assertSourceWritable(db, ctx, sourceId);
             await SourceRepository.lock(db, sourceId);
             const source = await requireSource(db, ctx, sourceId);
             const state = effectiveSourceState(source);

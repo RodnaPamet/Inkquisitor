@@ -45,8 +45,9 @@ import type { PacksView } from '@/app-layer/usecases/interview-packs';
 import { BIBLE_KINDS, type BibleKind } from '@/lib/bible/kinds';
 import { bibleFetch } from '@/lib/bible/api-client';
 import { CODE_DEFAULT_DIALS, PERSONAS_PER_SESSION_MAX, dialEffects, isGeneratorList, type DialEffects } from './dial-settings';
-import { DIAL_MAX, DIAL_MIN, isDial } from './dials';
-import { DEFAULT_SESSION_LENGTH, SESSION_QUESTIONS_CHOSEN_MAX, SESSION_ROUNDS_MAX, isSessionLength, type SessionLength } from './session-length';
+import { DETAIL, DIAL_MAX, DIAL_MIN, isDial } from './dials';
+import { DEFAULT_SESSION_LENGTH, SESSION_QUESTIONS_CHOSEN_MAX, SESSION_ROUNDS_MAX, isSessionLength, tokenBudgetFor, type SessionLength } from './session-length';
+import type { UsageMeter } from '@/lib/billing/view';
 import { INTERVIEW_SCOPES, PANEL_PERSONA_KEYS, PERSONA_KEYS, QUESTION_GENERATORS, isPanelPersona, isPersonaKey, isQuestionGenerator, type PersonaKey, type QuestionGeneratorKey } from './vocabulary';
 
 /**
@@ -104,6 +105,11 @@ export interface SetupOptions {
     sources: Record<Exclude<keyof InterviewSetup, 'length'>, SetupSource>;
     /** What the server says the defaults do (`DefaultsView.effects`). */
     effects: DialEffects;
+    /**
+     * Phase 7.1 (D43): the month's usage against the plan, shown before a session starts (null when it could not be
+     * read: the sheet says so and the start route still decides).
+     */
+    usage: UsageMeter | null;
 }
 
 /** The code defaults: what the start route uses for a dial no layer sets. */
@@ -123,6 +129,8 @@ const enc = encodeURIComponent;
 export const SETUP_API = {
     packs: (slug: string) => `/api/w/${enc(slug)}/interview-packs`,
     bookDefaults: (slug: string, bookId: string) => `/api/w/${enc(slug)}/books/${enc(bookId)}/interview-defaults`,
+    /** Phase 7.1 (D43): the month's usage against the plan. */
+    usage: (slug: string) => `/api/w/${enc(slug)}/usage`,
 } as const;
 
 type Fetcher = <T>(url: string) => Promise<T>;
@@ -137,7 +145,11 @@ function sourceOf(s: string | undefined): SetupSource {
  * do. Throws (`BibleApiError`) when either read fails; the sheet says so.
  */
 export async function loadSetupOptions(slug: string, bookId: string, get: Fetcher = (url) => bibleFetch(url)): Promise<SetupOptions> {
-    const [packs, { defaults }] = await Promise.all([get<PacksView>(SETUP_API.packs(slug)), get<{ defaults: DefaultsView }>(SETUP_API.bookDefaults(slug, bookId))]);
+    const [packs, { defaults }, usage] = await Promise.all([
+        get<PacksView>(SETUP_API.packs(slug)),
+        get<{ defaults: DefaultsView }>(SETUP_API.bookDefaults(slug, bookId)),
+        get<UsageMeter>(SETUP_API.usage(slug)).catch(() => null),
+    ]);
     const byKey = new Map(packs.personas.filter((p) => isPersonaKey(p.key)).map((p) => [p.key as PersonaKey, p] as const));
     const all: PersonaOption[] = PERSONA_KEYS.filter((k) => byKey.has(k)).map((key) => {
         const p = byKey.get(key)!;
@@ -164,7 +176,27 @@ export async function loadSetupOptions(slug: string, bookId: string, get: Fetche
         },
         sources: Object.fromEntries(SETUP_KEYS.map((k) => [k, sourceOf(defaults.sources[k])])) as Record<Exclude<keyof InterviewSetup, 'length'>, SetupSource>,
         effects: defaults.effects,
+        usage,
     };
+}
+
+/** What a session set up this way draws on at most (Phase 7.1, D43): generated questions and AI spend. */
+export interface SessionEstimate {
+    /** The most questions it can ask; null: until the author stops (bounded by the month's allowance and the budget). */
+    readonly questionsAtMost: number | null;
+    /** Its token budget priced at the dearest token it can buy (micro-dollars). */
+    readonly costAtMostMicroUsd: number;
+    /** The month cannot take it: its questions are spent, or a QUESTIONS session asks for more than are left. */
+    readonly overAllowance: 'SPENT' | 'TOO_MANY' | null;
+}
+
+export function sessionEstimate(setup: InterviewSetup, usage: UsageMeter): SessionEstimate {
+    const length = setup.length;
+    const questionsAtMost = length.mode === 'QUESTIONS' ? length.questions : length.mode === 'ROUNDS' ? length.rounds * DETAIL[setup.detail].roundCap : null;
+    const costAtMostMicroUsd = Math.ceil(tokenBudgetFor(length, setup.detail, setup.personaKeys.length) * usage.sessionMicroUsdPerToken);
+    const remaining = usage.questions.remaining;
+    const overAllowance = remaining === null ? null : remaining <= 0 ? 'SPENT' : length.mode === 'QUESTIONS' && length.questions > remaining ? 'TOO_MANY' : null;
+    return { questionsAtMost, costAtMostMicroUsd, overAllowance };
 }
 
 function sameSetup(a: InterviewSetup, b: InterviewSetup): boolean {

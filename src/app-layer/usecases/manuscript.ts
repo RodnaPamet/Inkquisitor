@@ -68,6 +68,7 @@ import {
     tooLong,
     type OutlineView,
 } from './manuscript-common';
+import { assertBookWritable, requireWritableBook } from './book-writability';
 
 const CHILDREN_READ_MAX = SCENES_PER_MANUSCRIPT_MAX + 1;
 
@@ -103,6 +104,7 @@ export async function createPart(ctx: WorkspaceRequestContext, bookId: string, i
     const parsed = CreatePartInput.parse(input);
     const name = title(parsed.title);
     return runInWorkspaceContext(ctx, async (db) => {
+        await assertBookWritable(db, ctx, bookId);
         await ManuscriptRepository.lockStructure(db, bookId);
         const manuscript = await ensureManuscript(db, ctx, bookId);
         const parts = await ManuscriptPartRepository.list(db, ctx.workspaceId, bookId, PARTS_PER_MANUSCRIPT_MAX + 1);
@@ -120,7 +122,7 @@ export async function renamePart(ctx: WorkspaceRequestContext, bookId: string, p
     const id = ManuscriptIdParam.parse(partId);
     const name = title(RenameInput.parse(input).title);
     return runInWorkspaceContext(ctx, async (db) => {
-        await requireBook(db, ctx, bookId);
+        await requireWritableBook(db, ctx, bookId);
         await requirePart(db, ctx, bookId, id);
         await ManuscriptPartRepository.rename(db, ctx.workspaceId, id, name);
         return outline(db, ctx, bookId);
@@ -132,6 +134,7 @@ export async function movePart(ctx: WorkspaceRequestContext, bookId: string, par
     const id = ManuscriptIdParam.parse(partId);
     const parsed = MovePartInput.parse(input);
     return runInWorkspaceContext(ctx, async (db) => {
+        await assertBookWritable(db, ctx, bookId);
         await ManuscriptRepository.lockStructure(db, bookId);
         await requireBook(db, ctx, bookId);
         await requirePart(db, ctx, bookId, id);
@@ -159,6 +162,8 @@ export async function deletePart(ctx: WorkspaceRequestContext, bookId: string, p
     await assertPermission(ctx, 'bible.edit');
     const id = ManuscriptIdParam.parse(partId);
     return runInWorkspaceContext(ctx, async (db) => {
+        // A read-only book (past the plan's limit, #97) may lose parts to make room: deleting one is allowed
+        // (owner decision 2026-12-05, the review's question 4); restoring one into it is not.
         await ManuscriptRepository.lockStructure(db, bookId);
         await requireBook(db, ctx, bookId);
         await requirePart(db, ctx, bookId, id);
@@ -181,6 +186,7 @@ export async function createChapter(ctx: WorkspaceRequestContext, bookId: string
     const parsed = CreateChapterInput.parse(input);
     const name = title(parsed.title);
     return runInWorkspaceContext(ctx, async (db) => {
+        await assertBookWritable(db, ctx, bookId);
         await ManuscriptRepository.lockStructure(db, bookId);
         const manuscript = await ensureManuscript(db, ctx, bookId);
         if ((await ManuscriptChapterRepository.count(db, ctx.workspaceId, bookId)) >= CHAPTERS_PER_MANUSCRIPT_MAX) full('TOO_MANY_CHAPTERS');
@@ -205,7 +211,7 @@ export async function renameChapter(ctx: WorkspaceRequestContext, bookId: string
     const id = ManuscriptIdParam.parse(chapterId);
     const name = title(RenameInput.parse(input).title);
     return runInWorkspaceContext(ctx, async (db) => {
-        await requireBook(db, ctx, bookId);
+        await requireWritableBook(db, ctx, bookId);
         await requireChapter(db, ctx, bookId, id);
         await ManuscriptChapterRepository.rename(db, ctx.workspaceId, id, name);
         return outline(db, ctx, bookId);
@@ -217,6 +223,7 @@ export async function moveChapter(ctx: WorkspaceRequestContext, bookId: string, 
     const id = ManuscriptIdParam.parse(chapterId);
     const parsed = MoveChapterInput.parse(input);
     return runInWorkspaceContext(ctx, async (db) => {
+        await assertBookWritable(db, ctx, bookId);
         await ManuscriptRepository.lockStructure(db, bookId);
         await requireBook(db, ctx, bookId);
         await requireChapter(db, ctx, bookId, id);
@@ -238,6 +245,8 @@ export async function deleteChapter(ctx: WorkspaceRequestContext, bookId: string
     await assertPermission(ctx, 'bible.edit');
     const id = ManuscriptIdParam.parse(chapterId);
     return runInWorkspaceContext(ctx, async (db) => {
+        // A read-only book (past the plan's limit, #97) may lose parts to make room: deleting one is allowed
+        // (owner decision 2026-12-05, the review's question 4); restoring one into it is not.
         await ManuscriptRepository.lockStructure(db, bookId);
         await requireBook(db, ctx, bookId);
         await requireChapter(db, ctx, bookId, id);
@@ -255,6 +264,7 @@ export async function createScene(ctx: WorkspaceRequestContext, bookId: string, 
     const parsed = CreateSceneInput.parse(input);
     const name = title(parsed.title);
     return runInWorkspaceContext(ctx, async (db) => {
+        await assertBookWritable(db, ctx, bookId);
         await ManuscriptRepository.lockStructure(db, bookId);
         await requireBook(db, ctx, bookId);
         await requireChapter(db, ctx, bookId, parsed.chapterId);
@@ -273,6 +283,7 @@ export async function moveScene(ctx: WorkspaceRequestContext, bookId: string, sc
     const id = ManuscriptIdParam.parse(sceneId);
     const parsed = MoveSceneInput.parse(input);
     return runInWorkspaceContext(ctx, async (db) => {
+        await assertBookWritable(db, ctx, bookId);
         await ManuscriptRepository.lockStructure(db, bookId);
         await requireBook(db, ctx, bookId);
         if (!(await ManuscriptSceneRepository.head(db, ctx.workspaceId, bookId, id))) throw new NotFoundError('Scene not found.');
@@ -295,6 +306,8 @@ export async function deleteScene(ctx: WorkspaceRequestContext, bookId: string, 
     await assertPermission(ctx, 'bible.edit');
     const id = ManuscriptIdParam.parse(sceneId);
     return runInWorkspaceContext(ctx, async (db) => {
+        // A read-only book (past the plan's limit, #97) may lose parts to make room: deleting one is allowed
+        // (owner decision 2026-12-05, the review's question 4); restoring one into it is not.
         await ManuscriptRepository.lockStructure(db, bookId);
         await requireBook(db, ctx, bookId);
         await ManuscriptRepository.lockScene(db, id);
@@ -407,6 +420,7 @@ export async function restoreScene(ctx: WorkspaceRequestContext, bookId: string,
     await assertPermission(ctx, 'bible.edit');
     const id = ManuscriptIdParam.parse(sceneId);
     return runInWorkspaceContext(ctx, async (db) => {
+        await assertBookWritable(db, ctx, bookId);
         await ManuscriptRepository.lockStructure(db, bookId);
         await requireBook(db, ctx, bookId);
         await ManuscriptRepository.lockScene(db, id);
@@ -435,6 +449,7 @@ export async function restoreChapter(ctx: WorkspaceRequestContext, bookId: strin
     await assertPermission(ctx, 'bible.edit');
     const id = ManuscriptIdParam.parse(chapterId);
     return runInWorkspaceContext(ctx, async (db) => {
+        await assertBookWritable(db, ctx, bookId);
         await ManuscriptRepository.lockStructure(db, bookId);
         await requireBook(db, ctx, bookId);
         const since = sceneRestoreCutoff(await ManuscriptRepository.dbNow(db));
@@ -463,6 +478,7 @@ export async function restorePart(ctx: WorkspaceRequestContext, bookId: string, 
     await assertPermission(ctx, 'bible.edit');
     const id = ManuscriptIdParam.parse(partId);
     return runInWorkspaceContext(ctx, async (db) => {
+        await assertBookWritable(db, ctx, bookId);
         await ManuscriptRepository.lockStructure(db, bookId);
         await requireBook(db, ctx, bookId);
         const since = sceneRestoreCutoff(await ManuscriptRepository.dbNow(db));

@@ -3,6 +3,8 @@ import { getTranslations } from 'next-intl/server';
 import { BooksList } from '@/components/bible/BooksList';
 import { getWorkspacePageCtx } from '@/app-layer/context';
 import { loadBooksPage } from '@/app-layer/usecases/bible-pages';
+import { getPlanAccess } from '@/app-layer/usecases/billing';
+import { readOnlyBookIds } from '@/app-layer/usecases/book-writability';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,6 +22,8 @@ export default async function BooksPage({ params }: { params: Promise<{ workspac
     const { workspaceSlug } = await params;
     const { ctx } = await getWorkspacePageCtx(workspaceSlug);
     const { books, truncated } = await loadBooksPage(ctx);
+    const planAccess = ctx.permissions.bible.edit ? await getPlanAccess(ctx) : null;
+    const readOnlyIds = [...(await readOnlyBookIds(ctx))];
     return (
         <BooksList
             workspaceSlug={ctx.workspaceSlug}
@@ -27,6 +31,8 @@ export default async function BooksPage({ params }: { params: Promise<{ workspac
             truncated={truncated}
             canEdit={ctx.permissions.bible.edit}
             canManageDeleted={ctx.permissions.books.delete}
+            planAccess={planAccess}
+            readOnlyIds={readOnlyIds}
         />
     );
 }

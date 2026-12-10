@@ -56,6 +56,8 @@ export const STRESS_TEST_OUTCOMES = [
     'NO_ACTOR',
     'ENQUEUE_FAILED',
     'INTERNAL',
+    /** Phase 7.1 (#99): the workspace's plan no longer includes the stress test when the job runs: nothing sent, nothing counted. */
+    'PLAN_EXCLUDES_STRESS_TEST',
 ] as const;
 export type StressTestOutcome = (typeof STRESS_TEST_OUTCOMES)[number];
 

@@ -46,6 +46,7 @@ import { sanitiseExplanationForStorage } from '@/lib/continuity/storage';
 import { sanitiseFactForStorage } from '@/lib/sources/storage';
 import type { ContradictionKind } from '@/lib/continuity/vocabulary';
 import { requireBook } from './bible-common';
+import { requireWritableBook } from './book-writability';
 
 export interface ProposalFactView {
     id: string;
@@ -132,7 +133,7 @@ export async function listFactProposals(ctx: WorkspaceRequestContext, bookId: st
 export async function decideFactProposal(ctx: WorkspaceRequestContext, bookId: string, proposalId: string, input: unknown): Promise<{ id: string; status: string; explanationFactId: string | null }> {
     await assertPermission(ctx, 'bible.edit');
     return runInWorkspaceContext(ctx, async (db) => {
-        await requireBook(db, ctx, bookId);
+        await requireWritableBook(db, ctx, bookId);
         const parsed = FactProposalDecisionInput.parse(input);
         const decision: FactProposalDecision = parsed.decision;
         await BibleFactRepository.lockBook(db, bookId);

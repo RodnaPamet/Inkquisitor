@@ -122,6 +122,7 @@ import { createRelationInTx, relationExists, relationGoneAsNotFound } from './bi
 import { bookHoldsElementName } from './enrichment-names';
 import { slotChangeOf, slotLaneChoices, type SlotChange } from './story-slot';
 import { assertRelationBaseVersion, normaliseRelationFieldEntries, readRelationFieldValues, recordRelationVersion, relationForSave, requireRelationWithEnds, writeRelationFieldValues } from './relation-common';
+import { assertBookWritable, requireWritableBook, runInWritableBook } from './book-writability';
 
 /** A session's proposals a review reads at most (it reads one more to say it was cut). */
 export const REVIEW_PROPOSALS_MAX = 400;
@@ -1027,7 +1028,7 @@ export async function acceptProposal(ctx: WorkspaceRequestContext, bookId: strin
     await assertPermission(ctx, 'bible.edit');
     const parsed = AcceptProposalInput.parse(input ?? {});
     const kind = await runInWorkspaceContext(ctx, async (db) => {
-        await requireBook(db, ctx, bookId);
+        await requireWritableBook(db, ctx, bookId);
         return (await EnrichmentProposalRepository.find(db, ctx.workspaceId, sessionId, ProposalIdParam.parse(proposalId)))?.kind ?? null;
     });
     if (kind === null) throw new NotFoundError('Proposal not found.');
@@ -1035,12 +1036,12 @@ export async function acceptProposal(ctx: WorkspaceRequestContext, bookId: strin
     if (parsed.placement !== undefined && kind !== 'NEW_ELEMENT') {
         throw new ValidationError('Only a beat proposed for a place in the story order is placed on acceptance.', { reason: 'PLACEMENT_NOT_ALLOWED' });
     }
-    if (kind === 'FIELD') return runInWorkspaceContext(ctx, (db) => acceptField(db, ctx, bookId, sessionId, proposalId, parsed));
-    if (kind === 'SCENE_CARD_FIELD') return runInWorkspaceContext(ctx, (db) => acceptSceneCardField(db, ctx, bookId, sessionId, proposalId, parsed));
-    if (kind === 'RELATION_FIELD') return relationGoneAsNotFound(() => runInWorkspaceContext(ctx, (db) => acceptRelationField(db, ctx, bookId, sessionId, proposalId, parsed)));
+    if (kind === 'FIELD') return runInWritableBook(ctx, bookId, (db) => acceptField(db, ctx, bookId, sessionId, proposalId, parsed));
+    if (kind === 'SCENE_CARD_FIELD') return runInWritableBook(ctx, bookId, (db) => acceptSceneCardField(db, ctx, bookId, sessionId, proposalId, parsed));
+    if (kind === 'RELATION_FIELD') return relationGoneAsNotFound(() => runInWritableBook(ctx, bookId, (db) => acceptRelationField(db, ctx, bookId, sessionId, proposalId, parsed)));
     if (kind === 'NEW_RELATION') {
         try {
-            return await runInWorkspaceContext(ctx, (db) => acceptNewRelation(db, ctx, bookId, sessionId, proposalId, parsed));
+            return await runInWritableBook(ctx, bookId, (db) => acceptNewRelation(db, ctx, bookId, sessionId, proposalId, parsed));
         } catch (err) {
             if (isUniqueViolation(err)) throw relationExists();
             // An end deleted by a transaction that committed while the relation was being written (its check read it
@@ -1052,7 +1053,7 @@ export async function acceptProposal(ctx: WorkspaceRequestContext, bookId: strin
     // A derived slug lost to a concurrent create is retried in a fresh transaction, as `createElement` does.
     for (let attempt = 1; ; attempt++) {
         try {
-            return await runInWorkspaceContext(ctx, (db) => acceptNewElement(db, ctx, bookId, sessionId, proposalId, parsed));
+            return await runInWritableBook(ctx, bookId, (db) => acceptNewElement(db, ctx, bookId, sessionId, proposalId, parsed));
         } catch (err) {
             if (!isUniqueViolation(err)) throw err;
             if (attempt >= DERIVED_SLUG_ATTEMPTS) throw slugConflict();
@@ -1064,6 +1065,7 @@ export async function acceptProposal(ctx: WorkspaceRequestContext, bookId: strin
 export async function rejectProposal(ctx: WorkspaceRequestContext, bookId: string, sessionId: string, proposalId: string): Promise<DecisionResult> {
     await assertPermission(ctx, 'bible.edit');
     return runInWorkspaceContext(ctx, async (db) => {
+        await assertBookWritable(db, ctx, bookId);
         const p = await requirePending(db, ctx, bookId, sessionId, proposalId).catch((err: unknown) => {
             // A proposal whose answers are gone can still be rejected.
             if (err instanceof ConflictError && (err.details as { reason?: string } | undefined)?.reason === 'CITATIONS_GONE') return null;
@@ -1090,7 +1092,7 @@ export async function bulkAcceptProposals(ctx: WorkspaceRequestContext, bookId: 
     await assertPermission(ctx, 'bible.edit');
     const parsed = BulkAcceptInput.parse(input);
     return runInWorkspaceContext(ctx, async (db) => {
-        await requireBook(db, ctx, bookId);
+        await requireWritableBook(db, ctx, bookId);
         const peeked = await EnrichmentProposalRepository.listByIds(db, ctx.workspaceId, sessionId, parsed.items.map((i) => i.proposalId));
         if (peeked.length !== parsed.items.length || peeked.some((p) => p.bookId !== bookId)) throw new NotFoundError('Proposal not found.');
         for (const id of [...new Set(peeked.flatMap((p) => (p.elementId ? [p.elementId] : [])))].sort()) await BibleElementRepository.lock(db, id);

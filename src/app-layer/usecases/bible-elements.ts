@@ -70,6 +70,7 @@ import {
     type VersionMeta,
 } from './bible-common';
 import { lockMapsForBibleDeletion, recordMapsAfterBibleDeletion } from './story-maps';
+import { assertBookWritable } from './book-writability';
 
 // ─── Views ──────────────────────────────────────────────────────────
 
@@ -377,6 +378,7 @@ export async function createElement(ctx: WorkspaceRequestContext, bookId: string
     for (let attempt = 1; ; attempt++) {
         try {
             return await runInWorkspaceContext(ctx, async (db) => {
+                await assertBookWritable(db, ctx, bookId);
                 const { element } = await createElementInTx(
                     db,
                     ctx,
@@ -400,6 +402,7 @@ export async function updateElement(ctx: WorkspaceRequestContext, bookId: string
     const parsed = ElementUpdateInput.parse(input);
     try {
         return await runInWorkspaceContext(ctx, async (db) => {
+            await assertBookWritable(db, ctx, bookId);
             // A rename gives the book a name: the names lock first (its order).
             if (parsed.name !== undefined) await BibleElementRepository.lockNames(db, bookId);
             await BibleElementRepository.lock(db, elementId);
@@ -445,6 +448,7 @@ export async function updateElementFields(ctx: WorkspaceRequestContext, bookId: 
     await assertPermission(ctx, 'bible.edit');
     const parsed = FieldsUpdateInput.parse(input);
     return runInWorkspaceContext(ctx, async (db) => {
+        await assertBookWritable(db, ctx, bookId);
         await BibleElementRepository.lock(db, elementId);
         const element = await requireElement(db, ctx, bookId, elementId);
         await assertBaseVersion(db, ctx, elementId, parsed.baseVersion);
@@ -470,6 +474,8 @@ export async function updateElementFields(ctx: WorkspaceRequestContext, bookId: 
 export async function deleteElement(ctx: WorkspaceRequestContext, bookId: string, elementId: string): Promise<{ id: string }> {
     await assertPermission(ctx, 'bible.edit');
     return runInWorkspaceContext(ctx, async (db) => {
+        // A read-only book (past the plan's limit, #97) may lose parts to make room: deleting one is allowed
+        // (owner decision 2026-12-05, the review's question 4); restoring one into it is not.
         // The book's map locks BEFORE the delete: its cascade takes the
         // element's nodes and edges off the maps, and each map it moves gets
         // its snapshot (decision D20). And before the element's own lock: the

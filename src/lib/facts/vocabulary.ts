@@ -80,6 +80,11 @@ export const FACT_EXTRACTION_OUTCOMES = [
      * resumable, no attempt counted; the backfill queues it again next month.
      */
     'MONTHLY_SHARE',
+    /**
+     * The 7.1 review (#97): the book is read-only on the workspace's plan (past its book limit, not among the writable
+     * ones): nothing is sent or written; resumable, no attempt counted, so the extraction runs once the book is writable.
+     */
+    'BOOK_READ_ONLY',
 ] as const;
 export type FactExtractionOutcome = (typeof FACT_EXTRACTION_OUTCOMES)[number];
 
@@ -113,7 +118,7 @@ export function readGuardRefused(raw: unknown): GuardRefusedSection[] {
 export const GUARD_REFUSED_SECTIONS_MAX = 200;
 
 /** The outcomes after which the row is STOPPED and dispatched again later (the rest end it). */
-export const RESUMABLE_EXTRACTION_OUTCOMES: ReadonlySet<FactExtractionOutcome> = new Set(['CEILING', 'KILL_SWITCH', 'AI_UNAVAILABLE', 'NOT_EVALUATED', 'MODEL_RATE_LIMITED', 'CALL_FAILED', 'ABORTED', 'CLAIM_EXPIRED', 'INTERNAL', 'DAILY_SHARE', 'MONTHLY_SHARE']);
+export const RESUMABLE_EXTRACTION_OUTCOMES: ReadonlySet<FactExtractionOutcome> = new Set(['CEILING', 'KILL_SWITCH', 'AI_UNAVAILABLE', 'NOT_EVALUATED', 'MODEL_RATE_LIMITED', 'CALL_FAILED', 'ABORTED', 'CLAIM_EXPIRED', 'INTERNAL', 'DAILY_SHARE', 'MONTHLY_SHARE', 'BOOK_READ_ONLY']);
 
 /** A version settles this long before it is dispatched: a run of autosaves is extracted once, at its newest version. */
 export const FACT_EXTRACTION_SETTLE_MS = 20_000;

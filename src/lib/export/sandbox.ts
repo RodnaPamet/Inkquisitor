@@ -30,7 +30,11 @@
  * system time of every process in the tree (with the time of its reaped children). Memory is each process's private
  * resident pages plus the largest shared set (Chromium's processes share one binary), from `statm`, which stays
  * readable when Chromium marks a renderer undumpable. Over either cap, the whole tree is killed (SIGKILL; the PID
- * namespace's init dying takes the rest) and the caller names the cap (`SandboxLimitError`). Per-process address
+ * namespace's init dying takes the rest, and every process naming the run's directory is killed too) and the caller
+ * names the cap (`SandboxLimitError`) AT ONCE: `whenTripped` rejects the moment it trips, and a caller races every
+ * wait on the tool with it, because a tool's driver does not always fail the call it was making when the tool dies.
+ * Before a run settles it awaits `killAndWait`: SIGKILL is only sent, and under load a killed process can still be
+ * alive, holding its pipes and memory, after `kill()` returned. Per-process address
  * space limits are not used: the JVM and V8 reserve far more address space than they ever touch.
  *
  * THE MODES: `EXPORT_SANDBOX=bwrap` (the default) needs a working bubblewrap: `sandboxAvailable()` runs a probe once
@@ -365,25 +369,94 @@ export interface TreeWatch {
     readonly tripped: 'memory' | 'cpu' | null;
     /** The highest usage seen. */
     readonly peak: { cpuSeconds: number; memoryBytes: number };
+    /**
+     * Rejects, with the cap's `SandboxLimitError`, the moment the tree goes over a cap (and never settles otherwise).
+     * Race every wait on the tool with it: a tool killed mid-call does not always fail the call it was answering.
+     */
+    readonly whenTripped: Promise<never>;
     /** Stop watching (does not kill). */
     stop(): void;
     /** Kill the tree now. */
     kill(): void;
+    /** Kill the tree and wait until it is gone (`killTreeAndWait`). */
+    killAndWait(waitMs?: number): Promise<boolean>;
 }
 
-function killTree(root: number): void {
+/** Every process on the host whose command line names `marker` (a run's private directory), this one left out. */
+function processesNaming(marker: string): number[] {
+    const out: number[] = [];
+    for (const name of fs.readdirSync('/proc')) {
+        if (/^\d+$/.test(name) && Number(name) !== process.pid && cmdlineHas(Number(name), marker)) out.push(Number(name));
+    }
+    return out;
+}
+
+/** How many times a kill looks again for what is left of a tree (a process forked while the last pass read /proc). */
+export const KILL_PASSES = 5;
+
+/**
+ * Kill a tree: the root and its descendants and, when the run's private directory is known, every process whose
+ * command line names it. The second half is not redundant: bubblewrap's sandbox process (a clone of bubblewrap, so
+ * its command line names the directory) asks to die with its parent only once its setup is done, and a kill that
+ * lands before that leaves it, and the tool it goes on to start, alive outside the tree, holding the tool's stdout
+ * and stderr. Repeated until nothing is found, at most `KILL_PASSES` times.
+ */
+export function killTree(root: number | null, marker?: string): void {
+    for (let pass = 0; pass < KILL_PASSES; pass++) {
+        let pids: number[] = [];
+        try {
+            pids = root === null ? [] : descendants(snapshot(), root);
+            if (marker) pids.push(...processesNaming(marker));
+        } catch {
+            pids = root === null ? [] : [root];
+        }
+        // A root absent from /proc is gone (and its pid free for reuse): nothing is sent to it.
+        if (pids.length === 0) return;
+        for (const pid of new Set(pids)) {
+            try {
+                process.kill(pid, 'SIGKILL');
+            } catch {
+                // Already gone.
+            }
+        }
+    }
+}
+
+/** How long a run waits for its killed tree to be gone before it gives up waiting (and logs nothing: the pids are ids). */
+export const KILL_WAIT_MS = 5_000;
+
+function liveTree(root: number | null, marker?: string): number[] {
     let pids: number[] = [];
     try {
-        pids = descendants(snapshot(), root);
+        pids = root === null ? [] : descendants(snapshot(), root);
+        if (marker) pids.push(...processesNaming(marker));
     } catch {
-        pids = [root];
+        return [];
     }
-    for (const pid of pids.length > 0 ? pids : [root]) {
+    // A zombie has exited (its memory and its files are released); its parent reaps it.
+    return [...new Set(pids)].filter((pid) => {
         try {
-            process.kill(pid, 'SIGKILL');
+            const raw = fs.readFileSync(`/proc/${pid}/stat`, 'utf8');
+            return raw.slice(raw.lastIndexOf(')') + 2, raw.lastIndexOf(')') + 3) !== 'Z';
         } catch {
-            // Already gone.
+            return false;
         }
+    });
+}
+
+/**
+ * Kill a tree and WAIT until nothing of it is alive, killing again what a pass finds (a process forked while the last
+ * pass read /proc, one a busy host had not yet ended), at most `waitMs`. SIGKILL is only sent: under load a killed
+ * process can still be in /proc, holding its pipes and its memory, well after `kill()` returned. A run awaits this
+ * before it settles, so the next run never starts beside the remains of the last. Resolves `true` when the tree is gone.
+ */
+export async function killTreeAndWait(root: number | null, marker?: string, waitMs: number = KILL_WAIT_MS): Promise<boolean> {
+    const until = Date.now() + waitMs;
+    for (;;) {
+        killTree(root, marker);
+        if (liveTree(root, marker).length === 0) return true;
+        if (Date.now() >= until) return false;
+        await new Promise((resolve) => setTimeout(resolve, 25));
     }
 }
 
@@ -392,7 +465,13 @@ function killTree(root: number): void {
  * library spawns (playwright starts Chromium), a marker found in its command line — the run's private directory —
  * among this process's descendants. Over a cap, the tree is killed and `onTrip` is called once.
  */
-export function watchTree(root: number | { marker: string }, limits: SandboxLimits, onTrip?: (limit: 'memory' | 'cpu') => void): TreeWatch {
+export function watchTree(root: number | { marker: string }, limits: SandboxLimits, onTrip?: (limit: 'memory' | 'cpu') => void, opts: { marker?: string } = {}): TreeWatch {
+    const marker = typeof root === 'number' ? opts.marker : root.marker;
+    let rejectTripped: (err: SandboxLimitError) => void = () => undefined;
+    const whenTripped = new Promise<never>((_, reject) => {
+        rejectTripped = reject;
+    });
+    whenTripped.catch(() => undefined);
     let rootPid: number | null = typeof root === 'number' ? root : null;
     let tripped: 'memory' | 'cpu' | null = null;
     const peak = { cpuSeconds: 0, memoryBytes: 0 };
@@ -418,8 +497,9 @@ export function watchTree(root: number | { marker: string }, limits: SandboxLimi
         if (over) {
             tripped = over;
             clearInterval(timer);
-            killTree(rootPid);
+            killTree(rootPid, marker);
             onTrip?.(over);
+            rejectTripped(new SandboxLimitError(over));
         }
     };
     const timer = setInterval(tick, WATCH_INTERVAL_MS);
@@ -429,10 +509,15 @@ export function watchTree(root: number | { marker: string }, limits: SandboxLimi
             return tripped;
         },
         peak,
+        whenTripped,
         stop: () => clearInterval(timer),
         kill: () => {
             if (rootPid === null) rootPid = find();
-            if (rootPid !== null) killTree(rootPid);
+            killTree(rootPid, marker);
+        },
+        killAndWait: (waitMs?: number) => {
+            if (rootPid === null) rootPid = find();
+            return killTreeAndWait(rootPid, marker, waitMs);
         },
     };
 }

@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
 import { MaterialsPage } from '@/components/materials/MaterialsPage';
 import { getWorkspacePageCtx } from '@/app-layer/context';
+import { getPlanAccess } from '@/app-layer/usecases/billing';
 import { getMaterialsPage } from '@/app-layer/usecases/materials';
 import { requireBookForPage } from '@/app-layer/usecases/source-pages';
 import { orNotFound } from '@/lib/bible/page-data';
@@ -22,5 +23,6 @@ export default async function BookMaterialsPage({ params }: { params: Promise<{ 
     const { ctx } = await getWorkspacePageCtx(workspaceSlug);
     const book = await orNotFound(requireBookForPage(ctx, bookId));
     const initial = await orNotFound(getMaterialsPage(ctx, bookId));
-    return <MaterialsPage workspaceSlug={ctx.workspaceSlug} book={{ id: book.id, title: book.title }} initial={initial} />;
+    const planAccess = await getPlanAccess(ctx);
+    return <MaterialsPage workspaceSlug={ctx.workspaceSlug} book={{ id: book.id, title: book.title }} initial={initial} planAccess={planAccess} />;
 }

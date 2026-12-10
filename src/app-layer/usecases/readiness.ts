@@ -48,6 +48,7 @@ import {
 } from '@/lib/readiness/vocabulary';
 import { requireBook } from './bible-common';
 import { readBookCheckSetup } from './prose-check-setup';
+import { requireWritableBook } from './book-writability';
 
 /** The kinds whose required fields the Concept and Outline items read (D38: the premise; characters, settings, beats). */
 export const CONCEPT_KINDS: readonly BibleKind[] = ['PREMISE'];
@@ -225,7 +226,7 @@ export async function setPublishingPath(ctx: WorkspaceRequestContext, bookId: st
     await assertPermission(ctx, 'bible.edit');
     return runInWorkspaceContext(ctx, async (db) => {
         // The book first: a deleted book answers 404 whatever the body says.
-        await requireBook(db, ctx, bookId);
+        await requireWritableBook(db, ctx, bookId);
         const parsed = PublishingPathInput.safeParse(input);
         if (!parsed.success) throw new ValidationError('That is not a publishing path.', { reason: 'PATH_INVALID' });
         const before = await ReadinessRepository.book(db, ctx.workspaceId, bookId);

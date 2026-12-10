@@ -188,6 +188,13 @@ export type RlsBypassReason =
      * only; each file is then deleted and its row marked EXPIRED inside its own workspace's context.
      */
     | 'export-retention-discovery'
+    /**
+     * Plans and billing (Phase 7.1, D43): the billing usecases' writes of `BillingAccount` (app_user may only read it,
+     * so no workspace-context path can change a plan) and the Stripe webhook, which learns the workspace from the
+     * customer it names and records the event id (`StripeEvent`, global). Ids, codes and amounts only; the audit row is
+     * then appended under the workspace's row-level security in the same transaction.
+     */
+    | 'billing'
     /** Tests exercising the bypass path or seeding rows. */
     | 'test';
 
@@ -208,6 +215,7 @@ const KNOWN_REASONS: ReadonlySet<RlsBypassReason> = new Set<RlsBypassReason>([
     'workspace-deletion-discovery',
     'workspace-purge',
     'account-deletion-request',
+    'billing',
     'test',
 ]);
 

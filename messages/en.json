@@ -262,7 +262,10 @@
             "untilWithAccount": "restorable until {date}; your account is deleted with it",
             "restore": "Restore",
             "restoreAria": "Restore {name}",
-            "failed": "The workspace could not be restored."
+            "failed": "The workspace could not be restored.",
+            "subscriptionEnds": "Its subscription ends on {date} and will not renew.",
+            "subscriptionEndsNoDate": "Its subscription ends at the close of the period already paid for.",
+            "subscriptionPending": "Its subscription could not be cancelled yet: the payment provider could not be reached. It is tried again every day; the deletion goes ahead either way."
         }
     },
     "settingsPage": {
@@ -311,6 +314,7 @@
                 "title": "Delete {name}?",
                 "description": "The workspace closes now, for every member. An owner can restore it until {date} ({days} days); after that it, every book in it and their whole history are deleted for good.",
                 "exportFirst": "Export everything first if you want to keep a copy.",
+                "subscription": "If the workspace has a subscription, it ends at the close of the period already paid for, so it is not charged again. Restoring the workspace offers to keep it.",
                 "confirmLabel": "Type {name} to confirm",
                 "confirmHelp": "The workspace's name, exactly.",
                 "account": "Also delete my account when the workspace is deleted (only when this is my only workspace)",
@@ -367,7 +371,8 @@
                 "updated": "Updated"
             },
             "recentlyDeleted": "Recently deleted",
-            "truncated": "Showing the {count} most recently updated books"
+            "truncated": "Showing the {count} most recently updated books",
+            "readOnlyOnPlan": "Read-only on your plan"
         },
         "createBook": {
             "title": "New book",
@@ -865,7 +870,11 @@
             "QUESTION_BUDGET": "This interview has asked the questions you chose. Start another to go on.",
             "VALUE_FELL": "The questions left are minor: they would add little to the bible. Go on, or finish here; your answers are kept.",
             "SESSION_LIMIT": "This interview holds as many questions as one interview can. Start another to go on; your answers are kept.",
-            "AWAITING_DECISIONS": "The questions left follow up changes this interview proposed that you have not reviewed yet. Accept or reject them on the review page, then continue."
+            "AWAITING_DECISIONS": "The questions left follow up changes this interview proposed that you have not reviewed yet. Accept or reject them on the review page, then continue.",
+            "PLAN_QUESTIONS": "Paused: your plan's generated questions for this month are used up. It resumes when the month renews or the plan allows more.",
+            "BOOK_READ_ONLY": "Paused: this book is read-only on your plan. It resumes when the book is writable again: choose it on Plan and billing, or change the plan.",
+            "PLAN_PANEL": "Paused: the panel is not part of your plan. It resumes on a plan that includes it, or start an interview without the panel.",
+            "PLAN_DEEP_TIER": "Paused: questions from a stress test need a plan with the deep tier. It resumes on a plan that includes it."
         },
         "session": {
             "breadcrumbInterviews": "Interviews",
@@ -1866,6 +1875,8 @@
                 "KILL_SWITCH": "paused: AI is switched off",
                 "AI_UNAVAILABLE": "paused: AI is not available here",
                 "NOT_EVALUATED": "rules only: the deep check is not yet approved for this deployment",
+                "PLAN_EXCLUDES_DEEP": "rules only: the deep check is part of the Author and Pro plans",
+                "BOOK_READ_ONLY": "skipped: this book is read-only on your plan",
                 "MODEL_RATE_LIMITED": "paused: too many AI calls this minute",
                 "CALL_FAILED": "paused after a failed call; it resumes tomorrow",
                 "GUARD_REFUSED": "paused: the safety check refused a page, which this check passes over; the rest resumes tomorrow",
@@ -2049,6 +2060,7 @@
                 "NOTHING_TO_READ": "nothing had changed.",
                 "BOOK_DELETED": "the book was deleted.",
                 "NO_ACTOR": "nobody may edit this bible, so nothing was read.",
+                "BOOK_READ_ONLY": "skipped: this book is read-only on your plan.",
                 "CEILING": "paused at this month's spending limit.",
                 "NIGHTLY_CAP": "paused at tonight's share of the spending limit.",
                 "KILL_SWITCH": "the model is switched off.",
@@ -2202,6 +2214,7 @@
                 "NO_ACTOR": "Stopped: the person who started it can no longer edit this book.",
                 "ENQUEUE_FAILED": "Failed to queue. Run it again.",
                 "INTERNAL": "Failed. Run it again.",
+                "PLAN_EXCLUDES_STRESS_TEST": "Stopped before any call: your plan no longer includes the stress test. Nothing was charged.",
                 "generic": "Stopped."
             }
         },
@@ -3285,6 +3298,136 @@
             "pageDescription": "A short bio about you, put together from your answers. It is written once and shown with every book in this workspace.",
             "link": "Author bio",
             "linkHelp": "A short bio about you, shown with every book's materials."
+        }
+    },
+    "billing": {
+        "pageTitle": "Plan and billing",
+        "pageDescription": "Your plan, this month's usage against it, and how to change it.",
+        "backToSettings": "Settings",
+        "link": "Plan and billing",
+        "linkHelp": "Your plan, this month's generated questions and AI spend, and upgrading or managing billing.",
+        "selfHosted": "This server is self-hosted: every workspace has the Pro plan, and AI spend is held to the server's own monthly limit.",
+        "planName": {
+            "FREE": "Free",
+            "AUTHOR": "Author",
+            "PRO": "Pro"
+        },
+        "yourPlan": "Your plan: {plan}",
+        "status": {
+            "NONE": "No subscription",
+            "ACTIVE": "Active",
+            "TRIALING": "On trial",
+            "PAST_DUE": "Payment overdue",
+            "CANCELED": "Ended",
+            "INCOMPLETE": "Payment not completed"
+        },
+        "periodEnds": "The current period ends {date}.",
+        "usage": {
+            "title": "This month ({period}, UTC)",
+            "questions": "{used} of {allowance} generated questions",
+            "questionsUnlimited": "{used} generated questions (no monthly limit)",
+            "ai": "{spent} of {cap} AI spend",
+            "aiReserved": "{reserved} held for calls under way",
+            "deep": "{count, plural, one {# deep session} other {# deep sessions}}",
+            "books": "{count} of {allowance} books",
+            "booksUnlimited": "{count, plural, one {# book} other {# books}} (no limit)",
+            "questionsLabel": "Generated questions this month",
+            "aiLabel": "AI spend this month"
+        },
+        "offers": {
+            "title": "Plans",
+            "books": "{count, plural, one {# book} other {# books}}",
+            "booksUnlimited": "Unlimited books",
+            "questions": "{count} generated questions a month",
+            "questionsUnlimited": "Unlimited generated questions (within the AI limit)",
+            "cap": "AI spend up to {cap} a month",
+            "free": "Free",
+            "price": "{price} a {interval}",
+            "priceOnce": "{price}",
+            "priceUnknown": "Price shown at checkout",
+            "current": "Current plan",
+            "upgrade": "Upgrade to {plan}",
+            "everyExport": "Markdown manuscript and bible exports"
+        },
+        "feature": {
+            "EXPORTS_ALL": "Every export (DOCX, EPUB, print PDF, the bible as PDF)",
+            "DEEP_TIER": "Deep checks: the nightly deep continuity check and the synopsis draft",
+            "STRESS_TEST": "The book stress test",
+            "PANEL": "The reader panel interview",
+            "COLLABORATORS": "Collaborators"
+        },
+        "manage": "Manage billing",
+        "manageHelp": "Change your plan, your payment method, or end the subscription, on Stripe's page.",
+        "checkoutSuccess": "Thank you. Your plan changes as soon as Stripe confirms the payment.",
+        "checkoutCancelled": "Checkout was cancelled; nothing changed.",
+        "errors": {
+            "BILLING_NOT_CONFIGURED": "Billing is not set up on this server.",
+            "SUBSCRIPTION_ACTIVE": "This workspace already has a subscription: change the plan with Manage billing.",
+            "PLAN_NOT_OFFERED": "That plan is not on offer on this server.",
+            "NO_BILLING_ACCOUNT": "There is nothing to manage yet: choose a plan first.",
+            "STRIPE_UNAVAILABLE": "Stripe could not be reached. Try again in a moment.",
+            "generic": "That did not work. Try again in a moment.",
+            "NOT_ENDING": "The subscription is not ending, so there is nothing to keep."
+        },
+        "refusal": {
+            "limit": {
+                "BOOKS": "Your {plan} plan holds {allows, plural, one {# book} other {# books}}. The {unlockedBy} plan holds more.",
+                "QUESTIONS_PER_MONTH": "Your {plan} plan's {allows} generated questions for this month are used up ({current} so far). They renew on the first of the month, or the {unlockedBy} plan allows more."
+            },
+            "feature": {
+                "EXPORTS_ALL": "This export is part of the {unlockedBy} plan. Your {plan} plan exports the manuscript and the bible as Markdown.",
+                "DEEP_TIER": "Deep checks are part of the {unlockedBy} plan.",
+                "STRESS_TEST": "The stress test is part of the {unlockedBy} plan.",
+                "PANEL": "The reader panel is part of the {unlockedBy} plan.",
+                "COLLABORATORS": "Collaborators are part of the {unlockedBy} plan."
+            },
+            "readOnly": "This book is read-only on your {plan} plan, which keeps {allows, plural, one {# book} other {# books}} writable (you have {current}). Choose which stay writable on the Plan and billing page, or the {unlockedBy} plan makes them all writable."
+        },
+        "gate": "Needs the {plan} plan",
+        "seePlans": "See plans",
+        "meter": {
+            "title": "This month",
+            "questions": "{used} of {allowance} generated questions used",
+            "questionsUnlimited": "{used} generated questions so far (no monthly limit)",
+            "ai": "{spent} of {cap} AI spend used",
+            "estimate": "This session asks at most {questions} questions and spends at most {cost} on AI.",
+            "estimateOpen": "This session runs until you stop it; it spends at most {cost} on AI.",
+            "spent": "Your plan's generated questions for this month are used up.",
+            "tooMany": "This session would ask more questions than your plan has left this month ({remaining}).",
+            "unavailable": "This month's usage could not be read."
+        },
+        "readOnly": {
+            "title": "This book is read-only on your plan",
+            "body": "Your {plan} plan keeps {allows, plural, one {# book} other {# books}} writable, and this workspace has {current}. You can read, search, export and delete this book, and delete its elements, relations, scenes, chapters and parts to make room; nothing else in it can be changed, and nothing deleted can be restored into it. The {unlockedBy} plan makes every book writable.",
+            "choose": "Choose which books stay writable",
+            "askOwner": "The workspace's owner can choose which books stay writable."
+        },
+        "writable": {
+            "title": "Which books stay writable",
+            "body": "Your {plan} plan keeps {allows, plural, one {# book} other {# books}} writable, and this workspace has {current}. The others are read-only: nothing is deleted, and each can still be read, searched, exported and deleted.",
+            "defaulted": "Until you choose, the books you worked on most recently stay writable.",
+            "chosen": "The writable books are the ones you chose. You can change them at any time.",
+            "legend": "Choose up to {allows, plural, one {# book} other {# books}} to keep writable",
+            "writableNow": "writable now",
+            "readOnlyNow": "read-only now",
+            "picked": "{count} of {allows} chosen",
+            "truncated": "Showing {count} books, and every writable one.",
+            "save": "Save the choice",
+            "savedNote": "Saved. The books you chose are writable; the others are read-only.",
+            "allWritable": "Every book is writable on your plan now.",
+            "errors": {
+                "WITHIN_PLAN": "Every book is writable on your plan now; there is nothing to choose.",
+                "TOO_MANY_BOOKS": "Your plan keeps fewer books writable; choose fewer.",
+                "NO_BOOKS_NAMED": "Choose at least one book.",
+                "generic": "The choice could not be saved. Try again."
+            }
+        },
+        "ending": {
+            "body": "This subscription ends on {date} and will not renew.",
+            "bodyNoDate": "This subscription ends at the close of the period already paid for and will not renew.",
+            "keep": "Keep my subscription",
+            "help": "Keeping it renews it as before. Nothing renews it unless you choose to.",
+            "kept": "The subscription will renew as before."
         }
     }
 }

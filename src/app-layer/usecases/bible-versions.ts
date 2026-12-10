@@ -31,6 +31,7 @@ import { normaliseFieldValue } from '@/lib/bible/field-values';
 import { parseSnapshot, type BibleSnapshot } from '@/lib/bible/snapshot';
 import { getFieldDef, getTemplate } from '@/lib/bible/templates';
 import { assertBaseVersion, isUniqueViolation, optionalBlock, readFieldValues, recordVersion, requireElement, requiredLine, slugConflict, writeFieldValues } from './bible-common';
+import { assertBookWritable } from './book-writability';
 
 export interface VersionMetaView {
     versionNumber: number;
@@ -110,6 +111,7 @@ export async function restoreVersion(
     const { changeSummary, baseVersion } = RestoreInput.parse(input ?? {});
     const restore = () =>
         runInWorkspaceContext(ctx, async (db) => {
+            await assertBookWritable(db, ctx, bookId);
             // A restore can give the element back an old NAME, so it takes the
             // book's names lock as every rename does, and in its order (before
             // the element's): a concurrent accept's "the book holds no such

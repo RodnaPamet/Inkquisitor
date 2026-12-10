@@ -48,7 +48,8 @@ import { isOrderedKind } from '@/lib/bible/kinds';
 import { compareRanks, placeRank, rebalancedRanks } from '@/lib/bible/story-order';
 import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
 import { ConflictError, ValidationError } from '@/lib/errors/types';
-import { assertBaseVersion, isUniqueViolation, readFieldValues, recordVersion, requireBook, requireElement, writeFieldValues, type VersionMeta } from './bible-common';
+import { assertBaseVersion, isUniqueViolation, readFieldValues, recordVersion, requireElement, writeFieldValues, type VersionMeta } from './bible-common';
+import { requireWritableBook } from './book-writability';
 
 /** Placed elements one order may hold before a move is refused (far past any book's beats or events). */
 export const ORDER_SCOPE_MAX = 10_000;
@@ -262,7 +263,7 @@ export async function moveElementInOrder(ctx: WorkspaceRequestContext, bookId: s
     }
     try {
         return await runInWorkspaceContext(ctx, async (db) => {
-            await requireBook(db, ctx, bookId);
+            await requireWritableBook(db, ctx, bookId);
             // The kind decides which order's lock to take; it never changes.
             const { kind } = await requireElement(db, ctx, bookId, elementId);
             if (!isOrderedKind(kind)) throw new ValidationError('Only plot beats and timeline events have a story order.', { reason: 'ORDER_NOT_ALLOWED', kind });

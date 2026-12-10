@@ -15,6 +15,7 @@ import { BookSeriesSourceRepository, SourceLibraryRepository, SourceRepository, 
 import type { PrismaTx } from '@/lib/db/rls-middleware';
 import { NotFoundError } from '@/lib/errors/types';
 import { SOURCES_PER_LIBRARY_MAX } from '@/lib/sources/vocabulary';
+import { assertBookWritable } from './book-writability';
 
 /** A library row read at most: its cap, with room for the superseded versions a library may still hold. */
 export const LIBRARY_READ_MAX = SOURCES_PER_LIBRARY_MAX + 1;
@@ -28,6 +29,16 @@ export async function requireSource(db: PrismaTx, ctx: WorkspaceRequestContext, 
         if (!book) throw new NotFoundError('Source not found.');
     }
     return source;
+}
+
+/**
+ * The 7.1 review (#97): a write to a BOOK library's source (its ingestion, its removal, a decision on one of its
+ * facts) is a write to that book, so it asks the book's writability first in its transaction. A series source belongs
+ * to no book and is never read-only. The source's library never changes, so reading it before the seam's lock is safe.
+ */
+export async function assertSourceWritable(db: PrismaTx, ctx: WorkspaceRequestContext, sourceId: string): Promise<void> {
+    const source = await SourceRepository.find(db, ctx.workspaceId, sourceId);
+    if (source?.library.scope === 'BOOK' && source.library.bookId) await assertBookWritable(db, ctx, source.library.bookId);
 }
 
 export interface BookSourceSet {

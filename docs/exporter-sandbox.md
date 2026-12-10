@@ -49,6 +49,15 @@ named failure on the export: `RENDER_MEMORY_LIMIT`, `RENDER_CPU_LIMIT`,
 `VALIDATOR_MEMORY_LIMIT`, `VALIDATOR_CPU_LIMIT`; a sandbox that cannot start is
 `SANDBOX_UNAVAILABLE`.
 
+**A cap ends the run at once, and the run waits for the tree to be gone.** The run
+settles the moment the watchdog trips: it never waits on the tool's driver or its
+output to notice the kill (playwright can leave a call pending for ever when the
+browser dies under it, and a process outside the killed tree can hold the tool's
+output open). The kill takes the tree and every process whose command line names the
+run's private directory (bubblewrap's sandbox process, killed before its setup asked
+to die with its parent, is outside the tree), and is repeated and awaited until
+nothing of it is alive (at most 5 s), so no run starts beside the remains of the last.
+
 **Chromium's own sandbox stays on** when the exporter runs as a non-root user (the
 image's `exporter` user): Chromium's namespace sandbox then confines each renderer
 inside bubblewrap's sandbox, a second wall around the process that parses the page.

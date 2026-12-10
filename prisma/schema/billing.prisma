@@ -1,0 +1,130 @@
+// ─────────────────────────────────────────────────────────────────
+//  Plans, billing and metering (Phase 7.1, decision D43).
+//
+//    BillingAccount  a workspace's plan, its Stripe customer and
+//                    subscription, and its STORED monthly AI ceiling
+//                    (the model layer's ledger reads it). Workspace-
+//                    scoped (row-level security); app_user may only READ
+//                    it: every write is the billing usecases' own, as the
+//                    owning role (`runWithoutRls`, reason `billing`), so
+//                    no workspace-context code path can change a plan.
+//    StripeEvent     a Stripe webhook event already applied: its id and
+//                    type, nothing of its payload. GLOBAL (`GLOBAL_MODELS`;
+//                    an event names a customer before the workspace is
+//                    known), app_user holds no grant. A replayed event is a
+//                    no-op because its id is here.
+//    UsageMonth      a workspace's metered figures per UTC calendar month:
+//                    the questions its interviews generated (every Question
+//                    row a round persists, every generator, and every
+//                    rephrase) and its deep sessions (a stress test, a
+//                    nightly deep continuity run, a deep-tier material
+//                    draft). Counters only, never decreasing (trigger).
+//
+//  Plan, status and the price a plan maps to are codes, held by CHECK
+//  (no enum: a new plan or status never needs a two-deploy enum change,
+//  7.H item 10). Money is BIGINT micro-dollars.
+// ─────────────────────────────────────────────────────────────────
+
+/// A workspace's plan and subscription. One per workspace at most; a workspace without one is on FREE in SaaS mode
+/// (no row is written until an OWNER starts a checkout) and on PRO in self-hosted mode (no `STRIPE_SECRET_KEY`).
+model BillingAccount {
+  id                   String    @id @default(cuid())
+  workspaceId          String    @unique
+  /// The Stripe customer (`cus_…`); NULL until the first checkout makes one.
+  stripeCustomerId     String?   @unique
+  /// The subscription the plan was last derived from; NULL with none (never subscribed, or ended).
+  stripeSubscriptionId String?
+  /// `FREE`, `AUTHOR` or `PRO` (CHECK; `src/lib/billing/plans.ts` is the code table).
+  plan                 String    @default("FREE")
+  /// The subscription's state as a code: `NONE`, `ACTIVE`, `TRIALING`, `PAST_DUE`, `CANCELED`, `INCOMPLETE` (CHECK).
+  status               String    @default("NONE")
+  /// THE STORED CEILING: the workspace's monthly AI spend cap in micro-dollars, which the ledger reads. Written with
+  /// every plan change (the plan's cap, D43 item 2), so a change moves the current month's ceiling at once. NULL reads
+  /// as the plan's cap (SaaS) or `AI_MONTHLY_CEILING_USD_DEFAULT` (self-hosted, D10).
+  aiCeilingMicroUsd    BigInt?
+  /// The end of the subscription's current period, when Stripe reported one.
+  currentPeriodEnd     DateTime?
+  /// Whether the subscription ends at the close of its period (Stripe's `cancel_at_period_end`, as the webhook last
+  /// read it, or as a deletion request's cancellation set it): the Billing page then offers to resubscribe (7.1 review,
+  /// #98).
+  cancelAtPeriodEnd    Boolean   @default(false)
+  /// #98 (owner decision 2026-12-05): a workspace deletion request cancels the subscription at the period's end.
+  /// `PENDING` while Stripe has not taken it (a failed call is retried by the daily purge), `DONE` once it has; NULL
+  /// when no deletion asked (a restore clears it). CHECK.
+  deletionCancel       String?
+  /// The cancellation's failed calls so far, and the last failure's code (never a message).
+  deletionCancelAttempts Int     @default(0)
+  deletionCancelError  String?
+  /// The 7.1 review (owner decision 2026-12-05): the Checkout session this workspace last opened (`cs_…`), when Stripe
+  /// expires it, and the plan it buys. While it is still open, Checkout returns its URL rather than opening another
+  /// (one open session a workspace, so one subscription); the webhook clears it when the session completes. All three
+  /// or none (CHECK).
+  checkoutSessionId        String?
+  checkoutSessionExpiresAt DateTime?
+  checkoutSessionPlan      String?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+/// #98 (owner decision 2026-12-05): a purged workspace's Stripe customer still to be deleted at Stripe. The purge writes
+/// the row in its transaction (the account row goes with the workspace), deletes the customer after it commits and
+/// removes the row; a failure keeps it, and the next daily purge tries again. GLOBAL (`GLOBAL_MODELS`: the workspace is
+/// gone), the customer id only, and app_user holds no grant.
+model StripeCustomerCleanup {
+  /// The Stripe customer (`cus_…`; CHECK).
+  stripeCustomerId String   @id
+  /// Failed deletions so far, and the last failure's code (never a message).
+  attempts         Int      @default(0)
+  lastError        String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  /// The retry reads the oldest first.
+  @@index([createdAt])
+}
+
+/// #97 (owner decision 2026-12-05): a book the OWNER chose to keep writable while the workspace holds more books than
+/// its plan allows. Only consulted while it does: the plan's limit of the chosen books (newest choice first), then the
+/// most recently updated of the rest, are writable; every other live book is read-only, never deleted. A plan change
+/// clears every choice (the webhook), so a later downgrade starts again from "most recently updated". Written by the
+/// OWNER (`setWritableBooks`) under the workspace's book lock; workspace-scoped (row-level security).
+model BookWritableChoice {
+  workspaceId String
+  bookId      String
+  chosenAt    DateTime @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  book      Book      @relation(fields: [workspaceId, bookId], references: [workspaceId, id], onDelete: Cascade)
+
+  @@id([workspaceId, bookId])
+}
+
+/// A Stripe event already applied (its id), so a replay changes nothing. Ids and a type code only.
+model StripeEvent {
+  /// Stripe's event id (`evt_…`; CHECK).
+  id          String   @id
+  /// The event's type (`customer.subscription.updated`; CHECK).
+  type        String
+  processedAt DateTime @default(now())
+
+  /// The retention a later subphase may add reads the oldest first.
+  @@index([processedAt])
+}
+
+/// A workspace's metered figures in one UTC calendar month (D43 item 1: "a metered figure, not a guess").
+model UsageMonth {
+  workspaceId        String
+  /// The first day of the month (UTC), as the ledger's `AiSpendMonth`.
+  periodStart        DateTime @db.Date
+  /// Questions generated: every Question row an interview round persisted, and every rephrase.
+  questionsGenerated Int      @default(0)
+  /// Deep sessions: stress tests run, nightly deep continuity runs that called the model, deep-tier material drafts.
+  deepSessions       Int      @default(0)
+  updatedAt          DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@id([workspaceId, periodStart])
+}

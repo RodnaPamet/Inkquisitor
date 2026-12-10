@@ -27,6 +27,7 @@ import { SCENE_CARD_FIELD_KEYS, SCENE_CARD_VERSIONS_LISTED, type SceneCardFieldK
 import { ManuscriptTextTooLongError, sanitiseSceneCardField, serialiseSceneCardSnapshot } from '@/lib/manuscript/storage';
 import { requireBook } from './bible-common';
 import { requireScene } from './manuscript-common';
+import { requireWritableBook } from './book-writability';
 
 function valuesOf(card: SceneCardRow | null): SceneCardValues {
     return { goal: card?.goal ?? null, conflict: card?.conflict ?? null, outcome: card?.outcome ?? null, change: card?.change ?? null };
@@ -87,7 +88,7 @@ export async function saveSceneCard(ctx: WorkspaceRequestContext, bookId: string
     const parsed = SceneCardInput.parse(input);
     const next = sanitised(parsed);
     return runInWorkspaceContext(ctx, async (db) => {
-        await requireBook(db, ctx, bookId);
+        await requireWritableBook(db, ctx, bookId);
         await ManuscriptRepository.lockScene(db, sceneId);
         await requireScene(db, ctx, bookId, sceneId);
         const current = await SceneCardRepository.find(db, ctx.workspaceId, bookId, sceneId);

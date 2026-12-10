@@ -1,0 +1,43 @@
+import type { ReactNode } from 'react';
+import Link from 'next/link';
+import { getTranslations } from 'next-intl/server';
+import { getWorkspacePageCtx } from '@/app-layer/context';
+import { bookReadOnlyNotice } from '@/app-layer/usecases/book-writability';
+import { APP_ROUTES } from '@/lib/app-routes';
+
+export const dynamic = 'force-dynamic';
+
+/**
+ * Every page of one book (the 7.1 review, #97). When the workspace holds more books than its plan allows and this book
+ * is not among the writable ones, every page of it says so plainly, above the page: the book can be read, searched,
+ * exported and deleted, nothing else. The OWNER is sent to the Plan and billing page to choose which books stay
+ * writable; anyone else is told who can. Each page also hands its editor `canEdit` false (`bookEditAccess`), and the
+ * server refuses every write whatever a page shows (403 BOOK_READ_ONLY_ON_PLAN).
+ */
+export default async function BookLayout({ children, params }: { children: ReactNode; params: Promise<{ workspaceSlug: string; bookId: string }> }) {
+    const { workspaceSlug, bookId } = await params;
+    const { ctx } = await getWorkspacePageCtx(workspaceSlug);
+    const notice = await bookReadOnlyNotice(ctx, bookId);
+    if (!notice) return children;
+    const t = await getTranslations('billing');
+    const plan = t(`planName.${notice.plan}`);
+    const unlockedBy = t(`planName.${notice.unlockedBy}`);
+    return (
+        <>
+            <div role="status" id="book-read-only-notice" className="mb-default rounded-md border border-border-default bg-bg-warning px-default py-compact text-sm text-content-warning">
+                <p className="font-medium">{t('readOnly.title')}</p>
+                <p>{t('readOnly.body', { plan, allows: notice.allows, current: notice.current, unlockedBy })}</p>
+                {ctx.permissions.workspace.billing ? (
+                    <p>
+                        <Link href={APP_ROUTES.billing(ctx.workspaceSlug)} className="font-medium underline">
+                            {t('readOnly.choose')}
+                        </Link>
+                    </p>
+                ) : (
+                    <p>{t('readOnly.askOwner')}</p>
+                )}
+            </div>
+            {children}
+        </>
+    );
+}

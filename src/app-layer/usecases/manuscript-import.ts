@@ -59,6 +59,7 @@ import { assertUploadClean } from './bible-import';
 import { requireBook } from './bible-common';
 import { appendRanks, byRank, ensureManuscript, lastRank, tooLong } from './manuscript-common';
 import { createImportedScenes } from './manuscript-text';
+import { assertBookWritable } from './book-writability';
 
 export interface ManuscriptImportDeps extends ParseDeps {
     /** The virus scanner (tests). */
@@ -218,6 +219,7 @@ export async function confirmManuscriptImport(
     return runInWorkspaceContext(
         ctx,
         async (db) => {
+            await assertBookWritable(db, ctx, bookId);
             await ManuscriptRepository.lockStructure(db, bookId);
             const manuscript = await ensureManuscript(db, ctx, bookId);
             const parts = byRank(await ManuscriptPartRepository.list(db, ctx.workspaceId, bookId, PARTS_PER_MANUSCRIPT_MAX + 1));

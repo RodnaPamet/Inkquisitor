@@ -76,6 +76,7 @@ import {
     type SceneLinkView,
 } from '@/lib/draft-facts/vocabulary';
 import { draftMismatchViews, threadLinkViews } from './draft-mismatches';
+import { requireWritableBook } from './book-writability';
 
 export interface ThreadView {
     id: string;
@@ -457,7 +458,7 @@ async function requireSubject(db: PrismaTx, ctx: WorkspaceRequestContext, bookId
 export async function createThread(ctx: WorkspaceRequestContext, bookId: string, input: unknown): Promise<ThreadView> {
     await assertPermission(ctx, 'bible.edit');
     return runInWorkspaceContext(ctx, async (db) => {
-        await requireBook(db, ctx, bookId);
+        await requireWritableBook(db, ctx, bookId);
         const parsed = ContinuityThreadInput.parse(input);
         const state = parsed.state ?? 'OPEN';
         if (!threadStateAllowed(parsed.kind, state)) throw new ValidationError('That state does not fit this kind of thread.', { reason: 'STATE_NOT_ALLOWED' });
@@ -476,7 +477,7 @@ export async function createThread(ctx: WorkspaceRequestContext, bookId: string,
 export async function updateThread(ctx: WorkspaceRequestContext, bookId: string, threadId: string, input: unknown): Promise<ThreadView> {
     await assertPermission(ctx, 'bible.edit');
     return runInWorkspaceContext(ctx, async (db) => {
-        await requireBook(db, ctx, bookId);
+        await requireWritableBook(db, ctx, bookId);
         const parsed = ContinuityThreadUpdateInput.parse(input);
         await lockThreads(db, bookId);
         const current = await StoryThreadRepository.find(db, ctx.workspaceId, bookId, threadId);
@@ -504,7 +505,7 @@ export async function updateThread(ctx: WorkspaceRequestContext, bookId: string,
 export async function deleteThread(ctx: WorkspaceRequestContext, bookId: string, threadId: string, baseVersionParam: unknown): Promise<{ id: string }> {
     await assertPermission(ctx, 'bible.edit');
     return runInWorkspaceContext(ctx, async (db) => {
-        await requireBook(db, ctx, bookId);
+        await requireWritableBook(db, ctx, bookId);
         const parsed = { baseVersion: VersionNumberParam.parse(baseVersionParam) };
         await lockThreads(db, bookId);
         const current = await StoryThreadRepository.find(db, ctx.workspaceId, bookId, threadId);
@@ -521,7 +522,7 @@ export async function deleteThread(ctx: WorkspaceRequestContext, bookId: string,
 export async function decideThreadProposal(ctx: WorkspaceRequestContext, bookId: string, proposalId: string, input: unknown): Promise<{ id: string; status: string; threadId: string | null }> {
     await assertPermission(ctx, 'bible.edit');
     return runInWorkspaceContext(ctx, async (db) => {
-        await requireBook(db, ctx, bookId);
+        await requireWritableBook(db, ctx, bookId);
         const { decision } = ThreadProposalDecisionInput.parse(input);
         await lockThreads(db, bookId);
         const p = await StoryThreadProposalRepository.find(db, ctx.workspaceId, bookId, proposalId);
@@ -556,7 +557,7 @@ export async function decideThreadProposal(ctx: WorkspaceRequestContext, bookId:
 export async function dismissStaleFlag(ctx: WorkspaceRequestContext, bookId: string, flagId: string): Promise<{ id: string }> {
     await assertPermission(ctx, 'bible.edit');
     return runInWorkspaceContext(ctx, async (db) => {
-        await requireBook(db, ctx, bookId);
+        await requireWritableBook(db, ctx, bookId);
         const flag = await StaleFlagRepository.find(db, ctx.workspaceId, bookId, flagId);
         if (!flag) throw new NotFoundError('Flag not found.');
         if (!(await StaleFlagRepository.dismiss(db, ctx.workspaceId, flagId, { dismissedById: ctx.userId, at: new Date() }))) {
@@ -586,7 +587,7 @@ export async function saveContinuitySettings(ctx: WorkspaceRequestContext, bookI
     await assertPermission(ctx, 'bible.edit');
     return runInWorkspaceContext(ctx, async (db) => {
         // The book first: a deleted book answers 404 whatever the body says.
-        await requireBook(db, ctx, bookId);
+        await requireWritableBook(db, ctx, bookId);
         const parsed = ContinuitySettingsInput.safeParse(input);
         if (!parsed.success) throw new ValidationError('Those settings are not valid.', { reason: 'SETTINGS_INVALID' });
         const before = await ContinuitySettingsRepository.find(db, ctx.workspaceId, bookId);

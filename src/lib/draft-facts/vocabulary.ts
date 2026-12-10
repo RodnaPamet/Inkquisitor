@@ -64,6 +64,8 @@ export const DRAFT_READ_OUTCOMES = [
     'ABORTED',
     'CLAIM_EXPIRED',
     'INTERNAL',
+    /** The 7.1 review (#97): the book is read-only on the workspace's plan: nothing is read or written (never a failure). */
+    'BOOK_READ_ONLY',
 ] as const;
 export type DraftReadOutcome = (typeof DRAFT_READ_OUTCOMES)[number];
 
