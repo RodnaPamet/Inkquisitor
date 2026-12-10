@@ -3464,7 +3464,9 @@
         },
         "invite": {
             "subject": "You have been invited to collaborate on Inkquisitor",
+            "subjectNamed": "{name} invited you to collaborate on Inkquisitor",
             "intro": "An author has invited this address to collaborate on their book in Inkquisitor.",
+            "introNamed": "{name} invited this address to collaborate on their book in Inkquisitor.",
             "how": "Open the link below and sign in with an account that uses this email address. The invitation works for this address only, once, and expires in {days} days.",
             "action": "Open the invitation",
             "ignore": "If you were not expecting this, you can ignore it: nothing happens unless you accept."

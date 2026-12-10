@@ -81,6 +81,11 @@ export const MembershipRepository = {
     },
 
     /** `userId`'s own membership in the workspace (the actor's current role, re-read inside a transaction). */
+    /** Phase 7.3 (D46): whether the account with this (normalised) address is a member — ONE exact lookup, never a list scanned. */
+    async hasMemberWithEmail(db: Db, workspaceId: string, email: string): Promise<boolean> {
+        return (await db.workspaceMembership.findFirst({ where: { workspaceId, user: { email } }, select: { id: true } })) !== null;
+    },
+
     findForUser(db: Db, workspaceId: string, userId: string) {
         return db.workspaceMembership.findFirst({
             where: { workspaceId, userId },

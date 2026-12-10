@@ -15,6 +15,7 @@ import {
     CO_AUTHOR_MAY_EXPORT_BIBLE,
     CO_AUTHOR_MAY_READ_SERIES,
     INVITE_BURNS_ON_MISMATCH,
+    INVITE_INVITER_NAME_MAX,
     PRESENCE_HEARTBEAT_MS,
     PRESENCE_TTL_MS,
     PRESENCE_VIEWERS_MAX,
@@ -85,6 +86,23 @@ describe('tokenFromHash', () => {
 });
 
 describe('the invitation email', () => {
+    it('names its inviter, cleaned to one line and escaped (D46 answer 6)', () => {
+        const url = 'https://app.example.test/invite#t=' + 'z'.repeat(43);
+        const mail = inviteEmail('a@example.test', { inviteUrl: url, days: 7, inviterName: 'Ada <b>Love</b>\u202Elace\r\nBcc: x' });
+        expect(mail.subject).toBe('Ada <b>Love</b>lace Bcc: x invited you to collaborate on Inkquisitor');
+        expect(mail.subject).not.toMatch(/[\r\n]/);
+        expect(mail.html).toContain('Ada &lt;b&gt;Love&lt;/b&gt;lace');
+        expect(mail.html).not.toContain('<b>');
+        expect(mail.text).toContain('Ada <b>Love</b>lace Bcc: x invited this address');
+    });
+    it('cuts a long name between grapheme clusters, and leaves out one that reads as a link', () => {
+        const long = inviteEmail('a@example.test', { inviteUrl: 'https://x.test/invite#t=1', days: 7, inviterName: '👩‍👩‍👧'.repeat(100) });
+        expect([...new Intl.Segmenter().segment(long.subject.split(' invited')[0])].length).toBeLessThanOrEqual(INVITE_INVITER_NAME_MAX + 1);
+        for (const name of ['evil.example', 'https://x.test', 'ada@example.test', '   ', null]) {
+            const mail = inviteEmail('a@example.test', { inviteUrl: 'https://x.test/invite#t=1', days: 7, inviterName: name });
+            expect(mail.subject).toBe('You have been invited to collaborate on Inkquisitor');
+        }
+    });
     it('carries the link and the days, and nothing else of the workspace', () => {
         const url = 'https://app.example.test/invite#t=' + 'z'.repeat(43);
         const mail = inviteEmail('reader@example.test', { inviteUrl: url, days: 7.9 });

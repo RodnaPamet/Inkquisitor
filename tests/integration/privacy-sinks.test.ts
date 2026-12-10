@@ -668,7 +668,20 @@ it('a marker planted in every author-text path reaches no log line, span, Sentry
         const asked = await startInterview(ctx, bookId, { scope: 'ELEMENT', elementId: light.id, depth: 2, detail: 3 }, { generator: fakeGenerator(), embedder: stubQuestionEmbedder });
         const queued = await wrapped(() => queueEditorQuestion(ctx, bookId, asked.session.id, { elementId: light.id, fieldKey: 'access', text: marked('Who keeps the causeway open?') }));
         expect(queued.status).toBe(200);
-        await wrapped(() => createInvite(ctx, { email: 'beta.reader@example.test', kind: 'BETA_READER', bookIds: [bookId] }, { send: async () => ({ delivered: true }) }));
+        // The invitation names its inviter (D46 answer 6): the inviter's display name, marked here, reaches the mail and
+        // no sink; no book title or workspace name reaches the mail at all.
+        const before = await prisma.user.findUniqueOrThrow({ where: { id: ctx.userId }, select: { name: true } });
+        await prisma.user.update({ where: { id: ctx.userId }, data: { name: `Ada ${MARKER}` } });
+        const invited: EmailMessage[] = [];
+        const invite = await wrapped(() => createInvite(ctx, { email: 'beta.reader@example.test', kind: 'BETA_READER', bookIds: [bookId] }, { send: async (m) => (invited.push(m), { delivered: true }) }));
+        expect(invite.status).toBe(200);
+        expect(await invite.text()).not.toContain(MARKER);
+        expect(invited).toHaveLength(1);
+        expect(invited[0].subject).toBe(`Ada ${MARKER} invited you to collaborate on Inkquisitor`);
+        expect(invited[0].html).toContain(`Ada ${MARKER}`);
+        const book = await prisma.book.findUniqueOrThrow({ where: { id: bookId }, select: { title: true } });
+        expect(JSON.stringify(invited)).not.toContain(book.title);
+        await prisma.user.update({ where: { id: ctx.userId }, data: { name: before.name } });
         const link = await createShareLink(ctx, bookId, { subject: 'BIBLE' });
         const shared = await wrapped(() => openShareLink('privacy', link.url.split('#t=')[1]));
         expect(await shared.text()).toContain(MARKER);

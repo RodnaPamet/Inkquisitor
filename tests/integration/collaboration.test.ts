@@ -95,14 +95,51 @@ describe('invitations', () => {
         expect(JSON.stringify(row)).not.toContain(tokenOf(link));
     });
 
-    it('the email names nobody and no book, and carries the link', async () => {
+    it('the email names its inviter and no book or workspace, and carries the link (D46 answer 6)', async () => {
         const sent: Array<{ subject: string; text: string }> = [];
         const email = uniqueEmail('mail');
         const book = await createBook(owner, { title: 'Secret Title Qwfp' });
+        await prisma.user.update({ where: { id: owner.userId }, data: { name: 'Ada\u202E Lovelace\n' } });
         const { link } = await createInvite(owner, { email, kind: 'EDITOR', bookIds: [book.id] }, { send: async (m) => (sent.push(m), { delivered: true }) });
         expect(sent).toHaveLength(1);
+        expect(sent[0].subject).toBe('Ada Lovelace invited you to collaborate on Inkquisitor');
         expect(sent[0].text).toContain(link);
+        const ws = await prisma.workspace.findUniqueOrThrow({ where: { id: owner.workspaceId }, select: { name: true } });
         expect(JSON.stringify(sent)).not.toContain('Qwfp');
+        expect(JSON.stringify(sent)).not.toContain(ws.name);
+        // A name that reads as a link is left out whole.
+        await prisma.user.update({ where: { id: owner.userId }, data: { name: 'evil.example' } });
+        await createInvite(owner, { email: uniqueEmail('mail2'), kind: 'EDITOR', bookIds: [book.id] }, { send: async (m) => (sent.push(m), { delivered: true }) });
+        expect(sent[1].subject).toBe('You have been invited to collaborate on Inkquisitor');
+        await prisma.user.update({ where: { id: owner.userId }, data: { name: null } });
+    });
+
+    it('a second invitation to an address replaces the open one; a member is found by exact address', async () => {
+        const email = uniqueEmail('twice');
+        const first = await createInvite(owner, { email, kind: 'EDITOR', bookIds: [bookId] }, { send: async () => ({ delivered: true }) });
+        const second = await createInvite(owner, { email, kind: 'BETA_READER', bookIds: [bookId] }, { send: async () => ({ delivered: true }) });
+        expect((await prisma.workspaceInvite.findUniqueOrThrow({ where: { id: first.invite.id }, select: { revokedAt: true } })).revokedAt).not.toBeNull();
+        const audit = await prisma.auditLog.findFirstOrThrow({ where: { workspaceId: owner.workspaceId, entityId: first.invite.id, action: 'INVITE_REVOKED' }, select: { detailsJson: true } });
+        expect(audit.detailsJson).toMatchObject({ reason: 'REPLACED', by: second.invite.id });
+        const account = await createAccount({ email });
+        expect(await reasonOf(redeemInvite({ requestId: 'r', userId: account.userId }, tokenOf(first.link)))).toBe('INVITE_REVOKED');
+        await redeemInvite({ requestId: 'r', userId: account.userId }, tokenOf(second.link));
+        expect(await reasonOf(createInvite(owner, { email, kind: 'EDITOR', bookIds: [bookId] }, { send: async () => ({ delivered: true }) }))).toBe('ALREADY_MEMBER');
+        // The database holds one open invitation an address whoever writes.
+        const other = uniqueEmail('raw');
+        await createInvite(owner, { email: other, kind: 'EDITOR', bookIds: [bookId] }, { send: async () => ({ delivered: true }) });
+        await expect(
+            prisma.workspaceInvite.create({ data: { workspaceId: owner.workspaceId, email: other, tokenHash: shareTokenHash(randomUUID()), collaboratorKind: 'EDITOR', bookIds: [bookId], invitedById: owner.userId, expiresAt: new Date(Date.now() + 86_400_000) } }),
+        ).rejects.toMatchObject({ code: 'P2002' });
+    });
+
+    it('two redemptions of one invitation at once: one membership, the other a 409 (never a 500)', async () => {
+        const email = uniqueEmail('race');
+        const account = await createAccount({ email });
+        const { link } = await createInvite(owner, { email, kind: 'EDITOR', bookIds: [bookId] }, { send: async () => ({ delivered: true }) });
+        const results = await Promise.all([0, 1, 2].map(() => statusOf(redeemInvite({ requestId: randomUUID(), userId: account.userId }, tokenOf(link)))));
+        expect(results.sort()).toEqual([200, 409, 409]);
+        expect(await prisma.workspaceMembership.count({ where: { workspaceId: owner.workspaceId, userId: account.userId } })).toBe(1);
     });
 
     it('a leaked token is useless to another account and burns nothing; the invited, vouched account accepts it once', async () => {

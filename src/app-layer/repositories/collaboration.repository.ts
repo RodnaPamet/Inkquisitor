@@ -22,6 +22,26 @@ const INVITE_VIEW = {
 } as const;
 
 export const InviteRepository = {
+    /** The database's clock: an invitation's expiry is judged by it, never an app server's. */
+    async dbNow(db: Db): Promise<Date> {
+        const [{ now }] = await db.$queryRaw<Array<{ now: Date }>>`SELECT now() AS "now"`;
+        return now;
+    },
+
+    /**
+     * THE workspace's collaborator lock: invitation creation and redemption both take it FIRST in their transaction, so
+     * the collaborators and open invitations they count cannot move under them (two redemptions, or a creation and a
+     * redemption, are serialised per workspace).
+     */
+    async lockCollaborators(db: Db, workspaceId: string): Promise<void> {
+        await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('workspace-collaborators:' || ${workspaceId}))`;
+    },
+
+    /** The open invitations to one address (not accepted, not revoked; expired or not): the one a new invitation replaces. */
+    listOpenForEmail(db: Db, workspaceId: string, email: string) {
+        return db.workspaceInvite.findMany({ where: { workspaceId, email, acceptedAt: null, revokedAt: null }, select: { id: true, collaboratorKind: true }, take: 10 });
+    },
+
     create(db: Db, data: { workspaceId: string; email: string; tokenHash: string; collaboratorKind: string; bookIds: string[]; invitedById: string; expiresAt: Date }) {
         return db.workspaceInvite.create({ data, select: INVITE_VIEW });
     },

@@ -17,11 +17,19 @@
  *
  * THE PLAN: collaborators are the Pro plan's `COLLABORATORS` feature, asked at creation AND at redemption (a plan
  * that dropped since refuses the redemption), and at every request a collaborator makes (`getWorkspaceCtx`). No seat
- * count is enforced beyond `COLLABORATORS_MAX` (an owner question).
+ * price; a workspace holds at most `COLLABORATORS_MAX` collaborators and open invitations together (D46 answer 4).
+ *
+ * CONCURRENCY: creation and redemption take the workspace's collaborator lock FIRST
+ * (`InviteRepository.lockCollaborators`), so their counts cannot move under them; expiry is judged by the DATABASE's
+ * clock; a member is found by ONE exact lookup of the address; and a membership that already exists (a race with any
+ * other path) answers 409 `ALREADY_MEMBER`, never a 500. ONE OPEN INVITATION AN ADDRESS: a new invitation to an
+ * address REPLACES the open one (revoked in the same transaction, audited `INVITE_REVOKED` with reason `REPLACED`), and
+ * the partial unique index `WorkspaceInvite_one_open_per_email` holds it under concurrency.
  *
  * THE EMAIL is sent in the request, after the invitation commits, never through a job: a job's payload is stored in
- * Redis and its token would then rest outside the database's hash. It names nothing an author wrote and nobody
- * (`INVITE_EMAIL_NAMES_NOTHING`). A send that fails leaves the invitation standing; the OWNER copies the link.
+ * Redis and its token would then rest outside the database's hash. It names its inviter's display name (D46 answer
+ * 6, cleaned by `inviterNameForEmail`) and nothing else anybody wrote — no book title, no workspace name. A send that
+ * fails leaves the invitation standing; the OWNER copies the link.
  *
  * AUDIT: `INVITE_CREATED`, `INVITE_REVOKED`, `INVITE_ACCEPTED` and `COLLABORATOR_BOOKS_CHANGED`, ids, codes and
  * counts; never the address, never the token.
@@ -58,6 +66,11 @@ import { assertFeature } from './entitlements';
 import { emailsOn } from './account-email';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** A unique constraint refused the write (Prisma's P2002): answered as a 409 by name, never a 500. */
+function isUniqueViolation(err: unknown): boolean {
+    return typeof err === 'object' && err !== null && (err as { code?: unknown }).code === 'P2002';
+}
 const EMAIL_MAX = 320;
 
 export type InviteStatus = 'PENDING' | 'ACCEPTED' | 'REVOKED' | 'EXPIRED';
@@ -147,35 +160,49 @@ export async function createInvite(ctx: WorkspaceRequestContext, input: CreateIn
     const days = input.days ?? INVITE_TTL_DAYS_DEFAULT;
     if (!Number.isInteger(days) || days < 1 || days > INVITE_TTL_DAYS_MAX) throw new ValidationError('Choose how long the invitation lasts.', { reason: 'DAYS_INVALID', max: INVITE_TTL_DAYS_MAX });
     const token = randomBytes(32).toString('base64url');
-    const { row, now } = await runInWorkspaceContext(ctx, async (db) => {
+    const { row, now, inviterName } = await runInWorkspaceContext(ctx, async (db) => {
+        await InviteRepository.lockCollaborators(db, ctx.workspaceId);
         await assertFeature(db, ctx, 'COLLABORATORS');
         const bookIds = await requireInvitableBooks(db, ctx.workspaceId, input.bookIds ?? []);
-        const now = new Date();
-        if ((await InviteRepository.countPending(db, ctx.workspaceId, now)) >= INVITES_PENDING_MAX) {
+        if (await MembershipRepository.hasMemberWithEmail(db, ctx.workspaceId, email)) throw new ConflictError('That address is already a member.', { reason: 'ALREADY_MEMBER' });
+        const now = await InviteRepository.dbNow(db);
+        // One open invitation an address: this one replaces any still open (expired or not).
+        const replaced = await InviteRepository.listOpenForEmail(db, ctx.workspaceId, email);
+        for (const old of replaced) await InviteRepository.revoke(db, ctx.workspaceId, old.id, now);
+        const pending = await InviteRepository.countPending(db, ctx.workspaceId, now);
+        if (pending >= INVITES_PENDING_MAX) {
             throw new ConflictError('Too many invitations are open.', { reason: 'INVITES_FULL', max: INVITES_PENDING_MAX });
         }
-        if ((await MembershipRepository.countCollaborators(db, ctx.workspaceId)) >= COLLABORATORS_MAX) {
+        if ((await MembershipRepository.countCollaborators(db, ctx.workspaceId)) + pending >= COLLABORATORS_MAX) {
             throw new ConflictError('This workspace has as many collaborators as it may.', { reason: 'COLLABORATORS_FULL', max: COLLABORATORS_MAX });
         }
-        const members = await MembershipRepository.listForWorkspace(db, ctx.workspaceId);
-        if (members.some((m) => m.user.email === email)) throw new ConflictError('That address is already a member.', { reason: 'ALREADY_MEMBER' });
-        const row = await InviteRepository.create(db, {
-            workspaceId: ctx.workspaceId,
-            email,
-            tokenHash: inviteTokenHash(token),
-            collaboratorKind: kind,
-            bookIds,
-            invitedById: ctx.userId,
-            expiresAt: new Date(now.getTime() + days * DAY_MS),
-        });
-        await logEvent(ctx, { action: 'INVITE_CREATED', entityType: 'WorkspaceInvite', entityId: row.id, details: { kind, books: bookIds.length, days } }, { db });
-        return { row, now };
+        let row;
+        try {
+            row = await InviteRepository.create(db, {
+                workspaceId: ctx.workspaceId,
+                email,
+                tokenHash: inviteTokenHash(token),
+                collaboratorKind: kind,
+                bookIds,
+                invitedById: ctx.userId,
+                expiresAt: new Date(now.getTime() + days * DAY_MS),
+            });
+        } catch (err) {
+            if (isUniqueViolation(err)) throw new ConflictError('An invitation to that address is already open.', { reason: 'INVITE_OPEN' });
+            throw err;
+        }
+        for (const old of replaced) {
+            await logEvent(ctx, { action: 'INVITE_REVOKED', entityType: 'WorkspaceInvite', entityId: old.id, details: { kind: old.collaboratorKind, reason: 'REPLACED', by: row.id } }, { db });
+        }
+        await logEvent(ctx, { action: 'INVITE_CREATED', entityType: 'WorkspaceInvite', entityId: row.id, details: { kind, books: bookIds.length, days, replaced: replaced.length } }, { db });
+        const inviter = await UserRepository.displayName(db, ctx.userId);
+        return { row, now, inviterName: inviter };
     });
     const link = inviteLink(token);
     let emailed = false;
     if (deps.send || emailsOn()) {
         try {
-            emailed = (await (deps.send ?? sendEmail)(inviteEmail(email, { inviteUrl: link, days }))).delivered;
+            emailed = (await (deps.send ?? sendEmail)(inviteEmail(email, { inviteUrl: link, days, inviterName }))).delivered;
         } catch (err) {
             logger.warn('invite.email_failed', { inviteId: row.id, code: err instanceof Error ? err.name : 'unknown' });
         }
@@ -185,8 +212,7 @@ export async function createInvite(ctx: WorkspaceRequestContext, input: CreateIn
 
 export async function listInvites(ctx: WorkspaceRequestContext): Promise<{ invites: InviteView[]; truncated: boolean }> {
     await assertPermission(ctx, 'members.manage');
-    const rows = await runInWorkspaceContext(ctx, (db) => InviteRepository.list(db, ctx.workspaceId));
-    const now = new Date();
+    const { rows, now } = await runInWorkspaceContext(ctx, async (db) => ({ rows: await InviteRepository.list(db, ctx.workspaceId), now: await InviteRepository.dbNow(db) }));
     return { invites: rows.slice(0, INVITES_LIST_MAX).map((r) => toView(r, now)), truncated: rows.length > INVITES_LIST_MAX };
 }
 
@@ -195,7 +221,7 @@ export async function revokeInvite(ctx: WorkspaceRequestContext, inviteId: strin
     return runInWorkspaceContext(ctx, async (db) => {
         const row = await InviteRepository.find(db, ctx.workspaceId, inviteId);
         if (!row) throw new NotFoundError('Invitation not found.');
-        const now = new Date();
+        const now = await InviteRepository.dbNow(db);
         if ((await InviteRepository.revoke(db, ctx.workspaceId, inviteId, now)) === 0) {
             return { id: inviteId, status: statusOf(row, now) };
         }
@@ -264,16 +290,24 @@ export async function redeemInvite(ctx: UserRequestContext, token: string): Prom
     const kind = invite.collaboratorKind;
     const scope = { workspaceId: invite.workspaceId, requestId: ctx.requestId, userId: ctx.userId };
     return runInWorkspaceContext(scope, async (db) => {
+        await InviteRepository.lockCollaborators(db, invite.workspaceId);
         await assertFeature(db, scope, 'COLLABORATORS');
         if (await MembershipRepository.findForUser(db, invite.workspaceId, ctx.userId)) refuse('ALREADY_MEMBER');
         const live = invite.bookIds.length === 0 ? [] : (await BookRepository.list(db, invite.workspaceId, invite.bookIds.length, invite.bookIds)).filter((b) => !b.sample).map((b) => b.id);
         if (live.length === 0) refuse('INVITE_BOOKS_GONE');
         if ((await MembershipRepository.countCollaborators(db, invite.workspaceId)) >= COLLABORATORS_MAX) refuse('COLLABORATORS_FULL');
-        const now = new Date();
+        const now = await InviteRepository.dbNow(db);
         if (invite.expiresAt.getTime() <= now.getTime()) refuse('INVITE_EXPIRED');
         // THE CLAIM: one conditional update; a second redemption racing this one finds nothing open.
         if ((await InviteRepository.claim(db, invite.workspaceId, invite.id, ctx.userId, now)) === 0) refuse('INVITE_USED');
-        const membership = await MembershipRepository.create(db, { workspaceId: invite.workspaceId, userId: ctx.userId, role: COLLABORATOR_ROLE[kind], collaboratorKind: kind });
+        let membership: { id: string };
+        try {
+            membership = await MembershipRepository.create(db, { workspaceId: invite.workspaceId, userId: ctx.userId, role: COLLABORATOR_ROLE[kind], collaboratorKind: kind });
+        } catch (err) {
+            // A membership made by another path meanwhile (the lock serialises redemptions, not every writer): a 409.
+            if (isUniqueViolation(err)) refuse('ALREADY_MEMBER');
+            throw err;
+        }
         await BookGrantRepository.replace(db, invite.workspaceId, membership.id, live);
         await logEvent(scope, { action: 'INVITE_ACCEPTED', entityType: 'WorkspaceInvite', entityId: invite.id, details: { membershipId: membership.id, kind, books: live.length } }, { db });
         return { workspaceSlug: workspace.slug, bookIds: live };
