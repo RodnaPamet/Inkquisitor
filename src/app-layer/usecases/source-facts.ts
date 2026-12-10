@@ -53,7 +53,7 @@ import { FACT_STATUSES, FACTS_PER_VIEW_MAX, fieldAnsweredBy, type FactStatus } f
 import { OverrideInput } from '@/app-layer/schemas/sources';
 import { SOURCE_NO, SOURCE_YES } from '@/lib/interview/generators/wording';
 import { requireBook } from './bible-common';
-import { assertSourceWritable, bookSourceSet, LIBRARY_READ_MAX, requireSource } from './source-common';
+import { assertSeriesWritable, assertSourceWritable, bookSourceSet, LIBRARY_READ_MAX, requireSource } from './source-common';
 import { factCounts } from './source-library';
 import { assertBookWritable, requireWritableBook } from './book-writability';
 
@@ -207,11 +207,10 @@ export async function listBookFacts(ctx: WorkspaceRequestContext, bookId: string
     });
 }
 
-/** The series library's facts (`bible.view`). */
+/** The series library's facts (`series.view`: every member and a co-author, D46 answer 12). */
 export async function listSeriesFacts(ctx: WorkspaceRequestContext, query: FactsQuery = {}): Promise<FactsPage> {
     await assertPermission(ctx, 'bible.view');
-    // Phase 7.3 (D46): the series library is the workspace's: a collaborator does not read it.
-    await assertPermission(ctx, 'workspace.shared');
+    await assertPermission(ctx, 'series.view');
     return runInWorkspaceContext(ctx, async (db) => {
         const series = await SourceLibraryRepository.findSeries(db, ctx.workspaceId);
         const ids = series ? (await SourceRepository.listForLibrary(db, ctx.workspaceId, series.id, LIBRARY_READ_MAX)).map((s) => s.id) : [];
@@ -263,9 +262,14 @@ export async function decideFact(ctx: WorkspaceRequestContext, factId: string, d
     await assertPermission(ctx, 'bible.edit');
     if (decision !== 'CONFIRM' && decision !== 'REJECT') throw new ValidationError('Unknown decision.', { reason: 'DECISION_INVALID' });
     return runInWorkspaceContext(ctx, async (db) => {
-        // The 7.1 review (#97): a book library's fact is decided only while its book is writable.
+        // A fact out of the caller's reach is the same 404 as an unknown one, asked BEFORE the book's writability (a 403
+        // there would tell a collaborator the fact exists); then the 7.1 review (#97): a book library's fact is decided
+        // only while its book is writable; and a series fact only by a full member (D46 answer 12).
         const peek = /^[a-z0-9]{1,64}$/.test(factId) ? await StoryFactRepository.find(db, ctx.workspaceId, factId) : null;
-        if (peek?.sourceId) await assertSourceWritable(db, ctx, peek.sourceId);
+        if (!peek) throw new NotFoundError('Fact not found.');
+        const reached = await requireSource(db, ctx, peek.sourceId);
+        await assertSourceWritable(db, ctx, peek.sourceId);
+        await assertSeriesWritable(ctx, reached);
         const fact = await requireFact(db, ctx, factId);
         if (fact.supersededAt) throw new ConflictError('This fact has been replaced.', { reason: 'FACT_SUPERSEDED' });
         await decideFactInTx(db, ctx, fact, decision);

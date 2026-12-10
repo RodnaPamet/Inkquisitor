@@ -30,7 +30,10 @@ import { seedMaterials } from '../helpers/materials';
 import { createShareLink, listShareLinks, openShareLink, revokeShareLink, shareTokenHash } from '@/app-layer/usecases/share-links';
 import { recordPresence } from '@/app-layer/usecases/presence';
 import { listMembers } from '@/app-layer/usecases/members';
-import { listSeriesSources } from '@/app-layer/usecases/source-library';
+import { dispatchIngestion, listBookSources, listSeriesSources, removeSource, uploadSource } from '@/app-layer/usecases/source-library';
+import { decideFact, listSeriesFacts } from '@/app-layer/usecases/source-facts';
+import { getSource } from '@/app-layer/usecases/source-library';
+import { CLEAN_SCAN, ingestText } from '../helpers/sources';
 import { startWorkspaceExport } from '@/app-layer/usecases/workspace-export';
 import { getAuthorBio } from '@/app-layer/usecases/materials';
 import { closeRound, getInterview, nextRound, startInterview } from '@/app-layer/usecases/interviews';
@@ -220,10 +223,10 @@ describe('a collaborator reaches its books and nothing else', () => {
         expect(await statusOf(createShareLink(ctx, bookA, { subject: 'BIBLE' }))).toBe(403);
     });
 
-    it.each(['CO_AUTHOR', 'EDITOR', 'BETA_READER'] as const)('%s: no members, series library, author bio or workspace export', async (kind) => {
+    it.each(['CO_AUTHOR', 'EDITOR', 'BETA_READER'] as const)('%s: no members, author bio or workspace export; the series library a co-author\'s to read only', async (kind) => {
         const ctx = reach.get(kind)!;
         expect(await statusOf(listMembers(ctx))).toBe(403);
-        expect(await statusOf(listSeriesSources(ctx))).toBe(403);
+        expect(await statusOf(listSeriesSources(ctx))).toBe(kind === 'CO_AUTHOR' ? 200 : 403);
         expect(await statusOf(getAuthorBio(ctx))).toBe(403);
         expect(await statusOf(startWorkspaceExport(ctx, { passphrase: 'a long enough passphrase' }))).toBe(403);
         expect(await statusOf(createBook(ctx, { title: 'Mine' }))).toBe(403);
@@ -253,6 +256,33 @@ describe('a collaborator reaches its books and nothing else', () => {
         await deleteBook(owner, doomed);
         expect((await listBooks(ctx)).books).toEqual([]);
         expect(await statusOf(getBook(ctx, doomed))).toBe(404);
+    });
+});
+
+describe('the series library (D46 answer 12)', () => {
+    it('a co-author reads its sources and facts and changes nothing; an editor collaborator and a beta reader reach none of it', async () => {
+        const owner = workspaceCtx(await createAccount());
+        const bookId = (await createBook(owner, { title: 'Series book' })).id;
+        const seriesSourceId = await ingestText(owner, { kind: 'series' }, 'Book one. Mara Seriesq wants to leave the guild for good.', 'book-one.txt');
+        const fact = (await listSeriesFacts(owner)).facts[0];
+        expect(fact).toBeDefined();
+        const co = await inviteAndAccept(owner, 'CO_AUTHOR', [bookId]);
+        expect((await listSeriesSources(co)).sources.map((x) => x.id)).toEqual([seriesSourceId]);
+        expect((await listSeriesFacts(co)).facts.map((f) => f.id)).toContain(fact.id);
+        expect((await getSource(co, seriesSourceId)).id).toBe(seriesSourceId);
+        expect((await listBookSources(co, bookId)).series?.map((x) => x.id)).toEqual([seriesSourceId]);
+        // Reading is all: no upload, removal, ingestion or decision in the series library.
+        expect(await statusOf(uploadSource(co, { kind: 'series' }, { bytes: new TextEncoder().encode('More.'), filename: 'more.txt' }, { scan: CLEAN_SCAN }))).toBe(403);
+        expect(await statusOf(removeSource(co, seriesSourceId))).toBe(403);
+        expect(await statusOf(dispatchIngestion(co, seriesSourceId, { confirmWorstCaseMicroUsd: 1 }))).toBe(403);
+        expect(await statusOf(decideFact(co, fact.id, 'CONFIRM'))).toBe(403);
+        for (const kind of ['EDITOR', 'BETA_READER'] as const) {
+            const ctx = await inviteAndAccept(owner, kind, [bookId]);
+            expect(await statusOf(listSeriesSources(ctx))).toBe(403);
+            expect(await statusOf(listSeriesFacts(ctx))).toBe(403);
+            expect(await statusOf(getSource(ctx, seriesSourceId))).toBe(404);
+            expect((await listBookSources(ctx, bookId)).series).toEqual([]);
+        }
     });
 });
 

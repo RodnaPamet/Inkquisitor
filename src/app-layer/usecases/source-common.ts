@@ -8,6 +8,13 @@
  * the bible. A book DRAWS ON its own library's sources and the series sources
  * it opted into (D26) — and on nothing else: no other book's library, no
  * series source it did not choose, nothing of another workspace (RLS).
+ *
+ * A COLLABORATOR (Phase 7.3, D46 answer 12) reaches its granted books' sources;
+ * a CO-AUTHOR also READS the series library (`series.view`) — its sources, its
+ * facts, and the series sources its books draw on — and never changes it: every
+ * write to a series source asks `assertSeriesWritable` (`workspace.shared`, a
+ * full member's). An editor collaborator and a beta reader reach no series
+ * source at all (404).
  */
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { BookRepository } from '@/app-layer/repositories/book.repository';
@@ -16,6 +23,7 @@ import { BookSeriesSourceRepository, SourceLibraryRepository, SourceRepository, 
 import type { PrismaTx } from '@/lib/db/rls-middleware';
 import { NotFoundError } from '@/lib/errors/types';
 import { SOURCES_PER_LIBRARY_MAX } from '@/lib/sources/vocabulary';
+import { assertPermission } from '@/app-layer/policies/permission.policy';
 import { assertBookWritable } from './book-writability';
 
 /** A library row read at most: its cap, with room for the superseded versions a library may still hold. */
@@ -25,9 +33,12 @@ export const LIBRARY_READ_MAX = SOURCES_PER_LIBRARY_MAX + 1;
 export async function requireSource(db: PrismaTx, ctx: WorkspaceRequestContext, sourceId: string): Promise<SourceRow> {
     const source = await SourceRepository.find(db, ctx.workspaceId, sourceId);
     if (!source) throw new NotFoundError('Source not found.');
-    // Phase 7.3 (D46): a collaborator reaches its granted books' sources and never the workspace's series library.
-    if (isBookScoped(ctx) && (source.library.scope !== 'BOOK' || !source.library.bookId || !bookInScope(ctx, source.library.bookId))) {
-        throw new NotFoundError('Source not found.');
+    // Phase 7.3 (D46): a collaborator reaches its granted books' sources, and the series library only to read it (a
+    // co-author, `series.view`, answer 12). Out of reach is the same 404 as unknown.
+    if (isBookScoped(ctx)) {
+        const inGrantedBook = source.library.scope === 'BOOK' && !!source.library.bookId && bookInScope(ctx, source.library.bookId);
+        const seriesRead = source.library.scope === 'SERIES' && ctx.permissions.series.view;
+        if (!inGrantedBook && !seriesRead) throw new NotFoundError('Source not found.');
     }
     if (source.library.scope === 'BOOK') {
         const book = source.library.bookId ? await BookRepository.find(db, ctx.workspaceId, source.library.bookId) : null;
@@ -46,6 +57,15 @@ export async function assertSourceWritable(db: PrismaTx, ctx: WorkspaceRequestCo
     if (source?.library.scope === 'BOOK' && source.library.bookId) await assertBookWritable(db, ctx, source.library.bookId);
 }
 
+/**
+ * Phase 7.3 (D46 answer 12): a write to a SERIES source (its ingestion, its removal, a decision on one of its facts) is
+ * a change to the workspace's series library: a full member's alone (`workspace.shared`). A co-author reads it and is
+ * refused here with the audited 403. A book's own source is the book's (its writability is `assertSourceWritable`).
+ */
+export async function assertSeriesWritable(ctx: WorkspaceRequestContext, source: Pick<SourceRow, 'library'>): Promise<void> {
+    if (source.library.scope === 'SERIES') await assertPermission(ctx, 'workspace.shared');
+}
+
 export interface BookSourceSet {
     /** The book's own library's sources. */
     bookSourceIds: string[];
@@ -57,9 +77,9 @@ export interface BookSourceSet {
 export async function bookSourceSet(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string): Promise<BookSourceSet> {
     const library = await SourceLibraryRepository.findForBook(db, ctx.workspaceId, bookId);
     const own = library ? await SourceRepository.listForLibrary(db, ctx.workspaceId, library.id, LIBRARY_READ_MAX) : [];
-    // Phase 7.3 (D46): a collaborator's context draws on the book's own library only: the series library is the
-    // workspace's (owner question: whether a collaborator should see the series sources its book opted into).
-    if (isBookScoped(ctx)) return { bookSourceIds: own.map((s) => s.id), seriesSourceIds: [] };
+    // Phase 7.3 (D46): a collaborator's context draws on the book's own library only, unless it may read the series
+    // library (a co-author, answer 12): then on the series sources the book opted into, as a full member's does.
+    if (isBookScoped(ctx) && !ctx.permissions.series.view) return { bookSourceIds: own.map((s) => s.id), seriesSourceIds: [] };
     const optedIds = await BookSeriesSourceRepository.listForBook(db, ctx.workspaceId, bookId, LIBRARY_READ_MAX);
     // An opt-in names a series source: re-read so a stale id never widens the set.
     const opted = await SourceRepository.listByIds(db, ctx.workspaceId, optedIds);

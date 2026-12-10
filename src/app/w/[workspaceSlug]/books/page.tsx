@@ -30,7 +30,7 @@ export default async function BooksPage({ params }: { params: Promise<{ workspac
             books={books}
             truncated={truncated}
             canEdit={ctx.permissions.books.create}
-            canSeeSeries={ctx.permissions.workspace.shared}
+            canSeeSeries={ctx.permissions.series.view}
             canManageDeleted={ctx.permissions.books.delete}
             planAccess={planAccess}
             readOnlyIds={readOnlyIds}
