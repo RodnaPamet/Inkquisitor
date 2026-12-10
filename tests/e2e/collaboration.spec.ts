@@ -87,6 +87,8 @@ test('invite → sign in as the invited address → comment → editor question 
     await editorMain.locator('#editor-question-text').fill(question);
     await editorMain.locator('#editor-question-submit').click();
     await expect(editorMain.getByTestId('editor-questions').locator('[data-status="QUEUED"]')).toContainText(question, { timeout: 10_000 });
+    // The queue's toast may still be leaving (a toast mid-fade reads as low contrast to axe): wait for it to go.
+    await expect(editor.locator('[data-sonner-toast]')).toHaveCount(0, { timeout: 15_000 });
     await expectNoAxeViolations(editor, 'interview with editor questions (editor)');
 
     // The author sees the comment.
@@ -127,6 +129,7 @@ test('a read-only share link opens signed out and shows the bible as text', asyn
     await main.locator('#share-create').click();
     const link = await main.locator('#share-link').inputValue();
     expect(link).toMatch(/\/share#t=[A-Za-z0-9_-]{43}$/);
+    await expect(page.locator('[data-sonner-toast]')).toHaveCount(0, { timeout: 15_000 });
     await expectNoAxeViolations(page, 'sharing');
 
     const anonymous = await browser.newContext({ baseURL: STUB_BASE_URL });
