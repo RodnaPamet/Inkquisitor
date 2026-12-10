@@ -34,6 +34,7 @@
     "prose:usefulness": "tsx scripts/prose-usefulness.ts",
     "export:goldens": "SKIP_ENV_VALIDATION=1 tsx scripts/export-goldens.ts",
     "redteam:injection": "tsx scripts/injection-redteam.ts",
+    "launch:check": "SKIP_ENV_VALIDATION=1 LOG_LEVEL=silent tsx scripts/launch-checklist.ts",
     "docs:build": "npm --prefix site ci --no-audit --no-fund && npm --prefix site run build"
   },
   "dependencies": {

@@ -65,6 +65,11 @@ the pull request) or answered (say why it stays as it is).
 
 ## Sign-off
 
+The launch checklist (`npm run launch:check`, gate `output-review`) reads the Findings table and this one: it passes
+only when the Findings table has at least one row, every finding names its fix or answer and a closing date
+(`YYYY-MM-DD`), and both rows below carry the date reviewed, the commit reviewed (a git hash) and the date all
+findings closed. Keep the column order.
+
 | Reviewer | Date reviewed | Commit reviewed | All findings closed (date) |
 |---|---|---|---|
 | Literary agent | | | |

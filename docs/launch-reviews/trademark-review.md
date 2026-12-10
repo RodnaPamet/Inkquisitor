@@ -61,6 +61,10 @@ None of the trademark statuses above has been verified; that is counsel's questi
 
 ## Sign-off
 
+The launch checklist (`npm run launch:check`, gate `trademark-review`) reads the last row of this table: counsel's
+name (never an email address), the date (`YYYY-MM-DD`), the commit reviewed (a git hash), the changes asked for
+(`none` when none) and, when changes were asked, the pull request that made them. Keep the column order.
+
 | Counsel | Date | Commit reviewed | Changes asked for | Done (pull request) |
 |---|---|---|---|---|
 | | | | | |
