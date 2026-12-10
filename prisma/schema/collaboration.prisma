@@ -1,0 +1,186 @@
+// ─────────────────────────────────────────────────────────────────
+//  Collaboration and sharing (Phase 7.3, decision D45).
+//
+//  Every table here is workspace-scoped (row-level security, the
+//  workspace's cascade). Every new code is TEXT held by a CHECK, never an
+//  enum value (7.H item 10: no two-deploy enum change). A collaborator is
+//  an ordinary `WorkspaceMembership` whose `collaboratorKind` is set and
+//  whose books are its `MembershipBookGrant` rows: a collaborator reads and
+//  acts in exactly those books (`src/lib/collaboration/scope.ts`), never
+//  the whole workspace.
+// ─────────────────────────────────────────────────────────────────
+
+/// One book a collaborator may reach. A membership with a `collaboratorKind` and no grant reaches NO book (zero is
+/// never "everything"); a membership with no `collaboratorKind` is a full member and has no grants (CHECK in the
+/// migration, by trigger: `membership_book_grant_collaborator_only`). Deleted with the membership, the book and the
+/// workspace.
+model MembershipBookGrant {
+  workspaceId  String
+  membershipId String
+  bookId       String
+  createdAt    DateTime @default(now())
+
+  workspace  Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  membership WorkspaceMembership @relation(fields: [workspaceId, membershipId], references: [workspaceId, id], onDelete: Cascade)
+  book       Book                @relation(fields: [workspaceId, bookId], references: [workspaceId, id], onDelete: Cascade)
+
+  @@id([membershipId, bookId])
+  @@index([workspaceId, membershipId])
+  @@index([workspaceId, bookId])
+}
+
+/// An invitation to collaborate on some of a workspace's books, by email (D45). The token is never stored: only its
+/// SHA-256 (`tokenHash`), so a database read cannot redeem one. Single-use (`acceptedAt`), expiring (`expiresAt`,
+/// at most `INVITE_TTL_DAYS_MAX`), revocable (`revokedAt`), and redeemed only by a signed-in account whose
+/// provider-VOUCHED address is `email` (`redeemInvite`): a leaked link is useless to anyone else.
+model WorkspaceInvite {
+  id               String    @id @default(cuid())
+  workspaceId      String
+  /// The invited address, lower-cased and trimmed, as `User.email` is stored.
+  email            String
+  tokenHash        String    @unique
+  /// `COLLABORATOR_KINDS` (CHECK): CO_AUTHOR, EDITOR or BETA_READER.
+  collaboratorKind String
+  /// The books the collaborator will reach (1..`INVITE_BOOKS_MAX`, CHECK). A book deleted since is left out at
+  /// redemption; an invite whose every book is gone is refused (`INVITE_BOOKS_GONE`).
+  bookIds          String[]
+  invitedById      String?
+  expiresAt        DateTime
+  acceptedAt       DateTime?
+  acceptedById     String?
+  revokedAt        DateTime?
+  createdAt        DateTime  @default(now())
+
+  workspace  Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  invitedBy  User?     @relation("WorkspaceInviteInvitedBy", fields: [invitedById], references: [id], onDelete: SetNull)
+  acceptedBy User?     @relation("WorkspaceInviteAcceptedBy", fields: [acceptedById], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, createdAt])
+  @@index([workspaceId, email])
+  @@index([invitedById])
+  @@index([acceptedById])
+}
+
+/// A comment thread on one subject of one book (D45): an element, a relation, a manuscript scene or an enrichment
+/// proposal (`subjectType`, CHECK; exactly the matching column set, CHECK). Every subject key is a same-book
+/// composite key that cascades, so a thread goes with its subject, its book and its workspace. Resolving is soft
+/// (`resolvedAt`), and a resolved thread is reopened by a reply or by "Reopen".
+model CommentThread {
+  id           String    @id @default(cuid())
+  workspaceId  String
+  bookId       String
+  /// ELEMENT, RELATION, SCENE or PROPOSAL (`COMMENT_SUBJECT_TYPES`; CHECK).
+  subjectType  String
+  elementId    String?
+  relationId   String?
+  sceneId      String?
+  proposalId   String?
+  createdById  String?
+  resolvedAt   DateTime?
+  resolvedById String?
+  createdAt    DateTime  @default(now())
+  /// The newest comment's time (the list's order).
+  lastActivityAt DateTime @default(now())
+
+  workspace  Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  book       Book                @relation(fields: [workspaceId, bookId], references: [workspaceId, id], onDelete: Cascade)
+  element    BibleElement?       @relation(fields: [bookId, elementId], references: [bookId, id], onDelete: Cascade)
+  relation   BibleRelation?      @relation(fields: [bookId, relationId], references: [bookId, id], onDelete: Cascade)
+  scene      ManuscriptScene?    @relation(fields: [workspaceId, bookId, sceneId], references: [workspaceId, bookId, id], onDelete: Cascade)
+  proposal   EnrichmentProposal? @relation(fields: [workspaceId, bookId, proposalId], references: [workspaceId, bookId, id], onDelete: Cascade)
+  createdBy  User?               @relation("CommentThreadCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  resolvedBy User?               @relation("CommentThreadResolvedBy", fields: [resolvedById], references: [id], onDelete: SetNull)
+  comments   Comment[]
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, bookId, lastActivityAt])
+  @@index([bookId, elementId, lastActivityAt])
+  @@index([bookId, relationId, lastActivityAt])
+  @@index([workspaceId, bookId, sceneId, lastActivityAt])
+  @@index([workspaceId, bookId, proposalId, lastActivityAt])
+  @@index([createdById])
+  @@index([resolvedById])
+}
+
+/// One comment in a thread. `body` is author text: plain text through `plainBlock`, encrypted at rest
+/// (`encrypted-fields.ts`), never logged, never sent to a model. Its writer may edit (`editedAt`) or delete it.
+model Comment {
+  id          String    @id @default(cuid())
+  workspaceId String
+  bookId      String
+  threadId    String
+  authorId    String?
+  body        String
+  editedAt    DateTime?
+  createdAt   DateTime  @default(now())
+
+  workspace Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  thread    CommentThread @relation(fields: [workspaceId, threadId], references: [workspaceId, id], onDelete: Cascade)
+  author    User?         @relation("CommentAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, threadId, createdAt])
+  @@index([workspaceId, bookId])
+  @@index([authorId])
+}
+
+/// "Editor questions" (D45): a collaborator holding `interview.ask` adds their own question to an interview's queue.
+/// The author's next round asks the queue's questions first, worded EXACTLY as written (never re-worded by a model:
+/// the `Question` row is `origin` GENERATOR with `editorAsked`, so "Ask me this differently" refuses it), each one
+/// targeting one field of one element in the session's book, counted against the plan's question meter, held by the
+/// hard repetition gate, answered by the author and reconciled as every answer is (rules 1 and 2 unchanged).
+model EditorQuestion {
+  id          String    @id @default(cuid())
+  workspaceId String
+  bookId      String
+  sessionId   String
+  elementId   String
+  fieldKey    String
+  /// The question as the collaborator wrote it (encrypted; `plainBlock`).
+  text        String
+  /// The keyed dedupe key the `Question` row will carry (`questionDedupeKey`), no text.
+  dedupeKey   String
+  /// QUEUED, ASKED, WITHDRAWN or REPEAT (`EDITOR_QUESTION_STATUSES`; CHECK).
+  status      String    @default("QUEUED")
+  askedById   String?
+  /// The question it became (once ASKED).
+  questionId  String?
+  createdAt   DateTime  @default(now())
+  settledAt   DateTime?
+
+  workspace Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  session   InterviewSession @relation(fields: [workspaceId, bookId, sessionId], references: [workspaceId, bookId, id], onDelete: Cascade)
+  element   BibleElement     @relation(fields: [bookId, elementId], references: [bookId, id], onDelete: Cascade)
+  question  Question?        @relation(fields: [workspaceId, sessionId, questionId], references: [workspaceId, sessionId, id], onDelete: Cascade)
+  askedBy   User?            @relation("EditorQuestionAskedBy", fields: [askedById], references: [id], onDelete: SetNull)
+
+  @@unique([workspaceId, sessionId, questionId])
+  @@index([workspaceId, sessionId, status, createdAt])
+  @@index([workspaceId, bookId])
+  @@index([bookId, elementId])
+  @@index([askedById])
+}
+
+/// A read-only share link for one book's bible or one of its maps (D45). The token is never stored, only its SHA-256;
+/// expiring (at most `SHARE_LINK_TTL_DAYS_MAX`) and revocable. Read by anyone holding the link, signed out, through
+/// `readSharedBook` alone: one book, no edit, no AI.
+model ShareLink {
+  id          String    @id @default(cuid())
+  workspaceId String
+  bookId      String
+  /// BIBLE or MAP (`SHARE_SUBJECTS`; CHECK).
+  subject     String
+  /// The map's kind for a MAP link (RELATIONSHIP, PLOT, TIMELINE; CHECK), NULL for the bible.
+  mapKind     String?
+  tokenHash   String    @unique
+  expiresAt   DateTime
+  revokedAt   DateTime?
+  createdById String?
+  createdAt   DateTime  @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  book      Book      @relation(fields: [workspaceId, bookId], references: [workspaceId, id], onDelete: Cascade)
+  createdBy User?     @relation("ShareLinkCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, bookId, createdAt])
+  @@index([createdById])
+}

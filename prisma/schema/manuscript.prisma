@@ -205,6 +205,8 @@ model ManuscriptScene {
   /// `ManuscriptScene_chapterId_rank_live_key` (WHERE "deletedAt" IS NULL, in
   /// the 5.H-a migration; Prisma cannot spell it, so never add a `@@unique`
   /// for it). A deleted scene keeps its old rank, which a live one may take.
+  /// Phase 7.3 (D45): comment threads on this scene.
+  commentThreads CommentThread[]
   @@index([chapterId, rank])
   @@unique([workspaceId, id])
   @@unique([workspaceId, bookId, id])
