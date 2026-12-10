@@ -194,7 +194,9 @@ export async function runLifecycleEmailDispatch(deps: LifecycleDeps = {}): Promi
 export type LifecycleSendOutcome = 'SENT' | 'GONE' | 'ALREADY_SETTLED' | LifecycleEmailReason;
 
 async function topicOf(db: PrismaTx, workspaceId: string): Promise<ReminderTopic | null> {
-    const [book] = await BookRepository.list(db, workspaceId, 1);
+    // The author's own most recently updated book, never the sample book (the product's content, not theirs to be
+    // reminded of): a workspace holds one live sample at most, so two rows always hold an own book when there is one.
+    const book = (await BookRepository.list(db, workspaceId, 2)).find((b) => !b.sample);
     if (!book) return null;
     const topic = nextTopic({
         counts: await BibleElementRepository.countByKind(db, workspaceId, book.id),

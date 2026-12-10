@@ -108,6 +108,8 @@ export interface ReminderTopic {
  * plain text into a link, and a link in the product's email that the product did not build is how a name written by
  * one member would become a link in another member's inbox.
  */
+const DOTTED_WORD = /[\p{L}\p{N}][.。．｡]\p{L}{2,}/u;
+
 export function reminderElementName(name: string | null | undefined): string | null {
     if (typeof name !== 'string') return null;
     const line = name
@@ -118,7 +120,13 @@ export function reminderElementName(name: string | null | undefined): string | n
         .replace(/\s+/g, ' ')
         .trim();
     if (line.length === 0) return null;
-    if (addressesIn(line).length > 0 || /[a-z][a-z0-9+.-]*:\/\//i.test(line) || /\bwww\./i.test(line) || line.includes('@')) return null;
+    // Judged as a mail app would read it: compatibility forms folded (a full-width "ｅｖｉｌ．ｃｏｍ" is evil.com) and
+    // invisible joiners out (they hide a dot's neighbours from a pattern, not from a linkifier).
+    const read = line.normalize('NFKC').replace(/[­​-‍⁠﻿]/g, '');
+    if (addressesIn(read).length > 0 || /[a-z][a-z0-9+.-]*:\/\//i.test(read) || /\bwww\./i.test(read) || read.includes('@')) return null;
+    // ANY dotted word ending in two or more letters, not only the top-level domains `addressesIn` knows: a mail app
+    // links "evil.zip" and "evil.finance" as readily as "evil.com". ("Dr. Marrow" and "J.R.R. Tolkien" are no such word.)
+    if (DOTTED_WORD.test(read)) return null;
     return truncateGraphemes(line, REMINDER_ELEMENT_NAME_MAX);
 }
 

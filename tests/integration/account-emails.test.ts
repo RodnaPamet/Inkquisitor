@@ -14,6 +14,8 @@ import { getEmailPreferences, setEmailPreference, setPreferenceByToken } from '@
 import { LIFECYCLE_CURSOR, dispatchWorkspace, runLifecycleEmail, runLifecycleEmailDispatch } from '@/app-layer/usecases/lifecycle-email';
 import { resolveSocialSignIn } from '@/app-layer/usecases/sign-up';
 import { createBook } from '@/app-layer/usecases/books';
+import { createSampleBook } from '@/app-layer/usecases/onboarding';
+import { sampleBookBundle } from '@/lib/onboarding/sample-book';
 import { createElement, updateElement } from '@/app-layer/usecases/bible-elements';
 import { signUnsubscribe } from '@/lib/email/unsubscribe-token';
 import { REMINDER_ELEMENT_NAME_MAX, REMINDER_IDLE_DAYS } from '@/lib/email/vocabulary';
@@ -226,6 +228,32 @@ describe('lifecycle emails', () => {
         expect(mail3.sent[0].text).not.toContain('evil.example');
         expect(mail3.sent[0].html).not.toContain('evil.example');
         expect(mail3.sent[0].text).toContain(getTemplate('CHARACTER').label);
+    });
+
+    it('never names the sample book: the reminder is about the author\'s own book, or names no topic', async () => {
+        const now = new Date();
+        // The sample book is the most recently updated book here, and the author's own book is older.
+        const own = await idleAuthor();
+        const sample = await createSampleBook(own.ctx);
+        expect((await prisma.book.findMany({ where: { workspaceId: own.account.workspaceId }, orderBy: { updatedAt: 'desc' }, select: { id: true } }))[0].id).toBe(sample.bookId);
+        const first = await dispatchWorkspace(own.account.workspaceId, now);
+        const mail = recorder();
+        expect(await runLifecycleEmail({ workspaceId: own.account.workspaceId, emailId: first.claimed[0] }, { ...mail, now })).toBe('SENT');
+        expect(mail.sent[0].text).toContain(`“${CHARACTER}”`);
+        for (const sampleName of sampleBookBundle().elements.map((e) => e.name).filter((n) => n !== 'Premise')) expect(mail.sent[0].text).not.toContain(sampleName);
+
+        // Only the sample book: there is nothing of the author's to pick up, so no topic is named.
+        const only = await createAccount();
+        await createSampleBook(workspaceCtx(only));
+        await runWithoutRls({ reason: 'test' }, (db) =>
+            db.workspaceMembership.updateMany({ where: { workspaceId: only.workspaceId, userId: only.userId }, data: { createdAt: new Date(Date.now() - (REMINDER_IDLE_DAYS + 1) * DAY) } }),
+        );
+        await setEmailPreference(userCtx(only.userId), { category: 'SESSION_REMINDER', subscribed: true });
+        const second = await dispatchWorkspace(only.workspaceId, now);
+        const mail2 = recorder();
+        expect(await runLifecycleEmail({ workspaceId: only.workspaceId, emailId: second.claimed[0] }, { ...mail2, now })).toBe('SENT');
+        for (const e of sampleBookBundle().elements) if (e.name !== 'Premise') expect(mail2.sent[0].text).not.toContain(e.name);
+        expect(mail2.sent[0].text).not.toMatch(/“[^”]*”/);
     });
 
     it('re-checks at send: an unsubscribe between the claim and the send skips it', async () => {

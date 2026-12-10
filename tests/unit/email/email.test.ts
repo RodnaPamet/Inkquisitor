@@ -153,7 +153,22 @@ describe('email templates', () => {
     });
 
     it('a name a mail client would turn into a link is not printed: the labels alone', () => {
-        for (const linky of ['visit evil.example.com', 'https://evil.example/x', 'www.evil.example', 'me@evil.example', 'Call @handle', 'ftp://x']) {
+        for (const linky of [
+            'visit evil.example.com',
+            'https://evil.example/x',
+            'www.evil.example',
+            'me@evil.example',
+            'Call @handle',
+            'ftp://x',
+            // A top-level domain outside the closed list the enrichment check knows: a mail app links these too.
+            'Claim it at evil.zip',
+            'evil.finance/login',
+            'see evil.рф',
+            // Compatibility forms and invisible joiners: the same address to a linkifier.
+            'ｅｖｉｌ．ｃｏｍ',
+            'evil​.com',
+            'evil。com',
+        ]) {
             expect([linky, reminderElementName(linky)]).toEqual([linky, null]);
             const m = sessionReminderEmail('a@example.test', { idleDays: 3, topic: { kindLabel: 'Character', fieldLabel: 'Want', elementName: linky }, links });
             expect(m.text).toContain('A good place to pick up: Character, Want.');
@@ -163,6 +178,7 @@ describe('email templates', () => {
         // An ordinary name with a full stop or an initial is still a name.
         expect(reminderElementName('Dr. J. Marrow')).toBe('Dr. J. Marrow');
         expect(reminderElementName('St. Aldric the Younger')).toBe('St. Aldric the Younger');
+        expect(reminderElementName('J.R.R. Marrow, no. 3.14')).toBe('J.R.R. Marrow, no. 3.14');
     });
 
     it('a name is text: escaped in the HTML part, and a placeholder in it is never filled', () => {
