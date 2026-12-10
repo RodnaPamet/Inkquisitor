@@ -5,6 +5,7 @@
  */
 import type { Prisma } from '@prisma/client';
 import type { LifecycleEmailCategory, LifecycleEmailReason } from '@/lib/email/vocabulary';
+import { MEMBERSHIP_GRANTS_READ_MAX } from './membership.repository';
 
 type Db = Prisma.TransactionClient;
 
@@ -19,6 +20,23 @@ export interface LifecycleEmailRow {
 }
 
 const ROW = { id: true, workspaceId: true, userId: true, category: true, periodKey: true, status: true, createdAt: true } as const;
+
+/**
+ * A member as the lifecycle emails read one: with, for a collaborator (Phase 7.3, D46 answer 10), the books granted,
+ * so the reminder's topic and the weekly note's counts read only those books.
+ */
+const MEMBER_SELECT = {
+    userId: true,
+    role: true,
+    createdAt: true,
+    collaboratorKind: true,
+    bookGrants: { select: { bookId: true }, take: MEMBERSHIP_GRANTS_READ_MAX },
+} as const;
+
+/** The books a member's lifecycle emails may read: null for a full member (every book), the grants for a collaborator. */
+export function lifecycleBookScope(member: { collaboratorKind: string | null; bookGrants: ReadonlyArray<{ bookId: string }> }): string[] | null {
+    return member.collaboratorKind === null ? null : member.bookGrants.map((g) => g.bookId);
+}
 
 export const LifecycleEmailRepository = {
     /**
@@ -63,11 +81,11 @@ export const LifecycleEmailRepository = {
 
     /** The members a lifecycle email may be about, oldest first (app_user reads a user's id, name and email only). */
     members(db: Db, workspaceId: string, take: number) {
-        return db.workspaceMembership.findMany({ where: { workspaceId }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take, select: { userId: true, role: true, createdAt: true } });
+        return db.workspaceMembership.findMany({ where: { workspaceId }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take, select: MEMBER_SELECT });
     },
 
     membership(db: Db, workspaceId: string, userId: string) {
-        return db.workspaceMembership.findUnique({ where: { workspaceId_userId: { workspaceId, userId } }, select: { userId: true, role: true, createdAt: true } });
+        return db.workspaceMembership.findUnique({ where: { workspaceId_userId: { workspaceId, userId } }, select: MEMBER_SELECT });
     },
 
     /**
@@ -138,12 +156,18 @@ export const LifecycleEmailRepository = {
      * A week's figures for one member: counts only, each by its `[workspaceId, author, createdAt]` index. The sample
      * book's versions (the product's, written when it was added) are never counted as the member's changes.
      */
-    async progress(db: Db, workspaceId: string, userId: string, from: Date, to: Date): Promise<{ questionsAnswered: number; bibleChanges: number; scenesSaved: number }> {
+    /**
+     * The member's week, counted. `bookScope` (Phase 7.3, D46 answer 10): a collaborator's granted books — only their
+     * rows are counted, so a book the collaborator no longer reaches never shapes their note; null (a full member)
+     * counts every book, as before.
+     */
+    async progress(db: Db, workspaceId: string, userId: string, from: Date, to: Date, bookScope: readonly string[] | null = null): Promise<{ questionsAnswered: number; bibleChanges: number; scenesSaved: number }> {
         const window = { gte: from, lt: to };
+        const inScope = bookScope === null ? {} : { bookId: { in: [...bookScope] } };
         const [questionsAnswered, bibleChanges, scenesSaved] = await Promise.all([
-            db.answer.count({ where: { workspaceId, answeredById: userId, status: 'ANSWERED', createdAt: window } }),
-            db.bibleEntryVersion.count({ where: { workspaceId, authorId: userId, createdAt: window, book: { sample: false } } }),
-            db.sceneVersion.count({ where: { workspaceId, authorId: userId, createdAt: window } }),
+            db.answer.count({ where: { workspaceId, answeredById: userId, status: 'ANSWERED', createdAt: window, ...(bookScope === null ? {} : { question: inScope }) } }),
+            db.bibleEntryVersion.count({ where: { workspaceId, authorId: userId, createdAt: window, book: { sample: false }, ...inScope } }),
+            db.sceneVersion.count({ where: { workspaceId, authorId: userId, createdAt: window, ...inScope } }),
         ]);
         return { questionsAnswered, bibleChanges, scenesSaved };
     },
