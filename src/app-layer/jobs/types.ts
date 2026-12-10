@@ -384,9 +384,8 @@ export const JOB_DEFAULTS: Record<JobName, JobDefaults> = {
         removeOnFail: 100,
     },
     'account-email': {
-        // A failed send (the mail server down) is retried twice. A retry mints a fresh link — a link is issued at
-        // most once per two minutes for an account, so a retry inside that gap sends nothing rather than a second
-        // email; the person asks again.
+        // A failed send (the mail server down) is retried twice. The welcome email carries no token and nothing to
+        // confirm, so a retry sends the same email; a send that succeeded is never repeated (the job completed).
         attempts: 3,
         backoff: { type: 'exponential', delay: 30_000 },
         removeOnComplete: 200,

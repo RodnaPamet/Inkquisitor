@@ -112,8 +112,8 @@ export const env = createEnv({
         // on outside production unless set; in production only when set `on`.
         PROSE_REVIEW: z.enum(['on', 'off']).optional(),
         // Email (Phase 7.2, D44): `off` queues and sends no email at all — the
-        // welcome and verification emails, password-reset links, session
-        // reminders and weekly progress notes. For an install with no mail
+        // welcome email, session reminders and weekly progress notes (there is
+        // no verification or reset email: sign-in is social only). For an install with no mail
         // server, and for the test suites, which reach none. On by default.
         EMAILS: z.enum(['on', 'off']).optional(),
 

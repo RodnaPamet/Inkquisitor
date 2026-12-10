@@ -1,5 +1,5 @@
 /**
- * GET /api/account/email-preferences — the signed-in person's lifecycle email choices and whether their address is verified
+ * GET /api/account/email-preferences — the signed-in person's lifecycle email choices, their address and whether this deployment sends email
  * PUT /api/account/email-preferences — turn one category on or off
  * Self-service (Phase 7.2, D44): `getUserCtx` requires a session and the usecases read and write only that person's rows.
  */

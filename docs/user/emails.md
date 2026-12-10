@@ -14,7 +14,7 @@ Both are **off until you turn them on**, in **Settings → Email**. Turning one 
 
 | Email | When | What it carries |
 |---|---|---|
-| Session reminder | Once, after three days without a bible change or an answer. Not again until you have worked and gone quiet again, and never after 30 days of quiet. | A part of your bible to pick up next: the kind of entry, the entry's **name** and the field (for example: Character "Ilse Varn", Want), and a link to the app |
+| Session reminder | Once, after three days without answering a question (or, if you have not answered one yet, three days after you joined). Not again until you have answered and gone quiet again, and never after 30 days of quiet. Editing your bible or writing scenes does not count as a session here. | A part of your bible to pick up next: the kind of entry, the entry's **name** and the field (for example: Character "Ilse Varn", Want), and a link to the app |
 | Weekly progress | Once a week, about the week before. A week with nothing in it sends nothing. | Counts: questions answered, bible changes saved, scene versions saved |
 
 ## What an email contains of your book

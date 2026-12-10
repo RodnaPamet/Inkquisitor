@@ -94,14 +94,15 @@ model User {
   /// Model calls this person's requests made; the link is cleared (and the
   /// record kept) when the person is deleted.
   aiCalls                 AiCallLog[]
-  /// Phase 7.2 (D44): password-reset links, email choices, the lifecycle emails sent and the onboarding state.
+  /// Phase 7.2 (D44): email choices, the lifecycle emails sent and the onboarding state.
   emailPreferences        EmailPreference[]
   lifecycleEmails         LifecycleEmail[]
   onboardingStates        OnboardingState[]
 }
 
-/// An OAuth identity linked to a user (Google). No provider token is
-/// stored: nothing in the product calls Google after sign-in.
+/// An OAuth identity linked to a user (Google, Microsoft as `azure-ad`, or
+/// Apple; Phase 7.2, D44). No provider token is stored: nothing in the
+/// product calls a provider after sign-in.
 model Account {
   id                String   @id @default(cuid())
   userId            String
@@ -116,10 +117,10 @@ model Account {
   @@index([userId])
 }
 
-/// Single-use tokens for email verification (the NextAuth shape), written
-/// since Phase 7.2 (`src/lib/auth/email-verification.ts`). `identifier` is
-/// `email-verify:<userId>`; a token is stored as its SHA-256, never raw, and
-/// is deleted when it is used.
+/// Single-use tokens for email verification (the NextAuth shape). NOTHING
+/// WRITES IT: sign-in is social only (owner decision 2026-12-10, D44), so the
+/// provider proves an address and there is no verification email. The table
+/// stays because dropping it is a later deploy.
 model VerificationToken {
   identifier String
   token      String   @unique

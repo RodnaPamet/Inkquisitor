@@ -832,7 +832,11 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   machine's way in (`tests/e2e/helpers.ts`), asked again in `authorize`, the
   `signIn` callback and the `jwt` callback. Production REFUSES TO START with no
   provider fully configured (and no allowed test sign-in), or with one set in
-  part. Every sign-in records a `UserSession`; the `jwt`
+  part, or with an `APPLE_PRIVATE_KEY` that is not an EC P-256 key
+  (`applePrivateKeyProblem`). next-auth reads every provider's options on
+  EVERY auth request, so a provider option that is a getter must never throw
+  (Apple's `clientSecret` logs and answers `''`): a throw there refuses every
+  session of every provider. Every sign-in records a `UserSession`; the `jwt`
   callback verifies it on every pass and THROWS `SessionRevokedError` for a
   revoked, expired or missing row or a bumped `sessionVersion` — never a flag.
 - **Row-level security.** Every model with a `workspaceId` (and `Workspace`)

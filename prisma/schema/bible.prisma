@@ -54,8 +54,9 @@ model Book {
   /// bumps it, under the advisory lock `book-details:<bookId>`; the bundle import's book details take the same lock.
   version      Int       @default(1)
   /// Phase 7.2 (D44): the sample book, seeded on request for exploration and labelled as such wherever a book is
-  /// named. An ordinary book in every other way: it counts against the plan's book limit and is the author's to edit
-  /// or delete. Set only by `createSampleBook`, never by a request body.
+  /// named. EXEMPT from the plan's book limit (owner decision 2026-12-10, D44): never counted, never read-only on the
+  /// plan, no writable place; otherwise the author's to edit or delete. One live a workspace (the partial unique index
+  /// `Book_one_live_sample`, migration only). Set only by `createSampleBook`, never by a request body.
   sample       Boolean   @default(false)
   /// Set when the book is deleted (Phase 1.H): it leaves every list and
   /// route at once, its OWNER may restore it for 30 days, and the daily

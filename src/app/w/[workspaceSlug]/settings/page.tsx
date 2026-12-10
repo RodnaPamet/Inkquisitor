@@ -27,7 +27,7 @@ export const dynamic = 'force-dynamic';
  * `/no-workspace`, so the deleted workspaces they may restore (an OWNER's, within 30 days) are listed here too. Since
  * 5.H-b an OWNER also finds the prose-check usefulness review here, while `PROSE_REVIEW` is on; since 6.3 every member
  * finds the workspace's author bio (D40), which the OWNER and EDITORs edit; since 7.1 the OWNER finds the plan and
- * billing page (D43); since 7.2 every member finds their own email choices (D44): whether the address is confirmed and the
+ * billing page (D43); since 7.2 every member finds their own email choices (D44): the address emails go to and the
  * two lifecycle emails, off until turned on.
  */
 export default async function SettingsPage({ params }: { params: Promise<{ workspaceSlug: string }> }) {
