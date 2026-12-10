@@ -19,7 +19,8 @@ export const PREMISE_SESSION_QUESTIONS = 5;
 
 /**
  * The sample book and the plan (owner decision 2026-12-10, D44): it is EXEMPT from the plan's book limit. It never
- * counts, is never read-only on the plan and takes no writable place; it is the author's to edit, question or delete.
+ * counts and takes no writable place. It is READ-ONLY for everyone (the review, same day): read, searched, exported
+ * and deleted whole, never written.
  * One live sample book a workspace.
  */
 export const SAMPLE_BOOK_COUNTS_AGAINST_PLAN = false;

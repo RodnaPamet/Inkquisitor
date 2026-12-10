@@ -101,11 +101,17 @@ export const BookRepository = {
 
     /**
      * Phase 7.1 (D43): how many live books the workspace holds AGAINST ITS PLAN (a plan's BOOKS limit counts these).
-     * The sample book is EXEMPT (owner decision 2026-12-10, D44): it never counts, is never read-only on the plan and
-     * takes no writable place.
+     * The sample book is EXEMPT (owner decision 2026-12-10, D44): it never counts and takes no writable place (it is
+     * read-only for its own reason, on every plan: `book-writability.ts`).
      */
     countLive(db: Db, workspaceId: string): Promise<number> {
         return db.book.count({ where: { workspaceId, deletedAt: null, sample: false } });
+    },
+
+    /** Whether the book (live or deleted) is the workspace's sample book; false for a book that is not there. A primary-key probe. */
+    async isSample(db: Db, workspaceId: string, bookId: string): Promise<boolean> {
+        const row = await db.book.findFirst({ where: { id: bookId, workspaceId }, select: { sample: true } });
+        return row?.sample === true;
     },
 
     /** Every live book, the sample book included (whether the workspace holds any book at all). */

@@ -3380,7 +3380,8 @@
                 "PANEL": "The reader panel is part of the {unlockedBy} plan.",
                 "COLLABORATORS": "Collaborators are part of the {unlockedBy} plan."
             },
-            "readOnly": "This book is read-only on your {plan} plan, which keeps {allows, plural, one {# book} other {# books}} writable (you have {current}). Choose which stay writable on the Plan and billing page, or the {unlockedBy} plan makes them all writable."
+            "readOnly": "This book is read-only on your {plan} plan, which keeps {allows, plural, one {# book} other {# books}} writable (you have {current}). Choose which stay writable on the Plan and billing page, or the {unlockedBy} plan makes them all writable.",
+            "sampleReadOnly": "The sample book is read-only: it can be read, searched, exported and deleted, and nothing in it changed."
         },
         "gate": "Needs the {plan} plan",
         "seePlans": "See plans",
@@ -3439,7 +3440,8 @@
         },
         "reminder": {
             "subject": "Your book has questions waiting",
-            "intro": "It has been {days} days since you last answered a question in Inkquisitor.",
+            "intro": "It has been {days} days since you last saved anything in Inkquisitor.",
+            "introJoined": "You joined Inkquisitor {days} days ago, and your book is waiting for its first answer.",
             "topic": "A good place to pick up: {kind}, {field}.",
             "topicNamed": "A good place to pick up: {kind} “{name}”, {field}.",
             "noTopic": "Your bible is where you left it.",
@@ -3500,10 +3502,12 @@
         },
         "sample": {
             "title": "Or look around first",
-            "description": "The sample book is a small, unfinished bible you can open, question and edit. It does not count as one of your plan's books; delete it when you are done.",
+            "description": "The sample book is a small, unfinished bible you can open, read, search and export. It is read-only and does not count as one of your plan's books; delete it when you are done.",
             "add": "Add the sample book",
             "open": "Open the sample book",
-            "badge": "Sample"
+            "badge": "Sample",
+            "readOnlyTitle": "The sample book is read-only.",
+            "readOnlyBody": "You can read it, search it and export it, and delete it when you are done. Nothing in it can be changed, and no interview or check runs on it. Start a book of your own to write."
         },
         "errors": {
             "CONCEPT_EMPTY": "Write something about your book first.",
@@ -3517,6 +3521,7 @@
             "title": "A quick tour",
             "progress": "{seen} of {total} seen",
             "dismiss": "Hide the tour",
+            "sampleNote": "This is the sample book: you can look around, and nothing in it can be changed. The same pages in your own book are yours to write.",
             "steps": {
                 "BIBLE": {
                     "title": "Your bible",

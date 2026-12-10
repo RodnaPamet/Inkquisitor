@@ -258,6 +258,24 @@ describe('skip and the tour', () => {
         expect(await getBookTour(ctx3, third.bookId)).toBeNull();
     });
 
+    it('two tour steps marked at once both land, and a member’s first two requests at once both succeed', async () => {
+        for (let round = 0; round < 6; round++) {
+            // No row yet: both requests make it (an upsert raised P2002 for the loser, aborting its transaction).
+            const { ctx } = await fresh();
+            const results = await Promise.all([markTour(ctx, { seen: 'BIBLE' }), markTour(ctx, { seen: 'CANVAS' }), skipOnboarding(ctx)]);
+            expect(results).toHaveLength(3);
+            // Neither step wrote over the other (each read the row before the other's write).
+            const row = await prisma.onboardingState.findUniqueOrThrow({ where: { workspaceId_userId: { workspaceId: ctx.workspaceId, userId: ctx.userId } } });
+            expect([...row.tourSeen].sort()).toEqual(['BIBLE', 'CANVAS']);
+            expect(row.skippedAt).not.toBeNull();
+            // And with the row there: the third step and the dismissal at once.
+            await Promise.all([markTour(ctx, { seen: 'GRILL_NEXT' }), markTour(ctx, { dismiss: true })]);
+            const after = await prisma.onboardingState.findUniqueOrThrow({ where: { workspaceId_userId: { workspaceId: ctx.workspaceId, userId: ctx.userId } } });
+            expect([...after.tourSeen].sort()).toEqual(['BIBLE', 'CANVAS', 'GRILL_NEXT']);
+            expect(after.tourDismissedAt).not.toBeNull();
+        }
+    });
+
     it('keeps one member’s tour and skip apart from another’s', async () => {
         const { owner, ctx } = await fresh();
         const editor = await createBareUser();
@@ -301,7 +319,7 @@ describe('the sample book', () => {
         expect(again.bookId).not.toBe(bookId);
     });
 
-    it('is exempt from the plan’s book limit: on Free the sample book and one own book are both writable (D44)', async () => {
+    it('is exempt from the plan’s book limit: on Free the sample book sits beside one own book, which is writable (D44)', async () => {
         saasMode();
         expect(SAMPLE_BOOK_COUNTS_AGAINST_PLAN).toBe(false);
         // The sample first, then the author's own book: the one Free place is still free.
@@ -311,9 +329,10 @@ describe('the sample book', () => {
         const started = await startOnboarding(ctx, { concept: CONCEPT, genre: 'other', audience: 'unsure' });
         expect((await listBooks(ctx)).books).toHaveLength(2);
         expect(await runInWorkspaceContext(ctx, (db) => bookWritability(db, ctx.workspaceId))).toMatchObject({ withinPlan: true });
-        for (const id of [sample.bookId, started.bookId]) expect(await runInWorkspaceContext(ctx, (db) => bookIsWritable(db, ctx.workspaceId, id))).toBe(true);
-        // Both take a write.
-        await createElement(ctx, sample.bookId, { kind: 'CHARACTER', name: 'A visitor' });
+        expect(await runInWorkspaceContext(ctx, (db) => bookIsWritable(db, ctx.workspaceId, started.bookId))).toBe(true);
+        // The sample is read-only on every plan (owner decision 2026-12-10); the author's own book takes a write.
+        expect(await runInWorkspaceContext(ctx, (db) => bookIsWritable(db, ctx.workspaceId, sample.bookId))).toBe(false);
+        expect(await refusal(createElement(ctx, sample.bookId, { kind: 'CHARACTER', name: 'A visitor' }))).toMatchObject({ status: 403, details: { reason: 'SAMPLE_BOOK_READ_ONLY' } });
         await createElement(ctx, started.bookId, { kind: 'CHARACTER', name: 'A keeper' });
         // The limit still binds the author's own books.
         expect(await refusal(createBook(ctx, { title: 'A second' }))).toMatchObject({ status: 403, details: { reason: 'PLAN_LIMIT_EXCEEDED', limit: 'BOOKS' } });
@@ -326,7 +345,7 @@ describe('the sample book', () => {
         expect((await listBooks(full)).books).toHaveLength(2);
     });
 
-    it('past the limit after a downgrade, the sample book stays writable and takes no writable place', async () => {
+    it('past the limit after a downgrade, the sample book takes no writable place and is read-only for its own reason', async () => {
         saasMode();
         const { ctx } = await fresh();
         await setPlan(ctx.workspaceId, 'AUTHOR');
@@ -336,12 +355,13 @@ describe('the sample book', () => {
         await setPlan(ctx.workspaceId, 'FREE');
 
         const w = await runInWorkspaceContext(ctx, (db) => bookWritability(db, ctx.workspaceId));
-        // Two own books against a limit of one: the sample is not counted, and is writable beside the one that stays.
+        // Two own books against a limit of one: the sample is not counted, and takes no writable place.
         expect(w).toMatchObject({ withinPlan: false, allows: 1, current: 2 });
         if (w.withinPlan) throw new Error('expected past the plan');
-        expect(w.writable.has(sample.bookId)).toBe(true);
-        expect([...w.writable].filter((id) => id !== sample.bookId)).toHaveLength(1);
-        await createElement(ctx, sample.bookId, { kind: 'CHARACTER', name: 'Still writable' });
+        expect(w.writable.has(sample.bookId)).toBe(false);
+        expect([...w.writable]).toHaveLength(1);
+        // Its refusal is its own, never the plan's (no plan makes it writable).
+        expect(await refusal(createElement(ctx, sample.bookId, { kind: 'CHARACTER', name: 'Refused' }))).toMatchObject({ status: 403, details: { reason: 'SAMPLE_BOOK_READ_ONLY' } });
 
         // The OWNER's choice is among their own books: the sample cannot be named, and is not listed.
         expect(await refusal(setWritableBooks(ctx, { bookIds: [sample.bookId] }))).toMatchObject({ status: 400, details: { reason: 'SAMPLE_BOOK_NOT_CHOSEN' } });
@@ -349,7 +369,7 @@ describe('the sample book', () => {
         expect(view?.books.map((b) => b.id).sort()).toEqual([older.id, newer.id].sort());
         const after = await runInWorkspaceContext(ctx, (db) => bookWritability(db, ctx.workspaceId));
         if (after.withinPlan) throw new Error('expected past the plan');
-        expect([...after.writable].sort()).toEqual([older.id, sample.bookId].sort());
+        expect([...after.writable]).toEqual([older.id]);
         expect(await refusal(createElement(ctx, newer.id, { kind: 'CHARACTER', name: 'Refused' }))).toMatchObject({ status: 403, details: { reason: 'BOOK_READ_ONLY_ON_PLAN' } });
     });
 
@@ -368,13 +388,19 @@ describe('the sample book', () => {
         await expect(runWithoutRls({ reason: 'test' }, (db) => db.book.update({ where: { id: first.bookId }, data: { deletedAt: null } }))).rejects.toThrow();
     });
 
-    it('leaves no live book behind when it cannot be filled', async () => {
-        const { ctx } = await fresh();
-        const failing = async () => {
+    it('leaves no book at all behind when it cannot be filled: one transaction, so a failure half-way writes nothing', async () => {
+        const { owner, ctx } = await fresh();
+        // The filling fails AFTER it has written an entry: the book row and that entry both roll back.
+        const failing = async (db: Parameters<Parameters<typeof runInWorkspaceContext>[1]>[0], _c: unknown, bookId: string) => {
+            await db.bibleElement.create({ data: { workspaceId: owner.workspaceId, bookId, kind: 'CHARACTER', name: 'Half', slug: 'half' } });
             throw new Error('import failed');
         };
-        expect(await refusal(createSampleBook(ctx, { importBundle: failing }))).toMatchObject({ status: 409, details: { reason: 'SAMPLE_BOOK_FAILED' } });
+        expect(await refusal(createSampleBook(ctx, { fill: failing }))).toMatchObject({ status: 409, details: { reason: 'SAMPLE_BOOK_FAILED' } });
         expect((await listBooks(ctx)).books).toHaveLength(0);
+        // Not a deleted book either, and no entry and no audit row of a book that never was.
+        expect(await prisma.book.count({ where: { workspaceId: owner.workspaceId } })).toBe(0);
+        expect(await prisma.bibleElement.count({ where: { workspaceId: owner.workspaceId } })).toBe(0);
+        expect(await prisma.auditLog.count({ where: { workspaceId: owner.workspaceId, action: 'SAMPLE_BOOK_CREATED' } })).toBe(0);
         expect((await getOnboarding(ctx)).sampleBookId).toBeNull();
         // And the next attempt works.
         const { bookId } = await createSampleBook(ctx);

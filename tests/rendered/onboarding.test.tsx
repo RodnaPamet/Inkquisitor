@@ -175,6 +175,15 @@ describe('the guided tour', () => {
         render(<OnboardingTour workspaceSlug="ada" bookId="book_1" initial={{ ...initial, topic: null }} />);
         expect(screen.queryByTestId('tour-topic')).not.toBeInTheDocument();
     });
+
+    it('on the sample book’s board, says the book is read-only; on any other board, says nothing of it', () => {
+        mockFetch({});
+        const { unmount } = render(<OnboardingTour workspaceSlug="ada" bookId="book_1" initial={initial} sample />);
+        expect(screen.getByTestId('tour-sample-note')).toHaveTextContent('nothing in it can be changed');
+        unmount();
+        render(<OnboardingTour workspaceSlug="ada" bookId="book_1" initial={initial} />);
+        expect(screen.queryByTestId('tour-sample-note')).not.toBeInTheDocument();
+    });
 });
 
 describe('email settings', () => {

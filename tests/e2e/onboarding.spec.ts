@@ -147,6 +147,14 @@ test('the sample book is added on request, labelled, and offered once', async ({
     await expect(page).toHaveURL(new RegExp(`/w/${slug}/books/[^/]+$`), { timeout: 30_000 });
     await expect(main.getByTestId('sample-book-badge')).toBeVisible();
     await expect(main.getByRole('heading', { level: 1 })).toContainText('sample book');
+    // It is read-only, and every page of it says so (owner decision 2026-12-10): no control to add an entry, and the
+    // server refuses a write whatever the page shows.
+    await expect(page.locator('#sample-book-read-only-notice')).toBeVisible();
+    await expect(page.locator('#sample-book-read-only-notice')).toContainText('read-only');
+    const bookId = new URL(page.url()).pathname.split('/').pop()!;
+    const write = await page.request.post(`/api/w/${slug}/books/${bookId}/elements`, { data: { kind: 'CHARACTER', name: 'A visitor' } });
+    expect(write.status()).toBe(403);
+    expect(((await write.json()) as { error: { details: { reason: string } } }).error.details.reason).toBe('SAMPLE_BOOK_READ_ONLY');
     // A second one is refused; the welcome page offers to open the one there is.
     const again = await page.request.post(`/api/w/${slug}/onboarding/sample-book`);
     expect(again.status()).toBe(409);

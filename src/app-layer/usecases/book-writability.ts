@@ -62,14 +62,34 @@ export async function bookWritability(db: PrismaTx, workspaceId: string, e: Bill
     const chosen = await BookWritableChoiceRepository.chosenLive(db, workspaceId, allows);
     const filled = await BookRepository.mostRecentlyWorkedIds(db, workspaceId, chosen, allows - chosen.length);
     // The sample book is exempt from the plan's book limit (owner decision 2026-12-10, D44): never counted in
-    // `current`, never chosen or filled, and always writable.
-    const sample = await BookRepository.findLiveSample(db, workspaceId);
-    return { withinPlan: false, plan, allows, current, writable: new Set([...chosen, ...filled, ...(sample ? [sample.id] : [])]), chosen: chosen.length > 0 };
+    // `current`, never chosen or filled. It is never writable either, on any plan: `refuseSample` below.
+    return { withinPlan: false, plan, allows, current, writable: new Set([...chosen, ...filled]), chosen: chosen.length > 0 };
 }
 
-/** Whether `bookId` is writable under `w`. */
+/** Whether `bookId` is writable under `w` (the plan's answer alone; the sample book is asked apart). */
 export function isWritableUnder(w: BookWritability, bookId: string): boolean {
     return w.withinPlan || w.writable.has(bookId);
+}
+
+/**
+ * THE SAMPLE BOOK IS READ-ONLY (owner decision 2026-12-10, D44, the 7.2 review): it is read, searched and exported,
+ * and never written — on any plan, by anyone. Every seam below refuses it 403 SAMPLE_BOOK_READ_ONLY. The only writes
+ * are the book's own deletion and restore (`books.ts`, which do not ask the seam) and the one transaction that makes
+ * it (`createSampleBook`, which fills it through the import's inner step, not through the seam). Unlike a book that
+ * is read-only on the plan, single parts of it are NOT deletable (`assertNotSampleBook`).
+ */
+export const SAMPLE_BOOK_READ_ONLY = 'SAMPLE_BOOK_READ_ONLY';
+
+function sampleRefusal(): ForbiddenError {
+    return new ForbiddenError('The sample book is read-only.', { reason: SAMPLE_BOOK_READ_ONLY });
+}
+
+/**
+ * For the writes a plan-read-only book still takes (deleting an element, a relation, a scene, a chapter, a part):
+ * the sample book takes none of them. Reads the book row whatever its state, so a deleted sample refuses too.
+ */
+export async function assertNotSampleBook(db: PrismaTx, ctx: { workspaceId: string }, bookId: string): Promise<void> {
+    if (await BookRepository.isSample(db, ctx.workspaceId, bookId)) throw sampleRefusal();
 }
 
 /**
@@ -80,6 +100,7 @@ export function isWritableUnder(w: BookWritability, bookId: string): boolean {
  */
 export async function assertBookWritable(db: PrismaTx, ctx: { workspaceId: string }, bookId: string, e: BillingEnvRecord = env): Promise<void> {
     await BookRepository.lockBookCountShared(db, ctx.workspaceId);
+    await assertNotSampleBook(db, ctx, bookId);
     await refuseReadOnly(db, ctx.workspaceId, bookId, e);
 }
 
@@ -97,6 +118,7 @@ export async function requireWritableBook(db: PrismaTx, ctx: WorkspaceRequestCon
     await BookRepository.lockBookCountShared(db, ctx.workspaceId);
     const book = await BookRepository.find(db, ctx.workspaceId, bookId);
     if (!book) throw new NotFoundError('Book not found.');
+    if (book.sample) throw sampleRefusal();
     await refuseReadOnly(db, ctx.workspaceId, bookId, e);
     return book;
 }
@@ -111,11 +133,14 @@ export async function requireBookUnderWritabilityLock(db: PrismaTx, ctx: Workspa
     await BookRepository.lockBookCountShared(db, ctx.workspaceId);
     const book = await BookRepository.find(db, ctx.workspaceId, bookId);
     if (!book) throw new NotFoundError('Book not found.');
+    // The sample book has no session to pause: nothing starts one in it. A round asked of it anyway is refused.
+    if (book.sample) throw sampleRefusal();
     return book;
 }
 
-/** For a job: whether the book is writable now (a nightly job skips a read-only book, BOOK_READ_ONLY). */
+/** For a job: whether the book is writable now (a nightly job skips a read-only book, BOOK_READ_ONLY). The sample book never is. */
 export async function bookIsWritable(db: PrismaTx, workspaceId: string, bookId: string, e: BillingEnvRecord = env): Promise<boolean> {
+    if (await BookRepository.isSample(db, workspaceId, bookId)) return false;
     return isWritableUnder(await bookWritability(db, workspaceId, e), bookId);
 }
 
@@ -141,12 +166,17 @@ export interface BookEditAccess {
      * whether or not the book is writable — a read-only book may lose parts to make room (owner decision 2026-12-05).
      */
     readonly canDeleteParts: boolean;
+    /** The book is the sample book: read-only for everyone, on every plan, parts included. */
+    readonly sample: boolean;
 }
 
 /** What a book page offers (the server refuses whatever it shows): `bible.edit`, and the book writable on the plan. */
 export async function bookEditAccess(ctx: WorkspaceRequestContext, bookId: string): Promise<BookEditAccess> {
-    const readOnlyOnPlan = !(await runInWorkspaceContext(ctx, (db) => bookIsWritable(db, ctx.workspaceId, bookId)));
-    return { canEdit: ctx.permissions.bible.edit && !readOnlyOnPlan, readOnlyOnPlan, canDeleteParts: ctx.permissions.bible.edit };
+    const { sample, writable } = await runInWorkspaceContext(ctx, async (db) => {
+        const isSample = await BookRepository.isSample(db, ctx.workspaceId, bookId);
+        return { sample: isSample, writable: isSample ? false : await bookIsWritable(db, ctx.workspaceId, bookId) };
+    });
+    return { canEdit: ctx.permissions.bible.edit && writable, readOnlyOnPlan: !sample && !writable, canDeleteParts: ctx.permissions.bible.edit && !sample, sample };
 }
 
 /** The workspace's read-only books among `bookIds` (a list page's badges). */
@@ -155,15 +185,17 @@ export async function readOnlyBookIds(ctx: WorkspaceRequestContext): Promise<Rea
         const w = await bookWritability(db, ctx.workspaceId);
         if (w.withinPlan) return new Set<string>();
         const live = await BookRepository.list(db, ctx.workspaceId, w.current + 1);
-        return new Set(live.map((b) => b.id).filter((id) => !w.writable.has(id)));
+        // The sample book has its own badge and its own notice: it is not "read-only on your plan".
+        return new Set(live.filter((b) => !b.sample && !w.writable.has(b.id)).map((b) => b.id));
     });
 }
 
-/** A book page's read-only notice (#97): null while the book is writable, else the plan's figures. */
-export async function bookReadOnlyNotice(ctx: WorkspaceRequestContext, bookId: string): Promise<{ plan: Plan; allows: number; current: number; unlockedBy: Plan } | null> {
+/** A book page's read-only notice: null while the book is writable; the sample book's own; else (#97) the plan's figures. */
+export async function bookReadOnlyNotice(ctx: WorkspaceRequestContext, bookId: string): Promise<{ sample: true } | { sample: false; plan: Plan; allows: number; current: number; unlockedBy: Plan } | null> {
     return runInWorkspaceContext(ctx, async (db) => {
+        if (await BookRepository.isSample(db, ctx.workspaceId, bookId)) return { sample: true as const };
         const w = await bookWritability(db, ctx.workspaceId);
         if (w.withinPlan || w.writable.has(bookId)) return null;
-        return { plan: w.plan, allows: w.allows, current: w.current, unlockedBy: planAllowing('BOOKS', w.current) };
+        return { sample: false as const, plan: w.plan, allows: w.allows, current: w.current, unlockedBy: planAllowing('BOOKS', w.current) };
     });
 }

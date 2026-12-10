@@ -9,7 +9,8 @@
  *     question engine shows the model an element's summary as a fenced, guard-scanned data block, so the concept
  *     reaches the model as data and nowhere else (rule 4). What the session's answers become is the enrichment
  *     review's (rule 1): nothing here writes a field.
- *   - `createSampleBook` makes a book row labelled `sample` and fills it through the ordinary bundle import.
+ *   - `createSampleBook` makes a book row labelled `sample` and fills it with the bundle import's own writes, in one
+ *     transaction; the sample is read-only from then on.
  *
  * WHY THE PREMISE'S SUMMARY and not a RESEARCH concept note: the engine reads the element it asks about; a note on
  * another element would never be shown to the model that words the premise questions (rule 5 would then ask what
@@ -46,7 +47,7 @@ import {
 } from '@/lib/onboarding/vocabulary';
 import { createElementInTx } from './bible-elements';
 import { bibleBundleZip } from './bible-export';
-import { importBibleBundle } from './bible-import';
+import { BUNDLE_IMPORT_TX_TIMEOUT_MS, parseBuiltInBundle } from './bible-import';
 import { bookWrite } from './books';
 import { assertWithinLimit } from './entitlements';
 
@@ -187,7 +188,11 @@ export async function markTour(ctx: WorkspaceRequestContext, input: unknown): Pr
     await assertPermission(ctx, 'bible.view');
     const parsed = TourInput.parse(input);
     return runInWorkspaceContext(ctx, async (db) => {
-        const row = await OnboardingRepository.ensure(db, ctx.workspaceId, ctx.userId);
+        await OnboardingRepository.ensure(db, ctx.workspaceId, ctx.userId);
+        // The row FOR UPDATE, then read: two steps marked at once (two tabs, a link's click beside a button's) each
+        // add theirs to what the other wrote, never over it.
+        await OnboardingRepository.lock(db, ctx.workspaceId, ctx.userId);
+        const row = (await OnboardingRepository.find(db, ctx.workspaceId, ctx.userId))!;
         if ('dismiss' in parsed) {
             if (!row.tourDismissedAt) await OnboardingRepository.setTour(db, ctx.workspaceId, ctx.userId, { tourDismissedAt: new Date() });
             return { ...tourOf(row), dismissed: true };
@@ -226,16 +231,19 @@ export async function getBookTour(ctx: WorkspaceRequestContext, bookId: string):
 }
 
 export interface SampleBookDeps {
-    /** Tests replace the import to prove the failure path. */
-    importBundle?: typeof importBibleBundle;
+    /** Tests replace the filling step to prove the failure path. */
+    fill?: (db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string) => Promise<unknown>;
 }
 
 /**
- * The sample book (`bible.edit`): a book row labelled `sample`, filled through the ordinary bundle import from the
- * product's own bundle. It is EXEMPT from the plan's book limit (owner decision 2026-12-10, D44:
- * `SAMPLE_BOOK_COUNTS_AGAINST_PLAN` is false) — never counted, never read-only on the plan; one live sample a
- * workspace (409 SAMPLE_BOOK_EXISTS naming it; the partial unique index `Book_one_live_sample` is the guarantee). The bytes are the product's own, built in this process, so the
- * upload scan is answered CLEAN here rather than sent to the scanner: nothing a person uploaded is read.
+ * The sample book (`bible.edit`): a book row labelled `sample`, filled from the product's own bundle by the bundle
+ * import's own writes (`parseBuiltInBundle`), in ONE transaction — a crash or a failure leaves no book at all, never an
+ * empty one. It is EXEMPT from the plan's book limit (owner decision 2026-12-10, D44) and READ-ONLY from the moment it
+ * exists (`book-writability.ts`: this transaction is the only write it ever takes, besides its own deletion and
+ * restore); one live sample a workspace (409 SAMPLE_BOOK_EXISTS naming it; the partial unique index
+ * `Book_one_live_sample` is the guarantee). The bytes are the product's own, built in this process: nothing a person
+ * uploaded is read, so no scan is asked. No model reads it: the fact outbox and the embedding queue skip a sample
+ * book (the triggers), and every nightly job leaves it out.
  */
 export async function createSampleBook(ctx: WorkspaceRequestContext, deps: SampleBookDeps = {}): Promise<{ bookId: string }> {
     await assertPermission(ctx, 'bible.edit');
@@ -243,24 +251,26 @@ export async function createSampleBook(ctx: WorkspaceRequestContext, deps: Sampl
     const data = bookWrite({ title: SAMPLE_BOOK_TITLE, logline: bundle.book.logline, genre: bundle.book.genre, audience: bundle.book.audience, targetLength: bundle.book.targetLength }) as BookWrite & {
         title: string;
     };
-    const bookId = await runInWorkspaceContext(ctx, async (db) => {
-        await BookRepository.lockBookCount(db, ctx.workspaceId);
-        const existing = await BookRepository.findLiveSample(db, ctx.workspaceId);
-        if (existing) throw new ConflictError('This workspace already has the sample book.', { reason: 'SAMPLE_BOOK_EXISTS', bookId: existing.id });
-        const book = await BookRepository.create(db, ctx.workspaceId, data, { sample: true });
-        await OnboardingRepository.ensure(db, ctx.workspaceId, ctx.userId);
-        await logEvent(ctx, { action: 'SAMPLE_BOOK_CREATED', entityType: 'Book', entityId: book.id, details: { elements: bundle.elements.length } }, { db });
-        return book.id;
-    });
+    const parsed = await parseBuiltInBundle(bibleBundleZip(bundle));
     try {
-        await (deps.importBundle ?? importBibleBundle)(ctx, bookId, bibleBundleZip(bundle), {}, {
-            scan: async () => ({ status: 'CLEAN', engine: 'built-in-sample', durationMs: 0 }),
-        });
+        return await runInWorkspaceContext(
+            ctx,
+            async (db) => {
+                await BookRepository.lockBookCount(db, ctx.workspaceId);
+                const existing = await BookRepository.findLiveSample(db, ctx.workspaceId);
+                if (existing) throw new ConflictError('This workspace already has the sample book.', { reason: 'SAMPLE_BOOK_EXISTS', bookId: existing.id });
+                const book = await BookRepository.create(db, ctx.workspaceId, data, { sample: true });
+                await OnboardingRepository.ensure(db, ctx.workspaceId, ctx.userId);
+                await (deps.fill ?? parsed.apply)(db, ctx, book.id);
+                await logEvent(ctx, { action: 'SAMPLE_BOOK_CREATED', entityType: 'Book', entityId: book.id, details: { elements: bundle.elements.length } }, { db });
+                return { bookId: book.id };
+            },
+            { timeout: BUNDLE_IMPORT_TX_TIMEOUT_MS },
+        );
     } catch (err) {
-        // A sample that could not be filled is not left behind as an empty book.
-        logger.error('onboarding.sample_book_failed', { ...safeErrorMeta(err), bookId, workspaceId: ctx.workspaceId });
-        await runInWorkspaceContext(ctx, (db) => BookRepository.softDelete(db, ctx.workspaceId, bookId, new Date()));
+        if (err instanceof ConflictError) throw err;
+        // The transaction rolled back: no book, no entry, no audit row is left behind.
+        logger.error('onboarding.sample_book_failed', { ...safeErrorMeta(err), workspaceId: ctx.workspaceId });
         throw new ConflictError('The sample book could not be made.', { reason: 'SAMPLE_BOOK_FAILED' });
     }
-    return { bookId };
 }

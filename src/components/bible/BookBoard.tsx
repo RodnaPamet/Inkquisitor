@@ -226,7 +226,7 @@ export function BookBoard({ workspaceSlug, book, kinds, board, canEdit, canDelet
                 ),
             }}
         >
-            {tour ? <OnboardingTour workspaceSlug={workspaceSlug} bookId={book.id} initial={tour} /> : null}
+            {tour ? <OnboardingTour workspaceSlug={workspaceSlug} bookId={book.id} initial={tour} sample={book.sample} /> : null}
             <Card className="p-5">
                 <BookSearch workspaceSlug={workspaceSlug} bookId={book.id} kindLabels={Object.fromEntries(kinds.map((k) => [k.kind, k.label]))} />
             </Card>

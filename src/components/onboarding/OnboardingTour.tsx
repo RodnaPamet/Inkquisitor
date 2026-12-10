@@ -24,9 +24,11 @@ export interface OnboardingTourProps {
     workspaceSlug: string;
     bookId: string;
     initial: BookTourView;
+    /** The board is the sample book's: the tour says it is read-only (D44). */
+    sample?: boolean;
 }
 
-export function OnboardingTour({ workspaceSlug, bookId, initial }: OnboardingTourProps) {
+export function OnboardingTour({ workspaceSlug, bookId, initial, sample = false }: OnboardingTourProps) {
     const t = useTranslations('onboarding.tour');
     const [seen, setSeen] = useState<readonly TourStep[]>(initial.tour.seen);
     const [hidden, setHidden] = useState(initial.tour.dismissed);
@@ -58,6 +60,11 @@ export function OnboardingTour({ workspaceSlug, bookId, initial }: OnboardingTou
                     <p className="text-sm text-content-muted" data-testid="tour-progress">
                         {t('progress', { seen: seen.length, total: TOUR_STEPS.length })}
                     </p>
+                    {sample ? (
+                        <p className="text-sm text-content-default" data-testid="tour-sample-note">
+                            {t('sampleNote')}
+                        </p>
+                    ) : null}
                 </div>
                 <Button variant="secondary" size="sm" onClick={dismiss} id="tour-dismiss" text={t('dismiss')} />
             </div>

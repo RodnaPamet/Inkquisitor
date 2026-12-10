@@ -487,12 +487,12 @@ export const FactBackfillRepository = {
         return db.$queryRaw<Array<{ workspaceId: string }>>(Prisma.sql`
             SELECT "workspaceId" FROM (
                 SELECT e."workspaceId" FROM "BibleElement" e
-                JOIN "Book" b ON b."workspaceId" = e."workspaceId" AND b."id" = e."bookId" AND b."deletedAt" IS NULL
+                JOIN "Book" b ON b."workspaceId" = e."workspaceId" AND b."id" = e."bookId" AND b."deletedAt" IS NULL AND NOT b."sample"
                 WHERE EXISTS (SELECT 1 FROM "BibleEntryVersion" v WHERE v."elementId" = e."id")
                   AND NOT EXISTS (SELECT 1 FROM "BibleFactExtraction" x WHERE x."workspaceId" = e."workspaceId" AND x."elementId" = e."id")
                 UNION
                 SELECT r."workspaceId" FROM "BibleRelation" r
-                JOIN "Book" b ON b."workspaceId" = r."workspaceId" AND b."id" = r."bookId" AND b."deletedAt" IS NULL
+                JOIN "Book" b ON b."workspaceId" = r."workspaceId" AND b."id" = r."bookId" AND b."deletedAt" IS NULL AND NOT b."sample"
                 WHERE EXISTS (SELECT 1 FROM "BibleRelationVersion" v WHERE v."relationId" = r."id")
                   AND NOT EXISTS (SELECT 1 FROM "BibleFactExtraction" x WHERE x."workspaceId" = r."workspaceId" AND x."relationId" = r."id")
                 UNION
@@ -513,14 +513,14 @@ export const FactBackfillRepository = {
                 SELECT 'BIBLE_VERSION' AS "kind", e."bookId", e."id" AS "subjectId",
                        (SELECT v."id" FROM "BibleEntryVersion" v WHERE v."elementId" = e."id" ORDER BY v."versionNumber" DESC LIMIT 1) AS "versionId"
                 FROM "BibleElement" e
-                JOIN "Book" b ON b."workspaceId" = e."workspaceId" AND b."id" = e."bookId" AND b."deletedAt" IS NULL
+                JOIN "Book" b ON b."workspaceId" = e."workspaceId" AND b."id" = e."bookId" AND b."deletedAt" IS NULL AND NOT b."sample"
                 WHERE e."workspaceId" = ${workspaceId}
                   AND NOT EXISTS (SELECT 1 FROM "BibleFactExtraction" x WHERE x."workspaceId" = e."workspaceId" AND x."elementId" = e."id")
                 UNION ALL
                 SELECT 'RELATION_VERSION', r."bookId", r."id",
                        (SELECT v."id" FROM "BibleRelationVersion" v WHERE v."relationId" = r."id" ORDER BY v."versionNumber" DESC LIMIT 1)
                 FROM "BibleRelation" r
-                JOIN "Book" b ON b."workspaceId" = r."workspaceId" AND b."id" = r."bookId" AND b."deletedAt" IS NULL
+                JOIN "Book" b ON b."workspaceId" = r."workspaceId" AND b."id" = r."bookId" AND b."deletedAt" IS NULL AND NOT b."sample"
                 WHERE r."workspaceId" = ${workspaceId}
                   AND NOT EXISTS (SELECT 1 FROM "BibleFactExtraction" x WHERE x."workspaceId" = r."workspaceId" AND x."relationId" = r."id")
             ) n

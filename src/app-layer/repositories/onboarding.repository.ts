@@ -20,14 +20,14 @@ export const OnboardingRepository = {
         return db.onboardingState.findUnique({ where: { workspaceId_userId: { workspaceId, userId } }, select: SELECT });
     },
 
-    /** The member's row, made when there is none. */
-    ensure(db: Db, workspaceId: string, userId: string) {
-        return db.onboardingState.upsert({
-            where: { workspaceId_userId: { workspaceId, userId } },
-            create: { workspaceId, userId },
-            update: {},
-            select: SELECT,
-        });
+    /**
+     * The member's row, made when there is none. INSERT … ON CONFLICT DO NOTHING, then the read: two requests making
+     * the row at once (the tour's two steps, a skip beside a start) both get it. An upsert raised P2002 for the loser
+     * of that race, which also aborted its transaction.
+     */
+    async ensure(db: Db, workspaceId: string, userId: string) {
+        await db.onboardingState.createMany({ data: [{ workspaceId, userId }], skipDuplicates: true });
+        return db.onboardingState.findUniqueOrThrow({ where: { workspaceId_userId: { workspaceId, userId } }, select: SELECT });
     },
 
     /**
