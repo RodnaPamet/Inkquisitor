@@ -22,6 +22,11 @@ import { searchBook } from '@/app-layer/usecases/book-search';
 import { createInvite, listCollaborators, redeemInvite, revokeInvite, setCollaboratorBooks } from '@/app-layer/usecases/invites';
 import { addComment, createThread, deleteComment, editComment, listThreads, setThreadResolved } from '@/app-layer/usecases/comments';
 import { listEditorQuestions, queueEditorQuestion, withdrawEditorQuestion } from '@/app-layer/usecases/editor-questions';
+import { exportBibleBundle, exportBiblePdf } from '@/app-layer/usecases/bible-export';
+import { BUNDLE_ZIP_LIMITS } from '@/app-layer/schemas/bible-transfer';
+import { readZip } from '@/lib/archive/zip';
+import { materialPath } from '@/lib/bible/bundle-format';
+import { seedMaterials } from '../helpers/materials';
 import { createShareLink, listShareLinks, openShareLink, revokeShareLink, shareTokenHash } from '@/app-layer/usecases/share-links';
 import { recordPresence } from '@/app-layer/usecases/presence';
 import { listMembers } from '@/app-layer/usecases/members';
@@ -248,6 +253,48 @@ describe('a collaborator reaches its books and nothing else', () => {
         await deleteBook(owner, doomed);
         expect((await listBooks(ctx)).books).toEqual([]);
         expect(await statusOf(getBook(ctx, doomed))).toBe(404);
+    });
+});
+
+describe('the bible\'s bundle and PDF (D46 answer 11; review HIGH 1)', () => {
+    it('a co-author and every member export it; an editor collaborator and a beta reader do not; the author bio goes only to a member', async () => {
+        const owner = workspaceCtx(await createAccount());
+        const bookId = (await createBook(owner, { title: 'Exported' })).id;
+        await createElement(owner, bookId, { kind: 'CHARACTER', name: 'Wren' });
+        await seedMaterials(owner, bookId, 'Bioq');
+        const reader = await createBareUser();
+        await prisma.workspaceMembership.create({ data: { workspaceId: owner.workspaceId, userId: reader.id, role: 'READER' } });
+        const readerCtx = await contextOf(owner, reader.id);
+        const kinds = {
+            OWNER: owner,
+            READER: readerCtx,
+            CO_AUTHOR: await inviteAndAccept(owner, 'CO_AUTHOR', [bookId]),
+            EDITOR: await inviteAndAccept(owner, 'EDITOR', [bookId]),
+            BETA_READER: await inviteAndAccept(owner, 'BETA_READER', [bookId]),
+        };
+        const bioPath = materialPath('AUTHOR_BIO');
+        const letterPath = materialPath('QUERY_LETTER');
+        for (const [kind, ctx] of Object.entries(kinds)) {
+            if (kind === 'EDITOR' || kind === 'BETA_READER') {
+                expect(await statusOf(exportBibleBundle(ctx, bookId))).toBe(403);
+                expect(await statusOf(exportBiblePdf(ctx, bookId))).toBe(403);
+                continue;
+            }
+            const files = readZip((await exportBibleBundle(ctx, bookId)).bytes, BUNDLE_ZIP_LIMITS);
+            const paths = [...files.keys()];
+            const bio = paths.find((p) => p.endsWith(bioPath));
+            const letter = paths.find((p) => p.endsWith(letterPath));
+            // Every reader of the book's materials gets the drafts; only a full member gets the workspace's bio.
+            expect(letter).toBeDefined();
+            if (kind === 'CO_AUTHOR') {
+                expect(bio).toBeUndefined();
+                const all = [...files.values()].map((b) => Buffer.from(b).toString('utf8')).join('\n');
+                expect(all).not.toContain('river engineer');
+            } else {
+                expect(bio).toBeDefined();
+            }
+            expect((await exportBiblePdf(ctx, bookId)).bytes.byteLength).toBeGreaterThan(0);
+        }
     });
 });
 
