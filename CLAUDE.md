@@ -2805,6 +2805,12 @@ the guard refused is passed over at once and counted there too. The
   row first). A collaborator's access is Pro's `COLLABORATORS`, read by the request gate outside row-level security
   under the closed reason `collaborator-plan`, and asked AGAIN by every job that acts for a member
   (`memberMayStillAct` after `memberContext`): a job queued before a downgrade no longer acts for a collaborator.
+  Past a downgrade a collaborator is refused, reads included, and its grants are KEPT for an upgrade (owner, 2026-12-10).
+  A COLLABORATOR IS NEVER SHOWN A PLAN'S NAME (owner, 2026-12-10): `usePlanRefusalMessage` and `PlanGate` read
+  `billing.refusal.collaborator` / `billing.gateCollaborator` ("ask its owner", no See plans link) when
+  `useViewerIsCollaborator()` is true — `ViewerScopeProvider` (`src/lib/workspace/viewer-scope.tsx`), fed by the
+  workspace layout from `workspace.shared` (`getCurrentWorkspaceView`), never a field of `WorkspaceContextValue`. A new
+  place that words a plan reads the same hook.
   INVITATIONS (`invites.ts`, the OWNER's `members.manage`, Pro's `COLLABORATORS` asked at creation, redemption and
   every collaborator request): one advisory lock a workspace (`workspace-collaborators:<id>`) taken FIRST by create,
   revoke and redeem; a 32-byte token in the link's FRAGMENT (`/invite#t=…`, posted in a body, never a URL), stored as

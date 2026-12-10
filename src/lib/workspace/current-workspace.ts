@@ -15,13 +15,25 @@ import type { WorkspaceContextValue } from './workspace-context';
 import { getWorkspacePageCtx } from '@/app-layer/context';
 
 export async function getCurrentWorkspace(workspaceSlug: string): Promise<WorkspaceContextValue> {
+    return (await getCurrentWorkspaceView(workspaceSlug)).workspace;
+}
+
+/**
+ * The workspace and whether its viewer is a collaborator (7.3, D46: a collaborator is never shown a plan's name).
+ * A collaborator is a membership without `workspace.shared`; the flag feeds `ViewerScopeProvider`, never the
+ * `WorkspaceContextValue` contract.
+ */
+export async function getCurrentWorkspaceView(workspaceSlug: string): Promise<{ workspace: WorkspaceContextValue; collaborator: boolean }> {
     const { ctx, workspaceName, userName } = await getWorkspacePageCtx(workspaceSlug);
     return {
-        workspaceId: ctx.workspaceId,
-        workspaceSlug: ctx.workspaceSlug,
-        workspaceName,
-        role: ctx.role,
-        userId: ctx.userId,
-        userName,
+        workspace: {
+            workspaceId: ctx.workspaceId,
+            workspaceSlug: ctx.workspaceSlug,
+            workspaceName,
+            role: ctx.role,
+            userId: ctx.userId,
+            userName,
+        },
+        collaborator: !ctx.permissions.workspace.shared,
     };
 }

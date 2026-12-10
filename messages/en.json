@@ -3383,9 +3383,11 @@
                 "SHARE_LINKS": "Share links are part of the {unlockedBy} plan."
             },
             "readOnly": "This book is read-only on your {plan} plan, which keeps {allows, plural, one {# book} other {# books}} writable (you have {current}). Choose which stay writable on the Plan and billing page, or the {unlockedBy} plan makes them all writable.",
+            "collaborator": "The workspace's plan doesn't include this; ask its owner.",
             "sampleReadOnly": "The sample book is read-only: it can be read, searched, exported and deleted, and nothing in it changed."
         },
         "gate": "Needs the {plan} plan",
+        "gateCollaborator": "The workspace's plan doesn't include this; ask its owner.",
         "seePlans": "See plans",
         "meter": {
             "title": "This month",

@@ -43,7 +43,9 @@ page or request. **Remove collaborator** takes away their access to every book a
 
 If the workspace leaves the Pro plan, collaborators can no longer open it until it returns to Pro, and work they
 started before (an export, a research run, reading an uploaded source) stops rather than finishing for them. Nothing
-they wrote is lost.
+they wrote is lost, and the books you gave each of them are kept: when the workspace returns to Pro, they open the same
+books as before. Collaborators are never shown plan names: where something isn't part of the workspace's plan, they
+are told to ask you.
 
 ## Comments
 

@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
 import { WorkspaceAppShell } from '@/components/layout/WorkspaceAppShell';
 import { WorkspaceProvider } from '@/lib/workspace/workspace-context';
-import { getCurrentWorkspace } from '@/lib/workspace/current-workspace';
+import { getCurrentWorkspaceView } from '@/lib/workspace/current-workspace';
+import { ViewerScopeProvider } from '@/lib/workspace/viewer-scope';
 
 export const dynamic = 'force-dynamic';
 
@@ -9,14 +10,17 @@ export const dynamic = 'force-dynamic';
  * Every page in a workspace renders inside the shell with that workspace in
  * context. `getCurrentWorkspace` checks the membership in the database (the
  * edge gate only pre-filters on the JWT claim) and redirects a visitor with no
- * session to /login and a non-member to /no-workspace.
+ * session to /login and a non-member to /no-workspace. `ViewerScopeProvider`
+ * says whether the viewer is a collaborator, who is never shown a plan's name (7.3, D46).
  */
 export default async function WorkspaceLayout({ children, params }: { children: ReactNode; params: Promise<{ workspaceSlug: string }> }) {
     const { workspaceSlug } = await params;
-    const workspace = await getCurrentWorkspace(workspaceSlug);
+    const { workspace, collaborator } = await getCurrentWorkspaceView(workspaceSlug);
     return (
         <WorkspaceProvider value={workspace}>
-            <WorkspaceAppShell>{children}</WorkspaceAppShell>
+            <ViewerScopeProvider collaborator={collaborator}>
+                <WorkspaceAppShell>{children}</WorkspaceAppShell>
+            </ViewerScopeProvider>
         </WorkspaceProvider>
     );
 }
