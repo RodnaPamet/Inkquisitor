@@ -13,7 +13,7 @@ import { Download } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { BIBLE_API, bibleDownload } from '@/lib/bible/api-client';
-import { LEGAL_PATHS } from '@/lib/legal/documents';
+import { LEGAL_PATHS } from '@/lib/legal/paths';
 
 export function AiUseRecordCard({ workspaceSlug, bookId }: { workspaceSlug: string; bookId: string }) {
     const t = useTranslations('exports.aiUseRecord');

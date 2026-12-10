@@ -5,7 +5,7 @@
  */
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
-import { LEGAL_PATHS } from '@/lib/legal/documents';
+import { LEGAL_PATHS } from '@/lib/legal/paths';
 import { HELP_SITE_URL } from '@/lib/legal/operator';
 
 export const FOOTER_LINKS = ['privacy', 'terms', 'subProcessors', 'aiUse'] as const;

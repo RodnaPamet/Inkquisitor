@@ -21,16 +21,9 @@ import { INVITE_TTL_DAYS_MAX, SHARE_LINK_TTL_DAYS_MAX } from '@/lib/collaboratio
 import { HELP_SITE_URL, OPERATOR, SUPERVISORY_AUTHORITY } from './operator';
 import { LEGAL_PAGES_UPDATED } from './status';
 
-export const LEGAL_PAGES = ['privacy', 'terms', 'aiUse', 'subProcessors'] as const;
-export type LegalPage = (typeof LEGAL_PAGES)[number];
+import { LEGAL_PAGES, LEGAL_PATHS, type LegalPage } from './paths';
 
-/** Each page's path (public, signed out). */
-export const LEGAL_PATHS: Record<LegalPage, string> = {
-    privacy: '/privacy',
-    terms: '/terms',
-    aiUse: '/ai-use',
-    subProcessors: '/sub-processors',
-};
+export { LEGAL_PAGES, LEGAL_PATHS, type LegalPage };
 
 export type LegalSlot = 'retention' | 'subProcessors';
 

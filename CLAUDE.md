@@ -721,7 +721,7 @@ tests/guards/comments-stay-off-the-model-path.test.ts → no model module reache
 Phase 7.4 (launch readiness: docs and trust) added:
 
 ```
-src/lib/legal/               → operator (THE operator's facts), status (LEGAL_PAGES_DRAFT, the launch gate's reading), documents (the
+src/lib/legal/               → operator (THE operator's facts), paths (client-light), status (LEGAL_PAGES_DRAFT, the launch gate's reading), documents (the
                                four pages' sections as catalogue keys), retention (the provider-retention statement by mode),
                                sub-processors (THE public list: ids, the docs block's render and markers)
 src/app/(public)/{privacy,terms,sub-processors,ai-use} → src/components/legal/{LegalDocument,PublicFooter,RetentionStatement,SubProcessorTable}
