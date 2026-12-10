@@ -104,8 +104,9 @@ test('a read-only share link opens signed out and shows the bible as text', asyn
     const shared = reader.getByTestId('shared-view');
     await expect(shared).toBeVisible({ timeout: 15_000 });
     await expect(shared).toContainText('Keeps the lock.');
-    // The name is text: no element was made of it.
-    await expect(shared.getByRole('heading', { name: 'Wren <b>Ashdown</b>' })).toBeVisible();
+    // The name was sanitised when it was written, and nothing on the page is markup the author typed.
+    await expect(shared.getByRole('heading', { name: 'Wren Ashdown' })).toBeVisible();
+    await expect(shared.locator('b')).toHaveCount(0);
     await expect(reader.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
     // Nothing on the page writes.
     await expect(reader.getByRole('button')).toHaveCount(0);
