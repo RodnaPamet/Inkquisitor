@@ -14,6 +14,7 @@
 import type { GateReport } from '@/lib/evals/record-gate-reports';
 import type { PackRecordMode } from '@/lib/interview/pack-records-config';
 import type { RepoFacts, TrademarkCommitStanding } from './checklist';
+import { APPLY_TIME_VARIABLES, COMPOSE_FILE, ComposeEnvError, composeServiceEnvironment } from './compose-env';
 import { realGit, type GitRunner } from './git';
 import { trademarkSignOffCommit } from './review-docs';
 
@@ -40,6 +41,44 @@ export const TRADEMARK_REVIEWED_PATHS: readonly string[] = [
     'messages',
     'docs/user',
 ];
+
+/** The deploy set (7.4): the files a release puts on the VM, one path a line. */
+export const DEPLOY_SET_PATH = 'deploy/deploy-set.txt';
+/**
+ * What a release needs beyond the deploy set: the scripts run from a checkout and the three dispatch workflows
+ * (publish the images, read the VM, change the VM).
+ */
+export const DEPLOYMENT_TOOLING: readonly string[] = [
+    DEPLOY_SET_PATH,
+    'deploy/apply.sh',
+    'deploy/check-drift.sh',
+    'deploy/vm-check/check.sh',
+    '.github/workflows/app-images.yml',
+    '.github/workflows/vm-check.yml',
+    '.github/workflows/vm-apply.yml',
+];
+
+/** The deployment files committed at HEAD (7.4): which are missing, and whether the compose file reads. */
+export function deploymentFacts(root: string, git: GitRunner = realGit): RepoFacts['deployment'] {
+    const committed = committedRegularFiles(root, git);
+    const set = readAtHead(root, DEPLOY_SET_PATH, git);
+    const listed = set === null ? [] : set.split('\n').map((l) => l.trim()).filter((l) => l !== '' && !l.startsWith('#'));
+    const wanted = [...new Set([...DEPLOYMENT_TOOLING, ...listed])];
+    // A listed directory takes every file under it: it is present when HEAD holds at least one file there.
+    const present = (rel: string) => committed.has(rel) || [...committed].some((f) => f.startsWith(`${rel.replace(/\/$/, '')}/`));
+    const missing = wanted.filter((rel) => !present(rel));
+    let composeProblem: string | null = null;
+    const compose = readAtHead(root, COMPOSE_FILE, git);
+    if (compose === null) composeProblem = 'COMPOSE_UNREADABLE';
+    else {
+        try {
+            composeServiceEnvironment(compose, { ...APPLY_TIME_VARIABLES });
+        } catch (err) {
+            composeProblem = err instanceof ComposeEnvError ? err.code : 'COMPOSE_UNREADABLE';
+        }
+    }
+    return { missing, composeProblem };
+}
 
 export interface RepoFactSources {
     repoRoot: string;
@@ -119,5 +158,6 @@ export async function gatherRepoFacts(src: RepoFactSources): Promise<RepoFacts> 
         featureGates,
         trademarkReview,
         trademarkCommit: sha === null ? null : trademarkCommitStanding(src.repoRoot, sha, git),
+        deployment: deploymentFacts(src.repoRoot, git),
     };
 }

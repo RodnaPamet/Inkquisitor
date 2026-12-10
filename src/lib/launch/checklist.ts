@@ -108,6 +108,8 @@ export const REASON_TEXT = {
     STRIPE_TEST_KEY: 'STRIPE_SECRET_KEY is a test-mode key; launch takes payments with a live key.',
     DATA_ENCRYPTION_KEY_WEAK: `DATA_ENCRYPTION_KEY is missing, shorter than ${MIN_DATA_ENCRYPTION_KEY_LENGTH} characters, or the development fallback.`,
     AUTH_SECRET_WEAK: `AUTH_SECRET is missing, shorter than ${MIN_AUTH_SECRET_LENGTH} characters, or the development fallback.`,
+    DEPLOY_FILE_MISSING: 'A file a release needs is not committed at HEAD (the deploy set, apply and drift scripts, or a VM workflow; the detail names it).',
+    DEPLOY_COMPOSE_UNREADABLE: 'deploy/docker-compose.prod.yml at HEAD cannot be read the way the checklist reads it (the detail names the refusal).',
     COMPOSE_VARIABLE_MISSING: 'A variable deploy/docker-compose.prod.yml requires is not set in the env file: Compose would refuse to start (the detail names it).',
     COMPOSE_PASSWORD_NOT_URL_SAFE: 'A database or Redis password is not URL-safe (letters, digits, - and _, at least 24): the compose file builds the connection URLs from it (the detail names it).',
     TEI_REVISION_NOT_A_COMMIT: 'TEI_MODEL_REVISION is not a 40-character commit hash of the model repository: TEI must load one fixed revision.',
@@ -184,6 +186,8 @@ export interface RepoFacts {
     trademarkReview: string | null;
     /** What git says of the commit the newest sign-off names (null when it names none shaped like a hash). */
     trademarkCommit: TrademarkCommitStanding | null;
+    /** The deployment files at HEAD (7.4): the deploy set's and the tooling's paths missing, and the compose file's reading. */
+    deployment: { missing: string[]; composeProblem: string | null };
 }
 
 /** What git says of a reviewed commit (`repo-facts.ts`, `trademarkCommitStanding`). */
@@ -375,21 +379,36 @@ export const LAUNCH_GATES: readonly LaunchGate[] = [
         title: 'Embeddings switched to nomic-embed-text-v1.5, vectors rebuilt, thresholds re-tuned',
         source: '7.4; D41; issue #89',
         whatYouDo:
-            'Run TEI with nomic-embed-text-v1.5 (768 dimensions, its search_query / search_document prefixes), rebuild every vector under its revision with the resumable backfill, delete the old revision\'s vectors, re-tune the near-duplicate thresholds and the retriever\'s top-k against the evaluation sets, and measure search latency against the 4.H-b budget.',
-        evidence: 'The pull request that re-tuned the thresholds, and the rebuild\'s completion (counts) and the latency measured.',
+            'Follow docs/deployment.md, "Switching the embedding model": deploy with TEI serving nomic-embed-text-v1.5 at a pinned revision; let the embedding-backfill job verify every workspace (`node dist/embeddings-admin.mjs status` says READY TO RETIRE); retire the old revision (`retire <old> --confirm`, audited per workspace); run `node dist/embedding-calibration.mjs` and land a reviewed CALIBRATED_COSINE_THRESHOLDS row (or record why the default stands) from its report; its latency gate must pass.',
+        evidence: 'The status and retire output (counts), the calibration report, and the pull request that recorded the thresholds.',
         fields: `\`revision\` (must be \`${PRODUCTION_EMBEDDING_REVISION}\`), \`vectorsRebuiltAt\`, \`oldRevisionDeleted: true\`, \`thresholdsCalibrated: true\`, \`searchP95Ms\``,
         outcome: (r) => (r.revision === PRODUCTION_EMBEDDING_REVISION ? [] : [{ code: 'EMBEDDING_REVISION_NOT_PRODUCTION' }]),
     }),
 
     // ── Production operations and public pages ────────────────────────────────────────────────────────────────────
+    {
+        id: 'deployment-files',
+        kind: 'REPO',
+        stage: 'operations',
+        title: 'The deployment is in the repository: the compose file, the deploy set, apply, drift and the VM workflows',
+        source: '7.4; D47',
+        whatYouDo: 'Nothing by hand: this checks HEAD holds every file the deploy set lists, the apply and drift scripts and the three dispatch workflows, and that the compose file reads.',
+        evidence: 'The committed files themselves; this gate reads them.',
+        judge: (repo) => {
+            const reasons: Reason[] = repo.deployment.missing.map((rel) => ({ code: 'DEPLOY_FILE_MISSING' as const, detail: rel }));
+            if (repo.deployment.composeProblem !== null) reasons.push({ code: 'DEPLOY_COMPOSE_UNREADABLE', detail: repo.deployment.composeProblem });
+            return { reasons };
+        },
+    },
     recordGate({
         id: 'staging',
         kind: 'RECORD',
         stage: 'operations',
         title: 'A staging environment that mirrors production',
         source: '7.4',
-        whatYouDo: 'Stand up staging with the same images, migrations and services as production (its own data, never an author\'s), and deploy to it first.',
-        evidence: 'Where staging is described (a repository doc or a URL to its runbook).',
+        whatYouDo:
+            'Follow docs/deployment.md, "Staging": the same compose file and images as production, its own project, env file, data and hostname on the same VM (standard-beta retention only there), deployed first with the VM apply workflow (environment staging).',
+        evidence: 'docs/deployment.md and the VM apply run that deployed staging.',
         fields: '`mirrorsProduction: true`',
     }),
     recordGate({
@@ -398,8 +417,9 @@ export const LAUNCH_GATES: readonly LaunchGate[] = [
         stage: 'operations',
         title: 'Backups, with a restore tested',
         source: '7.4; docs/backup-restore.md',
-        whatYouDo: 'Take production backups on a schedule, restore the latest into a scratch or staging database, and read a workspace back (rows, decryption, the audit chain).',
-        evidence: 'The restore drill\'s notes or log.',
+        whatYouDo:
+            'Follow docs/backup-restore.md, "Production backups": install backup.env and the age keys, see the nightly encrypted dump reach the off-site bucket, then dispatch VM apply with restore-drill, which restores the newest backup into a scratch database and verifies rows, every workspace key and every audit chain.',
+        evidence: 'The restore-drill run\'s log (counts and VERIFIED, no data).',
         fields: '`restoreTestedAt`, `restoredRowsVerified: true`',
         freshAt: (r) => [r.restoreTestedAt],
     }),
@@ -409,8 +429,9 @@ export const LAUNCH_GATES: readonly LaunchGate[] = [
         stage: 'operations',
         title: 'Uptime and error alerts reach someone',
         source: '7.4',
-        whatYouDo: 'Alert on the readiness probe (/api/readyz) and on error rates, and send a test alert through to the person on call.',
-        evidence: 'The alert configuration and the test alert received.',
+        whatYouDo:
+            'Follow docs/operations/monitoring.md: monitors on /api/livez and /api/readyz for production (and staging), the backup heartbeat, Sentry alert rules on new issues and error rate, and a test alert of each kind received by the person on call.',
+        evidence: 'The monitor and alert-rule list (names only) and the test alerts received.',
         fields: '`uptimeAlerts: true`, `errorAlerts: true`, `testAlertReceivedAt`',
         freshAt: (r) => [r.testAlertReceivedAt],
     }),
@@ -420,7 +441,7 @@ export const LAUNCH_GATES: readonly LaunchGate[] = [
         stage: 'operations',
         title: 'A public status page',
         source: '7.4',
-        whatYouDo: 'Publish a status page fed by the uptime checks.',
+        whatYouDo: 'Follow docs/operations/monitoring.md, "The status page": publish status.prosveta.club from the uptime provider, fed by the production monitors.',
         evidence: 'The status page itself.',
         fields: '`url` (https)',
     }),
@@ -441,8 +462,8 @@ export const LAUNCH_GATES: readonly LaunchGate[] = [
         title: 'The release procedure: migrations forward-only, and the two-deploy enum rule',
         source: '7.4 (migrations as forward-only); 7.H item 10; issue #50 item 1',
         whatYouDo:
-            'Write the release procedure so it says: migrations only go forward (a bad one is fixed by the next migration, never rolled back); and a new enum value ships in two deploys, first the code that reads it, then the code that writes it, so a container on the previous image never meets a row it cannot read.',
-        evidence: 'The release procedure (a file committed in this repository).',
+            'Read docs/deployment.md, "Releasing": migrations only go forward (a bad one is fixed by the next migration, never rolled back; apply runs them before the new app starts); a new enum value ships in two deploys, first the code that reads it, then the code that writes it. Record that file as the procedure.',
+        evidence: 'The release procedure (docs/deployment.md, committed in this repository).',
         fields: '`releaseProcedure`, `forwardOnlyMigrations: true`, `twoDeployEnumRule: true`',
     }),
     recordGate({
@@ -451,7 +472,7 @@ export const LAUNCH_GATES: readonly LaunchGate[] = [
         stage: 'operations',
         title: 'An incident runbook and an on-call rota',
         source: '7.H item 7',
-        whatYouDo: 'Write the incident runbook (who is paged, the first hour, the kill switches: AI_DISABLED, Stripe, sign-in) and set the on-call rota.',
+        whatYouDo: 'Read docs/operations/incident-response.md (who is paged, the first hour, the kill switches: AI_DISABLED, Stripe, sign-in, a rollback) and set the on-call rota.',
         evidence: 'The runbook and the rota.',
         fields: '`runbook`, `onCallRota`',
     }),

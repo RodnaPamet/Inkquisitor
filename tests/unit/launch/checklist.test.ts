@@ -287,6 +287,15 @@ describe('REPO gates', () => {
         expect(codes(gate('real-model-records', repo({ featureGates: [] })))).toEqual(['NO_FEATURE_GATES']);
     });
 
+    it('the deployment gate names each missing file and a compose file it cannot read (7.4)', () => {
+        expect(codes(gate('deployment-files', repo({})))).toEqual([]);
+        const r = gate('deployment-files', repo({ deployment: { missing: ['deploy/apply.sh'], composeProblem: 'UNSUPPORTED_INTERPOLATION' } }));
+        expect(r.reasons).toEqual([
+            { code: 'DEPLOY_FILE_MISSING', detail: 'deploy/apply.sh' },
+            { code: 'DEPLOY_COMPOSE_UNREADABLE', detail: 'UNSUPPORTED_INTERPOLATION' },
+        ]);
+    });
+
     it('a feature gate that reports fails', () => {
         expect(codes(gate('real-model-records', repo({ featureGates: [{ feature: 'reconcile', report: 'no record (STRUCTURAL_RECORD_REFUSED)' }] })))).toEqual(['FEATURE_NOT_EVALUATED']);
     });
