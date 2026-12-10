@@ -13,6 +13,7 @@
  *   dist/exporter-healthcheck.mjs its container healthcheck
  *   dist/restore-verify.mjs       the restore drill's verification (7.4; deploy/backup/restore-drill.sh)
  *   dist/embeddings-admin.mjs     the embedding switch's status, retire and restart (7.4)
+ *   dist/embedding-calibration.mjs the embedding model's calibration report and latency gate (7.4)
  *
  * Lifted from inflect-compliance's `scripts/build-worker.mjs`, cut to the entry
  * points this repository has.
@@ -104,3 +105,5 @@ await build({ ...common, entryPoints: ['scripts/exporter-healthcheck.ts'], outfi
 await build({ ...common, entryPoints: ['scripts/restore-verify.ts'], outfile: path.join(outdir, 'restore-verify.mjs') });
 // The embedding switch's operator commands (7.4): status, retire, restart (docs/deployment.md).
 await build({ ...common, entryPoints: ['scripts/embeddings-admin.ts'], outfile: path.join(outdir, 'embeddings-admin.mjs') });
+// The embedding model's offline calibration and latency gate (7.4): run where TEI is reachable.
+await build({ ...common, entryPoints: ['scripts/embedding-calibration.ts'], outfile: path.join(outdir, 'embedding-calibration.mjs') });
