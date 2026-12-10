@@ -1,5 +1,8 @@
 # Output review: a literary agent and a self-published author
 
+> **The launch gate this brief belonged to was replaced by the owner's own test (owner decision 2026-12-10, D45).**
+> The launch checklist no longer reads this file; it stays as a brief the owner may still use.
+
 The roadmap's 6.H item 3, deferred by decision D41 (2026-12-04) to an owner-run review before public launch. It is a
 Phase 7 launch gate (7.H item 11): the launch checklist fails until the findings below are recorded and every change
 asked for is fixed or answered.
@@ -64,11 +67,6 @@ the pull request) or answered (say why it stays as it is).
 | | | | | | | |
 
 ## Sign-off
-
-The launch checklist (`npm run launch:check`, gate `output-review`) reads the Findings table and this one: it passes
-only when the Findings table has at least one row, every finding names its fix or answer and a closing date
-(`YYYY-MM-DD`), and both rows below carry the date reviewed, the commit reviewed (a git hash) and the date all
-findings closed. Keep the column order.
 
 | Reviewer | Date reviewed | Commit reviewed | All findings closed (date) |
 |---|---|---|---|
