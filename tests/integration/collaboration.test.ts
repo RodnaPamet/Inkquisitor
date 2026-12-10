@@ -18,6 +18,8 @@ import { memberContext } from '@/app-layer/member-context';
 import { createBook, deleteBook, getBook, listBooks } from '@/app-layer/usecases/books';
 import { createElement, getElement, deleteElement, updateElementFields } from '@/app-layer/usecases/bible-elements';
 import { addRelation } from '@/app-layer/usecases/bible-relations';
+import { getPlanAccess, getUsageMeter } from '@/app-layer/usecases/billing';
+import { getWorkspaceInterviewDefaults } from '@/app-layer/usecases/interview-defaults';
 import { searchBook } from '@/app-layer/usecases/book-search';
 import { createInvite, listCollaborators, redeemInvite, revokeInvite, setCollaboratorBooks } from '@/app-layer/usecases/invites';
 import { addComment, createThread, deleteComment, editComment, listThreads, setThreadResolved } from '@/app-layer/usecases/comments';
@@ -230,6 +232,10 @@ describe('a collaborator reaches its books and nothing else', () => {
         expect(await statusOf(getAuthorBio(ctx))).toBe(403);
         expect(await statusOf(startWorkspaceExport(ctx, { passphrase: 'a long enough passphrase' }))).toBe(403);
         expect(await statusOf(createBook(ctx, { title: 'Mine' }))).toBe(403);
+        // The workspace's usage, plan and interview defaults are its members' (the 7.3 review).
+        expect(await statusOf(getUsageMeter(ctx))).toBe(403);
+        expect(await getPlanAccess(ctx)).toBeNull();
+        expect(await statusOf(getWorkspaceInterviewDefaults(ctx))).toBe(403);
     });
 
     it('only a co-author edits, and only its own books', async () => {

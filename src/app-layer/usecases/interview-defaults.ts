@@ -101,6 +101,8 @@ export async function defaultLayersFor(db: PrismaTx, ctx: WorkspaceRequestContex
 
 export async function getWorkspaceInterviewDefaults(ctx: WorkspaceRequestContext): Promise<DefaultsView> {
     await assertPermission(ctx, 'bible.view');
+    // The WORKSPACE's defaults belong to its members (the 7.3 review): a collaborator reads its books' defaults only.
+    await assertPermission(ctx, 'workspace.shared');
     return runInWorkspaceContext(ctx, async (db) => {
         const stored = layerOf(await InterviewDefaultsRepository.findForWorkspace(db, ctx.workspaceId));
         return viewOf(stored, { workspace: stored });

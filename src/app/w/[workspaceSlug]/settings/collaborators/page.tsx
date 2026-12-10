@@ -24,6 +24,8 @@ export default async function CollaboratorsPage({ params }: { params: Promise<{ 
     const { ctx } = await getWorkspacePageCtx(workspaceSlug);
     if (!ctx.permissions.members.manage) notFound();
     const [books, invites, collaborators, access] = await Promise.all([listBooks(ctx), listInvites(ctx), listCollaborators(ctx), getPlanAccess(ctx)]);
+    // A full member's page: the plan is always told to one (null only for a collaborator, who never reaches here).
+    if (!access) notFound();
     return (
         <div className="space-y-section" data-testid="collaborators-page">
             <PageHeader back={{ href: APP_ROUTES.settings(ctx.workspaceSlug), label: tSettings('backToSettings') }} title={t('title')} description={t('description')} />

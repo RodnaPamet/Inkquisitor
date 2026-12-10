@@ -27,6 +27,8 @@ export default async function BookSharingPage({ params }: { params: Promise<{ wo
     if (!ctx.permissions.books.share) notFound();
     const book = await orNotFound(requireBookForPage(ctx, bookId));
     const [links, access] = await Promise.all([orNotFound(listShareLinks(ctx, bookId)), getPlanAccess(ctx)]);
+    // A full member's page: the plan is always told to one (null only for a collaborator, who never reaches here).
+    if (!access) notFound();
     return (
         <div className="space-y-section" data-testid="sharing-page">
             <PageHeader back={{ href: APP_ROUTES.book(ctx.workspaceSlug, bookId), label: book.title }} title={t('title')} description={t('description')} />
