@@ -8,11 +8,14 @@
  *           variable is present and, for a few, which of its enumerated values it holds. A value is NEVER echoed: a
  *           reason names the variable and the rule, never what it holds. The product's own readings are reused
  *           (`retentionMode`, `configuredSocialProviders`, `billingConfigProblems`, `resolveEmbeddingConfig`,
- *           `productionConfigProblems`), so the checklist and the running product cannot disagree.
+ *           `productionConfigProblems`, `exporterConfigProblems`), so the checklist and the running product cannot
+ *           disagree; a switch whose reader takes no env object is judged by the same enumeration `src/env.ts` declares.
  *   REPO    from the repository: every D11 record gate (`GATE_REPORTS`) and every interview pack judged by the very
- *           function production calls, under production's mode ('model'); and the two review briefs' tables.
- *   RECORD  a human act recorded in `docs/launch-reviews/launch-record.json` (`record.ts`): validated strictly, its
- *           repository evidence present, not older than the gate allows, and its outcome good.
+ *           function production calls, under production's mode ('model'); and counsel's sign-off in the trademark brief
+ *           as committed, its commit checked against git (in this history, and nothing counsel reviewed changed since).
+ *   RECORD  a human act recorded in `docs/launch-reviews/launch-record.json` as committed (`record.ts`): validated
+ *           strictly, signed by the owner (D45), its repository evidence a file committed at HEAD, not older than the
+ *           gate allows, and its outcome good.
  *
  * Pure: everything the judges read is handed in (`ChecklistInputs`). The script (`scripts/launch-checklist.ts`)
  * gathers it; the tests hand in fixtures. Nothing here is a CI check: it fails until launch, by design.
@@ -28,12 +31,12 @@ import { billingConfigProblems, billingMode } from '@/lib/billing/billing-config
 import { resolveEmbeddingConfig } from '@/lib/ai/embeddings/config';
 import { embeddingRevisionOf } from '@/lib/ai/embeddings/revision';
 import { cosineThresholdsFor, cosineThresholdsConfigProblems } from '@/lib/interview/dedupe-thresholds';
-import { productionConfigProblems, type EnvRecord } from '@/lib/startup-checks';
+import { exporterConfigProblems, productionConfigProblems, type EnvRecord } from '@/lib/startup-checks';
 import { DEV_FALLBACK_DATA_ENCRYPTION_KEY, MIN_DATA_ENCRYPTION_KEY_LENGTH } from '@/lib/security/encryption-constants';
 import { DEV_FALLBACK_AUTH_SECRET, MIN_AUTH_SECRET_LENGTH } from '@/lib/auth/auth-constants';
 import { daysBetween } from './dates';
 import { isRepoPathEvidence, type AnyGateRecord, type GateRecord, type ParsedLaunchRecord, type RecordGateId } from './record';
-import { judgeOutputReview, judgeTrademarkReview, type ReviewProblem, type ReviewVerdict } from './review-docs';
+import { judgeTrademarkReview, type ReviewProblem, type ReviewVerdict } from './review-docs';
 
 export const GATE_KINDS = ['CONFIG', 'REPO', 'RECORD'] as const;
 export type GateKind = (typeof GATE_KINDS)[number];
@@ -43,7 +46,7 @@ export const STAGES = [
     { id: 'repository', title: 'In the repository' },
     { id: 'operations', title: 'Production operations and public pages' },
     { id: 'reviews', title: 'Reviews and tests by others' },
-    { id: 'beta', title: 'Authors use it' },
+    { id: 'owner-test', title: 'The owner tests it' },
     { id: 'launch-day', title: 'The production environment, on launch day' },
 ] as const;
 export type StageId = (typeof STAGES)[number]['id'];
@@ -63,6 +66,8 @@ export const RECORD_MAX_AGE_DAYS = {
     'stripe-live-webhook': 90,
     'sign-in-providers-live': 90,
     'injection-redteam': 7,
+    'dast-and-scans': 30,
+    'ai-use-record': 90,
 } as const satisfies Partial<Record<RecordGateId, number>>;
 
 /** The production embedding model (D41, issue #89): nomic-embed-text-v1.5 in TEI, 768 dimensions, its two prefixes. */
@@ -81,7 +86,7 @@ export const REASON_TEXT = {
     RECORD_FILE_INVALID: 'The launch record file itself is invalid, so no record in it can be trusted.',
     NOT_RECORDED: 'Nothing is recorded for this gate yet.',
     RECORD_INVALID: 'The record for this gate does not describe the act the gate asks for.',
-    EVIDENCE_MISSING: 'The record names repository evidence that does not exist.',
+    EVIDENCE_MISSING: 'The record names repository evidence that is not a regular file committed at HEAD (untracked, ignored, a directory and a symlink are refused).',
     STALE: 'The record is older than this gate allows; do it again and re-record it.',
     // config
     RETENTION_STANDARD_BETA: 'AI_RETENTION_MODE is standard-beta: standard retention is for the closed beta only; launch needs zdr (D5).',
@@ -116,28 +121,38 @@ export const REASON_TEXT = {
     NEXTAUTH_URL_OTHER_ORIGIN: 'NEXTAUTH_URL and APP_URL name different origins.',
     NODE_ENV_NOT_PRODUCTION: 'NODE_ENV is set to something other than production.',
     STARTUP_REFUSED: 'The production start-up checks would refuse this environment (each problem below).',
+    EXPORTER_REFUSED: 'The exporter\'s production start-up checks would refuse this environment over its image\'s own settings (each problem below).',
+    RATE_LIMITS_OFF: 'RATE_LIMIT_ENABLED is not 1: every rate-limit tier would be off. Leave it unset or 1.',
+    AV_SCAN_NOT_STRICT: 'AV_SCAN_MODE is not strict: an upload or export the virus scan cannot vouch for would be accepted. Leave it unset or strict.',
+    EMAILS_OFF: 'EMAILS is off: no welcome or lifecycle email would be queued or sent (D44). Leave it unset or on.',
+    PROSE_CHECKS_OFF: 'PROSE_CHECKS is off: no scene would be prose-checked (D34). Leave it unset or on.',
+    SWITCH_INVALID: 'A switch holds a value src/env.ts does not declare: the process would refuse to start.',
+    SMTP_HOST_MISSING: 'SMTP_HOST is not set: mail would go to the console sink and reach nobody.',
+    SENTRY_DSN_MISSING: 'SENTRY_DSN is not set, or not a URL: errors would not be reported, and alerting on them has nothing to read.',
     // repo
     PACKS_UNREADABLE: 'The interview packs could not be loaded.',
     NO_PACKS: 'No interview pack was found: zero is never complete.',
     PACK_NOT_MOUNTABLE: 'An interview pack would not mount in production: it has no real model\'s passing evaluation record (D11).',
     NO_FEATURE_GATES: 'No D11 record gate was found: zero is never complete.',
     FEATURE_NOT_EVALUATED: 'A model feature would not run in production: it has no real model\'s passing evaluation record (D11).',
-    REVIEW_MISSING: 'The review brief file is missing.',
+    REVIEW_MISSING: 'The trademark review brief is missing.',
     REVIEW_TABLE_MISSING: 'A table the checklist reads is missing from the review brief.',
-    REVIEW_NO_FINDINGS: 'The Findings table is empty; a reviewer who changed nothing still gets a row saying so.',
-    REVIEW_FINDING_OPEN: 'A finding has no fix or answer, or no closing date.',
-    REVIEW_NOT_SIGNED_OFF: 'A reviewer has not signed off.',
-    REVIEW_SIGN_OFF_INCOMPLETE: 'A sign-off row is missing a date, the commit, or the findings-closed date.',
+    REVIEW_NOT_SIGNED_OFF: 'Counsel has not signed off.',
+    REVIEW_SIGN_OFF_INCOMPLETE: 'The sign-off row is missing counsel\'s name, the date, the commit or the changes asked for.',
     REVIEW_DATE_INVALID: 'A date in the review is not YYYY-MM-DD, is in the future, or is out of order.',
     REVIEW_COMMIT_INVALID: 'A commit in the review is not a git commit hash.',
     REVIEW_CHANGES_NOT_DONE: 'Counsel asked for changes and no pull request is named for them.',
     REVIEW_NAME_IS_EMAIL: 'A name in the review is an email address; write a name.',
+    REVIEW_PULL_REQUEST_INVALID: 'The "Done (pull request)" column is not an https URL.',
+    REVIEW_COMMIT_NOT_FOUND: 'The commit counsel reviewed is not a commit in this repository.',
+    REVIEW_COMMIT_NOT_IN_HISTORY: 'The commit counsel reviewed is not in the history of what ships (HEAD).',
+    REVIEW_COMMIT_UNANSWERED: 'Git could not say whether the reviewed commit is in the history of HEAD (a shallow clone?): fetch the full history.',
+    REVIEW_STALE: 'The sign-off no longer covers what ships: what counsel reviewed has changed since the reviewed commit (the paths below). Ask counsel to review again.',
     // record outcomes
     PEN_TEST_FINDINGS_OPEN: 'High or medium penetration-test findings are still open.',
-    RETENTION_TARGET_NOT_MET: 'The closed beta missed its retention target: launch only if it is met (7.H item 8).',
     REDTEAM_LATEST_RUN_FAILED: 'The latest injection red-team run did not pass.',
     EMBEDDING_REVISION_NOT_PRODUCTION: 'The vectors were rebuilt under a revision that is not the production embedding model\'s.',
-    PROVIDERS_NEED_ENV: 'Which providers to verify comes from the env file: run with --env-file.',
+    PROVIDERS_NEED_ENV: 'Not checked: which providers to verify comes from the env file; run with --env-file.',
     PROVIDER_NOT_VERIFIED: 'A configured sign-in provider has not been verified live.',
 } as const;
 export type ReasonCode = keyof typeof REASON_TEXT;
@@ -162,16 +177,27 @@ export interface RepoFacts {
     packs: { total: number; refused: Array<{ name: string; reason: string }> } | { unreadable: string };
     /** Each D11 gate's start-up report under production's mode: null when production accepts its record. */
     featureGates: Array<{ feature: string; report: string | null }>;
-    outputReview: string | null;
+    /** The trademark brief as committed at HEAD (null when HEAD holds none). */
     trademarkReview: string | null;
+    /** What git says of the commit the newest sign-off names (null when it names none shaped like a hash). */
+    trademarkCommit: TrademarkCommitStanding | null;
 }
+
+/** What git says of a reviewed commit (`repo-facts.ts`, `trademarkCommitStanding`). */
+export type TrademarkCommitStanding =
+    | { standing: 'COVERS' }
+    | { standing: 'NOT_A_COMMIT' }
+    | { standing: 'NOT_IN_HISTORY' }
+    | { standing: 'UNANSWERED' }
+    | { standing: 'REVIEWED_PATHS_CHANGED'; changed: string[] };
 
 export interface ChecklistInputs {
     today: string;
     env: EnvRecord | null;
     repo: RepoFacts;
     record: ParsedLaunchRecord;
-    repoPathExists: (path: string) => boolean;
+    /** Whether a repository path is a regular file committed at HEAD (`repoPathCommittedAt`). */
+    repoPathCommitted: (path: string) => boolean;
 }
 
 interface GateBase {
@@ -208,6 +234,36 @@ export type LaunchGate = ConfigGate | RepoGate | RecordGate;
 const present = (v: string | undefined): v is string => typeof v === 'string' && v.trim() !== '';
 const unsetOrOff = (v: string | undefined) => !present(v);
 
+function isUrl(raw: string): boolean {
+    try {
+        new URL(raw);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * A switch `src/env.ts` declares as an enumeration: unset or `safe` passes; another declared value fails `offCode`;
+ * a value it does not declare fails SWITCH_INVALID (the process would refuse to start on it).
+ */
+function switchReasons(raw: string | undefined, declared: readonly string[], safe: string, offCode: ReasonCode): Reason[] {
+    if (!present(raw) || raw === safe) return [];
+    return declared.includes(raw) ? [{ code: offCode }] : [{ code: 'SWITCH_INVALID' }];
+}
+
+/**
+ * The exporter image's own environment (`ENV` lines of deploy/exporter/Dockerfile), under which the env file is
+ * judged for the exporter; a test holds it equal to the Dockerfile.
+ */
+export const EXPORTER_IMAGE_ENV: Readonly<Record<string, string>> = Object.freeze({
+    NODE_ENV: 'production',
+    EPUBCHECK_JAR: '/opt/epubcheck/epubcheck.jar',
+    EPUBCHECK_JAVA: '/usr/lib/jvm/default-jvm/bin/java',
+    EXPORT_CHROMIUM_PATH: '/usr/bin/chromium-browser',
+    EXPORT_BWRAP_PATH: '/usr/bin/bwrap',
+});
+
 function urlReasons(raw: string | undefined, which: 'APP_URL' | 'NEXTAUTH_URL'): Reason[] {
     if (!present(raw)) return [{ code: `${which}_MISSING` }];
     let u: URL;
@@ -240,14 +296,13 @@ export function partialSocialProviders(env: EnvRecord): SocialProviderId[] {
 
 const REVIEW_REASON: Record<ReviewProblem, ReasonCode> = {
     TABLE_MISSING: 'REVIEW_TABLE_MISSING',
-    NO_FINDINGS: 'REVIEW_NO_FINDINGS',
-    FINDING_OPEN: 'REVIEW_FINDING_OPEN',
     NOT_SIGNED_OFF: 'REVIEW_NOT_SIGNED_OFF',
     SIGN_OFF_INCOMPLETE: 'REVIEW_SIGN_OFF_INCOMPLETE',
     DATE_INVALID: 'REVIEW_DATE_INVALID',
     COMMIT_INVALID: 'REVIEW_COMMIT_INVALID',
     CHANGES_NOT_DONE: 'REVIEW_CHANGES_NOT_DONE',
     NAME_IS_EMAIL: 'REVIEW_NAME_IS_EMAIL',
+    PULL_REQUEST_INVALID: 'REVIEW_PULL_REQUEST_INVALID',
 };
 const reviewReasons = (v: ReviewVerdict): Reason[] => v.problems.map((p) => ({ code: REVIEW_REASON[p.code], detail: p.detail }));
 
@@ -368,15 +423,15 @@ export const LAUNCH_GATES: readonly LaunchGate[] = [
         fields: '`dastWorkflow`, `dastAuthenticated: true`, `dastNightly: true`, `dependencyScanBlocking: true`, `containerScanBlocking: true`',
     }),
     recordGate({
-        id: 'two-deploy-enum-rule',
+        id: 'release-procedure',
         kind: 'RECORD',
         stage: 'operations',
-        title: 'The release procedure names the two-deploy enum rule',
-        source: '7.H item 10; issue #50 item 1',
+        title: 'The release procedure: migrations forward-only, and the two-deploy enum rule',
+        source: '7.4 (migrations as forward-only); 7.H item 10; issue #50 item 1',
         whatYouDo:
-            'Write the release procedure so it says: a new enum value ships in two deploys, first the code that reads it, then the code that writes it, so a container on the previous image never meets a row it cannot read.',
-        evidence: 'The release procedure (a repository path).',
-        fields: '`releaseProcedure`',
+            'Write the release procedure so it says: migrations only go forward (a bad one is fixed by the next migration, never rolled back); and a new enum value ships in two deploys, first the code that reads it, then the code that writes it, so a container on the previous image never meets a row it cannot read.',
+        evidence: 'The release procedure (a file committed in this repository).',
+        fields: '`releaseProcedure`, `forwardOnlyMigrations: true`, `twoDeployEnumRule: true`',
     }),
     recordGate({
         id: 'incident-response',
@@ -398,6 +453,28 @@ export const LAUNCH_GATES: readonly LaunchGate[] = [
             'Publish the privacy policy (author text never trains models, and reaches the model provider under zero retention), the sub-processor list (the research agent\'s search provider included), the terms, and the AI-use statement an author can show a publisher.',
         evidence: 'The four published pages.',
         fields: '`privacyPolicy`, `subProcessors`, `terms`, `aiUseStatement` (each https), `privacyStatesNoTraining: true`, `privacyStatesZeroRetention: true`',
+    }),
+    recordGate({
+        id: 'ai-use-record',
+        kind: 'RECORD',
+        stage: 'operations',
+        title: 'The per-book AI-use record: exportable, and true to the ledger',
+        source: '7.4 (the AI-use statement\'s exportable per-book record)',
+        whatYouDo:
+            'On the production host, export one book\'s AI-use record (what the product did and did not write, drawn from AiCallLog and the version sources) and check it against that book\'s own calls and versions.',
+        evidence: 'The exported record and a note of what it was checked against.',
+        fields: '`verifiedAt`, `perBookExportAvailable: true`, `matchesCallLogAndVersionSources: true`',
+        freshAt: (r) => [r.verifiedAt],
+    }),
+    recordGate({
+        id: 'help-site',
+        kind: 'RECORD',
+        stage: 'operations',
+        title: 'The help site published: a guide per page, and the how-tos',
+        source: '7.4 (help site)',
+        whatYouDo: 'Publish the help site (docs-site.yml), written for authors, with a guide for every page of the product and the how-tos.',
+        evidence: 'The published site.',
+        fields: '`url` (https), `guidePerPage: true`, `howTosPublished: true`',
     }),
     recordGate({
         id: 'gdpr',
@@ -483,52 +560,45 @@ export const LAUNCH_GATES: readonly LaunchGate[] = [
         fields: '`failedPayment: true`, `downgradeOverLimitReadOnly: true`, `refund: true`',
     }),
     {
-        id: 'output-review',
-        kind: 'REPO',
-        stage: 'reviews',
-        title: 'Output review by a literary agent and a self-published author',
-        source: '7.H item 11; D41; 6.H item 3',
-        whatYouDo: 'Send docs/launch-reviews/output-review.md\'s brief to both reviewers, record every finding in its Findings table, fix or answer each, and fill the Sign-off table.',
-        evidence: 'The brief\'s Findings and Sign-off tables (this gate reads them).',
-        judge: (repo, today) => (repo.outputReview === null ? { reasons: [{ code: 'REVIEW_MISSING' }] } : { reasons: reviewReasons(judgeOutputReview(repo.outputReview, today)) }),
-    },
-    {
         id: 'trademark-review',
         kind: 'REPO',
         stage: 'reviews',
         title: 'Counsel signs off the craft-framework list and the wording',
         source: '7.H item 12; D41; 6.H item 5',
-        whatYouDo: 'Send docs/launch-reviews/trademark-review.md to counsel, make any change they ask for, and record their sign-off in its Sign-off table.',
-        evidence: 'The brief\'s Sign-off table (this gate reads it).',
-        judge: (repo, today) => (repo.trademarkReview === null ? { reasons: [{ code: 'REVIEW_MISSING' }] } : { reasons: reviewReasons(judgeTrademarkReview(repo.trademarkReview, today)) }),
+        whatYouDo:
+            'Send docs/launch-reviews/trademark-review.md to counsel, make any change they ask for, and record their sign-off in its Sign-off table by a merged pull request. The commit they reviewed must be in the history of what ships, and nothing they reviewed (the framework-name list and its scan, the packs, templates, readiness model, materials vocabulary, sample book, message catalogue and help site) may change after it, or the sign-off no longer covers what ships.',
+        evidence: 'The brief\'s Sign-off table as committed (this gate reads it, and asks git about its commit).',
+        judge: (repo, today) => {
+            if (repo.trademarkReview === null) return { reasons: [{ code: 'REVIEW_MISSING' }] };
+            const reasons = reviewReasons(judgeTrademarkReview(repo.trademarkReview, today));
+            const c = repo.trademarkCommit;
+            if (c && c.standing === 'NOT_A_COMMIT') reasons.push({ code: 'REVIEW_COMMIT_NOT_FOUND' });
+            if (c && c.standing === 'NOT_IN_HISTORY') reasons.push({ code: 'REVIEW_COMMIT_NOT_IN_HISTORY' });
+            if (c && c.standing === 'UNANSWERED') reasons.push({ code: 'REVIEW_COMMIT_UNANSWERED' });
+            if (c && c.standing === 'REVIEWED_PATHS_CHANGED') {
+                const shown = c.changed.slice(0, 10);
+                reasons.push({ code: 'REVIEW_STALE', detail: `${c.changed.length} file(s) changed: ${shown.join(', ')}${c.changed.length > shown.length ? ', …' : ''}` });
+            }
+            return { reasons };
+        },
     },
 
-    // ── Authors use it ────────────────────────────────────────────────────────────────────────────────────────────
+    // ── The owner tests it ───────────────────────────────────────────────────────────────────────────────────────
     recordGate({
-        id: 'author-trial',
+        id: 'owner-test',
         kind: 'RECORD',
-        stage: 'beta',
-        title: 'Ten authors for a week; their top five friction points fixed',
-        source: '7.H item 9; D16 (2.H item 8)',
-        whatYouDo: 'Run the owner-run trial: ten authors use the product for a week; collect what got in their way, and fix or answer the top five.',
-        evidence: 'The trial\'s notes.',
-        fields: '`startedAt`, `endedAt` (≥ 7 days), `authors` (≥ 10), `frictionPoints`: exactly five `{ summary, resolution: { pullRequest } | { answer } }`',
-    }),
-    recordGate({
-        id: 'closed-beta',
-        kind: 'RECORD',
-        stage: 'beta',
-        title: 'A closed beta of fifty authors for four weeks meets its retention target',
-        source: '7.H item 8',
-        whatYouDo: 'Agree and write down the retention target BEFORE the beta starts; run fifty authors for four weeks; measure retention by the definition agreed. Launch only if it is met.',
-        evidence: 'The target as written before the start (`targetEvidence`), and the measurement.',
-        fields: '`targetAgreedAt` (before `startedAt`), `targetEvidence`, `startedAt`, `endedAt` (≥ 28 days), `authors` (≥ 50), `retentionTarget: { definition, percent }`, `retentionMeasuredPercent`, `retentionMet`',
-        outcome: (r) => (r.retentionMet ? [] : [{ code: 'RETENTION_TARGET_NOT_MET', detail: `${r.retentionMeasuredPercent}% against ${r.retentionTarget.percent}%` }]),
+        stage: 'owner-test',
+        title: 'The owner\'s own end-to-end test of the product, exports and readiness checklists included',
+        source: 'D45 (replaces 7.H items 8, 9 and 11: the closed beta, the author trial, the output review)',
+        whatYouDo:
+            'Use the product end to end as an author would: sign in, the first session, the bible, the maps, interviews, the manuscript, every export format (DOCX, EPUB, print PDF, Markdown) and the readiness checklists on both publishing paths. Fix or answer what you find. docs/launch-reviews/output-review.md is a brief you may still use.',
+        evidence: 'Your notes, or the list of issues found and how each was fixed or answered. There is no minimum count.',
+        fields: '`exportsTested: true`, `readinessChecklistsTested: true`, optional `issues`: `{ summary, resolution: { pullRequest } | { answer } }`',
     }),
     recordGate({
         id: 'injection-redteam',
         kind: 'RECORD',
-        stage: 'beta',
+        stage: 'owner-test',
         title: 'The injection red-team runs nightly, and its latest run passed',
         source: '2.H; D17; .github/workflows/injection-redteam.yml',
         whatYouDo: 'Set the repository variable INJECTION_REDTEAM_ENABLED=true, let it run nightly against the real model, and record the latest run the week of launch.',
@@ -611,6 +681,70 @@ export const LAUNCH_GATES: readonly LaunchGate[] = [
             if (!present(v) || v === 'off') return { reasons: [] };
             return { reasons: [{ code: v === 'on' ? 'PROSE_REVIEW_ON' : 'PROSE_REVIEW_INVALID' }] };
         },
+    },
+    {
+        id: 'rate-limits-on',
+        kind: 'CONFIG',
+        stage: 'launch-day',
+        title: 'Rate limits on',
+        source: '0.4 (the three rate-limit tiers); 2.H (model calls a minute)',
+        whatYouDo: 'Leave RATE_LIMIT_ENABLED unset (or 1).',
+        evidence: 'The production env file.',
+        judge: (env) => ({ reasons: switchReasons(env.RATE_LIMIT_ENABLED, ['0', '1'], '1', 'RATE_LIMITS_OFF') }),
+    },
+    {
+        id: 'av-scan-strict',
+        kind: 'CONFIG',
+        stage: 'launch-day',
+        title: 'Virus scanning strict',
+        source: '0.4 (ClamAV); 1.3; 6.2',
+        whatYouDo: 'Leave AV_SCAN_MODE unset (or strict).',
+        evidence: 'The production env file.',
+        judge: (env) => ({ reasons: switchReasons(env.AV_SCAN_MODE, ['strict', 'permissive', 'disabled'], 'strict', 'AV_SCAN_NOT_STRICT') }),
+    },
+    {
+        id: 'emails-on',
+        kind: 'CONFIG',
+        stage: 'launch-day',
+        title: 'Emails on, and delivered',
+        source: 'D44',
+        whatYouDo: 'Leave EMAILS unset (or on), and set SMTP_HOST so mail leaves the process (unset, it goes to the console sink).',
+        evidence: 'The production env file.',
+        judge: (env) => ({
+            reasons: [...switchReasons(env.EMAILS, ['on', 'off'], 'on', 'EMAILS_OFF'), ...(present(env.SMTP_HOST) ? [] : [{ code: 'SMTP_HOST_MISSING' as const }])],
+        }),
+    },
+    {
+        id: 'prose-checks-on',
+        kind: 'CONFIG',
+        stage: 'launch-day',
+        title: 'Prose checks on',
+        source: 'D34',
+        whatYouDo: 'Leave PROSE_CHECKS unset (or on).',
+        evidence: 'The production env file.',
+        judge: (env) => ({ reasons: switchReasons(env.PROSE_CHECKS, ['on', 'off'], 'on', 'PROSE_CHECKS_OFF') }),
+    },
+    {
+        id: 'error-reporting',
+        kind: 'CONFIG',
+        stage: 'launch-day',
+        title: 'Errors reported (Sentry)',
+        source: '7.4 (uptime and error alerts); 0.4',
+        whatYouDo: 'Set SENTRY_DSN, so errors are reported and the error alerts have something to read.',
+        evidence: 'The production env file.',
+        judge: (env) => ({ reasons: present(env.SENTRY_DSN) && isUrl(env.SENTRY_DSN) ? [] : [{ code: 'SENTRY_DSN_MISSING' }] }),
+    },
+    {
+        id: 'exporter-starts',
+        kind: 'CONFIG',
+        stage: 'launch-day',
+        title: 'The exporter\'s start-up checks accept the environment',
+        source: 'D39; D42; src/lib/startup-checks.ts (exporterConfigProblems)',
+        whatYouDo: 'Fix whatever the exporter would refuse to start with, judged over its image\'s own settings (deploy/exporter/Dockerfile) with the env file on top, as the container sees them.',
+        evidence: 'The production env file.',
+        judge: (env) => ({
+            reasons: exporterConfigProblems({ ...EXPORTER_IMAGE_ENV, ...env, NODE_ENV: 'production' }).map((p) => ({ code: 'EXPORTER_REFUSED' as const, detail: p })),
+        }),
     },
     {
         id: 'sign-in-providers',
@@ -745,7 +879,7 @@ function judgeRecordGate(g: RecordGate, inputs: ChecklistInputs): Omit<GateResul
     if (entry.status === 'INVALID') return { status: 'FAIL', reasons: entry.problems.map((p) => ({ code: 'RECORD_INVALID', detail: p })) };
     const r = entry.value as AnyGateRecord;
     const reasons: Reason[] = [];
-    for (const p of repoPathEvidence(r)) if (!inputs.repoPathExists(p)) reasons.push({ code: 'EVIDENCE_MISSING', detail: p });
+    for (const p of repoPathEvidence(r)) if (!inputs.repoPathCommitted(p)) reasons.push({ code: 'EVIDENCE_MISSING', detail: p });
     const maxAge = (RECORD_MAX_AGE_DAYS as Partial<Record<RecordGateId, number>>)[g.id];
     if (maxAge !== undefined) {
         const dates = (g.freshAt as ((x: AnyGateRecord) => string[]) | undefined)?.(r) ?? [r.recordedAt];
@@ -753,6 +887,8 @@ function judgeRecordGate(g: RecordGate, inputs: ChecklistInputs): Omit<GateResul
         if (oldest && daysBetween(oldest, inputs.today) > maxAge) reasons.push({ code: 'STALE', detail: `${daysBetween(oldest, inputs.today)} days old; at most ${maxAge}` });
     }
     reasons.push(...((g.outcome as ((x: AnyGateRecord, i: ChecklistInputs) => Reason[]) | undefined)?.(r, inputs) ?? []));
+    // A valid record whose only open question is one the env file answers is NOT CHECKED without it, never a FAIL.
+    if (reasons.length > 0 && reasons.every((x) => x.code === 'PROVIDERS_NEED_ENV')) return { status: 'NOT_CHECKED', reasons };
     return { status: reasons.length ? 'FAIL' : 'PASS', reasons };
 }
 
@@ -774,4 +910,16 @@ export function judgeGate(g: LaunchGate, inputs: ChecklistInputs): GateResult {
 export function runChecklist(inputs: ChecklistInputs): { results: GateResult[]; ready: boolean } {
     const results = LAUNCH_GATES.map((g) => judgeGate(g, inputs));
     return { results, ready: results.length > 0 && results.every((r) => r.status === 'PASS') };
+}
+
+/**
+ * The REPO and RECORD gates' standing without an env file (`--no-config`, the Launch check workflow): `ok` when every
+ * one of them passes but those whose only open question is the env file's (NOT CHECKED, `PROVIDERS_NEED_ENV`). Never a
+ * launch verdict: the CONFIG gates are not judged.
+ */
+export function repoAndRecordStanding(results: readonly GateResult[]): { ok: boolean; passed: number; envOnly: number; total: number } {
+    const judged = results.filter((r) => r.kind !== 'CONFIG');
+    const passed = judged.filter((r) => r.status === 'PASS').length;
+    const envOnly = judged.filter((r) => r.status === 'NOT_CHECKED').length;
+    return { ok: passed > 0 && passed + envOnly === judged.length, passed, envOnly, total: judged.length };
 }

@@ -1,37 +1,26 @@
 /**
  * THE LAUNCH RECORD: `docs/launch-reviews/launch-record.json`, where the owner records each human act a launch gate
- * waits on (a pen test, the closed beta, the author trial, a provider verified live, …). Validated by a STRICT Zod
- * schema built for a given "today" (no date may lie in the future): an unknown gate id, an unknown field, a missing
- * evidence reference, a name that is an email address, are each refused by name.
+ * waits on (a pen test, the owner's own test, a provider verified live, …). Validated by a STRICT Zod schema built for
+ * a given "today" (no date may lie in the future): an unknown gate id, an unknown field, a missing evidence reference,
+ * a signer who is not the owner (`LAUNCH_RECORD_OWNER`, D45), are each refused by name.
  *
  * Two kinds of rule, kept apart on purpose:
  *
  *   THE SHAPE OF THE ACT is the schema's. A record that does not describe the act the gate asks for is refused: a
- *   closed beta of fewer than 50 authors, shorter than 28 days, or whose retention target was agreed after it started
- *   is not "the closed beta" (7.H item 8), and is not recorded at all.
+ *   load test below ten times launch traffic, or an owner's test that did not cover the exports and the readiness
+ *   checklists, is not the act its gate names, and is not recorded at all.
  *   THE OUTCOME is the checklist's (`checklist.ts`). A truthful record of an act that went badly — a pen test with
- *   findings still open, a beta that missed its target, a red-team run that failed — is valid and is FAILED by its gate
- *   with a reason. Recording it honestly is never refused.
+ *   findings still open, a red-team run that failed — is valid and is FAILED by its gate with a reason. Recording it
+ *   honestly is never refused.
  *
  * Pure: no clock (today is passed in), no file reads.
  */
 import { z } from 'zod';
-import { daysBetween, isIsoDate } from './dates';
+import { isIsoDate } from './dates';
+import { LAUNCH_RECORD_OWNER } from './owner';
 
 export const LAUNCH_RECORD_FORMAT = 'inkquisitor-launch-record/1';
 
-/**
- * Who may sign a record (`recordedBy`). Null: any named person (never an email address). A list: only those names.
- * OWNER QUESTION (the implementation note, "Owner questions" 1): the conservative choice is the owner alone.
- */
-export const ALLOWED_RECORD_SIGNERS: readonly string[] | null = null;
-
-/** The minimum act each gate's record must describe (roadmap 7.H items 8 and 9; D16). */
-export const CLOSED_BETA_MIN_AUTHORS = 50;
-export const CLOSED_BETA_MIN_DAYS = 28;
-export const AUTHOR_TRIAL_MIN_AUTHORS = 10;
-export const AUTHOR_TRIAL_MIN_DAYS = 7;
-export const AUTHOR_TRIAL_FRICTION_POINTS = 5;
 /** 7.H item 3: ten times expected launch traffic. */
 export const LOAD_TEST_MIN_MULTIPLE = 10;
 
@@ -92,16 +81,18 @@ const shortText = (max: number) =>
         .refine((s) => !/[\w.+-]+@[\w-]+\.[\w.-]+/.test(s), 'no email address');
 
 /** The schemas for one "today". */
-export function recordSchemas(today: string) {
+export function recordSchemas(today: string, owner: string | null = LAUNCH_RECORD_OWNER) {
     const pastDate = z
         .string()
         .refine(isIsoDate, 'must be a date written YYYY-MM-DD')
         .refine((s) => !isIsoDate(s) || s <= today, `may not be in the future (today is ${today})`);
 
-    const signer = personName.refine(
-        (s) => ALLOWED_RECORD_SIGNERS === null || ALLOWED_RECORD_SIGNERS.includes(s),
-        'is not one of the people allowed to sign a launch record (ALLOWED_RECORD_SIGNERS)',
-    );
+    // Only the owner signs a launch record (D45), refused by name otherwise.
+    const signer = personName.superRefine((s, ctx) => {
+        if (s.includes('@')) return; // already refused as an email address
+        if (owner === null) ctx.addIssue({ code: 'custom', message: "the owner's name is not configured (LAUNCH_RECORD_OWNER in src/lib/launch/owner.ts): no record can be signed" });
+        else if (s !== owner) ctx.addIssue({ code: 'custom', message: `"${s}" is not the owner; only the owner signs a launch record (D45)` });
+    });
 
     const common = {
         recordedAt: pastDate,
@@ -163,9 +154,23 @@ export function recordSchemas(today: string) {
             runbook: evidenceRef,
             onCallRota: evidenceRef,
         }),
-        'two-deploy-enum-rule': z.strictObject({
+        'release-procedure': z.strictObject({
             ...common,
             releaseProcedure: evidenceRef,
+            forwardOnlyMigrations: T,
+            twoDeployEnumRule: T,
+        }),
+        'help-site': z.strictObject({
+            ...common,
+            url: httpsUrl,
+            guidePerPage: T,
+            howTosPublished: T,
+        }),
+        'ai-use-record': z.strictObject({
+            ...common,
+            verifiedAt: pastDate,
+            perBookExportAvailable: T,
+            matchesCallLogAndVersionSources: T,
         }),
         staging: z.strictObject({
             ...common,
@@ -233,55 +238,19 @@ export function recordSchemas(today: string) {
             latestRun: httpsUrl,
             latestRunPassed: z.boolean(),
         }),
-        'author-trial': z
-            .strictObject({
-                ...common,
-                startedAt: pastDate,
-                endedAt: pastDate,
-                authors: z.int().min(AUTHOR_TRIAL_MIN_AUTHORS, `at least ${AUTHOR_TRIAL_MIN_AUTHORS} authors (D16)`),
-                frictionPoints: z
-                    .array(
-                        z.strictObject({
-                            summary: shortText(300),
-                            resolution: z.union([
-                                z.strictObject({ pullRequest: httpsUrl }),
-                                z.strictObject({ answer: shortText(1000) }),
-                            ]),
-                        }),
-                    )
-                    .length(AUTHOR_TRIAL_FRICTION_POINTS, `the top ${AUTHOR_TRIAL_FRICTION_POINTS} friction points, each fixed or answered`),
-            })
-            .superRefine((r, ctx) => {
-                if (isIsoDate(r.startedAt) && isIsoDate(r.endedAt) && daysBetween(r.startedAt, r.endedAt) < AUTHOR_TRIAL_MIN_DAYS) {
-                    ctx.addIssue({ code: 'custom', path: ['endedAt'], message: `the trial ran at least ${AUTHOR_TRIAL_MIN_DAYS} days` });
-                }
-            }),
-        'closed-beta': z
-            .strictObject({
-                ...common,
-                targetAgreedAt: pastDate,
-                targetEvidence: evidenceRef,
-                startedAt: pastDate,
-                endedAt: pastDate,
-                authors: z.int().min(CLOSED_BETA_MIN_AUTHORS, `at least ${CLOSED_BETA_MIN_AUTHORS} authors (7.H item 8)`),
-                retentionTarget: z.strictObject({
-                    definition: shortText(500),
-                    percent: z.number().min(0).max(100),
-                }),
-                retentionMeasuredPercent: z.number().min(0).max(100),
-                retentionMet: z.boolean(),
-            })
-            .superRefine((r, ctx) => {
-                if (isIsoDate(r.targetAgreedAt) && isIsoDate(r.startedAt) && !(r.targetAgreedAt < r.startedAt)) {
-                    ctx.addIssue({ code: 'custom', path: ['targetAgreedAt'], message: 'the retention target is agreed BEFORE the beta starts' });
-                }
-                if (isIsoDate(r.startedAt) && isIsoDate(r.endedAt) && daysBetween(r.startedAt, r.endedAt) < CLOSED_BETA_MIN_DAYS) {
-                    ctx.addIssue({ code: 'custom', path: ['endedAt'], message: `the beta ran at least ${CLOSED_BETA_MIN_DAYS} days` });
-                }
-                if (r.retentionMet !== r.retentionMeasuredPercent >= r.retentionTarget.percent) {
-                    ctx.addIssue({ code: 'custom', path: ['retentionMet'], message: 'disagrees with the measured and target percentages' });
-                }
-            }),
+        'owner-test': z.strictObject({
+            ...common,
+            exportsTested: T,
+            readinessChecklistsTested: T,
+            issues: z
+                .array(
+                    z.strictObject({
+                        summary: shortText(300),
+                        resolution: z.union([z.strictObject({ pullRequest: httpsUrl }), z.strictObject({ answer: shortText(1000) })]),
+                    }),
+                )
+                .optional(),
+        }),
     } as const;
     return gates;
 }
@@ -295,8 +264,8 @@ export type GateRecord<G extends RecordGateId> = z.infer<ReturnType<typeof recor
 export type AnyGateRecord = { [G in RecordGateId]: GateRecord<G> }[RecordGateId];
 
 /** The whole file as one strict schema (an unknown key anywhere is refused by name). */
-export function launchRecordSchema(today: string) {
-    const gates = recordSchemas(today);
+export function launchRecordSchema(today: string, owner: string | null = LAUNCH_RECORD_OWNER) {
+    const gates = recordSchemas(today, owner);
     const shape = Object.fromEntries(RECORD_GATE_IDS.map((id) => [id, gates[id].optional()])) as {
         [G in RecordGateId]: z.ZodOptional<ReturnType<typeof recordSchemas>[G]>;
     };
@@ -325,14 +294,14 @@ export function issueLines(error: z.ZodError, prefix = ''): string[] {
  * Parse the file's JSON value gate by gate, so one bad entry fails its own gate and not the others; an unknown gate id
  * or a wrong format is a file problem that fails them all (the file cannot be trusted to say what it means).
  */
-export function parseLaunchRecord(raw: unknown, today: string): ParsedLaunchRecord {
+export function parseLaunchRecord(raw: unknown, today: string, owner: string | null = LAUNCH_RECORD_OWNER): ParsedLaunchRecord {
     const entries = Object.fromEntries(RECORD_GATE_IDS.map((id) => [id, { status: 'ABSENT' } as RecordEntry])) as Record<RecordGateId, RecordEntry>;
     const fileProblems: string[] = [];
     const top = z.strictObject({ format: z.literal(LAUNCH_RECORD_FORMAT), gates: z.record(z.string(), z.unknown()) }).safeParse(raw);
     if (!top.success) {
         return { fileProblems: issueLines(top.error), entries };
     }
-    const schemas = recordSchemas(today);
+    const schemas = recordSchemas(today, owner);
     for (const [id, value] of Object.entries(top.data.gates)) {
         if (!(RECORD_GATE_IDS as readonly string[]).includes(id)) {
             fileProblems.push(`gates: unknown gate id "${id}"`);

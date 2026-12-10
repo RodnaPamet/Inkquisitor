@@ -4,7 +4,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { REPO_ROOT } from '../../helpers/repo-files';
-import { fullRecord, passingEnv, passingRepo, TODAY } from '../../helpers/launch';
+import { fullRecord, passingEnv, passingRepo, TEST_OWNER, TODAY } from '../../helpers/launch';
 import {
     judgeGate,
     LAUNCH_GATES,
@@ -14,9 +14,10 @@ import {
     type ChecklistInputs,
     type GateResult,
     type RepoFacts,
+    EXPORTER_IMAGE_ENV,
 } from '@/lib/launch/checklist';
 import { parseLaunchRecord, RECORD_GATE_IDS } from '@/lib/launch/record';
-import { repoPathExistsUnder } from '@/lib/launch/repo-facts';
+import { repoPathCommittedAt } from '@/lib/launch/repo-facts';
 import { configuredSocialProviders, socialProviderConfigProblems } from '@/lib/auth/social-providers';
 import { retentionMode } from '@/lib/ai/config';
 import { billingConfigProblems, billingMode } from '@/lib/billing/billing-config';
@@ -27,8 +28,8 @@ function inputs(over: Partial<ChecklistInputs> & { recordRaw?: unknown } = {}): 
         today: TODAY,
         env: passingEnv(),
         repo: passingRepo(),
-        record: parseLaunchRecord(recordRaw ?? fullRecord(), TODAY),
-        repoPathExists: repoPathExistsUnder(REPO_ROOT),
+        record: parseLaunchRecord(recordRaw ?? fullRecord(), TODAY, TEST_OWNER),
+        repoPathCommitted: repoPathCommittedAt(REPO_ROOT),
         ...rest,
     };
 }
@@ -86,8 +87,13 @@ describe('RECORD gates', () => {
 
     it('repository evidence that does not exist fails EVIDENCE_MISSING', () => {
         const raw = fullRecord();
-        (raw.gates as Record<string, Record<string, unknown>>)['two-deploy-enum-rule'].releaseProcedure = 'docs/release-procedure.md';
-        expect(gate('two-deploy-enum-rule', inputs({ recordRaw: raw })).reasons).toEqual([{ code: 'EVIDENCE_MISSING', detail: 'docs/release-procedure.md' }]);
+        (raw.gates as Record<string, Record<string, unknown>>)['release-procedure'].releaseProcedure = 'docs/release-procedure.md';
+        expect(gate('release-procedure', inputs({ recordRaw: raw })).reasons).toEqual([{ code: 'EVIDENCE_MISSING', detail: 'docs/release-procedure.md' }]);
+        // a directory is not evidence, nor is a path git ignores
+        for (const p of ['docs', 'node_modules/next/package.json']) {
+            (raw.gates as Record<string, Record<string, unknown>>)['release-procedure'].releaseProcedure = p;
+            expect(gate('release-procedure', inputs({ recordRaw: raw })).reasons).toEqual([{ code: 'EVIDENCE_MISSING', detail: p }]);
+        }
     });
 
     it('a record older than its gate allows fails STALE', () => {
@@ -102,12 +108,28 @@ describe('RECORD gates', () => {
         expect(codes(gate('pen-test', inputs({ recordRaw: raw })))).toEqual(['PEN_TEST_FINDINGS_OPEN']);
     });
 
-    it('a closed beta that missed its retention target fails', () => {
+    it('the DAST and scans record goes stale after 30 days (D45)', () => {
+        const at = (recordedAt: string) => {
+            const raw = fullRecord();
+            (raw.gates as Record<string, Record<string, unknown>>)['dast-and-scans'].recordedAt = recordedAt;
+            return codes(gate('dast-and-scans', inputs({ recordRaw: raw })));
+        };
+        expect(at('2026-11-10')).toEqual([]);
+        expect(at('2026-11-09')).toEqual(['STALE']);
+    });
+
+    it('the owner\'s test replaces the author trial, the closed beta and the output review (D45)', () => {
+        const ids = LAUNCH_GATES.map((g) => g.id);
+        expect(ids).toContain('owner-test');
+        for (const gone of ['author-trial', 'closed-beta', 'output-review']) expect(ids).not.toContain(gone);
+        expect(ids).toContain('trademark-review');
+        expect(LAUNCH_GATES.find((g) => g.id === 'owner-test')!.kind).toBe('RECORD');
+    });
+
+    it('a record signed by anybody but the owner fails its gate (D45)', () => {
         const raw = fullRecord();
-        const beta = (raw.gates as Record<string, Record<string, unknown>>)['closed-beta'];
-        beta.retentionMeasuredPercent = 30;
-        beta.retentionMet = false;
-        expect(codes(gate('closed-beta', inputs({ recordRaw: raw })))).toEqual(['RETENTION_TARGET_NOT_MET']);
+        (raw.gates as Record<string, Record<string, unknown>>)['owner-test'].recordedBy = 'B. Somebody';
+        expect(codes(gate('owner-test', inputs({ recordRaw: raw })))).toEqual(['RECORD_INVALID']);
     });
 
     it('a red-team run that failed fails', () => {
@@ -126,7 +148,12 @@ describe('RECORD gates', () => {
         expect(gate('sign-in-providers-live', inputs({ env: env({ MICROSOFT_CLIENT_ID: 'm', MICROSOFT_CLIENT_SECRET: 's' }) })).reasons).toEqual([
             { code: 'PROVIDER_NOT_VERIFIED', detail: 'azure-ad' },
         ]);
-        expect(codes(gate('sign-in-providers-live', inputs({ env: null })))).toEqual(['PROVIDERS_NEED_ENV']);
+        const unchecked = gate('sign-in-providers-live', inputs({ env: null }));
+        expect([unchecked.status, codes(unchecked)]).toEqual(['NOT_CHECKED', ['PROVIDERS_NEED_ENV']]);
+        // anything else wrong with the record still FAILS without the env file
+        const raw = fullRecord();
+        (raw.gates as Record<string, Record<string, unknown>>)['sign-in-providers-live'].recordedAt = '2027-01-01';
+        expect(gate('sign-in-providers-live', inputs({ env: null, recordRaw: raw })).status).toBe('FAIL');
     });
 });
 
@@ -137,6 +164,39 @@ describe('CONFIG gates', () => {
         expect(config.length).toBeGreaterThan(0);
         expect(config.every((r) => r.status === 'NOT_CHECKED')).toBe(true);
         expect(ready).toBe(false);
+    });
+
+    it('the production safety switches: unset or the safe value passes; off fails by name; an undeclared value fails', () => {
+        const cases: Array<[string, string, string, string]> = [
+            ['rate-limits-on', 'RATE_LIMIT_ENABLED', '0', 'RATE_LIMITS_OFF'],
+            ['av-scan-strict', 'AV_SCAN_MODE', 'permissive', 'AV_SCAN_NOT_STRICT'],
+            ['av-scan-strict', 'AV_SCAN_MODE', 'disabled', 'AV_SCAN_NOT_STRICT'],
+            ['emails-on', 'EMAILS', 'off', 'EMAILS_OFF'],
+            ['prose-checks-on', 'PROSE_CHECKS', 'off', 'PROSE_CHECKS_OFF'],
+        ];
+        for (const [id, name, off, code] of cases) {
+            expect([id, codes(gate(id, inputs({ env: env({ [name]: undefined }) })))]).toEqual([id, []]);
+            expect([id, codes(gate(id, inputs({ env: env({ [name]: off }) })))]).toEqual([id, [code]]);
+            expect([id, codes(gate(id, inputs({ env: env({ [name]: 'yes' }) })))]).toEqual([id, ['SWITCH_INVALID']]);
+        }
+        expect(codes(gate('rate-limits-on', inputs({ env: env({ RATE_LIMIT_ENABLED: '1' }) })))).toEqual([]);
+        expect(codes(gate('av-scan-strict', inputs({ env: env({ AV_SCAN_MODE: 'strict' }) })))).toEqual([]);
+    });
+
+    it('mail leaves the process and errors are reported', () => {
+        expect(codes(gate('emails-on', inputs({ env: env({ SMTP_HOST: undefined }) })))).toEqual(['SMTP_HOST_MISSING']);
+        expect(codes(gate('error-reporting', inputs({ env: env({ SENTRY_DSN: undefined }) })))).toEqual(['SENTRY_DSN_MISSING']);
+        expect(codes(gate('error-reporting', inputs({ env: env({ SENTRY_DSN: 'not a url' }) })))).toEqual(['SENTRY_DSN_MISSING']);
+    });
+
+    it('the exporter is judged over its image\'s own settings, which match deploy/exporter/Dockerfile', () => {
+        expect(codes(gate('exporter-starts', inputs()))).toEqual([]);
+        expect(codes(gate('exporter-starts', inputs({ env: env({ EXPORT_SANDBOX: 'off' }) })))).toEqual(['EXPORTER_REFUSED']);
+        expect(codes(gate('exporter-starts', inputs({ env: env({ EPUBCHECK_JAR: '' }) })))).toEqual(['EXPORTER_REFUSED']);
+        const dockerfile = readFileSync(`${REPO_ROOT}/deploy/exporter/Dockerfile`, 'utf8');
+        const runner = dockerfile.slice(dockerfile.lastIndexOf('\nFROM '));
+        const declared = Object.fromEntries([...runner.matchAll(/^ENV ([A-Z_]+)=(\S+)$/gm)].map((m) => [m[1], m[2]]));
+        expect(EXPORTER_IMAGE_ENV).toEqual(declared);
     });
 
     it('zero retention: standard-beta fails, the 2.1 flag alone fails, unset fails, zdr passes', () => {
@@ -231,10 +291,18 @@ describe('REPO gates', () => {
         expect(codes(gate('real-model-records', repo({ featureGates: [{ feature: 'reconcile', report: 'no record (STRUCTURAL_RECORD_REFUSED)' }] })))).toEqual(['FEATURE_NOT_EVALUATED']);
     });
 
-    it('the committed review briefs, as they stand, are not done', () => {
+    it('a sign-off whose commit git cannot vouch for fails, by what git said', () => {
+        expect(codes(gate('trademark-review', repo({ trademarkCommit: { standing: 'NOT_A_COMMIT' } })))).toEqual(['REVIEW_COMMIT_NOT_FOUND']);
+        expect(codes(gate('trademark-review', repo({ trademarkCommit: { standing: 'NOT_IN_HISTORY' } })))).toEqual(['REVIEW_COMMIT_NOT_IN_HISTORY']);
+        expect(codes(gate('trademark-review', repo({ trademarkCommit: { standing: 'UNANSWERED' } })))).toEqual(['REVIEW_COMMIT_UNANSWERED']);
+        const stale = gate('trademark-review', repo({ trademarkCommit: { standing: 'REVIEWED_PATHS_CHANGED', changed: ['messages/en.json'] } }));
+        expect(stale.reasons).toEqual([{ code: 'REVIEW_STALE', detail: '1 file(s) changed: messages/en.json' }]);
+        expect(REASON_TEXT.REVIEW_STALE).toMatch(/no longer covers what ships/);
+    });
+
+    it('the committed trademark brief, as it stands, is not signed off', () => {
         const read = (p: string) => readFileSync(`${REPO_ROOT}/docs/launch-reviews/${p}`, 'utf8');
-        expect(codes(gate('output-review', repo({ outputReview: read('output-review.md') })))).toEqual(['REVIEW_NO_FINDINGS', 'REVIEW_NOT_SIGNED_OFF', 'REVIEW_NOT_SIGNED_OFF']);
         expect(codes(gate('trademark-review', repo({ trademarkReview: read('trademark-review.md') })))).toEqual(['REVIEW_NOT_SIGNED_OFF']);
-        expect(codes(gate('output-review', repo({ outputReview: null })))).toEqual(['REVIEW_MISSING']);
+        expect(codes(gate('trademark-review', repo({ trademarkReview: null })))).toEqual(['REVIEW_MISSING']);
     });
 });

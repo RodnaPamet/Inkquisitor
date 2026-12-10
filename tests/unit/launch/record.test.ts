@@ -5,8 +5,9 @@
 import { readFileSync } from 'node:fs';
 import * as path from 'node:path';
 import { REPO_ROOT } from '../../helpers/repo-files';
-import { fullRecord, TODAY } from '../../helpers/launch';
+import { fullRecord, TEST_OWNER, TODAY } from '../../helpers/launch';
 import { launchRecordSchema, parseLaunchRecord, RECORD_GATE_IDS } from '@/lib/launch/record';
+import { LAUNCH_RECORD_OWNER } from '@/lib/launch/owner';
 
 type Gates = Record<string, Record<string, unknown>>;
 
@@ -17,8 +18,8 @@ function withGate(id: string, change: (g: Record<string, unknown>) => void) {
     return r;
 }
 
-function problemsOf(raw: unknown): string[] {
-    const parsed = parseLaunchRecord(raw, TODAY);
+function problemsOf(raw: unknown, owner: string | null = TEST_OWNER): string[] {
+    const parsed = parseLaunchRecord(raw, TODAY, owner);
     return [...parsed.fileProblems, ...Object.values(parsed.entries).flatMap((e) => (e.status === 'INVALID' ? e.problems : []))];
 }
 
@@ -32,7 +33,7 @@ describe('the launch record', () => {
 
     it('accepts the fixture recording every gate, through the whole-file schema too', () => {
         expect(problemsOf(fullRecord())).toEqual([]);
-        expect(launchRecordSchema(TODAY).safeParse(fullRecord()).success).toBe(true);
+        expect(launchRecordSchema(TODAY, TEST_OWNER).safeParse(fullRecord()).success).toBe(true);
         expect(Object.keys(fullRecord().gates).sort()).toEqual([...RECORD_GATE_IDS].sort());
     });
 
@@ -45,29 +46,39 @@ describe('the launch record', () => {
         expect(problemsOf(withGate('staging', (g) => (g.recordedAt = '2026-02-30')))).toEqual([expect.stringMatching(/^recordedAt: must be a date/)]);
     });
 
-    it('refuses a closed beta whose retention target was agreed on or after its start', () => {
-        expect(problemsOf(withGate('closed-beta', (g) => (g.targetAgreedAt = '2026-10-12')))).toEqual([expect.stringMatching(/^targetAgreedAt: the retention target is agreed BEFORE/)]);
+    it('only the owner signs: any other name is refused by name, on every gate (D45)', () => {
+        for (const id of RECORD_GATE_IDS) {
+            expect(problemsOf(withGate(id, (g) => (g.recordedBy = 'B. Somebody')))).toEqual(['recordedBy: "B. Somebody" is not the owner; only the owner signs a launch record (D45)']);
+        }
+        expect(problemsOf(withGate('pen-test', (g) => (g.recordedBy = 'Example Security Ltd')))).toEqual([expect.stringMatching(/is not the owner/)]);
     });
 
-    it('refuses a closed beta of fewer than fifty authors, or shorter than four weeks', () => {
-        expect(problemsOf(withGate('closed-beta', (g) => (g.authors = 49)))).toEqual([expect.stringMatching(/^authors: at least 50 authors/)]);
-        expect(problemsOf(withGate('closed-beta', (g) => (g.endedAt = '2026-11-08')))).toEqual([expect.stringMatching(/^endedAt: the beta ran at least 28 days/)]);
+    it('while the owner\'s name is not configured, every record is refused, and the committed name is a name or null', () => {
+        const p = problemsOf(fullRecord(), null);
+        expect(p).toHaveLength(RECORD_GATE_IDS.length);
+        expect(p.every((l) => l.startsWith("recordedBy: the owner's name is not configured"))).toBe(true);
+        if (LAUNCH_RECORD_OWNER !== null) {
+            expect(LAUNCH_RECORD_OWNER.trim()).toBe(LAUNCH_RECORD_OWNER);
+            expect(LAUNCH_RECORD_OWNER).not.toMatch(/@/);
+            expect(LAUNCH_RECORD_OWNER.length).toBeGreaterThan(0);
+        }
     });
 
-    it('refuses a retentionMet that disagrees with the figures', () => {
-        expect(problemsOf(withGate('closed-beta', (g) => (g.retentionMet = false)))).toEqual([expect.stringMatching(/^retentionMet: disagrees/)]);
+    it('the owner\'s test needs the exports and the readiness checklists tested, and no minimum count of issues', () => {
+        expect(problemsOf(withGate('owner-test', (g) => (g.exportsTested = false)))).toEqual([expect.stringMatching(/^exportsTested: /)]);
+        expect(problemsOf(withGate('owner-test', (g) => delete g.readinessChecklistsTested))).toEqual([expect.stringMatching(/^readinessChecklistsTested: /)]);
+        expect(problemsOf(withGate('owner-test', (g) => delete g.issues))).toEqual([]);
+        expect(problemsOf(withGate('owner-test', (g) => (g.issues = [])))).toEqual([]);
     });
 
-    it('refuses an author trial of fewer than ten authors, shorter than a week, or not five friction points', () => {
-        expect(problemsOf(withGate('author-trial', (g) => (g.authors = 9)))).toEqual([expect.stringMatching(/^authors: at least 10/)]);
-        expect(problemsOf(withGate('author-trial', (g) => (g.endedAt = '2026-10-07')))).toEqual([expect.stringMatching(/^endedAt: the trial ran at least 7 days/)]);
-        expect(problemsOf(withGate('author-trial', (g) => (g.frictionPoints = (g.frictionPoints as unknown[]).slice(0, 4))))).toEqual([expect.stringMatching(/^frictionPoints: the top 5/)]);
-    });
-
-    it('refuses a friction point with neither a pull request nor an answer', () => {
-        const p = problemsOf(withGate('author-trial', (g) => ((g.frictionPoints as Array<Record<string, unknown>>)[0].resolution = {})));
+    it('refuses an issue with neither a pull request nor an answer', () => {
+        const p = problemsOf(withGate('owner-test', (g) => ((g.issues as Array<Record<string, unknown>>)[0].resolution = {})));
         expect(p.length).toBeGreaterThan(0);
-        expect(p.every((l) => l.startsWith('frictionPoints.0.resolution'))).toBe(true);
+        expect(p.every((l) => l.startsWith('issues.0.resolution'))).toBe(true);
+    });
+
+    it('records no trial, beta or output review: those gates are gone (D45)', () => {
+        for (const id of ['author-trial', 'closed-beta', 'output-review']) expect(RECORD_GATE_IDS).not.toContain(id);
     });
 
     it('refuses missing or malformed evidence', () => {
@@ -85,9 +96,9 @@ describe('the launch record', () => {
     it('refuses an unknown gate id by name, and then trusts no entry of the file', () => {
         const r = fullRecord();
         (r.gates as Gates)['launch-party'] = {};
-        const parsed = parseLaunchRecord(r, TODAY);
+        const parsed = parseLaunchRecord(r, TODAY, TEST_OWNER);
         expect(parsed.fileProblems).toEqual(['gates: unknown gate id "launch-party"']);
-        expect(launchRecordSchema(TODAY).safeParse(r).success).toBe(false);
+        expect(launchRecordSchema(TODAY, TEST_OWNER).safeParse(r).success).toBe(false);
     });
 
     it('refuses an unknown field by name', () => {
@@ -100,7 +111,7 @@ describe('the launch record', () => {
     });
 
     it('a bad entry fails only its own gate', () => {
-        const parsed = parseLaunchRecord(withGate('staging', (g) => (g.mirrorsProduction = false)), TODAY);
+        const parsed = parseLaunchRecord(withGate('staging', (g) => (g.mirrorsProduction = false)), TODAY, TEST_OWNER);
         expect(parsed.entries.staging.status).toBe('INVALID');
         expect(Object.entries(parsed.entries).filter(([id]) => id !== 'staging').every(([, e]) => e.status === 'VALID')).toBe(true);
     });

@@ -11,7 +11,13 @@ export const TODAY = '2026-12-10';
 /** A fake value of the right length, assembled at run time (never a literal a secret scan could match). */
 export const fakeSecret = (name: string) => ['launch', 'test', name, 'not', 'a', 'secret'].join('-').padEnd(48, '-x');
 
-const common = (evidence = 'https://evidence.example.test/doc') => ({ recordedAt: '2026-12-01', recordedBy: 'A. Owner', evidence });
+/**
+ * The owner's name the tests sign with, passed to `parseLaunchRecord` / `launchRecordSchema` as their `owner`
+ * argument: the committed `LAUNCH_RECORD_OWNER` is the real owner's to set (D45), and no test depends on it.
+ */
+export const TEST_OWNER = 'A. Owner';
+
+const common = (evidence = 'https://evidence.example.test/doc') => ({ recordedAt: '2026-12-01', recordedBy: TEST_OWNER, evidence });
 
 /** Every RECORD gate, recorded as done. */
 export function fullRecord(): { format: string; gates: Record<string, unknown> } {
@@ -25,7 +31,9 @@ export function fullRecord(): { format: string; gates: Record<string, unknown> }
             'billing-edge-cases': { ...common(), failedPayment: true, downgradeOverLimitReadOnly: true, refund: true },
             gdpr: { ...common(), dataExport: true, deletion: true, dpa: 'https://example.test/dpa', recordsOfProcessing: 'docs/your-data.md' },
             'incident-response': { ...common(), runbook: 'docs/backup-restore.md', onCallRota: 'https://example.test/rota' },
-            'two-deploy-enum-rule': { ...common('docs/ROADMAP.md'), releaseProcedure: 'docs/ROADMAP.md' },
+            'release-procedure': { ...common('docs/ROADMAP.md'), releaseProcedure: 'docs/ROADMAP.md', forwardOnlyMigrations: true, twoDeployEnumRule: true },
+            'help-site': { ...common(), url: 'https://help.example.test', guidePerPage: true, howTosPublished: true },
+            'ai-use-record': { ...common(), verifiedAt: '2026-12-02', perBookExportAvailable: true, matchesCallLogAndVersionSources: true },
             staging: { ...common(), mirrorsProduction: true },
             'backup-restore': { ...common(), restoreTestedAt: '2026-11-30', restoredRowsVerified: true },
             alerting: { ...common(), uptimeAlerts: true, errorAlerts: true, testAlertReceivedAt: '2026-11-30' },
@@ -44,23 +52,14 @@ export function fullRecord(): { format: string; gates: Record<string, unknown> }
             'stripe-live-webhook': { ...common(), verifiedAt: '2026-12-05', liveMode: true, eventTypes: ['checkout.session.completed', 'customer.subscription.deleted'] },
             'sign-in-providers-live': { ...common(), providers: { google: { verifiedAt: '2026-12-05', evidence: 'https://example.test/google' } } },
             'injection-redteam': { ...common(), nightlyEnabled: true, latestRunAt: '2026-12-09', latestRun: 'https://example.test/run/3', latestRunPassed: true },
-            'author-trial': {
+            'owner-test': {
                 ...common(),
-                startedAt: '2026-10-01',
-                endedAt: '2026-10-08',
-                authors: 10,
-                frictionPoints: [1, 2, 3, 4, 5].map((n) => ({ summary: `Friction ${n}`, resolution: n % 2 ? { pullRequest: `https://example.test/pull/${n}` } : { answer: 'Kept as it is, because…' } })),
-            },
-            'closed-beta': {
-                ...common(),
-                targetAgreedAt: '2026-10-10',
-                targetEvidence: 'https://example.test/target',
-                startedAt: '2026-10-12',
-                endedAt: '2026-11-09',
-                authors: 50,
-                retentionTarget: { definition: 'Answered a question in week four', percent: 40 },
-                retentionMeasuredPercent: 46,
-                retentionMet: true,
+                exportsTested: true,
+                readinessChecklistsTested: true,
+                issues: [
+                    { summary: 'The EPUB title page', resolution: { pullRequest: 'https://example.test/pull/7' } },
+                    { summary: 'A readiness label', resolution: { answer: 'Kept as it is, because…' } },
+                ],
             },
         },
     };
@@ -95,27 +94,10 @@ export function passingEnv(): Record<string, string> {
         EMBEDDING_TEI_QUERY_PREFIX: space.queryPrefix,
         EMBEDDING_TEI_PASSAGE_PREFIX: space.passagePrefix,
         DEDUPE_COSINE_THRESHOLDS: `${PRODUCTION_EMBEDDING_REVISION}=0.9,0.95`,
+        SMTP_HOST: 'smtp.internal',
+        SENTRY_DSN: `https://${['launch', 'test', 'key'].join('')}@errors.example.test/1`,
     };
 }
-
-/** A filled-in output review (both reviewers, one finding closed). */
-export const DONE_OUTPUT_REVIEW = [
-    '# Output review',
-    '',
-    '## Findings',
-    '',
-    '| # | Reviewer | Output | What they said | What changes | Fixed by / answer | Closed |',
-    '|---|---|---|---|---|---|---|',
-    '| 1 | Agent | DOCX | The header is fine. | Nothing | Answered: kept | 2026-11-20 |',
-    '',
-    '## Sign-off',
-    '',
-    '| Reviewer | Date reviewed | Commit reviewed | All findings closed (date) |',
-    '|---|---|---|---|',
-    '| Literary agent | 2026-11-18 | 0123abc | 2026-11-20 |',
-    '| Self-published author | 2026-11-19 | 0123abc | 2026-11-20 |',
-    '',
-].join('\n');
 
 export const DONE_TRADEMARK_REVIEW = [
     '# Trademark review',
@@ -136,7 +118,7 @@ export function passingRepo(): RepoFacts {
             { feature: 'reconcile', report: null },
             { feature: 'research', report: null },
         ],
-        outputReview: DONE_OUTPUT_REVIEW,
         trademarkReview: DONE_TRADEMARK_REVIEW,
+        trademarkCommit: { standing: 'COVERS' },
     };
 }

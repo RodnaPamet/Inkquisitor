@@ -1,27 +1,40 @@
 # Launch checklist
 
 <!-- Generated from src/lib/launch/checklist.ts by `npm run launch:check -- --write-doc`. Do not edit by hand:
-     tests/unit/launch/checklist-doc.test.ts fails when this file and the checklist differ. -->
+     tests/unit/launch/report-and-script.test.ts fails when this file and the checklist differ. -->
 
 Every gate a public launch waits on, in the order you do them. Internal: never on the help site.
 
 Run it with `npm run launch:check -- --env-file <path to the production env file>`. It prints every gate as
 PASS, FAIL (with the reason), NOT RECORDED or NOT CHECKED, and exits 1 until every gate passes. It is not a CI
 check: it fails until launch, by design. It reads the env file itself, never prints a value from it, and
-refuses a file inside this repository that git tracks or does not ignore.
+refuses a file inside this repository that git tracks or does not ignore (judged by its real path, links
+resolved). The env file is Docker's `--env-file` format: one `KEY=value` a line, the value literal to the end of
+the line. What a dotenv reader would read differently (a quoted value, an inline ` # comment`, whitespace after
+the `=`, `export `, a name with no `=`, a variable set twice) is refused by line and name, never guessed at.
+
+The launch record and the trademark brief are read AS COMMITTED at HEAD, never the working copy, and repository
+evidence counts only as a regular file committed at HEAD: a record is judged as it was reviewed and merged.
 
 Three kinds of gate:
 
 - **CONFIG** is judged against the production env file you pass: whether a variable is set and, for a few,
   which of its named values it holds. Without `--env-file` every CONFIG gate is NOT CHECKED.
 - **REPO** is judged from this repository: the evaluation records (with the function production itself calls)
-  and the tables of `output-review.md` and `trademark-review.md`.
+  and counsel's Sign-off table in `trademark-review.md`, whose commit must be in HEAD's history with nothing
+  counsel reviewed changed since.
 - **RECORD** is a human act you record in `docs/launch-reviews/launch-record.json` (format `inkquisitor-launch-record/1`),
   by a reviewed pull request. Every record carries `recordedAt` (a past date, `YYYY-MM-DD`), `recordedBy` (a
-  name, never an email address), `evidence` (an https URL or a path in this repository, which must exist) and
-  optional `notes`, plus the fields its gate lists. An unknown gate id or field is refused by name. A record
-  must describe the act the gate asks for (a beta of 50 authors, not 30); a truthful record of an act that went
-  badly (a missed retention target, findings still open) is accepted and FAILS its gate with the reason.
+  name, never an email address), `evidence` (an https URL or a path to a file committed in this repository) and
+  optional `notes`, plus the fields its gate lists. An unknown gate id or field is refused by name. Only the
+  owner signs a record (D45): `recordedBy` must be the name in `src/lib/launch/owner.ts`, and any other name is
+  refused. A truthful record of an act that went badly (pen-test findings still open, a red-team run that
+  failed) is accepted and FAILS its gate with the reason.
+
+`npm run launch:check -- --no-config` judges the REPO and RECORD gates alone, with no env file: every CONFIG
+gate is NOT CHECKED, and the run says so and never says the product is ready for launch. It exits 0 when every
+REPO and RECORD gate passes. The dispatch-only **Launch check** workflow (`.github/workflows/launch-check.yml`)
+runs exactly that; it is not a required check and holds no secret.
 
 ## In the repository
 
@@ -105,15 +118,15 @@ Three kinds of gate:
 
 **Record** (`gates.dast-and-scans`): `recordedAt`, `recordedBy`, `evidence`, optional `notes`, and `dastWorkflow`, `dastAuthenticated: true`, `dastNightly: true`, `dependencyScanBlocking: true`, `containerScanBlocking: true`.
 
-### 9. The release procedure names the two-deploy enum rule
+### 9. The release procedure: migrations forward-only, and the two-deploy enum rule
 
-`two-deploy-enum-rule` · RECORD · 7.H item 10; issue #50 item 1
+`release-procedure` · RECORD · 7.4 (migrations as forward-only); 7.H item 10; issue #50 item 1
 
-**What you do.** Write the release procedure so it says: a new enum value ships in two deploys, first the code that reads it, then the code that writes it, so a container on the previous image never meets a row it cannot read.
+**What you do.** Write the release procedure so it says: migrations only go forward (a bad one is fixed by the next migration, never rolled back); and a new enum value ships in two deploys, first the code that reads it, then the code that writes it, so a container on the previous image never meets a row it cannot read.
 
-**Evidence.** The release procedure (a repository path).
+**Evidence.** The release procedure (a file committed in this repository).
 
-**Record** (`gates.two-deploy-enum-rule`): `recordedAt`, `recordedBy`, `evidence`, optional `notes`, and `releaseProcedure`.
+**Record** (`gates.release-procedure`): `recordedAt`, `recordedBy`, `evidence`, optional `notes`, and `releaseProcedure`, `forwardOnlyMigrations: true`, `twoDeployEnumRule: true`.
 
 ### 10. An incident runbook and an on-call rota
 
@@ -135,7 +148,27 @@ Three kinds of gate:
 
 **Record** (`gates.public-pages`): `recordedAt`, `recordedBy`, `evidence`, optional `notes`, and `privacyPolicy`, `subProcessors`, `terms`, `aiUseStatement` (each https), `privacyStatesNoTraining: true`, `privacyStatesZeroRetention: true`.
 
-### 12. GDPR: export, deletion, the DPA and records of processing
+### 12. The per-book AI-use record: exportable, and true to the ledger
+
+`ai-use-record` · RECORD · 7.4 (the AI-use statement's exportable per-book record)
+
+**What you do.** On the production host, export one book's AI-use record (what the product did and did not write, drawn from AiCallLog and the version sources) and check it against that book's own calls and versions.
+
+**Evidence.** The exported record and a note of what it was checked against.
+
+**Record** (`gates.ai-use-record`): `recordedAt`, `recordedBy`, `evidence`, optional `notes`, and `verifiedAt`, `perBookExportAvailable: true`, `matchesCallLogAndVersionSources: true`.
+
+### 13. The help site published: a guide per page, and the how-tos
+
+`help-site` · RECORD · 7.4 (help site)
+
+**What you do.** Publish the help site (docs-site.yml), written for authors, with a guide for every page of the product and the how-tos.
+
+**Evidence.** The published site.
+
+**Record** (`gates.help-site`): `recordedAt`, `recordedBy`, `evidence`, optional `notes`, and `url` (https), `guidePerPage: true`, `howTosPublished: true`.
+
+### 14. GDPR: export, deletion, the DPA and records of processing
 
 `gdpr` · RECORD · 7.H item 6
 
@@ -145,7 +178,7 @@ Three kinds of gate:
 
 **Record** (`gates.gdpr`): `recordedAt`, `recordedBy`, `evidence`, optional `notes`, and `dataExport: true`, `deletion: true`, `dpa`, `recordsOfProcessing`.
 
-### 13. Stripe's live-mode webhook verified end to end
+### 15. Stripe's live-mode webhook verified end to end
 
 `stripe-live-webhook` · RECORD · D43; issue #100
 
@@ -155,7 +188,7 @@ Three kinds of gate:
 
 **Record** (`gates.stripe-live-webhook`): `recordedAt`, `recordedBy`, `evidence`, optional `notes`, and `verifiedAt`, `liveMode: true`, `eventTypes` (the Stripe events seen).
 
-### 14. Every configured sign-in provider verified live
+### 16. Every configured sign-in provider verified live
 
 `sign-in-providers-live` · RECORD · D44; issue #105
 
@@ -167,7 +200,7 @@ Three kinds of gate:
 
 ## Reviews and tests by others
 
-### 15. External penetration test, every high and medium finding fixed
+### 17. External penetration test, every high and medium finding fixed
 
 `pen-test` · RECORD · 7.H item 1
 
@@ -177,7 +210,7 @@ Three kinds of gate:
 
 **Record** (`gates.pen-test`): `recordedAt`, `recordedBy`, `evidence`, optional `notes`, and `tester`, `reportDate`, `highFound`, `mediumFound`, `highOpen`, `mediumOpen`.
 
-### 16. Load test at ten times launch traffic, streams included
+### 18. Load test at ten times launch traffic, streams included
 
 `load-test` · RECORD · 7.H item 3
 
@@ -187,7 +220,7 @@ Three kinds of gate:
 
 **Record** (`gates.load-test`): `recordedAt`, `recordedBy`, `evidence`, optional `notes`, and `ranAt`, `trafficMultiple` (≥ 10), `concurrentStreams`, `streamCapacityEnforced: true`.
 
-### 17. Abuse controls
+### 19. Abuse controls
 
 `abuse-controls` · RECORD · 7.H item 4
 
@@ -197,7 +230,7 @@ Three kinds of gate:
 
 **Record** (`gates.abuse-controls`): `recordedAt`, `recordedBy`, `evidence`, optional `notes`, and `signUpThrottling: true`, `freeTierCostCeiling: true`, `providerRefusalsSurfaced: true`.
 
-### 18. Billing edge cases
+### 20. Billing edge cases
 
 `billing-edge-cases` · RECORD · 7.H item 5; D43
 
@@ -207,43 +240,25 @@ Three kinds of gate:
 
 **Record** (`gates.billing-edge-cases`): `recordedAt`, `recordedBy`, `evidence`, optional `notes`, and `failedPayment: true`, `downgradeOverLimitReadOnly: true`, `refund: true`.
 
-### 19. Output review by a literary agent and a self-published author
-
-`output-review` · REPO · 7.H item 11; D41; 6.H item 3
-
-**What you do.** Send docs/launch-reviews/output-review.md's brief to both reviewers, record every finding in its Findings table, fix or answer each, and fill the Sign-off table.
-
-**Evidence.** The brief's Findings and Sign-off tables (this gate reads them).
-
-### 20. Counsel signs off the craft-framework list and the wording
+### 21. Counsel signs off the craft-framework list and the wording
 
 `trademark-review` · REPO · 7.H item 12; D41; 6.H item 5
 
-**What you do.** Send docs/launch-reviews/trademark-review.md to counsel, make any change they ask for, and record their sign-off in its Sign-off table.
+**What you do.** Send docs/launch-reviews/trademark-review.md to counsel, make any change they ask for, and record their sign-off in its Sign-off table by a merged pull request. The commit they reviewed must be in the history of what ships, and nothing they reviewed (the framework-name list and its scan, the packs, templates, readiness model, materials vocabulary, sample book, message catalogue and help site) may change after it, or the sign-off no longer covers what ships.
 
-**Evidence.** The brief's Sign-off table (this gate reads it).
+**Evidence.** The brief's Sign-off table as committed (this gate reads it, and asks git about its commit).
 
-## Authors use it
+## The owner tests it
 
-### 21. Ten authors for a week; their top five friction points fixed
+### 22. The owner's own end-to-end test of the product, exports and readiness checklists included
 
-`author-trial` · RECORD · 7.H item 9; D16 (2.H item 8)
+`owner-test` · RECORD · D45 (replaces 7.H items 8, 9 and 11: the closed beta, the author trial, the output review)
 
-**What you do.** Run the owner-run trial: ten authors use the product for a week; collect what got in their way, and fix or answer the top five.
+**What you do.** Use the product end to end as an author would: sign in, the first session, the bible, the maps, interviews, the manuscript, every export format (DOCX, EPUB, print PDF, Markdown) and the readiness checklists on both publishing paths. Fix or answer what you find. docs/launch-reviews/output-review.md is a brief you may still use.
 
-**Evidence.** The trial's notes.
+**Evidence.** Your notes, or the list of issues found and how each was fixed or answered. There is no minimum count.
 
-**Record** (`gates.author-trial`): `recordedAt`, `recordedBy`, `evidence`, optional `notes`, and `startedAt`, `endedAt` (≥ 7 days), `authors` (≥ 10), `frictionPoints`: exactly five `{ summary, resolution: { pullRequest } | { answer } }`.
-
-### 22. A closed beta of fifty authors for four weeks meets its retention target
-
-`closed-beta` · RECORD · 7.H item 8
-
-**What you do.** Agree and write down the retention target BEFORE the beta starts; run fifty authors for four weeks; measure retention by the definition agreed. Launch only if it is met.
-
-**Evidence.** The target as written before the start (`targetEvidence`), and the measurement.
-
-**Record** (`gates.closed-beta`): `recordedAt`, `recordedBy`, `evidence`, optional `notes`, and `targetAgreedAt` (before `startedAt`), `targetEvidence`, `startedAt`, `endedAt` (≥ 28 days), `authors` (≥ 50), `retentionTarget: { definition, percent }`, `retentionMeasuredPercent`, `retentionMet`.
+**Record** (`gates.owner-test`): `recordedAt`, `recordedBy`, `evidence`, optional `notes`, and `exportsTested: true`, `readinessChecklistsTested: true`, optional `issues`: `{ summary, resolution: { pullRequest } | { answer } }`.
 
 ### 23. The injection red-team runs nightly, and its latest run passed
 
@@ -305,7 +320,55 @@ Three kinds of gate:
 
 **Evidence.** The production env file.
 
-### 30. At least one sign-in provider fully configured, none in part
+### 30. Rate limits on
+
+`rate-limits-on` · CONFIG · 0.4 (the three rate-limit tiers); 2.H (model calls a minute)
+
+**What you do.** Leave RATE_LIMIT_ENABLED unset (or 1).
+
+**Evidence.** The production env file.
+
+### 31. Virus scanning strict
+
+`av-scan-strict` · CONFIG · 0.4 (ClamAV); 1.3; 6.2
+
+**What you do.** Leave AV_SCAN_MODE unset (or strict).
+
+**Evidence.** The production env file.
+
+### 32. Emails on, and delivered
+
+`emails-on` · CONFIG · D44
+
+**What you do.** Leave EMAILS unset (or on), and set SMTP_HOST so mail leaves the process (unset, it goes to the console sink).
+
+**Evidence.** The production env file.
+
+### 33. Prose checks on
+
+`prose-checks-on` · CONFIG · D34
+
+**What you do.** Leave PROSE_CHECKS unset (or on).
+
+**Evidence.** The production env file.
+
+### 34. Errors reported (Sentry)
+
+`error-reporting` · CONFIG · 7.4 (uptime and error alerts); 0.4
+
+**What you do.** Set SENTRY_DSN, so errors are reported and the error alerts have something to read.
+
+**Evidence.** The production env file.
+
+### 35. The exporter's start-up checks accept the environment
+
+`exporter-starts` · CONFIG · D39; D42; src/lib/startup-checks.ts (exporterConfigProblems)
+
+**What you do.** Fix whatever the exporter would refuse to start with, judged over its image's own settings (deploy/exporter/Dockerfile) with the env file on top, as the container sees them.
+
+**Evidence.** The production env file.
+
+### 36. At least one sign-in provider fully configured, none in part
 
 `sign-in-providers` · CONFIG · D44
 
@@ -313,7 +376,7 @@ Three kinds of gate:
 
 **Evidence.** The production env file.
 
-### 31. Stripe in SaaS mode with a live key, its webhook secret and both prices
+### 37. Stripe in SaaS mode with a live key, its webhook secret and both prices
 
 `billing-live` · CONFIG · D43; issue #100
 
@@ -321,7 +384,7 @@ Three kinds of gate:
 
 **Evidence.** The production env file.
 
-### 32. The master keys are set, long enough, and not the development fallbacks
+### 38. The master keys are set, long enough, and not the development fallbacks
 
 `secrets` · CONFIG · 0.3
 
@@ -329,7 +392,7 @@ Three kinds of gate:
 
 **Evidence.** The production env file.
 
-### 33. Embeddings from TEI, on the production model, with calibrated thresholds
+### 39. Embeddings from TEI, on the production model, with calibrated thresholds
 
 `embeddings-production` · CONFIG · D8; D41; issue #89; 7.4
 
@@ -337,7 +400,7 @@ Three kinds of gate:
 
 **Evidence.** The production env file.
 
-### 34. APP_URL and NEXTAUTH_URL are the public https origin
+### 40. APP_URL and NEXTAUTH_URL are the public https origin
 
 `public-urls` · CONFIG · 0.3; 7.4
 
@@ -345,7 +408,7 @@ Three kinds of gate:
 
 **Evidence.** The production env file.
 
-### 35. The production start-up checks accept the environment
+### 41. The production start-up checks accept the environment
 
 `production-starts` · CONFIG · src/lib/startup-checks.ts
 

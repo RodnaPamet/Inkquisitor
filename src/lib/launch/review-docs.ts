@@ -1,33 +1,27 @@
 /**
- * The two launch-review briefs as the launch checklist reads them (D41; roadmap 7.H items 11 and 12). The files stay
- * the human record — `docs/launch-reviews/output-review.md` and `trademark-review.md`, prose and all — and this reads
- * only their tables: the output review's Findings and Sign-off, the trademark review's Sign-off. Pure: it is handed
- * the text and today's date.
+ * The trademark review brief as the launch checklist reads it (D41; roadmap 7.H item 12). The file stays the human
+ * record — `docs/launch-reviews/trademark-review.md`, prose and all — and this reads only its Sign-off table. Pure: it
+ * is handed the text and today's date. (The output review, item 11, was replaced by the owner's own test, D45: its
+ * brief stays as a guide and no gate reads it.)
  *
- * What counts as DONE:
- *
- *   output review     both reviewers (the literary agent and the self-published author) have a Sign-off row with the
- *                     date they reviewed, the commit they reviewed and the date all their findings closed; the
- *                     Findings table holds at least one finding (zero is never complete: a reviewer who changed
- *                     nothing writes a row saying so), and every finding names its fix or answer and when it closed.
- *   trademark review  a Sign-off row names counsel, the date, the commit reviewed and the changes asked for ("none"
- *                     when none), and when changes were asked, the pull request that made them.
+ * What counts as DONE: the newest Sign-off row names counsel, the date, the commit reviewed and the changes asked for
+ * ("none" when none), and when changes were asked, the pull request that made them (an https URL). Whether that
+ * commit is in this repository's history, and whether what counsel reviewed has changed since, is git's to answer:
+ * `repo-facts.ts` asks it of `trademarkSignOffCommit`, and the checklist judges the answer.
  */
 import { isIsoDate } from './dates';
 
 export const COMMIT_PATTERN = /^[0-9a-f]{7,40}$/;
-export const OUTPUT_REVIEWERS = ['Literary agent', 'Self-published author'] as const;
 
 /** Why a review is not recorded as done (worded in `checklist.ts`). */
 export type ReviewProblem =
     | 'TABLE_MISSING'
-    | 'NO_FINDINGS'
-    | 'FINDING_OPEN'
     | 'NOT_SIGNED_OFF'
     | 'SIGN_OFF_INCOMPLETE'
     | 'DATE_INVALID'
     | 'COMMIT_INVALID'
     | 'CHANGES_NOT_DONE'
+    | 'PULL_REQUEST_INVALID'
     | 'NAME_IS_EMAIL';
 
 export interface ReviewVerdict {
@@ -58,35 +52,25 @@ export function tableAfterHeading(markdown: string, heading: string): string[][]
 
 const dateOk = (s: string, today: string) => isIsoDate(s) && s <= today;
 
-export function judgeOutputReview(markdown: string, today: string): ReviewVerdict {
-    const problems: ReviewVerdict['problems'] = [];
-    const findings = tableAfterHeading(markdown, 'Findings');
-    const signOff = tableAfterHeading(markdown, 'Sign-off');
-    if (!findings || !signOff) return { done: false, problems: [{ code: 'TABLE_MISSING', detail: !findings ? 'Findings' : 'Sign-off' }] };
-
-    if (findings.length === 0) problems.push({ code: 'NO_FINDINGS' });
-    findings.forEach((row) => {
-        // | # | Reviewer | Output | What they said | What changes | Fixed by / answer | Closed |
-        const id = row[0] || '?';
-        if (!row[5] || !row[6]) problems.push({ code: 'FINDING_OPEN', detail: `finding ${id}` });
-        else if (!dateOk(row[6], today)) problems.push({ code: 'DATE_INVALID', detail: `finding ${id}, Closed` });
-    });
-
-    for (const reviewer of OUTPUT_REVIEWERS) {
-        // | Reviewer | Date reviewed | Commit reviewed | All findings closed (date) |
-        const row = signOff.find((r) => r[0] === reviewer);
-        if (!row || row.slice(1).every((c) => c === '')) {
-            problems.push({ code: 'NOT_SIGNED_OFF', detail: reviewer });
-            continue;
-        }
-        if (!row[1] || !row[2] || !row[3]) {
-            problems.push({ code: 'SIGN_OFF_INCOMPLETE', detail: reviewer });
-            continue;
-        }
-        if (!dateOk(row[1], today) || !dateOk(row[3], today) || row[3] < row[1]) problems.push({ code: 'DATE_INVALID', detail: reviewer });
-        if (!COMMIT_PATTERN.test(row[2])) problems.push({ code: 'COMMIT_INVALID', detail: reviewer });
+function isHttpsUrl(s: string): boolean {
+    try {
+        const u = new URL(s);
+        return u.protocol === 'https:' && u.username === '' && u.password === '';
+    } catch {
+        return false;
     }
-    return { done: problems.length === 0, problems };
+}
+
+/** The newest Sign-off row of the trademark brief, or null when there is none. */
+function newestSignOff(markdown: string): string[] | null {
+    const signOff = tableAfterHeading(markdown, 'Sign-off');
+    return signOff && signOff.length ? signOff[signOff.length - 1] : null;
+}
+
+/** The commit the newest trademark sign-off names, when it is shaped like a commit hash (else null). */
+export function trademarkSignOffCommit(markdown: string): string | null {
+    const row = newestSignOff(markdown);
+    return row && COMMIT_PATTERN.test(row[2] ?? '') ? row[2] : null;
 }
 
 export function judgeTrademarkReview(markdown: string, today: string): ReviewVerdict {
@@ -102,5 +86,6 @@ export function judgeTrademarkReview(markdown: string, today: string): ReviewVer
     if (!dateOk(row[1], today)) problems.push({ code: 'DATE_INVALID', detail: 'counsel' });
     if (!COMMIT_PATTERN.test(row[2])) problems.push({ code: 'COMMIT_INVALID', detail: 'counsel' });
     if (row[3].toLowerCase() !== 'none' && !row[4]) problems.push({ code: 'CHANGES_NOT_DONE', detail: 'counsel' });
+    else if (row[4] && !isHttpsUrl(row[4])) problems.push({ code: 'PULL_REQUEST_INVALID', detail: 'counsel' });
     return { done: problems.length === 0, problems };
 }
