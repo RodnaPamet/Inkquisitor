@@ -16,7 +16,8 @@ import { SHARE_REFUSALS } from '@/lib/collaboration/vocabulary';
 
 const NO_TOKEN = new Error('no token');
 
-type State = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'ready'; view: SharedView };
+/** A refusal is kept as its reason and worded at render, so the read runs once. */
+type State = { kind: 'loading' } | { kind: 'error'; reason: string } | { kind: 'ready'; view: SharedView };
 
 export function SharedBook() {
     const t = useTranslations('collaboration.shared');
@@ -28,12 +29,8 @@ export function SharedBook() {
         // The token stays in the fragment so the link can be bookmarked; a fragment is never sent to a server or in a referrer.
         (token ? bibleFetch<SharedView>(COLLAB_API.openShare(), { method: 'POST', body: { token } }) : Promise.reject(NO_TOKEN))
             .then((view) => setState({ kind: 'ready', view }))
-            .catch((err: unknown) => {
-                const reason = reasonOf(err);
-                const message = err === NO_TOKEN ? t('noToken') : (SHARE_REFUSALS as readonly string[]).includes(reason ?? '') ? t(`reasons.${reason}`) : t('reasons.unknown');
-                setState({ kind: 'error', message });
-            });
-    }, [t]);
+            .catch((err: unknown) => setState({ kind: 'error', reason: err === NO_TOKEN ? 'NO_TOKEN' : (reasonOf(err) ?? 'unknown') }));
+    }, []);
 
     if (state.kind === 'loading') {
         return (
@@ -43,9 +40,10 @@ export function SharedBook() {
         );
     }
     if (state.kind === 'error') {
+        const message = state.reason === 'NO_TOKEN' ? t('noToken') : (SHARE_REFUSALS as readonly string[]).includes(state.reason) ? t(`reasons.${state.reason}`) : t('reasons.unknown');
         return (
             <p className="text-sm text-content-default" role="alert" data-testid="shared-error">
-                {state.message}
+                {message}
             </p>
         );
     }
