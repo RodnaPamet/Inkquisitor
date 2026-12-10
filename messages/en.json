@@ -3517,7 +3517,7 @@
         },
         "welcome": {
             "title": "Tell us about your book",
-            "description": "A sentence or a page: whatever you have. Five questions follow, each with a suggested answer you can take or change.",
+            "description": "A sentence or a page: whatever you have. Five questions follow. Where a question offers choices, a suggested answer usually comes with it, yours to take or change.",
             "concept": "Your concept",
             "conceptHelp": "Paste or type it. It becomes the summary of your book's premise entry, and you can change it at any time.",
             "conceptCount": "{count} of {max} characters",

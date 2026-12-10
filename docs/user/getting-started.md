@@ -9,8 +9,9 @@ A new workspace opens on a welcome page. It asks for three things and then start
 2. **Genre and audience.** Pick one of each, or "not sure yet". You can change both later on the book's Readiness
    page.
 3. **Ask me the first five questions.** Inkquisitor makes your book, keeps your concept as the summary of the book's
-   **Premise** entry, and opens a session of five questions about the premise. Each question that offers choices
-   comes with a suggested answer you can take with one click, or you can pick another or write your own.
+   **Premise** entry, and opens a session of five questions about the premise. A question that offers choices
+   usually comes with a suggested answer you can take with one click, or you can pick another. A question you answer
+   in your own words has no suggestion: there is nothing of yours yet to suggest from.
 
 A working title is optional; a book without one is called "Untitled book" until you name it.
 
