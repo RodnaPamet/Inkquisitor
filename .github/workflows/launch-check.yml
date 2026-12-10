@@ -1,0 +1,56 @@
+# Launch check — the launch checklist's REPO and RECORD gates (owner decision
+# 2026-12-10, D45). `npm run launch:check -- --no-config`: the evaluation
+# records judged in production's mode, counsel's trademark sign-off, and every
+# human act recorded in docs/launch-reviews/launch-record.json.
+#
+#   - DISPATCH ONLY. No push, no pull_request, no schedule: a person starts it
+#     (Actions → Launch check → Run workflow). It fails until launch, by design,
+#     so it is never a required check and no CI job depends on it.
+#   - NO ENV FILE, NO SECRET. The CONFIG gates are judged against the
+#     production env file, which never reaches GitHub: here every CONFIG gate
+#     is NOT CHECKED, and the report says it does not answer whether the
+#     product is ready for launch. The job exits 0 only when every REPO and
+#     RECORD gate passes. Whether the product is ready needs the owner's own
+#     run with --env-file <path>.
+#   - AS COMMITTED. The launch record and the trademark brief are read at
+#     HEAD; the checkout takes the full history so the trademark sign-off's
+#     commit can be found among HEAD's ancestors.
+#   - READ ONLY. `contents: read`; the checkout keeps no credential; nothing
+#     is pushed, committed or uploaded.
+#
+# Pinned by tests/unit/launch-check-workflow.test.ts.
+name: Launch check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: launch-check
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: '24'
+  # Husky installs git hooks on `npm ci` (the `prepare` script); this run commits nothing.
+  HUSKY: '0'
+
+jobs:
+  launch-check:
+    name: Launch check (REPO and RECORD gates)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          # The whole history: the trademark gate asks git whether counsel's reviewed commit is an ancestor of HEAD.
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - name: Run the launch checklist (REPO and RECORD gates; CONFIG not checked)
+        run: npm run launch:check -- --no-config
