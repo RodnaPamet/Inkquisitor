@@ -39,6 +39,10 @@ export interface RenderedPdf {
 
 /** How long one interior may take to lay out (a 150,000-word novel takes a few minutes). */
 export const RENDER_TIMEOUT_MS = 15 * 60 * 1000;
+/** How long the browser may take to start (inside the render's one deadline: launch plus `RENDER_TIMEOUT_MS`). */
+export const RENDER_LAUNCH_TIMEOUT_MS = 60_000;
+/** How long closing the browser may take before its tree is killed instead. */
+export const RENDER_CLOSE_TIMEOUT_MS = 10_000;
 /**
  * The browser's caps (6.H-b): CPU summed over its processes, below what the wall-clock timeout allows a loop; memory
  * for the whole tree (a 150,000-word interior lays out in well under it); the largest file it may write.
@@ -166,6 +170,21 @@ export async function renderPrintPdf(html: string, opts: RenderOptions = {}): Pr
     let watch: ReturnType<typeof watchTree> | null = null;
     let browser: Awaited<ReturnType<typeof chromium.launch>> | null = null;
     const limitHit = () => (watch?.tripped ? new RenderError(watch.tripped) : null);
+    // THE BOUND (6.H-b follow-up): every wait on the browser is raced with the watchdog's trip and with one wall-clock
+    // deadline for the whole render. playwright does not fail every call it was making when the browser dies under
+    // it: a browser killed while `newPage()` is in flight leaves that call pending for ever (reproduced: about one
+    // kill in ten in the window), and `newContext`, `route` and `newPage` take no timeout of their own.
+    let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
+    const deadline = new Promise<never>((_, reject) => {
+        deadlineTimer = setTimeout(() => reject(new RenderError('layout')), RENDER_LAUNCH_TIMEOUT_MS + timeout);
+    });
+    deadline.catch(() => undefined);
+    const bounded = <T>(work: Promise<T>): Promise<T> => {
+        const tripped = (watch?.whenTripped ?? new Promise<never>(() => undefined)).catch(() => {
+            throw limitHit() ?? new RenderError('layout');
+        });
+        return Promise.race([work, tripped, deadline]);
+    };
     try {
         fs.chmodSync(dir, 0o700);
         fs.mkdirSync(path.join(dir, 'profile'), { mode: 0o700 });
@@ -184,7 +203,8 @@ export async function renderPrintPdf(html: string, opts: RenderOptions = {}): Pr
         const cmd = sandboxedCommand(spec, [real, ...chromiumArgs(dir, ownSandbox)], mode);
         watch = watchTree({ marker: dir }, limits);
         try {
-            browser = await chromium.launch({
+            browser = await bounded(
+                chromium.launch({
                 executablePath: cmd.file,
                 ignoreDefaultArgs: true,
                 args: cmd.args,
@@ -193,26 +213,27 @@ export async function renderPrintPdf(html: string, opts: RenderOptions = {}): Pr
                 handleSIGINT: false,
                 handleSIGTERM: false,
                 handleSIGHUP: false,
-                timeout: 60_000,
-            });
+                timeout: RENDER_LAUNCH_TIMEOUT_MS,
+                }),
+            );
         } catch {
             throw limitHit() ?? new RenderError('launch');
         }
-        const context = await browser.newContext({ serviceWorkers: 'block', acceptDownloads: false, offline: true, javaScriptEnabled: true });
-        await context.route('**/*', (route) => route.abort('blockedbyclient'));
-        const page = await context.newPage();
+        const context = await bounded(browser.newContext({ serviceWorkers: 'block', acceptDownloads: false, offline: true, javaScriptEnabled: true }));
+        await bounded(context.route('**/*', (route) => route.abort('blockedbyclient')));
+        const page = await bounded(context.newPage());
         page.setDefaultTimeout(timeout);
         try {
-            await page.setContent(html, { waitUntil: 'load', timeout });
-            await page.waitForFunction(() => (window as unknown as { __inkquisitorPaged?: unknown }).__inkquisitorPaged !== undefined, undefined, { timeout, polling: 250 });
+            await bounded(page.setContent(html, { waitUntil: 'load', timeout }));
+            await bounded(page.waitForFunction(() => (window as unknown as { __inkquisitorPaged?: unknown }).__inkquisitorPaged !== undefined, undefined, { timeout, polling: 250 }));
         } catch {
             throw limitHit() ?? new RenderError('layout');
         }
         let pages: number;
         let pdf: Buffer;
         try {
-            pages = await page.evaluate(() => (window as unknown as { __inkquisitorPaged: { pages: number } }).__inkquisitorPaged.pages);
-            pdf = await page.pdf({ preferCSSPageSize: true, printBackground: true, displayHeaderFooter: false, margin: { top: '0', right: '0', bottom: '0', left: '0' } });
+            pages = await bounded(page.evaluate(() => (window as unknown as { __inkquisitorPaged: { pages: number } }).__inkquisitorPaged.pages));
+            pdf = await bounded(page.pdf({ preferCSSPageSize: true, printBackground: true, displayHeaderFooter: false, margin: { top: '0', right: '0', bottom: '0', left: '0' } }));
         } catch {
             throw limitHit() ?? new RenderError('print');
         }
@@ -224,9 +245,16 @@ export async function renderPrintPdf(html: string, opts: RenderOptions = {}): Pr
         // A policy the sandbox refuses to build (a read-only path that would show the app) is the sandbox's failure.
         throw limitHit() ?? (err instanceof RenderError ? err : err instanceof SandboxUnavailableError ? new RenderError('sandbox') : new RenderError('layout'));
     } finally {
+        clearTimeout(deadlineTimer);
         watch?.stop();
-        await browser?.close().catch(() => undefined);
-        watch?.kill();
+        // Closing waits for the browser's pipes to close; it is given `RENDER_CLOSE_TIMEOUT_MS`, and the tree is then
+        // killed whether or not it answered.
+        if (browser) {
+            let closeTimer: ReturnType<typeof setTimeout> | undefined;
+            await Promise.race([browser.close().catch(() => undefined), new Promise<void>((resolve) => (closeTimer = setTimeout(resolve, RENDER_CLOSE_TIMEOUT_MS)))]);
+            clearTimeout(closeTimer);
+        }
+        await watch?.killAndWait();
         fs.rmSync(dir, { recursive: true, force: true });
     }
 }
