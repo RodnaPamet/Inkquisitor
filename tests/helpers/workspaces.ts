@@ -17,17 +17,33 @@ export function uniqueEmail(label = 'author'): string {
 }
 
 export async function createAccount(
-    options: { email?: string; name?: string; passwordHash?: string | null; workspaceName?: string } = {},
+    options: { email?: string; name?: string; workspaceName?: string; emailVerified?: Date | null } = {},
 ): Promise<ProvisionedAccount & { email: string }> {
     const email = options.email ?? uniqueEmail();
     const created = await provisionAccountWithWorkspace({
         email,
         name: options.name ?? 'Test Author',
-        passwordHash: options.passwordHash ?? null,
-        emailVerified: null,
+        // As a sign-in leaves it: the provider proved the address.
+        emailVerified: options.emailVerified === undefined ? new Date() : options.emailVerified,
+        method: 'test-sign-in',
         workspaceName: options.workspaceName ?? `Desk ${randomBytes(3).toString('hex')}`,
     });
     return { ...created, email };
+}
+
+/**
+ * The `account` a provider sign-in hands next-auth's callbacks for `userId`: a Google identity linked to the fixture
+ * account (made on first use), as a real first sign-in leaves one. Sign-in is social only, so a test that drives the
+ * `jwt` callback signs in this way.
+ */
+export async function providerAccountFor(userId: string): Promise<{ provider: 'google'; type: 'oauth'; providerAccountId: string }> {
+    const providerAccountId = `fixture-google-${userId}`;
+    await prisma.account.upsert({
+        where: { provider_providerAccountId: { provider: 'google', providerAccountId } },
+        create: { userId, provider: 'google', providerAccountId, type: 'oauth' },
+        update: {},
+    });
+    return { provider: 'google', type: 'oauth', providerAccountId };
 }
 
 /** A user with no workspace of their own (a future invitee). */

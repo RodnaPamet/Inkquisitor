@@ -31,8 +31,15 @@ export type AuditAction =
     | 'MEMBERSHIP_ROLE_CHANGED'
     | 'MEMBERSHIP_REMOVED'
     | 'USER_SIGNED_IN'
+    // No longer written (sign-in is social only since 2026-12-10); earlier trails hold such rows.
     | 'USER_SIGN_IN_FAILED'
     | 'USER_SIGNED_OUT'
+    // Phase 7.2 (D44): email choices, onboarding and the sample book.
+    | 'EMAIL_PREFERENCE_CHANGED'
+    | 'ONBOARDING_STARTED'
+    | 'ONBOARDING_SKIPPED'
+    | 'SAMPLE_BOOK_CREATED'
+    | 'LIFECYCLE_EMAIL_SENT'
     | 'ACCOUNT_LINKED'
     | 'ACCOUNT_CLAIMED'
     | 'SESSION_REVOKED'

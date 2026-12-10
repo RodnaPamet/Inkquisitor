@@ -187,33 +187,19 @@ export function rateLimitKeyCount(): number {
 // a clean 429 + Retry-After, not an opaque error.
 
 /**
- * Login (credentials sign-in, password reset — Phase 0.3's routes):
- *   10 attempts per 15 minutes, 15 min lockout after exhaustion.
+ * Sign-in starts (the POSTs that begin a provider sign-in, and the test
+ * sign-in's callback): 10 attempts per 15 minutes, 15 min lockout after
+ * exhaustion.
  *
- * Threat model: online password brute-force. The lockout doubles as
- * a back-pressure signal — an attacker spraying credentials across
- * thousands of accounts gets degraded throughput per IP even when
- * they rotate usernames, because the middleware keys by IP+userId
- * when available but falls back to IP alone for pre-authentication.
+ * Threat model: sign-in is social only (owner decision 2026-12-10), so
+ * there is no password to guess here; the limit bounds how fast one
+ * address can start provider round trips (each mints state and PKCE
+ * cookies and, on return, may provision an account and a workspace).
  */
 export const LOGIN_LIMIT: RateLimitConfig = {
     maxAttempts: 10,
     windowMs: 15 * 60 * 1000,
     lockoutMs: 15 * 60 * 1000,
-};
-
-/**
- * Self-service sign-up (POST /api/auth/register, Phase 0.3): 5 per hour per IP.
- *
- * Threat model: each accepted request permanently creates a user, a
- * workspace and its wrapped data key, runs bcrypt at cost 12 and makes an
- * outbound breached-password call. The generic mutation budget would allow
- * 3,600 an hour from one address (inflect-compliance's TENANT_CREATE_LIMIT,
- * for the same reason).
- */
-export const WORKSPACE_CREATE_LIMIT: RateLimitConfig = {
-    maxAttempts: 5,
-    windowMs: 60 * 60 * 1000,
 };
 
 /**
@@ -262,72 +248,3 @@ export const EMAIL_DISPATCH_LIMIT: RateLimitConfig = {
     maxAttempts: 5,
     windowMs: 60 * 60 * 1000,
 };
-
-// ═══════════════════════════════════════════════════════════════════
-// Progressive rate limit — Epic A.3 auth brute-force protection
-// ═══════════════════════════════════════════════════════════════════
-//
-// The simple `RateLimitConfig` above is "N attempts per window,
-// optional lockout" — a single threshold. Epic A.3 needs graduated
-// *punishment*: each failed attempt past a threshold costs the
-// attacker more wall-clock time, culminating in a hard lockout.
-//
-// The primitive is shared (not login-specific) so future flows
-// (second-factor, recovery codes) can reuse it with their own policy.
-
-export interface ProgressiveRateLimitTier {
-    /** Apply this delay when cumulative failures >= this count. */
-    atFailures: number;
-    /** Milliseconds to delay the CURRENT attempt before verifying. */
-    delayMs: number;
-}
-
-export interface ProgressiveRateLimitPolicy {
-    /**
-     * Tiers sorted ascending by `atFailures`. The highest-matching
-     * tier's `delayMs` is applied; tiers do not sum. Failures below
-     * the first tier's threshold incur no delay.
-     */
-    tiers: readonly ProgressiveRateLimitTier[];
-    /** Failure count that flips the account into lockout. */
-    lockoutAtFailures: number;
-    /** Duration of the lockout once triggered. */
-    lockoutMs: number;
-    /**
-     * Rolling window over which failures accumulate. A single entry
-     * older than `windowMs` stops contributing to the count. Sized
-     * generously — lockouts are meant to feel real, not rotate out.
-     */
-    windowMs: number;
-}
-
-/**
- * Epic A.3 login policy.
- *
- *   attempts 1-2  → no delay (typo allowance)
- *   attempts 3-4  → 5s delay (mild friction)
- *   attempts 5-9  → 30s delay (significant friction)
- *   attempt 10+   → 15 min lockout (attack territory)
- *
- * Failures are counted over a 1-hour window, so ten wrong passwords
- * spread over a day never lock anyone out. The lockout itself lasts
- * `lockoutMs` (15 minutes) from the last failure, NOT the rest of the
- * window: the first attempt after it ends finds the counter RESET to
- * zero (`ProgressiveLockout.evaluate`). So this policy alone admits
- * about 10 guesses per 15 minutes per identifier, roughly 40 an hour —
- * size brute-force exposure from that figure, not from 10/hour.
- */
-export const LOGIN_PROGRESSIVE_POLICY: ProgressiveRateLimitPolicy = {
-    tiers: [
-        { atFailures: 3, delayMs: 5_000 },
-        { atFailures: 5, delayMs: 30_000 },
-    ],
-    lockoutAtFailures: 10,
-    lockoutMs: 15 * 60 * 1000,
-    windowMs: 60 * 60 * 1000,
-};
-
-// The decision logic, and the store the failures are counted in (shared by
-// every process when one is configured), live in ./progressive-lockout.ts
-// (Phase 0.H, issue #10): the per-process Map this file used to count them in
-// gave N processes N lockout budgets.

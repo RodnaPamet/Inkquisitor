@@ -639,140 +639,7 @@ export async function importBibleBundle(
             ctx,
             async (db) => {
                 await assertBookWritable(db, ctx, bookId);
-                await BookRepository.lockForImport(db, bookId);
-                // The bundle may create and rename elements: the names lock
-                // before any element's (its order; issue #39 item 5).
-                await BibleElementRepository.lockNames(db, bookId);
-                // And it may place elements in a story order: each order's lock
-                // before any element's (Phase 3.2), as a move takes it.
-                for (const kind of ORDERED_KINDS) {
-                    if (bundle.elements.some((e) => e.kind === kind && e.orderRank !== undefined)) await BibleElementRepository.lockOrder(db, bookId, kind);
-                }
-                // The book exists in this workspace (a 404 otherwise); its details are read again under their lock below.
-                await requireBook(db, ctx, bookId);
-                const bundleSlugs = new Set(bundle.elements.map((e) => e.slug));
-                const targets = new Set(bundle.elements.flatMap((e) => e.relations.map((r) => r.to)));
-                const existing = await existingBySlug(db, ctx, bookId, [...new Set([...bundleSlugs, ...targets])]);
-
-                // Checks that need the book: the kind of an element the book
-                // already holds, and every relation's target and type.
-                const kindOf = new Map<string, BibleKind>([...existing].map(([slug, row]) => [slug, row.kind as BibleKind]));
-                for (const e of bundle.elements) {
-                    const held = existing.get(e.slug);
-                    if (held && held.kind !== e.kind) problems.add({ path: e.path, reason: 'KIND_CONFLICT', key: 'kind' });
-                    kindOf.set(e.slug, e.kind);
-                }
-                // A relation the bundle states twice (the same type to the same
-                // target, or a symmetric one from both of its ends) is refused:
-                // applied twice, its note would be rewritten on every import,
-                // and the one that won would depend on file order.
-                const stated = new Set<string>();
-                for (const e of bundle.elements) {
-                    e.relations.forEach((r, i) => {
-                        const targetKind = kindOf.get(r.to);
-                        if (!targetKind) problems.add({ path: e.path, reason: 'RELATION_TARGET_UNKNOWN', key: `relations.${i}` });
-                        else if (!relationAllowed(e.kind, r.type, targetKind)) problems.add({ path: e.path, reason: 'RELATION_TYPE_NOT_ALLOWED', key: `relations.${i}` });
-                        else {
-                            const ends = isSymmetric(getRelationType(e.kind, r.type)!) ? [e.slug, r.to].sort() : [e.slug, r.to];
-                            const fact = JSON.stringify([r.type, ...ends]);
-                            if (stated.has(fact)) problems.add({ path: e.path, reason: 'DUPLICATE_RELATION', key: `relations.${i}` });
-                            stated.add(fact);
-                        }
-                    });
-                }
-                // Story order (Phase 3.2): a rank the bundle gives must not be
-                // another element's — one that keeps its place, because the
-                // bundle gives it no rank or it is not in the bundle at all.
-                const reranked = await placesFromBundle(db, ctx, bookId, bundle.elements, existing, problems);
-                if (problems.any) throw problems.refusal();
-                // Vacate first: a bundle that swaps two elements' places would
-                // otherwise meet the unique index halfway through.
-                for (const id of reranked) {
-                    await BibleElementRepository.lock(db, id);
-                    await BibleElementRepository.setOrderRank(db, ctx.workspaceId, bookId, id, null);
-                }
-
-                const items: ImportedElementView[] = [];
-                const idBySlug = new Map<string, string>([...existing].map(([slug, row]) => [slug, row.id]));
-                for (const e of bundle.elements) {
-                    const item = await applyElement(db, ctx, bookId, e, existing.get(e.slug));
-                    idBySlug.set(e.slug, item.id);
-                    items.push(item);
-                }
-
-                const relations = { created: 0, updated: 0, unchanged: 0 };
-                for (const e of bundle.elements) {
-                    const from = idBySlug.get(e.slug)!;
-                    for (const r of e.relations) {
-                        const to = idBySlug.get(r.to)!;
-                        const symmetric = isSymmetric(getRelationType(e.kind, r.type)!);
-                        const found = symmetric
-                            ? await BibleRelationRepository.findPair(db, ctx.workspaceId, bookId, from, to, r.type)
-                            : await BibleRelationRepository.findExact(db, ctx.workspaceId, bookId, from, to, r.type);
-                        // Phase 3.3 (D24): a relation the import creates or changes (its note, its fields) gets one version, source IMPORT.
-                        if (!found) {
-                            const created = await BibleRelationRepository.create(db, ctx.workspaceId, bookId, { fromElementId: from, toElementId: to, type: r.type, symmetric, note: r.note });
-                            const saved = relationForSave(bookId, { id: created.id, type: r.type, fromElementId: from, toElementId: to, note: r.note, from: { kind: e.kind } });
-                            if (r.fields.length > 0) await writeRelationFieldValues(db, ctx, saved, r.fields);
-                            await recordRelationVersion(db, ctx, saved, { source: 'IMPORT' });
-                            relations.created++;
-                        } else {
-                            await BibleRelationRepository.lock(db, found.id);
-                            const noteChanged = (found.note ?? null) !== r.note;
-                            if (noteChanged) await BibleRelationRepository.updateNote(db, ctx.workspaceId, bookId, found.id, r.note);
-                            const saved = relationForSave(bookId, { id: found.id, type: r.type, fromElementId: found.fromElementId, toElementId: found.toElementId, note: r.note, from: { kind: found.fromElementId === from ? e.kind : (kindOf.get(r.to) ?? e.kind) } });
-                            const fieldsChanged = r.fields.length > 0 ? await writeRelationFieldValues(db, ctx, saved, r.fields) : [];
-                            if (noteChanged || fieldsChanged.length > 0) {
-                                await recordRelationVersion(db, ctx, saved, { source: 'IMPORT' });
-                                relations.updated++;
-                            } else {
-                                relations.unchanged++;
-                            }
-                        }
-                    }
-                }
-
-                let bookDetailsApplied = false;
-                if (wantBook && bundle.book) {
-                    // #82: the PATCH's lock, and the book read under it. The import writes over whatever stands (its
-                    // file is the book's details), so it compares no base version, but it bumps the version, so an open
-                    // details form is refused rather than written over.
-                    await BookRepository.lockDetails(db, bookId);
-                    const changes = bookChanges(bundle.book, await requireBook(db, ctx, bookId));
-                    if (Object.keys(changes).length > 0) {
-                        await BookRepository.update(db, ctx.workspaceId, bookId, changes);
-                        bookDetailsApplied = true;
-                    }
-                }
-
-                const count = (o: ImportOutcome) => items.filter((i) => i.outcome === o).length;
-                const report: BundleImportReport = {
-                    elements: { created: count('created'), updated: count('updated'), unchanged: count('unchanged') },
-                    versionsWritten: items.filter((i) => i.versionNumber !== null).length,
-                    relations,
-                    bookDetailsApplied,
-                    items,
-                };
-                await logEvent(
-                    ctx,
-                    {
-                        action: 'BIBLE_BUNDLE_IMPORTED',
-                        entityType: 'Book',
-                        entityId: bookId,
-                        details: {
-                            elementsCreated: report.elements.created,
-                            elementsUpdated: report.elements.updated,
-                            elementsUnchanged: report.elements.unchanged,
-                            versionsWritten: report.versionsWritten,
-                            relationsCreated: relations.created,
-                            relationsUpdated: relations.updated,
-                            bookDetailsApplied,
-                            bytes: bytes.byteLength,
-                        },
-                    },
-                    { db },
-                );
-                return report;
+                return applyBundleInTx(db, ctx, bookId, bundle, { wantBook, bytes: bytes.byteLength, problems });
             },
             { timeout: IMPORT_TX_TIMEOUT_MS },
         );
@@ -781,6 +648,169 @@ export async function importBibleBundle(
         if (isUniqueViolation(err)) throw slugConflict();
         throw err;
     }
+}
+
+/**
+ * The bundle's writes, in the caller's transaction, AFTER whatever lets the caller write the book: the upload's import
+ * asks the writability seam first; the sample book's creation (`createSampleBook`, 7.2) calls this for the book it has
+ * just made in the same transaction, which is the one write a sample book ever takes.
+ */
+async function applyBundleInTx(
+    db: PrismaTx,
+    ctx: WorkspaceRequestContext,
+    bookId: string,
+    bundle: Awaited<ReturnType<typeof parseBundle>>,
+    o: { wantBook: boolean; bytes: number; problems: Problems },
+): Promise<BundleImportReport> {
+    const { wantBook, problems } = o;
+        await BookRepository.lockForImport(db, bookId);
+        // The bundle may create and rename elements: the names lock
+        // before any element's (its order; issue #39 item 5).
+        await BibleElementRepository.lockNames(db, bookId);
+        // And it may place elements in a story order: each order's lock
+        // before any element's (Phase 3.2), as a move takes it.
+        for (const kind of ORDERED_KINDS) {
+            if (bundle.elements.some((e) => e.kind === kind && e.orderRank !== undefined)) await BibleElementRepository.lockOrder(db, bookId, kind);
+        }
+        // The book exists in this workspace (a 404 otherwise); its details are read again under their lock below.
+        await requireBook(db, ctx, bookId);
+        const bundleSlugs = new Set(bundle.elements.map((e) => e.slug));
+        const targets = new Set(bundle.elements.flatMap((e) => e.relations.map((r) => r.to)));
+        const existing = await existingBySlug(db, ctx, bookId, [...new Set([...bundleSlugs, ...targets])]);
+
+        // Checks that need the book: the kind of an element the book
+        // already holds, and every relation's target and type.
+        const kindOf = new Map<string, BibleKind>([...existing].map(([slug, row]) => [slug, row.kind as BibleKind]));
+        for (const e of bundle.elements) {
+            const held = existing.get(e.slug);
+            if (held && held.kind !== e.kind) problems.add({ path: e.path, reason: 'KIND_CONFLICT', key: 'kind' });
+            kindOf.set(e.slug, e.kind);
+        }
+        // A relation the bundle states twice (the same type to the same
+        // target, or a symmetric one from both of its ends) is refused:
+        // applied twice, its note would be rewritten on every import,
+        // and the one that won would depend on file order.
+        const stated = new Set<string>();
+        for (const e of bundle.elements) {
+            e.relations.forEach((r, i) => {
+                const targetKind = kindOf.get(r.to);
+                if (!targetKind) problems.add({ path: e.path, reason: 'RELATION_TARGET_UNKNOWN', key: `relations.${i}` });
+                else if (!relationAllowed(e.kind, r.type, targetKind)) problems.add({ path: e.path, reason: 'RELATION_TYPE_NOT_ALLOWED', key: `relations.${i}` });
+                else {
+                    const ends = isSymmetric(getRelationType(e.kind, r.type)!) ? [e.slug, r.to].sort() : [e.slug, r.to];
+                    const fact = JSON.stringify([r.type, ...ends]);
+                    if (stated.has(fact)) problems.add({ path: e.path, reason: 'DUPLICATE_RELATION', key: `relations.${i}` });
+                    stated.add(fact);
+                }
+            });
+        }
+        // Story order (Phase 3.2): a rank the bundle gives must not be
+        // another element's — one that keeps its place, because the
+        // bundle gives it no rank or it is not in the bundle at all.
+        const reranked = await placesFromBundle(db, ctx, bookId, bundle.elements, existing, problems);
+        if (problems.any) throw problems.refusal();
+        // Vacate first: a bundle that swaps two elements' places would
+        // otherwise meet the unique index halfway through.
+        for (const id of reranked) {
+            await BibleElementRepository.lock(db, id);
+            await BibleElementRepository.setOrderRank(db, ctx.workspaceId, bookId, id, null);
+        }
+
+        const items: ImportedElementView[] = [];
+        const idBySlug = new Map<string, string>([...existing].map(([slug, row]) => [slug, row.id]));
+        for (const e of bundle.elements) {
+            const item = await applyElement(db, ctx, bookId, e, existing.get(e.slug));
+            idBySlug.set(e.slug, item.id);
+            items.push(item);
+        }
+
+        const relations = { created: 0, updated: 0, unchanged: 0 };
+        for (const e of bundle.elements) {
+            const from = idBySlug.get(e.slug)!;
+            for (const r of e.relations) {
+                const to = idBySlug.get(r.to)!;
+                const symmetric = isSymmetric(getRelationType(e.kind, r.type)!);
+                const found = symmetric
+                    ? await BibleRelationRepository.findPair(db, ctx.workspaceId, bookId, from, to, r.type)
+                    : await BibleRelationRepository.findExact(db, ctx.workspaceId, bookId, from, to, r.type);
+                // Phase 3.3 (D24): a relation the import creates or changes (its note, its fields) gets one version, source IMPORT.
+                if (!found) {
+                    const created = await BibleRelationRepository.create(db, ctx.workspaceId, bookId, { fromElementId: from, toElementId: to, type: r.type, symmetric, note: r.note });
+                    const saved = relationForSave(bookId, { id: created.id, type: r.type, fromElementId: from, toElementId: to, note: r.note, from: { kind: e.kind } });
+                    if (r.fields.length > 0) await writeRelationFieldValues(db, ctx, saved, r.fields);
+                    await recordRelationVersion(db, ctx, saved, { source: 'IMPORT' });
+                    relations.created++;
+                } else {
+                    await BibleRelationRepository.lock(db, found.id);
+                    const noteChanged = (found.note ?? null) !== r.note;
+                    if (noteChanged) await BibleRelationRepository.updateNote(db, ctx.workspaceId, bookId, found.id, r.note);
+                    const saved = relationForSave(bookId, { id: found.id, type: r.type, fromElementId: found.fromElementId, toElementId: found.toElementId, note: r.note, from: { kind: found.fromElementId === from ? e.kind : (kindOf.get(r.to) ?? e.kind) } });
+                    const fieldsChanged = r.fields.length > 0 ? await writeRelationFieldValues(db, ctx, saved, r.fields) : [];
+                    if (noteChanged || fieldsChanged.length > 0) {
+                        await recordRelationVersion(db, ctx, saved, { source: 'IMPORT' });
+                        relations.updated++;
+                    } else {
+                        relations.unchanged++;
+                    }
+                }
+            }
+        }
+
+        let bookDetailsApplied = false;
+        if (wantBook && bundle.book) {
+            // #82: the PATCH's lock, and the book read under it. The import writes over whatever stands (its
+            // file is the book's details), so it compares no base version, but it bumps the version, so an open
+            // details form is refused rather than written over.
+            await BookRepository.lockDetails(db, bookId);
+            const changes = bookChanges(bundle.book, await requireBook(db, ctx, bookId));
+            if (Object.keys(changes).length > 0) {
+                await BookRepository.update(db, ctx.workspaceId, bookId, changes);
+                bookDetailsApplied = true;
+            }
+        }
+
+        const count = (o: ImportOutcome) => items.filter((i) => i.outcome === o).length;
+        const report: BundleImportReport = {
+            elements: { created: count('created'), updated: count('updated'), unchanged: count('unchanged') },
+            versionsWritten: items.filter((i) => i.versionNumber !== null).length,
+            relations,
+            bookDetailsApplied,
+            items,
+        };
+        await logEvent(
+            ctx,
+            {
+                action: 'BIBLE_BUNDLE_IMPORTED',
+                entityType: 'Book',
+                entityId: bookId,
+                details: {
+                    elementsCreated: report.elements.created,
+                    elementsUpdated: report.elements.updated,
+                    elementsUnchanged: report.elements.unchanged,
+                    versionsWritten: report.versionsWritten,
+                    relationsCreated: relations.created,
+                    relationsUpdated: relations.updated,
+                    bookDetailsApplied,
+                    bytes: o.bytes,
+                },
+            },
+            { db },
+        );
+        return report;
+}
+
+/** The transaction timeout a bundle's writes need (the sample book's creation runs them in its own transaction). */
+export const BUNDLE_IMPORT_TX_TIMEOUT_MS = IMPORT_TX_TIMEOUT_MS;
+
+/**
+ * The product's OWN bundle (the sample book's), parsed outside any transaction. Nothing a person uploaded is read, so
+ * no scan is asked; a bundle that does not parse is the product's bug and throws the import's refusal.
+ */
+export async function parseBuiltInBundle(bytes: Uint8Array): Promise<{ apply: (db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string) => Promise<BundleImportReport> }> {
+    const problems = new Problems();
+    const bundle = await parseBundle(unwrapBundleFolder(readZip(bytes, BUNDLE_ZIP_LIMITS)), false, problems);
+    if (problems.any) throw problems.refusal();
+    return { apply: (db, ctx, bookId) => applyBundleInTx(db, ctx, bookId, bundle, { wantBook: false, bytes: bytes.byteLength, problems }) };
 }
 
 // ─── The concept note ───────────────────────────────────────────────

@@ -8,6 +8,8 @@ const bookPath = (workspaceSlug: string, bookId: string) => `/w/${encodeURICompo
 
 export const APP_ROUTES = {
     books: (workspaceSlug: string) => `/w/${encodeURIComponent(workspaceSlug)}/books`,
+    /** The welcome page: a concept in one box, then the premise session (Phase 7.2, D44). */
+    welcome: (workspaceSlug: string) => `/w/${encodeURIComponent(workspaceSlug)}/welcome`,
     /** A book's home: the board of element kinds. */
     book: (workspaceSlug: string, bookId: string) => `/w/${encodeURIComponent(workspaceSlug)}/books/${encodeURIComponent(bookId)}`,
     /** One bible element of a book. */

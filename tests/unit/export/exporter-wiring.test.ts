@@ -20,6 +20,9 @@ const GOOD = {
     AUTH_SECRET: longValue('auth'),
     NEXTAUTH_URL: 'https://app.example',
     DATA_ENCRYPTION_KEY: longValue('kek'),
+    // Sign-in is social only (7.2): production needs at least one provider.
+    GOOGLE_CLIENT_ID: 'id.apps.example',
+    GOOGLE_CLIENT_SECRET: longValue('google'),
     ANTHROPIC_API_KEY: longValue('key'),
     AI_RETENTION_MODE: 'zdr',
     EPUBCHECK_JAR: '/opt/epubcheck/epubcheck.jar',

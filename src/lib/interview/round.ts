@@ -72,6 +72,11 @@ export interface RoundElement {
     fields: readonly FieldDef[];
     /** Stored values as text, filled fields only. */
     storedText: ReadonlyMap<string, string>;
+    /**
+     * Phase 7.2 (D44): the element's own summary, set only for an ELEMENT session's one subject (so a call carries at
+     * most one, bounded by the summary's own stored bound). Context for wording its questions; never a stored field.
+     */
+    summary?: string | null;
     relation?: RelationSubject;
     pending?: PendingSubject;
     /** Phase 4.4 (D30): a relation the RELATIONS generator brought into a KIND or BOOK session (both its ends in scope). */
@@ -455,6 +460,7 @@ export async function produceRound(input: RoundInput, deps: RoundDeps): Promise<
             stored: [...e.storedText].map(([key, value]) => ({ key, value })),
             assignedKeys: mine.filter((t) => t.elementId === e.elementId).map((t) => t.fieldKey),
             challengeKey: challenge?.elementId === e.elementId ? challenge.fieldKey : null,
+            ...(e.summary ? { summary: e.summary } : {}),
             ...(e.relation ? { relation: e.relation } : {}),
             ...(e.pending ? { pending: e.pending } : {}),
             ...(e.scene ? { scene: e.scene } : {}),

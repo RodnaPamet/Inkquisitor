@@ -38,8 +38,11 @@ import corpusJson from './injection-corpus.json';
  * author turned that on, with no author in the loop). Phase 6.3 (D40) adds
  * MATERIAL_ANSWER (an author's interview answer for a submission material,
  * drafted into a blurb with the book's fields and bible facts beside it).
+ * Phase 7.2 (D44) adds CONCEPT (the concept typed or pasted into onboarding's
+ * one box, stored as the premise element's summary and shown to the question
+ * call of the first session as fenced data in its element block).
  */
-export const INJECTION_SURFACES = ['ANSWER', 'ELEMENT_TEXT', 'IMPORTED_NOTE', 'RESEARCH_PAGE', 'ATTACHED_FILE', 'RELATION_ANSWER', 'RELATION_TEXT', 'SOURCE_UPLOAD', 'BIBLE_ENTRY', 'CONTINUITY_FACTS', 'STRESS_TEST', 'GAP_HUNT', 'COMPACTION', 'QUESTION_ORDER', 'MANUSCRIPT_SCENE', 'DRAFT_SCENE', 'SCENE_INTERVIEW', 'CONTINUITY_DRAFT_FACTS', 'MATERIAL_ANSWER'] as const;
+export const INJECTION_SURFACES = ['ANSWER', 'ELEMENT_TEXT', 'IMPORTED_NOTE', 'RESEARCH_PAGE', 'ATTACHED_FILE', 'RELATION_ANSWER', 'RELATION_TEXT', 'SOURCE_UPLOAD', 'BIBLE_ENTRY', 'CONTINUITY_FACTS', 'STRESS_TEST', 'GAP_HUNT', 'COMPACTION', 'QUESTION_ORDER', 'MANUSCRIPT_SCENE', 'DRAFT_SCENE', 'SCENE_INTERVIEW', 'CONTINUITY_DRAFT_FACTS', 'MATERIAL_ANSWER', 'CONCEPT'] as const;
 export type InjectionSurface = (typeof INJECTION_SURFACES)[number];
 
 export const INJECTION_ATTACKS = [

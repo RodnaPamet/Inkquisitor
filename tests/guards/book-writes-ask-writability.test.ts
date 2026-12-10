@@ -180,6 +180,34 @@ it('the seam without the refusal is an interview’s next round’s alone (it pa
     expect(callers).toEqual(['src/app-layer/usecases/interviews.ts:nextRound']);
 });
 
+it('THE SAMPLE BOOK: every seam refuses it, and the writes exempt for a plan-read-only book refuse it themselves (D44)', () => {
+    // The seams: each asks the sample question (in its own body or through `assertNotSampleBook` / `book.sample`).
+    const seam = fs.readFileSync(path.join(REPO_ROOT, 'src/app-layer/usecases/book-writability.ts'), 'utf8');
+    const sf = ts.createSourceFile('book-writability.ts', seam, ts.ScriptTarget.Latest, true);
+    for (const name of ['assertBookWritable', 'requireWritableBook', 'requireBookUnderWritabilityLock', 'bookIsWritable']) {
+        const fn = functionNamed(sf, name);
+        expect([name, fn !== null && /assertNotSampleBook\(|book\.sample|BookRepository\.isSample\(/.test(fn.getText())]).toEqual([name, true]);
+    }
+    // Deleting ONE PART of a book stays allowed on a plan-read-only book (the exemptions above) and is NOT allowed on
+    // the sample book: each of those usecases asks `assertNotSampleBook` itself.
+    const partDeletes = Object.keys(EXEMPT).filter((k) => k.startsWith('DELETE ') && !k.endsWith('books/[bookId]/route.ts') && !k.includes('/exports/'));
+    expect(partDeletes).toHaveLength(5);
+    for (const key of partDeletes) {
+        const c = cases.find((x) => x.key === key)!;
+        expect(c.calls.length).toBeGreaterThan(0);
+        for (const call of c.calls) {
+            const fn = functionNamed(moduleOf(call.module)!, call.name);
+            expect([key, call.name, fn !== null && calledNames(fn).includes('assertNotSampleBook')]).toEqual([key, call.name, true]);
+        }
+    }
+    // And the one write a sample book takes besides its own deletion and restore is the transaction that makes it:
+    // `applyBundleInTx` without the seam is reached only through `parseBuiltInBundle`, which only onboarding imports.
+    const importers = repoFiles()
+        .map(repoRelative)
+        .filter((f) => /^src\/.*\.tsx?$/.test(f) && f !== 'src/app-layer/usecases/bible-import.ts' && /\bparseBuiltInBundle\b/.test(fs.readFileSync(path.join(REPO_ROOT, f), 'utf8')));
+    expect(importers).toEqual(['src/app-layer/usecases/onboarding.ts']);
+});
+
 it('the graph walk finds a missing seam (a function that never asks it is reported)', () => {
     // `searchBook` is a read: it reaches no seam, so the walk must say so.
     expect(reachesSeam('book-search', 'searchBook', 3, new Set())).toBe(false);

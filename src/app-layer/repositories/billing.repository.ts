@@ -307,7 +307,8 @@ export const BookWritableChoiceRepository = {
     async chosenLive(db: Db, workspaceId: string, take: number): Promise<string[]> {
         if (take <= 0) return [];
         const rows = await db.bookWritableChoice.findMany({
-            where: { workspaceId, book: { deletedAt: null } },
+            // The sample book takes no writable place (D44): a choice naming it is not counted.
+            where: { workspaceId, book: { deletedAt: null, sample: false } },
             orderBy: [{ chosenAt: 'desc' }, { bookId: 'asc' }],
             take,
             select: { bookId: true },

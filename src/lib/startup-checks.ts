@@ -31,6 +31,7 @@ import { packRecordModeOf } from './interview/pack-records-config';
 import { retentionConfigProblems } from './ai/call-log-retention';
 import { cosineThresholdsConfigProblems } from './interview/dedupe-thresholds';
 import { billingConfigProblems } from './billing/billing-config';
+import { socialProviderConfigProblems, socialProviderWarnings } from './auth/social-providers';
 
 export { MIN_AUTH_SECRET_LENGTH };
 
@@ -99,9 +100,10 @@ export function productionConfigProblems(e: EnvRecord): string[] {
     } else if (e.DATA_ENCRYPTION_KEY === DEV_FALLBACK_DATA_ENCRYPTION_KEY) {
         problems.push('DATA_ENCRYPTION_KEY is the documented development fallback; production needs its own key.');
     }
-    if (present(e.GOOGLE_CLIENT_ID) !== present(e.GOOGLE_CLIENT_SECRET)) {
-        problems.push('GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are set together or not at all.');
-    }
+    // ── Sign-in (owner decision 2026-12-10): social only. A provider set in
+    // part, no provider at all, or the test sign-in on a real host.
+    // src/lib/auth/social-providers.ts is the one reading.
+    problems.push(...socialProviderConfigProblems(e));
 
     // ── Embeddings (subphase 2.0): never the stub, and a TEI route that is
     // whole and inside the deployment. src/lib/ai/embeddings/config.ts is the
@@ -155,7 +157,7 @@ export function productionConfigProblems(e: EnvRecord): string[] {
  */
 export function productionConfigWarnings(e: EnvRecord): string[] {
     if (e.NODE_ENV !== 'production' || isNextProductionBuild(e)) return [];
-    const warnings = aiConfigWarnings(e);
+    const warnings = [...aiConfigWarnings(e), ...socialProviderWarnings(e)];
     if (packRecordModeOf(e) === 'structural') {
         warnings.push(
             'Interview packs mount on STRUCTURAL evaluation records (D13: the loopback-only model stub). ' +

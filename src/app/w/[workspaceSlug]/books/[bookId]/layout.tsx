@@ -13,12 +13,27 @@ export const dynamic = 'force-dynamic';
  * exported and deleted, nothing else. The OWNER is sent to the Plan and billing page to choose which books stay
  * writable; anyone else is told who can. Each page also hands its editor `canEdit` false (`bookEditAccess`), and the
  * server refuses every write whatever a page shows (403 BOOK_READ_ONLY_ON_PLAN).
+ *
+ * THE SAMPLE BOOK (owner decision 2026-12-10, D44) is read-only for everyone on every plan, with its own sentence: it
+ * can be read, searched, exported and deleted whole, and nothing in it changed (403 SAMPLE_BOOK_READ_ONLY).
  */
 export default async function BookLayout({ children, params }: { children: ReactNode; params: Promise<{ workspaceSlug: string; bookId: string }> }) {
     const { workspaceSlug, bookId } = await params;
     const { ctx } = await getWorkspacePageCtx(workspaceSlug);
     const notice = await bookReadOnlyNotice(ctx, bookId);
     if (!notice) return children;
+    if (notice.sample) {
+        const tSample = await getTranslations('onboarding.sample');
+        return (
+            <>
+                <div role="status" id="sample-book-read-only-notice" className="mb-default rounded-md border border-border-default bg-bg-subtle px-default py-compact text-sm text-content-default">
+                    <p className="font-medium">{tSample('readOnlyTitle')}</p>
+                    <p>{tSample('readOnlyBody')}</p>
+                </div>
+                {children}
+            </>
+        );
+    }
     const t = await getTranslations('billing');
     const plan = t(`planName.${notice.plan}`);
     const unlockedBy = t(`planName.${notice.unlockedBy}`);

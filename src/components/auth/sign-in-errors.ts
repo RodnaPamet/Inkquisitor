@@ -1,20 +1,18 @@
 /**
- * The message key for an error a sign-in reports — NextAuth's `?error=` on
- * the sign-in page, or `signIn(…).error`. Client-safe. Every credentials
- * failure but the lockout is the generic `CredentialsSignin`, so the page
- * never says whether the email exists.
+ * The message key for an error a sign-in reports — NextAuth's `?error=` on the sign-in page, or `signIn(…).error`.
+ * Client-safe.
  */
-export type SignInErrorKey = 'invalid' | 'rateLimited' | 'googleUnverified' | 'generic';
+export type SignInErrorKey = 'unvouched' | 'invalid' | 'generic';
 
 export function signInErrorKey(error: string | null | undefined): SignInErrorKey | null {
     if (!error) return null;
     switch (error) {
+        // The provider did not vouch for the address (src/auth.ts, UNVOUCHED_EMAIL_SIGN_IN_ERROR).
+        case 'EmailNotVerified':
+            return 'unvouched';
+        // The test sign-in refused what it was given.
         case 'CredentialsSignin':
             return 'invalid';
-        case 'RateLimited':
-            return 'rateLimited';
-        case 'GoogleEmailUnverified':
-            return 'googleUnverified';
         default:
             return 'generic';
     }

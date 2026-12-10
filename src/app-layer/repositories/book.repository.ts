@@ -27,6 +27,7 @@ export const BOOK_SELECT = {
     targetLength: true,
     stage: true,
     version: true,
+    sample: true,
     createdAt: true,
     updatedAt: true,
 } as const satisfies Prisma.BookSelect;
@@ -86,7 +87,7 @@ export const BookRepository = {
               LEFT JOIN LATERAL (SELECT s."updatedAt" AS at FROM "ManuscriptScene" s
                                   WHERE s."workspaceId" = b."workspaceId" AND s."bookId" = b."id"
                                   ORDER BY s."updatedAt" DESC LIMIT 1) ls ON true
-             WHERE b."workspaceId" = ${workspaceId} AND b."deletedAt" IS NULL AND NOT (b."id" = ANY(${[...exclude]}::text[]))
+             WHERE b."workspaceId" = ${workspaceId} AND b."deletedAt" IS NULL AND NOT b."sample" AND NOT (b."id" = ANY(${[...exclude]}::text[]))
              ORDER BY GREATEST(b."updatedAt", lv.at, ls.at) DESC, b."id" ASC
              LIMIT ${take}`;
         return rows.map((r) => r.id);
@@ -98,9 +99,30 @@ export const BookRepository = {
         return db.book.findMany({ where: { workspaceId, deletedAt: null, id: { in: [...ids] } }, select: { id: true, title: true }, take: ids.length });
     },
 
-    /** Phase 7.1 (D43): how many live books the workspace holds (a plan's BOOKS limit counts these). */
+    /**
+     * Phase 7.1 (D43): how many live books the workspace holds AGAINST ITS PLAN (a plan's BOOKS limit counts these).
+     * The sample book is EXEMPT (owner decision 2026-12-10, D44): it never counts and takes no writable place (it is
+     * read-only for its own reason, on every plan: `book-writability.ts`).
+     */
     countLive(db: Db, workspaceId: string): Promise<number> {
+        return db.book.count({ where: { workspaceId, deletedAt: null, sample: false } });
+    },
+
+    /** Whether the book (live or deleted) is the workspace's sample book; false for a book that is not there. A primary-key probe. */
+    async isSample(db: Db, workspaceId: string, bookId: string): Promise<boolean> {
+        const row = await db.book.findFirst({ where: { id: bookId, workspaceId }, select: { sample: true } });
+        return row?.sample === true;
+    },
+
+    /** Every live book, the sample book included (whether the workspace holds any book at all). */
+    countLiveWithSample(db: Db, workspaceId: string): Promise<number> {
         return db.book.count({ where: { workspaceId, deletedAt: null } });
+    },
+
+    /** Whether a book deleted after `since` (still restorable) is the sample book; null when there is no such book. */
+    async deletedIsSample(db: Db, workspaceId: string, bookId: string, since: Date): Promise<boolean | null> {
+        const row = await db.book.findFirst({ where: { id: bookId, workspaceId, deletedAt: { gt: since } }, select: { sample: true } });
+        return row ? row.sample : null;
     },
 
     /** The workspace's live books, most recently updated first (`take` of them). */
@@ -208,8 +230,14 @@ export const BookRepository = {
         return res.count;
     },
 
-    create(db: Db, workspaceId: string, data: BookWrite & { title: string }) {
-        return db.book.create({ data: { ...data, workspaceId }, select: BOOK_SELECT });
+    /** `sample` (Phase 7.2, D44) labels the sample book's row; only `createSampleBook` passes it. */
+    create(db: Db, workspaceId: string, data: BookWrite & { title: string }, options: { sample?: boolean } = {}) {
+        return db.book.create({ data: { ...data, workspaceId, sample: options.sample === true }, select: BOOK_SELECT });
+    },
+
+    /** The workspace's live sample book, if it has one (at most one: `createSampleBook` asks under the book lock). */
+    findLiveSample(db: Db, workspaceId: string) {
+        return db.book.findFirst({ where: { workspaceId, sample: true, deletedAt: null }, select: { id: true } });
     },
 
     /**

@@ -260,6 +260,22 @@ export const BibleElementRepository = {
         });
     },
 
+    /**
+     * Phase 7.2 (D44): the book's oldest element of `kind` that stores nothing for the field `key` — the element a
+     * session reminder names. Its id and NAME only (the name is the one author text an email carries).
+     */
+    async firstWithoutField(db: Db, workspaceId: string, bookId: string, kind: BibleElementKind, key: string): Promise<{ id: string; name: string } | null> {
+        const rows = await db.$queryRaw<Array<{ id: string; name: string }>>`
+            SELECT e."id", e."name"
+              FROM "BibleElement" e
+             WHERE e."workspaceId" = ${workspaceId} AND e."bookId" = ${bookId} AND e."kind"::text = ${kind}
+               AND NOT EXISTS (SELECT 1 FROM "BibleField" f
+                                WHERE f."workspaceId" = e."workspaceId" AND f."elementId" = e."id" AND f."key" = ${key})
+             ORDER BY e."createdAt" ASC, e."id" ASC
+             LIMIT 1`;
+        return rows[0] ?? null;
+    },
+
     /** How many elements the book holds of each kind (an aggregate: no row is read out). */
     async countByKind(db: Db, workspaceId: string, bookId: string): Promise<Map<BibleElementKind, number>> {
         const rows = await db.bibleElement.groupBy({ by: ['kind'], where: { workspaceId, bookId }, _count: { _all: true } });

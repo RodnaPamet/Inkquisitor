@@ -35,6 +35,9 @@ function startServer(overrides: Record<string, string | undefined>): Promise<{ c
         // Required since 2.2 (the question engine calls a model), with a declared retention mode.
         ANTHROPIC_API_KEY: fake('model'),
         AI_RETENTION_MODE: 'zdr',
+        // Sign-in is social only (owner decision 2026-12-10): production needs at least one provider.
+        GOOGLE_CLIENT_ID: 'refusal-test.apps.example',
+        GOOGLE_CLIENT_SECRET: fake('google'),
         ...overrides,
     })) {
         if (v !== undefined) env[k] = v;
@@ -82,4 +85,18 @@ test('with the stubbed model on a real host (Phase 2.4), it refuses the stub by 
     const { code, stderr } = await startServer({ ANTHROPIC_API_KEY: undefined, AI_RETENTION_MODE: undefined, AI_MODEL_STUB: '1', APP_URL: 'https://inkquisitor.example.test' });
     expect(code).toBe(1);
     expect(fatal(stderr)).toEqual([expect.stringContaining('AI_MODEL_STUB=1 answers every model call with canned questions')]);
+});
+
+test('with no sign-in provider configured, it refuses: nobody could sign in (owner decision 2026-12-10)', async () => {
+    test.setTimeout(90_000);
+    const { code, stderr } = await startServer({ GOOGLE_CLIENT_ID: undefined, GOOGLE_CLIENT_SECRET: undefined });
+    expect(code).toBe(1);
+    expect(fatal(stderr)).toEqual([expect.stringContaining('No sign-in provider is configured')]);
+});
+
+test('with the test sign-in on a real host, it refuses the test sign-in by name', async () => {
+    test.setTimeout(90_000);
+    const { code, stderr } = await startServer({ AUTH_TEST_SIGN_IN: '1', APP_URL: 'https://inkquisitor.example.test' });
+    expect(code).toBe(1);
+    expect(fatal(stderr)).toEqual([expect.stringContaining('AUTH_TEST_SIGN_IN=1 signs in anyone who names an address')]);
 });

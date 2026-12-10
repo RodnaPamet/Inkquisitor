@@ -68,7 +68,7 @@ import {
     tooLong,
     type OutlineView,
 } from './manuscript-common';
-import { assertBookWritable, requireWritableBook } from './book-writability';
+import { assertBookWritable, assertNotSampleBook, requireWritableBook } from './book-writability';
 
 const CHILDREN_READ_MAX = SCENES_PER_MANUSCRIPT_MAX + 1;
 
@@ -164,6 +164,8 @@ export async function deletePart(ctx: WorkspaceRequestContext, bookId: string, p
     return runInWorkspaceContext(ctx, async (db) => {
         // A read-only book (past the plan's limit, #97) may lose parts to make room: deleting one is allowed
         // (owner decision 2026-12-05, the review's question 4); restoring one into it is not.
+        // The sample book is read-only throughout (D44): not even a part of it is deleted.
+        await assertNotSampleBook(db, ctx, bookId);
         await ManuscriptRepository.lockStructure(db, bookId);
         await requireBook(db, ctx, bookId);
         await requirePart(db, ctx, bookId, id);
@@ -247,6 +249,8 @@ export async function deleteChapter(ctx: WorkspaceRequestContext, bookId: string
     return runInWorkspaceContext(ctx, async (db) => {
         // A read-only book (past the plan's limit, #97) may lose parts to make room: deleting one is allowed
         // (owner decision 2026-12-05, the review's question 4); restoring one into it is not.
+        // The sample book is read-only throughout (D44): not even a part of it is deleted.
+        await assertNotSampleBook(db, ctx, bookId);
         await ManuscriptRepository.lockStructure(db, bookId);
         await requireBook(db, ctx, bookId);
         await requireChapter(db, ctx, bookId, id);
@@ -308,6 +312,8 @@ export async function deleteScene(ctx: WorkspaceRequestContext, bookId: string, 
     return runInWorkspaceContext(ctx, async (db) => {
         // A read-only book (past the plan's limit, #97) may lose parts to make room: deleting one is allowed
         // (owner decision 2026-12-05, the review's question 4); restoring one into it is not.
+        // The sample book is read-only throughout (D44): not even a part of it is deleted.
+        await assertNotSampleBook(db, ctx, bookId);
         await ManuscriptRepository.lockStructure(db, bookId);
         await requireBook(db, ctx, bookId);
         await ManuscriptRepository.lockScene(db, id);

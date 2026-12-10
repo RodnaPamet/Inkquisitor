@@ -385,6 +385,9 @@ export async function loadInterviewState(db: PrismaTx, ctx: WorkspaceRequestCont
         customLabel: e.customLabel,
         fields: getTemplate(e.kind).fields,
         storedText: stored.get(e.id) ?? new Map(),
+        // Phase 7.2 (D44): an ELEMENT session's one subject is worded with its own summary in view (the onboarding
+        // concept is the premise entry's summary). Wider scopes carry none: their calls hold many elements.
+        ...(session.scope === 'ELEMENT' && e.summary ? { summary: e.summary } : {}),
     }));
     const relationRows = [...(await relationSubjects(db, ctx, session)), ...(await addedRelationSubjects(db, ctx, session, ids))];
     elements.push(...relationRows);

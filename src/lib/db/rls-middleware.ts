@@ -195,6 +195,19 @@ export type RlsBypassReason =
      * then appended under the workspace's row-level security in the same transaction.
      */
     | 'billing'
+    /**
+     * A person's lifecycle email choices (Phase 7.2, D44): `EmailPreference` is the person's own, across workspaces,
+     * and the one-click unsubscribe link writes it with no session (the signed token names the person and the
+     * category). Also the send job's read of the recipient's address, whether it is verified and their choice, just
+     * before it sends. A user id, a category code and a boolean; nothing of a workspace.
+     */
+    | 'email-preferences'
+    /**
+     * The hourly lifecycle email dispatcher (Phase 7.2, D44) walking the live workspaces from its round-robin cursor
+     * (`JobCursor`): ids only; each workspace's reminders and progress notes are then decided, recorded and queued
+     * inside its own context.
+     */
+    | 'lifecycle-email-discovery'
     /** Tests exercising the bypass path or seeding rows. */
     | 'test';
 
@@ -216,6 +229,8 @@ const KNOWN_REASONS: ReadonlySet<RlsBypassReason> = new Set<RlsBypassReason>([
     'workspace-purge',
     'account-deletion-request',
     'billing',
+    'email-preferences',
+    'lifecycle-email-discovery',
     'test',
 ]);
 

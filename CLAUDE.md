@@ -126,15 +126,15 @@ site/                        → the Starlight help site, publishing docs/user/ 
 Phase 0.3 (identity, workspaces, RLS) added:
 
 ```
-src/auth.ts                  → next-auth 4: Credentials + Google (when configured), JWT sessions backed by UserSession
+src/auth.ts                  → next-auth 4: Google, Microsoft, Apple (each when configured; no password provider since 7.2), JWT sessions backed by UserSession
 src/app-layer/context.ts     → getWorkspaceCtx / getWorkspacePageCtx / getUserCtx: session + DB membership → RequestContext
 src/app-layer/usecases/      → sign-up (and Google provisioning), members, sessions
 src/app-layer/policies/      → assertPermission (audits AUTHZ_DENIED, then a generic 403)
 src/app-layer/repositories/  → user, workspace (createWorkspaceWithDek), membership
 src/app-layer/events/audit.ts → logEvent(ctx, …), the one writer API of the audit trail
-src/lib/auth/                → passwords, credentials (lockout), session-revoked, workspace-gate (proxy), membership claims, redirect-path
+src/lib/auth/                → session-revoked, workspace-gate (proxy), membership claims, redirect-path (passwords and credentials removed in 7.2)
 src/lib/db/                  → rls-middleware (runInWorkspaceContext, runWithoutRls), rls-tripwire, db-context, encryption-middleware
-src/lib/security/            → encryption, workspace keys, encrypted-fields manifest, sentinel, session-tracker, password-check (HIBP), permission-middleware
+src/lib/security/            → encryption, workspace keys, encrypted-fields manifest, sentinel, session-tracker, permission-middleware
 src/lib/audit/               → the hash-chained audit writer and user-level auth events
 src/app/login, signup, signout, no-workspace; src/app/w/[workspaceSlug]/ (books, settings)
 ```
@@ -144,7 +144,7 @@ Phase 0.H (hardening) added:
 ```
 src/lib/security/csp.ts      → the CSP (nonce + strict-dynamic) and the security headers
 src/lib/http/client-ip.ts    → the one client-address rule every rate-limit tier keys on (TRUSTED_PROXY_HOPS)
-src/lib/security/progressive-lockout.ts → the sign-in lockout over a shared store (Upstash / Redis / memory)
+src/lib/security/progressive-lockout.ts → the password sign-in's lockout (removed with password sign-in, 7.2)
 prisma/migrations/…_workspace_last_owner_guard → the database's last-OWNER trigger
 scripts/check-build.js       → CI's Build check over the build output and bundles
 scripts/carve-audit.mjs      → the carve-manifest audit against an inflect checkout
@@ -671,6 +671,27 @@ src/app-layer/usecases/billing-deletion.ts → #98: a deletion ends the subscrip
 tests/guards/book-writes-ask-writability.test.ts; tests/integration/{book-writability,billing-deletion}.test.ts
 ```
 
+Phase 7.2 (onboarding and first session, D44) added:
+
+```
+prisma/schema/onboarding.prisma → OnboardingState (a member's welcome and tour, RLS), LifecycleEmail (one row a person, workspace, category
+                               and period, RLS); auth.prisma: EmailPreference (global); Book.sample (+ one live sample a workspace)
+src/lib/onboarding/          → vocabulary (bounds, genre and audience choices, THE premise session's setup; client-safe), next-topic (the
+                               widest gap as labels), sample-book (original content, a bundle), api-client
+src/lib/email/               → vocabulary (categories, defaults, cadence; client-safe), templates (reminderElementName), links,
+                               unsubscribe-token (signed, per category)
+src/lib/auth/                → SOCIAL SIGN-IN ONLY: social-providers (THE reading of which providers are configured, and the test
+                               sign-in's rule), sign-in-providers (ids, client-safe), oauth-email-trust (which provider vouches for an
+                               address), apple-client-secret, email-address
+src/app-layer/usecases/      → onboarding (welcome action, skip, tour, sample book), sign-up (resolveSocialSignIn, resolveTestSignIn),
+                               account-email (the welcome email's job), lifecycle-email (dispatcher and send), email-preferences
+src/app-layer/jobs/          → `account-email`, `lifecycle-email` (payload ids), `lifecycle-email-dispatch` (hourly at :19)
+src/app/api/w/[workspaceSlug]/onboarding/** ; src/app/api/email/unsubscribe (public); src/app/api/account/email-preferences
+src/app/unsubscribe; src/app/w/[workspaceSlug]/welcome; src/app/{login,signup} → src/components/auth/SignInPanel (provider buttons)
+src/components/onboarding/{WelcomeForm,OnboardingTour}; src/components/email/Unsubscribe; src/components/settings/EmailSettingsPanel
+docs/user/{getting-started,emails}.md; tests/integration/{onboarding,account-emails}.test.ts; tests/e2e/onboarding.spec.ts
+```
+
 ## Rules every change obeys
 
 These are `docs/ROADMAP.md` section 3, restated. The roadmap is authoritative
@@ -732,13 +753,12 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   request shares one bucket. The address is parsed and written canonically (a
   malformed one is the shared bucket; IPv4-mapped IPv6 is the IPv4 address),
   and the tiers key on `clientRateLimitKeyFrom`, which masks IPv6 to its /64;
-  never add a client-chosen value (a User-Agent, a header) to a key. The
-  sign-in lockout counts attempts in a store every process shares
-  (`src/lib/security/progressive-lockout.ts`: Upstash when configured, Redis in
-  production, memory only in development and test; a failing store degrades to
-  memory), and reserves each attempt BEFORE its verify in one atomic step (a
-  Lua script on Redis and Upstash) whose count gates it — never read the count
-  and record afterwards. The proxy's import graph stays free of
+  never add a client-chosen value (a User-Agent, a header) to a key. A count
+  that gates work in a store every process shares is RESERVED BEFORE the work
+  in one atomic step (a Lua script on Redis and Upstash; the prose checks'
+  minute is the example, `prose-check-rate-limit.ts`) — never read the count
+  and record afterwards. (The password sign-in's lockout, which first did
+  this, went with password sign-in in 7.2.) The proxy's import graph stays free of
   Node-only modules (`tests/guards/proxy-imports-no-node-only-module.test.ts`):
   Upstash is imported from `@upstash/redis/cloudflare`, never the package root.
   Close a Redis client with `closeRedisClient` (`src/lib/redis.ts`), never a bare
@@ -753,7 +773,8 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   belong to more than one workspace later, D4). Build links from
   `APP_ROUTES` (`src/lib/app-routes.ts`), never a literal. `/` sends a
   signed-in person to their first workspace and shows the landing page
-  otherwise; sign-in pages are `/login`, `/signup`, `/signout`, `/no-workspace`.
+  otherwise; sign-in pages are `/login`, `/signup`, `/signout`, `/no-workspace`,
+  and since 7.2 `/unsubscribe` (no password, reset or verification page exists).
   The proxy gates `/w/**` and `/api/w/**` on the JWT's `memberships`
   claim (capped at 50, `membershipsTruncated` defers to the server) over every
   spelling of the path (`src/lib/auth/workspace-gate.ts`); it is a pre-filter.
@@ -779,17 +800,43 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   `tests/guards/api-route-authorization.test.ts` checks the shape and
   `tests/integration/api-route-authorization.test.ts` calls every handler
   signed out (401), as a stranger (404) and as a READER (403).
-- **Authentication.** Credentials go through `authenticateWithPassword` only
-  (bcrypt over the password itself, which is refused past 72 UTF-8 bytes rather than
-  truncated — never a fast digest of a password first; progressive lockout per email, one bcrypt
-  compare on every failure path so timing does not enumerate; the failure's
-  audit row is never awaited, at most one per user per lockout window, none for
-  a lockout refusal). Sign-up runs the
-  password policy and the HIBP check (`PASSWORD_BREACH_CHECK=off` skips it;
-  tests inject `breachCheck` and never reach the network) and provisions the
-  user, the workspace with its data key and the OWNER membership in ONE
-  transaction. Google signs in only an address Google verified, and claims an
-  unverified password account. Every sign-in records a `UserSession`; the `jwt`
+- **Authentication.** SIGN-IN IS SOCIAL ONLY, EVERYWHERE (owner decision
+  2026-12-10, D44): Google, Microsoft (next-auth's `azure-ad`, the multi-tenant
+  `common` endpoint; its profile is the ID token alone, no Graph call) and
+  Apple (its client secret a short-lived JWT minted from the key,
+  `apple-client-secret.ts`), each registered only when EVERY one of its
+  variables is set (`src/lib/auth/social-providers.ts` is the one reading; the
+  page shows only those, and says so when there is none). THERE IS NO PASSWORD
+  PATH: no sign-up form, password sign-in, change, forgot or reset route, no
+  verification email, no breach check, no lockout; never add one back without
+  an owner decision. `User.passwordHash` is still a column and NOTHING READS IT
+  (one statement clears it, in the claim below); dropping it is a later deploy.
+  AN ADDRESS COUNTS ONLY WHEN ITS PROVIDER VOUCHES FOR IT
+  (`oauthEmailIsVerified`: Google `email_verified === true`; Microsoft ONLY the
+  `xms_edov` claim — the plain `email` on the common endpoint is settable by any
+  directory admin; Apple `email_verified`, relay addresses included): an
+  unvouched sign-in is REFUSED (`UnvouchedEmailError`, `?error=EmailNotVerified`)
+  and never linked or created. `resolveSocialSignIn` (`sign-up.ts`) answers the
+  account already linked to the provider identity, else links the identity to
+  the account holding the SAME vouched address (the only way two providers are
+  one person), else provisions the user, the provider link, the workspace with
+  its data key and the OWNER membership in ONE transaction, `emailVerified` set
+  — so every account's address is proved and nothing asks "verified?". An
+  account from before whose address nobody proved is CLAIMED by the first
+  vouched sign-in (stored hash cleared, every session revoked,
+  ACCOUNT_CLAIMED). THE TEST SIGN-IN (`AUTH_TEST_SIGN_IN=1`, provider id
+  `test-sign-in`, D13's rule: `testSignInEnabled`) signs in whoever names an
+  address, with no proof: registered outside production, and in production
+  only when APP_URL and NEXTAUTH_URL are BOTH loopback (else a start-up
+  refusal), with a WARN at every start; it is the suites' and a local
+  machine's way in (`tests/e2e/helpers.ts`), asked again in `authorize`, the
+  `signIn` callback and the `jwt` callback. Production REFUSES TO START with no
+  provider fully configured (and no allowed test sign-in), or with one set in
+  part, or with an `APPLE_PRIVATE_KEY` that is not an EC P-256 key
+  (`applePrivateKeyProblem`). next-auth reads every provider's options on
+  EVERY auth request, so a provider option that is a getter must never throw
+  (Apple's `clientSecret` logs and answers `''`): a throw there refuses every
+  session of every provider. Every sign-in records a `UserSession`; the `jwt`
   callback verifies it on every pass and THROWS `SessionRevokedError` for a
   revoked, expired or missing row or a bumped `sessionVersion` — never a flag.
 - **Row-level security.** Every model with a `workspaceId` (and `Workspace`)
@@ -2372,7 +2419,7 @@ the guard refused is passed over at once and counted there too. The
   (`tests/guards/typing-never-waits-on-analysis.test.ts`) and a save's statements do not
   grow with the scene (`typing-never-waits.test.ts`); the prose checks' 60-a-minute cap
   is reserved BEFORE a check runs, atomically, in a store every worker shares
-  (`prose-check-rate-limit.ts`, the lockout's pattern: Upstash when configured, Redis in
+  (`prose-check-rate-limit.ts`: Upstash when configured, Redis in
   production, memory in development and test, a failing store degrading to memory).
   PROSE-CHECK USEFULNESS (roadmap 5.H item 3): `sample.json` is FROZEN — 500 findings
   drawn once, seeded and stratified by rule, under rules v1, over the corpus whose hash
@@ -2648,6 +2695,64 @@ the guard refused is passed over at once and counted there too. The
   one account's row lock), and no Stripe failure blocks a deletion, a restore or a purge. THE STRESS TEST asks the plan again when its job runs (#99):
   `PLAN_EXCLUDES_STRESS_TEST`, nothing charged. A new outcome or state is a TEXT code under a CHECK, never an enum
   value (7.H item 10).
+- **Onboarding and emails (Phase 7.2; D44).** NOTHING HERE IS A SECOND ENGINE. A workspace's root sends a member who may
+  edit, has no live book and has not skipped (`shouldWelcome`) to `/w/<slug>/welcome`. `startOnboarding` (`bible.edit`)
+  makes, in ONE transaction under `lockBookCount` and the plan's book limit, a book and its PREMISE element through
+  `createElementInTx`; THE CONCEPT IS STORED ONCE, as that element's `summary` (bounded `ONBOARDING_CONCEPT_MAX`, the
+  summary's own bound), and a second call answers 409 `ALREADY_STARTED` with the ids. The first session is an ORDINARY
+  ELEMENT interview started from `premiseSessionQuery` (`PREMISE_SESSION_SETUP`: five questions, `offerRecommended`,
+  `preferChoice` — an open question's recommendation must restate stored text and a new premise has none); its
+  results reach the bible only through the review (rule 1). An ELEMENT session shows its one subject's `summary` to the
+  question call inside that element's fenced data block (`RoundElement.summary`); no other scope does, and the text
+  never goes in a template. The injection corpus's `CONCEPT` surface holds it. "Under two minutes" is COUNTED
+  (`tests/e2e/onboarding.spec.ts`: five actions, three writes), never timed. THE TOUR (`OnboardingTour`, a panel on
+  the book's board, never an overlay) is the member's own `OnboardingState` row; "what to grill next" names the
+  templates' kind and field LABELS (`nextTopic`), never author text. THE SAMPLE BOOK (`sample-book.ts`, original
+  content, rule 7) is made on request in ONE transaction (`createSampleBook`: the row, then the bundle import's own
+  writes through `parseBuiltInBundle`; a failure leaves no book at all), labelled by `Book.sample`, one live a workspace (409
+  `SAMPLE_BOOK_EXISTS`; the partial unique index `Book_one_live_sample` holds it), and IS EXEMPT FROM THE PLAN'S BOOK
+  LIMIT (owner decision 2026-12-10; `SAMPLE_BOOK_COUNTS_AGAINST_PLAN` false): `BookRepository.countLive` and
+  `mostRecentlyWorkedIds` leave it out (so `assertWithinLimit`, the read-only-past-the-limit rule and the OWNER's
+  writable choice never see it), the choice refuses it (`SAMPLE_BOOK_NOT_CHOSEN`)
+  and a restore of it skips the limit but not the one-live rule; `countLiveWithSample` is for "does this workspace
+  hold any book" (the welcome redirect) only. IT IS READ-ONLY, for everyone, on every plan (owner decision
+  2026-12-10, the review): every seam of `book-writability.ts` asks the sample question before the plan's and refuses
+  403 `SAMPLE_BOOK_READ_ONLY`, `bookIsWritable` is false for it (so every nightly job skips it), and the part
+  deletions a plan-read-only book still takes each call `assertNotSampleBook` (the guard holds both lists); its only
+  writes are the transaction that makes it, its own deletion and its restore. A new write that a plan-read-only book
+  is allowed must still refuse the sample. IT TAKES NO AI WORK: the outbox triggers write no `BibleFactExtraction`
+  and no `EmbeddingTask` for a version of a sample book (migration `sample_book_no_ai_work`; never move that check
+  into the dispatcher, which would leave a row behind per sample), the backfill's discovery excludes it, and its
+  versions count neither in the weekly note nor in the idle clock. A new job that discovers work by book excludes
+  `sample` books (`tests/integration/sample-book.test.ts` counts zero model calls and zero outbox rows).
+  THE ONE ACCOUNT EMAIL is the welcome,
+  queued as `account-email` `{ userId, kind }` for every new account; no account email carries a token, and there is no
+  verification or reset email (sign-in is social only: Authentication, above). LIFECYCLE EMAILS (session reminder,
+  weekly progress) are OPT-IN per category (`EMAIL_CATEGORY_DEFAULTS`, `EmailPreference`) — the opt-in ALONE decides,
+  every address being proved by its provider — and are claimed by the hourly
+  `lifecycle-email-dispatch` (JobCursor round-robin, each workspace through `servedWorkspace`, deleted workspaces
+  dropped) as ONE `LifecycleEmail` row a person, workspace, category and period (`idle:<date>`, `week:<ISO week>`; the
+  unique key is the guarantee). THE REMINDER'S IDLE CLOCK COUNTS ANY SAVE (owner decision 2026-12-10):
+  `LifecycleEmailRepository.lastSaveAt`, the newest of an answer, a bible entry or relation version, a scene, note or
+  card version, a map save and a material answer or version, each a probe of its `[workspaceId, <author>, createdAt]`
+  index, never a sample book's row; else the day they joined (and then the email says "you joined", never "since you
+  last"). A new kind of save joins that statement with its index. The `lifecycle-email` job answers GONE for a
+  workspace deleted since the claim, re-reads membership, preference and facts, marks the row
+  SENT and then sends, so a send is AT MOST ONCE (a failure is FAILED, never retried). THE ONLY AUTHOR TEXT ANY EMAIL
+  CARRIES IS ONE ELEMENT'S NAME, IN THE REMINDER (rule 4 as the owner decided it, 2026-12-10;
+  `REMINDER_TOPIC_NAMES`): the next topic's kind and field labels and the name of the oldest element of that kind
+  lacking the field, read BY ID AT SEND TIME in the workspace's context (`topicOf`, `firstWithoutField`), never put in
+  a job payload, a ledger row, an audit detail or a log line, cleaned by `reminderElementName` (one line, NFC, no
+  control or direction characters, cut by graphemes to `REMINDER_ELEMENT_NAME_MAX`; NOT PRINTED AT ALL when it holds
+  an address a mail client would link), filled once and HTML-escaped, in the body only. Everything else is counts,
+  days and template labels: no title, summary, value, answer or workspace name; links open `/`. Widening what an
+  email may carry is an owner decision, and `privacy-sinks.test.ts` holds the mail to exactly this. The unsubscribe
+  token travels in the URL FRAGMENT and is POSTed in a body; only the RFC 8058 `List-Unsubscribe` URL carries it in
+  its query. Unsubscribe (`signUnsubscribe`: HMAC over user and category under a data-key subkey) is one click, no
+  sign-in, one category, and reversible with the same link. Categories, statuses, reasons and tour steps are TEXT
+  codes held by CHECKs, never enums. `EMAILS=off` queues and sends nothing (`jest.setup.js` sets it). An E2E spec
+  that is not about onboarding signs up with `signUp` (which skips it); `signUpToWelcome` stays on the page; both go
+  in through the test sign-in's form.
 - **Sanitising author text.** Every author-text write sanitises at the
   usecase layer before it is stored: plain text through `plainLine` /
   `plainBlock` (`src/lib/bible/text.ts`, over `sanitizePlainText`), rich text
@@ -2806,10 +2911,10 @@ has the design. Reach for the primitives, never hand-roll a replacement:
   `tests/helpers/repo-files.ts`, never a hand-written skip list.
 - Write tests that fail when the behaviour regresses, not tests that pin the
   shape of a diff.
-- No test's verdict rests on a wall clock it does not control: a suite that
-  counts bcrypt compares hashes at bcrypt's lowest cost (the production cost is
-  pinned by `passwords.test.ts`); at cost 12, thirteen compares in one test ran
-  past Jest's 5 s under load (`credentials-lockout`, 3.H).
+- No test's verdict rests on a wall clock it does not control: count the work
+  (statements, calls, writes), never time it. (The lesson's first case, a suite
+  of bcrypt compares at cost 12 running past Jest's 5 s under load, went with
+  password sign-in in 7.2.)
 
 ## Implementation notes
 

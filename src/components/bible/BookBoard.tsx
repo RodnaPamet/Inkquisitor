@@ -58,6 +58,8 @@ import { ImportModal } from './ImportModal';
 import { useExportDownload } from './use-export-download';
 import { PlanGate } from '@/components/billing/PlanGate';
 import { planAllows, planUnlocking } from '@/lib/billing/plans';
+import { OnboardingTour } from '@/components/onboarding/OnboardingTour';
+import type { BookTourView } from '@/app-layer/usecases/onboarding';
 import type { PlanAccess } from '@/lib/billing/view';
 
 export interface BookBoardProps {
@@ -73,9 +75,11 @@ export interface BookBoardProps {
     canExport?: boolean;
     /** Phase 7.1 (D43): the workspace's plan; the bible as PDF is a paid plan's export (the bundle is every plan's). */
     planAccess?: PlanAccess | null;
+    /** Phase 7.2 (D44): the guided tour, or null when the member has none left to see. */
+    tour?: BookTourView | null;
 }
 
-export function BookBoard({ workspaceSlug, book, kinds, board, canEdit, canDeleteBook = false, canExport = false, planAccess = null }: BookBoardProps) {
+export function BookBoard({ workspaceSlug, book, kinds, board, canEdit, canDeleteBook = false, canExport = false, planAccess = null, tour = null }: BookBoardProps) {
     const t = useTranslations('bible.board');
     const tStage = useTranslations('bible.stage');
     const tTransfer = useTranslations('bible.transfer');
@@ -91,6 +95,7 @@ export function BookBoard({ workspaceSlug, book, kinds, board, canEdit, canDelet
     const tExports = useTranslations('exports');
     const tMaterials = useTranslations('materials');
     const tCanvas = useTranslations('canvas.kinds');
+    const tSample = useTranslations('onboarding.sample');
     const [creating, setCreating] = useState<{ kind: BibleKind | null } | null>(null);
     const [importing, setImporting] = useState(false);
     const [deleting, setDeleting] = useState(false);
@@ -105,7 +110,16 @@ export function BookBoard({ workspaceSlug, book, kinds, board, canEdit, canDelet
                 breadcrumbs: [{ label: t('breadcrumbBooks'), href: APP_ROUTES.books(workspaceSlug) }, { label: book.title }],
                 title: book.title,
                 description: book.logline ?? undefined,
-                meta: <StatusBadge variant="neutral">{tStage(book.stage)}</StatusBadge>,
+                meta: (
+                    <span className="inline-flex flex-wrap items-center gap-tight">
+                        <StatusBadge variant="neutral">{tStage(book.stage)}</StatusBadge>
+                        {book.sample ? (
+                            <StatusBadge variant="info" data-testid="sample-book-badge">
+                                {tSample('badge')}
+                            </StatusBadge>
+                        ) : null}
+                    </span>
+                ),
                 actions: (
                     <div className="flex flex-wrap items-center gap-tight">
                         <Link href={APP_ROUTES.readiness(workspaceSlug, book.id)} className={buttonVariants({ variant: 'secondary' })} id="book-readiness">
@@ -212,6 +226,7 @@ export function BookBoard({ workspaceSlug, book, kinds, board, canEdit, canDelet
                 ),
             }}
         >
+            {tour ? <OnboardingTour workspaceSlug={workspaceSlug} bookId={book.id} initial={tour} sample={book.sample} /> : null}
             <Card className="p-5">
                 <BookSearch workspaceSlug={workspaceSlug} bookId={book.id} kindLabels={Object.fromEntries(kinds.map((k) => [k.kind, k.label]))} />
             </Card>

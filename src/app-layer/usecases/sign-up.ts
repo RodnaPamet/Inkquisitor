@@ -1,57 +1,52 @@
 /**
- * Sign-up: a new person gets a new workspace, as its OWNER (owner decision
- * D4: one workspace per author). Two ways in, one provisioning path:
+ * Sign-up and sign-in resolve to an account here. SIGN-IN IS SOCIAL ONLY (owner decision 2026-12-10, D44): Google,
+ * Microsoft or Apple. There is no email-and-password path: no sign-up form, no password sign-in, no reset.
  *
- *   signUpWithPassword      the credentials form (POST /api/auth/register).
- *                           Password policy, the breached-password check, a
- *                           bcrypt hash, then `provisionAccountWithWorkspace`.
- *   resolveGoogleSignIn     the Google `signIn` callback (src/auth.ts). Links
- *                           a vouched Google identity to an existing account,
- *                           or provisions a new one.
+ *   resolveSocialSignIn   the `signIn` callback (src/auth.ts). REFUSES a sign-in whose provider does not vouch for
+ *                         the address (`oauthEmailIsVerified`); answers the account already linked to this provider
+ *                         identity; links the identity to the account that holds the same vouched address; or
+ *                         provisions a new account with its workspace (D4: one workspace per author, as its OWNER).
+ *   resolveTestSignIn     the TEST sign-in (`AUTH_TEST_SIGN_IN=1`, a loopback test server only:
+ *                         src/lib/auth/social-providers.ts). The same resolution by address, with no provider and no
+ *                         proof, so the suites and a local machine have a way in without a real provider.
  *
- * `provisionAccountWithWorkspace` is ONE transaction. As the owning role it
- * creates the user (and the Google link) and the workspace with its data key
- * (`createWorkspaceWithDek`); then it switches the same transaction into the
- * new workspace's row-level security (`bindWorkspaceInTransaction`) and
- * writes the OWNER membership and the audit rows (USER_SIGNED_UP,
- * WORKSPACE_CREATED, MEMBERSHIP_CREATED) as app_user, under the policies a
- * running request is under. Any failure rolls all of it back: there is never
- * a user without a workspace, a workspace without an owner or a key, or an
- * unrecorded sign-up. `tests/integration/sign-up.test.ts` holds that.
+ * LINKING. Two provider identities are the same person only when both providers vouch for the SAME address (trimmed,
+ * lower-cased): the second one is linked to the first one's account. Nothing else links an identity to an account.
  *
- * Sign-up alone signs nobody in. The client signs in afterwards through the
- * Credentials provider, so a session is minted in exactly one place.
+ * AN ACCOUNT FROM BEFORE (a password sign-up, when there was one). `User.passwordHash` is still a column and NOTHING
+ * READS IT; dropping it is a later deploy. Such an account's address was never proved, so the first vouched sign-in
+ * for it CLAIMS the account: the stored hash is cleared (a write, never a read), every session is signed out
+ * (`sessionVersion`), the address is marked verified, and ACCOUNT_CLAIMED is audited. An account whose address was
+ * already proved is simply linked (ACCOUNT_LINKED).
+ *
+ * `provisionAccountWithWorkspace` is ONE transaction. As the owning role it creates the user (and the provider link)
+ * and the workspace with its data key (`createWorkspaceWithDek`); then it switches the same transaction into the new
+ * workspace's row-level security (`bindWorkspaceInTransaction`) and writes the OWNER membership and the audit rows
+ * (USER_SIGNED_UP, WORKSPACE_CREATED, MEMBERSHIP_CREATED) as app_user, under the policies a running request is under.
+ * Any failure rolls all of it back: there is never a user without a workspace, a workspace without an owner or a key,
+ * or an unrecorded sign-up. `tests/integration/sign-up.test.ts` holds that.
+ *
+ * Every new account is sent the welcome email (the `account-email` job). Its address is proved by the provider, so
+ * there is no confirmation step.
  */
 import { randomBytes, randomUUID } from 'node:crypto';
-import { env } from '@/env';
 import { appendAuditEntryWithin } from '@/lib/audit/audit-writer';
 import { recordUserAuthEvent } from '@/lib/audit/user-auth-events';
 import { runWithDbContext } from '@/lib/db/db-context';
 import { bindWorkspaceInTransaction, runWithoutRls, type PrismaTx } from '@/lib/db/rls-middleware';
 import { workspaceKeys } from '@/lib/db';
-import { hashPassword, validatePasswordPolicy, type PasswordPolicyFailure } from '@/lib/auth/passwords';
-import { normaliseEmail } from '@/lib/auth/credentials';
-import { checkPasswordAgainstHIBP, type BreachedPasswordCheckResult } from '@/lib/security/password-check';
+import { normaliseEmail, looksLikeEmail } from '@/lib/auth/email-address';
+import { oauthEmailIsVerified, oauthEmailOf } from '@/lib/auth/oauth-email-trust';
+import { SOCIAL_PROVIDER_IDS, TEST_SIGN_IN_PROVIDER_ID, type SocialProviderId } from '@/lib/auth/social-providers';
 import { ConflictError, ForbiddenError, ValidationError } from '@/lib/errors/types';
-import { logger } from '@/lib/observability/logger';
 import { cleanLine } from '@/lib/text-utils';
 import { MembershipRepository } from '@/app-layer/repositories/membership.repository';
 import { UserRepository } from '@/app-layer/repositories/user.repository';
 import { WorkspaceRepository, createWorkspaceWithDek } from '@/app-layer/repositories/workspace.repository';
+import { enqueueAccountEmail } from './account-email';
 
-/** Why sign-up refused, as a code a page can translate (sent in `error.details.reason`). */
-export type SignUpRefusal =
-    | 'PASSWORD_EMPTY'
-    | 'PASSWORD_TOO_SHORT'
-    | 'PASSWORD_TOO_LONG'
-    | 'PASSWORD_BREACHED'
-    | 'EMAIL_ALREADY_REGISTERED';
-
-const POLICY_REFUSAL: Record<PasswordPolicyFailure, SignUpRefusal> = {
-    empty: 'PASSWORD_EMPTY',
-    too_short: 'PASSWORD_TOO_SHORT',
-    too_long: 'PASSWORD_TOO_LONG',
-};
+/** How an account was made (the audit row's `method`). */
+export type SignUpMethod = SocialProviderId | typeof TEST_SIGN_IN_PROVIDER_ID;
 
 export interface ProvisionedAccount {
     userId: string;
@@ -94,12 +89,14 @@ function isUniqueViolation(err: unknown, field: string): boolean {
 export interface ProvisionInput {
     email: string;
     name: string | null;
-    passwordHash: string | null;
+    /** When the address was proved: now, for a vouched sign-in. Null only for a fixture of an account from before. */
     emailVerified: Date | null;
     image?: string | null;
     workspaceName: string;
-    /** A Google identity to link in the same transaction. */
-    google?: { providerAccountId: string };
+    /** A provider identity to link in the same transaction. */
+    link?: { provider: SocialProviderId; providerAccountId: string };
+    /** How the account was made (the audit row). */
+    method: SignUpMethod;
     requestId?: string;
 }
 
@@ -109,15 +106,14 @@ async function provisionOnce(input: ProvisionInput, slug: string, requestId: str
             const user = await UserRepository.create(tx, {
                 email: input.email,
                 name: input.name,
-                passwordHash: input.passwordHash,
                 emailVerified: input.emailVerified,
                 image: input.image ?? null,
             });
-            if (input.google) {
+            if (input.link) {
                 await UserRepository.linkAccount(tx, {
                     userId: user.id,
-                    provider: 'google',
-                    providerAccountId: input.google.providerAccountId,
+                    provider: input.link.provider,
+                    providerAccountId: input.link.providerAccountId,
                     type: 'oauth',
                 });
             }
@@ -137,7 +133,7 @@ async function provisionOnce(input: ProvisionInput, slug: string, requestId: str
                     workspaceId: workspace.id,
                     userId: user.id,
                     membershipId: membership.id,
-                    method: input.google ? 'google' : 'credentials',
+                    method: input.method,
                     requestId,
                 });
             });
@@ -148,7 +144,7 @@ async function provisionOnce(input: ProvisionInput, slug: string, requestId: str
 
 async function writeSignUpAudit(
     tx: PrismaTx,
-    ids: { workspaceId: string; userId: string; membershipId: string; method: 'credentials' | 'google'; requestId: string },
+    ids: { workspaceId: string; userId: string; membershipId: string; method: SignUpMethod; requestId: string },
 ): Promise<void> {
     const base = { workspaceId: ids.workspaceId, actorUserId: ids.userId, actorType: 'USER' as const, requestId: ids.requestId };
     await appendAuditEntryWithin(tx, { ...base, action: 'USER_SIGNED_UP', entityType: 'User', entityId: ids.userId, detailsJson: { method: ids.method } });
@@ -190,138 +186,140 @@ export async function provisionAccountWithWorkspace(input: ProvisionInput): Prom
     }
 }
 
-// ─── Password sign-up ───────────────────────────────────────────────
+// ─── Social sign-in ─────────────────────────────────────────────────
 
-export interface SignUpInput {
-    email: string;
-    password: string;
-    name?: string | null;
-    workspaceName?: string | null;
-}
-
-export interface SignUpDeps {
-    /** The breached-password check. Defaults to the HIBP range API; tests pass a stub. */
-    breachCheck?: (password: string) => Promise<BreachedPasswordCheckResult>;
-    requestId?: string;
-}
+/** A person's name as an account keeps it: one line, bounded. */
+const NAME_MAX = 120;
+/** RFC 5321's bound on an address. */
+const EMAIL_MAX = 254;
 
 function defaultWorkspaceName(name: string | null, email: string): string {
     const who = name || cleanLine(email.split('@')[0] ?? '') || 'My';
     return `${who}'s workspace`.slice(0, 80);
 }
 
-export async function signUpWithPassword(input: SignUpInput, deps: SignUpDeps = {}): Promise<ProvisionedAccount> {
-    const email = normaliseEmail(input.email);
-    // Control characters out (#17): a NUL in either name was a 500.
-    const name = (input.name && cleanLine(input.name)) || null;
-
-    const policy = validatePasswordPolicy(input.password);
-    if (!policy.ok) {
-        throw new ValidationError('The password does not meet the policy.', { reason: POLICY_REFUSAL[policy.reason] });
-    }
-
-    if (env.PASSWORD_BREACH_CHECK !== 'off') {
-        const check = deps.breachCheck ?? ((pw: string) => checkPasswordAgainstHIBP(pw));
-        const result = await check(input.password);
-        if (result.breached) {
-            throw new ValidationError('This password has appeared in a data breach. Choose another.', { reason: 'PASSWORD_BREACHED' });
-        }
-        if ('skipped' in result) {
-            // Fails open: an outage at the breach list must not stop sign-ups.
-            logger.warn('sign-up.breach_check_skipped', { component: 'sign-up', reason: result.reason });
-        }
-    }
-
-    const existing = await runWithoutRls({ reason: 'auth-identity' }, (db) => UserRepository.findByEmail(db, email));
-    if (existing) {
-        throw new ConflictError('An account with this email already exists.', { reason: 'EMAIL_ALREADY_REGISTERED' });
-    }
-
-    const passwordHash = await hashPassword(input.password);
-    return provisionAccountWithWorkspace({
-        email,
-        name,
-        passwordHash,
-        emailVerified: null,
-        workspaceName: (input.workspaceName && cleanLine(input.workspaceName)) || defaultWorkspaceName(name, email),
-        requestId: deps.requestId,
-    });
+function cleanName(name: string | null | undefined): string | null {
+    return (typeof name === 'string' && cleanLine(name).slice(0, NAME_MAX)) || null;
 }
 
-// ─── Google ─────────────────────────────────────────────────────────
-
-export interface GoogleIdentity {
+export interface SocialIdentity {
+    provider: SocialProviderId;
+    /** The provider's stable id for this person (`Account.providerAccountId`). */
     providerAccountId: string;
-    email: string | null | undefined;
-    /** Google's `email_verified`. Only `true` counts. */
-    emailVerified: unknown;
+    /** The provider's ID-token claims: the address and what the provider says of it are read from here. */
+    profile: Readonly<Record<string, unknown>> | null | undefined;
     name?: string | null;
     image?: string | null;
 }
 
-export type GoogleSignInOutcome = 'existing' | 'linked' | 'claimed' | 'created';
+export type SignInOutcome = 'existing' | 'linked' | 'claimed' | 'created';
+
+export interface SignInDeps {
+    requestId?: string;
+    /** Queue the welcome email. Defaults to the `account-email` job; tests pass a recorder. */
+    welcome?: (userId: string) => Promise<unknown>;
+}
+
+/** The provider did not vouch for the address (or sent none): the sign-in is refused, nothing linked or created. */
+export class UnvouchedEmailError extends ForbiddenError {
+    constructor(readonly provider: SocialProviderId) {
+        super('The sign-in provider did not verify this email address.', { reason: 'EMAIL_NOT_VOUCHED', provider });
+    }
+}
 
 /**
- * Resolve a Google sign-in to an account, creating one (with its workspace)
- * when none exists. Refused unless Google vouches for the address
- * (`email_verified === true`): an unverified address is somebody else's until
- * proved, and linking on it would hand that somebody's account to whoever
- * typed it at Google.
- *
- * An existing account with a PROVED address is linked. One whose address
- * nobody proved (a password sign-up) is CLAIMED: Google has now proved the
- * address belongs to this person, so the password somebody else may have set
- * is removed and every session is signed out (`sessionVersion` bump).
+ * Resolve an account by an address SOMEBODY PROVED (a provider vouched, or the test sign-in on a loopback server):
+ * link `link` to the account that holds it (claiming one whose address was never proved), or provision a new account
+ * with its workspace.
  */
-export async function resolveGoogleSignIn(identity: GoogleIdentity, requestId?: string): Promise<{ userId: string; outcome: GoogleSignInOutcome }> {
-    if (identity.emailVerified !== true || !identity.email) {
-        throw new ForbiddenError('Google did not verify this email address.');
-    }
-    const email = normaliseEmail(identity.email);
-
-    const linked = await runWithoutRls({ reason: 'auth-identity' }, (db) =>
-        UserRepository.findByAccount(db, 'google', identity.providerAccountId),
-    );
-    if (linked) return { userId: linked.userId, outcome: 'existing' };
-
-    const existing = await runWithoutRls({ reason: 'auth-identity' }, (db) => UserRepository.findByEmail(db, email));
+async function resolveByProvedEmail(
+    input: { email: string; name: string | null; image: string | null; method: SignUpMethod; link: { provider: SocialProviderId; providerAccountId: string } | null },
+    deps: SignInDeps,
+): Promise<{ userId: string; outcome: SignInOutcome }> {
+    const existing = await runWithoutRls({ reason: 'auth-identity' }, (db) => UserRepository.findByEmail(db, input.email));
     if (existing) {
-        const claim = existing.emailVerified === null && existing.passwordHash !== null;
+        // An address nobody proved before now: whoever made the account under it may not be this person.
+        const claim = existing.emailVerified === null;
         await runWithoutRls({ reason: 'auth-identity' }, (db) =>
             db.$transaction(async (tx) => {
-                await UserRepository.linkAccount(tx, {
-                    userId: existing.id,
-                    provider: 'google',
-                    providerAccountId: identity.providerAccountId,
-                    type: 'oauth',
-                });
+                if (input.link) await UserRepository.linkAccount(tx, { userId: existing.id, provider: input.link.provider, providerAccountId: input.link.providerAccountId, type: 'oauth' });
                 if (claim) {
                     await UserRepository.claimUnverified(tx, existing.id);
                     await UserRepository.revokeAllSessions(tx, existing.id, 'account-claimed');
-                } else if (existing.emailVerified === null) {
-                    await UserRepository.markVerified(tx, existing.id);
                 }
             }),
         );
-        await recordUserAuthEvent({
-            userId: existing.id,
-            action: claim ? 'ACCOUNT_CLAIMED' : 'ACCOUNT_LINKED',
-            details: { provider: 'google' },
-            requestId,
-        });
-        return { userId: existing.id, outcome: claim ? 'claimed' : 'linked' };
+        if (claim || input.link) {
+            await recordUserAuthEvent({ userId: existing.id, action: claim ? 'ACCOUNT_CLAIMED' : 'ACCOUNT_LINKED', details: { provider: input.method }, requestId: deps.requestId });
+        }
+        return { userId: existing.id, outcome: claim ? 'claimed' : input.link ? 'linked' : 'existing' };
     }
 
-    const name = (identity.name && cleanLine(identity.name)) || null;
     const created = await provisionAccountWithWorkspace({
-        email,
-        name,
-        passwordHash: null,
+        email: input.email,
+        name: input.name,
         emailVerified: new Date(),
-        image: identity.image ?? null,
-        workspaceName: defaultWorkspaceName(name, email),
-        google: { providerAccountId: identity.providerAccountId },
-        requestId,
+        image: input.image,
+        workspaceName: defaultWorkspaceName(input.name, input.email),
+        link: input.link ?? undefined,
+        method: input.method,
+        requestId: deps.requestId,
     });
+    // Queued after the account is committed, never awaited into a failure: a sign-up does not fail because an email
+    // could not be queued.
+    await (deps.welcome ?? ((userId: string) => enqueueAccountEmail(userId, 'WELCOME')))(created.userId);
     return { userId: created.userId, outcome: 'created' };
+}
+
+/**
+ * Resolve a Google, Microsoft or Apple sign-in to an account. Throws `UnvouchedEmailError` unless the provider
+ * vouches for the address: an unvouched address is somebody else's until proved, and linking or creating on it would
+ * hand that somebody's account to whoever typed it at the provider.
+ */
+export async function resolveSocialSignIn(identity: SocialIdentity, deps: SignInDeps = {}): Promise<{ userId: string; outcome: SignInOutcome }> {
+    if (!(SOCIAL_PROVIDER_IDS as readonly string[]).includes(identity.provider) || !identity.providerAccountId) {
+        throw new ForbiddenError('Unknown sign-in provider.');
+    }
+    // The provider identity already linked: the same person as before, whatever its address says today.
+    const linked = await runWithoutRls({ reason: 'auth-identity' }, (db) => UserRepository.findByAccount(db, identity.provider, identity.providerAccountId));
+    if (linked) return { userId: linked.userId, outcome: 'existing' };
+
+    const raw = oauthEmailOf(identity.profile);
+    if (!raw || !oauthEmailIsVerified(identity.provider, identity.profile)) throw new UnvouchedEmailError(identity.provider);
+    const email = normaliseEmail(raw);
+    if (!looksLikeEmail(email) || email.length > EMAIL_MAX) throw new UnvouchedEmailError(identity.provider);
+
+    const proved = { email, name: cleanName(identity.name), image: identity.image ?? null, method: identity.provider, link: { provider: identity.provider, providerAccountId: identity.providerAccountId } };
+    try {
+        return await resolveByProvedEmail(proved, deps);
+    } catch (err) {
+        // Two first sign-ins of one identity at once: the loser finds the winner's link.
+        const again = await runWithoutRls({ reason: 'auth-identity' }, (db) => UserRepository.findByAccount(db, identity.provider, identity.providerAccountId));
+        if (again) return { userId: again.userId, outcome: 'existing' };
+        // Two PROVIDERS' first sign-ins for one new address at once: the loser's account was made by the winner a
+        // moment ago, so its own vouched identity is linked to it, as it would have been a moment later.
+        if (err instanceof ConflictError && (err.details as { reason?: unknown } | undefined)?.reason === 'EMAIL_ALREADY_REGISTERED') return resolveByProvedEmail(proved, deps);
+        throw err;
+    }
+}
+
+/**
+ * The TEST sign-in's resolution (a loopback test server only; the provider is registered only where
+ * `testSignInEnabled` says so, and this is called only by it). Whoever names an address is that account: found by
+ * the address, or provisioned with its workspace. It links no provider identity.
+ */
+export async function resolveTestSignIn(input: { email: string; name?: string | null }, deps: SignInDeps = {}): Promise<{ userId: string; email: string; name: string | null; outcome: SignInOutcome }> {
+    const email = normaliseEmail(input.email);
+    if (!looksLikeEmail(email) || email.length > EMAIL_MAX) throw new ValidationError('Give an email address.', { reason: 'EMAIL_INVALID' });
+    const name = cleanName(input.name);
+    try {
+        const resolved = await resolveByProvedEmail({ email, name, image: null, method: TEST_SIGN_IN_PROVIDER_ID, link: null }, deps);
+        return { ...resolved, email, name };
+    } catch (err) {
+        if (err instanceof ConflictError) {
+            const existing = await runWithoutRls({ reason: 'auth-identity' }, (db) => UserRepository.findByEmail(db, email));
+            if (existing) return { userId: existing.id, email, name, outcome: 'existing' };
+        }
+        throw err;
+    }
 }
