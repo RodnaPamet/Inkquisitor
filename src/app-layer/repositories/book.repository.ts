@@ -126,8 +126,9 @@ export const BookRepository = {
     },
 
     /** The workspace's live books, most recently updated first (`take` of them). */
-    list(db: Db, workspaceId: string, take: number) {
-        return db.book.findMany({ where: { workspaceId, deletedAt: null }, orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }], take, select: BOOK_SELECT });
+    /** Live books, newest work first. Phase 7.3: `ids` limits it to a collaborator's granted books (null: every book). */
+    list(db: Db, workspaceId: string, take: number, ids: readonly string[] | null = null) {
+        return db.book.findMany({ where: { workspaceId, deletedAt: null, ...(ids ? { id: { in: [...ids] } } : {}) }, orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }], take, select: BOOK_SELECT });
     },
 
     /** Phase 6.1 (D38): a live book's publishing path (TRADITIONAL, SELF_PUBLISHING or NULL); false when no live book matched. Writes no text. */

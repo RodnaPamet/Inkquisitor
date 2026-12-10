@@ -36,6 +36,8 @@ export interface BooksListProps {
     /** The workspace holds more live books than `books` (the most recently updated). */
     truncated?: boolean;
     canEdit: boolean;
+    /** Phase 7.3 (D46): the series library is the workspace's; a collaborator is not offered it (`workspace.shared`). */
+    canSeeSeries?: boolean;
     /** The viewer may see and restore deleted books (`books.delete`). */
     canManageDeleted?: boolean;
     /** Phase 7.1 (D43): the workspace's plan and its live books; past the plan's book limit, New book names the plan that allows more. */
@@ -45,7 +47,7 @@ export interface BooksListProps {
     readOnlyIds?: readonly string[];
 }
 
-export function BooksList({ workspaceSlug, books, truncated = false, canEdit, canManageDeleted = false, planAccess = null, liveBooks = books.filter((b) => !b.sample).length, readOnlyIds = [] }: BooksListProps) {
+export function BooksList({ workspaceSlug, books, truncated = false, canEdit, canSeeSeries = true, canManageDeleted = false, planAccess = null, liveBooks = books.filter((b) => !b.sample).length, readOnlyIds = [] }: BooksListProps) {
     const readOnly = useMemo(() => new Set(readOnlyIds), [readOnlyIds]);
     const booksAllowed = planAccess ? planLimit(planAccess.plan, 'BOOKS') : null;
     const tSources = useTranslations('sources');
@@ -88,10 +90,12 @@ export function BooksList({ workspaceSlug, books, truncated = false, canEdit, ca
 
     const actions = (
             <div className="flex flex-wrap items-center gap-tight">
-                <Link href={APP_ROUTES.series(workspaceSlug)} className={buttonVariants({ variant: 'secondary' })} id="series-library-link">
-                    <Library className="size-4" aria-hidden="true" />
-                    {tSources('seriesTitle')}
-                </Link>
+                {canSeeSeries ? (
+                    <Link href={APP_ROUTES.series(workspaceSlug)} className={buttonVariants({ variant: 'secondary' })} id="series-library-link">
+                        <Library className="size-4" aria-hidden="true" />
+                        {tSources('seriesTitle')}
+                    </Link>
+                ) : null}
                 {canManageDeleted ? (
                     <Link href={APP_ROUTES.deletedBooks(workspaceSlug)} className={buttonVariants({ variant: 'secondary' })} id="deleted-books-link">
                         <Trash2 className="size-4" aria-hidden="true" />

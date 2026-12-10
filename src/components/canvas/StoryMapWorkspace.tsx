@@ -21,6 +21,7 @@ import { useCallback, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 
 import { PageHeader } from '@/components/layout/PageHeader';
+import { PresenceBadge } from '@/components/collaboration/PresenceBadge';
 import { WorkspaceShell } from '@/components/layout/WorkspaceShell';
 import { APP_ROUTES } from '@/lib/app-routes';
 import type { StoryMapView } from '@/lib/canvas/api-client';
@@ -66,9 +67,11 @@ export interface StoryMapWorkspaceProps {
     relationOptions: StoryMapEditorProps['relationOptions'];
     fieldDefs: StoryMapEditorProps['fieldDefs'];
     canEdit: boolean;
+    /** Phase 7.3 (D46): show who else has this map open. */
+    showPresence?: boolean;
 }
 
-export function StoryMapWorkspace({ workspaceSlug, book, kind, kindSlug, initialMap, kindLabels, fieldCounts, relationOptions, fieldDefs, canEdit }: StoryMapWorkspaceProps) {
+export function StoryMapWorkspace({ workspaceSlug, book, kind, kindSlug, initialMap, kindLabels, fieldCounts, relationOptions, fieldDefs, canEdit, showPresence = false }: StoryMapWorkspaceProps) {
     const t = useTranslations('canvas');
     const mapLabel = t(`kinds.${kind}`);
     const [structure, setStructure] = useState<readonly PendingStructureView[]>([]);
@@ -87,6 +90,7 @@ export function StoryMapWorkspace({ workspaceSlug, book, kind, kindSlug, initial
                     title={mapLabel}
                     eyebrow={book.title}
                     description={t(`page.about.${kind}`)}
+                    meta={showPresence ? <PresenceBadge workspaceSlug={workspaceSlug} bookId={book.id} subject={`map:${kind}`} /> : undefined}
                 />
             </WorkspaceShell.Header>
             <CanvasErrorBoundary>

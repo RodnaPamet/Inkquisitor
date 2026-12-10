@@ -39,7 +39,13 @@ import { runNight, nextTestNight } from '../helpers/continuity';
 import { seedManuscript } from '../helpers/manuscript';
 import { setFakeApiKey } from '../helpers/fake-anthropic';
 import { FakeStripe, TEST_BILLING_ENV } from '../helpers/fake-stripe';
-import { addMember, createAccount, createBareUser, workspaceCtx } from '../helpers/workspaces';
+import { addMember, createAccount, createBareUser, uniqueEmail, workspaceCtx } from '../helpers/workspaces';
+import { randomUUID } from 'node:crypto';
+import { memberContext } from '@/app-layer/member-context';
+import { createInvite, redeemInvite } from '@/app-layer/usecases/invites';
+import { dispatchIngestion, uploadSource } from '@/app-layer/usecases/source-library';
+import { executeSourceIngest } from '@/app-layer/usecases/source-ingest';
+import { CLEAN_SCAN } from '../helpers/sources';
 
 afterAll(() => prisma.$disconnect());
 jest.setTimeout(120_000);
@@ -290,5 +296,33 @@ describe('a read-only book may lose parts to make room (owner decision 2026-12-0
         await setWritableBooks(ctx, { bookIds: [book.id] });
         await restoreScene(ctx, book.id, m.sceneId);
         expect((await prisma.manuscriptScene.findUniqueOrThrow({ where: { id: m.sceneId } })).deletedAt).toBeNull();
+    });
+});
+
+describe('a job a collaborator queued before a downgrade (D46, the 7.3 review)', () => {
+    it('acts no more once the plan no longer includes collaborators: the ingestion stops REQUESTER_NOT_PERMITTED, nothing read', async () => {
+        const owner = await createAccount();
+        const ctx = workspaceCtx(owner);
+        await setPlan(ctx.workspaceId, 'PRO');
+        const book = await createBook(ctx, { title: 'Shared' });
+        const email = uniqueEmail('downgraded-co-author');
+        const account = await createAccount({ email });
+        const { link } = await createInvite(ctx, { email, kind: 'CO_AUTHOR', bookIds: [book.id] }, { send: async () => ({ delivered: true }) });
+        await redeemInvite({ requestId: randomUUID(), userId: account.userId }, link.split('#t=')[1]);
+        const m = await prisma.workspaceMembership.findFirstOrThrow({ where: { workspaceId: ctx.workspaceId, userId: account.userId }, select: { role: true, collaboratorKind: true, bookGrants: { select: { bookId: true } } } });
+        const co = memberContext({ requestId: randomUUID(), userId: account.userId, workspaceId: ctx.workspaceId, workspaceSlug: ctx.workspaceSlug }, m);
+        const undo = setFakeApiKey();
+        try {
+            const source = await uploadSource(co, { kind: 'book', bookId: book.id }, { bytes: new TextEncoder().encode('Mara wants the salt road reopened.'), filename: 'notes.txt' }, { scan: CLEAN_SCAN });
+            await dispatchIngestion(co, source.id, { confirmWorstCaseMicroUsd: source.worstCaseMicroUsd }, { enqueue: async () => undefined });
+            await setPlan(ctx.workspaceId, 'AUTHOR');
+            const extractor = jest.fn();
+            const r = await executeSourceIngest({ workspaceId: ctx.workspaceId, sourceId: source.id }, { extractor: extractor as never });
+            expect(r.outcome).toBe('REQUESTER_NOT_PERMITTED');
+            expect(extractor).not.toHaveBeenCalled();
+            expect(await prisma.sourceChunk.count({ where: { sourceId: source.id, extractedAt: { not: null } } })).toBe(0);
+        } finally {
+            undo();
+        }
     });
 });

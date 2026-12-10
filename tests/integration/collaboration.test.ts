@@ -1,0 +1,676 @@
+/**
+ * Collaboration and sharing (Phase 7.3, D46), against the real database:
+ *
+ *   - an invitation is single-use, expiring and hashed at rest, and is accepted only by a provider-vouched account of
+ *     the invited address (a leaked token is useless to anybody else, and a mismatch burns nothing);
+ *   - a collaborator reaches its granted books and nothing else — not another book, the series library, the author
+ *     bio, the members, the workspace's defaults or the workspace export;
+ *   - comments: one generic thread model, own comments only, resolve by the right kind, gone with their subject;
+ *   - editor questions: asked first and verbatim in the author's next round, counted against the meter, never twice;
+ *   - share links: read one book, no row ids, no research or style entries; relation notes and sticky notes only on a
+ *     link made with them (D46 answer 3); each open counted (answer 13); refuse revoked, expired, deleted and sample;
+ *   - presence: ids only, members who may read the subject only.
+ */
+import { randomUUID } from 'node:crypto';
+import { prisma } from '@/lib/db';
+import type { WorkspaceRequestContext } from '@/app-layer/types';
+import { memberContext } from '@/app-layer/member-context';
+import { createBook, deleteBook, getBook, listBooks } from '@/app-layer/usecases/books';
+import { createElement, getElement, deleteElement, updateElementFields } from '@/app-layer/usecases/bible-elements';
+import { addRelation } from '@/app-layer/usecases/bible-relations';
+import { getPlanAccess, getUsageMeter } from '@/app-layer/usecases/billing';
+import { getWorkspaceInterviewDefaults } from '@/app-layer/usecases/interview-defaults';
+import { searchBook } from '@/app-layer/usecases/book-search';
+import { createInvite, listCollaborators, redeemInvite, revokeInvite, setCollaboratorBooks } from '@/app-layer/usecases/invites';
+import { addComment, createThread, deleteComment, editComment, listThreads, setThreadResolved } from '@/app-layer/usecases/comments';
+import { listEditorQuestions, queueEditorQuestion, withdrawEditorQuestion } from '@/app-layer/usecases/editor-questions';
+import { exportBibleBundle, exportBiblePdf } from '@/app-layer/usecases/bible-export';
+import { BUNDLE_ZIP_LIMITS } from '@/app-layer/schemas/bible-transfer';
+import { readZip } from '@/lib/archive/zip';
+import { materialPath } from '@/lib/bible/bundle-format';
+import { seedMaterials } from '../helpers/materials';
+import { createShareLink, listShareLinks, openShareLink, revokeShareLink, shareTokenHash } from '@/app-layer/usecases/share-links';
+import { recordPresence } from '@/app-layer/usecases/presence';
+import { listMembers } from '@/app-layer/usecases/members';
+import { dispatchIngestion, listBookSources, listSeriesSources, removeSource, uploadSource } from '@/app-layer/usecases/source-library';
+import { decideFact, listSeriesFacts } from '@/app-layer/usecases/source-facts';
+import { getSource } from '@/app-layer/usecases/source-library';
+import { CLEAN_SCAN, ingestText } from '../helpers/sources';
+import { startWorkspaceExport } from '@/app-layer/usecases/workspace-export';
+import { getAuthorBio } from '@/app-layer/usecases/materials';
+import { closeRound, getInterview, nextRound, startInterview } from '@/app-layer/usecases/interviews';
+import { createSampleBook } from '@/app-layer/usecases/onboarding';
+import { saveStoryMap } from '@/app-layer/usecases/story-maps';
+import { COLLABORATOR_ROLE, type CollaboratorKind } from '@/lib/collaboration/vocabulary';
+import { closePresenceStore } from '@/lib/collaboration/presence-store';
+import { fakeGenerator } from '../helpers/fake-question-generator';
+import { stubQuestionEmbedder } from '../helpers/interview';
+import { createAccount, createBareUser, uniqueEmail, workspaceCtx } from '../helpers/workspaces';
+
+afterAll(async () => {
+    await closePresenceStore();
+    await prisma.$disconnect();
+});
+
+const reasonOf = async (p: Promise<unknown>) => {
+    try {
+        await p;
+        return 'RESOLVED';
+    } catch (err) {
+        const e = err as { details?: { reason?: string }; status?: number; name?: string };
+        return e.details?.reason ?? e.name ?? 'ERROR';
+    }
+};
+
+const statusOf = async (p: Promise<unknown>) => {
+    try {
+        await p;
+        return 200;
+    } catch (err) {
+        return (err as { status?: number }).status ?? 500;
+    }
+};
+
+const tokenOf = (link: string) => link.split('#t=')[1];
+
+/** A collaborator of `kind` on `bookIds`, made through the product's own invitation and redemption. */
+async function inviteAndAccept(owner: WorkspaceRequestContext, kind: CollaboratorKind, bookIds: string[]): Promise<WorkspaceRequestContext> {
+    const email = uniqueEmail(kind.toLowerCase());
+    const account = await createAccount({ email });
+    const { link } = await createInvite(owner, { email, kind, bookIds }, { send: async () => ({ delivered: true }) });
+    await redeemInvite({ requestId: randomUUID(), userId: account.userId }, tokenOf(link));
+    return contextOf(owner, account.userId);
+}
+
+async function contextOf(owner: WorkspaceRequestContext, userId: string): Promise<WorkspaceRequestContext> {
+    const m = await prisma.workspaceMembership.findFirstOrThrow({ where: { workspaceId: owner.workspaceId, userId }, select: { role: true, collaboratorKind: true, bookGrants: { select: { bookId: true } } } });
+    return memberContext({ requestId: randomUUID(), userId, workspaceId: owner.workspaceId, workspaceSlug: owner.workspaceSlug }, m);
+}
+
+describe('invitations', () => {
+    let owner: WorkspaceRequestContext;
+    let bookId: string;
+
+    beforeAll(async () => {
+        owner = workspaceCtx(await createAccount());
+        bookId = (await createBook(owner, { title: 'The Lamp' })).id;
+    });
+
+    it('stores only a hash of the token, and the link carries it in the fragment', async () => {
+        const email = uniqueEmail('hash');
+        const { link, invite } = await createInvite(owner, { email, kind: 'EDITOR', bookIds: [bookId] }, { send: async () => ({ delivered: true }) });
+        expect(link).toMatch(/\/invite#t=[A-Za-z0-9_-]{43}$/);
+        const row = await prisma.workspaceInvite.findUniqueOrThrow({ where: { id: invite.id } });
+        expect(row.tokenHash).toBe(shareTokenHash(tokenOf(link)));
+        expect(JSON.stringify(row)).not.toContain(tokenOf(link));
+    });
+
+    it('the email names its inviter and no book or workspace, and carries the link (D46 answer 6)', async () => {
+        const sent: Array<{ subject: string; text: string }> = [];
+        const email = uniqueEmail('mail');
+        const book = await createBook(owner, { title: 'Secret Title Qwfp' });
+        await prisma.user.update({ where: { id: owner.userId }, data: { name: 'Ada\u202E Lovelace\n' } });
+        const { link } = await createInvite(owner, { email, kind: 'EDITOR', bookIds: [book.id] }, { send: async (m) => (sent.push(m), { delivered: true }) });
+        expect(sent).toHaveLength(1);
+        expect(sent[0].subject).toBe('Ada Lovelace invited you to collaborate on Inkquisitor');
+        expect(sent[0].text).toContain(link);
+        const ws = await prisma.workspace.findUniqueOrThrow({ where: { id: owner.workspaceId }, select: { name: true } });
+        expect(JSON.stringify(sent)).not.toContain('Qwfp');
+        expect(JSON.stringify(sent)).not.toContain(ws.name);
+        // A name that reads as a link is left out whole.
+        await prisma.user.update({ where: { id: owner.userId }, data: { name: 'evil.example' } });
+        await createInvite(owner, { email: uniqueEmail('mail2'), kind: 'EDITOR', bookIds: [book.id] }, { send: async (m) => (sent.push(m), { delivered: true }) });
+        expect(sent[1].subject).toBe('You have been invited to collaborate on Inkquisitor');
+        await prisma.user.update({ where: { id: owner.userId }, data: { name: null } });
+    });
+
+    it('a second invitation to an address replaces the open one; a member is found by exact address', async () => {
+        const email = uniqueEmail('twice');
+        const first = await createInvite(owner, { email, kind: 'EDITOR', bookIds: [bookId] }, { send: async () => ({ delivered: true }) });
+        const second = await createInvite(owner, { email, kind: 'BETA_READER', bookIds: [bookId] }, { send: async () => ({ delivered: true }) });
+        expect((await prisma.workspaceInvite.findUniqueOrThrow({ where: { id: first.invite.id }, select: { revokedAt: true } })).revokedAt).not.toBeNull();
+        const audit = await prisma.auditLog.findFirstOrThrow({ where: { workspaceId: owner.workspaceId, entityId: first.invite.id, action: 'INVITE_REVOKED' }, select: { detailsJson: true } });
+        expect(audit.detailsJson).toMatchObject({ reason: 'REPLACED', by: second.invite.id });
+        const account = await createAccount({ email });
+        expect(await reasonOf(redeemInvite({ requestId: 'r', userId: account.userId }, tokenOf(first.link)))).toBe('INVITE_REVOKED');
+        await redeemInvite({ requestId: 'r', userId: account.userId }, tokenOf(second.link));
+        expect(await reasonOf(createInvite(owner, { email, kind: 'EDITOR', bookIds: [bookId] }, { send: async () => ({ delivered: true }) }))).toBe('ALREADY_MEMBER');
+        // The database holds one open invitation an address whoever writes.
+        const other = uniqueEmail('raw');
+        await createInvite(owner, { email: other, kind: 'EDITOR', bookIds: [bookId] }, { send: async () => ({ delivered: true }) });
+        await expect(
+            prisma.workspaceInvite.create({ data: { workspaceId: owner.workspaceId, email: other, tokenHash: shareTokenHash(randomUUID()), collaboratorKind: 'EDITOR', bookIds: [bookId], invitedById: owner.userId, expiresAt: new Date(Date.now() + 86_400_000) } }),
+        ).rejects.toMatchObject({ code: 'P2002' });
+    });
+
+    it('two redemptions of one invitation at once: one membership, the other a 409 (never a 500)', async () => {
+        const email = uniqueEmail('race');
+        const account = await createAccount({ email });
+        const { link } = await createInvite(owner, { email, kind: 'EDITOR', bookIds: [bookId] }, { send: async () => ({ delivered: true }) });
+        const results = await Promise.all([0, 1, 2].map(() => statusOf(redeemInvite({ requestId: randomUUID(), userId: account.userId }, tokenOf(link)))));
+        expect(results.sort()).toEqual([200, 409, 409]);
+        expect(await prisma.workspaceMembership.count({ where: { workspaceId: owner.workspaceId, userId: account.userId } })).toBe(1);
+    });
+
+    it('a leaked token is useless to another account and burns nothing; the invited, vouched account accepts it once', async () => {
+        const email = uniqueEmail('invitee');
+        const invitee = await createAccount({ email });
+        const thief = await createAccount();
+        const { link } = await createInvite(owner, { email, kind: 'BETA_READER', bookIds: [bookId] }, { send: async () => ({ delivered: true }) });
+        expect(await reasonOf(redeemInvite({ requestId: 'r', userId: thief.userId }, tokenOf(link)))).toBe('INVITE_EMAIL_MISMATCH');
+        const accepted = await redeemInvite({ requestId: 'r', userId: invitee.userId }, tokenOf(link));
+        expect(accepted).toEqual({ workspaceSlug: owner.workspaceSlug, bookIds: [bookId] });
+        expect(await reasonOf(redeemInvite({ requestId: 'r', userId: invitee.userId }, tokenOf(link)))).toBe('INVITE_USED');
+        const membership = await prisma.workspaceMembership.findFirstOrThrow({ where: { workspaceId: owner.workspaceId, userId: invitee.userId }, select: { role: true, collaboratorKind: true } });
+        expect(membership).toEqual({ role: 'READER', collaboratorKind: 'BETA_READER' });
+    });
+
+    it('an account whose address no provider vouched for cannot accept', async () => {
+        const email = uniqueEmail('unvouched');
+        const user = await createBareUser(email);
+        const { link } = await createInvite(owner, { email, kind: 'EDITOR', bookIds: [bookId] }, { send: async () => ({ delivered: true }) });
+        expect(await reasonOf(redeemInvite({ requestId: 'r', userId: user.id }, tokenOf(link)))).toBe('INVITE_EMAIL_MISMATCH');
+    });
+
+    it('a revoked, an expired and an unknown invitation are refused by name', async () => {
+        const email = uniqueEmail('late');
+        const late = await createAccount({ email });
+        const revoked = await createInvite(owner, { email, kind: 'EDITOR', bookIds: [bookId] }, { send: async () => ({ delivered: true }) });
+        await revokeInvite(owner, revoked.invite.id);
+        expect(await reasonOf(redeemInvite({ requestId: 'r', userId: late.userId }, tokenOf(revoked.link)))).toBe('INVITE_REVOKED');
+        const expired = await createInvite(owner, { email, kind: 'EDITOR', bookIds: [bookId] }, { send: async () => ({ delivered: true }) });
+        // Backdated as the superuser: the CHECK keeps expiry after creation.
+        await prisma.$executeRaw`UPDATE "WorkspaceInvite" SET "createdAt" = (now() AT TIME ZONE 'UTC') - interval '2 days', "expiresAt" = (now() AT TIME ZONE 'UTC') - interval '1 second' WHERE id = ${expired.invite.id}`;
+        expect(await reasonOf(redeemInvite({ requestId: 'r', userId: late.userId }, tokenOf(expired.link)))).toBe('INVITE_EXPIRED');
+        expect(await reasonOf(redeemInvite({ requestId: 'r', userId: late.userId }, 'A'.repeat(43)))).toBe('INVITE_NOT_FOUND');
+    });
+
+    it('the sample book is never offered to a collaborator', async () => {
+        const sample = await createSampleBook(owner);
+        expect(await statusOf(createInvite(owner, { email: uniqueEmail('s'), kind: 'EDITOR', bookIds: [sample.bookId] }, { send: async () => ({ delivered: true }) }))).toBe(404);
+    });
+
+    it('an EDITOR member cannot invite (members.manage is the OWNER\'s)', async () => {
+        const editor = await createBareUser();
+        await prisma.workspaceMembership.create({ data: { workspaceId: owner.workspaceId, userId: editor.id, role: 'EDITOR' } });
+        const ctx = await contextOf(owner, editor.id);
+        expect(await statusOf(createInvite(ctx, { email: uniqueEmail('x'), kind: 'EDITOR', bookIds: [bookId] }))).toBe(403);
+    });
+});
+
+describe('a collaborator reaches its books and nothing else', () => {
+    let owner: WorkspaceRequestContext;
+    let bookA: string;
+    let bookB: string;
+    let elementB: string;
+    const reach = new Map<CollaboratorKind, WorkspaceRequestContext>();
+
+    beforeAll(async () => {
+        owner = workspaceCtx(await createAccount());
+        bookA = (await createBook(owner, { title: 'Book A' })).id;
+        bookB = (await createBook(owner, { title: 'Book B Zqvx' })).id;
+        await createElement(owner, bookA, { kind: 'CHARACTER', name: 'Ada', summary: 'In book A' });
+        elementB = (await createElement(owner, bookB, { kind: 'CHARACTER', name: 'Bram Zqvx', summary: 'In book B Zqvx' })).id;
+        for (const kind of ['CO_AUTHOR', 'EDITOR', 'BETA_READER'] as const) reach.set(kind, await inviteAndAccept(owner, kind, [bookA]));
+    });
+
+    it.each(['CO_AUTHOR', 'EDITOR', 'BETA_READER'] as const)('%s: lists, reads and searches book A only', async (kind) => {
+        const ctx = reach.get(kind)!;
+        expect((await listBooks(ctx)).books.map((b) => b.id)).toEqual([bookA]);
+        expect((await getBook(ctx, bookA)).id).toBe(bookA);
+        expect(await statusOf(getBook(ctx, bookB))).toBe(404);
+        expect(await statusOf(getElement(ctx, bookB, elementB))).toBe(404);
+        expect(await statusOf(searchBook(ctx, bookB, { q: 'Zqvx' }))).toBe(404);
+        expect(await statusOf(listThreads(ctx, bookB, null))).toBe(404);
+        expect(await statusOf(createShareLink(ctx, bookA, { subject: 'BIBLE' }))).toBe(403);
+    });
+
+    it.each(['CO_AUTHOR', 'EDITOR', 'BETA_READER'] as const)('%s: no members, author bio or workspace export; the series library a co-author\'s to read only', async (kind) => {
+        const ctx = reach.get(kind)!;
+        expect(await statusOf(listMembers(ctx))).toBe(403);
+        expect(await statusOf(listSeriesSources(ctx))).toBe(kind === 'CO_AUTHOR' ? 200 : 403);
+        expect(await statusOf(getAuthorBio(ctx))).toBe(403);
+        expect(await statusOf(startWorkspaceExport(ctx, { passphrase: 'a long enough passphrase' }))).toBe(403);
+        expect(await statusOf(createBook(ctx, { title: 'Mine' }))).toBe(403);
+        // The workspace's usage, plan and interview defaults are its members' (the 7.3 review).
+        expect(await statusOf(getUsageMeter(ctx))).toBe(403);
+        expect(await getPlanAccess(ctx)).toBeNull();
+        expect(await statusOf(getWorkspaceInterviewDefaults(ctx))).toBe(403);
+    });
+
+    it('only a co-author edits, and only its own books', async () => {
+        const co = reach.get('CO_AUTHOR')!;
+        expect((await createElement(co, bookA, { kind: 'SETTING', name: 'The Quay' })).name).toBe('The Quay');
+        expect(await statusOf(createElement(co, bookB, { kind: 'SETTING', name: 'Nope' }))).toBe(404);
+        expect(await statusOf(createElement(reach.get('EDITOR')!, bookA, { kind: 'SETTING', name: 'Nope' }))).toBe(403);
+        expect(await statusOf(createElement(reach.get('BETA_READER')!, bookA, { kind: 'SETTING', name: 'Nope' }))).toBe(403);
+    });
+
+    it('a relation to an element of a book not granted is refused as one to an element that does not exist (the 7.3 review)', async () => {
+        const co = reach.get('CO_AUTHOR')!;
+        const ada = (await createElement(co, bookA, { kind: 'CHARACTER', name: 'Ada Relates' })).id;
+        const refusal = async (p: Promise<unknown>) => {
+            try {
+                await p;
+                return null;
+            } catch (err) {
+                const e = err as { status?: number; details?: { reason?: unknown } };
+                return { status: e.status, reason: e.details?.reason ?? null };
+            }
+        };
+        const toOther = await refusal(addRelation(co, bookA, { fromElementId: ada, toElementId: elementB, type: 'related_to' }));
+        const toNothing = await refusal(addRelation(co, bookA, { fromElementId: ada, toElementId: `cl${'0'.repeat(23)}`, type: 'related_to' }));
+        expect(toOther).toEqual({ status: 404, reason: null });
+        expect(toOther).toEqual(toNothing);
+        // A full member still hears CROSS_BOOK: the book is one it reaches.
+        expect(await reasonOf(addRelation(owner, bookA, { fromElementId: ada, toElementId: elementB, type: 'related_to' }))).toBe('CROSS_BOOK');
+    });
+
+    it('a change to a collaborator\'s books is the next request\'s scope; removing a book from the grant closes it', async () => {
+        const editor = reach.get('EDITOR')!;
+        const membership = (await listCollaborators(owner)).find((c) => c.userId === editor.userId)!;
+        await setCollaboratorBooks(owner, membership.membershipId, [bookB]);
+        const next = await contextOf(owner, editor.userId);
+        expect((await listBooks(next)).books.map((b) => b.id)).toEqual([bookB]);
+        expect(await statusOf(getBook(next, bookA))).toBe(404);
+        await setCollaboratorBooks(owner, membership.membershipId, [bookA]);
+    });
+
+    it('a deleted book leaves the grant with nothing to read', async () => {
+        const doomed = (await createBook(owner, { title: 'Doomed' })).id;
+        const ctx = await inviteAndAccept(owner, 'BETA_READER', [doomed]);
+        await deleteBook(owner, doomed);
+        expect((await listBooks(ctx)).books).toEqual([]);
+        expect(await statusOf(getBook(ctx, doomed))).toBe(404);
+    });
+});
+
+describe('the series library (D46 answer 12)', () => {
+    it('a co-author reads its sources and facts and changes nothing; an editor collaborator and a beta reader reach none of it', async () => {
+        const owner = workspaceCtx(await createAccount());
+        const bookId = (await createBook(owner, { title: 'Series book' })).id;
+        const seriesSourceId = await ingestText(owner, { kind: 'series' }, 'Book one. Mara Seriesq wants to leave the guild for good.', 'book-one.txt');
+        const fact = (await listSeriesFacts(owner)).facts[0];
+        expect(fact).toBeDefined();
+        const co = await inviteAndAccept(owner, 'CO_AUTHOR', [bookId]);
+        expect((await listSeriesSources(co)).sources.map((x) => x.id)).toEqual([seriesSourceId]);
+        expect((await listSeriesFacts(co)).facts.map((f) => f.id)).toContain(fact.id);
+        expect((await getSource(co, seriesSourceId)).id).toBe(seriesSourceId);
+        expect((await listBookSources(co, bookId)).series?.map((x) => x.id)).toEqual([seriesSourceId]);
+        // Reading is all: no upload, removal, ingestion or decision in the series library.
+        expect(await statusOf(uploadSource(co, { kind: 'series' }, { bytes: new TextEncoder().encode('More.'), filename: 'more.txt' }, { scan: CLEAN_SCAN }))).toBe(403);
+        expect(await statusOf(removeSource(co, seriesSourceId))).toBe(403);
+        expect(await statusOf(dispatchIngestion(co, seriesSourceId, { confirmWorstCaseMicroUsd: 1 }))).toBe(403);
+        expect(await statusOf(decideFact(co, fact.id, 'CONFIRM'))).toBe(403);
+        for (const kind of ['EDITOR', 'BETA_READER'] as const) {
+            const ctx = await inviteAndAccept(owner, kind, [bookId]);
+            expect(await statusOf(listSeriesSources(ctx))).toBe(403);
+            expect(await statusOf(listSeriesFacts(ctx))).toBe(403);
+            expect(await statusOf(getSource(ctx, seriesSourceId))).toBe(404);
+            expect((await listBookSources(ctx, bookId)).series).toEqual([]);
+        }
+    });
+});
+
+describe('the bible\'s bundle and PDF (D46 answer 11; review HIGH 1)', () => {
+    it('a co-author and every member export it; an editor collaborator and a beta reader do not; the author bio goes only to a member', async () => {
+        const owner = workspaceCtx(await createAccount());
+        const bookId = (await createBook(owner, { title: 'Exported' })).id;
+        await createElement(owner, bookId, { kind: 'CHARACTER', name: 'Wren' });
+        await seedMaterials(owner, bookId, 'Bioq');
+        const reader = await createBareUser();
+        await prisma.workspaceMembership.create({ data: { workspaceId: owner.workspaceId, userId: reader.id, role: 'READER' } });
+        const readerCtx = await contextOf(owner, reader.id);
+        const kinds = {
+            OWNER: owner,
+            READER: readerCtx,
+            CO_AUTHOR: await inviteAndAccept(owner, 'CO_AUTHOR', [bookId]),
+            EDITOR: await inviteAndAccept(owner, 'EDITOR', [bookId]),
+            BETA_READER: await inviteAndAccept(owner, 'BETA_READER', [bookId]),
+        };
+        const bioPath = materialPath('AUTHOR_BIO');
+        const letterPath = materialPath('QUERY_LETTER');
+        for (const [kind, ctx] of Object.entries(kinds)) {
+            if (kind === 'EDITOR' || kind === 'BETA_READER') {
+                expect(await statusOf(exportBibleBundle(ctx, bookId))).toBe(403);
+                expect(await statusOf(exportBiblePdf(ctx, bookId))).toBe(403);
+                continue;
+            }
+            const files = readZip((await exportBibleBundle(ctx, bookId)).bytes, BUNDLE_ZIP_LIMITS);
+            const paths = [...files.keys()];
+            const bio = paths.find((p) => p.endsWith(bioPath));
+            const letter = paths.find((p) => p.endsWith(letterPath));
+            // Every reader of the book's materials gets the drafts; only a full member gets the workspace's bio.
+            expect(letter).toBeDefined();
+            if (kind === 'CO_AUTHOR') {
+                expect(bio).toBeUndefined();
+                const all = [...files.values()].map((b) => Buffer.from(b).toString('utf8')).join('\n');
+                expect(all).not.toContain('river engineer');
+            } else {
+                expect(bio).toBeDefined();
+            }
+            expect((await exportBiblePdf(ctx, bookId)).bytes.byteLength).toBeGreaterThan(0);
+        }
+    });
+});
+
+describe('comments', () => {
+    let owner: WorkspaceRequestContext;
+    let bookId: string;
+    let otherBook: string;
+    let elementId: string;
+    let editor: WorkspaceRequestContext;
+    let beta: WorkspaceRequestContext;
+
+    beforeAll(async () => {
+        owner = workspaceCtx(await createAccount());
+        bookId = (await createBook(owner, { title: 'Comments' })).id;
+        otherBook = (await createBook(owner, { title: 'Other' })).id;
+        elementId = (await createElement(owner, bookId, { kind: 'CHARACTER', name: 'Ilse' })).id;
+        editor = await inviteAndAccept(owner, 'EDITOR', [bookId]);
+        beta = await inviteAndAccept(owner, 'BETA_READER', [bookId]);
+    });
+
+    it('a thread on an element: started by an editor, replied to by the author, resolved by the author only', async () => {
+        const thread = await createThread(editor, bookId, { subject: { type: 'ELEMENT', id: elementId }, body: 'Is <b>she</b> older?' });
+        expect(thread.comments).toHaveLength(1);
+        expect(thread.comments[0].body).toBe('Is she older?');
+        const replied = await addComment(owner, bookId, thread.id, 'She is.');
+        expect(replied.comments.map((c) => c.mine)).toEqual([false, true]);
+        expect(await statusOf(setThreadResolved(editor, bookId, thread.id, true))).toBe(403);
+        await setThreadResolved(owner, bookId, thread.id, true);
+        const [listed] = (await listThreads(editor, bookId, { type: 'ELEMENT', id: elementId })).threads;
+        expect(listed.resolved).toBe(true);
+        // A reply reopens it.
+        expect((await addComment(editor, bookId, thread.id, 'Thanks')).resolved).toBe(false);
+        // Stored encrypted: the column holds an envelope, not the words.
+        const [raw] = await prisma.$queryRaw<{ body: string }[]>`SELECT body FROM "Comment" WHERE "threadId" = ${thread.id} ORDER BY "createdAt" ASC LIMIT 1`;
+        expect(raw.body.startsWith('v2:')).toBe(true);
+    });
+
+    it('a comment is edited and deleted by its writer only; a thread left empty goes', async () => {
+        const thread = await createThread(owner, bookId, { subject: { type: 'ELEMENT', id: elementId }, body: 'Check her age.' });
+        const commentId = thread.comments[0].id;
+        expect(await statusOf(editComment(editor, bookId, commentId, 'Mine now'))).toBe(403);
+        expect(await statusOf(deleteComment(editor, bookId, commentId))).toBe(403);
+        await editComment(owner, bookId, commentId, 'Check her age again.');
+        expect((await deleteComment(owner, bookId, commentId)).threadDeleted).toBe(true);
+        expect(await prisma.commentThread.count({ where: { id: thread.id } })).toBe(0);
+    });
+
+    it('a beta reader reads and writes comments, and never resolves (D46 answer 1)', async () => {
+        const thread = await createThread(beta, bookId, { subject: { type: 'ELEMENT', id: elementId }, body: 'Lost me here.' });
+        expect((await listThreads(beta, bookId, { type: 'ELEMENT', id: elementId })).threads.map((t) => t.id)).toContain(thread.id);
+        expect((await addComment(beta, bookId, thread.id, 'Still lost.')).comments).toHaveLength(2);
+        expect(await statusOf(setThreadResolved(beta, bookId, thread.id, true))).toBe(403);
+        await setThreadResolved(owner, bookId, thread.id, true);
+    });
+
+    it('a subject of another book is not found; an empty or long comment is refused by name', async () => {
+        const otherElement = (await createElement(owner, otherBook, { kind: 'CHARACTER', name: 'Bram' })).id;
+        expect(await statusOf(createThread(owner, bookId, { subject: { type: 'ELEMENT', id: otherElement }, body: 'Hi' }))).toBe(404);
+        expect(await reasonOf(createThread(owner, bookId, { subject: { type: 'ELEMENT', id: elementId }, body: '   ' }))).toBe('COMMENT_EMPTY');
+        expect(await reasonOf(createThread(owner, bookId, { subject: { type: 'ELEMENT', id: elementId }, body: 'x'.repeat(4001) }))).toBe('COMMENT_TOO_LONG');
+    });
+
+    it('threads go with their subject: an element, a relation', async () => {
+        const doomed = (await createElement(owner, bookId, { kind: 'CHARACTER', name: 'Doomed' })).id;
+        const relation = await addRelation(owner, bookId, { fromElementId: elementId, toElementId: doomed, type: 'related_to' });
+        const onElement = await createThread(owner, bookId, { subject: { type: 'ELEMENT', id: doomed }, body: 'Cut her?' });
+        const onRelation = await createThread(owner, bookId, { subject: { type: 'RELATION', id: relation.id }, body: 'Cousins?' });
+        await deleteElement(owner, bookId, doomed);
+        expect(await prisma.commentThread.count({ where: { id: { in: [onElement.id, onRelation.id] } } })).toBe(0);
+        expect(await prisma.comment.count({ where: { threadId: { in: [onElement.id, onRelation.id] } } })).toBe(0);
+    });
+
+    it('a comment on the sample book is refused (read-only for everyone)', async () => {
+        const sample = await createSampleBook(owner);
+        const anElement = await prisma.bibleElement.findFirstOrThrow({ where: { bookId: sample.bookId }, select: { id: true } });
+        expect(await reasonOf(createThread(owner, sample.bookId, { subject: { type: 'ELEMENT', id: anElement.id }, body: 'Hi' }))).toBe('SAMPLE_BOOK_READ_ONLY');
+    });
+});
+
+describe('editor questions', () => {
+    let owner: WorkspaceRequestContext;
+    let bookId: string;
+    let elementId: string;
+    let editor: WorkspaceRequestContext;
+
+    beforeAll(async () => {
+        owner = workspaceCtx(await createAccount());
+        bookId = (await createBook(owner, { title: 'Questions' })).id;
+        elementId = (await createElement(owner, bookId, { kind: 'CHARACTER', name: 'Ilse' })).id;
+        editor = await inviteAndAccept(owner, 'EDITOR', [bookId]);
+    });
+
+    it('queued by an editor, asked first and verbatim in the author\'s next round, counted, never re-worded', async () => {
+        const deps = { generator: fakeGenerator(), embedder: stubQuestionEmbedder };
+        const started = await startInterview(owner, bookId, { scope: 'ELEMENT', elementId, depth: 2, detail: 3 }, deps);
+        const sessionId = started.session.id;
+        const text = 'What does Ilse refuse to forgive her brother for?';
+        const queued = await queueEditorQuestion(editor, bookId, sessionId, { elementId, fieldKey: 'wound', text });
+        expect(queued.status).toBe('QUEUED');
+        expect(await reasonOf(queueEditorQuestion(editor, bookId, sessionId, { elementId, fieldKey: 'wound', text: `  ${text} ` }))).toBe('EDITOR_QUESTION_DUPLICATE');
+        expect((await listEditorQuestions(owner, bookId, sessionId)).questions.map((q) => q.status)).toEqual(['QUEUED']);
+
+        // The author answers the open round, closes it, and asks for the next: the editor's round comes first.
+        let view = await getInterview(owner, bookId, sessionId);
+        await closeRound(owner, bookId, sessionId, String(view.round!.number), { skipUnanswered: true });
+        const usageBefore = await prisma.usageMonth.findFirst({ where: { workspaceId: owner.workspaceId }, select: { questionsGenerated: true } });
+        const callsBefore = deps.generator.calls.length;
+        view = await nextRound(owner, bookId, sessionId, deps);
+        expect(deps.generator.calls.length).toBe(callsBefore);
+        const asked = view.round!.questions;
+        expect(asked).toHaveLength(1);
+        expect(asked[0]).toMatchObject({ text, editorAsked: true, origin: 'GENERATOR' });
+        const usageAfter = await prisma.usageMonth.findFirst({ where: { workspaceId: owner.workspaceId }, select: { questionsGenerated: true } });
+        expect((usageAfter?.questionsGenerated ?? 0) - (usageBefore?.questionsGenerated ?? 0)).toBe(1);
+        expect((await listEditorQuestions(editor, bookId, sessionId)).questions[0]).toMatchObject({ status: 'ASKED', questionId: asked[0].id });
+    });
+
+    it('a beta reader may not ask, and a question about another book\'s element is refused', async () => {
+        const beta = await inviteAndAccept(owner, 'BETA_READER', [bookId]);
+        const started = await startInterview(owner, bookId, { scope: 'ELEMENT', elementId, depth: 2, detail: 3 }, { generator: fakeGenerator(), embedder: stubQuestionEmbedder });
+        expect(await statusOf(queueEditorQuestion(beta, bookId, started.session.id, { elementId, fieldKey: 'wound', text: 'Why?' }))).toBe(403);
+        const other = (await createBook(owner, { title: 'Other' })).id;
+        const otherElement = (await createElement(owner, other, { kind: 'CHARACTER', name: 'Bram' })).id;
+        expect(await reasonOf(queueEditorQuestion(editor, bookId, started.session.id, { elementId: otherElement, fieldKey: 'wound', text: 'Why?' }))).toBe('ELEMENT_NOT_IN_SCOPE');
+    });
+
+    it('the writer or the interview\'s author withdraws a waiting question; another collaborator, even a co-author, does not', async () => {
+        const started = await startInterview(owner, bookId, { scope: 'ELEMENT', elementId, depth: 2, detail: 3 }, { generator: fakeGenerator(), embedder: stubQuestionEmbedder });
+        const q = await queueEditorQuestion(editor, bookId, started.session.id, { elementId, fieldKey: 'wound', text: 'Who taught her to lie?' });
+        const other = await inviteAndAccept(owner, 'EDITOR', [bookId]);
+        const co = await inviteAndAccept(owner, 'CO_AUTHOR', [bookId]);
+        expect(await statusOf(withdrawEditorQuestion(other, bookId, started.session.id, q.id))).toBe(403);
+        expect(await statusOf(withdrawEditorQuestion(co, bookId, started.session.id, q.id))).toBe(403);
+        expect((await withdrawEditorQuestion(editor, bookId, started.session.id, q.id)).status).toBe('WITHDRAWN');
+        const q2 = await queueEditorQuestion(editor, bookId, started.session.id, { elementId, fieldKey: 'wound', text: 'Who taught her to forgive?' });
+        expect((await withdrawEditorQuestion(owner, bookId, started.session.id, q2.id)).status).toBe('WITHDRAWN');
+    });
+
+    it('a collaborator lists its own questions; the author lists every one', async () => {
+        const started = await startInterview(owner, bookId, { scope: 'ELEMENT', elementId, depth: 2, detail: 3 }, { generator: fakeGenerator(), embedder: stubQuestionEmbedder });
+        const other = await inviteAndAccept(owner, 'EDITOR', [bookId]);
+        const mine = await queueEditorQuestion(editor, bookId, started.session.id, { elementId, fieldKey: 'wound', text: 'Mine: what scarred her?' });
+        const theirs = await queueEditorQuestion(other, bookId, started.session.id, { elementId, fieldKey: 'wound', text: 'Theirs: who failed her?' });
+        const seenByEditor = await listEditorQuestions(editor, bookId, started.session.id);
+        expect(seenByEditor.scope).toBe('MINE');
+        expect(seenByEditor.questions.map((q) => q.id)).toEqual([mine.id]);
+        expect(JSON.stringify(seenByEditor)).not.toContain('Theirs');
+        const seenByOwner = await listEditorQuestions(owner, bookId, started.session.id);
+        expect(seenByOwner.scope).toBe('ALL');
+        expect(seenByOwner.questions.map((q) => q.id).sort()).toEqual([mine.id, theirs.id].sort());
+        expect(seenByOwner.questions.every((q) => q.canWithdraw)).toBe(true);
+    });
+
+    it('an editor round keeps to the session\'s bounds: a session that ran its rounds ends, its queue left waiting and said', async () => {
+        // A fresh element: the book's earlier sessions asked about Ilse in these very words, and the hard repetition gate drops a repeat.
+        const fresh = (await createElement(owner, bookId, { kind: 'CHARACTER', name: 'Wenna' })).id;
+        const deps = { generator: fakeGenerator(), embedder: stubQuestionEmbedder };
+        const started = await startInterview(owner, bookId, { scope: 'ELEMENT', elementId: fresh, depth: 2, detail: 3, length: { mode: 'ROUNDS', rounds: 1 } }, deps);
+        const sessionId = started.session.id;
+        await queueEditorQuestion(editor, bookId, sessionId, { elementId: fresh, fieldKey: 'wound', text: 'One round only: what does she fear?' });
+        const view = await getInterview(owner, bookId, sessionId);
+        const closed = await closeRound(owner, bookId, sessionId, String(view.round!.number), { skipUnanswered: true });
+        // The one round is run: the session ends as it would, and asks no editor round past its length.
+        expect(closed.session.status).not.toBe('ACTIVE');
+        const session = await prisma.interviewSession.findUniqueOrThrow({ where: { id: sessionId }, select: { roundsRun: true, status: true } });
+        expect(session.roundsRun).toBe(1);
+        expect(await prisma.interviewRound.count({ where: { sessionId } })).toBe(1);
+        const listed = await listEditorQuestions(owner, bookId, sessionId);
+        expect(listed.questions.map((q) => q.status)).toEqual(['QUEUED']);
+        expect(listed.waitingAfterEnd).toBe(1);
+    });
+});
+
+describe('share links', () => {
+    let owner: WorkspaceRequestContext;
+    let bookId: string;
+    let ids: string[];
+
+    beforeAll(async () => {
+        owner = workspaceCtx(await createAccount());
+        bookId = (await createBook(owner, { title: 'Shared' })).id;
+        const ilse = await createElement(owner, bookId, { kind: 'CHARACTER', name: 'Ilse', summary: 'A keeper' });
+        await updateElementFields(owner, bookId, ilse.id, { baseVersion: 1, fields: [{ key: 'want', value: 'To keep the light burning.' }] });
+        const bram = await createElement(owner, bookId, { kind: 'CHARACTER', name: 'Bram' });
+        const research = await createElement(owner, bookId, { kind: 'RESEARCH', name: 'Research Only Zx' });
+        const style = await createElement(owner, bookId, { kind: 'STYLE', name: 'House Style Zx' });
+        const relation = await addRelation(owner, bookId, { fromElementId: ilse.id, toElementId: bram.id, type: 'related_to', note: 'Secret relation note Wqpz' });
+        await saveStoryMap(owner, bookId, 'relationship', {
+            expectedVersion: 0,
+            nodes: [
+                { elementId: ilse.id, x: 0, y: 0, w: 220, h: 88, lane: null },
+                { elementId: bram.id, x: 300, y: 0, w: 220, h: 88, lane: null },
+            ],
+            edges: [{ relationId: relation.id, sourceElementId: ilse.id, targetElementId: bram.id }],
+            freeform: [{ id: 'shape:note1', typeName: 'shape', type: 'note', x: 0, y: 200, props: { text: 'Sticky note Wqpz' } }],
+        });
+        ids = [owner.workspaceId, bookId, ilse.id, bram.id, research.id, style.id, relation.id];
+    });
+
+    const carriesNoId = (view: unknown) => {
+        const json = JSON.stringify(view);
+        for (const id of ids) expect(json).not.toContain(id);
+    };
+
+    it('opens signed out to the book\'s bible only — no ids, no research or style entry, relations without their notes — and the token is stored hashed', async () => {
+        const { url, link } = await createShareLink(owner, bookId, { subject: 'BIBLE' });
+        expect([link.includeRelationNotes, link.includeStickyNotes]).toEqual([false, false]);
+        const token = tokenOf(url);
+        const row = await prisma.shareLink.findUniqueOrThrow({ where: { id: link.id } });
+        expect(row.tokenHash).toBe(shareTokenHash(token));
+        const view = await openShareLink('anon', token);
+        if (view.subject !== 'BIBLE') throw new Error('expected the bible');
+        expect(view.elements.map((e) => e.name).sort()).toEqual(['Bram', 'Ilse']);
+        const ilse = view.elements.find((e) => e.name === 'Ilse')!;
+        expect(ilse.fields).toEqual([expect.objectContaining({ text: 'To keep the light burning.' })]);
+        expect(ilse.relations).toEqual([{ label: expect.any(String), other: 'Bram', note: null, fields: [] }]);
+        expect(view.relationNotes).toBe(false);
+        const json = JSON.stringify(view);
+        expect(json).not.toContain('Wqpz');
+        expect(json).not.toContain(' Zx');
+        carriesNoId(view);
+        const audits = await prisma.auditLog.findMany({ where: { workspaceId: owner.workspaceId, action: { in: ['SHARE_LINK_CREATED', 'SHARE_LINK_REVOKED'] } }, select: { action: true } });
+        expect(audits.map((a) => a.action)).toContain('SHARE_LINK_CREATED');
+    });
+
+    it('a bible link made with relation notes shows them, and nothing else more (D46 answer 3)', async () => {
+        const { url, link } = await createShareLink(owner, bookId, { subject: 'BIBLE', includeRelationNotes: true });
+        expect(link.includeRelationNotes).toBe(true);
+        const view = await openShareLink('anon', tokenOf(url));
+        if (view.subject !== 'BIBLE') throw new Error('expected the bible');
+        expect(view.relationNotes).toBe(true);
+        const notes = view.elements.flatMap((e) => e.relations.map((r) => r.note));
+        expect(notes).toEqual(['Secret relation note Wqpz', 'Secret relation note Wqpz']);
+        expect(JSON.stringify(view)).not.toContain('Sticky note');
+        carriesNoId(view);
+    });
+
+    it('a map link draws nodes and edges by alias, never the sticky notes or relation notes unless made with them', async () => {
+        const plain = await createShareLink(owner, bookId, { subject: 'MAP', mapKind: 'RELATIONSHIP' });
+        const view = await openShareLink('anon', tokenOf(plain.url));
+        if (view.subject !== 'MAP') throw new Error('expected a map');
+        expect(view.map.freeform).toEqual([]);
+        expect(view.map.nodes.map((n) => n.elementId)).toEqual(['n1', 'n2']);
+        expect(view.map.edges).toEqual([expect.objectContaining({ relationId: 'e1', sourceElementId: 'n1', targetElementId: 'n2' })]);
+        expect([view.relationNotes, view.stickyNotes]).toEqual([null, null]);
+        expect(JSON.stringify(view)).not.toContain('Wqpz');
+        carriesNoId(view);
+
+        const full = await createShareLink(owner, bookId, { subject: 'MAP', mapKind: 'RELATIONSHIP', includeRelationNotes: true, includeStickyNotes: true });
+        const fullView = await openShareLink('anon', tokenOf(full.url));
+        if (fullView.subject !== 'MAP') throw new Error('expected a map');
+        expect(fullView.stickyNotes).toEqual(['Sticky note Wqpz']);
+        expect(fullView.relationNotes).toEqual([{ from: 'Ilse', label: expect.any(String), to: 'Bram', note: 'Secret relation note Wqpz', fields: [] }]);
+        expect(fullView.map.freeform).toEqual([]);
+        carriesNoId(fullView);
+    });
+
+    it('sticky notes are a map\'s alone', async () => {
+        expect(await reasonOf(createShareLink(owner, bookId, { subject: 'BIBLE', includeStickyNotes: true }))).toBe('STICKY_NOTES_NOT_A_MAP');
+    });
+
+    it('counts each open of a live link, and only of a live one (D46 answer 13)', async () => {
+        const { url, link } = await createShareLink(owner, bookId, { subject: 'BIBLE' });
+        const viewsOf = async () => (await listShareLinks(owner, bookId)).links.find((l) => l.id === link.id)!.viewCount;
+        expect(await viewsOf()).toBe(0);
+        await openShareLink('anon', tokenOf(url));
+        await openShareLink('anon', tokenOf(url));
+        expect(await viewsOf()).toBe(2);
+        await revokeShareLink(owner, bookId, link.id);
+        expect(await reasonOf(openShareLink('anon', tokenOf(url)))).toBe('SHARE_REVOKED');
+        expect(await viewsOf()).toBe(2);
+        // Nothing of the viewer is kept: the row holds a number, and the open wrote no audit row.
+        const opened = await prisma.auditLog.count({ where: { workspaceId: owner.workspaceId, entityId: link.id } });
+        expect(opened).toBe(2);
+    });
+
+    it('revoked and expired links answer 410 by name; an unknown token 404', async () => {
+        const revoked = await createShareLink(owner, bookId, { subject: 'BIBLE' });
+        await revokeShareLink(owner, bookId, revoked.link.id);
+        expect(await reasonOf(openShareLink('anon', tokenOf(revoked.url)))).toBe('SHARE_REVOKED');
+        const expired = await createShareLink(owner, bookId, { subject: 'BIBLE', days: 1 });
+        await prisma.$executeRaw`UPDATE "ShareLink" SET "createdAt" = (now() AT TIME ZONE 'UTC') - interval '2 days', "expiresAt" = (now() AT TIME ZONE 'UTC') - interval '1 second' WHERE id = ${expired.link.id}`;
+        expect(await reasonOf(openShareLink('anon', tokenOf(expired.url)))).toBe('SHARE_EXPIRED');
+        expect(await reasonOf(openShareLink('anon', 'B'.repeat(43)))).toBe('SHARE_NOT_FOUND');
+    });
+
+    it('a deleted book\'s link opens nothing; the sample book cannot be shared', async () => {
+        const doomed = (await createBook(owner, { title: 'Doomed' })).id;
+        const { url } = await createShareLink(owner, doomed, { subject: 'BIBLE' });
+        await deleteBook(owner, doomed);
+        expect(await reasonOf(openShareLink('anon', tokenOf(url)))).toBe('SHARE_GONE');
+        const sample = await createSampleBook(owner);
+        expect(await reasonOf(createShareLink(owner, sample.bookId, { subject: 'BIBLE' }))).toBe('SAMPLE_BOOK_NOT_SHAREABLE');
+    });
+
+    it('a link of workspace A never opens a book of workspace B', async () => {
+        const other = workspaceCtx(await createAccount());
+        const theirs = (await createBook(other, { title: 'Theirs' })).id;
+        await createElement(other, theirs, { kind: 'CHARACTER', name: 'Theirs Only' });
+        const mine = await createShareLink(owner, bookId, { subject: 'BIBLE' });
+        const view = await openShareLink('anon', tokenOf(mine.url));
+        expect(JSON.stringify(view)).not.toContain('Theirs Only');
+    });
+});
+
+describe('presence', () => {
+    it('members on the same element see each other by name; a collaborator without the book records nothing', async () => {
+        const owner = workspaceCtx(await createAccount({ name: 'Owner Person' }));
+        const bookId = (await createBook(owner, { title: 'Here' })).id;
+        const other = (await createBook(owner, { title: 'There' })).id;
+        const elementId = (await createElement(owner, bookId, { kind: 'CHARACTER', name: 'Ilse' })).id;
+        const editor = await inviteAndAccept(owner, 'EDITOR', [bookId]);
+        expect((await recordPresence(owner, bookId, `element:${elementId}`)).others).toEqual([]);
+        const seen = await recordPresence(editor, bookId, `element:${elementId}`);
+        expect(seen.others).toEqual([{ userId: owner.userId, name: 'Owner Person' }]);
+        expect(await statusOf(recordPresence(editor, other, 'map:RELATIONSHIP'))).toBe(404);
+        expect(await reasonOf(recordPresence(owner, bookId, 'element:../../x'))).toBe('PRESENCE_SUBJECT_INVALID');
+    });
+});
+
+it('the collaborator role table is the one the memberships carry', async () => {
+    expect(COLLABORATOR_ROLE).toEqual({ CO_AUTHOR: 'EDITOR', EDITOR: 'READER', BETA_READER: 'READER' });
+});

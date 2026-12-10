@@ -109,7 +109,7 @@ async function viewIn(db: PrismaTx, ctx: WorkspaceRequestContext): Promise<Onboa
 
 /** The member's onboarding as it stands (`bible.view`). A read: it writes nothing. */
 export async function getOnboarding(ctx: WorkspaceRequestContext): Promise<OnboardingView> {
-    await assertPermission(ctx, 'bible.view');
+    await assertPermission(ctx, 'workspace.shared');
     return runInWorkspaceContext(ctx, (db) => viewIn(db, ctx));
 }
 
@@ -118,7 +118,7 @@ export async function getOnboarding(ctx: WorkspaceRequestContext): Promise<Onboa
  * who has not skipped it. A read; never a refusal (a reader simply gets the books list).
  */
 export async function shouldWelcome(ctx: WorkspaceRequestContext): Promise<boolean> {
-    if (!ctx.permissions.bible.edit) return false;
+    if (!ctx.permissions.books.create) return false;
     return runInWorkspaceContext(ctx, async (db) => {
         if ((await BookRepository.countLiveWithSample(db, ctx.workspaceId)) > 0) return false;
         const row = await OnboardingRepository.find(db, ctx.workspaceId, ctx.userId);
@@ -132,7 +132,7 @@ export async function shouldWelcome(ctx: WorkspaceRequestContext): Promise<boole
  * book is live is 409 ALREADY_STARTED with the same ids, writing nothing.
  */
 export async function startOnboarding(ctx: WorkspaceRequestContext, input: unknown): Promise<OnboardingStarted> {
-    await assertPermission(ctx, 'bible.edit');
+    await assertPermission(ctx, 'books.create');
     const parsed = OnboardingStartInput.parse(input);
     const concept = plainBlock(parsed.concept);
     if (concept.length === 0) throw new ValidationError('Tell us about your book first.', { reason: 'CONCEPT_EMPTY' });
@@ -246,7 +246,7 @@ export interface SampleBookDeps {
  * book (the triggers), and every nightly job leaves it out.
  */
 export async function createSampleBook(ctx: WorkspaceRequestContext, deps: SampleBookDeps = {}): Promise<{ bookId: string }> {
-    await assertPermission(ctx, 'bible.edit');
+    await assertPermission(ctx, 'books.create');
     const bundle = sampleBookBundle();
     const data = bookWrite({ title: SAMPLE_BOOK_TITLE, logline: bundle.book.logline, genre: bundle.book.genre, audience: bundle.book.audience, targetLength: bundle.book.targetLength }) as BookWrite & {
         title: string;

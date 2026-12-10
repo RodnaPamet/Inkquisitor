@@ -4,7 +4,7 @@
  *
  *   GET  the stored layer, what it resolves to with the code defaults beneath
  *        it (`effective`, `sources`) and what those dials do (`effects`)
- *        (`bible.view`)
+ *        (`workspace.shared`: full members, never a collaborator; the 7.3 review)
  *   PUT  replace the layer (`bible.edit`):
  *        { "depth"?: 1..5, "detail"?: 1..5, "personaKeys"?: ["socratic", …] (at most 3),
  *          "offerRecommended"?: bool, "preferChoice"?: bool } — a key left out or null
@@ -17,7 +17,7 @@ import { requirePermission } from '@/lib/security/permission-middleware';
 import { getWorkspaceInterviewDefaults, setWorkspaceInterviewDefaults } from '@/app-layer/usecases/interview-defaults';
 
 export const GET = withApiErrorHandling(
-    requirePermission('bible.view', async (_req, _args, ctx) => NextResponse.json({ defaults: await getWorkspaceInterviewDefaults(ctx) })),
+    requirePermission('workspace.shared', async (_req, _args, ctx) => NextResponse.json({ defaults: await getWorkspaceInterviewDefaults(ctx) })),
 );
 
 export const PUT = withApiErrorHandling(

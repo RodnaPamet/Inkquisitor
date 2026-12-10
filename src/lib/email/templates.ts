@@ -3,10 +3,11 @@
  * text body and an HTML body.
  *
  * WHAT AN EMAIL MAY CARRY (rule 4). An email leaves the deployment and sits in a mailbox we do not control, so no
- * template takes a word an author wrote: no book title, no element name, no concept, no answer, no workspace name and
- * no person's name. The inputs are typed to what is allowed — counts, a whole number of days, the bible's own kind
- * and field LABELS (the templates' words, `REMINDER_TOPIC_NAMES`), and links this deployment built. A link names no
- * workspace: `/` sends a signed-in person to their own.
+ * template takes a word an author wrote beyond the two the owner decided: the reminder's one element NAME
+ * (`REMINDER_TOPIC_NAMES`, 7.2) and the invitation's INVITER's display name (D46 answer 6), each cleaned to one line
+ * by `emailNameLine` and left out whole when it would read as a link. Never a book title, concept, answer or workspace
+ * name. The other inputs are counts, a whole number of days, the bible's own kind and field LABELS, and links this
+ * deployment built. A link names no workspace: `/` sends a signed-in person to their own.
  *
  * The wording is the catalogue's (`messages/en.json`, `emails`), filled by `fill` (a `{name}` placeholder each);
  * HTML is built from the same lines with every value escaped. English only (D12).
@@ -15,6 +16,7 @@ import messages from '../../../messages/en.json';
 import type { EmailMessage } from '@/lib/mailer';
 import { addressesIn } from '@/lib/text/url-mentions';
 import { truncateGraphemes } from '@/lib/text/truncate';
+import { INVITE_INVITER_NAME_MAX } from '@/lib/collaboration/vocabulary';
 import { REMINDER_ELEMENT_NAME_MAX, type LifecycleEmailCategory } from './vocabulary';
 
 type Catalogue = typeof messages.emails;
@@ -74,6 +76,23 @@ export function welcomeEmail(to: string, input: { appUrl: string }): EmailMessag
     });
 }
 
+/**
+ * An invitation to collaborate (Phase 7.3, D46). It names its INVITER (answer 6: "<Name> invited you to collaborate on
+ * Inkquisitor"), cleaned as a reminder's element name is (`inviterNameForEmail`), and nothing else anybody wrote: no
+ * workspace name, no book title. With no printable name it says "An author". Its link's token rides in the URL's
+ * fragment (`/invite#t=…`) so no server log, proxy or `Referer` ever carries it.
+ */
+export function inviteEmail(to: string, input: { inviteUrl: string; days: number; inviterName?: string | null }): EmailMessage {
+    const name = inviterNameForEmail(input.inviterName);
+    return compose(to, {
+        // `fill` substitutes once and never re-reads its output, so a name holding "{days}" stays those characters.
+        subject: name === null ? T.invite.subject : fill(T.invite.subjectNamed, { name }),
+        lines: [name === null ? T.invite.intro : fill(T.invite.introNamed, { name }), fill(T.invite.how, { days: Math.max(1, Math.floor(input.days)) })],
+        link: { label: T.invite.action, url: input.inviteUrl },
+        after: [T.invite.ignore],
+    });
+}
+
 // ─── Lifecycle emails ──────────────────────────────────────────────
 
 export interface LifecycleLinks {
@@ -111,6 +130,16 @@ export interface ReminderTopic {
 const DOTTED_WORD = /[\p{L}\p{N}][.。．｡]\p{L}{2,}/u;
 
 export function reminderElementName(name: string | null | undefined): string | null {
+    return emailNameLine(name, REMINDER_ELEMENT_NAME_MAX);
+}
+
+/** An inviter's display name as an invitation prints it (D46 answer 6): the reminder's cleaning, to `INVITE_INVITER_NAME_MAX`. */
+export function inviterNameForEmail(name: string | null | undefined): string | null {
+    return emailNameLine(name, INVITE_INVITER_NAME_MAX);
+}
+
+/** THE one cleaning of a name an email prints (see `reminderElementName`): one line, NFC, no control or direction characters, never a link, cut by graphemes. */
+function emailNameLine(name: string | null | undefined, max: number): string | null {
     if (typeof name !== 'string') return null;
     const line = name
         .normalize('NFC')
@@ -127,7 +156,7 @@ export function reminderElementName(name: string | null | undefined): string | n
     // ANY dotted word ending in two or more letters, not only the top-level domains `addressesIn` knows: a mail app
     // links "evil.zip" and "evil.finance" as readily as "evil.com". ("Dr. Marrow" and "J.R.R. Tolkien" are no such word.)
     if (DOTTED_WORD.test(read)) return null;
-    return truncateGraphemes(line, REMINDER_ELEMENT_NAME_MAX);
+    return truncateGraphemes(line, max);
 }
 
 function reminderTopicLine(topic: ReminderTopic | null): string {

@@ -25,6 +25,7 @@
 import type { BibleElementKind } from '@prisma/client';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { BookRepository } from '@/app-layer/repositories/book.repository';
+import { assertBookInScope } from '@/app-layer/policies/book-scope.policy';
 import { BibleElementRepository, BibleFieldRepository, BibleVersionRepository } from '@/app-layer/repositories/bible.repository';
 import type { PrismaTx } from '@/lib/db/rls-middleware';
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors/types';
@@ -39,12 +40,15 @@ import { CHANGE_SUMMARY_MAX, CUSTOM_LABEL_MAX } from '@/app-layer/schemas/bible'
 // ─── Lookups ────────────────────────────────────────────────────────
 
 export async function requireBook(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string) {
+    // Phase 7.3 (D46): a collaborator reaches only its granted books; another is the 404 a missing book gets.
+    assertBookInScope(ctx, bookId);
     const book = await BookRepository.find(db, ctx.workspaceId, bookId);
     if (!book) throw new NotFoundError('Book not found.');
     return book;
 }
 
 export async function requireElement(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, elementId: string) {
+    assertBookInScope(ctx, bookId);
     const element = await BibleElementRepository.find(db, ctx.workspaceId, bookId, elementId);
     if (!element) throw new NotFoundError('Element not found.');
     return element;

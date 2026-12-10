@@ -85,6 +85,7 @@ function initialPick(q: QuestionView): string | number | null {
 export const QuestionCard = forwardRef<QuestionCardHandle, QuestionCardProps>(function QuestionCard(props, ref) {
     const { ids, question: q, number, about, personaName, canEdit, answerable, onChanged, onRephrased, onAdvance } = props;
     const t = useTranslations('interview.card');
+    const tCollab = useTranslations('collaboration.editorQuestions');
     const tKind = useTranslations('interview.kinds');
     const errorMessage = useInterviewErrorMessage();
     const cardRef = useRef<HTMLElement | null>(null);
@@ -315,6 +316,12 @@ export const QuestionCard = forwardRef<QuestionCardHandle, QuestionCardProps>(fu
                 {q.mode === 'CHALLENGE' ? <StatusBadge variant="warning">{t('challenge')}</StatusBadge> : null}
                 {/* Phase 4.4 (D30): which generator asked, when it was not the frontier (a follow-up, a relationship, a source, continuity). */}
                 {q.generator !== 'FRONTIER' ? <StatusBadge variant="neutral" data-testid="generator-badge">{t(`generatorBadge.${q.generator}`)}</StatusBadge> : null}
+                {/* Phase 7.3 (D46): a collaborator wrote this question; it is asked exactly as written. */}
+                {q.editorAsked ? (
+                    <StatusBadge variant="info" data-testid="editor-question-badge">
+                        {tCollab('badge')}
+                    </StatusBadge>
+                ) : null}
                 {/* Owner decision 2026-11-26 (B): a series source's fact is decided for every book that draws on that source. */}
                 {q.generator === 'SOURCES' && q.angle === 'SERIES' ? (
                     <span data-testid="series-fact">

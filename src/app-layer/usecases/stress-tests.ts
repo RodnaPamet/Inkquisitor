@@ -58,7 +58,7 @@ import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
 import { AppError, ConflictError, NotFoundError, ServiceUnavailableError } from '@/lib/errors/types';
 import type { PackRecordMode } from '@/lib/interview/pack-records-config';
 import { logger } from '@/lib/observability/logger';
-import { getPermissionsForRole } from '@/lib/permissions';
+import { memberContext } from '@/app-layer/member-context';
 import { chargeModelCalls } from '@/lib/security/model-call-rate-limit';
 import { fitStressInput, stressTestWorstCase } from '@/lib/stress-test/cost';
 import { shownText, type ShownRef, type StressCoverage, type StressInputSources } from '@/lib/stress-test/input';
@@ -87,7 +87,7 @@ import { modelUnavailableReason } from './model-calls';
 import { bookSourceSet } from './source-common';
 import { assembleSourceContext } from './source-retrieval';
 import { UsageRepository } from '@/app-layer/repositories/billing.repository';
-import { assertFeature, featureAllowed } from './entitlements';
+import { assertFeature, featureAllowed, memberMayStillAct } from './entitlements';
 import { periodStartOf } from '@/lib/ai/call-record';
 import { assertBookWritable, requireWritableBook } from './book-writability';
 
@@ -405,8 +405,10 @@ export async function executeStressTest(payload: { workspaceId: string; stressTe
         if (!(await featureAllowed(db, payload.workspaceId, 'STRESS_TEST'))) return { test, ctx: null, skip: 'PLAN_EXCLUDES_STRESS_TEST' as const };
         const slug = await WorkspaceRepository.findSlug(db, payload.workspaceId);
         const membership = test.requestedById ? await MembershipRepository.findForUser(db, payload.workspaceId, test.requestedById) : null;
-        if (!slug || !membership || !test.requestedById || !getPermissionsForRole(membership.role).bible.edit) return { test, ctx: null, skip: 'NO_ACTOR' as const };
-        const ctx: WorkspaceRequestContext = { requestId: scope.requestId, userId: test.requestedById, workspaceId: payload.workspaceId, workspaceSlug: slug, role: membership.role, permissions: getPermissionsForRole(membership.role) };
+        if (!slug || !membership || !test.requestedById) return { test, ctx: null, skip: 'NO_ACTOR' as const };
+        // Phase 7.3 (D46): built as the requests are, so a collaborator's test is held to its granted books.
+        const ctx: WorkspaceRequestContext = memberContext({ requestId: scope.requestId, userId: test.requestedById, workspaceId: payload.workspaceId, workspaceSlug: slug }, membership);
+        if (!ctx.permissions.bible.edit || !(await memberMayStillAct(db, ctx))) return { test, ctx: null, skip: 'NO_ACTOR' as const };
         return { test, ctx, skip: null };
     });
     if (!looked) return { ran: false, outcome: null };

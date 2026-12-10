@@ -11,7 +11,9 @@
  *   an unknown type, or a target kind the type does not list   400 RELATION_TYPE_NOT_ALLOWED
  *   an element related to itself                               400 SELF_RELATION
  *   two elements of different books                            400 CROSS_BOOK (the database's
- *                                                              composite foreign keys refuse it too)
+ *                                                              composite foreign keys refuse it too); an
+ *                                                              element of a book outside a collaborator's
+ *                                                              grant is the unknown id's 404 instead (D46)
  *   the same relation twice (for a type that reads the same    409 RELATION_EXISTS
  *   both ways, in either direction)
  *
@@ -44,6 +46,7 @@ import { BibleElementRepository, BibleRelationRepository, BibleRelationVersionRe
 import { CHANGE_SUMMARY_MAX, RELATION_NOTE_MAX, RelationCreateInput, RelationFieldsUpdateInput } from '@/app-layer/schemas/bible';
 import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors/types';
+import { bookInScope } from '@/app-layer/policies/book-scope.policy';
 import type { FieldValue } from '@/lib/bible/field-values';
 import type { RelationFieldDef } from '@/lib/bible/template-schema';
 import { getRelationType, isSymmetric, relationAllowed, relationFieldDefs } from '@/lib/bible/templates';
@@ -104,7 +107,9 @@ export async function createRelationInTx(
     const ends = [];
     for (const id of [input.fromElementId, input.toElementId]) {
         const el = await BibleElementRepository.findInWorkspace(db, ctx.workspaceId, id);
-        if (!el) throw new NotFoundError('Element not found.');
+        // An element of a book outside a collaborator's grant is answered as one that does not exist (D46): the 404 an
+        // unknown id gets, never CROSS_BOOK, which would say the id names an element of some other book.
+        if (!el || !bookInScope(ctx, el.bookId)) throw new NotFoundError('Element not found.');
         if (el.bookId !== bookId) throw new ValidationError('Both elements must belong to this book.', { reason: 'CROSS_BOOK' });
         ends.push(el);
     }

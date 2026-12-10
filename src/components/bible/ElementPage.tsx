@@ -29,6 +29,8 @@ import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { Sparkles, Trash2 } from 'lucide-react';
 import { EntityDetailLayout } from '@/components/layout/EntityDetailLayout';
+import { CommentsPanel } from '@/components/collaboration/CommentsPanel';
+import { PresenceBadge } from '@/components/collaboration/PresenceBadge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { FormField } from '@/components/ui/form-field';
@@ -72,6 +74,11 @@ export interface ElementPageProps {
      * lose parts to make room (owner decision 2026-12-05). Defaults to `canEdit`.
      */
     canDelete?: boolean;
+    /**
+     * Phase 7.3 (D46): the element's comment threads (shown when the viewer may read comments; `comments.view`) and
+     * whether the viewer may write and resolve them. Omitted, no comments and no presence are shown.
+     */
+    collaboration?: { comments: { canWrite: boolean; canResolve: boolean } | null };
 }
 
 type Tab = 'fields' | 'history';
@@ -87,7 +94,7 @@ const detailsOf = (e: ElementView): Details => ({ name: e.name, status: e.status
 const valuesOf = (e: ElementView) => new Map<string, FieldValue | null>(e.fields.map((f) => [f.key, f.value as FieldValue | null]));
 
 export function ElementPage(props: ElementPageProps) {
-    const { workspaceSlug, book, fieldDefs, kindLabels, relationOptions, canEdit, canDelete = canEdit, versionPageSize, mapPreviews = [] } = props;
+    const { workspaceSlug, book, fieldDefs, kindLabels, relationOptions, canEdit, canDelete = canEdit, versionPageSize, mapPreviews = [], collaboration } = props;
     const t = useTranslations('bible.element');
     const tDetails = useTranslations('bible.details');
     const tStatus = useTranslations('bible.status');
@@ -299,6 +306,7 @@ export function ElementPage(props: ElementPageProps) {
                     <StatusBadge variant="neutral">{tStatus(details.status)}</StatusBadge>
                     {canEdit ? <SaveStatus state={autosave.state} error={autosave.error ? errorMessage(autosave.error.reason) : null} onRetry={() => void autosave.flush()} /> : null}
                     {element.relationsTruncated ? <StatusBadge variant="warning">{t('relationsTruncated')}</StatusBadge> : null}
+                    {collaboration ? <PresenceBadge workspaceSlug={workspaceSlug} bookId={book.id} subject={`element:${element.id}`} /> : null}
                 </div>
             }
             actions={
@@ -346,6 +354,17 @@ export function ElementPage(props: ElementPageProps) {
                     {element.kind === 'PLOT_BEAT' ? (
                         <Card className="p-5">
                             <BeatScenesList workspaceSlug={workspaceSlug} bookId={book.id} elementId={element.id} />
+                        </Card>
+                    ) : null}
+                    {collaboration?.comments ? (
+                        <Card className="p-5">
+                            <CommentsPanel
+                                workspaceSlug={workspaceSlug}
+                                bookId={book.id}
+                                subject={{ type: 'ELEMENT', id: element.id }}
+                                canWrite={collaboration.comments.canWrite}
+                                canResolve={collaboration.comments.canResolve}
+                            />
                         </Card>
                     ) : null}
                     {mapPreviews.map((p) => (

@@ -127,7 +127,7 @@ describe('the sample book is read-only', () => {
         expect((await searchBook(ctx, bookId, { q: sampleBookBundle().elements[1].name.split(' ')[0] })).hits.length).toBeGreaterThan(0);
 
         // What a page is told: nobody edits, nobody deletes a part, and the notice is the sample's own, not the plan's.
-        expect(await bookEditAccess(ctx, bookId)).toEqual({ canEdit: false, readOnlyOnPlan: false, canDeleteParts: false, sample: true });
+        expect(await bookEditAccess(ctx, bookId)).toEqual({ canEdit: false, readOnlyOnPlan: false, canDeleteParts: false, sample: true, canComment: false });
         expect(await bookReadOnlyNotice(ctx, bookId)).toEqual({ sample: true });
         expect([...(await readOnlyBookIds(ctx))]).toEqual([]);
         expect(await runInWorkspaceContext(ctx, (db) => bookIsWritable(db, ctx.workspaceId, bookId))).toBe(false);
@@ -150,7 +150,7 @@ describe('the sample book is read-only', () => {
         await createSampleBook(ctx);
         const own = await createBook(ctx, { title: 'Mine' });
         await createElement(ctx, own.id, { kind: 'CHARACTER', name: 'Ada Vell' });
-        expect(await bookEditAccess(ctx, own.id)).toEqual({ canEdit: true, readOnlyOnPlan: false, canDeleteParts: true, sample: false });
+        expect(await bookEditAccess(ctx, own.id)).toEqual({ canEdit: true, readOnlyOnPlan: false, canDeleteParts: true, sample: false, canComment: true });
         expect(await bookReadOnlyNotice(ctx, own.id)).toBeNull();
     });
 });

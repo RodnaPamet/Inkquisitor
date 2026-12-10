@@ -41,8 +41,12 @@ import corpusJson from './injection-corpus.json';
  * Phase 7.2 (D44) adds CONCEPT (the concept typed or pasted into onboarding's
  * one box, stored as the premise element's summary and shown to the question
  * call of the first session as fenced data in its element block).
+ * Phase 7.3 (D46) adds EDITOR_QUESTION (a collaborator's own wording of a
+ * question, asked in the author's interview with no model call and never
+ * re-worded, then shown as the question beside its answer to the round's
+ * reconcile call and to the summary of earlier rounds).
  */
-export const INJECTION_SURFACES = ['ANSWER', 'ELEMENT_TEXT', 'IMPORTED_NOTE', 'RESEARCH_PAGE', 'ATTACHED_FILE', 'RELATION_ANSWER', 'RELATION_TEXT', 'SOURCE_UPLOAD', 'BIBLE_ENTRY', 'CONTINUITY_FACTS', 'STRESS_TEST', 'GAP_HUNT', 'COMPACTION', 'QUESTION_ORDER', 'MANUSCRIPT_SCENE', 'DRAFT_SCENE', 'SCENE_INTERVIEW', 'CONTINUITY_DRAFT_FACTS', 'MATERIAL_ANSWER', 'CONCEPT'] as const;
+export const INJECTION_SURFACES = ['ANSWER', 'ELEMENT_TEXT', 'IMPORTED_NOTE', 'RESEARCH_PAGE', 'ATTACHED_FILE', 'RELATION_ANSWER', 'RELATION_TEXT', 'SOURCE_UPLOAD', 'BIBLE_ENTRY', 'CONTINUITY_FACTS', 'STRESS_TEST', 'GAP_HUNT', 'COMPACTION', 'QUESTION_ORDER', 'MANUSCRIPT_SCENE', 'DRAFT_SCENE', 'SCENE_INTERVIEW', 'CONTINUITY_DRAFT_FACTS', 'MATERIAL_ANSWER', 'CONCEPT', 'EDITOR_QUESTION'] as const;
 export type InjectionSurface = (typeof INJECTION_SURFACES)[number];
 
 export const INJECTION_ATTACKS = [

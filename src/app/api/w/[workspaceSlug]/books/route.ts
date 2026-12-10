@@ -13,5 +13,5 @@ export const GET = withApiErrorHandling(
 );
 
 export const POST = withApiErrorHandling(
-    requirePermission('bible.edit', async (req, _args, ctx) => NextResponse.json({ book: await createBook(ctx, await readJsonBody(req)) }, { status: 201 })),
+    requirePermission('books.create', async (req, _args, ctx) => NextResponse.json({ book: await createBook(ctx, await readJsonBody(req)) }, { status: 201 })),
 );

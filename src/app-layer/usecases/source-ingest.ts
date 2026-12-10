@@ -52,7 +52,8 @@ import { nameKey } from '@/lib/enrichment/validate';
 import { RateLimitedError } from '@/lib/errors/types';
 import type { PackRecordMode } from '@/lib/interview/pack-records-config';
 import { logger } from '@/lib/observability/logger';
-import { getPermissionsForRole } from '@/lib/permissions';
+import { memberContext } from '@/app-layer/member-context';
+import { memberMayStillAct } from './entitlements';
 import { chargeModelCalls } from '@/lib/security/model-call-rate-limit';
 import { chunkCost } from '@/lib/sources/cost';
 import type { FactExtractor } from '@/lib/sources/extractor';
@@ -226,14 +227,10 @@ export async function executeSourceIngest(payload: { workspaceId: string; source
         const slug = await WorkspaceRepository.findSlug(db, payload.workspaceId);
         const membership = source.requestedById ? await MembershipRepository.findForUser(db, payload.workspaceId, source.requestedById) : null;
         if (!slug || !membership || !source.requestedById) return { source, ctx: null };
-        const ctx: WorkspaceRequestContext = {
-            requestId: scope.requestId,
-            userId: source.requestedById,
-            workspaceId: payload.workspaceId,
-            workspaceSlug: slug,
-            role: membership.role,
-            permissions: getPermissionsForRole(membership.role),
-        };
+        // Phase 7.3 (D46): a collaborator's ingestion is held to its granted books, as its requests are.
+        const ctx: WorkspaceRequestContext = memberContext({ requestId: scope.requestId, userId: source.requestedById, workspaceId: payload.workspaceId, workspaceSlug: slug }, membership);
+        // And to the plan: a collaborator whose workspace no longer includes collaborators no longer acts.
+        if (!(await memberMayStillAct(db, ctx))) return { source, ctx: null };
         return { source, ctx };
     });
     const source = claimed.source;

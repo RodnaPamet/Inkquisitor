@@ -1,9 +1,10 @@
 /**
  * A book's bible, exported (Phase 1.3): as a zipped Markdown bundle
  * (`src/lib/bible/bundle-format.ts`) or as one PDF
- * (`src/lib/bible/bible-pdf.ts`). Both need `bible.view`, read the whole
- * bible in one transaction, and write an audit row (format and counts, no
- * text).
+ * (`src/lib/bible/bible-pdf.ts`). Both need `bible.export` (Phase 7.3, D46
+ * answer 11: every full member and a co-author; an editor collaborator and a
+ * beta reader read the bible and never take it away), read the whole bible in
+ * one transaction, and write an audit row (format and counts, no text).
  *
  * WHAT IS EXPORTED. The book's details; every element with its columns, its
  * filled fields whose keys the kind's CURRENT template has (a value stored
@@ -12,7 +13,10 @@
  * relation, written once, in the file of the element that stores it. Version
  * history is not exported: a bundle is the bible as it stands. And, EXPORT-ONLY
  * (6.H-a, #91), the newest version of each submission material of the book and
- * the workspace's author bio, as Markdown for reading under `materials/`: the
+ * the workspace's author bio, as Markdown for reading under `materials/` (the
+ * materials only for a reader of the book's materials, `bible.view`, and the
+ * BIO only for a full member, `workspace.shared`: the bio is the workspace's,
+ * and a collaborator never reads it, in a bundle or anywhere else; 7.3): the
  * manifest declares the directory export-only and the import skips it, so a
  * material is never written from a file (it is drafted from its own answers,
  * D40). Query-letter variants are not carried: each is one agent's line over a
@@ -125,8 +129,13 @@ export async function readBibleBundle(db: PrismaTx, ctx: WorkspaceRequestContext
     };
 }
 
-/** The newest version of each of the book's materials, in the kinds' order, then the workspace's author bio (6.H-a, #91). */
+/**
+ * The newest version of each of the book's materials, in the kinds' order, then the workspace's author bio (6.H-a,
+ * #91) — each only for a caller who may read it anywhere else (Phase 7.3): the materials under `bible.view` (the
+ * materials page's key), the bio under `workspace.shared` (a full member's; never a collaborator's).
+ */
 async function readBundleMaterials(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string): Promise<BundleMaterial[]> {
+    if (!ctx.permissions.bible.view) return [];
     const newest = new Map((await MaterialVersionRepository.latestOfEach(db, ctx.workspaceId, bookId)).map((v) => [v.kind as MaterialKind, v] as const));
     const out: BundleMaterial[] = [];
     const add = (kind: MaterialKind, versionNumber: number, content: string) =>
@@ -135,7 +144,7 @@ async function readBundleMaterials(db: PrismaTx, ctx: WorkspaceRequestContext, b
         const v = newest.get(kind);
         if (v) add(kind, v.versionNumber, v.content);
     }
-    const bio = await AuthorBioVersionRepository.latest(db, ctx.workspaceId);
+    const bio = ctx.permissions.workspace.shared ? await AuthorBioVersionRepository.latest(db, ctx.workspaceId) : null;
     if (bio) add('AUTHOR_BIO', bio.versionNumber, bio.content);
     return out;
 }
@@ -152,7 +161,7 @@ function fileNameFor(title: string, ext: string): string {
 }
 
 export async function exportBibleBundle(ctx: WorkspaceRequestContext, bookId: string): Promise<BibleExport> {
-    await assertPermission(ctx, 'bible.view');
+    await assertPermission(ctx, 'bible.export');
     const bundle = await runInWorkspaceContext(ctx, async (db) => {
         const data = await readBibleBundle(db, ctx, bookId);
         await logEvent(
@@ -211,7 +220,7 @@ function importableZip(files: ReadonlyMap<string, string>): Uint8Array {
 }
 
 export async function exportBiblePdf(ctx: WorkspaceRequestContext, bookId: string, now: Date = new Date()): Promise<BibleExport> {
-    await assertPermission(ctx, 'bible.view');
+    await assertPermission(ctx, 'bible.export');
     const { bundle, workspaceName, byline } = await runInWorkspaceContext(ctx, async (db) => {
         // Phase 7.1 (D43): the bible as a PDF is a paid plan's export; its Markdown bundle is every plan's.
         await assertFeature(db, ctx, 'EXPORTS_ALL');

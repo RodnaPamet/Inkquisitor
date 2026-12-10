@@ -60,7 +60,8 @@ import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
 import { sameFieldValue, type FieldValue } from '@/lib/bible/field-values';
 import type { PackRecordMode } from '@/lib/interview/pack-records-config';
 import { logger } from '@/lib/observability/logger';
-import { getPermissionsForRole } from '@/lib/permissions';
+import { memberContext } from '@/app-layer/member-context';
+import { memberMayStillAct } from './entitlements';
 import { defaultResearcher } from '@/lib/research/model-seam';
 import { researchGate, type ResearchGateVerdict } from '@/lib/research/record-gate';
 import type { Researcher } from '@/lib/research/researcher';
@@ -150,14 +151,10 @@ export async function executeResearchRun(payload: { workspaceId: string; runId: 
         const slug = await WorkspaceRepository.findSlug(db, payload.workspaceId);
         const membership = run.requestedById ? await MembershipRepository.findForUser(db, payload.workspaceId, run.requestedById) : null;
         if (!slug || !membership || !run.requestedById) return { run, ctx: null };
-        const ctx: WorkspaceRequestContext = {
-            requestId: scope.requestId,
-            userId: run.requestedById,
-            workspaceId: payload.workspaceId,
-            workspaceSlug: slug,
-            role: membership.role,
-            permissions: getPermissionsForRole(membership.role),
-        };
+        // Phase 7.3 (D46): a collaborator's run is held to its granted books, as its requests are.
+        const ctx: WorkspaceRequestContext = memberContext({ requestId: scope.requestId, userId: run.requestedById, workspaceId: payload.workspaceId, workspaceSlug: slug }, membership);
+        // And to the plan: a collaborator whose workspace no longer includes collaborators no longer acts.
+        if (!(await memberMayStillAct(db, ctx))) return { run, ctx: null };
         return { run, ctx };
     });
     const run = claimed.run;

@@ -30,6 +30,8 @@ import { addRelation } from '@/app-layer/usecases/bible-relations';
 import { saveMaterialAnswers } from '@/app-layer/usecases/materials';
 import { createChapter, createScene } from '@/app-layer/usecases/manuscript';
 import { saveSceneText } from '@/app-layer/usecases/manuscript-scenes';
+import { createInvite, listCollaborators, redeemInvite, setCollaboratorBooks } from '@/app-layer/usecases/invites';
+import { memberContext } from '@/app-layer/member-context';
 import { createAccount, uniqueEmail, workspaceCtx } from '../helpers/workspaces';
 
 afterAll(() => prisma.$disconnect());
@@ -314,6 +316,39 @@ describe('lifecycle emails', () => {
         expect(await runLifecycleEmail({ workspaceId: account.workspaceId, emailId: claimed[0] }, { ...mail, now })).toBe('UNSUBSCRIBED');
         expect(mail.sent).toEqual([]);
         expect((await rowsOf(account.workspaceId))[0]).toMatchObject({ status: 'SKIPPED', reason: 'UNSUBSCRIBED' });
+    });
+
+    it('a collaborator\'s reminder and weekly note read only the books granted to them (D46 answer 10)', async () => {
+        const owner = workspaceCtx(await createAccount());
+        const granted = await createBook(owner, { title: 'Granted Book' });
+        const hidden = await createBook(owner, { title: 'Hidden Book' });
+        const email = uniqueEmail('collab-mail');
+        const collab = await createAccount({ email });
+        const { link } = await createInvite(owner, { email, kind: 'CO_AUTHOR', bookIds: [granted.id, hidden.id] }, { send: async () => ({ delivered: true }) });
+        await redeemInvite(userCtx(collab.userId), link.split('#t=')[1]);
+        const membership = await prisma.workspaceMembership.findFirstOrThrow({ where: { workspaceId: owner.workspaceId, userId: collab.userId }, select: { id: true, role: true, collaboratorKind: true, bookGrants: { select: { bookId: true } } } });
+        const ctx = memberContext({ requestId: 'test', userId: collab.userId, workspaceId: owner.workspaceId, workspaceSlug: owner.workspaceSlug }, membership);
+        // One save in each book; the HIDDEN book is the one most recently worked on, with a distinctive name to name.
+        await createElement(ctx, granted.id, { kind: 'CHARACTER', name: 'Gwenllian Granted' });
+        await createElement(ctx, hidden.id, { kind: 'CHARACTER', name: 'Fennimore Forbidden' });
+        await setCollaboratorBooks(owner, (await listCollaborators(owner)).find((c) => c.userId === collab.userId)!.membershipId, [granted.id]);
+        await runWithoutRls({ reason: 'test' }, (db) => db.workspaceMembership.updateMany({ where: { workspaceId: owner.workspaceId, userId: collab.userId }, data: { createdAt: new Date(Date.now() - (REMINDER_IDLE_DAYS + 1) * DAY) } }));
+        await setEmailPreference(userCtx(collab.userId), { category: 'SESSION_REMINDER', subscribed: true });
+        await setEmailPreference(userCtx(collab.userId), { category: 'WEEKLY_PROGRESS', subscribed: true });
+
+        const mail = recorder();
+        const reminderAt = later();
+        for (const emailId of (await dispatchWorkspace(owner.workspaceId, reminderAt)).claimed) await runLifecycleEmail({ workspaceId: owner.workspaceId, emailId }, { ...mail, now: reminderAt });
+        const reminder = mail.sent.find((m) => m.to === email && /since you last saved/.test(m.text));
+        expect(reminder).toBeDefined();
+        expect(reminder!.text).toContain('Gwenllian Granted');
+        const nextWeek = new Date(Date.now() + 7 * DAY);
+        for (const emailId of (await dispatchWorkspace(owner.workspaceId, nextWeek)).claimed) await runLifecycleEmail({ workspaceId: owner.workspaceId, emailId }, { ...mail, now: nextWeek });
+        const weekly = mail.sent.find((m) => m.to === email && /Bible changes saved/.test(m.text));
+        expect(weekly).toBeDefined();
+        // Two saves were made; only the granted book's is counted.
+        expect(weekly!.text).toMatch(/Bible changes saved: 1\b/);
+        for (const m of mail.sent) for (const part of [m.subject, m.text, m.html ?? '']) expect(part).not.toContain('Fennimore');
     });
 
     it('sends a weekly note of counts for a week with activity, and none for a week without', async () => {

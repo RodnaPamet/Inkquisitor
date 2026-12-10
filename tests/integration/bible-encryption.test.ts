@@ -55,6 +55,9 @@ import { ThreadSceneLinkRepository } from '@/app-layer/repositories/draft-facts.
 import { sanitiseLinkQuoteForStorage } from '@/lib/draft-facts/storage';
 import { seedExports, withTempStorageRoot } from '../helpers/exports';
 import { seedMaterials } from '../helpers/materials';
+import { createThread as createCommentThread } from '@/app-layer/usecases/comments';
+import { EditorQuestionRepository } from '@/app-layer/repositories/collaboration.repository';
+import { plainLine } from '@/lib/bible/text';
 import { getMaterialsPage } from '@/app-layer/usecases/materials';
 
 // Exports (Phase 6.2) store their files: under a directory of this suite's own.
@@ -260,6 +263,11 @@ beforeAll(async () => {
     ids.ExportCover = (await prisma.exportCover.findFirstOrThrow({ where: { bookId: book.id }, select: { id: true } })).id;
     // Materials (Phase 6.3, D40): a query letter's answers and version, an agent's variant, the author bio's, marked.
     await seedMaterials(ctx, book.id, MARK);
+    // Collaboration (Phase 7.3, D46): a comment thread on an element, and an editor question, marked.
+    await createCommentThread(ctx, book.id, { subject: { type: 'ELEMENT', id: ids.BibleElement }, body: `Is the ${MARK} keeper older?` });
+    await runInWorkspaceContext(ctx, (db) =>
+        EditorQuestionRepository.create(db, { workspaceId: ctx.workspaceId, bookId: book.id, sessionId: ids.Session, elementId: ids.BibleElement, fieldKey: 'wound', text: plainLine(`Why does the ${MARK} keeper lie?`), dedupeKey: 'a'.repeat(64), askedById: ctx.userId }),
+    );
     await runInWorkspaceContext(ctx, (db) =>
         InterviewCompactionRepository.create(db, ctx.workspaceId, { sessionId: ids.Session, throughRound: 1, summary: sanitiseSummaryForStorage(`Round one asked about the ${MARK} want.`), promptVersion: 'rounds-summary.4.3.0', tokensUsed: 1, costMicroUsd: 1 }),
     );
@@ -275,7 +283,7 @@ async function rawValues(model: string, field: string): Promise<string[]> {
     const byRelation = model === 'BibleRelationField' || model === 'BibleRelationVersion';
     const bySource = model === 'SourceChunk' || model === 'StoryFact';
     const byBook =
-        model === 'ExportSnapshot' || model === 'StoryFactOverride' || model === 'StoryThread' || model === 'StoryThreadProposal' || model === 'GapHunt' || model === 'ProseBookBaseline' || model === 'StoryThreadSceneLink' || model === 'SceneCard' || model === 'SceneCardVersion' || model === 'MaterialAnswer' || model === 'MaterialVersion' || model === 'QueryLetterVariant';
+        model === 'ExportSnapshot' || model === 'StoryFactOverride' || model === 'StoryThread' || model === 'StoryThreadProposal' || model === 'GapHunt' || model === 'ProseBookBaseline' || model === 'StoryThreadSceneLink' || model === 'SceneCard' || model === 'SceneCardVersion' || model === 'MaterialAnswer' || model === 'MaterialVersion' || model === 'QueryLetterVariant' || model === 'Comment' || model === 'EditorQuestion';
     const byWorkspace = model === 'AuthorBioAnswer' || model === 'AuthorBioVersion';
     if (model === 'ProseFinding') {
         const rows = await prisma.$queryRawUnsafe<Array<{ v: string | null }>>(`SELECT f."${field}" AS v FROM "ProseFinding" f JOIN "SceneProseCheck" c ON c."id" = f."checkId" WHERE c."bookId" = $1`, ids.Book);
@@ -389,6 +397,8 @@ it('the manifest covers the bible, interview, research, interrogation, manuscrip
             'QueryLetterVariant.personalLine',
             'AuthorBioAnswer.text',
             'AuthorBioVersion.content',
+            'Comment.body',
+            'EditorQuestion.text',
         ].sort(),
     );
 });

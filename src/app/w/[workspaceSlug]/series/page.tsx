@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { SourcesPage } from '@/components/sources/SourcesPage';
 import { getWorkspacePageCtx } from '@/app-layer/context';
@@ -15,6 +16,8 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function SeriesLibraryPage({ params }: { params: Promise<{ workspaceSlug: string }> }) {
     const { workspaceSlug } = await params;
     const { ctx } = await getWorkspacePageCtx(workspaceSlug);
+    // Phase 7.3 (D46 answer 12): every member and a co-author read the series library; only a member changes it.
+    if (!ctx.permissions.series.view) notFound();
     const listing = await listSeriesSources(ctx);
-    return <SourcesPage workspaceSlug={ctx.workspaceSlug} book={null} sources={listing.sources} canEdit={ctx.permissions.bible.edit} />;
+    return <SourcesPage workspaceSlug={ctx.workspaceSlug} book={null} sources={listing.sources} canEdit={ctx.permissions.bible.edit && ctx.permissions.workspace.shared} />;
 }

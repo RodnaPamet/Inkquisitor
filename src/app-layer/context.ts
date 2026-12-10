@@ -28,7 +28,9 @@ import { redirect } from 'next/navigation';
 import { auth } from '@/auth';
 import { runWithoutRls } from '@/lib/db/rls-middleware';
 import { NotFoundError, UnauthorizedError } from '@/lib/errors/types';
-import { getPermissionsForRole } from '@/lib/permissions';
+import { assertBookInScope } from './policies/book-scope.policy';
+import { memberContext } from './member-context';
+import { assertFeature } from './usecases/entitlements';
 import { mergeRequestContext } from '@/lib/observability/context';
 import { logger } from '@/lib/observability/logger';
 import { MembershipRepository } from './repositories/membership.repository';
@@ -70,6 +72,9 @@ export interface ResolvedWorkspace {
     workspaceSlug: string;
     workspaceName: string;
     role: WorkspaceRole;
+    /** Phase 7.3 (D46): a collaborator's kind and granted books; null and [] for a full member. */
+    collaboratorKind: string | null;
+    bookGrants: Array<{ bookId: string }>;
 }
 
 /** The workspace `slug` names and `userId`'s role in it, from the database; null when either is missing. */
@@ -78,16 +83,36 @@ export async function resolveWorkspaceMembership(userId: string, slug: string): 
     const row = await runWithoutRls({ reason: 'workspace-discovery' }, (db) => MembershipRepository.findForGate(db, slug, userId));
     const membership = row?.memberships[0];
     if (!row || !membership) return null;
-    return { workspaceId: row.id, workspaceSlug: row.slug, workspaceName: row.name, role: membership.role };
+    return {
+        workspaceId: row.id,
+        workspaceSlug: row.slug,
+        workspaceName: row.name,
+        role: membership.role,
+        collaboratorKind: membership.collaboratorKind,
+        bookGrants: membership.bookGrants,
+    };
 }
 
-type SlugParams = { workspaceSlug: string };
+/**
+ * Phase 7.3 (D46): a COLLABORATOR's access is the Pro plan's `COLLABORATORS` feature. On a plan without it (a downgrade)
+ * a collaborator is refused 403 PLAN_FEATURE_REQUIRED — the membership stays, and is honoured again the moment the plan
+ * includes it. A full member is never asked. The plan is read outside row-level security under its own closed reason,
+ * `collaborator-plan` (the billing account only). (Owner question: whether collaborators keep READ access past a
+ * downgrade.)
+ */
+async function assertCollaboratorPlan(resolved: ResolvedWorkspace): Promise<void> {
+    if (!resolved.collaboratorKind) return;
+    await runWithoutRls({ reason: 'collaborator-plan' }, (db) => assertFeature(db, { workspaceId: resolved.workspaceId }, 'COLLABORATORS'));
+}
+
+type SlugParams = { workspaceSlug: string; bookId?: string };
 
 export async function getWorkspaceCtx(
     params: SlugParams | Promise<SlugParams>,
     req?: NextRequest,
 ): Promise<WorkspaceRequestContext> {
-    const { workspaceSlug } = await params;
+    const resolvedParams = await params;
+    const { workspaceSlug } = resolvedParams;
     const requestId = requestIdOf(req);
     const user = await getSessionUser();
     if (!user) throw new UnauthorizedError('Sign in to continue.');
@@ -97,14 +122,13 @@ export async function getWorkspaceCtx(
         throw new NotFoundError('Workspace not found or access not permitted.');
     }
     mergeRequestContext({ userId: user.userId, workspaceId: resolved.workspaceId });
-    return {
-        requestId,
-        userId: user.userId,
-        workspaceId: resolved.workspaceId,
-        workspaceSlug: resolved.workspaceSlug,
-        role: resolved.role,
-        permissions: getPermissionsForRole(resolved.role),
-    };
+    await assertCollaboratorPlan(resolved);
+    const ctx = memberContext({ requestId, userId: user.userId, workspaceId: resolved.workspaceId, workspaceSlug: resolved.workspaceSlug }, resolved);
+    // Phase 7.3 (D46): a route whose URL names a book is closed, before its handler runs, to a collaborator who was not
+    // granted that book — the same 404 a missing book gets.
+    const bookId = resolvedParams.bookId;
+    if (typeof bookId === 'string') assertBookInScope(ctx, bookId);
+    return ctx;
 }
 
 /** The page variant: the context, plus the names the shell shows. Redirects instead of throwing. */
@@ -116,15 +140,14 @@ export async function getWorkspacePageCtx(
     const resolved = await resolveWorkspaceMembership(user.userId, workspaceSlug);
     if (!resolved) redirect('/no-workspace');
     mergeRequestContext({ userId: user.userId, workspaceId: resolved.workspaceId });
+    // Phase 7.3: a collaborator on a plan that no longer includes collaborators is sent where a non-member is.
+    try {
+        await assertCollaboratorPlan(resolved);
+    } catch {
+        redirect('/no-workspace');
+    }
     return {
-        ctx: {
-            requestId: randomUUID(),
-            userId: user.userId,
-            workspaceId: resolved.workspaceId,
-            workspaceSlug: resolved.workspaceSlug,
-            role: resolved.role,
-            permissions: getPermissionsForRole(resolved.role),
-        },
+        ctx: memberContext({ requestId: randomUUID(), userId: user.userId, workspaceId: resolved.workspaceId, workspaceSlug: resolved.workspaceSlug }, resolved),
         workspaceName: resolved.workspaceName,
         userName: user.name,
     };

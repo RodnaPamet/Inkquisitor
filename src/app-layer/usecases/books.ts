@@ -101,7 +101,8 @@ export interface BookListView {
 
 export async function listBooks(ctx: WorkspaceRequestContext): Promise<BookListView> {
     await assertPermission(ctx, 'bible.view');
-    const rows = await runInWorkspaceContext(ctx, (db) => BookRepository.list(db, ctx.workspaceId, BOOK_LIST_MAX + 1));
+    // Phase 7.3 (D46): a collaborator lists only its granted books (asked in the query, never cut from a longer read).
+    const rows = await runInWorkspaceContext(ctx, (db) => BookRepository.list(db, ctx.workspaceId, BOOK_LIST_MAX + 1, ctx.bookScope ?? null));
     return { books: rows.slice(0, BOOK_LIST_MAX).map(toView), truncated: rows.length > BOOK_LIST_MAX };
 }
 
@@ -111,7 +112,7 @@ export async function getBook(ctx: WorkspaceRequestContext, bookId: string): Pro
 }
 
 export async function createBook(ctx: WorkspaceRequestContext, input: unknown): Promise<BookView> {
-    await assertPermission(ctx, 'bible.edit');
+    await assertPermission(ctx, 'books.create');
     const parsed = BookCreateInput.parse(input);
     const data = bookWrite(parsed) as BookWrite & { title: string };
     return runInWorkspaceContext(ctx, async (db) => {

@@ -333,7 +333,8 @@ export async function getMaterialsPage(ctx: WorkspaceRequestContext, bookId: str
         const items = new Map(BOOK_MATERIAL_KINDS.map((k) => [k, latestByKind.has(k) ? decodeMaterialContent(k, latestByKind.get(k)!.content) : []] as const));
         const categories = answers.find((a) => a.kind === 'KEYWORDS' && a.questionKey === 'categories')?.text ?? null;
 
-        const bioRow = await AuthorBioVersionRepository.latest(db, ctx.workspaceId);
+        // Phase 7.3 (D46): the workspace's bio is not shown to a collaborator (it reads one book's materials).
+        const bioRow = ctx.permissions.workspace.shared ? await AuthorBioVersionRepository.latest(db, ctx.workspaceId) : null;
         const bioCitations = bioRow ? await bioCitationsOf(db, ctx, [bioRow.content], new Set((await AuthorBioAnswerRepository.latest(db, ctx.workspaceId)).map((a) => a.id))) : new Map<string, CitationView>();
 
         return {
@@ -703,6 +704,8 @@ async function bioCitationsOf(db: PrismaTx, ctx: WorkspaceRequestContext, conten
 /** The author bio (`bible.view`: every member reads it; only `authorBio.edit` changes it). */
 export async function getAuthorBio(ctx: WorkspaceRequestContext, deps: MaterialsDeps = {}): Promise<AuthorBioPage> {
     await assertPermission(ctx, 'bible.view');
+    // Phase 7.3 (D46): the bio is the workspace's, not a book's: a collaborator does not read it.
+    await assertPermission(ctx, 'workspace.shared');
     return runInWorkspaceContext(ctx, async (db) => {
         const answers = await AuthorBioAnswerRepository.latest(db, ctx.workspaceId);
         const row = await AuthorBioVersionRepository.latest(db, ctx.workspaceId);
@@ -782,12 +785,14 @@ export async function editAuthorBio(ctx: WorkspaceRequestContext, input: { baseV
 /** A page of the bio's versions (`bible.view`). */
 export async function listAuthorBioVersions(ctx: WorkspaceRequestContext, query: { before?: number }): Promise<VersionsPage> {
     await assertPermission(ctx, 'bible.view');
+    await assertPermission(ctx, 'workspace.shared');
     return runInWorkspaceContext(ctx, async (db) => pageOf(await AuthorBioVersionRepository.page(db, ctx.workspaceId, query.before ?? null, MATERIAL_VERSIONS_PAGE + 1)));
 }
 
 /** One version of the bio (`bible.view`). */
 export async function getAuthorBioVersion(ctx: WorkspaceRequestContext, versionNumber: number): Promise<VersionView> {
     await assertPermission(ctx, 'bible.view');
+    await assertPermission(ctx, 'workspace.shared');
     if (!Number.isInteger(versionNumber) || versionNumber < 1) throw new NotFoundError('Version not found.');
     return runInWorkspaceContext(ctx, async (db) => {
         const row = await AuthorBioVersionRepository.find(db, ctx.workspaceId, versionNumber);

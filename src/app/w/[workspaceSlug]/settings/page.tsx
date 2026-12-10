@@ -35,6 +35,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ works
     const tReview = await getTranslations('proseReview');
     const tBio = await getTranslations('materials.bio');
     const tBilling = await getTranslations('billing');
+    const tCollab = await getTranslations('collaboration.settings');
     const { workspaceSlug } = await params;
     const { ctx: workspace, workspaceName } = await getWorkspacePageCtx(workspaceSlug);
     const ctx = await getUserCtx();
@@ -63,12 +64,22 @@ export default async function SettingsPage({ params }: { params: Promise<{ works
                     <p className="text-sm text-content-muted">{tBilling('linkHelp')}</p>
                 </Card>
             ) : null}
-            <Card className="space-y-tight p-4" data-testid="author-bio-link">
-                <Link href={APP_ROUTES.authorBio(workspace.workspaceSlug)} className="text-sm font-medium text-content-brand hover:underline" id="settings-author-bio">
-                    {tBio('link')}
-                </Link>
-                <p className="text-sm text-content-muted">{tBio('linkHelp')}</p>
-            </Card>
+            {workspace.permissions.workspace.shared ? (
+                <Card className="space-y-tight p-4" data-testid="author-bio-link">
+                    <Link href={APP_ROUTES.authorBio(workspace.workspaceSlug)} className="text-sm font-medium text-content-brand hover:underline" id="settings-author-bio">
+                        {tBio('link')}
+                    </Link>
+                    <p className="text-sm text-content-muted">{tBio('linkHelp')}</p>
+                </Card>
+            ) : null}
+            {workspace.permissions.members.manage ? (
+                <Card className="space-y-tight p-4" data-testid="collaborators-link">
+                    <Link href={APP_ROUTES.collaborators(workspace.workspaceSlug)} className="text-sm font-medium text-content-brand hover:underline" id="settings-collaborators">
+                        {tCollab('link')}
+                    </Link>
+                    <p className="text-sm text-content-muted">{tCollab('linkHelp')}</p>
+                </Card>
+            ) : null}
             {proseReviewEnabled() && workspace.permissions.workspace.manage ? (
                 <Card className="space-y-tight p-4" data-testid="prose-review-link">
                     <Link href={APP_ROUTES.proseReview(workspace.workspaceSlug)} className="text-sm font-medium text-content-brand hover:underline" id="settings-prose-review">

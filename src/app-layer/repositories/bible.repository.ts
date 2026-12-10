@@ -221,6 +221,16 @@ export const BibleElementRepository = {
         return db.bibleElement.findMany({ where: { workspaceId, bookId }, orderBy: [{ name: 'asc' }, { id: 'asc' }], take, select: ELEMENT_SELECT });
     },
 
+    /** Phase 7.3 (D46): the book's elements a share link shows — every kind but `hiddenKinds` — by name (`take`). */
+    listForShare(db: Db, workspaceId: string, bookId: string, hiddenKinds: readonly BibleElementKind[], take: number) {
+        return db.bibleElement.findMany({
+            where: { workspaceId, bookId, kind: { notIn: [...hiddenKinds] } },
+            orderBy: [{ name: 'asc' }, { id: 'asc' }],
+            take,
+            select: { id: true, kind: true, name: true, summary: true, customLabel: true },
+        });
+    },
+
     /**
      * The book's elements as word search reads them (Phase 3.4): only the
      * columns it searches (the summary decrypted), by name. `take` bounds it;
@@ -559,6 +569,36 @@ export const BibleRelationRepository = {
     },
 
     /** Every relation of the book, with its ends' slugs (an export's read, Phase 1.3); `take` bounds it. */
+    /**
+     * Phase 7.3 (D46): the relations between two of `elementIds` (a share link's shown elements), oldest first, the
+     * note selected only when `withNote` (an encrypted column the link may not show is never decrypted).
+     */
+    listForShare(db: Db, workspaceId: string, bookId: string, elementIds: readonly string[], withNote: boolean, take: number) {
+        if (elementIds.length === 0) return Promise.resolve([]);
+        const ids = [...elementIds];
+        return db.bibleRelation.findMany({
+            where: { workspaceId, bookId, fromElementId: { in: ids }, toElementId: { in: ids } },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            take,
+            select: { id: true, fromElementId: true, toElementId: true, type: true, note: withNote },
+        });
+    },
+
+    /**
+     * Phase 7.3 (D46 answer 3): the relations a shared map draws, by id, with their notes and their declaring end's
+     * kind — read only for a link made with relation notes, and only within the shared book.
+     */
+    async listForShareByIds(db: Db, workspaceId: string, bookId: string, ids: readonly string[], take: number) {
+        if (ids.length === 0) return [];
+        const rows = await db.bibleRelation.findMany({
+            where: { workspaceId, bookId, id: { in: [...ids] } },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            take,
+            select: { id: true, type: true, note: true, from: { select: { kind: true } } },
+        });
+        return rows.map((r) => ({ id: r.id, type: r.type, note: r.note, fromKind: r.from.kind }));
+    },
+
     listForBook(db: Db, workspaceId: string, bookId: string, take: number) {
         return db.bibleRelation.findMany({
             where: { workspaceId, bookId },

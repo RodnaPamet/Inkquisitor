@@ -23,7 +23,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function InterviewReviewPage({ params }: { params: Promise<{ workspaceSlug: string; bookId: string; sessionId: string }> }) {
     const { workspaceSlug, bookId, sessionId } = await params;
     const { ctx } = await getWorkspacePageCtx(workspaceSlug);
-    const { canEdit } = await bookEditAccess(ctx, bookId);
+    const { canEdit, canComment } = await bookEditAccess(ctx, bookId);
     const { book, review } = await orNotFound(loadReviewPage(ctx, bookId, sessionId));
     const t = await getTranslations('interview.meta');
     return (
@@ -34,6 +34,7 @@ export default async function InterviewReviewPage({ params }: { params: Promise<
             canEdit={canEdit}
             kindLabels={kindLabels()}
             interviewTitle={t('session')}
+            comments={ctx.permissions.comments.view ? { canWrite: canComment, canResolve: canComment && ctx.permissions.comments.resolve } : null}
         />
     );
 }
