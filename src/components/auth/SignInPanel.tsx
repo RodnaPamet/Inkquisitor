@@ -112,6 +112,18 @@ export function SignInPanel({ mode, providers, testSignIn, callbackUrl, initialE
                     {t(mode === 'signup' ? 'signup.toLogin' : 'login.toSignUp')}
                 </Link>
             </p>
+            {/* Phase 7.4: what signing in agrees to, linked (the terms and the privacy policy). */}
+            <p className="text-xs text-content-muted" id="sign-in-agreement">
+                {t('agreement.before')}{' '}
+                <Link href="/terms" className="underline" id="sign-in-terms">
+                    {t('agreement.terms')}
+                </Link>{' '}
+                {t('agreement.and')}{' '}
+                <Link href="/privacy" className="underline" id="sign-in-privacy">
+                    {t('agreement.privacy')}
+                </Link>
+                {t('agreement.after')}
+            </p>
         </div>
     );
 }

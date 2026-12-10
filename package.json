@@ -32,6 +32,7 @@
     "secret-scan": "bash scripts/detect-secrets.sh",
     "packs:evaluate": "tsx scripts/evaluate-packs.ts",
     "prose:usefulness": "tsx scripts/prose-usefulness.ts",
+    "legal:sub-processors": "tsx scripts/render-sub-processors.ts",
     "export:goldens": "SKIP_ENV_VALIDATION=1 tsx scripts/export-goldens.ts",
     "redteam:injection": "tsx scripts/injection-redteam.ts",
     "launch:check": "SKIP_ENV_VALIDATION=1 LOG_LEVEL=silent tsx scripts/launch-checklist.ts --",

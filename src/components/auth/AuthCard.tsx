@@ -1,9 +1,12 @@
 import type { ReactNode } from 'react';
 import { Card } from '@/components/ui/card';
+import { PublicFooter } from '@/components/legal/PublicFooter';
 
 /**
  * The frame every signed-out page uses (sign in, sign up, sign out, no
- * workspace): a centred card under the product name. Layout only.
+ * workspace): a centred card under the product name, and under it the links
+ * to the privacy policy, the terms, the sub-processors, the AI-use statement and
+ * the help site (Phase 7.4). Layout only.
  */
 export function AuthCard({ title, description, children, id }: { title: string; description?: ReactNode; children: ReactNode; id: string }) {
     return (
@@ -15,6 +18,7 @@ export function AuthCard({ title, description, children, id }: { title: string; 
                 </div>
                 {children}
             </Card>
+            <PublicFooter />
         </main>
     );
 }

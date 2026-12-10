@@ -113,11 +113,25 @@ export async function gatherRepoFacts(src: RepoFactSources): Promise<RepoFacts> 
         }
     }
     const trademarkReview = readAtHead(src.repoRoot, TRADEMARK_REVIEW_PATH, git);
+    const legalPagesDraft = legalPagesDraftIn(readAtHead(src.repoRoot, LEGAL_STATUS_PATH, git));
     const sha = trademarkReview === null ? null : trademarkSignOffCommit(trademarkReview);
     return {
         packs,
         featureGates,
         trademarkReview,
         trademarkCommit: sha === null ? null : trademarkCommitStanding(src.repoRoot, sha, git),
+        legalPagesDraft,
     };
+}
+
+/** Where the public pages' draft switch is committed (Phase 7.4). */
+export const LEGAL_STATUS_PATH = 'src/lib/legal/status.ts';
+
+/**
+ * Whether the public pages are still drafts, as COMMITTED at HEAD (`LEGAL_PAGES_DRAFT`, Phase 7.4). Fails closed: a
+ * missing file or a line this cannot read is a draft.
+ */
+export function legalPagesDraftIn(source: string | null): boolean {
+    const m = source === null ? null : /^export const LEGAL_PAGES_DRAFT(?:: boolean)? = (true|false);$/m.exec(source);
+    return m ? m[1] !== 'false' : true;
 }
