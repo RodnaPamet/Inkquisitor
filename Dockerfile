@@ -106,7 +106,12 @@ COPY --from=builder /app/fonts ./fonts
 COPY --from=builder /app/scripts/pdf-text-worker.mjs ./scripts/pdf-text-worker.mjs
 COPY --from=builder /app/scripts/docx-text-worker.mjs ./scripts/docx-text-worker.mjs
 
-RUN chmod +x ./scripts/entrypoint.sh && chown -R nextjs:nodejs /app
+# The stored-objects directory (FILE_STORAGE_ROOT in deploy/docker-compose.prod.yml,
+# 7.4), owned by uid 1001: a named volume mounted here for the first time takes
+# this directory's owner, so the web tier, the worker and the exporter (the same
+# uid) can all write it.
+RUN chmod +x ./scripts/entrypoint.sh && chown -R nextjs:nodejs /app \
+    && mkdir -p /data/storage && chown 1001:1001 /data/storage
 
 USER nextjs
 

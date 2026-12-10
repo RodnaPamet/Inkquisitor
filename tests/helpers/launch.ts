@@ -95,6 +95,10 @@ export function passingEnv(): Record<string, string> {
         EMBEDDING_TEI_PASSAGE_PREFIX: space.passagePrefix,
         DEDUPE_COSINE_THRESHOLDS: `${PRODUCTION_EMBEDDING_REVISION}=0.9,0.95`,
         SMTP_HOST: 'smtp.internal',
+        // what deploy/docker-compose.prod.yml requires of the env file (the compose-variables gate)
+        POSTGRES_PASSWORD: ['launch', 'test', 'postgres', '0001'].join('_').padEnd(32, 'x'),
+        REDIS_PASSWORD: ['launch', 'test', 'redis', '0001'].join('_').padEnd(32, 'x'),
+        TEI_MODEL_REVISION: '0'.repeat(40),
         SENTRY_DSN: `https://${['launch', 'test', 'key'].join('')}@errors.example.test/1`,
     };
 }

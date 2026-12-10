@@ -9,9 +9,12 @@ Run it with `npm run launch:check -- --env-file <path to the production env file
 PASS, FAIL (with the reason), NOT RECORDED or NOT CHECKED, and exits 1 until every gate passes. It is not a CI
 check: it fails until launch, by design. It reads the env file itself, never prints a value from it, and
 refuses a file inside this repository that git tracks or does not ignore (judged by its real path, links
-resolved). The env file is Docker's `--env-file` format: one `KEY=value` a line, the value literal to the end of
-the line. What a dotenv reader would read differently (a quoted value, an inline ` # comment`, whitespace after
-the `=`, `export `, a name with no `=`, a variable set twice) is refused by line and name, never guessed at.
+resolved). The env file is Docker Compose's env-file format, the one production reads (`deploy/apply.sh` hands
+it to Compose as `--env-file` and as each app service's `env_file:`): `KEY=value` unquoted, or `KEY='value'`
+single-quoted and literal. What Compose would read differently from the text (a double-quoted value, whitespace
+around the value, a `$` or a ` #` in an unquoted value, `export `, a name with no `=`, a variable set twice) is
+refused by line and name, never guessed at. CONFIG gates are judged on the env file with the compose file's own
+`environment:` for the web service laid over it, as the container sees them (docs/deployment.md).
 
 The launch record and the trademark brief are read AS COMMITTED at HEAD, never the working copy, and repository
 evidence counts only as a regular file committed at HEAD: a record is judged as it was reviewed and merged.
@@ -408,7 +411,15 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Evidence.** The production env file.
 
-### 41. The production start-up checks accept the environment
+### 41. The env file holds what the production compose file requires
+
+`compose-variables` · CONFIG · 7.4 (D47); deploy/docker-compose.prod.yml
+
+**What you do.** Set every variable the compose file requires: the two service passwords (letters, digits, - and _, at least 24), the data key, the auth secret and TEI_MODEL_REVISION (the model repository's commit, docs/deployment.md).
+
+**Evidence.** The production env file.
+
+### 42. The production start-up checks accept the environment
 
 `production-starts` · CONFIG · src/lib/startup-checks.ts
 

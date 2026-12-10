@@ -108,6 +108,9 @@ export const REASON_TEXT = {
     STRIPE_TEST_KEY: 'STRIPE_SECRET_KEY is a test-mode key; launch takes payments with a live key.',
     DATA_ENCRYPTION_KEY_WEAK: `DATA_ENCRYPTION_KEY is missing, shorter than ${MIN_DATA_ENCRYPTION_KEY_LENGTH} characters, or the development fallback.`,
     AUTH_SECRET_WEAK: `AUTH_SECRET is missing, shorter than ${MIN_AUTH_SECRET_LENGTH} characters, or the development fallback.`,
+    COMPOSE_VARIABLE_MISSING: 'A variable deploy/docker-compose.prod.yml requires is not set in the env file: Compose would refuse to start (the detail names it).',
+    COMPOSE_PASSWORD_NOT_URL_SAFE: 'A database or Redis password is not URL-safe (letters, digits, - and _, at least 24): the compose file builds the connection URLs from it (the detail names it).',
+    TEI_REVISION_NOT_A_COMMIT: 'TEI_MODEL_REVISION is not a 40-character commit hash of the model repository: TEI must load one fixed revision.',
     EMBEDDINGS_NOT_TEI: 'EMBEDDING_PROVIDER is not tei: production embeds in the TEI container (D8).',
     EMBEDDINGS_TEI_INVALID: 'The TEI embedding configuration is refused by the product\'s own reading (the detail names the refusal).',
     EMBEDDINGS_NOT_PRODUCTION_MODEL: `The TEI model is not ${PRODUCTION_EMBEDDING.model} with ${PRODUCTION_EMBEDDING.dimensions} dimensions and its search_query / search_document prefixes (D41, #89; 7.4's switch).`,
@@ -309,6 +312,15 @@ const reviewReasons = (v: ReviewVerdict): Reason[] => v.problems.map((p) => ({ c
 function recordGate<G extends RecordGateId>(g: RecordGate<G>): RecordGate<G> {
     return g;
 }
+
+/**
+ * The variables deploy/docker-compose.prod.yml requires (`${NAME:?…}`) that the env file must hold; the others
+ * (`APPLY_TIME_VARIABLES` in compose-env.ts) are deploy/apply.sh's. A test holds this list equal to the compose file.
+ */
+export const COMPOSE_ENV_FILE_VARIABLES = ['AUTH_SECRET', 'DATA_ENCRYPTION_KEY', 'POSTGRES_PASSWORD', 'REDIS_PASSWORD', 'TEI_MODEL_REVISION'] as const;
+/** The passwords the compose file writes into connection URLs: they must not need escaping there. */
+export const COMPOSE_URL_PASSWORDS = ['POSTGRES_PASSWORD', 'REDIS_PASSWORD'] as const;
+const URL_SAFE_PASSWORD = /^[A-Za-z0-9_-]{24,}$/;
 
 /** Every launch gate, in the order they are done (the generated doc's order). */
 export const LAUNCH_GATES: readonly LaunchGate[] = [
@@ -831,6 +843,22 @@ export const LAUNCH_GATES: readonly LaunchGate[] = [
             const a = originOf(env.APP_URL);
             const n = originOf(env.NEXTAUTH_URL);
             if (a && n && a !== n) reasons.push({ code: 'NEXTAUTH_URL_OTHER_ORIGIN' });
+            return { reasons };
+        },
+    },
+    {
+        id: 'compose-variables',
+        kind: 'CONFIG',
+        stage: 'launch-day',
+        title: 'The env file holds what the production compose file requires',
+        source: '7.4 (D47); deploy/docker-compose.prod.yml',
+        whatYouDo: 'Set every variable the compose file requires: the two service passwords (letters, digits, - and _, at least 24), the data key, the auth secret and TEI_MODEL_REVISION (the model repository\'s commit, docs/deployment.md).',
+        evidence: 'The production env file.',
+        judge: (env) => {
+            const reasons: Reason[] = [];
+            for (const name of COMPOSE_ENV_FILE_VARIABLES) if (!present(env[name])) reasons.push({ code: 'COMPOSE_VARIABLE_MISSING', detail: name });
+            for (const name of COMPOSE_URL_PASSWORDS) if (present(env[name]) && !URL_SAFE_PASSWORD.test(env[name])) reasons.push({ code: 'COMPOSE_PASSWORD_NOT_URL_SAFE', detail: name });
+            if (present(env.TEI_MODEL_REVISION) && !/^[0-9a-f]{40}$/.test(env.TEI_MODEL_REVISION)) reasons.push({ code: 'TEI_REVISION_NOT_A_COMMIT' });
             return { reasons };
         },
     },
