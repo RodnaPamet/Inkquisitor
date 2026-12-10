@@ -3570,7 +3570,6 @@
             "title": "A quick tour",
             "progress": "{seen} of {total} seen",
             "dismiss": "Hide the tour",
-            "done": "Got it",
             "steps": {
                 "BIBLE": {
                     "title": "Your bible",

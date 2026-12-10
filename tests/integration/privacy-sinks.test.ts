@@ -92,6 +92,12 @@ import { questionModelAnswer, systemOf } from '../helpers/fake-question-model';
 import { stubQuestionEmbedder } from '../helpers/interview';
 import { CLEAN_SCAN, gatherEvents, MOUNTED_GATE } from '../helpers/research';
 import { createAccount, workspaceCtx } from '../helpers/workspaces';
+import { startOnboarding, markTour, createSampleBook } from '@/app-layer/usecases/onboarding';
+import { runAccountEmail } from '@/app-layer/usecases/account-email';
+import { setEmailPreference } from '@/app-layer/usecases/email-preferences';
+import { dispatchWorkspace, runLifecycleEmail } from '@/app-layer/usecases/lifecycle-email';
+import { runWithoutRls } from '@/lib/db/rls-middleware';
+import type { EmailMessage } from '@/lib/mailer';
 import { makeDocx } from '../helpers/source-files';
 import { dispatchIngestion, uploadSource } from '@/app-layer/usecases/source-library';
 import { executeSourceIngest } from '@/app-layer/usecases/source-ingest';
@@ -642,6 +648,29 @@ it('a marker planted in every author-text path reaches no log line, span, Sentry
     await runNight(ctx, { checker: () => ({ extract: async () => ({ ok: true as const, output: { contradictions: [{ first: 1, second: 2, kind: 'OTHER' }] }, tokensUsed: 1, costMicroUsd: 1, callIds: [] as string[] }) }) });
     await getContinuityPage(ctx, bookId);
 
+    // Onboarding and emails (Phase 7.2, D44): a concept and a title carrying the marker through the welcome action
+    // (through the request wrapper), the tour, the sample book; then every kind of email this account can be sent.
+    // No email carries a word of the book, and no link's token reaches a sink.
+    const started = await wrapped(() => startOnboarding(ctx, { concept: marked('A keeper trades her memories to the tide.'), genre: 'fantasy', audience: 'adult', title: marked('The Tide Ledger') }));
+    expect(started.status).toBe(200);
+    await markTour(ctx, { seen: 'BIBLE' });
+    await createSampleBook(ctx);
+    const outbox: EmailMessage[] = [];
+    const send = async (msg: EmailMessage) => (outbox.push(msg), { delivered: true });
+    expect(await runAccountEmail({ userId: owner.userId, kind: 'WELCOME' }, { send })).toBe('SENT');
+    expect(await runAccountEmail({ userId: owner.userId, kind: 'VERIFY' }, { send, now: new Date(Date.now() + 5 * 60 * 1000) })).toBe('SENT'); // past the reissue gap
+    await runWithoutRls({ reason: 'test' }, (db) => db.user.update({ where: { id: owner.userId }, data: { emailVerified: new Date() } }));
+    await setEmailPreference({ requestId: 'test', userId: owner.userId }, { category: 'WEEKLY_PROGRESS', subscribed: true });
+    const nextWeek = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    const lifecycle = await dispatchWorkspace(owner.workspaceId, nextWeek);
+    expect(lifecycle.claimed.length).toBeGreaterThan(0);
+    for (const emailId of lifecycle.claimed) expect(await runLifecycleEmail({ workspaceId: owner.workspaceId, emailId }, { send, now: nextWeek })).toBe('SENT');
+    expect(outbox.length).toBeGreaterThanOrEqual(3);
+    const mailed = JSON.stringify(outbox);
+    expect(mailed.toLowerCase()).not.toContain(MARKER.toLowerCase());
+    const linkTokens = [...mailed.matchAll(/#(?:token|t)=([A-Za-z0-9._-]{20,})/g)].map((m) => m[1]);
+    expect(linkTokens.length).toBeGreaterThanOrEqual(2);
+
     // The paths were really taken (a vacuous pass is no pass).
     expect(logged.length).toBeGreaterThan(10);
     expect(exporter.getFinishedSpans().some((s) => s.name === 'api.request')).toBe(true);
@@ -684,6 +713,12 @@ it('a marker planted in every author-text path reaches no log line, span, Sentry
     expect(read['logs (as written, after the redacting formatter)']).toContain('export.render_failed');
     expect(read['logs (as written, after the redacting formatter)']).toContain('export.build_failed');
     expect(read.Sentry).toContain('Error');
+    expect(read['audit details']).toContain('ONBOARDING_STARTED');
+    expect(read['audit details']).toContain('LIFECYCLE_EMAIL_SENT');
+    for (const [sink, text] of Object.entries(read)) {
+        for (const token of linkTokens) expect([sink, text.includes(token)]).toEqual([sink, false]);
+        expect([sink, text.includes(owner.email)]).toEqual([sink, false]);
+    }
     for (const [sink, text] of Object.entries(read)) {
         expect([sink, text.toLowerCase().includes(MARKER.toLowerCase())]).toEqual([sink, false]);
     }
