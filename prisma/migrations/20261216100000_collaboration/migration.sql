@@ -92,6 +92,9 @@ CREATE TABLE "ShareLink" (
     "tokenHash" TEXT NOT NULL,
     "expiresAt" TIMESTAMP(3) NOT NULL,
     "revokedAt" TIMESTAMP(3),
+    "includeRelationNotes" BOOLEAN NOT NULL DEFAULT false,
+    "includeStickyNotes" BOOLEAN NOT NULL DEFAULT false,
+    "viewCount" INTEGER NOT NULL DEFAULT 0,
     "createdById" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
@@ -112,8 +115,9 @@ CREATE INDEX "CommentThread_workspaceId_bookId_proposalId_lastActivityAt_idx" ON
 CREATE INDEX "CommentThread_createdById_idx" ON "CommentThread"("createdById");
 CREATE INDEX "CommentThread_resolvedById_idx" ON "CommentThread"("resolvedById");
 CREATE UNIQUE INDEX "CommentThread_workspaceId_id_key" ON "CommentThread"("workspaceId", "id");
+CREATE UNIQUE INDEX "CommentThread_workspaceId_bookId_id_key" ON "CommentThread"("workspaceId", "bookId", "id");
 CREATE INDEX "Comment_workspaceId_threadId_createdAt_idx" ON "Comment"("workspaceId", "threadId", "createdAt");
-CREATE INDEX "Comment_workspaceId_bookId_idx" ON "Comment"("workspaceId", "bookId");
+CREATE INDEX "Comment_workspaceId_bookId_threadId_idx" ON "Comment"("workspaceId", "bookId", "threadId");
 CREATE INDEX "Comment_authorId_idx" ON "Comment"("authorId");
 CREATE INDEX "EditorQuestion_workspaceId_sessionId_status_createdAt_idx" ON "EditorQuestion"("workspaceId", "sessionId", "status", "createdAt");
 CREATE INDEX "EditorQuestion_workspaceId_bookId_idx" ON "EditorQuestion"("workspaceId", "bookId");
@@ -140,7 +144,10 @@ ALTER TABLE "CommentThread" ADD CONSTRAINT "CommentThread_workspaceId_bookId_pro
 ALTER TABLE "CommentThread" ADD CONSTRAINT "CommentThread_createdById_fkey" FOREIGN KEY ("createdById") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 ALTER TABLE "CommentThread" ADD CONSTRAINT "CommentThread_resolvedById_fkey" FOREIGN KEY ("resolvedById") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 ALTER TABLE "Comment" ADD CONSTRAINT "Comment_workspaceId_fkey" FOREIGN KEY ("workspaceId") REFERENCES "Workspace"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-ALTER TABLE "Comment" ADD CONSTRAINT "Comment_workspaceId_threadId_fkey" FOREIGN KEY ("workspaceId", "threadId") REFERENCES "CommentThread"("workspaceId", "id") ON DELETE CASCADE ON UPDATE CASCADE;
+-- A comment belongs to its thread's BOOK as well as its thread (the 7.3 review): the thread is named with the book, and
+-- the book is a key of its own, so a comment can never carry another book's id than its thread's, and goes with it.
+ALTER TABLE "Comment" ADD CONSTRAINT "Comment_workspaceId_bookId_threadId_fkey" FOREIGN KEY ("workspaceId", "bookId", "threadId") REFERENCES "CommentThread"("workspaceId", "bookId", "id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "Comment" ADD CONSTRAINT "Comment_workspaceId_bookId_fkey" FOREIGN KEY ("workspaceId", "bookId") REFERENCES "Book"("workspaceId", "id") ON DELETE CASCADE ON UPDATE CASCADE;
 ALTER TABLE "Comment" ADD CONSTRAINT "Comment_authorId_fkey" FOREIGN KEY ("authorId") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 ALTER TABLE "EditorQuestion" ADD CONSTRAINT "EditorQuestion_workspaceId_fkey" FOREIGN KEY ("workspaceId") REFERENCES "Workspace"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 ALTER TABLE "EditorQuestion" ADD CONSTRAINT "EditorQuestion_workspaceId_bookId_sessionId_fkey" FOREIGN KEY ("workspaceId", "bookId", "sessionId") REFERENCES "InterviewSession"("workspaceId", "bookId", "id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -182,6 +189,10 @@ ALTER TABLE "WorkspaceInvite" ADD CONSTRAINT "WorkspaceInvite_email_shape" CHECK
 ALTER TABLE "WorkspaceInvite" ADD CONSTRAINT "WorkspaceInvite_token_hash_shape" CHECK ("tokenHash" ~ '^[0-9a-f]{64}$');
 ALTER TABLE "WorkspaceInvite" ADD CONSTRAINT "WorkspaceInvite_expiry_after_creation" CHECK ("expiresAt" > "createdAt");
 ALTER TABLE "WorkspaceInvite" ADD CONSTRAINT "WorkspaceInvite_accepted_pairs" CHECK (("acceptedAt" IS NULL) OR ("revokedAt" IS NULL));
+-- One OPEN invitation an address (the 7.3 review): a new invitation to an address that holds one REPLACES it (the
+-- usecase revokes the old one first, under the workspace's collaborators lock). Prisma cannot spell a partial index:
+-- never add a @@unique for it. An expired, unrevoked invitation still counts as open here; the replace revokes it too.
+CREATE UNIQUE INDEX "WorkspaceInvite_one_open_per_email" ON "WorkspaceInvite"("workspaceId", "email") WHERE "acceptedAt" IS NULL AND "revokedAt" IS NULL;
 
 ALTER TABLE "CommentThread" ADD CONSTRAINT "CommentThread_subject_known" CHECK ("subjectType" IN ('ELEMENT', 'RELATION', 'SCENE', 'PROPOSAL'));
 -- Exactly the column the subject names, and no other.
@@ -204,6 +215,10 @@ ALTER TABLE "ShareLink" ADD CONSTRAINT "ShareLink_map_kind" CHECK (
     OR ("subject" = 'MAP' AND "mapKind" IN ('RELATIONSHIP', 'PLOT', 'TIMELINE')));
 ALTER TABLE "ShareLink" ADD CONSTRAINT "ShareLink_token_hash_shape" CHECK ("tokenHash" ~ '^[0-9a-f]{64}$');
 ALTER TABLE "ShareLink" ADD CONSTRAINT "ShareLink_expiry_after_creation" CHECK ("expiresAt" > "createdAt");
+-- The owner's answer 3: what a link shows is chosen per link. Sticky notes belong to a map: a bible link never carries them.
+ALTER TABLE "ShareLink" ADD CONSTRAINT "ShareLink_sticky_notes_on_a_map" CHECK (NOT "includeStickyNotes" OR "subject" = 'MAP');
+-- The owner's answer 13: opens are counted on the link, one atomic increment each; a count, never a viewer.
+ALTER TABLE "ShareLink" ADD CONSTRAINT "ShareLink_view_count_counts" CHECK ("viewCount" >= 0);
 
 -- A question in a collaborator's own words: code-worded (GENERATOR, so "Ask me this differently" refuses it), asked
 -- plainly (no persona, no recommendation, no challenge). Its generator stays FRONTIER until a later deploy writes a

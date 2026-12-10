@@ -30,9 +30,18 @@ const BIBLE: SharedView = {
     title: 'The Salt Roads',
     expiresAt: '2026-12-17T10:00:00.000Z',
     truncated: false,
+    relationsTruncated: false,
+    relationNotes: true,
     elements: [
-        { kind: 'CHARACTER', kindLabel: 'Characters', name: 'Wren <b>Ashdown</b>', summary: 'Keeps the lock at Harrow Weir.', fields: [{ label: 'Want', text: 'To <i>leave</i>' }] },
-        { kind: 'SETTING', kindLabel: 'Settings', name: 'Harrow Weir', summary: null, fields: [] },
+        {
+            kind: 'CHARACTER',
+            kindLabel: 'Characters',
+            name: 'Wren <b>Ashdown</b>',
+            summary: 'Keeps the lock at Harrow Weir.',
+            fields: [{ label: 'Want', text: 'To <i>leave</i>' }],
+            relations: [{ label: 'Lives in', other: 'Harrow Weir', note: 'Since the <em>flood</em>', fields: [] }],
+        },
+        { kind: 'SETTING', kindLabel: 'Settings', name: 'Harrow Weir', summary: null, fields: [], relations: [{ label: 'Home of', other: 'Wren <b>Ashdown</b>', note: null, fields: [] }] },
     ],
 };
 
@@ -48,7 +57,9 @@ describe('the shared page', () => {
         // Author text is never markup: the tags are characters on the page.
         expect(screen.getByText('Wren <b>Ashdown</b>')).toBeInTheDocument();
         expect(screen.getByText('To <i>leave</i>')).toBeInTheDocument();
-        expect(container.querySelector('b, i')).toBeNull();
+        expect(screen.getByText('Since the <em>flood</em>')).toBeInTheDocument();
+        expect(screen.getByText('Lives in: Harrow Weir')).toBeInTheDocument();
+        expect(container.querySelector('b, i, em')).toBeNull();
         expect(screen.getAllByTestId('shared-element')).toHaveLength(2);
         expect(screen.getByRole('heading', { name: 'Characters' })).toBeInTheDocument();
         expect(await axe(container)).toHaveNoViolations();
@@ -60,6 +71,57 @@ describe('the shared page', () => {
         render(<SharedBook />);
         expect(await screen.findByRole('alert')).toHaveTextContent('This page needs the full link you were given.');
         expect(requests).toEqual([]);
+    });
+
+    it('a map link draws the map and, only when the link carries them, its relation notes and sticky notes as text', async () => {
+        const node = (elementId: string, name: string, x: number) => ({
+            elementId,
+            x,
+            y: 0,
+            w: 220,
+            h: 88,
+            lane: null,
+            element: { name, kind: 'CHARACTER' as const, customLabel: null, filledFieldCount: 1, fieldCount: 14, orderRank: null, act: null, storyTime: null, versionNumber: 0 },
+        });
+        const map = {
+            kind: 'RELATIONSHIP' as const,
+            version: 0,
+            nodes: [node('n1', 'Wren', 0), node('n2', 'Ostrik', 400)],
+            edges: [{ relationId: 'e1', sourceElementId: 'n1', targetElementId: 'n2', type: 'related_to', label: 'related to' }],
+            freeform: [],
+            relations: [],
+            relationsTruncated: false,
+            excludedNodes: 0,
+            acts: [],
+            participants: [],
+            participantsTruncated: false,
+            beatScenes: [],
+        };
+        const base = { subject: 'MAP' as const, title: 'The Salt Roads', expiresAt: '2026-12-17T10:00:00.000Z', mapKind: 'RELATIONSHIP' as const, map, kindLabels: { CHARACTER: 'Character' } };
+        setHash(`#t=${TOKEN}`);
+        mockFetch({
+            'POST /api/share': {
+                json: {
+                    ...base,
+                    relationNotes: [{ from: 'Wren', label: 'related to', to: 'Ostrik', note: 'Old <u>debt</u>', fields: [] }],
+                    stickyNotes: ['Check the <s>flood</s> year'],
+                    stickyNotesTruncated: false,
+                } satisfies SharedView,
+            },
+        });
+        const { container, unmount } = render(<SharedBook />);
+        await screen.findByTestId('shared-view');
+        expect(screen.getByTestId('shared-relation-notes')).toHaveTextContent('Old <u>debt</u>');
+        expect(screen.getByTestId('shared-sticky-notes')).toHaveTextContent('Check the <s>flood</s> year');
+        expect(container.querySelector('u, s')).toBeNull();
+        expect(await axe(container)).toHaveNoViolations();
+        unmount();
+
+        mockFetch({ 'POST /api/share': { json: { ...base, relationNotes: null, stickyNotes: null, stickyNotesTruncated: false } satisfies SharedView } });
+        render(<SharedBook />);
+        await screen.findByTestId('shared-view');
+        expect(screen.queryByTestId('shared-relation-notes')).toBeNull();
+        expect(screen.queryByTestId('shared-sticky-notes')).toBeNull();
     });
 
     it.each([

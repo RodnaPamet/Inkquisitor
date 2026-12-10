@@ -7,7 +7,8 @@
  *     bio, the members, the workspace's defaults or the workspace export;
  *   - comments: one generic thread model, own comments only, resolve by the right kind, gone with their subject;
  *   - editor questions: asked first and verbatim in the author's next round, counted against the meter, never twice;
- *   - share links: read one book, strip relation notes and sticky notes, refuse revoked, expired, deleted and sample;
+ *   - share links: read one book, no row ids, no research or style entries; relation notes and sticky notes only on a
+ *     link made with them (D46 answer 3); each open counted (answer 13); refuse revoked, expired, deleted and sample;
  *   - presence: ids only, members who may read the subject only.
  */
 import { randomUUID } from 'node:crypto';
@@ -21,7 +22,7 @@ import { searchBook } from '@/app-layer/usecases/book-search';
 import { createInvite, listCollaborators, redeemInvite, revokeInvite, setCollaboratorBooks } from '@/app-layer/usecases/invites';
 import { addComment, createThread, deleteComment, editComment, listThreads, setThreadResolved } from '@/app-layer/usecases/comments';
 import { listEditorQuestions, queueEditorQuestion, withdrawEditorQuestion } from '@/app-layer/usecases/editor-questions';
-import { createShareLink, openShareLink, revokeShareLink, shareTokenHash } from '@/app-layer/usecases/share-links';
+import { createShareLink, listShareLinks, openShareLink, revokeShareLink, shareTokenHash } from '@/app-layer/usecases/share-links';
 import { recordPresence } from '@/app-layer/usecases/presence';
 import { listMembers } from '@/app-layer/usecases/members';
 import { listSeriesSources } from '@/app-layer/usecases/source-library';
@@ -173,7 +174,7 @@ describe('a collaborator reaches its books and nothing else', () => {
         expect(await statusOf(getBook(ctx, bookB))).toBe(404);
         expect(await statusOf(getElement(ctx, bookB, elementB))).toBe(404);
         expect(await statusOf(searchBook(ctx, bookB, { q: 'Zqvx' }))).toBe(404);
-        expect(await statusOf(listThreads(ctx, bookB, null))).toBe(kind === 'BETA_READER' ? 403 : 404);
+        expect(await statusOf(listThreads(ctx, bookB, null))).toBe(404);
         expect(await statusOf(createShareLink(ctx, bookA, { subject: 'BIBLE' }))).toBe(403);
     });
 
@@ -257,9 +258,12 @@ describe('comments', () => {
         expect(await prisma.commentThread.count({ where: { id: thread.id } })).toBe(0);
     });
 
-    it('a beta reader neither reads nor writes comments (BETA_READER_MAY_COMMENT false)', async () => {
-        expect(await statusOf(listThreads(beta, bookId, null))).toBe(403);
-        expect(await statusOf(createThread(beta, bookId, { subject: { type: 'ELEMENT', id: elementId }, body: 'Hi' }))).toBe(403);
+    it('a beta reader reads and writes comments, and never resolves (D46 answer 1)', async () => {
+        const thread = await createThread(beta, bookId, { subject: { type: 'ELEMENT', id: elementId }, body: 'Lost me here.' });
+        expect((await listThreads(beta, bookId, { type: 'ELEMENT', id: elementId })).threads.map((t) => t.id)).toContain(thread.id);
+        expect((await addComment(beta, bookId, thread.id, 'Still lost.')).comments).toHaveLength(2);
+        expect(await statusOf(setThreadResolved(beta, bookId, thread.id, true))).toBe(403);
+        await setThreadResolved(owner, bookId, thread.id, true);
     });
 
     it('a subject of another book is not found; an empty or long comment is refused by name', async () => {
@@ -345,6 +349,7 @@ describe('editor questions', () => {
 describe('share links', () => {
     let owner: WorkspaceRequestContext;
     let bookId: string;
+    let ids: string[];
 
     beforeAll(async () => {
         owner = workspaceCtx(await createAccount());
@@ -352,38 +357,96 @@ describe('share links', () => {
         const ilse = await createElement(owner, bookId, { kind: 'CHARACTER', name: 'Ilse', summary: 'A keeper' });
         await updateElementFields(owner, bookId, ilse.id, { baseVersion: 1, fields: [{ key: 'want', value: 'To keep the light burning.' }] });
         const bram = await createElement(owner, bookId, { kind: 'CHARACTER', name: 'Bram' });
-        await addRelation(owner, bookId, { fromElementId: ilse.id, toElementId: bram.id, type: 'related_to', note: 'Secret relation note Wqpz' });
+        const research = await createElement(owner, bookId, { kind: 'RESEARCH', name: 'Research Only Zx' });
+        const style = await createElement(owner, bookId, { kind: 'STYLE', name: 'House Style Zx' });
+        const relation = await addRelation(owner, bookId, { fromElementId: ilse.id, toElementId: bram.id, type: 'related_to', note: 'Secret relation note Wqpz' });
         await saveStoryMap(owner, bookId, 'relationship', {
             expectedVersion: 0,
             nodes: [
                 { elementId: ilse.id, x: 0, y: 0, w: 220, h: 88, lane: null },
                 { elementId: bram.id, x: 300, y: 0, w: 220, h: 88, lane: null },
             ],
-            edges: [],
+            edges: [{ relationId: relation.id, sourceElementId: ilse.id, targetElementId: bram.id }],
             freeform: [{ id: 'shape:note1', typeName: 'shape', type: 'note', x: 0, y: 200, props: { text: 'Sticky note Wqpz' } }],
         });
+        ids = [owner.workspaceId, bookId, ilse.id, bram.id, research.id, style.id, relation.id];
     });
 
-    it('opens signed out to the book\'s bible only — no relation notes, no sticky notes — and the token is stored hashed', async () => {
+    const carriesNoId = (view: unknown) => {
+        const json = JSON.stringify(view);
+        for (const id of ids) expect(json).not.toContain(id);
+    };
+
+    it('opens signed out to the book\'s bible only — no ids, no research or style entry, relations without their notes — and the token is stored hashed', async () => {
         const { url, link } = await createShareLink(owner, bookId, { subject: 'BIBLE' });
+        expect([link.includeRelationNotes, link.includeStickyNotes]).toEqual([false, false]);
         const token = tokenOf(url);
         const row = await prisma.shareLink.findUniqueOrThrow({ where: { id: link.id } });
         expect(row.tokenHash).toBe(shareTokenHash(token));
         const view = await openShareLink('anon', token);
         if (view.subject !== 'BIBLE') throw new Error('expected the bible');
         expect(view.elements.map((e) => e.name).sort()).toEqual(['Bram', 'Ilse']);
-        expect(view.elements.find((e) => e.name === 'Ilse')!.fields).toEqual([expect.objectContaining({ text: 'To keep the light burning.' })]);
-        expect(JSON.stringify(view)).not.toContain('Wqpz');
+        const ilse = view.elements.find((e) => e.name === 'Ilse')!;
+        expect(ilse.fields).toEqual([expect.objectContaining({ text: 'To keep the light burning.' })]);
+        expect(ilse.relations).toEqual([{ label: expect.any(String), other: 'Bram', note: null, fields: [] }]);
+        expect(view.relationNotes).toBe(false);
+        const json = JSON.stringify(view);
+        expect(json).not.toContain('Wqpz');
+        expect(json).not.toContain(' Zx');
+        carriesNoId(view);
         const audits = await prisma.auditLog.findMany({ where: { workspaceId: owner.workspaceId, action: { in: ['SHARE_LINK_CREATED', 'SHARE_LINK_REVOKED'] } }, select: { action: true } });
         expect(audits.map((a) => a.action)).toContain('SHARE_LINK_CREATED');
     });
 
-    it('a map link draws nodes and never the sticky notes', async () => {
-        const { url } = await createShareLink(owner, bookId, { subject: 'MAP', mapKind: 'RELATIONSHIP' });
+    it('a bible link made with relation notes shows them, and nothing else more (D46 answer 3)', async () => {
+        const { url, link } = await createShareLink(owner, bookId, { subject: 'BIBLE', includeRelationNotes: true });
+        expect(link.includeRelationNotes).toBe(true);
         const view = await openShareLink('anon', tokenOf(url));
+        if (view.subject !== 'BIBLE') throw new Error('expected the bible');
+        expect(view.relationNotes).toBe(true);
+        const notes = view.elements.flatMap((e) => e.relations.map((r) => r.note));
+        expect(notes).toEqual(['Secret relation note Wqpz', 'Secret relation note Wqpz']);
+        expect(JSON.stringify(view)).not.toContain('Sticky note');
+        carriesNoId(view);
+    });
+
+    it('a map link draws nodes and edges by alias, never the sticky notes or relation notes unless made with them', async () => {
+        const plain = await createShareLink(owner, bookId, { subject: 'MAP', mapKind: 'RELATIONSHIP' });
+        const view = await openShareLink('anon', tokenOf(plain.url));
         if (view.subject !== 'MAP') throw new Error('expected a map');
         expect(view.map.freeform).toEqual([]);
+        expect(view.map.nodes.map((n) => n.elementId)).toEqual(['n1', 'n2']);
+        expect(view.map.edges).toEqual([expect.objectContaining({ relationId: 'e1', sourceElementId: 'n1', targetElementId: 'n2' })]);
+        expect([view.relationNotes, view.stickyNotes]).toEqual([null, null]);
         expect(JSON.stringify(view)).not.toContain('Wqpz');
+        carriesNoId(view);
+
+        const full = await createShareLink(owner, bookId, { subject: 'MAP', mapKind: 'RELATIONSHIP', includeRelationNotes: true, includeStickyNotes: true });
+        const fullView = await openShareLink('anon', tokenOf(full.url));
+        if (fullView.subject !== 'MAP') throw new Error('expected a map');
+        expect(fullView.stickyNotes).toEqual(['Sticky note Wqpz']);
+        expect(fullView.relationNotes).toEqual([{ from: 'Ilse', label: expect.any(String), to: 'Bram', note: 'Secret relation note Wqpz', fields: [] }]);
+        expect(fullView.map.freeform).toEqual([]);
+        carriesNoId(fullView);
+    });
+
+    it('sticky notes are a map\'s alone', async () => {
+        expect(await reasonOf(createShareLink(owner, bookId, { subject: 'BIBLE', includeStickyNotes: true }))).toBe('STICKY_NOTES_NOT_A_MAP');
+    });
+
+    it('counts each open of a live link, and only of a live one (D46 answer 13)', async () => {
+        const { url, link } = await createShareLink(owner, bookId, { subject: 'BIBLE' });
+        const viewsOf = async () => (await listShareLinks(owner, bookId)).links.find((l) => l.id === link.id)!.viewCount;
+        expect(await viewsOf()).toBe(0);
+        await openShareLink('anon', tokenOf(url));
+        await openShareLink('anon', tokenOf(url));
+        expect(await viewsOf()).toBe(2);
+        await revokeShareLink(owner, bookId, link.id);
+        expect(await reasonOf(openShareLink('anon', tokenOf(url)))).toBe('SHARE_REVOKED');
+        expect(await viewsOf()).toBe(2);
+        // Nothing of the viewer is kept: the row holds a number, and the open wrote no audit row.
+        const opened = await prisma.auditLog.count({ where: { workspaceId: owner.workspaceId, entityId: link.id } });
+        expect(opened).toBe(2);
     });
 
     it('revoked and expired links answer 410 by name; an unknown token 404', async () => {

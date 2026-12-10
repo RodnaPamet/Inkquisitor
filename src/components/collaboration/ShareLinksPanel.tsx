@@ -1,8 +1,9 @@
 'use client';
 
 /**
- * A book's read-only share links (Phase 7.3, D46), the OWNER's: make a link to the bible or one map, copy it (shown
- * ONCE: only its hash is stored), and revoke one through the undo toast. A refusal is worded from its
+ * A book's read-only share links (Phase 7.3, D46), the OWNER's: make a link to the bible or one map — with relation
+ * notes, and a map's sticky notes, only when ticked (D46 answer 3; both off by default) — copy it (shown ONCE: only
+ * its hash is stored), see how many times each was opened (answer 13), and revoke one through the undo toast. A refusal is worded from its
  * `details.reason`, a plan refusal through the plan's words; the plan's verdict sits beside the form (`PlanGate`).
  */
 import { useState, type FormEvent } from 'react';
@@ -10,6 +11,7 @@ import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
@@ -20,11 +22,11 @@ import { usePlanRefusalText } from '@/components/billing/plan-refusal-message';
 import { bibleFetch, reasonOf } from '@/lib/bible/api-client';
 import { formatDate } from '@inkquisitor/ui/lib/format-date';
 import { COLLAB_API, type ShareLinkView } from '@/lib/collaboration/api-client';
-import { SHARE_LINK_TTL_DAYS_DEFAULT, SHARE_LINK_TTL_DAYS_MAX } from '@/lib/collaboration/vocabulary';
+import { SHARE_INCLUDE_RELATION_NOTES_DEFAULT, SHARE_INCLUDE_STICKY_NOTES_DEFAULT, SHARE_LINK_TTL_DAYS_DEFAULT, SHARE_LINK_TTL_DAYS_MAX } from '@/lib/collaboration/vocabulary';
 import { STORY_MAP_KINDS, type StoryMapKindValue } from '@/lib/canvas/map-kinds';
 import type { Plan } from '@/lib/billing/plans';
 
-const KNOWN_REASONS = ['SAMPLE_BOOK_NOT_SHAREABLE', 'SHARE_LINKS_FULL', 'PLAN_FEATURE_REQUIRED'];
+const KNOWN_REASONS = ['SAMPLE_BOOK_NOT_SHAREABLE', 'SHARE_LINKS_FULL', 'PLAN_FEATURE_REQUIRED', 'STICKY_NOTES_NOT_A_MAP'];
 
 export interface ShareLinksPanelProps {
     workspaceSlug: string;
@@ -45,6 +47,8 @@ export function ShareLinksPanel({ workspaceSlug, bookId, sample, initial, allowe
     const [links, setLinks] = useState(initial);
     const [subject, setSubject] = useState<'BIBLE' | StoryMapKindValue>('BIBLE');
     const [days, setDays] = useState(String(SHARE_LINK_TTL_DAYS_DEFAULT));
+    const [relationNotes, setRelationNotes] = useState(SHARE_INCLUDE_RELATION_NOTES_DEFAULT);
+    const [stickyNotes, setStickyNotes] = useState(SHARE_INCLUDE_STICKY_NOTES_DEFAULT);
     const [busy, setBusy] = useState(false);
     const [created, setCreated] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -74,7 +78,10 @@ export function ShareLinksPanel({ workspaceSlug, bookId, sample, initial, allowe
         setError(null);
         setCreated(null);
         try {
-            const body = subject === 'BIBLE' ? { subject: 'BIBLE', days: Number(days) } : { subject: 'MAP', mapKind: subject, days: Number(days) };
+            const body =
+                subject === 'BIBLE'
+                    ? { subject: 'BIBLE', days: Number(days), includeRelationNotes: relationNotes }
+                    : { subject: 'MAP', mapKind: subject, days: Number(days), includeRelationNotes: relationNotes, includeStickyNotes: stickyNotes };
             const r = await bibleFetch<{ link: ShareLinkView; url: string }>(COLLAB_API.shareLinks(workspaceSlug, bookId), { method: 'POST', body });
             setCreated(r.url);
             await reload();
@@ -119,6 +126,30 @@ export function ShareLinksPanel({ workspaceSlug, bookId, sample, initial, allowe
                     <FormField label={t('days')}>
                         <Combobox id="share-days" options={dayOptions} selected={dayOptions.find((o) => o.value === days) ?? null} setSelected={(o: ComboboxOption | null) => o && setDays(o.value)} matchTriggerWidth />
                     </FormField>
+                    <div className="flex items-start gap-tight">
+                        <Checkbox id="share-relation-notes" checked={relationNotes} onCheckedChange={(v) => setRelationNotes(v === true)} aria-describedby="share-relation-notes-help" />
+                        <div className="space-y-tight">
+                            <label htmlFor="share-relation-notes" className="text-sm font-medium text-content-emphasis">
+                                {t('includeRelationNotes')}
+                            </label>
+                            <p className="text-sm text-content-muted" id="share-relation-notes-help">
+                                {t('includeRelationNotesHelp')}
+                            </p>
+                        </div>
+                    </div>
+                    {subject !== 'BIBLE' ? (
+                        <div className="flex items-start gap-tight">
+                            <Checkbox id="share-sticky-notes" checked={stickyNotes} onCheckedChange={(v) => setStickyNotes(v === true)} aria-describedby="share-sticky-notes-help" />
+                            <div className="space-y-tight">
+                                <label htmlFor="share-sticky-notes" className="text-sm font-medium text-content-emphasis">
+                                    {t('includeStickyNotes')}
+                                </label>
+                                <p className="text-sm text-content-muted" id="share-sticky-notes-help">
+                                    {t('includeStickyNotesHelp')}
+                                </p>
+                            </div>
+                        </div>
+                    ) : null}
                     <Button type="submit" variant="primary" id="share-create" disabled={busy}>
                         {t('create')}
                     </Button>
@@ -146,6 +177,11 @@ export function ShareLinksPanel({ workspaceSlug, bookId, sample, initial, allowe
                                 <span className="text-sm font-medium text-content-emphasis">{labelOf(l)}</span>
                                 <StatusBadge variant={l.status === 'LIVE' ? 'info' : 'neutral'}>{t(`status.${l.status}`)}</StatusBadge>
                                 <span className="text-sm text-content-muted">{t('expires', { date: formatDate(l.expiresAt) })}</span>
+                                <span className="text-sm text-content-muted" data-testid={`share-link-views-${l.id}`}>
+                                    {t('views', { count: l.viewCount })}
+                                </span>
+                                {l.includeRelationNotes ? <StatusBadge variant="neutral">{t('withRelationNotes')}</StatusBadge> : null}
+                                {l.includeStickyNotes ? <StatusBadge variant="neutral">{t('withStickyNotes')}</StatusBadge> : null}
                                 {l.status === 'LIVE' ? (
                                     <Button size="sm" variant="secondary" onClick={() => revoke(l)} aria-label={`${t('revoke')}: ${labelOf(l)}`}>
                                         {t('revoke')}

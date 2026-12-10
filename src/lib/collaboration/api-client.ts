@@ -7,9 +7,9 @@ import type { CollaboratorView, CreatedInvite, InviteView } from '@/app-layer/us
 import type { CommentView, ThreadView } from '@/app-layer/usecases/comments';
 import type { EditorQuestionView } from '@/app-layer/usecases/editor-questions';
 import type { PresenceView } from '@/app-layer/usecases/presence';
-import type { SharedElement, SharedView, ShareLinkView } from '@/app-layer/usecases/share-links';
+import type { SharedElement, SharedField, SharedMapRelationNote, SharedRelation, SharedView, ShareLinkView } from '@/app-layer/usecases/share-links';
 
-export type { CollaboratorView, CommentView, CreatedInvite, EditorQuestionView, InviteView, PresenceView, SharedElement, SharedView, ShareLinkView, ThreadView };
+export type { CollaboratorView, CommentView, CreatedInvite, EditorQuestionView, InviteView, PresenceView, SharedElement, SharedField, SharedMapRelationNote, SharedRelation, SharedView, ShareLinkView, ThreadView };
 
 const enc = encodeURIComponent;
 const book = (slug: string, bookId: string) => `/api/w/${enc(slug)}/books/${enc(bookId)}`;

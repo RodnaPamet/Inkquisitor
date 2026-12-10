@@ -10,7 +10,7 @@ import { getPlanAccess } from '@/app-layer/usecases/billing';
 import { orNotFound } from '@/lib/bible/page-data';
 import { planAllows, planUnlocking } from '@/lib/billing/plans';
 import { APP_ROUTES } from '@/lib/app-routes';
-import { SHARE_LINKS_NEED_COLLABORATORS } from '@/lib/collaboration/vocabulary';
+import { SHARE_LINKS_FEATURE } from '@/lib/collaboration/vocabulary';
 
 export const dynamic = 'force-dynamic';
 
@@ -35,8 +35,8 @@ export default async function BookSharingPage({ params }: { params: Promise<{ wo
                 bookId={bookId}
                 sample={book.sample}
                 initial={links.links}
-                allowed={!SHARE_LINKS_NEED_COLLABORATORS || planAllows(access.plan, 'COLLABORATORS')}
-                unlockedBy={planUnlocking('COLLABORATORS')}
+                allowed={planAllows(access.plan, SHARE_LINKS_FEATURE)}
+                unlockedBy={planUnlocking(SHARE_LINKS_FEATURE)}
                 canManageBilling={access.canManageBilling}
             />
         </div>

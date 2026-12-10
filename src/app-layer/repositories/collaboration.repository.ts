@@ -243,11 +243,30 @@ export const CommentRepository = {
     },
 };
 
-const SHARE_VIEW = { id: true, subject: true, mapKind: true, expiresAt: true, revokedAt: true, createdAt: true } as const;
+const SHARE_VIEW = { id: true, subject: true, mapKind: true, expiresAt: true, revokedAt: true, includeRelationNotes: true, includeStickyNotes: true, viewCount: true, createdAt: true } as const;
 
 export const ShareLinkRepository = {
-    create(db: Db, data: { workspaceId: string; bookId: string; subject: string; mapKind: string | null; tokenHash: string; expiresAt: Date; createdById: string }) {
+    /** The database's clock: a link's expiry is judged by it, one clock for every app server (as the invitations'). */
+    async dbNow(db: Db): Promise<Date> {
+        const [{ now }] = await db.$queryRaw<Array<{ now: Date }>>`SELECT now() AS "now"`;
+        return now;
+    },
+
+    create(
+        db: Db,
+        data: { workspaceId: string; bookId: string; subject: string; mapKind: string | null; tokenHash: string; expiresAt: Date; createdById: string; includeRelationNotes: boolean; includeStickyNotes: boolean },
+    ) {
         return db.shareLink.create({ data, select: SHARE_VIEW });
+    },
+
+    /**
+     * Answer 13: one open of a link, counted by ONE atomic increment of its row (no read-then-write), and only while the
+     * link still opens (not revoked, not expired by the database's clock). Nothing about the viewer is written.
+     */
+    async countView(db: Db, workspaceId: string, id: string) {
+        return db.$executeRaw`UPDATE "ShareLink" SET "viewCount" = "viewCount" + 1
+                               WHERE "id" = ${id} AND "workspaceId" = ${workspaceId} AND "revokedAt" IS NULL
+                                 AND "expiresAt" > (now() AT TIME ZONE 'UTC')`;
     },
 
     list(db: Db, workspaceId: string, bookId: string, take: number) {
@@ -279,6 +298,8 @@ export const ShareLinkRepository = {
                 mapKind: true,
                 expiresAt: true,
                 revokedAt: true,
+                includeRelationNotes: true,
+                includeStickyNotes: true,
                 book: { select: { deletedAt: true, sample: true } },
                 workspace: { select: { deletedAt: true } },
             },

@@ -3,15 +3,16 @@
 /**
  * The share link's page (Phase 7.3, D46): reads the token from the URL's fragment (left there, so the link can be bookmarked),
  * POSTs it to `/api/share`, and draws the answer as text — the bible's entries by kind with their fields, or one map
- * as the element pages' light SVG (`StoryMapPreview`, `shared`: no node is a link). Author text renders as React text,
- * never as markup. A refusal is worded from its `details.reason`.
+ * as the element pages' light SVG (`StoryMapPreview`, `shared`: no node is a link), with its relation notes and sticky
+ * notes as lists beneath it when the link carries them (D46 answer 3). Author text renders as React text, never as
+ * markup. A refusal is worded from its `details.reason`.
  */
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { formatDate } from '@inkquisitor/ui/lib/format-date';
 import { StoryMapPreview } from '@/components/canvas/StoryMapPreview';
 import { bibleFetch, reasonOf } from '@/lib/bible/api-client';
-import { COLLAB_API, tokenFromHash, type SharedElement, type SharedView } from '@/lib/collaboration/api-client';
+import { COLLAB_API, tokenFromHash, type SharedElement, type SharedField, type SharedMapRelationNote, type SharedView } from '@/lib/collaboration/api-client';
 import { SHARE_REFUSALS } from '@/lib/collaboration/vocabulary';
 
 const NO_TOKEN = new Error('no token');
@@ -56,15 +57,78 @@ export function SharedBook() {
                 <p className="text-sm text-content-muted">{t('readOnly', { date: formatDate(view.expiresAt) })}</p>
             </header>
             {view.subject === 'MAP' ? (
-                <StoryMapPreview workspaceSlug="" bookId="" mapKind={view.mapKind} map={view.map} currentElementId="" kindLabels={view.kindLabels} shared />
+                <>
+                    <h2 className="sr-only">{t('mapHeading')}</h2>
+                    <StoryMapPreview workspaceSlug="" bookId="" mapKind={view.mapKind} map={view.map} currentElementId="" kindLabels={view.kindLabels} shared />
+                    {view.relationNotes ? <SharedMapRelationNotes notes={view.relationNotes} /> : null}
+                    {view.stickyNotes ? <SharedStickyNotes notes={view.stickyNotes} truncated={view.stickyNotesTruncated} /> : null}
+                </>
             ) : (
-                <SharedBible elements={view.elements} truncated={view.truncated} />
+                <SharedBible elements={view.elements} truncated={view.truncated} relationsTruncated={view.relationsTruncated} />
             )}
         </div>
     );
 }
 
-function SharedBible({ elements, truncated }: { elements: SharedElement[]; truncated: boolean }) {
+function FieldList({ fields }: { fields: SharedField[] }) {
+    if (fields.length === 0) return null;
+    return (
+        <dl className="space-y-tight">
+            {fields.map((f) => (
+                <div key={f.label}>
+                    <dt className="text-xs font-medium text-content-muted">{f.label}</dt>
+                    <dd className="whitespace-pre-wrap text-sm text-content-default">{f.text}</dd>
+                </div>
+            ))}
+        </dl>
+    );
+}
+
+function SharedMapRelationNotes({ notes }: { notes: SharedMapRelationNote[] }) {
+    const t = useTranslations('collaboration.shared');
+    if (notes.length === 0) return null;
+    return (
+        <section className="space-y-default" aria-labelledby="shared-relation-notes" data-testid="shared-relation-notes">
+            <h2 id="shared-relation-notes" className="text-lg font-semibold text-content-emphasis">
+                {t('relationNotes')}
+            </h2>
+            <ul className="space-y-default">
+                {notes.map((n, i) => (
+                    <li key={i} className="space-y-tight rounded-md border border-border-subtle p-4">
+                        <p className="text-sm font-medium text-content-emphasis">{`${n.from} — ${n.label} — ${n.to}`}</p>
+                        {n.note ? <p className="whitespace-pre-wrap text-sm text-content-default">{n.note}</p> : null}
+                        <FieldList fields={n.fields} />
+                    </li>
+                ))}
+            </ul>
+        </section>
+    );
+}
+
+function SharedStickyNotes({ notes, truncated }: { notes: string[]; truncated: boolean }) {
+    const t = useTranslations('collaboration.shared');
+    return (
+        <section className="space-y-default" aria-labelledby="shared-sticky-notes" data-testid="shared-sticky-notes">
+            <h2 id="shared-sticky-notes" className="text-lg font-semibold text-content-emphasis">
+                {t('stickyNotes')}
+            </h2>
+            {notes.length === 0 ? (
+                <p className="text-sm text-content-muted">{t('stickyNotesNone')}</p>
+            ) : (
+                <ul className="space-y-default">
+                    {notes.map((n, i) => (
+                        <li key={i} className="whitespace-pre-wrap rounded-md border border-border-subtle p-4 text-sm text-content-default">
+                            {n}
+                        </li>
+                    ))}
+                </ul>
+            )}
+            {truncated ? <p className="text-xs text-content-muted">{t('stickyNotesTruncated')}</p> : null}
+        </section>
+    );
+}
+
+function SharedBible({ elements, truncated, relationsTruncated }: { elements: SharedElement[]; truncated: boolean; relationsTruncated: boolean }) {
     const t = useTranslations('collaboration.shared');
     const groups = useMemo(() => {
         const out = new Map<string, SharedElement[]>();
@@ -83,21 +147,27 @@ function SharedBible({ elements, truncated }: { elements: SharedElement[]; trunc
                         <article key={`${e.name}-${i}`} className="space-y-tight rounded-md border border-border-subtle p-4" data-testid="shared-element">
                             <h3 className="font-medium text-content-emphasis">{e.name}</h3>
                             {e.summary ? <p className="whitespace-pre-wrap text-sm text-content-default">{e.summary}</p> : null}
-                            {e.fields.length > 0 ? (
-                                <dl className="space-y-tight">
-                                    {e.fields.map((f) => (
-                                        <div key={f.label}>
-                                            <dt className="text-xs font-medium text-content-muted">{f.label}</dt>
-                                            <dd className="whitespace-pre-wrap text-sm text-content-default">{f.text}</dd>
-                                        </div>
-                                    ))}
-                                </dl>
+                            <FieldList fields={e.fields} />
+                            {e.relations.length > 0 ? (
+                                <div className="space-y-tight" data-testid="shared-relations">
+                                    <p className="text-xs font-medium text-content-muted">{t('relations')}</p>
+                                    <ul className="space-y-tight">
+                                        {e.relations.map((r, ri) => (
+                                            <li key={ri} className="space-y-tight text-sm text-content-default">
+                                                <p>{`${r.label}: ${r.other}`}</p>
+                                                {r.note ? <p className="whitespace-pre-wrap text-content-muted">{r.note}</p> : null}
+                                                <FieldList fields={r.fields} />
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </div>
                             ) : null}
                         </article>
                     ))}
                 </section>
             ))}
             {truncated ? <p className="text-xs text-content-muted">{t('truncated')}</p> : null}
+            {relationsTruncated ? <p className="text-xs text-content-muted">{t('relationsTruncated')}</p> : null}
         </div>
     );
 }

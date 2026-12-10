@@ -3353,7 +3353,8 @@
             "DEEP_TIER": "Deep checks: the nightly deep continuity check and the synopsis draft",
             "STRESS_TEST": "The book stress test",
             "PANEL": "The reader panel interview",
-            "COLLABORATORS": "Collaborators"
+            "COLLABORATORS": "Collaborators",
+            "SHARE_LINKS": "Read-only share links"
         },
         "manage": "Manage billing",
         "manageHelp": "Change your plan, your payment method, or end the subscription, on Stripe's page.",
@@ -3378,7 +3379,8 @@
                 "DEEP_TIER": "Deep checks are part of the {unlockedBy} plan.",
                 "STRESS_TEST": "The stress test is part of the {unlockedBy} plan.",
                 "PANEL": "The reader panel is part of the {unlockedBy} plan.",
-                "COLLABORATORS": "Collaborators are part of the {unlockedBy} plan."
+                "COLLABORATORS": "Collaborators are part of the {unlockedBy} plan.",
+                "SHARE_LINKS": "Share links are part of the {unlockedBy} plan."
             },
             "readOnly": "This book is read-only on your {plan} plan, which keeps {allows, plural, one {# book} other {# books}} writable (you have {current}). Choose which stay writable on the Plan and billing page, or the {unlockedBy} plan makes them all writable.",
             "sampleReadOnly": "The sample book is read-only: it can be read, searched, exported and deleted, and nothing in it changed."
@@ -3728,7 +3730,7 @@
             "link": "Sharing",
             "metaTitle": "Sharing — Inkquisitor",
             "title": "Share read-only",
-            "description": "A link anyone can open, signed out, to read this book's bible or one of its maps. It shows no manuscript, no answers, no comments and no sticky notes, expires, and can be revoked at any time.",
+            "description": "A link anyone can open, signed out, to read this book's bible or one of its maps. It shows no manuscript, no answers, no comments, no research notes and no style sheet, shows relation notes and sticky notes only when you tick them, expires, and can be revoked at any time.",
             "subject": "What to share",
             "subjects": {
                 "BIBLE": "The bible",
@@ -3738,6 +3740,13 @@
             "days": "Expires after (days)",
             "create": "Create link",
             "created": "Link created. Copy it now: it is shown once.",
+            "includeRelationNotes": "Include relation notes",
+            "includeRelationNotesHelp": "Show the notes you wrote about how two entries relate. Off unless you tick it.",
+            "includeStickyNotes": "Include sticky notes",
+            "includeStickyNotesHelp": "Show the words of the map's sticky notes, as a list under it. Off unless you tick it.",
+            "views": "{count, plural, =0 {Not opened yet} one {Opened once} other {Opened # times}}",
+            "withRelationNotes": "Relation notes",
+            "withStickyNotes": "Sticky notes",
             "none": "No links yet.",
             "revoke": "Revoke link",
             "revoked": "Link revoked.",
@@ -3750,7 +3759,8 @@
             "reasons": {
                 "SAMPLE_BOOK_NOT_SHAREABLE": "The sample book cannot be shared.",
                 "SHARE_LINKS_FULL": "This book has as many live links as it may. Revoke one first.",
-                "PLAN_FEATURE_REQUIRED": "Share links are part of the Pro plan.",
+                "PLAN_FEATURE_REQUIRED": "Share links are part of the Author and Pro plans.",
+                "STICKY_NOTES_NOT_A_MAP": "Only a map has sticky notes.",
                 "unknown": "That did not work. Try again."
             }
         },
@@ -3763,6 +3773,13 @@
             "noToken": "This page needs the full link you were given. Open it again.",
             "empty": "This bible has no entries yet.",
             "truncated": "Only the first entries are shown.",
+            "relations": "Relations",
+            "mapHeading": "The map",
+            "relationsTruncated": "Only the first relations are shown.",
+            "relationNotes": "Relation notes",
+            "stickyNotes": "Sticky notes",
+            "stickyNotesNone": "This map has no sticky notes.",
+            "stickyNotesTruncated": "Only the first sticky notes are shown.",
             "summary": "Summary",
             "reasons": {
                 "SHARE_NOT_FOUND": "This link does not open anything. Check you have the whole link.",

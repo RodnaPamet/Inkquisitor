@@ -376,12 +376,14 @@ async function buildView(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: str
 
 /**
  * Phase 7.3 (D46): a map as a read-only SHARE LINK shows it — its nodes and edges, the plot board's acts and the
- * timeline's lanes, and NOTHING else: no sticky notes (`SHARE_SHOWS_STICKY_NOTES`), no candidate relations, no scene
- * cards (the manuscript is not shared). Called only by `openShareLink`, inside the share's one-book context.
+ * timeline's lanes — and NOTHING else of the editor's view: no candidate relations, no scene cards (the manuscript is
+ * not shared), and the freeform layer handed back BESIDE the view (`freeform`), never in it, for `openShareLink` to
+ * read the sticky notes' words from only when the link was made with them (D46 answer 3). Called only by
+ * `openShareLink`, inside the share's one-book context, which also replaces every id before anything leaves.
  */
-export async function readSharedMapInTx(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, kind: StoryMapKind): Promise<StoryMapView> {
+export async function readSharedMapInTx(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, kind: StoryMapKind): Promise<{ map: StoryMapView; freeform: Record<string, unknown>[] }> {
     const view = await buildView(db, ctx, bookId, kind, { forShare: true });
-    return { ...view, version: 0, freeform: [], relations: [], relationsTruncated: false, beatScenes: [] };
+    return { map: { ...view, version: 0, freeform: [], relations: [], relationsTruncated: false, beatScenes: [] }, freeform: view.freeform };
 }
 
 export async function getStoryMap(ctx: WorkspaceRequestContext, bookId: string, kindSlug: string): Promise<StoryMapView> {

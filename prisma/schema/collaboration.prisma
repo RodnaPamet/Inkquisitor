@@ -93,6 +93,8 @@ model CommentThread {
   comments   Comment[]
 
   @@unique([workspaceId, id])
+  /// What a comment names: its thread AND the thread's book (the 7.3 review: a comment cannot name another book).
+  @@unique([workspaceId, bookId, id])
   @@index([workspaceId, bookId, lastActivityAt])
   @@index([bookId, elementId, lastActivityAt])
   @@index([bookId, relationId, lastActivityAt])
@@ -115,11 +117,13 @@ model Comment {
   createdAt   DateTime  @default(now())
 
   workspace Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  thread    CommentThread @relation(fields: [workspaceId, threadId], references: [workspaceId, id], onDelete: Cascade)
+  /// Same-book composite keys (the 7.3 review): the thread is named with its book, and the book is a key of its own.
+  thread    CommentThread @relation(fields: [workspaceId, bookId, threadId], references: [workspaceId, bookId, id], onDelete: Cascade)
+  book      Book          @relation(fields: [workspaceId, bookId], references: [workspaceId, id], onDelete: Cascade)
   author    User?         @relation("CommentAuthor", fields: [authorId], references: [id], onDelete: SetNull)
 
   @@index([workspaceId, threadId, createdAt])
-  @@index([workspaceId, bookId])
+  @@index([workspaceId, bookId, threadId])
   @@index([authorId])
 }
 
@@ -162,7 +166,9 @@ model EditorQuestion {
 
 /// A read-only share link for one book's bible or one of its maps (D46). The token is never stored, only its SHA-256;
 /// expiring (at most `SHARE_LINK_TTL_DAYS_MAX`) and revocable. Read by anyone holding the link, signed out, through
-/// `readSharedBook` alone: one book, no edit, no AI.
+/// `openShareLink` alone: one book, no edit, no AI. What it shows beyond names, kinds, summaries and fields is the
+/// author's choice per link (answer 3): relation notes and, on a map, sticky notes, both off by default. Every open is
+/// counted (`viewCount`, answer 13): a number, never a viewer, a date or an address.
 model ShareLink {
   id          String    @id @default(cuid())
   workspaceId String
@@ -174,6 +180,12 @@ model ShareLink {
   tokenHash   String    @unique
   expiresAt   DateTime
   revokedAt   DateTime?
+  /// Show relation notes (and a relation's own fields) — on the bible's relations, or a map's edges.
+  includeRelationNotes Boolean @default(false)
+  /// Show the map's sticky notes as text (a MAP link only; CHECK).
+  includeStickyNotes   Boolean @default(false)
+  /// Opens of the link, each one atomic increment; nothing about who opened it.
+  viewCount   Int       @default(0)
   createdById String?
   createdAt   DateTime  @default(now())
 

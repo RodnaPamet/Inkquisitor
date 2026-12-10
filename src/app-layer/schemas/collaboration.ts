@@ -47,6 +47,8 @@ export const CreateShareLinkInput = z
         subject: z.enum(SHARE_SUBJECTS),
         mapKind: z.string().min(1).max(32).optional(),
         days: z.number().int().min(1).max(SHARE_LINK_TTL_DAYS_MAX).optional(),
+        includeRelationNotes: z.boolean().optional(),
+        includeStickyNotes: z.boolean().optional(),
     })
     .strict();
 

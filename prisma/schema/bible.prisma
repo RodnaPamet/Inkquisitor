@@ -126,6 +126,7 @@ model Book {
   /// Phase 7.3 (D46): collaborators' grants, comment threads and share links on this book.
   collaboratorGrants MembershipBookGrant[]
   commentThreads     CommentThread[]
+  comments           Comment[]
   shareLinks         ShareLink[]
   @@unique([workspaceId, id])
   /// The books list: a workspace's live books, most recently updated first.

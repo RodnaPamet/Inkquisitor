@@ -12,16 +12,20 @@ import {
     COLLABORATOR_ROLE,
     COMMENT_BODY_MAX,
     CO_AUTHOR_MAY_EXPORT,
+    CO_AUTHOR_MAY_EXPORT_BIBLE,
+    CO_AUTHOR_MAY_READ_SERIES,
     INVITE_BURNS_ON_MISMATCH,
     PRESENCE_HEARTBEAT_MS,
     PRESENCE_TTL_MS,
     PRESENCE_VIEWERS_MAX,
     SAMPLE_BOOK_SHAREABLE,
-    SHARE_SHOWS_RELATION_NOTES,
-    SHARE_SHOWS_STICKY_NOTES,
+    SHARE_INCLUDE_RELATION_NOTES_DEFAULT,
+    SHARE_INCLUDE_STICKY_NOTES_DEFAULT,
+    SHARE_LINKS_FEATURE,
     isCollaboratorKind,
 } from '@/lib/collaboration/vocabulary';
 import { permissionsFor } from '@/lib/permissions';
+import { planAllows } from '@/lib/billing/plans';
 
 describe('presence', () => {
     it('answers the other viewers, never the caller, and forgets a viewer after the TTL', async () => {
@@ -114,12 +118,30 @@ describe('collaborator kinds and the owner questions', () => {
         expect(isCollaboratorKind('OWNER')).toBe(false);
     });
 
-    it('the permissions follow the conservative answers built', () => {
-        expect(permissionsFor('READER', 'BETA_READER').comments.view).toBe(BETA_READER_MAY_COMMENT);
-        expect(permissionsFor('EDITOR', 'CO_AUTHOR').books.export).toBe(CO_AUTHOR_MAY_EXPORT);
+    it('the permissions follow the owner\'s answers (2026-12-10)', () => {
+        // Answer 1: a beta reader comments and never resolves.
+        expect(BETA_READER_MAY_COMMENT).toBe(true);
+        expect(permissionsFor('READER', 'BETA_READER').comments.write).toBe(true);
+        expect(permissionsFor('READER', 'BETA_READER').comments.resolve).toBe(false);
+        // Answers 5, 11 and 12: a co-author exports and reads the series; the other kinds do neither.
+        expect(CO_AUTHOR_MAY_EXPORT && CO_AUTHOR_MAY_EXPORT_BIBLE && CO_AUTHOR_MAY_READ_SERIES).toBe(true);
+        expect(permissionsFor('EDITOR', 'CO_AUTHOR').books.export).toBe(true);
+        expect(permissionsFor('EDITOR', 'CO_AUTHOR').bible.export).toBe(true);
+        expect(permissionsFor('EDITOR', 'CO_AUTHOR').series.view).toBe(true);
+        expect(permissionsFor('EDITOR', 'CO_AUTHOR').workspace.export).toBe(false);
+        for (const kind of ['EDITOR', 'BETA_READER'] as const) {
+            const p = permissionsFor('READER', kind);
+            expect([p.books.export, p.bible.export, p.series.view, p.workspace.shared]).toEqual([false, false, false, false]);
+        }
         expect(INVITE_BURNS_ON_MISMATCH).toBe(false);
         expect(SAMPLE_BOOK_SHAREABLE).toBe(false);
-        expect(SHARE_SHOWS_RELATION_NOTES).toBe(false);
-        expect(SHARE_SHOWS_STICKY_NOTES).toBe(false);
+        // Answer 3: both share flags are off unless the owner ticks them.
+        expect(SHARE_INCLUDE_RELATION_NOTES_DEFAULT).toBe(false);
+        expect(SHARE_INCLUDE_STICKY_NOTES_DEFAULT).toBe(false);
+    });
+
+    it('share links are the Author and Pro plans\' own feature (answer 2), invitations stay Pro', () => {
+        expect([planAllows('FREE', SHARE_LINKS_FEATURE), planAllows('AUTHOR', SHARE_LINKS_FEATURE), planAllows('PRO', SHARE_LINKS_FEATURE)]).toEqual([false, true, true]);
+        expect([planAllows('AUTHOR', 'COLLABORATORS'), planAllows('PRO', 'COLLABORATORS')]).toEqual([false, true]);
     });
 });
