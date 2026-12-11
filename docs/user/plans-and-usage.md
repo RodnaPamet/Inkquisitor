@@ -70,6 +70,24 @@ method, or end the subscription.
 - **A stress test you started on Pro** and that runs after a move to a smaller plan stops before it starts, and costs
   nothing.
 
+## When a payment does not go through
+
+When a renewal payment fails, the owner sees a notice at the top of every workspace page with **Update payment
+method**, which opens the payment provider's page. Nobody else in the workspace is shown it.
+
+- **While the payment provider is still retrying**, the plan stays as it is: nothing is locked and nothing changes.
+- **When the payment provider stops retrying**, the workspace moves to the Free plan until the payment is made. Nothing
+  is deleted: books beyond the Free plan become read-only, exactly as below. Updating the card and paying the open
+  invoice brings the plan back, and every book becomes writable again.
+- **When the subscription is ended** instead, the workspace stays on the Free plan, and the owner can choose a plan
+  again on **Plan and billing**.
+
+## Refunds
+
+When a refund is due (the terms say when), it is made by hand, never automatically, and a refund alone never changes
+the workspace. Write to the address the terms give. When the subscription is to end as well, it is ended at the same
+time, and the workspace then moves to the Free plan as above.
+
 ## More books than the plan holds
 
 Moving to a smaller plan never deletes a book. When the workspace has more books than the new plan holds, the books

@@ -58,7 +58,7 @@ export interface PlanOffer {
 export interface BillingPageView {
     readonly mode: BillingMode;
     readonly plan: Plan;
-    /** The subscription's state as a code (`NONE`, `ACTIVE`, `TRIALING`, `PAST_DUE`, `CANCELED`, `INCOMPLETE`). */
+    /** The subscription's state as a code (`NONE`, `ACTIVE`, `TRIALING`, `PAST_DUE`, `UNPAID`, `CANCELED`, `INCOMPLETE`). */
     readonly status: string;
     /** ISO date-time, or null. */
     readonly currentPeriodEnd: string | null;
@@ -97,3 +97,6 @@ export interface WritableBooksView {
 
 /** How many books the Plan and billing page lists for the choice (#97). */
 export const WRITABLE_BOOKS_LISTED_MAX = 200;
+
+/** What the OWNER's payment banner says (D48, 7.H-a): a renewal Stripe is retrying, or one it stopped retrying. */
+export type PaymentNotice = 'PAST_DUE' | 'UNPAID';
