@@ -3,14 +3,24 @@
  * it lives inside this repository where git tracks it or would let it be committed — the checklist must never be the
  * reason a production env file lands in git.
  *
- * THE FORMAT is Docker's `--env-file`: one `KEY=value` a line, the value taken LITERALLY to the end of the line
- * (trailing whitespace included: the production TEI prefixes end in a space); blank lines and lines starting with
- * `#` ignored. 7.4 has not settled whether production reads the file that way or as a dotenv file (Compose's
- * `env_file:`), so what the two read differently is REFUSED rather than guessed: a quoted value (Docker keeps the
- * quotes, a dotenv reader strips them), an inline ` # comment` (Docker keeps it as part of the value), whitespace
- * after the `=`, an `export ` prefix, a line with no `=` (Docker passes the variable through from the shell) and a
- * key given twice. A refusal names the line and the key, never the value. (A value ENDING in whitespace is the one
- * place the two still differ — a dotenv reader trims it — and it cannot be written for both: 7.4 decides.)
+ * THE FORMAT is Docker Compose's (7.4, D47). Production runs on Docker Compose (`deploy/docker-compose.prod.yml`,
+ * driven by `deploy/apply.sh`), and the one env file reaches the containers twice, both times through Compose's own
+ * dotenv reader: as `--env-file` (interpolating the `${VAR:?…}` references in the compose file) and as each app
+ * service's `env_file:` (its runtime environment). `docker run --env-file`'s literal format is NOT what production
+ * reads, so the checklist does not read it either. What the checklist accepts is the subset of Compose's format that
+ * has exactly one reading:
+ *
+ *   KEY=value       unquoted: the value runs to the end of the line. Refused when Compose would change it: whitespace
+ *                   after the `=` or at the end (Compose trims it), a `$` (Compose expands it as a variable), and
+ *                   whitespace followed by `#` (Compose cuts the value there, as a comment).
+ *   KEY='value'     single-quoted: the value is the text between the quotes, literally (no `$` expansion, trailing
+ *                   spaces kept). Refused: a backslash inside (Compose may read it as escaping the closing quote), no
+ *                   closing quote on the line (Compose would read on into the next lines), anything after it.
+ *   KEY=            an empty value.
+ *
+ * Refused outright, each by line and name and never quoting the value: a double-quoted value (Compose expands
+ * escapes and variables inside it), `export `, a line with no `=` (Compose passes the variable through from the
+ * shell), a name that is not a variable name, and a variable set twice. Blank lines and `#` lines are comments.
  *
  * WHERE THE FILE IS is judged on its REAL path (symlinks resolved, `realpathSync.native`) against the repository's
  * real path, so a link outside the repository to a tracked file, a path through a linked directory and a name such
@@ -22,7 +32,19 @@ import * as path from 'node:path';
 import type { EnvRecord } from '@/lib/startup-checks';
 import { realGit, type GitRunner } from './git';
 
-export type EnvFormatProblemCode = 'NO_EQUALS' | 'BAD_KEY' | 'EXPORT_PREFIX' | 'QUOTED_VALUE' | 'INLINE_COMMENT' | 'LEADING_WHITESPACE' | 'DUPLICATE_KEY';
+export type EnvFormatProblemCode =
+    | 'NO_EQUALS'
+    | 'BAD_KEY'
+    | 'EXPORT_PREFIX'
+    | 'DOUBLE_QUOTED_VALUE'
+    | 'INLINE_COMMENT'
+    | 'LEADING_WHITESPACE'
+    | 'TRAILING_WHITESPACE'
+    | 'UNQUOTED_DOLLAR'
+    | 'QUOTE_BACKSLASH'
+    | 'UNTERMINATED_QUOTE'
+    | 'TEXT_AFTER_QUOTE'
+    | 'DUPLICATE_KEY';
 
 export interface EnvFormatProblem {
     line: number;
@@ -32,12 +54,17 @@ export interface EnvFormatProblem {
 }
 
 export const ENV_FORMAT_TEXT: Record<EnvFormatProblemCode, string> = {
-    NO_EQUALS: 'not KEY=value (a name alone is passed through from the shell by Docker)',
+    NO_EQUALS: 'not KEY=value (a name alone is passed through from the shell by Compose)',
     BAD_KEY: 'not a variable name (letters, digits and underscores, not starting with a digit)',
     EXPORT_PREFIX: '`export ` is a shell word; write KEY=value',
-    QUOTED_VALUE: 'a quoted value (Docker keeps the quotes as part of the value; write it unquoted)',
-    INLINE_COMMENT: 'an inline ` #` comment (Docker keeps it as part of the value; put comments on their own line)',
-    LEADING_WHITESPACE: 'whitespace after the `=` (readers disagree whether it is part of the value)',
+    DOUBLE_QUOTED_VALUE: "a double-quoted value (Compose expands escapes and $variables inside it); write it unquoted, or in single quotes",
+    INLINE_COMMENT: 'whitespace then `#` in an unquoted value (Compose cuts the value there as a comment); single-quote the value, or put the comment on its own line',
+    LEADING_WHITESPACE: 'whitespace after the `=` (Compose trims it)',
+    TRAILING_WHITESPACE: "whitespace at the end of an unquoted value (Compose trims it); single-quote the value if the space is part of it",
+    UNQUOTED_DOLLAR: "a `$` in an unquoted value (Compose expands it as a variable); single-quote the value",
+    QUOTE_BACKSLASH: 'a backslash inside a single-quoted value (Compose may read it as escaping the quote)',
+    UNTERMINATED_QUOTE: 'a single-quoted value with no closing quote on its line (Compose would read on into the next lines)',
+    TEXT_AFTER_QUOTE: 'text after the closing quote',
     DUPLICATE_KEY: 'the variable is set twice',
 };
 
@@ -49,6 +76,25 @@ export class EnvFileFormatError extends Error {
 }
 
 const KEY = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+/** One value as Compose reads it, or the problem that makes the line ambiguous. */
+function readValue(raw: string): { value: string } | { problem: EnvFormatProblemCode } {
+    if (raw === '') return { value: '' };
+    if (raw !== raw.trimStart()) return { problem: 'LEADING_WHITESPACE' };
+    if (raw.startsWith('"')) return { problem: 'DOUBLE_QUOTED_VALUE' };
+    if (raw.startsWith("'")) {
+        const close = raw.indexOf("'", 1);
+        if (close < 0) return { problem: 'UNTERMINATED_QUOTE' };
+        const inner = raw.slice(1, close);
+        if (inner.includes('\\')) return { problem: 'QUOTE_BACKSLASH' };
+        if (raw.slice(close + 1) !== '') return { problem: 'TEXT_AFTER_QUOTE' };
+        return { value: inner };
+    }
+    if (/\s#/.test(raw)) return { problem: 'INLINE_COMMENT' };
+    if (raw !== raw.trimEnd()) return { problem: 'TRAILING_WHITESPACE' };
+    if (raw.includes('$')) return { problem: 'UNQUOTED_DOLLAR' };
+    return { value: raw };
+}
 
 /** Parse an env file's text into a plain record, or throw `EnvFileFormatError`. Nothing touches `process.env`. */
 export function parseEnvText(text: string): EnvRecord {
@@ -64,17 +110,21 @@ export function parseEnvText(text: string): EnvRecord {
             return;
         }
         const key = line.slice(0, eq);
-        const value = line.slice(eq + 1);
         if (!KEY.test(key)) {
             problems.push({ line: n, code: /^\s*export\s/.test(key) ? 'EXPORT_PREFIX' : 'BAD_KEY' });
             return;
         }
-        const before = problems.length;
-        if (value !== value.trimStart()) problems.push({ line: n, code: 'LEADING_WHITESPACE', key });
-        else if (value.startsWith('"') || value.startsWith("'")) problems.push({ line: n, code: 'QUOTED_VALUE', key });
-        if (/\s#/.test(value)) problems.push({ line: n, code: 'INLINE_COMMENT', key });
-        if (Object.prototype.hasOwnProperty.call(out, key)) problems.push({ line: n, code: 'DUPLICATE_KEY', key });
-        if (problems.length === before) out[key] = value;
+        const read = readValue(line.slice(eq + 1));
+        if (Object.prototype.hasOwnProperty.call(out, key)) {
+            problems.push({ line: n, code: 'DUPLICATE_KEY', key });
+            return;
+        }
+        if ('problem' in read) {
+            problems.push({ line: n, code: read.problem, key });
+            out[key] = '';
+            return;
+        }
+        out[key] = read.value;
     });
     if (problems.length) throw new EnvFileFormatError(problems);
     return Object.freeze(out);

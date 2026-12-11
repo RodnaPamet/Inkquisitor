@@ -93,7 +93,8 @@ RUN "$EPUBCHECK_JAVA" -cp "$EPUBCHECK_JAR:/opt/epubcheck/lib/*" com.adobe.epubch
     && test -x "$EXPORT_CHROMIUM_PATH" \
     && "$EXPORT_BWRAP_PATH" --version
 
-RUN chown -R exporter:nodejs /app
+# The stored-objects directory the deployed stack mounts (7.4), uid 1001 as in the app image.
+RUN chown -R exporter:nodejs /app && mkdir -p /data/storage && chown 1001:1001 /data/storage
 
 USER exporter
 

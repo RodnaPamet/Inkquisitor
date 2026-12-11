@@ -227,6 +227,17 @@ export type RlsBypassReason =
      * status) and nothing else. A full member never asks it.
      */
     | 'collaborator-plan'
+    /**
+     * The restore drill (7.4, D47; scripts/restore-verify.ts): a database just restored from a backup into a scratch
+     * instance, read whole to prove it is readable (migrations, row counts, every workspace's key and audit chain).
+     * Counts and codes leave it; no row does.
+     */
+    | 'restore-verification'
+    /**
+     * The embedding backfill (7.4, D41, #89) finding live workspaces and keeping its cursors (`JobCursor`): ids only;
+     * each workspace's rows are then read, embedded and written inside its own context.
+     */
+    | 'embedding-backfill-discovery'
     /** Tests exercising the bypass path or seeding rows. */
     | 'test';
 
@@ -253,6 +264,8 @@ const KNOWN_REASONS: ReadonlySet<RlsBypassReason> = new Set<RlsBypassReason>([
     'invite-redemption',
     'share-link-resolution',
     'collaborator-plan',
+    'restore-verification',
+    'embedding-backfill-discovery',
     'test',
 ]);
 

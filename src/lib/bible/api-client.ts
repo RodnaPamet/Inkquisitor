@@ -75,6 +75,8 @@ export const BIBLE_API = {
     relationFields: (slug: string, bookId: string, relationId: string) => `/api/w/${enc(slug)}/books/${enc(bookId)}/relations/${enc(relationId)}/fields`,
     exportBundle: (slug: string, bookId: string) => `${BIBLE_API.book(slug, bookId)}/export/bundle`,
     exportPdf: (slug: string, bookId: string) => `${BIBLE_API.book(slug, bookId)}/export/pdf`,
+    /** Phase 7.4: the book's AI-use record (Markdown; counts and dates, no text of the book). */
+    exportAiUse: (slug: string, bookId: string, includeTitle = false) => `${BIBLE_API.book(slug, bookId)}/export/ai-use${includeTitle ? '?title=true' : ''}`,
     importBundle: (slug: string, bookId: string, options: { applyBookDetails?: boolean } = {}) =>
         `${BIBLE_API.book(slug, bookId)}/import/bundle${options.applyBookDetails ? '?bookDetails=apply' : ''}`,
     importConceptNote: (slug: string, bookId: string) => `${BIBLE_API.book(slug, bookId)}/import/concept-note`,

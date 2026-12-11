@@ -3,8 +3,8 @@
  * public launch waits on, printed PASS / FAIL (with its reason) / NOT RECORDED / NOT CHECKED, grouped by kind.
  *
  *   --env-file <path>   the PRODUCTION environment to judge the CONFIG gates against. Read and parsed here (never
- *                       loaded into this process's environment), in the one format `docker run --env-file` and Compose
- *                       read alike (`env-file.ts`); no value from it is ever printed. Refused when its real path lies
+ *                       loaded into this process's environment), in Docker Compose's env-file format, the format
+ *                       production reads (`env-file.ts`, 7.4); no value from it is ever printed. Refused when its real path lies
  *                       inside this repository where git tracks it or does not ignore it. Without it, every CONFIG
  *                       gate is NOT CHECKED and the run fails.
  *   --no-config         judge the REPO and RECORD gates alone, reading no env file: every CONFIG gate is NOT CHECKED,
@@ -30,6 +30,7 @@ import { packMounts } from '../src/lib/interview/pack-mount';
 import { repoAndRecordStanding, runChecklist } from '../src/lib/launch/checklist';
 import { utcToday } from '../src/lib/launch/dates';
 import { ENV_FORMAT_TEXT, EnvFileFormatError, envPathRefusal, parseEnvText } from '../src/lib/launch/env-file';
+import { ComposeEnvError, COMPOSE_FILE, containerEnvironment } from '../src/lib/launch/compose-env';
 import { parseLaunchRecord, type ParsedLaunchRecord } from '../src/lib/launch/record';
 import { CHECKLIST_DOC, renderChecklistDoc, reportLines } from '../src/lib/launch/render';
 import { differsFromHead, gatherRepoFacts, LAUNCH_RECORD_PATH, readAtHead, repoPathCommittedAt } from '../src/lib/launch/repo-facts';
@@ -81,9 +82,19 @@ function readEnv(file: string): EnvRecord {
     } catch (err) {
         if (err instanceof EnvFileFormatError) {
             const lines = err.problems.map((p) => `  line ${p.line}${p.key ? ` (${p.key})` : ''}: ${ENV_FORMAT_TEXT[p.code]}`);
-            fail(`the env file is not in the format the checklist reads (KEY=value, the value literal to the end of the line):\n${lines.join('\n')}`);
+            fail(`the env file is not in the format the checklist reads (Compose's env-file format, only lines with one reading):\n${lines.join('\n')}`);
         }
         fail('the env file cannot be parsed.');
+    }
+}
+
+function containerEnv(envFile: EnvRecord): EnvRecord {
+    const text = readAtHead(REPO_ROOT, COMPOSE_FILE);
+    if (text === null) fail(`${COMPOSE_FILE} is not committed at HEAD.`);
+    try {
+        return containerEnvironment(envFile, text).env;
+    } catch (err) {
+        fail(`${COMPOSE_FILE} cannot be read as Compose would (${err instanceof ComposeEnvError ? err.code : 'error'}).`);
     }
 }
 
@@ -110,7 +121,9 @@ async function main(): Promise<void> {
         return;
     }
     const today = utcToday();
-    const env = args.envFile ? readEnv(args.envFile) : null;
+    const envFile = args.envFile ? readEnv(args.envFile) : null;
+    // CONFIG gates judge what the web container sees: the env file under the compose file's own environment (7.4).
+    const env = envFile ? containerEnv(envFile) : null;
     const { parsed, recorded } = readRecord(today);
     const repo = await gatherRepoFacts({
         repoRoot: REPO_ROOT,
@@ -124,7 +137,7 @@ async function main(): Promise<void> {
             today,
             scope: args.noConfig ? 'REPO_AND_RECORD' : 'ALL',
             envFileGiven: env !== null,
-            envVariableCount: env ? Object.keys(env).length : 0,
+            envVariableCount: envFile ? Object.keys(envFile).length : 0,
             recordedCount: recorded,
             recordDirty: differsFromHead(REPO_ROOT, LAUNCH_RECORD_PATH),
         },

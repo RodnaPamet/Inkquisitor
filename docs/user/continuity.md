@@ -1,0 +1,72 @@
+# Continuity
+
+The **Continuity** page keeps the book consistent with itself. It gathers what may disagree, what is left open and what
+may have gone stale, and you decide each one. Nothing on it changes your bible or your manuscript by itself.
+
+## Facts
+
+When you save a bible entry, Inkquisitor reads it, in the background, for the facts it states: an age, a place, a job,
+a rule. These facts are yours already (they are what you wrote), so they need no decision. They are what the checks
+below compare. The page says how many entries saved before this reading existed are still to be read.
+
+## Contradictions
+
+When two facts cannot both be true (a character is 30 in one entry and 45 in another at the same point in the story,
+or in two places at once), the pair is listed under **Contradictions**, older and newer side by side, each naming
+where it came from. Choose:
+
+- **Keep the newer** or **Keep the older**: the other fact is retired.
+- **Both are true**: say how, in a sentence. Your explanation is kept as a fact of its own, so the pair is not raised
+  again.
+- **Not a contradiction**: nothing changes.
+
+When an entry no longer says something it said before, the fact is listed under **No longer stated**: **This no longer
+holds** retires it, **It still holds** keeps it.
+
+Contradictions are found two ways: straight away, by fixed rules that compare facts plainly (ages, places, jobs at
+overlapping times), and overnight, by a deeper check that reads a book's changed facts with an AI model. Both only
+propose.
+
+## Promises, clues and open questions
+
+A story makes promises to its reader, plants clues and leaves questions open. This list keeps them, each with its state
+(open, paid off, or dropped on purpose).
+
+- **Thread** adds one by hand. Inkquisitor also proposes threads it notices in your saved entries, under **Proposed
+  threads**, for you to accept or reject.
+- **Dropping a thread on purpose** asks why, in your words, so the readiness checklist can tell a deliberate cut from
+  a forgotten promise.
+- Scenes that plant or pay off a thread are proposed by the nightly reading of the manuscript, each citing its
+  sentence; confirm or reject each link here or on the scene's **Draft vs bible** panel. A promise or clue planted
+  and never paid off is marked **Planted, not paid off**.
+
+**Decide later** lists the interview questions you marked that way whose fields are still empty.
+
+## May be stale
+
+When you change an entry, other entries whose answers rested on it may no longer hold. They are flagged under **May be
+stale**, naming what changed. **Grill me on what changed** starts a short interview about the flagged entry, showing what
+changed; saving the entry clears its flag, and **Still holds** clears it without a change.
+
+## Draft vs bible
+
+Each night, Inkquisitor reads the scenes you changed that day and compares what they say with your bible. Where the
+draft disagrees (the bible says grey eyes, the scene says blue), it is listed here and on the scene's **Draft vs bible**
+panel. For each, choose:
+
+- **Fix the draft**: you will change the scene. The mismatch settles by itself once the scene no longer says it.
+- **Update the bible**: opens the field with the draft's value filled in for you to check, then **Save to the
+  bible**. Nothing is saved until you do, and the new version names the scene.
+- **Both are true**: say how.
+
+Mismatches that settled by themselves in the last 30 days are listed as recently resolved.
+
+The nightly reading of the draft does not change the draft. Under **Settings** on this page, **The nightly deep check reads the draft
+too** lets the overnight check hold the scenes' claims against the bible as well; it is off unless you turn it on.
+
+## The nightly check
+
+**Nightly check** says when the book was last checked and how much it covered. A large book is checked over several
+nights, and the page says what is left. The overnight checks use at most a tenth of the workspace's monthly AI allowance a
+night, and run only on books that changed. The deep check, which uses an AI model, is part of the Author and Pro
+plans; on the Free plan the fixed rules still run every night.

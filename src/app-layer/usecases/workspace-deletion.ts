@@ -33,6 +33,7 @@
  *
  * Every write is audited (ids and counts); audit last.
  */
+import { JobCursorRepository, workspaceJobCursorNames } from '@/app-layer/repositories/job-cursor.repository';
 import type { UserRequestContext } from '@/app-layer/context';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { logEvent } from '@/app-layer/events/audit';
@@ -305,6 +306,8 @@ export async function purgeDeletedWorkspaces(deps: WorkspacePurgeDeps = {}): Pro
                         const accountDeleted = accountsDeleted > 0;
                         // Full deletion is full (decision A): the trail goes too, and the platform keeps only that it was purged.
                         const auditRows = await WorkspaceDeletionRepository.deleteAuditTrail(tx, ws.id);
+                        // The workspace's own job cursors (7.4 review): global rows, so no cascade takes them.
+                        await JobCursorRepository.deleteNamed(tx, workspaceJobCursorNames(ws.id));
                         await WorkspaceDeletionRepository.recordPurged(tx, ws.id);
                         logger.info('workspace purged', {
                             component: 'workspace-purge',

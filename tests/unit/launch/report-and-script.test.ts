@@ -68,7 +68,8 @@ describe('no configured value reaches the report', () => {
     it('the real script: an env file outside the repository, nothing of it printed, exit 1', () => {
         const dir = mkdtempSync(path.join(os.tmpdir(), 'launch-check-'));
         const file = path.join(dir, 'production.env');
-        writeFileSync(file, Object.entries(planted).map(([k, v]) => `${k}=${v}`).join('\n') + '\n');
+        // a value Compose would trim (the embedding prefixes end in a space) is single-quoted, as the env-file format asks
+        writeFileSync(file, Object.entries(planted).map(([k, v]) => (v.trim() === v ? `${k}=${v}` : `${k}='${v}'`)).join('\n') + '\n');
         const r = spawnSync(TSX, ['scripts/launch-checklist.ts', '--', '--env-file', file], {
             cwd: REPO_ROOT,
             env: scriptEnv,
@@ -197,15 +198,29 @@ describe('the env file', () => {
         }
     });
 
-    it('is parsed literally into a record, in Docker\'s --env-file format, without touching process.env', () => {
+    it('is parsed into a record as Compose reads it, without touching process.env', () => {
         const name = 'LAUNCH_CHECK_PARSE_PROBE';
-        const e = parseEnvText(`${name}=one\n# a comment\n\nPREFIX=search_query: \nHASHED=ab#cd\nURL=https://x.test/?a=b\r\n`);
-        expect(e).toEqual({ [name]: 'one', PREFIX: 'search_query: ', HASHED: 'ab#cd', URL: 'https://x.test/?a=b' });
+        const e = parseEnvText(`${name}=one\n# a comment\n\nPREFIX='search_query: '\nHASHED=ab#cd\nDOLLAR='a$b'\nEMPTY=\nURL=https://x.test/?a=b\r\n`);
+        expect(e).toEqual({ [name]: 'one', PREFIX: 'search_query: ', HASHED: 'ab#cd', DOLLAR: 'a$b', EMPTY: '', URL: 'https://x.test/?a=b' });
         expect(process.env[name]).toBeUndefined();
     });
 
-    it('refuses what a dotenv reader would read differently, by line and name, never quoting the value', () => {
-        const text = ['QUOTED="planted-value-one"', "SINGLE='planted-value-two'", 'INLINE=planted-value-three # note', 'SPACED= planted-value-four', 'export EXPORTED=1', 'BARE', '1BAD=x', 'DUP=a', 'DUP=b'].join('\n');
+    it('refuses what Compose would read differently from the text, by line and name, never quoting the value', () => {
+        const text = [
+            'QUOTED="planted-value-one"',
+            "SINGLE='planted-value-two",
+            'INLINE=planted-value-three # note',
+            'SPACED= planted-value-four',
+            'export EXPORTED=1',
+            'BARE',
+            '1BAD=x',
+            'DUP=a',
+            'DUP=b',
+            'TRAIL=planted-value-five ',
+            'EXPANDS=planted$value',
+            "SLASH='planted\\value'",
+            "AFTER='planted-value-six'x",
+        ].join('\n');
         let caught: unknown;
         try {
             parseEnvText(text);
@@ -215,16 +230,50 @@ describe('the env file', () => {
         expect(caught).toBeInstanceOf(EnvFileFormatError);
         const problems = (caught as EnvFileFormatError).problems;
         expect(problems).toEqual([
-            { line: 1, code: 'QUOTED_VALUE', key: 'QUOTED' },
-            { line: 2, code: 'QUOTED_VALUE', key: 'SINGLE' },
+            { line: 1, code: 'DOUBLE_QUOTED_VALUE', key: 'QUOTED' },
+            { line: 2, code: 'UNTERMINATED_QUOTE', key: 'SINGLE' },
             { line: 3, code: 'INLINE_COMMENT', key: 'INLINE' },
             { line: 4, code: 'LEADING_WHITESPACE', key: 'SPACED' },
             { line: 5, code: 'EXPORT_PREFIX' },
             { line: 6, code: 'NO_EQUALS', key: 'BARE' },
             { line: 7, code: 'BAD_KEY' },
             { line: 9, code: 'DUPLICATE_KEY', key: 'DUP' },
+            { line: 10, code: 'TRAILING_WHITESPACE', key: 'TRAIL' },
+            { line: 11, code: 'UNQUOTED_DOLLAR', key: 'EXPANDS' },
+            { line: 12, code: 'QUOTE_BACKSLASH', key: 'SLASH' },
+            { line: 13, code: 'TEXT_AFTER_QUOTE', key: 'AFTER' },
         ]);
-        expect(JSON.stringify(problems) + (caught as Error).message).not.toMatch(/planted-value/);
+        expect(JSON.stringify(problems) + (caught as Error).message).not.toMatch(/planted/);
+    });
+
+    it("agrees with Compose's own reader on every line it accepts (docker compose config, where Compose is installed)", () => {
+        const accepted = ['PLAIN=one', 'ESCAPED=line one\\nline two+/=', "PREFIX='search_query: '", 'HASHED=ab#cd', "DOLLAR='a$b'", 'EMPTY=', 'URL=https://x.test/?a=b&c=d', "SPACES='a b  c'"].join('\n') + '\n';
+        const parsed = parseEnvText(accepted);
+        const probe = spawnSync('docker', ['compose', 'version'], { encoding: 'utf8' });
+        if (probe.status !== 0) {
+            // CI's runners carry Compose, so there the cross-check is never skipped.
+            expect(process.env.CI).toBeFalsy();
+            return;
+        }
+        const dir = mkdtempSync(path.join(os.tmpdir(), 'env-compose-'));
+        try {
+            writeFileSync(path.join(dir, 'e.env'), accepted);
+            const keys = Object.keys(parsed);
+            writeFileSync(
+                path.join(dir, 'c.yml'),
+                `services:\n  s:\n    image: alpine\n    env_file: e.env\n    labels:\n${keys.map((k) => `      ${k}: \${${k}}`).join('\n')}\n`,
+            );
+            const r = spawnSync('docker', ['compose', '--env-file', 'e.env', '-f', 'c.yml', 'config', '--format', 'json'], { cwd: dir, encoding: 'utf8' });
+            expect(r.status).toBe(0);
+            const svc = JSON.parse(r.stdout).services.s;
+            for (const k of keys) {
+                // `env_file:` (the container's environment) and `--env-file` (interpolation) both read the same value.
+                expect([k, String(svc.environment[k] ?? '').replace(/\$\$/g, '$')]).toEqual([k, parsed[k]]);
+                expect([k, String(svc.labels[k]).replace(/\$\$/g, '$')]).toEqual([k, parsed[k]]);
+            }
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
     });
 
     it('the real script names a malformed line and its key, and prints no value (exit 2)', () => {
@@ -233,7 +282,7 @@ describe('the env file', () => {
         writeFileSync(file, `AI_RETENTION_MODE=zdr\nANTHROPIC_API_KEY="${fakeSecret('quoted')}"\n`);
         const r = spawnSync(TSX, ['scripts/launch-checklist.ts', '--', '--env-file', file], { cwd: REPO_ROOT, env: scriptEnv, encoding: 'utf8', timeout: 120_000 });
         expect(r.status).toBe(2);
-        expect(r.stderr).toMatch(/line 2 \(ANTHROPIC_API_KEY\): a quoted value/);
+        expect(r.stderr).toMatch(/line 2 \(ANTHROPIC_API_KEY\): a double-quoted value/);
         expect(r.stdout + r.stderr).not.toContain('quoted-not-a-secret');
         rmSync(dir, { recursive: true, force: true });
     }, 180_000);

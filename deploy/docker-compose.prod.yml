@@ -1,0 +1,433 @@
+#
+# THE PRODUCTION STACK (subphase 7.4, decision D47): Docker Compose on ONE host.
+#
+# ── TWO HOST TARGETS, ONE FILE ──────────────────────────────────────────────────────────────────────────────────────
+# The primary host is a MAC MINI (Apple Silicon, arm64) running this file under OrbStack, reached from the internet only
+# through a Cloudflare Tunnel (owner decisions, 2026-12-11). The VM (amd64, Caddy on ports 80 and 443) is the LATER
+# target and stays in the repository. What they share is this file; what differs on the Mac Mini is
+# deploy/docker-compose.mac.yml, which deploy/apply.sh adds there and nowhere else: the tunnel (`cloudflared`) and the
+# arm64 build of TEI. Nothing else differs, so the Mac Mini runs the same images, services, limits and migrations.
+#
+#   the Mac Mini   DEPLOY_TARGET=mac   project inkquisitor-production   https://prosveta.club through the tunnel
+#   the VM (later) DEPLOY_TARGET=vm    project inkquisitor-production   https://prosveta.club through Caddy
+#                                      project inkquisitor-staging      https://staging.prosveta.club (VM only)
+#
+# ── THE TWO PROJECTS ON THE VM ──────────────────────────────────────────────────────────────────────────────────────
+# There is no staging while the service is self-hosted (D47). On the VM, production and staging are the SAME file run
+# as two Compose projects, each with its own database, Redis, volumes, keys and env file. Only one process can hold
+# ports 80 and 443, so Caddy is in the `edge` profile, which apply.sh starts with the VM's PRODUCTION project only. It
+# reaches both environments' web services over one external network, `inkquisitor-edge` (apply.sh creates it on both
+# hosts), where each web service answers to `web-<environment>`. Nothing else joins that network.
+#
+# ── HOW THE VARIABLES ARE RESOLVED ──────────────────────────────────────────────────────────────────────────────────
+# apply.sh runs, for each environment,
+#
+#   docker compose --project-name inkquisitor-<env> --env-file <root>/env/<env>.env \
+#                  --file docker-compose.prod.yml [--file docker-compose.mac.yml] …
+#
+# with DEPLOY_ENVIRONMENT, INKQUISITOR_IMAGE_TAG (the commit being deployed, `sha-<40 hex>`) and INKQUISITOR_ENV_FILE
+# (that same file's path) set in its own shell (<root> is /opt/inkquisitor on the VM, ~/inkquisitor on the Mac Mini).
+# The env file is read twice, both times by Compose's own dotenv reader: as `--env-file` it fills the `${VAR:?…}`
+# references below, and as `env_file:` it is the app services' runtime environment. `environment:` entries override
+# `env_file:` ones, so what this file sets (the service addresses, the embedding model, the derived URLs) cannot be
+# changed from the env file. The format is Compose's; the launch checklist reads exactly the subset with one reading
+# (src/lib/launch/env-file.ts). The env file never enters this repository: deploy/env/*.env.example lists its names.
+#
+# ── SECRETS ARE NEVER INLINED HERE ──────────────────────────────────────────────────────────────────────────────────
+# Every credential is a `${VAR:?message}` reference. `:?` aborts `docker compose` BEFORE any container is created
+# when the variable is missing or empty, so a misconfiguration is a refusal at the command line rather than a crash
+# loop or a database initialised with an empty password. POSTGRES_PASSWORD and REDIS_PASSWORD are written into URLs
+# below, so they must be URL-safe: generate them with `openssl rand -hex 32`.
+#
+# ── PORTS ───────────────────────────────────────────────────────────────────────────────────────────────────────────
+# Caddy's 80 and 443 (TCP, and UDP for HTTP/3) on the VM are the only published ports; the Mac Mini publishes none
+# (the tunnel dials out). Every other service is reachable only on its project's own network; an operator reaches
+# Postgres with `docker compose exec`. A port published for debugging binds to 127.0.0.1
+# (tests/unit/deploy/compose-prod.test.ts holds both rules). Publishing no port is NOT enough under OrbStack: by
+# default OrbStack lets the Mac itself reach every container by its IP and as <service>.<project>.orb.local, which
+# goes around the tunnel (the web service with a forged X-Forwarded-For, TEI and ClamAV with no authentication at
+# all). Both are turned off on the Mac Mini (docs/deployment.md, "OrbStack's container access"), and apply.sh's
+# preflight, and its check after every roll, refuse to go on while any container answers from the Mac.
+#
+# ── IMAGES ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+# Inkquisitor's own images (the app and the exporter) are deployed by the COMMIT apply.sh runs from: the App images
+# workflow publishes `sha-<commit>` tags of every commit on main, for linux/amd64 and linux/arm64 alike, and apply.sh
+# refuses a commit whose images are not published. Every other image is pinned by exact version AND digest, the
+# digest of a multi-platform index wherever the publisher makes one (TEI publishes a separate arm64 build: the Mac
+# Mini's file pins it). apply.sh's preflight refuses any image with no build for the host's architecture. There is no
+# Watchtower: an image changes only when a pull request moves it here, or when apply.sh deploys a new commit —
+# explicitly, with its migrations first.
+#
+# ── THE SCHEDULER ───────────────────────────────────────────────────────────────────────────────────────────────────
+# There is no scheduler container. The worker registers BullMQ's repeatable schedules every time it starts
+# (scripts/worker.ts, step 3; idempotent), and BullMQ fires them from Redis, so a running worker always implies its
+# schedules. src/app-layer/jobs/scheduler.ts is the catch-up path for a CLI and the tests, not a process here.
+
+name: inkquisitor-${DEPLOY_ENVIRONMENT:?DEPLOY_ENVIRONMENT is required (production or staging); deploy/apply.sh sets it}
+
+# Rotated by the json-file driver itself, declared here rather than in the daemon's config (host state outside git).
+x-logging: &default-logging
+    driver: json-file
+    options:
+        max-size: '10m'
+        max-file: '3'
+
+# The app's environment beside the env file: service addresses, the derived connection URLs and the embedding model.
+# The launch checklist lays the web service's copy of this over the env file when it judges it, as the container sees
+# them (src/lib/launch/compose-env.ts).
+x-app-environment: &app-environment
+    NODE_ENV: production
+    # PgBouncer (transaction pooling) for the running app; Postgres directly for `prisma migrate deploy`.
+    DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required (openssl rand -hex 32) in the env file}@pgbouncer:5432/inkquisitor?schema=public
+    DIRECT_DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required (openssl rand -hex 32) in the env file}@postgres:5432/inkquisitor?schema=public
+    REDIS_URL: redis://:${REDIS_PASSWORD:?REDIS_PASSWORD is required (openssl rand -hex 32) in the env file}@redis:6379
+    DATA_ENCRYPTION_KEY: ${DATA_ENCRYPTION_KEY:?DATA_ENCRYPTION_KEY is required (openssl rand -base64 48) in the env file}
+    AUTH_SECRET: ${AUTH_SECRET:?AUTH_SECRET is required (openssl rand -base64 48) in the env file}
+    CLAMAV_HOST: clamav
+    # Stored objects (export files, covers) on a named volume (deploy/backup/backup.sh copies it when backups are on).
+    STORAGE_PROVIDER: local
+    FILE_STORAGE_ROOT: /data/storage
+    # Errors reach Sentry tagged with the project's environment (production or staging), never a value typed twice.
+    SENTRY_ENVIRONMENT: ${DEPLOY_ENVIRONMENT:?DEPLOY_ENVIRONMENT is required; deploy/apply.sh sets it}
+    # ONE proxy appends to X-Forwarded-For in front of the app on either host, so the client is the LAST entry:
+    # Caddy on the VM; Cloudflare's edge on the Mac Mini, where cloudflared passes the header through unchanged
+    # (docs/deployment.md, "The client's address"; tests/unit/deploy/client-address-chain.test.ts).
+    TRUSTED_PROXY_HOPS: '1'
+    # The production embedding model (D41, issue #89): nomic-embed-text-v1.5 in the TEI service below, 768 dimensions,
+    # its task prefixes. Set HERE, not in the env file: the prefixes end in a space, and a wrong model is a different
+    # vector space (src/lib/launch/checklist.ts, PRODUCTION_EMBEDDING, holds this block to it).
+    EMBEDDING_PROVIDER: tei
+    EMBEDDING_TEI_BASE_URL: http://tei:8080
+    EMBEDDING_TEI_MODEL: nomic-ai/nomic-embed-text-v1.5
+    EMBEDDING_TEI_DIMENSIONS: '768'
+    EMBEDDING_TEI_QUERY_PREFIX: 'search_query: '
+    EMBEDDING_TEI_PASSAGE_PREFIX: 'search_document: '
+
+# The env file, as each app service's runtime environment. Its path is the one apply.sh passed as --env-file.
+x-app-env-file: &app-env-file
+    - path: ${INKQUISITOR_ENV_FILE:?INKQUISITOR_ENV_FILE is required; deploy/apply.sh sets it to the environment's env file}
+      required: true
+
+services:
+    # ── Caddy: TLS for prosveta.club and staging.prosveta.club (the VM's production project only) ────────────────────
+    caddy:
+        profiles: ['edge']
+        logging: *default-logging
+        mem_limit: 256m
+        cpus: 1.0
+        image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+        restart: unless-stopped
+        ports:
+            - '80:80'
+            - '443:443'
+            - '443:443/udp'
+        volumes:
+            # The DIRECTORY, not the file: a single-file bind mount binds an inode, and an editor's rename leaves the
+            # container on the old content (inflect-compliance's lesson).
+            - ./caddy:/etc/caddy:ro
+            - caddy-data:/data
+            - caddy-config:/config
+        networks:
+            - edge
+        healthcheck:
+            test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:2019/config/']
+            interval: 30s
+            timeout: 5s
+            retries: 3
+
+    # ── The web tier (Next.js) ──────────────────────────────────────────────────────────────────────────────────────
+    web:
+        logging: *default-logging
+        mem_limit: 1536m
+        cpus: 1.5
+        image: ghcr.io/rodnapamet/inkquisitor:${INKQUISITOR_IMAGE_TAG:?INKQUISITOR_IMAGE_TAG is required; deploy/apply.sh sets it to sha-<commit>}
+        restart: unless-stopped
+        env_file: *app-env-file
+        environment:
+            <<: *app-environment
+            # Migrations run once, before the roll, as the `migrate` service (deploy/apply.sh), never from a web start.
+            MIGRATE_ON_START: '0'
+            # The V8 heap stated below mem_limit, so a heap overrun aborts under the limit rather than at about half.
+            NODE_OPTIONS: --max-old-space-size=1024
+        volumes:
+            - storage:/data/storage
+        depends_on:
+            pgbouncer:
+                condition: service_healthy
+            redis:
+                condition: service_healthy
+            clamav:
+                condition: service_healthy
+            tei:
+                condition: service_healthy
+        networks:
+            default: {}
+            edge:
+                aliases:
+                    - web-${DEPLOY_ENVIRONMENT:?DEPLOY_ENVIRONMENT is required (production or staging); deploy/apply.sh sets it}
+        healthcheck:
+            # The readiness probe: PostgreSQL and Redis answered within 2 s (src/app/api/readyz).
+            test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:3000/api/readyz']
+            interval: 15s
+            timeout: 5s
+            retries: 4
+            start_period: 60s
+
+    # ── The worker (BullMQ, and the repeatable schedules it registers at start) ─────────────────────────────────────
+    worker:
+        logging: *default-logging
+        mem_limit: 1536m
+        cpus: 1.0
+        cpu_shares: 512
+        image: ghcr.io/rodnapamet/inkquisitor:${INKQUISITOR_IMAGE_TAG:?INKQUISITOR_IMAGE_TAG is required; deploy/apply.sh sets it to sha-<commit>}
+        restart: unless-stopped
+        entrypoint: ['node', 'dist/worker.mjs']
+        env_file: *app-env-file
+        environment:
+            <<: *app-environment
+            NODE_OPTIONS: --max-old-space-size=1024
+        volumes:
+            - storage:/data/storage
+        depends_on:
+            pgbouncer:
+                condition: service_healthy
+            redis:
+                condition: service_healthy
+            tei:
+                condition: service_healthy
+        healthcheck:
+            # Reads the heartbeat the worker refreshes when it completes a job: a wedged worker is unhealthy.
+            test: ['CMD', 'node', 'dist/worker-healthcheck.mjs']
+            interval: 60s
+            timeout: 10s
+            retries: 3
+            start_period: 300s
+
+    # ── The exporter (D39): the export queue's only consumer, its tools sandboxed (D42) ────────────────────────────
+    exporter:
+        logging: *default-logging
+        # Chromium renders the print PDF; EPUBCheck runs on a JVM.
+        mem_limit: 2048m
+        cpus: 1.0
+        cpu_shares: 512
+        image: ghcr.io/rodnapamet/inkquisitor-exporter:${INKQUISITOR_IMAGE_TAG:?INKQUISITOR_IMAGE_TAG is required; deploy/apply.sh sets it to sha-<commit>}
+        restart: unless-stopped
+        env_file: *app-env-file
+        environment:
+            <<: *app-environment
+        volumes:
+            - storage:/data/storage
+        # EPUBCheck's temporary copy of each EPUB lives in memory, never on a disk.
+        tmpfs:
+            - /tmp
+        # docs/exporter-sandbox.md: bubblewrap needs unprivileged user namespaces and its own mounts. The seccomp
+        # profile is Docker's default plus ONE rule for bubblewrap's six calls (seccomp is never turned off;
+        # tests/unit/exporter-seccomp.test.ts); AppArmor's docker-default refuses the mounts (owner decision,
+        # 2026-12-05); systempaths=unconfined lets the kernel mount a fresh /proc for the tool's PID namespace.
+        # Under OrbStack on the Mac Mini the same three options apply, inside OrbStack's own Linux VM; the exporter's
+        # start-up probe refuses to start when bubblewrap cannot run there (docs/exporter-sandbox.md, "OrbStack").
+        security_opt:
+            - seccomp=./exporter/seccomp.json
+            - apparmor=unconfined
+            - systempaths=unconfined
+            # bubblewrap sets no_new_privs itself, so every tool already runs under it; this holds the exporter too.
+            - no-new-privileges:true
+        # The rest of the container's confinement (7.4 review). None of it takes what bubblewrap needs: a new user
+        # namespace starts with a FULL capability set and bounding set of its own whatever the parent's (the kernel's
+        # set_cred_user_ns), so an empty bounding set still builds the sandbox; every file the exporter writes is
+        # under /tmp (the tmpfs above) or the storage volume, so the root can be read-only; and Chromium's and the
+        # JVM's threads count against pids_limit, which leaves them room many times over.
+        # docs/exporter-sandbox.md, "What the container must allow".
+        cap_drop:
+            - ALL
+        read_only: true
+        pids_limit: 1024
+        depends_on:
+            pgbouncer:
+                condition: service_healthy
+            redis:
+                condition: service_healthy
+            clamav:
+                condition: service_healthy
+        healthcheck:
+            test: ['CMD', 'node', 'dist/exporter-healthcheck.mjs']
+            interval: 60s
+            timeout: 10s
+            retries: 3
+            start_period: 60s
+
+    # ── Migrations: `prisma migrate deploy`, forward-only, run by apply.sh BEFORE the new web tier starts ──────────
+    migrate:
+        profiles: ['tools']
+        logging: *default-logging
+        image: ghcr.io/rodnapamet/inkquisitor:${INKQUISITOR_IMAGE_TAG:?INKQUISITOR_IMAGE_TAG is required; deploy/apply.sh sets it to sha-<commit>}
+        restart: 'no'
+        entrypoint: ['./node_modules/.bin/prisma', 'migrate', 'deploy']
+        env_file: *app-env-file
+        environment:
+            <<: *app-environment
+        depends_on:
+            postgres:
+                condition: service_healthy
+
+    # ── Postgres 16 with pgvector (deploy/postgres/Dockerfile, D7) ─────────────────────────────────────────────────
+    postgres:
+        logging: *default-logging
+        mem_limit: 2048m
+        cpus: 1.5
+        # The immutable per-build tag and its digest (.github/workflows/postgres-image.yml), never the moving line tag.
+        image: ghcr.io/rodnapamet/inkquisitor-postgres:16-alpine-pgvector0.8.7-20261209-880b4ab3a@sha256:fa8398c6fb40b7c751bbe8a7a8fb32b2a9872103546a486ddd00420cef270b44
+        restart: unless-stopped
+        environment:
+            POSTGRES_USER: postgres
+            POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required (openssl rand -hex 32) in the env file}
+            POSTGRES_DB: inkquisitor
+        volumes:
+            - pgdata:/var/lib/postgresql/data
+            - ../prisma/init-roles.sh:/docker-entrypoint-initdb.d/01-init-roles.sh:ro
+        healthcheck:
+            test: ['CMD-SHELL', 'pg_isready -U postgres -d inkquisitor']
+            interval: 5s
+            timeout: 3s
+            retries: 10
+
+    # ── PgBouncer (transaction pooling in front of Postgres) ────────────────────────────────────────────────────────
+    pgbouncer:
+        logging: *default-logging
+        mem_limit: 128m
+        cpus: 1.0
+        image: edoburu/pgbouncer:v1.26.1-p0@sha256:488422e38cff912895d0d65d8963fcd306e6ac589a724398b6eb8e294e94d624
+        restart: unless-stopped
+        depends_on:
+            postgres:
+                condition: service_healthy
+        environment:
+            DB_HOST: postgres
+            DB_PORT: '5432'
+            DB_USER: postgres
+            DB_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required (openssl rand -hex 32) in the env file}
+            DB_NAME: inkquisitor
+            POOL_MODE: transaction
+            DEFAULT_POOL_SIZE: '25'
+            MAX_CLIENT_CONN: '200'
+            MAX_DB_CONNECTIONS: '50'
+            AUTH_TYPE: scram-sha-256
+            STATS_PERIOD: '60'
+            ADMIN_USERS: postgres
+            # The healthcheck connects every few seconds; logging each connection would fill this container's log.
+            LOG_CONNECTIONS: '0'
+            LOG_DISCONNECTIONS: '0'
+        healthcheck:
+            test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -p 5432 -U postgres']
+            interval: 5s
+            timeout: 3s
+            retries: 10
+
+    # ── Redis (BullMQ and the rate limits), with a password ────────────────────────────────────────────────────────
+    redis:
+        logging: *default-logging
+        # Twice maxmemory, since an AOF rewrite forks and copy-on-write can briefly double the pages.
+        mem_limit: 512m
+        cpus: 1.0
+        image: redis:7.4.12-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+        restart: unless-stopped
+        # noeviction: Redis carries BullMQ's job state, which an eviction policy would silently drop.
+        command:
+            - redis-server
+            - --requirepass
+            - ${REDIS_PASSWORD:?REDIS_PASSWORD is required (openssl rand -hex 32) in the env file}
+            - --appendonly
+            - 'yes'
+            - --maxmemory
+            - 256mb
+            - --maxmemory-policy
+            - noeviction
+        environment:
+            # redis-cli reads it, so the healthcheck authenticates without the password on its command line.
+            REDISCLI_AUTH: ${REDIS_PASSWORD:?REDIS_PASSWORD is required (openssl rand -hex 32) in the env file}
+        volumes:
+            - redisdata:/data
+        healthcheck:
+            test: ['CMD', 'redis-cli', 'ping']
+            interval: 5s
+            timeout: 3s
+            retries: 10
+
+    # ── ClamAV (every upload, import and export is scanned; strict mode) ────────────────────────────────────────────
+    clamav:
+        logging: *default-logging
+        # A signature reload builds the new engine beside the old one, so the anonymous memory briefly doubles.
+        mem_limit: 3072m
+        cpus: 1.0
+        cpu_shares: 512
+        # The Debian build: the same ClamAV release as the Alpine one, but published for arm64 as well as amd64 (the
+        # Alpine image is amd64 only), so both hosts run one pin. Its definitions live in /var/lib/clamav likewise.
+        image: clamav/clamav-debian:1.4.7@sha256:56c14eaafe5570279199412c08f5ad91ebcf611f858bf7ad6db681ba14193d80
+        restart: unless-stopped
+        volumes:
+            - clamav-defs:/var/lib/clamav
+        healthcheck:
+            test: ['CMD', '/usr/local/bin/clamdcheck.sh']
+            interval: 30s
+            timeout: 10s
+            retries: 5
+            start_period: 180s
+
+    # ── TEI: the in-deployment embedder, nomic-embed-text-v1.5 (D8, D41, issue #89) ────────────────────────────────
+    # Hugging Face Text Embeddings Inference on CPU. This is the amd64 build (the VM); TEI publishes arm64 as a separate
+    # tag, which deploy/docker-compose.mac.yml pins for the Mac Mini: the same release, model and flags. Not a sub-processor: it runs here, and nothing it is sent leaves
+    # the stack. The image by version and digest; the MODEL by --revision, a Hub commit, so a push to the model's
+    # `main` cannot change what answers. The weights are fetched from the Hub on FIRST start into the tei-data volume
+    # and read from it afterwards. It receives no env file: no secret of this stack reaches it.
+    tei:
+        logging: *default-logging
+        mem_limit: 3072m
+        cpus: 1.0
+        cpu_shares: 512
+        image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.10.1@sha256:65757d88b73e0a897d63716e4069116e90789b3dd7524dab420133f175e3718f
+        restart: unless-stopped
+        command:
+            - --model-id
+            - nomic-ai/nomic-embed-text-v1.5
+            - --revision
+            - ${TEI_MODEL_REVISION:?TEI_MODEL_REVISION is required - the nomic-embed-text-v1.5 Hub commit (40 hex), docs/deployment.md}
+            - --port
+            - '8080'
+            # The embedding seam's own batch bound (MAX_EMBED_BATCH, src/lib/ai/embeddings/types.ts).
+            - --max-client-batch-size
+            - '64'
+            # Text past the model's window is truncated rather than refused (the seam already clips what it sends).
+            - --auto-truncate
+        volumes:
+            - tei-data:/data
+        read_only: true
+        tmpfs:
+            - /tmp:size=64m
+        cap_drop:
+            - ALL
+        security_opt:
+            - no-new-privileges:true
+        pids_limit: 256
+        healthcheck:
+            test: ['CMD', 'curl', '-fsS', '-o', '/dev/null', 'http://127.0.0.1:8080/health']
+            interval: 30s
+            timeout: 5s
+            retries: 5
+            # The first start downloads the weights; later starts load them from the volume.
+            start_period: 600s
+
+networks:
+    default: {}
+    # Shared by the two projects' web services and Caddy only (on the VM); deploy/apply.sh creates it on both hosts.
+    edge:
+        name: inkquisitor-edge
+        external: true
+
+volumes:
+    pgdata:
+    redisdata:
+    clamav-defs:
+    tei-data:
+    storage:
+    caddy-data:
+    caddy-config:

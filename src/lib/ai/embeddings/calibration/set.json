@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "note": "Original text written for Inkquisitor (7.4). MATCH pairs are paraphrases a deduplicator must catch; DISTINCT pairs are near misses it must keep apart. sameTarget says whether the two questions are about the same field (the threshold that applies). Retrieval cases: a query, the passages that answer it, and distractors from the same book.",
+  "pairs": [
+    { "a": "What does your protagonist want most?", "b": "Most of all, what does Dov want?", "label": "MATCH", "sameTarget": true },
+    { "a": "What does this character knowingly go after?", "b": "What does this character knowingly go after, in their own words?", "label": "MATCH", "sameTarget": true },
+    { "a": "What does Dov want, stated as something he could win or lose?", "b": "Stated as something he could win or lose, what does he want?", "label": "MATCH", "sameTarget": true },
+    { "a": "Where did Wren grow up?", "b": "In what place was Wren raised?", "label": "MATCH", "sameTarget": true },
+    { "a": "How old is Wren when the story opens?", "b": "What age is Wren at the start of the book?", "label": "MATCH", "sameTarget": true },
+    { "a": "What is the one rule magic can never break in this world?", "b": "Which law of magic is absolute here, never broken?", "label": "MATCH", "sameTarget": true },
+    { "a": "Who does Mara trust least, and why?", "b": "Which person does Mara distrust most, and for what reason?", "label": "MATCH", "sameTarget": true },
+    { "a": "What does the town of Harrow Weir smell like in winter?", "b": "In winter, what smells fill Harrow Weir?", "label": "MATCH", "sameTarget": true },
+    { "a": "What secret is the guild keeping from its own members?", "b": "What does the guild hide from the people who belong to it?", "label": "MATCH", "sameTarget": true },
+    { "a": "What happens if the lock-keeper fails to open the weir?", "b": "If the weir stays shut because the keeper fails, what follows?", "label": "MATCH", "sameTarget": true },
+    { "a": "What does Dov fear losing?", "b": "What is Dov afraid he will lose?", "label": "MATCH", "sameTarget": false },
+    { "a": "How did the war between the two houses begin?", "b": "What started the war between the houses?", "label": "MATCH", "sameTarget": false },
+    { "a": "What does Mara do for a living?", "b": "What is Mara's work?", "label": "MATCH", "sameTarget": false },
+    { "a": "What does your protagonist want most?", "b": "Would your protagonist admit to that want if asked outright?", "label": "DISTINCT", "sameTarget": true },
+    { "a": "What does this character knowingly go after?", "b": "What would this character give up to get it?", "label": "DISTINCT", "sameTarget": true },
+    { "a": "Where did Wren grow up?", "b": "Where does Wren live now?", "label": "DISTINCT", "sameTarget": true },
+    { "a": "How old is Wren when the story opens?", "b": "How old is Wren when the story ends?", "label": "DISTINCT", "sameTarget": true },
+    { "a": "What is the one rule magic can never break in this world?", "b": "Who in this world is allowed to use magic?", "label": "DISTINCT", "sameTarget": true },
+    { "a": "Who does Mara trust least, and why?", "b": "Who does Mara trust most, and why?", "label": "DISTINCT", "sameTarget": true },
+    { "a": "What does the town of Harrow Weir smell like in winter?", "b": "What does the town of Harrow Weir sound like at night?", "label": "DISTINCT", "sameTarget": true },
+    { "a": "What secret is the guild keeping from its own members?", "b": "What does the guild charge its members each year?", "label": "DISTINCT", "sameTarget": true },
+    { "a": "What happens if the lock-keeper fails to open the weir?", "b": "Who chose the current lock-keeper, and how?", "label": "DISTINCT", "sameTarget": true },
+    { "a": "What does Dov fear losing?", "b": "What does Dov hope to gain?", "label": "DISTINCT", "sameTarget": false },
+    { "a": "How did the war between the two houses begin?", "b": "How did the war between the two houses end?", "label": "DISTINCT", "sameTarget": false },
+    { "a": "What does Mara do for a living?", "b": "What does Mara do when she is alone?", "label": "DISTINCT", "sameTarget": false },
+    { "a": "What is Dov's earliest memory?", "b": "What is Dov's happiest memory?", "label": "DISTINCT", "sameTarget": false }
+  ],
+  "retrieval": [
+    {
+      "query": "How old is Wren?",
+      "relevant": ["Wren: Wren is twelve years old when the weir floods."],
+      "distractors": ["Wren: Wren keeps the lock at Harrow Weir.", "Mara: Mara is the oldest of the three sisters.", "Harrow Weir: The weir is older than the town."]
+    },
+    {
+      "query": "Where does Mara live?",
+      "relevant": ["Mara: Mara lives above the chandler's shop on Quay Street."],
+      "distractors": ["Mara: Mara works the night tide at the docks.", "Quay Street: Quay Street floods every spring.", "Dov: Dov lives in the gatehouse."]
+    },
+    {
+      "query": "What does Dov want?",
+      "relevant": ["Dov: Dov wants the gatehouse returned to his family.", "Dov: Above all, Dov wants to be forgiven by his father."],
+      "distractors": ["Dov: Dov fears deep water.", "Mara: Mara wants to leave the town.", "The guild: The guild wants the weir closed for good."]
+    },
+    {
+      "query": "What are the rules of the tide magic?",
+      "relevant": ["Tide magic: Tide magic works only while the water is falling.", "Tide magic: No one can work tide magic on the day of a new moon."],
+      "distractors": ["The guild: The guild keeps the old tide tables.", "Wren: Wren cannot swim.", "Harrow Weir: The weir has seven gates."]
+    },
+    {
+      "query": "Who leads the guild?",
+      "relevant": ["The guild: Ostrik has led the guild for eleven years."],
+      "distractors": ["The guild: The guild meets in the counting house.", "Ostrik: Ostrik has grey eyes.", "Mara: Mara refused to join the guild."]
+    },
+    {
+      "query": "What happened the night the weir broke?",
+      "relevant": ["The flood: The night the weir broke, the lower town was lost.", "The flood: Wren's mother opened the wrong gate the night the weir broke."],
+      "distractors": ["Harrow Weir: The weir was rebuilt in stone.", "The flood: The flood is remembered every autumn.", "Dov: Dov was away at sea."]
+    }
+  ]
+}

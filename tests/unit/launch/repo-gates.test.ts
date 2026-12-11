@@ -3,7 +3,7 @@
  * `gatherRepoFacts`, with FIXTURE records (a structural one, a missing one), never the committed records; and the
  * trademark brief's Sign-off table.
  */
-import { committedRegularFiles, gatherRepoFacts, LAUNCH_RECORD_MODE, readAtHead, repoPathCommittedAt, TRADEMARK_REVIEWED_PATHS, trademarkCommitStanding } from '@/lib/launch/repo-facts';
+import { committedRegularFiles, DEPLOYMENT_TOOLING, deploymentFacts, gatherRepoFacts, LAUNCH_RECORD_MODE, readAtHead, repoPathCommittedAt, TRADEMARK_REVIEWED_PATHS, trademarkCommitStanding } from '@/lib/launch/repo-facts';
 import { realGit, type GitRunner } from '@/lib/launch/git';
 import { judgeGate, LAUNCH_GATES, type ChecklistInputs } from '@/lib/launch/checklist';
 import { parseLaunchRecord } from '@/lib/launch/record';
@@ -131,6 +131,16 @@ describe('what git says (read from HEAD, never the working tree)', () => {
     it('reads a committed file at HEAD, and nothing for a path HEAD does not hold', () => {
         expect(readAtHead(REPO_ROOT, 'docs/launch-reviews/launch-record.json')).toContain('inkquisitor-launch-record/1');
         expect(readAtHead(REPO_ROOT, 'docs/launch-reviews/not-there.json')).toBeNull();
+    });
+
+    it('the deployment files are read from HEAD: all present and the compose file reads (7.4)', async () => {
+        const facts = await gatherRepoFacts({ repoRoot: REPO_ROOT, gateReports: {}, packVerdicts: async () => [] });
+        expect(facts.deployment).toEqual({ missing: [], composeProblem: null });
+        // A HEAD that holds none of them names every one, the deploy set itself included, and cannot read the compose file.
+        const empty: GitRunner = () => ({ code: 128, stdout: '' });
+        const none = deploymentFacts(REPO_ROOT, empty);
+        expect(none.missing).toEqual(expect.arrayContaining([...DEPLOYMENT_TOOLING]));
+        expect(none.composeProblem).toBe('COMPOSE_UNREADABLE');
     });
 
     it('the trademark brief and its commit are gathered from HEAD', async () => {

@@ -1,0 +1,71 @@
+# VM check — one READ-ONLY check of the production VM (7.4, D47), from a fixed list. There is no standing credential
+# in a session or on a workstation: this workflow is how the VM is looked at.
+#
+#   - DISPATCH ONLY, FROM MAIN. A person picks a check and an environment (Actions → VM check → Run workflow).
+#   - THE `production` ENVIRONMENT GUARDS IT. The SSH key it uses is that environment's secret, and the environment
+#     admits main only (deployment branches: protected) and requires the owner's approval: the identity is root on the
+#     VM, and a dispatch runs the files of the ref it names, so the boundary is the environment, not the `if` below.
+#   - A FIXED LIST, NO FREE TEXT. The check is a `choice`; deploy/vm-check/remote.sh is the list. A missing check is a
+#     pull request to that file.
+#   - PUBLIC LOGS. Every check prints names, states, counts and dates only.
+#
+# Secrets and variables, set by the owner on the `production` environment (docs/deployment.md, "Operator actions"):
+#   VM_SSH_PRIVATE_KEY (secret), VM_SSH_KNOWN_HOSTS (variable: the VM's host key line), VM_SSH_TARGET (variable).
+#
+# Pinned by tests/unit/vm-workflows.test.ts.
+name: VM check
+
+on:
+  workflow_dispatch:
+    inputs:
+      check:
+        description: The check (deploy/vm-check/remote.sh)
+        required: true
+        type: choice
+        options: [containers, health, release, backups, disk, versions, drift-manifest, embeddings, embedding-calibration]
+      environment_name:
+        description: The stack
+        required: true
+        type: choice
+        default: production
+        options: [production, staging]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vm
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: VM check
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: production
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install the SSH key
+        env:
+          KEY: ${{ secrets.VM_SSH_PRIVATE_KEY }}
+          KNOWN_HOSTS: ${{ vars.VM_SSH_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          install -d -m 700 "$RUNNER_TEMP/ssh"
+          printf '%s\n' "$KEY" > "$RUNNER_TEMP/ssh/key"; chmod 600 "$RUNNER_TEMP/ssh/key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$RUNNER_TEMP/ssh/known_hosts"
+      - name: Run the check
+        env:
+          VM_SSH_TARGET: ${{ vars.VM_SSH_TARGET }}
+          CHECK: ${{ inputs.check }}
+          TARGET_ENVIRONMENT: ${{ inputs.environment_name }}
+        run: |
+          set -euo pipefail
+          export VM_SSH_OPTIONS="-i $RUNNER_TEMP/ssh/key -o UserKnownHostsFile=$RUNNER_TEMP/ssh/known_hosts -o StrictHostKeyChecking=yes"
+          bash deploy/vm-check/check.sh "$CHECK" "$TARGET_ENVIRONMENT"
+      - name: Remove the SSH key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/ssh"

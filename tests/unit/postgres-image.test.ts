@@ -23,6 +23,7 @@ import * as path from 'node:path';
 import * as yaml from 'js-yaml';
 
 import { repoRelativeFiles } from '../helpers/repo-files';
+import { escapeRegExp } from '../helpers/escape-regexp';
 
 const REPO_ROOT = path.resolve(__dirname, '../..');
 const read = (rel: string): string => fs.readFileSync(path.join(REPO_ROOT, rel), 'utf-8');
@@ -206,8 +207,9 @@ describe('the publish workflow — weekly, on an upstream digest move and on dis
         expect(wf.permissions).toEqual({ contents: 'read' });
         expect(decide.permissions).toBeUndefined();
         expect(job.permissions).toEqual({ contents: 'read', packages: 'write' });
+        expect(wf.jobs['publish-index'].permissions).toEqual({ contents: 'read', packages: 'write' });
         for (const [name, j] of Object.entries(wf.jobs)) {
-            if (name !== 'build-scan-push') expect([name, j.permissions?.packages]).toEqual([name, undefined]);
+            if (name !== 'build-scan-push' && name !== 'publish-index') expect([name, j.permissions?.packages]).toEqual([name, undefined]);
         }
     });
 
@@ -215,6 +217,8 @@ describe('the publish workflow — weekly, on an upstream digest move and on dis
         expect(decide.if).toBe("github.ref == 'refs/heads/main'");
         expect(job.needs).toEqual(['decide']);
         expect(job.if).toBe("github.ref == 'refs/heads/main' && needs.decide.outputs.build == 'true'");
+        expect(wf.jobs['publish-index'].needs).toEqual(['decide', 'build-scan-push']);
+        expect(wf.jobs['publish-index'].if).toBe(job.if);
     });
 
     it('builds without pushing, smoke-tests, gates, and only then pushes', () => {
@@ -240,15 +244,52 @@ describe('the publish workflow — weekly, on an upstream digest move and on dis
         expect(wf.env?.UPSTREAM).toBe('docker.io/library/postgres:16-alpine');
     });
 
-    it('pushes the moving line tag and an immutable per-build tag to our package', () => {
+    it('builds each architecture on a runner of its own (amd64 for the VM, arm64 for the Mac Mini; D47)', () => {
+        const matrix = (job as unknown as { strategy: { matrix: { include: { arch: string; runner: string }[] } } }).strategy.matrix.include;
+        expect(matrix).toEqual([
+            { arch: 'amd64', runner: 'ubuntu-24.04' },
+            { arch: 'arm64', runner: 'ubuntu-24.04-arm' },
+        ]);
+        expect((job as unknown as { 'runs-on': string })['runs-on']).toBe('${{ matrix.runner }}');
+        const build = job.steps.find((s) => (s.name ?? '').startsWith('Build the inkquisitor-postgres image'));
+        expect(build?.with?.platforms).toBe('linux/${{ matrix.arch }}');
+    });
+
+    it('pushes each architecture under its own immutable tag, then the per-build tag and the line as ONE index over both', () => {
         expect(`ghcr.io/${wf.env?.IMAGE_NAME}`).toBe(OURS);
         expect(wf.env?.LINE_TAG).toBe('16-alpine');
         const push = job.steps.find((s) => s.name === 'Push the scanned image')?.run ?? '';
         const pushes = push.split('\n').map((l) => l.trim()).filter((l) => l.startsWith('docker push'));
+        expect(pushes).toEqual(['docker push "${ARCH_TAG}"']);
+        expect(push.includes('BUILD_TAG="${REGISTRY}/${IMAGE_NAME}:${LINE_TAG}-pgvector${PGVECTOR}-${BUILD_DATE}-${GITHUB_SHA::9}"')).toBe(true);
+        expect(push.includes('ARCH_TAG="${BUILD_TAG}-${ARCH}"')).toBe(true);
+        const index = wf.jobs['publish-index'].steps.find((s) => s.name === 'Push the index')?.run ?? '';
+        const creates = index.split('\n').map((l) => l.trim()).filter((l) => l.startsWith('docker buildx imagetools create'));
         // The immutable tag first: a failure between the two leaves the line where it was.
-        expect(pushes).toEqual(['docker push "${BUILD_TAG}"', 'docker push "${LINE}"']);
-        expect(push.includes('BUILD_TAG="${REGISTRY}/${IMAGE_NAME}:${LINE_TAG}-pgvector${PGVECTOR}-$(date -u +%Y%m%d)-${GITHUB_SHA::9}"')).toBe(true);
-        expect(push.includes(':latest')).toBe(false);
+        expect(creates).toEqual([
+            'docker buildx imagetools create --tag "${BUILD_TAG}" "${BUILD_TAG}-amd64" "${BUILD_TAG}-arm64"',
+            'docker buildx imagetools create --tag "${LINE}" "${BUILD_TAG}"',
+        ]);
+        expect(index.includes('[ "${PLATFORMS}" != "amd64 arm64" ]')).toBe(true);
+        expect(`${push}${index}`.includes(':latest')).toBe(false);
+    });
+
+    it('never overwrites an immutable tag (first write wins); only the line tag moves', () => {
+        const push = job.steps.find((s) => s.name === 'Push the scanned image')?.run ?? '';
+        const ask = push.indexOf('if docker buildx imagetools inspect "${ARCH_TAG}"');
+        expect(ask).toBeGreaterThan(0);
+        expect(ask).toBeLessThan(push.indexOf('docker push'));
+        const index = wf.jobs['publish-index'].steps.find((s) => s.name === 'Push the index')?.run ?? '';
+        const guard = index.indexOf('if ! docker buildx imagetools inspect "${BUILD_TAG}"');
+        expect(guard).toBeGreaterThan(0);
+        expect(guard).toBeLessThan(index.indexOf('--tag "${BUILD_TAG}"'));
+    });
+
+    it('runs every third-party action by full commit SHA, with its release in a comment (7.4 review)', () => {
+        const text = read(PUBLISH);
+        const uses = text.split('\n').filter((l) => /^\s*(- )?uses: /.test(l));
+        expect(uses.length).toBeGreaterThan(0);
+        for (const l of uses) expect(l.trim()).toMatch(/uses: [a-z0-9-]+\/[a-z0-9-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$/);
     });
 });
 
@@ -321,9 +362,17 @@ describe('every Postgres the repository runs is deploy/postgres/Dockerfile', () 
         .filter((r) => isPostgresImage(r.image));
 
     it('the Compose Postgres is our line tag, built from deploy/postgres when absent', () => {
-        expect(compose.map((r) => r.where)).toEqual(['docker-compose.yml: postgres']);
-        expect(compose[0].image).toBe(LINE);
-        expect(compose[0].build).toEqual({ context: 'deploy/postgres' });
+        expect(compose.map((r) => r.where)).toEqual(['deploy/docker-compose.prod.yml: postgres', 'docker-compose.yml: postgres']);
+        const dev = compose.find((r) => r.where === 'docker-compose.yml: postgres');
+        expect(dev?.image).toBe(LINE);
+        expect(dev?.build).toEqual({ context: 'deploy/postgres' });
+    });
+
+    it('production runs the image the publish workflow built from that Dockerfile, by its immutable tag and digest (7.4)', () => {
+        const prod = compose.find((r) => r.where === 'deploy/docker-compose.prod.yml: postgres');
+        // Never the moving line tag and never a build on the VM: the per-build tag the publish workflow pushes, and its digest.
+        expect(prod?.image).toMatch(new RegExp(`^${escapeRegExp(OURS)}:16-alpine-pgvector${escapeRegExp(PGVECTOR_VERSION.slice(1))}-\\d{8}-[0-9a-f]{9}@sha256:[0-9a-f]{64}$`));
+        expect(prod?.build).toBeUndefined();
     });
 
     it('no workflow job runs a Postgres service or container image (none could carry the Dockerfile under test)', () => {

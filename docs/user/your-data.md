@@ -13,7 +13,11 @@ No AI model writes or rewrites your manuscript. Every word of your scenes is you
 
 Inkquisitor's models ask you questions, summarise your own answers into your book bible when you accept them, and
 point out what is missing or does not fit. You can read this in the product too, under **Settings → How Inkquisitor
-uses AI**.
+uses AI**, and on the public **How we use AI** page. For a single book, the **AI-use record** on its **Exports** page
+counts what the AI did and where every saved change came from; see [Exporting your book](exports.md).
+
+The **Privacy** page says what personal data Inkquisitor keeps, why, for how long and what your rights are; the
+**Sub-processors** page names every company that handles it for us. Both are linked at the foot of the sign-in page.
 
 ## Your account
 

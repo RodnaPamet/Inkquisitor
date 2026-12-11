@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { PRODUCT_DESCRIPTION, PRODUCT_NAME } from '@/lib/product';
 import { firstWorkspaceSlug, getSessionUser } from '@/app-layer/context';
+import { PublicFooter } from '@/components/legal/PublicFooter';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,6 +31,7 @@ export default async function HomePage() {
                     {t('signUp')}
                 </Link>
             </nav>
+            <PublicFooter className="mt-section" />
         </main>
     );
 }

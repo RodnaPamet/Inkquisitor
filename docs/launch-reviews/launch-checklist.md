@@ -9,9 +9,12 @@ Run it with `npm run launch:check -- --env-file <path to the production env file
 PASS, FAIL (with the reason), NOT RECORDED or NOT CHECKED, and exits 1 until every gate passes. It is not a CI
 check: it fails until launch, by design. It reads the env file itself, never prints a value from it, and
 refuses a file inside this repository that git tracks or does not ignore (judged by its real path, links
-resolved). The env file is Docker's `--env-file` format: one `KEY=value` a line, the value literal to the end of
-the line. What a dotenv reader would read differently (a quoted value, an inline ` # comment`, whitespace after
-the `=`, `export `, a name with no `=`, a variable set twice) is refused by line and name, never guessed at.
+resolved). The env file is Docker Compose's env-file format, the one production reads (`deploy/apply.sh` hands
+it to Compose as `--env-file` and as each app service's `env_file:`): `KEY=value` unquoted, or `KEY='value'`
+single-quoted and literal. What Compose would read differently from the text (a double-quoted value, whitespace
+around the value, a `$` or a ` #` in an unquoted value, `export `, a name with no `=`, a variable set twice) is
+refused by line and name, never guessed at. CONFIG gates are judged on the env file with the compose file's own
+`environment:` for the web service laid over it, as the container sees them (docs/deployment.md).
 
 The launch record and the trademark brief are read AS COMMITTED at HEAD, never the working copy, and repository
 evidence counts only as a regular file committed at HEAD: a record is judged as it was reviewed and merged.
@@ -60,55 +63,63 @@ runs exactly that; it is not a required check and holds no secret.
 
 `embeddings-switch` · RECORD · 7.4; D41; issue #89
 
-**What you do.** Run TEI with nomic-embed-text-v1.5 (768 dimensions, its search_query / search_document prefixes), rebuild every vector under its revision with the resumable backfill, delete the old revision's vectors, re-tune the near-duplicate thresholds and the retriever's top-k against the evaluation sets, and measure search latency against the 4.H-b budget.
+**What you do.** Follow docs/deployment.md, "Switching the embedding model": deploy with TEI serving nomic-embed-text-v1.5 at a pinned revision; let the embedding-backfill job verify every workspace (`node dist/embeddings-admin.mjs status` says READY TO RETIRE); retire the old revision (`retire <old> --confirm`, audited per workspace); run `node dist/embedding-calibration.mjs` and land a reviewed CALIBRATED_COSINE_THRESHOLDS row (or record why the default stands) from its report; its latency gate must pass.
 
-**Evidence.** The pull request that re-tuned the thresholds, and the rebuild's completion (counts) and the latency measured.
+**Evidence.** The status and retire output (counts), the calibration report, and the pull request that recorded the thresholds.
 
 **Record** (`gates.embeddings-switch`): `recordedAt`, `recordedBy`, `evidence`, optional `notes`, and `revision` (must be `nomic-ai/nomic-embed-text-v1.5:d768:p90f26ba8`), `vectorsRebuiltAt`, `oldRevisionDeleted: true`, `thresholdsCalibrated: true`, `searchP95Ms`.
 
 ## Production operations and public pages
 
-### 4. A staging environment that mirrors production
+### 4. The deployment is in the repository: the compose file, the deploy set, apply, drift and the VM workflows
+
+`deployment-files` · REPO · 7.4; D47
+
+**What you do.** Nothing by hand: this checks HEAD holds every file the deploy set lists, the apply and drift scripts and the three dispatch workflows, and that the compose file reads.
+
+**Evidence.** The committed files themselves; this gate reads them.
+
+### 5. A staging environment that mirrors production
 
 `staging` · RECORD · 7.4
 
-**What you do.** Stand up staging with the same images, migrations and services as production (its own data, never an author's), and deploy to it first.
+**What you do.** There is no staging while the service is self-hosted on the Mac Mini (D47, 2026-12-11), so this stays open. Once on the VM, follow docs/deployment.md, "Staging": the same compose file and images as production, its own project, env file, data and hostname (standard-beta retention only there), deployed first with the VM apply workflow (environment staging).
 
-**Evidence.** Where staging is described (a repository doc or a URL to its runbook).
+**Evidence.** docs/deployment.md and the VM apply run that deployed staging.
 
 **Record** (`gates.staging`): `recordedAt`, `recordedBy`, `evidence`, optional `notes`, and `mirrorsProduction: true`.
 
-### 5. Backups, with a restore tested
+### 6. Backups, with a restore tested
 
 `backup-restore` · RECORD · 7.4; docs/backup-restore.md
 
-**What you do.** Take production backups on a schedule, restore the latest into a scratch or staging database, and read a workspace back (rows, decryption, the audit chain).
+**What you do.** Backups are off while the service is self-hosted on the Mac Mini (D47, 2026-12-11), so this fails BACKUPS_NOT_IN_SERVICE whatever the record says. To pass it: turn backups on (BACKUPS_IN_SERVICE in a reviewed pull request), follow docs/backup-restore.md, "Production backups" (backup.env, the age keys, the nightly encrypted dump off-site, kept 35 days), then run the restore drill, which restores the newest backup into a scratch database and verifies rows, every workspace key and every audit chain.
 
-**Evidence.** The restore drill's notes or log.
+**Evidence.** The restore-drill run's log (counts and VERIFIED, no data).
 
 **Record** (`gates.backup-restore`): `recordedAt`, `recordedBy`, `evidence`, optional `notes`, and `restoreTestedAt`, `restoredRowsVerified: true`.
 
-### 6. Uptime and error alerts reach someone
+### 7. Uptime and error alerts reach someone
 
 `alerting` · RECORD · 7.4
 
-**What you do.** Alert on the readiness probe (/api/readyz) and on error rates, and send a test alert through to the person on call.
+**What you do.** Follow docs/operations/monitoring.md: monitors on /api/livez and /api/readyz for production (through the tunnel on the Mac Mini), Sentry alert rules on new issues and error rate, the backup heartbeat once backups are on, and a test alert of each kind received by the person on call.
 
-**Evidence.** The alert configuration and the test alert received.
+**Evidence.** The monitor and alert-rule list (names only) and the test alerts received.
 
 **Record** (`gates.alerting`): `recordedAt`, `recordedBy`, `evidence`, optional `notes`, and `uptimeAlerts: true`, `errorAlerts: true`, `testAlertReceivedAt`.
 
-### 7. A public status page
+### 8. A public status page
 
 `status-page` · RECORD · 7.4
 
-**What you do.** Publish a status page fed by the uptime checks.
+**What you do.** Follow docs/operations/monitoring.md, "The status page": publish status.prosveta.club from the uptime provider, fed by the production monitors.
 
 **Evidence.** The status page itself.
 
 **Record** (`gates.status-page`): `recordedAt`, `recordedBy`, `evidence`, optional `notes`, and `url` (https).
 
-### 8. Authenticated DAST nightly; dependency and container scans blocking
+### 9. Authenticated DAST nightly; dependency and container scans blocking
 
 `dast-and-scans` · RECORD · 7.H item 2
 
@@ -118,27 +129,27 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Record** (`gates.dast-and-scans`): `recordedAt`, `recordedBy`, `evidence`, optional `notes`, and `dastWorkflow`, `dastAuthenticated: true`, `dastNightly: true`, `dependencyScanBlocking: true`, `containerScanBlocking: true`.
 
-### 9. The release procedure: migrations forward-only, and the two-deploy enum rule
+### 10. The release procedure: migrations forward-only, and the two-deploy enum rule
 
 `release-procedure` · RECORD · 7.4 (migrations as forward-only); 7.H item 10; issue #50 item 1
 
-**What you do.** Write the release procedure so it says: migrations only go forward (a bad one is fixed by the next migration, never rolled back); and a new enum value ships in two deploys, first the code that reads it, then the code that writes it, so a container on the previous image never meets a row it cannot read.
+**What you do.** Read docs/deployment.md, "Releasing": migrations only go forward (a bad one is fixed by the next migration, never rolled back; apply runs them before the new app starts); a new enum value ships in two deploys, first the code that reads it, then the code that writes it. Record that file as the procedure.
 
-**Evidence.** The release procedure (a file committed in this repository).
+**Evidence.** The release procedure (docs/deployment.md, committed in this repository).
 
 **Record** (`gates.release-procedure`): `recordedAt`, `recordedBy`, `evidence`, optional `notes`, and `releaseProcedure`, `forwardOnlyMigrations: true`, `twoDeployEnumRule: true`.
 
-### 10. An incident runbook and an on-call rota
+### 11. An incident runbook and an on-call rota
 
 `incident-response` · RECORD · 7.H item 7
 
-**What you do.** Write the incident runbook (who is paged, the first hour, the kill switches: AI_DISABLED, Stripe, sign-in) and set the on-call rota.
+**What you do.** Read docs/operations/incident-response.md (who is paged, the first hour, the kill switches: AI_DISABLED, Stripe, sign-in, a rollback) and set the on-call rota.
 
 **Evidence.** The runbook and the rota.
 
 **Record** (`gates.incident-response`): `recordedAt`, `recordedBy`, `evidence`, optional `notes`, and `runbook`, `onCallRota`.
 
-### 11. Privacy policy, sub-processors, terms and the AI-use statement published
+### 12. Privacy policy, sub-processors, terms and the AI-use statement published
 
 `public-pages` · RECORD · 7.4; docs/sub-processors.md
 
@@ -148,7 +159,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Record** (`gates.public-pages`): `recordedAt`, `recordedBy`, `evidence`, optional `notes`, and `privacyPolicy`, `subProcessors`, `terms`, `aiUseStatement` (each https), `privacyStatesNoTraining: true`, `privacyStatesZeroRetention: true`.
 
-### 12. The per-book AI-use record: exportable, and true to the ledger
+### 13. The per-book AI-use record: exportable, and true to the ledger
 
 `ai-use-record` · RECORD · 7.4 (the AI-use statement's exportable per-book record)
 
@@ -158,7 +169,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Record** (`gates.ai-use-record`): `recordedAt`, `recordedBy`, `evidence`, optional `notes`, and `verifiedAt`, `perBookExportAvailable: true`, `matchesCallLogAndVersionSources: true`.
 
-### 13. The help site published: a guide per page, and the how-tos
+### 14. The help site published: a guide per page, and the how-tos
 
 `help-site` · RECORD · 7.4 (help site)
 
@@ -168,7 +179,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Record** (`gates.help-site`): `recordedAt`, `recordedBy`, `evidence`, optional `notes`, and `url` (https), `guidePerPage: true`, `howTosPublished: true`.
 
-### 14. GDPR: export, deletion, the DPA and records of processing
+### 15. GDPR: export, deletion, the DPA and records of processing
 
 `gdpr` · RECORD · 7.H item 6
 
@@ -178,7 +189,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Record** (`gates.gdpr`): `recordedAt`, `recordedBy`, `evidence`, optional `notes`, and `dataExport: true`, `deletion: true`, `dpa`, `recordsOfProcessing`.
 
-### 15. Stripe's live-mode webhook verified end to end
+### 16. Stripe's live-mode webhook verified end to end
 
 `stripe-live-webhook` · RECORD · D43; issue #100
 
@@ -188,7 +199,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Record** (`gates.stripe-live-webhook`): `recordedAt`, `recordedBy`, `evidence`, optional `notes`, and `verifiedAt`, `liveMode: true`, `eventTypes` (the Stripe events seen).
 
-### 16. Every configured sign-in provider verified live
+### 17. Every configured sign-in provider verified live
 
 `sign-in-providers-live` · RECORD · D44; issue #105
 
@@ -200,7 +211,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 ## Reviews and tests by others
 
-### 17. External penetration test, every high and medium finding fixed
+### 18. External penetration test, every high and medium finding fixed
 
 `pen-test` · RECORD · 7.H item 1
 
@@ -210,7 +221,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Record** (`gates.pen-test`): `recordedAt`, `recordedBy`, `evidence`, optional `notes`, and `tester`, `reportDate`, `highFound`, `mediumFound`, `highOpen`, `mediumOpen`.
 
-### 18. Load test at ten times launch traffic, streams included
+### 19. Load test at ten times launch traffic, streams included
 
 `load-test` · RECORD · 7.H item 3
 
@@ -220,7 +231,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Record** (`gates.load-test`): `recordedAt`, `recordedBy`, `evidence`, optional `notes`, and `ranAt`, `trafficMultiple` (≥ 10), `concurrentStreams`, `streamCapacityEnforced: true`.
 
-### 19. Abuse controls
+### 20. Abuse controls
 
 `abuse-controls` · RECORD · 7.H item 4
 
@@ -230,7 +241,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Record** (`gates.abuse-controls`): `recordedAt`, `recordedBy`, `evidence`, optional `notes`, and `signUpThrottling: true`, `freeTierCostCeiling: true`, `providerRefusalsSurfaced: true`.
 
-### 20. Billing edge cases
+### 21. Billing edge cases
 
 `billing-edge-cases` · RECORD · 7.H item 5; D43
 
@@ -240,7 +251,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Record** (`gates.billing-edge-cases`): `recordedAt`, `recordedBy`, `evidence`, optional `notes`, and `failedPayment: true`, `downgradeOverLimitReadOnly: true`, `refund: true`.
 
-### 21. Counsel signs off the craft-framework list and the wording
+### 22. Counsel signs off the craft-framework list and the wording
 
 `trademark-review` · REPO · 7.H item 12; D41; 6.H item 5
 
@@ -250,7 +261,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 ## The owner tests it
 
-### 22. The owner's own end-to-end test of the product, exports and readiness checklists included
+### 23. The owner's own end-to-end test of the product, exports and readiness checklists included
 
 `owner-test` · RECORD · D45 (replaces 7.H items 8, 9 and 11: the closed beta, the author trial, the output review)
 
@@ -260,7 +271,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Record** (`gates.owner-test`): `recordedAt`, `recordedBy`, `evidence`, optional `notes`, and `exportsTested: true`, `readinessChecklistsTested: true`, optional `issues`: `{ summary, resolution: { pullRequest } | { answer } }`.
 
-### 23. The injection red-team runs nightly, and its latest run passed
+### 24. The injection red-team runs nightly, and its latest run passed
 
 `injection-redteam` · RECORD · 2.H; D17; .github/workflows/injection-redteam.yml
 
@@ -272,7 +283,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 ## The production environment, on launch day
 
-### 24. Zero data retention declared: AI_RETENTION_MODE=zdr
+### 25. Zero data retention declared: AI_RETENTION_MODE=zdr
 
 `zero-retention` · CONFIG · D5 (amended 2026-11-19); 7.4; D41
 
@@ -280,7 +291,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Evidence.** The production env file.
 
-### 25. The model layer is on: a provider key, no kill switch
+### 26. The model layer is on: a provider key, no kill switch
 
 `ai-on` · CONFIG · D5; 2.1
 
@@ -288,7 +299,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Evidence.** The production env file.
 
-### 26. No stubbed model
+### 27. No stubbed model
 
 `no-model-stub` · CONFIG · D13
 
@@ -296,7 +307,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Evidence.** The production env file.
 
-### 27. No test sign-in
+### 28. No test sign-in
 
 `no-test-sign-in` · CONFIG · D44 (D13's rule)
 
@@ -304,7 +315,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Evidence.** The production env file.
 
-### 28. The exporter's tools run sandboxed
+### 29. The exporter's tools run sandboxed
 
 `export-sandbox-on` · CONFIG · D42
 
@@ -312,7 +323,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Evidence.** The production env file.
 
-### 29. The prose-check review page is off
+### 30. The prose-check review page is off
 
 `prose-review-off` · CONFIG · D37 addendum B
 
@@ -320,7 +331,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Evidence.** The production env file.
 
-### 30. Rate limits on
+### 31. Rate limits on
 
 `rate-limits-on` · CONFIG · 0.4 (the three rate-limit tiers); 2.H (model calls a minute)
 
@@ -328,7 +339,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Evidence.** The production env file.
 
-### 31. Virus scanning strict
+### 32. Virus scanning strict
 
 `av-scan-strict` · CONFIG · 0.4 (ClamAV); 1.3; 6.2
 
@@ -336,7 +347,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Evidence.** The production env file.
 
-### 32. Emails on, and delivered
+### 33. Emails on, and delivered
 
 `emails-on` · CONFIG · D44
 
@@ -344,7 +355,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Evidence.** The production env file.
 
-### 33. Prose checks on
+### 34. Prose checks on
 
 `prose-checks-on` · CONFIG · D34
 
@@ -352,7 +363,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Evidence.** The production env file.
 
-### 34. Errors reported (Sentry)
+### 35. Errors reported (Sentry)
 
 `error-reporting` · CONFIG · 7.4 (uptime and error alerts); 0.4
 
@@ -360,7 +371,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Evidence.** The production env file.
 
-### 35. The exporter's start-up checks accept the environment
+### 36. The exporter's start-up checks accept the environment
 
 `exporter-starts` · CONFIG · D39; D42; src/lib/startup-checks.ts (exporterConfigProblems)
 
@@ -368,7 +379,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Evidence.** The production env file.
 
-### 36. At least one sign-in provider fully configured, none in part
+### 37. At least one sign-in provider fully configured, none in part
 
 `sign-in-providers` · CONFIG · D44
 
@@ -376,7 +387,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Evidence.** The production env file.
 
-### 37. Stripe in SaaS mode with a live key, its webhook secret and both prices
+### 38. Stripe in SaaS mode with a live key, its webhook secret and both prices
 
 `billing-live` · CONFIG · D43; issue #100
 
@@ -384,7 +395,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Evidence.** The production env file.
 
-### 38. The master keys are set, long enough, and not the development fallbacks
+### 39. The master keys are set, long enough, and not the development fallbacks
 
 `secrets` · CONFIG · 0.3
 
@@ -392,7 +403,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Evidence.** The production env file.
 
-### 39. Embeddings from TEI, on the production model, with calibrated thresholds
+### 40. Embeddings from TEI, on the production model, with calibrated thresholds
 
 `embeddings-production` · CONFIG · D8; D41; issue #89; 7.4
 
@@ -400,7 +411,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Evidence.** The production env file.
 
-### 40. APP_URL and NEXTAUTH_URL are the public https origin
+### 41. APP_URL and NEXTAUTH_URL are the public https origin
 
 `public-urls` · CONFIG · 0.3; 7.4
 
@@ -408,7 +419,15 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Evidence.** The production env file.
 
-### 41. The production start-up checks accept the environment
+### 42. The env file holds what the production compose file requires
+
+`compose-variables` · CONFIG · 7.4 (D47); deploy/docker-compose.prod.yml
+
+**What you do.** Set every variable the compose file requires: the two service passwords (letters, digits, - and _, at least 24), the data key, the auth secret and TEI_MODEL_REVISION (the model repository's commit, docs/deployment.md).
+
+**Evidence.** The production env file.
+
+### 43. The production start-up checks accept the environment
 
 `production-starts` · CONFIG · src/lib/startup-checks.ts
 

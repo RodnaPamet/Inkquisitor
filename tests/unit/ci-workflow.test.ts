@@ -131,6 +131,13 @@ describe('.github/workflows/ci.yml', () => {
         expect(all.e2e).toMatch(/redis-server --requirepass e2e/);
     });
 
+    it('Lint runs shellcheck, pinned, over every tracked shell script', () => {
+        expect(all.lint).toMatch(/- run: pipx install shellcheck-py==\d+\.\d+\.\d+\.\d+$/m);
+        expect(all.lint.indexOf('- run: npm run lint:shell')).toBeGreaterThan(all.lint.indexOf('- run: pipx install shellcheck-py'));
+        const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8')) as { scripts: Record<string, string> };
+        expect(pkg.scripts['lint:shell']).toBe("git ls-files -z '*.sh' | xargs -0 shellcheck -S warning");
+    });
+
     it('installs with npm ci on Node 24, cached, in every Node job', () => {
         expect(ci).toMatch(/^ {2}NODE_VERSION: '24'$/m);
         const nodeJobs = Object.entries(all).filter(([id]) => !['codeql', 'docker'].includes(id));

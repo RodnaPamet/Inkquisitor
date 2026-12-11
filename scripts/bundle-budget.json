@@ -6,6 +6,22 @@
       "recorded": 637940,
       "budget": 702464
     },
+    "/(public)/ai-use/page": {
+      "recorded": 305921,
+      "budget": 336896
+    },
+    "/(public)/privacy/page": {
+      "recorded": 305921,
+      "budget": 336896
+    },
+    "/(public)/sub-processors/page": {
+      "recorded": 305921,
+      "budget": 336896
+    },
+    "/(public)/terms/page": {
+      "recorded": 305921,
+      "budget": 336896
+    },
     "/_global-error/page": {
       "recorded": 305202,
       "budget": 335872
