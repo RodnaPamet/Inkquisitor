@@ -413,7 +413,7 @@ export const LAUNCH_GATES: readonly LaunchGate[] = [
         title: 'A staging environment that mirrors production',
         source: '7.4',
         whatYouDo:
-            'There is no staging while the service is self-hosted on the Mac Mini (D47, 2026-12-11), so this stays open. Once on the VM, follow docs/deployment.md, "Staging (the VM)": the same compose file and images as production, its own project, env file, data and hostname (standard-beta retention only there), deployed first with the VM apply workflow (environment staging).',
+            'There is no staging while the service is self-hosted on the Mac Mini (D47, 2026-12-11), so this stays open. Once on the VM, follow docs/deployment.md, "Staging": the same compose file and images as production, its own project, env file, data and hostname (standard-beta retention only there), deployed first with the VM apply workflow (environment staging).',
         evidence: 'docs/deployment.md and the VM apply run that deployed staging.',
         fields: '`mirrorsProduction: true`',
     }),

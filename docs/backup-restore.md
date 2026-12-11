@@ -7,6 +7,15 @@ hash-chained audit trail. A backup is a `pg_dump` of that database; a restore is
 database (or a fresh instance). This page is the procedure, and `tests/integration/backup-restore-drill.test.ts` runs
 it on every CI build and proves a workspace comes back intact.
 
+> **Production backups are OFF while the service is self-hosted on the Mac Mini** (D47, owner decisions of
+> 2026-12-11). No backup is taken, scheduled or kept, no heartbeat is sent, and `deploy/apply.sh` migrates with no copy
+> taken; one disk failure can lose every author's data (`docs/deployment.md` says so at its top). The tooling below
+> stays in the repository, tested, for the VM: on the Mac Mini `backup-now` and `restore-drill` are refused by name, and
+> the `backups` check says they are off. `BACKUPS_IN_SERVICE` (`src/lib/legal/backups.ts`) is false, so the launch
+> checklist's `backup-restore` gate fails `BACKUPS_NOT_IN_SERVICE`, and the privacy page says no copy of the database is
+> kept anywhere else. Once backups are on, they are kept off-site for **35 days** (`BACKUP_RETENTION_DAYS`, the maximum
+> `backup.sh` accepts, and the figure the privacy policy names).
+
 ## What a backup must keep, and what it needs beside it
 
 - **The database dump.** `pg_dump --format=custom` (compressed, restorable selectively, ordered by `pg_restore`). It
@@ -76,7 +85,7 @@ production backup into a scratch database on a separate host, start the applicat
 `DATA_ENCRYPTION_KEY`, sign in as a test OWNER, open a book and a scene (the text decrypts), and run
 `verifyAuditChain` for one workspace. Record the date, the backup's age and the time the restore took.
 
-## Production backups (7.4)
+## Production backups (7.4; the VM)
 
 On the production VM (`docs/deployment.md`) every environment is backed up **nightly** by a systemd timer
 (`inkquisitor-backup@<env>.timer`: production 01:41 UTC, staging 02:41 UTC, `Persistent=true` so a night missed while
@@ -95,7 +104,8 @@ counts every table while `pg_dump --snapshot` reads under the same snapshot. Not
 author text, an id or a value.
 
 Then it copies the directory to the **S3-compatible remote** with `rclone copy --immutable`, deletes remote backups
-older than `BACKUP_RETENTION_DAYS` (default **35**, at least 7; `DEFAULT_BACKUP_RETENTION_DAYS` in the script),
+older than `BACKUP_RETENTION_DAYS` (default and maximum **35**, at least 7: the privacy policy names 35, so the script
+refuses a longer retention; `DEFAULT_BACKUP_RETENTION_DAYS` and `MAX_BACKUP_RETENTION_DAYS` in the script),
 keeps the newest `BACKUP_LOCAL_KEEP` (default **3**) on the VM, and, only when the copy left the VM, calls the
 environment's heartbeat URL (the monitor that alerts when a night passes without one,
 `docs/operations/monitoring.md`). With no remote configured the backup stays on the VM and says so every night, and
@@ -118,6 +128,8 @@ Once, on the VM, as root (`deploy/env/backup.env.example` names everything):
 3. `/opt/inkquisitor/env/backup.env` (mode 0600) from the example: the recipients and identity files, the remote,
    retention, and the heartbeat URLs from the monitoring provider.
 4. Run one now: VM apply, `backup-now`, then `restore-drill`.
+5. Once the drill passes, set `BACKUPS_IN_SERVICE` to true in `src/lib/legal/backups.ts` in a reviewed pull request:
+   the privacy page's backup sentence and the launch checklist read it.
 
 The VM holds the drill's secret key, so the VM can read its own backups; that is no new exposure (the VM holds the
 live database and `DATA_ENCRYPTION_KEY`). What the remote holds is unreadable without one of the two keys AND, for

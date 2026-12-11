@@ -43,8 +43,9 @@ npm run packs:evaluate -- --judge                  # also the judge's report ove
 npm run packs:evaluate -- --prose-judge            # the prose-usefulness judge over the 500 sampled findings (5.H-b; Evals only, a report; no key: NOT JUDGED)
 npm run prose:usefulness  # the prose checks' usefulness over the public-domain corpus: per rule, before (the frozen sample), after, and HELD OUT (the pinned figures; 5.H-b)
 npm run launch:check -- --env-file <path>   # the launch checklist: every public-launch gate PASS / FAIL / NOT RECORDED / NOT CHECKED; exits 1 until all pass (never a required check); -- --no-config judges REPO and RECORD only (the Launch check workflow); -- --write-doc regenerates docs/launch-reviews/launch-checklist.md
-ENVIRONMENT=staging VM_SSH_TARGET=<user@vm> deploy/apply.sh   # preflight main's HEAD on the VM; CONFIRM=1 applies (docs/deployment.md)
-ENVIRONMENT=production VM_SSH_TARGET=<user@vm> deploy/check-drift.sh   # is the VM running its commit's files? (exit 1: drift)
+DEPLOY_TARGET=mac ENVIRONMENT=production deploy/apply.sh   # ON THE MAC MINI: preflight HEAD's commit; CONFIRM=1 applies; ACTION=rollback (docs/deployment.md)
+DEPLOY_TARGET=mac ENVIRONMENT=production deploy/check-drift.sh   # is the Mac Mini running its commit's files? (exit 1: drift)
+ENVIRONMENT=staging VM_SSH_TARGET=<user@vm> deploy/apply.sh   # the VM (later): preflight main's HEAD over SSH; CONFIRM=1 applies
 node dist/embeddings-admin.mjs status       # in a web container: the embedding backfill (retire-others --confirm, restart)
 node dist/embedding-calibration.mjs         # in a web container, where TEI is: thresholds, top-k, the query-latency gate
 npm run docs:build        # the Starlight help site (site/), from docs/user/
@@ -89,9 +90,10 @@ prompt-injection corpus against the real model with the same properties
 dispatch only, not a check; D45) runs the launch checklist's REPO and RECORD
 gates with `--no-config`, no secrets and `contents: read`
 (`tests/unit/launch-check-workflow.test.ts`). `app-images.yml` (**App images**, main only, not a check) builds the
-app and exporter images, gates each with Trivy and pushes them tagged `sha-<commit>`; **VM check** and **VM apply**
+app and exporter images for linux/amd64 and linux/arm64 on native runners, gates each with Trivy, pushes them as
+`sha-<commit>-<arch>` and then the `sha-<commit>` index over both; **VM check** and **VM apply**
 (`vm-check.yml`, `vm-apply.yml`; dispatch only, from main, behind the `production` environment, choice inputs only,
-public logs) read and change the production VM (`tests/unit/vm-workflows.test.ts`, `tests/unit/app-images-workflow.test.ts`).
+public logs) read and change the VM, the later target (the Mac Mini is deployed locally, D47) (`tests/unit/vm-workflows.test.ts`, `tests/unit/app-images-workflow.test.ts`).
 
 ## Stack
 
@@ -728,7 +730,8 @@ tests/guards/comments-stay-off-the-model-path.test.ts → no model module reache
 Subphase 7.4 (production operations, D47; the ops half) added:
 
 ```
-deploy/docker-compose.prod.yml → THE production stack, canonical: one file, two projects (production, staging), Caddy in `edge`
+deploy/docker-compose.prod.yml → THE production stack, canonical for both hosts: one file; on the VM two projects, Caddy in `edge`
+deploy/docker-compose.mac.yml → the Mac Mini's two differences: `cloudflared` (the Cloudflare Tunnel) and TEI's arm64 tag
 deploy/caddy/Caddyfile, deploy/deploy-set.txt, deploy/env/*.env.example → TLS for both hosts; the files a release ships; the env files by name
 deploy/apply.sh, deploy/vm-apply/remote.sh → preflight by default, CONFIRM=1: backup → migrate → roll → readyz → record; rollback
 deploy/check-drift.sh, deploy/vm-check/{check,remote}.sh → the VM against git; read-only checks from a fixed list
@@ -739,6 +742,8 @@ src/lib/launch/compose-env.ts → the container's environment: the env file over
 src/app-layer/usecases/embedding-backfill.ts, repositories/embedding-backfill.repository.ts → `embedding-backfill` (every 10 min), retirement
 src/lib/ai/embeddings/calibration/ → the calibration set and report (pure)
 docs/deployment.md, docs/operations/{monitoring,incident-response}.md; docs/backup-restore.md (production backups, the drill)
+src/lib/legal/backups.ts     → BACKUPS_IN_SERVICE (false on the Mac Mini: the `backup-restore` gate fails) and BACKUP_RETENTION_DAYS (35)
+tests/unit/deploy/{mac-host,client-address-chain}.test.ts → the Mac's scripts on a BSD userland; the client address through both chains
 ```
 
 Phase 7.4 (launch readiness: docs and trust) added:
@@ -3007,30 +3012,49 @@ the guard refused is passed over at once and counted there too. The
 
 `docs/deployment.md` is the operator's guide; this is what a change must not undo.
 
-- **One VM, Docker Compose, the repository file canonical** (D47). `deploy/docker-compose.prod.yml` reaches the VM only
-  through `deploy/apply.sh`; never edit a host copy (`deploy/check-drift.sh` reports one). The same file is TWO
-  projects, `inkquisitor-production` (`prosveta.club`) and `inkquisitor-staging` (`staging.prosveta.club`), so staging
-  mirrors production by construction; Caddy (the `edge` profile, production's project) is the only published port and
-  reaches each `web` over the external `inkquisitor-edge` network. `status.prosveta.club` is the hosted status page,
-  never the VM. Every secret is `${VAR:?…}`; every image is pinned (the app and exporter by the commit's
-  `sha-<40 hex>` tag, the rest by version and digest); no Watchtower; every other port internal
-  (`tests/unit/deploy/compose-prod.test.ts`).
+- **The Mac Mini first, the VM later, one compose file** (D47, owner decisions of 2026-12-11). Production runs on a
+  Mac Mini (Apple Silicon, arm64) under OrbStack, reached ONLY through a Cloudflare Tunnel: `cloudflared` dials out,
+  nothing is published, TLS ends at Cloudflare (a sub-processor, on the public list), and there is NO Caddy there.
+  `deploy/docker-compose.prod.yml` is canonical on both hosts and reaches a host only through `deploy/apply.sh`; never
+  edit a host copy (`deploy/check-drift.sh` reports one). The Mac adds `deploy/docker-compose.mac.yml`, which holds
+  ONLY what differs there (the tunnel, TEI's arm64 tag; a test holds it to exactly that): put nothing in it the two
+  hosts share. On the VM the same file is TWO projects, production and staging, with Caddy (`edge` profile) the only
+  published port. THERE IS NO STAGING on the Mac Mini: the scripts refuse it by name and the checklist's `staging`
+  record stays open. Every secret is `${VAR:?…}`; every image is pinned (the app and exporter by the commit's
+  `sha-<40 hex>` index, the rest by version and digest), and EVERY image must have linux/amd64 AND linux/arm64 builds
+  (the preflight refuses one without the host's architecture; a third-party image without arm64 is replaced or, like
+  TEI, overridden in the mac file); no Watchtower (`tests/unit/deploy/compose-prod.test.ts`).
+- **The client address is one hop on both hosts.** `TRUSTED_PROXY_HOPS=1`: Caddy appends the client on the VM;
+  Cloudflare's edge appends the visitor and cloudflared forwards `X-Forwarded-For` unchanged on the Mac. Never read
+  `CF-Connecting-IP` (nothing strips it on the VM). Moving the cloudflared pin re-reads how it forwards a request
+  (`tests/unit/deploy/client-address-chain.test.ts` names the version).
+- **The Mac's scripts run on macOS.** `apply.sh`, `check-drift.sh`, `vm-check/check.sh` and both host scripts need bash
+  4.4 (refused by name; macOS ships 3.2) and otherwise only BSD tools: never `sha256sum` alone (fall back to
+  `shasum -a 256`), `stat -c`, `find -printf`, `xargs -r`, `readlink -f`, `date -d`, `sed -i`, `df` without `-P`,
+  `mktemp` without a template, or systemd on the Mac path (`tests/unit/deploy/mac-host.test.ts` runs them on a fake
+  BSD userland whose GNU spellings fail).
 - **The env file is Compose's format**, read by Compose as `--env-file` and `env_file:`; what `environment:` sets
   (service addresses, storage, `TRUSTED_PROXY_HOPS`, `SENTRY_ENVIRONMENT`, the embedding model) overrides it. The
   launch checklist judges the CONTAINER's environment (`containerEnvironment`, `compose-env.ts`), and a stack secret
   the compose file requires is listed in `COMPOSE_ENV_FILE_VARIABLES` (a test holds it equal to the file). Staging may
   run `standard-beta` retention; production may not (the checklist). Staging never holds production data.
-- **An apply** (`deploy/vm-apply/remote.sh`, piped from the commit being deployed, never a copy on the VM): ship
-  exactly `deploy/deploy-set.txt` (a file a release needs and not listed fails a test), preflight, pull, BACK UP
-  (a failure stops it), start the data services, `prisma migrate deploy` in the one-off `migrate` service BEFORE any
+- **An apply** (`deploy/vm-apply/remote.sh`, piped from the commit being deployed, never a copy on the host; on the
+  Mac Mini run locally, `INKQ_HOST=mac`, no SSH and no workflow): ship exactly `deploy/deploy-set.txt` (a file a
+  release needs and not listed fails a test), preflight, pull, BACK UP on the VM (a failure stops it; on the Mac there
+  is no backup step and the apply says so), start the data services, `prisma migrate deploy` in the one-off `migrate` service BEFORE any
   new app container (web runs with `MIGRATE_ON_START=0`), roll with `up --wait`, verify `/api/readyz` in the container
-  and through Caddy, record the release. MIGRATIONS ONLY GO FORWARD, each readable by the release before it (a
+  and from outside (through Caddy, or the tunnel), record the release. MIGRATIONS ONLY GO FORWARD, each readable by the release before it (a
   rollback runs the previous images against the migrated schema, with no migration); a new enum value ships in two
   deploys. A new VM action or check is a case arm in the remote script and a choice in its workflow, never free text
   (`tests/unit/vm-workflows.test.ts`); the workflows' logs are public, so the VM prints names, states and counts only.
-- **Backups**: nightly per environment and before every apply, `pg_dump` under an exported snapshot whose row counts
+- **Backups are OFF while self-hosted on the Mac Mini** (D47): no timer, no heartbeat, `backup-now` and
+  `restore-drill` refused there. `BACKUPS_IN_SERVICE` in `src/lib/legal/backups.ts` is the one statement of it: the
+  launch checklist's `backup-restore` gate fails `BACKUPS_NOT_IN_SERVICE` while it is false, and the privacy page's
+  backup sentence is true either way; only a reviewed pull request, once backups run and a drill passes, sets it true.
+  `docs/deployment.md` says at its top what that risks; keep it there. Once on (the VM): nightly per environment and before every apply, `pg_dump` under an exported snapshot whose row counts
   go in the manifest, the `storage` volume too, encrypted with age to the owner's offline key and the drill's, copied
-  off-site with rclone, `DEFAULT_BACKUP_RETENTION_DAYS` (35); a heartbeat only once the copy left the VM. The drill
+  off-site with rclone, 35 days (`DEFAULT_BACKUP_RETENTION_DAYS`, also `MAX_BACKUP_RETENTION_DAYS` and
+  `BACKUP_RETENTION_DAYS` in `backups.ts`, the figure the privacy policy renders: a longer retention is refused); a heartbeat only once the copy left the VM. The drill
   restores into a SCRATCH Postgres (never staging) and runs `dist/restore-verify.mjs` from the backup's own image.
   The CI drill (`backup-restore-drill.test.ts`) stays.
 - **The embedding switch** (D41, #89): new rows embed under the provider's revision by their own paths; the
@@ -3043,7 +3067,7 @@ the guard refused is passed over at once and counted there too. The
   `embedding-calibration` (a report that proposes a threshold only when the set separates), never guessed; until a
   reviewed `CALIBRATED_COSINE_THRESHOLDS` row lands every revision reads the uncalibrated default.
 - **Alerts and the accounts are the owner's** (`docs/operations/monitoring.md`): uptime monitors on `/api/livez` and
-  `/api/readyz`, heartbeats from the backup and the drill, Sentry rules per `SENTRY_ENVIRONMENT`. The repository holds
+  `/api/readyz` (through the tunnel on the Mac), heartbeats from the backup and the drill once backups are on, Sentry rules per `SENTRY_ENVIRONMENT`. The repository holds
   no API token, heartbeat URL, DSN, address or account id.
 
 ## UI platform (Phase 0.2)

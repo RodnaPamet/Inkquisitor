@@ -11,10 +11,10 @@ records name the date a test alert was received.
 | --- | --- | --- |
 | The app is up | uptime monitor on `https://prosveta.club/api/livez` | it does not answer 200 within 10 s, twice in a row |
 | The app can serve | uptime monitor on `https://prosveta.club/api/readyz` | it answers anything but 200 (a 503 names the failed dependency: Postgres or Redis), twice in a row |
-| TLS | the same monitors | the certificate is within 14 days of expiry (Caddy renews at 30) |
-| Staging | the same two monitors on `https://staging.prosveta.club` | as above, at a lower priority (no page at night) |
-| The nightly backup reached off-site | a heartbeat monitor, called by `deploy/backup/backup.sh` | no call for 26 hours |
-| The restore drill passed | a heartbeat monitor, called by `deploy/backup/restore-drill.sh` | no call for 35 days |
+| TLS | the same monitors | the certificate is within 14 days of expiry (Cloudflare's edge certificate on the Mac Mini; Caddy's, renewed at 30, on the VM) |
+| Staging (the VM only) | the same two monitors on `https://staging.prosveta.club` | as above, at a lower priority (no page at night) |
+| The nightly backup reached off-site (once backups are on) | a heartbeat monitor, called by `deploy/backup/backup.sh` | no call for 26 hours |
+| The restore drill passed (once backups are on) | a heartbeat monitor, called by `deploy/backup/restore-drill.sh` | no call for 35 days |
 | Errors | Sentry, from the web tier, the worker and the exporter | a new issue, a regression, or an error rate past the rule below |
 
 The probes are unauthenticated, uncached and outside the rate limits (`src/app/api/livez`, `src/app/api/readyz`):
@@ -22,14 +22,20 @@ The probes are unauthenticated, uncached and outside the rate limits (`src/app/a
 code, never a driver message. Probe from at least two regions; the provider's check interval is 1 minute (3 on a
 free tier is acceptable).
 
+**On the Mac Mini** (D47) the monitors reach the app the way authors do: through Cloudflare and the tunnel. So a
+failing `livez` means the Mac, OrbStack, `cloudflared` or the web service is down, and Cloudflare answers a 502 or 530
+of its own when the tunnel has no connection; the monitor does not need to tell which, the owner looks
+(`docs/operations/incident-response.md`). There is **no staging** and **no backup**, so there are no staging monitors
+and no heartbeats: set up only the production pair and Sentry. A heartbeat is added when backups are switched on.
+
 ## The uptime provider
 
 D47 names a hosted free tier: **Better Stack** (Uptime) or **UptimeRobot**. Either provides HTTP monitors, heartbeat
 monitors and a public status page. Set up, in the owner's account:
 
-1. Monitors: `production-livez`, `production-readyz`, `staging-livez`, `staging-readyz` (URLs above; expect status
-   200; a keyword check on `"ready"` for the readyz pair).
-2. Heartbeats: `backup-production` (period 24 h, grace 2 h), `backup-staging` (the same, low priority),
+1. Monitors: `production-livez`, `production-readyz` (URLs above; expect status 200; a keyword check on `"ready"` for
+   `readyz`), and on the VM `staging-livez`, `staging-readyz`.
+2. Heartbeats, once backups are on (the VM): `backup-production` (period 24 h, grace 2 h), `backup-staging` (the same, low priority),
    `restore-drill` (period 31 days, grace 4 days). Put their URLs in `/opt/inkquisitor/env/backup.env`
    (`BACKUP_HEARTBEAT_URL_PRODUCTION`, `BACKUP_HEARTBEAT_URL_STAGING`, `BACKUP_DRILL_HEARTBEAT_URL`). A heartbeat URL
    is a write-only secret: it lives on the VM only, never in this repository.
@@ -38,8 +44,8 @@ monitors and a public status page. Set up, in the owner's account:
 
 ## The status page
 
-`status.prosveta.club` is the uptime provider's public status page, NOT served by the VM, so it stays up when the VM
-does not:
+`status.prosveta.club` is the uptime provider's public status page, NOT served by the host, so it stays up when the
+Mac Mini (or the VM) does not:
 
 - DNS: a CNAME from `status.prosveta.club` to the provider's status-page host (the provider shows it); the provider
   obtains the certificate.
@@ -74,7 +80,7 @@ Before launch, and after any change to who is on call:
 
 1. **Uptime**: pause the production `readyz` monitor's expected keyword (or point a test monitor at
    `https://prosveta.club/api/does-not-exist`) and wait for the alert; restore it.
-2. **Heartbeat**: send nothing to a test heartbeat with a 5-minute period, wait for the alert, delete it.
+2. **Heartbeat** (once backups are on): send nothing to a test heartbeat with a 5-minute period, wait for the alert, delete it.
 3. **Sentry**: the project's "Send test notification" on each rule.
 
 Record the date the person on call received each in the launch record (`alerting`: `testAlertReceivedAt`).

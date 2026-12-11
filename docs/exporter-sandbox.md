@@ -109,6 +109,36 @@ seccomp=deploy/exporter/seccomp.json --security-opt systempaths=unconfined
 The kernel must also have user namespaces enabled (`/proc/sys/user/max_user_namespaces`
 above 0), which every current distribution does by default.
 
+### OrbStack (the Mac Mini, D47)
+
+On the Mac Mini the containers run in OrbStack's Linux machine, an arm64 Linux kernel of
+OrbStack's own, not macOS. The same three options apply and are set by the same compose
+file (the Mac override changes nothing about the exporter):
+
+1. **The seccomp profile** is Docker's, and OrbStack's Docker engine reads
+   `security_opt: [seccomp=…]` as any Docker engine does. The profile's rules are by system
+   call name, so the one added rule covers arm64 too (`clone`, `unshare`, `setns`, `mount`,
+   `umount2`, `pivot_root` all exist there under those names).
+2. **`systempaths=unconfined`** is a Docker engine option and behaves the same.
+3. **AppArmor**: `apparmor=unconfined` is set as everywhere. Where OrbStack's kernel
+   enforces no AppArmor profile it changes nothing; where it does, it lifts the
+   `docker-default` profile's `mount` denial exactly as on a Linux host. Ubuntu's
+   `apparmor_restrict_unprivileged_userns` is a setting of Ubuntu's kernels, not
+   OrbStack's.
+
+**Unprivileged user namespaces** must be enabled in OrbStack's kernel
+(`/proc/sys/user/max_user_namespaces` above 0), as they are in every current release.
+**This has not been run on a Mac from here**: 7.4 was built without one. The exporter
+proves it at every start: its bubblewrap probe runs, and in production a refusal stops the
+exporter with a `[startup] FATAL` naming the reason, before any export runs. So the first
+apply on the Mac Mini is the test: if the `exporter` service is unhealthy, read its log
+for that line. `BWRAP_REFUSED` there means OrbStack's kernel refused the user namespace,
+and the fix is in OrbStack, never `EXPORT_SANDBOX=off` (production refuses it) or
+`seccomp=unconfined`.
+
+The image is the same multi-architecture `inkquisitor-exporter`: its arm64 build installs
+Alpine's arm64 bubblewrap, JRE and Chromium.
+
 ## How a misconfiguration shows
 
 The exporter **probes** bubblewrap at start: it starts a shell in a sandbox of the
