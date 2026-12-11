@@ -23,6 +23,7 @@ import * as path from 'node:path';
 import * as yaml from 'js-yaml';
 
 import { repoRelativeFiles } from '../helpers/repo-files';
+import { escapeRegExp } from '../helpers/escape-regexp';
 
 const REPO_ROOT = path.resolve(__dirname, '../..');
 const read = (rel: string): string => fs.readFileSync(path.join(REPO_ROOT, rel), 'utf-8');
@@ -370,7 +371,7 @@ describe('every Postgres the repository runs is deploy/postgres/Dockerfile', () 
     it('production runs the image the publish workflow built from that Dockerfile, by its immutable tag and digest (7.4)', () => {
         const prod = compose.find((r) => r.where === 'deploy/docker-compose.prod.yml: postgres');
         // Never the moving line tag and never a build on the VM: the per-build tag the publish workflow pushes, and its digest.
-        expect(prod?.image).toMatch(new RegExp(`^${OURS.replace(/[.]/g, '\\.')}:16-alpine-pgvector${PGVECTOR_VERSION.slice(1).replace(/[.]/g, '\\.')}-\\d{8}-[0-9a-f]{9}@sha256:[0-9a-f]{64}$`));
+        expect(prod?.image).toMatch(new RegExp(`^${escapeRegExp(OURS)}:16-alpine-pgvector${escapeRegExp(PGVECTOR_VERSION.slice(1))}-\\d{8}-[0-9a-f]{9}@sha256:[0-9a-f]{64}$`));
         expect(prod?.build).toBeUndefined();
     });
 

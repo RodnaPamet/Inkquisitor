@@ -20,6 +20,7 @@ import * as path from 'node:path';
 import { parse } from 'yaml';
 import { clientIpFrom, clientRateLimitKeyFrom } from '@/lib/http/client-ip';
 import { REPO_ROOT } from '../../helpers/repo-files';
+import { escapeRegExp } from '../../helpers/escape-regexp';
 
 /** The cloudflared version whose request path was read (above). */
 const CLOUDFLARED_READ_AT = '2026.11.1';
@@ -82,6 +83,6 @@ describe('the client address on each host', () => {
     });
 
     it('the cloudflared pinned is the version whose request path was read', () => {
-        expect(mac.cloudflared.image).toMatch(new RegExp(`^cloudflare/cloudflared:${CLOUDFLARED_READ_AT.replace(/\./g, '\\.')}@sha256:[0-9a-f]{64}$`));
+        expect(mac.cloudflared.image).toMatch(new RegExp(`^cloudflare/cloudflared:${escapeRegExp(CLOUDFLARED_READ_AT)}@sha256:[0-9a-f]{64}$`));
     });
 });

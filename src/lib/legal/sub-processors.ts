@@ -59,7 +59,7 @@ export type MessageLookup = (key: string) => string | undefined;
 
 /** One table cell: newlines folded to spaces and the pipe escaped, so a sentence never breaks the table. */
 function cell(text: string): string {
-    return text.replace(/\s+/g, ' ').trim().replace(/\|/g, '\\|');
+    return text.replace(/\s+/g, ' ').trim().replace(/\\/g, '\\\\').replace(/\|/g, '\\|');
 }
 
 /** Every key the list reads that the catalogue lacks (a test asks for none). */

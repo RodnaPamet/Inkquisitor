@@ -123,7 +123,7 @@ function span(rows: ReadonlyArray<{ first: Date | null; last: Date | null }>): {
 }
 
 function table(head: string[], rows: string[][]): string[] {
-    const cell = (s: string) => s.replace(/\|/g, '\\|');
+    const cell = (s: string) => s.replace(/\\/g, '\\\\').replace(/\|/g, '\\|');
     return [`| ${head.join(' | ')} |`, `| ${head.map(() => '---').join(' | ')} |`, ...rows.map((r) => `| ${r.map(cell).join(' | ')} |`)];
 }
 
