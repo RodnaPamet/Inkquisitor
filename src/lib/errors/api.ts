@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { toApiErrorResponse } from './types';
+import { RateLimitedError, toApiErrorResponse } from './types';
 import { runWithRequestContext } from '@/lib/observability/context';
 import { logger, extractErrorMeta } from '@/lib/observability/logger';
 import { getTracer } from '@/lib/observability/tracing';
@@ -31,6 +31,24 @@ import type { RateLimitConfig } from '@/lib/security/rate-limit';
 
 /** The id the proxy stamped, if it has the safe shape, else a new one. */
 const REQUEST_ID_SHAPE = /^[A-Za-z0-9._:-]{1,128}$/;
+/**
+ * A 429's `Retry-After`, in whole seconds (at least 1), from what the refusal says about when to come back:
+ * `details.retryAfterSeconds` (a stream slot, 7.H-b) or `details.retryAfterMs` (the model-call minute). Any other
+ * error, or a 429 that names no wait, carries no header: a client never reads one where nothing was decided.
+ */
+export function retryAfterSecondsOf(error: unknown): number | null {
+    if (!(error instanceof RateLimitedError)) return null;
+    const details = error.details as { retryAfterSeconds?: unknown; retryAfterMs?: unknown } | null | undefined;
+    const seconds =
+        typeof details?.retryAfterSeconds === 'number'
+            ? details.retryAfterSeconds
+            : typeof details?.retryAfterMs === 'number'
+              ? details.retryAfterMs / 1000
+              : null;
+    if (seconds === null || !Number.isFinite(seconds) || seconds < 0) return null;
+    return Math.max(1, Math.ceil(seconds));
+}
+
 function resolveRequestId(header: string | null): string {
     return header && REQUEST_ID_SHAPE.test(header) ? header : crypto.randomUUID();
 }
@@ -251,11 +269,13 @@ export function withApiErrorHandling<Context = unknown>(
                             error: extractErrorMeta(error),
                         });
 
+                        const retryAfter = retryAfterSecondsOf(error);
                         return NextResponse.json(payload, {
                             status,
                             headers: {
                                 'x-request-id': requestId,
-                                'Cache-Control': 'no-store, max-age=0'
+                                'Cache-Control': 'no-store, max-age=0',
+                                ...(retryAfter === null ? {} : { 'Retry-After': String(retryAfter) }),
                             }
                         });
                     } finally {

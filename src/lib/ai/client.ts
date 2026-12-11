@@ -102,7 +102,7 @@ import { env } from '@/env';
 import { logger } from '@/lib/observability/logger';
 import { anthropicWorkspaceHeaders } from './anthropic-workspace';
 import { aiUnavailableReason, stubModelActive } from './config';
-import { stubMessagesFetch } from './model-stub';
+import { stubLatencyMs, stubMessagesFetchWith } from './model-stub';
 import { AiPromptError, AiRequestRefusedError, type AiUnavailableReason } from './errors';
 
 /** The Messages API's origin. Pinned, so the environment cannot move the traffic. */
@@ -420,7 +420,7 @@ export function clientForRun(opts: ClientOptions = {}): ClientChoice {
     // same middleware, its fetch in place of the network. Never beside a key.
     const stub = stubModelActive(env);
     const apiKey = stub ? 'stubbed-model-no-key' : env.ANTHROPIC_API_KEY!.trim();
-    const fetchImpl = opts.fetch ?? (stub ? (stubMessagesFetch as typeof fetch) : undefined);
+    const fetchImpl = opts.fetch ?? (stub ? (stubMessagesFetchWith(stubLatencyMs(env)) as typeof fetch) : undefined);
 
     const allowed: readonly string[] = (opts.serverTools ?? []).filter((t) =>
         (PERMITTED_SERVER_TOOL_TYPES as readonly string[]).includes(t),

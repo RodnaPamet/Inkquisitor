@@ -318,15 +318,17 @@ export function InterviewSession(props: InterviewSessionProps) {
     const phaseText =
         s.phase === 'connecting'
             ? t('connecting')
-            : s.phase === 'planning'
-              ? t('planning')
-              : s.phase === 'thinking'
-                ? s.call && s.call.of > 1
-                    ? t('thinkingOf', { n: s.call.n, of: s.call.of })
-                    : t('thinking')
-                : s.phase === 'checking'
-                  ? t('checking')
-                  : null;
+            : s.phase === 'waiting' && s.waiting
+              ? t('waitingForSlot', { seconds: s.waiting.seconds, attempt: s.waiting.attempt, of: s.waiting.of })
+              : s.phase === 'planning'
+                ? t('planning')
+                : s.phase === 'thinking'
+                  ? s.call && s.call.of > 1
+                      ? t('thinkingOf', { n: s.call.n, of: s.call.of })
+                      : t('thinking')
+                  : s.phase === 'checking'
+                    ? t('checking')
+                    : null;
 
     const personaName = (key: string | null) => (key && isPersonaKey(key) ? tPersona(`${key}.name`) : null);
     // Phase 4.4 (D30): code-worded questions are their own group: no persona asked them, and no pack either.

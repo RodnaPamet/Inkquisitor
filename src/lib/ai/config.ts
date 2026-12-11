@@ -83,6 +83,7 @@ export type AiEnvRecord = {
         | 'ANTHROPIC_CUSTOM_HEADERS'
         | 'ANTHROPIC_WORKSPACE_ID'
         | 'AI_MODEL_STUB'
+        | 'AI_MODEL_STUB_LATENCY_MS'
         | 'APP_URL'
         | 'NEXTAUTH_URL'
         | 'AI_MODEL_FAST'
