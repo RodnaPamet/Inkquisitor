@@ -409,10 +409,17 @@ describe('an old revision is counted and retired, never the one in use (7.4)', (
     });
 
     it("deletes one revision in one workspace, leaving the revision in use and the other workspace's rows", async () => {
-        expect(await repo.deleteRevision(DB, A, OLD, { keep: REV })).toBe(2);
+        expect(await repo.deleteRevision(DB, A, OLD, { keep: REV })).toEqual({ deleted: 2, remaining: 0 });
         expect(await repo.listKeys(DB, A, OLD)).toEqual([]);
         expect(await repo.listKeys(DB, A, REV)).toHaveLength(3);
         expect(await repo.listKeys(DB, B, OLD)).toHaveLength(1);
+    });
+
+    it('keeps (and counts) an old vector whose key holds no vector under the kept revision: coverage is proved, never assumed', async () => {
+        // An old-revision row nobody rebuilt: a source written after the backfill verified, or one it never read.
+        await repo.upsert(DB, A, [{ ...DOC1[0], sourceId: 'q-only-old', embeddingRevision: OLD }]);
+        expect(await repo.deleteRevision(DB, A, OLD, { keep: REV })).toEqual({ deleted: 2, remaining: 1 });
+        expect((await repo.listKeys(DB, A, OLD)).map((k) => k.sourceId)).toEqual(['q-only-old']);
     });
 
     it('refuses to delete the revision it is told to keep, and deletes nothing', async () => {

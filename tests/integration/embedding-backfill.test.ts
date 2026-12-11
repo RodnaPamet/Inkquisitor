@@ -8,7 +8,7 @@
 import { randomUUID } from 'node:crypto';
 import { prisma } from '@/lib/db';
 import { runWithoutRls } from '@/lib/db/rls-middleware';
-import { createBook } from '@/app-layer/usecases/books';
+import { createBook, deleteBook, restoreBook } from '@/app-layer/usecases/books';
 import { createElement } from '@/app-layer/usecases/bible-elements';
 import { answerQuestion } from '@/app-layer/usecases/interview-answers';
 import { startInterview } from '@/app-layer/usecases/interviews';
@@ -105,7 +105,7 @@ describe('switching the embedding model (7.4, D41)', () => {
         await expect(retireEmbeddingRevision(NEW.revision, NEW.revision, { workspaceIds: ws })).rejects.toBeInstanceOf(EmbeddingRetirementRefused);
 
         const retired = await retireEmbeddingRevision(OLD.revision, NEW.revision, { workspaceIds: ws });
-        expect(retired).toEqual({ workspaces: 1, deleted: oldCount, skipped: 0 });
+        expect(retired).toEqual({ workspaces: 1, deleted: oldCount, remaining: 0, restarted: 0, skipped: 0 });
         expect(await vectorCount(ctx.workspaceId, OLD.revision)).toBe(0);
         expect(await missingUnder(ctx.workspaceId, NEW.revision)).toEqual([]);
         const audit = await runWithoutRls({ reason: 'test' }, (db) => db.auditLog.findMany({ where: { workspaceId: ctx.workspaceId, action: 'EMBEDDING_REVISION_RETIRED' }, take: 5 }));
@@ -119,11 +119,67 @@ describe('switching the embedding model (7.4, D41)', () => {
         const ws = [ctx.workspaceId];
         const cursorName = `embedding-backfill:test-${randomUUID().slice(0, 8)}`;
         await backfillUntilDone(ws, cursorName);
-        expect(await restartEmbeddingBackfill({ workspaceIds: ws })).toBe(1);
+        expect(await restartEmbeddingBackfill({ workspaceIds: ws })).toEqual({ restarted: 1, truncated: false, nextAfter: null });
         expect((await embeddingCoverage(NEW.revision, { workspaceIds: ws })).pending).toEqual([ctx.workspaceId]);
         await backfillUntilDone(ws, cursorName);
         expect((await embeddingCoverage(NEW.revision, { workspaceIds: ws })).done).toBe(1);
     }, 120_000);
+
+    it('a restart never stops silently at its bound: it says it was cut, and where to go on', async () => {
+        const a = workspaceCtx(await createAccount());
+        const b = workspaceCtx(await createAccount());
+        const ids = [a.workspaceId, b.workspaceId].sort();
+        const first = await restartEmbeddingBackfill({ workspaceIds: ids, max: 1 });
+        expect(first).toEqual({ restarted: 1, truncated: true, nextAfter: ids[0] });
+        expect(await restartEmbeddingBackfill({ workspaceIds: ids, max: 1, after: first.nextAfter! })).toEqual({ restarted: 1, truncated: false, nextAfter: null });
+    }, 60_000);
+
+    it('a vector written under the old revision AFTER the workspace was verified is kept by the retirement, rebuilt, and only then retired (7.4 review, b)', async () => {
+        const ctx = await seededWorkspace();
+        const ws = [ctx.workspaceId];
+        const cursorName = `embedding-backfill:test-${randomUUID().slice(0, 8)}`;
+        await backfillUntilDone(ws, cursorName);
+        expect((await embeddingCoverage(NEW.revision, { workspaceIds: ws })).pending).toEqual([]);
+        // A stale writer (a container still on the old model) embeds a new element under OLD only.
+        const bookId = (await createBook(ctx, { title: 'Late' })).id;
+        const late = await createElement(ctx, bookId, { kind: 'SETTING', name: 'Harrow Weir', summary: 'The weir below the town.' });
+        await executeFactLayerDispatch({ enqueue: async () => undefined, extractionOpen: () => false, embedder: () => OLD, workspaceIds: ws });
+        expect(await missingUnder(ctx.workspaceId, NEW.revision)).toContain(`BibleElement:${late.id}`);
+        expect((await embeddingCoverage(NEW.revision, { workspaceIds: ws })).pending).toEqual([]); // still "verified"
+
+        const first = await retireEmbeddingRevision(OLD.revision, NEW.revision, { workspaceIds: ws });
+        // The uncovered vector is KEPT (before the fix it was deleted and never rebuilt), and the workspace starts over.
+        expect(first).toMatchObject({ workspaces: 1, remaining: 1, restarted: 1, skipped: 0 });
+        expect(await vectorCount(ctx.workspaceId, OLD.revision)).toBe(1);
+        expect((await embeddingCoverage(NEW.revision, { workspaceIds: ws })).pending).toEqual([ctx.workspaceId]);
+
+        await backfillUntilDone(ws, cursorName);
+        expect(await missingUnder(ctx.workspaceId, NEW.revision)).toEqual([]);
+        expect(await retireEmbeddingRevision(OLD.revision, NEW.revision, { workspaceIds: ws })).toMatchObject({ deleted: 1, remaining: 0, restarted: 0 });
+        expect(await vectorCount(ctx.workspaceId, OLD.revision)).toBe(0);
+    }, 180_000);
+
+    it('a book deleted across the switch and restored after the retirement gets its vectors back (7.4 review, a)', async () => {
+        const ctx = await seededWorkspace();
+        const ws = [ctx.workspaceId];
+        const cursorName = `embedding-backfill:test-${randomUUID().slice(0, 8)}`;
+        const bookId = (await createBook(ctx, { title: 'Shelved' })).id;
+        const el = await createElement(ctx, bookId, { kind: 'CHARACTER', name: 'Osric', summary: 'Osric mends the sluice gates.' });
+        await executeFactLayerDispatch({ enqueue: async () => undefined, extractionOpen: () => false, embedder: () => OLD, workspaceIds: ws });
+        await deleteBook(ctx, bookId);
+
+        // The backfill verifies without it (a deleted book's elements are outside its population)...
+        await backfillUntilDone(ws, cursorName);
+        expect(await missingUnder(ctx.workspaceId, NEW.revision)).toEqual([`BibleElement:${el.id}`]);
+        // ...so the retirement keeps its old vector rather than leave it with none.
+        const retired = await retireEmbeddingRevision(OLD.revision, NEW.revision, { workspaceIds: ws });
+        expect(retired).toMatchObject({ remaining: 1 });
+
+        // Restoring hands its elements to the dispatcher, which embeds them under the current revision.
+        await restoreBook(ctx, bookId);
+        await executeFactLayerDispatch({ enqueue: async () => undefined, extractionOpen: () => false, embedder: () => NEW, workspaceIds: ws });
+        expect(await missingUnder(ctx.workspaceId, NEW.revision)).toEqual([]);
+    }, 180_000);
 
     it('an empty workspace is verified by a pass that read every population, never by counting nothing', async () => {
         const ctx = workspaceCtx(await createAccount());

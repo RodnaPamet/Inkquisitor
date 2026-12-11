@@ -43,9 +43,8 @@ async function main(argv: string[]): Promise<number> {
         }
         try {
             const r = await retireEmbeddingRevision(arg, current);
-            out(`retired ${arg}: ${r.deleted} vectors deleted in ${r.workspaces - r.skipped} of ${r.workspaces} workspaces`);
-            if (r.skipped > 0) out(`NOT FINISHED: ${r.skipped} workspaces were skipped (see the logs); run retire again`);
-            return r.skipped > 0 ? 1 : 0;
+            reportRetirement(arg, r);
+            return r.skipped > 0 || r.remaining > 0 ? 1 : 0;
         } catch (err) {
             if (err instanceof EmbeddingRetirementRefused) {
                 out(`REFUSED: ${err.reason}${err.pending ? ` (${err.pending} workspaces not verified)` : ''}`);
@@ -68,8 +67,8 @@ async function main(argv: string[]): Promise<number> {
         for (const rev of others) {
             try {
                 const r = await retireEmbeddingRevision(rev, current);
-                out(`retired ${rev}: ${r.deleted} vectors deleted in ${r.workspaces - r.skipped} of ${r.workspaces} workspaces`);
-                if (r.skipped > 0) failed = true;
+                reportRetirement(rev, r);
+                if (r.skipped > 0 || r.remaining > 0) failed = true;
             } catch (err) {
                 if (!(err instanceof EmbeddingRetirementRefused)) throw err;
                 out(`REFUSED: ${err.reason}${err.pending ? ` (${err.pending} workspaces not verified)` : ''}`);
@@ -79,11 +78,30 @@ async function main(argv: string[]): Promise<number> {
         return failed ? 1 : 0;
     }
     if (command === 'restart') {
-        out(`restarted the backfill in ${await restartEmbeddingBackfill()} workspaces`);
+        let after: string | undefined;
+        let total = 0;
+        // Every live workspace, a bounded page at a time: the restart never stops silently at its bound.
+        for (;;) {
+            const r = await restartEmbeddingBackfill({ after });
+            total += r.restarted;
+            if (!r.truncated || r.nextAfter === null) break;
+            out(`restarted ${total} so far; going on past the bound`);
+            after = r.nextAfter;
+        }
+        out(`restarted the backfill in ${total} workspaces`);
         return 0;
     }
     out('usage: status | retire <old revision> --confirm | retire-others --confirm | restart');
     return 2;
+}
+
+function reportRetirement(rev: string, r: { workspaces: number; deleted: number; remaining: number; restarted: number; skipped: number }): void {
+    out(`retired ${rev}: ${r.deleted} vectors deleted in ${r.workspaces - r.skipped} of ${r.workspaces} workspaces`);
+    if (r.remaining > 0) {
+        out(`NOT FINISHED: ${r.remaining} vectors under ${rev} have no vector under the current revision beside them and were KEPT;`);
+        out(`the backfill was started over in ${r.restarted} workspaces to rebuild them; run retire again once status says READY`);
+    }
+    if (r.skipped > 0) out(`NOT FINISHED: ${r.skipped} workspaces were skipped (see the logs); run retire again`);
 }
 
 main(process.argv.slice(2)).then(

@@ -20,6 +20,7 @@ import { createElement, updateElementFields } from '@/app-layer/usecases/bible-e
 import { createChapter, createScene, deleteScene } from '@/app-layer/usecases/manuscript';
 import { saveSceneText, updateSceneMeta } from '@/app-layer/usecases/manuscript-scenes';
 import { getStoryMap, saveStoryMap } from '@/app-layer/usecases/story-maps';
+import { JobCursorRepository, workspaceJobCursorNames } from '@/app-layer/repositories/job-cursor.repository';
 import { listRestorableWorkspaces, purgeDeletedWorkspaces, requestWorkspaceDeletion, restoreWorkspace } from '@/app-layer/usecases/workspace-deletion';
 import { appendAuditEntry } from '@/lib/audit/audit-writer';
 import { readMembershipClaims } from '@/lib/auth/membership-claims';
@@ -188,6 +189,11 @@ describe('the purge, 30 days on', () => {
         expect((await rowsOf(owner.workspaceId)).Workspace).toBe(1);
 
         await enqueue('prose-check', { workspaceId: owner.workspaceId, sceneId: 'sc_late' }, { queueName, delay: 600_000 });
+        // Its job cursors are global rows no cascade reaches (7.4 review): one for it, one for the neighbour.
+        const cursorNames = (id: string) => workspaceJobCursorNames(id);
+        await runWithoutRls({ reason: 'test' }, async (db) => {
+            for (const n of [...cursorNames(owner.workspaceId), ...cursorNames(neighbour.owner.workspaceId)]) await JobCursorRepository.save(db, n, 'abcdef01D');
+        });
         await backdate(owner.workspaceId);
         const result = await purgeDeletedWorkspaces({ removeJobs });
         expect(result).toMatchObject({ failed: 0 });
@@ -209,6 +215,10 @@ describe('the purge, 30 days on', () => {
         // Jobs: none names it.
         const named = (await getQueue(queueName).getJobs(['delayed', 'waiting', 'completed', 'failed'], 0, 500)).filter((j) => (j.data as { workspaceId?: string }).workspaceId === owner.workspaceId);
         expect(named).toEqual([]);
+        // Its job cursors went with it; the neighbour's stand.
+        const cursorsLeft = (id: string) => runWithoutRls({ reason: 'test' }, (db) => db.jobCursor.count({ where: { name: { in: cursorNames(id) } } }));
+        expect(await cursorsLeft(owner.workspaceId)).toBe(0);
+        expect(await cursorsLeft(neighbour.owner.workspaceId)).toBe(cursorNames(neighbour.owner.workspaceId).length);
         // The account: deleted, as asked, since it belonged to no other workspace.
         expect(await prisma.user.count({ where: { id: owner.userId } })).toBe(0);
         // ... and what remains is the platform's record: the id and a date, nothing else.

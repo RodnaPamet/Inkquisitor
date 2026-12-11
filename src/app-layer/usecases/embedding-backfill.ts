@@ -29,7 +29,7 @@
  */
 import { createHash, randomUUID } from 'node:crypto';
 import { BACKFILL_SOURCE_MODELS, EmbeddingBackfillRepository, TASK_EMBEDDED_MODELS, type BackfillSourceModel } from '@/app-layer/repositories/embedding-backfill.repository';
-import { fromCursor, JobCursorRepository } from '@/app-layer/repositories/job-cursor.repository';
+import { embeddingBackfillCursorName, fromCursor, JobCursorRepository } from '@/app-layer/repositories/job-cursor.repository';
 import { getVectorRepository, type VectorRecord } from '@/app-layer/repositories/vector.repository';
 import { servedWorkspace } from '@/app-layer/jobs/workspace-isolation';
 import { logEvent } from '@/app-layer/events/audit';
@@ -53,9 +53,7 @@ const PAGE = 250;
 /** The round-robin cursor over workspaces. */
 export const EMBEDDING_BACKFILL_CURSOR = 'embedding-backfill:workspaces';
 /** A workspace's own cursor: a hash of its id, so the name always meets JobCursor's pattern. */
-export function workspaceCursorName(workspaceId: string): string {
-    return `embedding-backfill:${createHash('sha256').update(workspaceId).digest('hex').slice(0, 40)}`;
-}
+export const workspaceCursorName = embeddingBackfillCursorName;
 /** A revision's short tag in a cursor (a cursor holds 64 characters of [A-Za-z0-9_-]). */
 export function revisionTag(revision: string): string {
     return createHash('sha256').update(revision).digest('hex').slice(0, 8);
@@ -266,6 +264,8 @@ export async function executeEmbeddingBackfill(deps: EmbeddingBackfillDeps = {})
 export interface EmbeddingCoverage {
     revision: string;
     workspaces: number;
+    /** The live workspaces this report read, in id order: a retirement acts on exactly these, never a fresh read. */
+    workspaceIds: string[];
     done: number;
     /** Live workspaces whose backfill has not yet verified this revision (ids: an operator's tool, never a page). */
     pending: string[];
@@ -295,7 +295,7 @@ export async function embeddingCoverage(revision: string, options: { max?: numbe
         }
         for (const c of counts) vectorsByRevision[c.embeddingRevision] = (vectorsByRevision[c.embeddingRevision] ?? 0) + c.count;
     }
-    return { revision, workspaces: workspaces.length, done: workspaces.length - pending.length, pending, vectorsByRevision, uncounted };
+    return { revision, workspaces: workspaces.length, workspaceIds: workspaces.map((w) => w.id), done: workspaces.length - pending.length, pending, vectorsByRevision, uncounted };
 }
 
 export class EmbeddingRetirementRefused extends Error {
@@ -306,39 +306,74 @@ export class EmbeddingRetirementRefused extends Error {
 }
 
 /**
- * Delete every vector of `oldRevision`, workspace by workspace, each deletion audited in that workspace's trail
- * (`EMBEDDING_REVISION_RETIRED`: the revision's short tag and the count, no text). REFUSED unless every live
- * workspace's backfill has verified `currentRevision` (a whole pass with nothing missing): the old vectors are what
- * retrieval falls back on until then only in the sense that they are kept, never compared, so retiring early loses
- * nothing of the new space but could not be undone if the switch were rolled back.
+ * Retire `oldRevision`, workspace by workspace, each in that workspace's audit trail (`EMBEDDING_REVISION_RETIRED`:
+ * the revisions' short tags and the counts, no text). REFUSED unless every live workspace's backfill has verified
+ * `currentRevision` (a whole pass with nothing missing), and then it acts on EXACTLY the workspaces it verified (a
+ * workspace created after the check is not touched).
+ *
+ * Coverage is also proved row by row (7.4 review): the store deletes an old vector only when the same key holds a
+ * vector under `currentRevision` (`deleteRevision`). An old vector that is not covered — a row written under the old
+ * revision after the workspace was verified, or one the backfill could not read — is KEPT and counted (`remaining`),
+ * and that workspace's backfill is started over, so the next passes rebuild it and a later retirement deletes it.
  */
-export async function retireEmbeddingRevision(oldRevision: string, currentRevision: string, options: { workspaceIds?: readonly string[] } = {}): Promise<{ workspaces: number; deleted: number; skipped: number }> {
+export async function retireEmbeddingRevision(
+    oldRevision: string,
+    currentRevision: string,
+    options: { workspaceIds?: readonly string[] } = {},
+): Promise<{ workspaces: number; deleted: number; remaining: number; restarted: number; skipped: number }> {
     if (oldRevision === currentRevision) throw new EmbeddingRetirementRefused('SAME_REVISION');
     const coverage = await embeddingCoverage(currentRevision, { workspaceIds: options.workspaceIds });
     if (coverage.workspaces === 0) throw new EmbeddingRetirementRefused('NO_WORKSPACES');
     if (coverage.pending.length > 0) throw new EmbeddingRetirementRefused('BACKFILL_NOT_VERIFIED', coverage.pending.length);
-    const workspaces = await runWithoutRls({ reason: 'embedding-backfill-discovery' }, (db) => EmbeddingBackfillRepository.liveWorkspaces(db, { take: coverage.workspaces, workspaceIds: options.workspaceIds }));
     let deleted = 0;
+    let remaining = 0;
+    let restarted = 0;
     let skipped = 0;
-    for (const { workspaceId } of workspaces) {
-        const w = { id: workspaceId };
-        const ctx = { workspaceId: w.id, requestId: randomUUID() };
-        const n = await servedWorkspace('embedding-retire', { workspaceId: w.id }, () =>
+    for (const workspaceId of coverage.workspaceIds) {
+        const ctx = { workspaceId, requestId: randomUUID() };
+        const n = await servedWorkspace('embedding-retire', { workspaceId }, () =>
             runInWorkspaceContext(ctx, async (db) => {
-                const count = await getVectorRepository().deleteRevision(db, w.id, oldRevision, { keep: currentRevision });
-                await logEvent(ctx, { action: 'EMBEDDING_REVISION_RETIRED', entityType: 'Workspace', entityId: w.id, details: { retired: revisionTag(oldRevision), kept: revisionTag(currentRevision), deleted: count } }, { db, actorType: 'SYSTEM' });
-                return count;
+                const r = await getVectorRepository().deleteRevision(db, workspaceId, oldRevision, { keep: currentRevision });
+                await logEvent(
+                    ctx,
+                    { action: 'EMBEDDING_REVISION_RETIRED', entityType: 'Workspace', entityId: workspaceId, details: { retired: revisionTag(oldRevision), kept: revisionTag(currentRevision), deleted: r.deleted, remaining: r.remaining } },
+                    { db, actorType: 'SYSTEM' },
+                );
+                return r;
             }),
         );
-        if (n === null) skipped++;
-        else deleted += n;
+        if (n === null) {
+            skipped++;
+            continue;
+        }
+        deleted += n.deleted;
+        remaining += n.remaining;
+        if (n.remaining > 0) {
+            // Verified, yet holding an old vector with no new one beside it: the verification is stale. Start it over.
+            await runWithoutRls({ reason: 'embedding-backfill-discovery' }, (db) => JobCursorRepository.save(db, workspaceCursorName(workspaceId), ''));
+            restarted++;
+        }
     }
-    return { workspaces: workspaces.length, deleted, skipped };
+    return { workspaces: coverage.workspaceIds.length, deleted, remaining, restarted, skipped };
 }
 
-/** Start every live workspace's backfill over (a model switch rolled back, or a row restored after its pass). */
-export async function restartEmbeddingBackfill(options: { workspaceIds?: readonly string[] } = {}): Promise<number> {
-    const workspaces = await runWithoutRls({ reason: 'embedding-backfill-discovery' }, (db) => EmbeddingBackfillRepository.liveWorkspaces(db, { take: 10_000, workspaceIds: options.workspaceIds }));
-    for (const { workspaceId } of workspaces) await runWithoutRls({ reason: 'embedding-backfill-discovery' }, (db) => JobCursorRepository.save(db, workspaceCursorName(workspaceId), ''));
-    return workspaces.length;
+/** The most workspaces one restart starts over; past it the restart says so (`truncated`) and is run again. */
+export const EMBEDDING_RESTART_MAX_WORKSPACES = 10_000;
+
+/**
+ * Start live workspaces' backfill over (a model switch rolled back, or a row restored after its pass), in id order,
+ * at most `max`. It never stops silently at its bound: `truncated` says some were left, and `nextAfter` is where a
+ * second run (`after`) carries on.
+ */
+export async function restartEmbeddingBackfill(
+    options: { workspaceIds?: readonly string[]; max?: number; after?: string } = {},
+): Promise<{ restarted: number; truncated: boolean; nextAfter: string | null }> {
+    const max = options.max ?? EMBEDDING_RESTART_MAX_WORKSPACES;
+    const workspaces = await runWithoutRls({ reason: 'embedding-backfill-discovery' }, (db) =>
+        EmbeddingBackfillRepository.liveWorkspaces(db, { take: max + 1, after: options.after, workspaceIds: options.workspaceIds }),
+    );
+    const taken = workspaces.slice(0, max);
+    for (const { workspaceId } of taken) await runWithoutRls({ reason: 'embedding-backfill-discovery' }, (db) => JobCursorRepository.save(db, workspaceCursorName(workspaceId), ''));
+    const truncated = workspaces.length > max;
+    return { restarted: taken.length, truncated, nextAfter: truncated ? taken[taken.length - 1].workspaceId : null };
 }

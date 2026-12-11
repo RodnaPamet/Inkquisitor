@@ -70,6 +70,7 @@ import {
     type InWorkspace,
     type RebuildOutcome,
     type RevisionCount,
+    type RevisionRetirement,
     type StoredVectorKey,
     type UpsertOutcome,
     type VectorDb,
@@ -84,6 +85,7 @@ export type {
     InWorkspace,
     RebuildOutcome,
     RevisionCount,
+    RevisionRetirement,
     StoredVectorKey,
     UpsertOutcome,
     VectorDb,
@@ -249,10 +251,11 @@ export interface VectorRepository {
     /** The workspace's vectors counted by revision and source model (7.4: a model switch's coverage). */
     revisionCounts(db: VectorDb, workspaceId: string): Promise<RevisionCount[]>;
     /**
-     * Delete every vector of one revision (7.4: an old model RETIRED). Never the provider's current revision: a caller
-     * names the revision it keeps (`keep`), and asking to delete that one is refused `REVISION_IN_USE`.
+     * Delete the vectors of one revision that the kept revision COVERS (7.4: an old model RETIRED): a row goes only
+     * when its key (source model, source id, chunk) holds a row under `keep`; the rest remain and are counted. Never the
+     * provider's current revision: asking to delete `keep` itself is refused `REVISION_IN_USE`.
      */
-    deleteRevision(db: VectorDb, workspaceId: string, embeddingRevision: string, options: { keep: string }): Promise<number>;
+    deleteRevision(db: VectorDb, workspaceId: string, embeddingRevision: string, options: { keep: string }): Promise<RevisionRetirement>;
     /**
      * Re-embed a whole revision: `inWorkspace` opens each transaction
      * (`(fn) => runInWorkspaceContext(ctx, fn)`).
@@ -358,7 +361,7 @@ export function createVectorRepository(store: VectorStoreBackend): VectorReposit
                 must(EMBEDDING_REVISION, embeddingRevision, 'embeddingRevision');
                 must(EMBEDDING_REVISION, options.keep, 'keep');
                 if (embeddingRevision === options.keep) throw new VectorStoreError('REVISION_IN_USE', 'the revision in use is never deleted');
-                return store.deleteRevision(db, workspaceId, embeddingRevision);
+                return store.deleteRevision(db, workspaceId, embeddingRevision, options.keep);
             });
         },
 

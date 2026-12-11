@@ -206,17 +206,23 @@ export function createInProcessVectorStore(): VectorStoreBackend {
             return [...counts.values()].sort((a, b) => (a.embeddingRevision < b.embeddingRevision ? -1 : a.embeddingRevision > b.embeddingRevision ? 1 : a.sourceModel < b.sourceModel ? -1 : a.sourceModel > b.sourceModel ? 1 : 0));
         },
 
-        async deleteRevision(_db, workspaceId, embeddingRevision) {
+        async deleteRevision(_db, workspaceId, embeddingRevision, keep) {
             const rows = workspaces.get(workspaceId);
-            if (!rows) return 0;
+            if (!rows) return { deleted: 0, remaining: 0 };
+            const kept = new Set<string>();
+            for (const row of rows.values()) if (row.embeddingRevision === keep) kept.add(`${row.sourceModel}\u0000${row.sourceId}\u0000${row.chunkIndex}`);
             let deleted = 0;
+            let remaining = 0;
             for (const [key, row] of rows) {
-                if (row.embeddingRevision === embeddingRevision) {
+                if (row.embeddingRevision !== embeddingRevision) continue;
+                if (kept.has(`${row.sourceModel}\u0000${row.sourceId}\u0000${row.chunkIndex}`)) {
                     rows.delete(key);
                     deleted++;
+                } else {
+                    remaining++;
                 }
             }
-            return deleted;
+            return { deleted, remaining };
         },
 
         async rebuildRevision(_inWorkspace, workspaceId, embeddingRevision, batches): Promise<RebuildOutcome & { seen: number }> {

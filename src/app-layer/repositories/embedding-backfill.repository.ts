@@ -80,6 +80,22 @@ export const EmbeddingBackfillRepository = {
         return rows.map((r) => ({ workspaceId: r.id }));
     },
 
+    /**
+     * A RESTORED book's elements, each given an embedding task (7.4 review): while the book was deleted its elements
+     * were outside the backfill's population (above), so a model switch in that window left them with no vector under
+     * the current revision. One statement, every element of the book (bounded by the book itself); one already waiting
+     * is bumped as the outbox trigger bumps it. Never for the sample book, which takes no AI work (D44). Returns the
+     * tasks written.
+     */
+    async queueRestoredBookElements(db: Db, workspaceId: string, bookId: string): Promise<number> {
+        return db.$executeRaw`
+            INSERT INTO "EmbeddingTask" ("id", "workspaceId", "sourceModel", "sourceId")
+            SELECT gen_random_uuid()::text, e."workspaceId", 'BibleElement', e."id"
+              FROM "BibleElement" e JOIN "Book" b ON b."id" = e."bookId"
+             WHERE e."workspaceId" = ${workspaceId} AND e."bookId" = ${bookId} AND b."deletedAt" IS NULL AND b."sample" = false
+            ON CONFLICT ("workspaceId", "sourceModel", "sourceId") DO UPDATE SET "generation" = "EmbeddingTask"."generation" + 1`;
+    },
+
     /** Give each row an embedding task (one already waiting is left as it is). Returns how many were added. */
     async queueTasks(db: Db, workspaceId: string, model: BackfillSourceModel, ids: readonly string[]): Promise<number> {
         if (ids.length === 0 || !TASK_EMBEDDED_MODELS.has(model)) return 0;
