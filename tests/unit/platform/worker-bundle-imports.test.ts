@@ -13,7 +13,7 @@ import * as path from 'node:path';
 const ROOT = path.resolve(__dirname, '../../..');
 // Inside node_modules so the probe resolves packages exactly as a bundle in dist/ would.
 const OUT = path.join(ROOT, 'node_modules', '.cache', `ink-worker-bundle-test-${process.pid}`);
-const BUNDLES = ['worker.mjs', 'worker-healthcheck.mjs', 'exporter.mjs', 'exporter-healthcheck.mjs'];
+const BUNDLES = ['worker.mjs', 'worker-healthcheck.mjs', 'exporter.mjs', 'exporter-healthcheck.mjs', 'restore-verify.mjs', 'embeddings-admin.mjs', 'embedding-calibration.mjs'];
 
 /** The static and dynamic import specifiers esbuild left in a bundle (it writes each on a line of its own). */
 function externalImports(source: string): string[] {

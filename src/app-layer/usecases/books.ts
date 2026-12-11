@@ -20,6 +20,7 @@
  * trigger admits a version's deletion only once its book is gone) and its
  * vectors.
  */
+import { EmbeddingBackfillRepository } from '@/app-layer/repositories/embedding-backfill.repository';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { logEvent } from '@/app-layer/events/audit';
 import { assertPermission } from '@/app-layer/policies/permission.policy';
@@ -223,6 +224,9 @@ export async function restoreBook(ctx: WorkspaceRequestContext, bookId: string):
             await assertWithinLimit(db, ctx, 'BOOKS', await BookRepository.countLive(db, ctx.workspaceId));
         }
         if ((await BookRepository.restore(db, ctx.workspaceId, bookId, cutoff)) === 0) throw new NotFoundError('Book not found.');
+        // 7.4 review: a deleted book's elements are outside the embedding backfill, so a model switch while it was
+        // deleted left them without a current vector; restoring hands each to the dispatcher (never the sample book).
+        if (!sample) await EmbeddingBackfillRepository.queueRestoredBookElements(db, ctx.workspaceId, bookId);
         const contents = await BookRepository.contents(db, ctx.workspaceId, bookId);
         await logEvent(ctx, { action: 'BOOK_RESTORED', entityType: 'Book', entityId: bookId, details: contents }, { db });
         return toView(await requireBook(db, ctx, bookId));

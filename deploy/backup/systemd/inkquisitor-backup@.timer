@@ -1,0 +1,13 @@
+# Nightly, at an odd minute after the nightly jobs that write the most (continuity 02:23, draft reading 03:07 UTC):
+# 01:41 UTC for production, staging an hour later (the [Timer] below is shared; the staging drop-in that apply.sh
+# writes moves it). Persistent: a night missed while the VM was down runs at the next boot.
+[Unit]
+Description=Inkquisitor nightly backup (%i)
+
+[Timer]
+OnCalendar=*-*-* 01:41:00 UTC
+RandomizedDelaySec=5m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

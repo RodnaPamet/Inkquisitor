@@ -249,7 +249,7 @@ describe('collaborator routes, given an id of a book not granted', () => {
         await one('stressTest', prisma.stressTest.findFirst({ where: book, select: { id: true } }));
         ids.set('session', interview.sessionId);
         ids.set('variant', materials.variantId);
-    });
+    }, 120_000); // seeds every family of row through the usecases: well past Jest's 5 s default on a slower machine
 
     /** The real row of the other book a route's parameter names, by the route's path; null for a parameter no row stands for. */
     function realIdFor(file: string, param: string): string | null {

@@ -65,6 +65,8 @@ export type AuditAction =
     | 'BOOK_DELETED'
     | 'BOOK_RESTORED'
     | 'BOOK_PURGED'
+    // 7.4 (D41, #89): an old embedding revision's vectors deleted, once the backfill verified the new one. Tags and a count.
+    | 'EMBEDDING_REVISION_RETIRED'
     | 'BIBLE_ELEMENT_CREATED'
     | 'BIBLE_ELEMENT_UPDATED'
     | 'BIBLE_ELEMENT_DELETED'
@@ -76,6 +78,8 @@ export type AuditAction =
     | 'BIBLE_RELATION_FIELDS_SAVED'
     | 'BIBLE_VERSION_RESTORED'
     | 'BIBLE_EXPORTED'
+    // Phase 7.4: a book's AI-use record downloaded (counts only).
+    | 'AI_USE_RECORD_EXPORTED'
     | 'BIBLE_BUNDLE_IMPORTED'
     | 'BIBLE_CONCEPT_NOTE_IMPORTED'
     | 'ENRICHMENT_RECONCILED'

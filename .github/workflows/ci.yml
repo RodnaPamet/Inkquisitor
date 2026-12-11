@@ -80,6 +80,11 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run lint
+      # Every tracked shell script, at warning and above (7.4 review: an
+      # `local a="$1" b="${a}"` under `set -u` killed the rollback on every
+      # host). pipx is on the runner image; the version is pinned here.
+      - run: pipx install shellcheck-py==0.11.0.1
+      - run: npm run lint:shell
 
   typecheck:
     name: Typecheck

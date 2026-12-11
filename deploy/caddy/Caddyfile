@@ -1,0 +1,51 @@
+#
+# Caddy for Inkquisitor (7.4, D47): TLS for both environments on the one VM, from Let's Encrypt, automatically.
+#
+#   prosveta.club            production   → web-production:3000
+#   www.prosveta.club        a permanent redirect to prosveta.club
+#   staging.prosveta.club    staging      → web-staging:3000 (never indexed)
+#
+# status.prosveta.club is NOT served here: it is the hosted status page (docs/operations/monitoring.md), a DNS CNAME
+# to the provider, so it stays up when this VM does not.
+#
+# Each web service answers on the `inkquisitor-edge` network under its environment's alias
+# (deploy/docker-compose.prod.yml). Caddy sets X-Forwarded-For to the address it saw (it ignores a client's header),
+# so the app reads the last entry: TRUSTED_PROXY_HOPS=1. The app stamps its own CSP and security headers, HSTS
+# included (src/lib/security/csp.ts); Caddy adds none, so no header is sent twice. Carved from inflect-compliance's
+# deploy/caddy/Caddyfile (docs/carve-manifest.md).
+{
+	servers {
+		protocols h1 h2 h3
+	}
+}
+
+(app_site) {
+	encode zstd gzip
+	# Above the app's largest body (20 MiB: a source upload or a bible bundle); the app bounds each route itself.
+	request_body {
+		max_size 25MB
+	}
+	header -Server
+}
+
+prosveta.club {
+	import app_site
+	reverse_proxy web-production:3000 {
+		# Ride out a web container's restart during a deploy rather than answer 502 at once.
+		lb_try_duration 30s
+		lb_try_interval 250ms
+	}
+}
+
+www.prosveta.club {
+	redir https://prosveta.club{uri} permanent
+}
+
+staging.prosveta.club {
+	import app_site
+	header X-Robots-Tag "noindex, nofollow"
+	reverse_proxy web-staging:3000 {
+		lb_try_duration 30s
+		lb_try_interval 250ms
+	}
+}

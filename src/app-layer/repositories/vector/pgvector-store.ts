@@ -60,6 +60,7 @@ import {
     VectorStoreError,
     keyOf,
     type RebuildOutcome,
+    type RevisionCount,
     type StoredVectorKey,
     type UpsertOutcome,
     type VectorDb,
@@ -423,6 +424,29 @@ export function createPgvectorStore(): VectorStoreBackend {
             return db.$executeRaw(Prisma.sql`
                 DELETE FROM ${TABLE}
                 WHERE "workspaceId" = ${workspaceId} AND "sourceModel" = ${sourceModel} AND "sourceId" = ${sourceId}`);
+        },
+
+        async revisionCounts(db, workspaceId): Promise<RevisionCount[]> {
+            await assertReady(db, workspaceId);
+            const rows = await db.$queryRaw<Array<{ embeddingRevision: string; sourceModel: string; n: bigint }>>(Prisma.sql`
+                SELECT "embeddingRevision", "sourceModel", count(*)::bigint AS n FROM ${TABLE}
+                WHERE "workspaceId" = ${workspaceId}
+                GROUP BY "embeddingRevision", "sourceModel"
+                ORDER BY "embeddingRevision" COLLATE "C", "sourceModel" COLLATE "C"`);
+            return rows.map((r) => ({ embeddingRevision: r.embeddingRevision, sourceModel: r.sourceModel, count: Number(r.n) }));
+        },
+
+        async deleteRevision(db, workspaceId, embeddingRevision, keep) {
+            await assertReady(db, workspaceId);
+            // Only a row whose key holds a row under `keep`: coverage is proved in the statement that deletes, so a
+            // vector written under the old revision after the backfill verified (or one it never read) is kept.
+            const deleted = await db.$executeRaw(Prisma.sql`
+                DELETE FROM ${TABLE} o WHERE o."workspaceId" = ${workspaceId} AND o."embeddingRevision" = ${embeddingRevision}
+                  AND EXISTS (SELECT 1 FROM ${TABLE} k WHERE k."workspaceId" = o."workspaceId" AND k."embeddingRevision" = ${keep}
+                              AND k."sourceModel" = o."sourceModel" AND k."sourceId" = o."sourceId" AND k."chunkIndex" = o."chunkIndex")`);
+            const left = await db.$queryRaw<Array<{ n: bigint | number }>>(Prisma.sql`
+                SELECT count(*) AS n FROM ${TABLE} WHERE "workspaceId" = ${workspaceId} AND "embeddingRevision" = ${embeddingRevision}`);
+            return { deleted, remaining: Number(left[0]?.n ?? 0) };
         },
 
         async rebuildRevision(inWorkspace, workspaceId, embeddingRevision, batches): Promise<RebuildOutcome & { seen: number }> {

@@ -181,19 +181,32 @@ function clip(text: string): string {
     return text.length > EMBED_TEXT_MAX_CHARS ? text.slice(0, EMBED_TEXT_MAX_CHARS) : text;
 }
 
+/**
+ * The text a task-embedded row is embedded as, keyed `<model>:<id>` (a row that is gone is absent). THE one reading:
+ * the dispatcher embeds it, and the embedding backfill (7.4) asks it which rows have anything to embed at all.
+ */
+export async function readEmbeddingItems(
+    db: Parameters<typeof EmbeddingSourceRepository.elements>[0],
+    workspaceId: string,
+    ids: { elements: readonly string[]; facts: readonly string[]; answers: readonly string[] },
+): Promise<Map<string, { bookId: string | null; text: string }>> {
+    const elements = await EmbeddingSourceRepository.elements(db, workspaceId, ids.elements);
+    const facts = await EmbeddingSourceRepository.facts(db, workspaceId, ids.facts);
+    const answers = await EmbeddingSourceRepository.answers(db, workspaceId, ids.answers);
+    const items = new Map<string, { bookId: string | null; text: string }>();
+    for (const e of elements) items.set(`${BIBLE_ELEMENT_MODEL}:${e.id}`, { bookId: e.bookId, text: [e.name, e.summary ?? '', ...e.fields.map((f) => valueText(decodeFieldValue(f.value)))].filter((t) => t !== '').join('\n') });
+    for (const f of facts) items.set(`${STORY_FACT_MODEL}:${f.id}`, { bookId: f.bookId ?? f.source?.library.bookId ?? null, text: `${f.subjectName}: ${f.statement}` });
+    for (const a of answers) items.set(`${ANSWER_MODEL}:${a.id}`, { bookId: a.question.session.bookId, text: [a.choice ?? '', a.text ?? ''].filter((t) => t !== '').join('\n') });
+    return items;
+}
+
 /** One workspace's oldest tasks: read the rows, embed what is still there, file the vectors, delete the tasks. */
 export async function embedWorkspaceTasks(workspaceId: string, provider: EmbeddingProvider | null, take: number): Promise<{ seen: number; embedded: number; dropped: number; failed: number }> {
     const scope = { workspaceId, requestId: randomUUID() };
     const read = await runInWorkspaceContext(scope, async (db) => {
         const tasks = await EmbeddingTaskRepository.listForWorkspace(db, workspaceId, take);
         const ids = (model: string) => tasks.filter((t) => t.sourceModel === model).map((t) => t.sourceId);
-        const elements = await EmbeddingSourceRepository.elements(db, workspaceId, ids(BIBLE_ELEMENT_MODEL));
-        const facts = await EmbeddingSourceRepository.facts(db, workspaceId, ids(STORY_FACT_MODEL));
-        const answers = await EmbeddingSourceRepository.answers(db, workspaceId, ids(ANSWER_MODEL));
-        const items = new Map<string, { bookId: string | null; text: string }>();
-        for (const e of elements) items.set(`${BIBLE_ELEMENT_MODEL}:${e.id}`, { bookId: e.bookId, text: [e.name, e.summary ?? '', ...e.fields.map((f) => valueText(decodeFieldValue(f.value)))].filter((t) => t !== '').join('\n') });
-        for (const f of facts) items.set(`${STORY_FACT_MODEL}:${f.id}`, { bookId: f.bookId ?? f.source?.library.bookId ?? null, text: `${f.subjectName}: ${f.statement}` });
-        for (const a of answers) items.set(`${ANSWER_MODEL}:${a.id}`, { bookId: a.question.session.bookId, text: [a.choice ?? '', a.text ?? ''].filter((t) => t !== '').join('\n') });
+        const items = await readEmbeddingItems(db, workspaceId, { elements: ids(BIBLE_ELEMENT_MODEL), facts: ids(STORY_FACT_MODEL), answers: ids(ANSWER_MODEL) });
         return { tasks, items };
     });
     const { tasks, items } = read;

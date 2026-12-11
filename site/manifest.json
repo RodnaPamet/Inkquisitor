@@ -8,16 +8,32 @@
             ]
         },
         {
+            "label": "How to",
+            "docs": [
+                "docs/user/how-to/"
+            ]
+        },
+        {
             "label": "Your book",
             "docs": [
+                "docs/user/the-bible.md",
+                "docs/user/interviews.md",
+                "docs/user/reviewing-proposals.md",
+                "docs/user/story-maps.md",
+                "docs/user/manuscript.md",
+                "docs/user/research.md",
+                "docs/user/sources-and-facts.md",
+                "docs/user/continuity.md",
+                "docs/user/interrogate.md",
                 "docs/user/readiness.md",
-                "docs/user/exports.md",
-                "docs/user/materials.md"
+                "docs/user/materials.md",
+                "docs/user/exports.md"
             ]
         },
         {
             "label": "Your work",
             "docs": [
+                "docs/user/settings.md",
                 "docs/user/your-data.md",
                 "docs/user/plans-and-usage.md",
                 "docs/user/collaboration.md",

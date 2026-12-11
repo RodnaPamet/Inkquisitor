@@ -248,6 +248,13 @@
             "unvouched": "Your sign-in provider has not verified that email address, so it cannot be used to sign in.",
             "invalid": "That did not work. Give an email address.",
             "generic": "Something went wrong. Try again."
+        },
+        "agreement": {
+            "before": "By signing in you accept the",
+            "terms": "terms of service",
+            "and": "and acknowledge the",
+            "privacy": "privacy policy",
+            "after": "."
         }
     },
     "noWorkspace": {
@@ -3097,6 +3104,15 @@
             "COVER_TOO_LARGE_DIMENSIONS": "That image is wider or taller than a cover may be.",
             "UPLOAD_INFECTED": "The virus scan flagged that file.",
             "PAYLOAD_TOO_LARGE": "That file is larger than a cover may be (10 MB)."
+        },
+        "aiUseRecord": {
+            "title": "AI-use record",
+            "help": "A record you can show a publisher or agent: what Inkquisitor's AI did for this book and where every saved change came from, counted by feature and date. It holds no text of your book.",
+            "statement": "Read how Inkquisitor uses AI",
+            "download": "Download the record",
+            "includeTitle": "Include the book's title",
+            "includeTitleHelp": "Off unless you tick it. Without it, the record names the book by a reference number, so it holds no words of yours.",
+            "failed": "The record could not be downloaded. Try again in a moment."
         }
     },
     "materials": {
@@ -3805,5 +3821,429 @@
             "sharing": "Sharing"
         },
         "undo": "Undo"
+    },
+    "legal": {
+        "draftBanner": "Draft — pending legal review. This page was written from how the product works and has not yet been reviewed by a lawyer. It may change before Inkquisitor opens to the public.",
+        "updated": "Last updated {updated}",
+        "operatorLine": "Inkquisitor is operated by {operatorName} ({operatorRegisteredName}), UIC {operatorUic}, {operatorAddress}.",
+        "footer": {
+            "label": "Legal and help",
+            "privacy": "Privacy",
+            "terms": "Terms",
+            "subProcessors": "Sub-processors",
+            "aiUse": "How we use AI",
+            "help": "Help"
+        },
+        "links": {
+            "privacy": "Read the privacy policy",
+            "terms": "Read the terms of service",
+            "aiUse": "Read how Inkquisitor uses AI",
+            "subProcessors": "See the list of sub-processors"
+        },
+        "retention": {
+            "heading": "How the model provider keeps your text",
+            "zeroRetention": "Anthropic receives your text under a zero data retention arrangement: it does not store what we send it once it has answered, beyond what it needs to deliver the answer. It does not use what we send to train its models.",
+            "standardBeta": "Inkquisitor is in a closed beta, and during the beta Anthropic receives your text under its standard commercial terms, not yet under zero data retention. Under those terms Anthropic keeps what it receives for a limited period, set by its own policy, to deliver the service and to look for misuse, and then deletes it. It does not use what we send to train its models. Before Inkquisitor opens to the public, it will run under a zero data retention arrangement, and this page will say so.",
+            "noneSent": "This installation of Inkquisitor has no AI model connected, so it is not sending your text to a model provider.",
+            "notDeclared": "This installation has not declared how the model provider keeps what it receives. Assume your text may be kept for a limited period under the provider's standard commercial terms, which do not allow it to be used to train models."
+        },
+        "privacy": {
+            "metaTitle": "Privacy policy — Inkquisitor",
+            "title": "Privacy policy",
+            "intro": "This policy explains what personal data Inkquisitor collects, why, how long it is kept, who else receives it, and the rights you have over it under the EU General Data Protection Regulation (GDPR).",
+            "sections": {
+                "controller": {
+                    "title": "Who is responsible for your data",
+                    "p1": "The controller of your personal data is {operatorName} ({operatorRegisteredName}), {operatorForm}, UIC {operatorUic}, VAT number {operatorVat}, registered address {operatorAddress}.",
+                    "p2": "For anything about your personal data or this policy, write to {privacyEmail}."
+                },
+                "scope": {
+                    "title": "What this policy covers",
+                    "p1": "It covers the Inkquisitor service at {domain}, the pages you see before you sign in, and the emails it sends. The help site at {helpSite} is a set of static pages and collects nothing about you."
+                },
+                "data": {
+                    "title": "What we collect",
+                    "p1": "We collect only what the service needs to work:",
+                    "i1": "Your account: the email address your sign-in provider (Google, Microsoft or Apple) confirms, your name and the address of your profile picture if the provider gives them, and the provider's own identifier for you. We hold no password.",
+                    "i2": "Your writing: your book bible, interview answers, manuscript, notes, sources you upload, research briefs and findings, submission materials, comments and your author bio. All of it is encrypted when it is stored, with a key of your workspace's own.",
+                    "i3": "Collaboration: the email address of a person you invite, which books you shared with them, and the share links you create.",
+                    "i4": "Billing, if you subscribe: your plan, its status and the identifiers our payment provider gives your subscription. Your card and billing details are entered on Stripe's own pages and never reach us.",
+                    "i5": "Sessions: for each place you are signed in, the network address and browser description it signed in from, and when it was last used, so you can see and end your sessions.",
+                    "i6": "A record of each AI model call: which feature made it, when, how many tokens it used and what it cost. It never holds your text.",
+                    "i7": "An activity log of your workspace: what was done, when and by which account, as identifiers and codes, never your text.",
+                    "i8": "Your email preferences: which optional emails you turned on, and which emails were sent.",
+                    "i9": "Text you have typed into a scene but that has not been saved yet is kept in your own browser until it is saved. It never leaves your device that way."
+                },
+                "purposes": {
+                    "title": "Why we use it, and on what legal basis",
+                    "p1": "We use your data for these purposes and no others:",
+                    "i1": "To provide the service you signed up for: your account, your books, the questions, the exports, collaboration and billing. The legal basis is the performance of our contract with you (Article 6(1)(b) GDPR).",
+                    "i2": "To keep the service secure and working: sessions, rate limits, the activity log, error reports and the cost ledger. The legal basis is our legitimate interest in protecting your work and the service (Article 6(1)(f)).",
+                    "i3": "To keep the accounting records the law requires when you pay. The legal basis is a legal obligation (Article 6(1)(c)).",
+                    "i4": "To send the session reminder and the weekly progress email, only if you turn them on. The legal basis is your consent (Article 6(1)(a)), which you can withdraw at any time with the link in each email or in Settings."
+                },
+                "ai": {
+                    "title": "Your writing and AI",
+                    "p1": "Your writing is never used to train AI models: not by us, and not by our model provider. We do not sell it, show it to advertisers or use it for analytics.",
+                    "p2": "To ask you questions and to propose changes to your bible, Inkquisitor sends the parts of your writing a feature needs to its model provider, Anthropic, as data to read. Some of this happens when you ask for it (an interview, a research run, a draft of your blurb) and some of it automatically (reading a bible entry you saved for its facts, and the nightly checks of your bible and your manuscript against each other). The AI never writes or rewrites your manuscript.",
+                    "q1": "Embeddings, the numbers that let Inkquisitor find related passages, are made within the service itself: no outside party receives your text for them."
+                },
+                "research": {
+                    "title": "Research and web search",
+                    "p1": "The research agent searches the web only when you start a run, on a brief you write. Its search queries are written from your brief and carry no text from your manuscript or your bible: the book is not sent with that step, and a brief that repeats your book's text is refused. Anthropic runs the searches through its web search tool and the search provider it uses, and fetches pages from their publishers, who may keep the addresses requested.",
+                    "p2": "Every run lists, on its result page, every search query and page address it sent, exactly as sent."
+                },
+                "recipients": {
+                    "title": "Who receives your data",
+                    "p1": "We use a small number of service providers (sub-processors) who process personal data for us under contract and only on our instructions: the model provider, the network provider that carries every request to us (Cloudflare), our email provider, the payment provider, the sign-in providers you choose, and a few others. Inkquisitor is hosted on infrastructure operated by {operatorName} in Bulgaria (EU): no hosting company processes your data, and it is not transferred outside the European Economic Area for hosting. Traffic reaches it through Cloudflare. The list says who each is, what it receives and when.",
+                    "p2": "We never sell your data. We disclose it to an authority only when the law requires us to."
+                },
+                "transfers": {
+                    "title": "Transfers outside the European Economic Area",
+                    "p1": "Some of our providers are in the United States or process data there, among them Anthropic and Cloudflare. Where data leaves the European Economic Area, the transfer relies on an adequacy decision of the European Commission (such as the EU–US Data Privacy Framework, where the recipient is certified under it) or on the Commission's standard contractual clauses."
+                },
+                "retention": {
+                    "title": "How long we keep it",
+                    "p1": "We keep personal data only as long as we need it:",
+                    "i1": "Your account, as long as you keep it. When the last workspace you belong to is deleted at your request, your account is deleted with it.",
+                    "i2": "Your writing, as long as your workspace holds it.",
+                    "i3": "A deleted book can be restored for {bookRestoreDays} days, and a deleted scene, chapter or part for {sceneRestoreDays} days. After that it is deleted for good.",
+                    "i4": "When an owner deletes a workspace, it can be restored for {workspaceRestoreDays} days. After that it is deleted for good, with every book, every version, its activity log and its uploaded files. We keep only a note that a workspace with that internal number was deleted on that date.",
+                    "i5": "The record of AI model calls, which holds no text, for {aiCallLogRetentionDays} days.",
+                    "i6": "A built export file for {exportRetentionDays} days, or until a newer export of the same kind replaces it. The recorded version of the book it was built from is kept for {exportSnapshotRetentionDays} days after it was last used, so you can rebuild it.",
+                    "i7": "Session records, until your account is deleted.",
+                    "i8": "An invitation until it is used, revoked or expires (at most {inviteMaxDays} days); a share link until you revoke it or it expires (at most {shareLinkMaxDays} days).",
+                    "i9": "Billing records, as long as Bulgarian accounting and tax law requires. When a workspace is deleted for good, its customer record at the payment provider is deleted too.",
+                    "i10": "Error reports, for the period our error-reporting provider keeps them. They hold identifiers and codes, never your text.",
+                    "i11": "Backups of the database, if we keep them: each is held for at most {backupRetentionDays} days and then deleted, so what you delete for good leaves every backup within {backupRetentionDays} days. While backups are off, no copy of the database is kept anywhere else.",
+                    "i12": "Text kept in your browser before it is saved, until it is saved or you sign out."
+                },
+                "security": {
+                    "title": "How we protect it",
+                    "p1": "Your writing is encrypted when it is stored, under a key of your workspace's own. Each workspace's data is kept apart in the database by rules the database itself enforces. Nothing you write goes into the product's logs or error reports. Access to the service is over encrypted connections only: they end at Cloudflare's network, which passes each request on to the service through an encrypted tunnel."
+                },
+                "rights": {
+                    "title": "Your rights",
+                    "p1": "Under the GDPR you have the right to:",
+                    "i1": "access your personal data and receive a copy of it;",
+                    "i2": "have inaccurate data corrected;",
+                    "i3": "have your data erased;",
+                    "i4": "restrict how we use it;",
+                    "i5": "receive the data you gave us in a structured, machine-readable form and take it elsewhere (an owner can download everything in a workspace under Settings, Your data);",
+                    "i6": "object to our use of it on the basis of our legitimate interests;",
+                    "i7": "withdraw your consent at any time, where we rely on it, without affecting what was done before.",
+                    "q1": "Much of this you can do yourself in the product: export everything, delete a book or the whole workspace, end your sessions and turn emails off. For anything else, write to {privacyEmail}. We may ask you to confirm it is you before we act.",
+                    "q2": "We answer within one month. If a request is complex we may take up to two more months, and we will tell you why within the first month."
+                },
+                "complaints": {
+                    "title": "Complaints",
+                    "p1": "If you think we have handled your data wrongly, please write to us first. You also have the right to complain to a supervisory authority: in Bulgaria the {authorityName} ({authorityRegisteredName}), {authorityAddress}, {authorityWebsite}, or the authority of the EU country where you live or work."
+                },
+                "cookies": {
+                    "title": "Cookies and storage in your browser",
+                    "p1": "Inkquisitor uses only what it needs to work:",
+                    "i1": "a session cookie that keeps you signed in;",
+                    "i2": "cookies that protect the sign-in itself from forgery;",
+                    "i3": "a cookie that remembers your light or dark theme;",
+                    "i4": "a cookie that remembers your language;",
+                    "i5": "storage in your browser for unsaved scene text, your writing session's goal and how you arranged some lists;",
+                    "i6": "when you open a story map, the map's drawing library (tldraw) loads one image from its maker's server, which sees your network address and our site's name, and nothing else;",
+                    "i7": "security cookies that Cloudflare, which carries every request to us, may set on our site to protect the service from automated abuse: __cf_bm, and cf_clearance after a security check. They are strictly necessary and are not used to track you.",
+                    "q1": "There are no analytics, advertising or tracking cookies, and no cookies set by any other site. Because every cookie is needed for the service to work or to protect it, none needs your consent."
+                },
+                "children": {
+                    "title": "Age",
+                    "p1": "Inkquisitor is for adults. You must be 18 or older to create an account."
+                },
+                "decisions": {
+                    "title": "Automated decisions",
+                    "p1": "We make no decision about you by automated means that has legal or similarly significant effects. The AI proposes; nothing it proposes reaches your bible until you accept it."
+                },
+                "changes": {
+                    "title": "Changes to this policy",
+                    "p1": "When we change this policy we update the date at the top. If a change matters to how your data is used, we tell you by email or in the product before it takes effect."
+                }
+            }
+        },
+        "terms": {
+            "metaTitle": "Terms of service — Inkquisitor",
+            "title": "Terms of service",
+            "intro": "These terms are the agreement between you and the operator of Inkquisitor. Please read them before you create an account.",
+            "sections": {
+                "about": {
+                    "title": "Who we are",
+                    "p1": "Inkquisitor is a service, at {domain}, that helps you develop a book by asking you questions and keeping your answers as the book's bible. It is operated by {operatorName} ({operatorRegisteredName}), {operatorForm}, UIC {operatorUic}, VAT number {operatorVat}, registered address {operatorAddress} (\"we\").",
+                    "p2": "By creating an account you accept these terms. How we handle personal data is described in the privacy policy."
+                },
+                "eligibility": {
+                    "title": "Who can use Inkquisitor",
+                    "p1": "You must be 18 or older and able to enter into a binding contract.",
+                    "p2": "You sign in with a Google, Microsoft or Apple account. Keep that account secure: whoever can sign in to it can sign in to Inkquisitor as you."
+                },
+                "account": {
+                    "title": "Your account and workspace",
+                    "p1": "Your first sign-in creates an account and a workspace of your own. You are its owner, and you are responsible for what happens in it, including what the people you invite do there.",
+                    "p2": "Tell us at once at {privacyEmail} if you think someone has used your account without your permission."
+                },
+                "yourWork": {
+                    "title": "Your work stays yours",
+                    "p1": "You own everything you write and upload: your bible, your answers, your manuscript and your materials. We claim no rights in it.",
+                    "p2": "You give us only the permission we need to provide the service to you: to store your work, to process it to answer what you ask (including sending the parts a feature needs to our model provider, as the privacy policy describes), to show it to the people you share it with, and to make the copies and backups that keep it safe. This permission ends when your work is deleted.",
+                    "p3": "We do not use your work to train AI models, and we do not allow our providers to."
+                },
+                "ai": {
+                    "title": "What the AI does and does not do",
+                    "p1": "The AI never writes or rewrites your manuscript. It asks you questions, proposes changes to your bible drawn from your own answers and from research findings it cites, drafts submission materials from your answers, and points out what may be missing or may not fit. Nothing it proposes reaches your bible until you accept it.",
+                    "p2": "What it proposes can be wrong. Research findings come from third-party web pages and may be inaccurate. Read what it proposes before you accept it.",
+                    "p3": "You are responsible for what you publish."
+                },
+                "plans": {
+                    "title": "Plans and payment",
+                    "p1": "Inkquisitor has a free plan and paid plans:",
+                    "i1": "Each plan has its limits (books, questions a month, and a monthly allowance of AI use) and its features, shown on the Plan and billing page before you subscribe.",
+                    "i2": "Prices are shown, with any tax, before you pay. Payment is handled by Stripe; we never see your card details.",
+                    "i3": "A paid plan renews automatically each period until you cancel it. You can cancel at any time from the Plan and billing page; the plan stays in force until the end of the period already paid for.",
+                    "i4": "If you move to a plan with fewer books than you have, the extra books become read-only. They are never deleted, and you choose which books stay editable.",
+                    "i5": "We may change our prices. A change applies from your next period, and we tell you at least 30 days before."
+                },
+                "refunds": {
+                    "title": "Refunds and your right to withdraw",
+                    "p1": "If you are a consumer in the European Union, you may withdraw from a paid plan within 14 days of first subscribing, without giving a reason, by writing to {privacyEmail}. If you asked for the plan to start at once, we refund what you paid less a proportionate amount for the days it was in force.",
+                    "p2": "Otherwise, payments are not refunded for a period already begun, except where the law requires it."
+                },
+                "acceptableUse": {
+                    "title": "Acceptable use",
+                    "p1": "You agree not to:",
+                    "i1": "break the law, or upload material you have no right to use;",
+                    "i2": "use the service to harass anyone or to create content that sexualises minors;",
+                    "i3": "try to get into another person's workspace or data, or to get round a limit, a plan or a security measure;",
+                    "i4": "overload the service, or reach it by automated means other than those it offers;",
+                    "i5": "use the AI features to produce content that our model provider's usage policies forbid;",
+                    "i6": "resell the service or give access to it to others except through its collaboration features."
+                },
+                "collaboration": {
+                    "title": "Collaborators and share links",
+                    "p1": "You choose whom you invite and which books they reach, and who receives a share link. A share link shows what it names to anyone who has it until it expires or you revoke it, so share it only with people you trust."
+                },
+                "availability": {
+                    "title": "Availability and changes to the service",
+                    "p1": "We work to keep Inkquisitor available and your work safe, but we cannot promise that the service will be uninterrupted or free of errors. Keep your own copies: you can export your work at any time.",
+                    "p2": "We may change or remove features. If we remove something you depend on, we tell you in advance where we can."
+                },
+                "termination": {
+                    "title": "Ending your use",
+                    "p1": "You can stop at any time. An owner can delete a workspace under Settings, Your data. It can be restored for {workspaceRestoreDays} days and is then deleted for good. Deleting a workspace with a paid plan ends the subscription at the end of the period already paid for.",
+                    "p2": "We may suspend or close an account that seriously or repeatedly breaks these terms. Unless the law or a risk to others prevents it, we tell you first and give you time to export your work.",
+                    "p3": "If we stop offering Inkquisitor, we tell you at least 30 days in advance so you can export your work."
+                },
+                "liability": {
+                    "title": "Our liability",
+                    "p1": "Nothing in these terms limits our liability for death or personal injury caused by our negligence, for fraud, for intent or gross negligence, or any right you have as a consumer that the law does not allow us to limit.",
+                    "p2": "Otherwise, we are not liable for indirect or consequential loss, such as lost profits or lost opportunities, and our total liability to you for any claim is limited to what you paid us in the 12 months before it arose.",
+                    "p3": "We are not responsible for the services of third parties you choose to use with Inkquisitor, such as your sign-in provider."
+                },
+                "law": {
+                    "title": "Governing law and disputes",
+                    "p1": "These terms are governed by the law of the Republic of Bulgaria. Disputes are decided by the competent courts of Bulgaria.",
+                    "p2": "If you are a consumer, you keep the protection of the mandatory law of the country where you live, and you may also bring a claim in the courts of that country."
+                },
+                "changes": {
+                    "title": "Changes to these terms",
+                    "p1": "We may update these terms. We tell you at least 30 days before a change that affects you takes effect. If you do not agree to it, you may stop using the service and delete your workspace before it takes effect."
+                },
+                "contact": {
+                    "title": "Contact",
+                    "p1": "{operatorName}, {operatorAddress}. Email: {privacyEmail}."
+                }
+            }
+        },
+        "aiUse": {
+            "metaTitle": "How Inkquisitor uses AI",
+            "title": "How Inkquisitor uses AI",
+            "intro": "A statement of what Inkquisitor's AI does and does not write, for authors and for the publishers, agents and readers they show it to.",
+            "sections": {
+                "purpose": {
+                    "title": "In one sentence",
+                    "p1": "Inkquisitor's AI asks the author questions and summarises the author's own answers; it never writes the manuscript."
+                },
+                "neverWrites": {
+                    "title": "The manuscript is the author's own",
+                    "p1": "No AI model writes or rewrites the text of a manuscript in Inkquisitor. A scene's text changes only when the author:",
+                    "i1": "types or pastes it;",
+                    "i2": "imports a file they chose;",
+                    "i3": "accepts a margin suggestion, which comes from fixed rules (a spelling variant, a word swap the author listed, or a repeated word removed), never from a model;",
+                    "i4": "restores one of their own earlier versions;",
+                    "i5": "deletes it.",
+                    "q1": "This is checked automatically: the product's build fails if any path would let a model's output reach a scene's text. A research finding reaches a scene only as a note beside it, never in its text."
+                },
+                "bible": {
+                    "title": "The book bible is the author's decision",
+                    "p1": "The bible is the record of everything true about the book: its characters, places, plot, themes and style. Nothing reaches it until the author accepts it, and every change is kept as a version that says where it came from:",
+                    "i1": "typed by the author;",
+                    "i2": "drawn from the author's answers in an interview, naming the answers it came from;",
+                    "i3": "drawn from research findings, naming the findings and the sources they quote;",
+                    "i4": "updated from the author's own manuscript, naming the scene;",
+                    "i5": "imported from a file the author chose."
+                },
+                "model": {
+                    "title": "What the AI does",
+                    "p1": "Inkquisitor uses an AI model to:",
+                    "i1": "word the questions it asks, and word a question differently when asked;",
+                    "i2": "turn the author's answers into proposed bible changes, every sentence of which must be supported by an answer the author gave;",
+                    "i3": "read saved bible entries and the manuscript for facts, so it can point out contradictions between them and between the bible's own entries;",
+                    "i4": "stress-test the bible and rank its gaps, as questions for the author;",
+                    "i5": "research a question the author wrote, and draft submission materials from the author's answers."
+                },
+                "materials": {
+                    "title": "Submission materials",
+                    "p1": "A logline, synopsis, query letter, blurb and the other materials are drafted from the author's answers to a short interview about each. Every sentence in a draft cites the answers it is drawn from, and a sentence no answer supports is refused rather than kept.",
+                    "p2": "Each draft is labelled as a draft from the author's answers. The author edits it, and their edits are recorded as theirs."
+                },
+                "research": {
+                    "title": "Research",
+                    "p1": "Research runs only when the author starts it. Every finding quotes the source it comes from, and nothing found reaches the bible until the author accepts it.",
+                    "p2": "Search queries are written from the author's research brief and carry no text from the manuscript or the bible. Every query and page address a run sent is listed for the author to read."
+                },
+                "record": {
+                    "title": "A record for each book",
+                    "p1": "An author can download an AI-use record for each book from the book's Exports page. It counts, by feature and by date, the AI calls made for the book, how many bible changes came from interviews or research and how many the author typed, how many manuscript versions there are and how each was made, and which materials were drafted and which edited by the author.",
+                    "p2": "The record carries no text of the book: it can be shared without sharing the work."
+                },
+                "provider": {
+                    "title": "The model provider",
+                    "p1": "Inkquisitor's AI model is provided by Anthropic. The author's text is sent to it as data to read, and is never used to train models."
+                }
+            }
+        },
+        "subProcessors": {
+            "metaTitle": "Sub-processors — Inkquisitor",
+            "title": "Sub-processors",
+            "intro": "The service providers that process personal data for the operator of Inkquisitor, what each receives, and when.",
+            "columns": {
+                "name": "Provider",
+                "role": "What it does for us",
+                "receives": "What it receives",
+                "when": "When",
+                "where": "Where",
+                "privacy": "Its privacy policy"
+            },
+            "parties": {
+                "anthropic": {
+                    "name": "Anthropic, PBC",
+                    "role": "The AI model behind every question, proposal, check, research run and material draft",
+                    "receives": "The parts of an author's writing a feature needs, as data to read; the product's own instructions; the model's answers. Never used to train models",
+                    "when": "Whenever an AI feature runs, at the author's request or in the automatic checks",
+                    "where": "United States",
+                    "privacy": "https://www.anthropic.com/legal/privacy"
+                },
+                "searchProvider": {
+                    "name": "The web search provider Anthropic uses for its web search tool",
+                    "role": "Runs the research agent's web searches",
+                    "receives": "Search queries, written from the author's research brief. They carry no manuscript or bible text",
+                    "when": "Only during a research run the author starts",
+                    "where": "Not yet confirmed",
+                    "privacy": "To be confirmed before public launch"
+                },
+                "hosting": {
+                    "name": "No hosting company: Inflect EOOD hosts the service itself",
+                    "role": "Runs the service, its database and files, on infrastructure the operator operates itself; no hosting company processes the data. Listed so this page says where the data is; it is not a third party",
+                    "receives": "Everything the service stores, encrypted where it is the author's writing",
+                    "when": "Always",
+                    "where": "Bulgaria (EU); no transfer outside the European Economic Area for hosting",
+                    "privacy": "Not a third party"
+                },
+                "cloudflare": {
+                    "name": "Cloudflare, Inc.",
+                    "role": "Carries every request between a visitor and the service: its network ends the encrypted connection and passes the request on to the service through an encrypted tunnel, so the service is never reachable from the internet except through it",
+                    "receives": "Every request and answer in transit, the author's writing included, and the visitor's network address",
+                    "when": "On every visit",
+                    "where": "Cloudflare's worldwide network: the data centre nearest each visitor",
+                    "privacy": "https://www.cloudflare.com/privacypolicy/"
+                },
+                "email": {
+                    "name": "Our email delivery provider",
+                    "role": "Sends the product's emails",
+                    "receives": "The recipient's email address and the email itself. The only words of a book an email can carry are the name of one bible entry, in the optional session reminder",
+                    "when": "The welcome email, invitations, and the reminder and progress emails for those who turn them on",
+                    "where": "Not yet confirmed",
+                    "privacy": "To be confirmed before public launch"
+                },
+                "stripe": {
+                    "name": "Stripe Payments Europe, Ltd.",
+                    "role": "Takes payment for paid plans",
+                    "receives": "From us, the workspace's identifier and the plan chosen; from the payer, on Stripe's own pages, their payment and billing details. No writing, book title or account name",
+                    "when": "When an owner subscribes, changes or ends a plan, and on each subscription event",
+                    "where": "Ireland; the United States",
+                    "privacy": "https://stripe.com/privacy"
+                },
+                "google": {
+                    "name": "Google",
+                    "role": "Sign-in, for those who choose it",
+                    "receives": "The sign-in request; it returns your email address, whether it vouches for it, your name and picture address. No writing",
+                    "when": "At each sign-in with Google",
+                    "where": "United States",
+                    "privacy": "https://policies.google.com/privacy"
+                },
+                "microsoft": {
+                    "name": "Microsoft",
+                    "role": "Sign-in, for those who choose it",
+                    "receives": "The sign-in request; it returns your email address, whether it vouches for it, and your name. No writing",
+                    "when": "At each sign-in with Microsoft",
+                    "where": "United States",
+                    "privacy": "https://privacy.microsoft.com/privacystatement"
+                },
+                "apple": {
+                    "name": "Apple",
+                    "role": "Sign-in, for those who choose it",
+                    "receives": "The sign-in request; it returns your email address (or a relay address) and whether it vouches for it, and your name the first time. No writing",
+                    "when": "At each sign-in with Apple",
+                    "where": "United States",
+                    "privacy": "https://www.apple.com/legal/privacy/"
+                },
+                "sentry": {
+                    "name": "Functional Software, Inc. (Sentry)",
+                    "role": "Error reports, when the operator turns error reporting on",
+                    "receives": "Error codes, identifiers and where in the code an error happened. Never an author's writing",
+                    "when": "When an error happens",
+                    "where": "United States",
+                    "privacy": "https://sentry.io/privacy/"
+                },
+                "upstash": {
+                    "name": "Upstash, Inc.",
+                    "role": "Rate-limit counters, when the operator turns them on",
+                    "receives": "Counters keyed by a shortened network address",
+                    "when": "On each request that is rate-limited",
+                    "where": "The region the operator chooses",
+                    "privacy": "To be confirmed before public launch"
+                },
+                "tldraw": {
+                    "name": "tldraw Inc.",
+                    "role": "Makes the story maps' drawing library",
+                    "receives": "One image request when a map opens: your network address and our site's name. No writing, map content or account data",
+                    "when": "Each time a story map opens",
+                    "where": "United Kingdom; United States",
+                    "privacy": "To be confirmed before public launch"
+                }
+            },
+            "sections": {
+                "list": {
+                    "title": "The list",
+                    "p1": "Each provider below processes personal data on our behalf, under contract and only on our instructions. Optional ones are used only when the operator turns them on, and the sign-in providers only for people who choose them.",
+                    "p2": "Where a cell says it is to be confirmed, we use that provider but have not yet confirmed the detail here: this list is a draft, and every provider and detail will be confirmed before Inkquisitor opens to the public."
+                },
+                "model": {
+                    "title": "How the model provider keeps your text",
+                    "p1": "Anthropic is the only provider that receives an author's writing to process it. Cloudflare passes it on in transit, as it carries every request between your browser and the service."
+                },
+                "inDeployment": {
+                    "title": "What stays within the service",
+                    "p1": "Embeddings, the numbers Inkquisitor uses to find related passages, are made by a model running within the service itself. No outside party receives your text for them."
+                },
+                "changes": {
+                    "title": "Changes to this list",
+                    "p1": "We update this list before a new provider receives personal data, and we change the date at the top when we do."
+                }
+            }
+        }
     }
 }

@@ -43,6 +43,11 @@ npm run packs:evaluate -- --judge                  # also the judge's report ove
 npm run packs:evaluate -- --prose-judge            # the prose-usefulness judge over the 500 sampled findings (5.H-b; Evals only, a report; no key: NOT JUDGED)
 npm run prose:usefulness  # the prose checks' usefulness over the public-domain corpus: per rule, before (the frozen sample), after, and HELD OUT (the pinned figures; 5.H-b)
 npm run launch:check -- --env-file <path>   # the launch checklist: every public-launch gate PASS / FAIL / NOT RECORDED / NOT CHECKED; exits 1 until all pass (never a required check); -- --no-config judges REPO and RECORD only (the Launch check workflow); -- --write-doc regenerates docs/launch-reviews/launch-checklist.md
+DEPLOY_TARGET=mac ENVIRONMENT=production deploy/apply.sh   # ON THE MAC MINI: preflight HEAD's commit; CONFIRM=1 applies; ACTION=rollback (docs/deployment.md)
+DEPLOY_TARGET=mac ENVIRONMENT=production deploy/check-drift.sh   # is the Mac Mini running its commit's files? (exit 1: drift)
+ENVIRONMENT=staging VM_SSH_TARGET=<user@vm> deploy/apply.sh   # the VM (later): preflight main's HEAD over SSH; CONFIRM=1 applies
+node dist/embeddings-admin.mjs status       # in a web container: the embedding backfill (retire-others --confirm, restart)
+node dist/embedding-calibration.mjs         # in a web container, where TEI is: thresholds, top-k, the query-latency gate
 npm run docs:build        # the Starlight help site (site/), from docs/user/
 npm run lint              # eslint . (flat config, eslint.config.mjs)
 npm run typecheck         # tsc --noEmit, then packages/ui alone (no `@/` imports there)
@@ -84,7 +89,11 @@ prompt-injection corpus against the real model with the same properties
 (`tests/unit/injection-redteam-workflow.test.ts`). `launch-check.yml` (**Launch check**,
 dispatch only, not a check; D45) runs the launch checklist's REPO and RECORD
 gates with `--no-config`, no secrets and `contents: read`
-(`tests/unit/launch-check-workflow.test.ts`).
+(`tests/unit/launch-check-workflow.test.ts`). `app-images.yml` (**App images**, main only, not a check) builds the
+app and exporter images for linux/amd64 and linux/arm64 on native runners, gates each with Trivy, pushes them as
+`sha-<commit>-<arch>` and then the `sha-<commit>` index over both; **VM check** and **VM apply**
+(`vm-check.yml`, `vm-apply.yml`; dispatch only, from main, behind the `production` environment, choice inputs only,
+public logs) read and change the VM, the later target (the Mac Mini is deployed locally, D47) (`tests/unit/vm-workflows.test.ts`, `tests/unit/app-images-workflow.test.ts`).
 
 ## Stack
 
@@ -716,6 +725,40 @@ src/components/collaboration/ → CollaboratorsPanel, InviteRedeem, CommentsPane
 src/lib/canvas/freeform-text.ts → a map's sticky notes as plain text (a share link that shows them)
 docs/user/{collaboration,sharing}.md; tests/integration/collaboration.test.ts; tests/helpers/collaboration.ts; tests/e2e/collaboration.spec.ts
 tests/guards/comments-stay-off-the-model-path.test.ts → no model module reaches comments or names the editor queue
+```
+
+Subphase 7.4 (production operations, D47; the ops half) added:
+
+```
+deploy/docker-compose.prod.yml → THE production stack, canonical for both hosts: one file; on the VM two projects, Caddy in `edge`
+deploy/docker-compose.mac.yml → the Mac Mini's three differences: `cloudflared` (the Cloudflare Tunnel), TEI's arm64 tag, the 16 GB memory budget
+deploy/caddy/Caddyfile, deploy/deploy-set.txt, deploy/env/*.env.example → TLS for both hosts; the files a release ships; the env files by name
+deploy/apply.sh, deploy/vm-apply/remote.sh → preflight by default, CONFIRM=1: backup → migrate → roll → readyz → record; rollback
+deploy/check-drift.sh, deploy/vm-check/{check,remote}.sh → the VM against git; read-only checks from a fixed list
+deploy/backup/{backup,restore-drill}.sh, deploy/backup/systemd/ → the nightly encrypted dump off-site; the scratch-restore drill
+scripts/restore-verify.ts, scripts/embeddings-admin.ts, scripts/embedding-calibration.ts → bundled into dist/ (build-worker)
+.github/workflows/{app-images,vm-check,vm-apply}.yml → images by commit; the VM's read and write sides
+src/lib/launch/compose-env.ts → the container's environment: the env file overlaid with the compose file's own (the checklist)
+src/app-layer/usecases/embedding-backfill.ts, repositories/embedding-backfill.repository.ts → `embedding-backfill` (every 10 min), retirement
+src/lib/ai/embeddings/calibration/ → the calibration set and report (pure)
+docs/deployment.md, docs/operations/{monitoring,incident-response}.md; docs/backup-restore.md (production backups, the drill)
+src/lib/legal/backups.ts     → BACKUPS_IN_SERVICE (false on the Mac Mini: the `backup-restore` gate fails) and BACKUP_RETENTION_DAYS (35)
+tests/unit/deploy/{mac-host,client-address-chain}.test.ts → the Mac's scripts on a BSD userland; the client address through both chains
+```
+
+Phase 7.4 (launch readiness: docs and trust) added:
+
+```
+src/lib/legal/               → operator (THE operator's facts), paths (client-light), status (LEGAL_PAGES_DRAFT, the launch gate's reading), documents (the
+                               four pages' sections as catalogue keys), retention (the provider-retention statement by mode),
+                               sub-processors (THE public list: ids, the docs block's render and markers)
+src/app/(public)/{privacy,terms,sub-processors,ai-use} → src/components/legal/{LegalDocument,PublicFooter,RetentionStatement,SubProcessorTable}
+scripts/render-sub-processors.ts → npm run legal:sub-processors (docs/sub-processors.md's generated public block)
+src/lib/ai-use/record.ts, src/app-layer/{usecases,repositories}/ai-use-record* → the per-book AI-use record (Markdown, counts only)
+src/app/api/w/[workspaceSlug]/books/[bookId]/export/ai-use; src/components/exports/AiUseRecordCard.tsx
+docs/user/{the-bible,interviews,reviewing-proposals,story-maps,manuscript,research,sources-and-facts,continuity,interrogate,
+                               settings}.md, docs/user/how-to/; tests/unit/help-site-page-guides.test.ts (every page a guide or a reason)
+tests/integration/ai-use-record.test.ts; tests/rendered/{legal-pages,ai-use-record-card}.test.tsx; tests/e2e/public-pages.spec.ts
 ```
 
 ## Rules every change obeys
@@ -2875,6 +2918,34 @@ the guard refused is passed over at once and counted there too. The
   The npm script ends in `--` so Node never reads `--env-file` as its own flag. A new gate is a `LAUNCH_GATES` entry
   (a RECORD gate also a `recordSchemas` entry), a worded `REASON_TEXT` code, and `npm run launch:check -- --write-doc`
   (the doc is held in sync). Neither the script nor the workflow is a required check: it fails until launch by design.
+- **Public pages and the AI-use record (Phase 7.4, docs and trust).** THE FOUR PUBLIC PAGES (`/privacy`, `/terms`,
+  `/sub-processors`, `/ai-use`, a `(public)` route group the proxy does not gate) are catalogue text
+  (`messages/en.json`, `legal.*`) laid out by `LEGAL_DOCUMENTS` (`src/lib/legal/documents.ts`); the operator's facts are
+  `OPERATOR` (`operator.ts`), never repeated in a string. Every page shows "Draft — pending legal review" while
+  `LEGAL_PAGES_DRAFT` (`status.ts`) is true, and the launch checklist's `public-pages` gate reads that constant AT HEAD
+  (`legalPagesDraftIn`, failing closed) and fails `LEGAL_PAGES_DRAFT` until counsel's review flips it: never flip it
+  without that review. THE PRIVACY PAGE STATES THE PROVIDER'S RETENTION AS CONFIGURED (`providerRetentionStatement` over
+  the same reading as `aiUnavailableReason` and `AI_RETENTION_MODE`): zero retention only under `zdr`, standard retention
+  under `standard-beta`, nothing sent when no call can be made; never a ZDR claim the configuration does not make. THE
+  SUB-PROCESSOR LIST HAS ONE SOURCE, `SUB_PROCESSORS` (ids) and the catalogue's `legal.subProcessors.parties.*`: the page
+  renders it, and `docs/sub-processors.md`'s block between its markers is generated from it (`npm run
+  legal:sub-processors`; the unit test holds them equal). A provider's privacy URL lives in the catalogue, never in
+  `src/` (the model-provider host guard). The footer (`PublicFooter`) is on the landing and sign-in pages, and sign-in
+  says that signing in accepts the terms and the privacy policy. THE AI-USE RECORD (`renderAiUseRecord`, pure and
+  deterministic: no clock, every list sorted) is counts and dates from `AiCallLog` (feature, tier, outcome, web tool
+  use) and the version sources (bible entries and relations, scenes, materials), read in one transaction of aggregates
+  (`AiUseRecordRepository`, no encrypted column); it names the book by id, and its title ONLY when the author asks on that
+  download (owner decision 2026-12-10: the Exports card's checkbox, `?title=true`, exactly `true` / `false` else 400
+  `INVALID_TITLE_FLAG`; `AI_USE_RECORD_TITLE_DEFAULT` false; the audit row a boolean `titleIncluded`, never the
+  title), says NOT ASSESSED over no scene or bible versions (rule 6), and is `books.export` (a co-author for a
+  granted book), free on every plan, nothing stored, one audit row of counts (`AI_USE_RECORD_EXPORTED`).
+  `privacy-sinks.test.ts` exports it after every marked path. A new product prompt gets a plain label in
+  `featureLabel` (the unit test fails on one shown as its code). NO ANALYTICS: the privacy page says so, and
+  `tests/unit/legal/no-analytics.test.ts` fails on a known analytics product in `package.json` or the CSP; adding one
+  is a page change and an owner decision first. THE HELP SITE covers every app page:
+  `tests/unit/help-site-page-guides.test.ts` maps each `page.tsx` route to a published guide and a phrase it must
+  hold, or to `EXEMPT` with a reason; a new page fails until triaged. Every `docs/user/` page is published (an
+  unlisted guide fails) and names no source path, API route, source file or permission key.
 - **Sanitising author text.** Every author-text write sanitises at the
   usecase layer before it is stored: plain text through `plainLine` /
   `plainBlock` (`src/lib/bible/text.ts`, over `sanitizePlainText`), rich text
@@ -2936,6 +3007,86 @@ the guard refused is passed over at once and counted there too. The
   `docs/carve-manifest.md` (Inkquisitor path, source path, source commit, edits
   made) for every file copied or adapted; `tests/unit/carve-manifest.test.ts`
   checks every listed path exists.
+
+## Production (7.4)
+
+`docs/deployment.md` is the operator's guide; this is what a change must not undo.
+
+- **The Mac Mini first, the VM later, one compose file** (D47, owner decisions of 2026-12-11). Production runs on a
+  Mac Mini (Apple Silicon, arm64) under OrbStack, reached ONLY through a Cloudflare Tunnel: `cloudflared` dials out,
+  nothing is published, TLS ends at Cloudflare (a sub-processor, on the public list), and there is NO Caddy there.
+  `deploy/docker-compose.prod.yml` is canonical on both hosts and reaches a host only through `deploy/apply.sh`; never
+  edit a host copy (`deploy/check-drift.sh` reports one). The Mac adds `deploy/docker-compose.mac.yml`, which holds
+  ONLY what differs there (the tunnel, TEI's arm64 tag, the lower memory caps a 16 GB Mac takes; a test holds it to
+  exactly that and to a sum under the 12 GB OrbStack is given): put nothing in it the two hosts share. The tunnel's
+  token is in `<root>/env/cloudflared.env`, read by `cloudflared` ALONE: never put it in the app's env file (the
+  preflight refuses it there). OrbStack's container access (container IPs, `*.orb.local`) goes around the tunnel and
+  must be OFF: the preflight, and the apply after the roll, probe every service's port from the Mac and refuse while
+  anything answers. Cloudflare's page-rewriting and cookie features stay off (`docs/deployment.md`, "Cloudflare
+  settings that must stay off"); `www` is a Cloudflare redirect rule, never a tunnel hostname. The public pages say
+  the service is hosted in Bulgaria (EU) on infrastructure Inflect EOOD operates, and name NO premises (owner
+  decision, 2026-12-11; `tests/unit/legal/sub-processors.test.ts`): never write that it runs on a computer the
+  operator owns or at home. On the VM the same file is TWO projects, production and staging, with Caddy (`edge` profile) the only
+  published port. THERE IS NO STAGING on the Mac Mini: the scripts refuse it by name and the checklist's `staging`
+  record stays open. Every secret is `${VAR:?…}`; every image is pinned (the app and exporter by the commit's
+  `sha-<40 hex>` index, the rest by version and digest; the preflight refuses an image that is not), and EVERY image
+  must have linux/amd64 AND linux/arm64 builds (the preflight refuses one without the host's architecture, and one
+  whose architectures the registry does not report; a third-party image without arm64 is replaced or, like TEI,
+  overridden in the mac file); no Watchtower (`tests/unit/deploy/compose-prod.test.ts`). The exporter's container
+  holds no capability, a read-only root (`/tmp` a tmpfs) and a pids limit beside its sandbox options. The publishing
+  workflows pin every third-party action by commit SHA and never overwrite a published immutable tag.
+- **The client address is one hop on both hosts.** `TRUSTED_PROXY_HOPS=1`: Caddy appends the client on the VM;
+  Cloudflare's edge appends the visitor and cloudflared forwards `X-Forwarded-For` unchanged on the Mac. Never read
+  `CF-Connecting-IP` (nothing strips it on the VM). Moving the cloudflared pin re-reads how it forwards a request
+  (`tests/unit/deploy/client-address-chain.test.ts` names the version).
+- **The Mac's scripts run on macOS.** `apply.sh`, `check-drift.sh`, `vm-check/check.sh` and both host scripts need bash
+  4.4 (refused by name; macOS ships 3.2) and otherwise only BSD tools: never `sha256sum` alone (fall back to
+  `shasum -a 256`), `stat -c`, `find -printf`, `xargs -r`, `readlink -f`, `date -d`, `sed -i`, `df` without `-P`,
+  `mktemp` without a template, or systemd on the Mac path (`tests/unit/deploy/mac-host.test.ts` runs them on a fake
+  BSD userland whose GNU spellings fail). Every tracked shell script passes `shellcheck -S warning` (`npm run
+  lint:shell`, in the Lint job): one `local` per name that a later one reads (SC2318 killed the rollback once). In
+  `run()`, a failure's status is returned from the `||` that caught it, never read from `$?` after an `if`. One
+  action runs on a host at a time (a lock directory; a live holder refuses).
+- **The env file is Compose's format**, read by Compose as `--env-file` and `env_file:`; what `environment:` sets
+  (service addresses, storage, `TRUSTED_PROXY_HOPS`, `SENTRY_ENVIRONMENT`, the embedding model) overrides it. The
+  launch checklist judges the CONTAINER's environment (`containerEnvironment`, `compose-env.ts`), and a stack secret
+  the compose file requires is listed in `COMPOSE_ENV_FILE_VARIABLES` (a test holds it equal to the file). Staging may
+  run `standard-beta` retention; production may not (the checklist). Staging never holds production data.
+- **An apply** (`deploy/vm-apply/remote.sh`, piped from the commit being deployed, never a copy on the host; on the
+  Mac Mini run locally, `INKQ_HOST=mac`, no SSH and no workflow): ship exactly `deploy/deploy-set.txt` (a file a
+  release needs and not listed fails a test), preflight, pull, BACK UP on the VM (a failure stops it; on the Mac there
+  is no backup step and the apply says so, and takes a LOCAL `pg_dump` instead — not a backup: mode 600, the newest
+  three, age-encrypted when `<root>/env/dump-recipients.txt` exists, and a failed dump stops the apply), start the data services, `prisma migrate deploy` in the one-off `migrate` service BEFORE any
+  new app container (web runs with `MIGRATE_ON_START=0`), roll with `up --wait`, verify `/api/readyz` in the container
+  and from outside (through Caddy, or the tunnel), record the release. MIGRATIONS ONLY GO FORWARD, each readable by the release before it (a
+  rollback runs the previous images against the migrated schema, with no migration); a new enum value ships in two
+  deploys. A new VM action or check is a case arm in the remote script and a choice in its workflow, never free text
+  (`tests/unit/vm-workflows.test.ts`); the workflows' logs are public, so the VM prints names, states and counts only.
+- **Backups are OFF while self-hosted on the Mac Mini** (D47): no timer, no heartbeat, `backup-now` and
+  `restore-drill` refused there. `BACKUPS_IN_SERVICE` in `src/lib/legal/backups.ts` is the one statement of it: the
+  launch checklist's `backup-restore` gate fails `BACKUPS_NOT_IN_SERVICE` while it is false, and the privacy page's
+  backup sentence is true either way; only a reviewed pull request, once backups run and a drill passes, sets it true.
+  `docs/deployment.md` says at its top what that risks; keep it there. Once on (the VM): nightly per environment and before every apply, `pg_dump` under an exported snapshot whose row counts
+  go in the manifest, the `storage` volume too, encrypted with age to the owner's offline key and the drill's, copied
+  off-site with rclone, 35 days (`DEFAULT_BACKUP_RETENTION_DAYS`, also `MAX_BACKUP_RETENTION_DAYS` and
+  `BACKUP_RETENTION_DAYS` in `backups.ts`, the figure the privacy policy renders: a longer retention is refused); a heartbeat only once the copy left the VM. The drill
+  restores into a SCRATCH Postgres (never staging) and runs `dist/restore-verify.mjs` from the backup's own image.
+  The CI drill (`backup-restore-drill.test.ts`) stays.
+- **The embedding switch** (D41, #89): new rows embed under the provider's revision by their own paths; the
+  `embedding-backfill` job (every ten minutes, a `JobCursor` a workspace) embeds every older row again, questions and
+  chunks directly, elements, facts and answers through an `EmbeddingTask` (`readEmbeddingItems` is the one reading of
+  their text); a workspace is verified only by a whole pass that found nothing to embed (a row with no text is never
+  missing). Deleting an old revision is ONLY `retireEmbeddingRevision` (the VM apply `retire-embeddings` action),
+  refused until every live workspace is verified, acting on exactly the workspaces it verified, audited
+  `EMBEDDING_REVISION_RETIRED` per workspace; the vector repository's `deleteRevision` refuses the revision it is told
+  to keep and deletes an old vector ONLY when the same key holds one under the kept revision, reporting the rest
+  (`remaining`; that workspace's backfill is started over). Restoring a book queues its elements (the backfill skips
+  deleted books); the workspace purge deletes its job cursors. Thresholds and top-k are MEASURED by
+  `embedding-calibration` (a report that proposes a threshold only when the set separates), never guessed; until a
+  reviewed `CALIBRATED_COSINE_THRESHOLDS` row lands every revision reads the uncalibrated default.
+- **Alerts and the accounts are the owner's** (`docs/operations/monitoring.md`): uptime monitors on `/api/livez` and
+  `/api/readyz` (through the tunnel on the Mac), heartbeats from the backup and the drill once backups are on, Sentry rules per `SENTRY_ENVIRONMENT`. The repository holds
+  no API token, heartbeat URL, DSN, address or account id.
 
 ## UI platform (Phase 0.2)
 

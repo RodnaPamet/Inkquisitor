@@ -95,6 +95,15 @@ export const SCHEDULED_JOBS: readonly ScheduleDefinition[] = [
         defaultPayload: {},
     },
     {
+        // Every ten minutes, at :05, :15 … (no other schedule's minutes): the embedding backfill after a model switch
+        // (7.4, D41, #89). Each tick embeds at most EMBEDDING_BACKFILL_TEXTS_PER_TICK rows in the deployment's own TEI
+        // (no money, no egress) and does nothing once every workspace has verified the current revision.
+        name: 'embedding-backfill',
+        pattern: '5,15,25,35,45,55 * * * *',
+        description: 'Embed every vector source again under the current embedding revision, resumably and bounded, verifying each workspace (7.4).',
+        defaultPayload: {},
+    },
+    {
         // Hourly, at :37 (no other schedule's minute): the backfill of bibles
         // saved before 4.1 (D31, D32). A tick gives at most
         // BACKFILL_ENTRIES_PER_WORKSPACE_TICK entries of a workspace an outbox
