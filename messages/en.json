@@ -1087,7 +1087,7 @@
             "INVALID_OUTPUT": "Not reconciled: the model’s answer could not be used",
             "KILL_SWITCH": "Not reconciled: AI features are switched off",
             "WORKSPACE_CEILING": "Not reconciled: this month’s AI budget is spent",
-            "PROMPT_INVALID": "Not reconciled: an internal error",
+            "PROMPT_INVALID": "Not reconciled: the request to the model could not be built",
             "CLAIM_EXPIRED": "Not reconciled: it was interrupted",
             "AI_UNAVAILABLE": "Not reconciled: AI is not available on this server",
             "RECONCILE_NOT_EVALUATED": "Not reconciled: this step has not passed its evaluation on this server yet",

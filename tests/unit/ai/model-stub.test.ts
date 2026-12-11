@@ -4,7 +4,7 @@
  */
 import { productionConfigProblems, productionConfigWarnings } from '@/lib/startup-checks';
 import { aiUnavailableReason, stubModelActive } from '@/lib/ai/config';
-import { isLoopbackUrl, stubAnswer, stubGapRankAnswer, stubMessagesFetch, stubQuestionOrderAnswer, stubModelProblems, stubRoundsSummaryAnswer, stubStressTestAnswer } from '@/lib/ai/model-stub';
+import { isLoopbackUrl, STUB_LATENCY_MAX_MS, STUB_LATENCY_MS, stubAnswer, stubLatencyMs, stubMessagesFetchWith, stubGapRankAnswer, stubMessagesFetch, stubQuestionOrderAnswer, stubModelProblems, stubRoundsSummaryAnswer, stubStressTestAnswer } from '@/lib/ai/model-stub';
 import { buildStressInput, shownText } from '@/lib/stress-test/input';
 import { validateWeakPoints } from '@/lib/stress-test/validate';
 import { computeGapCandidates } from '@/lib/gap-hunt/candidates';
@@ -194,5 +194,43 @@ describe('the stub’s book-level answers (Phase 4.3), each kept whole by the pr
         const out = stubRoundsSummaryAnswer(body('OPEN', { 'earlier-rounds': '[]' }));
         expect(validateRoundsSummary(out, { text: '[]', answers: ['She burns the logbook every winter night.'] })).toMatchObject({ ok: true });
         expect(stubRoundsSummaryAnswer(body('OPEN', { 'targets.1': '{}' }))).toBeNull();
+    });
+});
+
+describe('the stub\'s latency (Phase 7.H-b: the load test holds streams as long as real rounds)', () => {
+    it('reads AI_MODEL_STUB_LATENCY_MS as whole milliseconds up to two minutes, else the default', () => {
+        expect(stubLatencyMs({})).toBe(STUB_LATENCY_MS);
+        expect(stubLatencyMs({ AI_MODEL_STUB_LATENCY_MS: '20000' })).toBe(20_000);
+        expect(stubLatencyMs({ AI_MODEL_STUB_LATENCY_MS: '0' })).toBe(0);
+        expect(stubLatencyMs({ AI_MODEL_STUB_LATENCY_MS: String(STUB_LATENCY_MAX_MS) })).toBe(STUB_LATENCY_MAX_MS);
+        for (const bad of ['-1', '1.5', '20s', String(STUB_LATENCY_MAX_MS + 1), '9999999']) expect(stubLatencyMs({ AI_MODEL_STUB_LATENCY_MS: bad })).toBe(STUB_LATENCY_MS);
+    });
+
+    it('refuses a value it would not read at start-up, so a typo never silently means the default', () => {
+        expect(stubModelProblems({ AI_MODEL_STUB: '1', AI_MODEL_STUB_LATENCY_MS: '20s' }).some((p) => p.includes('AI_MODEL_STUB_LATENCY_MS'))).toBe(true);
+        expect(stubModelProblems({ AI_MODEL_STUB_LATENCY_MS: String(STUB_LATENCY_MAX_MS + 1) }).some((p) => p.includes('AI_MODEL_STUB_LATENCY_MS'))).toBe(true);
+        expect(stubModelProblems({ AI_MODEL_STUB: '1', AI_MODEL_STUB_LATENCY_MS: '20000' })).toEqual([]);
+    });
+
+    it('waits the latency it is given before it answers, and an abort cuts the wait', async () => {
+        jest.useFakeTimers();
+        try {
+            let settled = false;
+            const answer = stubMessagesFetchWith(5_000)('https://api.anthropic.com/v1/messages', { body: JSON.stringify({ model: 'm', messages: [] }) }).then((r) => {
+                settled = true;
+                return r;
+            });
+            await jest.advanceTimersByTimeAsync(4_999);
+            expect(settled).toBe(false);
+            await jest.advanceTimersByTimeAsync(1);
+            expect((await answer).status).toBe(200);
+
+            const abort = new AbortController();
+            const cut = stubMessagesFetchWith(60_000)('https://api.anthropic.com/v1/messages', { signal: abort.signal });
+            abort.abort();
+            await expect(cut).rejects.toBeDefined();
+        } finally {
+            jest.useRealTimers();
+        }
     });
 });

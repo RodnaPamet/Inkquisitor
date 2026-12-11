@@ -55,6 +55,7 @@ npm test                  # Jest, unit (tests/unit, tests/guards, eslint-rules/_
 npm run test:integration  # Jest, integration project (tests/integration) — real PostgreSQL and Redis
 npm run test:load         # the load tests at full size: the bible (2,000 elements, 20,000 versions, a 150,000-word manuscript; CI 400 / 4,000 / 30,000), the Continuity page (10,000 facts; CI 2,000), a 150,000-word manuscript's import, outline and scene (CI 30,000) and the Readiness page (2,000 elements, a 150,000-word manuscript; CI 400 / 30,000) and the exports (DOCX, EPUB with EPUBCheck, the bible's Markdown; 150,000 words and 2,000 elements, CI 30,000 / 400)
 npm run test:e2e          # Playwright against `next start` on :3100 (E2E_PORT moves it; build first)
+npm run load:http -- --target http://127.0.0.1:3100 --authors 100 --out load-report.json   # the HTTP load test (7.H-b): N authors, streams included, against a LOOPBACK production build with the test sign-in and the stubbed model (docs/operations/load-test.md)
 npm run db:generate       # prisma generate (also the postinstall step)
 npm run db:migrate        # prisma migrate dev
 docker compose up -d      # Postgres + pgvector, PgBouncer, Redis, ClamAV
@@ -89,7 +90,10 @@ prompt-injection corpus against the real model with the same properties
 (`tests/unit/injection-redteam-workflow.test.ts`). `launch-check.yml` (**Launch check**,
 dispatch only, not a check; D45) runs the launch checklist's REPO and RECORD
 gates with `--no-config`, no secrets and `contents: read`
-(`tests/unit/launch-check-workflow.test.ts`). `app-images.yml` (**App images**, main only, not a check) builds the
+(`tests/unit/launch-check-workflow.test.ts`). `dast.yml` (**DAST**, nightly and on dispatch, not a check;
+7.H-b) boots this commit's production build on the runner's loopback, signs in through the test sign-in and runs
+an authenticated OWASP ZAP baseline scan; an unlisted alert or any High fails it (`tests/unit/dast-workflow.test.ts`).
+`app-images.yml` (**App images**, main only, not a check) builds the
 app and exporter images for linux/amd64 and linux/arm64 on native runners, gates each with Trivy, pushes them as
 `sha-<commit>-<arch>` and then the `sha-<commit>` index over both; **VM check** and **VM apply**
 (`vm-check.yml`, `vm-apply.yml`; dispatch only, from main, behind the `production` environment, choice inputs only,
@@ -759,6 +763,17 @@ src/app/api/w/[workspaceSlug]/books/[bookId]/export/ai-use; src/components/expor
 docs/user/{the-bible,interviews,reviewing-proposals,story-maps,manuscript,research,sources-and-facts,continuity,interrogate,
                                settings}.md, docs/user/how-to/; tests/unit/help-site-page-guides.test.ts (every page a guide or a reason)
 tests/integration/ai-use-record.test.ts; tests/rendered/{legal-pages,ai-use-record-card}.test.tsx; tests/e2e/public-pages.spec.ts
+```
+
+Phase 7.H-b (launch hardening: DAST and the load test) added:
+
+```
+.github/workflows/dast.yml   → the nightly authenticated ZAP baseline scan (production build on loopback; actions by commit, ZAP by digest)
+.zap/                        → sign-in-and-seed.sh (test sign-in, rows, the masked cookie), seeds.txt (the URLs read as the author),
+                               hooks.py (requests the seeds, keeps the spider off sign-out), rules.tsv (the allowlist), assert-no-high-risk.mjs
+scripts/load-test/           → harness.ts (pure: target rule, judging, percentiles, report, verdict), run.ts (npm run load:http)
+src/lib/ai/model-stub.ts     → AI_MODEL_STUB_LATENCY_MS (stubLatencyMs, stubMessagesFetchWith): the stub at a real model's latency
+docs/operations/{dast,load-test}.md; tests/unit/{dast-workflow,load-test-harness}.test.ts; tests/e2e/load-smoke.spec.ts
 ```
 
 ## Rules every change obeys
@@ -2946,6 +2961,20 @@ the guard refused is passed over at once and counted there too. The
   `tests/unit/help-site-page-guides.test.ts` maps each `page.tsx` route to a published guide and a phrase it must
   hold, or to `EXEMPT` with a reason; a new page fails until triaged. Every `docs/user/` page is published (an
   unlisted guide fails) and names no source path, API route, source file or permission key.
+- **DAST and the load test (7.H-b; owner decisions 2026-12-11).** NEITHER EVER REACHES PRODUCTION: DAST runs in CI
+  against this commit's production build on the runner's loopback (`dast.yml`), and the load test refuses any
+  non-loopback target unless `--allow-remote` and the operator's domain always (`targetRefusal`,
+  `PRODUCTION_HOSTS`); both sign in through the TEST sign-in, which only a loopback server registers. DAST is
+  AUTHENTICATED and must prove it: every URL of `.zap/seeds.txt` answers 200 as the author and the cookie still reads
+  after the scan; `ZAP_AUTH_HEADER_SITE` is the HOST without its port (with the port ZAP matched nothing and the scan
+  ran signed out). Both its gates block (`fail_action: true`; any High, allowlisted or not); fix a finding rather than
+  list it, and a `.zap/rules.tsv` line names the alert seen and why. A new page or API read joins `.zap/seeds.txt`
+  (each line is held to a `page.tsx` or a GET route). The load test passes only when every refusal is named (a 429
+  with a code), every accepted stream completes and nothing fails or hangs; it runs at a hundred authors (ten times
+  the expected launch concurrency) with `AI_MODEL_STUB_LATENCY_MS` at a real model's latency, at five in E2E
+  (`load-smoke.spec.ts`). STREAM CAPACITY is unchanged (4 a workspace, 32 a process): at a real model's latency one
+  process cannot serve a hundred streaming authors at once (`docs/operations/load-test.md`, measured), and the bound is
+  the owner's to move.
 - **Sanitising author text.** Every author-text write sanitises at the
   usecase layer before it is stored: plain text through `plainLine` /
   `plainBlock` (`src/lib/bible/text.ts`, over `sanitizePlainText`), rich text

@@ -123,9 +123,9 @@ runs exactly that; it is not a required check and holds no secret.
 
 `dast-and-scans` · RECORD · 7.H item 2
 
-**What you do.** Run an authenticated DAST scan nightly against staging, and confirm the dependency (npm audit) and container (Trivy) gates block a merge.
+**What you do.** Confirm the nightly DAST workflow (.github/workflows/dast.yml, docs/operations/dast.md: this commit's production build booted in CI, signed in as an author, an OWASP ZAP baseline scan of the workspace pages and the API's reads; an unlisted alert or any High fails it) ran green, and that the dependency (npm audit, CI's Security job) and container (Trivy, CI's Docker job) gates block a merge. Production is never scanned (owner decision 2026-12-11).
 
-**Evidence.** The DAST workflow (a repository path) and a recent run.
+**Evidence.** The DAST workflow (.github/workflows/dast.yml) and a recent green run's URL.
 
 **Record** (`gates.dast-and-scans`): `recordedAt`, `recordedBy`, `evidence`, optional `notes`, and `dastWorkflow`, `dastAuthenticated: true`, `dastNightly: true`, `dependencyScanBlocking: true`, `containerScanBlocking: true`.
 
@@ -225,9 +225,9 @@ runs exactly that; it is not a required check and holds no secret.
 
 `load-test` · RECORD · 7.H item 3
 
-**What you do.** Load-test staging at ten times expected launch traffic with concurrent streaming interview sessions, and confirm stream capacity is enforced (429 STREAM_CAPACITY past it).
+**What you do.** Follow docs/operations/load-test.md: run `npm run load:http` with 100 authors (ten times the expected launch concurrency of about ten, owner decision 2026-12-11), streaming interview rounds included, against a production build on loopback with the stubbed model at a real model's latency, and confirm stream capacity is enforced: every refusal named (429 STREAM_CAPACITY past it), every accepted stream completed, nothing failed or hung.
 
-**Evidence.** The load test's report.
+**Evidence.** The load test's JSON report (`--out`) and its summary.
 
 **Record** (`gates.load-test`): `recordedAt`, `recordedBy`, `evidence`, optional `notes`, and `ranAt`, `trafficMultiple` (≥ 10), `concurrentStreams`, `streamCapacityEnforced: true`.
 
