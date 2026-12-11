@@ -42,6 +42,8 @@ export const GAP_UNRANKED_REASONS = [
     'CALL_OVER_BUDGET',
     'MODEL_RATE_LIMITED',
     'CALL_FAILED',
+    /** Phase 7.H-a: the model declined to rank this book's gaps (2.1's MODEL_REFUSED); the code's order stands. */
+    'MODEL_REFUSED',
     'GUARD_REFUSED',
     'NO_VALID_PICK',
 ] as const;

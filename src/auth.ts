@@ -14,7 +14,8 @@
  *                          The suites' and a local machine's way in. Never registered otherwise.
  *   signIn      A social sign-in → `resolveSocialSignIn` (src/app-layer/usecases/sign-up.ts): REFUSES an address its
  *               provider did not vouch for (`oauthEmailIsVerified`), answers the linked account, links the identity to
- *               the account holding the same vouched address, or provisions a new one with its workspace.
+ *               the account holding the same vouched address, or provisions a new one with its workspace — a NEW one
+ *               only within the sign-up throttle (7.H-a; `?error=SignUpThrottled` past it).
  *   jwt         At sign-in: resolve the database user, read the membership claims, record a `UserSession` (throws if
  *               it cannot: an unrevocable session is not handed out), audit USER_SIGNED_IN. On every later pass:
  *               `verifySession` — a revoked, expired or missing row, or a bumped `sessionVersion`, THROWS
@@ -53,6 +54,7 @@ import {
     revokeSessionBySessionId,
     verifySession,
 } from '@/lib/security/session-tracker';
+import { SIGN_UP_THROTTLED_SIGN_IN_ERROR, SignUpThrottledError } from '@/lib/security/sign-up-rate-limit';
 import { resolveSocialSignIn, resolveTestSignIn, UnvouchedEmailError } from '@/app-layer/usecases/sign-up';
 
 /** The sign-in configuration as the one reading of it (`social-providers.ts`) takes it. */
@@ -235,6 +237,8 @@ export const authOptions: NextAuthOptions = {
                 return true;
             } catch (err) {
                 if (err instanceof UnvouchedEmailError) return `/login?error=${UNVOUCHED_EMAIL_SIGN_IN_ERROR}`;
+                // 7.H-a: too many NEW accounts from this client address this hour (an existing account is never refused).
+                if (err instanceof SignUpThrottledError) return `/login?error=${SIGN_UP_THROTTLED_SIGN_IN_ERROR}`;
                 throw err;
             }
         },

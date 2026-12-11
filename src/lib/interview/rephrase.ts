@@ -114,6 +114,8 @@ export interface RephraseOutput {
     costMicroUsd: number;
     /** The call failed, named (2.1's outcome); the pack may still have rephrased it. */
     failure: GenerationFailureKind | null;
+    /** 2.1's error code for a failed call (Phase 7.H-a: `MODEL_REFUSED` when the model declined), else null. */
+    failureCode: string | null;
     /** Why model candidates were not taken, counted (validation reasons, DUPLICATE, NOT_THE_SAME_TARGET). */
     dropped: Record<string, number>;
 }
@@ -197,7 +199,7 @@ export async function produceRephrase(input: RephraseInput, deps: { generator: Q
     const asked = input.asked.some((q) => q.id === o.id) ? input.asked : [...input.asked, o];
     const repeats = (c: Candidate) => dedupe({ candidates: [c], asked, ctx: textCtx }).keptIndexes.length === 0;
 
-    const out: RephraseOutput = { question: null, tokensUsed: 0, callId: null, costMicroUsd: 0, failure: null, dropped: {} };
+    const out: RephraseOutput = { question: null, tokensUsed: 0, callId: null, costMicroUsd: 0, failure: null, failureCode: null, dropped: {} };
     const drop = (reason: string) => {
         out.dropped[reason] = (out.dropped[reason] ?? 0) + 1;
     };
@@ -213,7 +215,10 @@ export async function produceRephrase(input: RephraseInput, deps: { generator: Q
         out.tokensUsed = reportedTokens(result.tokensUsed);
         out.callId = typeof result.callId === 'string' ? result.callId : null;
         out.costMicroUsd = typeof result.costMicroUsd === 'number' && result.costMicroUsd > 0 ? Math.floor(result.costMicroUsd) : 0;
-        if (result.failure) out.failure = result.failure.kind;
+        if (result.failure) {
+            out.failure = result.failure.kind;
+            out.failureCode = typeof result.failure.errorCode === 'string' ? result.failure.errorCode : null;
+        }
         else {
             for (const q of parseGeneratedQuestions(result.output).questions) {
                 const verdict = validateCandidate(sanitiseQuestionForStorage(candidateFrom(q, o.personaKey)), vctx);

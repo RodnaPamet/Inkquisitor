@@ -338,6 +338,15 @@ describe('when reconcile does not run', () => {
         expect(r.status).toBe(503);
     });
 
+    it('7.H-a: a round the model DECLINED is named as such for the interview page (it is not offered again)', async () => {
+        const { ctx, bookId, elementId } = await setup();
+        const declined: Reconciler = { unavailableReason: () => null, reconcile: async () => ({ output: null, tokensUsed: 300, failure: { outcome: 'PROVIDER_FAILURE', errorCode: 'MODEL_REFUSED' } }) };
+        const { closed, sessionId } = await seedReconciledRound(ctx, bookId, elementId, { reconciler: declined });
+        expect(closed.reconcile).toMatchObject({ status: 'FAILED', outcome: 'PROVIDER_FAILURE', modelRefused: true });
+        const { reconcileRoundsNeedingAttention } = await import('@/app-layer/usecases/enrichment-review');
+        expect(await reconcileRoundsNeedingAttention(ctx, bookId, sessionId)).toEqual([{ roundNumber: 1, outcome: 'PROVIDER_FAILURE', modelRefused: true }]);
+    });
+
     it('a failed call is FAILED, proposes nothing, and can be run again; a DONE run cannot', async () => {
         const { ctx, bookId, elementId } = await setup();
         const { closed, sessionId } = await seedReconciledRound(ctx, bookId, elementId, { reconciler: failing('TIMEOUT') });

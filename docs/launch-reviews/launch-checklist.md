@@ -185,7 +185,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **What you do.** Confirm the workspace export and deletion work end to end in production, publish the data processing agreement, and write the records of processing.
 
-**Evidence.** The DPA and the records of processing.
+**Evidence.** The DPA and the records of processing: the drafts are docs/legal/dpa.md and docs/legal/records-of-processing.md (7.H-a), each pending legal review.
 
 **Record** (`gates.gdpr`): `recordedAt`, `recordedBy`, `evidence`, optional `notes`, and `dataExport: true`, `deletion: true`, `dpa`, `recordsOfProcessing`.
 
@@ -237,7 +237,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **What you do.** Confirm sign-up throttling, the free tier's cost ceiling, and that content the provider refuses is shown plainly to the author.
 
-**Evidence.** Notes of each check.
+**Evidence.** Notes of each check. Built in 7.H-a: tests/integration/sign-up.test.ts (throttling), tests/integration/billing.test.ts and tests/guards/model-calls-pass-the-ledger.test.ts (the ceiling), tests/rendered/model-refusal.test.tsx (refusals).
 
 **Record** (`gates.abuse-controls`): `recordedAt`, `recordedBy`, `evidence`, optional `notes`, and `signUpThrottling: true`, `freeTierCostCeiling: true`, `providerRefusalsSurfaced: true`.
 
@@ -247,7 +247,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **What you do.** Walk a failed payment, a downgrade with books over the limit (read-only, never deleted) and a refund through end to end.
 
-**Evidence.** Notes of each walk.
+**Evidence.** Notes of each walk. Built (D48, 7.H-a): tests/integration/billing.test.ts and book-writability.test.ts; the refund runbook in docs/operations/incident-response.md.
 
 **Record** (`gates.billing-edge-cases`): `recordedAt`, `recordedBy`, `evidence`, optional `notes`, and `failedPayment: true`, `downgradeOverLimitReadOnly: true`, `refund: true`.
 

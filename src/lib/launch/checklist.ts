@@ -526,7 +526,7 @@ export const LAUNCH_GATES: readonly LaunchGate[] = [
         title: 'GDPR: export, deletion, the DPA and records of processing',
         source: '7.H item 6',
         whatYouDo: 'Confirm the workspace export and deletion work end to end in production, publish the data processing agreement, and write the records of processing.',
-        evidence: 'The DPA and the records of processing.',
+        evidence: 'The DPA and the records of processing: the drafts are docs/legal/dpa.md and docs/legal/records-of-processing.md (7.H-a), each pending legal review.',
         fields: '`dataExport: true`, `deletion: true`, `dpa`, `recordsOfProcessing`',
     }),
     recordGate({
@@ -589,7 +589,7 @@ export const LAUNCH_GATES: readonly LaunchGate[] = [
         title: 'Abuse controls',
         source: '7.H item 4',
         whatYouDo: 'Confirm sign-up throttling, the free tier\'s cost ceiling, and that content the provider refuses is shown plainly to the author.',
-        evidence: 'Notes of each check.',
+        evidence: 'Notes of each check. Built in 7.H-a: tests/integration/sign-up.test.ts (throttling), tests/integration/billing.test.ts and tests/guards/model-calls-pass-the-ledger.test.ts (the ceiling), tests/rendered/model-refusal.test.tsx (refusals).',
         fields: '`signUpThrottling: true`, `freeTierCostCeiling: true`, `providerRefusalsSurfaced: true`',
     }),
     recordGate({
@@ -599,7 +599,7 @@ export const LAUNCH_GATES: readonly LaunchGate[] = [
         title: 'Billing edge cases',
         source: '7.H item 5; D43',
         whatYouDo: 'Walk a failed payment, a downgrade with books over the limit (read-only, never deleted) and a refund through end to end.',
-        evidence: 'Notes of each walk.',
+        evidence: 'Notes of each walk. Built (D48, 7.H-a): tests/integration/billing.test.ts and book-writability.test.ts; the refund runbook in docs/operations/incident-response.md.',
         fields: '`failedPayment: true`, `downgradeOverLimitReadOnly: true`, `refund: true`',
     }),
     {

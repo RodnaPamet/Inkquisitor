@@ -75,6 +75,7 @@
  * `recordVersion`), so it imports no dial, pack or model module, even for
  * types (`tests/guards/dials-stay-off-the-bible-write-path.test.ts`).
  */
+import { isModelRefusal } from '@/lib/model-refusal';
 import type { BibleElementKind } from '@prisma/client';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { logEvent } from '@/app-layer/events/audit';
@@ -291,6 +292,8 @@ export interface ReviewRunView {
     outcome: ReconcileOutcome | null;
     reviewRequired: boolean;
     refusalReason: string | null;
+    /** Phase 7.H-a: the run failed because the model DECLINED the round's answers (2.1's MODEL_REFUSED). */
+    modelRefused: boolean;
 }
 
 export interface SessionReviewView {
@@ -568,9 +571,16 @@ export async function getSessionReview(ctx: WorkspaceRequestContext, bookId: str
             answers[a.id] = { answerId: a.id, question: a.question.text, questionKind: a.question.kind, answer: answerText(a), status: a.status, personaKey: a.question.personaKey };
         }
         const runs = (await ReconcileRunRepository.listForSession(db, ctx.workspaceId, sessionId, REVIEW_ROUNDS_READ)).map((r) => {
-            const m = (r.metrics ?? {}) as { reviewRequired?: boolean; refusalReason?: string };
+            const m = (r.metrics ?? {}) as { reviewRequired?: boolean; refusalReason?: string; errorCode?: string | null };
             const state = effectiveRunState(r);
-            return { roundNumber: numberOf.get(r.roundId) ?? null, status: state.status, outcome: state.outcome, reviewRequired: m.reviewRequired ?? false, refusalReason: m.refusalReason ?? null };
+            return {
+                roundNumber: numberOf.get(r.roundId) ?? null,
+                status: state.status,
+                outcome: state.outcome,
+                reviewRequired: m.reviewRequired ?? false,
+                refusalReason: m.refusalReason ?? null,
+                modelRefused: state.outcome === 'PROVIDER_FAILURE' && isModelRefusal(m.errorCode),
+            };
         });
         return {
             session: { id: session.id, bookId, scope: session.scope, targetElementId: session.targetElementId, targetKind: session.targetKind, status: session.status },
@@ -637,6 +647,8 @@ export async function listPendingStructure(
 export interface ReconcileAttention {
     roundNumber: number;
     outcome: string | null;
+    /** Phase 7.H-a: the model DECLINED the round's answers; running it again would be declined (and charged) again. */
+    modelRefused: boolean;
 }
 
 export async function reconcileRoundsNeedingAttention(ctx: WorkspaceRequestContext, bookId: string, sessionId: string): Promise<ReconcileAttention[]> {
@@ -645,13 +657,16 @@ export async function reconcileRoundsNeedingAttention(ctx: WorkspaceRequestConte
         await requireBook(db, ctx, bookId);
         const rounds = await InterviewRoundRepository.listForSession(db, ctx.workspaceId, sessionId, REVIEW_ROUNDS_READ);
         const numberOf = new Map(rounds.map((r) => [r.id, r.number] as const));
-        const out = new Map<number, string | null>();
+        const out = new Map<number, ReconcileAttention>();
         for (const r of await ReconcileRunRepository.listForSession(db, ctx.workspaceId, sessionId, REVIEW_ROUNDS_READ)) {
             const state = effectiveRunState(r);
             const n = numberOf.get(r.roundId);
-            if (n !== undefined && (state.status === 'FAILED' || state.status === 'REFUSED')) out.set(n, state.outcome ?? null);
+            if (n !== undefined && (state.status === 'FAILED' || state.status === 'REFUSED')) {
+                const errorCode = ((r.metrics ?? {}) as { errorCode?: string | null }).errorCode;
+                out.set(n, { roundNumber: n, outcome: state.outcome ?? null, modelRefused: state.outcome === 'PROVIDER_FAILURE' && isModelRefusal(errorCode) });
+            }
         }
-        return [...out.entries()].sort(([a], [b]) => a - b).map(([roundNumber, outcome]) => ({ roundNumber, outcome }));
+        return [...out.values()].sort((a, b) => a.roundNumber - b.roundNumber);
     });
 }
 

@@ -48,6 +48,7 @@ import {
 import { kindsAllowed, type Dials } from './dials';
 import { dedupe, dedupeTokens, exactKey, questionDedupeKey, type AskedQuestion, type CosineThresholds, type DedupeTextContext, type DuplicateSignal, type EmbeddingNeighbour } from './dedupe';
 import { refKey, type FieldRef } from './frontier';
+import { isModelRefusal } from '@/lib/model-refusal';
 import { GenerationStop, type GenerationFailureKind, type GenerationResult, type QuestionGenerator } from './generator';
 import type { CraftPack, PackRegistry, RelationsPack } from './packs';
 import type { PendingSubject, RelationSubject, SceneSubject } from './subjects';
@@ -202,6 +203,11 @@ export interface RoundMetrics {
     tokensUsed: number;
     /** Calls that failed, by kind (2.1's outcome, `GenerationFailureKind`): their fields went to the pack fallback. */
     failures: Partial<Record<GenerationFailureKind, number>>;
+    /**
+     * Phase 7.H-a: of the PROVIDER failures, the calls the model DECLINED (2.1's `MODEL_REFUSED`). Absent: none, or a
+     * round recorded before 7.H-a. A round left empty by them is worded as the model declining the content.
+     */
+    modelRefused?: number;
     /** Calls the guard flagged and let through ("flag and fence"); their questions are asked, never applied unseen. */
     guardFlaggedCalls: number;
     /** The guard rule ids that fired on the round's calls (codes, never text). */
@@ -277,6 +283,14 @@ function bump<K extends string>(bag: Partial<Record<K, number>>, key: K): void {
 }
 
 /** The craft pack's first example for exactly this field, of a kind the dial allows, that repeats nothing. */
+/**
+ * Phase 7.H-a: whether a round whose every call failed failed BECAUSE the model declined each of them. Only then does
+ * the page say "the AI declined"; a round where some calls failed otherwise keeps the provider-failure wording.
+ */
+export function everyFailureDeclined(m: Pick<RoundMetrics, 'generationCalls' | 'generationFailures' | 'modelRefused'>): boolean {
+    return m.generationFailures > 0 && (m.modelRefused ?? 0) === m.generationFailures;
+}
+
 export function fillGapsFromPack(
     gaps: readonly FieldRef[],
     elements: ReadonlyMap<string, RoundElement>,
@@ -511,6 +525,7 @@ export async function produceRound(input: RoundInput, deps: RoundDeps): Promise<
                 // to the pack fallback; nothing it said is used.
                 metrics.generationFailures++;
                 bump(metrics.failures, result.failure.kind);
+                if (isModelRefusal(result.failure.errorCode)) metrics.modelRefused = (metrics.modelRefused ?? 0) + 1;
                 call.outcome = result.failure.kind;
                 continue;
             }

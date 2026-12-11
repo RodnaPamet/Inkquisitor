@@ -250,6 +250,61 @@ describe('stopping cleanly, and resuming', () => {
         expect(r.outcome).toBe('BUDGET');
         expect(await getSource(ctx, source.id)).toMatchObject({ status: 'STOPPED', outcome: 'BUDGET', chunksDone: 0 });
     });
+
+    it('7.H-a: a passage the model DECLINED yields nothing, is counted on the source, and the rest is read as usual', async () => {
+        const owner = await createAccount();
+        const ctx = workspaceCtx(owner);
+        const bookId = (await createBook(ctx, { title: 'Declined' })).id;
+        const source = await uploadSource(ctx, { kind: 'book', bookId }, { bytes: longDraft(2), filename: 'declined.txt' }, deps);
+        let calls = 0;
+        const declinesFirst: FactExtractor = {
+            async extract(request, signal): Promise<ExtractResult> {
+                calls++;
+                if (calls === 1) return { ok: false, failure: 'PROVIDER_FAILURE', errorCode: 'MODEL_REFUSED', tokensUsed: 0, costMicroUsd: 0, callIds: [] };
+                return stubExtractor(ctx).extract(request, signal);
+            },
+        };
+        const r = await ingest(ctx, source.id, { extractor: () => declinesFirst });
+        expect(r.outcome).toBe('OK');
+        const done = await getSource(ctx, source.id);
+        expect(done).toMatchObject({ status: 'DONE', chunksDone: 2, modelRefused: 1 });
+        // Only the passage that was read gave a fact.
+        expect((await listBookFacts(ctx, bookId, { status: 'ALL' })).facts.filter((f) => f.predicate === 'WANT')).toHaveLength(1);
+    });
+
+    it('7.H-a: the declined count survives a resume (it is counted from the chunks, not the last run)', async () => {
+        const owner = await createAccount();
+        const ctx = workspaceCtx(owner);
+        const bookId = (await createBook(ctx, { title: 'Declined, then resumed' })).id;
+        const source = await uploadSource(ctx, { kind: 'book', bookId }, { bytes: longDraft(3), filename: 'declined-resumed.txt' }, deps);
+        // The first passage is declined, then the month's ceiling stops the run at the second.
+        let calls = 0;
+        const declinesThenCeiling: FactExtractor = {
+            async extract(request, signal): Promise<ExtractResult> {
+                calls++;
+                if (calls === 1) return { ok: false, failure: 'PROVIDER_FAILURE', errorCode: 'MODEL_REFUSED', tokensUsed: 0, costMicroUsd: 0, callIds: [] };
+                if (calls === 2) return { ok: false, failure: 'WORKSPACE_CEILING', errorCode: 'CEILING', tokensUsed: 0, costMicroUsd: 0, callIds: [] };
+                return stubExtractor(ctx).extract(request, signal);
+            },
+        };
+        const first = await ingest(ctx, source.id, { extractor: () => declinesThenCeiling });
+        expect(first.outcome).toBe('CEILING');
+        expect(await getSource(ctx, source.id)).toMatchObject({ status: 'STOPPED', chunksDone: 1, modelRefused: 1 });
+        expect(await prisma.sourceChunk.count({ where: { sourceId: source.id, unreadableReason: 'MODEL_REFUSED' } })).toBe(1);
+        // Resumed: the rest is read, and the card still says one passage was declined.
+        const remaining = await (async () => {
+            try {
+                await dispatchIngestion(ctx, source.id, { confirmWorstCaseMicroUsd: 0 }, deps);
+            } catch (err) {
+                return (err as AppError & { details: { worstCaseMicroUsd: number } }).details.worstCaseMicroUsd;
+            }
+            return 0;
+        })();
+        await dispatchIngestion(ctx, source.id, { confirmWorstCaseMicroUsd: remaining }, deps);
+        const second = await executeSourceIngest({ workspaceId: ctx.workspaceId, sourceId: source.id }, ingestDeps);
+        expect(second.outcome).toBe('OK');
+        expect(await getSource(ctx, source.id)).toMatchObject({ status: 'DONE', chunksDone: 3, modelRefused: 1 });
+    });
 });
 
 describe('an ingestion’s claim and its signs of life', () => {

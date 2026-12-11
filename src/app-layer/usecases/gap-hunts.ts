@@ -24,6 +24,7 @@
  *               (`bookVersionMark`): a cached ranking, refreshed when the author
  *               asks. It is never scheduled, so it spends nothing on its own.
  */
+import { isModelRefusal } from '@/lib/model-refusal';
 import type { Prisma } from '@prisma/client';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { logEvent } from '@/app-layer/events/audit';
@@ -244,6 +245,8 @@ export async function runGapHunt(ctx: WorkspaceRequestContext, bookId: string, i
                 : result.failure === 'WORKSPACE_CEILING' ? 'WORKSPACE_CEILING'
                 : result.failure === 'AI_UNAVAILABLE' ? 'AI_UNAVAILABLE'
                 : result.failure === 'GUARD_REFUSED' ? 'GUARD_REFUSED'
+                // Phase 7.H-a: the model declined the content; said so, not "the call failed".
+                : isModelRefusal(result.errorCode) ? 'MODEL_REFUSED'
                 : 'CALL_FAILED';
         } else {
             const v = validateGapPicks(result.output, { candidates: read.candidates, text: fitted.blocks.map((b) => b.text).join('\n') });

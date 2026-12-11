@@ -118,10 +118,14 @@ function reservationOf(reply: unknown): RunReservation {
 
 export class RedisRunStore implements RunWindowStore {
     readonly kind = 'redis' as const;
-    constructor(private readonly redis: Redis) {}
+    /** `prefix` namespaces the keys: the prose checks' by default; the sign-up throttle (7.H-a) passes its own. */
+    constructor(
+        private readonly redis: Redis,
+        private readonly prefix: string = KEY_PREFIX,
+    ) {}
 
     async reserve(key: string, now: number, config: RateLimitConfig): Promise<RunReservation> {
-        return reservationOf(await this.redis.eval(RESERVE_RUN_SCRIPT, 1, KEY_PREFIX + key, ...reserveArgs(now, config)));
+        return reservationOf(await this.redis.eval(RESERVE_RUN_SCRIPT, 1, this.prefix + key, ...reserveArgs(now, config)));
     }
 }
 
@@ -132,10 +136,13 @@ export interface UpstashEvalLike {
 
 export class UpstashRunStore implements RunWindowStore {
     readonly kind = 'upstash' as const;
-    constructor(private readonly redis: UpstashEvalLike) {}
+    constructor(
+        private readonly redis: UpstashEvalLike,
+        private readonly prefix: string = KEY_PREFIX,
+    ) {}
 
     async reserve(key: string, now: number, config: RateLimitConfig): Promise<RunReservation> {
-        return reservationOf(await this.redis.eval(RESERVE_RUN_SCRIPT, [KEY_PREFIX + key], reserveArgs(now, config)));
+        return reservationOf(await this.redis.eval(RESERVE_RUN_SCRIPT, [this.prefix + key], reserveArgs(now, config)));
     }
 }
 
@@ -172,11 +179,19 @@ export class ProseCheckBudget {
     }
 }
 
-/** Which store this process's configuration selects (the header). */
-export function proseBudgetStoreKind(): RunWindowStore['kind'] {
+/**
+ * Which shared store this process's configuration selects (the header): the prose checks' minute and the sign-up
+ * throttle (Phase 7.H-a, `sign-up-rate-limit.ts`) count in the same kind of store, by the same rule.
+ */
+export function sharedWindowStoreKind(): RunWindowStore['kind'] {
     if (usesUpstash()) return 'upstash';
     if (env.NODE_ENV === 'production') return 'redis';
     return 'memory';
+}
+
+/** Which store the prose checks' minute counts in (the header). */
+export function proseBudgetStoreKind(): RunWindowStore['kind'] {
+    return sharedWindowStoreKind();
 }
 
 let budget: ProseCheckBudget | null = null;

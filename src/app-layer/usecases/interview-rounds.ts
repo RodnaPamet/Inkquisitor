@@ -67,7 +67,7 @@ import { relationFieldDefs } from '@/lib/bible/templates';
 import { fieldHoldsFor, loadGeneratorInputs } from './interview-generators';
 import { STALE_CHALLENGES_MAX } from '@/lib/continuity/vocabulary';
 import { QUESTION_PROMPT_VERSION } from '@/lib/interview/prompt';
-import { produceRound, TOKENS_PER_CALL_REPORT_MAX, type PlannedQuestion, type RoundObserver, type RoundOutput } from '@/lib/interview/round';
+import { everyFailureDeclined, produceRound, TOKENS_PER_CALL_REPORT_MAX, type PlannedQuestion, type RoundObserver, type RoundOutput } from '@/lib/interview/round';
 import type { InterviewStreamEvent, PlannedField } from '@/lib/interview/stream-events';
 import { logger } from '@/lib/observability/logger';
 import type { VectorRecord } from '@/app-layer/repositories/vector.repository';
@@ -818,6 +818,8 @@ export async function generateClaimedRound(
                 roundNumber: claim.roundNumber,
                 noQuestion: m.noQuestion.length,
                 ...(allFailed ? { failures: m.failures, aiCallIds: m.aiCallIds } : {}),
+                // Phase 7.H-a: the model DECLINED every call that failed (MODEL_REFUSED); only then does the page say so.
+                ...(allFailed && everyFailureDeclined(m) ? { modelRefused: m.modelRefused } : {}),
             });
             return [];
         }
