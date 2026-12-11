@@ -79,7 +79,7 @@ jobs:
         run: deploy/postgres/start.sh "inkquisitor-postgres:dast-${{ github.sha }}" inkquisitor_dast
       - name: Start Redis with a password
         run: |
-          docker run -d --name dast-redis -p 127.0.0.1:6379:6379 mirror.gcr.io/library/redis:7-alpine redis-server --requirepass dast
+          docker run -d --name dast-redis -p 127.0.0.1:6379:6379 mirror.gcr.io/library/redis:7.4.12-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe redis-server --requirepass dast
           for i in $(seq 1 30); do docker exec dast-redis redis-cli -a dast --no-auth-warning ping | grep -q PONG && exit 0; sleep 1; done
           echo "Redis did not come up"; exit 1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0

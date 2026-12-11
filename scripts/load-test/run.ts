@@ -179,8 +179,10 @@ class Author {
                     st.refusedForCapacity[key] = (st.refusedForCapacity[key] ?? 0) + 1;
                     if (attempt < this.c.o.streamRetries) {
                         const retryAfter = Number(res.headers.get('retry-after'));
-                        // Retry-After when the server sends one, else a back-off with jitter (an author clicking again).
-                        await sleep(Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 1000 * 2 ** Math.min(attempt, 4) + Math.random() * 1000);
+                        // Retry-After when the server sends one, else a back-off; jittered either way (up to 20 % more),
+                        // so the authors refused together do not all come back in the same second (an author clicking again).
+                        const wait = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 1000 * 2 ** Math.min(attempt, 4);
+                        await sleep(wait * (1 + 0.2 * Math.random()));
                         continue;
                     }
                     st.neverServed += 1;

@@ -14,10 +14,13 @@
  * ═══ WHAT COUNTS AS A PROBLEM ═══
  *
  * A refusal the product NAMES (a 429 whose `details.reason` is a code: STREAM_CAPACITY, MODEL_RATE_LIMITED,
- * RATE_LIMITED) is the product working under load and is counted, by code, never failed on. Everything else that is
- * not a 2xx fails the run: a 5xx, a timeout (a hang), a network error, an unnamed 429, any other 4xx (the harness or
- * the product regressed), a stream that was accepted and did not end with `done`, a refusal event inside an accepted
- * stream, and an author whose interview was never served after every retry.
+ * RATE_LIMITED) is counted by its code, not as an error. What then happens depends on the step: a stream refused
+ * STREAM_CAPACITY is retried (after `Retry-After`, jittered) up to `--stream-retries` times, and is a failure of the
+ * run only if the author is never served; a named 429 at ANY OTHER step ends that author's walk, so the run fails
+ * through "authors did not finish" — a refusal the author could not get past is a failure, even a named one.
+ * Everything else that is not a 2xx fails the run directly: a 5xx, a timeout (a hang), a network error, an unnamed
+ * 429, any other 4xx (the harness or the product regressed), a stream that was accepted and did not end with `done`,
+ * and a refusal event inside an accepted stream.
  */
 
 /** The report's format id; a change to its shape moves the number. */

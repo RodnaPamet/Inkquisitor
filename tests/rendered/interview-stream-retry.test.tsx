@@ -12,6 +12,7 @@ import {
     retryAfterMsOf,
     shouldRetryStream,
     STREAM_CAPACITY_RETRIES_MAX,
+    STREAM_RETRY_DELAY_CEILING_MS,
     STREAM_RETRY_DELAY_MAX_MS,
     STREAM_RETRY_DEFAULT_MS,
 } from '@/components/interview/stream-retry';
@@ -97,8 +98,16 @@ describe('the retry rule (pure)', () => {
         for (let attempt = 1; attempt <= STREAM_CAPACITY_RETRIES_MAX; attempt += 1) {
             const d = capacityRetryDelayMs(attempt, 5_000, Math.random);
             expect(d).toBeGreaterThanOrEqual(5_000);
-            expect(d).toBeLessThanOrEqual(STREAM_RETRY_DELAY_MAX_MS);
+            expect(d).toBeLessThanOrEqual(STREAM_RETRY_DELAY_CEILING_MS);
         }
+    });
+
+    it('jitters AFTER the cap, so waits that have all reached it stay spread', () => {
+        expect(capacityRetryDelayMs(5, 5_000, () => 0)).toBe(STREAM_RETRY_DELAY_MAX_MS);
+        expect(capacityRetryDelayMs(5, 5_000, () => 1)).toBe(STREAM_RETRY_DELAY_CEILING_MS);
+        expect(STREAM_RETRY_DELAY_CEILING_MS).toBeGreaterThan(STREAM_RETRY_DELAY_MAX_MS);
+        const capped = new Set([0, 0.25, 0.5, 0.75, 1].map((r) => capacityRetryDelayMs(5, 5_000, () => r)));
+        expect(capped.size).toBe(5);
     });
 
     it('retries STREAM_CAPACITY alone, and only while tries remain', () => {
@@ -125,7 +134,12 @@ describe('useInterviewStream on a full process', () => {
         expect(result.current.busy).toBe(true);
         expect(result.current.state.error).toBeNull();
 
-        await flush(4_999);
+        // The wait counts down, once a second.
+        await flush(1_000);
+        expect(result.current.state.waiting?.seconds).toBe(4);
+        await flush(2_000);
+        expect(result.current.state.waiting?.seconds).toBe(2);
+        await flush(1_999);
         expect(fetchMock).toHaveBeenCalledTimes(1);
         await flush(1);
         await act(async () => {
@@ -145,7 +159,7 @@ describe('useInterviewStream on a full process', () => {
         act(() => {
             done = result.current.run('/api/w/x/books/b/interviews/s/rounds/stream', {});
         });
-        await flush(STREAM_RETRY_DELAY_MAX_MS * (STREAM_CAPACITY_RETRIES_MAX + 1));
+        await flush(STREAM_RETRY_DELAY_CEILING_MS * (STREAM_CAPACITY_RETRIES_MAX + 1));
         await act(async () => {
             await done;
         });
@@ -180,7 +194,9 @@ describe('useInterviewStream on a full process', () => {
         });
         await flush();
         expect(result.current.state.phase).toBe('waiting');
+        expect(jest.getTimerCount()).toBe(2); // the wait and its countdown
         act(() => result.current.cancel());
+        expect(jest.getTimerCount()).toBe(0); // both cleared by Cancel
         await flush(STREAM_RETRY_DELAY_MAX_MS * 2);
         await act(async () => {
             await done;
@@ -188,6 +204,19 @@ describe('useInterviewStream on a full process', () => {
         expect(fetchMock).toHaveBeenCalledTimes(1);
         expect(result.current.state).toMatchObject({ phase: 'done', stopped: true, waiting: null });
     });
+});
+
+it('the countdown stops when the page that shows it unmounts', async () => {
+    fetchMock.mockImplementation(async () => refusal(429, 'STREAM_CAPACITY'));
+    const { result, unmount } = renderHook(() => useInterviewStream());
+    act(() => {
+        void result.current.run('/api/w/x/books/b/interviews/stream', {});
+    });
+    await flush();
+    expect(jest.getTimerCount()).toBe(2);
+    unmount();
+    await flush(1_000);
+    expect(jest.getTimerCount()).toBe(1); // the countdown has stopped; only the wait itself is left
 });
 
 it('the waiting state is worded, with the wait and the try', () => {

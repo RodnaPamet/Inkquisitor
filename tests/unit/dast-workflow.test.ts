@@ -5,7 +5,9 @@
  * action by commit and the ZAP image by digest, holds no secret, and keeps both gates (unlisted alerts and any High)
  * blocking. ci.yml is untouched by it, so no check name moves.
  */
+import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import { parse } from 'yaml';
 import { OPERATOR } from '@/lib/legal/operator';
@@ -110,6 +112,12 @@ describe('.github/workflows/dast.yml', () => {
         for (const l of uses) expect(l.replace(/^\s*-?\s*/, '')).toMatch(/^uses: [a-z0-9-]+\/[a-z0-9-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$/);
         expect(wf.env.ZAP_IMAGE).toMatch(/^ghcr\.io\/zaproxy\/zaproxy@sha256:[0-9a-f]{64}$/);
         expect(scan.with!.docker_name).toBe('${{ env.ZAP_IMAGE }}');
+        // Every image the workflow runs by hand is pinned by digest too (Redis: production's own pin).
+        const runs = text.split('\n').filter((l) => /docker run\b/.test(l));
+        expect(runs.length).toBeGreaterThan(0);
+        for (const l of runs) expect(l).toMatch(/\s[a-z0-9./-]+:[a-z0-9.-]+@sha256:[0-9a-f]{64}\s/);
+        const prodRedis = /image: (redis:[^\s@]+@sha256:[0-9a-f]{64})/.exec(read('deploy/docker-compose.prod.yml'))![1];
+        expect(text).toContain(`mirror.gcr.io/library/${prodRedis} `);
     });
 
     it('is authenticated: signs in through the seed script, and proves the session read before and after the scan', () => {
@@ -166,6 +174,52 @@ describe('.zap/rules.tsv', () => {
             expect((reason ?? '').length).toBeGreaterThan(40);
             expect(rest).toEqual([]);
         }
+    });
+});
+
+describe('the gate over the report (.zap/assert-no-high-risk.mjs)', () => {
+    /** Run the gate over a report holding these alerts as `alerts` (live) and `ignoredAlerts`. */
+    function gate(live: object[], ignored: object[] = []): { status: number | null; out: string } {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zap-gate-'));
+        const file = path.join(dir, 'report_json.json');
+        fs.writeFileSync(file, JSON.stringify({ site: [{ '@name': 'http://127.0.0.1:3100', alerts: live, ignoredAlerts: ignored }] }));
+        const r = spawnSync(process.execPath, [path.join(REPO, '.zap/assert-no-high-risk.mjs'), file], { encoding: 'utf8' });
+        fs.rmSync(dir, { recursive: true, force: true });
+        return { status: r.status, out: `${r.stdout}${r.stderr}` };
+    }
+    const csp = (alertRef: string | undefined, riskcode = '2', alert = `CSP ${alertRef}`) => ({ pluginid: '10055', alertRef, alert, riskcode });
+
+    it('passes the CSP style-src alert it was written for, allowlisted', () => {
+        expect(gate([], [csp('10055-6')]).status).toBe(0);
+        expect(gate([{ pluginid: '10044', alertRef: '10044', alert: 'Big Redirect', riskcode: '1' }], [csp('10055-6')]).status).toBe(0);
+        // A report with no alertRef: the exact name only.
+        expect(gate([csp(undefined, '2', 'CSP: style-src unsafe-inline')]).status).toBe(0);
+        expect(gate([csp(undefined, '2', 'CSP: script-src unsafe-inline')]).status).toBe(1);
+        // A ref that names another alert fails whatever the name says.
+        expect(gate([csp('10055-5', '2', 'CSP: style-src unsafe-inline')]).status).toBe(1);
+    });
+
+    it.each([['10055-5'], ['10055-1'], ['10055-4'], [undefined]])('fails any other 10055 alert (%s), allowlisted or not', (ref) => {
+        const ignored = gate([], [csp(ref)]);
+        expect(ignored.status).toBe(1);
+        expect(ignored.out).toMatch(/narrowed-ignore gate FAILED/);
+        expect(gate([csp(ref)]).status).toBe(1);
+    });
+
+    it('fails any High, allowlisted or not, and a report naming no site', () => {
+        expect(gate([], [csp('10055-6', '3')]).status).toBe(1);
+        expect(gate([{ pluginid: '40012', alertRef: '40012', alert: 'XSS', riskcode: '3' }]).status).toBe(1);
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zap-gate-'));
+        fs.writeFileSync(path.join(dir, 'r.json'), JSON.stringify({ site: [] }));
+        expect(spawnSync(process.execPath, [path.join(REPO, '.zap/assert-no-high-risk.mjs'), path.join(dir, 'r.json')]).status).toBe(1);
+        fs.rmSync(dir, { recursive: true, force: true });
+    });
+
+    it('every IGNORE of a pluginId the gate narrows says so in its reason', () => {
+        const narrowed = /const NARROWED_IGNORES = \{ '10055': \{ alertRefs: \['10055-6'\], names: \['CSP: style-src unsafe-inline'\] \} \};/;
+        expect(read('.zap/assert-no-high-risk.mjs')).toMatch(narrowed);
+        const line = read('.zap/rules.tsv').split('\n').find((l) => l.startsWith('10055\t'))!;
+        expect(line).toMatch(/alertRef 10055-6 ONLY/);
     });
 });
 

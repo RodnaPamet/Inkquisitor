@@ -37,7 +37,12 @@ of `ci.yml`.
   vulnerability here, in a reviewed pull request. A pluginId covers every alert its rule raises, so keep the reason
   specific.
 
-The allowlist today: the CSP's deliberate `style-src 'unsafe-inline'` (10055), Next's rendered body on a signed-in
+zap-baseline reads `.zap/rules.tsv` by pluginId alone and cannot name one alert of a rule (an alertRef). Where a
+pluginId raises several alerts, `NARROWED_IGNORES` in `.zap/assert-no-high-risk.mjs` holds its IGNORE to the
+alertRefs it was written for, and the gate fails on any other alert of it, allowlisted or not.
+
+The allowlist today: the CSP's deliberate `style-src 'unsafe-inline'` (10055, alertRef 10055-6 only: script-src
+`unsafe-inline` or `unsafe-eval`, a wildcard or a missing directive still fail the run), Next's rendered body on a signed-in
 viewer's own redirects (10044) and the viewer's own record times in JSON (10096).
 
 ## Running it locally

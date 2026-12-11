@@ -5,6 +5,7 @@
  */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { parse } from 'yaml';
 import { OPERATOR } from '@/lib/legal/operator';
 import {
     answerBody,
@@ -182,5 +183,57 @@ describe('the report and its verdict', () => {
         const text = summaryLines(r).join('\n');
         expect(text).toMatch(/sign-in\s+1\s+1\s+12/);
         expect(text).not.toMatch(/ferry|Mara/);
+    });
+});
+
+describe('the recorded run\'s stack (scripts/load-test/docker-compose.load-test.yml)', () => {
+    const REPO = path.resolve(__dirname, '../..');
+    type Svc = { image?: string; mem_limit?: string; ports?: string[]; env_file?: unknown; environment?: Record<string, string>; networks?: unknown };
+    const load = (rel: string) => parse(fs.readFileSync(path.join(REPO, rel), 'utf8')) as { name?: string; services: Record<string, Svc>; networks?: unknown };
+    const stack = load('scripts/load-test/docker-compose.load-test.yml');
+    const prod = load('deploy/docker-compose.prod.yml').services;
+    const mac = load('deploy/docker-compose.mac.yml').services;
+
+    it('is its own project, with no tunnel connector, proxy, edge network or env file', () => {
+        expect(stack.name).toBe('inkquisitor-loadtest');
+        expect(Object.keys(stack.services).sort()).toEqual(['migrate', 'pgbouncer', 'postgres', 'redis', 'web']);
+        expect(stack.networks).toBeUndefined();
+        for (const s of Object.values(stack.services)) {
+            expect(s.env_file).toBeUndefined();
+            expect(s.networks).toBeUndefined();
+        }
+        const text = fs.readFileSync(path.join(REPO, 'scripts/load-test/docker-compose.load-test.yml'), 'utf8');
+        expect(text).not.toMatch(/TUNNEL_TOKEN|INKQUISITOR_ENV_FILE|cloudflared\.env/);
+        expect(text.toLowerCase()).not.toContain(OPERATOR.domain.toLowerCase());
+    });
+
+    it('publishes one port, on loopback, and runs the stub and the test sign-in beside loopback URLs only', () => {
+        const ports = Object.values(stack.services).flatMap((s) => s.ports ?? []);
+        expect(ports).toEqual(['127.0.0.1:3100:3000']);
+        const env = stack.services.web.environment!;
+        expect(env.APP_URL).toBe('http://127.0.0.1:3100');
+        expect(env.NEXTAUTH_URL).toBe('http://127.0.0.1:3100');
+        expect(env.AUTH_TEST_SIGN_IN).toBe('1');
+        expect(env.AI_MODEL_STUB).toBe('1');
+        expect(env.NODE_ENV).toBe('production');
+    });
+
+    it('resembles production: its images, PgBouncer, the Mac\'s limit and heap, a scratch database named in DATABASE_URL', () => {
+        for (const n of ['postgres', 'pgbouncer', 'redis']) expect(stack.services[n].image).toBe(prod[n].image);
+        expect(stack.services.web.image!.split(':$')[0]).toBe(prod.web.image!.split(':$')[0]);
+        expect(stack.services.web.image).toMatch(/^ghcr\.io\/rodnapamet\/inkquisitor:\$\{INKQUISITOR_IMAGE_TAG:\?/);
+        expect(stack.services.web.mem_limit).toBe(mac.web.mem_limit);
+        expect(stack.services.web.environment!.NODE_OPTIONS).toBe((mac.web.environment as Record<string, string>).NODE_OPTIONS);
+        expect(stack.services.web.environment!.DATABASE_URL).toMatch(/@pgbouncer:5432\/inkquisitor_loadtest\?/);
+        expect(stack.services.web.environment!.DIRECT_DATABASE_URL).toMatch(/@postgres:5432\/inkquisitor_loadtest\?/);
+        expect((stack.services.postgres.environment as Record<string, string>).POSTGRES_DB).toBe('inkquisitor_loadtest');
+        expect((stack.services.pgbouncer.environment as Record<string, string>).DB_NAME).toBe('inkquisitor_loadtest');
+    });
+
+    it('the runbook says to run it before production takes traffic, never beside the live service', () => {
+        const doc = fs.readFileSync(path.join(REPO, 'docs/operations/load-test.md'), 'utf8');
+        expect(doc).toContain('scripts/load-test/docker-compose.load-test.yml');
+        expect(doc).toMatch(/before production takes traffic, or in a maintenance window/i);
+        expect(doc).toMatch(/never beside the live\s+service/i);
     });
 });

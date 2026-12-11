@@ -37,21 +37,30 @@ deployed service would refuse it anyway. The deployed service is never load-test
 
 ## Running it at a hundred
 
-On the Mac Mini (or any machine like it), against a production build of the commit being launched:
+**The recorded run resembles production.** It runs the published web image of the commit being launched, in a
+SCRATCH Compose project (`scripts/load-test/docker-compose.load-test.yml`, project `inkquisitor-loadtest`), behind
+PgBouncer, under the Mac Mini's container memory limit (1,280 MB) and V8 heap (`NODE_OPTIONS=--max-old-space-size=896`),
+against a scratch database named explicitly in `DATABASE_URL` (`inkquisitor_loadtest`). That project has no
+cloudflared (a second connector holding the tunnel's token would join production's tunnel and be sent live traffic),
+no Caddy, no env file, and publishes one port, on 127.0.0.1.
+
+**Run it before production takes traffic, or in a maintenance window with production stopped. Never beside the live
+service on the Mac Mini**: the two stacks together pass the memory OrbStack is given, and the load is taken from the
+authors' service.
 
 ```bash
-npm ci && npm run build
-# Postgres with pgvector and a password-protected Redis, as the compose stack runs them; then:
-npm run migrate:deploy
-
-APP_URL=http://127.0.0.1:3100 NEXTAUTH_URL=http://127.0.0.1:3100 \
-AUTH_TEST_SIGN_IN=1 AI_MODEL_STUB=1 AI_DISABLED=0 AI_MODEL_STUB_LATENCY_MS=15000 \
-DATABASE_URL=… REDIS_URL=… AUTH_SECRET=<random> DATA_ENCRYPTION_KEY=<random> \
-AV_SCAN_MODE=disabled FILE_STORAGE_ROOT=<a scratch folder> LOG_LEVEL=warn \
-  npx next start -H 127.0.0.1 -p 3100
+export INKQUISITOR_IMAGE_TAG=sha-<the commit being launched>
+export LOADTEST_POSTGRES_PASSWORD=$(openssl rand -hex 32) LOADTEST_REDIS_PASSWORD=$(openssl rand -hex 32) \
+       LOADTEST_AUTH_SECRET=$(openssl rand -base64 48) LOADTEST_DATA_ENCRYPTION_KEY=$(openssl rand -base64 48)
+docker compose -f scripts/load-test/docker-compose.load-test.yml up -d --wait web
 
 npm run load:http -- --target http://127.0.0.1:3100 --authors 100 --ramp-seconds 10 --out load-report.json
+
+docker compose -f scripts/load-test/docker-compose.load-test.yml down --volumes
 ```
+
+`LOADTEST_MODEL_LATENCY_MS` (default 15000) sets the stub's latency in that project. A run against `next start`
+from a checkout (the way the figures below were taken, on a Linux VM) is fine for development; it is not the record.
 
 - **`AI_MODEL_STUB_LATENCY_MS`** sets how long the stubbed model takes to answer (default 250 ms, at most 120000).
   Set a real model's latency (15000 is a fair balanced-tier figure): a round makes two calls, so its stream is held
@@ -99,6 +108,10 @@ the limit; run C's 950 MB was a process with no heap cap, whose collector simply
 the Mac's limits already sum to 11,008 MB of the 11,264 MB the compose test allows, so there is 256 MB to give and
 nothing measured asks for it. A real stream also holds an HTTPS connection to the model provider, which these runs do
 not (the model is stubbed in process).
+
+**Only interview rounds were measured at 128.** The research progress stream and the workspace export take slots from
+the same capacity (`takeStreamSlot` / `acquireStreamSlot`), and neither was part of these runs: a research run or an
+export held open beside a hundred interviews is not measured.
 
 **Before launch, run it on the Mac Mini** (the launch checklist's `load-test` gate is a RECORD): these are one Linux
 VM's figures, with the harness on the same machine.

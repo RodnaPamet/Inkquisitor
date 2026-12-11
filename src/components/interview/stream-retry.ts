@@ -7,16 +7,23 @@
  * budget, a ceiling, a pack, the model's minute — that one the author is told about, and decides), so nothing else is
  * tried again: a retry of a refusal is a second request the author did not make.
  *
- * The wait honours the server's `Retry-After` and never comes back sooner, backs off (doubling) and is capped, with a
- * little jitter on top so the authors refused together do not all come back in the same second. The number of tries
+ * The wait honours the server's `Retry-After` and never comes back sooner, backs off (doubling) and is capped, and the
+ * jitter goes on AFTER the cap, so the authors refused together do not all come back in the same second even once
+ * their waits have all reached it. The number of tries
  * is bounded; after the last, the page shows the refusal in words, as it did before.
  */
 
 /** How many times a refused stream is tried again before the page gives up and says so. */
 export const STREAM_CAPACITY_RETRIES_MAX = 5;
 
-/** The longest one wait may be, whatever the server or the back-off says. */
+/** The cap on one wait before its jitter, whatever the server or the back-off says. */
 export const STREAM_RETRY_DELAY_MAX_MS = 30_000;
+
+/** The jitter: up to this share of the wait, added after the cap. */
+export const STREAM_RETRY_JITTER = 0.2;
+
+/** The longest one wait can be: the cap and its whole jitter. */
+export const STREAM_RETRY_DELAY_CEILING_MS = Math.round(STREAM_RETRY_DELAY_MAX_MS * (1 + STREAM_RETRY_JITTER));
 
 /** The wait when the server named none (a refusal from a server older than 7.H-b). */
 export const STREAM_RETRY_DEFAULT_MS = 5_000;
@@ -37,12 +44,11 @@ export function shouldRetryStream(status: number, reason: string | null, retries
 
 /**
  * How long to wait before retry number `attempt` (1-based): the server's wait (or the default), doubled for each
- * retry before it, up to 20 % more at random, and never past `STREAM_RETRY_DELAY_MAX_MS`. Never less than the
- * server asked, unless that is itself past the cap.
+ * retry before it, capped at `STREAM_RETRY_DELAY_MAX_MS`, then up to `STREAM_RETRY_JITTER` more at random (so at
+ * most `STREAM_RETRY_DELAY_CEILING_MS`). Never less than the server asked, unless that is itself past the cap.
  */
 export function capacityRetryDelayMs(attempt: number, retryAfterMs: number | null, random: () => number = Math.random): number {
     const base = Math.max(1_000, retryAfterMs ?? STREAM_RETRY_DEFAULT_MS);
-    const backedOff = base * 2 ** Math.max(0, attempt - 1);
-    const jittered = backedOff * (1 + 0.2 * Math.min(1, Math.max(0, random())));
-    return Math.round(Math.min(STREAM_RETRY_DELAY_MAX_MS, jittered));
+    const capped = Math.min(STREAM_RETRY_DELAY_MAX_MS, base * 2 ** Math.max(0, attempt - 1));
+    return Math.round(capped * (1 + STREAM_RETRY_JITTER * Math.min(1, Math.max(0, random()))));
 }

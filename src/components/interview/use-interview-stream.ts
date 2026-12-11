@@ -30,7 +30,7 @@
  * (`phase: 'waiting'`). No other refusal is tried again. After the last try
  * the refusal is the turn's `error`, worded as before. Cancel stops the wait.
  */
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { parseSseData, type DraftQuestion, type InterviewStreamEvent, type PlannedField } from '@/lib/interview/stream-events';
 import type { InterviewView } from '@/lib/interview/api-client';
 import { capacityRetryDelayMs, retryAfterMsOf, shouldRetryStream, STREAM_CAPACITY_RETRIES_MAX } from './stream-retry';
@@ -38,7 +38,7 @@ import { capacityRetryDelayMs, retryAfterMsOf, shouldRetryStream, STREAM_CAPACIT
 export interface RoundStreamState {
     /** What the page says it is doing. A silent pause reads as a hang. */
     phase: 'idle' | 'connecting' | 'waiting' | 'planning' | 'thinking' | 'checking' | 'done';
-    /** While `phase` is `waiting`: which retry is next, of how many, and in how many seconds (7.H-b). */
+    /** While `phase` is `waiting`: which retry is next, of how many, and in how many seconds, counting down (7.H-b). */
     waiting: { attempt: number; of: number; seconds: number } | null;
     /** A new session's id, as soon as its row exists. */
     sessionId: string | null;
@@ -114,13 +114,23 @@ async function refusalOfResponse(res: Response): Promise<{ reason: string | null
     }
 }
 
-/** Wait `ms`, or less if `signal` aborts first. Never rejects. */
-function pause(ms: number, signal: AbortSignal): Promise<void> {
+/**
+ * Wait `ms`, or less if `signal` aborts first; never rejects. `onSecond` hears the whole seconds left, once a second,
+ * while `alive()` holds: the countdown stops with the wait (its end, or Cancel aborting it) and when the page that
+ * shows it has gone.
+ */
+function pause(ms: number, signal: AbortSignal, onSecond: (secondsLeft: number) => void, alive: () => boolean): Promise<void> {
     return new Promise((resolve) => {
         if (signal.aborted) return resolve();
+        const until = Date.now() + ms;
         const timer = setTimeout(done, ms);
+        const ticker = setInterval(() => {
+            if (!alive()) return clearInterval(ticker);
+            onSecond(Math.max(1, Math.ceil((until - Date.now()) / 1000)));
+        }, 1000);
         function done() {
             clearTimeout(timer);
+            clearInterval(ticker);
             signal.removeEventListener('abort', done);
             resolve();
         }
@@ -138,6 +148,15 @@ export function useInterviewStream() {
     const [state, setState] = useState<RoundStreamState>(IDLE_STREAM);
     const abortRef = useRef<AbortController | null>(null);
     const liveRef = useRef(0);
+    // Whether the hook is mounted: the waiting countdown stops ticking when it is not. (Unmounting does not cancel the
+    // stream here: the page defers its own cancel, so React's development double-mount does not kill a start.)
+    const mountedRef = useRef(true);
+    useEffect(() => {
+        mountedRef.current = true;
+        return () => {
+            mountedRef.current = false;
+        };
+    }, []);
 
     const cancel = useCallback(() => {
         const abort = abortRef.current;
@@ -189,7 +208,12 @@ export function useInterviewStream() {
                     // Every slot is held: wait as the server asks, backing off, then ask again (7.H-b).
                     const delay = capacityRetryDelayMs(retries + 1, retryAfterMsOf(res.headers.get('retry-after')));
                     update((s) => ({ ...s, phase: 'waiting', waiting: { attempt: retries + 1, of: STREAM_CAPACITY_RETRIES_MAX, seconds: Math.ceil(delay / 1000) } }));
-                    await pause(delay, abort.signal);
+                    await pause(
+                        delay,
+                        abort.signal,
+                        (seconds) => update((s) => (s.phase === 'waiting' && s.waiting ? { ...s, waiting: { ...s.waiting, seconds } } : s)),
+                        () => mountedRef.current,
+                    );
                     if (abort.signal.aborted) return local;
                     update((s) => ({ ...s, phase: 'connecting', waiting: null }));
                     continue;

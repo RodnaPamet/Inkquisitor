@@ -225,7 +225,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 `load-test` · RECORD · 7.H item 3
 
-**What you do.** Follow docs/operations/load-test.md: run `npm run load:http` with 100 authors (ten times the expected launch concurrency of about ten, owner decision 2026-12-11), streaming interview rounds included, on the Mac Mini itself (the figures in that doc are a Linux VM's), against a production build on loopback with the stubbed model at a real model's latency, and confirm stream capacity is enforced: every refusal named (429 STREAM_CAPACITY past it), every accepted stream completed, nothing failed or hung.
+**What you do.** Follow docs/operations/load-test.md: run `npm run load:http` with 100 authors (ten times the expected launch concurrency of about ten, owner decision 2026-12-11), streaming interview rounds included, on the Mac Mini itself (the figures in that doc are a Linux VM's) BEFORE production takes traffic or in a maintenance window with production stopped, never beside the live service: the published web image of the launch commit in the scratch Compose project `scripts/load-test/docker-compose.load-test.yml` (PgBouncer, the Mac's 1,280 MB limit and 896 MB heap, a scratch database named in DATABASE_URL, no tunnel connector), with the stubbed model at a real model's latency, and confirm stream capacity is enforced: every refusal named (429 STREAM_CAPACITY past it), every accepted stream completed, nothing failed or hung.
 
 **Evidence.** The load test's JSON report (`--out`) and its summary.
 

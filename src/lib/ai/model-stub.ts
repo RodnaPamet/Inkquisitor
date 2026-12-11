@@ -94,15 +94,25 @@ export function loopbackStubMode(e: Pick<AiEnvRecord, 'AI_MODEL_STUB' | 'ANTHROP
 }
 
 /**
- * How long the stub waits before it answers: `AI_MODEL_STUB_LATENCY_MS` when it is a whole number of milliseconds
- * from 0 to `STUB_LATENCY_MAX_MS`, else `STUB_LATENCY_MS`. Read only where the stub answers; `stubModelProblems`
- * refuses a value it would not read, so a typo never silently means the default.
+ * THE one reading of `AI_MODEL_STUB_LATENCY_MS`: trimmed, whole milliseconds from 0 to `STUB_LATENCY_MAX_MS`.
+ * `undefined` when unset or blank, `null` when set to anything else. The reader and the start-up check both use it,
+ * and the env module leaves the value's form to it, so the three cannot disagree.
+ */
+export function parseStubLatencyMs(raw: string | undefined): number | null | undefined {
+    const value = raw?.trim();
+    if (!value) return undefined;
+    if (!/^\d{1,6}$/.test(value)) return null;
+    const ms = Number(value);
+    return ms <= STUB_LATENCY_MAX_MS ? ms : null;
+}
+
+/**
+ * How long the stub waits before it answers: `AI_MODEL_STUB_LATENCY_MS` read by `parseStubLatencyMs`, else
+ * `STUB_LATENCY_MS`. Read only where the stub answers; `stubModelProblems` refuses, while the stub is on, a value it
+ * would not read, so a typo never silently means the default.
  */
 export function stubLatencyMs(e: Pick<AiEnvRecord, 'AI_MODEL_STUB_LATENCY_MS'>): number {
-    const raw = e.AI_MODEL_STUB_LATENCY_MS?.trim();
-    if (!raw || !/^\d{1,6}$/.test(raw)) return STUB_LATENCY_MS;
-    const ms = Number(raw);
-    return ms <= STUB_LATENCY_MAX_MS ? ms : STUB_LATENCY_MS;
+    return parseStubLatencyMs(e.AI_MODEL_STUB_LATENCY_MS) ?? STUB_LATENCY_MS;
 }
 
 /**
@@ -111,15 +121,14 @@ export function stubLatencyMs(e: Pick<AiEnvRecord, 'AI_MODEL_STUB_LATENCY_MS'>):
  * server; anywhere, it never sits beside a provider key.
  */
 export function stubModelProblems(e: AiEnvRecord & { readonly APP_URL?: string; readonly NEXTAUTH_URL?: string }): string[] {
-    const latency = e.AI_MODEL_STUB_LATENCY_MS?.trim();
-    const latencyProblem =
-        present(latency) && (!/^\d{1,6}$/.test(latency) || Number(latency) > STUB_LATENCY_MAX_MS)
+    const raw = e.AI_MODEL_STUB;
+    if (!present(raw) || raw.trim() === '0') return [];
+    if (raw.trim() !== '1') return ['AI_MODEL_STUB must be 1 or unset.'];
+    // The latency is the stub's own setting: judged only while the stub answers, by the reader's own parse.
+    const problems: string[] =
+        parseStubLatencyMs(e.AI_MODEL_STUB_LATENCY_MS) === null
             ? [`AI_MODEL_STUB_LATENCY_MS must be a whole number of milliseconds from 0 to ${STUB_LATENCY_MAX_MS}, or unset.`]
             : [];
-    const raw = e.AI_MODEL_STUB;
-    if (!present(raw) || raw.trim() === '0') return latencyProblem;
-    if (raw.trim() !== '1') return ['AI_MODEL_STUB must be 1 or unset.', ...latencyProblem];
-    const problems: string[] = [...latencyProblem];
     if (present(e.ANTHROPIC_API_KEY)) {
         problems.push('AI_MODEL_STUB=1 is set beside ANTHROPIC_API_KEY: the stubbed model never stands in for a configured provider. Unset one.');
     }

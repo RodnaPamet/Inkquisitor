@@ -16,6 +16,14 @@
  * `ignoredAlerts` (allowlisted). Adding a rules.tsv entry therefore cannot
  * turn a High green.
  *
+ * NARROWED IGNORES (Inkquisitor's addition, 7.H-b review). zap-baseline.py keys its rules file on the
+ * pluginId alone (zap_common.py `load_config`: an alertRef such as `10055-6` is never matched), and one
+ * pluginId emits many alerts: 10055 (CSP) raises style-src unsafe-inline, but also script-src unsafe-inline,
+ * unsafe-eval, wildcards, a missing frame-ancestors… An IGNORE of 10055 would silence all of them. So for a
+ * pluginId listed in NARROWED_IGNORES, this gate also fails on any alert of it, allowlisted or not, whose
+ * alertRef is not one of the refs named there. An alert with no alertRef (the core JSON report the hooked,
+ * non-Automation-Framework run writes may omit it) passes only under the exact name ZAP gives that alert.
+ *
  * A missing or unparseable report is also a failure: a scan that produced
  * no report is indistinguishable from a scan that found nothing, and the
  * point of this gate is that a green run means the check actually ran.
@@ -27,6 +35,20 @@ import { readFileSync } from 'node:fs';
 
 /** ZAP riskcode: 3 = High (the top of the scale; "Critical" is not emitted). */
 const HIGH_RISK_CODE = 3;
+
+/**
+ * pluginId → the only alerts its `.zap/rules.tsv` IGNORE is meant for, by alertRef (and the exact name, read only
+ * when a report carries no alertRef). 10055-6 is ZAP's "CSP: style-src unsafe-inline"
+ * (ContentSecurityPolicyScanRule, `buildStyleUnsafeInlineAlert`).
+ */
+const NARROWED_IGNORES = { '10055': { alertRefs: ['10055-6'], names: ['CSP: style-src unsafe-inline'] } };
+
+/** Whether an alert of a narrowed pluginId is one its IGNORE was written for. */
+const withinNarrowedIgnore = (alert, allowed) => {
+    const ref = String(alert.alertRef ?? '').trim();
+    if (ref !== '') return allowed.alertRefs.includes(ref);
+    return allowed.names.includes(String(alert.alert ?? alert.name ?? ''));
+};
 
 const reportPath = process.argv[2] || 'report_json.json';
 
@@ -63,6 +85,7 @@ const riskCodeOf = (alert) => {
 };
 
 const high = [];
+const wider = [];
 let scanned = 0;
 
 for (const site of sites) {
@@ -74,6 +97,11 @@ for (const site of sites) {
         [ignored, true],
     ]) {
         for (const alert of alerts) {
+            const pluginId = String(alert.pluginid ?? '');
+            const allowed = Object.hasOwn(NARROWED_IGNORES, pluginId) ? NARROWED_IGNORES[pluginId] : null;
+            if (allowed && !withinNarrowedIgnore(alert, allowed)) {
+                wider.push({ pluginId, alertRef: alert.alertRef ?? '(none)', name: alert.alert ?? alert.name ?? '(unnamed alert)' });
+            }
             if (riskCodeOf(alert) >= HIGH_RISK_CODE) {
                 high.push({
                     site: site['@name'] ?? '(unknown site)',
@@ -107,9 +135,19 @@ if (high.length > 0) {
     );
 }
 
+if (wider.length > 0) {
+    console.error(`ZAP narrowed-ignore gate: ${wider.length} alert(s) of a narrowed pluginId outside its allowed alertRefs:`);
+    for (const a of wider) console.error(`  - [${a.pluginId} / ${a.alertRef}] ${a.name}`);
+    fail(
+        `ZAP narrowed-ignore gate FAILED: an IGNORE line in .zap/rules.tsv covers more than the alert it was written ` +
+            `for. Fix the app, or triage the new alert and name its alertRef in NARROWED_IGNORES with a reason. ` +
+            `See docs/operations/dast.md ("The allowlist").`,
+    );
+}
+
 // Say what was checked, so a passing run is evidence the gate ran rather
 // than an ambiguous silence.
 console.log(
-    `ZAP HIGH+ gate PASSED: 0 High/Critical alerts across ${scanned} alert group(s) ` +
+    `ZAP HIGH+ gate PASSED: 0 High/Critical alerts, and no narrowed ignore widened, across ${scanned} alert group(s) ` +
         `in ${sites.length} site(s) from "${reportPath}".`,
 );

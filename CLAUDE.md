@@ -771,7 +771,8 @@ Phase 7.H-b (launch hardening: DAST and the load test) added:
 .github/workflows/dast.yml   → the nightly authenticated ZAP baseline scan (production build on loopback; actions by commit, ZAP by digest)
 .zap/                        → sign-in-and-seed.sh (test sign-in, rows, the masked cookie), seeds.txt (the URLs read as the author),
                                hooks.py (requests the seeds, keeps the spider off sign-out), rules.tsv (the allowlist), assert-no-high-risk.mjs
-scripts/load-test/           → harness.ts (pure: target rule, judging, percentiles, report, verdict), run.ts (npm run load:http)
+scripts/load-test/           → harness.ts (pure: target rule, judging, percentiles, report, verdict), run.ts (npm run load:http),
+                               docker-compose.load-test.yml (THE recorded run's scratch stack: the web image, PgBouncer, the Mac's limits)
 src/lib/ai/model-stub.ts     → AI_MODEL_STUB_LATENCY_MS (stubLatencyMs, stubMessagesFetchWith): the stub at a real model's latency
 src/lib/http/stream-capacity.ts, src/lib/errors/api.ts → 128 streams a process, Retry-After on a STREAM_CAPACITY 429 (owner, 2026-12-11)
 src/components/interview/stream-retry.ts → the interview page's bounded wait for a free slot (use-interview-stream, phase 'waiting')
@@ -2978,8 +2979,13 @@ the guard refused is passed over at once and counted there too. The
   (`MAX_STREAMS_GLOBAL`; it was 32, which left a third of a hundred streaming authors unserved at a real model's
   latency), and a `STREAM_CAPACITY` 429 carries `Retry-After` (`STREAM_RETRY_AFTER_SECONDS`, set by
   `withApiErrorHandling` from the refusal's `retryAfterSeconds` / `retryAfterMs`). The interview page waits it out
-  (`stream-retry.ts`: honours the wait, doubles, caps at 30 s, `STREAM_CAPACITY_RETRIES_MAX` tries, `phase: 'waiting'`
-  worded) and retries NOTHING else; after the last try the refusal is worded as before. The bounds are the owner's to
+  (`stream-retry.ts`: honours the wait, doubles, caps at 30 s then jitters, `STREAM_CAPACITY_RETRIES_MAX` tries,
+  `phase: 'waiting'` worded and counting down) and retries NOTHING else; after the last try the refusal is worded as
+  before. The RECORDED load test runs `scripts/load-test/docker-compose.load-test.yml` (the published web image,
+  PgBouncer, the Mac's memory limit and heap, a scratch database; no tunnel connector), before production takes
+  traffic or in a maintenance window, never beside the live service. zap-baseline keys `.zap/rules.tsv` on the
+  pluginId alone, so an IGNORE of a rule that raises several alerts is narrowed in the gate (`NARROWED_IGNORES` in
+  `.zap/assert-no-high-risk.mjs`: 10055 to 10055-6, the style-src alert), which fails on any other. The bounds are the owner's to
   move, and the load test is run again on the Mac Mini before launch (the `load-test` RECORD).
 - **Sanitising author text.** Every author-text write sanitises at the
   usecase layer before it is stored: plain text through `plainLine` /
