@@ -37,6 +37,10 @@
 # per-build tag and the line tag are the multi-platform index over exactly
 # those two, so neither is published unless both architectures passed.
 #
+# THIRD-PARTY ACTIONS BY COMMIT, and FIRST WRITE WINS for every immutable tag
+# (the per-architecture and per-build tags): a re-run keeps what is published
+# rather than replacing it. Only the line tag moves, by design (7.4 review).
+#
 # tests/unit/postgres-image.test.ts holds the order, the triggers, the
 # permissions and the tags.
 #
@@ -83,7 +87,7 @@ jobs:
             build_date: ${{ steps.decide.outputs.build_date }}
         steps:
             - name: Checkout
-              uses: actions/checkout@v7
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
             - name: Read the upstream and published base digests
               id: decide
@@ -180,13 +184,13 @@ jobs:
 
         steps:
             - name: Checkout
-              uses: actions/checkout@v7
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
             - name: Set up Docker Buildx
-              uses: docker/setup-buildx-action@v4
+              uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
             - name: Log in to GHCR
-              uses: docker/login-action@v4
+              uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
               with:
                   registry: ${{ env.REGISTRY }}
                   username: ${{ github.actor }}
@@ -198,7 +202,7 @@ jobs:
             # the exact digest `decide` read, so the base-digest label is true.
             # `no-cache` recompiles pgvector against that base every time.
             - name: Build the inkquisitor-postgres image (load locally, NO push)
-              uses: docker/build-push-action@v7
+              uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
               with:
                   context: deploy/postgres
                   file: deploy/postgres/Dockerfile
@@ -223,7 +227,7 @@ jobs:
             # vulnerabilities only. Trivy's own deadline is raised, as ci.yml
             # does, so a slow database download is not read as a finding.
             - name: "Gate: Trivy scan of the inkquisitor-postgres image (critical+high)"
-              uses: aquasecurity/trivy-action@v0.36.0
+              uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
               with:
                   image-ref: ${{ env.SCAN_REF }}
                   format: "table"
@@ -254,8 +258,13 @@ jobs:
                   ARCH_TAG="${BUILD_TAG}-${ARCH}"
 
                   docker image inspect "${SCAN_REF}" > /dev/null
-                  docker tag "${SCAN_REF}" "${ARCH_TAG}"
-                  docker push "${ARCH_TAG}"
+                  # First write wins: an architecture's tag already published is kept.
+                  if docker buildx imagetools inspect "${ARCH_TAG}" > /dev/null 2>&1; then
+                      echo "| \`${ARCH_TAG}\` | already published: kept |" >> "$GITHUB_STEP_SUMMARY"
+                  else
+                      docker tag "${SCAN_REF}" "${ARCH_TAG}"
+                      docker push "${ARCH_TAG}"
+                  fi
                   echo "pgvector=${PGVECTOR}" >> "$GITHUB_OUTPUT"
                   echo "build_tag=${BUILD_TAG}" >> "$GITHUB_OUTPUT"
                   echo "| \`${ARCH_TAG}\` | pushed |" >> "$GITHUB_STEP_SUMMARY"
@@ -271,10 +280,10 @@ jobs:
             packages: write
         steps:
             - name: Set up Docker Buildx
-              uses: docker/setup-buildx-action@v4
+              uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
             - name: Log in to GHCR
-              uses: docker/login-action@v4
+              uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
               with:
                   registry: ${{ env.REGISTRY }}
                   username: ${{ github.actor }}
@@ -290,7 +299,10 @@ jobs:
               run: |
                   set -euo pipefail
                   LINE="${REGISTRY}/${IMAGE_NAME}:${LINE_TAG}"
-                  docker buildx imagetools create --tag "${BUILD_TAG}" "${BUILD_TAG}-amd64" "${BUILD_TAG}-arm64"
+                  # First write wins for the build tag; the line tag moves to it.
+                  if ! docker buildx imagetools inspect "${BUILD_TAG}" > /dev/null 2>&1; then
+                      docker buildx imagetools create --tag "${BUILD_TAG}" "${BUILD_TAG}-amd64" "${BUILD_TAG}-arm64"
+                  fi
                   docker buildx imagetools create --tag "${LINE}" "${BUILD_TAG}"
                   # Both architectures, or nothing is reported published.
                   PLATFORMS=$(docker buildx imagetools inspect "${BUILD_TAG}" --format '{{json .Manifest}}' \

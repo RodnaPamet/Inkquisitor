@@ -10,6 +10,13 @@
 #   - TWO ARCHITECTURES (D47, 2026-12-11): linux/amd64 (the VM) and
 #     linux/arm64 (the Mac Mini, the primary host), each built on a runner of
 #     its own architecture, never under emulation.
+#   - THIRD-PARTY ACTIONS BY COMMIT. Every `uses:` names a full commit SHA
+#     (its release in a comment): a moved tag cannot change what runs with
+#     packages: write (7.4 review).
+#   - FIRST WRITE WINS. GHCR has no immutable-tag setting, so this workflow
+#     never overwrites one: each push and the index first ask whether the tag
+#     is published, and a published one is kept (a re-run publishes nothing
+#     new, and the bytes a host may already run are never replaced).
 #   - IMMUTABLE TAGS ONLY. Each architecture's bytes are pushed as
 #     `sha-<commit>-<arch>`; then `sha-<the full commit>`, the tag a deployment
 #     names (INKQUISITOR_IMAGE_TAG, set by deploy/apply.sh), is ONE index over
@@ -66,10 +73,10 @@ jobs:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: docker/setup-buildx-action@v4
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
           buildkitd-config-inline: |
             [registry."docker.io"]
@@ -78,7 +85,7 @@ jobs:
       # Loaded into this runner's daemon and nowhere else; the registry does
       # not see either image until the push step, downstream of both gates.
       - name: Build the app image (load locally, NO push)
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: Dockerfile
@@ -91,7 +98,7 @@ jobs:
             org.opencontainers.image.revision=${{ github.sha }}
           cache-from: type=gha,scope=inkquisitor-${{ matrix.arch }}
       - name: 'Gate: Trivy of the app image (CRITICAL,HIGH, fixable)'
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: inkquisitor:publish-${{ github.sha }}
           format: table
@@ -102,7 +109,7 @@ jobs:
           timeout: '15m'
 
       - name: Build the exporter image (load locally, NO push)
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: deploy/exporter/Dockerfile
@@ -115,7 +122,7 @@ jobs:
             org.opencontainers.image.revision=${{ github.sha }}
           cache-from: type=gha,scope=inkquisitor-exporter-${{ matrix.arch }}
       - name: 'Gate: Trivy of the exporter image (CRITICAL,HIGH, fixable)'
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: inkquisitor-exporter:publish-${{ github.sha }}
           format: table
@@ -126,7 +133,7 @@ jobs:
           timeout: '15m'
 
       - name: Log in to GHCR
-        uses: docker/login-action@v4
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
@@ -145,6 +152,11 @@ jobs:
             LOCAL="${pair%%:*}:publish-${GITHUB_SHA}"
             REMOTE="${REGISTRY}/${pair#*:}:${TAG}"
             docker image inspect "${LOCAL}" > /dev/null
+            # First write wins: a tag already published is never replaced.
+            if docker buildx imagetools inspect "${REMOTE}" > /dev/null 2>&1; then
+              echo "| \`${REMOTE}\` | already published: kept |" >> "$GITHUB_STEP_SUMMARY"
+              continue
+            fi
             docker tag "${LOCAL}" "${REMOTE}"
             docker push "${REMOTE}"
             echo "| \`${REMOTE}\` | pushed |" >> "$GITHUB_STEP_SUMMARY"
@@ -160,9 +172,9 @@ jobs:
       contents: read
       packages: write
     steps:
-      - uses: docker/setup-buildx-action@v4
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Log in to GHCR
-        uses: docker/login-action@v4
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
@@ -176,7 +188,10 @@ jobs:
           TAG="sha-${GITHUB_SHA}"
           for image in "${APP_IMAGE}" "${EXPORTER_IMAGE}"; do
             REMOTE="${REGISTRY}/${image}:${TAG}"
-            docker buildx imagetools create --tag "${REMOTE}" "${REMOTE}-amd64" "${REMOTE}-arm64"
+            # First write wins: an index already published is checked, never replaced.
+            if ! docker buildx imagetools inspect "${REMOTE}" > /dev/null 2>&1; then
+              docker buildx imagetools create --tag "${REMOTE}" "${REMOTE}-amd64" "${REMOTE}-arm64"
+            fi
             PLATFORMS=$(docker buildx imagetools inspect "${REMOTE}" --format '{{json .Manifest}}' \
               | python3 -I -c 'import json, sys; print(" ".join(sorted(m["platform"]["architecture"] for m in json.load(sys.stdin)["manifests"] if m.get("platform", {}).get("os") == "linux")))')
             if [ "${PLATFORMS}" != "amd64 arm64" ]; then

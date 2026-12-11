@@ -87,4 +87,22 @@ describe('.github/workflows/app-images.yml', () => {
         expect([...new Set(text.match(/secrets\.[A-Z_]+/g))]).toEqual(['secrets.GITHUB_TOKEN']);
         expect(text).not.toMatch(/\bvars\./);
     });
+
+    it('runs every third-party action by full commit SHA, with its release in a comment (7.4 review)', () => {
+        const uses = text.split('\n').filter((l) => /^\s*(- )?uses: /.test(l));
+        expect(uses.length).toBeGreaterThan(0);
+        for (const l of uses) expect(l.trim()).toMatch(/uses: [a-z0-9-]+\/[a-z0-9-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$/);
+    });
+
+    it('never overwrites a published tag: each push and the index ask first, and keep what is there (first write wins)', () => {
+        const push = steps.find((s) => (s.run ?? '').includes('docker push'))!.run!;
+        const ask = push.indexOf('if docker buildx imagetools inspect "${REMOTE}"');
+        expect(ask).toBeGreaterThan(0);
+        expect(ask).toBeLessThan(push.indexOf('docker push'));
+        expect(push.slice(ask, push.indexOf('docker push'))).toContain('continue');
+        const index = wf.jobs.index.steps.find((s) => (s.run ?? '').includes('imagetools create'))!.run!;
+        const guard = index.indexOf('if ! docker buildx imagetools inspect "${REMOTE}"');
+        expect(guard).toBeGreaterThan(0);
+        expect(guard).toBeLessThan(index.indexOf('docker buildx imagetools create'));
+    });
 });

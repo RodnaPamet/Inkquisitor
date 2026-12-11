@@ -272,6 +272,24 @@ describe('the publish workflow — weekly, on an upstream digest move and on dis
         expect(index.includes('[ "${PLATFORMS}" != "amd64 arm64" ]')).toBe(true);
         expect(`${push}${index}`.includes(':latest')).toBe(false);
     });
+
+    it('never overwrites an immutable tag (first write wins); only the line tag moves', () => {
+        const push = job.steps.find((s) => s.name === 'Push the scanned image')?.run ?? '';
+        const ask = push.indexOf('if docker buildx imagetools inspect "${ARCH_TAG}"');
+        expect(ask).toBeGreaterThan(0);
+        expect(ask).toBeLessThan(push.indexOf('docker push'));
+        const index = wf.jobs['publish-index'].steps.find((s) => s.name === 'Push the index')?.run ?? '';
+        const guard = index.indexOf('if ! docker buildx imagetools inspect "${BUILD_TAG}"');
+        expect(guard).toBeGreaterThan(0);
+        expect(guard).toBeLessThan(index.indexOf('--tag "${BUILD_TAG}"'));
+    });
+
+    it('runs every third-party action by full commit SHA, with its release in a comment (7.4 review)', () => {
+        const text = read(PUBLISH);
+        const uses = text.split('\n').filter((l) => /^\s*(- )?uses: /.test(l));
+        expect(uses.length).toBeGreaterThan(0);
+        for (const l of uses) expect(l.trim()).toMatch(/uses: [a-z0-9-]+\/[a-z0-9-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$/);
+    });
 });
 
 describe('the gate is the same in CI and in the publish', () => {
