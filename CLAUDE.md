@@ -761,6 +761,18 @@ docs/user/{the-bible,interviews,reviewing-proposals,story-maps,manuscript,resear
 tests/integration/ai-use-record.test.ts; tests/rendered/{legal-pages,ai-use-record-card}.test.tsx; tests/e2e/public-pages.spec.ts
 ```
 
+Phase 7.H-a (launch hardening: abuse, billing edge cases and GDPR, D48) added:
+
+```
+src/lib/security/sign-up-rate-limit.ts → SIGN_UP_LIMIT (5 new accounts an hour per client address), reserved first in the shared
+                               store (Upstash / Redis / memory, the prose checks' Lua window); `?error=SignUpThrottled`
+src/lib/ai/model-refusal.ts  → MODEL_REFUSED (client-safe): every surface an author starts a model feature from words a refusal plainly
+src/components/billing/PaymentNoticeBanner.tsx; getPaymentNotice (billing.ts) → the OWNER's payment banner (PAST_DUE / UNPAID)
+prisma/migrations/…_launch_hardening_a → BillingAccount status UNPAID, GapHunt unranked reason MODEL_REFUSED (CHECKs widened)
+tests/guards/model-calls-pass-the-ledger.test.ts → only the usecase wrapper reaches the model-call cores, so every call meets the ceiling
+docs/legal/{dpa,records-of-processing}.md → the DPA and Art. 30 records, DRAFTS pending legal review (not published)
+```
+
 ## Rules every change obeys
 
 These are `docs/ROADMAP.md` section 3, restated. The roadmap is authoritative
@@ -2946,6 +2958,29 @@ the guard refused is passed over at once and counted there too. The
   `tests/unit/help-site-page-guides.test.ts` maps each `page.tsx` route to a published guide and a phrase it must
   hold, or to `EXEMPT` with a reason; a new page fails until triaged. Every `docs/user/` page is published (an
   unlisted guide fails) and names no source path, API route, source file or permission key.
+- **Launch hardening: abuse, billing and GDPR (7.H-a; D48).** SIGN-UP THROTTLING: provisioning a NEW account (the
+  last branch of `resolveSocialSignIn`'s `resolveByProvedEmail`, never a sign-in to an existing or linked account, never
+  the test sign-in) first reserves one of `SIGN_UP_LIMIT` (5 an hour) for the client address (`requestClientKey`:
+  `clientRateLimitKeyFrom` over the request's headers), atomically, in the store every process shares
+  (`sharedWindowStoreKind`: Upstash, Redis in production, memory; a failing store degrades to memory, never to no
+  limit); refused, nothing is written and the sign-in callback sends `/login?error=SignUpThrottled` (worded
+  `auth.errors.throttled`). Off where the rate tiers are off; counted `auth.sign_ups.throttled`, logged as a code.
+  MODEL REFUSALS: a call the model declines is 2.1's `MODEL_REFUSED`; every surface an author starts a model feature
+  from words it with `ai.modelRefused` (a round's PROVIDER_FAILURE stop with `stopDetail.modelRefused`, a rephrase's 409,
+  a reconcile or research run's `modelRefused` view, a material's 409, the stress test's view, the gap hunt's unranked
+  reason, a source's count of declined passages, which yield nothing and are not retried); a new author-started model
+  surface does the same. THE CEILING: only `src/app-layer/usecases/model-calls.ts` reaches the model-call cores as a
+  value and only the cores name `clientForRun` (`tests/guards/model-calls-pass-the-ledger.test.ts`), so every call
+  meets the workspace's stored ceiling (Free's $2) and every share of it is a fraction resolved under the spend lock.
+  PAYMENTS (D48): `past_due` keeps the paid plan; `unpaid` is stored `UNPAID` and is FREE with the subscription KEPT
+  (paying its invoice brings the plan back; a new checkout is refused SUBSCRIPTION_ACTIVE, the portal is the way);
+  cancelled or deleted is FREE and lets it go; books past FREE's limit are read-only through the #97 seam, never
+  deleted. `getPaymentNotice` answers the banner for `workspace.billing` alone, null (no denial, no audit row) for
+  everyone else, so no other member or collaborator learns the billing state (D46). A REFUND is manual:
+  `charge.refunded` is claimed in `StripeEvent` and IGNORED_TYPE, nothing else moves; the runbook is
+  `docs/operations/incident-response.md`. GDPR: `docs/legal/` holds DRAFTS pending legal review, not on the help site;
+  their facts cite the constants they come from, every open question is marked [COUNSEL], and nothing there may be
+  stated as decided until counsel has read it.
 - **Sanitising author text.** Every author-text write sanitises at the
   usecase layer before it is stored: plain text through `plainLine` /
   `plainBlock` (`src/lib/bible/text.ts`, over `sanitizePlainText`), rich text
