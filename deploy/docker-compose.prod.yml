@@ -276,7 +276,7 @@ services:
         mem_limit: 2048m
         cpus: 1.5
         # The immutable per-build tag and its digest (.github/workflows/postgres-image.yml), never the moving line tag.
-        image: ghcr.io/rodnapamet/inkquisitor-postgres:16-alpine-pgvector0.8.7-20261209-880b4ab3a@sha256:fa8398c6fb40b7c751bbe8a7a8fb32b2a9872103546a486ddd00420cef270b44
+        image: ghcr.io/rodnapamet/inkquisitor-postgres:16-alpine-pgvector0.8.7-20261211-9621d73f9@sha256:6c4741f7a85c34e6e96ff0531652530c89c5c6c95e050a112c5b16d8bb25357a
         restart: unless-stopped
         environment:
             POSTGRES_USER: postgres
