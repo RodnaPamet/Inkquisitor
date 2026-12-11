@@ -454,6 +454,20 @@ or an earlier model is:
    where 7.4 was built. The arm64 and amd64 builds run the same model at the same revision, but their arithmetic is not
    bit-identical, so calibrate on the host that serves.
 
+## Stripe's webhook and its settings
+
+In Stripe's dashboard (Developers → Webhooks), the endpoint is `https://prosveta.club/api/stripe/webhook`; its signing
+secret is `STRIPE_WEBHOOK_SECRET`. Enable exactly these events: the six the product applies
+(`APPLIED_EVENT_TYPES` in `src/app-layer/usecases/stripe-webhook.ts`) — `checkout.session.completed`,
+`customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`,
+`invoice.payment_failed` — and `charge.refunded`, which is recorded and never acted on (D48). Any other type is
+acknowledged and recorded too, so enabling more costs nothing but noise.
+
+Under Billing → Revenue recovery (retries), the setting for when every retry has failed must be **mark the
+subscription as unpaid** or **cancel the subscription**, never **leave the subscription past-due**: a past-due
+subscription keeps its paid plan (D48), so "leave past-due" would keep it for ever. Unpaid moves the workspace to Free
+until the invoice is paid; cancel moves it to Free and ends the subscription (`docs/operations/incident-response.md`).
+
 ## First-time setup on the Mac Mini, in order
 
 The owner's actions, once:

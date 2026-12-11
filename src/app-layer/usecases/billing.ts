@@ -32,7 +32,7 @@ import { priceFor } from '@/lib/ai/pricing';
 import { modelForTier } from '@/lib/ai/tiers';
 import { billingMode, priceIdFor, type BillingEnvRecord } from '@/lib/billing/billing-config';
 import { PAID_PLANS, PLAN_FEATURES, PLAN_TABLE, PLANS, planCeilingMicroUsd, planLimit, type PaidPlan } from '@/lib/billing/plans';
-import { WRITABLE_BOOKS_LISTED_MAX, type BillingPageView, type PlanAccess, type PlanOffer, type UsageMeter, type WritableBooksView } from '@/lib/billing/view';
+import { WRITABLE_BOOKS_LISTED_MAX, type BillingPageView, type PaymentNotice, type PlanAccess, type PlanOffer, type UsageMeter, type WritableBooksView } from '@/lib/billing/view';
 import { runInWorkspaceContext, runWithoutRls, type PrismaTx } from '@/lib/db/rls-middleware';
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors/types';
 import { stripeGateway, type PriceView, type StripeGateway } from '@/lib/stripe';
@@ -101,6 +101,20 @@ export async function getPlanAccess(ctx: WorkspaceRequestContext, deps: Pick<Bil
     if (!ctx.permissions.workspace.shared) return null;
     const plan = await runInWorkspaceContext(ctx, (db) => effectivePlanIn(db, ctx.workspaceId, deps.env ?? env));
     return { plan, canManageBilling: ctx.permissions.workspace.billing };
+}
+
+/**
+ * The payment banner a workspace page shows its viewer (D48, owner decision 2026-12-11), or null. Only a member who
+ * manages billing (`workspace.billing`, the OWNER) is ever told: anyone else gets null without a denial (no AUTHZ_DENIED
+ * row — a page asking is not an attempt), so no other member and no collaborator learns the workspace's billing state
+ * or a plan's name (D46). SaaS only; read from the stored account, never from Stripe.
+ */
+export async function getPaymentNotice(ctx: WorkspaceRequestContext, deps: Pick<BillingDeps, 'env'> = {}): Promise<PaymentNotice | null> {
+    if (!ctx.permissions.workspace.billing) return null;
+    if (billingMode(deps.env ?? env) !== 'SAAS') return null;
+    const account = await runInWorkspaceContext(ctx, (db) => BillingRepository.find(db, ctx.workspaceId));
+    if (!account?.stripeCustomerId) return null;
+    return account.status === 'PAST_DUE' || account.status === 'UNPAID' ? account.status : null;
 }
 
 /** The Billing page (OWNER). */

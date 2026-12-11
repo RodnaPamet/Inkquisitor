@@ -42,8 +42,12 @@ import { DomainError } from '@/lib/errors/types';
 import { billingMode, planOfPriceId, type BillingEnvRecord } from '@/lib/billing/billing-config';
 import { isPaidPlan, type PaidPlan, type Plan } from '@/lib/billing/plans';
 
-/** The subscription states the account stores (`BillingAccount.status`; CHECK). */
-export const BILLING_STATUSES = ['NONE', 'ACTIVE', 'TRIALING', 'PAST_DUE', 'CANCELED', 'INCOMPLETE'] as const;
+/**
+ * The subscription states the account stores (`BillingAccount.status`; CHECK). `PAST_DUE` is a failed renewal Stripe is
+ * still retrying (the plan stays); `UNPAID` is one Stripe stopped retrying while keeping the subscription (the workspace
+ * is on Free until the invoice is paid; D48, 7.H-a).
+ */
+export const BILLING_STATUSES = ['NONE', 'ACTIVE', 'TRIALING', 'PAST_DUE', 'UNPAID', 'CANCELED', 'INCOMPLETE'] as const;
 export type BillingStatus = (typeof BILLING_STATUSES)[number];
 
 /** A subscription as the webhook applies it. */
@@ -140,8 +144,10 @@ export function statusOf(stripeStatus: string): BillingStatus {
         case 'trialing':
             return 'TRIALING';
         case 'past_due':
-        case 'unpaid':
             return 'PAST_DUE';
+        // Stripe gave up retrying and kept the subscription (D48: the workspace drops to Free until it is paid).
+        case 'unpaid':
+            return 'UNPAID';
         case 'canceled':
         case 'incomplete_expired':
             return 'CANCELED';
@@ -153,8 +159,8 @@ export function statusOf(stripeStatus: string): BillingStatus {
 
 /**
  * The plan a subscription in this state entitles its workspace to. A paying state (active, trialing, past due — a
- * failed renewal keeps the plan while Stripe retries; 7.H item 5 decides what happens then) keeps the plan its price
- * buys; every other state is FREE. Entitlements read the stored plan alone, so this is what moves a workspace down.
+ * failed renewal keeps the plan while Stripe retries, D48) keeps the plan its price buys; every other state is FREE,
+ * `UNPAID` included (Stripe has stopped retrying: D48, owner decision 2026-12-11). Entitlements read the stored plan alone, so this is what moves a workspace down.
  */
 export function planForSubscription(sub: Pick<LiveSubscription, 'status' | 'paidPlan'>): Plan {
     const paying = sub.status === 'ACTIVE' || sub.status === 'TRIALING' || sub.status === 'PAST_DUE';

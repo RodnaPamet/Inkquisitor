@@ -124,6 +124,11 @@ function SourceCard({ source, slug, canEdit, onChanged, onRemove }: { source: So
             ) : source.outcome && source.outcome !== 'OK' ? (
                 <p className="text-sm text-content-muted">{t.has(`outcome.${source.outcome}`) ? t(`outcome.${source.outcome}`) : t('outcome.generic')}</p>
             ) : null}
+            {source.modelRefused > 0 ? (
+                <p className="text-sm text-content-warning" data-testid="source-model-refused">
+                    {t('modelRefused', { count: source.modelRefused })}
+                </p>
+            ) : null}
             {live ? (
                 <p className="text-sm text-content-muted" role="status" aria-live="polite">
                     {t('progress', { done: source.chunksDone, total: source.chunkCount })}

@@ -259,6 +259,18 @@ describe('the refusals, each writing nothing', () => {
         expect((await counts(ctx.workspaceId)).versions).toBe(0);
     });
 
+    it('7.H-a: a draft the model DECLINES is 409 MODEL_REFUSED, worded plainly, with nothing written', async () => {
+        const undo = setFakeApiKey();
+        try {
+            const api = fakeAnthropic([{ kind: 'text', text: '', stopReason: 'refusal' }]);
+            expect(await refusal(draftMaterial(ctx, bookId, 'BLURB', { confirmWorstCaseMicroUsd: 10_000_000 }, deps(api)))).toMatchObject({ status: 409, reason: 'MODEL_REFUSED' });
+            expect(await prisma.aiCallLog.findFirstOrThrow({ where: { workspaceId: ctx.workspaceId, purpose: 'materials.blurb' }, orderBy: { createdAt: 'desc' } })).toMatchObject({ errorCode: 'MODEL_REFUSED' });
+        } finally {
+            undo();
+        }
+        expect((await counts(ctx.workspaceId)).versions).toBe(0);
+    });
+
     it('a kind that is not a book material, and a slug that names nothing, are 404', async () => {
         expect(await refusal(saveMaterialAnswers(ctx, bookId, 'AUTHOR_BIO', { answers: [{ key: 'credentials', text: 'x' }] }))).toMatchObject({ status: 404 });
         expect(await refusal(listMaterialVersions(ctx, bookId, 'logline', {}))).toMatchObject({ status: 404 });

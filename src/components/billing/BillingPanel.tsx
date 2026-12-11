@@ -90,7 +90,7 @@ export function BillingPanel({ workspaceSlug, initial, checkout }: { workspaceSl
                     </p>
                 ) : (
                     <p className="text-sm text-content-muted">
-                        {t(`status.${(['NONE', 'ACTIVE', 'TRIALING', 'PAST_DUE', 'CANCELED', 'INCOMPLETE'] as const).find((s) => s === view.status) ?? 'NONE'}`)}
+                        {t(`status.${(['NONE', 'ACTIVE', 'TRIALING', 'PAST_DUE', 'UNPAID', 'CANCELED', 'INCOMPLETE'] as const).find((s) => s === view.status) ?? 'NONE'}`)}
                         {view.currentPeriodEnd ? ` ${t('periodEnds', { date: format.dateTime(new Date(view.currentPeriodEnd), { dateStyle: 'medium' }) })}` : ''}
                     </p>
                 )}

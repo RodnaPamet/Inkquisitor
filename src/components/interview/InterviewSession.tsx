@@ -88,6 +88,7 @@ export function InterviewSession(props: InterviewSessionProps) {
     const tPersona = useTranslations('interview.personas');
     const tScope = useTranslations('interview.scope');
     const stopMessage = useStopMessage();
+    const tAi = useTranslations('ai');
     const errorMessage = useInterviewErrorMessage(kindLabels);
     const stream = useInterviewStream();
 
@@ -228,20 +229,22 @@ export function InterviewSession(props: InterviewSessionProps) {
     }
 
     /** Keep the list of rounds whose reconcile did not run to its end in step with the runs just made. */
-    function noteReconcileRuns(runs: ReadonlyArray<{ roundNumber: number; status: string; outcome: string | null }>) {
+    function noteReconcileRuns(runs: ReadonlyArray<{ roundNumber: number; status: string; outcome: string | null; modelRefused?: boolean }>) {
         if (runs.length === 0) return;
         setReconcileAttention((before) => {
-            const next = new Map(before.map((r) => [r.roundNumber, r.outcome] as const));
+            const next = new Map(before.map((r) => [r.roundNumber, r] as const));
             for (const r of runs) {
-                if (r.status === 'FAILED' || r.status === 'REFUSED') next.set(r.roundNumber, r.outcome);
+                if (r.status === 'FAILED' || r.status === 'REFUSED') next.set(r.roundNumber, { roundNumber: r.roundNumber, outcome: r.outcome, modelRefused: r.modelRefused === true });
                 else next.delete(r.roundNumber);
             }
-            return [...next.entries()].sort(([a], [b]) => a - b).map(([roundNumber, outcome]) => ({ roundNumber, outcome }));
+            return [...next.values()].sort((a, b) => a.roundNumber - b.roundNumber);
         });
     }
-    // A round refused for the session's token budget cannot be helped by running it again.
-    const rerunnableRounds = reconcileAttention.filter((r) => r.outcome !== 'TOKEN_BUDGET').map((r) => r.roundNumber);
+    // A round refused for the session's token budget cannot be helped by running it again, nor can one the model
+    // declined (7.H-a): it would be declined, and charged, again.
+    const rerunnableRounds = reconcileAttention.filter((r) => r.outcome !== 'TOKEN_BUDGET' && !r.modelRefused).map((r) => r.roundNumber);
     const budgetSpentRounds = reconcileAttention.filter((r) => r.outcome === 'TOKEN_BUDGET').map((r) => r.roundNumber);
+    const declinedRounds = reconcileAttention.filter((r) => r.modelRefused).map((r) => r.roundNumber);
 
     async function finishRound() {
         if (!ids || !round) return;
@@ -415,6 +418,11 @@ export function InterviewSession(props: InterviewSessionProps) {
                         <Link className="text-content-emphasis underline" href={APP_ROUTES.interviewReview(workspaceSlug, book.id, sessionId)}>
                             {t('reconcileNotRunLink')}
                         </Link>
+                    </p>
+                ) : null}
+                {declinedRounds.length > 0 ? (
+                    <p className="rounded-lg border border-border-default bg-bg-subtle p-3 text-sm text-content-default" role="status" data-testid="reconcile-model-refused">
+                        {t('reconcileModelRefused', { count: declinedRounds.length, rounds: declinedRounds.join(', ') })} {tAi('modelRefused')}
                     </p>
                 ) : null}
                 {budgetSpentRounds.length > 0 ? (

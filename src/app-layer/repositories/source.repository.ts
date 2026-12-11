@@ -44,6 +44,8 @@ const SOURCE_SELECT = {
     heartbeatAt: true,
     finishedAt: true,
     library: { select: LIBRARY_SELECT },
+    // Phase 7.H-a: the passages the model DECLINED, counted from the chunks so a resume never forgets them.
+    _count: { select: { chunks: { where: { unreadableReason: 'MODEL_REFUSED' } } } },
 } as const satisfies Prisma.SourceSelect;
 export type SourceRow = Prisma.SourceGetPayload<{ select: typeof SOURCE_SELECT }>;
 
@@ -257,8 +259,11 @@ export const SourceChunkRepository = {
         const r = await db.sourceChunk.updateMany({ where: { workspaceId, id, extractedAt: null }, data: { extractedAt: at } });
         return r.count === 1;
     },
-    /** Mark a chunk read that can never be read, with why (#57 item 2): the rest of the source completes. */
-    async markUnreadable(db: Db, workspaceId: string, id: string, at: Date, reason: 'REPEATS_PROMPT'): Promise<boolean> {
+    /**
+     * Mark a chunk read that can never be read, with why (#57 item 2): the rest of the source completes. REPEATS_PROMPT:
+     * it would repeat the prompt; MODEL_REFUSED (7.H-a): the model declined it, and would again.
+     */
+    async markUnreadable(db: Db, workspaceId: string, id: string, at: Date, reason: 'REPEATS_PROMPT' | 'MODEL_REFUSED'): Promise<boolean> {
         const r = await db.sourceChunk.updateMany({ where: { workspaceId, id, extractedAt: null }, data: { extractedAt: at, unreadableReason: reason } });
         return r.count === 1;
     },

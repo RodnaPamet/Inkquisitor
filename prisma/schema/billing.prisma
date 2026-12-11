@@ -36,7 +36,7 @@ model BillingAccount {
   stripeSubscriptionId String?
   /// `FREE`, `AUTHOR` or `PRO` (CHECK; `src/lib/billing/plans.ts` is the code table).
   plan                 String    @default("FREE")
-  /// The subscription's state as a code: `NONE`, `ACTIVE`, `TRIALING`, `PAST_DUE`, `CANCELED`, `INCOMPLETE` (CHECK).
+  /// The subscription's state as a code: `NONE`, `ACTIVE`, `TRIALING`, `PAST_DUE`, `UNPAID`, `CANCELED`, `INCOMPLETE` (CHECK).
   status               String    @default("NONE")
   /// THE STORED CEILING: the workspace's monthly AI spend cap in micro-dollars, which the ledger reads. Written with
   /// every plan change (the plan's cap, D43 item 2), so a change moves the current month's ceiling at once. NULL reads

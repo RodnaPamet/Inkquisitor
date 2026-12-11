@@ -25,12 +25,13 @@ import { closeRound, nextRound, startInterview } from '@/app-layer/usecases/inte
 import { requestExport } from '@/app-layer/usecases/exports';
 import { exportBiblePdf } from '@/app-layer/usecases/bible-export';
 import { executeStressTest, getStressTest, getStressTestPage, startStressTest } from '@/app-layer/usecases/stress-tests';
-import { getBillingPage, getUsageMeter, openPortal, setWritableBooks, startCheckout } from '@/app-layer/usecases/billing';
+import { getBillingPage, getPaymentNotice, getUsageMeter, openPortal, setWritableBooks, startCheckout } from '@/app-layer/usecases/billing';
 import { handleStripeWebhook } from '@/app-layer/usecases/stripe-webhook';
 import { questionAllowance } from '@/app-layer/usecases/entitlements';
 import { workspaceCeilingMicroUsd } from '@/app-layer/usecases/workspace-ceiling';
 import { modelBudgetState, resolveShareIn } from '@/app-layer/usecases/model-calls';
 import { nightShareFor } from '@/app-layer/usecases/night-share';
+import { backfillMonthlyShare, backfillShare } from '@/app-layer/usecases/bible-facts';
 import { UsageRepository } from '@/app-layer/repositories/billing.repository';
 import { periodStartOf } from '@/lib/ai/call-record';
 import { PANEL_PERSONA_KEYS } from '@/lib/interview/vocabulary';
@@ -39,7 +40,9 @@ import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { fakeGenerator } from '../helpers/fake-question-generator';
 import { stubQuestionEmbedder } from '../helpers/interview';
 import { FakeStripe, signedEvent, subscriptionObject, TEST_BILLING_ENV, TEST_PRICE_AUTHOR, TEST_PRICE_PRO } from '../helpers/fake-stripe';
-import { createAccount, workspaceCtx } from '../helpers/workspaces';
+import { addMember, createAccount, createBareUser, workspaceCtx } from '../helpers/workspaces';
+import { permissionsFor } from '@/lib/permissions';
+import { COLLABORATOR_KINDS } from '@/lib/collaboration/vocabulary';
 import { MOUNTED, runStressTest, scriptedTester } from '../helpers/interrogation';
 import { setFakeApiKey } from '../helpers/fake-anthropic';
 
@@ -590,6 +593,124 @@ describe('SaaS mode: checkout, the portal and the webhook', () => {
         fake.failWith = null;
         expect(await handleStripeWebhook(evt.payload, evt.signature, deps)).toEqual({ outcome: 'APPLIED' });
         expect((await prisma.billingAccount.findUniqueOrThrow({ where: { workspaceId: ctx.workspaceId } })).plan).toBe('AUTHOR');
+    });
+
+    /** A workspace on PRO through the webhook, as a real checkout leaves it. */
+    async function onPro(fake: FakeStripe) {
+        const out = await checkedOut(fake);
+        const sub = `sub_${randomBytes(6).toString('hex')}`;
+        fake.subscriptions.set(sub, subscriptionObject({ id: sub, customer: out.customer, status: 'active', price: TEST_PRICE_PRO }));
+        const done = signedEvent({ id: `evt_${randomBytes(6).toString('hex')}`, type: 'checkout.session.completed', object: { id: `cs_${randomBytes(4).toString('hex')}`, customer: out.customer, subscription: sub } });
+        expect(await handleStripeWebhook(done.payload, done.signature, out.deps)).toEqual({ outcome: 'APPLIED' });
+        return { ...out, sub };
+    }
+
+    /** Stripe moves the subscription to `status` and tells us with `type`. */
+    async function stripeSays(fake: FakeStripe, deps: { gateway: () => ReturnType<FakeStripe['gateway']> }, input: { sub: string; customer: string; status: string; type: string }) {
+        fake.subscriptions.set(input.sub, subscriptionObject({ id: input.sub, customer: input.customer, status: input.status, price: TEST_PRICE_PRO }));
+        const object =
+            input.type.startsWith('invoice.')
+                ? { id: `in_${randomBytes(4).toString('hex')}`, object: 'invoice', customer: input.customer, parent: { subscription_details: { subscription: input.sub } } }
+                : subscriptionObject({ id: input.sub, customer: input.customer, status: input.status, price: TEST_PRICE_PRO });
+        const evt = signedEvent({ id: `evt_${randomBytes(6).toString('hex')}`, type: input.type, object });
+        return handleStripeWebhook(evt.payload, evt.signature, deps);
+    }
+
+    it('D48: a failed renewal keeps the paid plan while Stripe retries, and only the OWNER is told', async () => {
+        const fake = new FakeStripe();
+        const { ctx, customer, deps, sub } = await onPro(fake);
+        expect(await getPaymentNotice(ctx)).toBeNull();
+        expect(await stripeSays(fake, deps, { sub, customer, status: 'past_due', type: 'invoice.payment_failed' })).toEqual({ outcome: 'APPLIED' });
+        expect(await prisma.billingAccount.findUniqueOrThrow({ where: { workspaceId: ctx.workspaceId } })).toMatchObject({ plan: 'PRO', status: 'PAST_DUE', stripeSubscriptionId: sub, aiCeilingMicroUsd: BigInt(100_000_000) });
+        // The plan's features still open: a second book on PRO.
+        await createBook(ctx, { title: 'One' });
+        await createBook(ctx, { title: 'Two' });
+        // The OWNER is shown the banner; an EDITOR and a READER of the same workspace are not (and are not denied).
+        expect(await getPaymentNotice(ctx)).toBe('PAST_DUE');
+        for (const role of ['EDITOR', 'READER'] as const) {
+            const member = await createBareUser();
+            await addMember(ctx.workspaceId, member.id, role);
+            expect(await getPaymentNotice(workspaceCtx({ userId: member.id, workspaceId: ctx.workspaceId, workspaceSlug: ctx.workspaceSlug }, role))).toBeNull();
+        }
+        // A collaborator of every kind is never told either (D46: no plan or billing state to a collaborator).
+        for (const kind of COLLABORATOR_KINDS) {
+            const member = await createBareUser();
+            const role = kind === 'CO_AUTHOR' ? 'EDITOR' : 'READER';
+            await prisma.workspaceMembership.create({ data: { workspaceId: ctx.workspaceId, userId: member.id, role, collaboratorKind: kind } });
+            const collab = { ...workspaceCtx({ userId: member.id, workspaceId: ctx.workspaceId, workspaceSlug: ctx.workspaceSlug }, role), permissions: permissionsFor(role, kind), bookScope: [] };
+            expect(await getPaymentNotice(collab)).toBeNull();
+        }
+        expect(await prisma.auditLog.count({ where: { workspaceId: ctx.workspaceId, action: 'AUTHZ_DENIED' } })).toBe(0);
+        // Paid on a retry: active again, the banner goes.
+        expect(await stripeSays(fake, deps, { sub, customer, status: 'active', type: 'invoice.paid' })).toEqual({ outcome: 'APPLIED' });
+        expect(await prisma.billingAccount.findUniqueOrThrow({ where: { workspaceId: ctx.workspaceId } })).toMatchObject({ plan: 'PRO', status: 'ACTIVE' });
+        expect(await getPaymentNotice(ctx)).toBeNull();
+    });
+
+    it('D48: when Stripe gives up (unpaid) the workspace is FREE and books past the limit read-only; paying brings the plan back', async () => {
+        const fake = new FakeStripe();
+        const { ctx, customer, deps, sub } = await onPro(fake);
+        const a = await createBook(ctx, { title: 'Older' });
+        const b = await createBook(ctx, { title: 'Newer' });
+        await createElement(ctx, b.id, { kind: 'CHARACTER', name: 'Worked on last' });
+        expect(await stripeSays(fake, deps, { sub, customer, status: 'past_due', type: 'invoice.payment_failed' })).toEqual({ outcome: 'APPLIED' });
+        expect(await stripeSays(fake, deps, { sub, customer, status: 'unpaid', type: 'customer.subscription.updated' })).toEqual({ outcome: 'APPLIED' });
+        // FREE and its $2 ceiling; the subscription is KEPT, so its later payment is applied.
+        expect(await prisma.billingAccount.findUniqueOrThrow({ where: { workspaceId: ctx.workspaceId } })).toMatchObject({ plan: 'FREE', status: 'UNPAID', stripeSubscriptionId: sub, aiCeilingMicroUsd: BigInt(2_000_000) });
+        expect(await getPaymentNotice(ctx)).toBe('UNPAID');
+        // Nothing is deleted; the book worked on last stays writable, the other is read-only (#97).
+        expect(await prisma.book.count({ where: { workspaceId: ctx.workspaceId, deletedAt: null } })).toBe(2);
+        await createElement(ctx, b.id, { kind: 'SETTING', name: 'Still writable' });
+        expect(await refusal(createElement(ctx, a.id, { kind: 'SETTING', name: 'Read-only' }))).toMatchObject({ status: 403, details: { reason: 'BOOK_READ_ONLY_ON_PLAN', plan: 'FREE' } });
+        // A new checkout is refused: the card is updated in the portal, which pays the open invoice.
+        expect(await refusal(startCheckout(ctx, { plan: 'AUTHOR', baseUrl: 'https://app.test' }, deps))).toMatchObject({ status: 409, details: { reason: 'SUBSCRIPTION_ACTIVE' } });
+        expect((await openPortal(ctx, { baseUrl: 'https://app.test' }, deps)).url).toMatch(/^https:\/\/billing\.stripe\.test\//);
+        // Paid: active again, PRO again, every book writable.
+        expect(await stripeSays(fake, deps, { sub, customer, status: 'active', type: 'invoice.paid' })).toEqual({ outcome: 'APPLIED' });
+        expect(await prisma.billingAccount.findUniqueOrThrow({ where: { workspaceId: ctx.workspaceId } })).toMatchObject({ plan: 'PRO', status: 'ACTIVE', aiCeilingMicroUsd: BigInt(100_000_000) });
+        await createElement(ctx, a.id, { kind: 'SETTING', name: 'Writable again' });
+        expect(await getPaymentNotice(ctx)).toBeNull();
+        // And when Stripe cancels it instead: FREE, CANCELED, the subscription let go, no banner.
+        expect(await stripeSays(fake, deps, { sub, customer, status: 'unpaid', type: 'customer.subscription.updated' })).toEqual({ outcome: 'APPLIED' });
+        fake.subscriptions.delete(sub);
+        const gone = signedEvent({ id: `evt_${randomBytes(6).toString('hex')}`, type: 'customer.subscription.deleted', object: subscriptionObject({ id: sub, customer, status: 'canceled', price: TEST_PRICE_PRO }) });
+        expect(await handleStripeWebhook(gone.payload, gone.signature, deps)).toEqual({ outcome: 'APPLIED' });
+        expect(await prisma.billingAccount.findUniqueOrThrow({ where: { workspaceId: ctx.workspaceId } })).toMatchObject({ plan: 'FREE', status: 'CANCELED', stripeSubscriptionId: null });
+        expect(await getPaymentNotice(ctx)).toBeNull();
+    });
+
+    it('D48: a refund is acknowledged and recorded, and changes nothing', async () => {
+        const fake = new FakeStripe();
+        const { ctx, customer, deps } = await onPro(fake);
+        const before = await prisma.billingAccount.findUniqueOrThrow({ where: { workspaceId: ctx.workspaceId } });
+        const audits = await prisma.auditLog.count({ where: { workspaceId: ctx.workspaceId } });
+        const requests = fake.requests.length;
+        const evt = signedEvent({ id: `evt_${randomBytes(6).toString('hex')}`, type: 'charge.refunded', object: { id: `ch_${randomBytes(4).toString('hex')}`, object: 'charge', customer, amount_refunded: 900, refunded: true } });
+        expect(await handleStripeWebhook(evt.payload, evt.signature, deps)).toEqual({ outcome: 'IGNORED_TYPE' });
+        // Recorded (a replay is a no-op), acted on by nothing: the account, the audit trail and Stripe untouched.
+        expect(await prisma.stripeEvent.findUnique({ where: { id: JSON.parse(evt.payload).id } })).toMatchObject({ type: 'charge.refunded' });
+        expect(await handleStripeWebhook(evt.payload, evt.signature, deps)).toEqual({ outcome: 'REPLAY' });
+        expect(await prisma.billingAccount.findUniqueOrThrow({ where: { workspaceId: ctx.workspaceId } })).toEqual(before);
+        expect(await prisma.auditLog.count({ where: { workspaceId: ctx.workspaceId } })).toBe(audits);
+        expect(fake.requests.length).toBe(requests);
+    });
+
+    it('7.H item 4: a SaaS workspace with no billing row is held to Free’s $2, and every share of the month is a share of that', async () => {
+        const ctx = await fresh();
+        expect(await prisma.billingAccount.count({ where: { workspaceId: ctx.workspaceId } })).toBe(0);
+        expect(await runInWorkspaceContext(ctx, (db) => workspaceCeilingMicroUsd(db, ctx.workspaceId))).toBe(2_000_000);
+        // $1.99 spent: a call whose worst case passes $2 is refused before it is sent.
+        const periodStart = periodStartOf(new Date());
+        await runWithoutRls({ reason: 'test' }, (db) => db.aiSpendMonth.create({ data: { workspaceId: ctx.workspaceId, periodStart, spentMicroUsd: BigInt(1_990_000) } }));
+        expect((await runInWorkspaceContext(ctx, (db) => modelBudgetState(db, ctx, 5_000))).workspaceCeilingReached).toBe(false);
+        expect((await runInWorkspaceContext(ctx, (db) => modelBudgetState(db, ctx, 20_000))).workspaceCeilingReached).toBe(true);
+        // The night's share (and its halves) and the backfill's day and month are fractions of $2, never of D10's default.
+        const night = await runInWorkspaceContext(ctx, (db) => resolveShareIn(db, ctx.workspaceId, nightShareFor(ctx, 'draft', { claim: new Date(), nightKey: '2026-12-11' })));
+        expect(night.capMicroUsd).toBe(200_000);
+        expect(night.half?.capMicroUsd).toBe(100_000);
+        const day = await runInWorkspaceContext(ctx, (db) => resolveShareIn(db, ctx.workspaceId, backfillShare(new Date())));
+        const month = await runInWorkspaceContext(ctx, (db) => resolveShareIn(db, ctx.workspaceId, backfillMonthlyShare(new Date())));
+        expect([day.capMicroUsd, month.capMicroUsd]).toEqual([200_000, 1_000_000]);
     });
 
     it('the Billing page shows Stripe’s prices and offers checkout to the OWNER only', async () => {

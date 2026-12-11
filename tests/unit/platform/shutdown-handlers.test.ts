@@ -110,3 +110,18 @@ it('the default stages are connections, then OTel, then Sentry, at their budgets
     ]);
     expect(SHUTDOWN_HTTP_DRAIN_MS).toBeGreaterThan(0);
 });
+
+it('the connections stage closes the queue, the shared Redis client and the sign-up throttle’s client (7.H-a)', async () => {
+    const closed: string[] = [];
+    jest.doMock('@/app-layer/jobs/queue', () => ({ closeQueue: async () => void closed.push('queue') }));
+    jest.doMock('@/lib/redis', () => ({ disconnectRedis: async () => void closed.push('redis') }));
+    jest.doMock('@/lib/security/sign-up-rate-limit', () => ({ closeSignUpBudget: async () => void closed.push('sign-up-budget') }));
+    try {
+        await defaultShutdownStages()[0].run();
+        expect(closed).toEqual(['queue', 'redis', 'sign-up-budget']);
+    } finally {
+        jest.dontMock('@/app-layer/jobs/queue');
+        jest.dontMock('@/lib/redis');
+        jest.dontMock('@/lib/security/sign-up-rate-limit');
+    }
+});

@@ -49,6 +49,32 @@ already running (`deploy/apply.sh` with `CONFIRM=1`, or VM apply `apply`; Compos
 | a provider's variables removed | that sign-in provider is not offered |
 | `AV_SCAN_MODE` | stays `strict`; never loosen it during an incident |
 
+## Billing: failed payments and refunds (D48)
+
+Nothing here needs a code change or a deploy; the webhook does the rest.
+
+- **A failed renewal** is Stripe's to retry (its Smart Retries / dunning settings, in the dashboard). While the
+  subscription is `past_due` the workspace keeps its plan and its OWNER sees the payment banner. The dashboard's
+  setting for when every retry has failed MUST be "mark the subscription as unpaid" or "cancel the subscription",
+  never "leave the subscription past-due", which would keep the paid plan for ever (`docs/deployment.md`, "Stripe's
+  webhook and its settings"). When Stripe stops retrying it then marks the subscription `unpaid` or cancels it:
+  `unpaid` moves the workspace to FREE with the subscription kept, so paying the open invoice brings the plan back;
+  cancelled moves it to FREE and lets the subscription go. Books past FREE's limit are read-only either way, never
+  deleted (#97). Nothing for the operator to do unless the author writes in.
+- **A refund is manual, and the product does nothing on its own.** `charge.refunded` is acknowledged and recorded
+  (`StripeEvent`), never acted on: the plan, the ceiling and the audit trail do not move. To refund:
+  1. In the Stripe dashboard, open the customer (the workspace id is the customer's metadata; search by it, never by
+     the author's address in a ticket or a log) and refund the payment (all or part).
+  2. If the workspace should drop to Free as well, **cancel the subscription in the dashboard** (immediately, not at
+     period end, when that is what was agreed). Stripe's `customer.subscription.deleted` then moves the workspace to
+     FREE through the webhook, and the audit trail records it. A refund alone leaves the plan as it is.
+  3. Never edit `BillingAccount` by hand: the next webhook event would write over it, and nothing would audit it.
+  4. If the payment to refund is on an invoice that is still a **draft** (the period's invoice not yet finalised),
+     there is nothing to refund yet: delete the draft invoice (or void it once finalised) in the dashboard rather
+     than refunding, and cancel the subscription first if the workspace should drop, so Stripe does not finalise and
+     charge a new one.
+- **A dispute (chargeback)** is answered in the Stripe dashboard; the product does nothing on its own there either.
+
 ## Rotating secrets
 
 | Secret | How | Cost |

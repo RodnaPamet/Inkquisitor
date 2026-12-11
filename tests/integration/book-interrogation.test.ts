@@ -240,6 +240,16 @@ describe('the stress test', () => {
         expect(done.weakPoints.map((w) => [w.title, w.citations.map((c) => c.id)])).toEqual([['What Mara risks', [mara.id]]]);
     });
 
+    it('7.H-a: a test the model DECLINES ends CALL_FAILED with nothing written, and its view says the model declined', async () => {
+        const ctx = workspaceCtx(await createAccount());
+        const book = await weirBook(ctx);
+        const api = fakeAnthropic([{ kind: 'text', text: '', stopReason: 'refusal' }]);
+        const r = await runStressTest(ctx, book.bookId, { tester: (c) => defaultStressTester(c, { fetch: api.fetch }) });
+        expect(r.outcome).toBe('CALL_FAILED');
+        expect(await getStressTest(ctx, book.bookId, r.id)).toMatchObject({ outcome: 'CALL_FAILED', modelRefused: true, weakPoints: [] });
+        expect(await prisma.aiCallLog.findFirstOrThrow({ where: { workspaceId: ctx.workspaceId, purpose: 'interrogation.stress-test' } })).toMatchObject({ outcome: 'PROVIDER_ERROR', errorCode: 'MODEL_REFUSED' });
+    });
+
     it('stops at the ceiling and the kill switch with nothing sent, a named outcome and nothing claimed', async () => {
         const ctx = workspaceCtx(await createAccount());
         const book = await weirBook(ctx);
@@ -396,6 +406,12 @@ describe('the gap hunt', () => {
 
             const nothing = await runGapHunt(ctx, book.bookId, { confirmWorstCaseMicroUsd: worst }, { gate: MOUNTED, charge: () => undefined, ranker: scriptedTester({ picks: [{ candidate: 12, reason: 'Stakes.', cites: [12] }] }) });
             expect(nothing).toMatchObject({ ranked: false, unrankedReason: 'NO_VALID_PICK' });
+
+            // 7.H-a: the model DECLINES to rank: the code's order stands, the reason says so (MODEL_REFUSED, held by the CHECK).
+            const declined = fakeAnthropic([{ kind: 'text', text: '', stopReason: 'refusal' }]);
+            const refused = await runGapHunt(ctx, book.bookId, { confirmWorstCaseMicroUsd: worst }, { gate: MOUNTED, charge: () => undefined, ranker: (c) => defaultGapRanker(c, { fetch: declined.fetch }) });
+            expect(refused).toMatchObject({ ranked: false, unrankedReason: 'MODEL_REFUSED' });
+            expect(refused.picks.length).toBeGreaterThan(0);
             expect((await getGapHuntPage(ctx, book.bookId, { gate: MOUNTED })).hunt.ranked).toBe(false);
         } finally {
             undo();
