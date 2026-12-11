@@ -25,7 +25,7 @@ readonly INKQ_ROOT="${INKQ_ROOT:-/opt/inkquisitor}"
 readonly BACKUP_ROOT="${BACKUP_ROOT:-/var/lib/inkquisitor/backups}"
 readonly STATE_DIR="${STATE_DIR:-/var/lib/inkquisitor/state}"
 readonly DRILL_ROOT="${DRILL_ROOT:-/var/lib/inkquisitor/drill}"
-readonly POSTGRES_IMAGE="ghcr.io/rodnapamet/inkquisitor-postgres:16-alpine-pgvector0.8.7-20261209-880b4ab3a@sha256:fa8398c6fb40b7c751bbe8a7a8fb32b2a9872103546a486ddd00420cef270b44"
+readonly POSTGRES_IMAGE="ghcr.io/rodnapamet/inkquisitor-postgres:16-alpine-pgvector0.8.7-20261211-9621d73f9@sha256:6c4741f7a85c34e6e96ff0531652530c89c5c6c95e050a112c5b16d8bb25357a"
 
 log() { printf '%s drill: %s\n' "$(date -u +%FT%TZ)" "$*"; }
 die() { log "FAILED: $*"; exit 1; }

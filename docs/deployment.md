@@ -328,9 +328,8 @@ so the same tags run on the Mac Mini and on the VM:
   commit's images; a commit not on `main` has no images, and `apply.sh` refuses it.
 - The **Postgres image** workflow (`postgres-image.yml`) builds `inkquisitor-postgres` the same way (both
   architectures, smoke test and Trivy each) and publishes a per-build tag whose index covers both. The compose file
-  pins it by that tag and the index's digest; moving the pin is a reviewed diff. **The pin in the repository today is
-  amd64-only** (it predates the arm64 build): until the first multi-architecture build is published and a pull request
-  moves the pin to its index, the Mac Mini's preflight refuses it by name.
+  pins it by that tag and the index's digest; moving the pin is a reviewed diff. The pin is the first multi-architecture
+  build's index (2026-12-11); the Mac Mini's preflight refuses a pin with no arm64 build by name.
 - Third-party images are pinned by version and digest, each a multi-platform index with an arm64 build, except TEI,
   whose arm64 build is a tag of its own (`cpu-arm64-1.10.1`, pinned in the Mac override; same release, model and
   revision, so production embeds with TEI on both hosts and never with the stub).
@@ -461,9 +460,8 @@ The owner's actions, once:
 
 1. **Make the GHCR packages public** (`inkquisitor`, `inkquisitor-exporter`, `inkquisitor-postgres`): Packages → each
    → Package settings → Change visibility.
-2. **Publish the multi-architecture Postgres image** once this change is on `main`: dispatch the Postgres image
-   workflow, then merge the pull request that moves the compose file's pin to the new index (its digest is in the
-   run's summary). Until then the preflight refuses the amd64-only pin on the Mac Mini.
+2. **The multi-architecture Postgres image** is published and pinned (2026-12-11); nothing to do. A later rebuild is
+   moved into the compose file by a reviewed pull request (the digest is in the workflow run's summary).
 3. **Install OrbStack**, give it 12 GB (above), turn its container access off (above), set it to start at login; set
    the Mac to restart after a power failure and never sleep. `brew install bash` (and `brew install age` for an
    encrypted pre-migration dump, with your public key in `~/inkquisitor/env/dump-recipients.txt`).
