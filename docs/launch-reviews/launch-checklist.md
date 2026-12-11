@@ -225,7 +225,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 `load-test` · RECORD · 7.H item 3
 
-**What you do.** Follow docs/operations/load-test.md: run `npm run load:http` with 100 authors (ten times the expected launch concurrency of about ten, owner decision 2026-12-11), streaming interview rounds included, against a production build on loopback with the stubbed model at a real model's latency, and confirm stream capacity is enforced: every refusal named (429 STREAM_CAPACITY past it), every accepted stream completed, nothing failed or hung.
+**What you do.** Follow docs/operations/load-test.md: run `npm run load:http` with 100 authors (ten times the expected launch concurrency of about ten, owner decision 2026-12-11), streaming interview rounds included, on the Mac Mini itself (the figures in that doc are a Linux VM's), against a production build on loopback with the stubbed model at a real model's latency, and confirm stream capacity is enforced: every refusal named (429 STREAM_CAPACITY past it), every accepted stream completed, nothing failed or hung.
 
 **Evidence.** The load test's JSON report (`--out`) and its summary.
 

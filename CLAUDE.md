@@ -321,7 +321,7 @@ src/lib/bible/picker-query.ts → the relation picker's clamped search
 Phase 2.H (robustness, cost and evaluation records) added:
 
 ```
-src/lib/http/stream-capacity.ts   → per-workspace (4) and per-process (32) stream slots, carved from inflect (takeStreamSlot)
+src/lib/http/stream-capacity.ts   → per-workspace (4) and per-process (128 since 7.H-b) stream slots, carved from inflect (takeStreamSlot)
 src/lib/security/model-call-rate-limit.ts → chargeModelCalls: model calls a minute per workspace (429 MODEL_RATE_LIMITED)
 src/lib/ai/prompt-hash.ts         → promptContentHash: what a record pins besides the version
 src/lib/evals/judge.ts            → the evaluation-time judge (model in Evals, structural fallback), never in a product path
@@ -773,6 +773,8 @@ Phase 7.H-b (launch hardening: DAST and the load test) added:
                                hooks.py (requests the seeds, keeps the spider off sign-out), rules.tsv (the allowlist), assert-no-high-risk.mjs
 scripts/load-test/           → harness.ts (pure: target rule, judging, percentiles, report, verdict), run.ts (npm run load:http)
 src/lib/ai/model-stub.ts     → AI_MODEL_STUB_LATENCY_MS (stubLatencyMs, stubMessagesFetchWith): the stub at a real model's latency
+src/lib/http/stream-capacity.ts, src/lib/errors/api.ts → 128 streams a process, Retry-After on a STREAM_CAPACITY 429 (owner, 2026-12-11)
+src/components/interview/stream-retry.ts → the interview page's bounded wait for a free slot (use-interview-stream, phase 'waiting')
 docs/operations/{dast,load-test}.md; tests/unit/{dast-workflow,load-test-harness}.test.ts; tests/e2e/load-smoke.spec.ts
 ```
 
@@ -2972,9 +2974,13 @@ the guard refused is passed over at once and counted there too. The
   (each line is held to a `page.tsx` or a GET route). The load test passes only when every refusal is named (a 429
   with a code), every accepted stream completes and nothing fails or hangs; it runs at a hundred authors (ten times
   the expected launch concurrency) with `AI_MODEL_STUB_LATENCY_MS` at a real model's latency, at five in E2E
-  (`load-smoke.spec.ts`). STREAM CAPACITY is unchanged (4 a workspace, 32 a process): at a real model's latency one
-  process cannot serve a hundred streaming authors at once (`docs/operations/load-test.md`, measured), and the bound is
-  the owner's to move.
+  (`load-smoke.spec.ts`). STREAM CAPACITY (owner decision 2026-12-11): 4 a workspace, 128 a process
+  (`MAX_STREAMS_GLOBAL`; it was 32, which left a third of a hundred streaming authors unserved at a real model's
+  latency), and a `STREAM_CAPACITY` 429 carries `Retry-After` (`STREAM_RETRY_AFTER_SECONDS`, set by
+  `withApiErrorHandling` from the refusal's `retryAfterSeconds` / `retryAfterMs`). The interview page waits it out
+  (`stream-retry.ts`: honours the wait, doubles, caps at 30 s, `STREAM_CAPACITY_RETRIES_MAX` tries, `phase: 'waiting'`
+  worded) and retries NOTHING else; after the last try the refusal is worded as before. The bounds are the owner's to
+  move, and the load test is run again on the Mac Mini before launch (the `load-test` RECORD).
 - **Sanitising author text.** Every author-text write sanitises at the
   usecase layer before it is stored: plain text through `plainLine` /
   `plainBlock` (`src/lib/bible/text.ts`, over `sanitizePlainText`), rich text

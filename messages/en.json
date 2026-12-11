@@ -896,6 +896,7 @@
             "progress": "{answered} of {asked} answered",
             "progressAria": "Questions answered in this interview",
             "connecting": "Starting…",
+            "waitingForSlot": "Waiting for a free slot: many interviews are generating at once. Trying again in {seconds, plural, one {# second} other {# seconds}} (try {attempt} of {of})…",
             "planning": "Choosing what to ask next…",
             "thinking": "Wording the questions…",
             "thinkingOf": "Wording the questions ({n} of {of})…",

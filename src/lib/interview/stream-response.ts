@@ -31,7 +31,7 @@
  * Nothing here logs the events: they carry author text.
  */
 import { AppError, RateLimitedError } from '@/lib/errors/types';
-import { acquireStreamSlot, type CapacityLease } from '@/lib/http/stream-capacity';
+import { acquireStreamSlot, STREAM_RETRY_AFTER_SECONDS, type CapacityLease } from '@/lib/http/stream-capacity';
 import { logger } from '@/lib/observability/logger';
 import { sseComment, sseData, type InterviewStreamEvent } from './stream-events';
 import type { InterviewView } from '@/app-layer/usecases/interview-state';
@@ -65,7 +65,7 @@ export function refusalCodeOf(err: unknown): string {
  */
 export function takeStreamSlot(workspaceId: string): CapacityLease {
     const lease = acquireStreamSlot(workspaceId);
-    if (typeof lease === 'string') throw new RateLimitedError('Too many streams are open.', { reason: 'STREAM_CAPACITY', bound: lease });
+    if (typeof lease === 'string') throw new RateLimitedError('Too many streams are open.', { reason: 'STREAM_CAPACITY', bound: lease, retryAfterSeconds: STREAM_RETRY_AFTER_SECONDS });
     return lease;
 }
 

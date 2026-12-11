@@ -6,7 +6,9 @@
  */
 import { ConflictError } from '@/lib/errors/types';
 import { interviewStreamResponse, refusalCodeOf } from '@/lib/interview/stream-response';
-import { __resetStreamCapacity, MAX_STREAMS_GLOBAL, MAX_STREAMS_PER_WORKSPACE, streamCapacitySnapshot } from '@/lib/http/stream-capacity';
+import { __resetStreamCapacity, MAX_STREAMS_GLOBAL, MAX_STREAMS_PER_WORKSPACE, STREAM_RETRY_AFTER_SECONDS, streamCapacitySnapshot } from '@/lib/http/stream-capacity';
+import { withApiErrorHandling } from '@/lib/errors/api';
+import { NextRequest } from 'next/server';
 import { RateLimitedError } from '@/lib/errors/types';
 import { parseSseData, sseComment, sseData, type InterviewStreamEvent } from '@/lib/interview/stream-events';
 import type { InterviewView } from '@/app-layer/usecases/interview-state';
@@ -165,6 +167,39 @@ describe('stream capacity (2.H item 4; issue #36, item 3)', () => {
         await expect(stream(req(), held().run, 'ws-new')).rejects.toMatchObject({ details: { reason: 'STREAM_CAPACITY', bound: 'PROCESS_AT_CAPACITY' } });
         for (const h of runs) h.finish();
         await Promise.all(responses.map((r) => r.text()));
+        await tick();
+        expect(streamCapacitySnapshot().total).toBe(0);
+    });
+
+    it('the bounds are the owner\'s (2026-12-11, 7.H-b): 128 a process, 4 a workspace', () => {
+        expect(MAX_STREAMS_GLOBAL).toBe(128);
+        expect(MAX_STREAMS_PER_WORKSPACE).toBe(4);
+    });
+
+    it('the refusal reaches the wire as a 429 with Retry-After and its reason, for either bound', async () => {
+        const route = (workspaceId: string) =>
+            withApiErrorHandling(async (r: NextRequest) => interviewStreamResponse(r, held().run, { workspaceId }));
+        const wireReq = () => new NextRequest('http://localhost/api/w/x/stream', { method: 'POST', headers: { 'x-forwarded-for': '203.0.113.9' } });
+
+        const mine = Array.from({ length: MAX_STREAMS_PER_WORKSPACE }, held);
+        const open = await Promise.all(mine.map((h) => stream(req(), h.run, 'ws-full')));
+        const refused = await route('ws-full')(wireReq(), {});
+        expect(refused.status).toBe(429);
+        expect(refused.headers.get('retry-after')).toBe(String(STREAM_RETRY_AFTER_SECONDS));
+        expect(STREAM_RETRY_AFTER_SECONDS).toBeGreaterThanOrEqual(1);
+        expect(STREAM_RETRY_AFTER_SECONDS).toBeLessThanOrEqual(30);
+        const body = (await refused.json()) as { error: { details: { reason: string; bound: string } } };
+        expect(body.error.details).toMatchObject({ reason: 'STREAM_CAPACITY', bound: 'WORKSPACE_AT_CAPACITY' });
+
+        const rest = Array.from({ length: MAX_STREAMS_GLOBAL - MAX_STREAMS_PER_WORKSPACE }, held);
+        open.push(...(await Promise.all(rest.map((h, i) => stream(req(), h.run, `ws-fill-${i}`)))));
+        const full = await route('ws-other')(wireReq(), {});
+        expect(full.status).toBe(429);
+        expect(full.headers.get('retry-after')).toBe(String(STREAM_RETRY_AFTER_SECONDS));
+        expect(((await full.json()) as { error: { details: { bound: string } } }).error.details.bound).toBe('PROCESS_AT_CAPACITY');
+
+        for (const h of [...mine, ...rest]) h.finish();
+        await Promise.all(open.map((r) => r.text()));
         await tick();
         expect(streamCapacitySnapshot().total).toBe(0);
     });

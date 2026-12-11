@@ -4,8 +4,8 @@
  */
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { withApiErrorHandling } from '@/lib/errors/api';
-import { NotFoundError, ForbiddenError, ConflictError, InternalError, toApiErrorResponse } from '@/lib/errors/types';
+import { retryAfterSecondsOf, withApiErrorHandling } from '@/lib/errors/api';
+import { NotFoundError, ForbiddenError, ConflictError, InternalError, RateLimitedError, toApiErrorResponse } from '@/lib/errors/types';
 import { pinoInstance } from '@/lib/observability/logger';
 import { clearAllRateLimits, API_MUTATION_LIMIT } from '@/lib/security/rate-limit';
 
@@ -148,5 +148,28 @@ describe('withApiErrorHandling', () => {
         expect((await handler(req('POST', {}), {})).status).toBe(429);
         user = 'u2';
         expect((await handler(req('POST', {}), {})).status).toBe(200);
+    });
+});
+
+describe('Retry-After on a thrown 429 (7.H-b)', () => {
+    it('reads the wait a refusal names, in whole seconds, at least 1; nothing otherwise', () => {
+        expect(retryAfterSecondsOf(new RateLimitedError('x', { reason: 'STREAM_CAPACITY', retryAfterSeconds: 5 }))).toBe(5);
+        expect(retryAfterSecondsOf(new RateLimitedError('x', { reason: 'MODEL_RATE_LIMITED', retryAfterMs: 1_200 }))).toBe(2);
+        expect(retryAfterSecondsOf(new RateLimitedError('x', { retryAfterMs: 10 }))).toBe(1);
+        expect(retryAfterSecondsOf(new RateLimitedError('x', { reason: 'SOMETHING' }))).toBeNull();
+        expect(retryAfterSecondsOf(new RateLimitedError('x', { retryAfterSeconds: Number.NaN }))).toBeNull();
+        expect(retryAfterSecondsOf(new ConflictError('x', { retryAfterSeconds: 5 }))).toBeNull();
+    });
+
+    it('sets the header on the response, and leaves it off every other error', async () => {
+        const refused = await withApiErrorHandling(async () => {
+            throw new RateLimitedError('busy', { reason: 'STREAM_CAPACITY', retryAfterSeconds: 5 });
+        })(req('GET'), {});
+        expect(refused.status).toBe(429);
+        expect(refused.headers.get('retry-after')).toBe('5');
+        const other = await withApiErrorHandling(async () => {
+            throw new ConflictError('no');
+        })(req('GET'), {});
+        expect(other.headers.get('retry-after')).toBeNull();
     });
 });
