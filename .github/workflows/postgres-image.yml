@@ -28,9 +28,14 @@
 # the publishing job builds FROM exactly the digest it read, so the label is
 # true.
 #
-# THE SHAPE: BUILD -> SMOKE -> SCAN -> PUSH on one runner. A scan after the
-# push gates nothing. The smoke test and the gate are the ones ci.yml's Docker
-# job runs on every pull request. Only main publishes.
+# THE SHAPE: BUILD -> SMOKE -> SCAN -> PUSH, once per architecture, each on a
+# runner of that architecture (linux/amd64 for the VM, linux/arm64 for the Mac
+# Mini; D47, 2026-12-11), then ONE index over the two. A scan after the push
+# gates nothing. The smoke test and the gate are the ones ci.yml's Docker job
+# runs on every pull request. Only main publishes. Each architecture's bytes
+# are pushed under their own immutable tag (`…-amd64`, `…-arm64`); the
+# per-build tag and the line tag are the multi-platform index over exactly
+# those two, so neither is published unless both architectures passed.
 #
 # tests/unit/postgres-image.test.ts holds the order, the triggers, the
 # permissions and the tags.
@@ -74,6 +79,8 @@ jobs:
         outputs:
             build: ${{ steps.decide.outputs.build }}
             upstream_digest: ${{ steps.decide.outputs.upstream_digest }}
+            # The build's date, read once, so both architectures name one build tag.
+            build_date: ${{ steps.decide.outputs.build_date }}
         steps:
             - name: Checkout
               uses: actions/checkout@v7
@@ -120,6 +127,7 @@ jobs:
                   fi
                   echo "build=${BUILD}" >> "$GITHUB_OUTPUT"
                   echo "upstream_digest=${UPSTREAM_DIGEST}" >> "$GITHUB_OUTPUT"
+                  echo "build_date=$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
                   {
                     echo '### inkquisitor-postgres: rebuild?'
                     echo
@@ -151,12 +159,24 @@ jobs:
     build-scan-push:
         needs: [decide]
         if: github.ref == 'refs/heads/main' && needs.decide.outputs.build == 'true'
-        runs-on: ubuntu-latest
+        name: Build, smoke, scan and push (${{ matrix.arch }})
+        strategy:
+            fail-fast: true
+            matrix:
+                include:
+                    - arch: amd64
+                      runner: ubuntu-24.04
+                    - arch: arm64
+                      runner: ubuntu-24.04-arm
+        runs-on: ${{ matrix.runner }}
         timeout-minutes: 30
         # A job's block replaces the workflow's, so it restates contents: read.
         permissions:
             contents: read
             packages: write
+        outputs:
+            build_tag: ${{ steps.push.outputs.build_tag }}
+            pgvector: ${{ steps.push.outputs.pgvector }}
 
         steps:
             - name: Checkout
@@ -193,7 +213,7 @@ jobs:
                       org.opencontainers.image.base.name=${{ env.UPSTREAM }}
                       org.opencontainers.image.base.digest=${{ needs.decide.outputs.upstream_digest }}
                   tags: ${{ env.SCAN_REF }}
-                  platforms: linux/amd64
+                  platforms: linux/${{ matrix.arch }}
 
             - name: Smoke-test the inkquisitor-postgres image
               run: deploy/postgres/smoke.sh "${SCAN_REF}"
@@ -214,10 +234,14 @@ jobs:
                   timeout: "15m"
 
             # PUSH THE BYTES TRIVY SAW, by tagging the local image, never by a
-            # second build. The immutable tag first, then the moving line tag:
-            # a failure between the two leaves the line where it was.
+            # second build, under this architecture's own immutable tag. The
+            # index job names the build tag (and the line) only after both
+            # architectures pushed.
             - name: Push the scanned image
               id: push
+              env:
+                  ARCH: ${{ matrix.arch }}
+                  BUILD_DATE: ${{ needs.decide.outputs.build_date }}
               run: |
                   set -euo pipefail
                   PGVECTOR=$(sed -n 's/^ARG PGVECTOR_VERSION=v\([0-9.]*\)$/\1/p' deploy/postgres/Dockerfile)
@@ -225,28 +249,65 @@ jobs:
                       echo "::error::could not read PGVECTOR_VERSION from the Dockerfile"
                       exit 1
                   fi
-                  BUILD_TAG="${REGISTRY}/${IMAGE_NAME}:${LINE_TAG}-pgvector${PGVECTOR}-$(date -u +%Y%m%d)-${GITHUB_SHA::9}"
-                  LINE="${REGISTRY}/${IMAGE_NAME}:${LINE_TAG}"
+                  # The date is decide's, so both architectures name one build.
+                  BUILD_TAG="${REGISTRY}/${IMAGE_NAME}:${LINE_TAG}-pgvector${PGVECTOR}-${BUILD_DATE}-${GITHUB_SHA::9}"
+                  ARCH_TAG="${BUILD_TAG}-${ARCH}"
 
                   docker image inspect "${SCAN_REF}" > /dev/null
-                  docker tag "${SCAN_REF}" "${BUILD_TAG}"
-                  docker push "${BUILD_TAG}"
-                  docker tag "${SCAN_REF}" "${LINE}"
-                  docker push "${LINE}"
-
-                  DIGEST=$(docker image inspect "${BUILD_TAG}" \
-                      --format '{{range .RepoDigests}}{{println .}}{{end}}' \
-                      | grep "^${REGISTRY}/${IMAGE_NAME}@" | head -1 | cut -d@ -f2)
-                  if [ -z "${DIGEST:-}" ]; then
-                      echo "::error::pushed ${BUILD_TAG} but could not read its manifest digest"
-                      exit 1
-                  fi
+                  docker tag "${SCAN_REF}" "${ARCH_TAG}"
+                  docker push "${ARCH_TAG}"
                   echo "pgvector=${PGVECTOR}" >> "$GITHUB_OUTPUT"
                   echo "build_tag=${BUILD_TAG}" >> "$GITHUB_OUTPUT"
+                  echo "| \`${ARCH_TAG}\` | pushed |" >> "$GITHUB_STEP_SUMMARY"
+
+    publish-index:
+        needs: [decide, build-scan-push]
+        if: github.ref == 'refs/heads/main' && needs.decide.outputs.build == 'true'
+        name: Publish the multi-platform index
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        permissions:
+            contents: read
+            packages: write
+        steps:
+            - name: Set up Docker Buildx
+              uses: docker/setup-buildx-action@v4
+
+            - name: Log in to GHCR
+              uses: docker/login-action@v4
+              with:
+                  registry: ${{ env.REGISTRY }}
+                  username: ${{ github.actor }}
+                  password: ${{ secrets.GITHUB_TOKEN }}
+
+            # ONE index over the two scanned images, no new bytes. The
+            # immutable build tag first, then the moving line tag: a failure
+            # between the two leaves the line where it was.
+            - name: Push the index
+              id: index
+              env:
+                  BUILD_TAG: ${{ needs.build-scan-push.outputs.build_tag }}
+              run: |
+                  set -euo pipefail
+                  LINE="${REGISTRY}/${IMAGE_NAME}:${LINE_TAG}"
+                  docker buildx imagetools create --tag "${BUILD_TAG}" "${BUILD_TAG}-amd64" "${BUILD_TAG}-arm64"
+                  docker buildx imagetools create --tag "${LINE}" "${BUILD_TAG}"
+                  # Both architectures, or nothing is reported published.
+                  PLATFORMS=$(docker buildx imagetools inspect "${BUILD_TAG}" --format '{{json .Manifest}}' \
+                      | python3 -I -c 'import json, sys; print(" ".join(sorted(m["platform"]["architecture"] for m in json.load(sys.stdin)["manifests"] if m.get("platform", {}).get("os") == "linux")))')
+                  if [ "${PLATFORMS}" != "amd64 arm64" ]; then
+                      echo "::error::the index names ${PLATFORMS}, not amd64 and arm64"
+                      exit 1
+                  fi
+                  DIGEST=$(docker buildx imagetools inspect "${BUILD_TAG}" --format '{{json .Manifest}}' \
+                      | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["digest"])')
                   echo "line=${LINE}" >> "$GITHUB_OUTPUT"
                   echo "digest=${DIGEST}" >> "$GITHUB_OUTPUT"
 
             - name: Report what was published
+              env:
+                  BUILD_TAG: ${{ needs.build-scan-push.outputs.build_tag }}
+                  PGVECTOR: ${{ needs.build-scan-push.outputs.pgvector }}
               run: |
                   {
                     echo '### inkquisitor-postgres image published'
@@ -255,11 +316,12 @@ jobs:
                     echo '| --- | --- |'
                     echo "| commit | \`${GITHUB_SHA}\` |"
                     echo "| base | \`${UPSTREAM}@${{ needs.decide.outputs.upstream_digest }}\` |"
-                    echo "| pgvector | \`${{ steps.push.outputs.pgvector }}\` |"
-                    echo "| line tag | \`${{ steps.push.outputs.line }}\` |"
-                    echo "| build tag (rollback) | \`${{ steps.push.outputs.build_tag }}\` |"
-                    echo "| digest | \`${{ steps.push.outputs.digest }}\` |"
+                    echo "| pgvector | \`${PGVECTOR}\` |"
+                    echo "| platforms | linux/amd64, linux/arm64 |"
+                    echo "| line tag | \`${{ steps.index.outputs.line }}\` |"
+                    echo "| build tag (pin this) | \`${BUILD_TAG}\` |"
+                    echo "| index digest | \`${{ steps.index.outputs.digest }}\` |"
                     echo
                     echo 'Nothing is deployed by this workflow. CI builds the image from the Dockerfile;'
-                    echo 'a deployment pulls the line tag on its next pull.'
+                    echo 'deploy/docker-compose.prod.yml pins the build tag and index digest, moved by a pull request.'
                   } >> "$GITHUB_STEP_SUMMARY"

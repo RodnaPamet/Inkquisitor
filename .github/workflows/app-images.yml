@@ -7,13 +7,21 @@
 #   - MAIN ONLY. A push to main, or a dispatch from main. A dispatch from any
 #     other branch would publish an image built from unreviewed files under a
 #     tag deploy/apply.sh would accept.
-#   - ONE TAG, IMMUTABLE. `sha-<the full commit>` and nothing else: no
-#     `latest`, no moving tag. A deployment names the commit it runs
-#     (INKQUISITOR_IMAGE_TAG, set by deploy/apply.sh), so nothing auto-updates
-#     a running stack and a rollback is a deploy of an older commit.
-#   - BUILD -> SCAN -> PUSH, per image, on one runner. The gate is ci.yml's
+#   - TWO ARCHITECTURES (D47, 2026-12-11): linux/amd64 (the VM) and
+#     linux/arm64 (the Mac Mini, the primary host), each built on a runner of
+#     its own architecture, never under emulation.
+#   - IMMUTABLE TAGS ONLY. Each architecture's bytes are pushed as
+#     `sha-<commit>-<arch>`; then `sha-<the full commit>`, the tag a deployment
+#     names (INKQUISITOR_IMAGE_TAG, set by deploy/apply.sh), is ONE index over
+#     exactly those two, published only when both passed. No `latest`, no
+#     moving tag: nothing auto-updates a running stack, and a rollback is a
+#     deploy of an older commit.
+#   - BUILD -> SCAN -> PUSH, per image and architecture. The gate is ci.yml's
 #     Docker job's: Trivy CRITICAL,HIGH, fixable only, blocking. The push sends
-#     the bytes Trivy saw (a local tag), never a second build.
+#     the bytes Trivy saw (a local tag), never a second build; the index adds
+#     no bytes.
+#   - PUBLIC PACKAGES. The owner makes both packages public once (GitHub,
+#     the package's settings), so a host pulls them with no credential.
 #   - NOT A CHECK. ci.yml's jobs are the required checks and this workflow
 #     touches none of them; it publishes what they already gated.
 #
@@ -41,9 +49,17 @@ env:
 
 jobs:
   publish:
-    name: Build, scan and publish the app images
+    name: Build, scan and publish the app images (${{ matrix.arch }})
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     # A job's block replaces the workflow's, so it restates contents: read.
     permissions:
@@ -68,12 +84,12 @@ jobs:
           file: Dockerfile
           push: false
           load: true
-          platforms: linux/amd64
+          platforms: linux/${{ matrix.arch }}
           tags: inkquisitor:publish-${{ github.sha }}
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
-          cache-from: type=gha
+          cache-from: type=gha,scope=inkquisitor-${{ matrix.arch }}
       - name: 'Gate: Trivy of the app image (CRITICAL,HIGH, fixable)'
         uses: aquasecurity/trivy-action@v0.36.0
         with:
@@ -92,12 +108,12 @@ jobs:
           file: deploy/exporter/Dockerfile
           push: false
           load: true
-          platforms: linux/amd64
+          platforms: linux/${{ matrix.arch }}
           tags: inkquisitor-exporter:publish-${{ github.sha }}
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
-          cache-from: type=gha,scope=inkquisitor-exporter
+          cache-from: type=gha,scope=inkquisitor-exporter-${{ matrix.arch }}
       - name: 'Gate: Trivy of the exporter image (CRITICAL,HIGH, fixable)'
         uses: aquasecurity/trivy-action@v0.36.0
         with:
@@ -117,16 +133,55 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       # PUSH THE BYTES TRIVY SAW, by tagging the local images, never by a
-      # second build. Both gates passed before either push.
+      # second build, under this architecture's own tag. Both gates passed
+      # before either push.
       - name: Push the scanned images
+        env:
+          ARCH: ${{ matrix.arch }}
         run: |
           set -euo pipefail
-          TAG="sha-${GITHUB_SHA}"
+          TAG="sha-${GITHUB_SHA}-${ARCH}"
           for pair in "inkquisitor:${APP_IMAGE}" "inkquisitor-exporter:${EXPORTER_IMAGE}"; do
             LOCAL="${pair%%:*}:publish-${GITHUB_SHA}"
             REMOTE="${REGISTRY}/${pair#*:}:${TAG}"
             docker image inspect "${LOCAL}" > /dev/null
             docker tag "${LOCAL}" "${REMOTE}"
             docker push "${REMOTE}"
-            echo "| \`${REMOTE}\` | published |" >> "$GITHUB_STEP_SUMMARY"
+            echo "| \`${REMOTE}\` | pushed |" >> "$GITHUB_STEP_SUMMARY"
+          done
+
+  index:
+    name: Publish the multi-platform tags
+    needs: [publish]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: docker/setup-buildx-action@v4
+      - name: Log in to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # ONE index over the two architectures' scanned images: the tag
+      # deploy/apply.sh names. Refused unless it holds exactly both.
+      - name: Publish sha-<commit> for both architectures
+        run: |
+          set -euo pipefail
+          TAG="sha-${GITHUB_SHA}"
+          for image in "${APP_IMAGE}" "${EXPORTER_IMAGE}"; do
+            REMOTE="${REGISTRY}/${image}:${TAG}"
+            docker buildx imagetools create --tag "${REMOTE}" "${REMOTE}-amd64" "${REMOTE}-arm64"
+            PLATFORMS=$(docker buildx imagetools inspect "${REMOTE}" --format '{{json .Manifest}}' \
+              | python3 -I -c 'import json, sys; print(" ".join(sorted(m["platform"]["architecture"] for m in json.load(sys.stdin)["manifests"] if m.get("platform", {}).get("os") == "linux")))')
+            if [ "${PLATFORMS}" != "amd64 arm64" ]; then
+              echo "::error::${REMOTE} names ${PLATFORMS}, not amd64 and arm64"
+              exit 1
+            fi
+            echo "| \`${REMOTE}\` | published (linux/amd64, linux/arm64) |" >> "$GITHUB_STEP_SUMMARY"
           done

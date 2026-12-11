@@ -22,9 +22,10 @@
 #
 # PGVECTOR IS PINNED BY TAG AND COMMIT. The clone is refused unless the tag
 # resolves to the commit named here, so a moved tag cannot change what is
-# compiled. OPTFLAGS="" builds for the generic x86-64 target instead of the
-# build runner's CPU (pgvector's default is -march=native, which can SIGILL on
-# another machine); with_llvm=no skips the JIT bitcode, which would need the
+# compiled. OPTFLAGS="" builds for the generic target of the architecture
+# being built (x86-64 or armv8-a; the image is published for both, D47)
+# instead of the build runner's CPU (pgvector's default is -march=native,
+# which can SIGILL on another machine); with_llvm=no skips the JIT bitcode, which would need the
 # image's clang and LLVM. The toolchain is removed in the same layer, so no
 # compiler or git reaches the published image.
 #

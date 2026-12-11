@@ -206,8 +206,9 @@ describe('the publish workflow — weekly, on an upstream digest move and on dis
         expect(wf.permissions).toEqual({ contents: 'read' });
         expect(decide.permissions).toBeUndefined();
         expect(job.permissions).toEqual({ contents: 'read', packages: 'write' });
+        expect(wf.jobs['publish-index'].permissions).toEqual({ contents: 'read', packages: 'write' });
         for (const [name, j] of Object.entries(wf.jobs)) {
-            if (name !== 'build-scan-push') expect([name, j.permissions?.packages]).toEqual([name, undefined]);
+            if (name !== 'build-scan-push' && name !== 'publish-index') expect([name, j.permissions?.packages]).toEqual([name, undefined]);
         }
     });
 
@@ -215,6 +216,8 @@ describe('the publish workflow — weekly, on an upstream digest move and on dis
         expect(decide.if).toBe("github.ref == 'refs/heads/main'");
         expect(job.needs).toEqual(['decide']);
         expect(job.if).toBe("github.ref == 'refs/heads/main' && needs.decide.outputs.build == 'true'");
+        expect(wf.jobs['publish-index'].needs).toEqual(['decide', 'build-scan-push']);
+        expect(wf.jobs['publish-index'].if).toBe(job.if);
     });
 
     it('builds without pushing, smoke-tests, gates, and only then pushes', () => {
@@ -240,15 +243,34 @@ describe('the publish workflow — weekly, on an upstream digest move and on dis
         expect(wf.env?.UPSTREAM).toBe('docker.io/library/postgres:16-alpine');
     });
 
-    it('pushes the moving line tag and an immutable per-build tag to our package', () => {
+    it('builds each architecture on a runner of its own (amd64 for the VM, arm64 for the Mac Mini; D47)', () => {
+        const matrix = (job as unknown as { strategy: { matrix: { include: { arch: string; runner: string }[] } } }).strategy.matrix.include;
+        expect(matrix).toEqual([
+            { arch: 'amd64', runner: 'ubuntu-24.04' },
+            { arch: 'arm64', runner: 'ubuntu-24.04-arm' },
+        ]);
+        expect((job as unknown as { 'runs-on': string })['runs-on']).toBe('${{ matrix.runner }}');
+        const build = job.steps.find((s) => (s.name ?? '').startsWith('Build the inkquisitor-postgres image'));
+        expect(build?.with?.platforms).toBe('linux/${{ matrix.arch }}');
+    });
+
+    it('pushes each architecture under its own immutable tag, then the per-build tag and the line as ONE index over both', () => {
         expect(`ghcr.io/${wf.env?.IMAGE_NAME}`).toBe(OURS);
         expect(wf.env?.LINE_TAG).toBe('16-alpine');
         const push = job.steps.find((s) => s.name === 'Push the scanned image')?.run ?? '';
         const pushes = push.split('\n').map((l) => l.trim()).filter((l) => l.startsWith('docker push'));
+        expect(pushes).toEqual(['docker push "${ARCH_TAG}"']);
+        expect(push.includes('BUILD_TAG="${REGISTRY}/${IMAGE_NAME}:${LINE_TAG}-pgvector${PGVECTOR}-${BUILD_DATE}-${GITHUB_SHA::9}"')).toBe(true);
+        expect(push.includes('ARCH_TAG="${BUILD_TAG}-${ARCH}"')).toBe(true);
+        const index = wf.jobs['publish-index'].steps.find((s) => s.name === 'Push the index')?.run ?? '';
+        const creates = index.split('\n').map((l) => l.trim()).filter((l) => l.startsWith('docker buildx imagetools create'));
         // The immutable tag first: a failure between the two leaves the line where it was.
-        expect(pushes).toEqual(['docker push "${BUILD_TAG}"', 'docker push "${LINE}"']);
-        expect(push.includes('BUILD_TAG="${REGISTRY}/${IMAGE_NAME}:${LINE_TAG}-pgvector${PGVECTOR}-$(date -u +%Y%m%d)-${GITHUB_SHA::9}"')).toBe(true);
-        expect(push.includes(':latest')).toBe(false);
+        expect(creates).toEqual([
+            'docker buildx imagetools create --tag "${BUILD_TAG}" "${BUILD_TAG}-amd64" "${BUILD_TAG}-arm64"',
+            'docker buildx imagetools create --tag "${LINE}" "${BUILD_TAG}"',
+        ]);
+        expect(index.includes('[ "${PLATFORMS}" != "amd64 arm64" ]')).toBe(true);
+        expect(`${push}${index}`.includes(':latest')).toBe(false);
     });
 });
 
