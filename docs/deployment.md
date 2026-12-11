@@ -21,7 +21,9 @@ repository. The companions are `docs/backup-restore.md` (backups, off for now, a
 **The primary host is a Mac Mini** (Apple Silicon, arm64) running [OrbStack](https://orbstack.dev) with Docker
 Compose. It publishes **no port** to the network and has no public address: a **Cloudflare Tunnel** (`cloudflared`)
 dials out to Cloudflare, which terminates TLS for `prosveta.club` and forwards each request through the tunnel to the
-web service. There is **one environment, production; there is no staging** while the service is self-hosted (the
+web service. It runs in Bulgaria (EU) on infrastructure the operator, Inflect EOOD, operates itself: no hosting
+company processes the data, and nothing leaves the European Economic Area for hosting (the public pages say so and
+name no premises). There is **one environment, production; there is no staging** while the service is self-hosted (the
 launch checklist's `staging` record stays open). **A VM** running the same Compose stack is the later target: its
 scripts, workflows and sections below stay in the repository and are tested, but nothing runs there today.
 
@@ -37,13 +39,15 @@ difference. The Mac Mini adds one small override, `deploy/docker-compose.mac.yml
 | TLS | ends at Cloudflare | Caddy's own certificates |
 | TEI image | the `cpu-arm64-1.10.1` tag | the `cpu-1.10.1` tag (same release and model) |
 | Root | `~/inkquisitor` (`INKQ_ROOT`), the user's own | `/opt/inkquisitor`, root's |
+| Memory caps | about 10.75 GB in all (the Mac file; "Memory" below) | about 14 GB a project |
 | Deploys | `deploy/apply.sh` run on the Mac itself | `deploy/apply.sh` over SSH, or the VM apply workflow |
-| Backups | **off** (D47) | nightly, encrypted, off-site, 35 days (`docs/backup-restore.md`) |
+| Backups | **off** (D47); a local dump before each migration, not a backup | nightly, encrypted, off-site, 35 days (`docs/backup-restore.md`) |
 
 `status.prosveta.club` is the hosted status page (`docs/operations/monitoring.md`), not on either host, so it stays up
 when the host does not. Mail is sent from `noreply@prosveta.club` through the SMTP service named in the env file.
 
-Each project runs these services (memory limits from the compose file; a project needs about 14 GB at its limits):
+Each project runs these services (memory limits from the compose file: a VM project needs about 14 GB at its limits;
+the Mac Mini's own lower limits are in "Memory" below):
 
 | Service | Image | What it is |
 | --- | --- | --- |
@@ -94,17 +98,22 @@ visitor's address and every visitor would share Cloudflare's.
 
 Prerequisites, installed by the owner once (the preflight refuses without them):
 
-- **OrbStack**, with Docker and the Compose and buildx plugins it ships. Give its Linux machine memory for the whole
-  stack (Settings → System → Memory limit: at least 16 GB, which on a 24 GB Mac leaves 8 for macOS; "Owner questions").
+- **OrbStack**, with Docker and the Compose and buildx plugins it ships. Give its Linux machine **12 GB** (Settings →
+  System → Memory limit) on the 16 GB Mac Mini; "Memory" below. Turn its **container access off** ("OrbStack's
+  container access" below): the preflight refuses to go on while it is on.
 - **Bash 4.4 or later**: `brew install bash`. macOS ships bash 3.2, which every script here refuses by name. The
   scripts use only BSD tools otherwise (`shasum`, `stat -f`, `df -P`), so no GNU coreutils are needed.
-- `git`, `curl` (macOS has both) and a clone of this repository.
+- `git`, `curl`, `nc` (macOS has all three) and a clone of this repository. Optionally `age` (`brew install age`),
+  to encrypt the pre-migration dump (below).
 - The Mac set to stay awake and to restart after a power failure (System Settings → Energy), and OrbStack to start at
   login, so a power cut ends with the service back.
 
 ```
 ~/inkquisitor/                            INKQ_ROOT (the owner's own user; Docker runs as them under OrbStack)
-  env/production.env                      the env file (the owner's, mode 0600; never in git)
+  env/production.env                      the app's env file (the owner's, mode 0600; never in git)
+  env/cloudflared.env                     the tunnel's token alone (the owner's, mode 0600; never in git)
+  env/dump-recipients.txt                 optional: the age public key(s) the pre-migration dump is encrypted to
+  dumps/production/                       the newest three pre-migration dumps (mode 600; not backups)
   releases/<commit>/                      a release: exactly deploy/deploy-set.txt from that commit, never edited
   production/current -> releases/<sha>    what runs; current-commit, previous, previous-commit
   log/                                    each apply's full tool output
@@ -117,12 +126,87 @@ The five newest releases are kept (`KEEP_RELEASES`); the current and previous ar
 Once, in the Cloudflare dashboard (Zero Trust → Networks → Tunnels), with `prosveta.club`'s DNS on Cloudflare:
 
 1. **Create a tunnel** of type Cloudflared. Copy its **token** (the long string in the install command): it goes in
-   the env file as `CLOUDFLARE_TUNNEL_TOKEN` and nowhere else. Do not run the install command: `cloudflared` runs in the
+   `~/inkquisitor/env/cloudflared.env` as `TUNNEL_TOKEN` (from `deploy/env/cloudflared.env.example`, mode 0600) and
+   nowhere else. Only the `cloudflared` container reads that file, so the app's containers never hold the token, and
+   the preflight refuses an app env file that carries it. Do not run the install command: `cloudflared` runs in the
    stack.
-2. **Public hostname**: `prosveta.club`, path empty, service **HTTP**, URL **`web:3000`**. Add `www.prosveta.club` to the
-   same service (the app redirects it), or a Cloudflare redirect rule; "Owner questions".
-3. Leave "Remove visitor IP headers" off (above). The tunnel is remotely managed: its routes live in the dashboard, so
+2. **Public hostname**: `prosveta.club`, path empty, service **HTTP**, URL **`web:3000`**. That is the tunnel's only
+   hostname.
+3. **`www.prosveta.club` is a Cloudflare redirect rule**, never a second hostname on the tunnel (owner decision,
+   2026-12-11): a proxied DNS record for `www` (its target is never asked: the rule answers first, so Cloudflare's
+   documented placeholder target will do), and Rules → Redirect Rules → a single redirect from `www.prosveta.club/*` to
+   `https://prosveta.club/${1}`, status 301, query string kept. The app does not redirect `www` itself: a request for
+   it never reaches the Mac Mini.
+4. Leave "Remove visitor IP headers" off (above). The tunnel is remotely managed: its routes live in the dashboard, so
    the stack holds only the token.
+
+### Cloudflare settings that must stay off
+
+The privacy page says there are no analytics or tracking cookies, and that the pages are the app's own. Some of
+Cloudflare's features, several of them on by default on a new zone, would make that untrue by changing pages at the
+edge or setting cookies. In the dashboard for `prosveta.club`, keep each of these **off**:
+
+| Setting (dashboard location may move) | Why it stays off |
+| --- | --- |
+| **Web Analytics / Real User Monitoring** (Analytics & Logs → Web Analytics; Speed → "RUM") | injects a beacon script from `static.cloudflareinsights.com` into every page; the CSP would refuse it, and the no-analytics guard refuses its host in the CSP |
+| **Rocket Loader** (Speed → Optimization) | rewrites every page's scripts; breaks the CSP's nonces |
+| **Email Address Obfuscation** (Scrape Shield) | rewrites addresses in the HTML and adds a script |
+| **Bot Fight Mode** and **Super Bot Fight Mode** (Security → Bots) | sets cookies and may answer visitors with a JavaScript challenge |
+| **JavaScript detections** (Security → Bots) | injects a script into pages |
+| **Browser Integrity Check**, **"I'm Under Attack" mode**, and any WAF or rate-limiting rule whose action is a **challenge** (Security → Settings, WAF) | a challenge sets `cf_clearance`; keep challenges off, or a rule's action at Block |
+| **Automatic HTTPS Rewrites**, **Mirage**, **Polish**, **Zaraz** and any **Snippet** or **Worker** on the zone | each rewrites a response or adds a script or cookie |
+| **Caching** beyond the default (Cache Rules, "Cache Everything") | a page or a download of an author's would be kept at the edge |
+
+Even with all of them off, Cloudflare may still set its security cookie `__cf_bm`, and `cf_clearance` if any challenge
+is ever answered; the privacy page names both as strictly necessary security cookies (7.4 review, owner's wording
+choice: name them rather than claim they cannot appear). Check the zone against this table after any Cloudflare plan
+change.
+
+### OrbStack's container access
+
+By default OrbStack lets the Mac itself reach every container directly: by its IP address, and by a name of the form
+`<service>.<project>.orb.local` (or `<container>.orb.local`). That goes around the tunnel: from the Mac, or from
+anything running on it, the web service would accept a request with a forged `X-Forwarded-For` (bypassing the rate
+limits' client address), and TEI and ClamAV, which have no authentication at all, would answer anyone. Publishing no
+port does not prevent it.
+
+Turn it off, once, in OrbStack's settings (Settings → Network; the wording varies between versions): untick the
+**container domains** (`.orb.local`) and the **direct access to containers by IP address** options, then restart
+OrbStack. Keep port forwarding off as well: the stack publishes no port and needs none.
+
+`deploy/apply.sh` checks the effect rather than the setting: the preflight, and the apply again after the roll, probe
+every running service's port (`web` 3000, `tei` 8080, `clamav` 3310, `postgres` and `pgbouncer` 5432, `redis` 6379)
+from the Mac by container IP and by both `.orb.local` names (`nc -z`), and refuse to go on, naming what answered, if
+anything does. The first apply, before anything runs, says it will check after the roll.
+
+### Memory
+
+The Mac Mini has **16 GB** (owner, 2026-12-11). Give OrbStack's Linux machine **12 GB**; macOS keeps 4. The base
+file's limits sum to about 14 GB, which does not fit, so `deploy/docker-compose.mac.yml` lowers five of them, to a
+total of about **10.75 GB** of caps, leaving about 1 GB for OrbStack's own Linux if every container sat at its cap at
+once (they do not; caps are not reservations):
+
+| Service | VM | Mac Mini | What was cut |
+| --- | --- | --- | --- |
+| web | 1536m | 1280m | V8 heap 1024 → 896 MB |
+| worker | 1536m | 1280m | V8 heap 1024 → 896 MB |
+| exporter | 2048m | 2048m | — |
+| postgres | 2048m | 1024m | room for one author's data; `shared_buffers` stays the image's 128 MB |
+| pgbouncer | 128m | 128m | — |
+| redis | 512m | 512m | — |
+| clamav | 3072m | 2560m | steady state plus most of a signature reload |
+| tei | 3072m | 2048m | `--max-batch-tokens 8192`, half TEI's default and the model's own window (TEI refuses lower) |
+| cloudflared | — | 128m | — |
+
+**What this costs, plainly.** ClamAV loads a second engine beside the first when its signatures reload; if that peak
+passes 2.5 GB the kernel kills clamd, the container restarts, and while it reloads every upload is refused (scanning is
+strict). TEI handles one input of up to 8,192 tokens at a time, and a single bible entry near that length may need
+more than 2 GB for attention; TEI is then killed and restarted and that embedding is retried. If either happens more
+than rarely, the next things to drop are: stop the exporter while no export is running (exports then wait), turn
+ClamAV's concurrent reload off with a mounted `clamd.conf` (`ConcurrentDatabaseReload no`: half the peak, and scanning
+pauses for the reload), or move to a larger machine. The exporter's Chromium may use up to 3 GB inside its sandbox
+(`docs/exporter-sandbox.md`), which the container's 2 GB cap reaches first: a very large print interior fails as a
+killed render rather than a named memory cap, on both hosts.
 
 ### Deploying on the Mac Mini
 
@@ -141,7 +225,8 @@ DEPLOY_TARGET=mac ENVIRONMENT=production deploy/vm-check/check.sh containers    
 There is no SSH and no workflow: GitHub's runners cannot reach the Mac Mini, which accepts no inbound connection, and the owner runs the scripts on it. The
 deployed commit's own `deploy/vm-apply/remote.sh` is piped to the same bash that runs `apply.sh`, with
 `INKQ_HOST=mac`, so it is the same script as on the VM with the Mac's differences: the override file, no Caddy, no
-staging, no backup step, readiness checked through the tunnel. `ACTION=backup-now` and `restore-drill` are refused
+staging, no backup step but a local dump before each migration, readiness checked through the tunnel, and the exposure
+check. One action runs at a time on a host: a second waits for nothing, it refuses, naming the first one's process. `ACTION=backup-now` and `restore-drill` are refused
 (backups are off). `retire-embeddings` works as on the VM.
 
 ### A copy of the volumes
@@ -152,6 +237,20 @@ own documentation for where your version keeps it). Time Machine can copy that i
 Time Machine's options that the folder is not excluded. A copy of a running database's disk is
 crash-consistent at best: it may restore, it may not, and nothing here has tested it. It does not replace backups, and
 the privacy policy does not mention it.
+
+### The pre-migration dump
+
+Before every migration on the Mac Mini (every apply but the first, which has no database yet), the apply takes a
+local `pg_dump` of the running database (owner decision, 2026-12-11): `~/inkquisitor/dumps/production/<time>-before-<commit>.dump`,
+the directory mode 0700 and each file mode 0600, the newest **three** kept. If `~/inkquisitor/env/dump-recipients.txt`
+exists, the dump is encrypted with `age` to the public key(s) in it (one a line; the owner's own key, kept off the Mac,
+is the one to use), and `age` must then be installed: a configured key never falls back to a plain dump. Without that
+file the dump is plain, protected only by its mode and the Mac's own disk encryption (FileVault), and the apply says
+so. **A failed or empty dump stops the apply**: nothing is migrated or rolled.
+
+It is **not a backup**: it sits on the same disk as the database it copies, so it is no help when that disk fails, and
+`BACKUPS_IN_SERVICE` stays false. What it is for is a migration that goes wrong: restore it into the stopped database
+(`pg_restore --clean --if-exists -d inkquisitor`, after `age -d -i <your identity>` when encrypted) and roll back.
 
 ## The VM (later)
 
@@ -198,8 +297,9 @@ containers' environment. `KEY=value` unquoted, or `KEY='value'` single-quoted an
 `export`, no `$` or ` #` in an unquoted value. `deploy/env/production.env.example` lists every name; copy it to
 `~/inkquisitor/env/production.env` on the Mac Mini (owned by the owner's user, `chmod 600`) or
 `/opt/inkquisitor/env/<env>.env` on the VM (root, 0600), and fill it in. On the Mac Mini it also holds
-`CLOUDFLARE_TUNNEL_TOKEN`. The preflight refuses a file with the wrong owner or mode, a listed name left empty, a
-`CHANGE_ME`, or (on the Mac Mini) no tunnel token.
+nothing of the tunnel: its token is in `cloudflared.env` alone (above). The preflight refuses a file with the wrong
+owner or mode, a listed name left empty, a `CHANGE_ME`, or (on the Mac Mini) a tunnel token in it, or a
+`cloudflared.env` that is missing, not the owner's with mode 0600, or empty.
 
 What the compose file sets itself is **not** in the env file and cannot be changed from it: the service addresses
 (`DATABASE_URL`, `DIRECT_DATABASE_URL`, `REDIS_URL`, `CLAMAV_HOST`), local storage, `TRUSTED_PROXY_HOPS=1` (above),
@@ -245,19 +345,23 @@ In order, each step refusing rather than going on:
 
 1. **Ship the release**: exactly the files of `deploy/deploy-set.txt` at the commit (`git archive`), checked against its
    SHA-256 on the host, unpacked once into `releases/<commit>/`.
-2. **Preflight**: the tools and their versions (bash 4.4); the env file (above); every image published with a build for
-   the host's architecture; Compose accepts the configuration; what runs now and whether the compose files changed.
+2. **Preflight**: the tools and their versions (bash 4.4); the env file and, on the Mac Mini, the tunnel's own file
+   (above); every image pinned to one build (our `sha-<commit>` tags, every other image by version and digest),
+   published, and built for the host's architecture (an image whose architectures the registry does not report is
+   refused, not waved through); Compose accepts the configuration (on a public log, only the names of unset
+   variables are printed); on the Mac Mini, that no container answers from the Mac around the tunnel; what runs now
+   and whether the compose files changed.
 3. **Pull** the images.
 4. **Back up** the environment (`deploy/backup/backup.sh`), on the VM only, unless it has never run. A failed backup
-   stops the apply: nothing is migrated. **On the Mac Mini there is no backup step**: it says so, and the migration
-   runs with no copy taken.
+   stops the apply: nothing is migrated. **On the Mac Mini there is no backup step**: it says so, and takes the local
+   pre-migration dump above instead (not a backup); a failed dump stops the apply.
 5. **Start the data services** (Postgres, PgBouncer, Redis) and wait for their health checks.
 6. **Migrate**, forward-only: `prisma migrate deploy` in the one-off `migrate` service, BEFORE any new app container
    starts. The old containers keep serving while it runs, which is why every migration must be readable by the
    previous release (below).
 7. **Roll** every service with `up --wait` (health checks), removing orphans.
 8. **Verify** `/api/readyz` inside the web container, then from outside on the real hostname: through Caddy on the VM,
-   through Cloudflare and the tunnel on the Mac Mini.
+   through Cloudflare and the tunnel on the Mac Mini, where the exposure check runs again on the running stack.
 9. **Record** the release (`current`, and the one it replaced as `previous`), install the backup timer on the VM, prune.
 
 ## Releasing
@@ -360,14 +464,16 @@ The owner's actions, once:
 2. **Publish the multi-architecture Postgres image** once this change is on `main`: dispatch the Postgres image
    workflow, then merge the pull request that moves the compose file's pin to the new index (its digest is in the
    run's summary). Until then the preflight refuses the amd64-only pin on the Mac Mini.
-3. **Install OrbStack**, give it memory (above), set it to start at login; set the Mac to restart after a power
-   failure and never sleep. `brew install bash`.
-4. **The tunnel** (above): create it, route `prosveta.club` (and `www.`) to `http://web:3000`, copy the token.
+3. **Install OrbStack**, give it 12 GB (above), turn its container access off (above), set it to start at login; set
+   the Mac to restart after a power failure and never sleep. `brew install bash` (and `brew install age` for an
+   encrypted pre-migration dump, with your public key in `~/inkquisitor/env/dump-recipients.txt`).
+4. **The tunnel** (above): create it, route `prosveta.club` to `http://web:3000`, put the token in
+   `~/inkquisitor/env/cloudflared.env`; the `www` redirect rule; the Cloudflare settings that must stay off.
    Mail: the SMTP provider's SPF, DKIM and DMARC records for `prosveta.club`; `status.prosveta.club` as a CNAME to the
    status page provider.
 5. **The env file**: `~/inkquisitor/env/production.env` from the example, the owner's user, mode 0600, every value
-   filled with fresh secrets (`DATA_ENCRYPTION_KEY` also kept in the owner's password manager), plus
-   `CLOUDFLARE_TUNNEL_TOKEN`. Judge it with `npm run launch:check -- --env-file …`.
+   filled with fresh secrets (`DATA_ENCRYPTION_KEY` also kept in the owner's password manager); the tunnel's token is
+   not in it. Judge it with `npm run launch:check -- --env-file …`.
 6. **Deploy**: from the checkout on `main`, `DEPLOY_TARGET=mac ENVIRONMENT=production deploy/apply.sh`, read the
    preflight, then the same with `CONFIRM=1`. The apply ends by reading `/api/readyz` through the tunnel.
 7. **Monitoring**: the monitors, Sentry alert rules and status page (`docs/operations/monitoring.md`), and a test alert
@@ -396,14 +502,12 @@ The owner's actions, once:
 ## Owner questions
 
 Each has a conservative default in the repository, behind a named constant or a value the operator sets; the
-recommendation is what 7.4 would choose.
+recommendation is what 7.4 would choose. Answered on 2026-12-11 and no longer listed: the Mac Mini's memory (16 GB;
+"Memory"), where it is (Bulgaria, EU; the hosting line names no premises), the pre-migration dump (yes; above) and
+`www` (a Cloudflare redirect rule; "The tunnel").
 
 | Question | Options | Default now | Recommendation |
 | --- | --- | --- | --- |
-| The Mac Mini's memory | 16, 24, 32 GB | none | 32 GB: the stack's limits add to about 14 GB, and OrbStack's machine shares the Mac with macOS; on 16 GB lower TEI's and ClamAV's limits first |
-| Where the Mac Mini is | the country it sits in | "not yet confirmed" on the sub-processor page | name the country: the privacy policy's transfers section and the hosting row should say where author data is stored |
-| A dump before each migration on the Mac Mini | none (now); a local `pg_dump` kept on the Mac | none: backups are off (D47) | a local, unencrypted-at-rest-by-us dump is still author data on one disk; decide it with the backups question, not apart from it |
-| `www.prosveta.club` | a second public hostname on the tunnel (the app redirects); a Cloudflare redirect rule | none set | a redirect rule at Cloudflare: one origin, and a request never reaches the Mac for a redirect |
 | DAST target | the Mac Mini's production; none until staging exists | none | none against production: a scan writes data; run it against a local stack until there is a staging |
 | VM size (later) | 8 vCPU / 32 GB (both stacks); 4 vCPU / 16 GB with staging stopped when idle | none | 8 vCPU, 32 GB, 160 GB SSD: two projects' limits add to about 28 GB |
 | Backup retention (once on) | 14, 35, 90 days off-site | 35 days, which is also the maximum `backup.sh` accepts | 35 (decided, D47): the privacy policy names it |

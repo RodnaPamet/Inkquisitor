@@ -731,7 +731,7 @@ Subphase 7.4 (production operations, D47; the ops half) added:
 
 ```
 deploy/docker-compose.prod.yml → THE production stack, canonical for both hosts: one file; on the VM two projects, Caddy in `edge`
-deploy/docker-compose.mac.yml → the Mac Mini's two differences: `cloudflared` (the Cloudflare Tunnel) and TEI's arm64 tag
+deploy/docker-compose.mac.yml → the Mac Mini's three differences: `cloudflared` (the Cloudflare Tunnel), TEI's arm64 tag, the 16 GB memory budget
 deploy/caddy/Caddyfile, deploy/deploy-set.txt, deploy/env/*.env.example → TLS for both hosts; the files a release ships; the env files by name
 deploy/apply.sh, deploy/vm-apply/remote.sh → preflight by default, CONFIRM=1: backup → migrate → roll → readyz → record; rollback
 deploy/check-drift.sh, deploy/vm-check/{check,remote}.sh → the VM against git; read-only checks from a fixed list
@@ -3017,13 +3017,24 @@ the guard refused is passed over at once and counted there too. The
   nothing is published, TLS ends at Cloudflare (a sub-processor, on the public list), and there is NO Caddy there.
   `deploy/docker-compose.prod.yml` is canonical on both hosts and reaches a host only through `deploy/apply.sh`; never
   edit a host copy (`deploy/check-drift.sh` reports one). The Mac adds `deploy/docker-compose.mac.yml`, which holds
-  ONLY what differs there (the tunnel, TEI's arm64 tag; a test holds it to exactly that): put nothing in it the two
-  hosts share. On the VM the same file is TWO projects, production and staging, with Caddy (`edge` profile) the only
+  ONLY what differs there (the tunnel, TEI's arm64 tag, the lower memory caps a 16 GB Mac takes; a test holds it to
+  exactly that and to a sum under the 12 GB OrbStack is given): put nothing in it the two hosts share. The tunnel's
+  token is in `<root>/env/cloudflared.env`, read by `cloudflared` ALONE: never put it in the app's env file (the
+  preflight refuses it there). OrbStack's container access (container IPs, `*.orb.local`) goes around the tunnel and
+  must be OFF: the preflight, and the apply after the roll, probe every service's port from the Mac and refuse while
+  anything answers. Cloudflare's page-rewriting and cookie features stay off (`docs/deployment.md`, "Cloudflare
+  settings that must stay off"); `www` is a Cloudflare redirect rule, never a tunnel hostname. The public pages say
+  the service is hosted in Bulgaria (EU) on infrastructure Inflect EOOD operates, and name NO premises (owner
+  decision, 2026-12-11; `tests/unit/legal/sub-processors.test.ts`): never write that it runs on a computer the
+  operator owns or at home. On the VM the same file is TWO projects, production and staging, with Caddy (`edge` profile) the only
   published port. THERE IS NO STAGING on the Mac Mini: the scripts refuse it by name and the checklist's `staging`
   record stays open. Every secret is `${VAR:?…}`; every image is pinned (the app and exporter by the commit's
-  `sha-<40 hex>` index, the rest by version and digest), and EVERY image must have linux/amd64 AND linux/arm64 builds
-  (the preflight refuses one without the host's architecture; a third-party image without arm64 is replaced or, like
-  TEI, overridden in the mac file); no Watchtower (`tests/unit/deploy/compose-prod.test.ts`).
+  `sha-<40 hex>` index, the rest by version and digest; the preflight refuses an image that is not), and EVERY image
+  must have linux/amd64 AND linux/arm64 builds (the preflight refuses one without the host's architecture, and one
+  whose architectures the registry does not report; a third-party image without arm64 is replaced or, like TEI,
+  overridden in the mac file); no Watchtower (`tests/unit/deploy/compose-prod.test.ts`). The exporter's container
+  holds no capability, a read-only root (`/tmp` a tmpfs) and a pids limit beside its sandbox options. The publishing
+  workflows pin every third-party action by commit SHA and never overwrite a published immutable tag.
 - **The client address is one hop on both hosts.** `TRUSTED_PROXY_HOPS=1`: Caddy appends the client on the VM;
   Cloudflare's edge appends the visitor and cloudflared forwards `X-Forwarded-For` unchanged on the Mac. Never read
   `CF-Connecting-IP` (nothing strips it on the VM). Moving the cloudflared pin re-reads how it forwards a request
@@ -3032,7 +3043,10 @@ the guard refused is passed over at once and counted there too. The
   4.4 (refused by name; macOS ships 3.2) and otherwise only BSD tools: never `sha256sum` alone (fall back to
   `shasum -a 256`), `stat -c`, `find -printf`, `xargs -r`, `readlink -f`, `date -d`, `sed -i`, `df` without `-P`,
   `mktemp` without a template, or systemd on the Mac path (`tests/unit/deploy/mac-host.test.ts` runs them on a fake
-  BSD userland whose GNU spellings fail).
+  BSD userland whose GNU spellings fail). Every tracked shell script passes `shellcheck -S warning` (`npm run
+  lint:shell`, in the Lint job): one `local` per name that a later one reads (SC2318 killed the rollback once). In
+  `run()`, a failure's status is returned from the `||` that caught it, never read from `$?` after an `if`. One
+  action runs on a host at a time (a lock directory; a live holder refuses).
 - **The env file is Compose's format**, read by Compose as `--env-file` and `env_file:`; what `environment:` sets
   (service addresses, storage, `TRUSTED_PROXY_HOPS`, `SENTRY_ENVIRONMENT`, the embedding model) overrides it. The
   launch checklist judges the CONTAINER's environment (`containerEnvironment`, `compose-env.ts`), and a stack secret
@@ -3041,7 +3055,8 @@ the guard refused is passed over at once and counted there too. The
 - **An apply** (`deploy/vm-apply/remote.sh`, piped from the commit being deployed, never a copy on the host; on the
   Mac Mini run locally, `INKQ_HOST=mac`, no SSH and no workflow): ship exactly `deploy/deploy-set.txt` (a file a
   release needs and not listed fails a test), preflight, pull, BACK UP on the VM (a failure stops it; on the Mac there
-  is no backup step and the apply says so), start the data services, `prisma migrate deploy` in the one-off `migrate` service BEFORE any
+  is no backup step and the apply says so, and takes a LOCAL `pg_dump` instead — not a backup: mode 600, the newest
+  three, age-encrypted when `<root>/env/dump-recipients.txt` exists, and a failed dump stops the apply), start the data services, `prisma migrate deploy` in the one-off `migrate` service BEFORE any
   new app container (web runs with `MIGRATE_ON_START=0`), roll with `up --wait`, verify `/api/readyz` in the container
   and from outside (through Caddy, or the tunnel), record the release. MIGRATIONS ONLY GO FORWARD, each readable by the release before it (a
   rollback runs the previous images against the migrated schema, with no migration); a new enum value ships in two
@@ -3062,8 +3077,11 @@ the guard refused is passed over at once and counted there too. The
   chunks directly, elements, facts and answers through an `EmbeddingTask` (`readEmbeddingItems` is the one reading of
   their text); a workspace is verified only by a whole pass that found nothing to embed (a row with no text is never
   missing). Deleting an old revision is ONLY `retireEmbeddingRevision` (the VM apply `retire-embeddings` action),
-  refused until every live workspace is verified, audited `EMBEDDING_REVISION_RETIRED` per workspace; the vector
-  repository's `deleteRevision` refuses the revision it is told to keep. Thresholds and top-k are MEASURED by
+  refused until every live workspace is verified, acting on exactly the workspaces it verified, audited
+  `EMBEDDING_REVISION_RETIRED` per workspace; the vector repository's `deleteRevision` refuses the revision it is told
+  to keep and deletes an old vector ONLY when the same key holds one under the kept revision, reporting the rest
+  (`remaining`; that workspace's backfill is started over). Restoring a book queues its elements (the backfill skips
+  deleted books); the workspace purge deletes its job cursors. Thresholds and top-k are MEASURED by
   `embedding-calibration` (a report that proposes a threshold only when the set separates), never guessed; until a
   reviewed `CALIBRATED_COSINE_THRESHOLDS` row lands every revision reads the uncalibrated default.
 - **Alerts and the accounts are the owner's** (`docs/operations/monitoring.md`): uptime monitors on `/api/livez` and

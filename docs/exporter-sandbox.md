@@ -109,6 +109,28 @@ seccomp=deploy/exporter/seccomp.json --security-opt systempaths=unconfined
 The kernel must also have user namespaces enabled (`/proc/sys/user/max_user_namespaces`
 above 0), which every current distribution does by default.
 
+### The rest of the container's confinement (7.4)
+
+Production's compose file (`deploy/docker-compose.prod.yml`) confines the exporter's
+container further, and none of it takes what bubblewrap needs:
+
+- **`cap_drop: [ALL]`**. A new user namespace begins with a full capability set and
+  bounding set of its own, whatever its parent's (the kernel sets them when it creates
+  the namespace), so bubblewrap builds the sandbox from an empty bounding set exactly as
+  it does with the default one. Checked by running bubblewrap's sandbox shape as an
+  unprivileged user with an empty bounding set and `no_new_privs` set.
+- **`no-new-privileges:true`**. bubblewrap (not installed setuid) sets `no_new_privs` on
+  every tool itself, so every tool already ran under it; the container now does too.
+  Chromium's own sandbox is its namespace sandbox, which works under it.
+- **`read_only: true`**. Every file the exporter writes is under `/tmp` (a tmpfs: the
+  sandboxes' private directories, the fallback fonts, the render's profile) or the
+  storage volume. Nothing else in the image is written at run time.
+- **`pids_limit: 1024`**. Threads count against it; Chromium's and the JVM's together use
+  a few hundred at most, one build at a time.
+
+`tests/unit/deploy/compose-prod.test.ts` holds all four. A change that needs any of them
+lifted is a finding to explain in the pull request, never a quiet edit.
+
 ### OrbStack (the Mac Mini, D47)
 
 On the Mac Mini the containers run in OrbStack's Linux machine, an arm64 Linux kernel of

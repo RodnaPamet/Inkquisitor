@@ -8,8 +8,9 @@ database (or a fresh instance). This page is the procedure, and `tests/integrati
 it on every CI build and proves a workspace comes back intact.
 
 > **Production backups are OFF while the service is self-hosted on the Mac Mini** (D47, owner decisions of
-> 2026-12-11). No backup is taken, scheduled or kept, no heartbeat is sent, and `deploy/apply.sh` migrates with no copy
-> taken; one disk failure can lose every author's data (`docs/deployment.md` says so at its top). The tooling below
+> 2026-12-11). No backup is taken, scheduled or kept, no heartbeat is sent; before each migration `deploy/apply.sh`
+> takes a local `pg_dump` on the same disk, the newest three kept (`docs/deployment.md`, "The pre-migration dump"),
+> which is not a backup: one disk failure can lose every author's data (`docs/deployment.md` says so at its top). The tooling below
 > stays in the repository, tested, for the VM: on the Mac Mini `backup-now` and `restore-drill` are refused by name, and
 > the `backups` check says they are off. `BACKUPS_IN_SERVICE` (`src/lib/legal/backups.ts`) is false, so the launch
 > checklist's `backup-restore` gate fails `BACKUPS_NOT_IN_SERVICE`, and the privacy page says no copy of the database is

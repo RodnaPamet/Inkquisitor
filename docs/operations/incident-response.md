@@ -29,7 +29,7 @@ this repository with phone numbers.
    | Payments misbehave | In Stripe's dashboard, disable the webhook endpoint (events queue at Stripe and replay later) or roll the secret key. Do not unset `STRIPE_SECRET_KEY`: without it every workspace becomes Pro (self-hosted mode). |
    | A sign-in provider is compromised or misconfigured | Remove that provider's variables (below): it is no longer offered. At least one provider must stay configured, or production refuses to start. Revoke sessions per account if accounts were taken. |
    | Emails go wrong | `EMAILS=off` (below): nothing is queued or sent. |
-   | The database is lost or corrupted | On the Mac Mini there is **no backup** (D47): what is lost is lost, unless the owner's own Time Machine copy restores (`docs/deployment.md`, "A copy of the volumes"); tell the affected authors. On the VM: `docs/backup-restore.md`, "Restoring production". |
+   | The database is lost or corrupted | On the Mac Mini there is **no backup** (D47). A migration gone wrong: restore the newest pre-migration dump (`docs/deployment.md`, "The pre-migration dump"), which is on the same disk and no help if the disk is lost. Otherwise what is lost is lost, unless the owner's own Time Machine copy restores (`docs/deployment.md`, "A copy of the volumes"); tell the affected authors. On the VM: `docs/backup-restore.md`, "Restoring production". |
    | A suspected breach | Stop and preserve: do not delete logs or containers. Rotate what may be exposed (below), keep the audit trail, and record everything with times. GDPR: the supervisory authority must be told within 72 hours of becoming aware, and affected authors without undue delay when the risk is high. |
 
 4. **Write it down** as you go: times, what was seen, what was done. The status page gets an update at least every
@@ -57,7 +57,7 @@ already running (`deploy/apply.sh` with `CONFIRM=1`, or VM apply `apply`; Compos
 | `POSTGRES_PASSWORD`, `REDIS_PASSWORD` | change the role's password in the database (or Redis's `requirepass` via the env file), then the env file, then apply | a minute of errors during the roll |
 | The model provider's key, Stripe's keys, SMTP, a sign-in provider's secret | issue a new one in the provider's console, revoke the old, apply | none if done in that order |
 | `DATA_ENCRYPTION_KEY` | NOT during an incident without a plan: every workspace's data key is wrapped under it, and the backups need the old one. Rotation is its own change. | |
-| `CLOUDFLARE_TUNNEL_TOKEN` (the Mac Mini) | in Cloudflare's dashboard, refresh the tunnel's token; the new one in the env file, apply | the site is unreachable from the refresh until the apply |
+| The tunnel's token (`TUNNEL_TOKEN` in `~/inkquisitor/env/cloudflared.env`, the Mac Mini) | in Cloudflare's dashboard, refresh the tunnel's token; the new one in `cloudflared.env` (mode 0600), apply | the site is unreachable from the refresh until the apply |
 | The workflows' SSH key (the VM) | a new key pair, its public half in `authorized_keys`, the private half in the GitHub `production` environment; remove the old | none |
 
 ## Afterwards
