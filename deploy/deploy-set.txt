@@ -16,4 +16,5 @@ deploy/vm-check/remote.sh
 deploy/env/production.env.example
 deploy/env/staging.env.example
 deploy/env/backup.env.example
+deploy/env/cloudflared.env.example
 prisma/init-roles.sh

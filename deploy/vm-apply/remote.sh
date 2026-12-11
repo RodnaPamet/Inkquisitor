@@ -60,12 +60,16 @@ mkdir -p "$LOG_DIR"; chmod 0700 "$LOG_DIR"
 RUN_LOG="${LOG_DIR}/apply-$(date -u +%Y%m%dT%H%M%SZ).log"
 
 # A tool's own output: to the terminal, or (public log) to the root-only log, with only its exit state printed.
+# The failure's own exit status is returned: `$?` read after an `if` with no branch taken is the if's 0, which once
+# let a failed migration roll the app on (7.4 review; tests/unit/deploy/mac-host.test.ts holds it).
 run() {
     if [[ "$PUBLIC_LOG" == 1 ]]; then
-        if "$@" >> "$RUN_LOG" 2>&1; then return 0; fi
-        local code=$?
-        printf '    failed (exit %s); the output is in %s on the host\n' "$code" "$RUN_LOG"
-        return "$code"
+        "$@" >> "$RUN_LOG" 2>&1 || {
+            local code=$?
+            printf '    failed (exit %s); the output is in %s on the host\n' "$code" "$RUN_LOG"
+            return "$code"
+        }
+        return 0
     fi
     "$@"
 }
@@ -79,6 +83,9 @@ config_value() {
 }
 
 env_file() { printf '%s/env/%s.env' "$INKQ_ROOT" "$1"; }
+# The Mac Mini's tunnel token, in a file of its own (7.4 review): only cloudflared reads it, so no app container
+# (web, worker, exporter, migrate) ever holds the credential that serves the site.
+tunnel_env_file() { printf '%s/env/cloudflared.env' "$INKQ_ROOT"; }
 
 # Portable between GNU (the VM) and BSD (macOS) userlands.
 sha256_of() { if command -v sha256sum > /dev/null 2>&1; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }
@@ -98,6 +105,7 @@ compose_in() {
     if [[ "$INKQ_HOST" == mac ]]; then files+=(--file "${release}/deploy/docker-compose.mac.yml")
     elif [[ "$env" == production ]]; then profiles=(--profile edge); fi
     DEPLOY_ENVIRONMENT="$env" INKQUISITOR_IMAGE_TAG="sha-${commit}" INKQUISITOR_ENV_FILE="$(env_file "$env")" \
+        INKQUISITOR_TUNNEL_ENV_FILE="$(tunnel_env_file)" \
         docker compose --project-name "inkquisitor-${env}" --project-directory "${release}/deploy" \
             --env-file "$(env_file "$env")" "${files[@]}" "${profiles[@]}" "$@"
 }
@@ -116,10 +124,17 @@ check_env_file() {
     [[ "$(owner_and_mode "$file")" == "$(env_file_owner) 600" ]] || die "${file} must be owned by $(env_file_owner), mode 600"
     while IFS= read -r name; do
         [[ -n "$(config_value "$file" "$name")" ]] || missing+=("$name")
-    done < <(grep -E '^[A-Z][A-Z0-9_]*=' "${release}/deploy/env/${env}.env.example" | cut -d= -f1
-             # The Mac Mini's own: the tunnel's token (deploy/docker-compose.mac.yml).
-             if [[ "$INKQ_HOST" == mac ]]; then printf 'CLOUDFLARE_TUNNEL_TOKEN\n'; fi)
+    done < <(grep -E '^[A-Z][A-Z0-9_]*=' "${release}/deploy/env/${env}.env.example" | cut -d= -f1)
     if (( ${#missing[@]} )); then die "the ${env} env file leaves unset: ${missing[*]}"; fi
+    if [[ "$INKQ_HOST" == mac ]]; then
+        # The tunnel's token lives in its own file, read by cloudflared alone; never in the app's env file.
+        if grep -qE '^(CLOUDFLARE_TUNNEL_TOKEN|TUNNEL_TOKEN)=' "$file"; then die "${file} holds the tunnel token: move it to $(tunnel_env_file) (TUNNEL_TOKEN=...), so no app container holds it"; fi
+        local tunnel
+        tunnel="$(tunnel_env_file)"
+        [[ -f "$tunnel" ]] || die "no ${tunnel}: copy deploy/env/cloudflared.env.example and put the tunnel's token in it"
+        [[ "$(owner_and_mode "$tunnel")" == "$(env_file_owner) 600" ]] || die "${tunnel} must be owned by $(env_file_owner), mode 600"
+        [[ -n "$(config_value "$tunnel" TUNNEL_TOKEN)" ]] || die "${tunnel} leaves unset: TUNNEL_TOKEN"
+    fi
     if grep -qE "^[A-Z][A-Z0-9_]*=CHANGE_ME$" "$file"; then die "the ${env} env file still holds a CHANGE_ME placeholder"; fi
     local mode
     mode="$(config_value "$file" AI_RETENTION_MODE)"
@@ -131,10 +146,18 @@ check_env_file() {
 
 # A release tarball: its checksum, then only deploy-set paths, extracted once (a release directory never changes).
 install_release() {
-    local commit="$1" tarball="$2" sha="$3" release="${INKQ_ROOT}/releases/${commit}"
+    # One `local` per name: a later word of one `local` is expanded before the earlier is set, so under `set -u` it
+    # read the CALLER's variable or died (SC2318; 7.4 review).
+    local commit="$1" tarball="$2" sha="$3"
+    local release="${INKQ_ROOT}/releases/${commit}"
     [[ -f "$tarball" ]] || die "the release tarball was not uploaded"
     [[ "$(sha256_of "$tarball")" == "$sha" ]] || die "the release tarball's SHA-256 is not the one apply.sh sent"
-    if tar -tf "$tarball" | grep -Ev '^(deploy/|prisma/init-roles\.sh$|prisma/$)' | grep -q .; then die "the release tarball holds a path outside the deploy set"; fi
+    # The listing is read whole first: `tar | grep | grep -q` under pipefail lets an early `grep -q` SIGPIPE the
+    # writer, and the pipeline's 141 then read as "no path outside the set" (7.4 review).
+    local listing outside
+    listing="$(tar -tf "$tarball")" || die "the release tarball cannot be listed"
+    outside="$(grep -Ev '^(deploy/|prisma/init-roles\.sh$|prisma/$)' <<< "$listing" || true)"
+    [[ -z "$outside" ]] || die "the release tarball holds a path outside the deploy set"
     if [[ ! -d "$release" ]]; then
         local tmp="${release}.partial"
         rm -rf "$tmp"; mkdir -p "$tmp"
@@ -157,19 +180,123 @@ image_arches() {
 
 # Nothing must stand in the way of the images: both of ours published, every other one pinned in the compose file,
 # and each published for this host's architecture.
+# Every image is pinned to exactly one build: ours by the commit's tag, every other by its digest (7.4 review).
+image_pinned() {
+    local image="$1" commit="$2"
+    [[ "$image" == "ghcr.io/rodnapamet/inkquisitor:sha-${commit}" || "$image" == "ghcr.io/rodnapamet/inkquisitor-exporter:sha-${commit}" ]] && return 0
+    [[ "$image" =~ :[A-Za-z0-9._-]+@sha256:[0-9a-f]{64}$ ]]
+}
+
 check_images() {
-    local env="$1" release="$2" commit="$3" image arch arches
+    local env="$1" release="$2" commit="$3" image arch arches out names
     for image in "ghcr.io/rodnapamet/inkquisitor:sha-${commit}" "ghcr.io/rodnapamet/inkquisitor-exporter:sha-${commit}"; do
         docker buildx imagetools inspect "$image" > /dev/null 2>&1 || die "${image} is not published (the App images workflow publishes main's commits)"
     done
-    compose_in "$env" "$release" "$commit" config --quiet 2>&1 || die "Compose refuses the configuration (the line above names what is missing)"
+    if ! out="$(compose_in "$env" "$release" "$commit" config --quiet 2>&1)"; then
+        if [[ "$PUBLIC_LOG" == 1 ]]; then
+            # A public log gets the SHAPE only: the names Compose found unset, never a line of its configuration.
+            printf '%s\n' "$out" >> "$RUN_LOG"
+            names="$(grep -oE 'required variable [A-Z][A-Z0-9_]*' <<< "$out" | awk '{print $3}' | sort -u | tr '\n' ' ' || true)"
+            die "Compose refuses the configuration (unset: ${names:-none named}; the whole message is in ${RUN_LOG} on the host)"
+        fi
+        printf '%s\n' "$out" >&2
+        die "Compose refuses the configuration (the lines above name what is missing)"
+    fi
     arch="$(docker version --format '{{.Server.Arch}}')"
     while IFS= read -r image; do
+        [[ -n "$image" ]] || continue
+        image_pinned "$image" "$commit" || die "${image} is not pinned to one build (a version and its @sha256 digest, or our sha-<commit> tag)"
         arches="$(image_arches "$image")"
-        if [[ -z "$arches" ]]; then warn "the registry did not say which architectures ${image} is built for"; continue; fi
+        # Unreadable is refused, never waved through: an image the registry cannot describe may be the wrong one.
+        [[ -n "$arches" ]] || die "the registry did not say which architectures ${image} is built for: refused (is it published, and readable?)"
         grep -qx "$arch" <<< "$arches" || die "${image} has no ${arch} build (it has: $(tr '\n' ' ' <<< "$arches")); docs/deployment.md, \"Images\""
     done < <(compose_in "$env" "$release" "$commit" config --images | sort -u)
-    printf '    images: published, each for %s; configuration: accepted\n' "$arch"
+    printf '    images: published, each pinned and built for %s; configuration: accepted\n' "$arch"
+}
+
+# THE MAC MINI'S EXPOSURE CHECK (7.4 review). OrbStack, by default, lets the Mac reach every container directly: by its
+# IP and as <service>.<project>.orb.local. That bypasses the tunnel: the web service with a forged X-Forwarded-For,
+# TEI and ClamAV with no authentication at all. The owner turns it off in OrbStack (docs/deployment.md, "OrbStack's
+# container access"); this probes, from the Mac, every running service's port by both routes, and refuses if any
+# answers. A probe rather than a read of OrbStack's settings: it tests the effect, whatever the setting is called.
+service_port() {
+    case "$1" in web) echo 3000 ;; tei) echo 8080 ;; clamav) echo 3310 ;; postgres|pgbouncer) echo 5432 ;; redis) echo 6379 ;; *) echo '' ;; esac
+}
+check_not_exposed() {
+    local env="$1"
+    local project="inkquisitor-${env}" name service ip port target running=0 open=()
+    [[ "$INKQ_HOST" == mac ]] || return 0
+    while read -r name service; do
+        [[ -n "$name" ]] || continue
+        running=1
+        port="$(service_port "$service")"
+        [[ -n "$port" ]] || continue
+        ip="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' "$name" 2> /dev/null | awk '{print $1}')"
+        for target in ${ip:+"$ip"} "${service}.${project}.orb.local" "${name}.orb.local"; do
+            if nc -z -w 2 "$target" "$port" > /dev/null 2>&1; then
+                if [[ "$target" == "$ip" ]]; then open+=("${service}:${port} by its container IP"); else open+=("${service}:${port} as an .orb.local name"); fi
+            fi
+        done
+    done < <(docker ps --filter "label=com.docker.compose.project=${project}" --format '{{.Names}} {{.Label "com.docker.compose.service"}}')
+    if (( ${#open[@]} )); then
+        die "the Mac reaches the stack around the tunnel: ${open[*]}. Turn off OrbStack's container domains and IP access (docs/deployment.md, \"OrbStack's container access\")"
+    fi
+    if (( running )); then printf '    exposure: no container answers from the Mac except through the tunnel\n'
+    else printf '    exposure: nothing running yet (checked again after the roll)\n'; fi
+}
+
+# THE MAC MINI'S PRE-MIGRATION DUMP (owner decision, 2026-12-11). Not a backup policy (BACKUPS_IN_SERVICE stays false):
+# a local `pg_dump` of the running database before each migration, kept under the deploy root, mode 600, the newest
+# three. Encrypted with age to the owner's key when <root>/env/dump-recipients.txt exists (age must then be
+# installed: a configured key never silently falls back to plain); otherwise plain, and said so. A failed dump stops
+# the apply before anything is migrated.
+readonly DUMPS_KEEP=3
+pre_migration_dump() {
+    local env="$1" release="$2" commit="$3"
+    local dir="${INKQ_ROOT}/dumps/${env}"
+    local recipients="${INKQ_ROOT}/env/dump-recipients.txt" stamp out tmp old
+    mkdir -p "$dir"; chmod 0700 "$dir"
+    stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+    out="${dir}/${stamp}-before-${commit:0:12}.dump"
+    if [[ -f "$recipients" ]]; then
+        command -v age > /dev/null || die "${recipients} names a key, but age is not installed (brew install age): nothing was migrated"
+        out="${out}.age"
+    fi
+    tmp="${out}.partial"
+    if ! (
+        umask 077
+        if [[ -f "$recipients" ]]; then
+            compose_in "$env" "$release" "$commit" exec -T postgres pg_dump -U postgres --format=custom inkquisitor | age -R "$recipients" -o "$tmp"
+        else
+            compose_in "$env" "$release" "$commit" exec -T postgres pg_dump -U postgres --format=custom inkquisitor > "$tmp"
+        fi
+    ); then
+        rm -f "${tmp:?}"
+        die "the pre-migration dump failed: nothing was migrated or rolled"
+    fi
+    [[ -s "$tmp" ]] || { rm -f "${tmp:?}"; die "the pre-migration dump is empty: nothing was migrated or rolled"; }
+    mv "$tmp" "$out"; chmod 0600 "$out"
+    # Our own names only (a stamp, the commit, .dump or .dump.age): newest first, all but the newest DUMPS_KEEP go.
+    while read -r old; do
+        rm -f "${old:?}"
+    done < <(ls -1t -- "$dir"/*.dump "$dir"/*.dump.age 2> /dev/null | tail -n "+$((DUMPS_KEEP + 1))")
+    if [[ -f "$recipients" ]]; then printf '    pre-migration dump: kept, encrypted to the key in %s (the newest %s are kept)\n' "$recipients" "$DUMPS_KEEP"
+    else printf '    pre-migration dump: kept, NOT encrypted by us (no %s; mode 600; the newest %s are kept)\n' "$recipients" "$DUMPS_KEEP"; fi
+}
+
+# ONE ACTION AT A TIME on a host (7.4 review): a directory made atomically (mkdir works on both userlands, where
+# flock is not on macOS). A lock whose process is gone is taken over; a live one refuses.
+take_lock() {
+    local lock="${INKQ_ROOT}/.apply.lock" holder
+    mkdir -p "$INKQ_ROOT"
+    if ! mkdir "$lock" 2> /dev/null; then
+        holder="$(cat "${lock}/pid" 2> /dev/null || true)"
+        if [[ -n "$holder" ]] && kill -0 "$holder" 2> /dev/null; then die "another action is running on this host (pid ${holder}): wait for it to finish"; fi
+        rm -rf "${lock:?}"
+        mkdir "$lock" 2> /dev/null || die "could not take the apply lock (${lock})"
+    fi
+    printf '%s\n' "$$" > "${lock}/pid"
+    trap 'rm -rf "${INKQ_ROOT:?}/.apply.lock"' EXIT
 }
 
 wait_ready() {
@@ -202,7 +329,8 @@ wait_ready() {
 }
 
 record_release() {
-    local env="$1" release="$2" commit="$3" dir="${INKQ_ROOT}/${env}"
+    local env="$1" release="$2" commit="$3"
+    local dir="${INKQ_ROOT}/${env}"
     mkdir -p "$dir"
     if [[ -L "${dir}/current" && "$(readlink "${dir}/current")" != "$release" ]]; then
         ln -sfn "$(readlink "${dir}/current")" "${dir}/previous"
@@ -244,13 +372,14 @@ preflight() {
     check_env_arg "$env"; check_commit_arg "$commit"
     step "preflight: ${env} at ${commit}"
     local tools=(docker curl)
-    if [[ "$INKQ_HOST" == vm ]]; then tools+=(age jq sha256sum); fi
+    if [[ "$INKQ_HOST" == vm ]]; then tools+=(age jq sha256sum); else tools+=(nc); fi
     for tool in "${tools[@]}"; do command -v "$tool" > /dev/null || die "${tool} is not installed on the host"; done
     docker compose version > /dev/null 2>&1 || die "the docker compose plugin is not installed"
     docker buildx version > /dev/null 2>&1 || die "the docker buildx plugin is not installed (the preflight reads the registry with it)"
     release="$(install_release "$commit" "$tarball" "$sha")"
     check_env_file "$env" "$release"
     check_images "$env" "$release" "$commit"
+    check_not_exposed "$env"
     local current="none"
     [[ -f "${INKQ_ROOT}/${env}/current-commit" ]] && current="$(cat "${INKQ_ROOT}/${env}/current-commit")"
     printf '    running: %s\n    would run: %s\n' "$current" "$commit"
@@ -281,6 +410,10 @@ apply() {
         [[ "$code" == 0 || "$code" == 3 ]] || die "the backup failed: nothing was migrated or rolled"
     elif ! backups_on; then
         step "no backup before the migration: backups are off on this host (D47)"
+        if [[ -L "${INKQ_ROOT}/${env}/current" ]]; then
+            step "a local dump before the migration (not a backup: it stays on this disk)"
+            pre_migration_dump "$env" "$release" "$commit"
+        fi
     fi
     step "starting the data services"
     run compose_in "$env" "$release" "$commit" up -d --wait --wait-timeout "$READY_TIMEOUT_SECONDS" postgres pgbouncer redis
@@ -290,6 +423,7 @@ apply() {
     run compose_in "$env" "$release" "$commit" up -d --wait --wait-timeout "$READY_TIMEOUT_SECONDS" --remove-orphans
     step "verifying"
     wait_ready "$env" "$release" "$commit"
+    check_not_exposed "$env"
     record_release "$env" "$release" "$commit"
     install_backups "$env" "$release"
     prune_releases
@@ -297,7 +431,8 @@ apply() {
 }
 
 rollback() {
-    local env="$1" dir="${INKQ_ROOT}/${env}" release commit
+    local env="$1"
+    local dir="${INKQ_ROOT}/${env}" release commit
     check_env_arg "$env"
     [[ -L "${dir}/previous" && -f "${dir}/previous-commit" ]] || die "${env} has no previous release to roll back to"
     release="$(readlink "${dir}/previous")"; commit="$(cat "${dir}/previous-commit")"
@@ -344,6 +479,7 @@ retire_embeddings() {
 }
 
 action="${1:-}"; shift || true
+case "$action" in preflight|apply|rollback|backup-now|restore-drill|retire-embeddings) take_lock ;; esac
 case "$action" in
     preflight) preflight "$@" ;;
     apply) apply "$@" ;;

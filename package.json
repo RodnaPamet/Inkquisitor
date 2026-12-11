@@ -20,6 +20,7 @@
     "worker": "tsx --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/worker.ts",
     "exporter": "tsx --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/exporter.ts",
     "lint": "eslint .",
+    "lint:shell": "git ls-files -z '*.sh' | xargs -0 shellcheck -S warning",
     "typecheck": "tsc --noEmit && tsc --noEmit -p packages/ui/tsconfig.json",
     "test": "jest --selectProjects unit rendered",
     "test:integration": "jest --selectProjects integration --runInBand",

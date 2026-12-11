@@ -92,7 +92,18 @@ describe('the production compose file', () => {
     });
 
     it('the exporter keeps its sandbox options: the pinned seccomp profile, never unconfined seccomp', () => {
-        expect(services.exporter.security_opt).toEqual(['seccomp=./exporter/seccomp.json', 'apparmor=unconfined', 'systempaths=unconfined']);
+        expect(services.exporter.security_opt).toEqual(['seccomp=./exporter/seccomp.json', 'apparmor=unconfined', 'systempaths=unconfined', 'no-new-privileges:true']);
+    });
+
+    it('the exporter holds no capability, a read-only root with /tmp in memory, and a process bound (7.4 review)', () => {
+        const e = services.exporter as Service & Record<string, unknown>;
+        expect(e.cap_drop).toEqual(['ALL']);
+        expect(e.cap_add).toBeUndefined();
+        expect(e.privileged).toBeUndefined();
+        expect(e.read_only).toBe(true);
+        expect(e.tmpfs).toEqual(['/tmp']);
+        expect(typeof e.pids_limit).toBe('number');
+        expect(e.pids_limit as number).toBeGreaterThanOrEqual(512);
         expect(code).not.toMatch(/seccomp[=:]unconfined|privileged:\s*true/);
     });
 
@@ -166,31 +177,62 @@ describe('the Mac Mini\'s compose file (deploy/docker-compose.mac.yml)', () => {
     const macText = readFileSync(path.join(REPO_ROOT, 'deploy/docker-compose.mac.yml'), 'utf8');
     const mac = (parse(macText, { merge: true }) as { services: Record<string, Service & Record<string, unknown>> }).services;
 
-    it('holds exactly its two differences: the tunnel, and TEI\'s arm64 build of the same release', () => {
-        expect(Object.keys(mac).sort()).toEqual(['cloudflared', 'tei']);
-        expect(Object.keys(mac.tei)).toEqual(['image']);
+    it('holds exactly its three differences: the tunnel, TEI\'s arm64 build of the same release, and the 16 GB budget', () => {
+        expect(Object.keys(mac).sort()).toEqual(['clamav', 'cloudflared', 'postgres', 'tei', 'web', 'worker']);
+        expect(Object.keys(mac.tei).sort()).toEqual(['command', 'image', 'mem_limit']);
         const version = (image: string) => /:(?:cpu-(?:arm64-)?)?([0-9.]+)@/.exec(image)?.[1];
         expect(mac.tei.image).toMatch(/^ghcr\.io\/huggingface\/text-embeddings-inference:cpu-arm64-[0-9.]+@sha256:[0-9a-f]{64}$/);
         expect(version(mac.tei.image)).toBe(version(services.tei.image));
+        // The base file's command restated whole (Compose replaces it), with only the batch-token bound added.
+        expect(mac.tei.command).toEqual([...services.tei.command!, '--max-batch-tokens', '8192']);
+        for (const name of ['web', 'worker', 'postgres', 'clamav']) {
+            const allowed = name === 'web' || name === 'worker' ? ['environment', 'mem_limit'] : ['mem_limit'];
+            expect([name, Object.keys(mac[name]).sort()]).toEqual([name, allowed]);
+        }
+        expect(mac.web.environment).toEqual({ NODE_OPTIONS: '--max-old-space-size=896' });
+        expect(mac.worker.environment).toEqual({ NODE_OPTIONS: '--max-old-space-size=896' });
     });
 
-    it('the tunnel: pinned by version and digest, its token a `:?` reference and nothing else of the stack\'s, health-checked, no port', () => {
+    it('fits a 16 GB Mac Mini: every limit on the Mac sums under the 12 GB OrbStack is given, with room for its own Linux', () => {
+        const mb = (v: string | undefined) => {
+            const m = /^(\d+)m$/.exec(v ?? '');
+            if (!m) throw new Error(`a mem_limit in MB: ${v}`);
+            return Number(m[1]);
+        };
+        const onMac = Object.keys(services).filter((n) => n !== 'caddy' && n !== 'migrate');
+        let total = mb(mac.cloudflared.mem_limit);
+        for (const n of onMac) total += mb(mac[n]?.mem_limit ?? services[n].mem_limit);
+        expect(total).toBeLessThanOrEqual(11 * 1024);
+        // Each V8 heap stays below its container's limit.
+        for (const n of ['web', 'worker']) {
+            const heap = Number(/--max-old-space-size=(\d+)/.exec(mac[n].environment!.NODE_OPTIONS)?.[1]);
+            expect(heap).toBeLessThan(mb(mac[n].mem_limit) * 0.75);
+        }
+    });
+
+    it('the tunnel: pinned by version and digest, its token in its OWN env file and in no other container\'s, health-checked, no port', () => {
         const c = mac.cloudflared;
         expect(c.image).toMatch(/^cloudflare\/cloudflared:[0-9.]+@sha256:[0-9a-f]{64}$/);
-        expect(c.environment).toEqual({ TUNNEL_TOKEN: expect.stringMatching(/^\$\{CLOUDFLARE_TUNNEL_TOKEN:\?/) });
-        expect(c.env_file).toBeUndefined();
+        expect(c.environment).toBeUndefined();
+        expect(c.env_file).toEqual([{ path: expect.stringMatching(/^\$\{INKQUISITOR_TUNNEL_ENV_FILE:\?/), required: true }]);
         expect(c.ports).toBeUndefined();
         expect(c.networks).toBeUndefined();
         expect(c.restart).toBe('unless-stopped');
         expect(c.healthcheck?.test).toEqual(['CMD', 'cloudflared', 'tunnel', '--metrics', '127.0.0.1:20241', 'ready']);
         expect(c.command).toEqual(['tunnel', '--metrics', '127.0.0.1:20241', 'run']);
+        // Neither compose file names the token to any other service, and the app's env file example carries none.
+        expect(code).not.toMatch(/TUNNEL_TOKEN/);
+        const example = readFileSync(path.join(REPO_ROOT, 'deploy/env/production.env.example'), 'utf8');
+        expect(example).not.toMatch(/^#?\s*(CLOUDFLARE_)?TUNNEL_TOKEN=/m);
+        const tunnelExample = readFileSync(path.join(REPO_ROOT, 'deploy/env/cloudflared.env.example'), 'utf8');
+        expect(tunnelExample).toMatch(/^TUNNEL_TOKEN=$/m);
     });
 
     it('ClamAV is one multi-platform pin for both hosts (the Debian build; the Alpine one has no arm64)', () => {
         expect(services.clamav.image).toMatch(/^clamav\/clamav-debian:[0-9.]+@sha256:[0-9a-f]{64}$/);
     });
 
-    it('Compose merges the two files with the token set, and refuses them without it', () => {
+    it('Compose merges the two files with the tunnel\'s env file named, and refuses them without it', () => {
         const probe = spawnSync('docker', ['compose', 'version'], { encoding: 'utf8' });
         if (probe.error || probe.status !== 0) {
             expect(process.env.CI).toBeFalsy();
@@ -199,20 +241,21 @@ describe('the Mac Mini\'s compose file (deploy/docker-compose.mac.yml)', () => {
         const dir = mkdtempSync(path.join(os.tmpdir(), 'compose-mac-'));
         const envFile = path.join(dir, 'production.env');
         const vars = ['POSTGRES_PASSWORD=p0', 'REDIS_PASSWORD=r0', 'DATA_ENCRYPTION_KEY=k0', 'AUTH_SECRET=a0', `TEI_MODEL_REVISION=${'0'.repeat(40)}`];
-        const run = () =>
+        const tunnelFile = path.join(dir, 'cloudflared.env');
+        const run = (withTunnel: boolean) =>
             spawnSync('docker', ['compose', '--env-file', envFile, '--file', FILE, '--file', path.join(REPO_ROOT, 'deploy/docker-compose.mac.yml'), 'config', '--images'], {
                 encoding: 'utf8',
-                env: { PATH: process.env.PATH, HOME: process.env.HOME, DEPLOY_ENVIRONMENT: 'production', INKQUISITOR_IMAGE_TAG: `sha-${'0'.repeat(40)}`, INKQUISITOR_ENV_FILE: envFile } as unknown as NodeJS.ProcessEnv,
+                env: { PATH: process.env.PATH, HOME: process.env.HOME, DEPLOY_ENVIRONMENT: 'production', INKQUISITOR_IMAGE_TAG: `sha-${'0'.repeat(40)}`, INKQUISITOR_ENV_FILE: envFile, ...(withTunnel ? { INKQUISITOR_TUNNEL_ENV_FILE: tunnelFile } : {}) } as unknown as NodeJS.ProcessEnv,
             });
-        writeFileSync(envFile, `${[...vars, 'CLOUDFLARE_TUNNEL_TOKEN=t0'].join('\n')}\n`);
-        const ok = run();
+        writeFileSync(tunnelFile, 'TUNNEL_TOKEN=t0\n');
+        writeFileSync(envFile, `${vars.join('\n')}\n`);
+        const ok = run(true);
         expect(ok.status).toBe(0);
         expect(ok.stdout).toContain(mac.tei.image);
         expect(ok.stdout).toContain(mac.cloudflared.image);
         expect(ok.stdout).not.toContain(services.tei.image);
-        writeFileSync(envFile, `${vars.join('\n')}\n`);
-        const refused = run();
+        const refused = run(false);
         expect(refused.status).not.toBe(0);
-        expect(refused.stderr).toContain('CLOUDFLARE_TUNNEL_TOKEN');
+        expect(refused.stderr).toContain('INKQUISITOR_TUNNEL_ENV_FILE');
     });
 });

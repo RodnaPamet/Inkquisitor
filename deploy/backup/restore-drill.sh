@@ -107,14 +107,13 @@ main() {
         -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD -e POSTGRES_DB=inkquisitor \
         -v "${release}/prisma/init-roles.sh:/docker-entrypoint-initdb.d/01-init-roles.sh:ro" \
         "$POSTGRES_IMAGE" >/dev/null
-    local i
-    for i in $(seq 1 120); do
+    for _ in $(seq 1 120); do
         docker exec "$pg" pg_isready -U postgres -d inkquisitor >/dev/null 2>&1 && break
         sleep 1
     done
     docker exec "$pg" pg_isready -U postgres -d inkquisitor >/dev/null 2>&1 || die "the scratch Postgres did not start"
     # The init script runs before the server accepts connections on its socket for good; wait for the role it makes.
-    for i in $(seq 1 60); do
+    for _ in $(seq 1 60); do
         [[ "$(docker exec "$pg" psql -XAt -U postgres -d inkquisitor -c "SELECT count(*) FROM pg_roles WHERE rolname = 'app_user'" 2>/dev/null)" == 1 ]] && break
         sleep 1
     done

@@ -43,7 +43,11 @@
 # Caddy's 80 and 443 (TCP, and UDP for HTTP/3) on the VM are the only published ports; the Mac Mini publishes none
 # (the tunnel dials out). Every other service is reachable only on its project's own network; an operator reaches
 # Postgres with `docker compose exec`. A port published for debugging binds to 127.0.0.1
-# (tests/unit/deploy/compose-prod.test.ts holds both rules).
+# (tests/unit/deploy/compose-prod.test.ts holds both rules). Publishing no port is NOT enough under OrbStack: by
+# default OrbStack lets the Mac itself reach every container by its IP and as <service>.<project>.orb.local, which
+# goes around the tunnel (the web service with a forged X-Forwarded-For, TEI and ClamAV with no authentication at
+# all). Both are turned off on the Mac Mini (docs/deployment.md, "OrbStack's container access"), and apply.sh's
+# preflight, and its check after every roll, refuse to go on while any container answers from the Mac.
 #
 # ── IMAGES ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 # Inkquisitor's own images (the app and the exporter) are deployed by the COMMIT apply.sh runs from: the App images
@@ -226,6 +230,18 @@ services:
             - seccomp=./exporter/seccomp.json
             - apparmor=unconfined
             - systempaths=unconfined
+            # bubblewrap sets no_new_privs itself, so every tool already runs under it; this holds the exporter too.
+            - no-new-privileges:true
+        # The rest of the container's confinement (7.4 review). None of it takes what bubblewrap needs: a new user
+        # namespace starts with a FULL capability set and bounding set of its own whatever the parent's (the kernel's
+        # set_cred_user_ns), so an empty bounding set still builds the sandbox; every file the exporter writes is
+        # under /tmp (the tmpfs above) or the storage volume, so the root can be read-only; and Chromium's and the
+        # JVM's threads count against pids_limit, which leaves them room many times over.
+        # docs/exporter-sandbox.md, "What the container must allow".
+        cap_drop:
+            - ALL
+        read_only: true
+        pids_limit: 1024
         depends_on:
             pgbouncer:
                 condition: service_healthy

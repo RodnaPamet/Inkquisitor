@@ -62,7 +62,7 @@ compose() {
 }
 
 # The database tools, inside the environment's own Postgres container (exactly the server's version).
-db_psql() { compose "$ENVIRONMENT" exec -T postgres psql -X -q -A -t -v ON_ERROR_STOP=1 -U postgres -d inkquisitor "$@"; }
+db_psql() { compose "$ENVIRONMENT" exec -T postgres psql -X -q -A -t -v ON_ERROR_STOP=1 -U postgres -d inkquisitor; }
 db_pg_dump() { compose "$ENVIRONMENT" exec -T postgres pg_dump --format=custom --no-password -U postgres -d inkquisitor "$@"; }
 storage_tar() { compose "$ENVIRONMENT" exec -T web tar -C /data/storage -cf - .; }
 

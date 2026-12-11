@@ -1,24 +1,51 @@
 #
 # THE MAC MINI'S DIFFERENCES (7.4, D47; owner decisions, 2026-12-11). deploy/apply.sh adds this file after
 # deploy/docker-compose.prod.yml when DEPLOY_TARGET=mac, and never on the VM. It holds what the Mac Mini needs and the
-# VM does not, and nothing the two share: everything else (the services, images, limits, the app's environment, the
-# exporter's sandbox) is the base file's. tests/unit/deploy/compose-prod.test.ts holds this file to exactly these two
-# changes.
+# VM does not, and nothing the two share: the services, images, the app's environment and the exporter's sandbox are
+# the base file's. tests/unit/deploy/compose-prod.test.ts holds this file to exactly these three changes.
 #
-#   1. `cloudflared`: the Cloudflare Tunnel. It DIALS OUT to Cloudflare, so the Mac Mini opens no router port and its
-#      home address is published nowhere; TLS ends at Cloudflare's edge. The tunnel is REMOTELY MANAGED: its one public
-#      hostname (prosveta.club) and its origin, `http://web:3000`, are set in Cloudflare's dashboard
-#      (docs/deployment.md, "The tunnel"), and the token below names that tunnel. It goes straight to the web service:
-#      there is no Caddy on the Mac Mini, because Cloudflare does TLS and compression, the app stamps its own CSP and
-#      security headers (src/lib/security/csp.ts), and each route bounds its own body. Cloudflare's edge appends the
-#      visitor's address to X-Forwarded-For and cloudflared passes the header through unchanged, so the base file's
-#      TRUSTED_PROXY_HOPS=1 holds here too (tests/unit/deploy/client-address-chain.test.ts).
+#   1. `cloudflared`: the Cloudflare Tunnel. It DIALS OUT to Cloudflare, so the Mac Mini opens no router port; TLS ends
+#      at Cloudflare's edge. The tunnel is REMOTELY MANAGED: its one public hostname (prosveta.club) and its origin,
+#      `http://web:3000`, are set in Cloudflare's dashboard (docs/deployment.md, "The tunnel"); www.prosveta.club is a
+#      Cloudflare redirect rule to the apex and never reaches this stack. Its token is in an env file of its OWN,
+#      <root>/env/cloudflared.env (TUNNEL_TOKEN, mode 600), read by this container and no other: the app's env file
+#      never holds it, so neither web, worker, exporter nor migrate does, and apply.sh refuses an app env file that
+#      does. It goes straight to the web service: there is no Caddy on the Mac Mini, because Cloudflare does TLS and
+#      compression, the app stamps its own CSP and security headers (src/lib/security/csp.ts), and each route bounds
+#      its own body. Cloudflare's edge appends the visitor's address to X-Forwarded-For and cloudflared passes the
+#      header through unchanged, so the base file's TRUSTED_PROXY_HOPS=1 holds here too
+#      (tests/unit/deploy/client-address-chain.test.ts).
 #   2. TEI's arm64 build. Text Embeddings Inference publishes arm64 as its own tag, not inside the amd64 tag's index:
 #      the same release (1.10.1), entrypoint, flags and model (nomic-embed-text-v1.5 at TEI_MODEL_REVISION), so the
-#      embedding revision is unchanged and production never falls back to the stub.
+#      embedding revision is unchanged and production never falls back to the stub. Its command is the base file's
+#      with one flag more (3).
+#   3. THE MEMORY BUDGET of a 16 GB Mac Mini (owner, 2026-12-11). OrbStack is given about 12 GB (docs/deployment.md,
+#      "Memory"); macOS keeps the rest. The limits below are CAPS, not reservations, and they sum to about 10.75 GB, so
+#      every container at its cap at once still leaves OrbStack's own Linux about 1 GB:
+#
+#        service      VM (base)  Mac     cut
+#        web          1536m      1280m   V8 heap 1024 → 896 MB
+#        worker       1536m      1280m   V8 heap 1024 → 896 MB
+#        exporter     2048m      2048m   —
+#        postgres     2048m      1024m   one author's data; shared_buffers is the image's 128 MB
+#        pgbouncer    128m       128m    —
+#        redis        512m       512m    —
+#        clamav       3072m      2560m   room for steady state plus most of a signature reload (see below)
+#        tei          3072m      2048m   --max-batch-tokens 8192 (TEI's default 16384, halved; the model's window)
+#        cloudflared  —          128m    —
+#
+#      What was cut has a cost the owner should know. ClamAV builds its new engine beside the old one when the
+#      signatures reload; if that peak passes 2560m the kernel kills clamd, the container restarts, and uploads are
+#      refused (strict scanning) for the minute it takes to load. TEI runs one input of up to 8192 tokens at a time;
+#      an element near that length may need more than 2 GB for attention, and TEI is then killed and restarted and the
+#      embedding is retried. The base file's figures are the VM's, which has the room.
 #
 # No other image needs an override: each is a multi-platform index with an arm64 build (apply.sh's preflight checks
-# every one against the host's architecture).
+# every one against the host's architecture, and refuses one whose architectures it cannot read).
+
+x-mac-node-options: &mac-node-options
+    # The V8 heap stated below the Mac's mem_limit, as the base file does for the VM's.
+    NODE_OPTIONS: --max-old-space-size=896
 
 services:
     cloudflared:
@@ -27,7 +54,7 @@ services:
             options:
                 max-size: '10m'
                 max-file: '3'
-        mem_limit: 256m
+        mem_limit: 128m
         cpus: 0.5
         # Pinned by version and the digest of its multi-platform index (amd64 and arm64). Moving it re-reads how the
         # new version forwards a request (the client-address test names the version it was read at).
@@ -35,10 +62,11 @@ services:
         restart: unless-stopped
         # The image's entrypoint is `cloudflared --no-autoupdate`: the binary never replaces itself.
         command: ['tunnel', '--metrics', '127.0.0.1:20241', 'run']
-        environment:
-            # The tunnel's token, from the env file; cloudflared reads TUNNEL_TOKEN. It is a credential: it lets whoever
-            # holds it serve prosveta.club. No other secret of this stack reaches this container (no env file).
-            TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?CLOUDFLARE_TUNNEL_TOKEN is required on the Mac Mini - the tunnel token from the Cloudflare dashboard, docs/deployment.md}
+        # TUNNEL_TOKEN, the tunnel's credential: whoever holds it can serve prosveta.club. Its own file, so no other
+        # container's environment carries it; apply.sh sets the path and checks the file (owner-only, mode 600).
+        env_file:
+            - path: ${INKQUISITOR_TUNNEL_ENV_FILE:?INKQUISITOR_TUNNEL_ENV_FILE is required on the Mac Mini; deploy/apply.sh sets it to <root>/env/cloudflared.env}
+              required: true
         depends_on:
             web:
                 condition: service_healthy
@@ -50,5 +78,34 @@ services:
             retries: 3
             start_period: 30s
 
+    web:
+        mem_limit: 1280m
+        environment: *mac-node-options
+
+    worker:
+        mem_limit: 1280m
+        environment: *mac-node-options
+
+    postgres:
+        mem_limit: 1024m
+
+    clamav:
+        mem_limit: 2560m
+
     tei:
+        mem_limit: 2048m
         image: ghcr.io/huggingface/text-embeddings-inference:cpu-arm64-1.10.1@sha256:87deff984691099dd5339bfb9dea0da0cd70536915fd4b7369cc6fdf01163f81
+        # The base file's command, restated whole (Compose replaces a command, never merges it), with one flag more.
+        command:
+            - --model-id
+            - nomic-ai/nomic-embed-text-v1.5
+            - --revision
+            - ${TEI_MODEL_REVISION:?TEI_MODEL_REVISION is required - the nomic-embed-text-v1.5 Hub commit (40 hex), docs/deployment.md}
+            - --port
+            - '8080'
+            - --max-client-batch-size
+            - '64'
+            - --auto-truncate
+            # TEI refuses a batch-token bound below the model's own window (8192 tokens), so this is as low as it goes.
+            - --max-batch-tokens
+            - '8192'
