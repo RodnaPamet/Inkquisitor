@@ -176,7 +176,7 @@ describe('cost: reconcile stops at the session budget and at the month', () => {
         plainMessage(en.enrichment.runStatus, 'TOKEN_BUDGET');
         // The interview page reads the outcome, so it can say running it again cannot help.
         const { reconcileRoundsNeedingAttention } = await import('@/app-layer/usecases/enrichment-review');
-        expect(await reconcileRoundsNeedingAttention(ctx, bookId, view.session.id)).toEqual([{ roundNumber: 1, outcome: 'TOKEN_BUDGET' }]);
+        expect(await reconcileRoundsNeedingAttention(ctx, bookId, view.session.id)).toEqual([{ roundNumber: 1, outcome: 'TOKEN_BUDGET', modelRefused: false }]);
     });
 
     it('a round is not opened unless the budget can also take its reconcile: the session pauses TOKEN_BUDGET before the call', async () => {

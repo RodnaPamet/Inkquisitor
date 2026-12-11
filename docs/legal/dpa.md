@@ -67,8 +67,10 @@ What is built, each with its source:
   (`tests/integration/privacy-sinks.test.ts`).
 - Sign-in is through Google, Microsoft or Apple only; no password is held; sessions are recorded and can be ended
   (`src/auth.ts`).
-- Uploaded files are virus-scanned and are not stored as files: only their text, encrypted
-  (`src/lib/sources/`, `src/app-layer/usecases/source-library.ts`).
+- Uploaded sources are virus-scanned and are not stored as files: only their text, as encrypted chunks
+  (`src/lib/sources/`, `src/app-layer/usecases/source-library.ts`). Export covers and built export files ARE stored
+  as files, each sealed under a key of its own (AES-256-GCM, the key in an encrypted column; `src/lib/export/file-seal.ts`)
+  and virus-scanned before it is offered.
 - Every request is carried over an encrypted connection (Cloudflare's network on the current host; `docs/deployment.md`).
 - **Backups are OFF** on the current host (`BACKUPS_IN_SERVICE = false`, `src/lib/legal/backups.ts`; D47). The
   database has no copy anywhere else while that is so.

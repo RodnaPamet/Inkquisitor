@@ -934,6 +934,7 @@
             "reconcileNotRun": "{count, plural, one {The answers of round {rounds} were not turned into proposed bible changes: the step failed or was refused, and they are waiting.} other {The answers of rounds {rounds} were not turned into proposed bible changes: the step failed or was refused, and they are waiting.}}",
             "reconcileNotRunLink": "Open the review page to run it again.",
             "reconcileBudgetSpent": "{count, plural, one {The answers of round {rounds} were not turned into proposed bible changes: this interview has used its share of the AI budget, so running the step again cannot help. Your answers are kept; copy what you need into the bible yourself.} other {The answers of rounds {rounds} were not turned into proposed bible changes: this interview has used its share of the AI budget, so running the step again cannot help. Your answers are kept; copy what you need into the bible yourself.}}",
+            "reconcileModelRefused": "{count, plural, one {Round {rounds}:} other {Rounds {rounds}:}}",
             "askedBy": "Asked by {name}",
             "askedByNone": "From the craft guidance",
             "askedByCode": "Follow-ups and checks drawn from your bible and sources",

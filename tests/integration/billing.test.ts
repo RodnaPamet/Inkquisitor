@@ -41,6 +41,8 @@ import { fakeGenerator } from '../helpers/fake-question-generator';
 import { stubQuestionEmbedder } from '../helpers/interview';
 import { FakeStripe, signedEvent, subscriptionObject, TEST_BILLING_ENV, TEST_PRICE_AUTHOR, TEST_PRICE_PRO } from '../helpers/fake-stripe';
 import { addMember, createAccount, createBareUser, workspaceCtx } from '../helpers/workspaces';
+import { permissionsFor } from '@/lib/permissions';
+import { COLLABORATOR_KINDS } from '@/lib/collaboration/vocabulary';
 import { MOUNTED, runStressTest, scriptedTester } from '../helpers/interrogation';
 import { setFakeApiKey } from '../helpers/fake-anthropic';
 
@@ -629,6 +631,14 @@ describe('SaaS mode: checkout, the portal and the webhook', () => {
             const member = await createBareUser();
             await addMember(ctx.workspaceId, member.id, role);
             expect(await getPaymentNotice(workspaceCtx({ userId: member.id, workspaceId: ctx.workspaceId, workspaceSlug: ctx.workspaceSlug }, role))).toBeNull();
+        }
+        // A collaborator of every kind is never told either (D46: no plan or billing state to a collaborator).
+        for (const kind of COLLABORATOR_KINDS) {
+            const member = await createBareUser();
+            const role = kind === 'CO_AUTHOR' ? 'EDITOR' : 'READER';
+            await prisma.workspaceMembership.create({ data: { workspaceId: ctx.workspaceId, userId: member.id, role, collaboratorKind: kind } });
+            const collab = { ...workspaceCtx({ userId: member.id, workspaceId: ctx.workspaceId, workspaceSlug: ctx.workspaceSlug }, role), permissions: permissionsFor(role, kind), bookScope: [] };
+            expect(await getPaymentNotice(collab)).toBeNull();
         }
         expect(await prisma.auditLog.count({ where: { workspaceId: ctx.workspaceId, action: 'AUTHZ_DENIED' } })).toBe(0);
         // Paid on a retry: active again, the banner goes.

@@ -110,9 +110,16 @@ export async function requestClientKey(): Promise<string> {
         const mod = await import('next/headers');
         return clientRateLimitKeyFrom((await mod.headers()) as unknown as Headers);
     } catch {
+        // Once a process: a sign-up outside a request scope shares one bucket with every other such sign-up.
+        if (!warnedNoRequestScope) {
+            warnedNoRequestScope = true;
+            logger.warn('auth.sign_up_no_request_scope', { component: 'auth', reason: 'NO_REQUEST_HEADERS', sharedBucket: true });
+        }
         return UNKNOWN_CLIENT;
     }
 }
+
+let warnedNoRequestScope = false;
 
 /**
  * Charge one NEW ACCOUNT to the client's hour, or throw `SignUpThrottledError` before anything is provisioned. Called
@@ -124,7 +131,8 @@ export async function reserveSignUp(clientKey: string, opts: { budget?: SignUpBu
     const r = await b.reserve(clientKey);
     if (r.allowed) return;
     countThrottled();
-    logger.info('auth.sign_up_throttled', { component: 'auth', reason: 'SIGN_UP_THROTTLED', store: b.storeKind });
+    // `sharedBucket`: the refused key is the one every unidentified client shares (never the address itself).
+    logger.info('auth.sign_up_throttled', { component: 'auth', reason: 'SIGN_UP_THROTTLED', store: b.storeKind, sharedBucket: clientKey === UNKNOWN_CLIENT });
     throw new SignUpThrottledError(r.retryAfterMs);
 }
 

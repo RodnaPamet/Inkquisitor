@@ -110,10 +110,9 @@ export const BOOK_NAMES_MAX = 200;
 /** Chunks written per statement. */
 const CHUNK_INSERT_BATCH = 200;
 
-/** Phase 7.H-a: the passages a source's last run found the model declined (`metrics.modelRefused`), else 0. */
-function modelRefusedOf(metrics: unknown): number {
-    const n = metrics && typeof metrics === 'object' ? (metrics as { modelRefused?: unknown }).modelRefused : null;
-    return typeof n === 'number' && Number.isInteger(n) && n > 0 ? n : 0;
+/** Phase 7.H-a: the source's passages the model declined, counted from its chunks (every run, a resume included). */
+function modelRefusedOf(row: SourceRow): number {
+    return row._count.chunks;
 }
 
 export function sourceView(row: SourceRow, now: Date = new Date()): SourceView {
@@ -137,7 +136,7 @@ export function sourceView(row: SourceRow, now: Date = new Date()): SourceView {
         createdAt: row.createdAt.toISOString(),
         finishedAt: row.finishedAt?.toISOString() ?? null,
         awaitsEmbedding: awaitsEmbedding({ status: state.status, outcome: state.outcome, metrics: row.metrics }),
-        modelRefused: modelRefusedOf(row.metrics),
+        modelRefused: modelRefusedOf(row),
     };
 }
 

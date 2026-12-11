@@ -436,7 +436,7 @@ describe('a round whose reconcile failed or was refused is named on the intervie
 
     it('when the page is read, with a link to the review page', () => {
         mockFetch({});
-        mount({ kind: 'existing', interview: interview({ roundStatus: 'CLOSED' }) }, { reconcileAttention: [{ roundNumber: 1, outcome: 'PROVIDER_FAILURE' }, { roundNumber: 3, outcome: 'TIMEOUT' }] });
+        mount({ kind: 'existing', interview: interview({ roundStatus: 'CLOSED' }) }, { reconcileAttention: [{ roundNumber: 1, outcome: 'PROVIDER_FAILURE', modelRefused: false }, { roundNumber: 3, outcome: 'TIMEOUT', modelRefused: false }] });
         const notice = screen.getByTestId('reconcile-attention');
         expect(notice).toHaveTextContent('The answers of rounds 1, 3 were not turned into proposed bible changes');
         expect(within(notice).getByRole('link', { name: 'Open the review page to run it again.' })).toHaveAttribute('href', `/w/${SLUG}/books/${BOOK.id}/interviews/sess_1/review`);
@@ -465,7 +465,7 @@ describe('a round whose reconcile failed or was refused is named on the intervie
 
     it('a TOKEN_BUDGET refusal is worded apart, with no offer to run it again (running it again cannot help)', async () => {
         mockFetch({});
-        mount({ kind: 'existing', interview: interview({ roundStatus: 'CLOSED' }) }, { reconcileAttention: [{ roundNumber: 2, outcome: 'TOKEN_BUDGET' }] });
+        mount({ kind: 'existing', interview: interview({ roundStatus: 'CLOSED' }) }, { reconcileAttention: [{ roundNumber: 2, outcome: 'TOKEN_BUDGET', modelRefused: false }] });
         expect(screen.queryByTestId('reconcile-attention')).toBeNull();
         expect(screen.queryByRole('link', { name: 'Open the review page to run it again.' })).toBeNull();
         expect(screen.getByTestId('reconcile-budget-spent')).toHaveTextContent('The answers of round 2 were not turned into proposed bible changes: this interview has used its share of the AI budget, so running the step again cannot help.');
@@ -483,6 +483,31 @@ describe('a round whose reconcile failed or was refused is named on the intervie
         expect(screen.getByTestId('reconcile-attention')).toHaveTextContent('The answers of round 1 were not turned');
     });
 
+    it('7.H-a: a round the model DECLINED says so plainly, with no offer to run it again (it would be declined, and charged, again)', async () => {
+        mockFetch({});
+        mount({ kind: 'existing', interview: interview({ roundStatus: 'CLOSED' }) }, { reconcileAttention: [{ roundNumber: 2, outcome: 'PROVIDER_FAILURE', modelRefused: true }, { roundNumber: 3, outcome: 'TIMEOUT', modelRefused: false }] });
+        // (The test catalogue mock interpolates but does not select plurals; the round number and the sentence are what matter.)
+        expect(screen.getByTestId('reconcile-model-refused')).toHaveTextContent('Round 2:');
+        expect(screen.getByTestId('reconcile-model-refused')).toHaveTextContent('The AI declined to work with this content, so nothing was changed.');
+        // Round 3 still invites a re-run; round 2 is not in that list.
+        expect(screen.getByTestId('reconcile-attention')).toHaveTextContent('The answers of round 3 were not turned');
+        expect(screen.getByTestId('reconcile-attention')).not.toHaveTextContent('round 2');
+    });
+
+    it('7.H-a: a finished round whose reconcile the model declined joins the declined notice, not the re-run one', async () => {
+        const q = answered(question(), { text: 'Yes.' });
+        global.fetch = jest.fn(async (url: RequestInfo | URL) => {
+            const u = String(url);
+            if (u.endsWith('/rounds/1/close')) return { ok: true, status: 200, json: async () => ({ interview: interview({ questions: [q], roundStatus: 'CLOSED', status: 'COMPLETED', stopReason: 'FRONTIER_EMPTY' }), reconcile: { ...run('FAILED'), modelRefused: true } }) } as unknown as Response;
+            return { ok: true, status: 200, json: async () => ({ interview: interview({ questions: [q], roundStatus: 'CLOSED' }) }) } as unknown as Response;
+        }) as unknown as typeof fetch;
+        mount({ kind: 'existing', interview: interview({ questions: [q] }) });
+        fireEvent.click(screen.getByRole('button', { name: 'Finish round' }));
+        expect(await screen.findByTestId('reconcile-model-refused')).toHaveTextContent('Round 1:');
+        expect(screen.getByTestId('reconcile-model-refused')).toHaveTextContent('The AI declined');
+        expect(screen.queryByTestId('reconcile-attention')).toBeNull();
+    });
+
     it('a run that succeeded clears its round from the notice', async () => {
         const q = answered(question(), { text: 'Yes.' });
         global.fetch = jest.fn(async (url: RequestInfo | URL) => {
@@ -490,7 +515,7 @@ describe('a round whose reconcile failed or was refused is named on the intervie
             if (u.endsWith('/rounds/1/close')) return { ok: true, status: 200, json: async () => ({ interview: interview({ questions: [q], roundStatus: 'CLOSED', status: 'COMPLETED', stopReason: 'FRONTIER_EMPTY' }), reconcile: run('DONE') }) } as unknown as Response;
             return { ok: true, status: 200, json: async () => ({}) } as unknown as Response;
         }) as unknown as typeof fetch;
-        mount({ kind: 'existing', interview: interview({ questions: [q] }) }, { reconcileAttention: [{ roundNumber: 1, outcome: 'PROVIDER_FAILURE' }] });
+        mount({ kind: 'existing', interview: interview({ questions: [q] }) }, { reconcileAttention: [{ roundNumber: 1, outcome: 'PROVIDER_FAILURE', modelRefused: false }] });
         expect(screen.getByTestId('reconcile-attention')).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: 'Finish round' }));
         await waitFor(() => expect(screen.queryByTestId('reconcile-attention')).toBeNull());

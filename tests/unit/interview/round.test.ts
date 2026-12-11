@@ -12,7 +12,7 @@ import { jsonSchemaFor } from '@/lib/ai/client';
 import { getPacks } from '@/lib/interview/packs';
 import { planRound } from '@/lib/interview/plan';
 import { callPromptVersion, maxOutputTokensFor, QUESTION_PROMPT } from '@/lib/interview/prompt';
-import { fillGapsFromPack, orderRound, produceRound, type RoundElement, type RoundInput } from '@/lib/interview/round';
+import { everyFailureDeclined, fillGapsFromPack, orderRound, produceRound, type RoundElement, type RoundInput } from '@/lib/interview/round';
 import { allowedTargets, dataBlocks, fakeGenerator, fakeQuestion } from '../../helpers/fake-question-generator';
 
 const packs = getPacks();
@@ -257,5 +257,15 @@ describe('watching a round as it is produced (Phase 2.4)', () => {
         abort.abort();
         const out = await produceRound(input, { generator: base, signal: abort.signal });
         expect(out.metrics.generationCalls).toBe(0);
+    });
+});
+
+describe('everyFailureDeclined (7.H-a)', () => {
+    it('is true only when the model declined every failed call', () => {
+        expect(everyFailureDeclined({ generationCalls: 2, generationFailures: 2, modelRefused: 2 })).toBe(true);
+        // One declined, one timed out: the provider-failure wording stands.
+        expect(everyFailureDeclined({ generationCalls: 2, generationFailures: 2, modelRefused: 1 })).toBe(false);
+        expect(everyFailureDeclined({ generationCalls: 2, generationFailures: 2 })).toBe(false);
+        expect(everyFailureDeclined({ generationCalls: 0, generationFailures: 0, modelRefused: 0 })).toBe(false);
     });
 });

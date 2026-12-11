@@ -28,7 +28,7 @@
  *
  * SIGN-UP THROTTLING (Phase 7.H-a): a NEW account is reserved against its client address's hour (five an hour,
  * `SIGN_UP_LIMIT`) before it is provisioned, and refused `SignUpThrottledError` past it; an existing account, a
- * linked provider and a claim are never charged (`src/lib/security/sign-up-rate-limit.ts`).
+ * linked provider, a claim and the test sign-in are never charged (`src/lib/security/sign-up-rate-limit.ts`).
  *
  * Every new account is sent the welcome email (the `account-email` job). Its address is proved by the provider, so
  * there is no confirmation step.
@@ -269,9 +269,12 @@ async function resolveByProvedEmail(
 
     // SIGN-UP THROTTLING (7.H-a, roadmap 7.H item 4): a NEW account is reserved against the client address's hour
     // BEFORE anything is provisioned (`src/lib/security/sign-up-rate-limit.ts`). Only this path is charged: every
-    // existing account was answered above.
-    const clientKey = deps.clientKey ?? (await requestClientKey());
-    await (deps.reserveSignUp ?? ((key: string) => reserveSignUp(key)))(clientKey);
+    // existing account was answered above. The TEST sign-in is never charged: it exists only on a loopback test
+    // server, where the suites make many accounts from one address.
+    if (input.method !== TEST_SIGN_IN_PROVIDER_ID) {
+        const clientKey = deps.clientKey ?? (await requestClientKey());
+        await (deps.reserveSignUp ?? ((key: string) => reserveSignUp(key)))(clientKey);
+    }
 
     const created = await provisionAccountWithWorkspace({
         email: input.email,

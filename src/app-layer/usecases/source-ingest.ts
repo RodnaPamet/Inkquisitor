@@ -86,8 +86,9 @@ interface IngestMetrics {
     chunksFailed: number;
     guardRefused: number;
     /**
-     * Phase 7.H-a: passages the model DECLINED to read (2.1's MODEL_REFUSED). Like a guard refusal they yield nothing and
-     * are marked read (sending the same passage again would be declined again, and charged); the page says how many.
+     * Phase 7.H-a: passages the model DECLINED to read in THIS run (2.1's MODEL_REFUSED). Each is marked read with the
+     * reason MODEL_REFUSED on its chunk (sending it again would be declined again, and charged); the page counts the
+     * chunks, so the figure survives a resume.
      */
     modelRefused?: number;
     factsKept: number;
@@ -312,7 +313,7 @@ export async function executeSourceIngest(payload: { workspaceId: string; source
                     else if (declined) metrics.modelRefused = (metrics.modelRefused ?? 0) + 1;
                     else if (yieldsNothing) metrics.guardRefused++;
                     else metrics.chunksFailed++;
-                    const still = await persistChunk(ctx, source, claim, chunk, [], yieldsNothing, result.costMicroUsd, unreadable ? 'REPEATS_PROMPT' : null);
+                    const still = await persistChunk(ctx, source, claim, chunk, [], yieldsNothing, result.costMicroUsd, unreadable ? 'REPEATS_PROMPT' : declined ? 'MODEL_REFUSED' : null);
                     if (!still) return { ran: true, outcome: null };
                     continue;
                 }
@@ -427,7 +428,7 @@ async function persistChunk(
     rows: FactInsert[],
     read: boolean,
     costMicroUsd: number,
-    unreadable: 'REPEATS_PROMPT' | null = null,
+    unreadable: 'REPEATS_PROMPT' | 'MODEL_REFUSED' | null = null,
 ): Promise<boolean> {
     try {
         return await runInWorkspaceContext(ctx, async (db) => {

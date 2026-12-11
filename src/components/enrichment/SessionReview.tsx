@@ -469,7 +469,8 @@ export function SessionReview({ workspaceSlug, book, review: initial, canEdit, k
                                         <span className="font-medium text-content-emphasis">{r.roundNumber !== null ? t('roundLabel', { number: r.roundNumber }) : null}</span>
                                         <span className="text-content-default">{r.modelRefused ? tAi('modelRefused') : t(`runStatus.${r.outcome ?? 'RUNNING'}`)}</span>
                                         {r.reviewRequired ? <span className="text-content-warning">{t('guardFlag')}</span> : null}
-                                        {canEdit && (r.status === 'FAILED' || r.status === 'REFUSED') && r.roundNumber !== null ? (
+                                        {/* 7.H-a: a round the model declined is not offered a retry: it would be declined, and charged, again. */}
+                                        {canEdit && (r.status === 'FAILED' || r.status === 'REFUSED') && !r.modelRefused && r.roundNumber !== null ? (
                                             <Button variant="secondary" size="sm" icon={<RotateCcw className="size-4" aria-hidden="true" />} disabled={busy} onClick={() => void retry(r.roundNumber!)} id={`retry-round-${r.roundNumber}`}>
                                                 {t('runRetry')}
                                             </Button>

@@ -283,6 +283,14 @@ function bump<K extends string>(bag: Partial<Record<K, number>>, key: K): void {
 }
 
 /** The craft pack's first example for exactly this field, of a kind the dial allows, that repeats nothing. */
+/**
+ * Phase 7.H-a: whether a round whose every call failed failed BECAUSE the model declined each of them. Only then does
+ * the page say "the AI declined"; a round where some calls failed otherwise keeps the provider-failure wording.
+ */
+export function everyFailureDeclined(m: Pick<RoundMetrics, 'generationCalls' | 'generationFailures' | 'modelRefused'>): boolean {
+    return m.generationFailures > 0 && (m.modelRefused ?? 0) === m.generationFailures;
+}
+
 export function fillGapsFromPack(
     gaps: readonly FieldRef[],
     elements: ReadonlyMap<string, RoundElement>,

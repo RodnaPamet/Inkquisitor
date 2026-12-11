@@ -333,6 +333,16 @@ describe('sign-up throttling (7.H-a, roadmap 7.H item 4)', () => {
         await expect(resolveSocialSignIn(google(uniqueEmail('new')), deps)).rejects.toBeInstanceOf(SignUpThrottledError);
     });
 
+    it('the test sign-in is never charged: a sixth new test account in the hour is made while a sixth social one is refused', async () => {
+        const budget = sharedBudget(5);
+        const deps = throttled(budget, '203.0.113.90');
+        for (let i = 0; i < 6; i++) expect((await resolveTestSignIn({ email: uniqueEmail(`test-${i}`) }, deps)).outcome).toBe('created');
+        for (let i = 0; i < 5; i++) expect((await resolveSocialSignIn(google(uniqueEmail(`social-${i}`)), deps)).outcome).toBe('created');
+        const sixth = uniqueEmail('social-5');
+        await expect(resolveSocialSignIn(google(sixth), deps)).rejects.toBeInstanceOf(SignUpThrottledError);
+        expect(await everythingFor(sixth)).toBeNull();
+    });
+
     it('the sign-in callback sends a refused sign-up back to the sign-in page with its own code', async () => {
         const signIn = authOptions.callbacks!.signIn as unknown as (p: { user: User; account: Account | null; profile?: Record<string, unknown> }) => Promise<boolean | string>;
         const before = process.env.RATE_LIMIT_ENABLED;

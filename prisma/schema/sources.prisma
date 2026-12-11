@@ -127,7 +127,8 @@ model SourceChunk {
   tokenEstimate Int
   /// When its facts were extracted (the job's cursor); NULL until then.
   extractedAt   DateTime?
-  /// Phase 4.1 (#57 item 2): why the chunk can never be read (it is marked read so the rest completes): REPEATS_PROMPT (CHECK).
+  /// Phase 4.1 (#57 item 2): why the chunk can never be read (it is marked read so the rest completes): REPEATS_PROMPT,
+  /// or (7.H-a) MODEL_REFUSED, the model declined it (CHECK).
   unreadableReason String?
   createdAt     DateTime  @default(now())
 

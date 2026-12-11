@@ -31,7 +31,7 @@ export function PaymentNoticeBanner({ workspaceSlug, notice }: { workspaceSlug: 
     };
 
     return (
-        <div role="alert" id="payment-notice" data-notice={notice} className="mb-default flex flex-col gap-compact rounded-md border border-border-emphasis bg-bg-subtle p-default sm:flex-row sm:items-center sm:justify-between">
+        <div role="status" id="payment-notice" data-notice={notice} className="mb-default flex flex-col gap-compact rounded-md border border-border-emphasis bg-bg-subtle p-default sm:flex-row sm:items-center sm:justify-between">
             <div className="space-y-tight">
                 <p className="text-sm text-content-default">{t(notice)}</p>
                 {failed && <p className="text-sm text-content-muted">{t('failed')}</p>}

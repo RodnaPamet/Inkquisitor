@@ -234,6 +234,14 @@ describe('the review', () => {
         renderReview(review({ fields: [], newElements: [], runs: [{ roundNumber: 3, status: 'FAILED', outcome: 'PROVIDER_FAILURE', reviewRequired: false, refusalReason: null, modelRefused: true }] }));
         expect(screen.getByText(/The AI declined to work with this content, so nothing was changed/)).toBeInTheDocument();
         expect(screen.queryByText(/the model service failed/)).not.toBeInTheDocument();
+        // No retry for it: it would be declined, and charged, again. Another failed round keeps its retry.
+        expect(document.getElementById('retry-round-3')).toBeNull();
+    });
+
+    it('7.H-a: a round that failed for another reason keeps its Retry', () => {
+        mockFetch({});
+        renderReview(review({ fields: [], newElements: [], runs: [{ roundNumber: 4, status: 'FAILED', outcome: 'PROVIDER_FAILURE', reviewRequired: false, refusalReason: null, modelRefused: false }] }));
+        expect(document.getElementById('retry-round-4')).not.toBeNull();
     });
 });
 

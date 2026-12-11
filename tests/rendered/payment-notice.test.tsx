@@ -14,7 +14,7 @@ describe('PaymentNoticeBanner', () => {
     it('PAST_DUE: the plan stays while Stripe retries; the action asks for the portal', async () => {
         const { requests } = mockFetch({ [PORTAL]: { json: { url: '#billing-portal' } } });
         const { container } = render(<PaymentNoticeBanner workspaceSlug="ada" notice="PAST_DUE" />);
-        const alert = screen.getByRole('alert');
+        const alert = screen.getByRole('status');
         expect(alert).toHaveTextContent('did not go through');
         expect(alert).toHaveTextContent('your plan stays as it is');
         expect(alert).not.toHaveTextContent('Free plan');
@@ -26,7 +26,7 @@ describe('PaymentNoticeBanner', () => {
     it('UNPAID: on the Free plan, books past its limit read-only, nothing deleted; a failed portal says so', async () => {
         mockFetch({ [PORTAL]: { status: 503, json: { error: { code: 'X', message: 'no', details: { reason: 'STRIPE_UNAVAILABLE' } } } } });
         render(<PaymentNoticeBanner workspaceSlug="ada" notice="UNPAID" />);
-        const alert = screen.getByRole('alert');
+        const alert = screen.getByRole('status');
         expect(alert).toHaveTextContent('stopped retrying');
         expect(alert).toHaveTextContent('Free plan');
         expect(alert).toHaveTextContent('read-only');
