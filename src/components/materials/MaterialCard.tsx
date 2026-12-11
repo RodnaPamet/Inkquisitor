@@ -9,6 +9,7 @@
  */
 import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
+import { isModelRefusal } from '@/lib/ai/model-refusal';
 import { formatDateTime } from '@inkquisitor/ui/lib/format-date';
 import { MaterialVersionsDiff } from './MaterialVersionsDiff';
 import { toast } from 'sonner';
@@ -42,12 +43,15 @@ export interface MaterialCardProps {
 
 export function useMaterialReasonText() {
     const t = useTranslations('materials.reasons');
+    const tAi = useTranslations('ai');
     const plan = usePlanRefusalText();
     return (err: unknown) => {
         // Phase 7.1 (D43): a deep-tier draft (the synopsis) needs a plan with the deep tier.
         const planned = plan(err);
         if (planned) return planned;
         const reason = err instanceof BibleApiError ? err.reason : null;
+        // Phase 7.H-a: the model declined to draft from this content.
+        if (isModelRefusal(reason)) return tAi('modelRefused');
         return reason && t.has(reason) ? t(reason) : t('generic');
     };
 }

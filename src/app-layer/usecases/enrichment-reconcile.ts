@@ -46,6 +46,7 @@
  * permission of its own).
  */
 import type { Prisma } from '@prisma/client';
+import { isModelRefusal } from '@/lib/ai/model-refusal';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { logEvent } from '@/app-layer/events/audit';
 import { assertPermission } from '@/app-layer/policies/permission.policy';
@@ -124,6 +125,8 @@ export interface ReconcileRunView {
     reviewRequired: boolean;
     /** Why a REFUSED run was refused: 2.1's reason or the gate's. */
     refusalReason: string | null;
+    /** Phase 7.H-a: the run failed because the model DECLINED the round's answers (2.1's MODEL_REFUSED). */
+    modelRefused: boolean;
     finishedAt: string | null;
 }
 
@@ -145,6 +148,7 @@ export function runView(run: ReconcileRunRow, roundNumber: number): ReconcileRun
         refused: m.refused ?? {},
         reviewRequired: m.reviewRequired ?? false,
         refusalReason: m.refusalReason ?? null,
+        modelRefused: state.outcome === 'PROVIDER_FAILURE' && isModelRefusal(m.errorCode),
         finishedAt: run.finishedAt ? run.finishedAt.toISOString() : null,
     };
 }

@@ -122,6 +122,9 @@
             "scaleAriaUnlabelled": "Scale: {min} to {max}"
         }
     },
+    "ai": {
+        "modelRefused": "The AI declined to work with this content, so nothing was changed. What you wrote is kept; you can reword it and try again."
+    },
     "approval": {
         "addSecondVersion": "Add a second version to enable comparison.",
         "from": "From",
@@ -246,6 +249,7 @@
         },
         "errors": {
             "unvouched": "Your sign-in provider has not verified that email address, so it cannot be used to sign in.",
+            "throttled": "Too many new accounts have been made from this network in the last hour. Try again later. If you already have an account, signing in to it still works.",
             "invalid": "That did not work. Give an email address.",
             "generic": "Something went wrong. Try again."
         },
@@ -1737,6 +1741,7 @@
             "generic": "Stopped."
         },
         "progress": "Reading passage {done} of {total}…",
+        "modelRefused": "The AI declined to read {count, plural, one {# passage} other {# passages}} of this file, so nothing was taken from {count, plural, one {it} other {them}}. The rest was read as usual.",
         "cost": "Estimated cost {expected}, at most {worst}; spent so far {spent}.",
         "resume": "Resume reading",
         "readFacts": "Read facts",
@@ -2253,6 +2258,7 @@
                 "CALL_OVER_BUDGET": "Unranked: the call would pass its budget.",
                 "MODEL_RATE_LIMITED": "Unranked: too many AI calls this minute.",
                 "CALL_FAILED": "Unranked: the AI call failed.",
+                "MODEL_REFUSED": "Unranked: the AI declined to rank this book's gaps, so the product's own order is shown and nothing was changed.",
                 "GUARD_REFUSED": "Unranked: the safety check refused the call.",
                 "NO_VALID_PICK": "Unranked: the product's own order, by how much depends on each gap and how empty it is."
             }

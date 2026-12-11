@@ -101,12 +101,20 @@ export interface SourceView {
     finishedAt: string | null;
     /** 4.H-a (#60 item 6): every passage read, the embedding failed — a resume re-embeds (and costs no model call). */
     awaitsEmbedding: boolean;
+    /** Phase 7.H-a: passages the model DECLINED to read in the source's last run (nothing taken from them). */
+    modelRefused: number;
 }
 
 /** The book's element names an extraction is shown (and links subjects by), bounded. */
 export const BOOK_NAMES_MAX = 200;
 /** Chunks written per statement. */
 const CHUNK_INSERT_BATCH = 200;
+
+/** Phase 7.H-a: the passages a source's last run found the model declined (`metrics.modelRefused`), else 0. */
+function modelRefusedOf(metrics: unknown): number {
+    const n = metrics && typeof metrics === 'object' ? (metrics as { modelRefused?: unknown }).modelRefused : null;
+    return typeof n === 'number' && Number.isInteger(n) && n > 0 ? n : 0;
+}
 
 export function sourceView(row: SourceRow, now: Date = new Date()): SourceView {
     const state = effectiveSourceState(row, now);
@@ -129,6 +137,7 @@ export function sourceView(row: SourceRow, now: Date = new Date()): SourceView {
         createdAt: row.createdAt.toISOString(),
         finishedAt: row.finishedAt?.toISOString() ?? null,
         awaitsEmbedding: awaitsEmbedding({ status: state.status, outcome: state.outcome, metrics: row.metrics }),
+        modelRefused: modelRefusedOf(row.metrics),
     };
 }
 

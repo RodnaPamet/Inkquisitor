@@ -38,6 +38,7 @@
  * same claim as a decided fact of the version it supersedes takes that
  * decision (`carriedFromFactId`). Nothing here writes the bible.
  */
+import { isModelRefusal } from '@/lib/ai/model-refusal';
 import { randomUUID } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
@@ -84,6 +85,11 @@ interface IngestMetrics {
     chunksRead: number;
     chunksFailed: number;
     guardRefused: number;
+    /**
+     * Phase 7.H-a: passages the model DECLINED to read (2.1's MODEL_REFUSED). Like a guard refusal they yield nothing and
+     * are marked read (sending the same passage again would be declined again, and charged); the page says how many.
+     */
+    modelRefused?: number;
     factsKept: number;
     factsCarried: number;
     drafted: number;
@@ -300,8 +306,10 @@ export async function executeSourceIngest(payload: { workspaceId: string; source
                     // #57 item 2: a chunk that repeats a sentence of the prompt can never be sent (2.1 refuses the
                     // request it would make); it is marked read, unreadable with its reason, and the rest completes.
                     const unreadable = result.failure === 'PROMPT_INVALID' && result.errorCode === 'REPEATS_PROMPT';
-                    const yieldsNothing = result.failure === 'GUARD_REFUSED' || unreadable;
+                    const declined = isModelRefusal(result.errorCode);
+                    const yieldsNothing = result.failure === 'GUARD_REFUSED' || unreadable || declined;
                     if (unreadable) metrics.unreadable++;
+                    else if (declined) metrics.modelRefused = (metrics.modelRefused ?? 0) + 1;
                     else if (yieldsNothing) metrics.guardRefused++;
                     else metrics.chunksFailed++;
                     const still = await persistChunk(ctx, source, claim, chunk, [], yieldsNothing, result.costMicroUsd, unreadable ? 'REPEATS_PROMPT' : null);

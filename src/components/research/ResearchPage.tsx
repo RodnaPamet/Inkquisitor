@@ -24,6 +24,7 @@
 import { useCallback, useMemo, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
+import { isModelRefusal } from '@/lib/ai/model-refusal';
 import { toast } from 'sonner';
 import { Check, FileUp, Pencil, Play, Search, X } from 'lucide-react';
 import { EntityDetailLayout } from '@/components/layout/EntityDetailLayout';
@@ -226,6 +227,7 @@ function NewBriefForm({
 
 function RunSummary({ run, progress }: { run: RunView; progress: RunView['progress'] }) {
     const t = useTranslations('research');
+    const tAi = useTranslations('ai');
     return (
         <div className="space-y-tight" data-testid="run-summary" data-status={run.status} data-outcome={run.outcome ?? ''}>
             {live(run) ? (
@@ -235,7 +237,8 @@ function RunSummary({ run, progress }: { run: RunView; progress: RunView['progre
             ) : (
                 <>
                     <p className="text-sm text-content-default" data-testid="run-outcome">
-                        {run.outcome ? t(`outcome.${run.outcome}`) : t(`status.${run.status}`)}
+                        {/* Phase 7.H-a: a run the model DECLINED says so plainly (its outcome alone reads as an outage). */}
+                        {run.outcome === 'PROVIDER_FAILURE' && isModelRefusal(run.metrics.errorCode) ? tAi('modelRefused') : run.outcome ? t(`outcome.${run.outcome}`) : t(`status.${run.status}`)}
                     </p>
                     <p className="text-xs text-content-muted">
                         {t('counts', { searches: run.metrics.searches, fetches: run.metrics.fetches, sources: run.metrics.sourcesRead, findings: run.metrics.findingsKept, proposals: run.metrics.proposalsKept })}

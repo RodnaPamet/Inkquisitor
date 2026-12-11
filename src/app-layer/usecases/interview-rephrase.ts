@@ -34,6 +34,7 @@
  * Nothing acceptable to ask is 409 NO_REPHRASE: the original stands, and the
  * author can still answer, skip or defer it.
  */
+import { isModelRefusal } from '@/lib/ai/model-refusal';
 import { subjectIdOf } from '@/lib/interview/subjects';
 import { Prisma } from '@prisma/client';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
@@ -174,7 +175,8 @@ export async function rephraseQuestion(
         const tokens = stop ? stop.tokensUsed : (output?.tokensUsed ?? 0);
         if (tokens > 0) await InterviewSessionRepository.addTokens(db, ctx.workspaceId, sessionId, tokens);
         if (stop) return { refused: stop.reason === 'KILL_SWITCH' ? ('KILL_SWITCH' as const) : stop.reason } as const;
-        if (!output?.question) return { refused: 'NO_REPHRASE' } as const;
+        // Phase 7.H-a: the model DECLINED the content (and no pack wording stood in): said so, not "could not rephrase".
+        if (!output?.question) return { refused: isModelRefusal(output?.failureCode) ? ('MODEL_REFUSED' as const) : ('NO_REPHRASE' as const) } as const;
 
         const current = await QuestionRepository.find(db, ctx.workspaceId, sessionId, questionId);
         const answered = (await AnswerRepository.latestRevision(db, ctx.workspaceId, sessionId, questionId)) > 0;

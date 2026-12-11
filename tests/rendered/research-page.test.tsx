@@ -178,6 +178,12 @@ describe('the research page', () => {
         expect(screen.queryByRole('button', { name: 'Show results' })).toBeNull();
     });
 
+    it('7.H-a: a run the model DECLINED says so plainly, not that the provider failed', () => {
+        mockFetch({});
+        renderPage({ briefs: [brief({ latestRun: run({ outcome: 'PROVIDER_FAILURE', status: 'FAILED', metrics: { ...run().metrics, findingsKept: 0, proposalsKept: 0, errorCode: 'MODEL_REFUSED' } }) })], initialReview: null });
+        expect(screen.getByTestId('run-outcome')).toHaveTextContent('The AI declined to work with this content, so nothing was changed.');
+    });
+
     it('accept sends the version the author reviewed', async () => {
         const { requests } = mockFetch({ [`POST ${API}/proposals/p1/accept`]: { json: { decision: { proposalId: 'p1', status: 'ACCEPTED', elementId: 'e1', versionNumber: 3 } } }, [`GET ${API}/runs/r1`]: { json: { review: REVIEW } } });
         renderPage();

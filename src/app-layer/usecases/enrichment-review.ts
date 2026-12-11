@@ -75,6 +75,7 @@
  * `recordVersion`), so it imports no dial, pack or model module, even for
  * types (`tests/guards/dials-stay-off-the-bible-write-path.test.ts`).
  */
+import { isModelRefusal } from '@/lib/ai/model-refusal';
 import type { BibleElementKind } from '@prisma/client';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { logEvent } from '@/app-layer/events/audit';
@@ -291,6 +292,8 @@ export interface ReviewRunView {
     outcome: ReconcileOutcome | null;
     reviewRequired: boolean;
     refusalReason: string | null;
+    /** Phase 7.H-a: the run failed because the model DECLINED the round's answers (2.1's MODEL_REFUSED). */
+    modelRefused: boolean;
 }
 
 export interface SessionReviewView {
@@ -568,9 +571,16 @@ export async function getSessionReview(ctx: WorkspaceRequestContext, bookId: str
             answers[a.id] = { answerId: a.id, question: a.question.text, questionKind: a.question.kind, answer: answerText(a), status: a.status, personaKey: a.question.personaKey };
         }
         const runs = (await ReconcileRunRepository.listForSession(db, ctx.workspaceId, sessionId, REVIEW_ROUNDS_READ)).map((r) => {
-            const m = (r.metrics ?? {}) as { reviewRequired?: boolean; refusalReason?: string };
+            const m = (r.metrics ?? {}) as { reviewRequired?: boolean; refusalReason?: string; errorCode?: string | null };
             const state = effectiveRunState(r);
-            return { roundNumber: numberOf.get(r.roundId) ?? null, status: state.status, outcome: state.outcome, reviewRequired: m.reviewRequired ?? false, refusalReason: m.refusalReason ?? null };
+            return {
+                roundNumber: numberOf.get(r.roundId) ?? null,
+                status: state.status,
+                outcome: state.outcome,
+                reviewRequired: m.reviewRequired ?? false,
+                refusalReason: m.refusalReason ?? null,
+                modelRefused: state.outcome === 'PROVIDER_FAILURE' && isModelRefusal(m.errorCode),
+            };
         });
         return {
             session: { id: session.id, bookId, scope: session.scope, targetElementId: session.targetElementId, targetKind: session.targetKind, status: session.status },

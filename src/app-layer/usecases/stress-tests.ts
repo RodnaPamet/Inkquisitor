@@ -31,6 +31,7 @@
  *   SESSION    the weak points' elements (`stressSessionElements`) are what an
  *              interview started from the test asks about (`interviews.ts`).
  */
+import { isModelRefusal } from '@/lib/ai/model-refusal';
 import { randomUUID } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
@@ -167,6 +168,8 @@ export interface StressTestView {
     id: string;
     status: StressTestStatus;
     outcome: StressTestOutcome | null;
+    /** Phase 7.H-a: the call failed because the model DECLINED the book's content (2.1's MODEL_REFUSED). */
+    modelRefused: boolean;
     createdAt: string;
     finishedAt: string | null;
     confirmedWorstMicroUsd: number;
@@ -239,6 +242,7 @@ async function testViews(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: str
             id: r.id,
             status: state.status,
             outcome: state.outcome,
+            modelRefused: state.outcome === 'CALL_FAILED' && isModelRefusal((r.metrics as { errorCode?: unknown } | null)?.errorCode),
             createdAt: r.createdAt.toISOString(),
             finishedAt: r.finishedAt ? r.finishedAt.toISOString() : null,
             confirmedWorstMicroUsd: Number(r.confirmedWorstMicroUsd),

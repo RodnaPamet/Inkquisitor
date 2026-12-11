@@ -26,6 +26,10 @@
  * Any failure rolls all of it back: there is never a user without a workspace, a workspace without an owner or a key,
  * or an unrecorded sign-up. `tests/integration/sign-up.test.ts` holds that.
  *
+ * SIGN-UP THROTTLING (Phase 7.H-a): a NEW account is reserved against its client address's hour (five an hour,
+ * `SIGN_UP_LIMIT`) before it is provisioned, and refused `SignUpThrottledError` past it; an existing account, a
+ * linked provider and a claim are never charged (`src/lib/security/sign-up-rate-limit.ts`).
+ *
  * Every new account is sent the welcome email (the `account-email` job). Its address is proved by the provider, so
  * there is no confirmation step.
  */
@@ -39,6 +43,7 @@ import { normaliseEmail, looksLikeEmail } from '@/lib/auth/email-address';
 import { oauthEmailIsVerified, oauthEmailOf } from '@/lib/auth/oauth-email-trust';
 import { SOCIAL_PROVIDER_IDS, TEST_SIGN_IN_PROVIDER_ID, type SocialProviderId } from '@/lib/auth/social-providers';
 import { ConflictError, ForbiddenError, ValidationError } from '@/lib/errors/types';
+import { requestClientKey, reserveSignUp } from '@/lib/security/sign-up-rate-limit';
 import { cleanLine } from '@/lib/text-utils';
 import { MembershipRepository } from '@/app-layer/repositories/membership.repository';
 import { UserRepository } from '@/app-layer/repositories/user.repository';
@@ -216,6 +221,13 @@ export type SignInOutcome = 'existing' | 'linked' | 'claimed' | 'created';
 
 export interface SignInDeps {
     requestId?: string;
+    /**
+     * The client address the sign-up throttle charges a NEW account to (7.H-a). Defaults to the request's own
+     * (`requestClientKey`: the rate-limit tiers' address, never a client-chosen value).
+     */
+    clientKey?: string;
+    /** Reserve one new account for the client key, or throw `SignUpThrottledError`. Defaults to `reserveSignUp`. */
+    reserveSignUp?: (clientKey: string) => Promise<void>;
     /** Queue the welcome email. Defaults to the `account-email` job; tests pass a recorder. */
     welcome?: (userId: string) => Promise<unknown>;
 }
@@ -254,6 +266,12 @@ async function resolveByProvedEmail(
         }
         return { userId: existing.id, outcome: claim ? 'claimed' : input.link ? 'linked' : 'existing' };
     }
+
+    // SIGN-UP THROTTLING (7.H-a, roadmap 7.H item 4): a NEW account is reserved against the client address's hour
+    // BEFORE anything is provisioned (`src/lib/security/sign-up-rate-limit.ts`). Only this path is charged: every
+    // existing account was answered above.
+    const clientKey = deps.clientKey ?? (await requestClientKey());
+    await (deps.reserveSignUp ?? ((key: string) => reserveSignUp(key)))(clientKey);
 
     const created = await provisionAccountWithWorkspace({
         email: input.email,

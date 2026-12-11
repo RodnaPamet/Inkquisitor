@@ -23,6 +23,7 @@
  *   VARIANTS  named per-agent query letters: the agent's name and a personal line, each a variant of one
  *             version of the book's query letter (optimistic `version`, 409 VERSION_CONFLICT).
  */
+import { isModelRefusal } from '@/lib/ai/model-refusal';
 import type { Prisma } from '@prisma/client';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { logEvent } from '@/app-layer/events/audit';
@@ -432,7 +433,9 @@ interface DraftTarget {
     create(db: PrismaTx, data: VersionWrite): Promise<{ id: string }>;
 }
 
-function refuseFailure(failure: string): never {
+function refuseFailure(failure: string, errorCode?: string): never {
+    // Phase 7.H-a: the model declined to draft from this content: said so plainly (409 MODEL_REFUSED), nothing written.
+    if (isModelRefusal(errorCode)) throw new ConflictError('The model declined to draft from this content.', { reason: 'MODEL_REFUSED' });
     if (failure === 'KILL_SWITCH') throw new AiUnavailableError('AI_DISABLED');
     if (failure === 'WORKSPACE_CEILING') throw new ConflictError('The monthly AI limit for this workspace has been reached.', { reason: 'WORKSPACE_CEILING' });
     if (failure === 'AI_UNAVAILABLE') throw new ServiceUnavailableError('AI features are not available right now.', { reason: 'AI_UNAVAILABLE' });
@@ -463,7 +466,7 @@ async function draftInto(ctx: WorkspaceRequestContext, target: DraftTarget, inpu
 
     // THE CALL (outside every transaction).
     const result = await (deps.drafter ?? ((c: WorkspaceRequestContext, k: MaterialKind) => defaultMaterialDrafter(c, k)))(ctx, kind).extract({ data: fitted.blocks, bookId: target.bookId });
-    if (!result.ok) refuseFailure(result.failure);
+    if (!result.ok) refuseFailure(result.failure, result.errorCode);
     const v = validateMaterialOutput(kind, result.output, fitted.sources, { bibleNames: read.bibleNames ?? [] });
     const refusals = Object.fromEntries(Object.entries(v.refusals).filter(([, n]) => (n ?? 0) > 0));
     if (v.items.length === 0) throw new ConflictError('No sentence of the draft could be traced to your answers.', { reason: 'NOTHING_GROUNDED', refusals, malformed: v.malformed });

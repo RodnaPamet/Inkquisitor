@@ -14,6 +14,7 @@ import { packOfName } from '@/lib/interview/setup';
 import type { StopReason } from '@/lib/interview/vocabulary';
 import { planStopLimit } from '@/lib/interview/stop';
 import { usePlanRefusalMessage } from '@/components/billing/plan-refusal-message';
+import { isModelRefusal } from '@/lib/ai/model-refusal';
 
 /**
  * Every stop reason, worded. Keyed on the closed `StopReason` list, so a
@@ -88,9 +89,12 @@ function stopProblemOf(detail: unknown): string | null {
  */
 export function useStopMessage(): (reason: string | null, detail?: unknown) => string {
     const t = useTranslations('interview.stop');
+    const tAi = useTranslations('ai');
     return useCallback(
         (reason: string | null, detail?: unknown) => {
             if (reason === 'PACK_CHANGED' && stopProblemOf(detail) === 'PACK_NOT_PINNED') return t('PACK_NOT_PINNED');
+            // Phase 7.H-a: a round left empty because the model DECLINED the content says so plainly, never "the service failed".
+            if (reason === 'PROVIDER_FAILURE' && modelRefusedIn(detail)) return tAi('modelRefused');
             // Phase 7.1 (D43): QUESTION_BUDGET naming the plan (its month, a read-only book, the panel, the deep tier) is a
             // pause, not the session's own number reached; each is worded on its own.
             const planLimit = planStopLimit(reason, detail);
@@ -98,8 +102,14 @@ export function useStopMessage(): (reason: string | null, detail?: unknown) => s
             if (reason && reason in STOP_MESSAGE_KEYS) return t(STOP_MESSAGE_KEYS[reason as StopReason]);
             return t('generic');
         },
-        [t],
+        [t, tAi],
     );
+}
+
+/** Phase 7.H-a: a stop detail recording calls the model declined (`modelRefused`, a count). */
+export function modelRefusedIn(detail: unknown): boolean {
+    const n = detail && typeof detail === 'object' ? (detail as { modelRefused?: unknown }).modelRefused : null;
+    return typeof n === 'number' && n > 0;
 }
 
 /** The pack names a 503 `PACKS_NOT_MOUNTABLE` lists (`details.packs[].name`), in order, at most once each. */
@@ -122,6 +132,7 @@ export function refusedPackNames(details: unknown): string[] {
 export function useInterviewErrorMessage(kindLabels?: Partial<Record<BibleKind, string>>): (reason: string | null, status?: number, details?: unknown) => string {
     const t = useTranslations('interview.errors');
     const tPersona = useTranslations('interview.personas');
+    const tAi = useTranslations('ai');
     const plan = usePlanRefusalMessage();
     return useCallback(
         (reason: string | null, status?: number, details?: unknown) => {
@@ -141,10 +152,12 @@ export function useInterviewErrorMessage(kindLabels?: Partial<Record<BibleKind, 
                     .filter((n): n is string => n !== null);
                 if (named.length > 0) return t('PACKS_NOT_MOUNTABLE_NAMED', { packs: named.join(', ') });
             }
+            // Phase 7.H-a: "Ask me this differently" declined by the model.
+            if (isModelRefusal(reason)) return tAi('modelRefused');
             if (reason && (INTERVIEW_WORDED_REASONS as readonly string[]).includes(reason)) return t(reason);
             if (status === 503) return t('AI_UNAVAILABLE');
             return t('generic');
         },
-        [t, tPersona, kindLabels, plan],
+        [t, tPersona, tAi, kindLabels, plan],
     );
 }

@@ -818,6 +818,8 @@ export async function generateClaimedRound(
                 roundNumber: claim.roundNumber,
                 noQuestion: m.noQuestion.length,
                 ...(allFailed ? { failures: m.failures, aiCallIds: m.aiCallIds } : {}),
+                // Phase 7.H-a: the model DECLINED some of the calls (MODEL_REFUSED); the page says so, not "the service failed".
+                ...(allFailed && (m.modelRefused ?? 0) > 0 ? { modelRefused: m.modelRefused } : {}),
             });
             return [];
         }

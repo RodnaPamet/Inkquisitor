@@ -250,6 +250,27 @@ describe('stopping cleanly, and resuming', () => {
         expect(r.outcome).toBe('BUDGET');
         expect(await getSource(ctx, source.id)).toMatchObject({ status: 'STOPPED', outcome: 'BUDGET', chunksDone: 0 });
     });
+
+    it('7.H-a: a passage the model DECLINED yields nothing, is counted on the source, and the rest is read as usual', async () => {
+        const owner = await createAccount();
+        const ctx = workspaceCtx(owner);
+        const bookId = (await createBook(ctx, { title: 'Declined' })).id;
+        const source = await uploadSource(ctx, { kind: 'book', bookId }, { bytes: longDraft(2), filename: 'declined.txt' }, deps);
+        let calls = 0;
+        const declinesFirst: FactExtractor = {
+            async extract(request, signal): Promise<ExtractResult> {
+                calls++;
+                if (calls === 1) return { ok: false, failure: 'PROVIDER_FAILURE', errorCode: 'MODEL_REFUSED', tokensUsed: 0, costMicroUsd: 0, callIds: [] };
+                return stubExtractor(ctx).extract(request, signal);
+            },
+        };
+        const r = await ingest(ctx, source.id, { extractor: () => declinesFirst });
+        expect(r.outcome).toBe('OK');
+        const done = await getSource(ctx, source.id);
+        expect(done).toMatchObject({ status: 'DONE', chunksDone: 2, modelRefused: 1 });
+        // Only the passage that was read gave a fact.
+        expect((await listBookFacts(ctx, bookId, { status: 'ALL' })).facts.filter((f) => f.predicate === 'WANT')).toHaveLength(1);
+    });
 });
 
 describe('an ingestion’s claim and its signs of life', () => {
