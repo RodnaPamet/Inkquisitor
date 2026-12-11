@@ -53,15 +53,15 @@ describe('the deploy set', () => {
     });
 
     it('holds every file the compose file mounts, and every script a release runs', () => {
-        const compose = parse(read('deploy/docker-compose.prod.yml'), { merge: true }) as { services: Record<string, { volumes?: string[]; security_opt?: string[] }> };
         const mounted: string[] = [];
-        for (const s of Object.values(compose.services)) {
+        const services = ['deploy/docker-compose.prod.yml', 'deploy/docker-compose.mac.yml'].flatMap((f) => Object.values((parse(read(f), { merge: true }) as { services: Record<string, { volumes?: string[]; security_opt?: string[] }> }).services));
+        for (const s of services) {
             for (const v of s.volumes ?? []) if (v.startsWith('.')) mounted.push(path.posix.normalize(`deploy/${v.split(':')[0]}`));
             for (const o of s.security_opt ?? []) if (o.startsWith('seccomp=.')) mounted.push(path.posix.normalize(`deploy/${o.slice('seccomp='.length)}`));
         }
         expect(mounted.length).toBeGreaterThan(0);
         for (const m of mounted) expect([m, DEPLOY_SET.some((p) => p === m || p.startsWith(`${m}/`))]).toEqual([m, true]);
-        for (const rel of [...SCRIPTS.filter((s) => s !== 'deploy/apply.sh' && s !== 'deploy/check-drift.sh' && s !== 'deploy/vm-check/check.sh'), 'deploy/docker-compose.prod.yml']) expect(DEPLOY_SET).toContain(rel);
+        for (const rel of [...SCRIPTS.filter((s) => s !== 'deploy/apply.sh' && s !== 'deploy/check-drift.sh' && s !== 'deploy/vm-check/check.sh'), 'deploy/docker-compose.prod.yml', 'deploy/docker-compose.mac.yml']) expect(DEPLOY_SET).toContain(rel);
     });
 
     it('the VM refuses a release tarball holding a path outside it', () => {
@@ -117,7 +117,7 @@ describe('deploy/apply.sh (DRY_RUN, against a scratch repository)', () => {
     it('preflights by default, naming the commit, its image tag and the release it would ship', () => {
         const r = apply({ ENVIRONMENT: 'staging' });
         expect(r.stderr).toBe('');
-        expect(r.stdout).toContain(`apply: staging PREFLIGHT, images sha-${commit}`);
+        expect(r.stdout).toContain(`apply: vm staging PREFLIGHT, images sha-${commit}`);
         expect(r.stdout).toMatch(new RegExp(`would upload .* \\(${DEPLOY_SET.length} files, sha256 [0-9a-f]{64}\\)`));
         expect(r.stdout).toMatch(new RegExp(`would run on the VM: sudo bash -s -- preflight staging ${commit} "\\$HOME/inkquisitor-release-${commit}\\.tar" [0-9a-f]{64}`));
         expect(r.stdout).toContain('preflight only. Run again with CONFIRM=1 to apply.');
@@ -134,6 +134,8 @@ describe('deploy/apply.sh (DRY_RUN, against a scratch repository)', () => {
         expect(off.status).toBe(1);
         expect(off.stderr).toMatch(/is not on origin\/main/);
         expect(apply({ ENVIRONMENT: 'qa' }).stderr).toMatch(/ENVIRONMENT must be production or staging/);
+        expect(apply({ ENVIRONMENT: 'staging', DEPLOY_TARGET: 'laptop' }).stderr).toMatch(/DEPLOY_TARGET must be mac or vm/);
+        expect(apply({ ENVIRONMENT: 'staging', DEPLOY_TARGET: 'mac' }).stderr).toMatch(/there is no staging on the Mac Mini/);
         expect(apply({ ENVIRONMENT: 'staging', ACTION: 'shell' }).stderr).toMatch(/ACTION must be/);
         expect(apply({ ENVIRONMENT: 'staging', ACTION: 'rollback' }).stderr).toMatch(/run it with CONFIRM=1/);
         expect(apply({ ENVIRONMENT: 'staging', ACTION: 'rollback', CONFIRM: '1' }).stdout).toContain('would run on the VM: sudo bash -s -- rollback staging');
@@ -155,7 +157,7 @@ describe('deploy/check-drift.sh (against a manifest of the scratch repository)',
 
     it('the VM running exactly its commit\'s files is no drift', () => {
         const r = drift(manifest());
-        expect(r.stdout).toContain("the VM's release files are exactly");
+        expect(r.stdout).toContain("the host's release files are exactly");
         expect(r.status).toBe(0);
     });
 
@@ -165,9 +167,9 @@ describe('deploy/check-drift.sh (against a manifest of the scratch repository)',
         edited.push(`${'e'.repeat(64)}  deploy/hand-made.yml`);
         const r = drift(edited.join('\n'));
         expect(r.status).toBe(1);
-        expect(r.stdout).toContain('deploy/docker-compose.prod.yml: changed on the VM');
-        expect(r.stdout).toContain('deploy/caddy/Caddyfile: missing on the VM');
-        expect(r.stdout).toContain('deploy/hand-made.yml: extra on the VM');
+        expect(r.stdout).toContain('deploy/docker-compose.prod.yml: changed on the host');
+        expect(r.stdout).toContain('deploy/caddy/Caddyfile: missing on the host');
+        expect(r.stdout).toContain('deploy/hand-made.yml: extra on the host');
     });
 
     it('a manifest naming no commit cannot be judged (exit 2)', () => {

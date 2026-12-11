@@ -1,38 +1,37 @@
 #
-# THE PRODUCTION AND STAGING STACK (subphase 7.4, decision D47): one VM running Docker Compose.
+# THE PRODUCTION STACK (subphase 7.4, decision D47): Docker Compose on ONE host.
 #
-# ── THIS FILE IS CANONICAL ──────────────────────────────────────────────────────────────────────────────────────────
-# It is the source of truth for the deployed stack's STRUCTURE. It reaches the VM through `deploy/apply.sh` (which
-# preflights by default and applies with CONFIRM=1), never by hand-editing the host copy, and `deploy/check-drift.sh`
-# reports any difference between the two. Carved from inflect-compliance's deploy/docker-compose.prod.yml
-# (docs/carve-manifest.md): the same one-VM shape, its `:?` fail-fast secrets, its log rotation and resource limits.
+# ── TWO HOST TARGETS, ONE FILE ──────────────────────────────────────────────────────────────────────────────────────
+# The primary host is a MAC MINI (Apple Silicon, arm64) running this file under OrbStack, reached from the internet only
+# through a Cloudflare Tunnel (owner decisions, 2026-12-11). The VM (amd64, Caddy on ports 80 and 443) is the LATER
+# target and stays in the repository. What they share is this file; what differs on the Mac Mini is
+# deploy/docker-compose.mac.yml, which deploy/apply.sh adds there and nowhere else: the tunnel (`cloudflared`) and the
+# arm64 build of TEI. Nothing else differs, so the Mac Mini runs the same images, services, limits and migrations.
 #
-# ── ONE FILE, TWO PROJECTS ──────────────────────────────────────────────────────────────────────────────────────────
-# Production and staging are the SAME file run as two Compose projects, so staging mirrors production by
-# construction (the same images, services, limits and migrations), each with its own database, Redis, volumes, keys
-# and env file:
+#   the Mac Mini   DEPLOY_TARGET=mac   project inkquisitor-production   https://prosveta.club through the tunnel
+#   the VM (later) DEPLOY_TARGET=vm    project inkquisitor-production   https://prosveta.club through Caddy
+#                                      project inkquisitor-staging      https://staging.prosveta.club (VM only)
 #
-#   DEPLOY_ENVIRONMENT=production   project inkquisitor-production   https://prosveta.club
-#   DEPLOY_ENVIRONMENT=staging      project inkquisitor-staging      https://staging.prosveta.club
-#
-# Only one process can hold ports 80 and 443, so Caddy is in the `edge` profile, which apply.sh starts with the
-# PRODUCTION project only. It reaches both environments' web services over one external network, `inkquisitor-edge`
-# (apply.sh creates it), where each web service answers to `web-<environment>`. Nothing else joins that network: the
-# two projects' databases, Redis, ClamAV and TEI never see each other.
+# ── THE TWO PROJECTS ON THE VM ──────────────────────────────────────────────────────────────────────────────────────
+# There is no staging while the service is self-hosted (D47). On the VM, production and staging are the SAME file run
+# as two Compose projects, each with its own database, Redis, volumes, keys and env file. Only one process can hold
+# ports 80 and 443, so Caddy is in the `edge` profile, which apply.sh starts with the VM's PRODUCTION project only. It
+# reaches both environments' web services over one external network, `inkquisitor-edge` (apply.sh creates it on both
+# hosts), where each web service answers to `web-<environment>`. Nothing else joins that network.
 #
 # ── HOW THE VARIABLES ARE RESOLVED ──────────────────────────────────────────────────────────────────────────────────
 # apply.sh runs, for each environment,
 #
-#   docker compose --project-name inkquisitor-<env> --env-file /opt/inkquisitor/env/<env>.env \
-#                  --file docker-compose.prod.yml …
+#   docker compose --project-name inkquisitor-<env> --env-file <root>/env/<env>.env \
+#                  --file docker-compose.prod.yml [--file docker-compose.mac.yml] …
 #
 # with DEPLOY_ENVIRONMENT, INKQUISITOR_IMAGE_TAG (the commit being deployed, `sha-<40 hex>`) and INKQUISITOR_ENV_FILE
-# (that same file's path) set in its own shell. The env file is read twice, both times by Compose's own dotenv
-# reader: as `--env-file` it fills the `${VAR:?…}` references below, and as `env_file:` it is the app services'
-# runtime environment. `environment:` entries override `env_file:` ones, so what this file sets (the service
-# addresses, the embedding model, the derived URLs) cannot be changed from the env file. The format is Compose's;
-# the launch checklist reads exactly the subset with one reading (src/lib/launch/env-file.ts). The env file never
-# enters this repository: deploy/env/*.env.example lists its names.
+# (that same file's path) set in its own shell (<root> is /opt/inkquisitor on the VM, ~/inkquisitor on the Mac Mini).
+# The env file is read twice, both times by Compose's own dotenv reader: as `--env-file` it fills the `${VAR:?…}`
+# references below, and as `env_file:` it is the app services' runtime environment. `environment:` entries override
+# `env_file:` ones, so what this file sets (the service addresses, the embedding model, the derived URLs) cannot be
+# changed from the env file. The format is Compose's; the launch checklist reads exactly the subset with one reading
+# (src/lib/launch/env-file.ts). The env file never enters this repository: deploy/env/*.env.example lists its names.
 #
 # ── SECRETS ARE NEVER INLINED HERE ──────────────────────────────────────────────────────────────────────────────────
 # Every credential is a `${VAR:?message}` reference. `:?` aborts `docker compose` BEFORE any container is created
@@ -41,15 +40,19 @@
 # below, so they must be URL-safe: generate them with `openssl rand -hex 32`.
 #
 # ── PORTS ───────────────────────────────────────────────────────────────────────────────────────────────────────────
-# Caddy's 80 and 443 (TCP, and UDP for HTTP/3) are the only published ports. Every other service is reachable only on
-# its project's own network; an operator reaches Postgres with `docker compose exec`. A port published for debugging
-# binds to 127.0.0.1 (tests/unit/deploy/compose-prod.test.ts holds both rules).
+# Caddy's 80 and 443 (TCP, and UDP for HTTP/3) on the VM are the only published ports; the Mac Mini publishes none
+# (the tunnel dials out). Every other service is reachable only on its project's own network; an operator reaches
+# Postgres with `docker compose exec`. A port published for debugging binds to 127.0.0.1
+# (tests/unit/deploy/compose-prod.test.ts holds both rules).
 #
 # ── IMAGES ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 # Inkquisitor's own images (the app and the exporter) are deployed by the COMMIT apply.sh runs from: the App images
-# workflow publishes `sha-<commit>` tags of every commit on main, and apply.sh refuses a commit whose images are not
-# published. Every other image is pinned by exact version AND digest. There is no Watchtower: an image changes only
-# when a pull request moves it here, or when apply.sh deploys a new commit — explicitly, with its migrations first.
+# workflow publishes `sha-<commit>` tags of every commit on main, for linux/amd64 and linux/arm64 alike, and apply.sh
+# refuses a commit whose images are not published. Every other image is pinned by exact version AND digest, the
+# digest of a multi-platform index wherever the publisher makes one (TEI publishes a separate arm64 build: the Mac
+# Mini's file pins it). apply.sh's preflight refuses any image with no build for the host's architecture. There is no
+# Watchtower: an image changes only when a pull request moves it here, or when apply.sh deploys a new commit —
+# explicitly, with its migrations first.
 #
 # ── THE SCHEDULER ───────────────────────────────────────────────────────────────────────────────────────────────────
 # There is no scheduler container. The worker registers BullMQ's repeatable schedules every time it starts
@@ -77,12 +80,14 @@ x-app-environment: &app-environment
     DATA_ENCRYPTION_KEY: ${DATA_ENCRYPTION_KEY:?DATA_ENCRYPTION_KEY is required (openssl rand -base64 48) in the env file}
     AUTH_SECRET: ${AUTH_SECRET:?AUTH_SECRET is required (openssl rand -base64 48) in the env file}
     CLAMAV_HOST: clamav
-    # Stored objects (export files, covers) on a named volume this stack backs up nightly (deploy/backup/backup.sh).
+    # Stored objects (export files, covers) on a named volume (deploy/backup/backup.sh copies it when backups are on).
     STORAGE_PROVIDER: local
     FILE_STORAGE_ROOT: /data/storage
     # Errors reach Sentry tagged with the project's environment (production or staging), never a value typed twice.
     SENTRY_ENVIRONMENT: ${DEPLOY_ENVIRONMENT:?DEPLOY_ENVIRONMENT is required; deploy/apply.sh sets it}
-    # Caddy is the one proxy in front of the app: the client address is the last X-Forwarded-For entry.
+    # ONE proxy appends to X-Forwarded-For in front of the app on either host, so the client is the LAST entry:
+    # Caddy on the VM; Cloudflare's edge on the Mac Mini, where cloudflared passes the header through unchanged
+    # (docs/deployment.md, "The client's address"; tests/unit/deploy/client-address-chain.test.ts).
     TRUSTED_PROXY_HOPS: '1'
     # The production embedding model (D41, issue #89): nomic-embed-text-v1.5 in the TEI service below, 768 dimensions,
     # its task prefixes. Set HERE, not in the env file: the prefixes end in a space, and a wrong model is a different
@@ -100,7 +105,7 @@ x-app-env-file: &app-env-file
       required: true
 
 services:
-    # ── Caddy: TLS for prosveta.club and staging.prosveta.club (the production project only) ──────────────────────────
+    # ── Caddy: TLS for prosveta.club and staging.prosveta.club (the VM's production project only) ────────────────────
     caddy:
         profiles: ['edge']
         logging: *default-logging
@@ -215,6 +220,8 @@ services:
         # profile is Docker's default plus ONE rule for bubblewrap's six calls (seccomp is never turned off;
         # tests/unit/exporter-seccomp.test.ts); AppArmor's docker-default refuses the mounts (owner decision,
         # 2026-12-05); systempaths=unconfined lets the kernel mount a fresh /proc for the tool's PID namespace.
+        # Under OrbStack on the Mac Mini the same three options apply, inside OrbStack's own Linux VM; the exporter's
+        # start-up probe refuses to start when bubblewrap cannot run there (docs/exporter-sandbox.md, "OrbStack").
         security_opt:
             - seccomp=./exporter/seccomp.json
             - apparmor=unconfined
@@ -337,7 +344,9 @@ services:
         mem_limit: 3072m
         cpus: 1.0
         cpu_shares: 512
-        image: clamav/clamav:1.4.7@sha256:918b668d446b43590ab99ed418b987b38dd8785a938a8d6e15f6836961458a83
+        # The Debian build: the same ClamAV release as the Alpine one, but published for arm64 as well as amd64 (the
+        # Alpine image is amd64 only), so both hosts run one pin. Its definitions live in /var/lib/clamav likewise.
+        image: clamav/clamav-debian:1.4.7@sha256:56c14eaafe5570279199412c08f5ad91ebcf611f858bf7ad6db681ba14193d80
         restart: unless-stopped
         volumes:
             - clamav-defs:/var/lib/clamav
@@ -349,7 +358,8 @@ services:
             start_period: 180s
 
     # ── TEI: the in-deployment embedder, nomic-embed-text-v1.5 (D8, D41, issue #89) ────────────────────────────────
-    # Hugging Face Text Embeddings Inference on CPU. Not a sub-processor: it runs here, and nothing it is sent leaves
+    # Hugging Face Text Embeddings Inference on CPU. This is the amd64 build (the VM); TEI publishes arm64 as a separate
+    # tag, which deploy/docker-compose.mac.yml pins for the Mac Mini: the same release, model and flags. Not a sub-processor: it runs here, and nothing it is sent leaves
     # the stack. The image by version and digest; the MODEL by --revision, a Hub commit, so a push to the model's
     # `main` cannot change what answers. The weights are fetched from the Hub on FIRST start into the tei-data volume
     # and read from it afterwards. It receives no env file: no secret of this stack reaches it.
@@ -392,7 +402,7 @@ services:
 
 networks:
     default: {}
-    # Shared by the two projects' web services and Caddy only; deploy/apply.sh creates it.
+    # Shared by the two projects' web services and Caddy only (on the VM); deploy/apply.sh creates it on both hosts.
     edge:
         name: inkquisitor-edge
         external: true

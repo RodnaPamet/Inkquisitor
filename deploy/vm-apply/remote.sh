@@ -1,21 +1,30 @@
 #!/usr/bin/env bash
 #
-# The VM side of deploy/apply.sh (7.4, D47): every WRITE to the VM, from a fixed list of actions. Piped to
-# `sudo bash -s -- <action> …` over SSH from the commit being deployed (never a copy already on the VM), so the
-# script that acts is the one reviewed with the release.
+# The host side of deploy/apply.sh (7.4, D47): every WRITE to a host, from a fixed list of actions. On the VM it is
+# piped to `sudo bash -s -- <action> …` over SSH; on the Mac Mini (DEPLOY_TARGET=mac) apply.sh pipes it to a local
+# `bash -s` as the signed-in user, with INKQ_HOST=mac. Either way it comes from the commit being deployed (never a copy
+# already on the host), so the script that acts is the one reviewed with the release.
 #
 #   preflight     <env> <commit> <release-tar> <sha256>   what an apply would do, and whether it can (changes nothing that runs)
 #   apply         <env> <commit> <release-tar> <sha256>   backup → migrate → roll → verify readyz → record the release
 #   rollback      <env>                                   the previous release again: no migration (forward-only)
-#   backup-now    <env>                                   deploy/backup/backup.sh, now
-#   restore-drill <env>                                   deploy/backup/restore-drill.sh (a scratch restore, verified)
+#   backup-now    <env>                                   deploy/backup/backup.sh, now (the VM only)
+#   restore-drill <env>                                   deploy/backup/restore-drill.sh, a scratch restore, verified (the VM only)
 #   retire-embeddings <env>                               delete every embedding revision but the current one, audited;
 #                                                         refused until the backfill has verified every workspace
 #
-# Layout on the VM (docs/deployment.md, "The VM"):
-#   /opt/inkquisitor/env/<env>.env             the environment's env file (0600 root; never in the repository)
-#   /opt/inkquisitor/releases/<commit>/        a release: exactly deploy/deploy-set.txt from that commit
-#   /opt/inkquisitor/<env>/current -> release  what the environment runs; current-commit, previous, previous-commit
+# THE TWO HOSTS (INKQ_HOST; docs/deployment.md):
+#   vm   /opt/inkquisitor, as root; Caddy in front; production and staging; nightly backups by systemd timer
+#   mac  ~/inkquisitor, as the signed-in user (OrbStack's Docker is theirs); production only; the Cloudflare Tunnel in
+#        front (deploy/docker-compose.mac.yml); NO backups while self-hosted (D47: no timer, no heartbeat, no backup
+#        before a migration). macOS's userland is BSD's, so this file uses no GNU-only flag (no `stat -c` alone, no
+#        `sha256sum` alone, no `df --output`, no `find -printf`, no `readlink -f`, no `sed -i`) and needs bash 4.4 or
+#        later (macOS ships 3.2: `brew install bash`). tests/unit/deploy/deploy-scripts.test.ts holds both.
+#
+# Layout (<root> is /opt/inkquisitor on the VM, ~/inkquisitor on the Mac Mini):
+#   <root>/env/<env>.env              the environment's env file (mode 600, the host user's; never in the repository)
+#   <root>/releases/<commit>/         a release: exactly deploy/deploy-set.txt from that commit
+#   <root>/<env>/current -> release   what the environment runs; current-commit, previous, previous-commit
 #
 # APPLY_PUBLIC_LOG=1 (the VM apply workflow, whose logs are public): every tool's own output goes to a root-only log
 # under /var/log/inkquisitor/, and only step names, states and counts are printed.
@@ -23,17 +32,29 @@
 set -euo pipefail
 umask 027
 
-readonly INKQ_ROOT=/opt/inkquisitor
-readonly LOG_DIR=/var/log/inkquisitor
+# To stderr: a refusal inside a command substitution must still reach the operator.
+die() { printf 'REFUSED: %s\n' "$*" >&2; exit 1; }
+
+(( BASH_VERSINFO[0] > 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] >= 4) )) || die "bash 4.4 or later is required (this is ${BASH_VERSION}; on macOS: brew install bash)"
+
+readonly INKQ_HOST="${INKQ_HOST:-vm}"
+case "$INKQ_HOST" in
+    vm)  INKQ_ROOT=/opt/inkquisitor; LOG_DIR=/var/log/inkquisitor ;;
+    mac) INKQ_ROOT="${INKQ_ROOT:-${HOME:?HOME is not set}/inkquisitor}"; LOG_DIR="${INKQ_ROOT}/log" ;;
+    *) die "INKQ_HOST is vm or mac" ;;
+esac
+readonly INKQ_ROOT LOG_DIR
 readonly EDGE_NETWORK=inkquisitor-edge
 readonly KEEP_RELEASES=5
 readonly READY_TIMEOUT_SECONDS=900
 readonly PUBLIC_LOG="${APPLY_PUBLIC_LOG:-0}"
 
+# The VM acts as root. The Mac Mini acts as whoever runs it, and its env file must be that user's (check_env_file), so
+# the user OrbStack's Docker belongs to is the one that deploys.
+if [[ "$INKQ_HOST" == vm ]]; then [[ "$(id -u)" == 0 ]] || die "run as root (sudo)"; fi
+
 step() { printf '==> %s\n' "$*"; }
 warn() { printf 'WARNING: %s\n' "$*" >&2; }
-# To stderr: a refusal inside a command substitution must still reach the operator.
-die() { printf 'REFUSED: %s\n' "$*" >&2; exit 1; }
 
 mkdir -p "$LOG_DIR"; chmod 0700 "$LOG_DIR"
 RUN_LOG="${LOG_DIR}/apply-$(date -u +%Y%m%dT%H%M%SZ).log"
@@ -43,7 +64,7 @@ run() {
     if [[ "$PUBLIC_LOG" == 1 ]]; then
         if "$@" >> "$RUN_LOG" 2>&1; then return 0; fi
         local code=$?
-        printf '    failed (exit %s); the output is in %s on the VM\n' "$code" "$RUN_LOG"
+        printf '    failed (exit %s); the output is in %s on the host\n' "$code" "$RUN_LOG"
         return "$code"
     fi
     "$@"
@@ -59,17 +80,32 @@ config_value() {
 
 env_file() { printf '%s/env/%s.env' "$INKQ_ROOT" "$1"; }
 
+# Portable between GNU (the VM) and BSD (macOS) userlands.
+sha256_of() { if command -v sha256sum > /dev/null 2>&1; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }
+owner_and_mode() { stat -c '%U %a' "$1" 2> /dev/null || stat -f '%Su %Lp' "$1"; }
+free_space() { df -Pk "$1" | awk 'NR == 2 { printf "%.1f GiB", $4 / 1048576 }'; }
+
+# Backups run on the VM; on the Mac Mini they are OFF while the service is self-hosted (D47).
+backups_on() { [[ "$INKQ_HOST" == vm ]]; }
+# The user the env file belongs to: root on the VM, whoever runs Docker on the Mac Mini.
+env_file_owner() { if [[ "$INKQ_HOST" == vm ]]; then printf root; else id -un; fi; }
+
 # docker compose for one environment, from one release directory.
 compose_in() {
     local env="$1" release="$2" commit="$3"; shift 3
-    local profiles=()
-    [[ "$env" == production ]] && profiles=(--profile edge)
+    local files=(--file "${release}/deploy/docker-compose.prod.yml") profiles=()
+    # The Mac Mini: its differences (the tunnel, TEI's arm64 build) and no Caddy. The VM: Caddy with production.
+    if [[ "$INKQ_HOST" == mac ]]; then files+=(--file "${release}/deploy/docker-compose.mac.yml")
+    elif [[ "$env" == production ]]; then profiles=(--profile edge); fi
     DEPLOY_ENVIRONMENT="$env" INKQUISITOR_IMAGE_TAG="sha-${commit}" INKQUISITOR_ENV_FILE="$(env_file "$env")" \
         docker compose --project-name "inkquisitor-${env}" --project-directory "${release}/deploy" \
-            --env-file "$(env_file "$env")" --file "${release}/deploy/docker-compose.prod.yml" "${profiles[@]}" "$@"
+            --env-file "$(env_file "$env")" "${files[@]}" "${profiles[@]}" "$@"
 }
 
-check_env_arg() { [[ "$1" == production || "$1" == staging ]] || die "the environment is production or staging"; }
+check_env_arg() {
+    [[ "$1" == production || "$1" == staging ]] || die "the environment is production or staging"
+    [[ "$1" == production || "$INKQ_HOST" == vm ]] || die "there is no staging on the Mac Mini (D47): staging runs only on the VM"
+}
 check_commit_arg() { [[ "$1" =~ ^[0-9a-f]{40}$ ]] || die "the commit is 40 lowercase hex characters"; }
 
 # The env file: present, root's alone, and every name the example lists set (names only are printed).
@@ -77,10 +113,12 @@ check_env_file() {
     local env="$1" release="$2" file missing=() name
     file="$(env_file "$env")"
     [[ -f "$file" ]] || die "no env file for ${env} (${file}); copy deploy/env/${env}.env.example and fill it"
-    [[ "$(stat -c '%U %a' "$file")" == "root 600" ]] || die "${file} must be owned by root, mode 600"
+    [[ "$(owner_and_mode "$file")" == "$(env_file_owner) 600" ]] || die "${file} must be owned by $(env_file_owner), mode 600"
     while IFS= read -r name; do
         [[ -n "$(config_value "$file" "$name")" ]] || missing+=("$name")
-    done < <(grep -E '^[A-Z][A-Z0-9_]*=' "${release}/deploy/env/${env}.env.example" | cut -d= -f1)
+    done < <(grep -E '^[A-Z][A-Z0-9_]*=' "${release}/deploy/env/${env}.env.example" | cut -d= -f1
+             # The Mac Mini's own: the tunnel's token (deploy/docker-compose.mac.yml).
+             if [[ "$INKQ_HOST" == mac ]]; then printf 'CLOUDFLARE_TUNNEL_TOKEN\n'; fi)
     if (( ${#missing[@]} )); then die "the ${env} env file leaves unset: ${missing[*]}"; fi
     if grep -qE "^[A-Z][A-Z0-9_]*=CHANGE_ME$" "$file"; then die "the ${env} env file still holds a CHANGE_ME placeholder"; fi
     local mode
@@ -95,7 +133,7 @@ check_env_file() {
 install_release() {
     local commit="$1" tarball="$2" sha="$3" release="${INKQ_ROOT}/releases/${commit}"
     [[ -f "$tarball" ]] || die "the release tarball was not uploaded"
-    [[ "$(sha256sum "$tarball" | cut -d' ' -f1)" == "$sha" ]] || die "the release tarball's SHA-256 is not the one apply.sh sent"
+    [[ "$(sha256_of "$tarball")" == "$sha" ]] || die "the release tarball's SHA-256 is not the one apply.sh sent"
     if tar -tf "$tarball" | grep -Ev '^(deploy/|prisma/init-roles\.sh$|prisma/$)' | grep -q .; then die "the release tarball holds a path outside the deploy set"; fi
     if [[ ! -d "$release" ]]; then
         local tmp="${release}.partial"
@@ -108,14 +146,30 @@ install_release() {
     printf '%s' "$release"
 }
 
-# Nothing must stand in the way of the images: both published, every other one pinned in the compose file.
+# The architectures an image is published for, read from its config(s) in the registry (none when it cannot say).
+# `docker buildx imagetools`, never `docker manifest inspect`, which refuses an OCI image manifest ("unsupported
+# manifest format") and would call a published image unpublished: for a single image `.Image` is its config, for a
+# multi-platform index a map of every platform's config, and both carry "architecture".
+image_arches() {
+    docker buildx imagetools inspect --format '{{json .Image}}' "$1" 2> /dev/null | grep -oE '"architecture": *"[a-z0-9]+"' \
+        | sed -E 's/.*"([a-z0-9]+)"$/\1/' | grep -vx unknown | sort -u || true
+}
+
+# Nothing must stand in the way of the images: both of ours published, every other one pinned in the compose file,
+# and each published for this host's architecture.
 check_images() {
-    local env="$1" release="$2" commit="$3" image
+    local env="$1" release="$2" commit="$3" image arch arches
     for image in "ghcr.io/rodnapamet/inkquisitor:sha-${commit}" "ghcr.io/rodnapamet/inkquisitor-exporter:sha-${commit}"; do
-        docker manifest inspect "$image" > /dev/null 2>&1 || die "${image} is not published (the App images workflow publishes main's commits)"
+        docker buildx imagetools inspect "$image" > /dev/null 2>&1 || die "${image} is not published (the App images workflow publishes main's commits)"
     done
     compose_in "$env" "$release" "$commit" config --quiet 2>&1 || die "Compose refuses the configuration (the line above names what is missing)"
-    printf '    images: published; configuration: accepted\n'
+    arch="$(docker version --format '{{.Server.Arch}}')"
+    while IFS= read -r image; do
+        arches="$(image_arches "$image")"
+        if [[ -z "$arches" ]]; then warn "the registry did not say which architectures ${image} is built for"; continue; fi
+        grep -qx "$arch" <<< "$arches" || die "${image} has no ${arch} build (it has: $(tr '\n' ' ' <<< "$arches")); docs/deployment.md, \"Images\""
+    done < <(compose_in "$env" "$release" "$commit" config --images | sort -u)
+    printf '    images: published, each for %s; configuration: accepted\n' "$arch"
 }
 
 wait_ready() {
@@ -127,7 +181,15 @@ wait_ready() {
         sleep 3
     done
     printf '    /api/readyz: ready inside the container\n'
-    if docker ps --format '{{.Names}}' | grep -q '^inkquisitor-production-caddy-'; then
+    if [[ "$INKQ_HOST" == mac ]]; then
+        # Through the tunnel, as a visitor reaches it: Cloudflare's edge, then cloudflared, then the web service.
+        deadline=$(( $(date +%s) + 180 ))
+        until curl -fsS -o /dev/null --max-time 10 "https://${host}/api/readyz"; do
+            (( $(date +%s) < deadline )) || die "${host} did not answer ready through the Cloudflare Tunnel (is the tunnel's hostname routed to http://web:3000?)"
+            sleep 3
+        done
+        printf '    https://%s/api/readyz: ready through the Cloudflare Tunnel\n' "$host"
+    elif docker ps --format '{{.Names}}' | grep -q '^inkquisitor-production-caddy-'; then
         deadline=$(( $(date +%s) + 120 ))
         until curl -fsS -o /dev/null --max-time 10 --resolve "${host}:443:127.0.0.1" "https://${host}/api/readyz"; do
             (( $(date +%s) < deadline )) || die "${host} did not answer ready through Caddy"
@@ -152,6 +214,7 @@ record_release() {
 
 install_backups() {
     local env="$1" release="$2"
+    if ! backups_on; then printf '    backups: off on this host (D47): no schedule, no heartbeat\n'; return 0; fi
     install -m 0644 "${release}/deploy/backup/systemd/inkquisitor-backup@.service" /etc/systemd/system/
     install -m 0644 "${release}/deploy/backup/systemd/inkquisitor-backup@.timer" /etc/systemd/system/
     if [[ "$env" == staging ]]; then
@@ -180,8 +243,11 @@ preflight() {
     local env="$1" commit="$2" tarball="$3" sha="$4" release
     check_env_arg "$env"; check_commit_arg "$commit"
     step "preflight: ${env} at ${commit}"
-    for tool in docker curl age jq sha256sum; do command -v "$tool" > /dev/null || die "${tool} is not installed on the VM"; done
+    local tools=(docker curl)
+    if [[ "$INKQ_HOST" == vm ]]; then tools+=(age jq sha256sum); fi
+    for tool in "${tools[@]}"; do command -v "$tool" > /dev/null || die "${tool} is not installed on the host"; done
     docker compose version > /dev/null 2>&1 || die "the docker compose plugin is not installed"
+    docker buildx version > /dev/null 2>&1 || die "the docker buildx plugin is not installed (the preflight reads the registry with it)"
     release="$(install_release "$commit" "$tarball" "$sha")"
     check_env_file "$env" "$release"
     check_images "$env" "$release" "$commit"
@@ -195,7 +261,7 @@ preflight() {
             printf '    compose file: CHANGED (the diff is the pull request'"'"'s; check-drift.sh shows it)\n'
         fi
     fi
-    printf '    disk free on /: %s\n' "$(df -h --output=avail / | tail -n 1 | tr -d ' ')"
+    printf '    disk free where the releases live: %s\n' "$(free_space "$INKQ_ROOT")"
     docker network inspect "$EDGE_NETWORK" > /dev/null 2>&1 || printf '    edge network: absent (apply creates it)\n'
     step "preflight passed: nothing running was changed (the release files are unpacked, inert)"
 }
@@ -208,11 +274,13 @@ apply() {
     docker network inspect "$EDGE_NETWORK" > /dev/null 2>&1 || run docker network create "$EDGE_NETWORK"
     step "pulling the images"
     run compose_in "$env" "$release" "$commit" pull --quiet
-    if [[ -L "${INKQ_ROOT}/${env}/current" ]]; then
+    if [[ -L "${INKQ_ROOT}/${env}/current" ]] && backups_on; then
         step "backing up before the migration"
         local code=0
         run bash "${release}/deploy/backup/backup.sh" "$env" || code=$?
         [[ "$code" == 0 || "$code" == 3 ]] || die "the backup failed: nothing was migrated or rolled"
+    elif ! backups_on; then
+        step "no backup before the migration: backups are off on this host (D47)"
     fi
     step "starting the data services"
     run compose_in "$env" "$release" "$commit" up -d --wait --wait-timeout "$READY_TIMEOUT_SECONDS" postgres pgbouncer redis
@@ -236,18 +304,23 @@ rollback() {
     check_commit_arg "$commit"
     step "rollback: ${env} to ${commit} (no migration: the schema stays where it is, forward-only)"
     check_env_file "$env" "$release"
-    step "backing up first"
-    local code=0
-    run bash "${release}/deploy/backup/backup.sh" "$env" || code=$?
-    [[ "$code" == 0 || "$code" == 3 ]] || die "the backup failed: nothing was rolled back"
+    if backups_on; then
+        step "backing up first"
+        local code=0
+        run bash "${release}/deploy/backup/backup.sh" "$env" || code=$?
+        [[ "$code" == 0 || "$code" == 3 ]] || die "the backup failed: nothing was rolled back"
+    fi
     run compose_in "$env" "$release" "$commit" up -d --wait --wait-timeout "$READY_TIMEOUT_SECONDS" --remove-orphans
     wait_ready "$env" "$release" "$commit"
     record_release "$env" "$release" "$commit"
     step "rolled back: ${env} runs ${commit}"
 }
 
+backups_off_here() { die "backups are off while the service is self-hosted on the Mac Mini (D47): docs/backup-restore.md"; }
+
 backup_now() {
     local env="$1"; check_env_arg "$env"
+    backups_on || backups_off_here
     [[ -L "${INKQ_ROOT}/${env}/current" ]] || die "${env} has no current release"
     step "backup: ${env}"
     bash "${INKQ_ROOT}/${env}/current/deploy/backup/backup.sh" "$env"
@@ -255,6 +328,7 @@ backup_now() {
 
 restore_drill() {
     local env="$1"; check_env_arg "$env"
+    backups_on || backups_off_here
     [[ -L "${INKQ_ROOT}/${env}/current" ]] || die "${env} has no current release"
     step "restore drill: the newest ${env} backup, into a scratch database"
     bash "${INKQ_ROOT}/${env}/current/deploy/backup/restore-drill.sh" "$env"
@@ -269,7 +343,6 @@ retire_embeddings() {
     docker exec -e LOG_LEVEL=silent "$c" node dist/embeddings-admin.mjs retire-others --confirm
 }
 
-[[ "$(id -u)" == 0 ]] || die "run as root (sudo)"
 action="${1:-}"; shift || true
 case "$action" in
     preflight) preflight "$@" ;;

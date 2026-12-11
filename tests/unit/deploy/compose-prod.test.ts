@@ -161,3 +161,58 @@ describe('the production compose file', () => {
         expect(refused.stderr).toContain('POSTGRES_PASSWORD');
     });
 });
+
+describe('the Mac Mini\'s compose file (deploy/docker-compose.mac.yml)', () => {
+    const macText = readFileSync(path.join(REPO_ROOT, 'deploy/docker-compose.mac.yml'), 'utf8');
+    const mac = (parse(macText, { merge: true }) as { services: Record<string, Service & Record<string, unknown>> }).services;
+
+    it('holds exactly its two differences: the tunnel, and TEI\'s arm64 build of the same release', () => {
+        expect(Object.keys(mac).sort()).toEqual(['cloudflared', 'tei']);
+        expect(Object.keys(mac.tei)).toEqual(['image']);
+        const version = (image: string) => /:(?:cpu-(?:arm64-)?)?([0-9.]+)@/.exec(image)?.[1];
+        expect(mac.tei.image).toMatch(/^ghcr\.io\/huggingface\/text-embeddings-inference:cpu-arm64-[0-9.]+@sha256:[0-9a-f]{64}$/);
+        expect(version(mac.tei.image)).toBe(version(services.tei.image));
+    });
+
+    it('the tunnel: pinned by version and digest, its token a `:?` reference and nothing else of the stack\'s, health-checked, no port', () => {
+        const c = mac.cloudflared;
+        expect(c.image).toMatch(/^cloudflare\/cloudflared:[0-9.]+@sha256:[0-9a-f]{64}$/);
+        expect(c.environment).toEqual({ TUNNEL_TOKEN: expect.stringMatching(/^\$\{CLOUDFLARE_TUNNEL_TOKEN:\?/) });
+        expect(c.env_file).toBeUndefined();
+        expect(c.ports).toBeUndefined();
+        expect(c.networks).toBeUndefined();
+        expect(c.restart).toBe('unless-stopped');
+        expect(c.healthcheck?.test).toEqual(['CMD', 'cloudflared', 'tunnel', '--metrics', '127.0.0.1:20241', 'ready']);
+        expect(c.command).toEqual(['tunnel', '--metrics', '127.0.0.1:20241', 'run']);
+    });
+
+    it('ClamAV is one multi-platform pin for both hosts (the Debian build; the Alpine one has no arm64)', () => {
+        expect(services.clamav.image).toMatch(/^clamav\/clamav-debian:[0-9.]+@sha256:[0-9a-f]{64}$/);
+    });
+
+    it('Compose merges the two files with the token set, and refuses them without it', () => {
+        const probe = spawnSync('docker', ['compose', 'version'], { encoding: 'utf8' });
+        if (probe.error || probe.status !== 0) {
+            expect(process.env.CI).toBeFalsy();
+            return;
+        }
+        const dir = mkdtempSync(path.join(os.tmpdir(), 'compose-mac-'));
+        const envFile = path.join(dir, 'production.env');
+        const vars = ['POSTGRES_PASSWORD=p0', 'REDIS_PASSWORD=r0', 'DATA_ENCRYPTION_KEY=k0', 'AUTH_SECRET=a0', `TEI_MODEL_REVISION=${'0'.repeat(40)}`];
+        const run = () =>
+            spawnSync('docker', ['compose', '--env-file', envFile, '--file', FILE, '--file', path.join(REPO_ROOT, 'deploy/docker-compose.mac.yml'), 'config', '--images'], {
+                encoding: 'utf8',
+                env: { PATH: process.env.PATH, HOME: process.env.HOME, DEPLOY_ENVIRONMENT: 'production', INKQUISITOR_IMAGE_TAG: `sha-${'0'.repeat(40)}`, INKQUISITOR_ENV_FILE: envFile } as unknown as NodeJS.ProcessEnv,
+            });
+        writeFileSync(envFile, `${[...vars, 'CLOUDFLARE_TUNNEL_TOKEN=t0'].join('\n')}\n`);
+        const ok = run();
+        expect(ok.status).toBe(0);
+        expect(ok.stdout).toContain(mac.tei.image);
+        expect(ok.stdout).toContain(mac.cloudflared.image);
+        expect(ok.stdout).not.toContain(services.tei.image);
+        writeFileSync(envFile, `${vars.join('\n')}\n`);
+        const refused = run();
+        expect(refused.status).not.toBe(0);
+        expect(refused.stderr).toContain('CLOUDFLARE_TUNNEL_TOKEN');
+    });
+});

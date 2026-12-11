@@ -1,8 +1,10 @@
-# The files a release puts on the VM (7.4, D47): deploy/apply.sh ships exactly these, from the commit it deploys, to
-# /opt/inkquisitor/releases/<commit>/, and deploy/check-drift.sh compares exactly these. One path a line, relative to
+# The files a release puts on a host (7.4, D47): deploy/apply.sh ships exactly these, from the commit it deploys, to
+# <root>/releases/<commit>/ (/opt/inkquisitor on the VM, ~/inkquisitor on the Mac Mini), and deploy/check-drift.sh
+# compares exactly these. One path a line, relative to
 # the repository root; a directory takes every file under it. tests/unit/deploy/deploy-scripts.test.ts holds every
 # file the compose file mounts, and every script a release runs, to this list.
 deploy/docker-compose.prod.yml
+deploy/docker-compose.mac.yml
 deploy/caddy/Caddyfile
 deploy/exporter/seccomp.json
 deploy/backup/backup.sh
