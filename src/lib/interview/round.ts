@@ -48,7 +48,7 @@ import {
 import { kindsAllowed, type Dials } from './dials';
 import { dedupe, dedupeTokens, exactKey, questionDedupeKey, type AskedQuestion, type CosineThresholds, type DedupeTextContext, type DuplicateSignal, type EmbeddingNeighbour } from './dedupe';
 import { refKey, type FieldRef } from './frontier';
-import { isModelRefusal } from '@/lib/ai/model-refusal';
+import { isModelRefusal } from '@/lib/model-refusal';
 import { GenerationStop, type GenerationFailureKind, type GenerationResult, type QuestionGenerator } from './generator';
 import type { CraftPack, PackRegistry, RelationsPack } from './packs';
 import type { PendingSubject, RelationSubject, SceneSubject } from './subjects';

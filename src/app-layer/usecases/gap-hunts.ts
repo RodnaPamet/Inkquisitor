@@ -24,7 +24,7 @@
  *               (`bookVersionMark`): a cached ranking, refreshed when the author
  *               asks. It is never scheduled, so it spends nothing on its own.
  */
-import { isModelRefusal } from '@/lib/ai/model-refusal';
+import { isModelRefusal } from '@/lib/model-refusal';
 import type { Prisma } from '@prisma/client';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { logEvent } from '@/app-layer/events/audit';

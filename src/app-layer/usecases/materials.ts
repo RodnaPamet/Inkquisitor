@@ -23,7 +23,7 @@
  *   VARIANTS  named per-agent query letters: the agent's name and a personal line, each a variant of one
  *             version of the book's query letter (optimistic `version`, 409 VERSION_CONFLICT).
  */
-import { isModelRefusal } from '@/lib/ai/model-refusal';
+import { isModelRefusal } from '@/lib/model-refusal';
 import type { Prisma } from '@prisma/client';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { logEvent } from '@/app-layer/events/audit';

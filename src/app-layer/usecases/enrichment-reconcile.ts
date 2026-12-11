@@ -46,7 +46,7 @@
  * permission of its own).
  */
 import type { Prisma } from '@prisma/client';
-import { isModelRefusal } from '@/lib/ai/model-refusal';
+import { isModelRefusal } from '@/lib/model-refusal';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { logEvent } from '@/app-layer/events/audit';
 import { assertPermission } from '@/app-layer/policies/permission.policy';

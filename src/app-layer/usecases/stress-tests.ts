@@ -31,7 +31,7 @@
  *   SESSION    the weak points' elements (`stressSessionElements`) are what an
  *              interview started from the test asks about (`interviews.ts`).
  */
-import { isModelRefusal } from '@/lib/ai/model-refusal';
+import { isModelRefusal } from '@/lib/model-refusal';
 import { randomUUID } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import type { WorkspaceRequestContext } from '@/app-layer/types';

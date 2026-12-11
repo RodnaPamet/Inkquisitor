@@ -38,7 +38,7 @@
  * same claim as a decided fact of the version it supersedes takes that
  * decision (`carriedFromFactId`). Nothing here writes the bible.
  */
-import { isModelRefusal } from '@/lib/ai/model-refusal';
+import { isModelRefusal } from '@/lib/model-refusal';
 import { randomUUID } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import type { WorkspaceRequestContext } from '@/app-layer/types';

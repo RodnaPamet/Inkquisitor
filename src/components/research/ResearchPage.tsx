@@ -24,7 +24,7 @@
 import { useCallback, useMemo, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
-import { isModelRefusal } from '@/lib/ai/model-refusal';
+import { isModelRefusal } from '@/lib/model-refusal';
 import { toast } from 'sonner';
 import { Check, FileUp, Pencil, Play, Search, X } from 'lucide-react';
 import { EntityDetailLayout } from '@/components/layout/EntityDetailLayout';

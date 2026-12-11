@@ -8,7 +8,7 @@ import { renderHook } from '@testing-library/react';
 import { modelRefusedIn, useInterviewErrorMessage, useStopMessage } from '@/components/interview/messages';
 import { useMaterialReasonText } from '@/components/materials/MaterialCard';
 import { BibleApiError } from '@/lib/bible/api-client';
-import { isModelRefusal, MODEL_REFUSED } from '@/lib/ai/model-refusal';
+import { isModelRefusal, MODEL_REFUSED } from '@/lib/model-refusal';
 import en from '../../messages/en.json';
 
 const DECLINED = en.ai.modelRefused;
@@ -37,6 +37,8 @@ it('"Ask me this differently" declined by the model says so', () => {
 
 it('a material draft declined by the model says so', () => {
     const { result } = renderHook(() => useMaterialReasonText());
+    // The materials reason (held worded by tests/unit/materials/questions.test.ts) is the one sentence.
+    expect(en.materials.reasons.MODEL_REFUSED).toBe(en.ai.modelRefused);
     expect(result.current(new BibleApiError(409, 'MODEL_REFUSED', undefined))).toBe(DECLINED);
     expect(result.current(new BibleApiError(503, 'DRAFT_FAILED', undefined))).toBe(en.materials.reasons.DRAFT_FAILED);
 });

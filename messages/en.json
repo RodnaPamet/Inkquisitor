@@ -3265,7 +3265,8 @@
             "AGENT_NAME_REQUIRED": "Name the agent.",
             "NO_QUERY_LETTER": "Draft the query letter first.",
             "VARIANTS_FULL": "This book holds as many query letters as it can.",
-            "QUESTION_DUPLICATE": "A question was answered twice in one save. Save it once."
+            "QUESTION_DUPLICATE": "A question was answered twice in one save. Save it once.",
+            "MODEL_REFUSED": "The AI declined to work with this content, so nothing was changed. What you wrote is kept; you can reword it and try again."
         },
         "variants": {
             "title": "A version for each agent",

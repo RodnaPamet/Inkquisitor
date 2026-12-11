@@ -7,9 +7,10 @@
  * and shows; every surface that shows a model step's outcome to the author asks `isModelRefusal` of it and words it
  * with ONE sentence, the catalogue's `ai.modelRefused`: the model declined this content, and nothing was changed.
  * Never "the service failed": the provider was up, and the author's next move is to look at what they wrote, not to
- * wait. Nothing is stored for a refusal but codes; no new stored value was needed (the codes were already kept).
+ * wait. Nothing is stored for a refusal but codes; the one new stored value is the gap hunt's unranked reason.
  *
- * Client-safe: no imports.
+ * Client-safe: no imports. It lives outside `src/lib/ai/` because client components read it, and nothing under
+ * `src/lib/ai/` may be reachable from a client (`tests/guards/client-reachable-modules-reach-no-model-layer.test.ts`).
  */
 
 /** 2.1's error code for a request the model declined. */

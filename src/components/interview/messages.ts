@@ -14,7 +14,7 @@ import { packOfName } from '@/lib/interview/setup';
 import type { StopReason } from '@/lib/interview/vocabulary';
 import { planStopLimit } from '@/lib/interview/stop';
 import { usePlanRefusalMessage } from '@/components/billing/plan-refusal-message';
-import { isModelRefusal } from '@/lib/ai/model-refusal';
+import { isModelRefusal } from '@/lib/model-refusal';
 
 /**
  * Every stop reason, worded. Keyed on the closed `StopReason` list, so a

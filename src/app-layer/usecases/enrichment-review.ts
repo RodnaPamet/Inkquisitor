@@ -75,7 +75,7 @@
  * `recordVersion`), so it imports no dial, pack or model module, even for
  * types (`tests/guards/dials-stay-off-the-bible-write-path.test.ts`).
  */
-import { isModelRefusal } from '@/lib/ai/model-refusal';
+import { isModelRefusal } from '@/lib/model-refusal';
 import type { BibleElementKind } from '@prisma/client';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { logEvent } from '@/app-layer/events/audit';

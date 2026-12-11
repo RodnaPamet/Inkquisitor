@@ -766,7 +766,7 @@ Phase 7.H-a (launch hardening: abuse, billing edge cases and GDPR, D48) added:
 ```
 src/lib/security/sign-up-rate-limit.ts → SIGN_UP_LIMIT (5 new accounts an hour per client address), reserved first in the shared
                                store (Upstash / Redis / memory, the prose checks' Lua window); `?error=SignUpThrottled`
-src/lib/ai/model-refusal.ts  → MODEL_REFUSED (client-safe): every surface an author starts a model feature from words a refusal plainly
+src/lib/model-refusal.ts  → MODEL_REFUSED (client-safe): every surface an author starts a model feature from words a refusal plainly
 src/components/billing/PaymentNoticeBanner.tsx; getPaymentNotice (billing.ts) → the OWNER's payment banner (PAST_DUE / UNPAID)
 prisma/migrations/…_launch_hardening_a → BillingAccount status UNPAID, GapHunt unranked reason MODEL_REFUSED (CHECKs widened)
 tests/guards/model-calls-pass-the-ledger.test.ts → only the usecase wrapper reaches the model-call cores, so every call meets the ceiling

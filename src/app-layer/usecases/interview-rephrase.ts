@@ -34,7 +34,7 @@
  * Nothing acceptable to ask is 409 NO_REPHRASE: the original stands, and the
  * author can still answer, skip or defer it.
  */
-import { isModelRefusal } from '@/lib/ai/model-refusal';
+import { isModelRefusal } from '@/lib/model-refusal';
 import { subjectIdOf } from '@/lib/interview/subjects';
 import { Prisma } from '@prisma/client';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
