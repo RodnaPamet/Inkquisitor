@@ -741,6 +741,21 @@ src/lib/ai/embeddings/calibration/ → the calibration set and report (pure)
 docs/deployment.md, docs/operations/{monitoring,incident-response}.md; docs/backup-restore.md (production backups, the drill)
 ```
 
+Phase 7.4 (launch readiness: docs and trust) added:
+
+```
+src/lib/legal/               → operator (THE operator's facts), paths (client-light), status (LEGAL_PAGES_DRAFT, the launch gate's reading), documents (the
+                               four pages' sections as catalogue keys), retention (the provider-retention statement by mode),
+                               sub-processors (THE public list: ids, the docs block's render and markers)
+src/app/(public)/{privacy,terms,sub-processors,ai-use} → src/components/legal/{LegalDocument,PublicFooter,RetentionStatement,SubProcessorTable}
+scripts/render-sub-processors.ts → npm run legal:sub-processors (docs/sub-processors.md's generated public block)
+src/lib/ai-use/record.ts, src/app-layer/{usecases,repositories}/ai-use-record* → the per-book AI-use record (Markdown, counts only)
+src/app/api/w/[workspaceSlug]/books/[bookId]/export/ai-use; src/components/exports/AiUseRecordCard.tsx
+docs/user/{the-bible,interviews,reviewing-proposals,story-maps,manuscript,research,sources-and-facts,continuity,interrogate,
+                               settings}.md, docs/user/how-to/; tests/unit/help-site-page-guides.test.ts (every page a guide or a reason)
+tests/integration/ai-use-record.test.ts; tests/rendered/{legal-pages,ai-use-record-card}.test.tsx; tests/e2e/public-pages.spec.ts
+```
+
 ## Rules every change obeys
 
 These are `docs/ROADMAP.md` section 3, restated. The roadmap is authoritative
@@ -2898,6 +2913,34 @@ the guard refused is passed over at once and counted there too. The
   The npm script ends in `--` so Node never reads `--env-file` as its own flag. A new gate is a `LAUNCH_GATES` entry
   (a RECORD gate also a `recordSchemas` entry), a worded `REASON_TEXT` code, and `npm run launch:check -- --write-doc`
   (the doc is held in sync). Neither the script nor the workflow is a required check: it fails until launch by design.
+- **Public pages and the AI-use record (Phase 7.4, docs and trust).** THE FOUR PUBLIC PAGES (`/privacy`, `/terms`,
+  `/sub-processors`, `/ai-use`, a `(public)` route group the proxy does not gate) are catalogue text
+  (`messages/en.json`, `legal.*`) laid out by `LEGAL_DOCUMENTS` (`src/lib/legal/documents.ts`); the operator's facts are
+  `OPERATOR` (`operator.ts`), never repeated in a string. Every page shows "Draft — pending legal review" while
+  `LEGAL_PAGES_DRAFT` (`status.ts`) is true, and the launch checklist's `public-pages` gate reads that constant AT HEAD
+  (`legalPagesDraftIn`, failing closed) and fails `LEGAL_PAGES_DRAFT` until counsel's review flips it: never flip it
+  without that review. THE PRIVACY PAGE STATES THE PROVIDER'S RETENTION AS CONFIGURED (`providerRetentionStatement` over
+  the same reading as `aiUnavailableReason` and `AI_RETENTION_MODE`): zero retention only under `zdr`, standard retention
+  under `standard-beta`, nothing sent when no call can be made; never a ZDR claim the configuration does not make. THE
+  SUB-PROCESSOR LIST HAS ONE SOURCE, `SUB_PROCESSORS` (ids) and the catalogue's `legal.subProcessors.parties.*`: the page
+  renders it, and `docs/sub-processors.md`'s block between its markers is generated from it (`npm run
+  legal:sub-processors`; the unit test holds them equal). A provider's privacy URL lives in the catalogue, never in
+  `src/` (the model-provider host guard). The footer (`PublicFooter`) is on the landing and sign-in pages, and sign-in
+  says that signing in accepts the terms and the privacy policy. THE AI-USE RECORD (`renderAiUseRecord`, pure and
+  deterministic: no clock, every list sorted) is counts and dates from `AiCallLog` (feature, tier, outcome, web tool
+  use) and the version sources (bible entries and relations, scenes, materials), read in one transaction of aggregates
+  (`AiUseRecordRepository`, no encrypted column); it names the book by id, and its title ONLY when the author asks on that
+  download (owner decision 2026-12-10: the Exports card's checkbox, `?title=true`, exactly `true` / `false` else 400
+  `INVALID_TITLE_FLAG`; `AI_USE_RECORD_TITLE_DEFAULT` false; the audit row a boolean `titleIncluded`, never the
+  title), says NOT ASSESSED over no scene or bible versions (rule 6), and is `books.export` (a co-author for a
+  granted book), free on every plan, nothing stored, one audit row of counts (`AI_USE_RECORD_EXPORTED`).
+  `privacy-sinks.test.ts` exports it after every marked path. A new product prompt gets a plain label in
+  `featureLabel` (the unit test fails on one shown as its code). NO ANALYTICS: the privacy page says so, and
+  `tests/unit/legal/no-analytics.test.ts` fails on a known analytics product in `package.json` or the CSP; adding one
+  is a page change and an owner decision first. THE HELP SITE covers every app page:
+  `tests/unit/help-site-page-guides.test.ts` maps each `page.tsx` route to a published guide and a phrase it must
+  hold, or to `EXEMPT` with a reason; a new page fails until triaged. Every `docs/user/` page is published (an
+  unlisted guide fails) and names no source path, API route, source file or permission key.
 - **Sanitising author text.** Every author-text write sanitises at the
   usecase layer before it is stored: plain text through `plainLine` /
   `plainBlock` (`src/lib/bible/text.ts`, over `sanitizePlainText`), rich text

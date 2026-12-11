@@ -78,6 +78,8 @@ export type AuditAction =
     | 'BIBLE_RELATION_FIELDS_SAVED'
     | 'BIBLE_VERSION_RESTORED'
     | 'BIBLE_EXPORTED'
+    // Phase 7.4: a book's AI-use record downloaded (counts only).
+    | 'AI_USE_RECORD_EXPORTED'
     | 'BIBLE_BUNDLE_IMPORTED'
     | 'BIBLE_CONCEPT_NOTE_IMPORTED'
     | 'ENRICHMENT_RECONCILED'

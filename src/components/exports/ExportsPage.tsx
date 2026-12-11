@@ -6,7 +6,7 @@
  * bundle — and the separate exporter builds it from the book as it stands, recording that version. The list shows each
  * export's state (polled while one is queued or running), EPUBCheck's verdict with its messages, whether an EPUB is
  * store-ready and why not, and offers Download (a short-lived signed link) and Rebuild (the same recorded version,
- * built again). The EPUB's cover is uploaded here.
+ * built again). The EPUB's cover is uploaded here. And (Phase 7.4) the book's AI-use record downloads here.
  *
  * `initial` is null for a viewer without `books.export` (a READER): the page says so and offers nothing. Every
  * refusal and failure is worded from its code (`exports.reasons`), never the server's sentence; validation messages are
@@ -31,6 +31,7 @@ import { exportsApi, type ExportsPageView, type ExportView } from '@/lib/export/
 import { BOOK_FONTS, DOCX_FONTS, EXPORT_KINDS, EXPORT_FAILURE_REASONS, EXPORT_WARNINGS, STORE_READY_REASONS, type BookFont, type DocxFont, type ExportKindCode, type ExportRequest } from '@/lib/export/options';
 import { DEFAULT_TRIM_SIZE, TRIM_SIZE_IDS, type TrimSizeId } from '@/lib/export/trim-sizes';
 import { usePlanRefusalText } from '@/components/billing/plan-refusal-message';
+import { AiUseRecordCard } from './AiUseRecordCard';
 import { PlanGate } from '@/components/billing/PlanGate';
 import { exportKindFeature, planAllows, planUnlocking } from '@/lib/billing/plans';
 import type { PlanAccess } from '@/lib/billing/view';
@@ -262,6 +263,7 @@ function ExportsWorkbench({
                     )}
                     {view.truncated ? <p className="text-xs text-content-muted">{t('truncated')}</p> : null}
                 </section>
+                <AiUseRecordCard workspaceSlug={workspaceSlug} bookId={book.id} />
             </div>
             <RequestModal
                 workspaceSlug={workspaceSlug}

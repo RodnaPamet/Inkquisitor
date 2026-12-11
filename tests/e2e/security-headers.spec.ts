@@ -53,6 +53,10 @@ test('every kind of response carries the headers and a policy', async ({ request
         ['sign-in page', () => request.get('/login'), 200],
         ['sign-up page', () => request.get('/signup'), 200],
         ['no-workspace page', () => request.get('/no-workspace'), 200],
+        ['privacy page (7.4)', () => request.get('/privacy'), 200],
+        ['terms page (7.4)', () => request.get('/terms'), 200],
+        ['sub-processors page (7.4)', () => request.get('/sub-processors'), 200],
+        ['AI-use page (7.4)', () => request.get('/ai-use'), 200],
         ['proxy redirect (signed out)', () => request.get('/w/somebody/books', { maxRedirects: 0 }), 307],
         ['proxy 401 (workspace API, signed out)', () => request.get('/api/w/somebody/members'), 401],
         ['route handler 401 (account API)', () => request.get('/api/account/sessions'), 401],
@@ -131,6 +135,7 @@ test('a browser walking the product sees no policy violation, and the pages hydr
         });
     });
     await page.goto('/');
+    for (const legal of ['/privacy', '/terms', '/sub-processors', '/ai-use']) await page.goto(legal);
     await page.goto('/login');
     // Sign-up is a client form: it lands only if the page's scripts ran.
     const slug = await signUp(page);

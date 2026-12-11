@@ -156,6 +156,7 @@ export const REASON_TEXT = {
     // record outcomes
     PEN_TEST_FINDINGS_OPEN: 'High or medium penetration-test findings are still open.',
     REDTEAM_LATEST_RUN_FAILED: 'The latest injection red-team run did not pass.',
+    LEGAL_PAGES_DRAFT: 'The public pages still say "Draft — pending legal review": LEGAL_PAGES_DRAFT (src/lib/legal/status.ts) is true until counsel has reviewed them and the owner turns it off.',
     EMBEDDING_REVISION_NOT_PRODUCTION: 'The vectors were rebuilt under a revision that is not the production embedding model\'s.',
     PROVIDERS_NEED_ENV: 'Not checked: which providers to verify comes from the env file; run with --env-file.',
     PROVIDER_NOT_VERIFIED: 'A configured sign-in provider has not been verified live.',
@@ -188,6 +189,8 @@ export interface RepoFacts {
     trademarkCommit: TrademarkCommitStanding | null;
     /** The deployment files at HEAD (7.4): the deploy set's and the tooling's paths missing, and the compose file's reading. */
     deployment: { missing: string[]; composeProblem: string | null };
+    /** Whether the public pages still carry the draft marker (`LEGAL_PAGES_DRAFT` as committed; Phase 7.4). */
+    legalPagesDraft: boolean;
 }
 
 /** What git says of a reviewed commit (`repo-facts.ts`, `trademarkCommitStanding`). */
@@ -486,6 +489,8 @@ export const LAUNCH_GATES: readonly LaunchGate[] = [
             'Publish the privacy policy (author text never trains models, and reaches the model provider under zero retention), the sub-processor list (the research agent\'s search provider included), the terms, and the AI-use statement an author can show a publisher.',
         evidence: 'The four published pages.',
         fields: '`privacyPolicy`, `subProcessors`, `terms`, `aiUseStatement` (each https), `privacyStatesNoTraining: true`, `privacyStatesZeroRetention: true`',
+        // 7.4: the pages carry the draft marker until counsel reviews them; a record cannot pass while they do.
+        outcome: (_r, inputs) => (inputs.repo.legalPagesDraft ? [{ code: 'LEGAL_PAGES_DRAFT' }] : []),
     }),
     recordGate({
         id: 'ai-use-record',

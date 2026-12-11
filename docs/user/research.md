@@ -1,0 +1,47 @@
+# Research
+
+The **Research** page asks an AI research agent a real-world question for your book (a profession, a period, how
+something works) and fits what it finds to your bible. Every finding is quoted from a source you can open, and every
+change it proposes waits for you to accept it.
+
+## Writing a brief
+
+**New research brief** asks for:
+
+- **Question**: the real-world topic or question to research.
+- **What it is for**: a character's profession, a setting's period, a world rule's plausibility, a historical event.
+- **Bible entries it is about** (optional): findings are fitted to these entries and the ones related to them.
+- **Manuscript chapters** (optional): the scenes of these chapters may get a note from a finding. Research never
+  writes or changes your prose.
+- **URLs to read** (optional), one per line, and files you attach afterwards (plain text or Markdown).
+- **Depth**: how many searches and pages a run may use.
+
+**Save brief** keeps it. **Run research** starts a run; **Run again** runs it later with the same brief.
+
+### What leaves your book
+
+Searches are written from your question and what it is for, and nothing else: no text of your bible or manuscript is
+sent to the search. A brief that quotes your bible is refused, so it does not leak by accident. After each run,
+**What this run sent out** lists every search and page address it sent, exactly as written.
+
+Searches and page reads are made by the AI provider's web search and fetch tools; the **Sub-processors** page, linked
+at the foot of the sign-in page, names who handles them.
+
+## A run
+
+A run goes through its steps (searching, reading sources, fitting findings to your bible) and shows its counts:
+searches, pages fetched, sources read, findings and proposals. You can leave the page; the run carries on.
+
+- **Findings** each quote the passage they rest on and link to the source. A finding can only quote a page the run
+  actually read.
+- **Proposals** fill or update fields of the entries in scope, or add a new entry, each citing the findings it came
+  from. Accept or reject each one; accepting writes a new version of the entry, marked as research.
+- A proposal for a scene adds to the scene's **note**, never to its text.
+
+A run that found nothing says why. A source that carried text reading like an instruction to the model is flagged: it
+was treated as data only.
+
+## Cost
+
+Each run counts against the workspace's monthly AI allowance, within the limit its depth sets. See
+[Plans and usage](plans-and-usage.md).
