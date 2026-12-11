@@ -3,7 +3,7 @@
 # deploy/apply.sh — put a commit on a host (7.4, D47). PREFLIGHT BY DEFAULT; CONFIRM=1 acts.
 #
 # THE MAC MINI (the primary host, DEPLOY_TARGET=mac): run on the Mac Mini itself, from a checkout, as its own user.
-# GitHub's runners cannot reach a computer at home, so there is no workflow for it and no SSH: the release is unpacked
+# GitHub's runners cannot reach the Mac Mini (it accepts no inbound connection), so there is no workflow for it and no SSH: the release is unpacked
 # and the host script run locally, with the same preflight, migrations, roll and checks as on the VM.
 #
 #   DEPLOY_TARGET=mac ENVIRONMENT=production deploy/apply.sh                             # preflight HEAD's commit

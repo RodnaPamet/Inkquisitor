@@ -16,7 +16,12 @@ describe('providerRetentionStatement', () => {
         ['a key with no mode (production)', { ANTHROPIC_API_KEY: KEY, NODE_ENV: 'production' }, 'NOT_DECLARED'],
         ['an unknown mode', { ANTHROPIC_API_KEY: KEY, AI_RETENTION_MODE: 'forever', NODE_ENV: 'production' }, 'NOT_DECLARED'],
         ['no key', { NODE_ENV: 'production', AI_RETENTION_MODE: 'zdr' }, 'NONE_SENT'],
-        ['the kill switch, even with zdr', { ANTHROPIC_API_KEY: KEY, AI_RETENTION_MODE: 'zdr', AI_DISABLED: '1' }, 'NONE_SENT'],
+        ['no key, the kill switch on', { NODE_ENV: 'production', AI_DISABLED: '1' }, 'NONE_SENT'],
+        // A key configured: the mode decides even with the kill switch on, since text sent before it was turned on is
+        // held on the mode's terms (7.4 review).
+        ['the kill switch, with zdr', { ANTHROPIC_API_KEY: KEY, AI_RETENTION_MODE: 'zdr', AI_DISABLED: '1' }, 'ZERO_RETENTION'],
+        ['the kill switch, in the beta', { ANTHROPIC_API_KEY: KEY, AI_RETENTION_MODE: 'standard-beta', AI_DISABLED: '1' }, 'STANDARD_BETA'],
+        ['the kill switch, no mode', { ANTHROPIC_API_KEY: KEY, AI_DISABLED: '1', NODE_ENV: 'production' }, 'NOT_DECLARED'],
     ])('%s', (_what, env, expected) => {
         expect(providerRetentionStatement(env)).toBe(expected);
     });
@@ -32,6 +37,8 @@ describe('providerRetentionStatement', () => {
         expect(words.standardBeta).toMatch(/not yet under zero data retention/);
         expect(words.notDeclared).not.toMatch(/zero/i);
         expect(words.noneSent).not.toMatch(/zero/i);
+        // About what the installation does now, never a claim that nothing was ever sent or is held.
+        expect(words.noneSent).not.toMatch(/\bnone of your text is sent\b|\bnothing (is|was) sent\b|\bnever sent\b/i);
     });
 
     it('every statement says the text is not used to train models, where any is sent', () => {

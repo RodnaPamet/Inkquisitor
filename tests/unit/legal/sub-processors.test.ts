@@ -54,3 +54,26 @@ describe('the sub-processor list', () => {
         expect(subProcessorsBlockOf('# no markers')).toBeNull();
     });
 });
+
+describe('the hosting line (owner decisions, 2026-12-11)', () => {
+    const parties = (messages.legal.subProcessors as unknown as { parties: Record<string, Record<string, string>> }).parties;
+
+    it('says where the service is hosted: Bulgaria, in the EU, with no transfer outside the EEA for hosting', () => {
+        expect(parties.hosting.where).toBe('Bulgaria (EU); no transfer outside the European Economic Area for hosting');
+        expect(parties.hosting.name).toMatch(/^No hosting company: Inflect EOOD/);
+        expect(messages.legal.privacy.sections.recipients.p1).toMatch(
+            /Inkquisitor is hosted on infrastructure operated by \{operatorName\} in Bulgaria \(EU\): no hosting company processes your data/,
+        );
+    });
+
+    it('names no premises: nothing on a public page says the service runs on a computer the operator owns, or at home', () => {
+        // The registered address on the legal pages is the company's and stays; what the hosting line must not do is
+        // place the service somewhere (owner decision, 2026-12-11).
+        const text = JSON.stringify(messages.legal);
+        for (const phrase of [/own computer/i, /our computer/i, /computer (we|the operator) own/i, /\bpremises\b/i, /\bat home\b/i, /\bhome\b/i, /Mac Mini/i]) {
+            expect([String(phrase), phrase.test(text)]).toEqual([String(phrase), false]);
+        }
+        const doc = fs.readFileSync(path.join(ROOT, 'docs/sub-processors.md'), 'utf8');
+        expect(doc).not.toMatch(/operator's own computer|our own computer/);
+    });
+});

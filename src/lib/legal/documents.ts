@@ -56,7 +56,7 @@ export const LEGAL_DOCUMENTS: Record<LegalPage, readonly LegalSection[]> = {
         { id: 'security', paragraphs: 1 },
         { id: 'rights', paragraphs: 1, items: 7, after: 2 },
         { id: 'complaints', paragraphs: 1 },
-        { id: 'cookies', paragraphs: 1, items: 6, after: 1 },
+        { id: 'cookies', paragraphs: 1, items: 7, after: 1 },
         { id: 'children', paragraphs: 1 },
         { id: 'decisions', paragraphs: 1 },
         { id: 'changes', paragraphs: 1 },

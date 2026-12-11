@@ -17,6 +17,10 @@ const ANALYTICS: ReadonlyArray<{ name: string; packages: RegExp; hosts: RegExp }
     { name: 'PostHog', packages: /^(posthog-|@posthog\/)/, hosts: /posthog\.com/ },
     { name: 'Plausible', packages: /^(plausible-|next-plausible$|@plausible)/, hosts: /plausible\.io/ },
     { name: 'Amplitude', packages: /^(amplitude-|@amplitude\/)/, hosts: /amplitude\.com/ },
+    // Cloudflare Web Analytics / Browser Insights (RUM): its beacon is injected at Cloudflare's edge when turned on in
+    // the dashboard, which the runbook keeps off (docs/deployment.md, "Cloudflare settings that must stay off"); the CSP
+    // admitting its host would let an injected beacon report.
+    { name: 'Cloudflare Web Analytics', packages: /^(@cloudflare\/web-analytics|cloudflare-web-analytics)$/, hosts: /cloudflareinsights\.com/ },
 ];
 
 const pkg = JSON.parse(readFileSync(join(process.cwd(), 'package.json'), 'utf8')) as Record<string, Record<string, string> | undefined>;
@@ -34,13 +38,20 @@ describe('no analytics product', () => {
 
     it('the tripwire recognises what it is for', () => {
         // A planted dependency and origin of each product are caught, so the patterns are not dead.
-        const planted = ['react-ga4', '@segment/analytics-next', 'mixpanel-browser', 'posthog-js', 'next-plausible', '@amplitude/analytics-browser'];
+        const planted = ['react-ga4', '@segment/analytics-next', 'mixpanel-browser', 'posthog-js', 'next-plausible', '@amplitude/analytics-browser', '@cloudflare/web-analytics'];
         for (const [i, a] of ANALYTICS.entries()) expect(a.packages.test(planted[i])).toBe(true);
-        const origins = ['https://www.googletagmanager.com', 'https://cdn.segment.com', 'https://api.mixpanel.com', 'https://eu.posthog.com', 'https://plausible.io', 'https://api2.amplitude.com'];
+        const origins = ['https://www.googletagmanager.com', 'https://cdn.segment.com', 'https://api.mixpanel.com', 'https://eu.posthog.com', 'https://plausible.io', 'https://api2.amplitude.com', 'https://static.cloudflareinsights.com'];
+        // Both of Cloudflare's beacon hosts.
+        expect('script-src https://cloudflareinsights.com').toMatch(ANALYTICS[ANALYTICS.length - 1].hosts);
         for (const [i, a] of ANALYTICS.entries()) expect(`connect-src 'self' ${origins[i]}`).toMatch(a.hosts);
     });
 
-    it('is what the privacy page says', () => {
-        expect(JSON.stringify(messages.legal.privacy)).toContain('There are no analytics, advertising or tracking cookies');
+    it('is what the privacy page says, Cloudflare\'s security cookies named as such (7.4 review)', () => {
+        const privacy = JSON.stringify(messages.legal.privacy);
+        expect(privacy).toContain('There are no analytics, advertising or tracking cookies');
+        // Cloudflare can set its security cookies on the site even with every optional feature off; the page names them.
+        expect(messages.legal.privacy.sections.cookies.i7).toMatch(/__cf_bm/);
+        expect(messages.legal.privacy.sections.cookies.i7).toMatch(/cf_clearance/);
+        expect(messages.legal.privacy.sections.cookies.i7).toMatch(/strictly necessary/);
     });
 });

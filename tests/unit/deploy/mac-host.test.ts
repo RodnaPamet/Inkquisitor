@@ -1,6 +1,6 @@
 /**
  * The Mac Mini host (7.4, D47; owner decisions, 2026-12-11): deploy/apply.sh, deploy/check-drift.sh and the host's
- * fixed lists run ON the Mac Mini, as its own user, with no SSH (GitHub's runners cannot reach a computer at home).
+ * fixed lists run ON the Mac Mini, as its own user, with no SSH (GitHub's runners cannot reach the Mac Mini: it accepts no inbound connection).
  *
  * macOS's userland is BSD's, not GNU's, so the scripts are run here on a PATH that IS a BSD userland as far as they can
  * tell: only the tools a Mac has, each GNU-only flag refused the way BSD refuses it (`stat -c`, `df --output`,

@@ -138,7 +138,7 @@ DEPLOY_TARGET=mac ENVIRONMENT=production deploy/check-drift.sh                  
 DEPLOY_TARGET=mac ENVIRONMENT=production deploy/vm-check/check.sh containers      # any read-only check, locally
 ```
 
-There is no SSH and no workflow: GitHub's runners cannot reach a computer at home, and the owner is at it. The
+There is no SSH and no workflow: GitHub's runners cannot reach the Mac Mini, which accepts no inbound connection, and the owner runs the scripts on it. The
 deployed commit's own `deploy/vm-apply/remote.sh` is piped to the same bash that runs `apply.sh`, with
 `INKQ_HOST=mac`, so it is the same script as on the VM with the Mac's differences: the override file, no Caddy, no
 staging, no backup step, readiness checked through the tunnel. `ACTION=backup-now` and `restore-drill` are refused

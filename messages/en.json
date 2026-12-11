@@ -3844,7 +3844,7 @@
             "heading": "How the model provider keeps your text",
             "zeroRetention": "Anthropic receives your text under a zero data retention arrangement: it does not store what we send it once it has answered, beyond what it needs to deliver the answer. It does not use what we send to train its models.",
             "standardBeta": "Inkquisitor is in a closed beta, and during the beta Anthropic receives your text under its standard commercial terms, not yet under zero data retention. Under those terms Anthropic keeps what it receives for a limited period, set by its own policy, to deliver the service and to look for misuse, and then deletes it. It does not use what we send to train its models. Before Inkquisitor opens to the public, it will run under a zero data retention arrangement, and this page will say so.",
-            "noneSent": "This installation of Inkquisitor has no AI model connected: none of your text is sent to a model provider.",
+            "noneSent": "This installation of Inkquisitor has no AI model connected, so it is not sending your text to a model provider.",
             "notDeclared": "This installation has not declared how the model provider keeps what it receives. Assume your text may be kept for a limited period under the provider's standard commercial terms, which do not allow it to be used to train models."
         },
         "privacy": {
@@ -3886,7 +3886,7 @@
                     "title": "Your writing and AI",
                     "p1": "Your writing is never used to train AI models: not by us, and not by our model provider. We do not sell it, show it to advertisers or use it for analytics.",
                     "p2": "To ask you questions and to propose changes to your bible, Inkquisitor sends the parts of your writing a feature needs to its model provider, Anthropic, as data to read. Some of this happens when you ask for it (an interview, a research run, a draft of your blurb) and some of it automatically (reading a bible entry you saved for its facts, and the nightly checks of your bible and your manuscript against each other). The AI never writes or rewrites your manuscript.",
-                    "q1": "Embeddings, the numbers that let Inkquisitor find related passages, are made on our own computer: no outside party receives your text for them."
+                    "q1": "Embeddings, the numbers that let Inkquisitor find related passages, are made within the service itself: no outside party receives your text for them."
                 },
                 "research": {
                     "title": "Research and web search",
@@ -3895,7 +3895,7 @@
                 },
                 "recipients": {
                     "title": "Who receives your data",
-                    "p1": "We use a small number of service providers (sub-processors) who process personal data for us under contract and only on our instructions: the model provider, the network provider that carries every request to us (Cloudflare), our email provider, the payment provider, the sign-in providers you choose, and a few others. The service itself runs on a computer we own, not at a hosting company. The list says who each is, what it receives and when.",
+                    "p1": "We use a small number of service providers (sub-processors) who process personal data for us under contract and only on our instructions: the model provider, the network provider that carries every request to us (Cloudflare), our email provider, the payment provider, the sign-in providers you choose, and a few others. Inkquisitor is hosted on infrastructure operated by {operatorName} in Bulgaria (EU): no hosting company processes your data, and it is not transferred outside the European Economic Area for hosting. Traffic reaches it through Cloudflare. The list says who each is, what it receives and when.",
                     "p2": "We never sell your data. We disclose it to an authority only when the law requires us to."
                 },
                 "transfers": {
@@ -3920,7 +3920,7 @@
                 },
                 "security": {
                     "title": "How we protect it",
-                    "p1": "Your writing is encrypted when it is stored, under a key of your workspace's own. Each workspace's data is kept apart in the database by rules the database itself enforces. Nothing you write goes into the product's logs or error reports. Access to the service is over encrypted connections only: they end at Cloudflare's network, which passes each request to our computer through an encrypted tunnel."
+                    "p1": "Your writing is encrypted when it is stored, under a key of your workspace's own. Each workspace's data is kept apart in the database by rules the database itself enforces. Nothing you write goes into the product's logs or error reports. Access to the service is over encrypted connections only: they end at Cloudflare's network, which passes each request on to the service through an encrypted tunnel."
                 },
                 "rights": {
                     "title": "Your rights",
@@ -3947,8 +3947,9 @@
                     "i3": "a cookie that remembers your light or dark theme;",
                     "i4": "a cookie that remembers your language;",
                     "i5": "storage in your browser for unsaved scene text, your writing session's goal and how you arranged some lists;",
-                    "i6": "when you open a story map, the map's drawing library (tldraw) loads one image from its maker's server, which sees your network address and our site's name, and nothing else.",
-                    "q1": "There are no analytics, advertising or tracking cookies, and no third-party cookies. Because every cookie is needed for the service to work, none needs your consent."
+                    "i6": "when you open a story map, the map's drawing library (tldraw) loads one image from its maker's server, which sees your network address and our site's name, and nothing else;",
+                    "i7": "security cookies that Cloudflare, which carries every request to us, may set on our site to protect the service from automated abuse: __cf_bm, and cf_clearance after a security check. They are strictly necessary and are not used to track you.",
+                    "q1": "There are no analytics, advertising or tracking cookies, and no cookies set by any other site. Because every cookie is needed for the service to work or to protect it, none needs your consent."
                 },
                 "children": {
                     "title": "Age",
@@ -4144,16 +4145,16 @@
                     "privacy": "To be confirmed before public launch"
                 },
                 "hosting": {
-                    "name": "No hosting company: our own computer",
-                    "role": "Runs the service: its database and files, on a computer the operator owns and runs itself. Listed so this page says where the data is; it is not a third party",
+                    "name": "No hosting company: Inflect EOOD hosts the service itself",
+                    "role": "Runs the service, its database and files, on infrastructure the operator operates itself; no hosting company processes the data. Listed so this page says where the data is; it is not a third party",
                     "receives": "Everything the service stores, encrypted where it is the author's writing",
                     "when": "Always",
-                    "where": "Not yet confirmed",
+                    "where": "Bulgaria (EU); no transfer outside the European Economic Area for hosting",
                     "privacy": "Not a third party"
                 },
                 "cloudflare": {
                     "name": "Cloudflare, Inc.",
-                    "role": "Carries every request between a visitor and the service: its network ends the encrypted connection and passes the request to our computer through an encrypted tunnel, so our computer is never exposed to the internet",
+                    "role": "Carries every request between a visitor and the service: its network ends the encrypted connection and passes the request on to the service through an encrypted tunnel, so the service is never reachable from the internet except through it",
                     "receives": "Every request and answer in transit, the author's writing included, and the visitor's network address",
                     "when": "On every visit",
                     "where": "Cloudflare's worldwide network: the data centre nearest each visitor",
@@ -4232,11 +4233,11 @@
                 },
                 "model": {
                     "title": "How the model provider keeps your text",
-                    "p1": "Anthropic is the only provider that receives an author's writing to process it. Cloudflare passes it on in transit, as it carries every request between your browser and our computer."
+                    "p1": "Anthropic is the only provider that receives an author's writing to process it. Cloudflare passes it on in transit, as it carries every request between your browser and the service."
                 },
                 "inDeployment": {
-                    "title": "What stays on our own computer",
-                    "p1": "Embeddings, the numbers Inkquisitor uses to find related passages, are made by a model running on our own computer. No outside party receives your text for them."
+                    "title": "What stays within the service",
+                    "p1": "Embeddings, the numbers Inkquisitor uses to find related passages, are made by a model running within the service itself. No outside party receives your text for them."
                 },
                 "changes": {
                     "title": "Changes to this list",
