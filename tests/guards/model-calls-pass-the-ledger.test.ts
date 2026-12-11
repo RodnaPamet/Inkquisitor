@@ -1,0 +1,105 @@
+/**
+ * EVERY MODEL CALL PASSES THE WORKSPACE'S LEDGER (7.H-a, roadmap 7.H item 4: the free tier's $2 binds on every path).
+ *
+ * The ledger (`workspaceAiLedger` in `src/app-layer/usecases/model-calls.ts`) is what reads the workspace's STORED
+ * ceiling (`storedCeilingMicroUsd`: Free's $2 in SaaS, the plan's cap, D43) and every share of it (the night's and its
+ * halves, the backfill's day and month), each a fraction of that ceiling resolved under the spend lock. It is bound to
+ * a call by the two usecase wrappers in that file; the cores they wrap (`@/lib/ai/call-structured`,
+ * `@/lib/ai/server-tool-loop`) take a ledger from their caller and call the model with whatever they are handed. So a
+ * path that reached a core directly, or reached `clientForRun` itself, would call the model under no ceiling at all.
+ *
+ * This guard holds that no product or script module does: a VALUE import of either core is allowed only in the usecase
+ * wrapper (and the server-tool loop's own use of the core's settle helpers), and `clientForRun` is named only by the
+ * two cores and its own file. A type-only import is fine (every model seam types its deps through them).
+ */
+import * as fs from 'node:fs';
+import * as ts from 'typescript';
+import { repoRelativeFiles } from '../helpers/repo-files';
+
+const CORES = ['@/lib/ai/call-structured', '@/lib/ai/server-tool-loop'];
+const CORE_FILES: Record<string, string> = { './call-structured': '@/lib/ai/call-structured', './server-tool-loop': '@/lib/ai/server-tool-loop' };
+const VALUE_IMPORTERS_ALLOWED = new Set(['src/app-layer/usecases/model-calls.ts', 'src/lib/ai/server-tool-loop.ts']);
+const CLIENT_FOR_RUN_ALLOWED = new Set(['src/lib/ai/client.ts', 'src/lib/ai/call-structured.ts', 'src/lib/ai/server-tool-loop.ts']);
+
+const SOURCES = repoRelativeFiles().filter((rel) => /^(src|scripts)\/.*\.(ts|tsx|mts|js|mjs)$/.test(rel));
+
+function specifierOf(rel: string, spec: string): string {
+    if (rel.startsWith('src/lib/ai/') && CORE_FILES[spec]) return CORE_FILES[spec];
+    return spec;
+}
+
+/** The core modules `rel` imports as a VALUE (an import that is not type-only, an `import()`, a `require`). */
+function valueImportsOfCores(rel: string, text: string): string[] {
+    const sf = ts.createSourceFile(rel, text, ts.ScriptTarget.Latest, true);
+    const found: string[] = [];
+    const visit = (node: ts.Node) => {
+        if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
+            const spec = specifierOf(rel, node.moduleSpecifier.text);
+            if (CORES.includes(spec)) {
+                const clause = node.importClause;
+                const typeOnly =
+                    clause !== undefined &&
+                    (clause.isTypeOnly ||
+                        (clause.name === undefined &&
+                            clause.namedBindings !== undefined &&
+                            ts.isNamedImports(clause.namedBindings) &&
+                            clause.namedBindings.elements.length > 0 &&
+                            clause.namedBindings.elements.every((e) => e.isTypeOnly)));
+                if (!typeOnly) found.push(spec);
+            }
+        }
+        if (ts.isExportDeclaration(node) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier) && !node.isTypeOnly) {
+            const spec = specifierOf(rel, node.moduleSpecifier.text);
+            if (CORES.includes(spec)) found.push(spec);
+        }
+        if (ts.isCallExpression(node) && node.arguments.length > 0 && ts.isStringLiteral(node.arguments[0])) {
+            const isDynamic = node.expression.kind === ts.SyntaxKind.ImportKeyword;
+            const isRequire = ts.isIdentifier(node.expression) && node.expression.text === 'require';
+            const spec = specifierOf(rel, node.arguments[0].text);
+            if ((isDynamic || isRequire) && CORES.includes(spec)) found.push(spec);
+        }
+        ts.forEachChild(node, visit);
+    };
+    visit(sf);
+    return found;
+}
+
+it('only the usecase wrapper reaches the model-call cores as a value', () => {
+    const offenders = SOURCES.filter((rel) => !VALUE_IMPORTERS_ALLOWED.has(rel))
+        .map((rel) => ({ rel, cores: valueImportsOfCores(rel, fs.readFileSync(rel, 'utf8')) }))
+        .filter((o) => o.cores.length > 0);
+    expect(offenders).toEqual([]);
+});
+
+/** Whether code in `rel` (not a comment) names `clientForRun`. */
+function namesClientForRun(rel: string, text: string): boolean {
+    if (!text.includes('clientForRun')) return false;
+    const sf = ts.createSourceFile(rel, text, ts.ScriptTarget.Latest, true);
+    let named = false;
+    const visit = (node: ts.Node) => {
+        if (named) return;
+        if (ts.isIdentifier(node) && node.text === 'clientForRun') named = true;
+        else if (ts.isStringLiteral(node) && node.text === 'clientForRun') named = true;
+        ts.forEachChild(node, visit);
+    };
+    visit(sf);
+    return named;
+}
+
+it('only the two cores name clientForRun', () => {
+    const offenders = SOURCES.filter((rel) => !CLIENT_FOR_RUN_ALLOWED.has(rel)).filter((rel) => namesClientForRun(rel, fs.readFileSync(rel, 'utf8')));
+    expect(offenders).toEqual([]);
+    expect(namesClientForRun('src/x.ts', "// clientForRun is the seam\nconst a = 1;")).toBe(false);
+    expect(namesClientForRun('src/x.ts', "import { clientForRun } from '@/lib/ai/client';")).toBe(true);
+});
+
+it('the detector sees a value import, a dynamic import and a require, and lets a type-only import pass', () => {
+    expect(valueImportsOfCores('src/x.ts', "import { callStructured } from '@/lib/ai/call-structured';")).toEqual(['@/lib/ai/call-structured']);
+    expect(valueImportsOfCores('src/x.ts', "import { runServerToolLoop, type X } from '@/lib/ai/server-tool-loop';")).toEqual(['@/lib/ai/server-tool-loop']);
+    expect(valueImportsOfCores('src/x.ts', "const m = await import('@/lib/ai/call-structured');")).toEqual(['@/lib/ai/call-structured']);
+    expect(valueImportsOfCores('src/x.ts', "const m = require('@/lib/ai/server-tool-loop');")).toEqual(['@/lib/ai/server-tool-loop']);
+    expect(valueImportsOfCores('src/lib/ai/y.ts', "import { callStructured } from './call-structured';")).toEqual(['@/lib/ai/call-structured']);
+    expect(valueImportsOfCores('src/x.ts', "export { callStructured } from '@/lib/ai/call-structured';")).toEqual(['@/lib/ai/call-structured']);
+    expect(valueImportsOfCores('src/x.ts', "import type { StructuredCallInput } from '@/lib/ai/call-structured';")).toEqual([]);
+    expect(valueImportsOfCores('src/x.ts', "import { type StructuredCallInput } from '@/lib/ai/call-structured';")).toEqual([]);
+});

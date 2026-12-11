@@ -68,10 +68,12 @@ describe('the Stripe gateway', () => {
 
     it('only a paying state keeps the plan; every other state is FREE', () => {
         expect(['active', 'trialing', 'past_due', 'unpaid', 'canceled', 'incomplete', 'incomplete_expired', 'paused', 'something_new'].map(statusOf)).toEqual([
-            'ACTIVE', 'TRIALING', 'PAST_DUE', 'PAST_DUE', 'CANCELED', 'INCOMPLETE', 'CANCELED', 'INCOMPLETE', 'INCOMPLETE',
+            'ACTIVE', 'TRIALING', 'PAST_DUE', 'UNPAID', 'CANCELED', 'INCOMPLETE', 'CANCELED', 'INCOMPLETE', 'INCOMPLETE',
         ]);
         expect(planForSubscription({ status: 'ACTIVE', paidPlan: 'PRO' })).toBe('PRO');
         expect(planForSubscription({ status: 'PAST_DUE', paidPlan: 'AUTHOR' })).toBe('AUTHOR');
+        // D48: Stripe has stopped retrying — the workspace is on Free until the invoice is paid.
+        expect(planForSubscription({ status: 'UNPAID', paidPlan: 'AUTHOR' })).toBe('FREE');
         expect(planForSubscription({ status: 'CANCELED', paidPlan: 'PRO' })).toBe('FREE');
         expect(planForSubscription({ status: 'INCOMPLETE', paidPlan: 'PRO' })).toBe('FREE');
         expect(planForSubscription({ status: 'ACTIVE', paidPlan: null })).toBe('FREE');

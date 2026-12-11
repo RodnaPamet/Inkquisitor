@@ -50,6 +50,7 @@ it('carriesCredential: the sign-in starts and the test sign-in\'s callback, in a
 
 it('signInErrorKey words an unvouched address, a refused test sign-in, and everything else generically', () => {
     expect(signInErrorKey('EmailNotVerified')).toBe('unvouched');
+    expect(signInErrorKey('SignUpThrottled')).toBe('throttled');
     expect(signInErrorKey('CredentialsSignin')).toBe('invalid');
     expect(signInErrorKey('OAuthAccountNotLinked')).toBe('generic');
     expect(signInErrorKey('OAuthCallback')).toBe('generic');

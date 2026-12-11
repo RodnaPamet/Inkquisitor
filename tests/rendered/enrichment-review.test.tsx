@@ -78,7 +78,7 @@ function review(over: Partial<SessionReviewView> = {}): SessionReviewView {
         newRelations: [],
         sceneCardFields: [],
         answers: { a1: { answerId: 'a1', question: 'What does Wren want?', questionKind: 'OPEN', answer: 'She wants the council seat back, and Ilse helps.', status: 'ANSWERED', personaKey: null } },
-        runs: [{ roundNumber: 1, status: 'DONE', outcome: 'OK', reviewRequired: false, refusalReason: null }],
+        runs: [{ roundNumber: 1, status: 'DONE', outcome: 'OK', reviewRequired: false, refusalReason: null, modelRefused: false }],
         truncated: false,
         ...over,
     };
@@ -222,11 +222,26 @@ describe('the review', () => {
 
     it('a round that was not reconciled says why, and an editor can run it again', async () => {
         const { requests } = mockFetch({ [`POST ${API}/rounds/2/reconcile`]: { json: { reconcile: {} } }, [`GET ${API}/proposals`]: { json: { review: review() } } });
-        renderReview(review({ fields: [], newElements: [], runs: [{ roundNumber: 2, status: 'REFUSED', outcome: 'RECONCILE_NOT_EVALUATED', reviewRequired: false, refusalReason: 'STRUCTURAL_RECORD_REFUSED' }] }));
+        renderReview(review({ fields: [], newElements: [], runs: [{ roundNumber: 2, status: 'REFUSED', outcome: 'RECONCILE_NOT_EVALUATED', reviewRequired: false, refusalReason: 'STRUCTURAL_RECORD_REFUSED', modelRefused: false }] }));
         expect(screen.getByText(/has not passed its evaluation on this server yet/)).toBeInTheDocument();
         expect(screen.getByText('Nothing to review')).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
         await waitFor(() => expect(requests.map((r) => `${r.method} ${r.url}`)).toContain(`POST ${API}/rounds/2/reconcile`));
+    });
+
+    it('7.H-a: a round the model DECLINED says so plainly, never "the model service failed"', () => {
+        mockFetch({});
+        renderReview(review({ fields: [], newElements: [], runs: [{ roundNumber: 3, status: 'FAILED', outcome: 'PROVIDER_FAILURE', reviewRequired: false, refusalReason: null, modelRefused: true }] }));
+        expect(screen.getByText(/The AI declined to work with this content, so nothing was changed/)).toBeInTheDocument();
+        expect(screen.queryByText(/the model service failed/)).not.toBeInTheDocument();
+        // No retry for it: it would be declined, and charged, again. Another failed round keeps its retry.
+        expect(document.getElementById('retry-round-3')).toBeNull();
+    });
+
+    it('7.H-a: a round that failed for another reason keeps its Retry', () => {
+        mockFetch({});
+        renderReview(review({ fields: [], newElements: [], runs: [{ roundNumber: 4, status: 'FAILED', outcome: 'PROVIDER_FAILURE', reviewRequired: false, refusalReason: null, modelRefused: false }] }));
+        expect(document.getElementById('retry-round-4')).not.toBeNull();
     });
 });
 

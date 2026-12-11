@@ -84,8 +84,11 @@ export function defaultShutdownStages(): ShutdownStage[] {
             run: async () => {
                 const { closeQueue } = await import('@/app-layer/jobs/queue');
                 const { disconnectRedis } = await import('@/lib/redis');
+                const { closeSignUpBudget } = await import('@/lib/security/sign-up-rate-limit');
                 await closeQueue();
                 await disconnectRedis();
+                // 7.H-a: the sign-up throttle's own Redis client, made only when a sign-up was reserved in production.
+                await closeSignUpBudget();
             },
         },
         { name: 'otel', budgetMs: SHUTDOWN_OTEL_MS, run: () => shutdownTelemetry(SHUTDOWN_OTEL_MS) },

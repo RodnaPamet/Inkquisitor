@@ -108,7 +108,9 @@ function StressTestCard({ test, workspaceSlug, bookId, canEdit, onChanged }: { t
         }, POLL_MS);
         return () => clearInterval(timer);
     }, [live, workspaceSlug, bookId, test.id, onChanged]);
-    const outcome = test.outcome ? (t.has(`outcome.${test.outcome}`) ? t(`outcome.${test.outcome}`) : t('outcome.generic')) : null;
+    const tAi = useTranslations('ai');
+    // Phase 7.H-a: a test the model DECLINED says so plainly (its outcome alone reads as a failed call).
+    const outcome = test.modelRefused ? tAi('modelRefused') : test.outcome ? (t.has(`outcome.${test.outcome}`) ? t(`outcome.${test.outcome}`) : t('outcome.generic')) : null;
     const session =
         canEdit && test.sessionElementIds.length > 0
             ? APP_ROUTES.newInterview(workspaceSlug, bookId, interviewSetupQuery({ scope: 'SELECTION', elementIds: test.sessionElementIds, relationIds: [], stressTestId: test.id }, { ...CODE_SETUP_DEFAULTS, personaKeys: [] }))

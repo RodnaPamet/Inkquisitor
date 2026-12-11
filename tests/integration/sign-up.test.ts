@@ -13,9 +13,19 @@ import { resolveSocialSignIn, resolveTestSignIn, provisionAccountWithWorkspace, 
 import { unwrapDek } from '@/lib/security/workspace-keys';
 import { SessionRevokedError } from '@/lib/auth/session-revoked';
 import { recordNewSession } from '@/lib/security/session-tracker';
+import Redis from 'ioredis';
+import { RedisRunStore } from '@/lib/security/prose-check-rate-limit';
+import { SignUpBudget, SignUpThrottledError, closeSignUpBudget, reserveSignUp } from '@/lib/security/sign-up-rate-limit';
+import { closeRedisClient } from '@/lib/redis';
 import { createAccount, uniqueEmail } from '../helpers/workspaces';
+import { testRedisUrl } from '../helpers/test-redis';
 
-afterAll(() => prisma.$disconnect());
+const redisClients: Redis[] = [];
+afterAll(async () => {
+    for (const c of redisClients) await closeRedisClient(c);
+    await closeSignUpBudget();
+    await prisma.$disconnect();
+});
 
 const noMail = { welcome: async () => undefined };
 const pid = (p: string) => `${p}-${Math.random().toString(36).slice(2)}`;
@@ -280,5 +290,77 @@ describe('the test sign-in (a loopback test server only)', () => {
     it('refuses what is not an address', async () => {
         await expect(resolveTestSignIn({ email: 'nope' }, noMail)).rejects.toMatchObject({ details: { reason: 'EMAIL_INVALID' } });
         await expect(resolveTestSignIn({ email: '' }, noMail)).rejects.toMatchObject({ details: { reason: 'EMAIL_INVALID' } });
+    });
+});
+
+describe('sign-up throttling (7.H-a, roadmap 7.H item 4)', () => {
+    /** A budget over the real Redis script, the hour held to `max` new accounts, never bypassed. */
+    function sharedBudget(max: number): SignUpBudget {
+        const c = new Redis(testRedisUrl(), { maxRetriesPerRequest: 1, connectionName: 'inkquisitor-test-sign-up-budget' });
+        redisClients.push(c);
+        return new SignUpBudget(new RedisRunStore(c, `inkq:test-sign-ups:${process.pid}:${Date.now()}:`), { maxAttempts: max, windowMs: 60 * 60_000 });
+    }
+    const throttled = (budget: SignUpBudget, clientKey: string) => ({ ...noMail, clientKey, reserveSignUp: (key: string) => reserveSignUp(key, { budget, bypass: () => false }) });
+
+    it('refuses a NEW account past the address’s hour, before anything is written; another address has its own', async () => {
+        const budget = sharedBudget(2);
+        const deps = throttled(budget, '203.0.113.7');
+        expect((await resolveSocialSignIn(google(uniqueEmail('t1')), deps)).outcome).toBe('created');
+        expect((await resolveSocialSignIn(apple(uniqueEmail('t2')), deps)).outcome).toBe('created');
+
+        const third = uniqueEmail('t3');
+        const err = await resolveSocialSignIn(google(third), deps).catch((e: unknown) => e);
+        expect(err).toBeInstanceOf(SignUpThrottledError);
+        expect((err as SignUpThrottledError).status).toBe(429);
+        expect((err as SignUpThrottledError).details).toMatchObject({ reason: 'SIGN_UP_THROTTLED' });
+        expect((err as SignUpThrottledError).retryAfterMs).toBeGreaterThan(0);
+        expect(await everythingFor(third)).toBeNull();
+
+        expect((await resolveSocialSignIn(google(uniqueEmail('t4')), throttled(budget, '198.51.100.9'))).outcome).toBe('created');
+    });
+
+    it('never charges or refuses an existing account: a return, a linked provider and a test sign-in by address all pass', async () => {
+        const budget = sharedBudget(1);
+        const deps = throttled(budget, '203.0.113.50');
+        const email = uniqueEmail('known');
+        const identity = google(email);
+        expect((await resolveSocialSignIn(identity, deps)).outcome).toBe('created');
+        // The hour is now spent for this address; everything below resolves an account that exists.
+        for (let i = 0; i < 3; i++) expect((await resolveSocialSignIn(identity, deps)).outcome).toBe('existing');
+        expect((await resolveSocialSignIn(microsoft(email), deps)).outcome).toBe('linked');
+        expect((await resolveTestSignIn({ email }, deps)).outcome).toBe('existing');
+        // A new one is still refused: the reservations above were never made.
+        await expect(resolveSocialSignIn(google(uniqueEmail('new')), deps)).rejects.toBeInstanceOf(SignUpThrottledError);
+    });
+
+    it('the test sign-in is never charged: a sixth new test account in the hour is made while a sixth social one is refused', async () => {
+        const budget = sharedBudget(5);
+        const deps = throttled(budget, '203.0.113.90');
+        for (let i = 0; i < 6; i++) expect((await resolveTestSignIn({ email: uniqueEmail(`test-${i}`) }, deps)).outcome).toBe('created');
+        for (let i = 0; i < 5; i++) expect((await resolveSocialSignIn(google(uniqueEmail(`social-${i}`)), deps)).outcome).toBe('created');
+        const sixth = uniqueEmail('social-5');
+        await expect(resolveSocialSignIn(google(sixth), deps)).rejects.toBeInstanceOf(SignUpThrottledError);
+        expect(await everythingFor(sixth)).toBeNull();
+    });
+
+    it('the sign-in callback sends a refused sign-up back to the sign-in page with its own code', async () => {
+        const signIn = authOptions.callbacks!.signIn as unknown as (p: { user: User; account: Account | null; profile?: Record<string, unknown> }) => Promise<boolean | string>;
+        const before = process.env.RATE_LIMIT_ENABLED;
+        process.env.RATE_LIMIT_ENABLED = '1';
+        await closeSignUpBudget();
+        try {
+            // Outside a request the client is the shared `unknown` bucket: five new accounts, then the refusal.
+            const results: Array<boolean | string> = [];
+            for (let i = 0; i < 6; i++) {
+                const email = uniqueEmail(`cb-throttle-${i}`);
+                const id = pid('g');
+                results.push(await signIn({ user: { id, email }, account: { provider: 'google', type: 'oauth', providerAccountId: id }, profile: { email, email_verified: true } }));
+            }
+            expect(results).toEqual([true, true, true, true, true, '/login?error=SignUpThrottled']);
+        } finally {
+            if (before === undefined) delete process.env.RATE_LIMIT_ENABLED;
+            else process.env.RATE_LIMIT_ENABLED = before;
+            await closeSignUpBudget();
+        }
     });
 });

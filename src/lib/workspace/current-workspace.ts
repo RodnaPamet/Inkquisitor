@@ -13,6 +13,8 @@
  */
 import type { WorkspaceContextValue } from './workspace-context';
 import { getWorkspacePageCtx } from '@/app-layer/context';
+import { getPaymentNotice } from '@/app-layer/usecases/billing';
+import type { PaymentNotice } from '@/lib/billing/view';
 
 export async function getCurrentWorkspace(workspaceSlug: string): Promise<WorkspaceContextValue> {
     return (await getCurrentWorkspaceView(workspaceSlug)).workspace;
@@ -21,9 +23,9 @@ export async function getCurrentWorkspace(workspaceSlug: string): Promise<Worksp
 /**
  * The workspace and whether its viewer is a collaborator (7.3, D46: a collaborator is never shown a plan's name).
  * A collaborator is a membership without `workspace.shared`; the flag feeds `ViewerScopeProvider`, never the
- * `WorkspaceContextValue` contract.
+ * `WorkspaceContextValue` contract. `paymentNotice` is the OWNER's payment banner (D48, 7.H-a), null for everyone else.
  */
-export async function getCurrentWorkspaceView(workspaceSlug: string): Promise<{ workspace: WorkspaceContextValue; collaborator: boolean }> {
+export async function getCurrentWorkspaceView(workspaceSlug: string): Promise<{ workspace: WorkspaceContextValue; collaborator: boolean; paymentNotice: PaymentNotice | null }> {
     const { ctx, workspaceName, userName } = await getWorkspacePageCtx(workspaceSlug);
     return {
         workspace: {
@@ -35,5 +37,6 @@ export async function getCurrentWorkspaceView(workspaceSlug: string): Promise<{ 
             userName,
         },
         collaborator: !ctx.permissions.workspace.shared,
+        paymentNotice: await getPaymentNotice(ctx),
     };
 }

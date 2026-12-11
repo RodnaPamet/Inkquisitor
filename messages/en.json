@@ -122,6 +122,9 @@
             "scaleAriaUnlabelled": "Scale: {min} to {max}"
         }
     },
+    "ai": {
+        "modelRefused": "The AI declined to work with this content, so nothing was changed. What you wrote is kept; you can reword it and try again."
+    },
     "approval": {
         "addSecondVersion": "Add a second version to enable comparison.",
         "from": "From",
@@ -246,6 +249,7 @@
         },
         "errors": {
             "unvouched": "Your sign-in provider has not verified that email address, so it cannot be used to sign in.",
+            "throttled": "Too many new accounts have been made from this network in the last hour. Try again later. If you already have an account, signing in to it still works.",
             "invalid": "That did not work. Give an email address.",
             "generic": "Something went wrong. Try again."
         },
@@ -930,6 +934,7 @@
             "reconcileNotRun": "{count, plural, one {The answers of round {rounds} were not turned into proposed bible changes: the step failed or was refused, and they are waiting.} other {The answers of rounds {rounds} were not turned into proposed bible changes: the step failed or was refused, and they are waiting.}}",
             "reconcileNotRunLink": "Open the review page to run it again.",
             "reconcileBudgetSpent": "{count, plural, one {The answers of round {rounds} were not turned into proposed bible changes: this interview has used its share of the AI budget, so running the step again cannot help. Your answers are kept; copy what you need into the bible yourself.} other {The answers of rounds {rounds} were not turned into proposed bible changes: this interview has used its share of the AI budget, so running the step again cannot help. Your answers are kept; copy what you need into the bible yourself.}}",
+            "reconcileModelRefused": "{count, plural, one {Round {rounds}:} other {Rounds {rounds}:}}",
             "askedBy": "Asked by {name}",
             "askedByNone": "From the craft guidance",
             "askedByCode": "Follow-ups and checks drawn from your bible and sources",
@@ -1737,6 +1742,7 @@
             "generic": "Stopped."
         },
         "progress": "Reading passage {done} of {total}…",
+        "modelRefused": "The AI declined to read {count, plural, one {# passage} other {# passages}} of this file, so nothing was taken from {count, plural, one {it} other {them}}. The rest was read as usual.",
         "cost": "Estimated cost {expected}, at most {worst}; spent so far {spent}.",
         "resume": "Resume reading",
         "readFacts": "Read facts",
@@ -2253,6 +2259,7 @@
                 "CALL_OVER_BUDGET": "Unranked: the call would pass its budget.",
                 "MODEL_RATE_LIMITED": "Unranked: too many AI calls this minute.",
                 "CALL_FAILED": "Unranked: the AI call failed.",
+                "MODEL_REFUSED": "Unranked: the AI declined to rank this book's gaps, so the product's own order is shown and nothing was changed.",
                 "GUARD_REFUSED": "Unranked: the safety check refused the call.",
                 "NO_VALID_PICK": "Unranked: the product's own order, by how much depends on each gap and how empty it is."
             }
@@ -3259,7 +3266,8 @@
             "AGENT_NAME_REQUIRED": "Name the agent.",
             "NO_QUERY_LETTER": "Draft the query letter first.",
             "VARIANTS_FULL": "This book holds as many query letters as it can.",
-            "QUESTION_DUPLICATE": "A question was answered twice in one save. Save it once."
+            "QUESTION_DUPLICATE": "A question was answered twice in one save. Save it once.",
+            "MODEL_REFUSED": "The AI declined to work with this content, so nothing was changed. What you wrote is kept; you can reword it and try again."
         },
         "variants": {
             "title": "A version for each agent",
@@ -3333,6 +3341,7 @@
             "ACTIVE": "Active",
             "TRIALING": "On trial",
             "PAST_DUE": "Payment overdue",
+            "UNPAID": "Unpaid — on the Free plan until paid",
             "CANCELED": "Ended",
             "INCOMPLETE": "Payment not completed"
         },
@@ -3448,6 +3457,12 @@
             "keep": "Keep my subscription",
             "help": "Keeping it renews it as before. Nothing renews it unless you choose to.",
             "kept": "The subscription will renew as before."
+        },
+        "paymentNotice": {
+            "PAST_DUE": "A payment for this workspace's subscription did not go through. Stripe will try again, and your plan stays as it is meanwhile. Update your card so the next try succeeds.",
+            "UNPAID": "Stripe has stopped retrying a payment that did not go through, so this workspace is on the Free plan and books past its limit are read-only. Nothing is deleted. Update your card and pay the open invoice to bring your plan back.",
+            "action": "Update payment method",
+            "failed": "The billing portal could not be opened. Try again from Plan and billing."
         }
     },
     "emails": {
