@@ -3886,7 +3886,7 @@
                     "title": "Your writing and AI",
                     "p1": "Your writing is never used to train AI models: not by us, and not by our model provider. We do not sell it, show it to advertisers or use it for analytics.",
                     "p2": "To ask you questions and to propose changes to your bible, Inkquisitor sends the parts of your writing a feature needs to its model provider, Anthropic, as data to read. Some of this happens when you ask for it (an interview, a research run, a draft of your blurb) and some of it automatically (reading a bible entry you saved for its facts, and the nightly checks of your bible and your manuscript against each other). The AI never writes or rewrites your manuscript.",
-                    "q1": "Embeddings, the numbers that let Inkquisitor find related passages, are made on our own servers: no outside party receives your text for them."
+                    "q1": "Embeddings, the numbers that let Inkquisitor find related passages, are made on our own computer: no outside party receives your text for them."
                 },
                 "research": {
                     "title": "Research and web search",
@@ -3895,12 +3895,12 @@
                 },
                 "recipients": {
                     "title": "Who receives your data",
-                    "p1": "We use a small number of service providers (sub-processors) who process personal data for us under contract and only on our instructions: the model provider, our hosting and email providers, the payment provider, the sign-in providers you choose, and a few others. The list says who each is, what it receives and when.",
+                    "p1": "We use a small number of service providers (sub-processors) who process personal data for us under contract and only on our instructions: the model provider, the network provider that carries every request to us (Cloudflare), our email provider, the payment provider, the sign-in providers you choose, and a few others. The service itself runs on a computer we own, not at a hosting company. The list says who each is, what it receives and when.",
                     "p2": "We never sell your data. We disclose it to an authority only when the law requires us to."
                 },
                 "transfers": {
                     "title": "Transfers outside the European Economic Area",
-                    "p1": "Some of our providers are in the United States or process data there, among them Anthropic. Where data leaves the European Economic Area, the transfer relies on an adequacy decision of the European Commission (such as the EU–US Data Privacy Framework, where the recipient is certified under it) or on the Commission's standard contractual clauses."
+                    "p1": "Some of our providers are in the United States or process data there, among them Anthropic and Cloudflare. Where data leaves the European Economic Area, the transfer relies on an adequacy decision of the European Commission (such as the EU–US Data Privacy Framework, where the recipient is certified under it) or on the Commission's standard contractual clauses."
                 },
                 "retention": {
                     "title": "How long we keep it",
@@ -3915,12 +3915,12 @@
                     "i8": "An invitation until it is used, revoked or expires (at most {inviteMaxDays} days); a share link until you revoke it or it expires (at most {shareLinkMaxDays} days).",
                     "i9": "Billing records, as long as Bulgarian accounting and tax law requires. When a workspace is deleted for good, its customer record at the payment provider is deleted too.",
                     "i10": "Error reports, for the period our error-reporting provider keeps them. They hold identifiers and codes, never your text.",
-                    "i11": "Backups of the database, which we keep for a limited period and overwrite on a rolling cycle. Data you delete leaves the backups when they expire.",
+                    "i11": "Backups of the database, if we keep them: each is held for at most {backupRetentionDays} days and then deleted, so what you delete for good leaves every backup within {backupRetentionDays} days. While backups are off, no copy of the database is kept anywhere else.",
                     "i12": "Text kept in your browser before it is saved, until it is saved or you sign out."
                 },
                 "security": {
                     "title": "How we protect it",
-                    "p1": "Your writing is encrypted when it is stored, under a key of your workspace's own. Each workspace's data is kept apart in the database by rules the database itself enforces. Nothing you write goes into the product's logs or error reports. Access to the service is over encrypted connections only."
+                    "p1": "Your writing is encrypted when it is stored, under a key of your workspace's own. Each workspace's data is kept apart in the database by rules the database itself enforces. Nothing you write goes into the product's logs or error reports. Access to the service is over encrypted connections only: they end at Cloudflare's network, which passes each request to our computer through an encrypted tunnel."
                 },
                 "rights": {
                     "title": "Your rights",
@@ -4144,12 +4144,20 @@
                     "privacy": "To be confirmed before public launch"
                 },
                 "hosting": {
-                    "name": "Our hosting provider",
-                    "role": "Runs the service: its servers, database, files and backups",
+                    "name": "No hosting company: our own computer",
+                    "role": "Runs the service: its database and files, on a computer the operator owns and runs itself. Listed so this page says where the data is; it is not a third party",
                     "receives": "Everything the service stores, encrypted where it is the author's writing",
                     "when": "Always",
                     "where": "Not yet confirmed",
-                    "privacy": "To be confirmed before public launch"
+                    "privacy": "Not a third party"
+                },
+                "cloudflare": {
+                    "name": "Cloudflare, Inc.",
+                    "role": "Carries every request between a visitor and the service: its network ends the encrypted connection and passes the request to our computer through an encrypted tunnel, so our computer is never exposed to the internet",
+                    "receives": "Every request and answer in transit, the author's writing included, and the visitor's network address",
+                    "when": "On every visit",
+                    "where": "Cloudflare's worldwide network: the data centre nearest each visitor",
+                    "privacy": "https://www.cloudflare.com/privacypolicy/"
                 },
                 "email": {
                     "name": "Our email delivery provider",
@@ -4224,11 +4232,11 @@
                 },
                 "model": {
                     "title": "How the model provider keeps your text",
-                    "p1": "Anthropic is the only provider that receives an author's writing for processing."
+                    "p1": "Anthropic is the only provider that receives an author's writing to process it. Cloudflare passes it on in transit, as it carries every request between your browser and our computer."
                 },
                 "inDeployment": {
-                    "title": "What stays on our own servers",
-                    "p1": "Embeddings, the numbers Inkquisitor uses to find related passages, are made by a model running on our own servers. No outside party receives your text for them."
+                    "title": "What stays on our own computer",
+                    "p1": "Embeddings, the numbers Inkquisitor uses to find related passages, are made by a model running on our own computer. No outside party receives your text for them."
                 },
                 "changes": {
                     "title": "Changes to this list",

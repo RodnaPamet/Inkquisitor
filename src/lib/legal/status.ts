@@ -10,4 +10,4 @@
 export const LEGAL_PAGES_DRAFT: boolean = true;
 
 /** The dated version each page names (`Last updated`); bump it with every change to a page's words. */
-export const LEGAL_PAGES_UPDATED = '2026-12-10';
+export const LEGAL_PAGES_UPDATED = '2026-12-11';

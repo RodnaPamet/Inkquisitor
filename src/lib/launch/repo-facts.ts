@@ -153,6 +153,7 @@ export async function gatherRepoFacts(src: RepoFactSources): Promise<RepoFacts> 
     }
     const trademarkReview = readAtHead(src.repoRoot, TRADEMARK_REVIEW_PATH, git);
     const legalPagesDraft = legalPagesDraftIn(readAtHead(src.repoRoot, LEGAL_STATUS_PATH, git));
+    const backupsInService = backupsInServiceIn(readAtHead(src.repoRoot, BACKUPS_STATUS_PATH, git));
     const sha = trademarkReview === null ? null : trademarkSignOffCommit(trademarkReview);
     return {
         packs,
@@ -161,7 +162,20 @@ export async function gatherRepoFacts(src: RepoFactSources): Promise<RepoFacts> 
         trademarkCommit: sha === null ? null : trademarkCommitStanding(src.repoRoot, sha, git),
         deployment: deploymentFacts(src.repoRoot, git),
         legalPagesDraft,
+        backupsInService,
     };
+}
+
+/** Where the backups switch is committed (D47). */
+export const BACKUPS_STATUS_PATH = 'src/lib/legal/backups.ts';
+
+/**
+ * Whether backups are in service, as COMMITTED at HEAD (`BACKUPS_IN_SERVICE`, D47). Fails closed: a missing file or a
+ * line this cannot read is "not in service".
+ */
+export function backupsInServiceIn(source: string | null): boolean {
+    const m = source === null ? null : /^export const BACKUPS_IN_SERVICE(?:: boolean)? = (true|false);$/m.exec(source);
+    return m ? m[1] === 'true' : false;
 }
 
 /** Where the public pages' draft switch is committed (Phase 7.4). */

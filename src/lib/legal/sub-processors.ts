@@ -34,6 +34,7 @@ export const SUB_PROCESSORS: readonly SubProcessor[] = Object.freeze([
     { id: 'anthropic' },
     { id: 'searchProvider' },
     { id: 'hosting' },
+    { id: 'cloudflare' },
     { id: 'email' },
     { id: 'stripe' },
     { id: 'google' },

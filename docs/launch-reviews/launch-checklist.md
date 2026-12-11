@@ -83,7 +83,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 `staging` · RECORD · 7.4
 
-**What you do.** Follow docs/deployment.md, "Staging": the same compose file and images as production, its own project, env file, data and hostname on the same VM (standard-beta retention only there), deployed first with the VM apply workflow (environment staging).
+**What you do.** There is no staging while the service is self-hosted on the Mac Mini (D47, 2026-12-11), so this stays open. Once on the VM, follow docs/deployment.md, "Staging (the VM)": the same compose file and images as production, its own project, env file, data and hostname (standard-beta retention only there), deployed first with the VM apply workflow (environment staging).
 
 **Evidence.** docs/deployment.md and the VM apply run that deployed staging.
 
@@ -93,7 +93,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 `backup-restore` · RECORD · 7.4; docs/backup-restore.md
 
-**What you do.** Follow docs/backup-restore.md, "Production backups": install backup.env and the age keys, see the nightly encrypted dump reach the off-site bucket, then dispatch VM apply with restore-drill, which restores the newest backup into a scratch database and verifies rows, every workspace key and every audit chain.
+**What you do.** Backups are off while the service is self-hosted on the Mac Mini (D47, 2026-12-11), so this fails BACKUPS_NOT_IN_SERVICE whatever the record says. To pass it: turn backups on (BACKUPS_IN_SERVICE in a reviewed pull request), follow docs/backup-restore.md, "Production backups" (backup.env, the age keys, the nightly encrypted dump off-site, kept 35 days), then run the restore drill, which restores the newest backup into a scratch database and verifies rows, every workspace key and every audit chain.
 
 **Evidence.** The restore-drill run's log (counts and VERIFIED, no data).
 
@@ -103,7 +103,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 `alerting` · RECORD · 7.4
 
-**What you do.** Follow docs/operations/monitoring.md: monitors on /api/livez and /api/readyz for production (and staging), the backup heartbeat, Sentry alert rules on new issues and error rate, and a test alert of each kind received by the person on call.
+**What you do.** Follow docs/operations/monitoring.md: monitors on /api/livez and /api/readyz for production (through the tunnel on the Mac Mini), Sentry alert rules on new issues and error rate, the backup heartbeat once backups are on, and a test alert of each kind received by the person on call.
 
 **Evidence.** The monitor and alert-rule list (names only) and the test alerts received.
 

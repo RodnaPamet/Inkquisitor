@@ -16,6 +16,7 @@
 import { BOOK_RESTORE_DAYS } from '@/lib/bible/book-retention';
 import { SCENE_RESTORE_DAYS } from '@/lib/manuscript/scene-retention';
 import { WORKSPACE_RESTORE_DAYS } from '@/lib/workspace/workspace-retention';
+import { BACKUP_RETENTION_DAYS } from './backups';
 import { EXPORT_RETENTION_DAYS, EXPORT_SNAPSHOT_RETENTION_DAYS } from '@/lib/export/options';
 import { INVITE_TTL_DAYS_MAX, SHARE_LINK_TTL_DAYS_MAX } from '@/lib/collaboration/vocabulary';
 import { HELP_SITE_URL, OPERATOR, SUPERVISORY_AUTHORITY } from './operator';
@@ -132,6 +133,7 @@ export function legalValues(aiCallLogRetentionDays: number): Record<string, stri
         exportSnapshotRetentionDays: EXPORT_SNAPSHOT_RETENTION_DAYS,
         inviteMaxDays: INVITE_TTL_DAYS_MAX,
         shareLinkMaxDays: SHARE_LINK_TTL_DAYS_MAX,
+        backupRetentionDays: BACKUP_RETENTION_DAYS,
         aiCallLogRetentionDays,
     };
 }

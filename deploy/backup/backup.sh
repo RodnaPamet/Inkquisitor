@@ -31,8 +31,10 @@ umask 077
 readonly INKQ_ROOT="${INKQ_ROOT:-/opt/inkquisitor}"
 readonly BACKUP_ROOT="${BACKUP_ROOT:-/var/lib/inkquisitor/backups}"
 readonly STATE_DIR="${STATE_DIR:-/var/lib/inkquisitor/state}"
-# The remote keeps this many days of nightly backups (owner question: docs/deployment.md, "Owner questions").
+# The remote keeps this many days of nightly backups (owner decision, 2026-12-11, D47), and never more: the privacy
+# policy names this figure (src/lib/legal/backups.ts, BACKUP_RETENTION_DAYS; tests/unit/legal/backups.test.ts).
 readonly DEFAULT_BACKUP_RETENTION_DAYS=35
+readonly MAX_BACKUP_RETENTION_DAYS=35
 # The VM keeps this many local copies (the newest restore needs no download).
 readonly DEFAULT_BACKUP_LOCAL_KEEP=3
 
@@ -119,7 +121,7 @@ main() {
     keep="$(config_value "$config" BACKUP_LOCAL_KEEP)"; keep="${keep:-$DEFAULT_BACKUP_LOCAL_KEEP}"
     heartbeat="$(config_value "$config" "BACKUP_HEARTBEAT_URL_$(tr '[:lower:]' '[:upper:]' <<< "$ENVIRONMENT")")"
     [[ -s "$recipients" ]] || die "no age recipients file"
-    [[ "$retention" =~ ^[0-9]+$ && "$retention" -ge 7 ]] || die "BACKUP_RETENTION_DAYS must be a whole number of days, at least 7"
+    [[ "$retention" =~ ^[0-9]+$ && "$retention" -ge 7 && "$retention" -le "$MAX_BACKUP_RETENTION_DAYS" ]] || die "BACKUP_RETENTION_DAYS must be a whole number of days, from 7 to ${MAX_BACKUP_RETENTION_DAYS} (the privacy policy names ${MAX_BACKUP_RETENTION_DAYS})"
     [[ "$keep" =~ ^[0-9]+$ && "$keep" -ge 1 ]] || die "BACKUP_LOCAL_KEEP must be at least 1"
     command -v age >/dev/null || die "age is not installed"
     if [[ -n "$remote" ]]; then command -v rclone >/dev/null || die "rclone is not installed"; [[ -f "$rclone_conf" ]] || die "no rclone config"; fi

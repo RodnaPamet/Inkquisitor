@@ -156,6 +156,7 @@ export const REASON_TEXT = {
     // record outcomes
     PEN_TEST_FINDINGS_OPEN: 'High or medium penetration-test findings are still open.',
     REDTEAM_LATEST_RUN_FAILED: 'The latest injection red-team run did not pass.',
+    BACKUPS_NOT_IN_SERVICE: 'Backups are off: BACKUPS_IN_SERVICE (src/lib/legal/backups.ts) is false while the service is self-hosted on the Mac Mini (D47). It turns true only when the owner turns backups on, in a reviewed pull request.',
     LEGAL_PAGES_DRAFT: 'The public pages still say "Draft — pending legal review": LEGAL_PAGES_DRAFT (src/lib/legal/status.ts) is true until counsel has reviewed them and the owner turns it off.',
     EMBEDDING_REVISION_NOT_PRODUCTION: 'The vectors were rebuilt under a revision that is not the production embedding model\'s.',
     PROVIDERS_NEED_ENV: 'Not checked: which providers to verify comes from the env file; run with --env-file.',
@@ -191,6 +192,8 @@ export interface RepoFacts {
     deployment: { missing: string[]; composeProblem: string | null };
     /** Whether the public pages still carry the draft marker (`LEGAL_PAGES_DRAFT` as committed; Phase 7.4). */
     legalPagesDraft: boolean;
+    /** Whether backups are in service (`BACKUPS_IN_SERVICE` as committed; D47: false while self-hosted). */
+    backupsInService: boolean;
 }
 
 /** What git says of a reviewed commit (`repo-facts.ts`, `trademarkCommitStanding`). */
@@ -410,7 +413,7 @@ export const LAUNCH_GATES: readonly LaunchGate[] = [
         title: 'A staging environment that mirrors production',
         source: '7.4',
         whatYouDo:
-            'Follow docs/deployment.md, "Staging": the same compose file and images as production, its own project, env file, data and hostname on the same VM (standard-beta retention only there), deployed first with the VM apply workflow (environment staging).',
+            'There is no staging while the service is self-hosted on the Mac Mini (D47, 2026-12-11), so this stays open. Once on the VM, follow docs/deployment.md, "Staging (the VM)": the same compose file and images as production, its own project, env file, data and hostname (standard-beta retention only there), deployed first with the VM apply workflow (environment staging).',
         evidence: 'docs/deployment.md and the VM apply run that deployed staging.',
         fields: '`mirrorsProduction: true`',
     }),
@@ -421,10 +424,12 @@ export const LAUNCH_GATES: readonly LaunchGate[] = [
         title: 'Backups, with a restore tested',
         source: '7.4; docs/backup-restore.md',
         whatYouDo:
-            'Follow docs/backup-restore.md, "Production backups": install backup.env and the age keys, see the nightly encrypted dump reach the off-site bucket, then dispatch VM apply with restore-drill, which restores the newest backup into a scratch database and verifies rows, every workspace key and every audit chain.',
+            'Backups are off while the service is self-hosted on the Mac Mini (D47, 2026-12-11), so this fails BACKUPS_NOT_IN_SERVICE whatever the record says. To pass it: turn backups on (BACKUPS_IN_SERVICE in a reviewed pull request), follow docs/backup-restore.md, "Production backups" (backup.env, the age keys, the nightly encrypted dump off-site, kept 35 days), then run the restore drill, which restores the newest backup into a scratch database and verifies rows, every workspace key and every audit chain.',
         evidence: 'The restore-drill run\'s log (counts and VERIFIED, no data).',
         fields: '`restoreTestedAt`, `restoredRowsVerified: true`',
         freshAt: (r) => [r.restoreTestedAt],
+        // D47: no backups while self-hosted; a record cannot pass while BACKUPS_IN_SERVICE is false at HEAD.
+        outcome: (_r, inputs) => (inputs.repo.backupsInService ? [] : [{ code: 'BACKUPS_NOT_IN_SERVICE' }]),
     }),
     recordGate({
         id: 'alerting',
@@ -433,7 +438,7 @@ export const LAUNCH_GATES: readonly LaunchGate[] = [
         title: 'Uptime and error alerts reach someone',
         source: '7.4',
         whatYouDo:
-            'Follow docs/operations/monitoring.md: monitors on /api/livez and /api/readyz for production (and staging), the backup heartbeat, Sentry alert rules on new issues and error rate, and a test alert of each kind received by the person on call.',
+            'Follow docs/operations/monitoring.md: monitors on /api/livez and /api/readyz for production (through the tunnel on the Mac Mini), Sentry alert rules on new issues and error rate, the backup heartbeat once backups are on, and a test alert of each kind received by the person on call.',
         evidence: 'The monitor and alert-rule list (names only) and the test alerts received.',
         fields: '`uptimeAlerts: true`, `errorAlerts: true`, `testAlertReceivedAt`',
         freshAt: (r) => [r.testAlertReceivedAt],

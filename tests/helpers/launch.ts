@@ -126,5 +126,6 @@ export function passingRepo(): RepoFacts {
         trademarkCommit: { standing: 'COVERS' },
         deployment: { missing: [], composeProblem: null },
         legalPagesDraft: false,
+        backupsInService: true,
     };
 }
