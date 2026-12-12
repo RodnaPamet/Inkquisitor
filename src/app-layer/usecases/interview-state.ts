@@ -302,7 +302,7 @@ async function relationSubjects(db: PrismaTx, ctx: WorkspaceRequestContext, sess
  * it, 2026-11-20): the subject is still the beat not yet created, so the scope
  * the session started with holds, but it carries the beat's name and what the
  * beat already holds — its proposal's fields, and once accepted its element's
- * — as stored values, so none of them is asked again (rule 5) and the later
+ * as it stands instead (#55 item 4) — as stored values, so none of them is asked again (rule 5) and the later
  * rounds ask about the rest (cause, effect, stakes and so on).
  */
 async function pendingSubject(db: PrismaTx, ctx: WorkspaceRequestContext, session: SessionRow) {
@@ -332,7 +332,7 @@ async function pendingSubject(db: PrismaTx, ctx: WorkspaceRequestContext, sessio
     };
     const checks: AlreadyAnsweredCheck[] = session.slotAct && getFieldDef(kind, 'act') ? [refsCheck('between-slot', [{ elementId: PENDING_SUBJECT_ID, fieldKey: 'act' }])] : [];
     const related = [after, before].map((e) => ({ kind: e.kind as BibleKind, name: e.name, summary: contextOf(e) }));
-    return { element, checks, related };
+    return { element, checks, related, cleared: beat?.cleared ?? new Set<string>() };
 }
 
 /** Phase 5.3: a scene interview's scene text is sent at most this long (characters of its plain text). */
@@ -405,7 +405,11 @@ export async function loadInterviewState(db: PrismaTx, ctx: WorkspaceRequestCont
         if (!a) continue;
         const subject = subjectIdOf(q);
         const fact = sourceAnswerFact(q, a);
-        if (fact) answerFacts.push({ ...fact, targets: fact.targets.map((fieldKey) => ({ elementId: subject, fieldKey })) });
+        // #55 item 4: a field the author cleared on the accepted beat's element is open again, so this session's
+        // earlier answer about it no longer touches it (the element as it stands wins over that answer).
+        const reopened = subject === PENDING_SUBJECT_ID ? (pending?.cleared ?? null) : null;
+        const targets = fact ? fact.targets.filter((fieldKey) => !reopened?.has(fieldKey)) : [];
+        if (fact && (targets.length > 0 || fact.targets.length === 0)) answerFacts.push({ ...fact, targets: targets.map((fieldKey) => ({ elementId: subject, fieldKey })) });
         promptAnswers.push({
             answerId: a.id,
             elementId: subject,

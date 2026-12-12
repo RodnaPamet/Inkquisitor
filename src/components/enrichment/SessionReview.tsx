@@ -67,7 +67,7 @@ import {
     type SlotPlacement as SlotPlacementChoice,
 } from '@/lib/enrichment/api-client';
 import { ProposalComments, ProposalCommentsProvider } from '@/components/collaboration/ProposalComments';
-import { NewRelationCard, ProposalFlags, ProposalSources, ProposedFields, proposalStatusVariant, SlotPlacement } from './StructuralProposals';
+import { NewRelationCard, ProposalFlags, ProposalSources, ProposedFields, proposalStatusVariant, SlotPlacement, slotNeedsChoice } from './StructuralProposals';
 
 /** The refusals after which the page reads the review again: it is out of date (Phase 3.H adds a changed slot and a stale order). */
 const RELOAD_ON: ReadonlySet<string> = new Set(['VERSION_CONFLICT', 'PROPOSAL_OUTDATED', 'PROPOSAL_STALE', 'PROPOSAL_DECIDED', 'BULK_INELIGIBLE', 'RELATION_EXISTS', 'END_NOT_CREATED', 'END_GONE', 'SLOT_CHANGED', 'ORDER_STALE']);
@@ -318,7 +318,7 @@ function NewElementCard({
                                 variant="primary"
                                 icon={<Check className="size-4" aria-hidden="true" />}
                                 loading={busy}
-                                disabled={name.trim() === '' || Boolean(p.slot?.changed)}
+                                disabled={name.trim() === '' || slotNeedsChoice(p.slot)}
                                 onClick={async () => {
                                     if (await onAccept(p, { name, summary: summary.trim() === '' ? null : summary })) setEditing(false);
                                 }}
@@ -333,7 +333,7 @@ function NewElementCard({
                     ) : (
                         <>
                             {/* A changed slot (D25): its own two choices accept it; this one would be refused. */}
-                            {p.slot?.changed ? null : (
+                            {slotNeedsChoice(p.slot) ? null : (
                                 <Button variant="primary" icon={<Check className="size-4" aria-hidden="true" />} loading={busy} onClick={() => void onAccept(p)} id={`accept-${p.id}`}>
                                     {t('accept')}
                                 </Button>

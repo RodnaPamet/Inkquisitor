@@ -206,6 +206,14 @@ export function slotPositions(slot: Pick<SlotView, 'choices'>): Array<{ key: str
 }
 
 /**
+ * Whether a slot's beat can NOT be accepted as proposed from its card's own Accept: its slot changed (D25, the
+ * author chooses where it goes), or the order is too long to check it (#55 item 2: accepted unplaced only).
+ */
+export function slotNeedsChoice(slot: Pick<SlotView, 'changed' | 'unavailable'> | null | undefined): boolean {
+    return Boolean(slot?.changed || slot?.unavailable);
+}
+
+/**
  * Where a beat proposed for a slot goes (Phase 3.3; 3.H). Unchanged: a
  * sentence, and the card's own Accept places it there. Changed: why, and (for
  * an editor, while it is pending) the author's two choices, each accepting it.
@@ -232,6 +240,23 @@ export function SlotPlacement({
     const gone = t('slotNeighbourGone');
     const names = { a: slot.afterName ?? gone, b: slot.beforeName ?? gone };
     if (!pending) return null;
+    // #55 item 2: the order is too long to check this slot. The page loads; the beat is offered unplaced only.
+    if (slot.unavailable) {
+        return (
+            <div className="space-y-default rounded-md border border-border-emphasis bg-bg-subtle p-3" data-testid="slot-unavailable" data-reason={slot.unavailable}>
+                <p className="text-sm text-content-default" role="status">
+                    {t(`slotUnavailable.${slot.unavailable}`, names)}
+                </p>
+                {canEdit ? (
+                    <div className="flex flex-wrap items-center gap-tight">
+                        <Button variant="secondary" loading={busy} onClick={() => void onPlace({ unplaced: true })} id={`accept-unplaced-${proposalId}`}>
+                            {t('slotAcceptUnplaced')}
+                        </Button>
+                    </div>
+                ) : null}
+            </div>
+        );
+    }
     if (!slot.changed) {
         return (
             <p className="text-sm text-content-muted" data-testid="slot-placement">

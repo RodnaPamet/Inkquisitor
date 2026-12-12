@@ -7,7 +7,8 @@
  *   - `scrubEvent` (beforeSend) drops request bodies, cookies,
  *     authorization headers and the headers that carry author text, the user's IP address, and EVERY query string
  *     and fragment, of the request's URL and of each breadcrumb's (`redactUrl`;
- *     issue #29 item 1: a query carries what the person typed);
+ *     issue #29 item 1: a query carries what the person typed), and a
+ *     breadcrumb's own `url.fragment` / `url.query` members (issue #43 item 9);
  *   - an error's message is reported only when it is our own (an AppError):
  *     `captureError` hands Sentry `toReportableError(error)`, and
  *     `scrubEvent` replaces every exception value whose type is a Prisma
@@ -63,8 +64,15 @@ export function redactUrl(url: string): string {
 /** Request headers that carry author text (a source upload's file name, Phase 4.0): never in a report. */
 const AUTHOR_TEXT_HEADERS: ReadonlySet<string> = new Set(['x-source-filename']);
 
-/** The breadcrumb data members that hold a URL (fetch and xhr `url`, navigation `from` and `to`). */
-const BREADCRUMB_URL_KEYS = ['url', 'from', 'to'] as const;
+/** The breadcrumb data members that hold a URL (fetch and xhr `url`, navigation `from` and `to`, the semantic `url.full` and older `http.url`). */
+const BREADCRUMB_URL_KEYS = ['url', 'from', 'to', 'url.full', 'http.url'] as const;
+
+/**
+ * The breadcrumb data members that hold a URL's fragment or query ON THEIR OWN (issue #43 item 9): the SDK's fetch
+ * and http breadcrumbs carry `url.fragment` and `url.query` beside a `url` it has already stripped (older SDKs:
+ * `http.fragment`, `http.query`). Dropped whole: a fragment is where an invitation or share link carries its token.
+ */
+const BREADCRUMB_URL_PART_KEYS: ReadonlySet<string> = new Set(['url.fragment', 'url.query', 'http.fragment', 'http.query']);
 
 /**
  * The beforeSend hook. Exported so a test can feed it an event carrying every
@@ -110,6 +118,9 @@ export function scrubEvent(event: ErrorEvent, hint?: EventHint): ErrorEvent | nu
 
     if (event.breadcrumbs) {
         for (const crumb of event.breadcrumbs) {
+            if (crumb.data) {
+                for (const key of Object.keys(crumb.data)) if (BREADCRUMB_URL_PART_KEYS.has(key)) delete crumb.data[key];
+            }
             for (const key of BREADCRUMB_URL_KEYS) {
                 const value = crumb.data?.[key];
                 if (typeof value === 'string') crumb.data![key] = redactUrl(value);

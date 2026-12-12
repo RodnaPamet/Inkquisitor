@@ -65,7 +65,8 @@ async function seedRichBook(title = 'The Salt Roads') {
         kind: 'CHARACTER',
         name: 'Mara Vell',
         status: 'IN_PROGRESS',
-        summary: 'A ferrywoman.\n\nShe fears the "water" & owes the guild: a < b.',
+        // #55 item 1: an unclosed tag and a link in plain text, which the body must not let a Markdown viewer render.
+        summary: 'A ferrywoman.\n\nShe fears the "water" & owes the guild: a < b. Her note: <img src=x onerror=alert(1) [see](javascript:alert(1))',
         fields: [
             { key: 'role', value: 'Lead' },
             { key: 'prominence', value: 'carries_book' },
@@ -120,6 +121,12 @@ describe('the round trip', () => {
         const second = await exportBibleBundle(ctx, empty.id);
         expect(second.fileName).toBe('the-salt-roads-bible.zip');
         expect(Buffer.from(second.bytes).equals(Buffer.from(first.bytes))).toBe(true);
+        // The summary travels verbatim in the frontmatter; the body generated for reading escapes it (#55 item 1).
+        const maraFile = new TextDecoder().decode(readZip(first.bytes, BUNDLE_ZIP_LIMITS).get('character/mara-vell.md')!);
+        expect(maraFile).toContain('<img src=x onerror=alert(1) [see](javascript:alert(1))');
+        const maraBody = maraFile.slice(maraFile.indexOf('\n---\n', 4) + 5);
+        expect(maraBody).toContain('a &lt; b. Her note: &lt;img src=x onerror=alert(1) &#91;see&#93;(javascript:alert(1))');
+        expect(maraBody).not.toContain('<');
 
         // Every imported element starts its history with an IMPORT version.
         for (const item of report.items) {

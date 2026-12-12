@@ -1158,6 +1158,9 @@
         "slotChoicesTruncated": "Only the act’s first {count} beats are offered here; choose the last of them and move the beat on the plot board for a later place.",
         "slotAcceptPlaced": "Accept here",
         "slotAcceptUnplaced": "Accept without a place",
+        "slotUnavailable": {
+            "ORDER_SCOPE_TOO_LARGE": "This book’s plot beats are too many to check the place this beat was proposed for, between “{a}” and “{b}”. You can accept it without a place in the story order and place it on the plot board, or reject it."
+        },
         "firstFields": "Its first fields",
         "errors": {
             "RELATION_EXISTS": "The bible already holds that relation.",

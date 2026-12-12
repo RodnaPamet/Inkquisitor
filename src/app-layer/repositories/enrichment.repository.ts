@@ -191,6 +191,19 @@ export const EnrichmentProposalRepository = {
         });
     },
 
+    /**
+     * The fields a slot's beat took from its ACCEPTED field proposals (Phase 3.H; #55 item 4): keys only, no
+     * encrypted column. With the beat's own first fields, what this session put on the beat's element.
+     */
+    acceptedSlotBeatFieldKeys(db: Db, workspaceId: string, targetProposalId: string, take: number) {
+        return db.enrichmentProposal.findMany({
+            where: { workspaceId, targetProposalId, kind: 'FIELD', status: { in: ['ACCEPTED', 'EDITED_ACCEPTED'] } },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            take,
+            select: { fieldKey: true },
+        });
+    },
+
     /** The other PENDING proposals for one field of a slot's beat, named by the beat's proposal (Phase 3.H). */
     pendingForSlotBeatField(db: Db, workspaceId: string, targetProposalId: string, fieldKey: string, exceptId: string, take: number) {
         return db.enrichmentProposal.findMany({

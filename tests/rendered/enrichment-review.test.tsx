@@ -329,7 +329,7 @@ describe('relation proposals (Phase 3.3, D24)', () => {
             newKind: 'PLOT_BEAT',
             name: 'The signs come down',
             fields: [{ field: getFieldDef('PLOT_BEAT', 'what_happens')!, value: 'The mayor’s men pull the signs down.' }],
-            slot: { afterElementId: 'b1', afterName: 'The bridge gives way', beforeElementId: 'b2', beforeName: 'The town turns', act: 'opening', changed: null, choices: [], choicesTruncated: false },
+            slot: { afterElementId: 'b1', afterName: 'The bridge gives way', beforeElementId: 'b2', beforeName: 'The town turns', act: 'opening', changed: null, choices: [], choicesTruncated: false, unavailable: null },
         };
         renderReview(review({ fields: [], newElements: [beat] }));
         expect(screen.getByTestId('slot-placement')).toHaveTextContent('placed between “The bridge gives way” and “The town turns”');
@@ -351,6 +351,7 @@ describe('relation proposals (Phase 3.3, D24)', () => {
                 changed: 'NEIGHBOUR_MOVED',
                 choices: [{ elementId: 'b2', name: 'The town turns' }],
                 choicesTruncated: false,
+                unavailable: null,
             },
         };
         renderReview(review({ fields: [], newElements: [beat] }));
@@ -360,6 +361,22 @@ describe('relation proposals (Phase 3.3, D24)', () => {
         fireEvent.click(screen.getByRole('radio', { name: 'At the start of the act' }));
         fireEvent.click(screen.getByRole('button', { name: 'Accept here' }));
         await waitFor(() => expect(requests.find((r) => r.method === 'POST')?.body).toEqual({ placement: { after: null, before: 'b2' } }));
+    });
+
+    it('a beat whose slot the order was too long to check (#55 item 2): the review says so and offers it unplaced only', async () => {
+        const { requests } = mockFetch({ [`POST ${API}/proposals/p-new/accept`]: { json: { decision: { placed: false } } }, [`GET ${API}/proposals`]: { json: { review: review() } } });
+        const beat: NewElementProposalView = {
+            ...newElement,
+            newKind: 'PLOT_BEAT',
+            name: 'The signs come down',
+            slot: { afterElementId: 'b1', afterName: 'The bridge gives way', beforeElementId: 'b2', beforeName: 'The town turns', act: 'opening', changed: null, choices: [], choicesTruncated: false, unavailable: 'ORDER_SCOPE_TOO_LARGE' },
+        };
+        renderReview(review({ fields: [], newElements: [beat] }));
+        expect(screen.getByTestId('slot-unavailable')).toHaveTextContent('too many to check the place this beat was proposed for, between “The bridge gives way” and “The town turns”');
+        expect(screen.queryByTestId('slot-placement')).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Accept' })).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Accept without a place' }));
+        await waitFor(() => expect(requests.find((r) => r.method === 'POST')?.body).toEqual({ placement: { unplaced: true } }));
     });
 });
 

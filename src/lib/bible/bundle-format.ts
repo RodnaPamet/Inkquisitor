@@ -53,7 +53,13 @@
  * every filled field under its template label (rich text reduced to its text,
  * a choice by its option label, a scale by its position), the relations both
  * ways — is generated from the frontmatter for a person to read, and an import
- * never reads it. Rich text stays HTML in the frontmatter rather than being
+ * never reads it. Every value written into a body passes `markdownText`
+ * (#55 item 1): a plain-text value may hold an unclosed `<tag …` (inert in the
+ * product, which escapes it everywhere), and a Markdown viewer that renders
+ * HTML would let a later `>` close it; so `<`, `[` and `]` are written as
+ * character references, which every Markdown reads as the character itself and
+ * never as markup. The frontmatter is written by the YAML writer, untouched,
+ * so the round trip is byte for byte as before. Rich text stays HTML in the frontmatter rather than being
  * converted to Markdown, because a conversion is lossy both ways and the round
  * trip (export, import into an empty book, export again) must give the same
  * bytes.
@@ -191,12 +197,12 @@ const MATERIAL_TITLES: Readonly<Record<MaterialKind, string>> = {
 export function materialMarkdown(m: BundleMaterial): string {
     const lines = [`# ${MATERIAL_TITLES[m.kind]}`, '', `_Version ${m.versionNumber}. A draft from your answers: read every sentence before you use it. This file is for reading; an import does not read it._`, ''];
     if (m.kind === 'KEYWORDS') {
-        for (const i of m.items) lines.push(`- ${i.text}`);
+        for (const i of m.items) lines.push(`- ${markdownText(i.text)}`);
     } else {
         const paragraphs: string[][] = [];
         for (const i of m.items) {
             if (i.para || paragraphs.length === 0) paragraphs.push([]);
-            paragraphs[paragraphs.length - 1].push(i.text);
+            paragraphs[paragraphs.length - 1].push(markdownText(i.text));
         }
         for (const p of paragraphs) lines.push(p.join(' '), '');
         if (lines[lines.length - 1] === '') lines.pop();
@@ -253,6 +259,19 @@ function yaml(value: unknown): string {
         indent: 2,
         indentSeq: true,
     });
+}
+
+/**
+ * Text as a Markdown body may carry it (#55 item 1): the characters that open markup a viewer could act on are
+ * written as character references, which CommonMark, GitHub's Markdown and the original Markdown all read as the
+ * character itself and never as markup. `<` opens raw HTML (an unclosed `<img … onerror=…` in a value would be closed
+ * by a later `>`) and an autolink; `[` and `]` open a link or an image (`[x](javascript:…)`, or a value breaking out
+ * of the link text the body wraps an element's name in). Everything else is left as written, so a body stays readable
+ * as plain text; a code span shows a reference as written, which is harmless. Applied to every value a body holds,
+ * never to the frontmatter (the data the import reads).
+ */
+export function markdownText(text: string): string {
+    return text.replace(/[<[\]]/g, (c) => (c === '<' ? '&lt;' : c === '[' ? '&#91;' : '&#93;'));
 }
 
 function withFrontmatter(frontmatter: Record<string, unknown>, body: string): string {
@@ -317,20 +336,21 @@ export interface RelationLine {
 }
 
 function elementBody(e: BundleElement, relationLines: readonly RelationLine[]): string {
-    const out: string[] = [`# ${e.name}`, ''];
-    if (e.customLabel !== null) out.push(`Custom label: ${e.customLabel}`, '');
+    const md = markdownText;
+    const out: string[] = [`# ${md(e.name)}`, ''];
+    if (e.customLabel !== null) out.push(`Custom label: ${md(e.customLabel)}`, '');
     out.push(`Status: ${STATUS_WORDS[e.status]}`, '');
-    if (e.summary !== null) out.push(e.summary, '');
+    if (e.summary !== null) out.push(md(e.summary), '');
     for (const def of getTemplate(e.kind).fields) {
         const value = e.fields.get(def.key);
         if (value === undefined) continue;
-        out.push(`## ${def.label}`, '', ...valueLines(e.kind, def.key, value), '');
+        out.push(`## ${md(def.label)}`, '', ...valueLines(e.kind, def.key, value).map(md), '');
     }
     if (relationLines.length > 0) {
         out.push('## Relations', '');
         for (const r of relationLines) {
-            out.push(`- ${r.label} [${r.other.name}](../${elementPath(r.other.kind, r.other.slug)})${r.note !== null ? `: ${r.note.replace(/\s+/g, ' ')}` : ''}`);
-            for (const f of r.fields) out.push(`  - ${f.label}: ${f.text}`);
+            out.push(`- ${md(r.label)} [${md(r.other.name)}](../${elementPath(r.other.kind, r.other.slug)})${r.note !== null ? `: ${md(r.note.replace(/\s+/g, ' '))}` : ''}`);
+            for (const f of r.fields) out.push(`  - ${md(f.label)}: ${md(f.text)}`);
         }
         out.push('');
     }
@@ -396,8 +416,8 @@ export function bundleFiles(bundle: BibleBundle): Map<string, string> {
         const ofKind = elements.filter((e) => e.kind === kind);
         if (ofKind.length === 0) continue;
         const template = getTemplate(kind);
-        contents.push(`- [${template.label}](${kindDirectory(kind)}/${INDEX_FILE}): ${ofKind.length === 1 ? '1 entry' : `${ofKind.length} entries`}`);
-        const index = [`# ${template.label}`, '', template.description, '', ...ofKind.map((e) => `- [${e.name}](${e.slug}.md): ${STATUS_WORDS[e.status]}`)];
+        contents.push(`- [${markdownText(template.label)}](${kindDirectory(kind)}/${INDEX_FILE}): ${ofKind.length === 1 ? '1 entry' : `${ofKind.length} entries`}`);
+        const index = [`# ${markdownText(template.label)}`, '', markdownText(template.description), '', ...ofKind.map((e) => `- [${markdownText(e.name)}](${e.slug}.md): ${STATUS_WORDS[e.status]}`)];
         files.set(`${kindDirectory(kind)}/${INDEX_FILE}`, `${index.join('\n')}\n`);
         for (const e of ofKind) {
             const relationLines = lines.get(e.slug) ?? [];
@@ -405,9 +425,9 @@ export function bundleFiles(bundle: BibleBundle): Map<string, string> {
         }
     }
 
-    const bookBody = [`# ${bundle.book.title}`, ''];
-    if (bundle.book.penName != null) bookBody.push(`By ${bundle.book.penName}`, '');
-    if (bundle.book.logline !== null) bookBody.push(bundle.book.logline, '');
+    const bookBody = [`# ${markdownText(bundle.book.title)}`, ''];
+    if (bundle.book.penName != null) bookBody.push(`By ${markdownText(bundle.book.penName)}`, '');
+    if (bundle.book.logline !== null) bookBody.push(markdownText(bundle.book.logline), '');
     bookBody.push('## Contents', '', ...(contents.length > 0 ? contents : ['No entries yet.']), '');
     files.set(BOOK_FILE, withFrontmatter(bookFrontmatter(bundle.book), bookBody.join('\n')));
     for (const m of bundle.materials ?? []) files.set(materialPath(m.kind), materialMarkdown(m));

@@ -18,13 +18,14 @@
  */
 import { prisma } from '@/lib/db';
 import { createBook } from '@/app-layer/usecases/books';
-import { createElement, deleteElement, getElement } from '@/app-layer/usecases/bible-elements';
+import { createElement, deleteElement, getElement, updateElementFields } from '@/app-layer/usecases/bible-elements';
 import { moveElementInOrder } from '@/app-layer/usecases/bible-order';
 import { answerQuestion } from '@/app-layer/usecases/interview-answers';
 import { nextRound, startInterview } from '@/app-layer/usecases/interviews';
 import { closeRoundAndReconcile } from '@/app-layer/usecases/enrichment-reconcile';
 import { acceptProposal, bulkAcceptProposals, getSessionReview, rejectProposal } from '@/app-layer/usecases/enrichment-review';
 import { PENDING_SUBJECT_ID } from '@/lib/interview/subjects';
+import { ORDER_SCOPE_MAX } from '@/app-layer/usecases/bible-order';
 import { AppError } from '@/lib/errors/types';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { fakeGenerator } from '../helpers/fake-question-generator';
@@ -186,6 +187,59 @@ describe('accepting a field of the beat', () => {
         );
         const refused = await refusal(accepting!);
         expect(refused).toMatchObject({ status: 409, details: { reason: 'END_GONE' } });
+    });
+});
+
+describe('the review on a book whose beat order is past ORDER_SCOPE_MAX (#55 item 2)', () => {
+    it('loads: only the slot is left unchecked, said, and the beat can still be accepted unplaced', async () => {
+        const at = await beatProposed();
+        // More placed beats than a whole-order read takes, all after the slot (so the slot itself still stands).
+        await prisma.$executeRaw`
+            INSERT INTO "BibleElement" ("id", "workspaceId", "bookId", "kind", "name", "slug", "orderRank", "updatedAt")
+            SELECT ${at.bookId} || '-bulk-' || i, ${at.ctx.workspaceId}, ${at.bookId}, 'PLOT_BEAT', 'Bulk beat ' || i, 'bulk-beat-' || i, 'zz' || lpad(i::text, 6, '0') || 'z', now()
+            FROM generate_series(1, ${ORDER_SCOPE_MAX + 1}) AS i`;
+
+        const review = await getSessionReview(at.ctx, at.bookId, at.sessionId);
+        const beat = review.newElements.find((n) => n.id === at.beat.id)!;
+        expect(beat.slot).toMatchObject({ afterElementId: at.first.id, beforeElementId: at.second.id, changed: null, choices: [], unavailable: 'ORDER_SCOPE_TOO_LARGE' });
+        // Accepting it as proposed still needs the whole order, and says so; unplaced, it is accepted.
+        expect((await refusal(acceptProposal(at.ctx, at.bookId, at.sessionId, at.beat.id, {}))).details.reason).toBe('ORDER_SCOPE_TOO_LARGE');
+        const made = await acceptProposal(at.ctx, at.bookId, at.sessionId, at.beat.id, { placement: { unplaced: true } });
+        expect((await prisma.bibleElement.findUniqueOrThrow({ where: { id: made.elementId! } })).orderRank).toBeNull();
+        // A decided beat is not checked against its slot: nothing is unavailable any more.
+        expect((await getSessionReview(at.ctx, at.bookId, at.sessionId)).newElements.find((n) => n.id === at.beat.id)!.slot).toMatchObject({ unavailable: null });
+    });
+
+    it('below the bound the slot is checked as before', async () => {
+        const at = await beatProposed();
+        const beat = (await getSessionReview(at.ctx, at.bookId, at.sessionId)).newElements.find((n) => n.id === at.beat.id)!;
+        expect(beat.slot).toMatchObject({ changed: null, unavailable: null });
+    });
+});
+
+describe('a field the author clears on the accepted beat (#55 item 4)', () => {
+    it('is asked again: once the beat’s element exists, the element as it stands wins over its proposal’s first fields', async () => {
+        const at = await beatProposed();
+        const made = await acceptProposal(at.ctx, at.bookId, at.sessionId, at.beat.id, {});
+        const elementId = made.elementId!;
+        const cleared = at.held.find((k) => k !== 'act')!;
+        expect(await prisma.bibleField.count({ where: { elementId, key: cleared } })).toBe(1);
+        const element = await getElement(at.ctx, at.bookId, elementId);
+        await updateElementFields(at.ctx, at.bookId, elementId, { baseVersion: element.versionNumber, fields: [{ key: cleared, value: null }] });
+        expect(await prisma.bibleField.count({ where: { elementId, key: cleared } })).toBe(0);
+
+        const round2 = await nextRound(at.ctx, at.bookId, at.sessionId, deps);
+        const asked = round2.round!.questions.flatMap((q) => q.targetsFieldKeys);
+        expect(asked).toContain(cleared);
+        // Every other field the element still holds stays answered (rule 5).
+        for (const key of at.held.filter((k) => k !== cleared)) expect(asked).not.toContain(key);
+    });
+
+    it('before the beat is accepted nothing changes: its proposal’s first fields are never asked', async () => {
+        const at = await beatProposed();
+        const round2 = await nextRound(at.ctx, at.bookId, at.sessionId, deps);
+        const asked = round2.round!.questions.flatMap((q) => q.targetsFieldKeys);
+        for (const key of at.held) expect(asked).not.toContain(key);
     });
 });
 
