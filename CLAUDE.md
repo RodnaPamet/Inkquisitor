@@ -1884,7 +1884,10 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   author decides (`bible.edit`): keep the newer (`INVALIDATE`), keep the older
   (`INVALIDATE_NEWER`), both true (`KEEP_BOTH`, an explanation REQUIRED on a
   contradiction, stored as a CONFIRMED `AUTHOR_RESOLUTION` fact naming the
-  proposal through the fact sanitiser), or not a contradiction (`REJECT`).
+  proposal through the fact sanitiser), or not a contradiction (`REJECT`); the
+  resolution outlives its author's account, whose deletion clears only its
+  `decidedById` (the CHECK leaves that arm nullable since 2026-12-12: a CHECK
+  never requires a column whose foreign key is `ON DELETE SET NULL`).
   THE NIGHTLY CHECK (`continuity-dispatch` at 02:23 UTC, fair-share discovery
   under the closed `continuity-discovery` bypass, ids only; one
   `continuity-check` per book with a live fact newer than its `coveredThrough`)
@@ -2579,7 +2582,11 @@ the guard refused is passed over at once and counted there too. The
   from its `JobCursor` (`book-purge`) and saves the last one it REACHED; an account's
   deletion request is the account's own (`User.deletionRequestedAt`, written outside RLS
   under `account-deletion-request`), honoured by whichever workspace purge removes its
-  last membership, cancelled by restoring the workspace it was asked with; the worker
+  last membership — or, when the last one ends without a purge (the member removed), by the
+  daily `data-retention` job (#79), the account's row locked before its memberships are
+  counted (`deleteAccountIfUnheld`) — STANDING through an accepted invitation (delayed,
+  never cancelled; the invitation page says so), cancelled only by restoring the workspace
+  it was asked with; the worker
   warms the evaluation records at boot. A check whose rereads are spent while still
   behind the text says it has not finished (`stalled`) and offers Check now. Phase 5
   closes with 5.H-b.
@@ -2975,7 +2982,13 @@ the guard refused is passed over at once and counted there too. The
   SUB-PROCESSOR LIST HAS ONE SOURCE, `SUB_PROCESSORS` (ids) and the catalogue's `legal.subProcessors.parties.*`: the page
   renders it, and `docs/sub-processors.md`'s block between its markers is generated from it (`npm run
   legal:sub-processors`; the unit test holds them equal). A provider's privacy URL lives in the catalogue, never in
-  `src/` (the model-provider host guard). The footer (`PublicFooter`) is on the landing and sign-in pages, and sign-in
+  `src/` (the model-provider host guard). Research's web search and fetch run through Anthropic, whose own search
+  provider gets no row (owner decision 2026-12-12); the page's research section links Anthropic's terms (a section's
+  `external` links, catalogue URLs). ENDED RECORDS (owner decisions 2026-12-12, #123, #115): the daily `data-retention`
+  job deletes, by the database's clock, invitations and share links 30 days after they ended, sessions 90 days after
+  they ended (only ended rows: a missing row is refused like a revoked one), processed Stripe ids 90 days after they
+  were recorded (the webhook applies no event Stripe created over `STRIPE_EVENT_MAX_AGE_DAYS`, 60, ago); the windows
+  are `src/lib/data-retention.ts` and privacy items i7–i9 read them; `PurgedWorkspace` is kept. The footer (`PublicFooter`) is on the landing and sign-in pages, and sign-in
   says that signing in accepts the terms and the privacy policy. THE AI-USE RECORD (`renderAiUseRecord`, pure and
   deterministic: no clock, every list sorted) is counts and dates from `AiCallLog` (feature, tier, outcome, web tool
   use) and the version sources (bible entries and relations, scenes, materials), read in one transaction of aggregates

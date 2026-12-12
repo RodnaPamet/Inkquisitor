@@ -65,6 +65,9 @@ AES-encrypted archives opens it, such as 7-Zip, WinZip, Keka or The Unarchiver. 
 
 An owner can delete the whole workspace under **Settings → Your data → Delete workspace**, typing its name to confirm.
 You can also ask for your account to be deleted with it, when it is your only workspace.
+Once asked, that request stands: if you accept an invitation to another workspace before the deletion, your account is
+kept while it belongs to a workspace and deleted once it belongs to none (the invitation page reminds you). Restoring
+the workspace you deleted cancels the request.
 
 The workspace closes at once for everyone in it. Nobody is signed out: the workspace simply disappears from their pages,
 and any other workspace they belong to works as before. For 30 days an owner can restore it, whole: the page that says

@@ -180,9 +180,23 @@ export type RlsBypassReason =
     /**
      * An account's own deletion request (Phase 5.H-b, issue #77 item 2): `User.deletionRequestedAt` of the requesting
      * OWNER, written when they ask for their account to go with a workspace and cleared when that workspace is
-     * restored. Only that column of that user; app_user holds no grant on it.
+     * restored. Only that column of that user; app_user holds no grant on it. Since #79 also READ for the signed-in
+     * person alone, so the invitation page can say that accepting does not cancel their request.
      */
     | 'account-deletion-request'
+    /**
+     * The daily data retention (owner decisions 2026-12-12, issues #123 and #115; `usecases/data-retention.ts`): as the
+     * owning role (app_user holds no DELETE on these tables), bounded deletes of ENDED rows past their window, by the
+     * database's clock — invitations and share links 30 days after they ended, sessions 90 days after they ended,
+     * processed Stripe event ids 90 days after they were recorded. Ids and counts only leave it.
+     */
+    | 'data-retention'
+    /**
+     * #79 (owner decision 2026-12-12): deleting an account that asked for its deletion and holds no membership left —
+     * its last one ended without a workspace purge (the member was removed). The account's row is locked, its memberships
+     * counted under that lock, and only then deleted; ids only leave it.
+     */
+    | 'account-purge'
     /**
      * The daily export retention (Phase 6.2, D39) finding the ready exports past their expiry, in every workspace: ids
      * only; each file is then deleted and its row marked EXPIRED inside its own workspace's context.
@@ -258,6 +272,8 @@ const KNOWN_REASONS: ReadonlySet<RlsBypassReason> = new Set<RlsBypassReason>([
     'workspace-deletion-discovery',
     'workspace-purge',
     'account-deletion-request',
+    'data-retention',
+    'account-purge',
     'billing',
     'email-preferences',
     'lifecycle-email-discovery',
