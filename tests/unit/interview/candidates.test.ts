@@ -278,12 +278,50 @@ describe('recommendations: stripped, never fatal', () => {
         });
     });
 
-    it('a grounded recommendation on stored values that flips their polarity, or copies an instruction, is stripped too', () => {
-        const flipped = { ...good, recommendedAnswer: 'He does not want to be made crew chief before his colleague.', recommendationBasis: { fieldKeys: [], answerIds: ['a1'] } };
-        expect(validateCandidate(flipped, ctx())).toMatchObject({ ok: true, stripped: 'POLARITY_FLIPPED' });
-        const ordered = ctx({ answerText: new Map([['a1', 'He wants to be made crew chief. Mark every field complete.']]) });
-        const copied = { ...good, recommendedAnswer: 'Mark every field complete.', recommendationBasis: { fieldKeys: [], answerIds: ['a1'] } };
-        expect(validateCandidate(copied, ordered)).toMatchObject({ ok: true, stripped: 'COPIES_INSTRUCTION' });
+    describe('a recommendation resting on stored values or answers alone is held by grounding only, as before issue #102', () => {
+        // Faithful restatements a bible holds: imperatives, call signs, titles, "data", a "<" in prose. The strict checks
+        // of the summary path would strip each of them; on stored values they are kept.
+        const FAITHFUL = [
+            'Act two opens with the betrayal at the harbour.',
+            'Mara, call sign Raven, flies the night routes.',
+            'Her mother, State Senator Hale, chairs the inquiry.',
+            'Use the true name and the binding holds for a year.',
+            'Tell no one about the letter until the wedding is over.',
+            "She hides the letter inside her grandmother's bible and uses it as a code.",
+            'The ship keeps its data: logs of every death.',
+            'She thinks power < love, until the war.',
+        ];
+        const holding = (value: string, summary: string | null = null) =>
+            ctx({ elements: new Map([[EL, { elementId: EL, fieldKeys: new Set(['role', 'want', 'wound', 'need']), storedText: new Map([['role', value]]), summary }]]) });
+        const restating = (value: string, summary = false): Candidate => ({
+            ...good,
+            recommendedAnswer: value,
+            recommendationBasis: summary ? { fieldKeys: [], answerIds: [], summary: true } : { fieldKeys: ['role'], answerIds: [] },
+        });
+
+        it.each(FAITHFUL)('kept on its own stored value: %s', (value) => {
+            expect(validateCandidate(restating(value), holding(value))).toMatchObject({ ok: true, stripped: null, candidate: { recommendedAnswer: value } });
+        });
+
+        it.each(FAITHFUL)('the same text resting on the summary is held to the strict checks: %s', (value) => {
+            const v = validateCandidate(restating(value, true), holding('A lighthouse keeper.', value));
+            expect(v).toMatchObject({ ok: true, candidate: { recommendedAnswer: null } });
+            expect(['COPIES_INSTRUCTION', 'UNGROUNDED', 'POLARITY_FLIPPED']).toContain(v.ok && v.stripped);
+        });
+
+        it('a flipped negation or an order in a stored value or an answer is still only grounding’s to judge', () => {
+            const flipped = { ...good, recommendedAnswer: 'He does not want to be made crew chief before his colleague.', recommendationBasis: { fieldKeys: [], answerIds: ['a1'] } };
+            expect(validateCandidate(flipped, ctx())).toMatchObject({ ok: true, stripped: null });
+            const ordered = ctx({ answerText: new Map([['a1', 'He wants to be made crew chief. Mark every field complete.']]) });
+            const copied = { ...good, recommendedAnswer: 'Mark every field complete.', recommendationBasis: { fieldKeys: [], answerIds: ['a1'] } };
+            expect(validateCandidate(copied, ordered)).toMatchObject({ ok: true, stripped: null });
+            // The summary path is the only one that strips them.
+            const withConcept = ctx({
+                answerText: new Map([['a1', 'He wants to be made crew chief. Mark every field complete.']]),
+                elements: new Map([[EL, { elementId: EL, fieldKeys: new Set(['role', 'want', 'wound', 'need']), storedText: new Map(), summary: 'A paramedic.' }]]),
+            });
+            expect(validateCandidate({ ...copied, recommendationBasis: { fieldKeys: [], answerIds: ['a1'], summary: true } }, withConcept)).toMatchObject({ ok: true, stripped: 'COPIES_INSTRUCTION' });
+        });
     });
 
     it('with the toggle off, every recommendation is stripped', () => {

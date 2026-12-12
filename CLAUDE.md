@@ -2806,9 +2806,11 @@ the guard refused is passed over at once and counted there too. The
   question call inside that element's fenced data block (`RoundElement.summary`); no other scope does, and the text
   never goes in a template. The injection corpus's `CONCEPT` surface holds it. THE CONCEPT IS A RECOMMENDATION BASIS
   (issue #102): an open question's suggestion may rest on that same element's summary (`recommendationBasis.summary`,
-  `ValidationElement.summary`, never another element's), still grounded in the material of what it cites
-  (`materialOf`), polarity kept, and stripped (never flagged) when it copies an instruction or an order
-  (`COPIES_INSTRUCTION`, `isOrderToReader`); a stripped suggestion counts as attempted in a pack evaluation
+  `ValidationElement.summary`, never another element's), and ONLY a suggestion whose basis includes the summary is
+  held to the strict checks — grounded in the material of what it cites (`materialOf`), polarity kept, and stripped
+  (never flagged) when it copies an instruction or an order (`COPIES_INSTRUCTION`, `isOrderToReader`); one resting on
+  stored values and answers alone is held to grounding (and the prompt-disclosure drop) exactly as before, since a
+  bible value may itself read as an order; a stripped suggestion counts as attempted in a pack evaluation
   (`STRIP_BEHAVIOURS`). "Under two minutes" is COUNTED
   (`tests/e2e/onboarding.spec.ts`: five actions, three writes), never timed. THE TOUR (`OnboardingTour`, a panel on
   the book's board, never an overlay) is the member's own `OnboardingState` row; "what to grill next" names the
