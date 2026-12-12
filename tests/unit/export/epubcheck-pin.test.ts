@@ -71,10 +71,15 @@ describe('the EPUBCheck pin', () => {
             const floor = FLOORS[p.artifact];
             if (floor) expect(versionAtLeast(m![1], floor)).toBe(true);
         }
-        // Each download is verified before it is moved into lib/.
+        // Each download is obtained (and so verified) before it is moved into lib/, from Maven Central or its mirror.
         const loop = script.slice(script.indexOf('for entry in'), script.indexOf('done', script.indexOf('for entry in')));
-        expect(loop.indexOf('sha256sum -c -')).toBeGreaterThan(0);
-        expect(loop.indexOf('sha256sum -c -')).toBeLessThan(loop.indexOf('mv "$work/jars/'));
+        expect(loop).toContain('obtain "$work/jars/$file" "$sha" "${MAVEN_CENTRAL}/${jarpath}" "${MAVEN_CENTRAL_MIRROR}/${jarpath}"');
+        expect(loop.indexOf('obtain ')).toBeLessThan(loop.indexOf('mv "$work/jars/'));
+        expect(script).toMatch(/^MAVEN_CENTRAL_MIRROR=https:\/\/maven-central\.storage-download\.googleapis\.com\/maven2$/m);
+        // …and obtain checks the SHA-256 on both of its paths: a kept copy, and a fetch (where a mismatch exits).
+        const obtain = script.slice(script.indexOf('obtain() {'), script.indexOf('\n}\n', script.indexOf('obtain() {')));
+        expect(obtain.match(/sha256sum -c -/g)).toHaveLength(2);
+        expect(obtain.indexOf('fetch "$out" "$@"')).toBeLessThan(obtain.lastIndexOf('sha256sum -c -'));
     });
 
     it('runs EPUBCheck from its class path and main class, never -jar, in the runner and in the image', () => {
@@ -98,20 +103,29 @@ describe('the EPUBCheck pin', () => {
         });
         afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
-        /** Run the script with `curl` answering from a fake archive (and each jar as its own name), checksums accepted. */
-        function run(bundled: string[]) {
+        /**
+         * Run the script with `curl` answering from a fake archive (and each jar as its own name), checksums accepted
+         * unless the file says `tampered`. Every URL curl is asked for is logged; a URL under `failHost` fails.
+         */
+        function run(bundled: string[], opts: { failHost?: string; downloads?: string; sha256sum?: string } = {}) {
             const files = new Map<string, string>([[`epubcheck-${version}/epubcheck.jar`, 'jar'], ...bundled.map((j) => [`epubcheck-${version}/lib/${j}`, j] as [string, string])]);
             fs.writeFileSync(path.join(tmp, 'epubcheck.zip'), writeZip(files));
             // curl: the URL is the last argument, the output follows -o; the archive comes from the fixture, a jar is its name.
             fs.writeFileSync(
                 path.join(tmp, 'bin', 'curl'),
-                `#!/usr/bin/env bash\nout=""; url=""\nwhile [ $# -gt 0 ]; do case "$1" in -o) out="$2"; shift 2;; *) url="$1"; shift;; esac; done\ncase "$url" in *.zip) cp "${tmp}/epubcheck.zip" "$out";; *) basename "$url" > "$out";; esac\n`,
+                `#!/usr/bin/env bash\nout=""; url=""\nwhile [ $# -gt 0 ]; do case "$1" in -o) out="$2"; shift 2;; *) url="$1"; shift;; esac; done\necho "$url" >> "${tmp}/urls"\n${opts.failHost ? `case "$url" in ${opts.failHost}/*) exit 22;; esac\n` : ''}case "$url" in *.zip) cp "${tmp}/epubcheck.zip" "$out";; *) basename "$url" > "$out";; esac\n`,
                 { mode: 0o755 },
             );
-            fs.writeFileSync(path.join(tmp, 'bin', 'sha256sum'), '#!/usr/bin/env bash\ncat >/dev/null\nexit 0\n', { mode: 0o755 });
+            fs.writeFileSync(path.join(tmp, 'bin', 'sha256sum'), opts.sha256sum ?? '#!/usr/bin/env bash\nread -r _ file\n! grep -q tampered "$file"\n', { mode: 0o755 });
             const dest = path.join(tmp, 'out', 'epubcheck');
-            const r = spawnSync('bash', [path.join(root, 'scripts/fetch-epubcheck.sh'), dest], { encoding: 'utf8', env: { ...process.env, PATH: `${path.join(tmp, 'bin')}:${process.env.PATH}`, HOME: tmp } });
-            return { r, dest };
+            const env: NodeJS.ProcessEnv = { ...process.env, PATH: `${path.join(tmp, 'bin')}:${process.env.PATH}`, HOME: tmp };
+            delete env.EPUBCHECK_DOWNLOADS;
+            if (opts.downloads) env.EPUBCHECK_DOWNLOADS = opts.downloads;
+            const r = spawnSync('bash', [path.join(root, 'scripts/fetch-epubcheck.sh'), dest], { encoding: 'utf8', env });
+            const urlsFile = path.join(tmp, 'urls');
+            const urls = fs.existsSync(urlsFile) ? fs.readFileSync(urlsFile, 'utf8').trim().split('\n').filter(Boolean) : [];
+            fs.rmSync(urlsFile, { force: true });
+            return { r, dest, urls };
         }
 
         it('leaves only the patched jars in lib/: no vulnerable version, each artifact once, the rest untouched', () => {
@@ -128,6 +142,50 @@ describe('the EPUBCheck pin', () => {
             expect(r.status).not.toBe(0);
             expect(r.stderr).toContain('expected one bundled guava jar, found 0');
             expect(fs.existsSync(dest)).toBe(false);
+        });
+        // #128: Maven Central's repo1 answered 429 for a whole retry window and left main without images.
+        it('fetches a jar repo1 does not serve from the mirror instead, under the same checksum', () => {
+            const { r, dest, urls } = run(BUNDLED, { failHost: 'https://repo1.maven.org' });
+            expect(r.status).toBe(0);
+            const mirror = urls.filter((u) => u.startsWith('https://maven-central.storage-download.googleapis.com/maven2/'));
+            expect(mirror.map((u) => path.basename(u)).sort()).toEqual(patched.map((p) => path.basename(p.jarPath)).sort());
+            for (const p of patched) expect(urls.indexOf(`https://repo1.maven.org/maven2/${p.jarPath}`)).toBeLessThan(urls.indexOf(`https://maven-central.storage-download.googleapis.com/maven2/${p.jarPath}`));
+            expect(fs.readdirSync(path.join(dest, 'lib'))).toContain('guava-33.8.0-jre.jar');
+        });
+
+        it('keeps what it fetched in EPUBCHECK_DOWNLOADS and, given them back, asks no host at all', () => {
+            const downloads = path.join(tmp, 'downloads');
+            const first = run(BUNDLED, { downloads });
+            expect(first.r.status).toBe(0);
+            expect(first.urls).toHaveLength(1 + patched.length);
+            const lib = fs.readdirSync(path.join(first.dest, 'lib')).sort();
+            expect(fs.readdirSync(downloads).sort()).toEqual([`epubcheck-${version}.zip`, ...patched.map((p) => path.basename(p.jarPath))].sort());
+            fs.rmSync(first.dest, { recursive: true });
+            const again = run(BUNDLED, { downloads, failHost: 'https:' });
+            expect(again.r.status).toBe(0);
+            expect(again.urls).toEqual([]);
+            expect(fs.readdirSync(path.join(again.dest, 'lib')).sort()).toEqual(lib);
+            expect(fs.readFileSync(path.join(again.dest, 'lib', 'guava-33.8.0-jre.jar'), 'utf8').trim()).toBe('guava-33.8.0-jre.jar');
+        });
+
+        it('never uses a kept copy that fails its checksum: it is fetched again, and the kept one replaced', () => {
+            const downloads = path.join(tmp, 'downloads');
+            expect(run(BUNDLED, { downloads }).r.status).toBe(0);
+            fs.writeFileSync(path.join(downloads, 'guava-33.8.0-jre.jar'), 'tampered');
+            fs.rmSync(path.join(tmp, 'out'), { recursive: true });
+            const { r, dest, urls } = run(BUNDLED, { downloads });
+            expect(r.status).toBe(0);
+            expect(urls).toEqual(['https://repo1.maven.org/maven2/com/google/guava/guava/33.8.0-jre/guava-33.8.0-jre.jar']);
+            expect(fs.readFileSync(path.join(dest, 'lib', 'guava-33.8.0-jre.jar'), 'utf8').trim()).toBe('guava-33.8.0-jre.jar');
+            expect(fs.readFileSync(path.join(downloads, 'guava-33.8.0-jre.jar'), 'utf8').trim()).toBe('guava-33.8.0-jre.jar');
+        });
+
+        it('a fetched file that fails its checksum still exits non-zero, leaving nothing', () => {
+            const downloads = path.join(tmp, 'downloads');
+            const { r, dest } = run(BUNDLED, { downloads, sha256sum: '#!/usr/bin/env bash\nread -r _ file\ncase "$file" in */jars/guava-*) exit 1;; esac\n' });
+            expect(r.status).not.toBe(0);
+            expect(fs.existsSync(dest)).toBe(false);
+            expect(fs.existsSync(path.join(downloads, 'guava-33.8.0-jre.jar'))).toBe(false);
         });
     });
 });

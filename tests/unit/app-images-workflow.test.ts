@@ -4,7 +4,9 @@
  * that architecture, gated by Trivy and pushed as the bytes Trivy saw, then the commit's tag as one index over both;
  * never a moving tag a running stack could follow. It is no CI check and leaves ci.yml alone.
  */
+import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import { parse } from 'yaml';
 
@@ -13,8 +15,11 @@ const text = fs.readFileSync(path.join(ROOT, '.github/workflows/app-images.yml')
 
 interface Step {
     name?: string;
+    id?: string;
+    if?: string;
     uses?: string;
     run?: string;
+    env?: Record<string, string>;
     with?: Record<string, unknown>;
 }
 const wf = parse(text) as {
@@ -91,7 +96,8 @@ describe('.github/workflows/app-images.yml', () => {
     it('runs every third-party action by full commit SHA, with its release in a comment (7.4 review)', () => {
         const uses = text.split('\n').filter((l) => /^\s*(- )?uses: /.test(l));
         expect(uses.length).toBeGreaterThan(0);
-        for (const l of uses) expect(l.trim()).toMatch(/uses: [a-z0-9-]+\/[a-z0-9-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$/);
+        // owner/repo, or owner/repo/<sub-action> (actions/cache/restore), at a commit
+        for (const l of uses) expect(l.trim()).toMatch(/uses: [a-z0-9-]+\/[a-z0-9-]+(\/[a-z0-9-]+)?@[0-9a-f]{40} # v\d+\.\d+\.\d+$/);
     });
 
     it('never overwrites a published tag: each push and the index ask first, and keep what is there (first write wins)', () => {
@@ -104,5 +110,142 @@ describe('.github/workflows/app-images.yml', () => {
         const guard = index.indexOf('if ! docker buildx imagetools inspect "${REMOTE}"');
         expect(guard).toBeGreaterThan(0);
         expect(guard).toBeLessThan(index.indexOf('docker buildx imagetools create'));
+    });
+
+    // #128: an image build must not ask Maven Central (or any third party) on every run.
+    it('writes each image\'s layer cache under the scope it reads, per architecture (#128)', () => {
+        const builds = steps.filter((s) => s.uses?.startsWith('docker/build-push-action@'));
+        expect(builds.map((b) => b.with?.['cache-from'])).toEqual(['type=gha,scope=inkquisitor-${{ matrix.arch }}', 'type=gha,scope=inkquisitor-exporter-${{ matrix.arch }}']);
+        for (const b of builds) expect(b.with?.['cache-to']).toBe(`${b.with?.['cache-from']},mode=max,ignore-error=true`);
+    });
+
+    it('keeps the EPUBCheck downloads in the Actions cache, keyed on the pinning script, and hands them to the exporter build (#128)', () => {
+        const restore = steps.find((s) => s.uses?.startsWith('actions/cache/restore@'))!;
+        const fetch = steps.find((s) => (s.run ?? '').includes('scripts/fetch-epubcheck.sh'))!;
+        const save = steps.find((s) => s.uses?.startsWith('actions/cache/save@'))!;
+        const exporter = steps.find((s) => s.with?.file === 'deploy/exporter/Dockerfile')!;
+        const dir = '${{ runner.temp }}/epubcheck-downloads';
+        const key = "epubcheck-downloads-${{ hashFiles('scripts/fetch-epubcheck.sh') }}";
+        expect(restore.with).toEqual({ path: dir, key });
+        expect(save.with).toEqual({ path: dir, key });
+        // fetched (by the script, which checks every SHA-256) and saved only on a miss
+        const miss = `steps.${restore.id}.outputs.cache-hit != 'true'`;
+        expect(fetch.if).toBe(miss);
+        expect(save.if).toBe(miss);
+        expect(fetch.env).toEqual({ EPUBCHECK_DOWNLOADS: dir });
+        expect(fetch.run).toBe('bash scripts/fetch-epubcheck.sh "${RUNNER_TEMP}/epubcheck"');
+        expect(exporter.with?.['build-contexts']).toBe(`epubcheck-downloads=${dir}`);
+        const order = [restore, fetch, save, exporter].map((s) => steps.indexOf(s));
+        expect([...order].sort((a, b) => a - b)).toEqual(order);
+        // the app image has no use for them
+        expect(steps.find((s) => s.with?.file === 'Dockerfile')!.with?.['build-contexts']).toBeUndefined();
+    });
+
+    it('the exporter Dockerfile takes that context in place of an EMPTY stage of the same name, so a plain build still fetches (#128)', () => {
+        const dockerfile = fs.readFileSync(path.join(ROOT, 'deploy/exporter/Dockerfile'), 'utf8');
+        expect(dockerfile).toMatch(/^FROM scratch AS epubcheck-downloads$/m);
+        const stage = dockerfile.slice(dockerfile.indexOf('FROM node:24-alpine AS epubcheck'), dockerfile.indexOf('FROM node:24-alpine AS runner'));
+        const copy = stage.indexOf('COPY --from=epubcheck-downloads / /tmp/epubcheck-downloads/');
+        const env = stage.indexOf('ENV EPUBCHECK_DOWNLOADS=/tmp/epubcheck-downloads');
+        const run = stage.indexOf('RUN bash /tmp/fetch-epubcheck.sh /opt/epubcheck');
+        expect(copy).toBeGreaterThan(0);
+        expect(copy).toBeLessThan(env);
+        expect(env).toBeLessThan(run);
+        // only the verified tree leaves the stage
+        expect(dockerfile.match(/--from=epubcheck(?![\w-])/g)).toEqual(['--from=epubcheck']);
+        expect(dockerfile).toContain('COPY --from=epubcheck /opt/epubcheck /opt/epubcheck');
+    });
+
+    // #119: the push step, run for real with a stand-in `docker` whose push answers from a script.
+    describe('the push step, against a stand-in docker (#119)', () => {
+        const push = steps.find((s) => (s.run ?? '').includes('docker push'))!;
+        let tmp: string;
+        beforeEach(() => {
+            tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ink-app-images-push-'));
+            fs.mkdirSync(path.join(tmp, 'bin'));
+            fs.mkdirSync(path.join(tmp, 'published'));
+            // `docker push` answers each line of push-outcomes in turn: ok (publishes), blob (unknown blob),
+            // blob-but-published (fails, yet the manifest landed), other (any other failure).
+            fs.writeFileSync(
+                path.join(tmp, 'bin', 'docker'),
+                `#!/usr/bin/env bash
+S="${tmp}"
+key() { printf '%s' "$1" | tr '/:' '__'; }
+echo "$*" >> "$S/calls"
+case "$1 $2" in
+  "image inspect"|"tag "*) exit 0;;
+  "buildx imagetools") [ -e "$S/published/$(key "$4")" ]; exit;;
+  "push "*)
+    n=$(( $(cat "$S/n" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$S/n"
+    outcome=$(sed -n "\${n}p" "$S/push-outcomes"); outcome=\${outcome:-ok}
+    case "$outcome" in
+      ok) touch "$S/published/$(key "$2")"; echo "digest: sha256:0"; exit 0;;
+      blob) echo "unknown blob" >&2; exit 1;;
+      blob-but-published) touch "$S/published/$(key "$2")"; echo "unknown blob" >&2; exit 1;;
+      *) echo "denied: permission_denied" >&2; exit 1;;
+    esac;;
+esac
+exit 2
+`,
+                { mode: 0o755 },
+            );
+            fs.writeFileSync(path.join(tmp, 'bin', 'sleep'), `#!/usr/bin/env bash\necho "$1" >> "${tmp}/slept"\n`, { mode: 0o755 });
+        });
+        afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
+
+        function run(outcomes: string[], published: string[] = []) {
+            fs.writeFileSync(path.join(tmp, 'push-outcomes'), outcomes.join('\n') + '\n');
+            for (const p of published) fs.writeFileSync(path.join(tmp, 'published', p.replace(/[/:]/g, '_')), '');
+            const r = spawnSync('bash', ['-c', push.run!], {
+                encoding: 'utf8',
+                env: { NODE_ENV: 'test', PATH: `${path.join(tmp, 'bin')}:${process.env.PATH}`, GITHUB_SHA: 'abc', ...wf.env, ...push.env, ARCH: 'amd64', RUNNER_TEMP: tmp, GITHUB_STEP_SUMMARY: path.join(tmp, 'summary') },
+            });
+            const calls = fs.readFileSync(path.join(tmp, 'calls'), 'utf8').trim().split('\n');
+            const read = (f: string) => (fs.existsSync(path.join(tmp, f)) ? fs.readFileSync(path.join(tmp, f), 'utf8') : '');
+            return { status: r.status, pushes: calls.filter((c) => c.startsWith('push ')), summary: read('summary'), slept: read('slept').trim().split('\n').filter(Boolean) };
+        }
+        const APP = 'ghcr.io/rodnapamet/inkquisitor:sha-abc-amd64';
+        const EXPORTER = 'ghcr.io/rodnapamet/inkquisitor-exporter:sha-abc-amd64';
+
+        it('pushes each image once when nothing fails', () => {
+            const r = run([]);
+            expect(r.status).toBe(0);
+            expect(r.pushes).toEqual([`push ${APP}`, `push ${EXPORTER}`]);
+            expect(r.slept).toEqual([]);
+        });
+
+        it('retries a push that ended `unknown blob`, backing off, and publishes', () => {
+            const r = run(['blob', 'blob', 'ok', 'ok']);
+            expect(r.status).toBe(0);
+            expect(r.pushes).toEqual([`push ${APP}`, `push ${APP}`, `push ${APP}`, `push ${EXPORTER}`]);
+            expect(r.slept).toEqual(['20', '40']);
+            expect(r.summary).toContain(`| \`${APP}\` | pushed (attempt 3) |`);
+        });
+
+        it('stops after three attempts', () => {
+            const r = run(['blob', 'blob', 'blob', 'ok']);
+            expect(r.status).toBe(1);
+            expect(r.pushes).toEqual([`push ${APP}`, `push ${APP}`, `push ${APP}`]);
+        });
+
+        it('never retries any other failure', () => {
+            const r = run(['other']);
+            expect(r.status).toBe(1);
+            expect(r.pushes).toEqual([`push ${APP}`]);
+            expect(r.slept).toEqual([]);
+        });
+
+        it('asks again before a retry, and keeps a tag that is published by then rather than push over it', () => {
+            const r = run(['blob-but-published', 'ok']);
+            expect(r.status).toBe(0);
+            expect(r.pushes).toEqual([`push ${APP}`, `push ${EXPORTER}`]);
+            expect(r.summary).toContain(`| \`${APP}\` | already published: kept |`);
+        });
+
+        it('pushes nothing over a tag published before the step', () => {
+            const r = run([], [APP, EXPORTER]);
+            expect(r.status).toBe(0);
+            expect(r.pushes).toEqual([]);
+        });
     });
 });
