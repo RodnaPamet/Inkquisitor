@@ -32,11 +32,6 @@ export const WorkspaceDeletionRepository = {
         return db.workspaceMembership.count({ where: { userId, workspaceId: { not: workspaceId }, workspace: { deletedAt: null } } });
     },
 
-    /** Every membership the account still holds (the purge's last check before it deletes the account). */
-    async countMemberships(db: Db, userId: string): Promise<number> {
-        return db.workspaceMembership.count({ where: { userId } });
-    },
-
     async findLive(db: Db, workspaceId: string) {
         return db.workspace.findFirst({ where: { id: workspaceId, deletedAt: null }, select: { id: true, name: true } });
     },
@@ -137,8 +132,40 @@ export const WorkspaceDeletionRepository = {
         return rows.map((r) => r.id);
     },
 
-    /** Delete an account (its sessions and sign-in links go by cascade; the rows it authored keep NULL as their author). */
-    async deleteUser(db: Db, userId: string): Promise<number> {
-        return db.$executeRaw`DELETE FROM "User" WHERE "id" = ${userId}`;
+    /**
+     * Delete an account ONLY while it holds no membership, in the caller's transaction (#79): its sessions and sign-in
+     * links go by cascade, and the rows it authored keep NULL as their author. The account's row is
+     * locked FOR UPDATE first, then its memberships counted: an invitation being redeemed at the same moment inserts a
+     * membership under a KEY SHARE lock on the same row, so either the redemption commits first and the count sees its
+     * membership (the account is kept: accepting delays the deletion), or this lock comes first and the redemption's
+     * foreign key finds the account gone. Never a count read before the lock, which a delete could then cascade past.
+     * `requireRequest`: only an account whose own deletion request (`deletionRequestedAt`) stands. True when deleted.
+     */
+    async deleteAccountIfUnheld(db: Db, userId: string, options: { requireRequest: boolean }): Promise<boolean> {
+        const locked = options.requireRequest
+            ? await db.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "User" WHERE "id" = ${userId} AND "deletionRequestedAt" IS NOT NULL FOR UPDATE`
+            : await db.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR UPDATE`;
+        if (locked.length === 0) return false;
+        if ((await db.workspaceMembership.count({ where: { userId } })) > 0) return false;
+        return (await db.$executeRaw`DELETE FROM "User" WHERE "id" = ${userId}`) === 1;
+    },
+
+    /**
+     * Accounts that asked to be deleted and hold no membership at all — live, deleted or in a workspace's restore
+     * window (#79: the last membership ended without a purge: removed, or left). Ids only, oldest request first.
+     */
+    async listAccountsDueForDeletion(db: Db, take: number): Promise<string[]> {
+        const rows = await db.$queryRaw<Array<{ id: string }>>`
+            SELECT u."id" FROM "User" u
+            WHERE u."deletionRequestedAt" IS NOT NULL
+              AND NOT EXISTS (SELECT 1 FROM "WorkspaceMembership" m WHERE m."userId" = u."id")
+            ORDER BY u."deletionRequestedAt", u."id" LIMIT ${take}::int`;
+        return rows.map((r) => r.id);
+    },
+
+    /** Whether this account's own deletion request stands (the invitation page says accepting does not cancel it). */
+    async accountDeletionRequested(db: Db, userId: string): Promise<boolean> {
+        const rows = await db.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "User" WHERE "id" = ${userId} AND "deletionRequestedAt" IS NOT NULL`;
+        return rows.length === 1;
     },
 };

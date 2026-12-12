@@ -149,12 +149,13 @@ export class FakeStripe {
 }
 
 /** An event envelope as Stripe sends it, and the signature header for it. */
-export function signedEvent(input: { id: string; type: string; object: Record<string, unknown>; secret?: string; timestamp?: number }): { payload: string; signature: string } {
+export function signedEvent(input: { id: string; type: string; object: Record<string, unknown>; secret?: string; timestamp?: number; created?: number }): { payload: string; signature: string } {
     const payload = JSON.stringify({
         id: input.id,
         object: 'event',
         api_version: '2026-01-01',
-        created: 1_800_000_000,
+        // Stripe's own clock: now unless a test names another (the webhook refuses an event older than 60 days, #123).
+        created: input.created ?? Math.floor(Date.now() / 1000),
         livemode: false,
         pending_webhooks: 1,
         request: { id: null, idempotency_key: null },

@@ -16,6 +16,7 @@ import type { ProviderRetentionStatement } from '@/lib/legal/retention';
 import { PublicFooter } from './PublicFooter';
 import { RetentionStatement } from './RetentionStatement';
 import { SubProcessorTable } from './SubProcessorTable';
+import { isPrivacyLink } from '@/lib/legal/sub-processors';
 
 const range = (n = 0) => Array.from({ length: n }, (_, i) => i + 1);
 
@@ -52,6 +53,25 @@ export function LegalDocument({ page, values, retention, draft = LEGAL_PAGES_DRA
                 ))}
                 {s.slot === 'retention' ? <RetentionStatement statement={retention} /> : null}
                 {s.slot === 'subProcessors' ? <SubProcessorTable /> : null}
+                {s.external?.length ? (
+                    <ul className="space-y-tight">
+                        {s.external.map((name) => {
+                            const url = key(`external.${name}.url`);
+                            const label = key(`external.${name}.label`);
+                            return (
+                                <li key={name}>
+                                    {isPrivacyLink(url) ? (
+                                        <a href={url} className="font-medium text-content-emphasis underline" rel="noopener noreferrer">
+                                            {label}
+                                        </a>
+                                    ) : (
+                                        label
+                                    )}
+                                </li>
+                            );
+                        })}
+                    </ul>
+                ) : null}
                 {s.links?.length ? (
                     <ul className="space-y-tight">
                         {s.links.map((to) => (

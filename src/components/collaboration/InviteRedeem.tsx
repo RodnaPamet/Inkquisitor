@@ -36,7 +36,11 @@ function store(token: string | null) {
     }
 }
 
-export function InviteRedeem({ signedIn }: { signedIn: boolean }) {
+/**
+ * `deletionPending` (#79, owner decision 2026-12-12): the signed-in account asked for its own deletion. Accepting does not
+ * cancel that request, only delays it, and the person is told so beside the button.
+ */
+export function InviteRedeem({ signedIn, deletionPending = false }: { signedIn: boolean; deletionPending?: boolean }) {
     const t = useTranslations('collaboration.invite');
     const router = useRouter();
     const [token, setToken] = useState<string | null | undefined>(undefined);
@@ -95,6 +99,11 @@ export function InviteRedeem({ signedIn }: { signedIn: boolean }) {
     }
     return (
         <div className="space-y-default" data-testid="invite-accept">
+            {deletionPending ? (
+                <p className="text-sm text-content-default" role="note" data-testid="invite-deletion-pending">
+                    {t('deletionPending')}
+                </p>
+            ) : null}
             {done ? (
                 <p className="text-sm text-content-default" role="status">
                     {t('accepted')}

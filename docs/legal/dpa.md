@@ -85,12 +85,13 @@ The current list is the public one, `/sub-processors`, generated from `SUB_PROCE
 
 | Sub-processor | What of the content | Where |
 | --- | --- | --- |
-| Anthropic, PBC | the parts of the writing a feature needs, as data to read; never used to train | United States |
+| Anthropic, PBC | the parts of the writing a feature needs, as data to read; never used to train; for research, the search queries and page addresses written from the author's brief (no manuscript or bible text), searched with a search provider Anthropic engages under its own terms | United States |
 | Cloudflare, Inc. | every request and answer in transit | Cloudflare's network, nearest the visitor |
 | The email delivery provider | at most one bible entry's name, in the optional reminder | **not yet chosen** |
-| The web search provider Anthropic uses | research queries written from the author's brief, carrying no manuscript or bible text | **not yet confirmed** |
 
-The others (Stripe, the sign-in providers, Sentry, Upstash, tldraw) receive no writing.
+The others (Stripe, the sign-in providers, Sentry, Upstash, tldraw) receive no writing. The research agent's web searches
+run through Anthropic; the search provider Anthropic uses is not listed as a party of its own (owner decision
+2026-12-12), and the public list links Anthropic's terms. **[COUNSEL]**: whether that is enough for Art. 28(2) and (4).
 
 **[COUNSEL]** (a) General or specific written authorisation, and the notice period for a new sub-processor (and how it
 is given: the list page, email). (b) The flow-down terms with each sub-processor: which provider agreements the operator

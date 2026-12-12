@@ -31,8 +31,9 @@ export interface SubProcessor {
 }
 
 export const SUB_PROCESSORS: readonly SubProcessor[] = Object.freeze([
+    // Research's web search and fetch run through Anthropic, which uses a search provider of its own under its own terms
+    // (owner decision 2026-12-12): no separate row; the page's research section links Anthropic's terms.
     { id: 'anthropic' },
-    { id: 'searchProvider' },
     { id: 'hosting' },
     { id: 'cloudflare' },
     { id: 'email' },

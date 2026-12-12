@@ -491,7 +491,7 @@ export const LAUNCH_GATES: readonly LaunchGate[] = [
         title: 'Privacy policy, sub-processors, terms and the AI-use statement published',
         source: '7.4; docs/sub-processors.md',
         whatYouDo:
-            'Publish the privacy policy (author text never trains models, and reaches the model provider under zero retention), the sub-processor list (the research agent\'s search provider included), the terms, and the AI-use statement an author can show a publisher.',
+            'Publish the privacy policy (author text never trains models, and reaches the model provider under zero retention), the sub-processor list (the research agent\'s web search, through Anthropic, included), the terms, and the AI-use statement an author can show a publisher.',
         evidence: 'The four published pages.',
         fields: '`privacyPolicy`, `subProcessors`, `terms`, `aiUseStatement` (each https), `privacyStatesNoTraining: true`, `privacyStatesZeroRetention: true`',
         // 7.4: the pages carry the draft marker until counsel reviews them; a record cannot pass while they do.

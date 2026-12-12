@@ -2565,7 +2565,11 @@ the guard refused is passed over at once and counted there too. The
   from its `JobCursor` (`book-purge`) and saves the last one it REACHED; an account's
   deletion request is the account's own (`User.deletionRequestedAt`, written outside RLS
   under `account-deletion-request`), honoured by whichever workspace purge removes its
-  last membership, cancelled by restoring the workspace it was asked with; the worker
+  last membership — or, when the last one ends without a purge (removed, or left), by the
+  daily `data-retention` job (#79), the account's row locked before its memberships are
+  counted (`deleteAccountIfUnheld`) — STANDING through an accepted invitation (delayed,
+  never cancelled; the invitation page says so), cancelled only by restoring the workspace
+  it was asked with; the worker
   warms the evaluation records at boot. A check whose rereads are spent while still
   behind the text says it has not finished (`stalled`) and offers Check now. Phase 5
   closes with 5.H-b.
@@ -2961,7 +2965,13 @@ the guard refused is passed over at once and counted there too. The
   SUB-PROCESSOR LIST HAS ONE SOURCE, `SUB_PROCESSORS` (ids) and the catalogue's `legal.subProcessors.parties.*`: the page
   renders it, and `docs/sub-processors.md`'s block between its markers is generated from it (`npm run
   legal:sub-processors`; the unit test holds them equal). A provider's privacy URL lives in the catalogue, never in
-  `src/` (the model-provider host guard). The footer (`PublicFooter`) is on the landing and sign-in pages, and sign-in
+  `src/` (the model-provider host guard). Research's web search and fetch run through Anthropic, whose own search
+  provider gets no row (owner decision 2026-12-12); the page's research section links Anthropic's terms (a section's
+  `external` links, catalogue URLs). ENDED RECORDS (owner decisions 2026-12-12, #123, #115): the daily `data-retention`
+  job deletes, by the database's clock, invitations and share links 30 days after they ended, sessions 90 days after
+  they ended (only ended rows: a missing row is refused like a revoked one), processed Stripe ids 90 days after they
+  were recorded (the webhook applies no event Stripe created over `STRIPE_EVENT_MAX_AGE_DAYS`, 60, ago); the windows
+  are `src/lib/data-retention.ts` and privacy items i7–i9 read them; `PurgedWorkspace` is kept. The footer (`PublicFooter`) is on the landing and sign-in pages, and sign-in
   says that signing in accepts the terms and the privacy policy. THE AI-USE RECORD (`renderAiUseRecord`, pure and
   deterministic: no clock, every list sorted) is counts and dates from `AiCallLog` (feature, tier, outcome, web tool
   use) and the version sources (bible entries and relations, scenes, materials), read in one transaction of aggregates
