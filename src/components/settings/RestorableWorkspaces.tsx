@@ -5,7 +5,9 @@
  * workspace lands on: each with the date it is deleted for good, what became of its subscription (the 7.1 review, #98:
  * it ends at its period's close, or its cancellation is still to reach the payment provider), and Restore, which brings
  * it back whole (and cancels the account deletion asked with it) and opens it — on Plan and billing when its
- * subscription is ending, where the owner may choose to keep it (nothing renews it otherwise).
+ * subscription is ending, where the owner may choose to keep it (nothing renews it otherwise). Before it opens it, the
+ * session's membership claims are read again (`refreshSessionWorkspaces`): a session started after the deletion does
+ * not list the workspace, and the proxy's gate would send the author back here.
  */
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -17,6 +19,7 @@ import { formatDate } from '@inkquisitor/ui/lib/format-date';
 import type { RestorableWorkspaceView } from '@/app-layer/usecases/workspace-deletion';
 import { APP_ROUTES } from '@/lib/app-routes';
 import { BIBLE_API, bibleFetch } from '@/lib/bible/api-client';
+import { refreshSessionWorkspaces } from '@/lib/auth/session-refresh';
 
 export function RestorableWorkspaces({ workspaces }: { workspaces: RestorableWorkspaceView[] }) {
     const t = useTranslations('noWorkspace.deleted');
@@ -28,6 +31,8 @@ export function RestorableWorkspaces({ workspaces }: { workspaces: RestorableWor
         setBusy(w.workspaceId);
         try {
             const { slug, offerToKeepSubscription } = await bibleFetch<{ slug: string; offerToKeepSubscription: boolean }>(BIBLE_API.restoreWorkspace(w.workspaceId), { method: 'POST' });
+            // Restored: the session's claims list it once they are read again, and the gate reads only the claims.
+            await refreshSessionWorkspaces();
             router.push(offerToKeepSubscription ? APP_ROUTES.billing(slug) : APP_ROUTES.books(slug));
             router.refresh();
         } catch {

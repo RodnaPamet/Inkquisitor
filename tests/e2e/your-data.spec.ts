@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { newCredentials, signUp } from './helpers';
+import { newCredentials, signIn, signUp } from './helpers';
 
 /** axe (WCAG 2.1 A and AA), after entrance animations finish, as bible-a11y.spec.ts runs it. */
 async function expectNoAxeViolations(page: Page, label: string, include?: string) {
@@ -131,4 +131,47 @@ test('settings: how Inkquisitor uses AI, export everything, and a deleted worksp
     await restorable.getByRole('button', { name: `Restore ${creds.workspaceName}` }).click();
     await expect(page).toHaveURL(new RegExp(`/w/${slug}/books$`), { timeout: 15_000 });
     await expect(main).toContainText('The Salt Roads');
+});
+
+/**
+ * The restore bug (and issue #12's second half): the session's membership claims leave a deleted workspace out, and
+ * the proxy's gate reads only them. Restoring in a session started AFTER the deletion must still open the workspace
+ * (Restore reads the claims again before it navigates), and another device signed in meanwhile reaches it from its
+ * no-workspace page without signing in again.
+ */
+test('a deleted workspace restored after signing out and in again opens; another device reaches it too', async ({ page, browser }) => {
+    test.setTimeout(120_000);
+    const creds = newCredentials('restore');
+    const slug = await signUp(page, creds);
+    await page.request.post(`/api/w/${slug}/books`, { data: { title: 'The Salt Roads' } });
+    expect((await page.request.post(`/api/w/${slug}/deletion`, { data: { confirmName: creds.workspaceName } })).status()).toBe(200);
+
+    // Sign out and back in: the new session's claims do not list the deleted workspace.
+    await page.goto('/signout');
+    await page.locator('#signout-submit').click();
+    await expect(page).toHaveURL(/\/login/, { timeout: 20_000 });
+    await signIn(page, creds);
+    await expect(page).toHaveURL(/\/no-workspace$/, { timeout: 20_000 });
+
+    // A second device, signed in now, before the restore.
+    const other = await browser.newContext();
+    const device = await other.newPage();
+    await signIn(device, creds);
+    await expect(device).toHaveURL(/\/no-workspace$/, { timeout: 20_000 });
+
+    // Restore here: it lands in the workspace, not back on /no-workspace.
+    const restorable = page.getByTestId('restorable-workspaces');
+    await restorable.getByRole('button', { name: `Restore ${creds.workspaceName}` }).click();
+    await expect(page).toHaveURL(new RegExp(`/w/${slug}/books$`), { timeout: 15_000 });
+    await expect(page.getByRole('main')).toContainText('The Salt Roads');
+
+    // The other device: `/` sends it to the workspace, its old claim turns it away, and the no-workspace page reads
+    // the claims again (the database lists a workspace), so Home reaches it.
+    const updated = device.waitForResponse((r) => new URL(r.url()).pathname === '/api/auth/session' && r.request().method() === 'POST');
+    await device.goto('/');
+    await expect(device).toHaveURL(/\/no-workspace$/);
+    expect((await updated).ok()).toBe(true);
+    await device.locator('#no-workspace-home').click();
+    await expect(device).toHaveURL(new RegExp(`/w/${slug}/books$`), { timeout: 15_000 });
+    await other.close();
 });

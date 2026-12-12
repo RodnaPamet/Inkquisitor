@@ -28,6 +28,7 @@ import { redirect } from 'next/navigation';
 import { auth } from '@/auth';
 import { runWithoutRls } from '@/lib/db/rls-middleware';
 import { NotFoundError, UnauthorizedError } from '@/lib/errors/types';
+import { MAX_JWT_MEMBERSHIPS } from '@/lib/auth/workspace-gate';
 import { assertBookInScope } from './policies/book-scope.policy';
 import { memberContext } from './member-context';
 import { assertFeature } from './usecases/entitlements';
@@ -100,7 +101,7 @@ export async function resolveWorkspaceMembership(userId: string, slug: string): 
  * `collaborator-plan` (the billing account only). (Owner question: whether collaborators keep READ access past a
  * downgrade.)
  */
-async function assertCollaboratorPlan(resolved: ResolvedWorkspace): Promise<void> {
+async function assertCollaboratorPlan(resolved: Pick<ResolvedWorkspace, 'workspaceId' | 'collaboratorKind'>): Promise<void> {
     if (!resolved.collaboratorKind) return;
     await runWithoutRls({ reason: 'collaborator-plan' }, (db) => assertFeature(db, { workspaceId: resolved.workspaceId }, 'COLLABORATORS'));
 }
@@ -151,6 +152,27 @@ export async function getWorkspacePageCtx(
         workspaceName: resolved.workspaceName,
         userName: user.name,
     };
+}
+
+/**
+ * Whether the user holds a membership the workspace layout would ADMIT (`getWorkspacePageCtx`'s rule: a live workspace,
+ * and a collaborator only while the plan includes collaborators, `assertCollaboratorPlan`), among their oldest
+ * `MAX_JWT_MEMBERSHIPS`. A full member answers at once; each collaborator membership costs one plan read. The
+ * no-workspace page asks it before refreshing the session's claims (issue #12), so a collaborator past a downgrade does
+ * not send an explicit update on every visit.
+ */
+export async function holdsAdmittedWorkspace(userId: string): Promise<boolean> {
+    const rows = await runWithoutRls({ reason: 'workspace-discovery' }, (db) => MembershipRepository.listForUser(db, userId, MAX_JWT_MEMBERSHIPS));
+    if (rows.some((r) => !r.collaboratorKind)) return true;
+    for (const r of rows) {
+        try {
+            await assertCollaboratorPlan({ workspaceId: r.workspace.id, collaboratorKind: r.collaboratorKind });
+            return true;
+        } catch {
+            // Refused as the layout refuses it: not a workspace this person reaches.
+        }
+    }
+    return false;
 }
 
 /** The slug of the user's first workspace (oldest membership), or null when they have none. */

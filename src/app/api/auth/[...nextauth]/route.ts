@@ -18,6 +18,7 @@ import { authOptions } from '@/auth';
 import { withApiErrorHandling } from '@/lib/errors/api';
 import { LOGIN_LIMIT } from '@/lib/security/rate-limit';
 import { carriesCredential } from '@/lib/auth/credential-post';
+import { runWritingSessionCookie } from '@/lib/auth/claims-refresh';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,9 +26,11 @@ type RouteContext = { params: Promise<{ nextauth: string[] }> };
 
 const handler = NextAuth(authOptions) as (req: NextRequest, ctx: { params: { nextauth: string[] } }) => Promise<Response>;
 
+// The one place the re-signed session cookie is written back, so the `jwt` callback re-reads stale membership claims
+// only here (issue #12, `@/lib/auth/claims-refresh`).
 async function delegate(req: NextRequest, ctx: RouteContext): Promise<Response> {
     const params = await ctx.params;
-    return handler(req, { params });
+    return runWritingSessionCookie(() => handler(req, { params }));
 }
 
 const credentialPost = withApiErrorHandling<RouteContext>(delegate, { rateLimit: { config: LOGIN_LIMIT, scope: 'login' } });
