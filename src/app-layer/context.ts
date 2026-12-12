@@ -132,26 +132,49 @@ export async function getWorkspaceCtx(
     return ctx;
 }
 
-/** The page variant: the context, plus the names the shell shows. Redirects instead of throwing. */
-export async function getWorkspacePageCtx(
-    workspaceSlug: string,
-): Promise<{ ctx: WorkspaceRequestContext; workspaceName: string; userName: string | null }> {
+/** What a workspace page's request is: a signed-out visitor, someone the workspace does not admit, or a member. */
+export type WorkspacePageAdmission =
+    | { kind: 'signed-out' }
+    | { kind: 'not-admitted' }
+    | { kind: 'admitted'; ctx: WorkspaceRequestContext; workspaceName: string; userName: string | null };
+
+/**
+ * `getWorkspacePageCtx`'s rule without its redirects, for a caller that answers with a redirect of its own (the entry
+ * route, issue #121): the session, the database membership, and a collaborator only while the plan includes
+ * collaborators. The SAME rule — `getWorkspacePageCtx` is this plus `redirect()`.
+ */
+export async function admitWorkspacePage(workspaceSlug: string): Promise<WorkspacePageAdmission> {
     const user = await getSessionUser();
-    if (!user) redirect(`/login?callbackUrl=${encodeURIComponent(`/w/${workspaceSlug}`)}`);
+    if (!user) return { kind: 'signed-out' };
     const resolved = await resolveWorkspaceMembership(user.userId, workspaceSlug);
-    if (!resolved) redirect('/no-workspace');
+    if (!resolved) return { kind: 'not-admitted' };
     mergeRequestContext({ userId: user.userId, workspaceId: resolved.workspaceId });
     // Phase 7.3: a collaborator on a plan that no longer includes collaborators is sent where a non-member is.
     try {
         await assertCollaboratorPlan(resolved);
     } catch {
-        redirect('/no-workspace');
+        return { kind: 'not-admitted' };
     }
     return {
+        kind: 'admitted',
         ctx: memberContext({ requestId: randomUUID(), userId: user.userId, workspaceId: resolved.workspaceId, workspaceSlug: resolved.workspaceSlug }, resolved),
         workspaceName: resolved.workspaceName,
         userName: user.name,
     };
+}
+
+/** Where a workspace page sends a visitor it does not admit. */
+export function workspacePageRefusalPath(admission: Exclude<WorkspacePageAdmission, { kind: 'admitted' }>, workspaceSlug: string): string {
+    return admission.kind === 'signed-out' ? `/login?callbackUrl=${encodeURIComponent(`/w/${workspaceSlug}`)}` : '/no-workspace';
+}
+
+/** The page variant: the context, plus the names the shell shows. Redirects instead of throwing. */
+export async function getWorkspacePageCtx(
+    workspaceSlug: string,
+): Promise<{ ctx: WorkspaceRequestContext; workspaceName: string; userName: string | null }> {
+    const admission = await admitWorkspacePage(workspaceSlug);
+    if (admission.kind !== 'admitted') redirect(workspacePageRefusalPath(admission, workspaceSlug));
+    return { ctx: admission.ctx, workspaceName: admission.workspaceName, userName: admission.userName };
 }
 
 /**

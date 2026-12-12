@@ -6,6 +6,7 @@ import { PageHeader } from '@/components/layout/PageHeader';
 import { WelcomeForm } from '@/components/onboarding/WelcomeForm';
 import { getWorkspacePageCtx } from '@/app-layer/context';
 import { getOnboarding } from '@/app-layer/usecases/onboarding';
+import { ClientMessages } from '@/lib/i18n/client-messages';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,9 +28,11 @@ export default async function WelcomePage({ params }: { params: Promise<{ worksp
     const t = await getTranslations('onboarding.welcome');
     const view = await getOnboarding(ctx);
     return (
-        <div className="mx-auto w-full max-w-3xl space-y-section" data-testid="welcome-page">
-            <PageHeader title={t('title')} description={t('description')} />
-            <WelcomeForm workspaceSlug={ctx.workspaceSlug} view={view} canEdit={ctx.permissions.books.create} />
-        </div>
+        <ClientMessages namespaces={['onboarding']}>
+            <div className="mx-auto w-full max-w-3xl space-y-section" data-testid="welcome-page">
+                <PageHeader title={t('title')} description={t('description')} />
+                <WelcomeForm workspaceSlug={ctx.workspaceSlug} view={view} canEdit={ctx.permissions.books.create} />
+            </div>
+        </ClientMessages>
     );
 }

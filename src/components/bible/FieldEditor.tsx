@@ -25,7 +25,7 @@ import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { ToggleGroup } from '@/components/ui/toggle-group';
-import { htmlToLines } from '@/components/ui/VersionDiff';
+import { htmlToLines } from '@/lib/text/html-lines';
 import type { RichTextContentType } from '@/components/ui/RichTextEditor';
 import type { FieldValue } from '@/lib/bible/field-values';
 import type { FieldDef } from '@/lib/bible/template-schema';

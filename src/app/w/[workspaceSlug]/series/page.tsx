@@ -4,6 +4,7 @@ import { getTranslations } from 'next-intl/server';
 import { SourcesPage } from '@/components/sources/SourcesPage';
 import { getWorkspacePageCtx } from '@/app-layer/context';
 import { listSeriesSources } from '@/app-layer/usecases/source-library';
+import { ClientMessages } from '@/lib/i18n/client-messages';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,5 +20,9 @@ export default async function SeriesLibraryPage({ params }: { params: Promise<{ 
     // Phase 7.3 (D46 answer 12): every member and a co-author read the series library; only a member changes it.
     if (!ctx.permissions.series.view) notFound();
     const listing = await listSeriesSources(ctx);
-    return <SourcesPage workspaceSlug={ctx.workspaceSlug} book={null} sources={listing.sources} canEdit={ctx.permissions.bible.edit && ctx.permissions.workspace.shared} />;
+    return (
+        <ClientMessages namespaces={['sources', 'ui.recordStepper']}>
+            <SourcesPage workspaceSlug={ctx.workspaceSlug} book={null} sources={listing.sources} canEdit={ctx.permissions.bible.edit && ctx.permissions.workspace.shared} />
+        </ClientMessages>
+    );
 }

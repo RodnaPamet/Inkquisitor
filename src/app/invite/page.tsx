@@ -4,6 +4,7 @@ import { AuthCard } from '@/components/auth/AuthCard';
 import { InviteRedeem } from '@/components/collaboration/InviteRedeem';
 import { getSessionUser } from '@/app-layer/context';
 import { accountDeletionPending } from '@/app-layer/usecases/data-retention';
+import { ClientMessages } from '@/lib/i18n/client-messages';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,8 +25,10 @@ export default async function InvitePage() {
     const user = await getSessionUser();
     const deletionPending = user ? await accountDeletionPending({ userId: user.userId }) : false;
     return (
-        <AuthCard id="invite" title={t('title')}>
-            <InviteRedeem signedIn={user !== null} deletionPending={deletionPending} />
-        </AuthCard>
+        <ClientMessages namespaces={['collaboration.invite']}>
+            <AuthCard id="invite" title={t('title')}>
+                <InviteRedeem signedIn={user !== null} deletionPending={deletionPending} />
+            </AuthCard>
+        </ClientMessages>
     );
 }

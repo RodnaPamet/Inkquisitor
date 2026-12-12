@@ -6,6 +6,7 @@ import { getExportsPage } from '@/app-layer/usecases/exports';
 import { getPlanAccess } from '@/app-layer/usecases/billing';
 import { requireBookForPage } from '@/app-layer/usecases/source-pages';
 import { orNotFound } from '@/lib/bible/page-data';
+import { ClientMessages } from '@/lib/i18n/client-messages';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,5 +26,9 @@ export default async function BookExportsPage({ params }: { params: Promise<{ wo
     const book = await orNotFound(requireBookForPage(ctx, bookId));
     const initial = ctx.permissions.books.export ? await orNotFound(getExportsPage(ctx, bookId)) : null;
     const planAccess = initial ? await getPlanAccess(ctx) : null;
-    return <ExportsPage workspaceSlug={ctx.workspaceSlug} book={{ id: book.id, title: book.title }} initial={initial} planAccess={planAccess} />;
+    return (
+        <ClientMessages namespaces={['billing', 'exports', 'ui.recordStepper']}>
+            <ExportsPage workspaceSlug={ctx.workspaceSlug} book={{ id: book.id, title: book.title }} initial={initial} planAccess={planAccess} />
+        </ClientMessages>
+    );
 }
