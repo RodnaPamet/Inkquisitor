@@ -34,6 +34,8 @@ declare module 'next-auth/jwt' {
         memberships?: MembershipClaim[];
         /** True when `memberships` is a capped subset: the edge then defers a slug miss to the server gate. */
         membershipsTruncated?: boolean;
+        /** When `memberships` was read, in seconds since the epoch: read again past MEMBERSHIP_CLAIMS_MAX_AGE_SECONDS (#12). */
+        claimsReadAt?: number;
         /** `credentials` or `google`. */
         provider?: string;
     }

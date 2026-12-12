@@ -1,7 +1,7 @@
 /**
  * The browser's side of collaboration and sharing (Phase 7.3, D46): one URL table over the routes, the usecases'
- * views as TYPES only, and the session refresh an accepted invitation needs. Client-safe: no import but types and the
- * bible API's `fetch` wrapper.
+ * views as TYPES only, and the invitation and share pages' token reader. Client-safe: no import but types. The session
+ * refresh an accepted invitation needs is `@/lib/auth/session-refresh`'s `refreshSessionWorkspaces`.
  */
 import type { CollaboratorView, CreatedInvite, InviteView } from '@/app-layer/usecases/invites';
 import type { CommentView, ThreadView } from '@/app-layer/usecases/comments';
@@ -31,21 +31,6 @@ export const COLLAB_API = {
     openShare: () => '/api/share',
     presence: (slug: string, bookId: string) => `${book(slug, bookId)}/presence`,
 } as const;
-
-/**
- * Ask NextAuth to re-read the session's workspace list (its `jwt` callback's `trigger: 'update'`): after an
- * invitation is accepted the proxy's pre-filter reads the claim, which only a new sign-in or this refreshes.
- */
-export async function refreshSessionWorkspaces(): Promise<void> {
-    const csrf = await fetch('/api/auth/csrf', { credentials: 'same-origin', cache: 'no-store' }).then((r) => (r.ok ? (r.json() as Promise<{ csrfToken?: string }>) : {}));
-    await fetch('/api/auth/session', {
-        method: 'POST',
-        credentials: 'same-origin',
-        cache: 'no-store',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ csrfToken: (csrf as { csrfToken?: string }).csrfToken ?? '', data: {} }),
-    });
-}
 
 /** A token read from a URL fragment `#t=…` (the invitation and share pages), or null. */
 export function tokenFromHash(hash: string): string | null {

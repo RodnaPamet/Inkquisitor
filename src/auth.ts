@@ -19,7 +19,9 @@
  *   jwt         At sign-in: resolve the database user, read the membership claims, record a `UserSession` (throws if
  *               it cannot: an unrevocable session is not handed out), audit USER_SIGNED_IN. On every later pass:
  *               `verifySession` — a revoked, expired or missing row, or a bumped `sessionVersion`, THROWS
- *               `SessionRevokedError`, so `getServerSession` returns null. Never a flag.
+ *               `SessionRevokedError`, so `getServerSession` returns null. Never a flag. The membership claims are
+ *               read again on an explicit update, or once older than MEMBERSHIP_CLAIMS_MAX_AGE_SECONDS (5 min) on a
+ *               pass that writes the cookie back (`refreshMembershipClaims`, issue #12).
  *   session     Exposes id, email, name and image. Nothing else.
  *   signOut     Revokes the session's row and audits USER_SIGNED_OUT.
  *
@@ -35,7 +37,8 @@ import GoogleProvider from 'next-auth/providers/google';
 import { env } from '@/env';
 import { currentAppleClientSecret } from '@/lib/auth/apple-client-secret';
 import { authSecret } from '@/lib/auth/auth-secret';
-import { applyMembershipClaims } from '@/lib/auth/membership-claims';
+import { passWritesSessionCookie } from '@/lib/auth/claims-refresh';
+import { applyMembershipClaims, refreshMembershipClaims } from '@/lib/auth/membership-claims';
 import { SessionRevokedError } from '@/lib/auth/session-revoked';
 import {
     SOCIAL_PROVIDER_IDS,
@@ -278,7 +281,9 @@ export const authOptions: NextAuthOptions = {
                     break;
             }
 
-            if (trigger === 'update') await applyMembershipClaims(token, token.userId);
+            // The membership claims: re-read on an explicit update, or once older than MEMBERSHIP_CLAIMS_MAX_AGE_SECONDS on
+            // a pass that writes the cookie back (issue #12; `claims-refresh.ts` says why only there). Never on every request.
+            await refreshMembershipClaims(token, { force: trigger === 'update', writesCookie: passWritesSessionCookie() });
             return token;
         },
 

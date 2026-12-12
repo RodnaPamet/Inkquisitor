@@ -939,6 +939,13 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   session of every provider. Every sign-in records a `UserSession`; the `jwt`
   callback verifies it on every pass and THROWS `SessionRevokedError` for a
   revoked, expired or missing row or a bumped `sessionVersion` — never a flag.
+  The membership claims are read again on an explicit update (after a restore
+  or an accepted invitation: `refreshSessionWorkspaces`, `src/lib/auth/session-refresh.ts`,
+  before navigating) and once older than `MEMBERSHIP_CLAIMS_MAX_AGE_SECONDS`
+  (5 minutes, `claims-age.ts`, read time `claimsReadAt` on the token) ONLY on
+  NextAuth's own route, the one pass that writes the cookie back
+  (`claims-refresh.ts`), which `SessionClaimsKeeper` reads once an age while the
+  app is open — never a read on every request (#12).
 - **Row-level security.** Every model with a `workspaceId` (and `Workspace`)
   has FORCE RLS, a `workspace_isolation` policy (USING and WITH CHECK) and
   `superuser_bypass`, in its migration, and is reached only through
