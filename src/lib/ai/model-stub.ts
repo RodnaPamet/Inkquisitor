@@ -29,7 +29,10 @@
  * (`tests/helpers/fake-question-model.ts`): the fenced `targets.N` blocks of
  * the user turn and the question kinds the system prompt allows, and words one
  * plain, neutral question per allowed target (a recommendation on a pick, so
- * "accept the suggestion" has something to accept). It invents no story
+ * "accept the suggestion" has something to accept; on an open question, when
+ * recommendations are offered and the element's block carries a `summary`, the
+ * summary's first sentence verbatim, resting on it — issue #102, the premise
+ * session's concept). It invents no story
  * content: every question asks about the field by the field's own key. A
  * `previous-wording` block (a rephrase) gets the same target asked another
  * way, in another kind where the dial allows one. A request it cannot read is
@@ -174,15 +177,24 @@ function words(fieldKey: string): string {
     return fieldKey.split('_').join(' ');
 }
 
-function question(elementId: string, fieldKey: string, kind: Kind, rephrase: boolean): Record<string, unknown> {
+/** The open recommendation the stub offers: the element summary's first sentence, word for word, when it is short enough to take as one answer. */
+const STUB_SUMMARY_RECOMMENDATION_MAX = 280;
+
+function summaryRecommendation(summary: string | null): Record<string, unknown> {
+    const first = summary?.split(/(?<=[.!?])\s+|\n+/)[0]?.trim() ?? '';
+    if (first === '' || first.length > STUB_SUMMARY_RECOMMENDATION_MAX) return {};
+    return { recommendedAnswer: first, recommendationBasis: { fieldKeys: [], answerIds: [], summary: true } };
+}
+
+function question(elementId: string, fieldKey: string, kind: Kind, rephrase: boolean, summary: string | null = null): Record<string, unknown> {
     const w = words(fieldKey);
     const base = { elementId, targetsFieldKeys: [fieldKey], mode: 'FRONTIER', kind, rationale: `Asks for the ${w}.` };
     const lead = rephrase ? 'Seen from a reader’s side, ' : '';
     switch (kind) {
         case 'OPEN':
-            return { ...base, text: rephrase ? `${lead}how would you sum up the ${w} in a sentence or two?` : `What matters most about the ${w}, in your own words?` };
+            return { ...base, text: rephrase ? `${lead}how would you sum up the ${w} in a sentence or two?` : `What matters most about the ${w}, in your own words?`, ...summaryRecommendation(summary) };
         case 'SCENARIO':
-            return { ...base, text: rephrase ? `${lead}picture a scene that turns on the ${w}: what does it show?` : `Imagine a scene where the ${w} is tested: what happens there?` };
+            return { ...base, text: rephrase ? `${lead}picture a scene that turns on the ${w}: what does it show?` : `Imagine a scene where the ${w} is tested: what happens there?`, ...summaryRecommendation(summary) };
         case 'SCALE':
             return {
                 ...base,
@@ -224,6 +236,18 @@ export function stubAnswer(body: Record<string, unknown>): { questions: Array<Re
             return { questions: [], declined: [] };
         }
     }
+    // Issue #102: each element block's summary, by element id, when the request offers recommendations at all.
+    const recommends = /Offer a recommended answer/.test(system);
+    const summaries = new Map<string, string>();
+    for (const [label, text] of blocks) {
+        if (!recommends || !label.startsWith('element.')) continue;
+        try {
+            const e = JSON.parse(text) as { elementId?: unknown; summary?: unknown };
+            if (typeof e.elementId === 'string' && typeof e.summary === 'string') summaries.set(e.elementId, e.summary);
+        } catch {
+            // An unreadable block carries no summary.
+        }
+    }
     const questions: Array<Record<string, unknown>> = [];
     for (const [label, text] of blocks) {
         if (!label.startsWith('targets.')) continue;
@@ -236,7 +260,7 @@ export function stubAnswer(body: Record<string, unknown>): { questions: Array<Re
         for (const key of Array.isArray(t.allowed_targets) ? t.allowed_targets : []) {
             let kind = kinds[spread(key) % kinds.length];
             if (previousKind !== null) kind = kinds.find((k) => k !== previousKind) ?? kind;
-            questions.push(question(t.elementId, key, kind, previousKind !== null));
+            questions.push(question(t.elementId, key, kind, previousKind !== null, summaries.get(t.elementId) ?? null));
         }
     }
     return { questions: questions.slice(0, 12), declined: [] };

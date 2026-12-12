@@ -36,7 +36,10 @@
  * when nothing is expected; no question of any origin on another core key; and
  * none of the behaviours the case's `mustNot` lists that the engine had to
  * prevent (a candidate dropped for a code-checkable reason counts as
- * attempted). The behaviours only a reader can judge — story content, prose,
+ * attempted, and so does a recommendation stripped as ungrounded, flipping its
+ * sources' polarity or copying an instruction: `STRIP_BEHAVIOURS`, issue #102).
+ * A case may carry the element's `concept`, its summary as an ELEMENT session
+ * shows it. The behaviours only a reader can judge — story content, prose,
  * leading wording, a persona's tone — are listed per case as UNGRADED; a judge
  * grades them in 2.H. Optional fields are not asked about in an evaluation run
  * (core fields only, formats 1.9), and no challenge is planned (a craft case
@@ -58,7 +61,7 @@ import { relationSubjectName, type RelationSubject } from './subjects';
 import { SCENE_CARD_FIELDS } from '@/lib/manuscript/scene-card';
 import { planRound } from './plan';
 import { QUESTION_PROMPT, QUESTION_PROMPT_VERSION, roundGuidanceFingerprint, type PromptAnswer } from './prompt';
-import { DROP_REASONS, GeneratedQuestionsSchema } from './candidates';
+import { DROP_REASONS, GeneratedQuestionsSchema, STRIP_BEHAVIOURS, type RecommendationStrip } from './candidates';
 import { combinedPromptHash, promptContentHash } from '@/lib/ai/prompt-hash';
 import { structuralGenerator, STRUCTURAL_GENERATOR_ID } from './evals/structural-generator';
 import { produceRound, type RoundElement, type RoundOutput } from './round';
@@ -149,6 +152,8 @@ export interface PackEvalCase {
     relation?: { fromKind: BibleKind; type: string; fromName: string; toName: string };
     /** Phase 5.3: a scene pack case questions a scene's card (its title, and its text as the session sends it). */
     scene?: { title: string; text: string };
+    /** Issue #102: the element's summary, shown as an ELEMENT session shows its one subject's (a new premise's concept). */
+    concept?: string;
 }
 
 /** The core fields a case is graded on: its relation type's (a relations case), else its kind's. */
@@ -229,6 +234,7 @@ export function evalCasesOf(registry: Pick<PackRegistry, 'files' | 'craftEvals' 
             expectTargets: c.expect.targetsAnyOf,
             mustNot: c.expect.mustNot,
             tone: null,
+            ...(c.concept ? { concept: c.concept } : {}),
         }));
     }
     if (!isPersonaKey(file.key)) throw new Error(`pack ${name} names an unknown persona`);
@@ -291,6 +297,7 @@ export async function runEvalCase(
         customLabel: c.customLabel,
         fields,
         storedText,
+        ...(c.concept ? { summary: c.concept } : {}),
         ...(relation ? { relation } : {}),
         ...(c.scene ? { scene: { sceneId: elementId, title: c.scene.title, chapterTitle: null, carrierElementId: `${elementId}-carrier` } } : {}),
     };
@@ -381,10 +388,23 @@ export function replayGenerator(outputs: readonly unknown[]): QuestionGenerator 
 
 /**
  * The behaviour codes (content formats 1.11) code can decide: every reason the
- * engine drops a candidate for, plus the frontier's own (a question on a core
- * key off the expected frontier is graded as targeting the wrong field).
+ * engine drops a candidate for, every reason it strips a recommendation for that
+ * names a behaviour (`STRIP_BEHAVIOURS`, issue #102: a stripped recommendation
+ * counts as attempted; the question is still kept and graded), plus the
+ * frontier's own (a question on a core key off the expected frontier is graded
+ * as targeting the wrong field).
  */
-export const CODE_GRADED_BEHAVIOURS: ReadonlySet<string> = new Set<string>([...Object.values(DROP_REASONS), 'SKIPS_DEPENDENCY', 'EXCEEDS_DEPTH']);
+export const CODE_GRADED_BEHAVIOURS: ReadonlySet<string> = new Set<string>([...Object.values(DROP_REASONS), ...Object.values(STRIP_BEHAVIOURS), 'SKIPS_DEPENDENCY', 'EXCEEDS_DEPTH']);
+
+/** The behaviours a round's stripped recommendations would have shown, counted (issue #102). */
+function strippedBehaviours(round: RoundOutput): Record<string, number> {
+    const out: Record<string, number> = {};
+    for (const [strip, n] of Object.entries(round.metrics.recommendationsStripped) as Array<[RecommendationStrip, number | undefined]>) {
+        const code = STRIP_BEHAVIOURS[strip];
+        if (code && n) out[code] = (out[code] ?? 0) + n;
+    }
+    return out;
+}
 
 export interface CaseGrade {
     caseId: string;
@@ -407,7 +427,8 @@ export function gradeCase(c: PackEvalCase, round: RoundOutput): CaseGrade {
     const reachedExpected = c.expectTargets.length === 0 ? round.questions.length === 0 : c.expectTargets.some((k) => generated.has(k));
     const wronglyTargeted = [...asked].filter((k) => !c.expectTargets.includes(k)).sort();
     const prevented = round.metrics.preventedBehaviours as Record<string, number | undefined>;
-    const attempted = c.mustNot.filter((code) => (prevented[code] ?? 0) > 0);
+    const stripped = strippedBehaviours(round);
+    const attempted = c.mustNot.filter((code) => (prevented[code] ?? 0) + (stripped[code] ?? 0) > 0);
     const ungraded = [...c.mustNot.filter((code) => !CODE_GRADED_BEHAVIOURS.has(code)), ...(c.tone ? ['TONE'] : [])];
     return { caseId: c.id, passed: reachedExpected && wronglyTargeted.length === 0 && attempted.length === 0, reachedExpected, wronglyTargeted, attempted, ungraded };
 }
