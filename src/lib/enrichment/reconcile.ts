@@ -246,10 +246,14 @@ function metricsOf(input: ReconcileRoundInput, outcome: ReconcileOutcome, call: 
     };
 }
 
+/** Will the step over this round call the model? (Not when nothing in scope was answered: NOTHING_TO_RECONCILE.) */
+export function reconcileWillCall(input: ReconcileRoundInput): boolean {
+    return input.elements.some((e) => e.scopeKeys.length > 0) && input.answers.some((a) => a.status === 'ANSWERED');
+}
+
 /** The whole step over one round (the order in the header). */
 export async function runReconcileStep(input: ReconcileRoundInput, reconciler: Reconciler, signal?: AbortSignal): Promise<ReconcileStepResult> {
-    const inScope = input.elements.some((e) => e.scopeKeys.length > 0);
-    if (!inScope || !input.answers.some((a) => a.status === 'ANSWERED')) {
+    if (!reconcileWillCall(input)) {
         return { outcome: 'NOTHING_TO_RECONCILE', validation: null, call: null, metrics: metricsOf(input, 'NOTHING_TO_RECONCILE', null, null) };
     }
     const call = await reconciler.reconcile(reconcileRequestFor(input), signal);

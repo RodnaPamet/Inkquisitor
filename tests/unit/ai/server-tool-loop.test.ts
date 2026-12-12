@@ -5,7 +5,7 @@
  */
 import { definePrompt } from '@/lib/ai/prompt';
 import { NON_TEXT_FETCH_TOKENS_BOUND, runServerToolLoop, serverTurnWorstCase, webToolDefinitions, type ServerToolLoopInput } from '@/lib/ai/server-tool-loop';
-import { worstCaseCostMicroUsd } from '@/lib/ai/pricing';
+import { costMicroUsd, webSearchCostMicroUsd, worstCaseCostMicroUsd } from '@/lib/ai/pricing';
 import { WEB_SEARCH_MICRO_USD_PER_REQUEST } from '@/lib/ai/pricing';
 import { AiSpendCeilingError, AiToolUseRefusedError, AiUnavailableError } from '@/lib/ai/errors';
 import { fakeAnthropic, setFakeApiKey, type FakeTurn } from '../../helpers/fake-anthropic';
@@ -120,6 +120,24 @@ describe('a fetched PDF (issue #41 item 1)', () => {
         // Input reported at message_start, the search and fetch seen, and the output up to max_tokens.
         expect(record.costMicroUsd).toBeGreaterThanOrEqual(maxTokens * 10 + WEB_SEARCH_MICRO_USD_PER_REQUEST);
         expect(record.costMicroUsd).toBeLessThanOrEqual(record.worstCaseMicroUsd);
+    });
+
+    it('the PDF stop is also charged the document input the reservation held for it, at the input rate, marked estimated (issue #43 item 4)', async () => {
+        const pdfTurn: FakeTurn = { kind: 'events', events: gatherEvents({ query: 'falconry', pages: [PAGE], pdfUrls: ['https://reports.example.org/hawks.pdf'], stop: 'pause_turn' }) };
+        const { api, ledger, promise } = run([pdfTurn]);
+        const r = await promise;
+        const record = ledger.records[0];
+        const maxTokens = (api.requests[0] as { max_tokens: number }).max_tokens;
+        // What the stream reported (input, the search fee) and the unseen output at its bound…
+        const cutOff = costMicroUsd(record.model, { inputTokens: record.inputTokens, cacheReadTokens: record.cacheReadTokens, cacheWriteTokens: record.cacheWriteTokens, outputTokens: maxTokens }) + webSearchCostMicroUsd(record.webSearchRequests ?? 0);
+        // …and the document input, a full context window.
+        const pdfInput = costMicroUsd(record.model, { inputTokens: NON_TEXT_FETCH_TOKENS_BOUND, outputTokens: 0 });
+        expect(pdfInput).toBeGreaterThan(0);
+        expect(record.costMicroUsd).toBe(cutOff + pdfInput);
+        expect(record.costEstimated).toBe(true);
+        // Within what the request reserved, and counted against the turn.
+        expect(record.costMicroUsd).toBeLessThanOrEqual(record.worstCaseMicroUsd);
+        expect(r.costMicroUsd).toBe(record.costMicroUsd);
     });
 
     it('reserves one context window of input on top while a fetch remains, and none once fetches are spent', () => {

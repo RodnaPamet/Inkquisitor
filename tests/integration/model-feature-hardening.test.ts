@@ -152,6 +152,75 @@ describe('cost: the workspace’s model-call rate (issue #32, item 5)', () => {
     });
 });
 
+describe('cost: reconcile is charged to the workspace’s model-call rate (issue #43 item 5)', () => {
+    afterEach(() => {
+        delete process.env.RATE_LIMIT_ENABLED;
+    });
+    const minuteKey = (workspaceId: string) => `model-calls:ws:${workspaceId}`;
+
+    it('the close’s reconcile charges its one call: with one unit left it reconciles, and the minute is then spent', async () => {
+        const { ctx, bookId, elementId } = await setup();
+        const api = fakeAnthropic([reconcileTurn]);
+        const view = await answeredRound(ctx, bookId, elementId);
+        process.env.RATE_LIMIT_ENABLED = '1';
+        const { chargeModelCalls, MODEL_CALLS_LIMIT } = await import('@/lib/security/model-call-rate-limit');
+        chargeModelCalls(ctx.workspaceId, MODEL_CALLS_LIMIT.maxAttempts - 1);
+        const { closeRoundAndReconcile } = await import('@/app-layer/usecases/enrichment-reconcile');
+        const closed = await closeRoundAndReconcile(ctx, bookId, view.session.id, '1', {}, { reconciler: wiredReconciler(ctx, api), gate: MOUNTED_GATE });
+        expect(closed.reconcile).toMatchObject({ status: 'DONE', outcome: 'OK' });
+        expect(api.requests).toHaveLength(1);
+        // The reconcile took the minute's last unit: the next call is refused.
+        expect(() => chargeModelCalls(ctx.workspaceId, 1)).toThrow(expect.objectContaining({ status: 429 }));
+    });
+
+    it('a spent minute never fails the close: the run ends FAILED MODEL_RATE_LIMITED with nothing sent, worded and re-runnable; the re-run is a 429 writing nothing until the minute allows, then reconciles', async () => {
+        const { ctx, bookId, elementId } = await setup();
+        const api = fakeAnthropic([reconcileTurn]);
+        const view = await answeredRound(ctx, bookId, elementId);
+        process.env.RATE_LIMIT_ENABLED = '1';
+        const { chargeModelCalls, MODEL_CALLS_LIMIT } = await import('@/lib/security/model-call-rate-limit');
+        chargeModelCalls(ctx.workspaceId, MODEL_CALLS_LIMIT.maxAttempts);
+        const { closeRoundAndReconcile } = await import('@/app-layer/usecases/enrichment-reconcile');
+        const closed = await closeRoundAndReconcile(ctx, bookId, view.session.id, '1', {}, { reconciler: wiredReconciler(ctx, api), gate: MOUNTED_GATE });
+        // The close committed whatever the reconcile met.
+        expect((await prisma.interviewRound.findFirstOrThrow({ where: { sessionId: view.session.id, number: 1 } })).status).toBe('CLOSED');
+        expect(closed.reconcile).toMatchObject({ status: 'FAILED', outcome: 'MODEL_RATE_LIMITED', attempts: 1, refusalReason: 'MODEL_RATE_LIMITED' });
+        expect(api.requests).toHaveLength(0);
+        plainMessage(en.enrichment.runStatus, 'MODEL_RATE_LIMITED');
+        // The interview page offers to run it again.
+        const { reconcileRoundsNeedingAttention } = await import('@/app-layer/usecases/enrichment-review');
+        expect(await reconcileRoundsNeedingAttention(ctx, bookId, view.session.id)).toEqual([{ roundNumber: 1, outcome: 'MODEL_RATE_LIMITED', modelRefused: false }]);
+
+        // The explicit re-run is charged too: refused 429 before it claims, the run as it was.
+        const before = await prisma.reconcileRun.findFirstOrThrow({ where: { sessionId: view.session.id } });
+        expect(await refusal(reconcileRound(ctx, bookId, view.session.id, '1', { reconciler: wiredReconciler(ctx, api), gate: MOUNTED_GATE }))).toEqual({ status: 429, reason: 'MODEL_RATE_LIMITED' });
+        expect(await prisma.reconcileRun.findFirstOrThrow({ where: { sessionId: view.session.id } })).toEqual(before);
+        expect(api.requests).toHaveLength(0);
+        plainMessage(en.enrichment.errors, 'MODEL_RATE_LIMITED');
+
+        // A new minute: the re-run reconciles.
+        const { resetRateLimit } = await import('@/lib/security/rate-limit');
+        resetRateLimit(minuteKey(ctx.workspaceId));
+        const rerun = await reconcileRound(ctx, bookId, view.session.id, '1', { reconciler: wiredReconciler(ctx, api), gate: MOUNTED_GATE });
+        expect(rerun).toMatchObject({ status: 'DONE', outcome: 'OK', attempts: 2 });
+        expect(api.requests).toHaveLength(1);
+    });
+
+    it('a stop’s reconcile is charged too: a spent minute stops the interview and ends the run MODEL_RATE_LIMITED, nothing sent', async () => {
+        const { ctx, bookId, elementId } = await setup();
+        const api = fakeAnthropic([reconcileTurn]);
+        const view = await answeredRound(ctx, bookId, elementId);
+        process.env.RATE_LIMIT_ENABLED = '1';
+        const { chargeModelCalls, MODEL_CALLS_LIMIT } = await import('@/lib/security/model-call-rate-limit');
+        chargeModelCalls(ctx.workspaceId, MODEL_CALLS_LIMIT.maxAttempts);
+        const { stopInterviewAndReconcile } = await import('@/app-layer/usecases/enrichment-reconcile');
+        const stopped = await stopInterviewAndReconcile(ctx, bookId, view.session.id, { reconciler: wiredReconciler(ctx, api), gate: MOUNTED_GATE });
+        expect(stopped.interview.session.status).not.toBe('ACTIVE');
+        expect(stopped.reconcile).toEqual([expect.objectContaining({ status: 'FAILED', outcome: 'MODEL_RATE_LIMITED' })]);
+        expect(api.requests).toHaveLength(0);
+    });
+});
+
 describe('cost: reconcile stops at the session budget and at the month', () => {
     it('a session that cannot take the reconcile call ends the run REFUSED TOKEN_BUDGET: no call, answers kept, worded', async () => {
         const { ctx, bookId, elementId } = await setup();

@@ -58,6 +58,9 @@ export type ReconcileRunStatus = (typeof RECONCILE_RUN_STATUSES)[number];
  *   AI_UNAVAILABLE            REFUSED: no model call can be made under this deployment's configuration
  *   RECONCILE_NOT_EVALUATED   REFUSED: the reconcile prompt has no evaluation record this deployment accepts (D11)
  *   TOKEN_BUDGET              REFUSED: the session's token budget cannot take the call (2.H item 2); nothing was sent
+ *   MODEL_RATE_LIMITED        FAILED: the workspace's model-call rate refused the call (D17, issue #43 item 5); nothing was
+ *                             sent. Only the automatic run after a close or a stop records it (the explicit re-run is a 429
+ *                             and writes nothing); not a 2.1 outcome, so it is not in the model seam's table
  *
  * A FAILED or REFUSED run may be run again; nothing is ever proposed from a
  * failed call (design 10.2: no partial output).
@@ -77,6 +80,7 @@ export const RECONCILE_OUTCOMES = [
     'RECONCILE_NOT_EVALUATED',
     'CLAIM_EXPIRED',
     'TOKEN_BUDGET',
+    'MODEL_RATE_LIMITED',
 ] as const;
 export type ReconcileOutcome = (typeof RECONCILE_OUTCOMES)[number];
 
