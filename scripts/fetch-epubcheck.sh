@@ -19,6 +19,17 @@
 # (src/lib/export/epubcheck.ts) and the image's check put `epubcheck.jar` and
 # `lib/*` on `-cp` and name the main class, EPUBCHECK_MAIN_CLASS below.
 #
+# DOWNLOADS KEPT (#128): with EPUBCHECK_DOWNLOADS=<dir> set, a file already in
+# <dir> (the archive or a jar, by its file name) is used in place of a fetch, and
+# a file fetched is kept there, so a build fetches only when the pins move. Every
+# file is checked against its SHA-256 whatever its source: a kept copy that fails
+# the check is discarded and fetched again. The App images workflow keeps <dir>
+# in the Actions cache, keyed on this script, and hands it to the exporter build.
+#
+# A SECOND SOURCE FOR THE JARS (#128): Maven Central's repo1 rate-limits (429),
+# once for a whole 17-minute retry window. A jar repo1 does not serve is fetched
+# from Google's mirror of Maven Central instead, checked against the same SHA-256.
+#
 # Needs curl, unzip and sha256sum. Any checksum mismatch exits non-zero and
 # leaves nothing in <dir>.
 set -euo pipefail
@@ -28,6 +39,7 @@ EPUBCHECK_SHA256=33350c61038e71dfb3d45a76aed04bf5481e6d5500cb780f6e98db8bbd15a28
 EPUBCHECK_MAIN_CLASS=com.adobe.epubcheck.tool.Checker
 
 MAVEN_CENTRAL=https://repo1.maven.org/maven2
+MAVEN_CENTRAL_MIRROR=https://maven-central.storage-download.googleapis.com/maven2
 
 # <artifact in lib/>|<Maven Central path of the replacement>|<its SHA-256>
 # The artifact name matches the bundled jar as `<artifact>-<digit>*.jar`.
@@ -42,18 +54,48 @@ PATCHED_JARS=(
 )
 
 dest="${1:?usage: fetch-epubcheck.sh <dir>}"
+downloads="${EPUBCHECK_DOWNLOADS:-}"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
-# Maven Central rate-limits (429): curl retries that, and any other failure, backing off exponentially (or as a
-# Retry-After header asks), for at most ten minutes a file.
+# fetch <out> <url> [<url>…]: each source in turn. curl retries a rate limit (429) and any other failure, backing off
+# exponentially (or as a Retry-After header asks): two minutes on a source with another after it, ten on the last.
 fetch() {
-  curl -fsSL --retry 12 --retry-max-time 600 --retry-all-errors -o "$2" "$1"
+  local out="$1"
+  shift
+  while [ $# -gt 1 ]; do
+    curl -fsSL --retry 5 --retry-max-time 120 --retry-all-errors -o "$out" "$1" && return 0
+    echo "fetch-epubcheck: $1 failed; trying the next source" >&2
+    shift
+  done
+  curl -fsSL --retry 12 --retry-max-time 600 --retry-all-errors -o "$out" "$1"
 }
 
-fetch "https://github.com/w3c/epubcheck/releases/download/v${EPUBCHECK_VERSION}/epubcheck-${EPUBCHECK_VERSION}.zip" "$work/epubcheck.zip"
-echo "${EPUBCHECK_SHA256}  $work/epubcheck.zip" | sha256sum -c -
-unzip -q "$work/epubcheck.zip" -d "$work/x"
+# obtain <out> <sha256> <url> [<url>…]: <out> verified against <sha256>, from the kept downloads when a copy there
+# passes the check, else fetched (and then kept). The check runs on every path; a failure after a fetch exits.
+obtain() {
+  local out="$1" sha="$2" name
+  name="$(basename "$out")"
+  shift 2
+  if [ -n "$downloads" ] && [ -f "$downloads/$name" ]; then
+    cp "$downloads/$name" "$out"
+    if echo "${sha}  $out" | sha256sum -c - >/dev/null 2>&1; then
+      echo "fetch-epubcheck: $name from the kept downloads (checksum verified)"
+      return 0
+    fi
+    echo "fetch-epubcheck: the kept $name fails its checksum; fetching it again" >&2
+    rm -f "$out" "$downloads/$name"
+  fi
+  fetch "$out" "$@"
+  echo "${sha}  $out" | sha256sum -c -
+  if [ -n "$downloads" ]; then
+    mkdir -p "$downloads"
+    cp "$out" "$downloads/$name"
+  fi
+}
+
+obtain "$work/epubcheck-${EPUBCHECK_VERSION}.zip" "${EPUBCHECK_SHA256}" "https://github.com/w3c/epubcheck/releases/download/v${EPUBCHECK_VERSION}/epubcheck-${EPUBCHECK_VERSION}.zip"
+unzip -q "$work/epubcheck-${EPUBCHECK_VERSION}.zip" -d "$work/x"
 unpacked="$work/x/epubcheck-${EPUBCHECK_VERSION}"
 test -f "$unpacked/epubcheck.jar"
 
@@ -61,8 +103,7 @@ mkdir -p "$work/jars"
 for entry in "${PATCHED_JARS[@]}"; do
   IFS='|' read -r artifact jarpath sha <<<"$entry"
   file="$(basename "$jarpath")"
-  fetch "${MAVEN_CENTRAL}/${jarpath}" "$work/jars/$file"
-  echo "${sha}  $work/jars/$file" | sha256sum -c -
+  obtain "$work/jars/$file" "$sha" "${MAVEN_CENTRAL}/${jarpath}" "${MAVEN_CENTRAL_MIRROR}/${jarpath}"
   # Exactly one bundled jar of the artifact is replaced (httpcore5-[0-9]* never matches httpcore5-h2).
   shopt -s nullglob
   old=("$unpacked/lib/${artifact}-"[0-9]*.jar)

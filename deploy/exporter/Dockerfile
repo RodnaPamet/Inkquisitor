@@ -46,10 +46,18 @@ RUN node scripts/build-worker.mjs
 RUN npm prune --omit=dev
 
 # ─── Stage 3: EPUBCheck, pinned and verified ───────────────
+# The downloads the script may reuse (#128): EMPTY here, so a plain build fetches
+# everything. The App images workflow replaces this stage with a named build
+# context (`--build-context epubcheck-downloads=<dir>`) holding the files it kept
+# in the Actions cache; the script checks each against its SHA-256 either way.
+FROM scratch AS epubcheck-downloads
+
 FROM node:24-alpine AS epubcheck
 RUN apk add --no-cache bash curl unzip
 # The version and SHA-256 live in the script alone (CI's Test job runs it too).
 COPY scripts/fetch-epubcheck.sh /tmp/fetch-epubcheck.sh
+COPY --from=epubcheck-downloads / /tmp/epubcheck-downloads/
+ENV EPUBCHECK_DOWNLOADS=/tmp/epubcheck-downloads
 RUN bash /tmp/fetch-epubcheck.sh /opt/epubcheck && test -f /opt/epubcheck/epubcheck.jar
 
 # ─── Stage 4: Runner ──────────────────────────────────────
