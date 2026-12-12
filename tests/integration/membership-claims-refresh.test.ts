@@ -13,7 +13,9 @@ import { MEMBERSHIP_CLAIMS_MAX_AGE_SECONDS } from '@/lib/auth/claims-age';
 import { runWritingSessionCookie } from '@/lib/auth/claims-refresh';
 import { runWithoutRls } from '@/lib/db/rls-middleware';
 import { restoreWorkspace } from '@/app-layer/usecases/workspace-deletion';
-import { addMember, createAccount, providerAccountFor } from '../helpers/workspaces';
+import { holdsAdmittedWorkspace } from '@/app-layer/context';
+import { TEST_BILLING_ENV } from '../helpers/fake-stripe';
+import { addMember, createAccount, createBareUser, providerAccountFor } from '../helpers/workspaces';
 
 afterAll(() => prisma.$disconnect());
 
@@ -105,4 +107,36 @@ it('a bumped sessionVersion still THROWS on a stale pass', async () => {
     const token = await signIn(me);
     await prisma.user.update({ where: { id: me.userId }, data: { sessionVersion: { increment: 1 } } });
     await expect(routePass(age(token))).rejects.toMatchObject({ reason: 'session_version_bumped' });
+});
+
+describe('the no-workspace page refreshes only for a workspace the layout would admit', () => {
+    const SAAS_KEYS = Object.keys(TEST_BILLING_ENV).filter((k) => k !== 'NODE_ENV') as Array<Exclude<keyof typeof TEST_BILLING_ENV, 'NODE_ENV'>>;
+    beforeAll(() => {
+        for (const k of SAAS_KEYS) process.env[k] = TEST_BILLING_ENV[k];
+    });
+    afterAll(() => {
+        for (const k of SAAS_KEYS) delete process.env[k];
+    });
+    const setPlan = (workspaceId: string, plan: 'FREE' | 'PRO') =>
+        runWithoutRls({ reason: 'test' }, (db) =>
+            db.billingAccount.upsert({ where: { workspaceId }, create: { workspaceId, plan, status: plan === 'FREE' ? 'NONE' : 'ACTIVE' }, update: { plan } }),
+        );
+
+    it('a full member: yes; none at all, or only a deleted workspace: no', async () => {
+        const me = await createAccount();
+        expect(await holdsAdmittedWorkspace(me.userId)).toBe(true);
+        expect(await holdsAdmittedWorkspace((await createBareUser()).id)).toBe(false);
+        await markDeleted(me.workspaceId);
+        expect(await holdsAdmittedWorkspace(me.userId)).toBe(false);
+    });
+
+    it('a collaborator past a downgrade: no, as the layout refuses it; on a plan with collaborators: yes', async () => {
+        const owner = await createAccount();
+        const editor = await createBareUser();
+        await prisma.workspaceMembership.create({ data: { workspaceId: owner.workspaceId, userId: editor.id, role: 'READER', collaboratorKind: 'EDITOR' } });
+        await setPlan(owner.workspaceId, 'FREE');
+        expect(await holdsAdmittedWorkspace(editor.id)).toBe(false);
+        await setPlan(owner.workspaceId, 'PRO');
+        expect(await holdsAdmittedWorkspace(editor.id)).toBe(true);
+    });
 });

@@ -26,7 +26,7 @@ jest.mock('@/app-layer/usecases/sign-up', () => ({
 }));
 
 import { authOptions } from '@/auth';
-import { MEMBERSHIP_CLAIMS_MAX_AGE_SECONDS, claimsAreStale } from '@/lib/auth/claims-age';
+import { CLAIMS_CLOCK_SKEW_TOLERANCE_SECONDS, MEMBERSHIP_CLAIMS_MAX_AGE_SECONDS, claimsAreStale } from '@/lib/auth/claims-age';
 import { passWritesSessionCookie, runWritingSessionCookie } from '@/lib/auth/claims-refresh';
 import { refreshMembershipClaims } from '@/lib/auth/membership-claims';
 import { SessionRevokedError } from '@/lib/auth/session-revoked';
@@ -149,13 +149,27 @@ describe('the jwt callback re-reads membership claims by age (#12)', () => {
 });
 
 describe('the pieces', () => {
-    it('claimsAreStale: by age; no read time, or one in the future, is stale', () => {
+    it('claimsAreStale: by age; no read time is stale', () => {
         const t = 1_000_000;
         expect(claimsAreStale(t - MEMBERSHIP_CLAIMS_MAX_AGE_SECONDS + 1, t)).toBe(false);
         expect(claimsAreStale(t - MEMBERSHIP_CLAIMS_MAX_AGE_SECONDS, t)).toBe(true);
         expect(claimsAreStale(undefined, t)).toBe(true);
         expect(claimsAreStale(Number.NaN, t)).toBe(true);
-        expect(claimsAreStale(t + 60, t)).toBe(true);
+    });
+
+    it('claimsAreStale: a read time a little in the future is clock skew (fresh); further ahead is stale', () => {
+        const t = 1_000_000;
+        expect(CLAIMS_CLOCK_SKEW_TOLERANCE_SECONDS).toBe(60);
+        expect(claimsAreStale(t + 1, t)).toBe(false);
+        expect(claimsAreStale(t + CLAIMS_CLOCK_SKEW_TOLERANCE_SECONDS, t)).toBe(false);
+        expect(claimsAreStale(t + CLAIMS_CLOCK_SKEW_TOLERANCE_SECONDS + 1, t)).toBe(true);
+        expect(claimsAreStale(t + 3600, t)).toBe(true);
+    });
+
+    it('a web process whose clock is behind the token reads nothing on the session route', async () => {
+        const token = tokenReadAt(now() + 30);
+        await runWritingSessionCookie(() => jwt({ token }));
+        expect(findUnique).not.toHaveBeenCalled();
     });
 
     it('passWritesSessionCookie is true only inside runWritingSessionCookie, across awaits', async () => {

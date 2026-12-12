@@ -15,12 +15,19 @@
 export const MEMBERSHIP_CLAIMS_MAX_AGE_SECONDS = 5 * 60;
 
 /**
+ * How far in the future a read time may sit and still count as fresh: web processes' clocks differ by a little, and a
+ * process whose clock is behind the one that stamped the token must not re-read on every session-route pass.
+ */
+export const CLAIMS_CLOCK_SKEW_TOLERANCE_SECONDS = 60;
+
+/**
  * True when claims read at `readAt` (seconds since the epoch, as the token stores it) are due to be read again at
- * `nowSeconds`. Claims with no read time (a token minted before #12) are due. A read time in the future (a clock moved
- * back) is due too: an age that cannot be trusted is not fresh.
+ * `nowSeconds`. Claims with no read time (a token minted before #12) are due. A read time up to
+ * `CLAIMS_CLOCK_SKEW_TOLERANCE_SECONDS` in the future is clock skew and fresh; one further ahead (a clock moved back)
+ * is due: an age that cannot be trusted is not fresh.
  */
 export function claimsAreStale(readAt: number | undefined, nowSeconds: number): boolean {
     if (typeof readAt !== 'number' || !Number.isFinite(readAt)) return true;
-    if (readAt > nowSeconds) return true;
+    if (readAt > nowSeconds) return readAt - nowSeconds > CLAIMS_CLOCK_SKEW_TOLERANCE_SECONDS;
     return nowSeconds - readAt >= MEMBERSHIP_CLAIMS_MAX_AGE_SECONDS;
 }

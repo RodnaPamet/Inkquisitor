@@ -24,9 +24,10 @@ Three parts:
    mounts no `<SessionProvider>`. So a stale re-read is done ONLY on NextAuth's own route (`runWritingSessionCookie`
    around the handler, `passWritesSessionCookie()` in the callback; `claims-refresh.ts`), and `SessionClaimsKeeper`
    (in `WorkspaceAppShell`) reads that route on mount, on focus or visibility and once an age while a page is open,
-   throttled to once an age per browser in `localStorage`. On `/no-workspace`, when the database lists a live
-   workspace for the person, it asks for an update at once, so "Home" reaches a workspace the claim merely had not
-   caught up with. While the app is open the cookie's claims are at most about two ages old.
+   throttled to once an age per browser in `localStorage`. On `/no-workspace`, when the person holds a membership the
+   workspace layout would admit (`holdsAdmittedWorkspace`: a live workspace, and a collaborator only while the plan
+   includes collaborators — the layout's own `assertCollaboratorPlan`), it asks for an update at once, so "Home"
+   reaches a workspace the claim merely had not caught up with. While the app is open the cookie's claims are at most about two ages old.
 
 ## Files
 
@@ -53,8 +54,22 @@ Three parts:
   lets a database blip through. An explicit update used to throw on a failed read, which signed the browser out.
 - **Session-route calls are serialised in the page.** Each response rewrites the whole cookie, so a read that answers
   after a later update would put the older claims back.
-- **The no-workspace update only when the database lists a workspace.** A person with none (all deleted) gets the
-  ordinary throttled read, so a restore clicked at once never races a mount-time update.
+- **The no-workspace update only for a workspace the layout would admit.** A person with none (all deleted) gets the
+  ordinary throttled read, so a restore clicked at once never races a mount-time update; and a collaborator past a
+  plan downgrade, whom the layout refuses, does not send an explicit update on every visit.
+- **Clock skew.** A read time up to `CLAIMS_CLOCK_SKEW_TOLERANCE_SECONDS` (60 s) in the future is fresh, so a web
+  process whose clock is a little behind the one that stamped the token does not re-read on every session-route pass;
+  further ahead is stale (a clock moved back).
 - **Inflect-compliance gates its re-read on the session row's `lastActiveAt` touch.** Here the session route is the
   only pass whose result persists, so the gate is the route itself; the row touch would let a server read spend the
   one read of the interval and leave the cookie stale.
+
+## Limits
+
+- **The cross-tab race.** Session-route calls are serialised within one page only. A plain read from another tab that
+  left with the old cookie can answer after this tab's explicit update and rewrite the cookie with the older claims
+  (each response sets the whole cookie). It heals on the next update or the next stale read, at most an age later; the
+  database check in the layout and `getWorkspaceCtx` is unaffected.
+- **Non-browser clients.** Nothing runs `SessionClaimsKeeper` for a client that is not a page of the app, so a removed
+  member's JWT keeps the slug until it expires. The proxy's pre-filter then passes the slug and `getWorkspaceCtx`
+  refuses it (404): the database stays the authority, as it was before #12.
