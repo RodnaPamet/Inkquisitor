@@ -26,7 +26,7 @@ import { ContinuityDiscovery, ContinuityRunRepository } from '@/app-layer/reposi
 import type { JobName, JobPayload } from '@/app-layer/jobs/types';
 import { servedWorkspace } from '@/app-layer/jobs/workspace-isolation';
 import { CONTINUITY_DISPATCH_MAX, CONTINUITY_PASSED_OVER_RETRY_MS, continuityNightKey, STALE_CONTINUITY_RUN_MS } from '@/lib/continuity/vocabulary';
-import { runInWorkspaceContext, runWithoutRls } from '@/lib/db/rls-middleware';
+import { runInWorkspaceContext, runWithoutRls, jobScope } from '@/lib/db/rls-middleware';
 import { logger } from '@/lib/observability/logger';
 
 export interface ContinuityDispatchDeps {
@@ -62,7 +62,7 @@ export async function executeContinuityDispatch(deps: ContinuityDispatchDeps = {
     );
     result.due = due.length;
     for (const book of due) {
-        const scope = { workspaceId: book.workspaceId, requestId: randomUUID() };
+        const scope = jobScope(book.workspaceId);
         const created = await servedWorkspace('continuity-dispatch', { workspaceId: book.workspaceId, bookId: book.bookId }, async (): Promise<{ id: string } | 'ALREADY_TONIGHT'> => {
             try {
                 return await runInWorkspaceContext(scope, async (db) => {

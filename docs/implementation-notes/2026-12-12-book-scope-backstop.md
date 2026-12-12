@@ -6,98 +6,149 @@ Phase 7.3 (D46) holds a collaborator to the books its membership was granted, in
 `getWorkspaceCtx` answers 404 for a route naming another book, and `requireBook` and its siblings ask again. Row-level
 security isolated workspaces, not books, so a usecase that read a book-keyed row by id without going through those
 helpers reached an ungranted book of the same workspace. The 7.3 review found it; this change puts the scope in the
-database as well.
+type system and in the database, and both FAIL CLOSED.
+
+The first version (9075133) bound `app.book_scope` from an optional `ctx.bookScope`, `'*'` when absent, and the
+policies took the setting on trust: a collaborator's context spread into a new object without its scope, or a job
+built for one by hand, read every book. The owner asked (2026-12-12) for the scope to fail closed in two layers, and
+an independent review of 9075133 found two blocking defects; all of it is folded in here.
 
 ```
-ctx.bookScope ──► runInWorkspaceContext ──► SET LOCAL ROLE app_user
-   null / absent        set_config('app.workspace_id', …)
-   [id, …]              set_config('app.book_scope', '*' | 'id1,id2' | '', true)
-   []                                │
-                                     ▼
-          workspace_isolation  OR  superuser_bypass      (PERMISSIVE: which workspace)
-                          AND
-                      book_scope                          (RESTRICTIVE: which books)
+membership row (DB) ──► memberContext ──► ctx.bookScope : BookScope (REQUIRED)
+                                              ALL_BOOKS { reason: FULL_MEMBER | JOB | WORKSPACE_PROVISIONING | WORKSPACE_RESTORE }
+                                              BOOKS     { ids }
+                                    │
+                runInWorkspaceContext: bookScopeSetting (refuses a malformed scope or id; no transaction opens)
+                                    │
+             SET LOCAL ROLE app_user; app.workspace_id, app.book_scope ('*' | 'id1,id2' | ''), app.user_id ('' = none)
+                                    │
+   workspace_isolation OR superuser_bypass   AND   book_scope (RESTRICTIVE) over app_book_scope():
+                                                     no person / full member → the claim
+                                                     collaborator           → its grants ∩ the claim
+                                                     a stranger             → no book
 ```
 
-`book_scope` is one policy per book-scoped table, `AS RESTRICTIVE` so PostgreSQL ANDs it with the permissive pair and
-it can only narrow. Three kinds of table, derived from the schema by `tests/helpers/book-scope.ts`:
+**Layer 1, the type.** `WorkspaceRequestContext.bookScope` and `WorkspaceScope.bookScope` are a required
+discriminated `BookScope` (`src/lib/db/book-scope.ts`), so a context built without one fails `tsc`. Every-book is
+constructed in exactly four places — `memberContext` (via `membershipBookScope`, which calls `fullMemberBookScope`
+only for a membership row with no `collaboratorKind`, and that function throws for one), `jobScope`,
+`bindWorkspaceInTransaction` (sign-up) and the workspace restore — and `tests/guards/book-scope-construction.test.ts`
+holds them there. Every dispatcher's `{ workspaceId, requestId }` became `jobScope(workspaceId)`; the two jobs that
+acted as a borrowed OWNER or EDITOR (the continuity check's actor, the bible-facts backfill) now build that member's
+context through `memberContext`; the lifecycle email reads the reminder's element name under the member's own
+`memberScope`; the invitation's redemption binds no person and exactly the invitation's books (the membership it
+writes does not exist yet). `bookScopeSetting` checks the value again at run time, so a scope assembled around the
+constructors (a cast, a JSON body) is refused before a transaction opens.
 
-- `Book`, on its own id;
-- every scoped table with a `bookId` (65 of them): in scope, or NULL (a row of no book);
-- every scoped table with no `bookId` reached through a REQUIRED parent (14: fields, relation fields, map snapshots,
-  citations, weak points, compactions, rounds, answers, prose findings, research citations and proposal findings,
-  sources, chunks, fact provenance): the parent row is visible, which the parent's own `book_scope` decides.
+**Layer 2, the database.** `app_book_scope()` is the EFFECTIVE scope: the claim narrowed by the acting person's
+membership of the bound workspace, read from `app.user_id`. A `'*'` arriving for a collaborator is narrowed to its
+`MembershipBookGrant` rows; a person who is no member reaches nothing; only a no-person `'*'` (a job) is taken as
+claimed. The claim's list is exact: `'*'` means every book only as the whole setting, every `'*'` and empty entry is
+removed from a list, and a row passes by exact element equality (`ARRAY[book, '*'] && scope`), never a prefix,
+pattern or substring. The function is read through a scalar subquery, an InitPlan, once per statement.
+
+`book_scope` is one RESTRICTIVE policy per book-scoped table, four kinds derived from the schema by
+`tests/helpers/book-scope.ts`: `Book`; every table with a `bookId` (NULL passes, except where guards apply); every
+table reached through a REQUIRED parent (the parent row must be visible); and `MembershipBookGrant`, which cannot read
+`app_book_scope()` without recursing, so it is held by the membership (readable by its own person or a no-person /
+full-member context within its claim; writable only by the latter).
+
+**Two deploys.** The policies make an unset `app.book_scope` see no book row, and the release before this never sets
+it; an apply runs `prisma migrate deploy` before the new containers start. So deploy 1 (`wip/book-scope-rls`) is the
+code and its tests, binding the settings, with no migration; deploy 2 (`wip/book-scope-rls-policies`, cut from it) is
+the migration `20261219120000_book_scope_backstop` and the tests that need it, shipped once deploy 1 is serving. A
+rollback past deploy 1 needs the policies dropped first (`docs/deployment.md`, "Releasing").
 
 ## Cost
 
-Measured at the roadmap's load sizes (`npm run test:load`: 2,000 elements, 20,000 versions, a 150,000-word manuscript,
-10,000 facts), each configuration on a fresh database, interleaved, twice, on a shared and noisy host. p95 in ms; the
-owner runs are a full member's context, the scoped runs the same reads with `bookScope` naming the test's books (a
-collaborator granted them):
+Measured at the roadmap's load sizes (`npm run test:load`'s sizes: 2,000 elements, 20,000 versions, a 150,000-word
+manuscript, 10,000 facts), as a full member (the load tests' OWNER) and as a CO_AUTHOR made through the product's own
+invitation and redemption and granted the tests' books, so every read takes the collaborator's path (its membership
+and grants looked up once per statement). Each run on a FRESH database, interleaved, twice; the no-policy runs are the
+same code against a database whose `book_scope` policies and functions were dropped. p95 in ms, run 1 / run 2, host
+load about 1 on 4 cores:
 
-| page | no policy | policy, full member | policy, collaborator | bound |
-|---|---|---|---|---|
-| book page | 51 / 62 | 53 / 70 | 88 / 78 | 300 |
-| element page | 18 / 21 | 17 / 31 | 17 / 14 | 300 |
-| continuity page | 174 / 162 | 186 / 190 | 190 / 220 | 300 |
-| readiness page | 121 / 145 | 99 / 112 | 111 / 122 | 300 |
-| word search (common) | 512 / 570 | 524 / 580 | 607 / 533 | 1,000 |
+| page | no policy, member | policies, member | no policy, collaborator | policies, collaborator | bound |
+|---|---|---|---|---|---|
+| book page | 62 / 50 | 59 / 62 | 55 / 69 | 82 / 87 | 300 |
+| element page | 14 / 14 | 20 / 25 | 17 / 18 | 21 / 24 | 300 |
+| Continuity page | 159 / 188 | 200 / 219 | 191 / 193 | 220 / 230 | 300 |
+| Readiness page | 117 / 148 | 141 / 126 | 108 / 117 | 205 / 215 | 300 |
+| word search (common) | 533 / 511 | 534 / 555 | 520 / 543 | 538 / 545 | 1,000 |
+| word search (scenes) | 653 / 1,980 (one outlier) | 630 / 658 | 670 / 717 | 664 / 692 | 1,000 |
 
-For a full member the difference is inside the run-to-run noise; for a collaborator the book page and the continuity
-page cost a few tens of milliseconds more, well inside the bound. Per row (`count(*)` over a workspace, median of 15):
-a full member pays nothing measurable (11,000 facts 3.3 → 4.0 ms, 20,000 versions 2.9 → 3.1 ms); a collaborator pays
-the scope check (5.5 and 4.6 ms) and, on a child table, the parent probe (14,414 fields 3.8 → 24 ms, every field's
-element visible — the worst case). The statement counts the load tests pin did not move.
+The statement counts the load tests pin did not move (Continuity 36 at 1,000 and 10,000 facts, Readiness 35 at 4 and
+60 scenes, member and collaborator). A full member pays a few milliseconds a page; a collaborator pays the grant lookup
+and, on a child table, the parent probe per row: about 25 ms on the book page and 70 ms on the Readiness page, inside
+every bound.
+
+Two things the measurement found on the way, recorded because both would have shipped:
+
+- **The first fix of the book-library leak guarded all eleven of `StoryFact`'s links.** Planning a statement on
+  `StoryFact` or a child then took about 10 ms (each guard is a subquery the planner expands with its target's own
+  policy), and the Continuity page makes 36: +55 ms for a full member. Worse, a member's scan of 11,000 facts was
+  estimated past `jit_above_cost` and spent 2.3 s compiling (14 ms with JIT off). The guard is now the source alone,
+  and JIT is off in a workspace transaction (Decisions).
+- **A slow word search that is not this change's.** On a database reused across many load runs, word search took about
+  4 s with the policies in place. The cause is the relation-field sizing read in `book-search.ts`: with statistics
+  taken before the book exists (the load test's deliberate worst case) the planner joins `BibleElement` by workspace
+  and filters the relation's element per row (6,000,000 rows removed). The same plan and time come back as the
+  superuser with row-level security off entirely, so it is a statistics-dependent plan of the existing query, worth an
+  issue of its own (a `LATERAL … OFFSET 0` probe, as the board's read has); the fresh-database runs above do not meet it.
 
 ## Files
 
 | File | Role |
 |---|---|
-| `prisma/migrations/20261219120000_book_scope_backstop/migration.sql` | The 80 policies. |
-| `src/lib/db/rls-middleware.ts` | `bookScopeSetting`, `ALL_BOOKS_SCOPE`; `runInWorkspaceContext` binds `app.book_scope`, `bindWorkspaceInTransaction` binds `*`. |
-| `tests/helpers/book-scope.ts` | The population from the schema, the expected statement and the expected `pg_policies` text. |
-| `tests/helpers/prisma-schema-models.ts` | A relation records `references` and whether it is optional. |
-| `tests/helpers/rls-coverage.ts` | `book_scope` in the exact live comparison. |
-| `tests/guards/rls-migration-coverage.test.ts` | The exact statement per book-scoped table, refused anywhere else; the derivation's own test. |
-| `tests/integration/rls-coverage.test.ts` | Per table: scoped to the book sees all of its rows; scoped to another book, to none, or unbound sees none and cannot insert one. Negative controls: missing, PERMISSIVE, vacuous, no bypass term, a child without its own. |
-| `tests/integration/book-scope-rls.test.ts` | A real collaborator context with a forgotten check (repositories by id, the transaction client, raw SQL), a full member, a job, a share link, the series library, the setting. |
-| `docs/rls-workspace-isolation.md` | "Book scope". |
+| `src/lib/db/book-scope.ts` | `BookScope`, its constructors, `bookScopeSetting` (the run-time check), `BookScopeError`. |
+| `src/lib/db/rls-middleware.ts` | `WorkspaceScope.bookScope` required; `jobScope`; binds `app.book_scope` and `app.user_id`. |
+| `src/app-layer/types.ts`, `member-context.ts` | The required field; `membershipBookScope`, `memberScope`, `memberContext` from the membership row. |
+| `src/app-layer/usecases/*` | Every job scope through `jobScope`; the borrowed-member jobs through `memberContext`; the lifecycle email, the redemption, the restore, the share link, the audit writer. |
+| `src/app-layer/usecases/book-writability.ts` | The Pro-only assumption behind its plan-wide counts, beside the code. |
+| `tests/guards/book-scope-construction.test.ts` | Every-book built only where it may be. |
+| `tests/integration/book-scope-binding.test.ts` | Deploy 1: what each context states and binds, and every refusal before a transaction opens. |
+| `tests/unit/billing/plans.test.ts` | A plan with collaborators has no book limit. |
+| `prisma/migrations/20261219120000_book_scope_backstop/migration.sql` | Deploy 2: the three functions and 80 policies. |
+| `tests/helpers/book-scope.ts`, `prisma-schema-models.ts`, `rls-coverage.ts` | Deploy 2: the population, guards and exact statements from the schema. |
+| `tests/guards/rls-migration-coverage.test.ts`, `tests/integration/rls-coverage.test.ts`, `book-scope-rls.test.ts` | Deploy 2: the exact policies, the per-table proof, the forgotten-check and forged-scope suites. |
 
 ## Decisions
 
-- **The setting comes from the context, not from the database.** A policy could have looked up the caller's grants
-  itself (`app.user_id` and a subquery on `MembershipBookGrant`), independent of what the application hands it. It
-  was not: a job acting for the workspace carries a requester's user id without acting as that person, a share link
-  has no user at all, and a per-row grant lookup costs more than a setting. The context is built in one place
-  (`memberContext`), and the same context is what `requireBook` asks, so the two layers agree by construction. The
-  residual is a caller that copies a collaborator's context into a new object without `bookScope`: that object is
-  every book. Every such object today is a job's or the audit writer's, which act for the workspace.
-- **Unset fails closed; every book is said out loud.** `'*'` is the value for a full member and a job; an unbound
-  setting matches no book row, so a path that switches to `app_user` some other way (a test, a future helper) sees
-  nothing of a book rather than everything. `bindWorkspaceInTransaction` (sign-up) binds `'*'`.
-- **A comma-joined list, never an array cast.** `'*'::text[]` raises, and the planner may evaluate a stable
-  expression while estimating, so a cast could error even where the `'*'` term would have decided first.
-  `string_to_array` never raises. An id that is not a book id's shape is refused before anything is bound.
-- **The bypass term lives inside the restrictive policy.** A restrictive policy binds every role RLS binds, the owning
-  role included under FORCE, so without `role != 'app_user'` the sign-in, the discoveries and the purges would have
-  seen no book row.
-- **NULL passes.** A row with no book is the workspace's: the series library and its facts and vectors (a co-author
-  reads it, `series.view`), a workspace-wide model call, an onboarding row before a book. The application's
-  permissions govern those, as they did.
-- **Children are covered through their parent, not left out.** The first version scoped only the tables with a
-  `bookId`, and the API authorization suite answered it: a co-author asking for an ungranted book's source got a 500,
-  because the `Source` row stayed visible while its library vanished and Prisma's required relation came back null.
-  A child policy that asks for its parent keeps the two consistent, and the parent's policy decides. `EmbeddingTask`
-  has no parent (ids and a generation, no text) and stays workspace-level.
-- **For a full member the first term decides.** `'*'` is the first disjunct, and PostgreSQL evaluates an OR left to
-  right, stopping at the first true: a full member's row costs one comparison, and a child's parent subquery never
-  runs (its hashed SubPlan reads "never executed").
-- **The setting is read through InitPlans.** `(SELECT current_setting(…))` and `((SELECT string_to_array(…))::text[])`
-  are planned once per statement; the per-row form re-read and re-split the setting on every row. Measured on the
-  load database (median of 15, `count(*)` over the workspace): 11,000 facts read by a collaborator 5.9 ms → 2.9 ms,
-  by a full member 2.4 → 2.0 ms, against 1.6 ms with no policy at all. The cast is not decoration: `= ANY ((SELECT
-  …))` without it is the subquery form of ANY and does not parse as an array.
-- **No new bypass reason.** Every owning-role path already passes the policy by its role term.
-- **The live per-table proof reads rows by `ctid`, never through a join**, because several book tables have no `id`
-  (a grant, a link, a choice) and a join through the parent would apply the parent's policy and hide a child table
-  whose own policy is missing.
+- **The claim comes from the context, the verdict from the database.** The context still says which books it means
+  (a share link its one book, a redemption the invitation's), because a job and a share link have no person whose
+  grants the database could read. But a person's claim is checked against that person's membership, so the
+  application can no longer widen a collaborator by forgetting or forging its scope. The cost is one probe of the
+  membership's `(workspaceId, userId)` key per statement, and of its grants for a collaborator.
+- **A job's every-book claim is the residual.** With no person bound, the database cannot tell a real job from a
+  context that forgot its person; `jobScope` refuses a user id, and the construction guard holds who may build one.
+- **Unset fails closed, and so does every malformed value.** A missing scope, an unknown kind or reason, a job scope
+  with a person, an id with a comma or `*`: refused before a transaction opens. In SQL, `x,*`, `*,x`, ` *`, `**` and a
+  prefix of an id reach nothing.
+- **`StoryFact` guards its NULL rows.** Its CHECK forces `bookId` NULL on every source fact, a book library's
+  included, so "NULL passes" leaked one book's source facts to another book's collaborator (the review's second
+  defect). Its NULL-book row now passes only while its SOURCE is visible. Every nullable-`bookId` table that links to
+  another book-scoped table is classified (`NULL_BOOK_PLACED_BY` or `NULL_BOOK_MEANS_NO_BOOK`), and
+  `unclassifiedBookLinks` fails the guard for a new model that links to a book and is not book-scoped.
+- **One guard, not one per link.** The first fix guarded all eleven of `StoryFact`'s links. Each guard is a subquery
+  the planner expands with its target's policy into every statement on `StoryFact` and its children: about 10 ms of
+  planning per statement (the Continuity page makes 36), and a member's scan of 11,000 facts estimated past
+  `jit_above_cost`, spending 2.3 s compiling. Only the source places a NULL-book fact (the CHECK), so only the source
+  is asked; a series fact naming another book's element stays the series library's, as it was.
+- **JIT is off in a workspace transaction** (`set_config('jit', 'off', true)` beside the scope). A restrictive policy
+  with subqueries multiplies a scan's estimated cost by its row count, and the planner counts every arm of an OR, the
+  ones a full member's first term short-circuits included; past `jit_above_cost` (100,000 by default) PostgreSQL
+  compiles the expression, which on these predicates takes seconds for a scan that runs in milliseconds. These are
+  short OLTP statements that JIT never speeds up.
+- **Rows whose book was deleted and their key SET NULL pass for everyone** (`AiCallLog`, `OnboardingState`): ids,
+  numbers and codes, no author text. Accepted and documented rather than guarded.
+- **The grant table is held by the membership, not the scope.** Its policy cannot call `app_book_scope()` (the
+  function reads it), and a collaborator must never write a grant: USING and WITH CHECK differ there, and only there.
+- **The plan-wide book counts are left in the caller's scope**, with the reason beside the code: collaborators exist
+  only on plans with no book limit (`plans.test.ts` holds it), so the counts a collaborator's scope would narrow are
+  never read for one.
+- **Two deploys, not one migration with a permissive fallback.** A policy that read an unset setting as every book
+  would have let the release before it serve, and would have been fail-open for ever after.
+- **The setting is read through InitPlans**, `(SELECT app_book_scope())`; a per-row call would re-read the membership
+  per row. The child policies keep `'*' = ANY (…)` first, so a full member's child row never runs its parent probe.
+- **The live per-table proof reads rows by `ctid`**, never through a join, because several book tables have no `id`
+  and a join through the parent would hide a child table whose own policy is missing.

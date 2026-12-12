@@ -35,6 +35,7 @@
  *
  * `EMAILS=off` dispatches and sends nothing.
  */
+import { memberScope } from '@/app-layer/member-context';
 import { randomUUID } from 'node:crypto';
 import { logEvent } from '@/app-layer/events/audit';
 import { enqueue } from '@/app-layer/jobs/queue';
@@ -44,7 +45,7 @@ import { BookRepository } from '@/app-layer/repositories/book.repository';
 import { JobCursorRepository, fromCursor } from '@/app-layer/repositories/job-cursor.repository';
 import { LifecycleDiscoveryRepository, LifecycleEmailRepository, lifecycleBookScope } from '@/app-layer/repositories/lifecycle-email.repository';
 import { getTemplate } from '@/lib/bible/templates';
-import { runInWorkspaceContext, runWithoutRls, type PrismaTx } from '@/lib/db/rls-middleware';
+import { runInWorkspaceContext, runWithoutRls, type PrismaTx, jobScope } from '@/lib/db/rls-middleware';
 import { unsubscribeLinks } from '@/lib/email/links';
 import { hasProgress, sessionReminderEmail, weeklyProgressEmail, type ReminderTopic } from '@/lib/email/templates';
 import {
@@ -134,7 +135,7 @@ async function lastActivity(db: PrismaTx, workspaceId: string, member: { userId:
 
 /** One workspace's part of a tick: the ledger rows to queue (claimed now, or lost earlier). */
 export async function dispatchWorkspace(workspaceId: string, now: Date): Promise<{ claimed: string[]; requeued: string[] }> {
-    const scope = { requestId: randomUUID(), workspaceId };
+    const scope = jobScope(workspaceId);
     const members = await runInWorkspaceContext(scope, (db) => LifecycleEmailRepository.members(db, workspaceId, LIFECYCLE_MEMBERS_MAX));
     const recipients = await recipientsOf(members.map((m) => m.userId));
     const week = lastFullWeek(now);
@@ -235,7 +236,7 @@ async function topicOf(db: PrismaTx, workspaceId: string, bookScope: readonly st
 export async function runLifecycleEmail(payload: { workspaceId: string; emailId: string }, deps: LifecycleDeps = {}): Promise<LifecycleSendOutcome> {
     const now = deps.now ?? new Date();
     const { workspaceId } = payload;
-    const scope = { requestId: randomUUID(), workspaceId };
+    const scope = jobScope(workspaceId);
     // A workspace deleted since the row was queued is sent nothing (its jobs are removed at deletion; this is the
     // job that was already running, or one queued in the same moment). The row goes with the workspace's purge.
     const live = await runWithoutRls({ reason: 'lifecycle-email-discovery' }, (db) => LifecycleEmailRepository.workspaceIsLive(db, workspaceId));
@@ -263,9 +264,12 @@ export async function runLifecycleEmail(payload: { workspaceId: string; emailId:
     if (!contact.subscribed) return skip('UNSUBSCRIBED');
 
     const links = unsubscribeLinks(row.userId, category);
-    const built = await runInWorkspaceContext(scope, async (db): Promise<EmailMessage | LifecycleEmailReason> => {
-        const member = await LifecycleEmailRepository.membership(db, workspaceId, row.userId);
-        if (!member) return 'NOT_A_MEMBER';
+    const member = await runInWorkspaceContext(scope, (db) => LifecycleEmailRepository.membership(db, workspaceId, row.userId));
+    if (!member) return skip('NOT_A_MEMBER');
+    // What the email reads (a topic's element name, the week's counts) is read AS THE MEMBER, in their own book scope
+    // (issue #111): a collaborator's reminder can only name an element of a book it was granted, whatever the query.
+    const asMember = memberScope({ requestId: scope.requestId, userId: row.userId, workspaceId }, member);
+    const built = await runInWorkspaceContext(asMember, async (db): Promise<EmailMessage | LifecycleEmailReason> => {
         if (category === 'WEEKLY_PROGRESS') {
             const range = weekRangeOf(row.periodKey);
             if (!range) return 'NO_ACTIVITY';

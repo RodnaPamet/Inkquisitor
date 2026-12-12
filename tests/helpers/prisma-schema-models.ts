@@ -101,10 +101,6 @@ export interface SchemaRelation {
     target: string;
     /** The scalar FK columns, e.g. `['accessReviewId', 'tenantId']`. */
     fields: string[];
-    /** The target's columns they reference, position by position (`references: [...]`). */
-    references: string[];
-    /** True when the relation field's type carries `?` (the FK may be NULL). */
-    isOptional: boolean;
     /** `Cascade`, `Restrict`, `SetNull`, `NoAction`, `SetDefault`, or null when unwritten. */
     onDelete: string | null;
 }
@@ -196,11 +192,11 @@ function extractFirstBracketList(line: string): string[] | null {
  * Extract the `fields: [...]` list from a `@relation(...)` attribute,
  * or null if the relation carries no `fields:` arg (the back side).
  */
-function extractRelationFkList(line: string, key: 'fields' | 'references' = 'fields'): string[] | null {
+function extractRelationFkList(line: string): string[] | null {
     // `@relation(name: "x", fields: [a, b], references: [id, tid])`
     const m = line.match(/@relation\s*\(/);
     if (!m) return null;
-    const fieldsIdx = line.indexOf(`${key}:`, m.index);
+    const fieldsIdx = line.indexOf('fields:', m.index);
     if (fieldsIdx === -1) return null;
     const open = line.indexOf('[', fieldsIdx);
     if (open === -1) return null;
@@ -347,8 +343,6 @@ function parseModelBody(name: string, body: string): SchemaModel {
                 field: fieldName,
                 target: typeToken,
                 fields: fkList,
-                references: extractRelationFkList(line, 'references') ?? [],
-                isOptional,
                 onDelete: action ? action[1] : null,
             });
         }

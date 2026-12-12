@@ -38,7 +38,7 @@ import { servedWorkspace } from '@/app-layer/jobs/workspace-isolation';
 import { getEmbeddingProvider, MAX_EMBED_BATCH, vectorContentHash, type EmbeddingProvider } from '@/lib/ai/embeddings';
 import { decodeFieldValue, type FieldValue } from '@/lib/bible/field-values';
 import { plainBlock } from '@/lib/bible/text';
-import { runInWorkspaceContext, runWithoutRls } from '@/lib/db/rls-middleware';
+import { runInWorkspaceContext, runWithoutRls, jobScope } from '@/lib/db/rls-middleware';
 import { bibleFactsCallFloor } from '@/lib/facts/cost';
 import { bibleFactGate } from '@/lib/facts/record-gate';
 import {
@@ -115,7 +115,7 @@ export async function executeFactLayerDispatch(deps: DispatchDeps = {}): Promise
         for (const d of due) byWorkspace.set(d.workspaceId, [...(byWorkspace.get(d.workspaceId) ?? []), d]);
         const floor = (deps.callFloorMicroUsd ?? bibleFactsCallFloor)();
         for (const [workspaceId, rows] of byWorkspace) {
-            const scope = { workspaceId, requestId: randomUUID() };
+            const scope = jobScope(workspaceId);
             const marked = await servedWorkspace('fact-layer-dispatch', { workspaceId, step: 'extractions' }, () => runInWorkspaceContext(scope, async (db) => {
                 // AT THE CEILING, WAIT (owner decision, 2026-11-21): the month's own ledger (settled spend, live
                 // reservations and the least a call costs at worst) is asked BEFORE anything is queued. With no room,
@@ -202,7 +202,7 @@ export async function readEmbeddingItems(
 
 /** One workspace's oldest tasks: read the rows, embed what is still there, file the vectors, delete the tasks. */
 export async function embedWorkspaceTasks(workspaceId: string, provider: EmbeddingProvider | null, take: number): Promise<{ seen: number; embedded: number; dropped: number; failed: number }> {
-    const scope = { workspaceId, requestId: randomUUID() };
+    const scope = jobScope(workspaceId);
     const read = await runInWorkspaceContext(scope, async (db) => {
         const tasks = await EmbeddingTaskRepository.listForWorkspace(db, workspaceId, take);
         const ids = (model: string) => tasks.filter((t) => t.sourceModel === model).map((t) => t.sourceId);

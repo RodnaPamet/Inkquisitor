@@ -56,7 +56,7 @@ import {
     ResearchRunRepository,
     ResearchSourceRepository,
 } from '@/app-layer/repositories/research.repository';
-import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
+import { runInWorkspaceContext, type PrismaTx, jobScope, type WorkspaceScope } from '@/lib/db/rls-middleware';
 import { sameFieldValue, type FieldValue } from '@/lib/bible/field-values';
 import type { PackRecordMode } from '@/lib/interview/pack-records-config';
 import { logger } from '@/lib/observability/logger';
@@ -96,7 +96,7 @@ function emptyMetrics(extra: Partial<ResearchMetrics> = {}): Partial<ResearchMet
 }
 
 async function finish(
-    ctx: { workspaceId: string; requestId: string; userId?: string },
+    ctx: WorkspaceScope,
     run: { id: string; briefId: string; bookId: string },
     outcome: ResearchOutcome,
     metrics: Partial<ResearchMetrics> & Record<string, unknown>,
@@ -142,7 +142,7 @@ async function finish(
 
 /** Run one research run (the job's body). Returns whether it ran, and how it ended. */
 export async function executeResearchRun(payload: { workspaceId: string; runId: string }, deps: ResearchRunDeps = {}): Promise<{ ran: boolean; outcome: ResearchOutcome | null }> {
-    const scope = { workspaceId: payload.workspaceId, requestId: randomUUID() };
+    const scope = jobScope(payload.workspaceId);
 
     // 1. Claim: the run, the requester's current standing, the deployment.
     const claimed = await runInWorkspaceContext(scope, async (db) => {
@@ -164,12 +164,12 @@ export async function executeResearchRun(payload: { workspaceId: string; runId: 
     // FAILED CLAIM_EXPIRED (and the author may have dispatched again): it is ended
     // as it reads, never started late.
     if (effectiveRunState(run).outcome === 'CLAIM_EXPIRED') {
-        await finish({ ...scope, userId: claimed.ctx?.userId }, ref, 'CLAIM_EXPIRED', { errorCode: 'CLAIM_EXPIRED' });
+        await finish(claimed.ctx ?? scope, ref, 'CLAIM_EXPIRED', { errorCode: 'CLAIM_EXPIRED' });
         return { ran: true, outcome: 'CLAIM_EXPIRED' };
     }
     const ctx = claimed.ctx;
     if (!ctx || !ctx.permissions.bible.edit) {
-        await finish({ ...scope, userId: ctx?.userId }, ref, 'REQUESTER_NOT_PERMITTED', emptyMetrics());
+        await finish(ctx ?? scope, ref, 'REQUESTER_NOT_PERMITTED', emptyMetrics());
         return { ran: true, outcome: 'REQUESTER_NOT_PERMITTED' };
     }
     const unavailable = modelUnavailableReason();

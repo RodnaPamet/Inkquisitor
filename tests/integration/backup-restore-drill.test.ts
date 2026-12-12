@@ -17,10 +17,9 @@
  * the reason: an integration test never skips.
  */
 import { spawnSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
 import { createDatabase, prisma } from '@/lib/db';
-import { runInWorkspaceContext, runWithoutRls } from '@/lib/db/rls-middleware';
+import { jobScope, runInWorkspaceContext, runWithoutRls } from '@/lib/db/rls-middleware';
 import { verifyAuditChain } from '@/lib/audit/audit-writer';
 import { BibleFieldRepository } from '@/app-layer/repositories/bible.repository';
 import { ManuscriptSceneRepository } from '@/app-layer/repositories/manuscript.repository';
@@ -120,7 +119,7 @@ it('a dump restored into a fresh database brings one workspace back intact: encr
 
     // Row-level security isolates in the copy: another workspace's context reads none of it.
     const stranger = await createAccount();
-    const seen = await runInWorkspaceContext({ workspaceId: stranger.workspaceId, requestId: randomUUID() }, (tx) => tx.book.count({ where: { id: bookId } }), { client: restored }).catch(() => 'NO_KEY_IN_COPY');
+    const seen = await runInWorkspaceContext(jobScope(stranger.workspaceId), (tx) => tx.book.count({ where: { id: bookId } }), { client: restored }).catch(() => 'NO_KEY_IN_COPY');
     // The stranger was made after the dump, so the copy holds no key for it: read as app_user with its id bound instead.
     if (seen === 'NO_KEY_IN_COPY') {
         const n = await restored.$transaction(async (tx) => {

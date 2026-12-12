@@ -31,7 +31,7 @@ import { logEvent } from '@/app-layer/events/audit';
 import { BookRepository } from '@/app-layer/repositories/book.repository';
 import { fromCursor, JobCursorRepository } from '@/app-layer/repositories/job-cursor.repository';
 import { restoreCutoff } from '@/lib/bible/book-retention';
-import { runInWorkspaceContext, runWithoutRls } from '@/lib/db/rls-middleware';
+import { runInWorkspaceContext, runWithoutRls, jobScope } from '@/lib/db/rls-middleware';
 import { bookExportPrefix } from '@/lib/export/storage';
 import { getStorageProvider } from '@/lib/storage';
 import type { StorageProvider } from '@/lib/storage/types';
@@ -90,7 +90,7 @@ export async function purgeDeletedBooks(options: PurgeOptions = {}): Promise<Pur
     const reached = new Set(attempted.map((b) => b.workspaceId));
     const last = [...order].reverse().find((w) => reached.has(w));
     for (const book of attempted) {
-        const ctx = { workspaceId: book.workspaceId, requestId: randomUUID() };
+        const ctx = jobScope(book.workspaceId);
         try {
             await options.beforePurge?.(book);
             const purged = await runInWorkspaceContext(

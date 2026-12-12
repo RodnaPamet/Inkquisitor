@@ -42,6 +42,14 @@ describe('the plan table (D43 item 1, item 2)', () => {
     });
 });
 
+it('every plan that lets collaborators in has no book limit (issue #111: `bookWritability` counts the workspace’s books in the caller’s book scope)', () => {
+    // A collaborator's transaction sees only its granted books, so the plan-wide counts `bookWritability` makes would
+    // be wrong under it. They are never made: a collaborator acts only on a plan with COLLABORATORS, and such a plan
+    // has no book limit, so the read stops before counting. A plan that gave collaborators a book limit breaks that.
+    for (const plan of PLANS) if (planAllows(plan, 'COLLABORATORS')) expect(planLimit(plan, 'BOOKS')).toBeNull();
+    expect(PLANS.some((plan) => planAllows(plan, 'COLLABORATORS'))).toBe(true);
+});
+
 describe('the refusal’s wire format', () => {
     it('round-trips both kinds and refuses anything else', () => {
         const limit = planLimitDetails({ limit: 'BOOKS', plan: 'FREE', allows: 1, current: 1, unlockedBy: 'AUTHOR' });

@@ -12,7 +12,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { prisma } from '@/lib/db';
-import { runInWorkspaceContext, runWithoutRls } from '@/lib/db/rls-middleware';
+import { jobScope, runInWorkspaceContext, runWithoutRls } from '@/lib/db/rls-middleware';
 import { resolveWorkspaceMembership } from '@/app-layer/context';
 import { closeQueue, enqueue, getQueue, removeWorkspaceJobs } from '@/app-layer/jobs/queue';
 import { createBook, deleteBook } from '@/app-layer/usecases/books';
@@ -112,7 +112,7 @@ describe('asking for the deletion', () => {
 
     it('app_user can never delete a workspace row', async () => {
         const a = await createAccount();
-        await expect(runInWorkspaceContext({ workspaceId: a.workspaceId, requestId: randomUUID() }, (db) => db.workspace.deleteMany({ where: { id: a.workspaceId } }))).rejects.toThrow(/WORKSPACE_DELETE_BY_PURGE_ONLY/);
+        await expect(runInWorkspaceContext(jobScope(a.workspaceId), (db) => db.workspace.deleteMany({ where: { id: a.workspaceId } }))).rejects.toThrow(/WORKSPACE_DELETE_BY_PURGE_ONLY/);
     });
 });
 
@@ -248,7 +248,7 @@ describe('the purge, 30 days on', () => {
         ).rejects.toThrow(/append-only/);
         await expect(prisma.$executeRaw`TRUNCATE "AuditLog"`).rejects.toThrow(/append-only/);
         // The platform record is append-only too, and no workspace context can read it.
-        await expect(runInWorkspaceContext({ workspaceId: a.workspaceId, requestId: randomUUID() }, (db) => db.purgedWorkspace.count())).rejects.toThrow(/permission denied/);
+        await expect(runInWorkspaceContext(jobScope(a.workspaceId), (db) => db.purgedWorkspace.count())).rejects.toThrow(/permission denied/);
     });
 
     it('keeps the account of a requester who joined another workspace meanwhile', async () => {

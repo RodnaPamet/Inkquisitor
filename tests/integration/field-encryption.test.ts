@@ -16,7 +16,7 @@ import { runWithDbContext } from '@/lib/db/db-context';
 import { DecryptIntegrityError } from '@/lib/db/encryption-middleware';
 import { ENCRYPTED_FIELDS } from '@/lib/security/encrypted-fields';
 import { encryptField } from '@/lib/security/encryption';
-import { createAccount, createBareUser, uniqueEmail } from '../helpers/workspaces';
+import { createAccount, createBareUser, uniqueEmail, MEMBER_SCOPE } from '../helpers/workspaces';
 
 const db = createDatabase(process.env.DATABASE_URL, { manifest: { Workspace: ['name'] } });
 // Two clients: the test one, and the singleton the fixtures write through.
@@ -31,7 +31,7 @@ beforeAll(async () => {
     b = await createAccount();
 });
 
-const ctxOf = (acc: typeof a) => ({ workspaceId: acc.workspaceId, userId: acc.userId, requestId: 'enc-test' });
+const ctxOf = (acc: typeof a) => ({ workspaceId: acc.workspaceId, userId: acc.userId, requestId: 'enc-test', bookScope: MEMBER_SCOPE });
 
 async function rawWorkspaceName(id: string): Promise<string> {
     const rows = await prisma.$queryRaw<Array<{ name: string }>>`SELECT "name" FROM "Workspace" WHERE "id" = ${id}`;

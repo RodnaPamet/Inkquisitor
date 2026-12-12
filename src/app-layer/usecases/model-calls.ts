@@ -133,7 +133,7 @@ export async function nightShareStop(db: PrismaTx, ctx: Pick<WorkspaceRequestCon
  * The ledger of one workspace, over `AiCallLog`, `AiSpendMonth` and `AiSpendReservation` (and a purpose's shares,
  * when given: each is held under the spend lock with the reservation, so concurrent calls cannot pass one together).
  */
-export function workspaceAiLedger(ctx: Pick<WorkspaceRequestContext, 'workspaceId' | 'requestId' | 'userId'>, share?: NightlyShare | readonly NightlyShare[]): AiLedger {
+export function workspaceAiLedger(ctx: Pick<WorkspaceRequestContext, 'workspaceId' | 'requestId' | 'userId' | 'bookScope'>, share?: NightlyShare | readonly NightlyShare[]): AiLedger {
     const shares = sharesOf(share);
     return {
         async reserve(request) {

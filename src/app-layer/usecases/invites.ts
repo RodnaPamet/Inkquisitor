@@ -56,7 +56,7 @@ import {
     isCollaboratorKind,
     type CollaboratorKind,
 } from '@/lib/collaboration/vocabulary';
-import { runInWorkspaceContext, runWithoutRls, type PrismaTx } from '@/lib/db/rls-middleware';
+import { runInWorkspaceContext, runWithoutRls, type PrismaTx, booksScope } from '@/lib/db/rls-middleware';
 import { emailBaseUrl } from '@/lib/email/links';
 import { inviteEmail } from '@/lib/email/templates';
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@/lib/errors/types';
@@ -288,8 +288,13 @@ export async function redeemInvite(ctx: UserRequestContext, token: string): Prom
     if (invite.acceptedAt) refuse('INVITE_USED');
     if (!isCollaboratorKind(invite.collaboratorKind)) refuse('INVITE_NOT_FOUND', 'NOT_FOUND');
     const kind = invite.collaboratorKind;
+    // Issue #111: redemption is the product acting on a verified invitation, not the redeemer acting in the workspace
+    // (it is no member until the membership below is written). So its transaction binds NO person and reaches exactly
+    // the invitation's books (read to see which are still live, and granted): the database admits a grant written for
+    // a person only from such a context or a full member's, never from the collaborator's own. The audit rows still
+    // name the redeemer (`scope`).
     const scope = { workspaceId: invite.workspaceId, requestId: ctx.requestId, userId: ctx.userId };
-    return runInWorkspaceContext(scope, async (db) => {
+    return runInWorkspaceContext({ workspaceId: invite.workspaceId, requestId: ctx.requestId, bookScope: booksScope(invite.bookIds) }, async (db) => {
         await InviteRepository.lockCollaborators(db, invite.workspaceId);
         await assertFeature(db, scope, 'COLLABORATORS');
         if (await MembershipRepository.findForUser(db, invite.workspaceId, ctx.userId)) refuse('ALREADY_MEMBER');

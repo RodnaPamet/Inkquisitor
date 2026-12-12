@@ -68,7 +68,7 @@ import { WorkspaceRepository } from '@/app-layer/repositories/workspace.reposito
 import type { BibleKind } from '@/lib/bible/kinds';
 import { parseRelationSnapshot } from '@/lib/bible/relation-snapshot';
 import { parseSnapshot } from '@/lib/bible/snapshot';
-import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
+import { runInWorkspaceContext, type PrismaTx, jobScope, type WorkspaceScope } from '@/lib/db/rls-middleware';
 import { nameKey } from '@/lib/enrichment/validate';
 import { RateLimitedError } from '@/lib/errors/types';
 import { claimKey } from '@/lib/facts/claim-key';
@@ -104,7 +104,6 @@ import {
 } from '@/lib/facts/vocabulary';
 import type { PackRecordMode } from '@/lib/interview/pack-records-config';
 import { logger } from '@/lib/observability/logger';
-import { getPermissionsForRole } from '@/lib/permissions';
 import { memberContext } from '@/app-layer/member-context';
 import { memberMayStillAct } from './entitlements';
 import { chargeModelCalls } from '@/lib/security/model-call-rate-limit';
@@ -190,7 +189,7 @@ function statusOf(outcome: FactExtractionOutcome): FactExtractionStatus {
 }
 
 async function end(
-    scope: { workspaceId: string; requestId: string; userId?: string },
+    scope: WorkspaceScope,
     row: FactExtractionRow,
     outcome: FactExtractionOutcome,
     metrics: Partial<RunMetrics>,
@@ -230,7 +229,7 @@ interface Looked {
 }
 
 /** Step 1 (the header): the row, and why it is not run, if it is not. */
-async function look(db: PrismaTx, scope: { workspaceId: string; requestId: string }, extractionId: string): Promise<Looked | null> {
+async function look(db: PrismaTx, scope: WorkspaceScope, extractionId: string): Promise<Looked | null> {
     const row = await FactExtractionRepository.find(db, scope.workspaceId, extractionId);
     if (!row || row.status !== 'QUEUED') return null;
     const skip = (outcome: FactExtractionOutcome): Looked => ({ row, ctx: null, skip: outcome });
@@ -264,8 +263,9 @@ async function look(db: PrismaTx, scope: { workspaceId: string; requestId: strin
     if (row.origin === 'BACKFILL' && slug) {
         for (const role of ['OWNER', 'EDITOR'] as const) {
             const m = await MembershipRepository.oldestOfRole(db, scope.workspaceId, role);
-            const permissions = m ? getPermissionsForRole(m.role) : null;
-            if (m && permissions?.bible.edit) return { row, skip: null, ctx: { requestId: scope.requestId, userId: m.userId, workspaceId: scope.workspaceId, workspaceSlug: slug, role: m.role, permissions } };
+            // Built from the membership row as read (issue #111): its book scope is the row's, never assumed.
+            const ctx = m ? memberContext({ requestId: scope.requestId, userId: m.userId, workspaceId: scope.workspaceId, workspaceSlug: slug }, m) : null;
+            if (ctx?.permissions.bible.edit) return { row, skip: null, ctx };
         }
     }
     return skip('AUTHOR_NOT_PERMITTED');
@@ -444,7 +444,7 @@ export async function backfillShareStop(db: PrismaTx, ctx: Pick<WorkspaceRequest
 /** Run one extraction (the job's body). */
 export async function executeBibleFactExtraction(payload: { workspaceId: string; extractionId: string }, deps: BibleFactDeps = {}): Promise<Ended> {
     const now = deps.now ?? (() => new Date());
-    const scope = { workspaceId: payload.workspaceId, requestId: randomUUID() };
+    const scope = jobScope(payload.workspaceId);
     const metrics: RunMetrics = { sectionsChanged: 0, drafted: 0, kept: 0, refusals: {}, callIds: [], duplicatesInVersion: 0, modelOtherSubject: 0, calls: 0 };
 
     const looked = await runInWorkspaceContext(scope, (db) => look(db, scope, payload.extractionId));

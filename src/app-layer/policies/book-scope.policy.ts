@@ -1,8 +1,9 @@
 /**
  * The book scope (Phase 7.3, decision D46): a COLLABORATOR reaches only the books its membership was granted.
  *
- * A context's `bookScope` is null (or absent) for a full member and for a job acting for the workspace, and the exact
- * list of granted books for a collaborator; an EMPTY list reaches no book (zero is never "everything"). A book out of
+ * A context's `bookScope` (required, `src/lib/db/book-scope.ts`) is every book for a full member and for a job acting
+ * for the workspace, and the exact list of granted books for a collaborator; an EMPTY list reaches no book (zero is
+ * never "everything"). A book out of
  * scope is the SAME 404 as a book that does not exist, so a collaborator cannot probe which ids the workspace holds.
  *
  * Asked at three places, each a seam every path crosses:
@@ -20,12 +21,14 @@
  */
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { NotFoundError } from '@/lib/errors/types';
+import { bookIdsIn } from '@/lib/db/book-scope';
 
 type Scoped = Pick<WorkspaceRequestContext, 'bookScope'>;
 
 /** Whether the context may reach the book. */
 export function bookInScope(ctx: Scoped, bookId: string): boolean {
-    return ctx.bookScope === null || ctx.bookScope === undefined || ctx.bookScope.includes(bookId);
+    const ids = bookIdsIn(ctx.bookScope);
+    return ids === null || ids.includes(bookId);
 }
 
 /** Refuse a book out of scope with the 404 a missing book gets. */
@@ -35,7 +38,7 @@ export function assertBookInScope(ctx: Scoped, bookId: string): void {
 
 /** True for a context limited to some books (a collaborator). */
 export function isBookScoped(ctx: Scoped): boolean {
-    return ctx.bookScope !== null && ctx.bookScope !== undefined;
+    return bookIdsIn(ctx.bookScope) !== null;
 }
 
 /** The ids of `bookIds` the context may reach, in their order. */
