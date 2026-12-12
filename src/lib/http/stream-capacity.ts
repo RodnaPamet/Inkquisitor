@@ -35,8 +35,23 @@
 /** Per workspace. An author has one interview page and a research page open at most, normally. */
 export const MAX_STREAMS_PER_WORKSPACE = 4;
 
-/** Across all workspaces in this process. */
-export const MAX_STREAMS_GLOBAL = 32;
+/**
+ * Across all workspaces in this process. 128 by owner decision (2026-12-11, 7.H-b): it was 32. The load test
+ * (`npm run load:http`, docs/operations/load-test.md) at 100 authors with the stubbed model answering at a real
+ * model's 15 s left 21 of the 100 authors unserved at 32 (892 clean 429s, at most 32 streams open, nothing broken),
+ * and passed at 128 (100 streams open at once, no refusal, the web process peaking near 950 MB resident on a
+ * 4-vCPU Linux runner). A real round holds its slot about 30 s, so 100 authors streaming at once need about 100
+ * slots. The load test must be run again on the Mac Mini before launch (the launch checklist's `load-test` RECORD).
+ */
+export const MAX_STREAMS_GLOBAL = 128;
+
+/**
+ * What a `STREAM_CAPACITY` 429 tells the client to wait, in seconds (`Retry-After`; owner decision 2026-12-11). A
+ * slot frees when a round ends, and a full process at 128 slots of ~30 s rounds frees about four a second, so a few
+ * seconds is long enough to find one and short enough that the author is not kept waiting past it. The interview
+ * page retries after it, a bounded number of times (`src/components/interview/stream-retry.ts`).
+ */
+export const STREAM_RETRY_AFTER_SECONDS = 5;
 
 const perWorkspace = new Map<string, number>();
 let total = 0;

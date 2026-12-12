@@ -279,6 +279,12 @@ export const env = createEnv({
         // server. Production refuses it unless APP_URL and NEXTAUTH_URL are
         // both loopback, and with ANTHROPIC_API_KEY set.
         AI_MODEL_STUB: z.enum(['0', '1']).optional(),
+        // How long the stubbed model takes to answer, in milliseconds (Phase 7.H-b; default 250, at most 120000):
+        // the load test sets a real model's latency so a streamed round holds its stream slot as long as a real one.
+        // Its form is judged by ONE parser (`parseStubLatencyMs`, src/lib/ai/model-stub.ts), which the reader and the
+        // start-up check share, and only while AI_MODEL_STUB=1 answers (`stubModelProblems`); so no second, differing
+        // rule lives here.
+        AI_MODEL_STUB_LATENCY_MS: z.string().optional(),
         // Each workspace's model spend ceiling per UTC calendar month, in US
         // dollars (default 50, decision D10). The worst case of a call is checked against it
         // before the call is sent.
@@ -385,6 +391,7 @@ export const env = createEnv({
         ANTHROPIC_CUSTOM_HEADERS: process.env.ANTHROPIC_CUSTOM_HEADERS,
         AI_DISABLED: process.env.AI_DISABLED,
         AI_MODEL_STUB: process.env.AI_MODEL_STUB,
+        AI_MODEL_STUB_LATENCY_MS: process.env.AI_MODEL_STUB_LATENCY_MS,
         AI_MONTHLY_CEILING_USD_DEFAULT: process.env.AI_MONTHLY_CEILING_USD_DEFAULT,
         AI_CALL_LOG_RETENTION_DAYS: process.env.AI_CALL_LOG_RETENTION_DAYS,
         AI_MODEL_FAST: process.env.AI_MODEL_FAST,

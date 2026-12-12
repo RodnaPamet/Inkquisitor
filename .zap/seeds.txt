@@ -1,0 +1,74 @@
+# The URLs the nightly DAST scan requests as the signed-in author before it spiders (Phase 7.H-b; .zap/hooks.py).
+# The spider only follows links, and the product's API is fetched by the pages' scripts, so the API's reads are
+# named here. Placeholders are filled by .zap/sign-in-and-seed.sh from the rows it creates: {slug}, {book},
+# {element}, {chapter}, {scene}. Every line must be a GET the product serves (tests/unit/dast-workflow.test.ts holds
+# each one to a page.tsx or a route.ts exporting GET), and every one must answer 200 as the author, or the scan fails.
+#
+# Pages
+/w/{slug}/books
+/w/{slug}/books/{book}
+/w/{slug}/books/{book}/elements/{element}
+/w/{slug}/books/{book}/manuscript
+/w/{slug}/books/{book}/manuscript/scenes/{scene}
+/w/{slug}/books/{book}/maps/relationship
+/w/{slug}/books/{book}/maps/plot
+/w/{slug}/books/{book}/maps/timeline
+/w/{slug}/books/{book}/interviews
+/w/{slug}/books/{book}/continuity
+/w/{slug}/books/{book}/readiness
+/w/{slug}/books/{book}/exports
+/w/{slug}/books/{book}/materials
+/w/{slug}/books/{book}/research
+/w/{slug}/books/{book}/sources
+/w/{slug}/books/{book}/facts
+/w/{slug}/books/{book}/interrogate
+/w/{slug}/books/{book}/comments
+/w/{slug}/books/{book}/sharing
+/w/{slug}/deleted-books
+/w/{slug}/series
+/w/{slug}/settings
+/w/{slug}/settings/billing
+/w/{slug}/settings/author-bio
+/w/{slug}/settings/collaborators
+# The API's reads
+/api/w/{slug}/books
+/api/w/{slug}/books/{book}
+/api/w/{slug}/books/{book}/elements
+/api/w/{slug}/books/{book}/elements/{element}
+/api/w/{slug}/books/{book}/elements/{element}/versions
+/api/w/{slug}/books/{book}/elements/{element}/scenes
+/api/w/{slug}/books/{book}/interviews
+/api/w/{slug}/books/{book}/interview-defaults
+/api/w/{slug}/books/{book}/manuscript
+/api/w/{slug}/books/{book}/manuscript/scenes/{scene}
+/api/w/{slug}/books/{book}/manuscript/scenes/{scene}/versions
+/api/w/{slug}/books/{book}/manuscript/scenes/{scene}/card
+/api/w/{slug}/books/{book}/manuscript/scenes/{scene}/prose-checks
+/api/w/{slug}/books/{book}/maps/relationship
+/api/w/{slug}/books/{book}/continuity
+/api/w/{slug}/books/{book}/readiness
+/api/w/{slug}/books/{book}/facts
+/api/w/{slug}/books/{book}/sources
+/api/w/{slug}/books/{book}/exports
+/api/w/{slug}/books/{book}/materials
+/api/w/{slug}/books/{book}/comments
+/api/w/{slug}/books/{book}/share-links
+/api/w/{slug}/books/{book}/research/briefs
+/api/w/{slug}/books/{book}/stress-tests
+/api/w/{slug}/books/{book}/export/bundle
+/api/w/{slug}/books/{book}/export/pdf
+/api/w/{slug}/books/{book}/export/ai-use
+/api/w/{slug}/deleted-books
+/api/w/{slug}/interview-defaults
+/api/w/{slug}/interview-packs
+/api/w/{slug}/members
+/api/w/{slug}/invites
+/api/w/{slug}/billing
+/api/w/{slug}/usage
+/api/w/{slug}/author-bio
+/api/w/{slug}/series/sources
+/api/w/{slug}/series/facts
+/api/account/email-preferences
+/api/account/sessions
+/api/health
+/api/readyz

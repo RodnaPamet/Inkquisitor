@@ -1,0 +1,138 @@
+# THE LOAD TEST'S STACK (Phase 7.H-b; docs/operations/load-test.md). The recorded run (the launch checklist's
+# `load-test` gate) must resemble production: the published web image of the commit being launched, behind PgBouncer,
+# under the Mac Mini's container memory limit and V8 heap, against a SCRATCH database named in DATABASE_URL.
+#
+# It is its own Compose project (`inkquisitor-loadtest`), with its own volumes and network, and it is NOT the
+# production stack with a flag: it has no cloudflared (a second connector holding the tunnel's token would join
+# production's tunnel and be sent live traffic), no Caddy, no `edge` network, no env file, and no worker, exporter,
+# ClamAV or TEI. The model is the loopback-only stub (D13) and sign-in the loopback-only test sign-in, so the web
+# container's APP_URL and NEXTAUTH_URL are loopback and its one port is published on 127.0.0.1 alone.
+#
+# RUN IT BEFORE PRODUCTION TAKES TRAFFIC, OR IN A MAINTENANCE WINDOW WITH PRODUCTION STOPPED: never beside the live
+# service on the Mac Mini. The two stacks together pass the memory OrbStack is given, and the load would be taken
+# from the authors' service. `tests/unit/load-test-harness.test.ts` holds the pins below equal to production's.
+#
+#   export INKQUISITOR_IMAGE_TAG=sha-<the commit being launched>
+#   export LOADTEST_POSTGRES_PASSWORD=$(openssl rand -hex 32) LOADTEST_REDIS_PASSWORD=$(openssl rand -hex 32) \
+#          LOADTEST_AUTH_SECRET=$(openssl rand -base64 48) LOADTEST_DATA_ENCRYPTION_KEY=$(openssl rand -base64 48)
+#   docker compose -f scripts/load-test/docker-compose.load-test.yml up -d --wait web
+#   npm run load:http -- --target http://127.0.0.1:3100 --authors 100 --ramp-seconds 10 --out load-report.json
+#   docker compose -f scripts/load-test/docker-compose.load-test.yml down --volumes
+
+name: inkquisitor-loadtest
+
+services:
+    postgres:
+        # Production's pin (deploy/docker-compose.prod.yml).
+        image: ghcr.io/rodnapamet/inkquisitor-postgres:16-alpine-pgvector0.8.7-20261211-9621d73f9@sha256:6c4741f7a85c34e6e96ff0531652530c89c5c6c95e050a112c5b16d8bb25357a
+        mem_limit: 1024m
+        environment:
+            POSTGRES_USER: postgres
+            POSTGRES_PASSWORD: ${LOADTEST_POSTGRES_PASSWORD:?LOADTEST_POSTGRES_PASSWORD is required (openssl rand -hex 32)}
+            POSTGRES_DB: inkquisitor_loadtest
+        volumes:
+            - pgdata:/var/lib/postgresql/data
+            - ../../prisma/init-roles.sh:/docker-entrypoint-initdb.d/01-init-roles.sh:ro
+        healthcheck:
+            test: ['CMD-SHELL', 'pg_isready -U postgres -d inkquisitor_loadtest']
+            interval: 5s
+            timeout: 3s
+            retries: 10
+
+    pgbouncer:
+        # Production's pin and pool settings.
+        image: edoburu/pgbouncer:v1.26.1-p0@sha256:488422e38cff912895d0d65d8963fcd306e6ac589a724398b6eb8e294e94d624
+        mem_limit: 128m
+        depends_on:
+            postgres:
+                condition: service_healthy
+        environment:
+            DB_HOST: postgres
+            DB_PORT: '5432'
+            DB_USER: postgres
+            DB_PASSWORD: ${LOADTEST_POSTGRES_PASSWORD:?LOADTEST_POSTGRES_PASSWORD is required (openssl rand -hex 32)}
+            DB_NAME: inkquisitor_loadtest
+            POOL_MODE: transaction
+            DEFAULT_POOL_SIZE: '25'
+            MAX_CLIENT_CONN: '200'
+            MAX_DB_CONNECTIONS: '50'
+            AUTH_TYPE: scram-sha-256
+            ADMIN_USERS: postgres
+        healthcheck:
+            test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -p 5432 -U postgres']
+            interval: 5s
+            timeout: 3s
+            retries: 10
+
+    redis:
+        # Production's pin.
+        image: redis:7.4.12-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+        mem_limit: 512m
+        command: ['redis-server', '--requirepass', '${LOADTEST_REDIS_PASSWORD:?LOADTEST_REDIS_PASSWORD is required (openssl rand -hex 32)}', '--maxmemory', '256mb', '--maxmemory-policy', 'noeviction']
+        environment:
+            REDISCLI_AUTH: ${LOADTEST_REDIS_PASSWORD:?LOADTEST_REDIS_PASSWORD is required (openssl rand -hex 32)}
+        healthcheck:
+            test: ['CMD', 'redis-cli', 'ping']
+            interval: 5s
+            timeout: 3s
+            retries: 10
+
+    migrate:
+        image: ghcr.io/rodnapamet/inkquisitor:${INKQUISITOR_IMAGE_TAG:?INKQUISITOR_IMAGE_TAG is required (sha-<the commit being launched>)}
+        restart: 'no'
+        entrypoint: ['./node_modules/.bin/prisma', 'migrate', 'deploy']
+        environment:
+            NODE_ENV: production
+            DATABASE_URL: postgresql://postgres:${LOADTEST_POSTGRES_PASSWORD:?LOADTEST_POSTGRES_PASSWORD is required}@pgbouncer:5432/inkquisitor_loadtest?schema=public
+            DIRECT_DATABASE_URL: postgresql://postgres:${LOADTEST_POSTGRES_PASSWORD:?LOADTEST_POSTGRES_PASSWORD is required}@postgres:5432/inkquisitor_loadtest?schema=public
+        depends_on:
+            postgres:
+                condition: service_healthy
+
+    web:
+        image: ghcr.io/rodnapamet/inkquisitor:${INKQUISITOR_IMAGE_TAG:?INKQUISITOR_IMAGE_TAG is required (sha-<the commit being launched>)}
+        # The Mac Mini's web limit and heap (deploy/docker-compose.mac.yml), and production's CPU share.
+        mem_limit: 1280m
+        cpus: 1.5
+        environment:
+            NODE_ENV: production
+            NODE_OPTIONS: --max-old-space-size=896
+            MIGRATE_ON_START: '0'
+            DATABASE_URL: postgresql://postgres:${LOADTEST_POSTGRES_PASSWORD:?LOADTEST_POSTGRES_PASSWORD is required}@pgbouncer:5432/inkquisitor_loadtest?schema=public
+            DIRECT_DATABASE_URL: postgresql://postgres:${LOADTEST_POSTGRES_PASSWORD:?LOADTEST_POSTGRES_PASSWORD is required}@postgres:5432/inkquisitor_loadtest?schema=public
+            REDIS_URL: redis://:${LOADTEST_REDIS_PASSWORD:?LOADTEST_REDIS_PASSWORD is required}@redis:6379
+            AUTH_SECRET: ${LOADTEST_AUTH_SECRET:?LOADTEST_AUTH_SECRET is required (openssl rand -base64 48)}
+            DATA_ENCRYPTION_KEY: ${LOADTEST_DATA_ENCRYPTION_KEY:?LOADTEST_DATA_ENCRYPTION_KEY is required (openssl rand -base64 48)}
+            # Loopback, so the test sign-in and the stubbed model are allowed (D13), and nothing else is.
+            APP_URL: http://127.0.0.1:3100
+            NEXTAUTH_URL: http://127.0.0.1:3100
+            AUTH_TEST_SIGN_IN: '1'
+            AI_MODEL_STUB: '1'
+            AI_DISABLED: '0'
+            AI_MODEL_STUB_LATENCY_MS: ${LOADTEST_MODEL_LATENCY_MS:-15000}
+            AV_SCAN_MODE: disabled
+            STORAGE_PROVIDER: local
+            FILE_STORAGE_ROOT: /data/storage
+            TRUSTED_PROXY_HOPS: '1'
+            LOG_LEVEL: warn
+        ports:
+            - '127.0.0.1:3100:3000'
+        volumes:
+            - storage:/data/storage
+        depends_on:
+            pgbouncer:
+                condition: service_healthy
+            redis:
+                condition: service_healthy
+            migrate:
+                condition: service_completed_successfully
+        healthcheck:
+            test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:3000/api/readyz']
+            interval: 15s
+            timeout: 5s
+            retries: 4
+            start_period: 60s
+
+volumes:
+    pgdata:
+    storage:

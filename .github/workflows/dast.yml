@@ -1,0 +1,149 @@
+# DAST — the nightly authenticated OWASP ZAP baseline scan (Phase 7.H-b, 7.H item 2).
+#
+# The runtime complement to the static gates (CodeQL, npm audit, Trivy). It boots the PRODUCTION BUILD of this
+# commit with Postgres (built from deploy/postgres/Dockerfile, never pulled, as CI does) and Redis on the runner,
+# signs in as a new author and runs ZAP's baseline (passive) scan over the workspace pages and the API's reads.
+#
+# IN CI, NEVER PRODUCTION (owner decision, 2026-12-11). Everything this job reaches is on the runner's loopback:
+# the server listens on 127.0.0.1, its APP_URL and NEXTAUTH_URL are loopback, and the test sign-in and the stubbed
+# model it runs with are registered only on such a server (D13). No secret is held; the server's AUTH_SECRET and
+# DATA_ENCRYPTION_KEY are random per run.
+#
+# AUTHENTICATED. .zap/sign-in-and-seed.sh signs in through the test sign-in, creates a book, a character, a chapter
+# and a scene, and hands ZAP the session cookie (masked) through the ZAP_AUTH_HEADER variables, which ZAP adds to
+# every request it sends to this server. .zap/hooks.py requests the URLs of .zap/seeds.txt before the spider runs
+# (the API is read by the pages' scripts, which the spider does not run) and keeps the spider off sign-out. Two
+# steps prove the scan was signed in: every seeded URL answered 200, and the cookie still reads after the scan.
+#
+# BLOCKING, TWICE. `fail_action: true` fails the job on any alert .zap/rules.tsv does not list, and
+# .zap/assert-no-high-risk.mjs fails it on any High alert, allowlisted or not: an IGNORE line silences a Medium
+# false positive and never a High. No step carries continue-on-error. A report that is missing or names no site
+# fails too: a scan that did not run is not a clean scan.
+#
+# Not a required check, and it changes no check of ci.yml. It runs every night and on dispatch; the HTML, JSON and
+# Markdown reports are kept as an artifact. tests/unit/dast-workflow.test.ts holds this shape.
+#
+# Third-party actions by COMMIT (a tag can be moved), each with its release as a comment; the ZAP image by DIGEST.
+name: DAST
+
+on:
+  schedule:
+    # Nightly, off the hour.
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: dast-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: '24'
+  NEXT_TELEMETRY_DISABLED: '1'
+  HUSKY: '0'
+  # ZAP 2.17.1, the image's OCI index digest (the same on ghcr.io and Docker Hub).
+  ZAP_IMAGE: ghcr.io/zaproxy/zaproxy@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c
+  DAST_BASE_URL: http://127.0.0.1:3100
+
+jobs:
+  zap-baseline:
+    name: ZAP baseline (authenticated)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/inkquisitor_dast?schema=public
+      DIRECT_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/inkquisitor_dast?schema=public
+      SKIP_ENV_VALIDATION: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Postgres with pgvector, from the Dockerfile in this checkout (as CI's Test and E2E jobs build it).
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
+      - name: Build the inkquisitor-postgres image (no push)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: deploy/postgres
+          file: deploy/postgres/Dockerfile
+          push: false
+          load: true
+          tags: inkquisitor-postgres:dast-${{ github.sha }}
+          cache-from: type=gha,scope=inkquisitor-postgres
+      - name: Start Postgres with pgvector
+        run: deploy/postgres/start.sh "inkquisitor-postgres:dast-${{ github.sha }}" inkquisitor_dast
+      - name: Start Redis with a password
+        run: |
+          docker run -d --name dast-redis -p 127.0.0.1:6379:6379 mirror.gcr.io/library/redis:7.4.12-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe redis-server --requirepass dast
+          for i in $(seq 1 30); do docker exec dast-redis redis-cli -a dast --no-auth-warning ping | grep -q PONG && exit 0; sleep 1; done
+          echo "Redis did not come up"; exit 1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - name: Apply migrations
+        run: npm run migrate:deploy
+      - name: Build the production app
+        run: npm run build
+      - name: Start the app on loopback (test sign-in, stubbed model)
+        run: |
+          mkdir -p "$RUNNER_TEMP/uploads"
+          # Random per run: nothing outlives the runner, and no secret-shaped literal sits in this file.
+          AUTH_SECRET="$(openssl rand -hex 32)" DATA_ENCRYPTION_KEY="$(openssl rand -hex 32)" \
+          REDIS_URL='redis://:dast@127.0.0.1:6379' AV_SCAN_MODE=disabled FILE_STORAGE_ROOT="$RUNNER_TEMP/uploads" \
+          APP_URL="$DAST_BASE_URL" NEXTAUTH_URL="$DAST_BASE_URL" AUTH_TEST_SIGN_IN=1 AI_MODEL_STUB=1 AI_DISABLED=0 \
+          RATE_LIMIT_ENABLED=0 LOG_LEVEL=warn \
+            nohup npx next start -H 127.0.0.1 -p 3100 > "$RUNNER_TEMP/app.log" 2>&1 &
+          for i in $(seq 1 90); do
+            if curl -fsS "$DAST_BASE_URL/api/health" > /dev/null 2>&1; then echo "up after ${i}s"; exit 0; fi
+            sleep 1
+          done
+          echo "The app did not start; the last lines of its log:"; tail -n 60 "$RUNNER_TEMP/app.log"; exit 1
+      - name: Sign in as an author and seed the scan
+        run: |
+          bash .zap/sign-in-and-seed.sh "$DAST_BASE_URL" "$GITHUB_WORKSPACE"
+          echo "DAST_TARGET=$(cat "$GITHUB_WORKSPACE/zap-target.url")" >> "$GITHUB_ENV"
+      - name: ZAP baseline scan
+        uses: zaproxy/action-baseline@de8ad967d3548d44ef623df22cf95c3b0baf8b25 # v0.15.0
+        with:
+          target: ${{ env.DAST_TARGET }}
+          docker_name: ${{ env.ZAP_IMAGE }}
+          rules_file_name: .zap/rules.tsv
+          cmd_options: '-m 3 --hook=/zap/wrk/.zap/hooks.py'
+          allow_issue_writing: false
+          artifact_name: zap-baseline-action
+          fail_action: true
+      # The HIGH gate: any High alert fails, allowlisted or not. Runs even when the scan step failed.
+      - name: 'Gate: no High alert, allowlisted or not'
+        if: always()
+        run: node .zap/assert-no-high-risk.mjs report_json.json
+      - name: 'Gate: every seeded URL answered 200 as the author'
+        if: always()
+        run: |
+          test -s zap-seed-status.txt || { echo "::error::no seed status: the seeding hook did not run"; exit 1; }
+          if awk '$1 != 200 { bad = 1; print "::error::" $0 } END { exit !bad }' zap-seed-status.txt; then exit 1; fi
+          echo "$(wc -l < zap-seed-status.txt) seeded URLs answered 200"
+      - name: 'Gate: the session still reads after the scan'
+        if: always()
+        run: |
+          status="$(curl -sS -o /dev/null -w '%{http_code}' -H "Cookie: $ZAP_AUTH_HEADER_VALUE" "$(cat zap-session-check.url)")"
+          echo "a read with the scan's session after the scan: HTTP $status"
+          test "$status" = 200
+      - name: Keep the reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: zap-baseline-report
+          path: |
+            report_html.html
+            report_json.json
+            report_md.md
+            zap-seed-status.txt
+          if-no-files-found: warn
+          retention-days: 30

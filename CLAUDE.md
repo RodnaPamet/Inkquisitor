@@ -55,6 +55,7 @@ npm test                  # Jest, unit (tests/unit, tests/guards, eslint-rules/_
 npm run test:integration  # Jest, integration project (tests/integration) — real PostgreSQL and Redis
 npm run test:load         # the load tests at full size: the bible (2,000 elements, 20,000 versions, a 150,000-word manuscript; CI 400 / 4,000 / 30,000), the Continuity page (10,000 facts; CI 2,000), a 150,000-word manuscript's import, outline and scene (CI 30,000) and the Readiness page (2,000 elements, a 150,000-word manuscript; CI 400 / 30,000) and the exports (DOCX, EPUB with EPUBCheck, the bible's Markdown; 150,000 words and 2,000 elements, CI 30,000 / 400)
 npm run test:e2e          # Playwright against `next start` on :3100 (E2E_PORT moves it; build first)
+npm run load:http -- --target http://127.0.0.1:3100 --authors 100 --out load-report.json   # the HTTP load test (7.H-b): N authors, streams included, against a LOOPBACK production build with the test sign-in and the stubbed model (docs/operations/load-test.md)
 npm run db:generate       # prisma generate (also the postinstall step)
 npm run db:migrate        # prisma migrate dev
 docker compose up -d      # Postgres + pgvector, PgBouncer, Redis, ClamAV
@@ -89,7 +90,10 @@ prompt-injection corpus against the real model with the same properties
 (`tests/unit/injection-redteam-workflow.test.ts`). `launch-check.yml` (**Launch check**,
 dispatch only, not a check; D45) runs the launch checklist's REPO and RECORD
 gates with `--no-config`, no secrets and `contents: read`
-(`tests/unit/launch-check-workflow.test.ts`). `app-images.yml` (**App images**, main only, not a check) builds the
+(`tests/unit/launch-check-workflow.test.ts`). `dast.yml` (**DAST**, nightly and on dispatch, not a check;
+7.H-b) boots this commit's production build on the runner's loopback, signs in through the test sign-in and runs
+an authenticated OWASP ZAP baseline scan; an unlisted alert or any High fails it (`tests/unit/dast-workflow.test.ts`).
+`app-images.yml` (**App images**, main only, not a check) builds the
 app and exporter images for linux/amd64 and linux/arm64 on native runners, gates each with Trivy, pushes them as
 `sha-<commit>-<arch>` and then the `sha-<commit>` index over both; **VM check** and **VM apply**
 (`vm-check.yml`, `vm-apply.yml`; dispatch only, from main, behind the `production` environment, choice inputs only,
@@ -317,7 +321,7 @@ src/lib/bible/picker-query.ts → the relation picker's clamped search
 Phase 2.H (robustness, cost and evaluation records) added:
 
 ```
-src/lib/http/stream-capacity.ts   → per-workspace (4) and per-process (32) stream slots, carved from inflect (takeStreamSlot)
+src/lib/http/stream-capacity.ts   → per-workspace (4) and per-process (128 since 7.H-b) stream slots, carved from inflect (takeStreamSlot)
 src/lib/security/model-call-rate-limit.ts → chargeModelCalls: model calls a minute per workspace (429 MODEL_RATE_LIMITED)
 src/lib/ai/prompt-hash.ts         → promptContentHash: what a record pins besides the version
 src/lib/evals/judge.ts            → the evaluation-time judge (model in Evals, structural fallback), never in a product path
@@ -772,6 +776,20 @@ prisma/migrations/…_launch_hardening_a, …_source_chunk_model_refused → Bil
                                SourceChunk unreadable reason MODEL_REFUSED (CHECKs widened)
 tests/guards/model-calls-pass-the-ledger.test.ts → only the usecase wrapper reaches the model-call cores, so every call meets the ceiling
 docs/legal/{dpa,records-of-processing}.md → the DPA and Art. 30 records, DRAFTS pending legal review (not published)
+```
+
+Phase 7.H-b (launch hardening: DAST and the load test) added:
+
+```
+.github/workflows/dast.yml   → the nightly authenticated ZAP baseline scan (production build on loopback; actions by commit, ZAP by digest)
+.zap/                        → sign-in-and-seed.sh (test sign-in, rows, the masked cookie), seeds.txt (the URLs read as the author),
+                               hooks.py (requests the seeds, keeps the spider off sign-out), rules.tsv (the allowlist), assert-no-high-risk.mjs
+scripts/load-test/           → harness.ts (pure: target rule, judging, percentiles, report, verdict), run.ts (npm run load:http),
+                               docker-compose.load-test.yml (THE recorded run's scratch stack: the web image, PgBouncer, the Mac's limits)
+src/lib/ai/model-stub.ts     → AI_MODEL_STUB_LATENCY_MS (stubLatencyMs, stubMessagesFetchWith): the stub at a real model's latency
+src/lib/http/stream-capacity.ts, src/lib/errors/api.ts → 128 streams a process, Retry-After on a STREAM_CAPACITY 429 (owner, 2026-12-11)
+src/components/interview/stream-retry.ts → the interview page's bounded wait for a free slot (use-interview-stream, phase 'waiting')
+docs/operations/{dast,load-test}.md; tests/unit/{dast-workflow,load-test-harness}.test.ts; tests/e2e/load-smoke.spec.ts
 ```
 
 ## Rules every change obeys
@@ -2985,6 +3003,29 @@ the guard refused is passed over at once and counted there too. The
   `docs/operations/incident-response.md`. GDPR: `docs/legal/` holds DRAFTS pending legal review, not on the help site;
   their facts cite the constants they come from, every open question is marked [COUNSEL], and nothing there may be
   stated as decided until counsel has read it.
+- **DAST and the load test (7.H-b; owner decisions 2026-12-11).** NEITHER EVER REACHES PRODUCTION: DAST runs in CI
+  against this commit's production build on the runner's loopback (`dast.yml`), and the load test refuses any
+  non-loopback target unless `--allow-remote` and the operator's domain always (`targetRefusal`,
+  `PRODUCTION_HOSTS`); both sign in through the TEST sign-in, which only a loopback server registers. DAST is
+  AUTHENTICATED and must prove it: every URL of `.zap/seeds.txt` answers 200 as the author and the cookie still reads
+  after the scan; `ZAP_AUTH_HEADER_SITE` is the HOST without its port (with the port ZAP matched nothing and the scan
+  ran signed out). Both its gates block (`fail_action: true`; any High, allowlisted or not); fix a finding rather than
+  list it, and a `.zap/rules.tsv` line names the alert seen and why. A new page or API read joins `.zap/seeds.txt`
+  (each line is held to a `page.tsx` or a GET route). The load test passes only when every refusal is named (a 429
+  with a code), every accepted stream completes and nothing fails or hangs; it runs at a hundred authors (ten times
+  the expected launch concurrency) with `AI_MODEL_STUB_LATENCY_MS` at a real model's latency, at five in E2E
+  (`load-smoke.spec.ts`). STREAM CAPACITY (owner decision 2026-12-11): 4 a workspace, 128 a process
+  (`MAX_STREAMS_GLOBAL`; it was 32, which left a third of a hundred streaming authors unserved at a real model's
+  latency), and a `STREAM_CAPACITY` 429 carries `Retry-After` (`STREAM_RETRY_AFTER_SECONDS`, set by
+  `withApiErrorHandling` from the refusal's `retryAfterSeconds` / `retryAfterMs`). The interview page waits it out
+  (`stream-retry.ts`: honours the wait, doubles, caps at 30 s then jitters, `STREAM_CAPACITY_RETRIES_MAX` tries,
+  `phase: 'waiting'` worded and counting down) and retries NOTHING else; after the last try the refusal is worded as
+  before. The RECORDED load test runs `scripts/load-test/docker-compose.load-test.yml` (the published web image,
+  PgBouncer, the Mac's memory limit and heap, a scratch database; no tunnel connector), before production takes
+  traffic or in a maintenance window, never beside the live service. zap-baseline keys `.zap/rules.tsv` on the
+  pluginId alone, so an IGNORE of a rule that raises several alerts is narrowed in the gate (`NARROWED_IGNORES` in
+  `.zap/assert-no-high-risk.mjs`: 10055 to 10055-6, the style-src alert), which fails on any other. The bounds are the owner's to
+  move, and the load test is run again on the Mac Mini before launch (the `load-test` RECORD).
 - **Sanitising author text.** Every author-text write sanitises at the
   usecase layer before it is stored: plain text through `plainLine` /
   `plainBlock` (`src/lib/bible/text.ts`, over `sanitizePlainText`), rich text

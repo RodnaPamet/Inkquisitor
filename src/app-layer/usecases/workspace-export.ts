@@ -39,7 +39,7 @@ import { BOOK_FILES, BOOK_TABLE_FILES, EXPORT_FORMAT, EXPORT_FORMAT_VERSION, NOT
 import { createEncryptedZip, type EncryptedZip } from '@/lib/export/encrypted-zip';
 import { manuscriptDocx, manuscriptMarkdown, type ExportManuscript } from '@/lib/export/manuscript-files';
 import { passphraseRefusal } from '@/lib/export/passphrase';
-import { acquireStreamSlot } from '@/lib/http/stream-capacity';
+import { acquireStreamSlot, STREAM_RETRY_AFTER_SECONDS } from '@/lib/http/stream-capacity';
 import { sceneBlocks } from '@/lib/manuscript/scene-blocks';
 import { MENTION_LINKS_MAX, SCENE_BEATS_MAX, SCENE_LINKS_MAX } from '@/lib/manuscript/vocabulary';
 import { logger } from '@/lib/observability/logger';
@@ -94,7 +94,7 @@ export async function startWorkspaceExport(ctx: WorkspaceRequestContext, input: 
     if (refusal) throw new ValidationError('Choose a longer passphrase.', { reason: refusal });
 
     const lease = acquireStreamSlot(ctx.workspaceId);
-    if (typeof lease === 'string') throw new RateLimitedError('Too many downloads are running.', { reason: 'STREAM_CAPACITY', bound: lease });
+    if (typeof lease === 'string') throw new RateLimitedError('Too many downloads are running.', { reason: 'STREAM_CAPACITY', bound: lease, retryAfterSeconds: STREAM_RETRY_AFTER_SECONDS });
     try {
         const head = await runInWorkspaceContext(ctx, async (db) => {
             const workspace = await ExportRepository.workspace(db, ctx.workspaceId);

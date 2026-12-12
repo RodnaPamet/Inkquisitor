@@ -49,6 +49,14 @@ import type { AiEnvRecord } from './config';
 /** How long the stub takes to answer (ms): long enough for a stream to show its progress, short enough for a test. */
 export const STUB_LATENCY_MS = 250;
 
+/**
+ * The most `AI_MODEL_STUB_LATENCY_MS` may name (Phase 7.H-b): two minutes, past any real model call's answer. The
+ * load test (`npm run load:http`, docs/operations/load-test.md) sets a real model's latency so a streamed round holds
+ * its stream slot as long as a real one does; at the default 250 ms a round is over before the next author's starts,
+ * and stream capacity is never met.
+ */
+export const STUB_LATENCY_MAX_MS = 120_000;
+
 type Kind = 'OPEN' | 'CHOICE' | 'EITHER_OR' | 'SCENARIO' | 'SCALE';
 const KIND_ORDER: readonly Kind[] = ['CHOICE', 'OPEN', 'SCALE', 'EITHER_OR', 'SCENARIO'];
 
@@ -86,6 +94,28 @@ export function loopbackStubMode(e: Pick<AiEnvRecord, 'AI_MODEL_STUB' | 'ANTHROP
 }
 
 /**
+ * THE one reading of `AI_MODEL_STUB_LATENCY_MS`: trimmed, whole milliseconds from 0 to `STUB_LATENCY_MAX_MS`.
+ * `undefined` when unset or blank, `null` when set to anything else. The reader and the start-up check both use it,
+ * and the env module leaves the value's form to it, so the three cannot disagree.
+ */
+export function parseStubLatencyMs(raw: string | undefined): number | null | undefined {
+    const value = raw?.trim();
+    if (!value) return undefined;
+    if (!/^\d{1,6}$/.test(value)) return null;
+    const ms = Number(value);
+    return ms <= STUB_LATENCY_MAX_MS ? ms : null;
+}
+
+/**
+ * How long the stub waits before it answers: `AI_MODEL_STUB_LATENCY_MS` read by `parseStubLatencyMs`, else
+ * `STUB_LATENCY_MS`. Read only where the stub answers; `stubModelProblems` refuses, while the stub is on, a value it
+ * would not read, so a typo never silently means the default.
+ */
+export function stubLatencyMs(e: Pick<AiEnvRecord, 'AI_MODEL_STUB_LATENCY_MS'>): number {
+    return parseStubLatencyMs(e.AI_MODEL_STUB_LATENCY_MS) ?? STUB_LATENCY_MS;
+}
+
+/**
  * Why this environment may not run the stub. Empty when it may (or when it is
  * off). In production the stub needs a process that is plainly a local test
  * server; anywhere, it never sits beside a provider key.
@@ -94,7 +124,11 @@ export function stubModelProblems(e: AiEnvRecord & { readonly APP_URL?: string; 
     const raw = e.AI_MODEL_STUB;
     if (!present(raw) || raw.trim() === '0') return [];
     if (raw.trim() !== '1') return ['AI_MODEL_STUB must be 1 or unset.'];
-    const problems: string[] = [];
+    // The latency is the stub's own setting: judged only while the stub answers, by the reader's own parse.
+    const problems: string[] =
+        parseStubLatencyMs(e.AI_MODEL_STUB_LATENCY_MS) === null
+            ? [`AI_MODEL_STUB_LATENCY_MS must be a whole number of milliseconds from 0 to ${STUB_LATENCY_MAX_MS}, or unset.`]
+            : [];
     if (present(e.ANTHROPIC_API_KEY)) {
         problems.push('AI_MODEL_STUB=1 is set beside ANTHROPIC_API_KEY: the stubbed model never stands in for a configured provider. Unset one.');
     }
@@ -625,8 +659,17 @@ function wait(ms: number, signal: AbortSignal | null | undefined): Promise<void>
 }
 
 /** THE stub, as the `fetch` the SDK is handed. Answers after `STUB_LATENCY_MS`; honours the request's abort. */
-export async function stubMessagesFetch(input: string | URL | Request, init?: RequestInit): Promise<Response> {
-    await wait(STUB_LATENCY_MS, init?.signal);
+export function stubMessagesFetch(input: string | URL | Request, init?: RequestInit): Promise<Response> {
+    return stubAnswerAfter(STUB_LATENCY_MS, init);
+}
+
+/** The stub answering after `latencyMs` (`stubLatencyMs`): what `clientForRun` hands the SDK. */
+export function stubMessagesFetchWith(latencyMs: number): (input: string | URL | Request, init?: RequestInit) => Promise<Response> {
+    return (_input, init) => stubAnswerAfter(latencyMs, init);
+}
+
+async function stubAnswerAfter(latencyMs: number, init?: RequestInit): Promise<Response> {
+    await wait(latencyMs, init?.signal);
     let body: Record<string, unknown> = {};
     try {
         body = typeof init?.body === 'string' ? (JSON.parse(init.body) as Record<string, unknown>) : {};
