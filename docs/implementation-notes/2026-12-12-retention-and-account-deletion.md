@@ -32,7 +32,7 @@ fails its foreign key and the redemption is refused `ACCOUNT_GONE` (409, worded 
 kept), rolled back whole, so the invitation stays open. A session whose account is already gone gets the same refusal
 from the account read.
 
-Migration `20261218100000_author_resolution_decider_nullable` makes that deletion possible for an author who ever
+Migration `20261218110000_author_resolution_decider_nullable` makes that deletion possible for an author who ever
 resolved a contradiction with "both true": `StoryFact_kind_columns` required `decidedById` on an AUTHOR_RESOLUTION fact
 while its foreign key is `ON DELETE SET NULL`, so the delete failed (and a workspace purge holding such an account
 rolled back every day). The arm now leaves the decider nullable; every other arm is unchanged.
@@ -52,7 +52,7 @@ and, when it stands, says beside Accept that accepting delays the deletion and d
 | `src/app-layer/usecases/stripe-webhook.ts` | `eventTooOld`, outcome `TOO_OLD` |
 | `src/app-layer/jobs/{types,schedules,executor-registry}.ts` | the `data-retention` job |
 | `src/app-layer/usecases/invites.ts`, `src/lib/collaboration/vocabulary.ts` | `ACCOUNT_GONE`: the account read missing, or the claim's foreign key failing |
-| `prisma/migrations/20261218100000_author_resolution_decider_nullable/` | an AUTHOR_RESOLUTION fact's decider may be cleared by its author's deletion |
+| `prisma/migrations/20261218110000_author_resolution_decider_nullable/` | an AUTHOR_RESOLUTION fact's decider may be cleared by its author's deletion |
 | `src/lib/legal/status.ts` | `LEGAL_PAGES_UPDATED` 2026-12-12 |
 | `docs/ROADMAP.md` | 7.4's addendum: research search runs through Anthropic, no separate party |
 | `src/lib/db/rls-middleware.ts` | reasons `data-retention`, `account-purge` |
