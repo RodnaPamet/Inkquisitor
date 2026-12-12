@@ -972,10 +972,18 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   person bound with no user (only `JOB` and provisioning bind none), before anything is bound. `jobScope`'s callers
   are a closed list of job functions no route reaches (the same guard), and a job acting for a requester asks
   `scopeReachesBook` at its claim, refusing an out-of-scope book with its own not-permitted code under the job's
-  scope (`tests/integration/job-requester-book-scope.test.ts`). The
-  RESTRICTIVE `book_scope` policies that read them are deploy 2 (the migration `20261219120000_book_scope_backstop`),
-  shipped after this code serves: a policy that needs a setting the previous release does not bind ships after the
-  code that binds it (`docs/deployment.md`, "Releasing").
+  scope (`tests/integration/job-requester-book-scope.test.ts`).
+  `Book`, every scoped table with a `bookId`, every one reached through a REQUIRED parent and `MembershipBookGrant`
+  carry a RESTRICTIVE `book_scope` policy over `app_book_scope()`, the scope the DATABASE computes from that claim and
+  the acting person (a collaborator's narrowed to its grants, a stranger's to nothing, matched by exact element; only
+  a no-person `*` is taken as claimed): a NULL `bookId` passes, except where `NULL_BOOK_PLACED_BY` names the row that
+  places it (`StoryFact`: a book library's facts carry no `bookId` and follow their source); a child passes when its parent is visible; unset
+  sees no book row. Exactly as `tests/helpers/book-scope.ts` derives it from the schema; a new such table gets it in
+  its migration or both coverage tests fail. The row the scope reads is the person's own: RESTRICTIVE
+  `book_scope_writer` policies on `WorkspaceMembership` and `WorkspaceInvite` refuse every write (insert, update,
+  delete) while the acting person is a collaborator (`app_book_scope_actor()`), so a collaborator's transaction
+  cannot promote itself, add an accomplice or forge an invitation's books. A policy that needs a setting the
+  previous release does not bind ships after the code that binds it (`docs/deployment.md`, "Releasing").
 - **Field encryption.** Author text is encrypted at rest by listing its column
   in `src/lib/security/encrypted-fields.ts` (since Phase 1.1: the bible's
   logline, summary, field value, relation note, version snapshot and change
@@ -2921,10 +2929,10 @@ the guard refused is passed over at once and counted there too. The
   `requireBookUnderWritabilityLock` / `requireBookForPage` / `requireSource` and the book list ask again
   (`book-scope.policy.ts`). AN ID OF A BOOK OUTSIDE THE GRANT IS ANSWERED AS AN UNKNOWN ID — the same status and
   reason (a relation's other end too: 404, never CROSS_BOOK; scope before writability); `api-route-authorization.test.ts`
-  calls every id-taking route with a real row of an ungranted book and compares. THE SCOPE IS TYPED AND BOUND
+  calls every id-taking route with a real row of an ungranted book and compares. THE DATABASE HOLDS THE SCOPE TOO
   (issue #111): `ctx.bookScope` is REQUIRED and typed, every-book only for a membership the database says is not a
-  collaborator's, and (deploy 2) the RESTRICTIVE `book_scope` policies narrow a collaborator's transaction to its grants
-  whatever scope arrives, so a usecase that forgets `requireBook` reads and writes nothing of another book; build a
+  collaborator's, and the RESTRICTIVE `book_scope` policies narrow a collaborator's transaction to its grants whatever
+  scope arrives, so a usecase that forgets `requireBook` still reads and writes nothing of another book; build a
   member's context only with `memberContext` / `memberScope` and a job's with `jobScope`. A new book route needs
   nothing more (its `bookId` param is asked); a new workspace-wide read of book data is behind `workspace.shared`. A
   grant names a live book of the workspace and only a collaborator membership holds one (trigger
