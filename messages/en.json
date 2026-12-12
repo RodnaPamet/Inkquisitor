@@ -3092,6 +3092,8 @@
             "RENDER_CPU_LIMIT": "Laying out the print interior took more processing time than an export may, so it was stopped.",
             "VALIDATOR_MEMORY_LIMIT": "EPUBCheck used more memory than an export may while checking the file, so it was stopped and the file was not kept.",
             "VALIDATOR_CPU_LIMIT": "EPUBCheck took more processing time than an export may while checking the file, so it was stopped and the file was not kept.",
+            "RENDER_OUT_OF_SPACE": "Laying out the print interior wrote more temporary files than an export may, so it was stopped.",
+            "VALIDATOR_OUT_OF_SPACE": "EPUBCheck ran out of temporary space while checking the file, so it was stopped and the file was not kept.",
             "SANDBOX_UNAVAILABLE": "The exporter could not start its tools safely, so the file was not built. Tell the person who runs this installation.",
             "BOOK_GONE": "The book was deleted before the export was built.",
             "TOO_LARGE": "The built file was larger than an export may be.",

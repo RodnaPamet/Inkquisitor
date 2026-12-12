@@ -16,8 +16,14 @@ Inside its sandbox a tool has:
 - **a read-only root** holding `/usr`, the host's `/bin`, `/lib`, `/lib64` and `/sbin`
   (or their symlinks), the dynamic loader's cache, and the tool's own install directory
   (and the targets of the symlinks in it, such as a JDK's `conf`);
-- **one writable directory**: the run's private temporary directory (mode 0700), which
-  the exporter creates and removes;
+- **one writable directory**: the run's private directory (mode 0700), at the path of the
+  directory the exporter creates and removes, but **a tmpfs of its own inside the
+  sandbox** (`--perms 0700 --size N --tmpfs`, issue #96): 256 MiB for EPUBCheck, 1 GiB
+  for Chromium. A tool that writes past it gets "no space left on device" — never the
+  exporter's own `/tmp` — and is stopped and named (below). What the exporter wrote there
+  for the tool (the EPUB; the fontconfig file) is bound into it **read-only**, file by
+  file; nothing a tool writes is read back (EPUBCheck's report comes over stdout,
+  Chromium's PDF over its DevTools pipe), so it goes with the sandbox;
 - **no capabilities** (`--cap-drop ALL`): even a tool started by root (a development
   container) holds none inside its user namespace, so it cannot remount the read-only
   root writable or mount anything of its own;
@@ -37,17 +43,31 @@ directory holding it (`READ_ONLY_PATH_REFUSED`), so a misconfigured tool path ca
 put the app's files, its env files or its storage inside.
 
 **Caps.** A watchdog polls the tool's process tree every 100 ms and kills the whole
-tree (SIGKILL) when its summed CPU time or its resident memory passes the cap:
+tree (SIGKILL) when its summed CPU time or its memory passes the cap, or its private
+directory is full:
 
-| tool | CPU | memory | largest file |
-| --- | --- | --- | --- |
-| EPUBCheck | 240 s | 2 GiB (the JVM heap is half of it) | 64 MiB |
-| Chromium | 600 s | 3 GiB | 512 MiB |
+| tool | CPU | memory (directory included) | private directory | largest file |
+| --- | --- | --- | --- | --- |
+| EPUBCheck | 240 s | 2.25 GiB (the JVM heap is half of what the directory leaves: 1 GiB) | 256 MiB | 64 MiB |
+| Chromium | 600 s | 4 GiB (3 GiB for the processes when the directory is full) | 1 GiB | 512 MiB |
+
+**The directory is counted within the memory cap** (owner decision, issue #96): tmpfs
+pages are memory, so the watchdog adds what the directory holds to the processes' memory,
+and a directory larger than its memory cap is refused when the sandbox is built
+(`DISK_LIMIT_REFUSED`). It reads the directory with `statfs` through a process inside the
+sandbox (`/proc/<pid>/root/<dir>`), which the exporter may read because it owns the
+sandbox's user namespace, and takes only a tmpfs of exactly the asked size, so the host's
+`/tmp` is never mistaken for it. A tool that fills the directory and exits before the
+watchdog looks is named too: the sandbox's shell runs the tool as its child, and when the
+tool fails and one byte cannot be written in the directory, it says so on stderr and exits
+75, which the exporter reads as the same cap.
 
 The existing wall-clock timeouts and output caps stay beside them. A cap reached is a
 named failure on the export: `RENDER_MEMORY_LIMIT`, `RENDER_CPU_LIMIT`,
-`VALIDATOR_MEMORY_LIMIT`, `VALIDATOR_CPU_LIMIT`; a sandbox that cannot start is
-`SANDBOX_UNAVAILABLE`.
+`RENDER_OUT_OF_SPACE`, `VALIDATOR_MEMORY_LIMIT`, `VALIDATOR_CPU_LIMIT`,
+`VALIDATOR_OUT_OF_SPACE`; a sandbox that cannot start is `SANDBOX_UNAVAILABLE`. Under
+`EXPORT_SANDBOX=off` (a development machine) there is no tmpfs: the directory is the
+host's, and only the largest-file cap bounds a write.
 
 **A cap ends the run at once, and the run waits for the tree to be gone.** The run
 settles the moment the watchdog trips: it never waits on the tool's driver or its
@@ -122,13 +142,16 @@ container further, and none of it takes what bubblewrap needs:
 - **`no-new-privileges:true`**. bubblewrap (not installed setuid) sets `no_new_privs` on
   every tool itself, so every tool already ran under it; the container now does too.
   Chromium's own sandbox is its namespace sandbox, which works under it.
-- **`read_only: true`**. Every file the exporter writes is under `/tmp` (a tmpfs: the
-  sandboxes' private directories, the fallback fonts, the render's profile) or the
-  storage volume. Nothing else in the image is written at run time.
+- **`read_only: true`**. Every file the exporter writes is under `/tmp` (a tmpfs of
+  256 MiB: each run's inputs — the EPUB, the fallback fonts, the fontconfig file) or the
+  storage volume. Nothing else in the image is written at run time. What a TOOL writes
+  (Chromium's profile, the JVM's temporary files) lands in its sandbox's own tmpfs, not
+  here; an EPUB past `EXPORT_MAX_BYTES` (200 MiB) is refused `TOO_LARGE` before it is
+  written, and a full `/tmp` while writing one is `VALIDATOR_OUT_OF_SPACE`.
 - **`pids_limit: 1024`**. Threads count against it; Chromium's and the JVM's together use
   a few hundred at most, one build at a time.
 
-`tests/unit/deploy/compose-prod.test.ts` holds all four. A change that needs any of them
+`tests/unit/deploy/compose-prod.test.ts` holds all four, and the size of `/tmp`. A change that needs any of them
 lifted is a finding to explain in the pull request, never a quiet edit.
 
 ### OrbStack (the Mac Mini, D47)
@@ -183,6 +206,7 @@ The sandbox's own tests (`tests/integration/export-sandbox.test.ts`) run when
 `EXPORT_TOOLS=1` and the sandbox is on: a hostile EPUB and a hostile print document
 that try to read `/etc/passwd`, a file in the app's directory and an env file, and to
 reach a local HTTP server, get none of them; a memory bomb and a CPU spin in each tool
-are killed and named. They are skipped only under `EXPORT_SANDBOX=off`. Locally,
+are killed and named; and a stand-in in each tool's place that writes past its private
+directory gets "no space" and is named out of space, whether it then exits or lingers. They are skipped only under `EXPORT_SANDBOX=off`. Locally,
 `bash scripts/fetch-bubblewrap.sh .tools/bubblewrap` fetches the same pinned build CI
 uses (checksum verified); point `EXPORT_BWRAP_PATH` at `.tools/bubblewrap/usr/bin/bwrap`.

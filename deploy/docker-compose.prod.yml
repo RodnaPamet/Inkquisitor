@@ -217,9 +217,12 @@ services:
             <<: *app-environment
         volumes:
             - storage:/data/storage
-        # EPUBCheck's temporary copy of each EPUB lives in memory, never on a disk.
+        # EPUBCheck's temporary copy of each EPUB lives in memory, never on a disk, and so does the rest of each run's
+        # input (the fontconfig file, the fallback fonts). Sized, as TEI's is (issue #96): an EPUB is refused past
+        # EXPORT_MAX_BYTES (200 MiB) before it is written here, and what a TOOL writes goes in a tmpfs of its own inside
+        # its sandbox (256 MiB for EPUBCheck, 1 GiB for Chromium; src/lib/export/sandbox.ts), never here.
         tmpfs:
-            - /tmp
+            - /tmp:size=256m
         # docs/exporter-sandbox.md: bubblewrap needs unprivileged user namespaces and its own mounts. The seccomp
         # profile is Docker's default plus ONE rule for bubblewrap's six calls (seccomp is never turned off;
         # tests/unit/exporter-seccomp.test.ts); AppArmor's docker-default refuses the mounts (owner decision,

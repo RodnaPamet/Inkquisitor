@@ -10,6 +10,9 @@ import { EpubcheckUnavailableError, MESSAGES_KEPT, parseEpubcheckReport } from '
 import { bookExportPrefix, coverObjectKey, decodeValidationMessages, exportObjectKey, sanitiseValidationMessages } from '@/lib/export/storage';
 import { effectiveExportState, EXPORT_QUEUED_STALE_MS, EXPORT_RUNNING_STALE_MS, ExportRequestSchema } from '@/lib/export/options';
 import { assertWorkspaceKey } from '@/lib/storage';
+import { blocksHtml, dirAttr, isRightToLeft } from '@/lib/export/xhtml';
+import { sceneBlocks } from '@/lib/manuscript/scene-blocks';
+import { storableSceneHtml } from '@/lib/manuscript/scene-html';
 
 beforeAll(() => {
     process.env.DATA_ENCRYPTION_KEY ??= 'unit-test-data-encryption-key-0123456789abcdef';
@@ -164,5 +167,41 @@ describe('export options and state', () => {
         expect(effectiveExportState({ status: 'RUNNING', failureReason: null, startedAt: at(1000), createdAt: at(2000) }, now)).toEqual({ status: 'RUNNING', failureReason: null });
         expect(effectiveExportState({ status: 'QUEUED', failureReason: null, startedAt: null, createdAt: at(EXPORT_QUEUED_STALE_MS + 1) }, now).status).toBe('FAILED');
         expect(effectiveExportState({ status: 'READY', failureReason: null, startedAt: at(EXPORT_RUNNING_STALE_MS * 10), createdAt: at(EXPORT_RUNNING_STALE_MS * 10) }, now).status).toBe('READY');
+    });
+});
+
+describe('right-to-left detection (issue #96: the directional marks are strong characters)', () => {
+    const RLM = '‏';
+    const LRM = '‎';
+    const ALM = '؜';
+
+    it('takes a paragraph’s direction from its first strong character: a letter, or a mark', () => {
+        expect(isRightToLeft('שלום')).toBe(true);
+        expect(isRightToLeft('“Hello,” 123')).toBe(false);
+        // A Hebrew paragraph that opens with a Latin name reads left to right by its first letter, unless the author
+        // set its direction with a mark before it.
+        expect(isRightToLeft('Dana אמרה שלום')).toBe(false);
+        expect(isRightToLeft(`${RLM}Dana אמרה שלום`)).toBe(true);
+        expect(isRightToLeft(`${ALM}Dana قالت`)).toBe(true);
+        // …and the other way: a mark before an Arabic word makes an English sentence's direction its own.
+        expect(isRightToLeft(`${LRM}كتاب is a word`)).toBe(false);
+        // A mark after the first letter changes nothing; punctuation and digits before a mark are skipped as before.
+        expect(isRightToLeft(`Dana${RLM} אמרה`)).toBe(false);
+        expect(isRightToLeft(`“1. ${RLM}Dana”`)).toBe(true);
+        // A paragraph whose only strong character is a mark takes its direction from it.
+        expect(isRightToLeft(`${RLM}… 42`)).toBe(true);
+        expect(isRightToLeft(`${LRM}… 42`)).toBe(false);
+        expect(isRightToLeft('… 42')).toBe(false);
+    });
+
+    it('carries through to the EPUB and print markup, from a stored scene', () => {
+        expect(dirAttr(`${RLM}Dana אמרה`)).toBe(' dir="rtl"');
+        expect(dirAttr(`${LRM}שלום`)).toBe('');
+        // The mark survives the scene sanitiser (it strips C0 controls and DEL, never a format character).
+        const stored = storableSceneHtml(`<p>${RLM}Dana אמרה שלום.</p><p>Dana said hello.</p>`, () => false);
+        expect(stored).toContain(RLM);
+        const html = blocksHtml(sceneBlocks(stored));
+        expect(html).toMatch(/<p[^>]* dir="rtl">‏Dana/);
+        expect(html).not.toMatch(/<p[^>]* dir="rtl">Dana said/);
     });
 });
