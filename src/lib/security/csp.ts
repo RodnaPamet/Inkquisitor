@@ -122,6 +122,21 @@ export const STATIC_ASSET_CSP = "default-src 'none'; frame-ancestors 'none'; bas
  * repeats this list for the static assets (it cannot import a TypeScript
  * module at run time); tests/e2e/security-headers.spec.ts checks both copies
  * against this one on real responses.
+ *
+ * COOP same-origin and COEP require-corp together make every page
+ * cross-origin isolated (the first DAST finding, ZAP 90004, 2026-12-12).
+ * require-corp, not credentialless: nothing a page embeds is cross-origin —
+ * img-src, font-src, script-src and worker-src admit 'self', `data:` and
+ * `blob:` only, no page frames another (frame-src falls back to
+ * default-src 'self'; tldraw's embeds and bookmarks are removed), and the
+ * avatar draws no OAuth picture (TopChrome passes none). The one other origin,
+ * tldraw's watermark-track fetch, is a CORS-mode `fetch`, which COEP does not
+ * touch. A dedicated worker must carry COEP itself or a cross-origin isolated
+ * page may not start it, so next.config.mjs's static-asset copy carries it too
+ * (the layout worker is a static chunk; tests/e2e/canvas-hardening.spec.ts
+ * asserts the layout ran in the worker). A new cross-origin subresource needs
+ * `Cross-Origin-Resource-Policy: cross-origin` from its server, or a CORS
+ * request, before it can be added here.
  */
 export const SECURITY_HEADERS: Readonly<Record<string, string>> = {
     'X-Content-Type-Options': 'nosniff',
@@ -130,6 +145,7 @@ export const SECURITY_HEADERS: Readonly<Record<string, string>> = {
     'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()',
     'Cross-Origin-Opener-Policy': 'same-origin',
     'Cross-Origin-Resource-Policy': 'same-origin',
+    'Cross-Origin-Embedder-Policy': 'require-corp',
 };
 
 /**
