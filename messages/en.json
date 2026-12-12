@@ -1097,7 +1097,8 @@
             "CLAIM_EXPIRED": "Not reconciled: it was interrupted",
             "AI_UNAVAILABLE": "Not reconciled: AI is not available on this server",
             "RECONCILE_NOT_EVALUATED": "Not reconciled: this step has not passed its evaluation on this server yet",
-            "TOKEN_BUDGET": "Not reconciled: this interview has used its share of the AI budget. Your answers are kept; copy what you need into the bible yourself."
+            "TOKEN_BUDGET": "Not reconciled: this interview has used its share of the AI budget. Your answers are kept; copy what you need into the bible yourself.",
+            "MODEL_RATE_LIMITED": "Not reconciled: too many AI requests in this workspace just then. Your answers are kept; run it again in a minute."
         },
         "removeExplained": "Remove the stored value: your answers take it back and give nothing in its place.",
         "changedSince": "This entry changed since the proposal was made (version {base} then, {current} now). The comparison shows its value now; accept only if the change still fits.",
@@ -1175,6 +1176,7 @@
             "RECONCILE_DONE": "This round has already been reconciled.",
             "RECONCILE_RUNNING": "This round is being reconciled now.",
             "AI_UNAVAILABLE": "AI is not available on this server right now.",
+            "MODEL_RATE_LIMITED": "Too many AI requests in this workspace just now. Wait a minute, then run it again.",
             "SLOT_CHANGED": "The place this beat was proposed for has changed. Choose where it goes, or accept it without a place.",
             "PLACEMENT_NOT_ALLOWED": "Only a beat proposed for a place in the story order is placed when accepted.",
             "ORDER_STALE": "The story order changed since this was shown. Reload and choose again.",

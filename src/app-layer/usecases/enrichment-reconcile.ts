@@ -25,6 +25,13 @@
  *      and nothing is sent. The round's input is read here: its questions,
  *      their latest answers, the scope elements' stored values, the book's
  *      elements.
+ *      A claim that will call the model charges the workspace's model-call
+ *      rate first (`chargeModelCalls`, one unit; D17, issue #43 item 5), on
+ *      every path: the close's and the stop's automatic run and the explicit
+ *      re-run alike. Refused, the explicit re-run is the 429
+ *      `MODEL_RATE_LIMITED` with nothing written (its claim rolls back); the
+ *      automatic run, which must never fail the close, ends FAILED
+ *      `MODEL_RATE_LIMITED`, nothing sent, re-runnable once the minute allows.
  *   2. CALL (no transaction): `runReconcileStep` — one call through the
  *      reconciler; a failure is a named outcome (the table in
  *      `src/lib/enrichment/model-seam.ts`) and proposes nothing.
@@ -62,7 +69,8 @@ import { EnrichmentProposalRepository, ReconcileRunRepository, type ReconcileRun
 import { AnswerRepository, InterviewRoundRepository, InterviewSessionRepository, QuestionRepository, type AnswerRow, type RoundRow, type SessionRow } from '@/app-layer/repositories/interview.repository';
 import { RoundNumberParam } from '@/app-layer/schemas/interview';
 import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
-import { ConflictError, NotFoundError } from '@/lib/errors/types';
+import { ConflictError, NotFoundError, RateLimitedError } from '@/lib/errors/types';
+import { chargeModelCalls } from '@/lib/security/model-call-rate-limit';
 import { AiUnavailableError, type AiUnavailableReason } from '@/lib/ai/errors';
 import { decodeFieldValue, type FieldValue } from '@/lib/bible/field-values';
 import type { BibleKind } from '@/lib/bible/kinds';
@@ -73,7 +81,7 @@ import { SCENE_CARD_FIELD_KEYS, SCENE_CARD_FIELDS } from '@/lib/manuscript/scene
 import { SceneCardRepository } from '@/app-layer/repositories/scene-card.repository';
 import { defaultReconciler } from '@/lib/enrichment/model-seam';
 import { BOOK_ELEMENTS_IN_PROMPT_MAX, RECONCILE_PROMPT_VERSION } from '@/lib/enrichment/prompt';
-import { emptyProposedCounts, runReconcileStep, validateOutput, type ProposedCounts, type ReconcileMetrics, type ReconcileRoundInput, type RoundAnswerInput, type RoundElementInput } from '@/lib/enrichment/reconcile';
+import { emptyProposedCounts, reconcileWillCall, runReconcileStep, validateOutput, type ProposedCounts, type ReconcileMetrics, type ReconcileRoundInput, type RoundAnswerInput, type RoundElementInput } from '@/lib/enrichment/reconcile';
 import type { Reconciler } from '@/lib/enrichment/reconciler';
 import { reconcileGate, type ReconcileGateVerdict } from '@/lib/enrichment/record-gate';
 import { sanitiseProposalForStorage } from '@/lib/enrichment/storage';
@@ -96,6 +104,8 @@ export interface EnrichmentDeps {
     recordMode?: PackRecordMode;
     /** The gate's verdict (tests); omitted: the committed record under the mode. */
     gate?: () => Promise<ReconcileGateVerdict>;
+    /** The workspace's model-call rate (tests); omitted: `chargeModelCalls`. */
+    charge?: (workspaceId: string, calls: number) => void;
 }
 
 /** A RUNNING run older than this is a claim whose process died: the next request may run it again (`vocabulary.ts`). */
@@ -403,6 +413,7 @@ async function claimRun(
     round: RoundRow,
     mode: 'auto' | 'explicit',
     refusal: { reason: string; outcome: 'AI_UNAVAILABLE' | 'RECONCILE_NOT_EVALUATED' } | null,
+    charge: (workspaceId: string, calls: number) => void,
 ): Promise<Claim> {
     if (round.status !== 'CLOSED') throw new ConflictError('Only a closed round is reconciled.', { reason: 'ROUND_NOT_CLOSED', status: round.status });
     const existing = await ReconcileRunRepository.find(db, ctx.workspaceId, session.id, round.id);
@@ -438,7 +449,25 @@ async function claimRun(
         await finishRun(db, ctx, session, round, runId, attempt, 'TOKEN_BUDGET', { refusalReason: 'TOKEN_BUDGET' });
         return { kind: 'ended', run: (await ReconcileRunRepository.find(db, ctx.workspaceId, session.id, round.id))! };
     }
+    // The workspace's model-call rate (D17, issue #43 item 5): one unit for the
+    // one call, charged before it is sent. Refused, the explicit re-run is the
+    // 429 with nothing written (this transaction rolls back); the automatic
+    // run after a close or a stop records the outcome instead, re-runnable.
+    if (reconcileWillCall(input)) {
+        try {
+            charge(ctx.workspaceId, 1);
+        } catch (err) {
+            if (mode === 'explicit' || !isModelRateLimited(err)) throw err;
+            await finishRun(db, ctx, session, round, runId, attempt, 'MODEL_RATE_LIMITED', { refusalReason: 'MODEL_RATE_LIMITED' });
+            return { kind: 'ended', run: (await ReconcileRunRepository.find(db, ctx.workspaceId, session.id, round.id))! };
+        }
+    }
     return { kind: 'claimed', runId, attempt, input };
+}
+
+/** The workspace's model-call rate refused the charge (`chargeModelCalls`' 429). */
+function isModelRateLimited(err: unknown): boolean {
+    return err instanceof RateLimitedError && (err.details as { reason?: unknown } | undefined)?.reason === 'MODEL_RATE_LIMITED';
 }
 
 /** Would one more reconcile call pass the session's token budget? (`TOKENS_PER_RECONCILE_CALL`, the share `tokenBudgetFor` gives each round.) */
@@ -720,7 +749,7 @@ async function reconcileClosedRound(
         if (!round) throw new NotFoundError('Round not found.');
         // An explicit run that cannot call the model refuses before it writes (2.1's rule); an automatic one records why.
         if (mode === 'explicit' && refusal?.outcome === 'AI_UNAVAILABLE') throw new AiUnavailableError(refusal.reason as AiUnavailableReason);
-        return { session, round, claim: await claimRun(db, ctx, session, round, mode, refusal) };
+        return { session, round, claim: await claimRun(db, ctx, session, round, mode, refusal, deps.charge ?? chargeModelCalls) };
     });
     const { session, round, claim } = claimed;
     if (claim.kind !== 'claimed') return runView(claim.run, round.number);

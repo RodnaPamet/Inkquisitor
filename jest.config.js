@@ -82,9 +82,11 @@ const shared = {
         '^.+\\.m?js$': ['ts-jest', { tsconfig: { allowJs: true } }],
     },
     transformIgnorePatterns: [`node_modules/(?!(${NODE_ESM_ALLOW_LIST})/)`],
-    testPathIgnorePatterns: ['/node_modules/', '/.next/', '/.claude/'],
-    // `.claude/worktrees/<id>/` holds full checkouts; without this the haste
-    // map finds a second copy of every manual mock.
+    // `.claude/` is ANCHORED to the root (#103): `.claude/worktrees/<id>/` holds
+    // full checkouts, and inside one every path holds `/.claude/`, so an
+    // unanchored pattern made `npm test` there find nothing and pass.
+    testPathIgnorePatterns: ['/node_modules/', '/.next/', '<rootDir>/.claude/'],
+    // …and without this the haste map finds a second copy of every manual mock.
     modulePathIgnorePatterns: ['<rootDir>/.claude/'],
 };
 

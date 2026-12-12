@@ -1437,9 +1437,16 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   logged `ai.reservation_released` (ids and amounts) and counted
   (`ai.reservations.released`, `…_micro_usd`); a stream cut off mid-way, the
   research gather's PDF stop included, is charged its unseen output at
-  `max_tokens`, `costEstimated`. STREAMS: every SSE route takes
+  `max_tokens`, `costEstimated`, and the PDF stop also the document input its
+  reservation held (`NON_TEXT_FETCH_TOKENS_BOUND`, at the input rate). The
+  automatic reconcile after a close or a stop is charged like any call, but a
+  refused charge never fails the close: the run ends FAILED
+  `MODEL_RATE_LIMITED`, re-runnable. STREAMS: every SSE route takes
   `takeStreamSlot(ctx.workspaceId)` (429 `STREAM_CAPACITY`) and releases it
-  once, after the run settles; a new stream route does the same. FAILURES end
+  once, after the run settles, and a request already aborted when its stream
+  is built frees it at once, or once its run settles (never an abort listener
+  attached too late); a
+  new stream route does the same. FAILURES end
   resumable with a worded code (`tests/integration/model-feature-hardening.test.ts`
   holds each feature to it). LATENCY is held by counted work, never a wall
   clock (`interview-latency.test.ts`: the first question after one call).

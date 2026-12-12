@@ -69,7 +69,11 @@ export async function researchStreamResponse(
         emit({ type: 'done' });
         cleanup();
     };
-    req.signal.addEventListener('abort', cleanup, { once: true });
+    // A request aborted before the listener is attached never fires it
+    // (issue #43 item 10): cleaned up now, so its slot is freed at once rather
+    // than held until the run ends or `STREAM_MAX_MS` passes.
+    if (req.signal.aborted) cleanup();
+    else req.signal.addEventListener('abort', cleanup, { once: true });
     const startedAt = Date.now();
     let last = '';
     const step = (run: RunView) => {
@@ -82,6 +86,7 @@ export async function researchStreamResponse(
             emit({ type: 'finished', run });
             return end();
         }
+        if (closed) return;
         if (Date.now() - startedAt >= maxMs) return end();
         timer = setTimeout(() => {
             if (closed) return;
@@ -95,6 +100,15 @@ export async function researchStreamResponse(
     const stream = new ReadableStream<Uint8Array>({
         start(c) {
             controller = c;
+            if (closed) {
+                // The client left before the stream started: nothing is written, nothing is scheduled.
+                try {
+                    c.close();
+                } catch {
+                    // already closed
+                }
+                return;
+            }
             write(sseComment('connected'));
             heartbeat = setInterval(() => write(sseComment('hb')), HEARTBEAT_INTERVAL_MS);
             heartbeat.unref?.();

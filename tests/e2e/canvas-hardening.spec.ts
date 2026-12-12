@@ -7,7 +7,8 @@ import { newCredentials, signIn, signUp } from './helpers';
  * build:
  *
  *   - Arrange runs in a Web Worker: the layout worker loads under the static
- *     assets' own policy (`default-src 'none'`, so it must be one chunk), the
+ *     assets' own policy (`default-src 'none'`, so it must be one chunk) and,
+ *     the page being cross-origin isolated, with the static assets' COEP; the
  *     map is laid out and saved, and no content-security violation is raised.
  *   - Two tabs on one DERIVED map (the plot board) and on the relationship map
  *     with a relation created in tab B: the version lock refuses the stale
@@ -66,7 +67,7 @@ test('arrange runs in the layout worker, under the static assets’ policy, with
     test.setTimeout(120_000);
     const violations: string[] = [];
     page.on('console', (msg) => {
-        if (msg.type() === 'error' && /Content Security Policy|importScripts|worker/i.test(msg.text())) violations.push(msg.text());
+        if (msg.type() === 'error' && /Content Security Policy|importScripts|worker|Cross-Origin-Embedder-Policy|ERR_BLOCKED_BY_RESPONSE/i.test(msg.text())) violations.push(msg.text());
     });
     page.on('pageerror', (err) => violations.push(err.message));
     const slug = await signUp(page, newCredentials('arrange'));
@@ -79,6 +80,8 @@ test('arrange runs in the layout worker, under the static assets’ policy, with
 
     await page.goto(`/w/${slug}/books/${bookId}/maps/relationship`);
     await canvasReady(page);
+    // The page is cross-origin isolated, so the worker starts only because its static chunk carries COEP too.
+    expect(await page.evaluate(() => window.crossOriginIsolated)).toBe(true);
     await page.getByTestId('map-arrange-lr').click();
     await expect(page.getByTestId('story-map-surface')).toHaveAttribute('data-layout-thread', 'worker', { timeout: 15_000 });
     await expect(saveStatus(page)).toHaveAttribute('data-status', 'saved', { timeout: 15_000 });

@@ -224,6 +224,21 @@ describe('stream capacity (2.H item 4; issue #36, item 3)', () => {
         expect(streamCapacitySnapshot().total).toBe(0);
     });
 
+    it('a request already aborted when the stream is asked for hands the run an aborted signal, and its slot is freed once the run settles (issue #43 item 10)', async () => {
+        const abort = new AbortController();
+        abort.abort();
+        let seen: AbortSignal | null = null;
+        const res = await stream(req(abort.signal), async (sink) => {
+            seen = sink.signal;
+            sink.ready();
+            return VIEW;
+        });
+        expect(seen!.aborted).toBe(true);
+        await res.text().catch(() => '');
+        await tick();
+        expect(streamCapacitySnapshot().total).toBe(0);
+    });
+
     it('a cancelled run that is still settling keeps its slot until it settles', async () => {
         let settle: () => void = () => {};
         const res = await stream(req(), async (sink) => {
