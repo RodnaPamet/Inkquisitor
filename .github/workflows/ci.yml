@@ -227,6 +227,9 @@ jobs:
       # comes from the machine that enforces it (#116): download it from the
       # pull request's Build run and commit it as scripts/bundle-budget.json.
       - run: node scripts/check-build.js --no-build --record-budget --budget-out bundle-budget-measured/bundle-budget.json
+      # The same file in the job's log, for a reader who cannot download the
+      # artifact (byte counts only, nothing private).
+      - run: cat bundle-budget-measured/bundle-budget.json
       - name: Upload the measured bundle budget
         uses: actions/upload-artifact@v7
         with:
