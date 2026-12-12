@@ -14,7 +14,8 @@ import { Button } from '@/components/ui/button';
 import { buttonVariants } from '@/components/ui/button-variants';
 import { bibleFetch, reasonOf } from '@/lib/bible/api-client';
 import { APP_ROUTES } from '@/lib/app-routes';
-import { COLLAB_API, refreshSessionWorkspaces, tokenFromHash } from '@/lib/collaboration/api-client';
+import { COLLAB_API, tokenFromHash } from '@/lib/collaboration/api-client';
+import { refreshSessionWorkspaces } from '@/lib/auth/session-refresh';
 import { INVITE_REFUSALS } from '@/lib/collaboration/vocabulary';
 
 const STORE_KEY = 'inkquisitor.invite-token';

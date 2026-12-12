@@ -49,7 +49,7 @@ export const MembershipRepository = {
             where: { userId, workspace: { deletedAt: null } },
             orderBy: { createdAt: 'asc' },
             take,
-            select: { role: true, workspace: { select: { id: true, slug: true } } },
+            select: { role: true, collaboratorKind: true, workspace: { select: { id: true, slug: true } } },
         });
     },
 
