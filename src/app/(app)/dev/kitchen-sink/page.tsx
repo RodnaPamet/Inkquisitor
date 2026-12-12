@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { env } from '@/env';
 import { KitchenSink } from '@/components/dev/KitchenSink';
+import { ClientMessages } from '@/lib/i18n/client-messages';
 
 export const metadata: Metadata = { title: 'Kitchen sink — Inkquisitor', robots: { index: false } };
 
@@ -30,5 +31,9 @@ export default async function KitchenSinkPage({ searchParams }: { searchParams: 
         const flat = Array.isArray(value) ? value.join(',') : value;
         if (flat) initialFilters[key] = flat;
     }
-    return <KitchenSink initialFilters={initialFilters} />;
+    return (
+        <ClientMessages namespaces={['approval', 'richtext', 'ui.combobox', 'ui.recordStepper']}>
+            <KitchenSink initialFilters={initialFilters} />
+        </ClientMessages>
+    );
 }

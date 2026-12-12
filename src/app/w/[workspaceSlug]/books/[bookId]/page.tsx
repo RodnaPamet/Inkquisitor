@@ -8,6 +8,8 @@ import { orNotFound } from '@/lib/bible/page-data';
 import { kindSummaries } from '@/lib/bible/ui-model';
 import { bookEditAccess } from '@/app-layer/usecases/book-writability';
 import { getBookTour } from '@/app-layer/usecases/onboarding';
+import { bookAreaLabels } from '@/lib/bible/book-area-labels';
+import { ClientMessages } from '@/lib/i18n/client-messages';
 
 export const dynamic = 'force-dynamic';
 
@@ -32,19 +34,43 @@ export default async function BookPage({ params }: { params: Promise<{ workspace
     // Phase 7.2 (D44): the guided tour, for a member who has one left to see.
     const tour = await getBookTour(ctx, book.id);
     return (
-        <BookBoard
-            workspaceSlug={ctx.workspaceSlug}
-            book={book}
-            kinds={kindSummaries()}
-            board={board}
-            canEdit={canEdit}
-            canDeleteBook={ctx.permissions.books.delete}
-            canExport={ctx.permissions.books.export}
-            canExportBible={ctx.permissions.bible.export}
-            planAccess={planAccess}
-            tour={tour}
-            canSeeComments={ctx.permissions.comments.view}
-            canShare={ctx.permissions.books.share && !book.sample}
-        />
+        <ClientMessages
+            namespaces={[
+                'bible.board',
+                'bible.completeness',
+                'bible.createElement',
+                'bible.deleteBook',
+                'bible.errors',
+                'bible.stage',
+                'bible.transfer',
+                'billing',
+                'canvas.kinds',
+                'collaboration.nav',
+                'interview.launch',
+                'interview.personas',
+                'interview.setup',
+                'manuscript.outline',
+                'onboarding.sample',
+                'onboarding.tour',
+                'search',
+                'ui.combobox',
+            ]}
+        >
+            <BookBoard
+                areaLabels={await bookAreaLabels()}
+                workspaceSlug={ctx.workspaceSlug}
+                book={book}
+                kinds={kindSummaries()}
+                board={board}
+                canEdit={canEdit}
+                canDeleteBook={ctx.permissions.books.delete}
+                canExport={ctx.permissions.books.export}
+                canExportBible={ctx.permissions.bible.export}
+                planAccess={planAccess}
+                tour={tour}
+                canSeeComments={ctx.permissions.comments.view}
+                canShare={ctx.permissions.books.share && !book.sample}
+            />
+        </ClientMessages>
     );
 }

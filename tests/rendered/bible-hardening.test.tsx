@@ -9,6 +9,7 @@
  *   - deleting a book offers the export first and needs the title typed;
  *     the recently-deleted list restores; the books list says when it is cut.
  */
+import { BOOK_AREA_LABELS } from '../helpers/book-area-labels';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { axe } from 'jest-axe';
 import { Toaster } from 'sonner';
@@ -277,7 +278,7 @@ describe('the board of a large book', () => {
         });
         render(
             <>
-                <BookBoard workspaceSlug={SLUG} book={BOOK} kinds={KINDS} board={board} canEdit />
+                <BookBoard areaLabels={BOOK_AREA_LABELS} workspaceSlug={SLUG} book={BOOK} kinds={KINDS} board={board} canEdit />
                 <Toaster />
             </>,
         );
@@ -298,7 +299,7 @@ describe('deleting a book', () => {
     function mount(canDeleteBook = true) {
         return render(
             <>
-                <BookBoard workspaceSlug={SLUG} book={BOOK} kinds={KINDS} board={boardOf([])} canEdit canDeleteBook={canDeleteBook} />
+                <BookBoard areaLabels={BOOK_AREA_LABELS} workspaceSlug={SLUG} book={BOOK} kinds={KINDS} board={boardOf([])} canEdit canDeleteBook={canDeleteBook} />
                 <Toaster />
             </>,
         );

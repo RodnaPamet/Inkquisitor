@@ -9,8 +9,11 @@
  * tests/rendered/kitchen-sink.test.tsx.
  */
 jest.mock('@/components/dev/KitchenSink', () => ({ KitchenSink: () => null }));
+// The catalogue scope's server half reads next-intl's request config; its own suite is the namespace guard (#120).
+jest.mock('@/lib/i18n/client-messages', () => ({ ClientMessages: ({ children }: { children: unknown }) => children }));
 
-import { isValidElement } from 'react';
+import { isValidElement, type ReactElement } from 'react';
+import { ClientMessages } from '@/lib/i18n/client-messages';
 import KitchenSinkPage from '@/app/(app)/dev/kitchen-sink/page';
 import { KitchenSink } from '@/components/dev/KitchenSink';
 
@@ -21,8 +24,12 @@ function setNodeEnv(value: string | undefined) {
 
 afterEach(() => setNodeEnv(ORIGINAL));
 
-const page = (params: Record<string, string | string[] | undefined> = {}) =>
-    KitchenSinkPage({ searchParams: Promise.resolve(params) });
+/** The sink element the page renders, inside its `<ClientMessages>` (issue #120). */
+const page = async (params: Record<string, string | string[] | undefined> = {}) => {
+    const scope = (await KitchenSinkPage({ searchParams: Promise.resolve(params) })) as ReactElement<{ children: ReactElement }>;
+    expect(scope.type).toBe(ClientMessages);
+    return scope.props.children;
+};
 
 describe('/dev/kitchen-sink route', () => {
     it('is a 404 when NODE_ENV=production', async () => {

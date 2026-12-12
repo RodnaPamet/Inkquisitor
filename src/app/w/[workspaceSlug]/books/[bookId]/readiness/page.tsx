@@ -6,6 +6,7 @@ import { getBookReadiness } from '@/app-layer/usecases/readiness';
 import { requireBookForPage } from '@/app-layer/usecases/source-pages';
 import { orNotFound } from '@/lib/bible/page-data';
 import { bookEditAccess } from '@/app-layer/usecases/book-writability';
+import { ClientMessages } from '@/lib/i18n/client-messages';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,5 +25,9 @@ export default async function BookReadinessPage({ params }: { params: Promise<{ 
     const { canEdit } = await bookEditAccess(ctx, bookId);
     const book = await orNotFound(requireBookForPage(ctx, bookId));
     const initial = await orNotFound(getBookReadiness(ctx, bookId));
-    return <ReadinessPage workspaceSlug={ctx.workspaceSlug} book={{ id: book.id, title: book.title }} initial={initial} canEdit={canEdit} />;
+    return (
+        <ClientMessages namespaces={['bible.errors', 'readiness', 'ui.recordStepper']}>
+            <ReadinessPage workspaceSlug={ctx.workspaceSlug} book={{ id: book.id, title: book.title }} initial={initial} canEdit={canEdit} />
+        </ClientMessages>
+    );
 }
