@@ -105,8 +105,17 @@ export const SEARCH_RESULT_TOKENS_BOUND = 30_000;
  * the abort lands may already have read it once, so each request's worst case
  * reserves ONE context window of input on top (while a fetch remains): this
  * figure, the largest context window of the models this layer has rows for.
+ * A request stopped this way is CHARGED that input too (issue #43 item 4), at
+ * the input rate and marked estimated, beside its unseen output: the provider
+ * does not report what the cut-off sampling read, so the bound the
+ * reservation held is the charge, as the unseen output's is.
  */
 export const NON_TEXT_FETCH_TOKENS_BOUND = 1_000_000;
+
+/** What a request stopped at a non-text fetch is charged for the document's input: `NON_TEXT_FETCH_TOKENS_BOUND` at the input rate. */
+export function nonTextFetchInputCostMicroUsd(model: string): number {
+    return costMicroUsd(model, { inputTokens: NON_TEXT_FETCH_TOKENS_BOUND, outputTokens: 0 });
+}
 
 export interface WebToolsSpec {
     /** The web search tool, or null for none. `maxUses` caps searches across the whole turn (the API enforces it). */
@@ -596,6 +605,11 @@ export async function runServerToolLoop(input: ServerToolLoopInput, deps: Server
                 }
             }
             if (trip.nonText) {
+                // The non-text document the sampling in flight may already
+                // have read (issue #43 item 4): unreported, so charged at the
+                // bound the reservation held for it, marked estimated.
+                cost += nonTextFetchInputCostMicroUsd(resolved.model);
+                costEstimated = true;
                 // Refused by this layer, not failed: the request is settled
                 // (TOOL_USE_REFUSED), what it read in full is kept, and the
                 // turn stops with the text pages gathered so far.
