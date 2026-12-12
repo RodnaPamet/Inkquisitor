@@ -122,8 +122,8 @@ export async function handleStripeWebhook(payload: string | Buffer, signature: s
 
     // RETENTION (owner decision 2026-12-12, #123): processed ids are kept STRIPE_EVENT_RETENTION_DAYS, so an event
     // Stripe created longer ago than STRIPE_EVENT_MAX_AGE_DAYS (well inside it) is acknowledged and neither recorded nor
-    // applied: no delivery can arrive after its id is gone and be applied a second time. Stripe itself retries for three
-    // days and resends by hand within thirty, so no real delivery is this old.
+    // applied: no delivery can arrive after its id is gone and be applied a second time. Stripe retries for three days
+    // and resends by hand within thirty, so no real delivery should be this old (UNVERIFIED against Stripe's docs).
     if (eventTooOld(event, (deps.now ?? (() => new Date()))())) {
         logger.warn('stripe.webhook_event_too_old', { component: 'stripe-webhook', eventId: event.id, eventType: event.type });
         return { outcome: 'TOO_OLD' };

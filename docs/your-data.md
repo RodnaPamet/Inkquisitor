@@ -84,7 +84,8 @@ to another deleted one is deleted by whichever purge removes its last membership
 with cancels it. Every deletion therefore completes within 31 days of
 the request. THE REQUEST STANDS (#79, owner decision 2026-12-12): accepting an invitation meanwhile DELAYS the account's
 deletion and does not cancel it (the invitation page says so), and when the account's last membership ends WITHOUT a
-purge (an OWNER removes it, or it leaves) the daily `data-retention` job deletes it, under its row lock, once it holds
+purge (an OWNER removes the member: there is no way to leave) the daily `data-retention` job deletes it, normally the
+next day, under its row lock, once it holds
 no membership at all — live, deleted, or in a restore window. `tests/integration/workspace-deletion.test.ts` counts zero rows of the workspace in every workspace-scoped
 table, enumerated from the Prisma schema, the audit trail included.
 

@@ -3689,7 +3689,8 @@
                 "WORKSPACE_GONE": "This workspace no longer exists.",
                 "COLLABORATORS_FULL": "This workspace has as many collaborators as it may.",
                 "PLAN_FEATURE_REQUIRED": "The workspace's plan no longer includes collaborators.",
-                "unknown": "Something went wrong. Try again."
+                "unknown": "Something went wrong. Try again.",
+                "ACCOUNT_GONE": "Your account was deleted, as you asked, so this invitation could not be accepted. It is still open: sign in again to accept it with a new account."
             }
         },
         "comments": {
@@ -3922,7 +3923,7 @@
                 "retention": {
                     "title": "How long we keep it",
                     "p1": "We keep personal data only as long as we need it:",
-                    "i1": "Your account, as long as you keep it. If you ask for it to be deleted (when you delete a workspace), it is deleted once it belongs to no workspace: when the last workspace you belong to is deleted for good, or within a day of your leaving, or being removed from, the last one. Accepting an invitation in the meantime delays the deletion and does not cancel it; restoring the workspace you asked it with does.",
+                    "i1": "Your account, as long as you keep it. If you ask for it to be deleted (when you delete a workspace), it is deleted once it belongs to no workspace: when the last workspace you belong to is deleted for good, or, if you are removed from the last one, normally within a day. Accepting an invitation in the meantime delays the deletion and does not cancel it; restoring the workspace you asked it with does.",
                     "i2": "Your writing, as long as your workspace holds it.",
                     "i3": "A deleted book can be restored for {bookRestoreDays} days, and a deleted scene, chapter or part for {sceneRestoreDays} days. After that it is deleted for good.",
                     "i4": "When an owner deletes a workspace, it can be restored for {workspaceRestoreDays} days. After that it is deleted for good, with every book, every version, its activity log and its uploaded files. We keep only a note that a workspace with that internal number was deleted on that date.",

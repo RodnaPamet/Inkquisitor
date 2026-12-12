@@ -74,7 +74,7 @@ export function InviteRedeem({ signedIn, deletionPending = false }: { signedIn: 
         } catch (err) {
             const reason = reasonOf(err);
             setError((INVITE_REFUSALS as readonly string[]).includes(reason ?? '') || reason === 'PLAN_FEATURE_REQUIRED' ? t(`reasons.${reason}`) : t('reasons.unknown'));
-            if (reason && reason !== 'INVITE_EMAIL_MISMATCH' && reason !== 'PLAN_FEATURE_REQUIRED' && reason !== 'COLLABORATORS_FULL') store(null);
+            if (reason && reason !== 'INVITE_EMAIL_MISMATCH' && reason !== 'PLAN_FEATURE_REQUIRED' && reason !== 'COLLABORATORS_FULL' && reason !== 'ACCOUNT_GONE') store(null);
         }
         setBusy(false);
     }

@@ -15,7 +15,7 @@
  *      the call-log retention. A backlog is worked through over the following days. `PurgedWorkspace` is kept.
  *
  *   2. ACCOUNTS THAT ASKED TO BE DELETED (#79): an account whose own request (`User.deletionRequestedAt`) stands and
- *      which holds NO membership — its last one ended without a workspace purge (an OWNER removed it, or it left) — is
+ *      which holds NO membership — its last one ended without a workspace purge (someone holding `members.manage` removed it) — is
  *      deleted, each in its own transaction under its row lock (`deleteAccountIfUnheld`, reason `account-purge`). A
  *      membership in a deleted workspace still in its restore window still counts, so that workspace's purge (or its
  *      restore, which cancels the request) decides; an invitation accepted meanwhile DELAYS the deletion and never
@@ -29,6 +29,7 @@ import { DataRetentionRepository } from '@/app-layer/repositories/data-retention
 import { WorkspaceDeletionRepository } from '@/app-layer/repositories/workspace-deletion.repository';
 import {
     ACCOUNT_PURGE_BATCH,
+    ACCOUNT_PURGE_PAGES,
     DATA_RETENTION_BATCH,
     DATA_RETENTION_BATCHES,
     ENDED_INVITE_RETENTION_DAYS,
@@ -72,27 +73,38 @@ async function drain(deleteBatch: Deleter, days: number, batch: number, batches:
     return { deleted, more: true };
 }
 
-/** Delete the accounts that asked for it and hold no membership left (#79). */
-export async function purgeAccountsAskingDeletion(options: { take?: number } = {}): Promise<{ deleted: number; failed: number; more: boolean }> {
+/**
+ * Delete the accounts that asked for it and hold no membership left (#79). Pages of `take`, at most `pages` a run, from
+ * a keyset cursor: a backlog drains in one run up to `ACCOUNT_PURGE_BATCH × ACCOUNT_PURGE_PAGES`, and an account whose
+ * deletion failed is not read again until tomorrow.
+ */
+export async function purgeAccountsAskingDeletion(options: { take?: number; pages?: number } = {}): Promise<{ deleted: number; failed: number; more: boolean }> {
     const take = options.take ?? ACCOUNT_PURGE_BATCH;
-    const due = await runWithoutRls({ reason: 'account-purge' }, (db) => WorkspaceDeletionRepository.listAccountsDueForDeletion(db, take + 1));
+    const pages = options.pages ?? ACCOUNT_PURGE_PAGES;
     let deleted = 0;
     let failed = 0;
-    for (const userId of due.slice(0, take)) {
-        try {
-            const gone = await runWithoutRls({ reason: 'account-purge' }, (db) =>
-                db.$transaction((tx) => WorkspaceDeletionRepository.deleteAccountIfUnheld(tx, userId, { requireRequest: true })),
-            );
-            if (gone) {
-                deleted++;
-                logger.info('account deleted at its own request', { component: 'data-retention', userId });
+    let after: { requestedAt: Date; id: string } | null = null;
+    for (let page = 0; page < pages; page++) {
+        const cursor = after;
+        const due: Array<{ id: string; requestedAt: Date }> = await runWithoutRls({ reason: 'account-purge' }, (db) => WorkspaceDeletionRepository.listAccountsDueForDeletion(db, take + 1, cursor));
+        for (const account of due.slice(0, take)) {
+            try {
+                const gone: boolean = await runWithoutRls({ reason: 'account-purge' }, (db) =>
+                    db.$transaction((tx) => WorkspaceDeletionRepository.deleteAccountIfUnheld(tx, account.id, { requireRequest: true })),
+                );
+                if (gone) {
+                    deleted++;
+                    logger.info('account deleted at its own request', { component: 'data-retention', userId: account.id });
+                }
+            } catch (err) {
+                failed++;
+                logger.error('account deletion failed for one account', { component: 'data-retention', userId: account.id, error: safeErrorMessage(err) });
             }
-        } catch (err) {
-            failed++;
-            logger.error('account deletion failed for one account', { component: 'data-retention', userId, error: safeErrorMessage(err) });
+            after = { requestedAt: account.requestedAt, id: account.id };
         }
+        if (due.length <= take) return { deleted, failed, more: false };
     }
-    return { deleted, failed, more: due.length > take };
+    return { deleted, failed, more: true };
 }
 
 export async function runDataRetention(options: DataRetentionOptions = {}): Promise<DataRetentionResult> {

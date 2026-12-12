@@ -152,15 +152,22 @@ export const WorkspaceDeletionRepository = {
 
     /**
      * Accounts that asked to be deleted and hold no membership at all — live, deleted or in a workspace's restore
-     * window (#79: the last membership ended without a purge: removed, or left). Ids only, oldest request first.
+     * window (#79: the last membership ended without a purge, the person removed). Ids and request times only, oldest
+     * request first, from a keyset cursor (`after`) so a run that drains several pages never reads an account twice.
      */
-    async listAccountsDueForDeletion(db: Db, take: number): Promise<string[]> {
-        const rows = await db.$queryRaw<Array<{ id: string }>>`
-            SELECT u."id" FROM "User" u
-            WHERE u."deletionRequestedAt" IS NOT NULL
-              AND NOT EXISTS (SELECT 1 FROM "WorkspaceMembership" m WHERE m."userId" = u."id")
-            ORDER BY u."deletionRequestedAt", u."id" LIMIT ${take}::int`;
-        return rows.map((r) => r.id);
+    async listAccountsDueForDeletion(db: Db, take: number, after: { requestedAt: Date; id: string } | null = null): Promise<Array<{ id: string; requestedAt: Date }>> {
+        return after
+            ? db.$queryRaw<Array<{ id: string; requestedAt: Date }>>`
+                SELECT u."id", u."deletionRequestedAt" AS "requestedAt" FROM "User" u
+                WHERE u."deletionRequestedAt" IS NOT NULL
+                  AND (u."deletionRequestedAt", u."id") > (${after.requestedAt}::timestamp, ${after.id})
+                  AND NOT EXISTS (SELECT 1 FROM "WorkspaceMembership" m WHERE m."userId" = u."id")
+                ORDER BY u."deletionRequestedAt", u."id" LIMIT ${take}::int`
+            : db.$queryRaw<Array<{ id: string; requestedAt: Date }>>`
+                SELECT u."id", u."deletionRequestedAt" AS "requestedAt" FROM "User" u
+                WHERE u."deletionRequestedAt" IS NOT NULL
+                  AND NOT EXISTS (SELECT 1 FROM "WorkspaceMembership" m WHERE m."userId" = u."id")
+                ORDER BY u."deletionRequestedAt", u."id" LIMIT ${take}::int`;
     },
 
     /** Whether this account's own deletion request stands (the invitation page says accepting does not cancel it). */

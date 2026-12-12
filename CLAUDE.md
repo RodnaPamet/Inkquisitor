@@ -1870,7 +1870,10 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   author decides (`bible.edit`): keep the newer (`INVALIDATE`), keep the older
   (`INVALIDATE_NEWER`), both true (`KEEP_BOTH`, an explanation REQUIRED on a
   contradiction, stored as a CONFIRMED `AUTHOR_RESOLUTION` fact naming the
-  proposal through the fact sanitiser), or not a contradiction (`REJECT`).
+  proposal through the fact sanitiser), or not a contradiction (`REJECT`); the
+  resolution outlives its author's account, whose deletion clears only its
+  `decidedById` (the CHECK leaves that arm nullable since 2026-12-12: a CHECK
+  never requires a column whose foreign key is `ON DELETE SET NULL`).
   THE NIGHTLY CHECK (`continuity-dispatch` at 02:23 UTC, fair-share discovery
   under the closed `continuity-discovery` bypass, ids only; one
   `continuity-check` per book with a live fact newer than its `coveredThrough`)
@@ -2565,7 +2568,7 @@ the guard refused is passed over at once and counted there too. The
   from its `JobCursor` (`book-purge`) and saves the last one it REACHED; an account's
   deletion request is the account's own (`User.deletionRequestedAt`, written outside RLS
   under `account-deletion-request`), honoured by whichever workspace purge removes its
-  last membership — or, when the last one ends without a purge (removed, or left), by the
+  last membership — or, when the last one ends without a purge (the member removed), by the
   daily `data-retention` job (#79), the account's row locked before its memberships are
   counted (`deleteAccountIfUnheld`) — STANDING through an accepted invitation (delayed,
   never cancelled; the invitation page says so), cancelled only by restoring the workspace

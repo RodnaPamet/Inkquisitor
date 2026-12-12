@@ -193,7 +193,7 @@ export type RlsBypassReason =
     | 'data-retention'
     /**
      * #79 (owner decision 2026-12-12): deleting an account that asked for its deletion and holds no membership left —
-     * its last one ended without a workspace purge (removed, or left). The account's row is locked, its memberships
+     * its last one ended without a workspace purge (the member was removed). The account's row is locked, its memberships
      * counted under that lock, and only then deleted; ids only leave it.
      */
     | 'account-purge'

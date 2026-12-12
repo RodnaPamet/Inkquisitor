@@ -27,14 +27,18 @@ export const ENDED_SESSION_RETENTION_DAYS = 90;
 /** A processed Stripe event's id (the webhook's idempotency record). */
 export const STRIPE_EVENT_RETENTION_DAYS = 90;
 /**
- * The oldest event the webhook still applies, by Stripe's own `created`. Stripe retries a delivery for up to three
- * days and resends an event by hand only within thirty; this bound sits well inside the id's retention, so a held id
- * always covers an accepted event (`tests/unit/platform/data-retention.test.ts` holds the order).
+ * The oldest event the webhook still applies, by Stripe's own `created`. This bound sits well inside the id's
+ * retention, so a held id always covers an accepted event (`tests/unit/platform/data-retention.test.ts` holds the
+ * order). UNVERIFIED against Stripe's documentation: our understanding is that Stripe retries an automatic delivery
+ * for up to three days and keeps events (and so resends them by hand) for thirty; if either is longer, this bound
+ * still holds the guarantee, but it would refuse a genuine late delivery as TOO_OLD.
  */
 export const STRIPE_EVENT_MAX_AGE_DAYS = 60;
 
 /** Rows deleted per statement, and statements per table a run: a backlog is worked through over the following days. */
 export const DATA_RETENTION_BATCH = 1_000;
 export const DATA_RETENTION_BATCHES = 50;
-/** Accounts asking for deletion with no membership left, deleted at most a run (each in its own transaction). */
+/** Accounts asking for deletion with no membership left, read a page at a time (each deleted in its own transaction). */
 export const ACCOUNT_PURGE_BATCH = 200;
+/** Pages a run: up to 2,000 accounts a day, so a deletion is normally honoured at the next run. */
+export const ACCOUNT_PURGE_PAGES = 10;

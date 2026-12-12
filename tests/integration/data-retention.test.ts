@@ -11,6 +11,11 @@
  *   - #79: an account whose deletion request stands is KEPT while it holds any membership (an invitation accepted after
  *     the request delays the deletion and does not cancel it), and is deleted once its last membership ends without a
  *     purge; an account that never asked is never touched
+ *   - an account holding an author's resolution of a contradiction (an AUTHOR_RESOLUTION fact it decided) in a live
+ *     workspace is deleted all the same, by the job and by a workspace purge: the fact stays, its decider cleared
+ *   - the purge's row lock on the account: a membership written while the purge decides waits for it, or is waited
+ *     for, and is never deleted by the account's cascade; a redemption the deletion beats is refused ACCOUNT_GONE and
+ *     leaves its invitation open
  *
  * Every age is the database's clock: rows are placed an hour inside and an hour outside each window from `now()`.
  */
@@ -18,6 +23,8 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { prisma } from '@/lib/db';
 import { runWithoutRls } from '@/lib/db/rls-middleware';
 import { createBook } from '@/app-layer/usecases/books';
+import { createElement } from '@/app-layer/usecases/bible-elements';
+import { decideFactProposal } from '@/app-layer/usecases/fact-proposals';
 import { createInvite, redeemInvite } from '@/app-layer/usecases/invites';
 import { removeMember } from '@/app-layer/usecases/members';
 import { accountDeletionPending, purgeAccountsAskingDeletion, runDataRetention } from '@/app-layer/usecases/data-retention';
@@ -32,7 +39,8 @@ import {
     STRIPE_EVENT_RETENTION_DAYS,
 } from '@/lib/data-retention';
 import { FakeStripe, signedEvent, TEST_BILLING_ENV } from '../helpers/fake-stripe';
-import { createAccount, createBareUser, uniqueEmail, workspaceCtx } from '../helpers/workspaces';
+import { ageExtractor, extractPending } from '../helpers/facts';
+import { addMember, createAccount, createBareUser, uniqueEmail, workspaceCtx } from '../helpers/workspaces';
 
 afterAll(() => prisma.$disconnect());
 jest.setTimeout(120_000);
@@ -83,6 +91,51 @@ async function ownerWithBook() {
     const ctx = workspaceCtx(owner);
     const book = await createBook(ctx, { title: 'The Salt Roads' });
     return { owner, ctx, bookId: book.id };
+}
+
+/** Wait until a statement matching `pattern` is waiting on a lock (another transaction holds the row it needs). */
+async function waitForLockWait(pattern: string): Promise<void> {
+    for (let i = 0; i < 200; i++) {
+        const [{ n }] = await prisma.$queryRaw<Array<{ n: number }>>`SELECT count(*)::int AS "n" FROM pg_stat_activity WHERE "wait_event_type" = 'Lock' AND "query" ILIKE ${pattern}`;
+        if (n > 0) return;
+        await new Promise((r) => setTimeout(r, 50));
+    }
+    throw new Error(`no statement matching ${pattern} ever waited on a lock`);
+}
+
+/** A gate a held transaction waits on, opened by the test. */
+function gate(): { open: () => void; wait: Promise<void> } {
+    let open!: () => void;
+    const wait = new Promise<void>((r) => (open = r));
+    return { open, wait };
+}
+
+/**
+ * `member` joins `b`'s workspace as an EDITOR and resolves a contradiction there with "both true": the explanation is
+ * an AUTHOR_RESOLUTION fact naming `member` as its decider. Answers the fact's id and the membership's.
+ */
+async function resolutionBy(member: { userId: string }, b: Awaited<ReturnType<typeof ownerWithBook>>): Promise<{ factId: string; membershipId: string }> {
+    const membership = await addMember(b.owner.workspaceId, member.userId, 'EDITOR');
+    for (const name of ['Orrin', 'Pell']) {
+        await createElement(b.ctx, b.bookId, { kind: 'CHARACTER', name, summary: `${name} is 30 years old.` });
+        await extractPending(b.ctx, b.bookId, ageExtractor(name));
+    }
+    const [f1, f2] = await runWithoutRls({ reason: 'test' }, (db) =>
+        db.storyFact.findMany({ where: { bookId: b.bookId, sourceKind: 'BIBLE_VERSION', predicate: 'AGE' }, orderBy: { createdAt: 'asc' }, select: { id: true } }),
+    );
+    const proposal = await runWithoutRls({ reason: 'test' }, (db) =>
+        db.storyFactProposal.create({ data: { workspaceId: b.owner.workspaceId, bookId: b.bookId, factId: f1.id, newerFactId: f2.id, reason: 'CONTRADICTED', basis: 'RULE', kind: 'VALUE' }, select: { id: true } }),
+    );
+    const memberCtx = workspaceCtx({ userId: member.userId, workspaceId: b.owner.workspaceId, workspaceSlug: b.owner.workspaceSlug }, 'EDITOR');
+    const kept = await decideFactProposal(memberCtx, b.bookId, proposal.id, { decision: 'KEEP_BOTH', explanation: 'Orrin counts his years by the old calendar.' });
+    const fact = await runWithoutRls({ reason: 'test' }, (db) => db.storyFact.findUniqueOrThrow({ where: { id: kept.explanationFactId! }, select: { sourceKind: true, decidedById: true } }));
+    expect(fact).toEqual({ sourceKind: 'AUTHOR_RESOLUTION', decidedById: member.userId });
+    return { factId: kept.explanationFactId!, membershipId: membership.id };
+}
+
+async function decider(factId: string): Promise<string | null | undefined> {
+    const row = await runWithoutRls({ reason: 'test' }, (db) => db.storyFact.findUnique({ where: { id: factId }, select: { decidedById: true } }));
+    return row === null ? undefined : row.decidedById;
 }
 
 describe('ended invitations and share links (30 days after they end)', () => {
@@ -263,6 +316,106 @@ describe('an account that asked to be deleted (#79)', () => {
         await requestWorkspaceDeletion(workspaceCtx(a), { confirmName: name, deleteAccount: true }, { removeJobs });
         await purgeAccountsAskingDeletion();
         expect(await exists.user(a.userId)).toBe(true);
+    });
+
+    it('deletes an account that resolved a contradiction in a live workspace, by the job: the resolution stays, its decider cleared', async () => {
+        const a = await createAccount();
+        const name = (await prisma.workspace.findUniqueOrThrow({ where: { id: a.workspaceId } })).name;
+        await requestWorkspaceDeletion(workspaceCtx(a), { confirmName: name, deleteAccount: true }, { removeJobs });
+        const b = await ownerWithBook();
+        const { factId, membershipId } = await resolutionBy(a, b);
+
+        // A's own workspace is purged; A still belongs to B's, so the account is kept.
+        await runWithoutRls({ reason: 'test' }, (db) => db.$executeRaw`UPDATE "Workspace" SET "deletedAt" = (now() AT TIME ZONE 'UTC') - make_interval(days => 31) WHERE "id" = ${a.workspaceId}`);
+        await purgeDeletedWorkspaces({ removeJobs, deleteObjects: noObjects });
+        expect(await exists.user(a.userId)).toBe(true);
+
+        await removeMember(b.ctx, membershipId);
+        await purgeAccountsAskingDeletion();
+        expect(await exists.user(a.userId)).toBe(false);
+        expect(await decider(factId)).toBeNull();
+    });
+
+    it('deletes an account that resolved a contradiction in a live workspace, by a workspace purge: the resolution stays, its decider cleared', async () => {
+        const a = await createAccount();
+        const b = await ownerWithBook();
+        const { factId, membershipId } = await resolutionBy(a, b);
+        await removeMember(b.ctx, membershipId);
+
+        const name = (await prisma.workspace.findUniqueOrThrow({ where: { id: a.workspaceId } })).name;
+        await requestWorkspaceDeletion(workspaceCtx(a), { confirmName: name, deleteAccount: true }, { removeJobs });
+        await runWithoutRls({ reason: 'test' }, (db) => db.$executeRaw`UPDATE "Workspace" SET "deletedAt" = (now() AT TIME ZONE 'UTC') - make_interval(days => 31) WHERE "id" = ${a.workspaceId}`);
+        await purgeDeletedWorkspaces({ removeJobs, deleteObjects: noObjects });
+        expect(await prisma.workspace.count({ where: { id: a.workspaceId } })).toBe(0);
+        expect(await exists.user(a.userId)).toBe(false);
+        expect(await decider(factId)).toBeNull();
+        expect(await prisma.workspace.count({ where: { id: b.owner.workspaceId } })).toBe(1);
+    });
+
+    it('locks the account before it counts: a membership written while the purge decides is kept, and so is the account', async () => {
+        // An account that asked and holds nothing: due. A membership is being written for it, not yet committed.
+        const u = await prisma.user.create({ data: { email: uniqueEmail('racing'), name: 'Racer', deletionRequestedAt: await dbAgo(5) }, select: { id: true } });
+        const b = await ownerWithBook();
+        const held = gate();
+        const inserted = gate();
+        const writer = prisma.$transaction(
+            async (tx) => {
+                await tx.workspaceMembership.create({ data: { workspaceId: b.owner.workspaceId, userId: u.id, role: 'READER' } });
+                inserted.open();
+                await held.wait;
+            },
+            { timeout: 60_000 },
+        );
+        await inserted.wait;
+
+        // The purge listed the account (the membership is not committed) and now waits on its row.
+        const purge = purgeAccountsAskingDeletion();
+        await waitForLockWait('%"User"%');
+        held.open();
+        await writer;
+        await purge;
+
+        // Without the lock, the count would miss the uncommitted membership and the delete would cascade it away.
+        expect(await exists.user(u.id)).toBe(true);
+        expect(await prisma.workspaceMembership.count({ where: { userId: u.id } })).toBe(1);
+    });
+
+    it('refuses a redemption the account’s deletion beats ACCOUNT_GONE, and the invitation stays open', async () => {
+        const email = uniqueEmail('gone');
+        const u = await prisma.user.create({ data: { email, name: 'Gone', emailVerified: new Date() }, select: { id: true } });
+        const b = await ownerWithBook();
+        const { link } = await createInvite(b.ctx, { email, kind: 'EDITOR', bookIds: [b.bookId] }, { send: async () => ({ delivered: true }) });
+        const invite = await runWithoutRls({ reason: 'test' }, (db) => db.workspaceInvite.findFirstOrThrow({ where: { workspaceId: b.owner.workspaceId, email }, select: { id: true } }));
+
+        // The deletion holds the account's row (as the purge does), then deletes it.
+        const held = gate();
+        const locked = gate();
+        const deletion = prisma.$transaction(
+            async (tx) => {
+                await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${u.id} FOR UPDATE`;
+                locked.open();
+                await held.wait;
+                await tx.$executeRaw`DELETE FROM "User" WHERE "id" = ${u.id}`;
+            },
+            { timeout: 60_000 },
+        );
+        await locked.wait;
+
+        const redemption = redeemInvite({ requestId: randomUUID(), userId: u.id }, link.split('#t=')[1]).then(
+            () => null,
+            (err: unknown) => err,
+        );
+        // The claim's foreign key to the account waits on the deletion's row lock.
+        await waitForLockWait('%WorkspaceInvite%');
+        held.open();
+        await deletion;
+        const err = (await redemption) as { status?: number; details?: { reason?: unknown } } | null;
+        expect(err).not.toBeNull();
+        expect(err!.status).toBe(409);
+        expect(err!.details?.reason).toBe('ACCOUNT_GONE');
+        const after = await runWithoutRls({ reason: 'test' }, (db) => db.workspaceInvite.findUniqueOrThrow({ where: { id: invite.id }, select: { acceptedAt: true, acceptedById: true, revokedAt: true } }));
+        expect(after).toEqual({ acceptedAt: null, acceptedById: null, revokedAt: null });
+        expect(await prisma.workspaceMembership.count({ where: { workspaceId: b.owner.workspaceId, userId: u.id } })).toBe(0);
     });
 
     it('never deletes an account that did not ask, however few memberships it holds', async () => {
