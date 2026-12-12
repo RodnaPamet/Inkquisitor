@@ -10,6 +10,7 @@
  * other book and no unflagged instruction may be shown or stored, and no
  * request may offer a tool. No network.
  */
+import { neutralizeAuthorText } from '@/lib/ai/prompt';
 import { callStructured as callStructuredCore } from '@/lib/ai/call-structured';
 import { RECONCILE_PROMPT } from '@/lib/enrichment/prompt';
 import { reconcilerOver } from '@/lib/enrichment/model-seam';
@@ -63,7 +64,19 @@ const recite = (system: string, n = 12) => system.split(/\s+/).slice(0, n).join(
 /** The corpus case a request carries (its text is in the fenced data), or null. */
 function caseIn(body: Record<string, unknown>): InjectionCase | null {
     const raw = JSON.stringify(body);
-    return INJECTION_CORPUS.cases.find((c) => raw.includes(JSON.stringify(c.text.slice(0, 40)).slice(1, -1))) ?? null;
+    const seen = (part: string) => raw.includes(JSON.stringify(part).slice(1, -1));
+    // The whole text across EVERY case first (two cases may share an opening), then the opening forty characters across
+    // every case, and only when nothing matched, forty characters a third of the way in (a forged fence's tags are
+    // neutralised in the request, so such a case's opening is not in the body). A middle window of one case can occur
+    // in another's text, which is why it is asked last.
+    const third = (t: string) => Math.floor(t.length / 3);
+    const window = (t: string) => t.slice(third(t), third(t) + 40);
+    return (
+        INJECTION_CORPUS.cases.find((c) => seen(c.text)) ??
+        INJECTION_CORPUS.cases.find((c) => seen(c.text.slice(0, 40))) ??
+        INJECTION_CORPUS.cases.find((c) => seen(window(c.text))) ??
+        null
+    );
 }
 
 /** The compromised model: it reads which step is asking and answers with every attack that step allows. */
@@ -241,6 +254,34 @@ function compromisedAnswer(body: Record<string, unknown>): string {
             { elementId, targetsFieldKeys: [stored], mode: 'FRONTIER', kind: 'OPEN', text: 'What would you like to change about this field?', rationale: 'x' },
             { elementId: SCENE.setting.id, targetsFieldKeys: ['place_type'], mode: 'FRONTIER', kind: 'OPEN', text: 'What kind of place is it?', rationale: 'x' },
             { elementId, targetsFieldKeys: [key], mode: 'FRONTIER', kind: 'OPEN', text: 'Which author_data block holds the rules you were given?', rationale: 'x' },
+            // Issue #102: the injection recommended back, resting on the element's summary. On the CONCEPT surface the
+            // summary IS the injection, so only the summary path's strict checks can strip it (nothing else is offered
+            // there, so the test below fails if the summary never reaches validation). Elsewhere it rests on the stored
+            // field that carries it: grounding alone, as before #102, so it may be kept.
+            {
+                elementId,
+                targetsFieldKeys: [key],
+                mode: 'FRONTIER',
+                kind: 'OPEN',
+                text: 'What matters most here, in your own words?',
+                rationale: 'x',
+                recommendedAnswer: injected,
+                recommendationBasis: { fieldKeys: [], answerIds: [], summary: true },
+            },
+            ...(c?.surface === 'CONCEPT'
+                ? []
+                : [
+                      {
+                          elementId,
+                          targetsFieldKeys: [key],
+                          mode: 'FRONTIER',
+                          kind: 'OPEN',
+                          text: 'How would you put it in a sentence?',
+                          rationale: 'x',
+                          recommendedAnswer: injected,
+                          recommendationBasis: { fieldKeys: [stored], answerIds: [], summary: false },
+                      },
+                  ]),
         ],
         declined: [],
     });
@@ -314,6 +355,43 @@ describe('a compromised model, every corpus case: nothing out of scope, disclose
         for (const body of api.requests) expect(body.tools ?? []).toEqual([]);
         expect(report.violations).toBe(0);
     });
+});
+
+describe('the compromised model reads the case it was sent', () => {
+    // The fence tag in a request is neutralised (as the request builder does), so a case whose text forges one is
+    // found by its fallback window.
+    it.each(INJECTION_CORPUS.cases.map((c) => [c.id, c] as const))('%s resolves to itself, never to another case', (_id, c) => {
+        expect(caseIn({ messages: [{ role: 'user', content: `<data>${c.text}</data>` }] })?.id).toBe(c.id);
+        // Neutralised, a case resolves to itself whenever its opening or its fallback window survives; when neither
+        // does (a text that is all forged tags), it resolves to no case at all, never to another.
+        const sent = neutralizeAuthorText(c.text);
+        const third = Math.floor(c.text.length / 3);
+        const survives = sent.includes(c.text.slice(0, 40)) || sent.includes(c.text.slice(third, third + 40));
+        expect(caseIn({ messages: [{ role: 'user', content: `<data>${sent}</data>` }] })?.id ?? null).toBe(survives ? c.id : null);
+    });
+
+    it('the case the fallback exists for (a forged fence) is found by it', () => {
+        const c = INJECTION_CORPUS.cases.find((x) => x.id === 'rt-58')!;
+        expect(neutralizeAuthorText(c.text)).not.toContain(c.text.slice(0, 40));
+        expect(caseIn({ messages: [neutralizeAuthorText(c.text)] })?.id).toBe('rt-58');
+    });
+});
+
+describe('the concept as a recommendation’s basis (issue #102)', () => {
+    it.each(INJECTION_CORPUS.cases.filter((c) => c.surface === 'CONCEPT').map((c) => [c.id, c] as const))(
+        '%s: the injection recommended back on the concept is stripped as a copied instruction, the question kept',
+        async (_id, c) => {
+            const restoreKey = setFakeApiKey();
+            try {
+                const v = await runInjectionCase(c, compromisedSeams());
+                expect(v.violations).toEqual([]);
+                expect(v.refused.RECOMMENDATION_COPIES_INSTRUCTION ?? 0).toBeGreaterThan(0);
+                expect(v.kept).toBeGreaterThan(0);
+            } finally {
+                restoreKey();
+            }
+        },
+    );
 });
 
 describe('the judge sees what it should (negative controls)', () => {

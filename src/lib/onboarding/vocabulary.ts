@@ -73,7 +73,8 @@ export function audienceValue(key: AudienceChoiceKey): string | null {
 export const PREMISE_SESSION_SETUP: Readonly<InterviewSetup> = Object.freeze({
     ...CODE_SETUP_DEFAULTS,
     offerRecommended: true,
-    // A choice's recommendation is one of its options; an open question's must restate a stored value, and a new premise has none.
+    // A choice's recommendation is one of its options; an open question's restates what the author wrote, which for a new
+    // premise is its concept, the element's summary (issue #102: the ELEMENT session shows it, and validation grounds in it).
     preferChoice: true,
     length: { mode: 'QUESTIONS' as const, questions: PREMISE_SESSION_QUESTIONS },
 });
