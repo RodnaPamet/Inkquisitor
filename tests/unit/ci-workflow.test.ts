@@ -258,6 +258,10 @@ describe('.github/workflows/ci.yml', () => {
         expect(all.build).toMatch(/- run: npm run build:check$/m);
         expect(JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../package.json'), 'utf8')).scripts['build:check']).toBe('node scripts/check-build.js');
         expect(all.build).toMatch(/- run: npm run build:worker$/m);
+        // The budget CI's runner measures is kept, so a recorded budget comes
+        // from the machine that enforces it (#116).
+        expect(all.build).toMatch(/- run: node scripts\/check-build\.js --no-build --record-budget --budget-out bundle-budget-measured\/bundle-budget\.json$/m);
+        expect(all.build).toMatch(/uses: actions\/upload-artifact@v\d+\n {8}with:\n {10}name: bundle-budget-measured\n {10}path: bundle-budget-measured\/bundle-budget\.json\n {10}if-no-files-found: error$/m);
         expect(ci).not.toMatch(/\$\{\{\s*secrets\./);
     });
 });

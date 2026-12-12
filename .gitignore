@@ -43,3 +43,4 @@ site/src/content/docs/
 
 # 6.H-b: the sandbox test's canary files (tests/integration/export-sandbox.test.ts removes them)
 .sandbox-canary-*
+/bundle-budget-measured/

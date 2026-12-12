@@ -223,6 +223,17 @@ jobs:
       # The worker ships as its own bundle; a broken import fails here, not
       # at the first deploy.
       - run: npm run build:worker
+      # The budget THIS runner measures, as an artifact, so a recorded budget
+      # comes from the machine that enforces it (#116): download it from the
+      # pull request's Build run and commit it as scripts/bundle-budget.json.
+      - run: node scripts/check-build.js --no-build --record-budget --budget-out bundle-budget-measured/bundle-budget.json
+      - name: Upload the measured bundle budget
+        uses: actions/upload-artifact@v7
+        with:
+          name: bundle-budget-measured
+          path: bundle-budget-measured/bundle-budget.json
+          if-no-files-found: error
+          retention-days: 30
 
   security:
     name: Security
