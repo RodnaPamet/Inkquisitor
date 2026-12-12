@@ -300,8 +300,8 @@ export async function purgeDeletedWorkspaces(deps: WorkspacePurgeDeps = {}): Pro
                         if ((await WorkspaceDeletionRepository.purge(tx, ws.id, cutoff)) !== 1) return null;
                         let accountsDeleted = 0;
                         for (const userId of [...new Set([...(locked.purgeAccountOfId ? [locked.purgeAccountOfId] : []), ...asking])]) {
-                            // A workspace has few members: each is checked under the purge's lock.
-                            if ((await WorkspaceDeletionRepository.countMemberships(tx, userId)) === 0 && (await WorkspaceDeletionRepository.deleteUser(tx, userId)) === 1) accountsDeleted++;
+                            // A workspace has few members: each is locked, then checked, under the purge's transaction (#79).
+                            if (await WorkspaceDeletionRepository.deleteAccountIfUnheld(tx, userId, { requireRequest: false })) accountsDeleted++;
                         }
                         const accountDeleted = accountsDeleted > 0;
                         // Full deletion is full (decision A): the trail goes too, and the platform keeps only that it was purged.

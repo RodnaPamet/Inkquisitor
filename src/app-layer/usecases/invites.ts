@@ -71,6 +71,11 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 function isUniqueViolation(err: unknown): boolean {
     return typeof err === 'object' && err !== null && (err as { code?: unknown }).code === 'P2002';
 }
+
+/** A foreign key refused the write (Prisma's P2003): the account it names was deleted meanwhile (#79). */
+function isForeignKeyViolation(err: unknown): boolean {
+    return typeof err === 'object' && err !== null && (err as { code?: unknown }).code === 'P2003';
+}
 const EMAIL_MAX = 320;
 
 export type InviteStatus = 'PENDING' | 'ACCEPTED' | 'REVOKED' | 'EXPIRED';
@@ -282,7 +287,9 @@ export async function redeemInvite(ctx: UserRequestContext, token: string): Prom
     const { invite, user, workspace } = found;
     // The account's address must be the invited one AND proved by its sign-in provider. Checked before anything else
     // about the invitation, so another account learns nothing of its state.
-    if (!user || user.emailVerified === null || user.email !== invite.email) refuse('INVITE_EMAIL_MISMATCH', 'FORBIDDEN');
+    // #79: the account itself is gone (its own deletion request was honoured since this session signed in).
+    if (!user) refuse('ACCOUNT_GONE');
+    if (user.emailVerified === null || user.email !== invite.email) refuse('INVITE_EMAIL_MISMATCH', 'FORBIDDEN');
     if (!workspace || workspace.deletedAt) refuse('WORKSPACE_GONE');
     if (invite.revokedAt) refuse('INVITE_REVOKED');
     if (invite.acceptedAt) refuse('INVITE_USED');
@@ -298,14 +305,18 @@ export async function redeemInvite(ctx: UserRequestContext, token: string): Prom
         if ((await MembershipRepository.countCollaborators(db, invite.workspaceId)) >= COLLABORATORS_MAX) refuse('COLLABORATORS_FULL');
         const now = await InviteRepository.dbNow(db);
         if (invite.expiresAt.getTime() <= now.getTime()) refuse('INVITE_EXPIRED');
-        // THE CLAIM: one conditional update; a second redemption racing this one finds nothing open.
-        if ((await InviteRepository.claim(db, invite.workspaceId, invite.id, ctx.userId, now)) === 0) refuse('INVITE_USED');
+        // THE CLAIM: one conditional update; a second redemption racing this one finds nothing open. Its foreign key to
+        // the account (and the membership's) waits on the data retention's row lock (#79): when the account's own
+        // deletion wins, the write finds it gone and the redemption is refused ACCOUNT_GONE, rolled back whole, so the
+        // invitation stays open.
         let membership: { id: string };
         try {
+            if ((await InviteRepository.claim(db, invite.workspaceId, invite.id, ctx.userId, now)) === 0) refuse('INVITE_USED');
             membership = await MembershipRepository.create(db, { workspaceId: invite.workspaceId, userId: ctx.userId, role: COLLABORATOR_ROLE[kind], collaboratorKind: kind });
         } catch (err) {
             // A membership made by another path meanwhile (the lock serialises redemptions, not every writer): a 409.
             if (isUniqueViolation(err)) refuse('ALREADY_MEMBER');
+            if (isForeignKeyViolation(err)) refuse('ACCOUNT_GONE');
             throw err;
         }
         await BookGrantRepository.replace(db, invite.workspaceId, membership.id, live);

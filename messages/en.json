@@ -3680,6 +3680,7 @@
             "signInHelp": "Sign in with an account that uses the address the invitation was sent to.",
             "accept": "Accept invitation",
             "accepting": "Accepting…",
+            "deletionPending": "You asked for your account to be deleted. Accepting this invitation does not cancel that: it delays it. Your account is kept while it belongs to a workspace and is deleted once it belongs to none.",
             "accepted": "Invitation accepted. Opening the books…",
             "reasons": {
                 "INVITE_NOT_FOUND": "This invitation does not exist. Ask for a new one.",
@@ -3692,7 +3693,8 @@
                 "WORKSPACE_GONE": "This workspace no longer exists.",
                 "COLLABORATORS_FULL": "This workspace has as many collaborators as it may.",
                 "PLAN_FEATURE_REQUIRED": "The workspace's plan no longer includes collaborators.",
-                "unknown": "Something went wrong. Try again."
+                "unknown": "Something went wrong. Try again.",
+                "ACCOUNT_GONE": "Your account was deleted, as you asked, so this invitation could not be accepted. It is still open: sign in again to accept it with a new account."
             }
         },
         "comments": {
@@ -3925,15 +3927,15 @@
                 "retention": {
                     "title": "How long we keep it",
                     "p1": "We keep personal data only as long as we need it:",
-                    "i1": "Your account, as long as you keep it. When the last workspace you belong to is deleted at your request, your account is deleted with it.",
+                    "i1": "Your account, as long as you keep it. If you ask for it to be deleted (when you delete a workspace), it is deleted once it belongs to no workspace: when the last workspace you belong to is deleted for good, or, if you are removed from the last one, normally within a day. Accepting an invitation in the meantime delays the deletion and does not cancel it; restoring the workspace you asked it with does.",
                     "i2": "Your writing, as long as your workspace holds it.",
                     "i3": "A deleted book can be restored for {bookRestoreDays} days, and a deleted scene, chapter or part for {sceneRestoreDays} days. After that it is deleted for good.",
                     "i4": "When an owner deletes a workspace, it can be restored for {workspaceRestoreDays} days. After that it is deleted for good, with every book, every version, its activity log and its uploaded files. We keep only a note that a workspace with that internal number was deleted on that date.",
                     "i5": "The record of AI model calls, which holds no text, for {aiCallLogRetentionDays} days.",
                     "i6": "A built export file for {exportRetentionDays} days, or until a newer export of the same kind replaces it. The recorded version of the book it was built from is kept for {exportSnapshotRetentionDays} days after it was last used, so you can rebuild it.",
-                    "i7": "Session records, until your account is deleted.",
-                    "i8": "An invitation until it is used, revoked or expires (at most {inviteMaxDays} days); a share link until you revoke it or it expires (at most {shareLinkMaxDays} days).",
-                    "i9": "Billing records, as long as Bulgarian accounting and tax law requires. When a workspace is deleted for good, its customer record at the payment provider is deleted too.",
+                    "i7": "A record of each sign-in session (its network address and browser description) while the session lasts, and for {endedSessionRetentionDays} days after it ends, when you sign out, it is ended or it expires. Then it is deleted. Every one is deleted with your account.",
+                    "i8": "An invitation until it is used, revoked or expires (at most {inviteMaxDays} days), and its record for {endedInviteRetentionDays} days after that; a share link until you revoke it or it expires (at most {shareLinkMaxDays} days), and its record for {endedShareLinkRetentionDays} days after that. Then each record is deleted.",
+                    "i9": "Billing records, as long as Bulgarian accounting and tax law requires. When a workspace is deleted for good, its customer record at the payment provider is deleted too. The identifiers of the payment provider's notifications we have processed are kept for {stripeEventRetentionDays} days.",
                     "i10": "Error reports, for the period our error-reporting provider keeps them. They hold identifiers and codes, never your text.",
                     "i11": "Backups of the database, if we keep them: each is held for at most {backupRetentionDays} days and then deleted, so what you delete for good leaves every backup within {backupRetentionDays} days. While backups are off, no copy of the database is kept anywhere else.",
                     "i12": "Text kept in your browser before it is saved, until it is saved or you sign out."
@@ -4150,19 +4152,11 @@
             "parties": {
                 "anthropic": {
                     "name": "Anthropic, PBC",
-                    "role": "The AI model behind every question, proposal, check, research run and material draft",
-                    "receives": "The parts of an author's writing a feature needs, as data to read; the product's own instructions; the model's answers. Never used to train models",
+                    "role": "The AI model behind every question, proposal, check, research run and material draft, and the web searches and page fetches of a research run",
+                    "receives": "The parts of an author's writing a feature needs, as data to read; the product's own instructions; the model's answers; for a research run, the search queries and page addresses the model writes from the author's brief, which carry no manuscript or bible text. Never used to train models",
                     "when": "Whenever an AI feature runs, at the author's request or in the automatic checks",
                     "where": "United States",
                     "privacy": "https://www.anthropic.com/legal/privacy"
-                },
-                "searchProvider": {
-                    "name": "The web search provider Anthropic uses for its web search tool",
-                    "role": "Runs the research agent's web searches",
-                    "receives": "Search queries, written from the author's research brief. They carry no manuscript or bible text",
-                    "when": "Only during a research run the author starts",
-                    "where": "Not yet confirmed",
-                    "privacy": "To be confirmed before public launch"
                 },
                 "hosting": {
                     "name": "No hosting company: Inflect EOOD hosts the service itself",
@@ -4254,6 +4248,16 @@
                 "model": {
                     "title": "How the model provider keeps your text",
                     "p1": "Anthropic is the only provider that receives an author's writing to process it. Cloudflare passes it on in transit, as it carries every request between your browser and the service."
+                },
+                "research": {
+                    "title": "Web searches for research",
+                    "p1": "A research run searches the web and fetches pages through Anthropic's web search and web fetch tools. Anthropic runs the searches with a search provider of its own choosing, under Anthropic's terms, so no separate party is listed here. The queries carry no text from your manuscript or your bible, and pages are fetched from their publishers, who may keep the addresses requested.",
+                    "external": {
+                        "anthropicTerms": {
+                            "label": "Anthropic's commercial terms of service",
+                            "url": "https://www.anthropic.com/legal/commercial-terms"
+                        }
+                    }
                 },
                 "inDeployment": {
                     "title": "What stays within the service",
