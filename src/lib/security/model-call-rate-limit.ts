@@ -17,8 +17,13 @@
  *
  * Charged by: a round's claim (one unit per generation call it will make),
  * "Ask me this differently" (one), a research dispatch (its depth's requests
- * plus the findings and fit calls). Refused: 429 `MODEL_RATE_LIMITED` with
- * `retryAfterMs`, nothing written.
+ * plus the findings and fit calls), a reconcile run (one, at its claim: the
+ * close's and the stop's automatic run and the explicit re-run; issue #43
+ * item 5), and every other model feature at its own call. Refused: 429
+ * `MODEL_RATE_LIMITED` with `retryAfterMs`, nothing written — except where a
+ * request must not fail for it: the automatic reconcile after a close or a
+ * stop records the run FAILED `MODEL_RATE_LIMITED`, re-runnable, and the
+ * close stands.
  */
 import { RateLimitedError } from '@/lib/errors/types';
 import { checkRateLimit, type RateLimitConfig } from './rate-limit';
