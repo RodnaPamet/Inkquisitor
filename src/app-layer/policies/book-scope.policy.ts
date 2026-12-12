@@ -9,7 +9,10 @@
  *   - `getWorkspaceCtx`, for every route whose URL names a `bookId` (before the handler runs);
  *   - `requireBook` / `requireBookUnderWritabilityLock` / `requireBookForPage` / `requireSource` and the book list,
  *     the usecases' own lookups (the second line, and the one a page reaches);
- *   - every workspace-wide read is behind `workspace.shared`, which no collaborator holds.
+ *   - every workspace-wide read is behind `workspace.shared`, which no collaborator holds;
+ * and, behind all three, by the database (issue #111): `runInWorkspaceContext` binds the scope as `app.book_scope`, and
+ * the RESTRICTIVE `book_scope` policy hides every row of another book from the transaction and refuses a write into
+ * one, so a read by id that skipped these helpers finds nothing (docs/rls-workspace-isolation.md, "Book scope").
  *
  * `tests/integration/api-route-authorization.test.ts` ("collaborator routes") calls every book route as each kind of
  * collaborator scoped to one book with another book's id (404) and every key the kind lacks (403);

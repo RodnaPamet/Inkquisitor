@@ -4,9 +4,11 @@
  *
  *   runInWorkspaceContext(ctx, (db) => …)
  *       Opens a transaction, `SET LOCAL ROLE app_user`, and binds
- *       `app.workspace_id` (and `app.request_id`) with `set_config(…, true)`.
- *       Every policy (`workspace_isolation`) then bites, for every query on
- *       `db`. `SET LOCAL` / `set_config(…, true)` are transaction-scoped, so
+ *       `app.workspace_id`, `app.book_scope` (issue #111: the context's
+ *       books, `bookScopeSetting`) and `app.request_id` with
+ *       `set_config(…, true)`. Every policy (`workspace_isolation`, and the
+ *       restrictive `book_scope` on every book-keyed table) then bites, for
+ *       every query on `db`. `SET LOCAL` / `set_config(…, true)` are transaction-scoped, so
  *       they reset at commit or rollback and are safe under PgBouncer's
  *       transaction pooling.
  *
@@ -46,8 +48,28 @@ export type PrismaTx = Prisma.TransactionClient;
  */
 export const WORKSPACE_TX_OPTIONS = { maxWait: 5_000, timeout: 10_000 } as const;
 
-/** What a workspace context needs: an identified workspace (and, for the audit, a request). */
-export type WorkspaceScope = Pick<RequestContext, 'requestId' | 'userId'> & { workspaceId: string };
+/**
+ * What a workspace context needs: an identified workspace (and, for the audit, a request), and the books it may reach
+ * (issue #111): `bookScope` as `WorkspaceRequestContext` carries it — absent or null for every book (a full member, a
+ * job acting for the workspace), the exact list for a collaborator (and a share link), an empty list for none.
+ */
+export type WorkspaceScope = Pick<RequestContext, 'requestId' | 'userId'> & { workspaceId: string; bookScope?: readonly string[] | null };
+
+/** The `app.book_scope` value for every book. */
+export const ALL_BOOKS_SCOPE = '*';
+
+/**
+ * The transaction-local `app.book_scope` the restrictive `book_scope` policies read (issue #111): `'*'` for every
+ * book, else the ids joined by commas (`''` for none, which reaches no book row). An id that could be read as the
+ * marker or split as two ids is refused rather than bound: a book id is a cuid, so one that is not is a bug.
+ */
+export function bookScopeSetting(bookScope: readonly string[] | null | undefined): string {
+    if (bookScope === null || bookScope === undefined) return ALL_BOOKS_SCOPE;
+    for (const id of bookScope) {
+        if (!/^[A-Za-z0-9_-]+$/.test(id)) throw new Error('A book scope names an id that is not a book id.');
+    }
+    return bookScope.join(',');
+}
 
 /**
  * Run `callback` in a transaction under the workspace's row-level security.
@@ -63,6 +85,8 @@ export async function runInWorkspaceContext<T>(
         throw new Error('runInWorkspaceContext requires a workspaceId');
     }
     const client = options.client ?? prisma;
+    // Before anything is read: a malformed scope is refused, never bound as something wider.
+    const bookScope = bookScopeSetting(ctx.bookScope);
     // The workspace's data keys, resolved NOW, before the transaction holds a
     // connection: the key manager reads them on a pooled connection of its
     // own, and a lookup made from inside the transaction would wait for a
@@ -81,7 +105,7 @@ export async function runInWorkspaceContext<T>(
             client.$transaction(
                 async (tx) => {
                     await tx.$executeRaw`SET LOCAL ROLE app_user`;
-                    await tx.$executeRaw`SELECT set_config('app.workspace_id', ${ctx.workspaceId}, true), set_config('app.request_id', ${ctx.requestId}, true)`;
+                    await tx.$executeRaw`SELECT set_config('app.workspace_id', ${ctx.workspaceId}, true), set_config('app.book_scope', ${bookScope}, true), set_config('app.request_id', ${ctx.requestId}, true)`;
                     return callback(tx);
                 },
                 { ...WORKSPACE_TX_OPTIONS, ...(options.timeout ? { timeout: options.timeout } : {}) },
@@ -92,7 +116,8 @@ export async function runInWorkspaceContext<T>(
 /**
  * Switch a transaction the caller already holds into a workspace's row-level
  * security: `SET LOCAL ROLE app_user` and the transaction-local
- * `app.workspace_id`. For the one flow that must do work as the owning role
+ * `app.workspace_id`, with every book in scope (`app.book_scope` '*': the
+ * account is the new workspace's OWNER). For the one flow that must do work as the owning role
  * first and as the workspace after, in ONE transaction: sign-up creates the
  * user and the workspace (no workspace context can exist before the
  * workspace does), then switches here to write the membership and the audit
@@ -102,7 +127,7 @@ export async function runInWorkspaceContext<T>(
 export async function bindWorkspaceInTransaction(tx: PrismaTx, ctx: { workspaceId: string; requestId: string }): Promise<void> {
     if (!ctx.workspaceId) throw new Error('bindWorkspaceInTransaction requires a workspaceId');
     await tx.$executeRaw`SET LOCAL ROLE app_user`;
-    await tx.$executeRaw`SELECT set_config('app.workspace_id', ${ctx.workspaceId}, true), set_config('app.request_id', ${ctx.requestId}, true)`;
+    await tx.$executeRaw`SELECT set_config('app.workspace_id', ${ctx.workspaceId}, true), set_config('app.book_scope', ${ALL_BOOKS_SCOPE}, true), set_config('app.request_id', ${ctx.requestId}, true)`;
 }
 
 /**

@@ -955,6 +955,10 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   policies exactly (not by substring) and the live one proves isolation per
   table. `app_user` reads only `id`, `name`, `email` of `User` and writes none
   of it; a new column read in a workspace context is a grant in a migration.
+  BOOK SCOPE (issue #111): `Book`, every scoped table with a `bookId` and every one reached through a REQUIRED parent
+  also carry a RESTRICTIVE `book_scope` policy over the transaction's `app.book_scope` (a NULL `bookId` passes; a
+  child passes when its parent is visible; unset sees no book row), exactly as `tests/helpers/book-scope.ts` derives
+  it from the schema; a new such table gets it in its migration or both coverage tests fail.
 - **Field encryption.** Author text is encrypted at rest by listing its column
   in `src/lib/security/encrypted-fields.ts` (since Phase 1.1: the bible's
   logline, summary, field value, relation note, version snapshot and change
@@ -2885,8 +2889,11 @@ the guard refused is passed over at once and counted there too. The
   `requireBookUnderWritabilityLock` / `requireBookForPage` / `requireSource` and the book list ask again
   (`book-scope.policy.ts`). AN ID OF A BOOK OUTSIDE THE GRANT IS ANSWERED AS AN UNKNOWN ID — the same status and
   reason (a relation's other end too: 404, never CROSS_BOOK; scope before writability); `api-route-authorization.test.ts`
-  calls every id-taking route with a real row of an ungranted book and compares. Row-level security stays per
-  workspace; the book scope is the application's (an issue to file: a database backstop). A new book route needs
+  calls every id-taking route with a real row of an ungranted book and compares. THE DATABASE HOLDS THE SCOPE TOO
+  (issue #111): `runInWorkspaceContext` binds `app.book_scope` from `ctx.bookScope` (`'*'` when absent, the ids, `''`
+  for none) and the RESTRICTIVE `book_scope` policy narrows every book-scoped table to it, so a usecase that forgets
+  `requireBook` still reads and writes nothing of another book; never build a collaborator's context by hand or strip
+  `bookScope` from one (a scope object without it is every book). A new book route needs
   nothing more (its `bookId` param is asked); a new workspace-wide read of book data is behind `workspace.shared`. A
   grant names a live book of the workspace and only a collaborator membership holds one (trigger
   `membership_book_grant_collaborator_only`, AFTER INSERT OR UPDATE, so row-level security refuses another workspace's

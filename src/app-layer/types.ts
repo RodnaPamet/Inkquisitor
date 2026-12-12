@@ -50,7 +50,8 @@ export type WorkspaceRequestContext = RequestContext & {
      * Phase 7.3 (D46): the books this context may reach. Absent or null for a full member and for a job acting for
      * the workspace (every book); for a COLLABORATOR, exactly its granted books — an empty list reaches none. Asked
      * by `requireBook` and its siblings (`src/app-layer/policies/book-scope.policy.ts`) and by every list that spans
-     * books; built only by `memberContext`.
+     * books; built only by `memberContext`. `runInWorkspaceContext` binds it as `app.book_scope`, which the database's
+     * `book_scope` policies read (issue #111), so a context copied without it reaches every book.
      */
     bookScope?: readonly string[] | null;
 };

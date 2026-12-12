@@ -240,7 +240,9 @@ describe('batches: a check cut at a bound goes on over the rest of the scene (6.
         expect(changed.batch.number).toBeGreaterThan(1);
         expect(changed.findings.length).toBeGreaterThan(0);
         expect(changed.findings.every((f) => f.matched !== '' && f.start >= text.length)).toBe(true);
-    });
+        // A hang guard, not a speed bound: some hundreds of dismissals, each its own transaction, took past Jest's
+        // 5 s default on a loaded host (#111 review run).
+    }, 30_000);
 });
 
 describe('the job', () => {

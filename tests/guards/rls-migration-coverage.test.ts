@@ -11,6 +11,8 @@
  *   CREATE POLICY superuser_bypass ON "<T>" …
  *
  * and every other model must be a declared global model (`GLOBAL_MODELS`).
+ * `Book` and every scoped model with a `bookId` field must also carry, exactly,
+ * the RESTRICTIVE `book_scope` policy (issue #111), and no other table may.
  * The live-database twin is tests/integration/rls-coverage.test.ts; this one
  * fails before a migration is ever applied. The checker is proved against a
  * synthetic schema at the bottom.
@@ -19,6 +21,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { repoRelativeFiles } from '../helpers/repo-files';
 import { GLOBAL_MODELS, workspaceScopedModelNames } from '@/lib/db/rls-tripwire';
+import { bookScopedTables, expectedBookScopeStatement, type BookScopedTable } from '../helpers/book-scope';
 
 const ROOT = path.resolve(__dirname, '../..');
 
@@ -26,6 +29,7 @@ interface ModelInfo {
     name: string;
     table: string;
     hasWorkspaceId: boolean;
+    hasBookId: boolean;
 }
 
 /** Models from schema text: name, mapped table name, and whether a `workspaceId` field exists. */
@@ -36,7 +40,7 @@ export function parseModels(schema: string): ModelInfo[] {
     while ((m = re.exec(schema))) {
         const body = m[2];
         const map = /@@map\(\s*"([^"]+)"\s*\)/.exec(body);
-        models.push({ name: m[1], table: map ? map[1] : m[1], hasWorkspaceId: /^\s*workspaceId\s+\S/m.test(body) });
+        models.push({ name: m[1], table: map ? map[1] : m[1], hasWorkspaceId: /^\s*workspaceId\s+\S/m.test(body), hasBookId: /^\s*bookId\s+\S/m.test(body) });
     }
     return models;
 }
@@ -81,7 +85,7 @@ function lastPolicyStatement(policy: string, t: string, sql: string): { stmt: st
  * (`IS NOT NULL`) predicate too. The live-database twin compares what
  * PostgreSQL stored and proves the policies isolate.
  */
-export function migrationProblems(table: string, sql: string): string[] {
+export function migrationProblems(table: string, sql: string, book: BookScopedTable | null = null): string[] {
     const t = escapeRe(table);
     const problems: string[] = [];
     if (!new RegExp(`ALTER TABLE "${t}" ENABLE ROW LEVEL SECURITY`).test(sql)) problems.push(`${table}: RLS never enabled`);
@@ -89,10 +93,12 @@ export function migrationProblems(table: string, sql: string): string[] {
     if (new RegExp(`ALTER TABLE "${t}" (NO FORCE|DISABLE) ROW LEVEL SECURITY`).test(sql)) {
         problems.push(`${table}: RLS is disabled or un-forced by a later statement`);
     }
-    for (const [policy, expected] of [
+    const wanted: Array<readonly [string, string]> = [
         ['workspace_isolation', expectedIsolationStatement(table)],
         ['superuser_bypass', expectedBypassStatement(table)],
-    ] as const) {
+        ...(book ? [['book_scope', expectedBookScopeStatement(book)] as const] : []),
+    ];
+    for (const [policy, expected] of wanted) {
         const last = lastPolicyStatement(policy, t, sql);
         if (!last) {
             problems.push(`${table}: no ${policy} policy`);
@@ -107,7 +113,7 @@ export function migrationProblems(table: string, sql: string): string[] {
     }
     const other = new RegExp(`CREATE POLICY (\\w+) ON "${t}"`, 'g');
     for (const m of sql.matchAll(other)) {
-        if (m[1] !== 'workspace_isolation' && m[1] !== 'superuser_bypass') problems.push(`${table}: unexpected policy ${m[1]}`);
+        if (!wanted.some(([policy]) => policy === m[1])) problems.push(`${table}: unexpected policy ${m[1]}`);
     }
     return problems;
 }
@@ -121,6 +127,7 @@ const schema = files.filter((f) => /^prisma\/schema\/.*\.prisma$/.test(f)).map(r
 const migrations = files.filter((f) => /^prisma\/migrations\/.*\.sql$/.test(f)).sort().map(read).join('\n');
 const models = parseModels(schema);
 const scoped = models.filter((m) => m.hasWorkspaceId || m.name === 'Workspace');
+const bookTables = bookScopedTables();
 
 it('reads a schema with models in it (zero models is never full coverage)', () => {
     expect(models.length).toBeGreaterThan(0);
@@ -146,8 +153,19 @@ it('agrees with the runtime list the tripwire uses', () => {
     expect(scoped.map((m) => m.name).sort()).toEqual([...workspaceScopedModelNames()].sort());
 });
 
-it.each(scoped.map((m) => [m.name, m.table]))('%s has its row-level security in the migrations', (_name, table) => {
-    expect(migrationProblems(table, migrations)).toEqual([]);
+it.each(scoped.map((m) => [m.name, m.table]))('%s has its row-level security in the migrations (and book_scope on a book-scoped table)', (name, table) => {
+    expect(migrationProblems(table, migrations, bookTables.find((t) => t.model === name) ?? null)).toEqual([]);
+});
+
+it('the book-scoped tables are Book, every scoped model with a bookId and every one reached through a required parent (issue #111)', () => {
+    const names = (kind: string) => bookTables.filter((t) => t.kind === kind).map((t) => t.model);
+    expect(names('BOOK')).toEqual(['Book']);
+    // Every scoped model with a bookId column is DIRECT, read off this file's own parse of the schema.
+    expect(names('DIRECT').sort()).toEqual(scoped.filter((m) => m.hasBookId).map((m) => m.name).sort());
+    expect(names('DIRECT')).toEqual(expect.arrayContaining(['BibleElement', 'ManuscriptScene', 'StoryFact', 'VectorEmbedding', 'MembershipBookGrant']));
+    expect(names('PARENT')).toEqual(expect.arrayContaining(['BibleField', 'Answer', 'Source', 'SourceChunk', 'InterviewRound']));
+    expect(bookTables.find((t) => t.model === 'SourceChunk')).toMatchObject({ parentTable: 'Source', parentColumn: 'sourceId' });
+    expect(bookTables.filter((t) => !scoped.some((m) => m.name === t.model))).toEqual([]);
 });
 
 it('every model without a workspaceId is a declared global model', () => {
@@ -163,7 +181,7 @@ describe('the checker (negative controls)', () => {
     const synthetic = `model Chapter {\n  id String @id\n  workspaceId String\n  title String\n}\n`;
 
     it('finds the workspaceId of a new model', () => {
-        expect(parseModels(synthetic)).toEqual([{ name: 'Chapter', table: 'Chapter', hasWorkspaceId: true }]);
+        expect(parseModels(synthetic)).toEqual([{ name: 'Chapter', table: 'Chapter', hasWorkspaceId: true, hasBookId: false }]);
     });
 
     it('flags a scoped model whose migration has no policy', () => {
@@ -225,5 +243,56 @@ describe('the checker (negative controls)', () => {
             `CREATE POLICY superuser_bypass ON "Chapter" USING (current_setting('role') != 'app_user');`,
         ].join('\n');
         expect(migrationProblems('Chapter', sql)).toEqual([]);
+    });
+
+    describe('book_scope (issue #111)', () => {
+        const base = [
+            'ALTER TABLE "Chapter" ENABLE ROW LEVEL SECURITY;',
+            'ALTER TABLE "Chapter" FORCE ROW LEVEL SECURITY;',
+            `CREATE POLICY workspace_isolation ON "Chapter" USING ("workspaceId" = current_setting('app.workspace_id', true)::text) WITH CHECK ("workspaceId" = current_setting('app.workspace_id', true)::text);`,
+            `CREATE POLICY superuser_bypass ON "Chapter" USING (current_setting('role') != 'app_user');`,
+        ].join('\n');
+        const pred = `(SELECT current_setting('app.book_scope', true)) = '*' OR "bookId" IS NULL OR "bookId" = ANY ((SELECT string_to_array(current_setting('app.book_scope', true), ','))::text[]) OR current_setting('role') != 'app_user'`;
+        const exact = `CREATE POLICY book_scope ON "Chapter" AS RESTRICTIVE\n    USING (${pred})\n    WITH CHECK (${pred});`;
+        const direct: BookScopedTable = { model: 'Chapter', table: 'Chapter', kind: 'DIRECT' };
+
+        it('derives a PARENT table through its first required relation to a book-scoped table, to a fixpoint', () => {
+            const parsed = [
+                { name: 'Book', tableName: 'Book', scalarFieldNames: ['id', 'workspaceId'], fields: [], relations: [] },
+                { name: 'Shelf', tableName: 'Shelf', scalarFieldNames: ['id', 'workspaceId', 'bookId'], fields: [{ name: 'bookId', type: 'String', isList: false, isOptional: false, dbColumn: 'bookId' }], relations: [] },
+                { name: 'Slot', tableName: 'Slot', scalarFieldNames: ['id', 'workspaceId', 'shelfId', 'shelf'], fields: [], relations: [{ field: 'shelf', target: 'Shelf', fields: ['workspaceId', 'shelfId'], references: ['workspaceId', 'id'], isOptional: false, onDelete: 'Cascade' }] },
+                { name: 'Tag', tableName: 'Tag', scalarFieldNames: ['id', 'workspaceId', 'slotId', 'slot'], fields: [], relations: [{ field: 'slot', target: 'Slot', fields: ['slotId'], references: ['id'], isOptional: false, onDelete: 'Cascade' }] },
+                { name: 'Note', tableName: 'Note', scalarFieldNames: ['id', 'workspaceId', 'slotId', 'slot'], fields: [], relations: [{ field: 'slot', target: 'Slot', fields: ['slotId'], references: ['id'], isOptional: true, onDelete: 'SetNull' }] },
+            ] as unknown as Parameters<typeof bookScopedTables>[0];
+            expect(bookScopedTables(parsed)).toEqual([
+                { model: 'Book', table: 'Book', kind: 'BOOK' },
+                { model: 'Shelf', table: 'Shelf', kind: 'DIRECT' },
+                { model: 'Slot', table: 'Slot', kind: 'PARENT', parentTable: 'Shelf', parentColumn: 'shelfId' },
+                { model: 'Tag', table: 'Tag', kind: 'PARENT', parentTable: 'Slot', parentColumn: 'slotId' },
+            ]);
+        });
+
+        it('finds the bookId of a new model', () => {
+            expect(parseModels('model Chapter {\n  id String @id\n  workspaceId String\n  bookId String\n}\n')[0].hasBookId).toBe(true);
+        });
+
+        it('flags a book table with no book_scope, and passes it with the exact statement (reflowed)', () => {
+            expect(migrationProblems('Chapter', base, direct)).toEqual(['Chapter: no book_scope policy']);
+            expect(migrationProblems('Chapter', `${base}\n${exact}`, direct)).toEqual([]);
+        });
+
+        it('flags a PERMISSIVE book_scope, a vacuous one, and one without its bypass term', () => {
+            const permissive = `CREATE POLICY book_scope ON "Chapter" USING (${pred}) WITH CHECK (${pred});`;
+            const vacuous = `CREATE POLICY book_scope ON "Chapter" AS RESTRICTIVE USING (current_setting('app.book_scope', true) IS NOT NULL) WITH CHECK (current_setting('app.book_scope', true) IS NOT NULL);`;
+            const noBypass = exact.split(" OR current_setting('role') != 'app_user'").join('');
+            for (const wrong of [permissive, vacuous, noBypass]) {
+                expect(migrationProblems('Chapter', `${base}\n${wrong}`, direct).filter((p) => p.startsWith('Chapter: book_scope is `'))).toHaveLength(1);
+            }
+        });
+
+        it('flags a book_scope on a table that is not a book table, and one dropped after it is created', () => {
+            expect(migrationProblems('Chapter', `${base}\n${exact}`, null)).toEqual(['Chapter: unexpected policy book_scope']);
+            expect(migrationProblems('Chapter', `${base}\n${exact}\nDROP POLICY book_scope ON "Chapter";`, direct)).toEqual(['Chapter: book_scope is dropped after it is created']);
+        });
     });
 });

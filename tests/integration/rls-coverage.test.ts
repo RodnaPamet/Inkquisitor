@@ -10,6 +10,11 @@
  *      its own rows, sees none of workspace B's, and cannot insert a row of
  *      B's. A policy the structural check somehow passed would still fail
  *      here.
+ *   3. BOOK SCOPE (issue #111): `Book` and every table with a `bookId` also
+ *      carry the RESTRICTIVE `book_scope` policy, exactly; and app_user in
+ *      workspace A, scoped to A's book, sees that book's rows, while scoped to
+ *      another book (or with no scope bound) it sees none of them and cannot
+ *      insert one.
  *
  * The denominator is the schema, not a list in this file: every model with a
  * `workspaceId` (plus `Workspace`) must be covered, and every other table
@@ -25,6 +30,7 @@ import { prisma } from '@/lib/db';
 import { runInWorkspaceContext, runWithoutRls } from '@/lib/db/rls-middleware';
 import { GLOBAL_MODELS, workspaceScopedModelNames } from '@/lib/db/rls-tripwire';
 import { isolationColumn, rlsProblems, type TableRlsFacts } from '../helpers/rls-coverage';
+import { bookScopedTables, type BookScopedTable } from '../helpers/book-scope';
 import { seedBible } from '../helpers/bible';
 import { seedVectors } from '../helpers/vectors';
 import { seedInterview } from '../helpers/interview';
@@ -79,7 +85,7 @@ async function isolationLeaks(table: string, self: string, other: string): Promi
     const problems: string[] = [];
     const [{ ownRows, otherRows }] = await prisma.$transaction(async (tx) => {
         await tx.$executeRaw`SET LOCAL ROLE app_user`;
-        await tx.$executeRaw`SELECT set_config('app.workspace_id', ${self}, true)`;
+        await tx.$executeRaw`SELECT set_config('app.workspace_id', ${self}, true), set_config('app.book_scope', '*', true)`;
         return tx.$queryRawUnsafe<Array<{ ownRows: number; otherRows: number }>>(
             `SELECT (SELECT count(*) FROM "${table}" WHERE "${col}" = $1)::int AS "ownRows",
                     (SELECT count(*) FROM "${table}" WHERE "${col}" = $2)::int AS "otherRows"`,
@@ -131,7 +137,7 @@ async function isolationLeaks(table: string, self: string, other: string): Promi
             // its own test (billing).
             if (table === 'BillingAccount') await tx.$executeRawUnsafe('GRANT INSERT ON "BillingAccount" TO app_user');
             await tx.$executeRaw`SET LOCAL ROLE app_user`;
-            await tx.$executeRaw`SELECT set_config('app.workspace_id', ${self}, true)`;
+            await tx.$executeRaw`SELECT set_config('app.workspace_id', ${self}, true), set_config('app.book_scope', '*', true)`;
             await tx.$executeRawUnsafe(`INSERT INTO "${table}" SELECT * FROM json_populate_record(NULL::"${table}", $1::json)`, JSON.stringify(row));
             throw new Error(SENTINEL);
         });
@@ -146,6 +152,105 @@ async function isolationLeaks(table: string, self: string, other: string): Promi
 }
 
 const scoped = workspaceScopedModelNames();
+const bookTables = bookScopedTables();
+/** Scratch tables the negative controls register as book-scoped, beside the schema's. */
+const probeTables = new Map<string, BookScopedTable>();
+const bookTableOf = (table: string): BookScopedTable | null => bookTables.find((t) => t.table === table) ?? probeTables.get(table) ?? null;
+const OTHER_BOOK = 'cl0therbook0000000000000';
+
+/**
+ * Issue #111. The physical row ids of `book`'s rows in `workspaceId` in a book-scoped table, read as the owner (who sees everything): a BOOK or
+ * DIRECT table by its column, a PARENT table through its chain of parents to the table that names the book.
+ */
+async function idsOfBook(t: BookScopedTable, workspaceId: string, book: string): Promise<string[]> {
+    const joins: string[] = [];
+    let at = t;
+    let alias = 0;
+    while (at.kind === 'PARENT') {
+        const parent = bookTableOf(at.parentTable as string);
+        if (!parent) throw new Error(`${at.table}: its parent ${String(at.parentTable)} is not book-scoped`);
+        joins.push(`JOIN "${parent.table}" t${alias + 1} ON t${alias + 1}."id" = t${alias}."${at.parentColumn}"`);
+        at = parent;
+        alias += 1;
+    }
+    const root = `t${alias}."${at.kind === 'BOOK' ? 'id' : 'bookId'}"`;
+    // By physical row (`ctid`), not `id`: several tables are keyed on their columns (a grant, a link, a choice).
+    const rows = await prisma.$queryRawUnsafe<Array<{ id: string }>>(
+        `SELECT t0.ctid::text AS id FROM "${t.table}" t0 ${joins.join(' ')} WHERE ${root} = $1 AND t0."workspaceId" = $2`,
+        book,
+        workspaceId,
+    );
+    return rows.map((r) => r.id);
+}
+
+/**
+ * As app_user in workspace `self` with `app.book_scope` bound to `scope` (null: not bound at all), how many of `ids`
+ * in `table` are visible. Read by id alone, never through a join, so a child table's own policy is what is asked.
+ */
+async function rowsVisible(table: string, self: string, ids: string[], scope: string | null): Promise<number> {
+    // `ids` are physical row ids (`ctid`), read again in a new transaction: nothing updates these rows meanwhile.
+    const [{ n }] = await prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SET LOCAL ROLE app_user`;
+        await tx.$executeRaw`SELECT set_config('app.workspace_id', ${self}, true)`;
+        if (scope !== null) await tx.$executeRaw`SELECT set_config('app.book_scope', ${scope}, true)`;
+        return tx.$queryRawUnsafe<Array<{ n: number }>>(`SELECT count(*)::int AS n FROM "${table}" WHERE ctid = ANY ($1::tid[])`, ids);
+    });
+    return n;
+}
+
+/** As app_user in `self`, scoped AWAY from `book`: what of `book`'s rows in the table leaks, if anything. */
+async function bookScopeLeaks(t: BookScopedTable, self: string, book: string): Promise<string[]> {
+    const table = t.table;
+    const problems: string[] = [];
+    const ids = await idsOfBook(t, self, book);
+    if (ids.length === 0) {
+        problems.push(`${table}: no row of the book (seed one)`);
+        return problems;
+    }
+    if ((await rowsVisible(table, self, ids, book)) !== ids.length) problems.push(`${table}: app_user scoped to the book cannot see all its rows (a vacuous control proves nothing)`);
+    for (const [label, scope] of [['scoped to another book', OTHER_BOOK], ['scoped to no book', ''], ['with no scope bound', null]] as const) {
+        const seen = await rowsVisible(table, self, ids, scope);
+        if (seen !== 0) problems.push(`${table}: app_user ${label} sees ${seen} row(s) of the book`);
+    }
+    // A row of the book, copied as the owner with a fresh id, inserted as app_user scoped away from it. The BEFORE
+    // triggers the workspace probe steps around (they fire before RLS's WITH CHECK) are stepped around here too.
+    const sourceFilter =
+        table === 'VectorEmbedding'
+            ? ` AND "sourceModel" NOT IN ('Question', 'SourceChunk', 'BibleElement', 'StoryFact', 'Answer')`
+            : table === 'StoryFact'
+              ? ` AND "subjectElementId" IS NULL AND "objectElementId" IS NULL`
+              : '';
+    const [source] = await prisma.$queryRawUnsafe<Array<{ row: Record<string, unknown> }>>(
+        `SELECT row_to_json(t) AS row FROM "${table}" t WHERE ctid = ANY ($1::tid[])${sourceFilter} LIMIT 1`,
+        ids,
+    );
+    if (!source) {
+        problems.push(`${table}: no row of the book to copy (seed one)`);
+        return problems;
+    }
+    const row = { ...source.row };
+    if (t.kind !== 'BOOK' && 'id' in row) row.id = `rls-probe-${randomBytes(6).toString('hex')}`;
+    if ('slug' in row) row.slug = `rls-probe-${randomBytes(6).toString('hex')}`;
+    if ((table === 'StoryThread' || table === 'StoryThreadProposal') && 'subjectElementId' in row) row.subjectElementId = null;
+    if (table === 'StoryThreadProposal' && 'dedupeKey' in row) row.dedupeKey = randomBytes(32).toString('hex');
+    let outcome = 'inserted';
+    try {
+        await prisma.$transaction(async (tx) => {
+            if (table === 'StaleFlag') await tx.$executeRawUnsafe('ALTER TABLE "StaleFlag" DISABLE TRIGGER stale_flag_guard');
+            await tx.$executeRaw`SET LOCAL ROLE app_user`;
+            await tx.$executeRaw`SELECT set_config('app.workspace_id', ${self}, true), set_config('app.book_scope', ${OTHER_BOOK}, true)`;
+            await tx.$executeRawUnsafe(`INSERT INTO "${table}" SELECT * FROM json_populate_record(NULL::"${table}", $1::json)`, JSON.stringify(row));
+            throw new Error(SENTINEL);
+        });
+    } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        if (message.includes(SENTINEL)) outcome = 'inserted';
+        else if (/row-level security/.test(message)) outcome = 'refused-by-rls';
+        else outcome = `failed for another reason: ${message.split('\n').slice(-1)[0]}`;
+    }
+    if (outcome !== 'refused-by-rls') problems.push(`${table}: inserting a row of a book out of scope was not refused by RLS (${outcome})`);
+    return problems;
+}
 
 let a: Awaited<ReturnType<typeof createAccount>>;
 let b: Awaited<ReturnType<typeof createAccount>>;
@@ -223,8 +328,11 @@ beforeAll(async () => {
     await seedReservation(workspaceCtx(a), `rls-a-${randomBytes(4).toString('hex')}`);
     await seedReservation(workspaceCtx(b), `rls-b-${randomBytes(4).toString('hex')}`);
     // Onboarding and lifecycle email (7.2): a member's onboarding row and one claimed email each.
-    for (const acct of [a, b]) {
+    for (const [acct, book] of [[a, aBook], [b, bBook]] as const) {
         await skipOnboarding(workspaceCtx(acct));
+        // Issue #111: an onboarding row names the book it started (the welcome's); skipping names none, so the fixture
+        // names its book as the owner, for the book-scope proof.
+        await prisma.onboardingState.updateMany({ where: { workspaceId: acct.workspaceId }, data: { bookId: book.bookId } });
         const claimed = await runInWorkspaceContext(workspaceCtx(acct), (db) =>
             LifecycleEmailRepository.claim(db, { workspaceId: acct.workspaceId, userId: acct.userId, category: 'WEEKLY_PROGRESS', periodKey: 'week:2026-W01' }),
         );
@@ -309,8 +417,21 @@ it('there is something to cover: zero tables is never complete coverage', () => 
     );
 });
 
-it.each(scoped)('%s has FORCE RLS and exactly the expected workspace_isolation and superuser_bypass policies', async (table) => {
-    expect(rlsProblems(await factsFor(table))).toEqual([]);
+it.each(scoped)('%s has FORCE RLS and exactly the expected workspace_isolation and superuser_bypass policies (and book_scope on a book table)', async (table) => {
+    expect(rlsProblems(await factsFor(table), bookTableOf(table))).toEqual([]);
+});
+
+it('the book-scoped tables come from the schema, and are scoped tables (zero is never complete)', () => {
+    expect(bookTables.filter((t) => t.kind === 'DIRECT').length).toBeGreaterThan(1);
+    expect(bookTables.filter((t) => t.kind === 'PARENT').length).toBeGreaterThan(1);
+    expect(bookTables.map((t) => t.table)).toEqual(expect.arrayContaining(['Book', 'BibleElement', 'BibleField', 'ManuscriptScene', 'StoryFact', 'SourceChunk', 'VectorEmbedding']));
+    expect(bookTables.filter((t) => !scoped.includes(t.table)).map((t) => t.table)).toEqual([]);
+});
+
+it.each(bookTables.map((t) => [t.table, t]))("%s: app_user scoped to A's book sees its rows; scoped away from it (or unbound) sees none and cannot insert one", async (_table, t) => {
+    const books = await prisma.book.findMany({ where: { workspaceId: a.workspaceId }, select: { id: true } });
+    expect(books).toHaveLength(1);
+    expect(await bookScopeLeaks(t, a.workspaceId, books[0].id)).toEqual([]);
 });
 
 it.each(scoped)("%s: app_user in workspace A sees its own rows, none of B's, and cannot insert one of B's", async (table) => {
@@ -403,6 +524,90 @@ describe('the checkers (negative controls on scratch tables)', () => {
                     `${probe}: inserting a row of another workspace was not refused by RLS (inserted)`,
                 ]),
             );
+        }));
+
+    async function withBookProbe(fn: (probe: string) => Promise<void>): Promise<void> {
+        const probe = `RlsBookProbe_${randomBytes(4).toString('hex')}`;
+        await prisma.$executeRawUnsafe(`CREATE TABLE "${probe}" ("id" TEXT PRIMARY KEY, "workspaceId" TEXT NOT NULL, "bookId" TEXT)`);
+        try {
+            await secure(probe, `"workspaceId" = current_setting('app.workspace_id', true)::text`);
+            await prisma.$executeRawUnsafe(`UPDATE "${probe}" SET "bookId" = 'clprobebook000000000000'`);
+            await fn(probe);
+        } finally {
+            await prisma.$executeRawUnsafe(`DROP TABLE "${probe}"`);
+        }
+    }
+    const probeTable = (probe: string): BookScopedTable => ({ model: probe, table: probe, kind: 'DIRECT' });
+    const bookPredicate = `(SELECT current_setting('app.book_scope', true)) = '*' OR "bookId" IS NULL OR "bookId" = ANY ((SELECT string_to_array(current_setting('app.book_scope', true), ','))::text[]) OR current_setting('role') != 'app_user'`;
+
+    it('a correct scratch book_scope passes both checkers (issue #111; the controls below fail for their policy, not the setup)', () =>
+        withBookProbe(async (probe) => {
+            await prisma.$executeRawUnsafe(`CREATE POLICY book_scope ON "${probe}" AS RESTRICTIVE USING (${bookPredicate}) WITH CHECK (${bookPredicate})`);
+            expect(rlsProblems(await factsFor(probe), probeTable(probe))).toEqual([]);
+            expect(await bookScopeLeaks(probeTable(probe), a.workspaceId, 'clprobebook000000000000')).toEqual([]);
+        }));
+
+    it('catches a book table with no book_scope, and a book_scope on a table that is not one', () =>
+        withBookProbe(async (probe) => {
+            expect(rlsProblems(await factsFor(probe), probeTable(probe))).toContain(`${probe}: no book_scope policy`);
+            expect(await bookScopeLeaks(probeTable(probe), a.workspaceId, 'clprobebook000000000000')).toEqual(
+                expect.arrayContaining([`${probe}: app_user scoped to another book sees 1 row(s) of the book`]),
+            );
+            await prisma.$executeRawUnsafe(`CREATE POLICY book_scope ON "${probe}" AS RESTRICTIVE USING (${bookPredicate}) WITH CHECK (${bookPredicate})`);
+            expect(rlsProblems(await factsFor(probe), null)).toContain(`${probe}: unexpected policy book_scope`);
+        }));
+
+    it('catches a PERMISSIVE book_scope (OR\'d with the workspace policy, it narrows nothing)', () =>
+        withBookProbe(async (probe) => {
+            await prisma.$executeRawUnsafe(`CREATE POLICY book_scope ON "${probe}" USING (${bookPredicate}) WITH CHECK (${bookPredicate})`);
+            expect(rlsProblems(await factsFor(probe), probeTable(probe))).toContain(`${probe}: book_scope is PERMISSIVE, expected RESTRICTIVE`);
+            expect(await bookScopeLeaks(probeTable(probe), a.workspaceId, 'clprobebook000000000000')).toEqual(
+                expect.arrayContaining([
+                    `${probe}: app_user scoped to another book sees 1 row(s) of the book`,
+                    `${probe}: inserting a row of a book out of scope was not refused by RLS (inserted)`,
+                ]),
+            );
+        }));
+
+    it("catches a VACUOUS book_scope (current_setting('app.book_scope', true) IS NOT NULL) and one without the bypass term", () =>
+        withBookProbe(async (probe) => {
+            const vacuous = `current_setting('app.book_scope', true) IS NOT NULL OR current_setting('role') != 'app_user'`;
+            await prisma.$executeRawUnsafe(`CREATE POLICY book_scope ON "${probe}" AS RESTRICTIVE USING (${vacuous}) WITH CHECK (${vacuous})`);
+            expect(rlsProblems(await factsFor(probe), probeTable(probe))).toEqual(expect.arrayContaining([expect.stringMatching(/book_scope USING is .*IS NOT NULL/)]));
+            expect(await bookScopeLeaks(probeTable(probe), a.workspaceId, 'clprobebook000000000000')).toEqual(
+                expect.arrayContaining([`${probe}: app_user scoped to another book sees 1 row(s) of the book`]),
+            );
+            await prisma.$executeRawUnsafe(`DROP POLICY book_scope ON "${probe}"`);
+            const noBypass = `(SELECT current_setting('app.book_scope', true)) = '*' OR "bookId" IS NULL OR "bookId" = ANY ((SELECT string_to_array(current_setting('app.book_scope', true), ','))::text[])`;
+            await prisma.$executeRawUnsafe(`CREATE POLICY book_scope ON "${probe}" AS RESTRICTIVE USING (${noBypass}) WITH CHECK (${noBypass})`);
+            expect(rlsProblems(await factsFor(probe), probeTable(probe))).toEqual(expect.arrayContaining([expect.stringMatching(/book_scope USING is /)]));
+        }));
+
+    it('catches a child table (reached through its parent) with no book_scope of its own, and passes it with one', () =>
+        withBookProbe(async (parent) => {
+            await prisma.$executeRawUnsafe(`CREATE POLICY book_scope ON "${parent}" AS RESTRICTIVE USING (${bookPredicate}) WITH CHECK (${bookPredicate})`);
+            probeTables.set(parent, probeTable(parent));
+            const child = `RlsChildProbe_${randomBytes(4).toString('hex')}`;
+            await prisma.$executeRawUnsafe(`CREATE TABLE "${child}" ("id" TEXT PRIMARY KEY, "workspaceId" TEXT NOT NULL, "parentId" TEXT)`);
+            const entry: BookScopedTable = { model: child, table: child, kind: 'PARENT', parentTable: parent, parentColumn: 'parentId' };
+            try {
+                await secure(child, `"workspaceId" = current_setting('app.workspace_id', true)::text`);
+                await prisma.$executeRawUnsafe(`UPDATE "${child}" SET "parentId" = (CASE WHEN "id" = 'pa' THEN 'pa' ELSE 'pb' END)`);
+                expect(rlsProblems(await factsFor(child), entry)).toContain(`${child}: no book_scope policy`);
+                expect(await bookScopeLeaks(entry, a.workspaceId, 'clprobebook000000000000')).toEqual(
+                    expect.arrayContaining([
+                        `${child}: app_user scoped to another book sees 1 row(s) of the book`,
+                        `${child}: inserting a row of a book out of scope was not refused by RLS (inserted)`,
+                    ]),
+                );
+                const pred = `(SELECT current_setting('app.book_scope', true)) = '*' OR current_setting('role') != 'app_user' OR EXISTS (SELECT 1 FROM "${parent}" p WHERE p."id" = "${child}"."parentId")`;
+                await prisma.$executeRawUnsafe(`CREATE POLICY book_scope ON "${child}" AS RESTRICTIVE USING (${pred}) WITH CHECK (${pred})`);
+                expect(rlsProblems(await factsFor(child), entry)).toEqual([]);
+                expect(await bookScopeLeaks(entry, a.workspaceId, 'clprobebook000000000000')).toEqual([]);
+            } finally {
+                probeTables.delete(parent);
+                await prisma.$executeRawUnsafe(`DROP TABLE "${child}"`);
+            }
         }));
 
     it('catches a widened bypass and an extra permissive policy', () =>
