@@ -6,6 +6,7 @@ import { getPlanAccess } from '@/app-layer/usecases/billing';
 import { getMaterialsPage } from '@/app-layer/usecases/materials';
 import { requireBookForPage } from '@/app-layer/usecases/source-pages';
 import { orNotFound } from '@/lib/bible/page-data';
+import { ClientMessages } from '@/lib/i18n/client-messages';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,5 +25,9 @@ export default async function BookMaterialsPage({ params }: { params: Promise<{ 
     const book = await orNotFound(requireBookForPage(ctx, bookId));
     const initial = await orNotFound(getMaterialsPage(ctx, bookId));
     const planAccess = await getPlanAccess(ctx);
-    return <MaterialsPage workspaceSlug={ctx.workspaceSlug} book={{ id: book.id, title: book.title }} initial={initial} planAccess={planAccess} />;
+    return (
+        <ClientMessages namespaces={['approval', 'billing', 'materials', 'ui.recordStepper']}>
+            <MaterialsPage workspaceSlug={ctx.workspaceSlug} book={{ id: book.id, title: book.title }} initial={initial} planAccess={planAccess} />
+        </ClientMessages>
+    );
 }

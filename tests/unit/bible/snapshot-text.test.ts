@@ -2,7 +2,7 @@
  * A version snapshot as readable diff lines (Phase 1.2): labels, never keys
  * or JSON; a choice by its option's label; an author's markup kept as text.
  */
-import { htmlToLines } from '@/components/ui/VersionDiff';
+import { htmlToLines } from '@/lib/text/html-lines';
 import { snapshotToDiffHtml } from '@/lib/bible/snapshot-text';
 import { getTemplate } from '@/lib/bible/templates';
 

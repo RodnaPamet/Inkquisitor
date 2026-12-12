@@ -11,6 +11,7 @@ import { orNotFound } from '@/lib/bible/page-data';
 import { planAllows, planUnlocking } from '@/lib/billing/plans';
 import { APP_ROUTES } from '@/lib/app-routes';
 import { SHARE_LINKS_FEATURE } from '@/lib/collaboration/vocabulary';
+import { ClientMessages } from '@/lib/i18n/client-messages';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,17 +31,19 @@ export default async function BookSharingPage({ params }: { params: Promise<{ wo
     // A full member's page: the plan is always told to one (null only for a collaborator, who never reaches here).
     if (!access) notFound();
     return (
-        <div className="space-y-section" data-testid="sharing-page">
-            <PageHeader back={{ href: APP_ROUTES.book(ctx.workspaceSlug, bookId), label: book.title }} title={t('title')} description={t('description')} />
-            <ShareLinksPanel
-                workspaceSlug={ctx.workspaceSlug}
-                bookId={bookId}
-                sample={book.sample}
-                initial={links.links}
-                allowed={planAllows(access.plan, SHARE_LINKS_FEATURE)}
-                unlockedBy={planUnlocking(SHARE_LINKS_FEATURE)}
-                canManageBilling={access.canManageBilling}
-            />
-        </div>
+        <ClientMessages namespaces={['billing', 'canvas', 'collaboration', 'ui.combobox']}>
+            <div className="space-y-section" data-testid="sharing-page">
+                <PageHeader back={{ href: APP_ROUTES.book(ctx.workspaceSlug, bookId), label: book.title }} title={t('title')} description={t('description')} />
+                <ShareLinksPanel
+                    workspaceSlug={ctx.workspaceSlug}
+                    bookId={bookId}
+                    sample={book.sample}
+                    initial={links.links}
+                    allowed={planAllows(access.plan, SHARE_LINKS_FEATURE)}
+                    unlockedBy={planUnlocking(SHARE_LINKS_FEATURE)}
+                    canManageBilling={access.canManageBilling}
+                />
+            </div>
+        </ClientMessages>
     );
 }

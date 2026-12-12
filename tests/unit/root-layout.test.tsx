@@ -25,6 +25,8 @@ const getLocale = jest.fn(async () => 'en');
 jest.mock('next-intl/server', () => ({ getLocale: () => getLocale(), getMessages: async () => ({}) }));
 // The client providers are not under test here.
 jest.mock('@/app/providers', () => ({ Providers: ({ children }: { children: ReactNode }) => children }));
+// The catalogue scope is an async server component (it reads the request config); its suite is the namespace guard (#120).
+jest.mock('@/lib/i18n/client-messages', () => ({ ClientMessages: ({ children }: { children: ReactNode }) => children }));
 
 import RootLayout from '@/app/layout';
 import { THEME_COOKIE } from '@/lib/theme-constants';

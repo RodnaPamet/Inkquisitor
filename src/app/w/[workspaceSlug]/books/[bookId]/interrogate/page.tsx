@@ -8,6 +8,7 @@ import { requireBookForPage } from '@/app-layer/usecases/source-pages';
 import { getStressTestPage } from '@/app-layer/usecases/stress-tests';
 import { orNotFound } from '@/lib/bible/page-data';
 import { bookEditAccess } from '@/app-layer/usecases/book-writability';
+import { ClientMessages } from '@/lib/i18n/client-messages';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,5 +30,18 @@ export default async function BookInterrogatePage({ params }: { params: Promise<
     const stress = await orNotFound(getStressTestPage(ctx, bookId));
     const gaps = await orNotFound(getGapHuntPage(ctx, bookId));
     const planAccess = await getPlanAccess(ctx);
-    return <InterrogatePage workspaceSlug={ctx.workspaceSlug} book={{ id: book.id, title: book.title }} stress={stress} gaps={gaps} canEdit={canEdit} planAccess={planAccess} />;
+    return (
+        <ClientMessages
+            namespaces={[
+                'ai',
+                'billing',
+                'interrogation',
+                'interview.personas',
+                'interview.setup',
+                'ui.recordStepper',
+            ]}
+        >
+            <InterrogatePage workspaceSlug={ctx.workspaceSlug} book={{ id: book.id, title: book.title }} stress={stress} gaps={gaps} canEdit={canEdit} planAccess={planAccess} />
+        </ClientMessages>
+    );
 }

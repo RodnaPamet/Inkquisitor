@@ -9,6 +9,7 @@ import { orNotFound } from '@/lib/bible/page-data';
 import { setupFromQuery } from '@/lib/interview/setup';
 import { fieldLabelsFor, kindLabels } from '@/lib/interview/page-model';
 import { bookEditAccess } from '@/app-layer/usecases/book-writability';
+import { ClientMessages } from '@/lib/i18n/client-messages';
 
 export const dynamic = 'force-dynamic';
 
@@ -38,14 +39,32 @@ export default async function NewInterviewPage({
     if (!parsed || !canEdit) redirect(APP_ROUTES.interviews(ctx.workspaceSlug, bookId));
     const { book, elements } = await orNotFound(loadNewInterviewPage(ctx, bookId, parsed.target));
     return (
-        <InterviewSession
-            workspaceSlug={ctx.workspaceSlug}
-            book={{ id: book.id, title: book.title }}
-            canEdit
-            elements={elements}
-            fieldLabels={fieldLabelsFor(elements.map((e) => e.kind))}
-            kindLabels={kindLabels()}
-            initial={{ kind: 'start', target: parsed.target, setup: parsed.setup }}
-        />
+        <ClientMessages
+            namespaces={[
+                'ai',
+                'billing',
+                'collaboration.editorQuestions',
+                'interview.card',
+                'interview.errors',
+                'interview.kinds',
+                'interview.panel',
+                'interview.personas',
+                'interview.scope',
+                'interview.session',
+                'interview.status',
+                'interview.stop',
+                'ui.recordStepper',
+            ]}
+        >
+            <InterviewSession
+                workspaceSlug={ctx.workspaceSlug}
+                book={{ id: book.id, title: book.title }}
+                canEdit
+                elements={elements}
+                fieldLabels={fieldLabelsFor(elements.map((e) => e.kind))}
+                kindLabels={kindLabels()}
+                initial={{ kind: 'start', target: parsed.target, setup: parsed.setup }}
+            />
+        </ClientMessages>
     );
 }

@@ -4,6 +4,7 @@
  * none), the setup sheet with a one-line preview of what each setting does,
  * and the book's interviews with each one's status and why it stopped.
  */
+import { BOOK_AREA_LABELS } from '../helpers/book-area-labels';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { axe } from 'jest-axe';
 
@@ -44,7 +45,7 @@ beforeEach(() => {
 
 describe('Grill me on the board', () => {
     it('offers the whole book and each kind that has entries, to an editor', () => {
-        render(<BookBoard workspaceSlug={SLUG} book={BOOK} kinds={kindSummaries()} board={boardOf([character])} canEdit />);
+        render(<BookBoard areaLabels={BOOK_AREA_LABELS} workspaceSlug={SLUG} book={BOOK} kinds={kindSummaries()} board={boardOf([character])} canEdit />);
         expect(screen.getByRole('button', { name: 'Grill me' })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: `Grill me on ${KIND_LABELS.CHARACTER}` })).toBeInTheDocument();
         expect(within(document.querySelector('[data-kind="SETTING"]') as HTMLElement).queryByRole('button', { name: /Grill me/ })).toBeNull();
@@ -52,13 +53,13 @@ describe('Grill me on the board', () => {
     });
 
     it('offers nothing to start to a reader, who can still find the interviews', () => {
-        render(<BookBoard workspaceSlug={SLUG} book={BOOK} kinds={kindSummaries()} board={boardOf([character])} canEdit={false} />);
+        render(<BookBoard areaLabels={BOOK_AREA_LABELS} workspaceSlug={SLUG} book={BOOK} kinds={kindSummaries()} board={boardOf([character])} canEdit={false} />);
         expect(screen.queryByRole('button', { name: /Grill me/ })).toBeNull();
         expect(screen.getByRole('link', { name: 'Interviews' })).toBeInTheDocument();
     });
 
     it('a kind’s Grill me starts an interview of that kind', async () => {
-        render(<BookBoard workspaceSlug={SLUG} book={BOOK} kinds={kindSummaries()} board={boardOf([character])} canEdit />);
+        render(<BookBoard areaLabels={BOOK_AREA_LABELS} workspaceSlug={SLUG} book={BOOK} kinds={kindSummaries()} board={boardOf([character])} canEdit />);
         fireEvent.click(screen.getByRole('button', { name: `Grill me on ${KIND_LABELS.CHARACTER}` }));
         await screen.findByTestId('depth-preview');
         fireEvent.click(screen.getByRole('button', { name: 'Start interview' }));

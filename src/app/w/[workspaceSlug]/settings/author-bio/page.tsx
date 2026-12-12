@@ -4,6 +4,7 @@ import { PageHeader } from '@/components/layout/PageHeader';
 import { AuthorBioPanel } from '@/components/materials/AuthorBioPanel';
 import { getWorkspacePageCtx } from '@/app-layer/context';
 import { getAuthorBio } from '@/app-layer/usecases/materials';
+import { ClientMessages } from '@/lib/i18n/client-messages';
 
 export const metadata: Metadata = { title: 'Author bio — Inkquisitor' };
 export const dynamic = 'force-dynamic';
@@ -18,9 +19,11 @@ export default async function AuthorBioPage({ params }: { params: Promise<{ work
     const { ctx } = await getWorkspacePageCtx(workspaceSlug);
     const view = await getAuthorBio(ctx);
     return (
-        <div className="space-y-section" data-testid="author-bio-page">
-            <PageHeader title={t('pageTitle')} description={t('pageDescription')} />
-            <AuthorBioPanel workspaceSlug={ctx.workspaceSlug} initial={view} />
-        </div>
+        <ClientMessages namespaces={['approval', 'billing', 'materials']}>
+            <div className="space-y-section" data-testid="author-bio-page">
+                <PageHeader title={t('pageTitle')} description={t('pageDescription')} />
+                <AuthorBioPanel workspaceSlug={ctx.workspaceSlug} initial={view} />
+            </div>
+        </ClientMessages>
     );
 }
