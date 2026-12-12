@@ -1444,7 +1444,8 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   `MODEL_RATE_LIMITED`, re-runnable. STREAMS: every SSE route takes
   `takeStreamSlot(ctx.workspaceId)` (429 `STREAM_CAPACITY`) and releases it
   once, after the run settles, and a request already aborted when its stream
-  is built frees it at once (never an abort listener attached too late); a
+  is built frees it at once, or once its run settles (never an abort listener
+  attached too late); a
   new stream route does the same. FAILURES end
   resumable with a worded code (`tests/integration/model-feature-hardening.test.ts`
   holds each feature to it). LATENCY is held by counted work, never a wall

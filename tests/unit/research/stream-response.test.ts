@@ -68,6 +68,43 @@ describe('researchStreamResponse and stream capacity', () => {
         expect(await res.text()).toBe('');
     });
 
+    it('a client that leaves while a later poll’s read is in flight schedules no further poll when that read returns (issue #43 item 10)', async () => {
+        const POLL_MS = 37;
+        const abort = new AbortController();
+        let reads = 0;
+        let resolveSecond: (r: RunView) => void = () => {};
+        let secondStarted: () => void = () => {};
+        const second = new Promise<void>((r) => (secondStarted = r));
+        const spy = jest.spyOn(global, 'setTimeout');
+        try {
+            const res = await researchStreamResponse(
+                req(abort.signal),
+                () => {
+                    reads++;
+                    if (reads === 1) return Promise.resolve(run('RUNNING'));
+                    secondStarted();
+                    return new Promise<RunView>((r) => (resolveSecond = r));
+                },
+                { workspaceId: 'w', pollMs: POLL_MS },
+            );
+            await second;
+            const polls = () => spy.mock.calls.filter((c) => c[1] === POLL_MS).length;
+            const scheduled = polls();
+            expect(scheduled).toBe(1);
+            abort.abort();
+            expect(streamCapacitySnapshot().total).toBe(0);
+            resolveSecond(run('RUNNING'));
+            await tick();
+            await new Promise((r) => setTimeout(r, POLL_MS * 2));
+            // The read that came back after the client left scheduled nothing, and nothing read again.
+            expect(polls()).toBe(scheduled);
+            expect(reads).toBe(2);
+            await res.body?.cancel().catch(() => {});
+        } finally {
+            spy.mockRestore();
+        }
+    });
+
     it('a refused first read frees the slot; a full workspace is a 429 before anything is read', async () => {
         await expect(
             researchStreamResponse(req(), async () => {

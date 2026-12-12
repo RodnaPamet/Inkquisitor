@@ -173,6 +173,32 @@ describe('cost: reconcile is charged to the workspace’s model-call rate (issue
         expect(() => chargeModelCalls(ctx.workspaceId, 1)).toThrow(expect.objectContaining({ status: 429 }));
     });
 
+    it('a round with nothing to reconcile charges nothing: with the minute spent it still ends NOTHING_TO_RECONCILE, and with one unit left that unit is still there', async () => {
+        const { chargeModelCalls, MODEL_CALLS_LIMIT } = await import('@/lib/security/model-call-rate-limit');
+        const { closeRoundAndReconcile } = await import('@/app-layer/usecases/enrichment-reconcile');
+        const skippedRound = async () => {
+            const s = await setup();
+            const view = await startInterview(s.ctx, s.bookId, { scope: 'ELEMENT', elementId: s.elementId, depth: 2, detail: 3 }, { generator: fakeGenerator(), embedder: null });
+            return { ...s, sessionId: view.session.id };
+        };
+        const spent = await skippedRound();
+        const left = await skippedRound();
+        const api = fakeAnthropic([reconcileTurn]);
+        process.env.RATE_LIMIT_ENABLED = '1';
+
+        // The minute spent: no call is due, so the rate is never asked.
+        chargeModelCalls(spent.ctx.workspaceId, MODEL_CALLS_LIMIT.maxAttempts);
+        const closed = await closeRoundAndReconcile(spent.ctx, spent.bookId, spent.sessionId, '1', { skipUnanswered: true }, { reconciler: wiredReconciler(spent.ctx, api), gate: MOUNTED_GATE });
+        expect(closed.reconcile).toMatchObject({ status: 'DONE', outcome: 'NOTHING_TO_RECONCILE' });
+
+        // One unit left: the close spends none of it.
+        chargeModelCalls(left.ctx.workspaceId, MODEL_CALLS_LIMIT.maxAttempts - 1);
+        const closedLeft = await closeRoundAndReconcile(left.ctx, left.bookId, left.sessionId, '1', { skipUnanswered: true }, { reconciler: wiredReconciler(left.ctx, api), gate: MOUNTED_GATE });
+        expect(closedLeft.reconcile).toMatchObject({ status: 'DONE', outcome: 'NOTHING_TO_RECONCILE' });
+        expect(() => chargeModelCalls(left.ctx.workspaceId, 1)).not.toThrow();
+        expect(api.requests).toHaveLength(0);
+    });
+
     it('a spent minute never fails the close: the run ends FAILED MODEL_RATE_LIMITED with nothing sent, worded and re-runnable; the re-run is a 429 writing nothing until the minute allows, then reconciles', async () => {
         const { ctx, bookId, elementId } = await setup();
         const api = fakeAnthropic([reconcileTurn]);
