@@ -12,7 +12,8 @@ import { signUp } from './helpers';
  *
  * And the policy WORKS: every script the server emits carries this request's
  * nonce, the nonce changes per request, and a browser walking the product —
- * sign-up included — reports no violation (a page whose scripts the policy
+ * sign-up included — reports no violation (nothing blocked by COEP either, and
+ * the pages are cross-origin isolated) (a page whose scripts the policy
  * blocked would not hydrate, and the sign-up would not land).
  */
 
@@ -121,7 +122,8 @@ test('every script the server emits carries this request’s nonce, and the nonc
 function watchViolations(page: Page): string[] {
     const seen: string[] = [];
     page.on('console', (msg) => {
-        if (/Content[- ]Security[- ]Policy|Refused to (?:execute|load|apply|connect)/i.test(msg.text())) seen.push(msg.text());
+        // A subresource COEP blocks is logged as `net::ERR_BLOCKED_BY_RESPONSE.…Coep` (or names the policy).
+        if (/Content[- ]Security[- ]Policy|Refused to (?:execute|load|apply|connect)|Cross-Origin-Embedder-Policy|ERR_BLOCKED_BY_RESPONSE/i.test(msg.text())) seen.push(msg.text());
     });
     return seen;
 }
@@ -141,6 +143,8 @@ test('a browser walking the product sees no policy violation, and the pages hydr
     const slug = await signUp(page);
     await page.goto(`/w/${slug}/settings`);
     await expect(page.locator('#settings-sessions')).toContainText('This browser');
+    // COOP same-origin + COEP require-corp: the page is cross-origin isolated (ZAP 90004, 2026-12-12).
+    expect(await page.evaluate(() => window.crossOriginIsolated)).toBe(true);
     const fromEvents = await page.evaluate(() => (window as unknown as { __cspViolations?: string[] }).__cspViolations ?? []);
     expect({ console: violations, events: fromEvents }).toEqual({ console: [], events: [] });
 });

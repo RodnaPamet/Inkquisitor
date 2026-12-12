@@ -41,6 +41,13 @@ zap-baseline reads `.zap/rules.tsv` by pluginId alone and cannot name one alert 
 pluginId raises several alerts, `NARROWED_IGNORES` in `.zap/assert-no-high-risk.mjs` holds its IGNORE to the
 alertRefs it was written for, and the gate fails on any other alert of it, allowlisted or not.
 
+The first nightly finding (run 48904506506 on `be28a02`, 2026-12-12): Cross-Origin-Embedder-Policy Header Missing or
+Invalid (90004, WARN-NEW, 12 pages: the books page, a book, an element, the manuscript, a scene). Fixed, not listed:
+every response now sends `Cross-Origin-Embedder-Policy: require-corp` (`SECURITY_HEADERS` and next.config.mjs's
+static copy), so with COOP `same-origin` every page is cross-origin isolated. Nothing a page embeds is cross-origin
+(the CSP admits `'self'`, `data:` and `blob:` only), and tldraw's one cross-origin request is a CORS `fetch`, which COEP
+does not govern, so `credentialless` was not needed.
+
 The allowlist today: the CSP's deliberate `style-src 'unsafe-inline'` (10055, alertRef 10055-6 only: script-src
 `unsafe-inline` or `unsafe-eval`, a wildcard or a missing directive still fail the run), Next's rendered body on a signed-in
 viewer's own redirects (10044) and the viewer's own record times in JSON (10096).
