@@ -2,17 +2,16 @@
  * `.claude/worktrees/<id>/` holds full checkouts of this repository (issue #103). Jest must leave the root's
  * `.claude/` out, and must still find every test when it runs INSIDE such a checkout, where every path holds
  * `/.claude/`: an unanchored pattern made `npm test` there run nothing and report success. Patterns are compiled
- * as Jest compiles them (`replaceRootDirInPath`, then a RegExp).
+ * as Jest compiles them: `<rootDir>` replaced by the root directory, then a RegExp.
  */
 import { execFileSync } from 'node:child_process';
 import * as path from 'node:path';
-import { replaceRootDirInPath } from 'jest-config';
 
 const ROOT = path.resolve(__dirname, '../..');
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const config = require(path.join(ROOT, 'jest.config.js')) as { projects: { displayName: string; testPathIgnorePatterns?: string[]; modulePathIgnorePatterns?: string[] }[] };
 
-const ignored = (patterns: string[], rootDir: string, file: string) => patterns.some((p) => new RegExp(replaceRootDirInPath(rootDir, p)).test(file));
+const ignored = (patterns: string[], rootDir: string, file: string) => patterns.some((p) => new RegExp(p.replace('<rootDir>', rootDir)).test(file));
 
 describe('jest.config.js and .claude/ (#103)', () => {
     const WORKTREE = path.join(ROOT, '.claude', 'worktrees', 'abc123');

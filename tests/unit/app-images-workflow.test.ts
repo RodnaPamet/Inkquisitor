@@ -113,10 +113,17 @@ describe('.github/workflows/app-images.yml', () => {
     });
 
     // #128: an image build must not ask Maven Central (or any third party) on every run.
-    it('writes each image\'s layer cache under the scope it reads, per architecture (#128)', () => {
+    // A cached `apk add --upgrade` layer would ship without the day's Alpine fixes until the base digest moved, and a
+    // Trivy-fixable HIGH would then fail every merge's run: published images build every layer fresh.
+    it('builds every published image with no layer cache, so its package layer is always fresh', () => {
         const builds = steps.filter((s) => s.uses?.startsWith('docker/build-push-action@'));
-        expect(builds.map((b) => b.with?.['cache-from'])).toEqual(['type=gha,scope=inkquisitor-${{ matrix.arch }}', 'type=gha,scope=inkquisitor-exporter-${{ matrix.arch }}']);
-        for (const b of builds) expect(b.with?.['cache-to']).toBe(`${b.with?.['cache-from']},mode=max,ignore-error=true`);
+        expect(builds).toHaveLength(2);
+        for (const b of builds) {
+            expect(b.with?.['no-cache']).toBe(true);
+            expect(b.with).not.toHaveProperty('cache-from');
+            expect(b.with).not.toHaveProperty('cache-to');
+        }
+        expect(text).not.toMatch(/cache-(from|to):/);
     });
 
     it('keeps the EPUBCheck downloads in the Actions cache, keyed on the pinning script, and hands them to the exporter build (#128)', () => {
