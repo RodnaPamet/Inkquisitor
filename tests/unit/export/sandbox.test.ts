@@ -16,6 +16,7 @@ import {
     bwrapArgs,
     OUT_OF_SPACE_EXIT,
     OUT_OF_SPACE_MARKER,
+    OUT_OF_SPACE_RESERVE_BYTES,
     privateDirUsage,
     SandboxUnavailableError,
     sandboxedCommand,
@@ -27,7 +28,7 @@ import {
     type SandboxSpec,
 } from '@/lib/export/sandbox';
 
-const LIMITS = { cpuSeconds: 10, memoryBytes: 256 * 1024 * 1024, fileBytes: 1024 * 1024, diskBytes: 64 * 1024 * 1024 };
+const LIMITS = { cpuSeconds: 10, memoryBytes: 256 * 1024 * 1024, fileBytes: 4 * 1024 * 1024, diskBytes: 64 * 1024 * 1024 };
 
 function spec(extra: Partial<SandboxSpec> = {}): SandboxSpec {
     return { dir: '/tmp/inkquisitor-run-abc', readOnly: ['/opt/tool'], limits: LIMITS, ...extra };
@@ -108,18 +109,20 @@ describe('the bubblewrap policy', () => {
     });
 
     it('refuses a directory that would not fit in the memory cap it is counted in, and the shipped caps fit', () => {
-        for (const diskBytes of [0, -1, 1.5, LIMITS.memoryBytes, LIMITS.memoryBytes + 1]) {
+        for (const diskBytes of [0, -1, 1.5, OUT_OF_SPACE_RESERVE_BYTES, LIMITS.memoryBytes, LIMITS.memoryBytes + 1]) {
             expect(() => assertDiskWithinMemory({ ...LIMITS, diskBytes })).toThrow(SandboxUnavailableError);
             expect(() => bwrapArgs(spec({ limits: { ...LIMITS, diskBytes } }))).toThrow(SandboxUnavailableError);
         }
-        // The owner's sizes (issue #96): 256 MiB for EPUBCheck, 1 GiB for Chromium, each within its tool's memory.
-        expect(EPUBCHECK_LIMITS.diskBytes).toBe(256 * 1024 * 1024);
-        expect(RENDER_LIMITS.diskBytes).toBe(1024 * 1024 * 1024);
+        // The largest file must take the shell's probe, or every failed run would read as a full directory.
+        expect(() => assertDiskWithinMemory({ ...LIMITS, fileBytes: OUT_OF_SPACE_RESERVE_BYTES })).toThrow(SandboxUnavailableError);
+        // The sizes fitted to the exporter container (issue #96 review): 128 MiB for EPUBCheck, 256 MiB for Chromium.
+        expect(EPUBCHECK_LIMITS.diskBytes).toBe(128 * 1024 * 1024);
+        expect(RENDER_LIMITS.diskBytes).toBe(256 * 1024 * 1024);
         expect(() => assertDiskWithinMemory(EPUBCHECK_LIMITS)).not.toThrow();
         expect(() => assertDiskWithinMemory(RENDER_LIMITS)).not.toThrow();
         // The JVM's heap is half of what the directory leaves of the cap, so a full directory and a full heap fit.
         expect(heapFor(EPUBCHECK_LIMITS) * 1024 * 1024 + EPUBCHECK_LIMITS.diskBytes).toBeLessThan(EPUBCHECK_LIMITS.memoryBytes);
-        expect(heapFor(EPUBCHECK_LIMITS)).toBe(1024);
+        expect(heapFor(EPUBCHECK_LIMITS)).toBe(320);
     });
 
     it('binds read-only only system directories, the loader’s files and the tool’s own paths — never /etc, /home, /root, /var, /run, the app or /tmp', () => {
@@ -141,7 +144,7 @@ describe('the bubblewrap policy', () => {
     it('sets no core files, a CPU backstop above the cap and the file-size cap before the tool starts', () => {
         const [sh, c, script] = ulimitPrefix(LIMITS);
         expect([sh, c]).toEqual(['/bin/sh', '-c']);
-        expect(script.startsWith('ulimit -c 0; ulimit -t 15; ulimit -f 2048; "$0" "$@"; s=$?; ')).toBe(true);
+        expect(script.startsWith('ulimit -c 0; ulimit -t 15; ulimit -f 8192; "$0" "$@"; s=$?; ')).toBe(true);
     });
 
     describe('the shell around the tool', () => {
@@ -203,6 +206,22 @@ describe('the private directory’s usage', () => {
         // This process's own root holds no tmpfs of 3 MiB + 1 byte at os.tmpdir(): nothing is read.
         expect(privateDirUsage(process.pid, os.tmpdir(), 3 * 1024 * 1024 + 1)).toBeNull();
         expect(privateDirUsage(2 ** 30, os.tmpdir(), 1024 * 1024)).toBeNull();
+    });
+
+    // The issue #96 review: production's exporter /tmp is a tmpfs of 256 MiB, EPUBCheck's directory size EXACTLY, and
+    // bubblewrap's first process (outside the sandbox) is listed first in the tree. /dev/shm stands in for that /tmp:
+    // a tmpfs in this process's mount namespace, asked for at exactly its own size.
+    (fs.existsSync('/dev/shm') && fs.statfsSync('/dev/shm').type === 0x01021994 ? it : it.skip)('never reads a tmpfs of exactly the asked size in THIS mount namespace (the host’s /tmp in production)', () => {
+        const st = fs.statfsSync('/dev/shm');
+        const exact = Number(st.blocks) * Number(st.bsize);
+        // Every check but the namespace and the device would accept it…
+        expect(st.type).toBe(0x01021994);
+        // …and it is refused: this process is in this mount namespace, and the directory is the host's own device.
+        expect(privateDirUsage(process.pid, '/dev/shm', exact)).toBeNull();
+        // A host view naming another namespace still refuses it: the device is the host directory's own.
+        expect(privateDirUsage(process.pid, '/dev/shm', exact, { mountNamespace: 'mnt:[0]', dev: fs.statSync('/dev/shm').dev })).toBeNull();
+        // Only a different namespace AND a different device is read (the sandbox's view); with both, it is.
+        expect(privateDirUsage(process.pid, '/dev/shm', exact, { mountNamespace: 'mnt:[0]', dev: -1 })).toEqual({ usedBytes: expect.any(Number), freeBytes: expect.any(Number) });
     });
 });
 

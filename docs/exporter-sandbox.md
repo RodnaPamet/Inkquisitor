@@ -18,7 +18,7 @@ Inside its sandbox a tool has:
   (and the targets of the symlinks in it, such as a JDK's `conf`);
 - **one writable directory**: the run's private directory (mode 0700), at the path of the
   directory the exporter creates and removes, but **a tmpfs of its own inside the
-  sandbox** (`--perms 0700 --size N --tmpfs`, issue #96): 256 MiB for EPUBCheck, 1 GiB
+  sandbox** (`--perms 0700 --size N --tmpfs`, issue #96): 128 MiB for EPUBCheck, 256 MiB
   for Chromium. A tool that writes past it gets "no space left on device" — never the
   exporter's own `/tmp` — and is stopped and named (below). What the exporter wrote there
   for the tool (the EPUB; the fontconfig file) is bound into it **read-only**, file by
@@ -48,19 +48,29 @@ directory is full:
 
 | tool | CPU | memory (directory included) | private directory | largest file |
 | --- | --- | --- | --- | --- |
-| EPUBCheck | 240 s | 2.25 GiB (the JVM heap is half of what the directory leaves: 1 GiB) | 256 MiB | 64 MiB |
-| Chromium | 600 s | 4 GiB (3 GiB for the processes when the directory is full) | 1 GiB | 512 MiB |
+| EPUBCheck | 240 s | 768 MiB (the JVM heap is half of what the directory leaves: 320 MiB) | 128 MiB | 64 MiB |
+| Chromium | 600 s | 1 GiB (768 MiB for the processes when the directory is full) | 256 MiB | 512 MiB |
 
 **The directory is counted within the memory cap** (owner decision, issue #96): tmpfs
 pages are memory, so the watchdog adds what the directory holds to the processes' memory,
-and a directory larger than its memory cap is refused when the sandbox is built
+and a directory not smaller than its memory cap is refused when the sandbox is built
 (`DISK_LIMIT_REFUSED`). It reads the directory with `statfs` through a process inside the
 sandbox (`/proc/<pid>/root/<dir>`), which the exporter may read because it owns the
-sandbox's user namespace, and takes only a tmpfs of exactly the asked size, so the host's
-`/tmp` is never mistaken for it. A tool that fills the directory and exits before the
-watchdog looks is named too: the sandbox's shell runs the tool as its child, and when the
-tool fails and one byte cannot be written in the directory, it says so on stderr and exits
-75, which the exporter reads as the same cap.
+sandbox's user namespace. The size alone does not identify the sandbox's directory: the
+exporter's own `/tmp` is a tmpfs too, and a process outside the sandbox (bubblewrap's
+first one, listed first in the tree) sees the host's directory there. So a process is
+read only when it is in ANOTHER mount namespace than the exporter's, the directory it
+sees is ANOTHER device than the host's directory, and that directory is a tmpfs of
+exactly the asked size (`privateDirUsage`). Before the review of issue #96 only the size
+was asked, and while production's `/tmp` was 256 MiB, EPUBCheck's size then, the
+watchdog read the container's `/tmp` instead of EPUBCheck's tmpfs. The directory is
+**full** when less than 1 MiB is free (`OUT_OF_SPACE_RESERVE_BYTES`), so a large write
+refused near the end is named too. A tool that fills the directory and exits before the
+watchdog looks is named as well: the sandbox's shell runs the tool as its child, and when
+the tool fails and 1 MiB cannot be written in the directory, it says so on stderr and
+exits 75, which the exporter reads as the same cap (Chromium: when its launch fails; a
+browser that dies mid-render is named only by the watchdog, because playwright keeps its
+stderr after the launch).
 
 The existing wall-clock timeouts and output caps stay beside them. A cap reached is a
 named failure on the export: `RENDER_MEMORY_LIMIT`, `RENDER_CPU_LIMIT`,
@@ -85,6 +95,44 @@ As root (a development container) Chromium refuses its own sandbox, and the expo
 passes `--no-sandbox` there; bubblewrap's sandbox still holds. The renderer also keeps
 its 6.2 defences: the page is set with `setContent`, every request is aborted, and the
 document's own CSP allows nothing but its two inline scripts.
+
+## Fitting the container
+
+The tools' processes and their tmpfs pages are charged to the exporter container's
+memory cgroup, beside the exporter's own Node process and its `/tmp`. A cap above the
+container's `mem_limit` is no cap: the kernel's OOM killer fires first, possibly on Node
+itself, nothing is named and the export is left RUNNING. So the caps are fitted UNDER the
+container (owner decision, 2026-12-12), from measured peaks.
+
+**Measured** (2026-12-12, the 150,000-word load book — the export load test's own shape,
+60 scenes of 2,500 words — and `largePayload(150_000)`; the exporter's modules run as an
+unprivileged user so Chromium's own sandbox was on; peak tree memory as the watchdog counts
+it, every process's private resident pages plus the largest shared set, plus the tmpfs):
+
+| | peak tree memory | in its private directory | Node beside it (RSS / V8 heap used) |
+| --- | --- | --- | --- |
+| EPUBCheck | 207 MiB | 0 | 258 MiB / 94 MiB |
+| Chromium (364 and 483 pages) | 461–510 MiB | 1.6 MiB | 325 MiB / 98 MiB |
+
+Both passed again with the caps below in force. The Chromium build was headless shell
+revision 1243 (the pinned `playwright-core` names 1255).
+
+**The budget.** Both hosts give the exporter `mem_limit: 2048m` (the Mac Mini's override
+leaves the exporter alone). One export runs one tool at a time (the exporter's queue has a
+concurrency of 1), so the budget holds the larger cap:
+
+```
+  1024 MiB  Chromium's cap (processes + its 256 MiB directory); EPUBCheck's is 768
++  384 MiB  the exporter's V8 heap, stated (NODE_OPTIONS --max-old-space-size=384)
++  256 MiB  the exporter's /tmp (size=256m)
+= 1664 MiB, leaving 384 MiB of the 2048 for Node outside its heap (measured about 220 MiB)
+```
+
+Chromium's processes may use 768 MiB, 1.5 times the measured peak; EPUBCheck's tree 640
+MiB with a 320 MiB heap, three times its peak. `tests/unit/deploy/exporter-memory-budget.test.ts`
+reads both compose files and the caps from code and fails when the larger cap, the stated
+heap and `/tmp` leave less than 256 MiB of headroom on either host. A larger book, a
+larger cap or a smaller container is a change to that arithmetic, made here first.
 
 ## What the container must allow
 
@@ -143,7 +191,7 @@ container further, and none of it takes what bubblewrap needs:
   every tool itself, so every tool already ran under it; the container now does too.
   Chromium's own sandbox is its namespace sandbox, which works under it.
 - **`read_only: true`**. Every file the exporter writes is under `/tmp` (a tmpfs of
-  256 MiB: each run's inputs — the EPUB, the fallback fonts, the fontconfig file) or the
+  256 MiB, counted in the memory budget above: each run's inputs — the EPUB, the fallback fonts, the fontconfig file) or the
   storage volume. Nothing else in the image is written at run time. What a TOOL writes
   (Chromium's profile, the JVM's temporary files) lands in its sandbox's own tmpfs, not
   here; an EPUB past `EXPORT_MAX_BYTES` (200 MiB) is refused `TOO_LARGE` before it is

@@ -215,12 +215,16 @@ services:
         env_file: *app-env-file
         environment:
             <<: *app-environment
+            # The V8 heap stated (issue #96): with the larger tool cap (Chromium's 1 GiB) and /tmp's 256m it leaves
+            # mem_limit 384 MiB of headroom; docs/exporter-sandbox.md, "Fitting the container", has the arithmetic
+            # and tests/unit/deploy/exporter-memory-budget.test.ts holds it.
+            NODE_OPTIONS: --max-old-space-size=384
         volumes:
             - storage:/data/storage
         # EPUBCheck's temporary copy of each EPUB lives in memory, never on a disk, and so does the rest of each run's
         # input (the fontconfig file, the fallback fonts). Sized, as TEI's is (issue #96): an EPUB is refused past
         # EXPORT_MAX_BYTES (200 MiB) before it is written here, and what a TOOL writes goes in a tmpfs of its own inside
-        # its sandbox (256 MiB for EPUBCheck, 1 GiB for Chromium; src/lib/export/sandbox.ts), never here.
+        # its sandbox (128 MiB for EPUBCheck, 256 MiB for Chromium, within each tool's memory cap), never here.
         tmpfs:
             - /tmp:size=256m
         # docs/exporter-sandbox.md: bubblewrap needs unprivileged user namespaces and its own mounts. The seccomp

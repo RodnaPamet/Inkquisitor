@@ -30,7 +30,7 @@
  *     the caller adds (FONTCONFIG_FILE for Chromium). No secret of the exporter's reaches a tool.
  * Inside it, `/bin/sh -c 'ulimit …; "$0" "$@" …'` sets per-process limits before the tool starts: no core files, a
  * file-size cap (one file stops at it), and a CPU-time backstop a little above the tree's cap. When the tool exits
- * with a failure, the shell asks whether its directory is full (one byte written there); if it is, it prints
+ * with a failure, the shell asks whether its directory is full (`OUT_OF_SPACE_RESERVE_BYTES` written there); if so, it prints
  * `OUT_OF_SPACE_MARKER` on stderr and exits `OUT_OF_SPACE_EXIT`, so a tool that failed BECAUSE the directory filled,
  * and exited before the watchdog looked, is named by that cap rather than by whatever error it printed.
  *
@@ -40,8 +40,9 @@
  * `statm`, which stays readable when Chromium marks a renderer undumpable, PLUS what the private directory holds:
  * tmpfs pages are memory, so the directory is counted WITHIN the memory cap (`diskBytes` < `memoryBytes`). The
  * directory is read with `statfs` through a process inside the sandbox (`/proc/<pid>/root<dir>`: its own mount
- * namespace, which this process may read because it owns the sandbox's user namespace); a directory with no free
- * block left is the `disk` cap. Over any cap, the whole tree is killed (SIGKILL; the PID
+ * namespace, which this process may read because it owns the sandbox's user namespace; a process in THIS mount
+ * namespace, or whose directory is the host's own device, is never read, `privateDirUsage`); a directory with less
+ * than `OUT_OF_SPACE_RESERVE_BYTES` free is the `disk` cap. Over any cap, the whole tree is killed (SIGKILL; the PID
  * namespace's init dying takes the rest, and every process naming the run's directory is killed too) and the caller
  * names the cap (`SandboxLimitError`) AT ONCE: `whenTripped` rejects the moment it trips, and a caller races every
  * wait on the tool with it, because a tool's driver does not always fail the call it was making when the tool dies.
@@ -92,6 +93,11 @@ export type SandboxLimit = 'memory' | 'cpu' | 'disk';
 export const OUT_OF_SPACE_MARKER = 'inkquisitor-sandbox: the private directory is full';
 /** The shell's exit code then (EX_TEMPFAIL; neither tool exits with it). */
 export const OUT_OF_SPACE_EXIT = 75;
+/**
+ * Less free space than this in the private directory is FULL, to the watchdog and to the shell's probe alike: a large
+ * write refused near the end ("no space" with a few pages left) is named by the cap, not left to a tool's own error.
+ */
+export const OUT_OF_SPACE_RESERVE_BYTES = 1024 * 1024;
 
 export class SandboxUnavailableError extends Error {
     readonly code = 'SANDBOX_UNAVAILABLE';
@@ -211,9 +217,13 @@ export function assertInput(input: string, dir: string): void {
     if (!path.isAbsolute(input) || path.dirname(input) !== dir || path.basename(input).startsWith('.') || !exists(input)?.isFile()) throw new SandboxUnavailableError('INPUT_REFUSED');
 }
 
-/** Refuse limits whose directory would not fit in the memory cap it is counted in. */
+/**
+ * Refuse limits whose directory would not fit in the memory cap it is counted in, or could not hold the shell's probe
+ * (the directory and the largest file must each take `OUT_OF_SPACE_RESERVE_BYTES`, or every failure reads as full).
+ */
 export function assertDiskWithinMemory(limits: SandboxLimits): void {
-    if (!(Number.isSafeInteger(limits.diskBytes) && limits.diskBytes > 0 && limits.diskBytes < limits.memoryBytes)) throw new SandboxUnavailableError('DISK_LIMIT_REFUSED');
+    const ok = Number.isSafeInteger(limits.diskBytes) && limits.diskBytes >= 2 * OUT_OF_SPACE_RESERVE_BYTES && limits.diskBytes < limits.memoryBytes && limits.fileBytes > OUT_OF_SPACE_RESERVE_BYTES;
+    if (!ok) throw new SandboxUnavailableError('DISK_LIMIT_REFUSED');
 }
 
 /** bubblewrap's arguments for a run (everything before `--`). */
@@ -253,13 +263,14 @@ export function toolEnv(spec: Pick<SandboxSpec, 'dir' | 'env'>): Record<string, 
 
 /**
  * The shell that sets the per-process limits, then runs the tool (`$0` is the tool, `$@` its arguments) and passes on
- * its exit code; when that is a failure and one byte cannot be written in the private directory, it names the full
+ * its exit code; when that is a failure and `OUT_OF_SPACE_RESERVE_BYTES` cannot be written in the private directory, it names the full
  * directory instead (`OUT_OF_SPACE_MARKER`, `OUT_OF_SPACE_EXIT`). It reads no argument but the tool's own.
  */
 export function ulimitPrefix(limits: SandboxLimits): string[] {
     const cpuBackstop = Math.ceil(limits.cpuSeconds) + 5;
     const fileBlocks = Math.max(1, Math.floor(limits.fileBytes / 512));
-    const full = `if [ "$s" -ne 0 ] && ! printf x > "$TMPDIR/.inkquisitor-space-probe" 2>/dev/null; then echo '${OUT_OF_SPACE_MARKER}' >&2; exit ${OUT_OF_SPACE_EXIT}; fi`;
+    const probe = `head -c ${OUT_OF_SPACE_RESERVE_BYTES} /dev/zero > "$TMPDIR/.inkquisitor-space-probe" 2>/dev/null`;
+    const full = `if [ "$s" -ne 0 ] && ! ${probe}; then echo '${OUT_OF_SPACE_MARKER}' >&2; exit ${OUT_OF_SPACE_EXIT}; fi`;
     return ['/bin/sh', '-c', `ulimit -c 0; ulimit -t ${cpuBackstop}; ulimit -f ${fileBlocks}; "$0" "$@"; s=$?; ${full}; exit "$s"`];
 }
 
@@ -286,7 +297,7 @@ let probe: Probe | null = null;
 export function probeBwrap(bwrap: string = bwrapPath()): Probe {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'inkquisitor-sandbox-probe-'));
     try {
-        const spec: SandboxSpec = { dir, readOnly: [], limits: { cpuSeconds: 5, memoryBytes: 64 * 1024 * 1024, fileBytes: 1024 * 1024, diskBytes: 1024 * 1024 } };
+        const spec: SandboxSpec = { dir, readOnly: [], limits: { cpuSeconds: 5, memoryBytes: 64 * 1024 * 1024, fileBytes: 4 * 1024 * 1024, diskBytes: 4 * 1024 * 1024 } };
         // The private directory writable, no /etc/passwd, /dev read-only, and no capability left (CapEff all zero).
         const policy = 'test -w "$HOME" && ! test -e /etc/passwd && ! test -w /dev && grep -Eq "^CapEff:[[:space:]]+0+$" /proc/self/status && exit 0; exit 7';
         const cmd = sandboxedCommand(spec, ['/bin/sh', '-c', policy], 'bwrap');
@@ -404,15 +415,45 @@ export interface TreeUsage {
 /** statfs's magic number for a tmpfs. */
 const TMPFS_MAGIC = 0x01021994;
 
+/** What identifies the private directory as THIS process sees it: its mount namespace and the directory's device. */
+export interface HostView {
+    mountNamespace: string | null;
+    dev: number | null;
+}
+
+/** This process's view of `dir` (the host's directory the caller created). */
+export function hostView(dir: string): HostView {
+    let mountNamespace: string | null = null;
+    let dev: number | null = null;
+    try {
+        mountNamespace = fs.readlinkSync('/proc/self/ns/mnt');
+    } catch {
+        // Unreadable: the device comparison below still holds.
+    }
+    try {
+        dev = fs.statSync(dir).dev;
+    } catch {
+        // The directory is gone: nothing a tool sees can be compared with it, and nothing is read.
+    }
+    return { mountNamespace, dev };
+}
+
 /**
  * The private directory's usage as one process of the tree sees it: `statfs` of `/proc/<pid>/root<dir>`, which is the
  * sandbox's own tmpfs for a process inside it and the host's directory for one outside (bubblewrap's first process).
- * Only a tmpfs of exactly the asked size (rounded up to its block) is taken for the sandbox's: the host's /tmp is
- * never mistaken for it.
+ * It is taken for the sandbox's ONLY when the process is in another mount namespace than this one, the directory
+ * there is another device than the host's directory, and it is a tmpfs of exactly the asked size (rounded up to its
+ * block). The size alone is not enough: the exporter's own /tmp is a tmpfs too, and production sizes it at 256 MiB,
+ * which is EPUBCheck's directory size exactly (issue #96 review), so a process outside the sandbox — bubblewrap's
+ * first one, listed first in the tree — would otherwise be read and the real directory never counted.
  */
-export function privateDirUsage(pid: number, dir: string, diskBytes: number): { usedBytes: number; freeBytes: number } | null {
+export function privateDirUsage(pid: number, dir: string, diskBytes: number, host: HostView = hostView(dir)): { usedBytes: number; freeBytes: number } | null {
+    if (host.dev === null) return null;
     let st: fs.StatsFs;
     try {
+        const ns = fs.readlinkSync(`/proc/${pid}/ns/mnt`);
+        if (host.mountNamespace !== null && ns === host.mountNamespace) return null;
+        if (fs.statSync(`/proc/${pid}/root${dir}`).dev === host.dev) return null;
         st = fs.statfsSync(`/proc/${pid}/root${dir}`);
     } catch {
         return null;
@@ -424,7 +465,7 @@ export function privateDirUsage(pid: number, dir: string, diskBytes: number): { 
 }
 
 /** The tree's usage now (exported for the tests); `disk` names the private directory to read, and a pid known to see it. */
-export function treeUsage(root: number, disk?: { dir: string; bytes: number; seenBy?: { pid: number | null } }): TreeUsage {
+export function treeUsage(root: number, disk?: { dir: string; bytes: number; seenBy?: { pid: number | null }; host?: HostView }): TreeUsage {
     const all = snapshot();
     const pids = descendants(all, root);
     let cpu = 0;
@@ -442,8 +483,9 @@ export function treeUsage(root: number, disk?: { dir: string; bytes: number; see
     if (disk) {
         // The pid that answered last time first (it is inside, and statfs is cheap), then the rest of the tree.
         const known = disk.seenBy?.pid;
+        const host = disk.host ?? hostView(disk.dir);
         for (const pid of known !== null && known !== undefined && pids.includes(known) ? [known, ...pids] : pids) {
-            dirUsage = privateDirUsage(pid, disk.dir, disk.bytes);
+            dirUsage = privateDirUsage(pid, disk.dir, disk.bytes, host);
             if (dirUsage) {
                 if (disk.seenBy) disk.seenBy.pid = pid;
                 break;
@@ -564,7 +606,8 @@ export function watchTree(root: number | { marker: string }, limits: SandboxLimi
     let rootPid: number | null = typeof root === 'number' ? root : null;
     let tripped: SandboxLimit | null = null;
     const peak = { cpuSeconds: 0, memoryBytes: 0 };
-    const disk = opts.disk ? { dir: opts.disk.dir, bytes: limits.diskBytes, seenBy: { pid: null as number | null } } : undefined;
+    // The host's view of the directory is read once, while the caller's directory certainly exists.
+    const disk = opts.disk ? { dir: opts.disk.dir, bytes: limits.diskBytes, seenBy: { pid: null as number | null }, host: hostView(opts.disk.dir) } : undefined;
     const find = (): number | null => {
         if (typeof root === 'number') return root;
         const all = snapshot();
@@ -584,7 +627,7 @@ export function watchTree(root: number | { marker: string }, limits: SandboxLimi
         peak.cpuSeconds = Math.max(peak.cpuSeconds, u.cpuSeconds);
         peak.memoryBytes = Math.max(peak.memoryBytes, u.memoryBytes);
         // A full directory first: filling it also adds to the memory it is counted in, and the cause is the disk.
-        const over: SandboxLimit | null = u.disk && u.disk.freeBytes <= 0 ? 'disk' : u.memoryBytes > limits.memoryBytes ? 'memory' : u.cpuSeconds > limits.cpuSeconds ? 'cpu' : null;
+        const over: SandboxLimit | null = u.disk && u.disk.freeBytes < OUT_OF_SPACE_RESERVE_BYTES ? 'disk' : u.memoryBytes > limits.memoryBytes ? 'memory' : u.cpuSeconds > limits.cpuSeconds ? 'cpu' : null;
         if (over) {
             tripped = over;
             clearInterval(timer);

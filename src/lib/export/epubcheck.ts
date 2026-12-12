@@ -56,11 +56,13 @@ export interface EpubcheckResult {
 
 export const EPUBCHECK_TIMEOUT_MS = 5 * 60 * 1000;
 /**
- * The validator's caps (6.H-b): CPU below the wall-clock timeout, so a validator that spins is named as such; memory
- * for the whole JVM and its directory (the heap is half of what the directory leaves); the largest file it may write
- * (it writes none but a crash log); and its private directory, a 256 MiB tmpfs counted within the memory (issue #96).
+ * The validator's caps (6.H-b; sized to the exporter container, owner decision 2026-12-12, issue #96): CPU below the
+ * wall-clock timeout, so a validator that spins is named as such; memory for the whole JVM and its directory, 768 MiB
+ * (the heap is half of what the directory leaves: 320 MiB); the largest file it may write (it writes none but a crash
+ * log); and its private directory, a 128 MiB tmpfs counted within the memory. Measured on the 150,000-word load book:
+ * the JVM's tree peaked at 207 MiB and wrote nothing (docs/exporter-sandbox.md, "Fitting the container").
  */
-export const EPUBCHECK_LIMITS: SandboxLimits = { cpuSeconds: 4 * 60, memoryBytes: 2 * 1024 * 1024 * 1024 + 256 * 1024 * 1024, fileBytes: 64 * 1024 * 1024, diskBytes: 256 * 1024 * 1024 };
+export const EPUBCHECK_LIMITS: SandboxLimits = { cpuSeconds: 4 * 60, memoryBytes: 768 * 1024 * 1024, fileBytes: 64 * 1024 * 1024, diskBytes: 128 * 1024 * 1024 };
 /** The exit code `-XX:+ExitOnOutOfMemoryError` ends the JVM with. */
 const JVM_OOM_EXIT = 3;
 /** What `-XX:+ExitOnOutOfMemoryError` prints as it ends the JVM. */

@@ -45,12 +45,13 @@ export const RENDER_LAUNCH_TIMEOUT_MS = 60_000;
 /** How long closing the browser may take before its tree is killed instead. */
 export const RENDER_CLOSE_TIMEOUT_MS = 10_000;
 /**
- * The browser's caps (6.H-b): CPU summed over its processes, below what the wall-clock timeout allows a loop; memory
- * for the whole tree and its directory (a 150,000-word interior lays out in well under it); the largest file it may
- * write; and its private directory (its profile, caches and temporary files), a 1 GiB tmpfs counted within the memory
- * (issue #96: the 3 GiB the processes had before, plus the directory).
+ * The browser's caps (6.H-b; sized to the exporter container, owner decision 2026-12-12, issue #96): CPU summed over
+ * its processes, below what the wall-clock timeout allows a loop; memory for the whole tree and its directory, 1 GiB;
+ * the largest file it may write; and its private directory (its profile, caches and temporary files), a 256 MiB tmpfs
+ * counted within the memory. Measured on the 150,000-word load book: the tree peaked at 510 MiB with 1.6 MiB in its
+ * directory (docs/exporter-sandbox.md, "Fitting the container").
  */
-export const RENDER_LIMITS: SandboxLimits = { cpuSeconds: 10 * 60, memoryBytes: 4 * 1024 * 1024 * 1024, fileBytes: 512 * 1024 * 1024, diskBytes: 1024 * 1024 * 1024 };
+export const RENDER_LIMITS: SandboxLimits = { cpuSeconds: 10 * 60, memoryBytes: 1024 * 1024 * 1024, fileBytes: 512 * 1024 * 1024, diskBytes: 256 * 1024 * 1024 };
 
 export class RenderError extends Error {
     readonly code = 'RENDER_FAILED';
