@@ -3,12 +3,32 @@
  * behaviour itself — no file, no network, the caps — is proved against the real tools in
  * tests/integration/export-sandbox.test.ts; this suite pins the shape a careless edit would loosen.
  */
+import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { assertBindable, bwrapArgs, SandboxUnavailableError, sandboxedCommand, sandboxMode, symlinkTargetsOutside, toolEnv, toolPaths, ulimitPrefix, type SandboxSpec } from '@/lib/export/sandbox';
+import { EPUBCHECK_LIMITS, heapFor } from '@/lib/export/epubcheck';
+import { RENDER_LIMITS } from '@/lib/export/chromium-pdf';
+import {
+    assertBindable,
+    assertDiskWithinMemory,
+    assertInput,
+    bwrapArgs,
+    OUT_OF_SPACE_EXIT,
+    OUT_OF_SPACE_MARKER,
+    OUT_OF_SPACE_RESERVE_BYTES,
+    privateDirUsage,
+    SandboxUnavailableError,
+    sandboxedCommand,
+    sandboxMode,
+    symlinkTargetsOutside,
+    toolEnv,
+    toolPaths,
+    ulimitPrefix,
+    type SandboxSpec,
+} from '@/lib/export/sandbox';
 
-const LIMITS = { cpuSeconds: 10, memoryBytes: 256 * 1024 * 1024, fileBytes: 1024 * 1024 };
+const LIMITS = { cpuSeconds: 10, memoryBytes: 256 * 1024 * 1024, fileBytes: 4 * 1024 * 1024, diskBytes: 64 * 1024 * 1024 };
 
 function spec(extra: Partial<SandboxSpec> = {}): SandboxSpec {
     return { dir: '/tmp/inkquisitor-run-abc', readOnly: ['/opt/tool'], limits: LIMITS, ...extra };
@@ -16,7 +36,7 @@ function spec(extra: Partial<SandboxSpec> = {}): SandboxSpec {
 
 /** The pairs and triples of a bwrap argument list, as strings ("--ro-bind /usr /usr"). */
 function options(args: string[]): string[] {
-    const arity: Record<string, number> = { '--cap-drop': 1, '--ro-bind': 2, '--bind': 2, '--symlink': 2, '--setenv': 2, '--proc': 1, '--dev': 1, '--remount-ro': 1, '--chdir': 1 };
+    const arity: Record<string, number> = { '--cap-drop': 1, '--ro-bind': 2, '--bind': 2, '--symlink': 2, '--setenv': 2, '--proc': 1, '--dev': 1, '--remount-ro': 1, '--chdir': 1, '--perms': 1, '--size': 1, '--tmpfs': 1 };
     const out: string[] = [];
     for (let i = 0; i < args.length; ) {
         const n = arity[args[i]] ?? 0;
@@ -55,11 +75,54 @@ describe('the bubblewrap policy', () => {
         }
     });
 
-    it('binds exactly one writable directory, the run’s own, and remounts the root read-only after it', () => {
-        const writable = opts.filter((o) => o.startsWith('--bind '));
-        expect(writable).toEqual(['--bind /tmp/inkquisitor-run-abc /tmp/inkquisitor-run-abc']);
-        expect(opts.indexOf('--remount-ro /')).toBeGreaterThan(opts.indexOf(writable[0]));
+    it('makes exactly one writable directory, the run’s own: a 0700 tmpfs of the disk cap’s size, never a bind of the host’s (issue #96)', () => {
+        expect(opts.filter((o) => o.startsWith('--bind '))).toEqual([]);
+        expect(opts.filter((o) => o.startsWith('--tmpfs '))).toEqual(['--tmpfs /tmp/inkquisitor-run-abc']);
+        const at = opts.indexOf('--tmpfs /tmp/inkquisitor-run-abc');
+        // --perms and --size apply to the NEXT mount: they sit directly before it.
+        expect(opts.slice(at - 2, at)).toEqual(['--perms 0700', `--size ${LIMITS.diskBytes}`]);
+        expect(opts.filter((o) => o.startsWith('--size '))).toEqual([`--size ${LIMITS.diskBytes}`]);
+        expect(opts.indexOf('--remount-ro /')).toBeGreaterThan(at);
         expect(opts).toContain('--chdir /tmp/inkquisitor-run-abc');
+    });
+
+    it('binds each input read-only into the tmpfs at its own path, after the tmpfs and before the root is made read-only', () => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'inkquisitor-run-'));
+        try {
+            const input = path.join(dir, 'book.epub');
+            fs.writeFileSync(input, 'x');
+            const o = options(bwrapArgs(spec({ dir, inputs: [input] })));
+            const tmpfs = o.indexOf(`--tmpfs ${dir}`);
+            const bind = o.indexOf(`--ro-bind ${input} ${input}`);
+            expect(bind).toBeGreaterThan(tmpfs);
+            expect(o.indexOf('--remount-ro /')).toBeGreaterThan(bind);
+            // An input is a file directly in the run's directory, and nothing else: never a way to bind more.
+            fs.mkdirSync(path.join(dir, 'sub'));
+            fs.writeFileSync(path.join(dir, '.hidden'), 'x');
+            for (const bad of ['/etc/passwd', path.join(dir, 'sub'), path.join(dir, 'missing'), path.join(dir, '.hidden'), 'book.epub', path.join(os.tmpdir(), 'book.epub')]) {
+                expect(() => assertInput(bad, dir)).toThrow(SandboxUnavailableError);
+            }
+            expect(() => bwrapArgs(spec({ dir, inputs: ['/etc/passwd'] }))).toThrow(SandboxUnavailableError);
+        } finally {
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    });
+
+    it('refuses a directory that would not fit in the memory cap it is counted in, and the shipped caps fit', () => {
+        for (const diskBytes of [0, -1, 1.5, OUT_OF_SPACE_RESERVE_BYTES, LIMITS.memoryBytes, LIMITS.memoryBytes + 1]) {
+            expect(() => assertDiskWithinMemory({ ...LIMITS, diskBytes })).toThrow(SandboxUnavailableError);
+            expect(() => bwrapArgs(spec({ limits: { ...LIMITS, diskBytes } }))).toThrow(SandboxUnavailableError);
+        }
+        // The largest file must take the shell's probe, or every failed run would read as a full directory.
+        expect(() => assertDiskWithinMemory({ ...LIMITS, fileBytes: OUT_OF_SPACE_RESERVE_BYTES })).toThrow(SandboxUnavailableError);
+        // The sizes fitted to the exporter container (issue #96 review): 128 MiB for EPUBCheck, 256 MiB for Chromium.
+        expect(EPUBCHECK_LIMITS.diskBytes).toBe(128 * 1024 * 1024);
+        expect(RENDER_LIMITS.diskBytes).toBe(256 * 1024 * 1024);
+        expect(() => assertDiskWithinMemory(EPUBCHECK_LIMITS)).not.toThrow();
+        expect(() => assertDiskWithinMemory(RENDER_LIMITS)).not.toThrow();
+        // The JVM's heap is half of what the directory leaves of the cap, so a full directory and a full heap fit.
+        expect(heapFor(EPUBCHECK_LIMITS) * 1024 * 1024 + EPUBCHECK_LIMITS.diskBytes).toBeLessThan(EPUBCHECK_LIMITS.memoryBytes);
+        expect(heapFor(EPUBCHECK_LIMITS)).toBe(320);
     });
 
     it('binds read-only only system directories, the loader’s files and the tool’s own paths — never /etc, /home, /root, /var, /run, the app or /tmp', () => {
@@ -79,7 +142,39 @@ describe('the bubblewrap policy', () => {
     });
 
     it('sets no core files, a CPU backstop above the cap and the file-size cap before the tool starts', () => {
-        expect(ulimitPrefix(LIMITS)).toEqual(['/bin/sh', '-c', 'ulimit -c 0; ulimit -t 15; ulimit -f 2048; exec "$0" "$@"']);
+        const [sh, c, script] = ulimitPrefix(LIMITS);
+        expect([sh, c]).toEqual(['/bin/sh', '-c']);
+        expect(script.startsWith('ulimit -c 0; ulimit -t 15; ulimit -f 8192; "$0" "$@"; s=$?; ')).toBe(true);
+    });
+
+    describe('the shell around the tool', () => {
+        const run = (tmpdir: string, tool: string) =>
+            spawnSync(ulimitPrefix(LIMITS)[0], [...ulimitPrefix(LIMITS).slice(1), '/bin/sh', '-c', tool, 'arg-one'], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', TMPDIR: tmpdir } as unknown as NodeJS.ProcessEnv });
+        let dir: string;
+        beforeEach(() => {
+            dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ink-sandbox-shell-'));
+        });
+        afterEach(() => {
+            fs.chmodSync(dir, 0o700);
+            fs.rmSync(dir, { recursive: true, force: true });
+        });
+
+        it('passes the tool its arguments and its exit code, and names nothing when the directory has room', () => {
+            expect(run(dir, 'echo "$0"; exit 0')).toMatchObject({ status: 0, stdout: 'arg-one\n', stderr: '' });
+            expect(run(dir, 'exit 3')).toMatchObject({ status: 3, stderr: '' });
+        });
+
+        it('names a full directory when the tool failed and one byte cannot be written there', () => {
+            // A directory nobody may write stands in for a full tmpfs (both refuse the shell's one-byte probe). Root
+            // writes past a mode, so the probe is pointed at a path that cannot be created instead.
+            const full = process.getuid?.() === 0 ? path.join(dir, 'not-a-dir', 'x') : dir;
+            if (full === dir) fs.chmodSync(dir, 0o500);
+            const r = run(full, 'exit 3');
+            expect(r.status).toBe(OUT_OF_SPACE_EXIT);
+            expect(r.stderr).toContain(OUT_OF_SPACE_MARKER);
+            // A tool that SUCCEEDED is never reported as out of space, whatever the directory holds.
+            expect(run(full, 'exit 0')).toMatchObject({ status: 0, stderr: '' });
+        });
     });
 
     it('wraps the tool in bubblewrap by default, and in the limits alone only when the sandbox is off', () => {
@@ -103,6 +198,30 @@ describe('the bubblewrap policy', () => {
             if (prev.mode === undefined) delete process.env.EXPORT_SANDBOX;
             else process.env.EXPORT_SANDBOX = prev.mode;
         }
+    });
+});
+
+describe('the private directory’s usage', () => {
+    it('is read only from a tmpfs of exactly the asked size: the host’s directory (or a missing process) is never taken for it', () => {
+        // This process's own root holds no tmpfs of 3 MiB + 1 byte at os.tmpdir(): nothing is read.
+        expect(privateDirUsage(process.pid, os.tmpdir(), 3 * 1024 * 1024 + 1)).toBeNull();
+        expect(privateDirUsage(2 ** 30, os.tmpdir(), 1024 * 1024)).toBeNull();
+    });
+
+    // The issue #96 review: production's exporter /tmp is a tmpfs of 256 MiB, EPUBCheck's directory size EXACTLY, and
+    // bubblewrap's first process (outside the sandbox) is listed first in the tree. /dev/shm stands in for that /tmp:
+    // a tmpfs in this process's mount namespace, asked for at exactly its own size.
+    (fs.existsSync('/dev/shm') && fs.statfsSync('/dev/shm').type === 0x01021994 ? it : it.skip)('never reads a tmpfs of exactly the asked size in THIS mount namespace (the host’s /tmp in production)', () => {
+        const st = fs.statfsSync('/dev/shm');
+        const exact = Number(st.blocks) * Number(st.bsize);
+        // Every check but the namespace and the device would accept it…
+        expect(st.type).toBe(0x01021994);
+        // …and it is refused: this process is in this mount namespace, and the directory is the host's own device.
+        expect(privateDirUsage(process.pid, '/dev/shm', exact)).toBeNull();
+        // A host view naming another namespace still refuses it: the device is the host directory's own.
+        expect(privateDirUsage(process.pid, '/dev/shm', exact, { mountNamespace: 'mnt:[0]', dev: fs.statSync('/dev/shm').dev })).toBeNull();
+        // Only a different namespace AND a different device is read (the sandbox's view); with both, it is.
+        expect(privateDirUsage(process.pid, '/dev/shm', exact, { mountNamespace: 'mnt:[0]', dev: -1 })).toEqual({ usedBytes: expect.any(Number), freeBytes: expect.any(Number) });
     });
 });
 
