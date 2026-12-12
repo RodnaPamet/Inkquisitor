@@ -2,10 +2,12 @@
  * Stored rich text as plain lines (`htmlToLines`) — the strip `<VersionDiff>` runs before it diffs, and the one the
  * bible's snapshot text, the field editor and the bundle import's field coercion use.
  *
- * Moved out of `src/components/ui/VersionDiff.tsx` (issue #120): that file is `'use client'`, so a server module
- * importing `htmlToLines` from it got a client reference, not the function — `field-coercion.ts`, reached by the
- * bundle import, would have thrown on the server the first time it called it. This module carries no directive and no
- * React, so the server and the browser each get the function itself.
+ * Moved out of `src/components/ui/VersionDiff.tsx` (issue #120) as hygiene: that file is `'use client'`, and the
+ * server's snapshot text (`src/lib/bible/snapshot-text.ts`, which the bundle import reaches through
+ * `field-coercion.ts`'s use of its `escapeHtml`) imported `htmlToLines` from it. No call broke, but a server module
+ * should not reach into a client module for a plain function: one refactor away, that import is a client reference
+ * where a function was meant. This module carries no directive and no React, so the server and the browser
+ * each get the functions themselves.
  */
 
 /** A `<` starts a tag only when one of these follows it (as in HTML). */

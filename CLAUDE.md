@@ -3275,8 +3275,10 @@ has the design. Reach for the primitives, never hand-roll a replacement:
   `Sec-Fetch-Dest`, since Next strips `rsc` and `_rsc` before the proxy runs;
   a router fetch that followed the 307 lost its navigation). The target is in the proxy-set `x-inkquisitor-entry`
   header, never the query, which a rewritten route handler cannot see. The
-  route asks the pages' own usecases and, refused, sends the page back once
-  with a 30-second marker. Its `redirect()` stays the backstop; a new signed-in
+  route asks the pages' own usecases and, finding no session or failing to
+  ask, sends the page back with the `?entry=page` marker, which the proxy never
+  rewrites (in the URL, not a cookie, so a client that stores none cannot loop).
+  Its `redirect()` stays the backstop; a new signed-in
   redirect page joins `entryTargetOf` rather than rendering a shell to throw
   from.
 - **Icons**: lucide-react or the package's own set. The Nucleo set inflect

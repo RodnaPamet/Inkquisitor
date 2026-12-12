@@ -6,14 +6,17 @@
  * rather than a page whose render threw `redirect()` after its layout had streamed — whose body was that layout.
  *
  * Where it sends whom is `entryRedirectPath` (the pages' own rule, asked of the database). A visitor the database does
- * not find signed in is sent back to the page they asked for with the one-shot marker cookie, which tells the proxy to
- * let that page render. Every `Location` is a path built here, never a host from the request.
+ * not find signed in is sent back to the page they asked for with the marker parameter (`?entry=page`), which the
+ * proxy never rewrites: that request renders the page, even for a client that stores no cookie. A read that fails
+ * (the database down) is answered the same way, so a document request gets the page — which fails or renders as it
+ * would have without this route — never a JSON 500. Every `Location` is a path built here, never a host from the
+ * request.
  */
 import { NextResponse, type NextRequest } from 'next/server';
 import { withApiErrorHandling } from '@/lib/errors/api';
-import { publicBaseUrl } from '@/lib/http/public-base-url';
+import { logger } from '@/lib/observability/logger';
 import { entryRedirectPath } from '@/app-layer/usecases/entry-redirect';
-import { ENTRY_HEADER, ENTRY_MARKER_COOKIE, ENTRY_MARKER_MAX_AGE_SECONDS, entryPagePath, entryTargetFromHeader } from '@/lib/auth/entry-redirect';
+import { ENTRY_HEADER, entryPageWithMarker, entryTargetFromHeader } from '@/lib/auth/entry-redirect';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,16 +31,13 @@ export const GET = withApiErrorHandling(async (req: NextRequest) => {
     const search = req.nextUrl.searchParams;
     const target = entryTargetFromHeader(req.headers.get(ENTRY_HEADER));
     if (!target) return new NextResponse(null, { status: 404, headers: { 'Cache-Control': 'private, no-store' } });
-    const location = await entryRedirectPath(target, search);
-    if (location !== null) return redirectTo(location);
-    const back = redirectTo(entryPagePath(target, search));
-    back.cookies.set(ENTRY_MARKER_COOKIE, '1', {
-        httpOnly: true,
-        sameSite: 'lax',
-        // Secure where the deployment is served over https (a loopback test server is not).
-        secure: publicBaseUrl(req).startsWith('https:'),
-        path: '/',
-        maxAge: ENTRY_MARKER_MAX_AGE_SECONDS,
-    });
-    return back;
+    let location: string | null;
+    try {
+        location = await entryRedirectPath(target, search);
+    } catch (err) {
+        // The page asks the same questions and has its own error handling; hand the request to it.
+        logger.warn('entry.read_failed', { component: 'entry', target: target.kind, code: err instanceof Error ? err.name : 'UNKNOWN' });
+        return redirectTo(entryPageWithMarker(target, search));
+    }
+    return redirectTo(location ?? entryPageWithMarker(target, search));
 });

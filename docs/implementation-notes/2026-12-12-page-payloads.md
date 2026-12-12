@@ -39,8 +39,14 @@ The handler asks the same usecases the pages ask (`entry-redirect.ts`: `homePath
 `loginPathFor`), behind the same database checks (`admitWorkspacePage` is `getWorkspacePageCtx`'s admission
 without the redirect). So the proxy decides nothing about authority. A JWT the database no longer honours (a
 revoked session, or a workspace the viewer has left) gets no path. The handler then sends the browser back to
-the page it asked for, with a 30-second marker cookie, and that page renders as before. The proxy does not
-rewrite again while the marker is present, and it deletes the marker, so there is no loop. The pages keep their
+the page it asked for with a marker in the query (`?entry=page`), and that page renders as before. The proxy
+never rewrites a marked request, so there is no loop. The marker was first a 30-second cookie; review found that
+a client that stores no cookie (curl with a fixed `-b`, ZAP replaying one Cookie header after a mid-scan
+revocation) looped 307 → page → 307 for ever, so it moved into the URL, which every client sends back. A read
+that fails (the database down) is answered the same way, so a document request gets the page, which renders or
+fails as it did before, rather than the route's JSON 500. The route does not clear the session cookie: next-auth
+returns no session for an outage inside the `jwt` callback as well as for a revocation, and clearing it would sign
+a person out during an outage. The pages keep their
 own `redirect()` as the backstop for RSC navigations and anything the proxy does not see. `/w/<slug>` is
 rewritten only after the workspace gate has passed, so a signed-out request or a non-member still gets the
 gate's redirect.
@@ -54,7 +60,7 @@ gate's redirect.
 | `src/app/**/{page,layout}.tsx` | Every segment whose client tree reads messages wraps its render in `<ClientMessages>` with its derived list |
 | `src/lib/bible/{book-areas.ts,book-area-labels.ts}`, `BookBoard.tsx` | The board's links named by each page's title, read on the server |
 | `src/lib/text/html-lines.ts` | `htmlToLines` and friends, moved out of `'use client'` `VersionDiff.tsx` |
-| `src/lib/auth/entry-redirect.ts` | Pure, proxy-safe: which requests are entry redirects, the header, the marker |
+| `src/lib/auth/entry-redirect.ts` | Pure, proxy-safe: which requests are entry redirects, the header, the `?entry=page` marker |
 | `src/proxy.ts` | The rewrite to `/api/entry`; the header stripped from client requests; the marker |
 | `src/app/api/entry/route.ts` | The bare 307 (public route class) |
 | `src/app-layer/usecases/entry-redirect.ts`, `src/app-layer/context.ts` | The redirect targets; `admitWorkspacePage` |
@@ -98,9 +104,10 @@ gate's redirect.
   same-origin check. `isDocumentRequest` now refuses anything carrying a router header Next leaves in place
   (`Next-Url`) or a `Sec-Fetch-Dest` other than `document`. A client that sends neither (curl, a scanner) is
   treated like an address bar.
-- **`htmlToLines` moved.** `field-coercion.ts` → `snapshot-text.ts` imported it from a `'use client'` module,
-  which hands a server module a client reference. That was a latent bug the namespace walk exposed (it made
-  redirect-only pages "need" `approval`).
+- **`htmlToLines` moved, as hygiene.** `snapshot-text.ts` (a server module; `field-coercion.ts` reaches it for
+  `escapeHtml` only) imported it from the `'use client'` `VersionDiff.tsx`. No call broke, but the import put a
+  client module in server graphs, and the namespace walk followed it (it made redirect-only pages "need"
+  `approval`).
 - **What still redirects in a render.** These still carry a (now small) shell:
   - a collaborator's `/w/<slug>/welcome`;
   - `interviews/new` with unusable parameters;

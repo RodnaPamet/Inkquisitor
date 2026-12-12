@@ -10,9 +10,11 @@ import { NextRequest } from 'next/server';
 import { proxy } from '@/proxy';
 import {
     ENTRY_HEADER,
-    ENTRY_MARKER_COOKIE,
+    ENTRY_MARKER_PARAM,
+    ENTRY_MARKER_VALUE,
     entryHeaderValue,
     entryPagePath,
+    entryPageWithMarker,
     entryTargetFromHeader,
     entryTargetOf,
     isDocumentRequest,
@@ -76,12 +78,26 @@ describe('the proxy', () => {
         expect(new URL(signedOut.headers.get('location')!).pathname).toBe('/login');
     });
 
-    it('passes a page through once the entry route found no session, and clears the marker', async () => {
+    it('passes a marked request through to the page, a workspace root included, whatever cookies it carries', async () => {
         tokenBox.token = MEMBER;
-        const res = await proxy(req('/login', { headers: { cookie: `${ENTRY_MARKER_COOKIE}=1` } }));
-        expect(rewrittenTo(res)).toBeNull();
-        expect(res.status).toBe(200);
-        expect(res.headers.get('set-cookie')).toMatch(new RegExp(`^${ENTRY_MARKER_COOKIE}=;.*(Max-Age=0|Expires=Thu, 01 Jan 1970)`, 'i'));
+        const marker = `${ENTRY_MARKER_PARAM}=${ENTRY_MARKER_VALUE}`;
+        for (const path of [`/login?${marker}`, `/?${marker}`, `/signup?${marker}`, `/w/ada?${marker}`, `/login?callbackUrl=%2Fw%2Fada&${marker}`]) {
+            const res = await proxy(req(path));
+            expect([path, res.status, rewrittenTo(res)]).toEqual([path, 200, null]);
+        }
+        // Only the exact value marks a request.
+        expect(rewrittenTo(await proxy(req(`/login?${ENTRY_MARKER_PARAM}=1`)))).not.toBeNull();
+    });
+
+    it('ends the round trip for a client that stores no cookie (the route answers the marked page, the proxy renders it)', async () => {
+        // A fixed Cookie header naming a revoked session: every request carries the same readable token.
+        tokenBox.token = MEMBER;
+        const first = await proxy(req('/login?callbackUrl=%2Fw%2Fada'));
+        expect(rewrittenTo(first)).not.toBeNull();
+        // The route, finding no session, answers this (the integration test proves it does).
+        const back = entryPageWithMarker({ kind: 'login', slug: null }, new URLSearchParams('callbackUrl=%2Fw%2Fada'));
+        const second = await proxy(req(back));
+        expect([second.status, rewrittenTo(second)]).toEqual([200, null]);
     });
 
     it('rewrites no client navigation, no other method and no other page', async () => {
@@ -133,10 +149,11 @@ describe('the entry target', () => {
         }
     });
 
-    it('rewrites a workspace root always and a page only with a token and no marker', () => {
+    it('rewrites a workspace root always and a page only with a token, and never a marked request', () => {
         const ws = { kind: 'workspace' as const, slug: 'ada' };
         const home = { kind: 'home' as const, slug: null };
-        expect(shouldRewriteEntry(ws, false, true)).toBe(true);
+        expect(shouldRewriteEntry(ws, false, false)).toBe(true);
+        expect(shouldRewriteEntry(ws, true, true)).toBe(false);
         expect(shouldRewriteEntry(home, true, false)).toBe(true);
         expect(shouldRewriteEntry(home, false, false)).toBe(false);
         expect(shouldRewriteEntry(home, true, true)).toBe(false);
@@ -152,5 +169,7 @@ describe('the entry target', () => {
         expect(entryPagePath({ kind: 'login', slug: null }, new URLSearchParams('callbackUrl=%2Fw%2Fada'))).toBe('/login?callbackUrl=%2Fw%2Fada');
         expect(entryPagePath({ kind: 'home', slug: null }, new URLSearchParams())).toBe('/');
         expect(entryPagePath({ kind: 'workspace', slug: 'ada' }, new URLSearchParams())).toBe('/w/ada');
+        expect(entryPageWithMarker({ kind: 'login', slug: null }, new URLSearchParams('callbackUrl=%2Fw%2Fada&entry=x'))).toBe('/login?callbackUrl=%2Fw%2Fada&entry=page');
+        expect(entryPageWithMarker({ kind: 'home', slug: null }, new URLSearchParams())).toBe('/?entry=page');
     });
 });

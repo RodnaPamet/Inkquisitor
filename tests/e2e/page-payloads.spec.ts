@@ -74,9 +74,12 @@ test('a session the database no longer holds still sees the page, once (#121)', 
     await context.addCookies(stale);
     const first = await page.request.get('/login', { maxRedirects: 0 });
     expect(first.status()).toBe(307);
-    expect(first.headers()['location']).toBe('/login');
-    // Following it renders the sign-in page (the marker the entry route set), not a loop.
+    expect(first.headers()['location']).toBe('/login?entry=page');
+    // The marked address is the page, with the same stale cookie: nothing a client stores ends the round trip.
+    const second = await page.request.get('/login?entry=page', { maxRedirects: 0 });
+    expect(second.status()).toBe(200);
     await page.goto('/login');
+    await expect(page).toHaveURL(/\/login\?entry=page$/);
     await expect(page.locator('#test-sign-in-email')).toBeVisible();
 });
 

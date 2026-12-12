@@ -35,8 +35,10 @@
  *   3. THE ENTRY REDIRECTS (issue #121). A document request for `/`, `/login` or `/signup` that carries a
  *      session token, and every `/w/<slug>` (after the gate), is REWRITTEN to `GET /api/entry`, which answers a
  *      bare 307 from the database's answer instead of a page whose render throws `redirect()` after its layout
- *      has streamed (`src/lib/auth/entry-redirect.ts`). A one-shot marker cookie lets a page render once the route
- *      found no session behind the token. It decides nothing about access: the route asks the database.
+ *      has streamed (`src/lib/auth/entry-redirect.ts`). A marker query parameter (`?entry=page`) lets a page
+ *      render once the route found no session behind the token, or could not ask: a marked request is never
+ *      rewritten, so the round trip ends whatever the client stores. It decides nothing about access: the route
+ *      asks the database.
  *
  *   4. Every response carries `x-request-id`: the caller's own when it has the
  *      safe shape, a new UUID otherwise, forwarded to the handler and named in
@@ -66,7 +68,7 @@ import { getToken } from 'next-auth/jwt';
 import { classifyEdgeRequest, edgePathSpellings, enforceEdgeRateLimit } from '@/lib/rate-limit/edge-tier';
 import { authSecret } from '@/lib/auth/auth-secret';
 import { checkWorkspaceAccess, workspaceGateTarget } from '@/lib/auth/workspace-gate';
-import { ENTRY_HEADER, ENTRY_MARKER_COOKIE, entryHeaderValue, entryTargetOf, isDocumentRequest, shouldRewriteEntry } from '@/lib/auth/entry-redirect';
+import { ENTRY_HEADER, entryHeaderValue, entryTargetOf, hasEntryMarker, isDocumentRequest, shouldRewriteEntry } from '@/lib/auth/entry-redirect';
 import { CSP_HEADER, CSP_NONCE_HEADER, applySecurityHeaders, buildCspHeader, generateNonce } from '@/lib/security/csp';
 import { env } from '@/env';
 
@@ -155,20 +157,11 @@ export async function proxy(req: NextRequest): Promise<NextResponse> {
     // Only the proxy names an entry page to the entry route; a value a client sent is never forwarded.
     headers.delete(ENTRY_HEADER);
 
-    if (entry) {
-        const marker = req.cookies.has(ENTRY_MARKER_COOKIE);
-        if (shouldRewriteEntry(entry, userId !== null, marker)) {
-            const url = req.nextUrl.clone();
-            url.pathname = ENTRY_ROUTE;
-            headers.set(ENTRY_HEADER, entryHeaderValue(entry));
-            return stamp(NextResponse.rewrite(url, { request: { headers } }), s);
-        }
-        if (marker) {
-            // The entry route asked and found no session: this one request renders the page, and the marker goes.
-            const res = NextResponse.next({ request: { headers } });
-            res.cookies.delete(ENTRY_MARKER_COOKIE);
-            return stamp(res, s);
-        }
+    if (entry && shouldRewriteEntry(entry, userId !== null, hasEntryMarker(req.nextUrl.searchParams))) {
+        const url = req.nextUrl.clone();
+        url.pathname = ENTRY_ROUTE;
+        headers.set(ENTRY_HEADER, entryHeaderValue(entry));
+        return stamp(NextResponse.rewrite(url, { request: { headers } }), s);
     }
     return stamp(NextResponse.next({ request: { headers } }), s);
 }

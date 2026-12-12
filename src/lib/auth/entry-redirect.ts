@@ -12,12 +12,19 @@
  *                             /login or /no-workspace — the page's own rule (`admitWorkspacePage`).
  *   /, /login, /signup        only when the request carries a session token the proxy can read. Signed in in the
  *                             database too → the bare redirect. Not (a revoked or expired session the cookie still
- *                             names) → a 307 back to the same address with the one-shot ENTRY_MARKER_COOKIE, which
- *                             the proxy reads as "already asked": it lets that one request render the page and
- *                             clears the marker. The page keeps its own `redirect()` as the backstop.
+ *                             names) → a 307 back to the same address with the marker parameter added
+ *                             (`?entry=page`, `ENTRY_MARKER_PARAM`), which the proxy reads as "already asked" and
+ *                             lets render. The page keeps its own `redirect()` as the backstop.
+ *
+ * THE MARKER IS IN THE URL, NOT A COOKIE, so the round trip ends even for a client that stores no cookie (curl with a
+ * fixed `-b`, a scanner replaying one Cookie header after a session was revoked mid-scan): a cookie marker such a
+ * client never sent back made the route answer 307 again on every request, for ever. With the parameter the second
+ * request is the page, whatever the client keeps. The route also falls back to it when its own read fails (a
+ * database outage): the page renders, or fails, as it did before this module existed, never a JSON 500 for a
+ * document. A marked request is never rewritten, a workspace root's included.
  *
  * NOTHING HERE DECIDES ACCESS. The proxy reads only the JWT, which a revoked session still passes; the route asks
- * the database through the same functions the pages use, and every destination checks again. A marker set by hand
+ * the database through the same functions the pages use, and every destination checks again. A marker typed by hand
  * only makes the page render, which is what it did before this module existed.
  *
  * Only DOCUMENT requests are rewritten (`isDocumentRequest`): a client navigation's or prefetch's RSC request goes
@@ -33,11 +40,14 @@
  * Edge-safe and pure: no Next import, no Node import.
  */
 
-/** The one-shot "the entry route already asked" cookie: the next request for the page renders it. */
-export const ENTRY_MARKER_COOKIE = 'inkq_entry_checked';
+/** The "the entry route already asked" query parameter and its one value: a request carrying it renders the page. */
+export const ENTRY_MARKER_PARAM = 'entry';
+export const ENTRY_MARKER_VALUE = 'page';
 
-/** How long the marker lives: long enough for the browser to follow the 307 at once, no longer. */
-export const ENTRY_MARKER_MAX_AGE_SECONDS = 30;
+/** Whether a query carries the marker, exactly as the entry route writes it. */
+export function hasEntryMarker(search: URLSearchParams): boolean {
+    return search.get(ENTRY_MARKER_PARAM) === ENTRY_MARKER_VALUE;
+}
 
 /**
  * The request header the proxy names the page in when it rewrites (`home`, `login`, `signup`, `workspace:<slug>`).
@@ -81,8 +91,12 @@ export function entryTargetOf(method: string, pathname: string, document: boolea
     return m ? { kind: 'workspace', slug: m[1] } : null;
 }
 
-/** Whether the proxy rewrites this target: a workspace root always, the other three only with a session token. */
+/**
+ * Whether the proxy rewrites this target: never a marked request; else a workspace root always, the other three only
+ * with a session token.
+ */
 export function shouldRewriteEntry(target: EntryTarget, hasSessionToken: boolean, markerPresent: boolean): boolean {
+    if (markerPresent) return false;
     if (target.kind === 'workspace') return true;
     return hasSessionToken && !markerPresent;
 }
@@ -102,9 +116,16 @@ export function entryTargetFromHeader(value: string | null): EntryTarget | null 
     return null;
 }
 
-/** The page's own address with the query the browser sent, where the entry route sends a visitor it found signed out. */
+/** The page's own address with the query the browser sent. */
 export function entryPagePath(target: EntryTarget, search: URLSearchParams): string {
     const path = target.kind === 'workspace' ? `/w/${target.slug}` : target.kind === 'home' ? '/' : `/${target.kind}`;
     const query = search.toString();
     return query ? `${path}?${query}` : path;
+}
+
+/** The page's own address with the browser's query and the marker: where the entry route sends a request to render. */
+export function entryPageWithMarker(target: EntryTarget, search: URLSearchParams): string {
+    const marked = new URLSearchParams(search);
+    marked.set(ENTRY_MARKER_PARAM, ENTRY_MARKER_VALUE);
+    return entryPagePath(target, marked);
 }
