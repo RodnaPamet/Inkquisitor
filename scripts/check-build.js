@@ -41,6 +41,9 @@
  *   node scripts/check-build.js --no-build --record-budget
  *                                                measure the existing .next and
  *                                                rewrite the budget file
+ *   … --record-budget --budget-out <path>      write the measured budget to
+ *                                                <path> instead (CI's Build job
+ *                                                uploads it: issue #116)
  *
  * RAISING A BUDGET. A budget is the route's recorded size plus
  * `BUDGET_HEADROOM`, rounded up to a KiB, so ordinary churn passes and a new
@@ -50,6 +53,13 @@
  * in its description saying what grew and why (the diff shows the bytes). Never
  * raise the headroom to get a change through, and never record a budget from
  * a build of other code: the file is the measured truth of this tree.
+ *
+ * RECORD ON CI'S RUNNER (#116). A local build can measure a route up to about
+ * 25 KB away from CI's for the same tree (another machine, another cache), so
+ * a budget recorded locally carries headroom of unknown size. CI's Build job
+ * writes the budget its own runner measures to an artifact
+ * (`bundle-budget-measured`); to record a budget, download that artifact from
+ * the pull request's Build run and commit it as `scripts/bundle-budget.json`.
  *
  * CommonJS with no dependencies, so the Jest suite can require its checks
  * (tests/unit/check-build.test.ts) and CI runs it with bare node.
@@ -307,8 +317,12 @@ async function main() {
     if (process.argv.includes('--record-budget')) {
         if (!process.argv.includes('--no-build')) throw new Error('--record-budget measures an existing build: pass --no-build too');
         const budget = budgetFor(firstLoadSizes(path.join(ROOT, '.next')));
-        fs.writeFileSync(BUDGET_FILE, `${JSON.stringify(budget, null, 2)}\n`);
-        process.stdout.write(`check-build: recorded the bundle budget of ${Object.keys(budget.routes).length} routes in scripts/bundle-budget.json\n`);
+        const outAt = process.argv.indexOf('--budget-out');
+        const out = outAt === -1 ? BUDGET_FILE : process.argv[outAt + 1];
+        if (!out || out.startsWith('--')) throw new Error('--budget-out needs a path');
+        fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true });
+        fs.writeFileSync(out, `${JSON.stringify(budget, null, 2)}\n`);
+        process.stdout.write(`check-build: recorded the bundle budget of ${Object.keys(budget.routes).length} routes in ${path.relative(ROOT, path.resolve(out))}\n`);
         return;
     }
     if (!process.argv.includes('--no-build')) {

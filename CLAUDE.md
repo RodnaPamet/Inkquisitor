@@ -1602,9 +1602,10 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   load. THE BUNDLE BUDGET: every route's first-load JS and CSS, gzipped, is
   held to `scripts/bundle-budget.json` (recorded size + `BUDGET_HEADROOM`, 10 %);
   a route over it, without one, or a budget for a gone route fails Build. To
-  raise one deliberately: build, `node scripts/check-build.js --no-build
-  --record-budget`, commit the file and say in the pull request what grew and
-  why; never widen the headroom. THE LIST VIEW (`StoryMapListView`, the map
+  raise one deliberately: take the `bundle-budget-measured` artifact from the
+  pull request's Build run (the budget CI's own runner measured, #116; a local
+  `--record-budget` can be ~25 KB off), commit it as the file and say in the
+  pull request what grew and why; never widen the headroom. THE LIST VIEW (`StoryMapListView`, the map
   page's Canvas / List toggle) is every canvas action as named buttons —
   open, remove from map, earlier / later, relate (two choices, then the type
   picker), question or remove a relation, grill a selection — acting through

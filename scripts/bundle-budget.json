@@ -3,188 +3,188 @@
   "headroom": 0.1,
   "routes": {
     "/(app)/dev/kitchen-sink/page": {
-      "recorded": 637940,
-      "budget": 702464
+      "recorded": 642638,
+      "budget": 707584
     },
     "/(public)/ai-use/page": {
-      "recorded": 305921,
-      "budget": 336896
+      "recorded": 306435,
+      "budget": 337920
     },
     "/(public)/privacy/page": {
-      "recorded": 305921,
-      "budget": 336896
+      "recorded": 306435,
+      "budget": 337920
     },
     "/(public)/sub-processors/page": {
-      "recorded": 305921,
-      "budget": 336896
+      "recorded": 306435,
+      "budget": 337920
     },
     "/(public)/terms/page": {
-      "recorded": 305921,
-      "budget": 336896
+      "recorded": 306435,
+      "budget": 337920
     },
     "/_global-error/page": {
-      "recorded": 305202,
-      "budget": 335872
+      "recorded": 306435,
+      "budget": 337920
     },
     "/_not-found/page": {
-      "recorded": 305202,
-      "budget": 335872
+      "recorded": 306435,
+      "budget": 337920
     },
     "/invite/page": {
-      "recorded": 309681,
-      "budget": 340992
+      "recorded": 310541,
+      "budget": 342016
     },
     "/login/page": {
-      "recorded": 320191,
-      "budget": 352256
+      "recorded": 321328,
+      "budget": 354304
     },
     "/no-workspace/page": {
-      "recorded": 314844,
-      "budget": 347136
-    },
-    "/page": {
-      "recorded": 305202,
-      "budget": 335872
-    },
-    "/share/page": {
-      "recorded": 312931,
-      "budget": 345088
-    },
-    "/signout/page": {
-      "recorded": 314998,
-      "budget": 347136
-    },
-    "/signup/page": {
-      "recorded": 320593,
+      "recorded": 320808,
       "budget": 353280
     },
+    "/page": {
+      "recorded": 306435,
+      "budget": 337920
+    },
+    "/share/page": {
+      "recorded": 313994,
+      "budget": 346112
+    },
+    "/signout/page": {
+      "recorded": 316649,
+      "budget": 349184
+    },
+    "/signup/page": {
+      "recorded": 321327,
+      "budget": 354304
+    },
     "/unsubscribe/page": {
-      "recorded": 308436,
+      "recorded": 308997,
       "budget": 339968
     },
     "/w/[workspaceSlug]/books/[bookId]/comments/page": {
-      "recorded": 480977,
-      "budget": 529408
+      "recorded": 483185,
+      "budget": 532480
     },
     "/w/[workspaceSlug]/books/[bookId]/continuity/page": {
-      "recorded": 477725,
-      "budget": 526336
+      "recorded": 500608,
+      "budget": 550912
     },
     "/w/[workspaceSlug]/books/[bookId]/elements/[elementId]/page": {
-      "recorded": 486665,
-      "budget": 535552
+      "recorded": 507318,
+      "budget": 558080
     },
     "/w/[workspaceSlug]/books/[bookId]/exports/page": {
-      "recorded": 503007,
-      "budget": 553984
+      "recorded": 511939,
+      "budget": 563200
     },
     "/w/[workspaceSlug]/books/[bookId]/facts/page": {
-      "recorded": 474238,
-      "budget": 522240
+      "recorded": 488190,
+      "budget": 537600
     },
     "/w/[workspaceSlug]/books/[bookId]/interrogate/page": {
-      "recorded": 475055,
-      "budget": 523264
-    },
-    "/w/[workspaceSlug]/books/[bookId]/interviews/[sessionId]/page": {
-      "recorded": 483069,
-      "budget": 531456
-    },
-    "/w/[workspaceSlug]/books/[bookId]/interviews/[sessionId]/review/page": {
-      "recorded": 498773,
-      "budget": 548864
-    },
-    "/w/[workspaceSlug]/books/[bookId]/interviews/new/page": {
-      "recorded": 483069,
-      "budget": 531456
-    },
-    "/w/[workspaceSlug]/books/[bookId]/interviews/page": {
-      "recorded": 469183,
-      "budget": 517120
-    },
-    "/w/[workspaceSlug]/books/[bookId]/manuscript/deleted/page": {
-      "recorded": 479817,
-      "budget": 528384
-    },
-    "/w/[workspaceSlug]/books/[bookId]/manuscript/page": {
-      "recorded": 472131,
-      "budget": 520192
-    },
-    "/w/[workspaceSlug]/books/[bookId]/manuscript/scenes/[sceneId]/page": {
-      "recorded": 490091,
-      "budget": 539648
-    },
-    "/w/[workspaceSlug]/books/[bookId]/maps/[kind]/page": {
-      "recorded": 476102,
-      "budget": 524288
-    },
-    "/w/[workspaceSlug]/books/[bookId]/materials/page": {
-      "recorded": 484349,
-      "budget": 533504
-    },
-    "/w/[workspaceSlug]/books/[bookId]/page": {
-      "recorded": 459843,
-      "budget": 505856
-    },
-    "/w/[workspaceSlug]/books/[bookId]/readiness/page": {
-      "recorded": 474145,
-      "budget": 522240
-    },
-    "/w/[workspaceSlug]/books/[bookId]/research/page": {
-      "recorded": 487557,
+      "recorded": 486999,
       "budget": 536576
     },
+    "/w/[workspaceSlug]/books/[bookId]/interviews/[sessionId]/page": {
+      "recorded": 502835,
+      "budget": 553984
+    },
+    "/w/[workspaceSlug]/books/[bookId]/interviews/[sessionId]/review/page": {
+      "recorded": 523936,
+      "budget": 576512
+    },
+    "/w/[workspaceSlug]/books/[bookId]/interviews/new/page": {
+      "recorded": 498186,
+      "budget": 548864
+    },
+    "/w/[workspaceSlug]/books/[bookId]/interviews/page": {
+      "recorded": 482862,
+      "budget": 531456
+    },
+    "/w/[workspaceSlug]/books/[bookId]/manuscript/deleted/page": {
+      "recorded": 498261,
+      "budget": 548864
+    },
+    "/w/[workspaceSlug]/books/[bookId]/manuscript/page": {
+      "recorded": 492414,
+      "budget": 541696
+    },
+    "/w/[workspaceSlug]/books/[bookId]/manuscript/scenes/[sceneId]/page": {
+      "recorded": 518973,
+      "budget": 571392
+    },
+    "/w/[workspaceSlug]/books/[bookId]/maps/[kind]/page": {
+      "recorded": 493089,
+      "budget": 542720
+    },
+    "/w/[workspaceSlug]/books/[bookId]/materials/page": {
+      "recorded": 492512,
+      "budget": 542720
+    },
+    "/w/[workspaceSlug]/books/[bookId]/page": {
+      "recorded": 475945,
+      "budget": 524288
+    },
+    "/w/[workspaceSlug]/books/[bookId]/readiness/page": {
+      "recorded": 488670,
+      "budget": 537600
+    },
+    "/w/[workspaceSlug]/books/[bookId]/research/page": {
+      "recorded": 507282,
+      "budget": 558080
+    },
     "/w/[workspaceSlug]/books/[bookId]/sharing/page": {
-      "recorded": 482188,
-      "budget": 530432
+      "recorded": 483260,
+      "budget": 532480
     },
     "/w/[workspaceSlug]/books/[bookId]/sources/page": {
-      "recorded": 473713,
-      "budget": 521216
+      "recorded": 487782,
+      "budget": 536576
     },
     "/w/[workspaceSlug]/books/page": {
-      "recorded": 421516,
-      "budget": 463872
+      "recorded": 433140,
+      "budget": 477184
     },
     "/w/[workspaceSlug]/deleted-books/page": {
-      "recorded": 415575,
-      "budget": 457728
+      "recorded": 426490,
+      "budget": 470016
     },
     "/w/[workspaceSlug]/page": {
-      "recorded": 314559,
-      "budget": 346112
+      "recorded": 323012,
+      "budget": 355328
     },
     "/w/[workspaceSlug]/series/facts/page": {
-      "recorded": 339015,
-      "budget": 373760
+      "recorded": 343741,
+      "budget": 378880
     },
     "/w/[workspaceSlug]/series/page": {
-      "recorded": 332057,
-      "budget": 365568
+      "recorded": 336611,
+      "budget": 370688
     },
     "/w/[workspaceSlug]/settings/author-bio/page": {
-      "recorded": 349039,
-      "budget": 384000
+      "recorded": 356569,
+      "budget": 393216
     },
     "/w/[workspaceSlug]/settings/billing/page": {
-      "recorded": 338173,
-      "budget": 372736
+      "recorded": 348567,
+      "budget": 384000
     },
     "/w/[workspaceSlug]/settings/collaborators/page": {
-      "recorded": 400151,
-      "budget": 440320
+      "recorded": 404606,
+      "budget": 445440
     },
     "/w/[workspaceSlug]/settings/page": {
-      "recorded": 320060,
-      "budget": 352256
+      "recorded": 343304,
+      "budget": 377856
     },
     "/w/[workspaceSlug]/settings/prose-review/page": {
-      "recorded": 339618,
-      "budget": 373760
+      "recorded": 348940,
+      "budget": 384000
     },
     "/w/[workspaceSlug]/welcome/page": {
-      "recorded": 342991,
-      "budget": 377856
+      "recorded": 346496,
+      "budget": 381952
     }
   }
 }
