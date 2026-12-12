@@ -24,7 +24,7 @@
 /** @jest-environment jsdom */
 
 import * as React from "react";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 
 import {
     VirtualizedList,
@@ -189,6 +189,80 @@ describe("VirtualizedList — overscan", () => {
         const indices = renderedIndices();
         expect(indices.length).toBeGreaterThanOrEqual(2);
         expect(indices.length).toBeLessThanOrEqual(10);
+    });
+});
+
+/**
+ * Issue #112: Tab moves focus to the next focusable element in the DOM, and
+ * react-window moves its window only when the scroller's `scroll` event
+ * arrives, a rendering frame (or, on a busy machine, many) after the focus
+ * moved. Pressed again before then, Tab left the list from its last rendered
+ * row. These cases dispatch NO scroll event, which is exactly the moment
+ * between a focus moving and the browser telling react-window about it: the
+ * rows next to the focused one must already be there.
+ */
+describe("VirtualizedList — the window follows keyboard focus", () => {
+    function renderFocusable() {
+        // 100px / 20px rows: rows 0–4 visible; overscan 2 renders 0–6.
+        return render(
+            <>
+                <VirtualizedList
+                    itemCount={1000}
+                    itemSize={ROW_HEIGHT}
+                    height={VIEWPORT}
+                    width={300}
+                    overscanCount={2}
+                    renderItem={({ index, style }) => (
+                        <div style={style} data-testid={`row-${index}`}>
+                            <button type="button">item {index}</button>
+                        </div>
+                    )}
+                />
+                <button type="button">after the list</button>
+            </>,
+        );
+    }
+    const focusRow = (index: number) =>
+        act(() => {
+            screen.getByRole("button", { name: `item ${index}` }).focus();
+        });
+
+    it("renders the rows past a focused row before any scroll event, so the next Tab stays in the list", () => {
+        renderFocusable();
+        const last = Math.max(...renderedIndices());
+        expect(last).toBeLessThan(10);
+        expect(screen.queryByTestId(`row-${last + 1}`)).not.toBeInTheDocument();
+
+        focusRow(last);
+        // The next row is in the DOM AFTER the focused one: the next Tab's target.
+        expect(screen.getByTestId(`row-${last + 1}`)).toBeInTheDocument();
+        expect(screen.getByTestId(`row-${last + 2}`)).toBeInTheDocument();
+        const next = screen.getByRole("button", { name: `item ${last + 1}` });
+        expect(screen.getByRole("button", { name: `item ${last}` }).compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+        // Walking on, still with no scroll event, keeps the window ahead of the focus.
+        focusRow(last + 2);
+        expect(screen.getByTestId(`row-${last + 4}`)).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: `item ${last + 2}` })).toHaveFocus();
+    });
+
+    it("keeps the rows before a focused row too (Shift+Tab walks back)", () => {
+        renderFocusable();
+        focusRow(6);
+        focusRow(8);
+        expect(screen.getByTestId("row-6")).toBeInTheDocument();
+        expect(screen.getByTestId("row-7")).toBeInTheDocument();
+    });
+
+    it("widens nothing once focus leaves the list: a screenful again, never every row", () => {
+        renderFocusable();
+        focusRow(6);
+        focusRow(8);
+        act(() => {
+            screen.getByRole("button", { name: "after the list" }).focus();
+        });
+        expect(screen.queryByTestId("row-8")).not.toBeInTheDocument();
+        expect(renderedIndices().length).toBeLessThan(10);
     });
 });
 

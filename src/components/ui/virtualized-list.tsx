@@ -43,6 +43,31 @@
  * `react-virtualized-auto-sizer` is no longer a dependency of this
  * primitive, or of the app.
  *
+ * ═══ THE WINDOW FOLLOWS KEYBOARD FOCUS (issue #112) ═══
+ *
+ * react-window moves its window only when the scroller's `scroll` event
+ * arrives. A browser dispatches that event with its next rendering frame, and
+ * react-window's state update from it is scheduled behind that, so the rows
+ * past a focused row can appear a frame (or, on a busy machine, many frames)
+ * after the focus moved. Tab moves focus to the next focusable element IN THE
+ * DOM: pressed again before those rows exist, it leaves the list from its last
+ * rendered row for whatever follows the list on the page — and the keyboard
+ * user is thrown out of the outline. Measured with the scroll notification
+ * delayed (the E2E long-outline walk, issue #112): focus left at the window's
+ * last row, crossed the rest of the page, wrapped round to the top and never
+ * reached the row it was walking to.
+ *
+ * So the window is ALSO kept around the focused row, from the focus itself:
+ * on `focusin` the focused row's index (react-window's own
+ * `data-react-window-index` on the row element) is recorded, and the overscan
+ * is widened just enough that `overscanCount` rows on either side of it are
+ * rendered whatever react-window's last-seen scroll offset. A focus event is a
+ * discrete event, so React commits that render before the browser handles the
+ * next key: the next Tab always lands on a rendered row. Once the scroll event
+ * catches up, the focused row is inside the visible range and the extra
+ * overscan falls back to nothing. A list nobody focuses into (the combobox
+ * keeps DOM focus on its input) is unaffected.
+ *
  * What this is NOT — a 2D grid virtualizer (use react-window's `Grid`
  * for those rare cases) and not a way to defer rendering items by
  * index range (it's a viewport-driven window, not a paginator).
@@ -136,6 +161,14 @@ export interface VirtualizedListProps {
  * invalidates measurements. That is the v2 replacement for v1's
  * imperative `resetAfterIndex`.
  */
+/**
+ * The attribute react-window 2 sets on every row element it renders, naming
+ * the row's index (it reads it back itself to scroll to a row). The window's
+ * focus-following reads it to know which row holds focus; the rendered suite
+ * fails if react-window stops setting it.
+ */
+const ROW_INDEX_ATTRIBUTE = "data-react-window-index";
+
 type VirtualizedRowProps = {
     renderItem: (args: VirtualizedListRenderArgs) => React.ReactNode;
     /**
@@ -208,6 +241,12 @@ export const VirtualizedList = React.forwardRef<
 ) {
     const listRef = React.useRef<ListImperativeAPI>(null);
     const [sizeEpoch, setSizeEpoch] = React.useState(0);
+    // The row holding DOM focus (null when focus is elsewhere), and the rows
+    // react-window last reported VISIBLE: together they decide how far the
+    // window must reach past the visible range to keep the focused row's
+    // neighbours rendered (see "THE WINDOW FOLLOWS KEYBOARD FOCUS").
+    const [focusedIndex, setFocusedIndex] = React.useState<number | null>(null);
+    const [visibleRows, setVisibleRows] = React.useState<{ start: number; stop: number } | null>(null);
 
     React.useImperativeHandle(
         ref,
@@ -257,9 +296,40 @@ export const VirtualizedList = React.forwardRef<
         [itemKey],
     );
 
+    const onRowsRendered = React.useCallback(
+        (visible: { startIndex: number; stopIndex: number }) =>
+            setVisibleRows((prev) =>
+                prev && prev.start === visible.startIndex && prev.stop === visible.stopIndex
+                    ? prev
+                    : { start: visible.startIndex, stop: visible.stopIndex },
+            ),
+        [],
+    );
+
+    const onFocus = React.useCallback((event: React.FocusEvent<HTMLDivElement>) => {
+        const row = event.target instanceof Element ? event.target.closest(`[${ROW_INDEX_ATTRIBUTE}]`) : null;
+        // Only a row of THIS list: a nested list's rows are its own.
+        if (!row || row.closest("[data-virtualized-list]") !== event.currentTarget) return;
+        const index = Number(row.getAttribute(ROW_INDEX_ATTRIBUTE));
+        if (Number.isInteger(index)) setFocusedIndex(index);
+    }, []);
+
+    const onBlur = React.useCallback((event: React.FocusEvent<HTMLDivElement>) => {
+        // Focus moving to another element of the list is the next focusin's
+        // business; leaving the list ends the following.
+        if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) setFocusedIndex(null);
+    }, []);
+
+    const followFocus =
+        focusedIndex === null || visibleRows === null || focusedIndex >= itemCount
+            ? 0
+            : Math.max(0, focusedIndex + overscanCount - visibleRows.stop, visibleRows.start - (focusedIndex - overscanCount));
+
     return (
         <div
             data-virtualized-list=""
+            onFocus={onFocus}
+            onBlur={onBlur}
             data-testid={testId}
             aria-label={ariaLabel}
             className={className}
@@ -277,7 +347,8 @@ export const VirtualizedList = React.forwardRef<
                 rowComponent={VirtualizedListRow}
                 rowProps={rowProps}
                 rowKey={rowKey}
-                overscanCount={overscanCount}
+                overscanCount={overscanCount + followFocus}
+                onRowsRendered={onRowsRendered}
                 // CONDITIONAL spread, not `role={role}`. react-window builds
                 // its root as `{ role: 'list', ...rest }`, so a `role` key
                 // present with an undefined value wins the spread and erases
