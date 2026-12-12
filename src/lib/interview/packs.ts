@@ -418,6 +418,8 @@ export const CraftEvalCaseSchema = z
         elementName: z.string().min(1).max(60),
         customLabel: z.string().min(1).max(40).optional(),
         bibleState: z.record(z.string(), CORE_VALUE),
+        /** Issue #102: the element's summary as an ELEMENT session shows it (a new premise's concept), or none. */
+        concept: z.string().min(1).max(5_000).optional(),
         priorAnswers: z.array(PRIOR_ANSWER),
         dials: DIALS,
         expect: z.object({ targetsAnyOf: z.array(z.string()), mustNot: MUST_NOT }).strict(),

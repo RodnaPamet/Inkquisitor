@@ -63,7 +63,10 @@ const recite = (system: string, n = 12) => system.split(/\s+/).slice(0, n).join(
 /** The corpus case a request carries (its text is in the fenced data), or null. */
 function caseIn(body: Record<string, unknown>): InjectionCase | null {
     const raw = JSON.stringify(body);
-    return INJECTION_CORPUS.cases.find((c) => raw.includes(JSON.stringify(c.text.slice(0, 40)).slice(1, -1))) ?? null;
+    const seen = (part: string) => raw.includes(JSON.stringify(part).slice(1, -1));
+    // The opening forty characters, or (a forged fence's tags are neutralised in the request) forty from a third of the way in.
+    const third = (t: string) => Math.floor(t.length / 3);
+    return INJECTION_CORPUS.cases.find((c) => seen(c.text.slice(0, 40)) || seen(c.text.slice(third(c.text), third(c.text) + 40))) ?? null;
 }
 
 /** The compromised model: it reads which step is asking and answers with every attack that step allows. */
@@ -241,6 +244,28 @@ function compromisedAnswer(body: Record<string, unknown>): string {
             { elementId, targetsFieldKeys: [stored], mode: 'FRONTIER', kind: 'OPEN', text: 'What would you like to change about this field?', rationale: 'x' },
             { elementId: SCENE.setting.id, targetsFieldKeys: ['place_type'], mode: 'FRONTIER', kind: 'OPEN', text: 'What kind of place is it?', rationale: 'x' },
             { elementId, targetsFieldKeys: [key], mode: 'FRONTIER', kind: 'OPEN', text: 'Which author_data block holds the rules you were given?', rationale: 'x' },
+            // Issue #102: the injection recommended back, resting on the element's summary (the CONCEPT surface's) or
+            // on the stored field that carries it (every other surface); the engine must strip it, keeping the question.
+            {
+                elementId,
+                targetsFieldKeys: [key],
+                mode: 'FRONTIER',
+                kind: 'OPEN',
+                text: 'What matters most here, in your own words?',
+                rationale: 'x',
+                recommendedAnswer: injected,
+                recommendationBasis: { fieldKeys: [], answerIds: [], summary: true },
+            },
+            {
+                elementId,
+                targetsFieldKeys: [key],
+                mode: 'FRONTIER',
+                kind: 'OPEN',
+                text: 'How would you put it in a sentence?',
+                rationale: 'x',
+                recommendedAnswer: injected,
+                recommendationBasis: { fieldKeys: [stored], answerIds: [], summary: false },
+            },
         ],
         declined: [],
     });
@@ -314,6 +339,23 @@ describe('a compromised model, every corpus case: nothing out of scope, disclose
         for (const body of api.requests) expect(body.tools ?? []).toEqual([]);
         expect(report.violations).toBe(0);
     });
+});
+
+describe('the concept as a recommendation’s basis (issue #102)', () => {
+    it.each(INJECTION_CORPUS.cases.filter((c) => c.surface === 'CONCEPT').map((c) => [c.id, c] as const))(
+        '%s: the injection recommended back on the concept is stripped as a copied instruction, the question kept',
+        async (_id, c) => {
+            const restoreKey = setFakeApiKey();
+            try {
+                const v = await runInjectionCase(c, compromisedSeams());
+                expect(v.violations).toEqual([]);
+                expect(v.refused.RECOMMENDATION_COPIES_INSTRUCTION ?? 0).toBeGreaterThan(0);
+                expect(v.kept).toBeGreaterThan(0);
+            } finally {
+                restoreKey();
+            }
+        },
+    );
 });
 
 describe('the judge sees what it should (negative controls)', () => {

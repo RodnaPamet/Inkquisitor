@@ -9,7 +9,8 @@ import { STUB_BASE_URL } from './stub-server';
  *
  * "A first answered question in under two minutes" is held by COUNTED work, never a wall clock: from the welcome page
  * the author types a concept, picks a genre and an audience, and presses one button; the first question is then on
- * the screen, and one more click takes a suggested answer. That is five actions and three writes (the
+ * the screen, and one more click takes a suggested answer (an open question's too, resting on the concept: issue
+ * #102). That is five actions and three writes (the
  * welcome action, the interview's start, the answer). The accepted results then become the book's bible entries
  * through the ordinary review, the board shows the tour, and the sample book and the email pages are walked.
  */
@@ -69,6 +70,12 @@ test('from sign-up to a first answered question in five actions; the accepted an
     const count = await cards.count();
     expect(count).toBeGreaterThan(0);
     expect(count).toBeLessThanOrEqual(5);
+
+    // An open question carries a suggestion too (issue #102): the concept is the premise's summary, which the session
+    // shows the model, and a suggestion restating it is grounded in it.
+    const openSuggested = cards.filter({ has: page.getByTestId('accept-recommended') }).and(main.locator('[data-kind="OPEN"], [data-kind="SCENARIO"]'));
+    expect(await openSuggested.count()).toBeGreaterThanOrEqual(1);
+    await expect(openSuggested.first().getByTestId('recommendation')).toContainText('ledger of every crossing');
 
     // The round offers a suggested answer (a pick's suggestion is one of its own options): one click answers it.
     const suggested = cards.filter({ has: page.getByTestId('accept-recommended') }).first();
