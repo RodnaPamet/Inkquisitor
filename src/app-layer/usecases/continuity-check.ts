@@ -85,6 +85,7 @@ import type { AuthorDataBlock } from '@/lib/ai/prompt';
 import { continuityCallWorstCase } from '@/lib/continuity/cost';
 import { defaultContinuityChecker, NIGHTLY_SHARE_REFUSED, type ContinuityChecker } from '@/lib/continuity/model-seam';
 import { planNight, subjectOrderKey, type PlannedFact } from '@/lib/continuity/night-plan';
+import { compareShadowPlan, type ShadowComparison } from '@/lib/continuity/shadow-plan';
 import { CONTINUITY_CALL_COST_BUDGET_MICRO_USD, CONTINUITY_PROMPT_VERSION, continuityBlocks, type CheckedDraftFactLine, type CheckedFactLine } from '@/lib/continuity/prompt';
 import { continuityGate, type ContinuityGateVerdict } from '@/lib/continuity/record-gate';
 import { detectRuleContradictions, type RuleFact } from '@/lib/continuity/rules';
@@ -111,6 +112,7 @@ import {
 } from '@/lib/continuity/vocabulary';
 import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
 import type { PackRecordMode } from '@/lib/interview/pack-records-config';
+import { env } from '@/env';
 import { logger } from '@/lib/observability/logger';
 import { getPermissionsForRole } from '@/lib/permissions';
 import { chargeModelCalls } from '@/lib/security/model-call-rate-limit';
@@ -141,6 +143,8 @@ export interface ContinuityCheckDeps {
     /** The workspace's nightly share in µUSD (tests: a figure of their own; default `CONTINUITY_NIGHTLY_SHARE` of the month's ceiling); the check's half is half of it (D35 addendum B). */
     nightlyCapMicroUsd?: number;
     factsPerCall?: number;
+    /** Reasoning roadmap I3: plan the typed selector in shadow (tests); default `CONTINUITY_SELECTOR_SHADOW === 'on'`. */
+    selectorShadow?: boolean;
 }
 
 interface Counts {
@@ -166,6 +170,11 @@ interface Metrics {
      * subject's NEWEST facts and these are its oldest.
      */
     ruleGroupCut?: number;
+    /**
+     * Reasoning roadmap I3, only while `CONTINUITY_SELECTOR_SHADOW` is on: how a plan whose oversized subjects were
+     * chosen by the typed selector differs from the live plan, in counts (`shadow-plan.ts`). Nothing is sent for it.
+     */
+    shadow?: ShadowComparison;
     /** Subjects of a page the guard refused: passed over in this pass, never retried behind it. */
     guardRefusedSubjects?: number;
     /** 4.H-a (#62 item 3): subjects of a page that failed `CONTINUITY_PAGE_FAILURES_MAX` nights in a row, passed over tonight. */
@@ -607,6 +616,27 @@ export async function executeContinuityCheck(payload: { workspaceId: string; run
         });
         metrics.subjectFactsCut = plan.cut;
         counts.subjectsRemaining = plan.remaining + plan.covered;
+        // I3: the typed selector in shadow. Computed and compared, never sent; the live plan above alone feeds the calls,
+        // the charges and the cursor. A shadow that fails is logged and skipped: it must never stop the night.
+        if (deps.selectorShadow ?? env.CONTINUITY_SELECTOR_SHADOW === 'on') {
+            try {
+                metrics.shadow = compareShadowPlan({
+                    live: plan,
+                    subjects,
+                    cursor: keep.passCursor,
+                    maxCalls: deps.callsPerNight ?? CONTINUITY_CALLS_PER_NIGHT,
+                    maxFacts: deps.factsPerCall ?? CONTINUITY_FACTS_PER_CALL_MAX,
+                    minFacts: Math.min(CONTINUITY_FACTS_PER_CALL_MIN, deps.factsPerCall ?? CONTINUITY_FACTS_PER_CALL_MAX),
+                    budget: CONTINUITY_CALL_COST_BUDGET_MICRO_USD,
+                    worst: (rows) => worst(blocksOf(rows.map((r) => r.row))),
+                    changedSince: covered,
+                    selectable: (f) => ({ ...asRuleFact(f.row, draftOf.get(f.id)), createdAt: f.createdAt }),
+                    clock,
+                });
+            } catch (err) {
+                logger.warn('continuity.selector_shadow_failed', { component: 'continuity', workspaceId: ctx.workspaceId, runId: run.id, error: err instanceof Error ? err.name : 'unknown' });
+            }
+        }
         if (plan.calls.length === 0 && plan.overBudget) {
             const past = pageFailed(plan.blockedKey ? [plan.blockedKey] : []);
             return await finish('CALL_OVER_BUDGET', claim, { passTarget, passCursor: past ?? keep.passCursor });

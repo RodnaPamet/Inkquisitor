@@ -116,6 +116,10 @@ export const env = createEnv({
         // no verification or reset email: sign-in is social only). For an install with no mail
         // server, and for the test suites, which reach none. On by default.
         EMAILS: z.enum(['on', 'off']).optional(),
+        // The nightly continuity check's typed history selector IN SHADOW (reasoning roadmap I3): `on` plans each night a
+        // second time with the selector and records how it differs, in counts, in the run's metrics. Nothing is sent
+        // for it and no model call, charge or cursor changes. Off unless set.
+        CONTINUITY_SELECTOR_SHADOW: z.enum(['on', 'off']).optional(),
 
         // ── Field encryption (Phase 0.3) ──
         // The master key-encryption key: wraps every workspace's data key.
@@ -344,6 +348,7 @@ export const env = createEnv({
         AUTH_TEST_SIGN_IN: process.env.AUTH_TEST_SIGN_IN,
         PROSE_CHECKS: process.env.PROSE_CHECKS,
         EMAILS: process.env.EMAILS,
+        CONTINUITY_SELECTOR_SHADOW: process.env.CONTINUITY_SELECTOR_SHADOW,
         PROSE_REVIEW: process.env.PROSE_REVIEW,
         DATA_ENCRYPTION_KEY: process.env.DATA_ENCRYPTION_KEY,
         LOG_LEVEL: process.env.LOG_LEVEL,

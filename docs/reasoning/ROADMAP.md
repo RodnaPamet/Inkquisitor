@@ -106,8 +106,13 @@ facts).
 - **I2 semantic ranking.** Fact vectors already exist when an embedder is configured (Phase 4.1); the question is
   calibration per revision, not existence. Similarity ranks only among permitted candidates and never establishes
   truth, identity or chronology.
-- **I3 shadow mode**, **I4 explanation on the Continuity page**, **I5 pilot** — as in the original plan, with every
-  gate counted (facts sent, calls, proposals) and timing reported only.
+- **I3 shadow mode — built, off.** `CONTINUITY_SELECTOR_SHADOW=on` plans each night a second time with the typed
+  selector (`src/lib/continuity/shadow-plan.ts`) and records `metrics.shadow` on the run: subjects affected, witness
+  pairs the shadow shows together that the live plan does not, facts displaced. Nothing is sent for it; two identical
+  books with the switch on and off give the checker byte-identical inputs. Turning it on in production, and reading
+  what it records, is the next decision.
+- **I4 explanation on the Continuity page**, **I5 pilot** — as in the original plan, with every gate counted (facts
+  sent, calls, proposals) and timing reported only.
 
 ## Rules this experiment keeps
 
