@@ -114,6 +114,21 @@ facts).
 - **I4 explanation on the Continuity page**, **I5 pilot** — as in the original plan, with every gate counted (facts
   sent, calls, proposals) and timing reported only.
 
+
+## The `reach` port test (library gate)
+
+Inflect's `reach` (inflect-compliance `a3772a3`) is copied unchanged to `src/lib/reasoning/reach.ts`, and its own
+contract tests pass here with only the import changed. `src/lib/continuity/reach-witness.ts` restates the witness join
+as reach: one call per new fact, two layers (new fact → `predicate|word` → older fact).
+
+- **Pairs and support:** identical to `joinWitnessPairs` on the 200 seeded books and on all 202 oversized subjects of
+  the benchmark (657 of 657 pairs; `support` equals the number of shared words on each).
+- **Cuts:** a cut never adds a pair and always says `truncated`.
+- **Witnesses: the gap.** reach keeps one witness per node. 111 pairs share more than one word; 124 of their 781
+  words are not in reach's result, and `selectHistory` ranks on each word's rarity.
+
+Verdict, in `DECISION.md`: met for membership and support, not met for witnesses. Production keeps `joinWitnessPairs`.
+
 ## Rules this experiment keeps
 
 No manuscript edits, no automatic canon changes, no model call on author data, no change to the deterministic rule
