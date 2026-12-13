@@ -8,8 +8,12 @@ import { scoreCase, summarise } from '@/lib/continuity/evals/selection/benchmark
 import { readOrder, replayPass } from '@/lib/continuity/evals/selection/pipeline';
 import { shapePrevalence, subjectSizes } from '@/lib/continuity/evals/selection/prevalence';
 
-/** Pinned when the holdout was frozen (I0). A change here is a NEW case set: it needs a fresh holdout run. */
-const FROZEN_DIGEST = '2012cc37c4a449ff55b65c21796f3494c0308629ccdb7ec584d0a64c1e0303cb';
+/**
+ * Pinned when the holdout was frozen. v1 (I0) was 2012cc37…; v2 (I1) added the same-predicate TRAIT family after the
+ * development run showed every positive pair crossed predicates (a bias against the SAME_PREDICATE arm), before any
+ * candidate saw the holdout. A change here is a NEW case set: it needs a fresh holdout run.
+ */
+const FROZEN_DIGEST = 'e5fca7b4435fb564f7ecf3a5b721e2567ac70d86792c8d56de47a7d4dc21da32';
 
 describe('the case set', () => {
     it('is frozen: the generator reproduces the pinned digest', () => {

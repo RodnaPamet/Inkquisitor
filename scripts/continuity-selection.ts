@@ -11,6 +11,7 @@
  */
 import { writeFileSync } from 'node:fs';
 import { boundaryCases, selectionCasesDigest, splitCases } from '../src/lib/continuity/evals/selection/cases';
+import { ARM_NAMES, runArm } from '../src/lib/continuity/evals/selection/arms';
 import { scoreCase, summarise } from '../src/lib/continuity/evals/selection/benchmark';
 import { REPORTED_SHAPES, shapePrevalence } from '../src/lib/continuity/evals/selection/prevalence';
 
@@ -29,6 +30,12 @@ const report = {
         ...(withHoldout ? { holdout: summarise(splitCases('holdout').map((c) => scoreCase(c))) } : {}),
         boundary: boundaryCases().map((c) => ({ id: c.id, boundary: c.boundary, expectCause: c.expectCause, score: scoreCase(c) })),
     },
+    arms: Object.fromEntries(
+        (withHoldout ? (['dev', 'holdout'] as const) : (['dev'] as const)).map((split) => [
+            split,
+            ARM_NAMES.map((a) => ({ ...runArm(a, splitCases(split)), perCase: undefined })),
+        ]),
+    ),
     prevalence: REPORTED_SHAPES.map(shapePrevalence),
 };
 
@@ -45,6 +52,10 @@ if (jsonAt >= 0) {
     }
     out('\nboundary cases');
     for (const b of report.baseline.boundary) out(`  ${b.id.padEnd(13)} recovered ${b.score.recovered}/${b.score.expected}  causes ${b.score.causes.join(',') || '-'}  expected ${b.expectCause ?? '-'}  · ${b.boundary}`);
+    for (const [split, arms] of Object.entries(report.arms)) {
+        out(`\narms · ${split} (POSITIVE recovered / IN_WINDOW kept / target facts displaced from the newest window)`);
+        for (const a of arms) out(`  ${a.arm.padEnd(15)} ${a.byFamily.POSITIVE.recovered}/${a.byFamily.POSITIVE.expected}  ${a.byFamily.IN_WINDOW.recovered}/${a.byFamily.IN_WINDOW.expected}  displaced ${a.displaced}  by kind ${Object.entries(a.byKind).map(([k, v]) => `${k} ${v.recovered}/${v.expected}`).join(', ')}`);
+    }
     out('\nprevalence (modelled shapes: Zipf over subjects, 20 facts a subject on average)');
     out('  facts  subjects zipf  largest  >100  outside-window  read-cut  rule-hidden');
     for (const p of report.prevalence) out(`  ${String(p.totalFacts).padStart(5)}  ${String(p.subjects).padStart(8)} ${p.zipf.toFixed(1)}  ${String(p.largestSubject).padStart(7)}  ${String(p.oversizedSubjects).padStart(4)}  ${String(p.factsOutsideWindow).padStart(14)}  ${String(p.readCutFacts).padStart(8)}  ${String(p.ruleHiddenFacts).padStart(11)}`);

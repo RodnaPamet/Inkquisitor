@@ -31,7 +31,7 @@ import type { FactPredicate } from '@/lib/sources/vocabulary';
 
 export type SelectionSplit = 'dev' | 'holdout' | 'boundary';
 export type SelectionFamily = 'POSITIVE' | 'IN_WINDOW' | 'CLEAN';
-export type PositiveKind = 'SECRET' | 'LOCATION' | 'POSSESSION' | 'ABILITY' | 'PARAPHRASE';
+export type PositiveKind = 'SECRET' | 'LOCATION' | 'POSSESSION' | 'ABILITY' | 'TRAIT' | 'PARAPHRASE';
 
 export interface SelectionFact {
     readonly id: string;
@@ -101,6 +101,12 @@ const PARAPHRASES: ReadonlyArray<{ old: string; trigger: string }> = [
     { old: 'lost the sight of one eye in the fire', trigger: 'aimed the bow with both eyes open' },
     { old: 'swore an oath never to return north', trigger: 'crossed the northern border at dawn' },
 ];
+const TRAITS: ReadonlyArray<{ old: string; now: string }> = [
+    { old: 'fearless in a fight', now: 'terrified of any fight' },
+    { old: 'unable to keep a secret', now: 'the keeper of every secret in the valley' },
+    { old: 'deeply afraid of horses', now: 'happiest on a horse' },
+    { old: 'a lifelong teetotaller who never touches wine', now: 'fond of a jug of wine every evening' },
+];
 const FILLER: ReadonlyArray<{ predicate: FactPredicate; text: (r: Rng, w: Words) => string }> = [
     { predicate: 'TRAIT', text: (r) => `is ${pick(r, ['patient', 'quick-tempered', 'wry', 'superstitious', 'generous', 'secretive'])} with strangers` },
     { predicate: 'WANT', text: (r) => `wants ${pick(r, ['a quiet harvest', 'her brother home', 'a seat on the council', 'to see the sea'])}` },
@@ -161,6 +167,11 @@ function positivePair(r: Rng, kind: PositiveKind, w: Words, name: string): { old
         case 'ABILITY': {
             const s = pick(r, SKILLS);
             return { old: ['ABILITY', `${name} cannot ${s.base}`, null], trigger: ['EVENT', `${name} ${s.did}`, null] };
+        }
+        case 'TRAIT': {
+            // Same predicate, not a rule's (a TRAIT can hold several values): the deep check's to judge.
+            const t = pick(r, TRAITS);
+            return { old: ['TRAIT', `${name} is ${t.old}`, null], trigger: ['TRAIT', `${name} is ${t.now}`, null] };
         }
         case 'PARAPHRASE': {
             const p = pick(r, PARAPHRASES);
@@ -224,7 +235,7 @@ function buildCase(split: 'dev' | 'holdout', family: SelectionFamily, kind: Posi
 export function splitCases(split: 'dev' | 'holdout'): SelectionCase[] {
     const n = split === 'dev' ? 60 : 120;
     const base = split === 'dev' ? 10_000 : 90_000;
-    const kinds: PositiveKind[] = ['SECRET', 'LOCATION', 'POSSESSION', 'ABILITY', 'PARAPHRASE'];
+    const kinds: PositiveKind[] = ['SECRET', 'LOCATION', 'POSSESSION', 'ABILITY', 'TRAIT', 'PARAPHRASE'];
     const out: SelectionCase[] = [];
     for (let i = 0; i < n / 2; i++) out.push(buildCase(split, 'POSITIVE', kinds[i % kinds.length], i, base + i));
     for (let i = 0; i < n / 4; i++) out.push(buildCase(split, 'IN_WINDOW', null, i, base + 1_000 + i));

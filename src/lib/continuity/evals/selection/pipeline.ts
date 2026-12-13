@@ -49,6 +49,12 @@ export interface PlannedSelectionFact extends PlannedFact {
     readonly fact: SelectionFact;
 }
 
+/**
+ * Picks the facts of an oversized subject for its call (I1's hook into `planNight`). Absent: the shipped newest-first
+ * cut. Receives the subject's facts and the number the call holds; returns them in the order a halving should keep.
+ */
+export type OversizedSelector = (facts: readonly PlannedSelectionFact[], maxFacts: number) => PlannedSelectionFact[];
+
 export interface PassReplay {
     /** Every planned call of the pass, in order: the ids it shows. */
     readonly calls: ReadonlyArray<readonly string[]>;
@@ -88,7 +94,7 @@ export function readOrder(facts: readonly SelectionFact[]): SelectionFact[] {
     return [...facts].filter((f) => !f.draft).sort((a, b) => cmp(a.subjectId, b.subjectId) || a.statedAt - b.statedAt || cmp(a.id, b.id));
 }
 
-export function replayPass(c: SelectionCase, opts: { limits?: PipelineLimits } = {}): PassReplay {
+export function replayPass(c: SelectionCase, opts: { limits?: PipelineLimits; selectOversized?: (c: SelectionCase) => OversizedSelector } = {}): PassReplay {
     const limits = opts.limits ?? SHIPPED_LIMITS;
     const ordered = readOrder(c.facts);
     const read = ordered.slice(0, limits.readMax);
@@ -135,6 +141,7 @@ export function replayPass(c: SelectionCase, opts: { limits?: PipelineLimits } =
             minFacts: limits.minFacts,
             budget: c.budget ?? Number.MAX_SAFE_INTEGER,
             worst: selectionWorstCase,
+            ...(opts.selectOversized ? { selectOversized: opts.selectOversized(c) } : {}),
         });
         for (const call of plan.calls) {
             calls.push(call.facts.map((f) => f.id));

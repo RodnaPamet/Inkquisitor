@@ -28,7 +28,7 @@ sweep, `planNight` night after night — over seeded fictional books, model-free
 Two clocks: the read orders by `statedAt`, the planner by `arrivedAt` (`decidedAt` for a source fact,
 `continuity-check.ts:222`). The replay uses both.
 
-**Baseline** (cases digest `2012cc37…`): development 0/30 POSITIVE pairs and 15/15 IN_WINDOW pairs recovered, all 30
+**Baseline** (case set v1, digest `2012cc37…`; v2 adds a TRAIT family and leaves these figures unchanged): development 0/30 POSITIVE pairs and 15/15 IN_WINDOW pairs recovered, all 30
 losses `SUBJECT_CUT`; holdout 0/60 and 30/30, all 60 `SUBJECT_CUT`. POSITIVE cases are built so newest-first cannot
 show the pair; that zero is a property of the fixtures, not a finding. Every boundary case records exactly the cause
 it was built for.
@@ -50,18 +50,32 @@ the planner can recover them.
 
 ## Plan
 
-### I1 · Exact typed selector (first decision)
+### I1 · Exact typed selector (first decision) — measured
 
-A pure selector for an oversized subject, behind an optional `planNight` hook production does not pass:
-same subject ∧ live ∧ permitted provenance ∧ a **named predicate relation** ∧ a shared proposition word
-(`propositionKey`, `rules.ts`) ∧ story positions not provably incomparable (`story-clock.ts`). Fill order: the new
-facts, then their witnesses (pairs kept together), then the newest filler. "Exact" means the join over that relation;
-the relation itself is a reviewed table, and the PARAPHRASE sub-family (pairs sharing no content word) is expected to
-defeat it.
+`src/lib/continuity/history-select.ts`, a pure selector for an oversized subject, reached only through an optional
+`planNight` hook (`selectOversized`) that production does not pass: same subject ∧ a **named predicate relation**
+(`PREDICATE_RELATION`) ∧ a shared proposition word (content words minus the subject's background words) ∧ story
+positions not provably incomparable. Fill order: the new facts, then their witnesses (pairs kept together, so a budget
+halving keeps them), then the newest filler. "Exact" means the join over that relation: the indexed join equals an
+exhaustive enumeration on 200 seeded books. The relation itself is a reviewed table, not a discovery.
 
-**Gate** · indexed join equals an exhaustive enumerator on small books; plans byte-identical without the hook;
-recovered pairs on POSITIVE, losses on IN_WINDOW, displacement on CLEAN, all reported per family on development, then
-once on the holdout; the result is read beside the prevalence table.
+Three frozen arms; the holdout run once (case set v2, digest `e5fca7b4…`):
+
+| Arm | Dev POSITIVE | Dev IN_WINDOW kept | Holdout POSITIVE | Holdout IN_WINDOW kept | Holdout facts displaced from the window |
+|---|---|---|---|---|---|
+| Newest-first (shipped) | 0/30 | 15/15 | 0/60 | 30/30 | 0 |
+| Same predicate | 5/30 | 14/15 | 10/60 | 30/30 | 2,506 |
+| Typed selector | 22/30 | 15/15 | **44/60** | 30/30 | 141 |
+
+By kind on the holdout, the typed selector recovers SECRET, LOCATION, POSSESSION and TRAIT 10/10 each, ABILITY 2/10
+(irregular verbs: "cannot swim" / "swam") and PARAPHRASE 2/10 (no shared word, by design). Case set v2 added the
+TRAIT family after the development run showed every positive crossed predicates — a bias against the same-predicate
+arm — and before any candidate saw the holdout. The selector was written before the first run and not tuned.
+
+**Decision · PASS at the selection level, with its limits stated.** It shows many more seeded pairs at the same
+call count and facts sent, keeps every in-window pair and displaces about one window fact a case. What it does NOT
+show: how often a real subject is past the window (the prevalence table is modelled), whether the model flags a pair
+it is shown (a paid Evals gate), and anything about facts the 4,000-fact read never returns, which dominate at scale.
 
 ### Owner decisions before I2
 
