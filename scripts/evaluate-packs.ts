@@ -45,6 +45,14 @@
  *       evaluation-record.json). Re-run after editing the set, the continuity
  *       prompt or its output schema.
  *
+ *   npm run packs:evaluate -- --selection-detection [--no-packs]
+ *       also the reasoning roadmap's selection-detection report: does the deep
+ *       check flag the pairs the typed selector shows (45 holdout cases, two
+ *       arms). Structural: the reference checker, proving the harness; under
+ *       `--generator model`, 90 deep calls (the Evals workflow's
+ *       `selection_detection` input). Written under --out (default
+ *       evals-out/); a report, never a gate, never committed.
+ *
  *   npm run packs:evaluate -- --question-order [--no-packs]
  *       also the interview tie-break's set (Phase 4.4, D30 item 4): its record
  *       beside it (src/lib/interview/question-order/evals/).
@@ -136,6 +144,7 @@ import { DRAFT_READ_PROMPT_VERSION } from '../src/lib/draft-facts/prompt';
 
 import { CONTINUITY_RECORD_FORMAT, continuityPromptHash, checkContinuityRecord, modelContinuityAnswers, structuralContinuityRecord, type ContinuitySetReport } from '../src/lib/continuity/evals/evaluation';
 import { continuityEvalSet } from '../src/lib/continuity/evals/eval-set';
+import { checkDetectionRecord, detectionRecord } from '../src/lib/continuity/evals/selection/detection';
 import { CONTINUITY_PROMPT_VERSION } from '../src/lib/continuity/prompt';
 
 import { checkStressTestRecord, modelStressTestAnswers, STRESS_TEST_RECORD_FORMAT, stressTestPromptHash, structuralStressTestRecord } from '../src/lib/stress-test/evals/evaluation';
@@ -224,6 +233,22 @@ async function runContinuityEvaluation(checker: FactExtractor | null, modelId: s
     return check.ok
         ? { passed: true, detail: `${check.grades.length} cases, precision ${fmt(check.precision)}${rates(check.report)}` }
         : { passed: false, detail: `${check.reason}: ${check.detail}${rates(check.report)}` };
+}
+
+/**
+ * The reasoning roadmap's selection-detection report: the record (raw answers) written to `file`, then replayed. A
+ * report, never a gate: it never changes the run's exit status.
+ */
+async function runSelectionDetection(checker: FactExtractor | null, modelId: string | null, file: string): Promise<string> {
+    const record = await detectionRecord(checker, modelId);
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, JSON.stringify(record, null, 2) + '\n');
+    const check = checkDetectionRecord(record);
+    if (!check.ok) return `${check.reason}: ${check.detail}`;
+    const pct = (x: number | null) => (x === null ? 'not assessed' : `${(x * 100).toFixed(0)}%`);
+    return check.arms
+        .map((a) => `${a.arm}: ${a.calls} calls, ${a.shown}/${a.expected} pairs shown, ${a.detected} detected (${pct(a.detectionRate)}), ${a.falseAlarms} false alarms in ${a.falseAlarmCases.length} cases, ${a.refusals} refused items`)
+        .join('; ');
 }
 
 /** Where the structural materials record is written (beside the set), relative to the repository. */
@@ -516,6 +541,9 @@ async function main(): Promise<void> {
             const file = args.out ? path.join(path.resolve(args.out), 'continuity', 'evaluation-record.json') : path.resolve(CONTINUITY_RECORD_RELATIVE);
             continuity = await runContinuityEvaluation(model?.continuityChecker ?? null, model?.continuityCheckerId ?? null, file);
         }
+        const selectionDetection = args.selectionDetection
+            ? await runSelectionDetection(model?.continuityChecker ?? null, model?.continuityCheckerId ?? null, path.join(path.resolve(args.out ?? 'evals-out'), 'selection-detection', 'evaluation-record.json'))
+            : null;
         const bookLevel = args.bookLevel ? await runBookLevelEvaluations(model, args.out ? path.resolve(args.out) : null) : null;
         let questionOrder = null;
         if (args.questionOrder) {
@@ -527,6 +555,7 @@ async function main(): Promise<void> {
         if (proseJudge) out(`Prose judge (${proseJudge.basis}): ${proseJudge.judged} judged, ${proseJudge.notJudged} not judged, ${proseJudge.disagreements.length} disagreements with the rubric (a report, never a gate).`);
         for (const b of bookLevel ?? []) out(`${b.name}: ${b.passed ? 'passed' : 'NOT passed'} (${b.detail}).`);
         if (questionOrder) out(`Question order: ${questionOrder.passed ? 'passed' : 'NOT passed'} (${questionOrder.detail}).`);
+        if (selectionDetection) out(`Selection detection (a report, never a gate): ${selectionDetection}.`);
         if (continuity) out(`Continuity: ${continuity.passed ? 'passed' : 'NOT passed'} (${continuity.detail}).`);
         if (materials) out(`Materials: ${materials.passed ? 'passed' : 'NOT passed'} (${materials.detail}).`);
         if (draftRead) out(`Draft read: ${draftRead.passed ? 'passed' : 'NOT passed'} (${draftRead.detail}).`);

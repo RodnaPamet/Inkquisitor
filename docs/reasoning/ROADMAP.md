@@ -98,8 +98,13 @@ facts).
 ### Owner decisions before I2
 
 1. ~~Fix the three baseline defects~~ — done (above): newest-first read and grouping, the rule-group cut recorded.
-2. **Model-level evaluation.** Whether the deep check flags a recovered pair needs the Evals workflow on fictional
-   books (real spend); the selection gate is model-free.
+2. **Model-level evaluation — harness built, run pending.** `src/lib/continuity/evals/selection/detection.ts` sends
+   the call each arm shows (NEWEST_FIRST, TYPED) for 45 holdout cases through the unchanged `CONTINUITY_PROMPT` and
+   grades detection (an expected pair the call SHOWED is proposed) and false alarms per arm. The sample is 30
+   POSITIVE (5 per kind), 10 IN_WINDOW (a pair both arms show, so detection is compared without a structural zero)
+   and 5 CLEAN. The reference checker proves the harness: NEWEST_FIRST shows 10 of 40 pairs, TYPED 32 of 40. The
+   real run is 90 deep calls (about $13), the Evals workflow's `selection_detection` input, dispatched by the owner;
+   its figures land here by a reviewed follow-up.
 
 ### Later (unchanged in intent, corrected in detail)
 
