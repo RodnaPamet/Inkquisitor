@@ -13,6 +13,7 @@ import { writeFileSync } from 'node:fs';
 import { boundaryCases, selectionCasesDigest, splitCases } from '../src/lib/continuity/evals/selection/cases';
 import { ARM_NAMES, runArm } from '../src/lib/continuity/evals/selection/arms';
 import { scoreCase, summarise } from '../src/lib/continuity/evals/selection/benchmark';
+import { replayPass, SHIPPED_LIMITS } from '../src/lib/continuity/evals/selection/pipeline';
 import { REPORTED_SHAPES, shapePrevalence } from '../src/lib/continuity/evals/selection/prevalence';
 
 function out(line: string): void {
@@ -36,6 +37,11 @@ const report = {
             ARM_NAMES.map((a) => ({ ...runArm(a, splitCases(split)), perCase: undefined })),
         ]),
     ),
+    /** The 2026-12-13 fact-loss fix: the boundary cases under the order shipped before it and under today's. */
+    readModes: (['SHIPPED_V1', 'NEWEST_FIRST'] as const).map((mode) => ({
+        mode,
+        boundary: boundaryCases().map((c) => ({ id: c.id, score: scoreCase(c, replayPass(c, { mode }), SHIPPED_LIMITS, mode) })),
+    })),
     prevalence: REPORTED_SHAPES.map(shapePrevalence),
 };
 
@@ -55,6 +61,10 @@ if (jsonAt >= 0) {
     for (const [split, arms] of Object.entries(report.arms)) {
         out(`\narms · ${split} (POSITIVE recovered / IN_WINDOW kept / target facts displaced from the newest window)`);
         for (const a of arms) out(`  ${a.arm.padEnd(15)} ${a.byFamily.POSITIVE.recovered}/${a.byFamily.POSITIVE.expected}  ${a.byFamily.IN_WINDOW.recovered}/${a.byFamily.IN_WINDOW.expected}  displaced ${a.displaced}  by kind ${Object.entries(a.byKind).map(([k, v]) => `${k} ${v.recovered}/${v.expected}`).join(', ')}`);
+    }
+    out('\nread order (boundary cases): causes · new facts lost (unread / uncompared / unshown)');
+    for (const m of report.readModes) {
+        for (const b of m.boundary) out(`  ${m.mode.padEnd(12)} ${b.id.padEnd(13)} ${b.score.causes.join(',') || '-'} · ${b.score.newFactsLost.unread}/${b.score.newFactsLost.uncompared}/${b.score.newFactsLost.unshown}`);
     }
     out('\nprevalence (modelled shapes: Zipf over subjects, 20 facts a subject on average)');
     out('  facts  subjects zipf  largest  >100  outside-window  read-cut  rule-hidden');

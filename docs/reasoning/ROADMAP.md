@@ -77,11 +77,27 @@ call count and facts sent, keeps every in-window pair and displaces about one wi
 show: how often a real subject is past the window (the prevalence table is modelled), whether the model flags a pair
 it is shown (a paid Evals gate), and anything about facts the 4,000-fact read never returns, which dominate at scale.
 
+### Fact-loss fix (owner decision 2026-12-13: keep the newest 4,000 by arrival) — measured
+
+The fact read is ordered newest-first by arrival (`createdAt`, a source fact's lower bound for `decidedAt`), each
+subject's facts reach the planner newest-first (draft facts among them by arrival), and the rule sweep's group cut is
+recorded (`ruleGroupCut`). The planner and the rules are unchanged: the order they are given is the fix.
+
+| Boundary case | Before (cause · new facts lost) | After (cause · new facts lost) |
+|---|---|---|
+| 4,001-fact read | READ_CAP · the new trigger unread | READ_CAP · none (the oldest fact is what the cut drops) |
+| 402-fact rule group | RULE_GROUP_CAP · the new AGE fact never compared | RULE_GROUP_CAP · none (the oldest is what the group leaves out, and it is recorded) |
+| 60-fact halving | HALVED_OLDEST · the new trigger not shown | HALVED · none (the newest half is kept) |
+
+**What changed and what did not.** No new fact is lost to a bound any more: 3 → 0 on the boundary cases, and the split
+results are identical. The boundary PAIRS are still lost, because a bound now drops their OLD half. That is the trade
+the owner chose over reading every due subject in full; a changed subject's old history past the bound is not checked
+against the new fact. Integration: the continuity load test's statement count is unchanged (36 at 1,000 and 2,000
+facts).
+
 ### Owner decisions before I2
 
-1. **Fix the three baseline defects?** `READ_CAP` (read the newest facts per subject, or page the read), the silent
-   rule-group cut, and the halving order. Each changes what production shows the model; each is its own pull request.
-   At 10,000 facts the read cap dwarfs everything a selector can recover.
+1. ~~Fix the three baseline defects~~ — done (above): newest-first read and grouping, the rule-group cut recorded.
 2. **Model-level evaluation.** Whether the deep check flags a recovered pair needs the Evals workflow on fictional
    books (real spend); the selection gate is model-free.
 

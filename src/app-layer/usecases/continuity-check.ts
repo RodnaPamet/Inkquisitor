@@ -160,6 +160,12 @@ interface Metrics {
     refusals: Record<string, number>;
     callIds: string[];
     subjectFactsCut: number;
+    /**
+     * Reasoning roadmap (2026-12-13): facts read but past the rule sweep's per-subject group, so never compared by a
+     * rule. The sweep has always returned this; it was dropped. Since the read is newest-first, the group keeps a
+     * subject's NEWEST facts and these are its oldest.
+     */
+    ruleGroupCut?: number;
     /** Subjects of a page the guard refused: passed over in this pass, never retried behind it. */
     guardRefusedSubjects?: number;
     /** 4.H-a (#62 item 3): subjects of a page that failed `CONTINUITY_PAGE_FAILURES_MAX` nights in a row, passed over tonight. */
@@ -494,6 +500,7 @@ export async function executeContinuityCheck(payload: { workspaceId: string; run
         // 3. RULES (free, whatever the model's state).
         const rules = detectRuleContradictions(facts.map((f) => asRuleFact(f)), clock);
         metrics.rulePairsCompared = rules.compared;
+        metrics.ruleGroupCut = rules.cut;
         counts.ruleProposals = await runInWorkspaceContext(ctx, (db) =>
             raisePairs(db, ctx, run.bookId, run, rules.pairs.map((p) => ({ a: byId.get(p.a)!, b: byId.get(p.b)!, kind: p.kind })), 'RULE', metrics.refusals),
         );
@@ -511,6 +518,11 @@ export async function executeContinuityCheck(payload: { workspaceId: string; run
         // A subject's draft facts join its bible facts (a subject the bible says nothing about has nothing to hold the
         // draft against: two draft facts are never compared).
         for (const [subjectId, list] of bySubject) list.push(...(draftBySubject.get(subjectId) ?? []));
+        // NEWEST FIRST within a subject (reasoning roadmap, 2026-12-13), draft facts among the rest by arrival: the
+        // planner keeps the FRONT of a subject's list when the per-call budget halves it, so this order is what makes a
+        // halving keep the newest half — the changed facts — instead of the oldest (`npm run continuity:selection`,
+        // case `b-halved`). An oversized subject is cut to its newest by the planner itself.
+        for (const list of bySubject.values()) list.sort((a, b) => arrivedAt(b).getTime() - arrivedAt(a).getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
         const subjects: Array<{ key: string; facts: Array<PlannedFact & { row: CheckFactRow }> }> = [];
         // 4.H-b (D32): the subjects passed over before (outstanding) are retried in this pass whether or not they changed;
         // with more passed over than the list held (`passedOverCut`), every subject is.

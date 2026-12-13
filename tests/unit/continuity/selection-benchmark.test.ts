@@ -5,7 +5,7 @@
  */
 import { allSelectionCases, boundaryCases, selectionCasesDigest, splitCases, type SelectionCase } from '@/lib/continuity/evals/selection/cases';
 import { scoreCase, summarise } from '@/lib/continuity/evals/selection/benchmark';
-import { readOrder, replayPass } from '@/lib/continuity/evals/selection/pipeline';
+import { readOrder, replayPass, SHIPPED_LIMITS } from '@/lib/continuity/evals/selection/pipeline';
 import { shapePrevalence, subjectSizes } from '@/lib/continuity/evals/selection/prevalence';
 
 /**
@@ -64,16 +64,19 @@ describe('the shipped baseline', () => {
         expect(holdout.factsSent).toBe(13_753);
     });
 
-    it('records the cause each boundary case was built for, and only it, for every pair it loses', () => {
+    /** The boundary cases were built for the order shipped before the 2026-12-13 fact-loss fix. */
+    const v1 = (c: SelectionCase) => scoreCase(c, replayPass(c, { mode: 'SHIPPED_V1' }), SHIPPED_LIMITS, 'SHIPPED_V1');
+
+    it('records, under the order shipped before the fix, the cause each boundary case was built for', () => {
         for (const c of boundaryCases()) {
-            const s = scoreCase(c);
+            const s = v1(c);
             if (c.expectCause === null) {
                 expect([c.id, s.recovered, s.causes]).toEqual([c.id, c.expect.length, []]);
             } else {
                 expect([c.id, s.causes.includes(c.expectCause as never)]).toEqual([c.id, true]);
             }
         }
-        const by = new Map(boundaryCases().map((c) => [c.id, scoreCase(c)] as const));
+        const by = new Map(boundaryCases().map((c) => [c.id, v1(c)] as const));
         expect(by.get('b-101')!.causes).toEqual(['SUBJECT_CUT']);
         expect(by.get('b-read-cap')!.causes).toEqual(['READ_CAP']);
         expect(by.get('b-halved')!.causes).toEqual(['HALVED_OLDEST']);
@@ -81,12 +84,37 @@ describe('the shipped baseline', () => {
         expect(by.get('b-rule-group')!.causes).toEqual(['RULE_GROUP_CAP', 'SUBJECT_CUT']);
     });
 
-    it('the read cap loses the NEWEST facts of the subject at its boundary, not the oldest', () => {
+    it('the order shipped before the fix lost three NEW facts on the boundary cases; the newest-first order loses none', () => {
+        const lost = (mode: 'SHIPPED_V1' | 'NEWEST_FIRST') =>
+            summarise(boundaryCases().map((c) => scoreCase(c, replayPass(c, { mode }), SHIPPED_LIMITS, mode))).newFactsLost;
+        expect(lost('SHIPPED_V1')).toEqual({ unread: 1, uncompared: 1, unshown: 1 });
+        expect(lost('NEWEST_FIRST')).toEqual({ unread: 0, uncompared: 0, unshown: 0 });
+    });
+
+    it('the newest-first order keeps the new fact and drops the OLD half of a pair past a bound (the owner’s chosen trade)', () => {
+        const by = new Map(boundaryCases().map((c) => [c.id, scoreCase(c)] as const));
+        expect(by.get('b-read-cap')!.causes).toEqual(['READ_CAP']);
+        expect(by.get('b-halved')!.causes).toEqual(['HALVED']);
+        expect(by.get('b-rule-group')!.causes).toEqual(['RULE_GROUP_CAP', 'SUBJECT_CUT']);
         const c = boundaryCases().find((x) => x.id === 'b-read-cap')!;
-        const replay = replayPass(c);
-        const target = readOrder(c.facts).filter((f) => f.subjectId === c.target);
+        const cut = replayPass(c).readCut;
+        expect([cut.size, cut.has(c.expect[0].a), cut.has(c.expect[0].b)]).toEqual([1, true, false]);
+    });
+
+    it('the order shipped before the fix lost the NEWEST fact of the subject at the read boundary', () => {
+        const c = boundaryCases().find((x) => x.id === 'b-read-cap')!;
+        const replay = replayPass(c, { mode: 'SHIPPED_V1' });
+        const target = readOrder(c.facts, 'SHIPPED_V1').filter((f) => f.subjectId === c.target);
         expect(replay.readCut.size).toBe(1);
         expect(replay.readCut.has(target[target.length - 1].id)).toBe(true);
+    });
+
+    it('both orders give the same split results (no halving or read cut occurs in them)', () => {
+        for (const split of ['dev', 'holdout'] as const) {
+            const now = summarise(splitCases(split).map((c) => scoreCase(c)));
+            const before = summarise(splitCases(split).map((c) => scoreCase(c, replayPass(c, { mode: 'SHIPPED_V1' }), SHIPPED_LIMITS, 'SHIPPED_V1')));
+            expect(now).toEqual(before);
+        }
     });
 
     it('is deterministic whatever order facts with equal timestamps arrive in', () => {
@@ -99,7 +127,8 @@ describe('the shipped baseline', () => {
     it('cannot score a pair outside the loaded set as recovered', () => {
         const c = boundaryCases().find((x) => x.id === 'b-read-cap')!;
         const all = new Set(replayPass(c).calls.flat());
-        expect(all.has(c.expect[0].b)).toBe(false);
+        // Under the current order the read drops the OLD fact; the pair is lost all the same.
+        expect(all.has(c.expect[0].a)).toBe(false);
         expect(scoreCase(c).recovered).toBe(0);
     });
 });

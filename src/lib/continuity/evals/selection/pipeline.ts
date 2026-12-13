@@ -4,9 +4,11 @@
  * Reproduces what `continuity-check.ts` does between reading a book's live facts and making its deep calls, over a
  * benchmark case, so a selection can be measured without either:
  *
- *   1. THE READ: live non-draft facts ordered (subject, statedAt ASC, id) and cut at `CONTINUITY_FACTS_READ_MAX`
- *      (`ContinuityFactRepository.listLiveForBook`). The ascending order means a cut loses whole later subjects and
- *      the NEWEST facts of the subject at the boundary.
+ *   1. THE READ: live non-draft facts cut at `CONTINUITY_FACTS_READ_MAX` (`ContinuityFactRepository.listLiveForBook`),
+ *      in one of two orders (`ReadMode`): NEWEST_FIRST (arrival descending, shipped since the 2026-12-13 fact-loss
+ *      fix: a cut drops the book's oldest facts) or SHIPPED_V1 (subject, statedAt ascending, as shipped before it: a cut
+ *      dropped whole later subjects and the NEWEST facts of the subject at the boundary). Each subject's facts reach
+ *      the planner in the same order the job gives them (newest first in NEWEST_FIRST, read order in SHIPPED_V1).
  *   2. THE RULE SWEEP: `detectRuleContradictions` over what was read, its per-subject group cut at 400 in read order
  *      (the OLDEST 400 are compared). The run records `compared`, never the group `cut`; the benchmark records which
  *      facts the sweep never compared.
@@ -74,6 +76,12 @@ export interface PassReplay {
     readonly factsSent: number;
     /** True when the replay stopped at `MAX_NIGHTS` with subjects left. */
     readonly unfinished: boolean;
+    /**
+     * NEW facts (arrived after `coveredThrough`) that the pass lost: never read (the read cap), never compared by a rule
+     * (the rule group), or never shown in a deep call although their subject was in the pass (window cut, halving).
+     * The 2026-12-13 fix exists to hold all three at zero.
+     */
+    readonly newFactsLost: { readonly unread: number; readonly uncompared: number; readonly unshown: number };
 }
 
 /** The benchmark's per-call cost: characters plus a fixed overhead a line. */
@@ -89,14 +97,21 @@ function asRule(f: SelectionFact): RuleFact {
 
 const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
-/** The read's order: subject, then statedAt ascending, then id (`listLiveForBook`). */
-export function readOrder(facts: readonly SelectionFact[]): SelectionFact[] {
-    return [...facts].filter((f) => !f.draft).sort((a, b) => cmp(a.subjectId, b.subjectId) || a.statedAt - b.statedAt || cmp(a.id, b.id));
+/** Which order the fact read uses: as shipped today, or as shipped before the 2026-12-13 fact-loss fix. */
+export type ReadMode = 'NEWEST_FIRST' | 'SHIPPED_V1';
+
+/** The read's order (`listLiveForBook`): arrival descending, then id; or (SHIPPED_V1) subject, statedAt ascending, id. */
+export function readOrder(facts: readonly SelectionFact[], mode: ReadMode = 'NEWEST_FIRST'): SelectionFact[] {
+    const live = [...facts].filter((f) => !f.draft);
+    return mode === 'NEWEST_FIRST'
+        ? live.sort((a, b) => b.arrivedAt - a.arrivedAt || cmp(a.id, b.id))
+        : live.sort((a, b) => cmp(a.subjectId, b.subjectId) || a.statedAt - b.statedAt || cmp(a.id, b.id));
 }
 
-export function replayPass(c: SelectionCase, opts: { limits?: PipelineLimits; selectOversized?: (c: SelectionCase) => OversizedSelector } = {}): PassReplay {
+export function replayPass(c: SelectionCase, opts: { limits?: PipelineLimits; mode?: ReadMode; selectOversized?: (c: SelectionCase) => OversizedSelector } = {}): PassReplay {
     const limits = opts.limits ?? SHIPPED_LIMITS;
-    const ordered = readOrder(c.facts);
+    const mode = opts.mode ?? 'NEWEST_FIRST';
+    const ordered = readOrder(c.facts, mode);
     const read = ordered.slice(0, limits.readMax);
     const readCut = new Set(ordered.slice(limits.readMax).map((f) => f.id));
 
@@ -111,7 +126,7 @@ export function replayPass(c: SelectionCase, opts: { limits?: PipelineLimits; se
     const rules = detectRuleContradictions(read.map(asRule), undefined, limits.ruleGroupMax);
     const uncapped = detectRuleContradictions(read.map(asRule), undefined, Number.MAX_SAFE_INTEGER);
 
-    // The pass: subjects with a fact new since coveredThrough, their facts in read order.
+    // The pass: subjects with a fact new since coveredThrough, their facts in the order the job gives the planner.
     const bySubject = new Map<string, SelectionFact[]>();
     for (const f of read) {
         const list = bySubject.get(f.subjectId);
@@ -170,5 +185,16 @@ export function replayPass(c: SelectionCase, opts: { limits?: PipelineLimits; se
         cut,
         factsSent,
         unfinished: !finished,
+        newFactsLost: (() => {
+            const isNew = (f: SelectionFact) => f.arrivedAt > c.coveredThrough;
+            const shown = new Set(calls.flat());
+            const due = new Set(subjects.map((x) => x.key));
+            const live = c.facts.filter((f) => !f.draft && isNew(f));
+            return {
+                unread: live.filter((f) => readCut.has(f.id)).length,
+                uncompared: live.filter((f) => ruleHidden.has(f.id)).length,
+                unshown: live.filter((f) => !readCut.has(f.id) && due.has(subjectOrderKey(f.subjectKind, f.subjectId)) && !shown.has(f.id)).length,
+            };
+        })(),
     };
 }

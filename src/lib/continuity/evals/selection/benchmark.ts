@@ -19,7 +19,7 @@
  * Every figure here is counted; nothing is timed.
  */
 import type { SelectionCase, SelectionFamily, SelectionSplit } from './cases';
-import { replayPass, readOrder, SHIPPED_LIMITS, type PassReplay, type PipelineLimits } from './pipeline';
+import { replayPass, readOrder, SHIPPED_LIMITS, type PassReplay, type PipelineLimits, type ReadMode } from './pipeline';
 
 export type OmissionCause = 'READ_CAP' | 'OVER_BUDGET' | 'SUBJECT_CUT' | 'HALVED_OLDEST' | 'HALVED' | 'NOT_PLANNED' | 'RULE_GROUP_CAP';
 
@@ -36,6 +36,8 @@ export interface CaseScore {
     readonly targetFacts: number;
     readonly nights: number;
     readonly factsSent: number;
+    /** New facts the pass lost (`PassReplay.newFactsLost`). */
+    readonly newFactsLost: PassReplay['newFactsLost'];
 }
 
 export interface ArmSummary {
@@ -46,9 +48,10 @@ export interface ArmSummary {
     readonly byKind: Readonly<Record<string, { expected: number; recovered: number }>>;
     readonly causes: Readonly<Record<string, number>>;
     readonly factsSent: number;
+    readonly newFactsLost: { unread: number; uncompared: number; unshown: number };
 }
 
-function causesFor(c: SelectionCase, replay: PassReplay, pair: { a: string; b: string }, limits: PipelineLimits): OmissionCause[] {
+function causesFor(c: SelectionCase, replay: PassReplay, pair: { a: string; b: string }, limits: PipelineLimits, mode: ReadMode): OmissionCause[] {
     const out: OmissionCause[] = [];
     const ids = [pair.a, pair.b];
     const uncapped = replay.rulePairsUncapped.some(([x, y]) => (x === pair.a && y === pair.b) || (x === pair.b && y === pair.a));
@@ -67,20 +70,20 @@ function causesFor(c: SelectionCase, replay: PassReplay, pair: { a: string; b: s
     }
     // Both shown but in different calls: a subject is never split across calls, so this is a pair across subjects.
     if (missing.length === 0) return out;
-    const subjectFacts = readOrder(c.facts).slice(0, limits.readMax).filter((f) => f.subjectId === subject);
+    const subjectFacts = readOrder(c.facts, mode).slice(0, limits.readMax).filter((f) => f.subjectId === subject);
     if (subjectFacts.length > limits.maxFacts) return [...out, 'SUBJECT_CUT'];
     const oldestKept = Math.min(...subjectFacts.filter((f) => shown.has(f.id)).map((f) => f.arrivedAt));
     const droppedNewer = missing.some((id) => byId.get(id)!.arrivedAt > oldestKept);
     return [...out, droppedNewer ? 'HALVED_OLDEST' : 'HALVED'];
 }
 
-export function scoreCase(c: SelectionCase, replay: PassReplay = replayPass(c), limits: PipelineLimits = SHIPPED_LIMITS): CaseScore {
+export function scoreCase(c: SelectionCase, replay: PassReplay = replayPass(c), limits: PipelineLimits = SHIPPED_LIMITS, mode: ReadMode = 'NEWEST_FIRST'): CaseScore {
     let recovered = 0;
     const causes: OmissionCause[] = [];
     for (const pair of c.expect) {
         const together = replay.calls.some((call) => call.includes(pair.a) && call.includes(pair.b));
         if (together) recovered++;
-        const why = causesFor(c, replay, pair, limits);
+        const why = causesFor(c, replay, pair, limits, mode);
         // RULE_GROUP_CAP is about the rule sweep and is recorded whether or not the deep check shows the pair.
         causes.push(...(together ? why.filter((w) => w === 'RULE_GROUP_CAP') : why));
     }
@@ -98,6 +101,7 @@ export function scoreCase(c: SelectionCase, replay: PassReplay = replayPass(c), 
         targetFacts: target.length,
         nights: replay.nights,
         factsSent: replay.factsSent,
+        newFactsLost: replay.newFactsLost,
     };
 }
 
@@ -108,7 +112,11 @@ export function summarise(scores: readonly CaseScore[]): ArmSummary {
     let expected = 0;
     let recovered = 0;
     let factsSent = 0;
+    const newFactsLost = { unread: 0, uncompared: 0, unshown: 0 };
     for (const s of scores) {
+        newFactsLost.unread += s.newFactsLost.unread;
+        newFactsLost.uncompared += s.newFactsLost.uncompared;
+        newFactsLost.unshown += s.newFactsLost.unshown;
         expected += s.expected;
         recovered += s.recovered;
         factsSent += s.factsSent;
@@ -123,5 +131,5 @@ export function summarise(scores: readonly CaseScore[]): ArmSummary {
         }
         for (const c of s.causes) causes[c] = (causes[c] ?? 0) + 1;
     }
-    return { cases: scores.length, expected, recovered, byFamily, byKind, causes, factsSent };
+    return { cases: scores.length, expected, recovered, byFamily, byKind, causes, factsSent, newFactsLost };
 }
