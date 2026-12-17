@@ -35,7 +35,7 @@ import {
 import { ExportSnapshotRepository } from '@/app-layer/repositories/export-file.repository';
 import { sceneRestoreCutoff } from '@/lib/manuscript/scene-retention';
 import { SCENES_PER_MANUSCRIPT_MAX } from '@/lib/manuscript/vocabulary';
-import { bindWorkspaceInTransaction, runWithoutRls } from '@/lib/db/rls-middleware';
+import { bindWorkspaceInTransaction, runWithoutRls, jobScope } from '@/lib/db/rls-middleware';
 import { logger } from '@/lib/observability/logger';
 import { safeErrorMessage } from '@/lib/observability/safe-error';
 
@@ -99,7 +99,7 @@ async function purgeLevel(
     const action = level === 'scene' ? 'MANUSCRIPT_SCENE_PURGED' : level === 'chapter' ? 'MANUSCRIPT_CHAPTER_PURGED' : 'MANUSCRIPT_PART_PURGED';
     const entityType = level === 'scene' ? 'ManuscriptScene' : level === 'chapter' ? 'ManuscriptChapter' : 'ManuscriptPart';
     for (const row of due.slice(0, batch)) {
-        const ctx = { workspaceId: row.workspaceId, requestId: randomUUID() };
+        const ctx = jobScope(row.workspaceId);
         try {
             // As the OWNING role (app_user holds no DELETE on the version tables, by design): the row, then the histories,
             // then — bound to the workspace's row-level security — the audit row, in one transaction.

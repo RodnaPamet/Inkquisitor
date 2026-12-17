@@ -11,6 +11,14 @@ import { prisma } from '@/lib/db';
 import { provisionAccountWithWorkspace, type ProvisionedAccount } from '@/app-layer/usecases/sign-up';
 import { getPermissionsForRole } from '@/lib/permissions';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
+import { booksScope, fullMemberBookScope } from '@/lib/db/book-scope';
+
+/**
+ * The book scope of a full member (issue #111), for a test's own scope object: what `memberContext` gives a membership
+ * row with no collaborator kind. A collaborator's is `collaboratorScope(bookIds)`.
+ */
+export const MEMBER_SCOPE = fullMemberBookScope({ collaboratorKind: null });
+export const collaboratorScope = (bookIds: readonly string[]) => booksScope(bookIds);
 
 export function uniqueEmail(label = 'author'): string {
     return `${label}-${randomBytes(6).toString('hex')}@example.test`;
@@ -64,5 +72,6 @@ export function workspaceCtx(account: { userId: string; workspaceId: string; wor
         workspaceSlug: account.workspaceSlug,
         role,
         permissions: getPermissionsForRole(role),
+        bookScope: MEMBER_SCOPE,
     };
 }

@@ -367,11 +367,11 @@ async function modelGenerator(): Promise<{ generator: QuestionGenerator; reconci
             return fail(err instanceof Error ? err.message : String(err), 2);
         }
     })();
-    const [{ provisionAccountWithWorkspace }, { defaultQuestionGenerator }, { getPermissionsForRole }, { modelForTier }, { QUESTION_PROMPT }, { prisma }, { defaultReconciler }, { RECONCILE_PROMPT }, { defaultResearcher }] =
+    const [{ provisionAccountWithWorkspace }, { defaultQuestionGenerator }, { memberContext }, { modelForTier }, { QUESTION_PROMPT }, { prisma }, { defaultReconciler }, { RECONCILE_PROMPT }, { defaultResearcher }] =
         await Promise.all([
             import('../src/app-layer/usecases/sign-up'),
             import('../src/lib/interview/model-seam'),
-            import('../src/lib/permissions'),
+            import('../src/app-layer/member-context'),
             import('../src/lib/ai/tiers'),
             import('../src/lib/interview/prompt'),
             import('../src/lib/db'),
@@ -388,14 +388,12 @@ async function modelGenerator(): Promise<{ generator: QuestionGenerator; reconci
         workspaceName: 'Pack evaluations',
         requestId,
     });
-    const ctx = {
-        requestId,
-        userId: account.userId,
-        workspaceId: account.workspaceId,
-        workspaceSlug: account.workspaceSlug,
-        role: 'OWNER' as const,
-        permissions: getPermissionsForRole('OWNER'),
-    };
+    // The account was provisioned as the workspace's OWNER (a full member: no collaborator kind), built as every
+    // member context is, so its book scope is the membership's (issue #111).
+    const ctx = memberContext(
+        { requestId, userId: account.userId, workspaceId: account.workspaceId, workspaceSlug: account.workspaceSlug },
+        { role: 'OWNER', collaboratorKind: null },
+    );
     const generator = defaultQuestionGenerator(ctx);
     const reconciler = defaultReconciler(ctx);
     const researcher = defaultResearcher(ctx);

@@ -72,7 +72,9 @@ it('refuses a file past 2 MiB and a bundle past 24 MiB inflated, before parsing'
     const many = new Map<string, string>([['manifest.json', manifest]]);
     for (let i = 0; i < 14; i++) many.set(`theme/t${i}.md`, `---\nkind: THEME\nname: T${i}\nslug: t${i}\nstatus: DRAFT\nsummary: "${filler}"\n---\n`);
     expect(await problemsOf(importBibleBundle(ctx, bookId, writeZip(many, { maxRatio: BUNDLE_ZIP_LIMITS.maxRatio }), {}, clean))).toEqual([{ path: '', reason: 'ARCHIVE_TOO_LARGE' }]);
-});
+    // A hang guard, not a speed bound: two multi-MiB bundles are built and refused, and a shared CI host took past
+    // Jest's 5 s default under load (#111 review run).
+}, 30_000);
 
 it('yields between files: a bundle never holds the event loop for more than one file\'s parse', async () => {
     // 16 files of dense YAML structure under a key no element has: each is

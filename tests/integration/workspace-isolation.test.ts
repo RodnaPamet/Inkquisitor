@@ -13,7 +13,7 @@
 import { prisma } from '@/lib/db';
 import { runInWorkspaceContext, runWithoutRls } from '@/lib/db/rls-middleware';
 import { appendAuditEntry } from '@/lib/audit/audit-writer';
-import { addMember, createAccount, createBareUser } from '../helpers/workspaces';
+import { addMember, createAccount, createBareUser, MEMBER_SCOPE } from '../helpers/workspaces';
 
 afterAll(() => prisma.$disconnect());
 
@@ -31,7 +31,7 @@ beforeAll(async () => {
 });
 
 const inA = <T>(fn: Parameters<typeof runInWorkspaceContext<T>>[1]) =>
-    runInWorkspaceContext({ workspaceId: a.workspaceId, userId: a.userId, requestId: 'isolation-test' }, fn);
+    runInWorkspaceContext({ workspaceId: a.workspaceId, userId: a.userId, requestId: 'isolation-test', bookScope: MEMBER_SCOPE }, fn);
 
 describe('the context really is the app role', () => {
     it('runs as app_user with the workspace bound', async () => {

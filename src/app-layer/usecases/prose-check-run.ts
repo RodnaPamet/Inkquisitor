@@ -37,7 +37,7 @@ import { servedWorkspace } from '@/app-layer/jobs/workspace-isolation';
 import { BookRepository } from '@/app-layer/repositories/book.repository';
 import { ManuscriptRepository } from '@/app-layer/repositories/manuscript.repository';
 import { ProseBaselineRepository, ProseCheckRepository, ProseFindingRepository, type NewFinding } from '@/app-layer/repositories/prose-check.repository';
-import { runInWorkspaceContext } from '@/lib/db/rls-middleware';
+import { runInWorkspaceContext, jobScope, type WorkspaceScope } from '@/lib/db/rls-middleware';
 import { logger } from '@/lib/observability/logger';
 import { buildBaseline, parseBaseline, serialiseBaseline } from '@/lib/prose-checks/baseline';
 import { runProseChecks } from '@/lib/prose-checks/engine';
@@ -71,7 +71,7 @@ const BASELINE_BATCH = 100;
 const CHARS_PER_WORD_ESTIMATE = 8;
 
 /** The book's word baseline: the stored one while fresh, else recomputed from every scene's text (bounded) and stored. */
-async function bookBaseline(scope: { workspaceId: string; requestId: string }, bookId: string, now: Date): Promise<WordBaseline | null> {
+async function bookBaseline(scope: WorkspaceScope, bookId: string, now: Date): Promise<WordBaseline | null> {
     const workspaceId = scope.workspaceId;
     const stored = await runInWorkspaceContext(scope, (db) => ProseBaselineRepository.find(db, workspaceId, bookId));
     if (stored && now.getTime() - stored.computedAt.getTime() < PROSE_BASELINE_MAX_AGE_MS) {
@@ -111,7 +111,7 @@ export async function executeProseCheck(payload: { workspaceId: string; sceneId:
         return { outcome: 'RATE_LIMITED', findings: 0 };
     }
     const result = await servedWorkspace('prose-check', { workspaceId, sceneId }, async () => {
-        const scope = { workspaceId, requestId: randomUUID() };
+        const scope = jobScope(workspaceId);
         // 1. READ.
         const read = await runInWorkspaceContext(scope, async (db) => {
             const scene = await ProseCheckRepository.sceneForCheck(db, workspaceId, sceneId);

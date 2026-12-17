@@ -110,6 +110,12 @@ export const AiCallRepository = {
      * reading and the deep continuity check) have charged since `since` (their records) and still hold (their live
      * reservations, but `exceptCallId`'s), for the workspace (Phase 4.2, D28 addendum: the deep continuity check's
      * nightly share). Read under `lockSpend` when it decides a reservation.
+     *
+     * Read in the CALLER's book scope (issue #111): `AiCallLog` carries a `bookId`, so under a collaborator's context
+     * the database counts only its granted books' calls (and those of no book) and this UNDER-counts the workspace's
+     * spend, as `bookWritability`'s book count would. Its callers are the nightly jobs, which act as a full member
+     * (`actorFor` skips collaborators) and so read the whole workspace; a collaborator-scoped caller would need the
+     * spend read under the job's scope instead.
      */
     async purposeSpendSince(db: Db, workspaceId: string, purpose: string | readonly string[], since: Date, now: Date, exceptCallId?: string): Promise<{ chargedMicroUsd: number; reservedMicroUsd: number }> {
         const purposes = typeof purpose === 'string' ? purpose : { in: [...purpose] };

@@ -33,6 +33,7 @@
  *
  * Every write is audited (ids and counts); audit last.
  */
+import { systemBookScope } from '@/lib/db/book-scope';
 import { JobCursorRepository, workspaceJobCursorNames } from '@/app-layer/repositories/job-cursor.repository';
 import type { UserRequestContext } from '@/app-layer/context';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
@@ -194,7 +195,8 @@ export async function restoreWorkspace(ctx: UserRequestContext, workspaceId: unk
         return (await WorkspaceDeletionRepository.restorableForOwner(db, ctx.userId, cutoff)).some((w) => w.id === id);
     });
     if (!ownerOf) throw new NotFoundError('Workspace not found.');
-    const scope = { workspaceId: id, userId: ctx.userId, requestId: ctx.requestId };
+    // An OWNER the discovery above verified (issue #111: `WORKSPACE_RESTORE`; the database holds it to the membership).
+    const scope = { workspaceId: id, userId: ctx.userId, requestId: ctx.requestId, bookScope: systemBookScope('WORKSPACE_RESTORE') };
     const restored = await runInWorkspaceContext(scope, async (db) => {
         await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'workspace-owner:' + id}))`;
         const me = await MembershipRepository.findForUser(db, id, ctx.userId);

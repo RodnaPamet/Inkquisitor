@@ -10,7 +10,7 @@ when the application is right). This page is the guide to the first layer.
 | Piece | What it is |
 |---|---|
 | `app_user` | A `NOLOGIN` role. Every workspace transaction runs as it. |
-| `runInWorkspaceContext(ctx, fn)` | `src/lib/db/rls-middleware.ts`. Opens a transaction, `SET LOCAL ROLE app_user`, `set_config('app.workspace_id', …, true)` and `app.request_id`. Transaction-scoped, so safe under PgBouncer's transaction pooling. |
+| `runInWorkspaceContext(ctx, fn)` | `src/lib/db/rls-middleware.ts`. Opens a transaction, `SET LOCAL ROLE app_user`, `set_config('app.workspace_id', …, true)`, `app.book_scope` and `app.user_id` (the context's book scope and person, below) and `app.request_id`. Transaction-scoped, so safe under PgBouncer's transaction pooling. |
 | `workspace_isolation` | One policy per workspace-scoped table, `USING` and `WITH CHECK` on `"workspaceId" = current_setting('app.workspace_id', true)` (`Workspace` itself on `"id"`). A row is visible, insertable and updatable only in its own workspace's transaction. One policy, not a separate insert sibling: a second permissive policy is OR'd with the first and could open it. |
 | `superuser_bypass` | `USING (current_setting('role') != 'app_user')`. Every connection that has not switched role — migrations, and the plain client in sign-in, sign-up and the membership gate — sees every row. |
 | `FORCE ROW LEVEL SECURITY` | The table owner is bound by the policies too, so the bypass is the policy above and nothing implicit. A superuser skips RLS whatever FORCE says, which is why the context switches ROLE. |
@@ -61,6 +61,70 @@ vector for a question that does not exist (`vector_embedding_require_source`).
 
 With no workspace bound, `app_user` sees nothing: the policy compares with
 `NULL` and fails closed.
+
+## Book scope (issue #111)
+
+Row-level security isolates workspaces; a collaborator (Phase 7.3, D46) is
+also held to the books its membership was granted. The application asks that
+at its seams (`getWorkspaceCtx`, `requireBook` and its siblings,
+`src/app-layer/policies/book-scope.policy.ts`). Every workspace context also
+STATES its book scope, and every workspace transaction binds it, so the
+database can hold the scope too: the policies that read the settings are the
+second of two deploys (below).
+
+### The type: a scope every context must state
+
+`WorkspaceRequestContext.bookScope` (and the `WorkspaceScope` that
+`runInWorkspaceContext` takes) is a REQUIRED `BookScope`
+(`src/lib/db/book-scope.ts`), so a context built without one fails `tsc`:
+
+| `BookScope` | Built by | `app.book_scope` |
+|---|---|---|
+| `{ kind: 'ALL_BOOKS', reason: 'FULL_MEMBER' }` | `fullMemberBookScope(membership)`, called ONLY by `src/app-layer/member-context.ts`, which throws for a collaborator membership; the membership is the DATABASE row (`membershipBookScope`) | `*` |
+| `{ kind: 'ALL_BOOKS', reason: 'JOB' }` | `jobScope(workspaceId)` (`rls-middleware.ts`): a job acting for the workspace, never for a person | `*` |
+| `{ kind: 'ALL_BOOKS', reason: 'WORKSPACE_PROVISIONING' }` | `bindWorkspaceInTransaction` (sign-up) | `*` |
+| `{ kind: 'ALL_BOOKS', reason: 'WORKSPACE_RESTORE' }` | the workspace restore (`workspace-deletion.ts`) | `*` |
+| `{ kind: 'BOOKS', ids }` | `booksScope(ids)`: a collaborator's grants (`membershipBookScope`), a share link's one book, an invitation's books at redemption | the ids, comma-joined; `''` for none |
+
+`tests/guards/book-scope-construction.test.ts` holds the constructors to
+those files (the `'ALL_BOOKS'` literal appears only in `book-scope.ts`, and no
+context is cast into shape). `bookScopeSetting` checks the value again at run
+time, BEFORE a transaction opens: a missing scope, an unknown kind or reason, a
+`JOB` scope that names a user, and any id that is not a book id's shape
+(`BOOK_ID_SHAPE`: no comma, no `*`, no space) are refused (`BookScopeError`),
+never bound as something wider.
+
+### The settings
+
+`runInWorkspaceContext` binds, transaction-local, beside `app.workspace_id`:
+
+- `app.book_scope`: what the context claims, `*` for every book, the ids
+  comma-joined, `''` for none;
+- `app.user_id`: the person the context acts for, `''` for none (a job, a
+  share link, an invitation's redemption, which binds no person because the
+  membership does not exist yet).
+
+It also sets `jit` off for the transaction: the policies of deploy 2 add
+subqueries whose estimated cost the planner multiplies by a scan's rows, and
+past `jit_above_cost` PostgreSQL spends seconds compiling a statement that
+runs in milliseconds. These are short statements JIT never speeds up.
+
+`tests/integration/book-scope-binding.test.ts` holds what each kind of
+context binds and every refusal above.
+
+### Shipped in two deploys
+
+The policies (`book_scope`, one RESTRICTIVE policy per book-scoped table,
+over a scope the database computes from the claim and the acting person's
+membership, so a `*` that arrives for a collaborator is narrowed to its
+grants) make an unset `app.book_scope` see no book row, and the release before
+#111 never sets it. Because an apply runs `prisma migrate deploy` before the
+new containers start, this release binds the settings and adds no policy
+(deploy 1); the migration `20261219120000_book_scope_backstop` adds them in
+deploy 2, once deploy 1 is serving. Until then the application's checks are
+the only layer. Rolling back past deploy 1 needs the policies dropped first,
+by a forward migration in a NEW release that is applied and serving before
+the rollback (a rollback runs no migration; `docs/deployment.md`, "Releasing").
 
 ## Vectors are derivatives of encrypted text (Phase 4.H-a)
 

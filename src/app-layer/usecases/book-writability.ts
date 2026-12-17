@@ -34,7 +34,7 @@ import { env } from '@/env';
 import type { BillingEnvRecord } from '@/lib/billing/billing-config';
 import { bookReadOnlyDetails } from '@/lib/billing/plan-refusal';
 import { planAllowing, planLimit, type Plan } from '@/lib/billing/plans';
-import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
+import { runInWorkspaceContext, type BookScope, type PrismaTx } from '@/lib/db/rls-middleware';
 import { ForbiddenError, NotFoundError } from '@/lib/errors/types';
 import { effectivePlanIn } from './entitlements';
 
@@ -58,6 +58,11 @@ export async function bookWritability(db: PrismaTx, workspaceId: string, e: Bill
     const plan = await effectivePlanIn(db, workspaceId, e);
     const allows = planLimit(plan, 'BOOKS');
     if (allows === null) return { withinPlan: true, plan };
+    // The counts below are the WORKSPACE's, read in the caller's transaction, and a collaborator's transaction sees only
+    // its granted books (issue #111). They are never made for one: a collaborator acts only on a plan that includes
+    // COLLABORATORS, and every such plan has no book limit, so the line above returned (held by
+    // tests/unit/billing/plans.test.ts). A plan that ever gives collaborators a book limit must read these outside the
+    // book scope.
     const current = await BookRepository.countLive(db, workspaceId);
     if (current <= allows) return { withinPlan: true, plan };
     const chosen = await BookWritableChoiceRepository.chosenLive(db, workspaceId, allows);
@@ -99,7 +104,7 @@ export async function assertNotSampleBook(db: PrismaTx, ctx: { workspaceId: stri
  * holders take none of them before theirs), then refuse 403 BOOK_READ_ONLY_ON_PLAN when the book is past the plan's
  * limit and not among the writable ones.
  */
-export async function assertBookWritable(db: PrismaTx, ctx: { workspaceId: string; bookScope?: readonly string[] | null }, bookId: string, e: BillingEnvRecord = env): Promise<void> {
+export async function assertBookWritable(db: PrismaTx, ctx: { workspaceId: string; bookScope: BookScope }, bookId: string, e: BillingEnvRecord = env): Promise<void> {
     await BookRepository.lockBookCountShared(db, ctx.workspaceId);
     // Phase 7.3 (D46): a collaborator writes only its granted books (after the lock: the lock stays the first statement).
     assertBookInScope(ctx, bookId);

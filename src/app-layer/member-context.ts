@@ -8,7 +8,9 @@
  */
 import type { WorkspaceRequestContext, WorkspaceRole } from './types';
 import { permissionsFor } from '@/lib/permissions';
-import { isCollaboratorKind } from '@/lib/collaboration/vocabulary';
+import { isCollaboratorKind, type CollaboratorKind } from '@/lib/collaboration/vocabulary';
+import { booksScope, fullMemberBookScope, type BookScope } from '@/lib/db/book-scope';
+import type { WorkspaceScope } from '@/lib/db/rls-middleware';
 
 export interface MembershipFacts {
     role: WorkspaceRole;
@@ -16,14 +18,36 @@ export interface MembershipFacts {
     bookGrants?: ReadonlyArray<{ bookId: string }>;
 }
 
-export function memberContext(base: { requestId: string; userId: string; workspaceId: string; workspaceSlug: string }, membership: MembershipFacts): WorkspaceRequestContext {
+function collaboratorKindOf(membership: Pick<MembershipFacts, 'collaboratorKind'>): CollaboratorKind | null {
     const kind = isCollaboratorKind(membership.collaboratorKind) ? membership.collaboratorKind : null;
     if (membership.collaboratorKind && !kind) throw new Error('Unknown collaborator kind on a membership.');
+    return kind;
+}
+
+/**
+ * The book scope of a membership row as read (issue #111): every book only for a row that names no collaborator kind;
+ * a collaborator's grants otherwise, and a collaborator whose grants were not read reaches none (never every book).
+ */
+export function membershipBookScope(membership: Pick<MembershipFacts, 'collaboratorKind' | 'bookGrants'>): BookScope {
+    return collaboratorKindOf(membership) ? booksScope((membership.bookGrants ?? []).map((g) => g.bookId)) : fullMemberBookScope(membership);
+}
+
+/**
+ * A transaction scope acting for a member, for a job that reads on one member's behalf without a full context (the
+ * lifecycle email's reminder): the member's own book scope, and the member as the acting person, whom the database
+ * holds that scope to.
+ */
+export function memberScope(base: { requestId: string; userId: string; workspaceId: string }, membership: Pick<MembershipFacts, 'collaboratorKind' | 'bookGrants'>): WorkspaceScope {
+    return { ...base, bookScope: membershipBookScope(membership) };
+}
+
+export function memberContext(base: { requestId: string; userId: string; workspaceId: string; workspaceSlug: string }, membership: MembershipFacts): WorkspaceRequestContext {
+    const kind = collaboratorKindOf(membership);
     return {
         ...base,
         role: membership.role,
         permissions: permissionsFor(membership.role, kind),
         collaboratorKind: kind,
-        bookScope: kind ? (membership.bookGrants ?? []).map((g) => g.bookId) : null,
+        bookScope: membershipBookScope(membership),
     };
 }
