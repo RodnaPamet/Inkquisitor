@@ -70,6 +70,11 @@ export function planNight<F extends PlannedFact>(input: {
     budget: number;
     /** A call's worst case over these facts. */
     worst: (facts: readonly F[]) => number;
+    /**
+     * Reasoning roadmap I1: picks an oversized subject's facts for its call, in the order a halving should keep them
+     * (at most `maxFacts` are used). Absent — as in production, which does not pass it — the newest `maxFacts`.
+     */
+    selectOversized?: (facts: readonly F[], maxFacts: number) => F[];
 }): NightPlan<F> {
     const sorted = [...input.subjects].filter((s) => s.facts.length > 0).sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
     const pending = input.cursor === null ? sorted : sorted.filter((s) => s.key > input.cursor!);
@@ -86,7 +91,9 @@ export function planNight<F extends PlannedFact>(input: {
             const s = pending[i];
             if (s.facts.length > input.maxFacts) {
                 if (keys.length > 0) break;
-                const newest = [...s.facts].sort((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? -1 : 1)).slice(0, input.maxFacts);
+                const newest = input.selectOversized
+                    ? input.selectOversized(s.facts, input.maxFacts).slice(0, input.maxFacts)
+                    : [...s.facts].sort((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? -1 : 1)).slice(0, input.maxFacts);
                 keys = [s.key];
                 facts = newest;
                 i++;
