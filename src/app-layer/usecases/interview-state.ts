@@ -146,6 +146,11 @@ export interface InterviewState {
      * author text, sent only as the fenced `scene-text` data block, context for the card — never written anywhere.
      */
     sceneText?: string;
+    /**
+     * #55 item 4: the proposal of the beat a BETWEEN session's slot holds now (pending or accepted), or null. Only the
+     * PENDING field proposals naming it hold the beat's fields (D30).
+     */
+    slotBeatProposalId: string | null;
 }
 
 export async function requireSession(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, sessionId: string): Promise<SessionRow> {
@@ -332,7 +337,7 @@ async function pendingSubject(db: PrismaTx, ctx: WorkspaceRequestContext, sessio
     };
     const checks: AlreadyAnsweredCheck[] = session.slotAct && getFieldDef(kind, 'act') ? [refsCheck('between-slot', [{ elementId: PENDING_SUBJECT_ID, fieldKey: 'act' }])] : [];
     const related = [after, before].map((e) => ({ kind: e.kind as BibleKind, name: e.name, summary: contextOf(e) }));
-    return { element, checks, related, cleared: beat?.cleared ?? new Map<string, Set<string>>() };
+    return { element, checks, related, cleared: beat?.cleared ?? new Map<string, Set<string>>(), beatProposalId: beat?.proposalId ?? null };
 }
 
 /** Phase 5.3: a scene interview's scene text is sent at most this long (characters of its plain text). */
@@ -462,6 +467,7 @@ export async function loadInterviewState(db: PrismaTx, ctx: WorkspaceRequestCont
         ...(weakPoints ? { weakPoints } : {}),
         ...(scene ? { sceneText: scene.sceneText } : {}),
         elements,
+        slotBeatProposalId: pending?.beatProposalId ?? null,
         checks: [...(pending?.checks ?? []), sourceCheck, bibleCheck],
         scopeTruncated: scope.truncated,
         questions,

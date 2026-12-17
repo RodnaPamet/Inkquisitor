@@ -264,13 +264,14 @@ export const EnrichmentProposalRepository = {
         db: Db,
         workspaceId: string,
         bookId: string,
-        subjects: { elementIds: readonly string[]; relationIds: readonly string[]; sceneIds?: readonly string[]; slotBeatSessionId?: string | null },
+        subjects: { elementIds: readonly string[]; relationIds: readonly string[]; sceneIds?: readonly string[]; slotBeatProposalId?: string | null },
         take: number,
     ) {
         const or: Prisma.EnrichmentProposalWhereInput[] = [];
-        // #55 item 4: a field of a BETWEEN session's beat with an ADD proposal for it still to decide (named by the
-        // beat's proposal, `targetProposalId`, no element) is held like an element's field.
-        if (subjects.slotBeatSessionId) or.push({ kind: 'FIELD', sessionId: subjects.slotBeatSessionId, targetProposalId: { not: null } });
+        // #55 item 4: a field of a BETWEEN session's beat with an ADD proposal for it still to decide is held like an
+        // element's field — only one naming the beat the slot holds NOW (`targetProposalId`): a rejected or deleted
+        // beat's leftovers can never be accepted (409 END_GONE) and must not hold the next beat's fields.
+        if (subjects.slotBeatProposalId) or.push({ kind: 'FIELD', targetProposalId: subjects.slotBeatProposalId });
         // Phase 5.3: a scene card's field with a pending proposal is held as an element's is.
         if (subjects.sceneIds && subjects.sceneIds.length > 0) or.push({ kind: 'SCENE_CARD_FIELD', sceneId: { in: [...subjects.sceneIds] } });
         if (subjects.elementIds.length > 0) {

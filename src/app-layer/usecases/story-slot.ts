@@ -30,6 +30,7 @@ import type { BibleKind } from '@/lib/bible/kinds';
 import { compareRanks } from '@/lib/bible/story-order';
 import { decodeFieldValue, type FieldValue } from '@/lib/bible/field-values';
 import { decodeNewElementFields } from '@/lib/enrichment/storage';
+import { logger } from '@/lib/observability/logger';
 import { actsOf, readPlacedOrder } from './bible-order';
 
 /** The kind a BETWEEN session's element not yet created takes: a plot beat (the plot board's slots). */
@@ -184,8 +185,8 @@ export interface SlotBeat {
      * Fields this session put on the beat's element (its proposal's first fields, its accepted field proposals) that
      * the element no longer holds, each with the answers that were USED UP putting it there: the ones its proposal
      * cites (#55 item 4). The author cleared the field, so those answers no longer touch it and it is asked again;
-     * an answer given since (to the question asking it again, skipped, deferred or answered) still touches it, as any
-     * answer does. Empty before the beat is accepted.
+     * any answer those proposals did not cite (the one to the question asking it again, skipped, deferred or
+     * answered, included) still touches it, as any answer does. Empty before the beat is accepted.
      */
     cleared: Map<string, Set<string>>;
 }
@@ -219,7 +220,14 @@ export async function slotBeat(db: PrismaTx, ctx: WorkspaceRequestContext, sessi
         }
         const gone = givenBy.filter((g) => !fields.has(g.key));
         if (gone.length > 0) {
-            const citations = await EnrichmentProposalRepository.citationsOf(db, ctx.workspaceId, session.id, [...new Set(gone.map((g) => g.proposalId))], BEAT_CITATIONS_MAX);
+            const proposalIds = [...new Set(gone.map((g) => g.proposalId))];
+            const read = await EnrichmentProposalRepository.citationsOf(db, ctx.workspaceId, session.id, proposalIds, BEAT_CITATIONS_MAX + 1);
+            const citations = read.slice(0, BEAT_CITATIONS_MAX);
+            // A cut is named, never silent: an answer past it stays touching its field, so the field waits rather than
+            // being asked again.
+            if (read.length > BEAT_CITATIONS_MAX) {
+                logger.warn('interview.slot_beat_citations_cut', { component: 'interview', sessionId: session.id, proposals: proposalIds.length, read: BEAT_CITATIONS_MAX });
+            }
             for (const g of gone) {
                 const used = cleared.get(g.key) ?? new Set<string>();
                 for (const c of citations) if (c.proposalId === g.proposalId) used.add(c.answerId);

@@ -23,6 +23,10 @@ import { moveElementInOrder } from '@/app-layer/usecases/bible-order';
 import { answerQuestion, skipQuestion } from '@/app-layer/usecases/interview-answers';
 import { fieldHoldsFor } from '@/app-layer/usecases/interview-generators';
 import { runInWorkspaceContext } from '@/lib/db/rls-middleware';
+import { EnrichmentProposalRepository } from '@/app-layer/repositories/enrichment.repository';
+import { InterviewSessionRepository } from '@/app-layer/repositories/interview.repository';
+import { frontierOf, loadInterviewState } from '@/app-layer/usecases/interview-state';
+import type { QuestionGenerator } from '@/lib/interview/generator';
 import { refKey } from '@/lib/interview/frontier';
 import { nextRound, startInterview } from '@/app-layer/usecases/interviews';
 import { closeRoundAndReconcile } from '@/app-layer/usecases/enrichment-reconcile';
@@ -284,7 +288,8 @@ describe('a field the author clears on the accepted beat (#55 item 4)', () => {
             return [];
         }
         const view = await nextRound(at.ctx, at.bookId, at.sessionId, deps);
-        return view.round ? view.round.questions.flatMap((q) => q.targetsFieldKeys) : [];
+        // A stopped session answers with its last round, which is not a new one.
+        return view.round && view.round.number > at.round2.round!.number ? view.round.questions.flatMap((q) => q.targetsFieldKeys) : [];
     };
 
     it('asked again and skipped: it is not asked a third time (a skip touches it, as any skip does)', async () => {
@@ -300,7 +305,7 @@ describe('a field the author clears on the accepted beat (#55 item 4)', () => {
         expect(pending).toHaveLength(1);
         expect(pending[0]).toMatchObject({ targetProposalId: at.beat.id, elementId: null });
         // The proposal itself holds the field (D30), whatever the session's answers say.
-        const holds = await runInWorkspaceContext(at.ctx, (db) => fieldHoldsFor(db, at.ctx, at.bookId, { elementIds: [], relationIds: [], pairs: [], slotBeatSessionId: at.sessionId }));
+        const holds = await runInWorkspaceContext(at.ctx, (db) => fieldHoldsFor(db, at.ctx, at.bookId, { elementIds: [], relationIds: [], pairs: [], slotBeatProposalId: at.beat.id }));
         expect(holds.has(refKey({ elementId: PENDING_SUBJECT_ID, fieldKey: at.cleared }))).toBe(true);
         expect(await askedNext(at, closed)).not.toContain(at.cleared);
     });
@@ -310,9 +315,99 @@ describe('a field the author clears on the accepted beat (#55 item 4)', () => {
         const closed = await closeSkipping(at, at.round2, []);
         const pending = await prisma.enrichmentProposal.findFirstOrThrow({ where: { sessionId: at.sessionId, kind: 'FIELD', fieldKey: at.cleared, status: 'PENDING' } });
         await rejectProposal(at.ctx, at.bookId, at.sessionId, pending.id);
-        const holds = await runInWorkspaceContext(at.ctx, (db) => fieldHoldsFor(db, at.ctx, at.bookId, { elementIds: [], relationIds: [], pairs: [], slotBeatSessionId: at.sessionId }));
+        const holds = await runInWorkspaceContext(at.ctx, (db) => fieldHoldsFor(db, at.ctx, at.bookId, { elementIds: [], relationIds: [], pairs: [], slotBeatProposalId: at.beat.id }));
         expect(holds.has(refKey({ elementId: PENDING_SUBJECT_ID, fieldKey: at.cleared }))).toBe(false);
         expect(await askedNext(at, closed)).not.toContain(at.cleared);
+    });
+
+    /**
+     * A PENDING field proposal for `fieldKey`, naming `targetProposalId`, that cites `answerIds`: written as reconcile
+     * writes one (`EnrichmentProposalRepository.create`, sealed in the workspace's context).
+     */
+    async function pendingFieldProposal(at: Awaited<ReturnType<typeof beatProposed>>, targetProposalId: string, fieldKey: string, answerIds: readonly string[]) {
+        return runInWorkspaceContext(at.ctx, (db) =>
+            EnrichmentProposalRepository.create(
+                db,
+                at.ctx.workspaceId,
+                { bookId: at.bookId, sessionId: at.sessionId, roundId: at.beat.roundId, kind: 'FIELD', elementId: null, fieldKey, operation: 'ADD', proposedValue: JSON.stringify('The ferry bell rings twice'), baseVersion: null, newKind: null, newName: null, newSummary: null, flags: [], targetProposalId },
+                answerIds,
+            ),
+        );
+    }
+
+    /** The fields a NEW round asks (`nextRound` answers a stopped session with its last round, which is not new). */
+    const newlyAsked = (view: View, after: number) => (view.round && view.round.number > after ? view.round.questions.flatMap((q) => q.targetsFieldKeys) : []);
+
+    /** The answers a proposal cites. */
+    const citedBy = async (proposalId: string) => (await prisma.enrichmentCitation.findMany({ where: { proposalId } })).map((c) => c.answerId);
+
+    /** The beat accepted and one of its fields cleared, its used-up answers (the beat's citations) touching it no more. */
+    async function clearedOnly() {
+        const at = await beatProposed();
+        const made = await acceptProposal(at.ctx, at.bookId, at.sessionId, at.beat.id, {});
+        const cleared = at.held.find((k) => k !== 'act')!;
+        const element = await getElement(at.ctx, at.bookId, made.elementId!);
+        await updateElementFields(at.ctx, at.bookId, made.elementId!, { baseVersion: element.versionNumber, fields: [{ key: cleared, value: null }] });
+        return { ...at, cleared, usedUp: await citedBy(at.beat.id) };
+    }
+
+    it('the hold alone keeps it from being asked while its proposal waits, at planning (N-c)', async () => {
+        const at = await clearedOnly();
+        // A proposal for the cleared field citing only the USED-UP answers: no answer touches the field, the hold alone does.
+        await pendingFieldProposal(at, at.beat.id, at.cleared, at.usedUp);
+        const round2 = await nextRound(at.ctx, at.bookId, at.sessionId, deps);
+        expect(newlyAsked(round2, 1)).not.toContain(at.cleared);
+        // With nothing else left, the session waits on the author's decision (D30), it does not ask.
+        if (newlyAsked(round2, 1).length === 0) expect(round2.session).toMatchObject({ status: 'PAUSED', stopReason: 'AWAITING_DECISIONS' });
+    });
+
+    it('the hold alone keeps it from being asked when its proposal arrives while the round is worded, at persist (N-c)', async () => {
+        const at = await clearedOnly();
+        const inner = fakeGenerator();
+        let raised = false;
+        // The proposal lands between the plan and the persist (another tab's reconcile, say).
+        const generator: QuestionGenerator = {
+            unavailableReason: () => null,
+            async generateCandidates(request) {
+                if (!raised) {
+                    raised = true;
+                    await pendingFieldProposal(at, at.beat.id, at.cleared, at.usedUp);
+                }
+                return inner.generateCandidates(request);
+            },
+        };
+        const round2 = await nextRound(at.ctx, at.bookId, at.sessionId, { ...deps, generator });
+        // It was planned (the generator was asked to word it), then dropped at persist.
+        expect(inner.calls.some((c) => JSON.stringify(c).includes(at.cleared))).toBe(true);
+        expect(newlyAsked(round2, 1)).not.toContain(at.cleared);
+    });
+
+    it('a rejected beat’s leftover field proposals hold nothing once another beat holds the slot (S-a)', async () => {
+        const at = await beatProposed();
+        // The field round 2 would ask first: open, and no answer of the session touches it.
+        const askable = await runInWorkspaceContext(at.ctx, async (db) => {
+            const session = (await InterviewSessionRepository.find(db, at.ctx.workspaceId, at.bookId, at.sessionId))!;
+            return frontierOf(await loadInterviewState(db, at.ctx, session), session.depth).frontier.find((e) => e.elementId === PENDING_SUBJECT_ID)!.fieldKey;
+        });
+        // B1's leftover: a field proposal for it, still PENDING after B1 is rejected (it can never be accepted: END_GONE).
+        await pendingFieldProposal(at, at.beat.id, askable, (await citedBy(at.beat.id)).slice(0, 1));
+        await rejectProposal(at.ctx, at.bookId, at.sessionId, at.beat.id);
+        // B2: another beat for the same slot, the slot's holder now.
+        const b1Citations = await citedBy(at.beat.id);
+        const b1Value = await runInWorkspaceContext(at.ctx, async (db) => (await db.enrichmentProposal.findUniqueOrThrow({ where: { id: at.beat.id }, select: { proposedValue: true } })).proposedValue);
+        const b2 = await runInWorkspaceContext(at.ctx, (db) =>
+            EnrichmentProposalRepository.create(
+                db,
+                at.ctx.workspaceId,
+                { bookId: at.bookId, sessionId: at.sessionId, roundId: at.beat.roundId, kind: 'NEW_ELEMENT', elementId: null, fieldKey: null, operation: null, proposedValue: b1Value, baseVersion: null, newKind: 'PLOT_BEAT', newName: 'The quay goes dark', newSummary: null, flags: [], fillsSlot: true },
+                b1Citations,
+            ),
+        );
+
+        const holds = await runInWorkspaceContext(at.ctx, (db) => fieldHoldsFor(db, at.ctx, at.bookId, { elementIds: [], relationIds: [], pairs: [], slotBeatProposalId: b2.id }));
+        expect(holds.has(refKey({ elementId: PENDING_SUBJECT_ID, fieldKey: askable }))).toBe(false);
+        const round2 = await nextRound(at.ctx, at.bookId, at.sessionId, deps);
+        expect(newlyAsked(round2, 1)).toContain(askable);
     });
 
     it('before the beat is accepted nothing changes: its proposal’s first fields are never asked', async () => {

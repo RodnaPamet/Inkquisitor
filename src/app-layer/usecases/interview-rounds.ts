@@ -969,7 +969,7 @@ async function stillAskable(db: PrismaTx, ctx: WorkspaceRequestContext, session:
         elementIds: [...holdIds.elementIds],
         relationIds: [...holdIds.relationIds],
         pairs,
-        slotBeatSessionId: questions.some((q) => q.elementId === PENDING_SUBJECT_ID) ? session.id : null,
+        slotBeatProposalId: questions.some((q) => q.elementId === PENDING_SUBJECT_ID) ? now.slotBeatProposalId : null,
     });
     return questions.filter((q) => {
         if (q.targetsFieldKeys.some((k) => holds.has(refKey({ elementId: q.elementId, fieldKey: k })))) return false;

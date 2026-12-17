@@ -1719,8 +1719,9 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   what its proposal fills counted as stored (rule 5) and never challenged — once
   accepted, its element's fields as they stand instead: a field the author
   clears there is asked again, the answers its proposals cited no longer touching
-  it (any answer given since still does), and a PENDING field proposal naming
-  the beat's proposal holds its field (D30); reconcile proposes those fields as
+  it (any answer the proposals did not cite still does), and a PENDING field
+  proposal naming the beat the slot holds NOW holds its field (D30; a rejected
+  or deleted beat's leftovers hold nothing); reconcile proposes those fields as
   ADD-only FIELD proposals naming the beat's proposal (`targetProposalId`, no
   element, no base version; anything but ADD refused `SLOT_BEAT_ADD_ONLY`),
   accepted only after the beat (409 END_NOT_CREATED; a rejected beat or a

@@ -227,7 +227,7 @@ export async function loadGeneratorInputs(
 
     // HOLD FOLLOW-UPS (owner decision 2026-11-26, A): a field whose proposed change the author has not decided yet is
     // asked about by no generator until they decide it; a pair with a new relation pending between them likewise.
-    const heldByProposals = await fieldHoldsFor(db, ctx, session.bookId, { elementIds, relationIds, pairs, slotBeatSessionId: session.scope === 'BETWEEN' ? session.id : null });
+    const heldByProposals = await fieldHoldsFor(db, ctx, session.bookId, { elementIds, relationIds, pairs, slotBeatProposalId: state.slotBeatProposalId });
 
     return { depth: session.depth, detail: session.detail, enabled, subjects: state.elements, frontier, ladder: { answered, askedInSession }, factsHeld, pairs, pendingFacts, continuity, heldByProposals, historyCut };
 }
@@ -270,8 +270,8 @@ export async function fieldHoldsFor(
         elementIds: readonly string[];
         relationIds: readonly string[];
         pairs: ReadonlyArray<Pick<PairInput, 'firstElementId' | 'secondElementId'>>;
-        /** #55 item 4: a BETWEEN session, whose beat's PENDING field proposals hold its fields (under `PENDING_SUBJECT_ID`). */
-        slotBeatSessionId?: string | null;
+        /** #55 item 4: the beat a BETWEEN session's slot holds now, whose PENDING field proposals hold its fields (under `PENDING_SUBJECT_ID`). */
+        slotBeatProposalId?: string | null;
     },
 ): Promise<Set<string>> {
     const held = new Set<string>();
@@ -282,7 +282,7 @@ export async function fieldHoldsFor(
         db,
         ctx.workspaceId,
         bookId,
-        { elementIds, relationIds: subjects.relationIds, sceneIds, slotBeatSessionId: subjects.slotBeatSessionId ?? null },
+        { elementIds, relationIds: subjects.relationIds, sceneIds, slotBeatProposalId: subjects.slotBeatProposalId ?? null },
         PENDING_PROPOSALS_READ_MAX,
     );
     for (const p of proposals) {
