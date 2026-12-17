@@ -719,30 +719,29 @@ export const BibleRelationFieldRepository = {
         });
     },
 
-    /** The book's relation fields, decrypted, oldest relation first, for word search (Phase 3.3 over 3.4). `take` bounds it. */
     /**
      * The book's relation fields word search reads, with each value's stored
      * bytes and not the value (Phase 3.H, #48 item 1), and what search needs
      * of the relation: its ends, its type and its declaring end's kind. In
      * (relation, template order); `take` bounds it.
      *
-     * Driven from the BOOK's relations (the (workspaceId, bookId) index), and
-     * each relation's fields and its declaring end are read PER RELATION by
-     * key, through `LATERAL … OFFSET 0` probes (issue #149). Written as a
-     * plain three-way join, every table shares the constant workspace id, so
-     * its plan rested on the statistics: for a book they did not know yet
-     * (rows added after the last ANALYZE), each table was estimated at one
-     * row and the planner chose nested loops that scanned the workspace's
-     * relations and elements once per field — 6,000 fields of one book took
-     * 5 s, 24 million rows read and thrown away. The `OFFSET 0` keeps each
-     * probe from being flattened back into that join, and each probe names
-     * ONLY its key (`relationId`, the element's `id`): given the workspace
-     * too, a probe on such statistics could take a workspace-led index and
-     * filter the key per row, the same scan once per field. The foreign keys
-     * keep a relation's fields and its declaring end in its workspace, and
-     * row-level security applies to every probe. So the read is one index
-     * probe per relation and per field whatever the estimate
-     * (`tests/integration/search-plan.test.ts`).
+     * The statement starts from the book's relations (filtered by workspace and
+     * book) and reads each relation's fields and its declaring end PER
+     * RELATION, by key, through `LATERAL … OFFSET 0` probes (issue #149).
+     * Written as a plain three-way join, every table shared the constant
+     * workspace id, so its plan rested on the statistics: for a book they did
+     * not know yet (rows added after the last ANALYZE), each table was
+     * estimated at one row and the planner chose nested loops that scanned the
+     * workspace's relations and elements once per field — 6,000 fields of one
+     * book took 5 s, 24 million rows read and thrown away. The `OFFSET 0` keeps
+     * each probe from being flattened back into that join, and each probe
+     * names ONLY its key (`relationId`, the element's `id`): given the
+     * workspace too, a probe on such statistics could take a workspace-led
+     * index and filter the key per row, the same scan once per field. Nothing
+     * is lost by leaving the workspace out of a probe: the composite foreign
+     * keys hold a relation's fields in its workspace and its ends in its book.
+     * So the read is one index probe per relation and per field
+     * whatever the estimate (`tests/integration/search-plan.test.ts`).
      */
     async bytesForBookSearch(
         db: Db,

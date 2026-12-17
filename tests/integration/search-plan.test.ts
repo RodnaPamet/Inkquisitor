@@ -12,8 +12,9 @@
  * autoanalyze can see the rows before the search runs (they are not committed), so the statistics are stale by
  * construction, and the test first proves they are (the planner's estimate of the book's relation fields is a small
  * fraction of what is there). Then it COUNTS the work of `readSearchDocuments` — every heap tuple and index entry the
- * statements read from the tables it reads, from the transaction's own statistics (`pg_stat_get_xact_*`) — and holds
- * it to a small multiple of the rows the book keeps there. No wall clock decides it.
+ * statements read from each table it reads, from the transaction's own statistics (`pg_stat_get_xact_*`) — and holds
+ * EACH TABLE to a small multiple of the rows it is read for (`budgetOf`), so a table read once per row of another fails
+ * on its own however little it holds beside the rest of the book. No wall clock decides it.
  */
 import { prisma } from '@/lib/db';
 import { createBook } from '@/app-layer/usecases/books';
@@ -31,16 +32,38 @@ afterAll(() => prisma.$disconnect());
 jest.setTimeout(10 * 60 * 1000);
 
 const ELEMENTS = 400;
-const SCENES = 40;
+const SCENES = 120;
 /**
- * The read's whole work at most this many times the rows the book holds: it sizes, then reads in chunks, an element
- * once per relation it declares, and an index scan counts its entry and its heap tuple. Linear, so a plan that reads a
- * table once per row of another (the bug: about 3,000 times over at this size) is far past it.
+ * Each table's reads at most this many times the rows it is read for: the read sizes, then reads (twice over), and an
+ * index scan counts its entry and its heap tuple. The fixed reads come to 2 to 6 times (BibleField the most); the
+ * quadratic plans of #149 to far more — the relation sizing read's relations over a thousand times, the scene sizing
+ * read's cards about one per scene per card.
  */
-const READS_PER_ROW = 10;
+const READS_PER_ROW = 8;
+/**
+ * Whole passes over the rows OTHER workspaces keep in a table, allowed beside it: a statement on one table that the
+ * planner reads by a sequential scan (a small table) reads every workspace's rows once, which is linear and not the
+ * defect. The integration database holds other suites' rows, so the allowance is counted, never assumed zero.
+ */
+const FULL_PASSES = 3;
 
 const TABLES = ['BibleElement', 'BibleField', 'BibleRelation', 'BibleRelationField', 'ManuscriptScene', 'SceneCard'] as const;
 type Table = (typeof TABLES)[number];
+
+/**
+ * The rows each table's reads are FOR: its own rows the book holds, and for `BibleElement` also one per relation field
+ * (the relation sizing read looks up each field's declaring end by key).
+ */
+function readFor(held: Record<Table, number>): Record<Table, number> {
+    return { ...held, BibleElement: held.BibleElement + held.BibleRelationField };
+}
+
+/** Live rows each table holds for other workspaces (as the owning role, before the book exists). */
+async function othersLive(): Promise<Record<Table, number>> {
+    const out = {} as Record<Table, number>;
+    for (const t of TABLES) out[t] = Number((await prisma.$queryRawUnsafe<Array<{ n: bigint }>>(`SELECT count(*) AS n FROM "${t}"`))[0].n);
+    return out;
+}
 
 /** Heap tuples and index entries each table's scans have returned in this transaction so far. */
 async function tuplesRead(db: PrismaTx): Promise<Record<Table, number>> {
@@ -113,6 +136,7 @@ it('reads each table a bounded number of times per row of the book, on statistic
     ).rejects.toThrow('rolled back on purpose');
     // The statistics are taken while this workspace holds no bible, manuscript or card row.
     await prisma.$executeRawUnsafe(`ANALYZE ${TABLES.map((t) => `"${t}"`).join(', ')}`);
+    const others = await othersLive();
 
     await runInWorkspaceContext(
         ctx,
@@ -135,11 +159,15 @@ it('reads each table a bounded number of times per row of the book, on statistic
             for (const kind of ['field', 'summary', 'relationNote', 'relationField', 'sceneText', 'sceneCard']) expect(kinds).toContain(kind);
 
             const work = Object.fromEntries(TABLES.map((t) => [t, after[t] - before[t]])) as Record<Table, number>;
-            process.stderr.write(`search plan: tuples read ${JSON.stringify(work)} for rows held ${JSON.stringify(held)}\n`);
-            const total = TABLES.reduce((n, t) => n + work[t], 0);
-            const rows = TABLES.reduce((n, t) => n + held[t], 0);
-            expect(total).toBeGreaterThan(0);
-            expect({ work, within: total <= READS_PER_ROW * rows }).toEqual({ work, within: true });
+            const readsFor = readFor(held);
+            const ratio = Object.fromEntries(TABLES.map((t) => [t, Number((work[t] / readsFor[t]).toFixed(1))]));
+            process.stderr.write(`search plan: tuples read ${JSON.stringify(work)}; per row read for ${JSON.stringify(ratio)}; other workspaces' rows ${JSON.stringify(others)}\n`);
+            for (const t of TABLES) {
+                // Read at all (a spy of nothing proves nothing), and within its own budget.
+                expect({ table: t, read: work[t] > 0 }).toEqual({ table: t, read: true });
+                const budget = READS_PER_ROW * readsFor[t] + FULL_PASSES * others[t];
+                expect({ table: t, work: work[t], budget, within: work[t] <= budget }).toEqual({ table: t, work: work[t], budget, within: true });
+            }
         },
         { timeout: 5 * 60 * 1000 },
     );
