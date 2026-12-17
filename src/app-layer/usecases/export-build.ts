@@ -40,7 +40,8 @@ import { MembershipRepository } from '@/app-layer/repositories/membership.reposi
 import { WorkspaceRepository } from '@/app-layer/repositories/workspace.repository';
 import { ExportCoverRepository, ExportFileRepository, ExportReadRepository, ExportSnapshotRepository, type ExportRow } from '@/app-layer/repositories/export-file.repository';
 import { renderBiblePdf } from '@/lib/bible/bible-pdf';
-import { runInWorkspaceContext } from '@/lib/db/rls-middleware';
+import { runInWorkspaceContext, jobScope, type WorkspaceScope } from '@/lib/db/rls-middleware';
+import { scopeReachesBook } from '@/lib/db/book-scope';
 import { ValidationError } from '@/lib/errors/types';
 import { bylineFor, type ManuscriptPayload } from '@/lib/export/book-model';
 import { manuscriptDocxSmf } from '@/lib/export/manuscript-docx';
@@ -339,7 +340,7 @@ async function build(ctx: WorkspaceRequestContext, row: ExportRow, options: Expo
 
 // ─── The job ────────────────────────────────────────────────────────
 
-async function fail(ctx: { workspaceId: string; requestId: string; userId?: string }, row: ExportRow, reason: ExportFailureReason, startedMs: number | null, now: Date): Promise<ExportBuildOutcome> {
+async function fail(ctx: WorkspaceScope, row: ExportRow, reason: ExportFailureReason, startedMs: number | null, now: Date): Promise<ExportBuildOutcome> {
     await runInWorkspaceContext(ctx, async (db) => {
         if (await ExportFileRepository.markFailed(db, ctx.workspaceId, row.id, reason, now, startedMs === null ? null : Math.round(performance.now() - startedMs))) {
             await logEvent(ctx, { action: 'EXPORT_FAILED', entityType: 'Export', entityId: row.id, details: { bookId: row.bookId, kind: row.kind, reason } }, { db, actorType: 'SYSTEM' });
@@ -350,7 +351,7 @@ async function fail(ctx: { workspaceId: string; requestId: string; userId?: stri
 
 export async function executeExportBuild(payload: { workspaceId: string; exportId: string }, deps: ExportBuildDeps = {}): Promise<ExportBuildOutcome> {
     const now = deps.now ?? (() => new Date());
-    const scope = { workspaceId: payload.workspaceId, requestId: randomUUID() };
+    const scope = jobScope(payload.workspaceId);
     const storage = deps.storage ?? getStorageProvider();
 
     // 1. The row, the requester's current standing, the claim.
@@ -364,13 +365,16 @@ export async function executeExportBuild(payload: { workspaceId: string; exportI
             slug && membership && row.requestedById
                 ? memberContext({ requestId: scope.requestId, userId: row.requestedById, workspaceId: payload.workspaceId, workspaceSlug: slug }, membership)
                 : null;
-        // A collaborator whose workspace no longer includes collaborators no longer acts (REQUESTER_NOT_PERMITTED).
-        if (ctx && !(await memberMayStillAct(db, ctx))) return { row, ctx: null, book };
+        // A collaborator whose workspace no longer includes collaborators, or whose grants no longer include this book,
+        // no longer acts (REQUESTER_NOT_PERMITTED, recorded under the job's scope: the requester's would not see the row).
+        if (ctx && (!scopeReachesBook(ctx.bookScope, row.bookId) || !(await memberMayStillAct(db, ctx)))) return { row, ctx: null, book };
         return { row, ctx, book };
     });
     if (!claimed) return { ran: false, status: null };
     const { row, book } = claimed;
-    const actor = { ...scope, userId: claimed.ctx?.userId };
+    // The requester's own context when it still has one (the refusal is attributed to them, under their own book
+    // scope); the job's, naming no person, when it has none. Never the job's every-book scope with a person in it.
+    const actor: WorkspaceScope = claimed.ctx ?? scope;
     if (effectiveExportState(row, now().getTime()).status === 'FAILED') return fail(actor, row, 'INTERRUPTED', null, now());
     if (!book) return fail(actor, row, 'BOOK_GONE', null, now());
     const ctx = claimed.ctx;

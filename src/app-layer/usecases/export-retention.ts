@@ -33,7 +33,7 @@ import { logEvent } from '@/app-layer/events/audit';
 import { ExportFileRepository, ExportSnapshotRepository } from '@/app-layer/repositories/export-file.repository';
 import { EXPORT_SNAPSHOT_RETENTION_DAYS } from '@/lib/export/options';
 import { servedWorkspace } from '@/app-layer/jobs/workspace-isolation';
-import { runInWorkspaceContext, runWithoutRls } from '@/lib/db/rls-middleware';
+import { runInWorkspaceContext, runWithoutRls, jobScope } from '@/lib/db/rls-middleware';
 import { logger } from '@/lib/observability/logger';
 import { assertWorkspaceKey, getStorageProvider } from '@/lib/storage';
 import type { StorageProvider } from '@/lib/storage/types';
@@ -61,7 +61,7 @@ export async function runExportRetention(deps: { storage?: StorageProvider; now?
     const workspaceIds = await runWithoutRls({ reason: 'export-retention-discovery' }, (db) => ExportFileRepository.listExpiredWorkspaces(db, now, EXPORT_RETENTION_WORKSPACES_MAX + 1));
     const result: ExportRetentionResult = { workspaces: 0, expired: 0, skipped: 0, interrupted: 0, snapshotsExpired: 0, failedWorkspaces: 0, more: workspaceIds.length > EXPORT_RETENTION_WORKSPACES_MAX };
     for (const workspaceId of workspaceIds.slice(0, EXPORT_RETENTION_WORKSPACES_MAX)) {
-        const scope = { requestId: randomUUID(), workspaceId };
+        const scope = jobScope(workspaceId);
         const served = await servedWorkspace('export-retention', { workspaceId }, async () => {
             const due = await runInWorkspaceContext(scope, (db) => ExportFileRepository.listExpired(db, workspaceId, now, EXPORT_RETENTION_BATCH + 1));
             if (due.length > EXPORT_RETENTION_BATCH) result.more = true;
@@ -91,7 +91,7 @@ export async function runExportRetention(deps: { storage?: StorageProvider; now?
     const lostIn = await runWithoutRls({ reason: 'export-retention-discovery' }, (db) => ExportFileRepository.listStaleWorkspaces(db, now, EXPORT_RETENTION_WORKSPACES_MAX + 1));
     if (lostIn.length > EXPORT_RETENTION_WORKSPACES_MAX) result.more = true;
     for (const workspaceId of lostIn.slice(0, EXPORT_RETENTION_WORKSPACES_MAX)) {
-        const scope = { requestId: randomUUID(), workspaceId };
+        const scope = jobScope(workspaceId);
         const served = await servedWorkspace('export-retention', { workspaceId }, async () => {
             const lost = await runInWorkspaceContext(scope, (db) => ExportFileRepository.listStale(db, workspaceId, now, EXPORT_RETENTION_BATCH + 1));
             if (lost.length > EXPORT_RETENTION_BATCH) result.more = true;
@@ -113,7 +113,7 @@ export async function runExportRetention(deps: { storage?: StorageProvider; now?
     const oldIn = await runWithoutRls({ reason: 'export-retention-discovery' }, (db) => ExportSnapshotRepository.listDueWorkspaces(db, cutoff, now, EXPORT_RETENTION_WORKSPACES_MAX + 1));
     if (oldIn.length > EXPORT_RETENTION_WORKSPACES_MAX) result.more = true;
     for (const workspaceId of oldIn.slice(0, EXPORT_RETENTION_WORKSPACES_MAX)) {
-        const scope = { requestId: randomUUID(), workspaceId };
+        const scope = jobScope(workspaceId);
         const served = await servedWorkspace('export-retention', { workspaceId }, async () => {
             const due = await runInWorkspaceContext(scope, (db) => ExportSnapshotRepository.listDue(db, workspaceId, cutoff, now, EXPORT_RETENTION_BATCH + 1));
             if (due.length > EXPORT_RETENTION_BATCH) result.more = true;

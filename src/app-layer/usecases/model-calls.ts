@@ -107,7 +107,11 @@ export async function resolveShareIn(db: PrismaTx, workspaceId: string, share: N
     return resolveShare(share, await workspaceCeilingMicroUsd(db, workspaceId));
 }
 
-/** What `share`'s purpose has charged and holds since its `since` (a read in the caller's transaction, no lock). */
+/**
+ * What `share`'s purpose has charged and holds since its `since` (a read in the caller's transaction, no lock). Read
+ * in the caller's book scope: under a collaborator's context it under-counts (`purposeSpendSince`); the nightly jobs
+ * that call it act as a full member.
+ */
 export async function nightlyShareSpent(db: PrismaTx, ctx: Pick<WorkspaceRequestContext, 'workspaceId'>, share: NightlyShare): Promise<number> {
     const now = await AiCallRepository.dbNow(db);
     const s = await AiCallRepository.purposeSpendSince(db, ctx.workspaceId, share.purpose, share.since, now);
@@ -133,7 +137,7 @@ export async function nightShareStop(db: PrismaTx, ctx: Pick<WorkspaceRequestCon
  * The ledger of one workspace, over `AiCallLog`, `AiSpendMonth` and `AiSpendReservation` (and a purpose's shares,
  * when given: each is held under the spend lock with the reservation, so concurrent calls cannot pass one together).
  */
-export function workspaceAiLedger(ctx: Pick<WorkspaceRequestContext, 'workspaceId' | 'requestId' | 'userId'>, share?: NightlyShare | readonly NightlyShare[]): AiLedger {
+export function workspaceAiLedger(ctx: Pick<WorkspaceRequestContext, 'workspaceId' | 'requestId' | 'userId' | 'bookScope'>, share?: NightlyShare | readonly NightlyShare[]): AiLedger {
     const shares = sharesOf(share);
     return {
         async reserve(request) {

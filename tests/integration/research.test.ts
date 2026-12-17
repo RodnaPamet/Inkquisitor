@@ -367,13 +367,13 @@ describe('isolation, retention and refusals', () => {
         expect((await refusal(getResearchRunReview(workspaceCtx(other), bookId, runId))).status).toBe(404);
         const leak = await prisma.$transaction(async (tx) => {
             await tx.$executeRaw`SET LOCAL ROLE app_user`;
-            await tx.$executeRaw`SELECT set_config('app.workspace_id', ${other.workspaceId}, true)`;
+            await tx.$executeRaw`SELECT set_config('app.workspace_id', ${other.workspaceId}, true), set_config('app.book_scope', '*', true)`;
             return tx.$queryRaw<Array<{ n: number }>>`SELECT count(*)::int AS n FROM "ResearchFinding" WHERE "runId" = ${runId}`;
         });
         expect(leak[0].n).toBe(0);
         const egressLeak = await prisma.$transaction(async (tx) => {
             await tx.$executeRaw`SET LOCAL ROLE app_user`;
-            await tx.$executeRaw`SELECT set_config('app.workspace_id', ${other.workspaceId}, true)`;
+            await tx.$executeRaw`SELECT set_config('app.workspace_id', ${other.workspaceId}, true), set_config('app.book_scope', '*', true)`;
             return tx.$queryRaw<Array<{ n: number }>>`SELECT count(*)::int AS n FROM "ResearchEgress" WHERE "runId" = ${runId}`;
         });
         expect(egressLeak[0].n).toBe(0);
@@ -382,7 +382,7 @@ describe('isolation, retention and refusals', () => {
         await expect(
             prisma.$transaction(async (tx) => {
                 await tx.$executeRaw`SET LOCAL ROLE app_user`;
-                await tx.$executeRaw`SELECT set_config('app.workspace_id', ${ctx.workspaceId}, true)`;
+                await tx.$executeRaw`SELECT set_config('app.workspace_id', ${ctx.workspaceId}, true), set_config('app.book_scope', '*', true)`;
                 await tx.$executeRaw`UPDATE "ResearchEgress" SET "refusal" = NULL WHERE "runId" = ${runId}`;
             }),
         ).rejects.toThrow(/permission denied/);

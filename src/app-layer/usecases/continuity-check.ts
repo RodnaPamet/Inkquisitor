@@ -109,10 +109,10 @@ import {
     type ContinuityRunStatus,
     type ContradictionKind,
 } from '@/lib/continuity/vocabulary';
-import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
+import { runInWorkspaceContext, type PrismaTx, jobScope } from '@/lib/db/rls-middleware';
 import type { PackRecordMode } from '@/lib/interview/pack-records-config';
 import { logger } from '@/lib/observability/logger';
-import { getPermissionsForRole } from '@/lib/permissions';
+import { memberContext } from '@/app-layer/member-context';
 import { chargeModelCalls } from '@/lib/security/model-call-rate-limit';
 import { defaultSleep, waitForModelRate } from './bible-facts';
 import { deploymentPackRecordMode } from './interview-packs';
@@ -248,9 +248,11 @@ export async function actorFor(db: PrismaTx, workspaceId: string, requestId: str
     if (!slug) return null;
     for (const role of ['OWNER', 'EDITOR'] as const) {
         const m = await MembershipRepository.oldestOfRole(db, workspaceId, role);
-        if (!m) continue;
-        const permissions = getPermissionsForRole(m.role);
-        if (permissions.bible.edit) return { requestId, userId: m.userId, workspaceId, workspaceSlug: slug, role: m.role, permissions };
+        // Never a collaborator (a co-author is an EDITOR): a nightly job acts for the workspace, on any of its books.
+        if (!m || m.collaboratorKind) continue;
+        // Built from the membership row as read (issue #111): its book scope is the row's, never assumed.
+        const ctx = memberContext({ requestId, userId: m.userId, workspaceId, workspaceSlug: slug }, m);
+        if (ctx.permissions.bible.edit) return ctx;
     }
     return null;
 }
@@ -344,7 +346,7 @@ async function raiseDraftPairs(
 /** Run one night's check (the job's body). */
 export async function executeContinuityCheck(payload: { workspaceId: string; runId: string }, deps: ContinuityCheckDeps = {}): Promise<{ ran: boolean; outcome: ContinuityOutcome | null }> {
     const now = deps.now ?? (() => new Date());
-    const scope = { workspaceId: payload.workspaceId, requestId: randomUUID() };
+    const scope = jobScope(payload.workspaceId);
     const counts: Counts = { factsRead: 0, ruleProposals: 0, deepProposals: 0, subjectsCovered: 0, subjectsRemaining: 0, callsMade: 0 };
     const metrics: Metrics = { factsCut: false, clockKnown: false, rulePairsCompared: 0, staleCleared: 0, refusals: {}, callIds: [], subjectFactsCut: 0 };
 

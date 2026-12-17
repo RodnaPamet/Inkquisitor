@@ -1,5 +1,6 @@
 import type { PermissionSet } from '@/lib/permissions';
 import type { CollaboratorKind } from '@/lib/collaboration/vocabulary';
+import type { BookScope } from '@/lib/db/book-scope';
 
 /**
  * The authorization context every usecase and repository receives, as its
@@ -47,10 +48,14 @@ export type WorkspaceRequestContext = RequestContext & {
      */
     collaboratorKind?: CollaboratorKind | null;
     /**
-     * Phase 7.3 (D46): the books this context may reach. Absent or null for a full member and for a job acting for
-     * the workspace (every book); for a COLLABORATOR, exactly its granted books — an empty list reaches none. Asked
-     * by `requireBook` and its siblings (`src/app-layer/policies/book-scope.policy.ts`) and by every list that spans
-     * books; built only by `memberContext`.
+     * Phase 7.3 (D46) and issue #111: the books this context may reach, REQUIRED (`src/lib/db/book-scope.ts`), so a
+     * context built, spread or rebuilt without one fails `tsc`. Every book (`ALL_BOOKS`) only for a membership row
+     * read from the database that names no collaborator kind, or a context that acts for no person; for a
+     * COLLABORATOR exactly its granted books (`BOOKS`; an empty list reaches none). Built only by `memberContext`
+     * (and the share link's context). Asked by `requireBook` and its siblings
+     * (`src/app-layer/policies/book-scope.policy.ts`) and by every list that spans books; `runInWorkspaceContext`
+     * binds it as `app.book_scope` beside `app.user_id`, and the database narrows an every-book scope bound for a
+     * collaborator to its grants.
      */
-    bookScope?: readonly string[] | null;
+    bookScope: BookScope;
 };

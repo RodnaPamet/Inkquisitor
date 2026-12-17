@@ -18,7 +18,7 @@ import type { JobName, JobPayload } from '@/app-layer/jobs/types';
 import { servedWorkspace } from '@/app-layer/jobs/workspace-isolation';
 import { continuityNightKey } from '@/lib/continuity/vocabulary';
 import { DRAFT_DISPATCH_MAX, STALE_DRAFT_RUN_MS } from '@/lib/draft-facts/vocabulary';
-import { runInWorkspaceContext, runWithoutRls } from '@/lib/db/rls-middleware';
+import { runInWorkspaceContext, runWithoutRls, jobScope } from '@/lib/db/rls-middleware';
 import { logger } from '@/lib/observability/logger';
 
 export interface DraftReadDispatchDeps {
@@ -48,7 +48,7 @@ export async function executeDraftReadDispatch(deps: DraftReadDispatchDeps = {})
     const due = await runWithoutRls({ reason: 'draft-discovery' }, async (db) => withoutDeletedWorkspaces(db, await DraftDiscovery.listDueBooks(db, { take: deps.take ?? DRAFT_DISPATCH_MAX, staleBefore, nightKey, workspaceIds: deps.workspaceIds })));
     result.due = due.length;
     for (const book of due) {
-        const scope = { workspaceId: book.workspaceId, requestId: randomUUID() };
+        const scope = jobScope(book.workspaceId);
         const created = await servedWorkspace('draft-read-dispatch', { workspaceId: book.workspaceId, bookId: book.bookId }, async (): Promise<{ id: string } | 'ALREADY_TONIGHT'> => {
             try {
                 return await runInWorkspaceContext(scope, async (db) => {

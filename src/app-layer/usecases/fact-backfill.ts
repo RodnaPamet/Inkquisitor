@@ -52,7 +52,7 @@ import { FactBackfillRepository, FactExtractionRepository } from '@/app-layer/re
 import { fromCursor, JobCursorRepository } from '@/app-layer/repositories/job-cursor.repository';
 import type { JobName, JobPayload } from '@/app-layer/jobs/types';
 import { servedWorkspace } from '@/app-layer/jobs/workspace-isolation';
-import { runInWorkspaceContext, runWithoutRls } from '@/lib/db/rls-middleware';
+import { runInWorkspaceContext, runWithoutRls, jobScope } from '@/lib/db/rls-middleware';
 import { bibleFactsCallFloor } from '@/lib/facts/cost';
 import { bibleFactGate } from '@/lib/facts/record-gate';
 import { BACKFILL_DISPATCH_MAX, BACKFILL_ENTRIES_PER_WORKSPACE_TICK, BACKFILL_WORKSPACES_PER_TICK, STALE_EXTRACTION_MS } from '@/lib/facts/vocabulary';
@@ -136,7 +136,7 @@ export async function executeFactBackfill(deps: FactBackfillDeps = {}): Promise<
     for (const workspaceId of workspaces) {
         if (room <= 0) break;
         reached = workspaceId;
-        const scope = { workspaceId, requestId: randomUUID() };
+        const scope = jobScope(workspaceId);
         const want = Math.min(room, deps.entriesPerWorkspace ?? BACKFILL_ENTRIES_PER_WORKSPACE_TICK);
         const marked = await servedWorkspace('fact-backfill', { workspaceId }, () =>
             runInWorkspaceContext(scope, async (db) => {

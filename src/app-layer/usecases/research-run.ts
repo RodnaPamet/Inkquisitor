@@ -56,7 +56,8 @@ import {
     ResearchRunRepository,
     ResearchSourceRepository,
 } from '@/app-layer/repositories/research.repository';
-import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
+import { runInWorkspaceContext, type PrismaTx, jobScope, type WorkspaceScope } from '@/lib/db/rls-middleware';
+import { scopeReachesBook } from '@/lib/db/book-scope';
 import { sameFieldValue, type FieldValue } from '@/lib/bible/field-values';
 import type { PackRecordMode } from '@/lib/interview/pack-records-config';
 import { logger } from '@/lib/observability/logger';
@@ -96,7 +97,7 @@ function emptyMetrics(extra: Partial<ResearchMetrics> = {}): Partial<ResearchMet
 }
 
 async function finish(
-    ctx: { workspaceId: string; requestId: string; userId?: string },
+    ctx: WorkspaceScope,
     run: { id: string; briefId: string; bookId: string },
     outcome: ResearchOutcome,
     metrics: Partial<ResearchMetrics> & Record<string, unknown>,
@@ -142,7 +143,7 @@ async function finish(
 
 /** Run one research run (the job's body). Returns whether it ran, and how it ended. */
 export async function executeResearchRun(payload: { workspaceId: string; runId: string }, deps: ResearchRunDeps = {}): Promise<{ ran: boolean; outcome: ResearchOutcome | null }> {
-    const scope = { workspaceId: payload.workspaceId, requestId: randomUUID() };
+    const scope = jobScope(payload.workspaceId);
 
     // 1. Claim: the run, the requester's current standing, the deployment.
     const claimed = await runInWorkspaceContext(scope, async (db) => {
@@ -153,8 +154,9 @@ export async function executeResearchRun(payload: { workspaceId: string; runId: 
         if (!slug || !membership || !run.requestedById) return { run, ctx: null };
         // Phase 7.3 (D46): a collaborator's run is held to its granted books, as its requests are.
         const ctx: WorkspaceRequestContext = memberContext({ requestId: scope.requestId, userId: run.requestedById, workspaceId: payload.workspaceId, workspaceSlug: slug }, membership);
-        // And to the plan: a collaborator whose workspace no longer includes collaborators no longer acts.
-        if (!(await memberMayStillAct(db, ctx))) return { run, ctx: null };
+        // And to the plan and its grants: a collaborator whose workspace no longer includes collaborators, or whose
+        // grants no longer include the run's book, no longer acts (REQUESTER_NOT_PERMITTED, under the job's scope).
+        if (!scopeReachesBook(ctx.bookScope, run.bookId) || !(await memberMayStillAct(db, ctx))) return { run, ctx: null };
         return { run, ctx };
     });
     const run = claimed.run;
@@ -164,12 +166,12 @@ export async function executeResearchRun(payload: { workspaceId: string; runId: 
     // FAILED CLAIM_EXPIRED (and the author may have dispatched again): it is ended
     // as it reads, never started late.
     if (effectiveRunState(run).outcome === 'CLAIM_EXPIRED') {
-        await finish({ ...scope, userId: claimed.ctx?.userId }, ref, 'CLAIM_EXPIRED', { errorCode: 'CLAIM_EXPIRED' });
+        await finish(claimed.ctx ?? scope, ref, 'CLAIM_EXPIRED', { errorCode: 'CLAIM_EXPIRED' });
         return { ran: true, outcome: 'CLAIM_EXPIRED' };
     }
     const ctx = claimed.ctx;
     if (!ctx || !ctx.permissions.bible.edit) {
-        await finish({ ...scope, userId: ctx?.userId }, ref, 'REQUESTER_NOT_PERMITTED', emptyMetrics());
+        await finish(ctx ?? scope, ref, 'REQUESTER_NOT_PERMITTED', emptyMetrics());
         return { ran: true, outcome: 'REQUESTER_NOT_PERMITTED' };
     }
     const unavailable = modelUnavailableReason();

@@ -34,7 +34,7 @@ import { getVectorRepository, type VectorRecord } from '@/app-layer/repositories
 import { servedWorkspace } from '@/app-layer/jobs/workspace-isolation';
 import { logEvent } from '@/app-layer/events/audit';
 import { getEmbeddingProvider, MAX_EMBED_BATCH, vectorContentHash, type EmbeddingProvider } from '@/lib/ai/embeddings';
-import { runInWorkspaceContext, runWithoutRls } from '@/lib/db/rls-middleware';
+import { runInWorkspaceContext, runWithoutRls, jobScope, type WorkspaceScope } from '@/lib/db/rls-middleware';
 import { logger } from '@/lib/observability/logger';
 import { readEmbeddingItems } from './fact-layer-dispatch';
 import { questionRecord } from './question-embeddings';
@@ -109,7 +109,7 @@ function defaultProvider(): EmbeddingProvider | null {
 }
 
 /** Embed the missing rows of a directly embedded model; null on a provider failure (the pass stays dirty, retried). */
-async function embedDirect(scope: { workspaceId: string; requestId: string }, provider: EmbeddingProvider, model: BackfillSourceModel, ids: readonly string[]): Promise<number | null> {
+async function embedDirect(scope: WorkspaceScope, provider: EmbeddingProvider, model: BackfillSourceModel, ids: readonly string[]): Promise<number | null> {
     let done = 0;
     for (let i = 0; i < ids.length; i += MAX_EMBED_BATCH) {
         const batch = ids.slice(i, i + MAX_EMBED_BATCH);
@@ -149,7 +149,7 @@ async function serveWorkspace(
     start: WorkspaceBackfillState & { done: false },
     bounds: { scanRows: number; texts: number },
 ): Promise<{ state: WorkspaceBackfillState; embedded: number; tasksQueued: number; failed: boolean }> {
-    const scope = { workspaceId, requestId: randomUUID() };
+    const scope = jobScope(workspaceId);
     let { model, dirty, afterId } = start;
     let scanned = 0;
     let budget = bounds.texts;
@@ -288,7 +288,7 @@ export async function embeddingCoverage(revision: string, options: { max?: numbe
     let uncounted = 0;
     for (const w of workspaces) {
         // One workspace whose key will not unwrap is counted out and named, never the whole report lost.
-        const counts = await servedWorkspace('embedding-coverage', { workspaceId: w.id }, () => runInWorkspaceContext({ workspaceId: w.id, requestId: randomUUID() }, (db) => getVectorRepository().revisionCounts(db, w.id)));
+        const counts = await servedWorkspace('embedding-coverage', { workspaceId: w.id }, () => runInWorkspaceContext(jobScope(w.id), (db) => getVectorRepository().revisionCounts(db, w.id)));
         if (counts === null) {
             uncounted++;
             continue;
@@ -330,7 +330,7 @@ export async function retireEmbeddingRevision(
     let restarted = 0;
     let skipped = 0;
     for (const workspaceId of coverage.workspaceIds) {
-        const ctx = { workspaceId, requestId: randomUUID() };
+        const ctx = jobScope(workspaceId);
         const n = await servedWorkspace('embedding-retire', { workspaceId }, () =>
             runInWorkspaceContext(ctx, async (db) => {
                 const r = await getVectorRepository().deleteRevision(db, workspaceId, oldRevision, { keep: currentRevision });

@@ -21,7 +21,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
-import { runInWorkspaceContext, runWithoutRls, type PrismaTx } from '@/lib/db/rls-middleware';
+import { NO_BOOKS, runInWorkspaceContext, runWithoutRls, type PrismaTx } from '@/lib/db/rls-middleware';
 import { computeEntryHash, nextChainTimestamp, toCanonicalTimestamp, toStoredAuditJson } from './canonical-hash';
 
 export type AuditActorType = 'USER' | 'SYSTEM';
@@ -101,7 +101,8 @@ export async function appendAuditEntry(
     options: { client?: PrismaClient } = {},
 ): Promise<AppendAuditResult> {
     return runInWorkspaceContext(
-        { workspaceId: input.workspaceId, userId: input.actorUserId ?? undefined, requestId: input.requestId ?? randomUUID() },
+        // No book table is written here, so the scope reaches none (issue #111).
+        { workspaceId: input.workspaceId, userId: input.actorUserId ?? undefined, requestId: input.requestId ?? randomUUID(), bookScope: NO_BOOKS },
         (tx) => appendAuditEntryWithin(tx, input),
         { client: options.client },
     );

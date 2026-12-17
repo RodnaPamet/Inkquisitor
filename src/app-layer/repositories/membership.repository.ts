@@ -98,7 +98,7 @@ export const MembershipRepository = {
      * EDITOR). Phase 7.3: a FULL member only — a collaborator (a co-author holds the EDITOR role) is never a job's actor.
      */
     oldestOfRole(db: Db, workspaceId: string, role: WorkspaceRole) {
-        return db.workspaceMembership.findFirst({ where: { workspaceId, role, collaboratorKind: null }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { userId: true, role: true } });
+        return db.workspaceMembership.findFirst({ where: { workspaceId, role, collaboratorKind: null }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { userId: true, role: true, collaboratorKind: true } });
     },
 
     countOwners(db: Db, workspaceId: string) {

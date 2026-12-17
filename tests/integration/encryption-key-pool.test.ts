@@ -10,7 +10,7 @@
  */
 import { createDatabase, prisma } from '@/lib/db';
 import { runInWorkspaceContext } from '@/lib/db/rls-middleware';
-import { createAccount } from '../helpers/workspaces';
+import { createAccount, MEMBER_SCOPE } from '../helpers/workspaces';
 
 const db = createDatabase(process.env.DATABASE_URL, { manifest: { Workspace: ['name'] }, poolMax: 1 });
 afterAll(() => Promise.all([db.client.$disconnect(), prisma.$disconnect()]));
@@ -28,7 +28,7 @@ it(`${N} concurrent cold-cache workspace transactions on a one-connection pool a
     const results = await Promise.all(
         accounts.map((acc) =>
             runInWorkspaceContext(
-                { workspaceId: acc.workspaceId, userId: acc.userId, requestId: 'pool-test' },
+                { workspaceId: acc.workspaceId, userId: acc.userId, requestId: 'pool-test', bookScope: MEMBER_SCOPE },
                 async (tx) => {
                     const written = await tx.workspace.update({ where: { id: acc.workspaceId }, data: { name: `Sealed ${acc.workspaceId}` } });
                     const read = await tx.workspace.findUnique({ where: { id: acc.workspaceId } });

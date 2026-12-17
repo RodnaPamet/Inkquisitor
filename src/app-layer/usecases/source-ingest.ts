@@ -48,7 +48,8 @@ import { SourceChunkRepository, SourceRepository, StoryFactRepository, type Sour
 import { getVectorRepository, type VectorRecord } from '@/app-layer/repositories/vector.repository';
 import { WorkspaceRepository } from '@/app-layer/repositories/workspace.repository';
 import { getEmbeddingProvider, MAX_EMBED_BATCH, vectorContentHash, type EmbeddingProvider } from '@/lib/ai/embeddings';
-import { runInWorkspaceContext } from '@/lib/db/rls-middleware';
+import { runInWorkspaceContext, jobScope, type WorkspaceScope } from '@/lib/db/rls-middleware';
+import { scopeReachesBook } from '@/lib/db/book-scope';
 import { nameKey } from '@/lib/enrichment/validate';
 import { RateLimitedError } from '@/lib/errors/types';
 import type { PackRecordMode } from '@/lib/interview/pack-records-config';
@@ -152,7 +153,7 @@ export function carriedByClaim<T extends { predicate: string; subjectName: strin
 }
 
 async function finish(
-    ctx: { workspaceId: string; requestId: string; userId?: string },
+    ctx: WorkspaceScope,
     source: Pick<SourceRow, 'id' | 'library'>,
     outcome: SourceOutcome,
     metrics: Partial<IngestMetrics>,
@@ -224,7 +225,7 @@ async function embedChunks(ctx: WorkspaceRequestContext, source: SourceRow, clai
 
 /** Run one ingestion (the job's body). */
 export async function executeSourceIngest(payload: { workspaceId: string; sourceId: string }, deps: SourceIngestDeps = {}): Promise<{ ran: boolean; outcome: SourceOutcome | null }> {
-    const scope = { workspaceId: payload.workspaceId, requestId: randomUUID() };
+    const scope = jobScope(payload.workspaceId);
     const metrics: IngestMetrics = { chunksRead: 0, chunksFailed: 0, guardRefused: 0, factsKept: 0, factsCarried: 0, drafted: 0, refusals: {}, failures: {}, callIds: [], embedded: 0, embedFailed: false, unreadable: 0 };
 
     // 1. The source, the requester's current standing, the deployment.
@@ -236,16 +237,19 @@ export async function executeSourceIngest(payload: { workspaceId: string; source
         if (!slug || !membership || !source.requestedById) return { source, ctx: null };
         // Phase 7.3 (D46): a collaborator's ingestion is held to its granted books, as its requests are.
         const ctx: WorkspaceRequestContext = memberContext({ requestId: scope.requestId, userId: source.requestedById, workspaceId: payload.workspaceId, workspaceSlug: slug }, membership);
-        // And to the plan: a collaborator whose workspace no longer includes collaborators no longer acts.
-        if (!(await memberMayStillAct(db, ctx))) return { source, ctx: null };
+        // And to the plan and its grants: a collaborator whose workspace no longer includes collaborators, or whose
+        // grants no longer include the book whose library holds the source, no longer acts (REQUESTER_NOT_PERMITTED,
+        // under the job's scope). A series library's source is no book's.
+        const bookId = source.library.scope === 'BOOK' ? source.library.bookId : null;
+        if ((bookId !== null && !scopeReachesBook(ctx.bookScope, bookId)) || !(await memberMayStillAct(db, ctx))) return { source, ctx: null };
         return { source, ctx };
     });
     const source = claimed.source;
     if (!source) return { ran: false, outcome: null };
     const remainingOf = () => source.chunkCount - source.chunksDone;
-    if (effectiveSourceState(source).outcome === 'CLAIM_EXPIRED') return { ran: true, outcome: await finish({ ...scope, userId: claimed.ctx?.userId }, source, 'CLAIM_EXPIRED', { errorCode: 'CLAIM_EXPIRED' }, remainingOf()) };
+    if (effectiveSourceState(source).outcome === 'CLAIM_EXPIRED') return { ran: true, outcome: await finish(claimed.ctx ?? scope, source, 'CLAIM_EXPIRED', { errorCode: 'CLAIM_EXPIRED' }, remainingOf()) };
     const ctx = claimed.ctx;
-    if (!ctx || !ctx.permissions.bible.edit) return { ran: true, outcome: await finish({ ...scope, userId: ctx?.userId }, source, 'REQUESTER_NOT_PERMITTED', {}, remainingOf()) };
+    if (!ctx || !ctx.permissions.bible.edit) return { ran: true, outcome: await finish(ctx ?? scope, source, 'REQUESTER_NOT_PERMITTED', {}, remainingOf()) };
     const unavailable = modelUnavailableReason();
     if (unavailable) return { ran: true, outcome: await finish(ctx, source, unavailable === 'AI_DISABLED' ? 'KILL_SWITCH' : 'AI_UNAVAILABLE', { errorCode: unavailable }, remainingOf()) };
     const verdict = (deps.gate ?? (() => extractionGate(deps.recordMode ?? deploymentPackRecordMode())))();

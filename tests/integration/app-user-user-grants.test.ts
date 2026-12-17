@@ -10,7 +10,7 @@
 import { prisma } from '@/lib/db';
 import { runInWorkspaceContext } from '@/lib/db/rls-middleware';
 import { listMembers } from '@/app-layer/usecases/members';
-import { addMember, createAccount, createBareUser, workspaceCtx } from '../helpers/workspaces';
+import { addMember, createAccount, createBareUser, workspaceCtx, MEMBER_SCOPE } from '../helpers/workspaces';
 
 afterAll(() => prisma.$disconnect());
 
@@ -23,7 +23,7 @@ beforeAll(async () => {
 });
 
 const asApp = <T>(fn: Parameters<typeof runInWorkspaceContext<T>>[1]) =>
-    runInWorkspaceContext({ workspaceId: owner.workspaceId, userId: owner.userId, requestId: 'grants-test' }, fn);
+    runInWorkspaceContext({ workspaceId: owner.workspaceId, userId: owner.userId, requestId: 'grants-test', bookScope: MEMBER_SCOPE }, fn);
 
 const PERMISSION_DENIED = /permission denied/i;
 

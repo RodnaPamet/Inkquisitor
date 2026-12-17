@@ -4,11 +4,20 @@
  *
  *   runInWorkspaceContext(ctx, (db) => …)
  *       Opens a transaction, `SET LOCAL ROLE app_user`, and binds
- *       `app.workspace_id` (and `app.request_id`) with `set_config(…, true)`.
- *       Every policy (`workspace_isolation`) then bites, for every query on
- *       `db`. `SET LOCAL` / `set_config(…, true)` are transaction-scoped, so
- *       they reset at commit or rollback and are safe under PgBouncer's
- *       transaction pooling.
+ *       `app.workspace_id`, `app.book_scope` (issue #111: the context's
+ *       REQUIRED book scope, `bookScopeSetting`), `app.user_id` (the acting
+ *       person, which the database holds the scope to) and `app.request_id` with
+ *       `set_config(…, true)`. Every policy (`workspace_isolation`, and the
+ *       restrictive `book_scope` on every book-keyed table) then bites, for
+ *       every query on `db`. It also turns JIT off for the transaction: a
+ *       restrictive policy's subqueries multiply a scan's estimated cost by
+ *       its rows (the planner counts every arm of an OR, the ones a full
+ *       member's first term short-circuits included), and past
+ *       `jit_above_cost` PostgreSQL spends seconds compiling a statement that
+ *       runs in milliseconds (measured: 2.3 s for 11,000 facts). These are
+ *       short OLTP statements JIT never speeds up. `SET LOCAL` /
+ *       `set_config(…, true)` are transaction-scoped, so they reset at commit
+ *       or rollback and are safe under PgBouncer's transaction pooling.
  *
  *   runWithoutRls({ reason }, (db) => …)
  *       The explicit, grep-able bypass, for code that must work before a
@@ -31,7 +40,12 @@
  * See docs/rls-workspace-isolation.md.
  */
 import type { Prisma, PrismaClient } from '@prisma/client';
+import { randomUUID } from 'node:crypto';
 import type { RequestContext } from '@/app-layer/types';
+import { bookScopeSetting, systemBookScope, type BookScope } from './book-scope';
+
+export { bookScopeSetting, booksScope, NO_BOOKS, BookScopeError, ALL_BOOKS_SETTING } from './book-scope';
+export type { BookScope } from './book-scope';
 import { logger } from '@/lib/observability/logger';
 import { runWithDbContext, type DbContextData } from './db-context';
 import { workspaceKeysFor } from './key-registry';
@@ -46,8 +60,21 @@ export type PrismaTx = Prisma.TransactionClient;
  */
 export const WORKSPACE_TX_OPTIONS = { maxWait: 5_000, timeout: 10_000 } as const;
 
-/** What a workspace context needs: an identified workspace (and, for the audit, a request). */
-export type WorkspaceScope = Pick<RequestContext, 'requestId' | 'userId'> & { workspaceId: string };
+/**
+ * What a workspace context needs: an identified workspace (and, for the audit, a request and its user), and the books
+ * it may reach (issue #111): a REQUIRED `BookScope` (`./book-scope.ts`), so a scope built without one fails `tsc`.
+ * A context for a person is a `WorkspaceRequestContext` (`memberContext`); a job's is `jobScope(workspaceId)`.
+ */
+export type WorkspaceScope = Pick<RequestContext, 'requestId' | 'userId'> & { workspaceId: string; bookScope: BookScope };
+
+/**
+ * A background job's scope: one workspace, every book, and NO person (`systemBookScope('JOB')`; a job scope that names
+ * a user is refused when it is bound). A job acting for a member builds `memberContext` from the membership row
+ * instead, and so is held to that member's books.
+ */
+export function jobScope(workspaceId: string, requestId: string = randomUUID()): WorkspaceScope {
+    return { workspaceId, requestId, bookScope: systemBookScope('JOB') };
+}
 
 /**
  * Run `callback` in a transaction under the workspace's row-level security.
@@ -63,6 +90,11 @@ export async function runInWorkspaceContext<T>(
         throw new Error('runInWorkspaceContext requires a workspaceId');
     }
     const client = options.client ?? prisma;
+    // Before anything is read: an absent or malformed scope is refused, never bound as something wider.
+    const bookScope = bookScopeSetting(ctx.bookScope, ctx);
+    // The acting person, beside the scope: the policies narrow a '*' bound for a collaborator to its grants, and
+    // refuse every book to a person who is not a member (`app_book_scope()`). '' is no person (a job, a share link).
+    const actor = ctx.userId ?? '';
     // The workspace's data keys, resolved NOW, before the transaction holds a
     // connection: the key manager reads them on a pooled connection of its
     // own, and a lookup made from inside the transaction would wait for a
@@ -81,7 +113,7 @@ export async function runInWorkspaceContext<T>(
             client.$transaction(
                 async (tx) => {
                     await tx.$executeRaw`SET LOCAL ROLE app_user`;
-                    await tx.$executeRaw`SELECT set_config('app.workspace_id', ${ctx.workspaceId}, true), set_config('app.request_id', ${ctx.requestId}, true)`;
+                    await tx.$executeRaw`SELECT set_config('app.workspace_id', ${ctx.workspaceId}, true), set_config('app.book_scope', ${bookScope}, true), set_config('app.user_id', ${actor}, true), set_config('app.request_id', ${ctx.requestId}, true), set_config('jit', 'off', true)`;
                     return callback(tx);
                 },
                 { ...WORKSPACE_TX_OPTIONS, ...(options.timeout ? { timeout: options.timeout } : {}) },
@@ -92,7 +124,8 @@ export async function runInWorkspaceContext<T>(
 /**
  * Switch a transaction the caller already holds into a workspace's row-level
  * security: `SET LOCAL ROLE app_user` and the transaction-local
- * `app.workspace_id`. For the one flow that must do work as the owning role
+ * `app.workspace_id`, with every book in scope (`app.book_scope` '*': the
+ * account is the new workspace's OWNER). For the one flow that must do work as the owning role
  * first and as the workspace after, in ONE transaction: sign-up creates the
  * user and the workspace (no workspace context can exist before the
  * workspace does), then switches here to write the membership and the audit
@@ -102,7 +135,7 @@ export async function runInWorkspaceContext<T>(
 export async function bindWorkspaceInTransaction(tx: PrismaTx, ctx: { workspaceId: string; requestId: string }): Promise<void> {
     if (!ctx.workspaceId) throw new Error('bindWorkspaceInTransaction requires a workspaceId');
     await tx.$executeRaw`SET LOCAL ROLE app_user`;
-    await tx.$executeRaw`SELECT set_config('app.workspace_id', ${ctx.workspaceId}, true), set_config('app.request_id', ${ctx.requestId}, true)`;
+    await tx.$executeRaw`SELECT set_config('app.workspace_id', ${ctx.workspaceId}, true), set_config('app.book_scope', ${bookScopeSetting(systemBookScope('WORKSPACE_PROVISIONING'))}, true), set_config('app.user_id', '', true), set_config('app.request_id', ${ctx.requestId}, true), set_config('jit', 'off', true)`;
 }
 
 /**
