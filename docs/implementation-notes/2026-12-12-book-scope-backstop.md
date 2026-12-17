@@ -79,6 +79,27 @@ rollback, since a rollback runs no migration (`docs/deployment.md`, "Releasing")
 - **Scoped aggregates under-count** for a collaborator's context (`purposeSpendSince`, `nightlyShareSpent`, as
   `bookWritability`'s count); the comments say so beside them. Their callers act as full members.
 
+## The security review's fixes (deploy 2)
+
+- **The rows the scope is computed from are held too (SF1).** `app_book_scope_actor()` trusted the acting person's
+  `WorkspaceMembership` row, and app_user may write that table: as a CO_AUTHOR claiming `'*'`,
+  `UPDATE "WorkspaceMembership" SET "collaboratorKind" = NULL, role = 'OWNER'` on its own row succeeded and the next
+  statement read every book; the same for a membership inserted for an accomplice, and for a `WorkspaceInvite` naming
+  ungranted books (a redemption binds no person and grants what the invitation names). Both tables now carry
+  RESTRICTIVE `book_scope_insert` / `_update` / `_delete` policies admitting a write only while the actor is `NONE` or
+  `MEMBER`, read as the statement began. `book-scope-rls.test.ts` runs each attack raw as app_user and drives the
+  owner's flows through the usecases.
+- **The functions pin `search_path` (nit, and a real hole).** A SQL function's body is resolved under the caller's
+  search path, where `pg_temp` comes first unless placed, and app_user may create temporary tables by default: a
+  temporary `"WorkspaceMembership"` could stand in for the real one. The three functions name every relation and
+  function by schema and `SET search_path = pg_catalog, public, pg_temp`; the migration guard holds both, and a live
+  test shadows the two tables and is still narrowed. A function with a `SET` clause is never inlined; each policy reads
+  it through a scalar subquery once per statement, so that costs nothing measurable.
+- **A child table's policy is an EXISTS per row.** A full count of 14,414 `BibleField` rows took 4.3 ms (median) for a
+  full member and 24.3 ms for a collaborator (whose scope is not `'*'`, so each row asks its element). Pages read a
+  child by its parent's id, a few rows each; the collaborator columns below include the element page, which reads
+  every field of one element.
+
 ## Cost
 
 Measured at the roadmap's load sizes (`npm run test:load`'s sizes: 2,000 elements, 20,000 versions, a 150,000-word
