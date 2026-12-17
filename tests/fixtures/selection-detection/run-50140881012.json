@@ -1,0 +1,2871 @@
+{
+  "format": "inkquisitor-selection-detection/1",
+  "sample": {
+    "hash": "sha256:9b390151cb4b9c0b0e5d7a4e9545d9412f601d0483a19fd0e5d38285b24063b3"
+  },
+  "promptVersion": "continuity-deep.5.3.0",
+  "promptHash": "sha256:14a393dfa970834a4c1e331b1f147686c8c8c3f4b1003870f23e5d179d30d508",
+  "generator": {
+    "kind": "model",
+    "id": "claude-opus-5-5"
+  },
+  "ranAt": "2026-12-17T19:50:33.144Z",
+  "answers": [
+    {
+      "caseId": "holdout-positive-000",
+      "arm": "NEWEST_FIRST",
+      "output": {
+        "contradictions": [
+          {
+            "first": 43,
+            "second": 68,
+            "kind": "VALUE"
+          },
+          {
+            "first": 43,
+            "second": 84,
+            "kind": "VALUE"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-positive-000",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 2,
+            "kind": "KNOWLEDGE"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-positive-006",
+      "arm": "NEWEST_FIRST",
+      "output": {
+        "contradictions": [
+          {
+            "first": 2,
+            "second": 58,
+            "kind": "VALUE"
+          },
+          {
+            "first": 2,
+            "second": 78,
+            "kind": "VALUE"
+          },
+          {
+            "first": 2,
+            "second": 84,
+            "kind": "VALUE"
+          },
+          {
+            "first": 48,
+            "second": 58,
+            "kind": "VALUE"
+          },
+          {
+            "first": 48,
+            "second": 78,
+            "kind": "VALUE"
+          },
+          {
+            "first": 48,
+            "second": 84,
+            "kind": "VALUE"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-positive-006",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 2,
+            "kind": "KNOWLEDGE"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-positive-012",
+      "arm": "NEWEST_FIRST",
+      "output": {
+        "contradictions": [
+          {
+            "first": 14,
+            "second": 25,
+            "kind": "VALUE"
+          },
+          {
+            "first": 14,
+            "second": 79,
+            "kind": "VALUE"
+          },
+          {
+            "first": 14,
+            "second": 97,
+            "kind": "VALUE"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-positive-012",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 2,
+            "kind": "KNOWLEDGE"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-positive-018",
+      "arm": "NEWEST_FIRST",
+      "output": {
+        "contradictions": []
+      }
+    },
+    {
+      "caseId": "holdout-positive-018",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 2,
+            "kind": "KNOWLEDGE"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-positive-024",
+      "arm": "NEWEST_FIRST",
+      "output": {
+        "contradictions": [
+          {
+            "first": 19,
+            "second": 96,
+            "kind": "OTHER"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-positive-024",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 2,
+            "kind": "KNOWLEDGE"
+          },
+          {
+            "first": 22,
+            "second": 98,
+            "kind": "VALUE"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-positive-001",
+      "arm": "NEWEST_FIRST",
+      "output": {
+        "contradictions": []
+      }
+    },
+    {
+      "caseId": "holdout-positive-001",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 2,
+            "kind": "VALUE"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-positive-007",
+      "arm": "NEWEST_FIRST",
+      "output": {
+        "contradictions": []
+      }
+    },
+    {
+      "caseId": "holdout-positive-007",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 2,
+            "kind": "VALUE"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-positive-013",
+      "arm": "NEWEST_FIRST",
+      "output": {
+        "contradictions": []
+      }
+    },
+    {
+      "caseId": "holdout-positive-013",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": []
+      }
+    },
+    {
+      "caseId": "holdout-positive-019",
+      "arm": "NEWEST_FIRST",
+      "output": {
+        "contradictions": []
+      }
+    },
+    {
+      "caseId": "holdout-positive-019",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 2,
+            "kind": "VALUE"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-positive-025",
+      "arm": "NEWEST_FIRST",
+      "output": {
+        "contradictions": [
+          {
+            "first": 26,
+            "second": 80,
+            "kind": "VALUE"
+          },
+          {
+            "first": 26,
+            "second": 100,
+            "kind": "VALUE"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-positive-025",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 2,
+            "kind": "VALUE"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-positive-002",
+      "arm": "NEWEST_FIRST",
+      "output": {
+        "contradictions": []
+      }
+    },
+    {
+      "caseId": "holdout-positive-002",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": [
+          {
+            "first": 6,
+            "second": 13,
+            "kind": "VALUE"
+          },
+          {
+            "first": 6,
+            "second": 28,
+            "kind": "VALUE"
+          },
+          {
+            "first": 6,
+            "second": 50,
+            "kind": "VALUE"
+          },
+          {
+            "first": 13,
+            "second": 27,
+            "kind": "VALUE"
+          },
+          {
+            "first": 13,
+            "second": 71,
+            "kind": "VALUE"
+          },
+          {
+            "first": 13,
+            "second": 91,
+            "kind": "VALUE"
+          },
+          {
+            "first": 27,
+            "second": 28,
+            "kind": "VALUE"
+          },
+          {
+            "first": 27,
+            "second": 50,
+            "kind": "VALUE"
+          },
+          {
+            "first": 28,
+            "second": 71,
+            "kind": "VALUE"
+          },
+          {
+            "first": 28,
+            "second": 91,
+            "kind": "VALUE"
+          },
+          {
+            "first": 50,
+            "second": 71,
+            "kind": "VALUE"
+          },
+          {
+            "first": 50,
+            "second": 91,
+            "kind": "VALUE"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-positive-008",
+      "arm": "NEWEST_FIRST",
+      "output": {
+        "contradictions": [
+          {
+            "first": 3,
+            "second": 25,
+            "kind": "VALUE"
+          },
+          {
+            "first": 3,
+            "second": 80,
+            "kind": "VALUE"
+          },
+          {
+            "first": 3,
+            "second": 82,
+            "kind": "VALUE"
+          },
+          {
+            "first": 21,
+            "second": 25,
+            "kind": "VALUE"
+          },
+          {
+            "first": 21,
+            "second": 80,
+            "kind": "VALUE"
+          },
+          {
+            "first": 21,
+            "second": 82,
+            "kind": "VALUE"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-positive-008",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": [
+          {
+            "first": 4,
+            "second": 26,
+            "kind": "VALUE"
+          },
+          {
+            "first": 4,
+            "second": 81,
+            "kind": "VALUE"
+          },
+          {
+            "first": 4,
+            "second": 83,
+            "kind": "VALUE"
+          },
+          {
+            "first": 22,
+            "second": 26,
+            "kind": "VALUE"
+          },
+          {
+            "first": 22,
+            "second": 81,
+            "kind": "VALUE"
+          },
+          {
+            "first": 22,
+            "second": 83,
+            "kind": "VALUE"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-positive-014",
+      "arm": "NEWEST_FIRST",
+      "output": {
+        "contradictions": []
+      }
+    },
+    {
+      "caseId": "holdout-positive-014",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": []
+      }
+    },
+    {
+      "caseId": "holdout-positive-020",
+      "arm": "NEWEST_FIRST",
+      "output": {
+        "contradictions": [
+          {
+            "first": 10,
+            "second": 89,
+            "kind": "VALUE"
+          },
+          {
+            "first": 13,
+            "second": 89,
+            "kind": "VALUE"
+          },
+          {
+            "first": 18,
+            "second": 89,
+            "kind": "VALUE"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-positive-020",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": [
+          {
+            "first": 13,
+            "second": 90,
+            "kind": "VALUE"
+          },
+          {
+            "first": 16,
+            "second": 90,
+            "kind": "VALUE"
+          },
+          {
+            "first": 20,
+            "second": 90,
+            "kind": "VALUE"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-positive-026",
+      "arm": "NEWEST_FIRST",
+      "output": {
+        "contradictions": [
+          {
+            "first": 6,
+            "second": 74,
+            "kind": "VALUE"
+          },
+          {
+            "first": 27,
+            "second": 40,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 27,
+            "second": 54,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 27,
+            "second": 83,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 40,
+            "second": 54,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 40,
+            "second": 83,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 54,
+            "second": 83,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 47,
+            "second": 50,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 47,
+            "second": 56,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 50,
+            "second": 56,
+            "kind": "WHEREABOUTS"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-positive-026",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": [
+          {
+            "first": 9,
+            "second": 76,
+            "kind": "OTHER"
+          },
+          {
+            "first": 30,
+            "second": 43,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 30,
+            "second": 57,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 30,
+            "second": 85,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 43,
+            "second": 57,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 43,
+            "second": 85,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 57,
+            "second": 85,
+            "kind": "WHEREABOUTS"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-positive-003",
+      "arm": "NEWEST_FIRST",
+      "output": {
+        "contradictions": []
+      }
+    },
+    {
+      "caseId": "holdout-positive-003",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": []
+      }
+    },
+    {
+      "caseId": "holdout-positive-009",
+      "arm": "NEWEST_FIRST",
+      "output": {
+        "contradictions": [
+          {
+            "first": 79,
+            "second": 88,
+            "kind": "OTHER"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-positive-009",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": [
+          {
+            "first": 82,
+            "second": 91,
+            "kind": "OTHER"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-positive-015",
+      "arm": "NEWEST_FIRST",
+      "output": {
+        "contradictions": [
+          {
+            "first": 16,
+            "second": 90,
+            "kind": "VALUE"
+          },
+          {
+            "first": 43,
+            "second": 90,
+            "kind": "VALUE"
+          },
+          {
+            "first": 58,
+            "second": 90,
+            "kind": "VALUE"
+          },
+          {
+            "first": 90,
+            "second": 91,
+            "kind": "VALUE"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-positive-015",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": [
+          {
+            "first": 16,
+            "second": 90,
+            "kind": "VALUE"
+          },
+          {
+            "first": 43,
+            "second": 90,
+            "kind": "VALUE"
+          },
+          {
+            "first": 58,
+            "second": 90,
+            "kind": "VALUE"
+          },
+          {
+            "first": 90,
+            "second": 91,
+            "kind": "VALUE"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-positive-021",
+      "arm": "NEWEST_FIRST",
+      "output": {
+        "contradictions": [
+          {
+            "first": 5,
+            "second": 19,
+            "kind": "VALUE"
+          },
+          {
+            "first": 5,
+            "second": 50,
+            "kind": "VALUE"
+          },
+          {
+            "first": 5,
+            "second": 98,
+            "kind": "VALUE"
+          },
+          {
+            "first": 5,
+            "second": 100,
+            "kind": "VALUE"
+          },
+          {
+            "first": 19,
+            "second": 24,
+            "kind": "VALUE"
+          },
+          {
+            "first": 24,
+            "second": 50,
+            "kind": "VALUE"
+          },
+          {
+            "first": 24,
+            "second": 98,
+            "kind": "VALUE"
+          },
+          {
+            "first": 24,
+            "second": 100,
+            "kind": "VALUE"
+          },
+          {
+            "first": 19,
+            "second": 78,
+            "kind": "VALUE"
+          },
+          {
+            "first": 50,
+            "second": 78,
+            "kind": "VALUE"
+          },
+          {
+            "first": 78,
+            "second": 98,
+            "kind": "VALUE"
+          },
+          {
+            "first": 78,
+            "second": 100,
+            "kind": "VALUE"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-positive-021",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": [
+          {
+            "first": 58,
+            "second": 60,
+            "kind": "VALUE"
+          },
+          {
+            "first": 58,
+            "second": 90,
+            "kind": "VALUE"
+          },
+          {
+            "first": 60,
+            "second": 71,
+            "kind": "VALUE"
+          },
+          {
+            "first": 60,
+            "second": 95,
+            "kind": "VALUE"
+          },
+          {
+            "first": 71,
+            "second": 90,
+            "kind": "VALUE"
+          },
+          {
+            "first": 90,
+            "second": 95,
+            "kind": "VALUE"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-positive-027",
+      "arm": "NEWEST_FIRST",
+      "output": {
+        "contradictions": []
+      }
+    },
+    {
+      "caseId": "holdout-positive-027",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 2,
+            "kind": "OTHER"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-positive-004",
+      "arm": "NEWEST_FIRST",
+      "output": {
+        "contradictions": []
+      }
+    },
+    {
+      "caseId": "holdout-positive-004",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 2,
+            "kind": "VALUE"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-positive-010",
+      "arm": "NEWEST_FIRST",
+      "output": {
+        "contradictions": [
+          {
+            "first": 23,
+            "second": 25,
+            "kind": "VALUE"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-positive-010",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 2,
+            "kind": "OTHER"
+          },
+          {
+            "first": 24,
+            "second": 26,
+            "kind": "OTHER"
+          },
+          {
+            "first": 29,
+            "second": 32,
+            "kind": "OTHER"
+          },
+          {
+            "first": 29,
+            "second": 43,
+            "kind": "OTHER"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-positive-016",
+      "arm": "NEWEST_FIRST",
+      "output": {
+        "contradictions": []
+      }
+    },
+    {
+      "caseId": "holdout-positive-016",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 2,
+            "kind": "OTHER"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-positive-022",
+      "arm": "NEWEST_FIRST",
+      "output": {
+        "contradictions": []
+      }
+    },
+    {
+      "caseId": "holdout-positive-022",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 2,
+            "kind": "OTHER"
+          },
+          {
+            "first": 8,
+            "second": 38,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 8,
+            "second": 64,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 8,
+            "second": 72,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 38,
+            "second": 96,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 64,
+            "second": 96,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 72,
+            "second": 96,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 38,
+            "second": 64,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 38,
+            "second": 72,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 64,
+            "second": 72,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 43,
+            "second": 55,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 43,
+            "second": 60,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 43,
+            "second": 61,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 43,
+            "second": 86,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 55,
+            "second": 88,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 60,
+            "second": 88,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 61,
+            "second": 88,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 86,
+            "second": 88,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 55,
+            "second": 60,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 55,
+            "second": 61,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 55,
+            "second": 86,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 60,
+            "second": 86,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 61,
+            "second": 86,
+            "kind": "WHEREABOUTS"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-positive-028",
+      "arm": "NEWEST_FIRST",
+      "output": {
+        "contradictions": [
+          {
+            "first": 8,
+            "second": 13,
+            "kind": "VALUE"
+          },
+          {
+            "first": 8,
+            "second": 77,
+            "kind": "VALUE"
+          },
+          {
+            "first": 8,
+            "second": 80,
+            "kind": "VALUE"
+          },
+          {
+            "first": 27,
+            "second": 28,
+            "kind": "VALUE"
+          },
+          {
+            "first": 27,
+            "second": 43,
+            "kind": "VALUE"
+          },
+          {
+            "first": 27,
+            "second": 58,
+            "kind": "VALUE"
+          },
+          {
+            "first": 27,
+            "second": 60,
+            "kind": "VALUE"
+          },
+          {
+            "first": 27,
+            "second": 74,
+            "kind": "VALUE"
+          },
+          {
+            "first": 27,
+            "second": 75,
+            "kind": "VALUE"
+          },
+          {
+            "first": 27,
+            "second": 90,
+            "kind": "VALUE"
+          },
+          {
+            "first": 27,
+            "second": 96,
+            "kind": "VALUE"
+          },
+          {
+            "first": 28,
+            "second": 40,
+            "kind": "VALUE"
+          },
+          {
+            "first": 28,
+            "second": 41,
+            "kind": "VALUE"
+          },
+          {
+            "first": 40,
+            "second": 43,
+            "kind": "VALUE"
+          },
+          {
+            "first": 40,
+            "second": 58,
+            "kind": "VALUE"
+          },
+          {
+            "first": 40,
+            "second": 60,
+            "kind": "VALUE"
+          },
+          {
+            "first": 40,
+            "second": 74,
+            "kind": "VALUE"
+          },
+          {
+            "first": 40,
+            "second": 75,
+            "kind": "VALUE"
+          },
+          {
+            "first": 40,
+            "second": 90,
+            "kind": "VALUE"
+          },
+          {
+            "first": 40,
+            "second": 96,
+            "kind": "VALUE"
+          },
+          {
+            "first": 41,
+            "second": 43,
+            "kind": "VALUE"
+          },
+          {
+            "first": 41,
+            "second": 58,
+            "kind": "VALUE"
+          },
+          {
+            "first": 41,
+            "second": 60,
+            "kind": "VALUE"
+          },
+          {
+            "first": 41,
+            "second": 74,
+            "kind": "VALUE"
+          },
+          {
+            "first": 41,
+            "second": 75,
+            "kind": "VALUE"
+          },
+          {
+            "first": 41,
+            "second": 90,
+            "kind": "VALUE"
+          },
+          {
+            "first": 41,
+            "second": 96,
+            "kind": "VALUE"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-positive-028",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 2,
+            "kind": "VALUE"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-positive-005",
+      "arm": "NEWEST_FIRST",
+      "output": {
+        "contradictions": [
+          {
+            "first": 65,
+            "second": 76,
+            "kind": "VALUE"
+          },
+          {
+            "first": 65,
+            "second": 92,
+            "kind": "VALUE"
+          },
+          {
+            "first": 65,
+            "second": 96,
+            "kind": "VALUE"
+          },
+          {
+            "first": 71,
+            "second": 76,
+            "kind": "VALUE"
+          },
+          {
+            "first": 71,
+            "second": 92,
+            "kind": "VALUE"
+          },
+          {
+            "first": 71,
+            "second": 96,
+            "kind": "VALUE"
+          },
+          {
+            "first": 19,
+            "second": 47,
+            "kind": "VALUE"
+          },
+          {
+            "first": 37,
+            "second": 47,
+            "kind": "VALUE"
+          },
+          {
+            "first": 41,
+            "second": 47,
+            "kind": "VALUE"
+          },
+          {
+            "first": 47,
+            "second": 53,
+            "kind": "VALUE"
+          },
+          {
+            "first": 47,
+            "second": 62,
+            "kind": "VALUE"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-positive-005",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": []
+      }
+    },
+    {
+      "caseId": "holdout-positive-011",
+      "arm": "NEWEST_FIRST",
+      "output": {
+        "contradictions": [
+          {
+            "first": 3,
+            "second": 11,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 3,
+            "second": 14,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 3,
+            "second": 37,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 3,
+            "second": 66,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 11,
+            "second": 37,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 11,
+            "second": 59,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 11,
+            "second": 66,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 14,
+            "second": 37,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 14,
+            "second": 59,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 14,
+            "second": 66,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 37,
+            "second": 59,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 37,
+            "second": 66,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 59,
+            "second": 66,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 25,
+            "second": 42,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 25,
+            "second": 51,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 25,
+            "second": 78,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 42,
+            "second": 51,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 42,
+            "second": 78,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 51,
+            "second": 78,
+            "kind": "WHEREABOUTS"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-positive-011",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": []
+      }
+    },
+    {
+      "caseId": "holdout-positive-017",
+      "arm": "NEWEST_FIRST",
+      "output": {
+        "contradictions": [
+          {
+            "first": 21,
+            "second": 30,
+            "kind": "VALUE"
+          },
+          {
+            "first": 30,
+            "second": 46,
+            "kind": "VALUE"
+          },
+          {
+            "first": 30,
+            "second": 96,
+            "kind": "VALUE"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-positive-017",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 2,
+            "kind": "OTHER"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-positive-023",
+      "arm": "NEWEST_FIRST",
+      "output": {
+        "contradictions": [
+          {
+            "first": 31,
+            "second": 76,
+            "kind": "OTHER"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-positive-023",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": [
+          {
+            "first": 31,
+            "second": 76,
+            "kind": "OTHER"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-positive-029",
+      "arm": "NEWEST_FIRST",
+      "output": {
+        "contradictions": [
+          {
+            "first": 12,
+            "second": 13,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 12,
+            "second": 15,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 12,
+            "second": 19,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 12,
+            "second": 22,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 12,
+            "second": 24,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 12,
+            "second": 72,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 13,
+            "second": 63,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 15,
+            "second": 63,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 19,
+            "second": 63,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 22,
+            "second": 63,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 24,
+            "second": 63,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 63,
+            "second": 72,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 13,
+            "second": 15,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 13,
+            "second": 19,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 13,
+            "second": 72,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 15,
+            "second": 22,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 15,
+            "second": 24,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 15,
+            "second": 19,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 15,
+            "second": 72,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 19,
+            "second": 22,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 19,
+            "second": 24,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 22,
+            "second": 72,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 24,
+            "second": 72,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 14,
+            "second": 37,
+            "kind": "VALUE"
+          },
+          {
+            "first": 14,
+            "second": 48,
+            "kind": "VALUE"
+          },
+          {
+            "first": 14,
+            "second": 71,
+            "kind": "VALUE"
+          },
+          {
+            "first": 14,
+            "second": 99,
+            "kind": "VALUE"
+          },
+          {
+            "first": 28,
+            "second": 37,
+            "kind": "VALUE"
+          },
+          {
+            "first": 28,
+            "second": 48,
+            "kind": "VALUE"
+          },
+          {
+            "first": 28,
+            "second": 71,
+            "kind": "VALUE"
+          },
+          {
+            "first": 28,
+            "second": 99,
+            "kind": "VALUE"
+          },
+          {
+            "first": 59,
+            "second": 97,
+            "kind": "VALUE"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-positive-029",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": [
+          {
+            "first": 59,
+            "second": 97,
+            "kind": "OTHER"
+          },
+          {
+            "first": 12,
+            "second": 13,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 12,
+            "second": 22,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 12,
+            "second": 24,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 13,
+            "second": 63,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 22,
+            "second": 63,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 24,
+            "second": 63,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 12,
+            "second": 15,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 15,
+            "second": 63,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 12,
+            "second": 19,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 12,
+            "second": 72,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 19,
+            "second": 63,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 63,
+            "second": 72,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 13,
+            "second": 15,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 15,
+            "second": 22,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 15,
+            "second": 24,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 13,
+            "second": 19,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 13,
+            "second": 72,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 19,
+            "second": 22,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 19,
+            "second": 24,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 22,
+            "second": 72,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 24,
+            "second": 72,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 15,
+            "second": 19,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 15,
+            "second": 72,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 5,
+            "second": 32,
+            "kind": "VALUE"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-in_window-000",
+      "arm": "NEWEST_FIRST",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 42,
+            "kind": "KNOWLEDGE"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-in_window-000",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 2,
+            "kind": "KNOWLEDGE"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-in_window-001",
+      "arm": "NEWEST_FIRST",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 36,
+            "kind": "KNOWLEDGE"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-in_window-001",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 2,
+            "kind": "KNOWLEDGE"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-in_window-002",
+      "arm": "NEWEST_FIRST",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 7,
+            "kind": "OTHER"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-in_window-002",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 2,
+            "kind": "OTHER"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-in_window-003",
+      "arm": "NEWEST_FIRST",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 8,
+            "kind": "OTHER"
+          },
+          {
+            "first": 2,
+            "second": 3,
+            "kind": "WHEREABOUTS"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-in_window-003",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 13,
+            "kind": "OTHER"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-in_window-004",
+      "arm": "NEWEST_FIRST",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 32,
+            "kind": "VALUE"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-in_window-004",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 2,
+            "kind": "VALUE"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-in_window-005",
+      "arm": "NEWEST_FIRST",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 21,
+            "kind": "OTHER"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-in_window-005",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 21,
+            "kind": "OTHER"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-in_window-006",
+      "arm": "NEWEST_FIRST",
+      "output": {
+        "contradictions": [
+          {
+            "first": 26,
+            "second": 60,
+            "kind": "VALUE"
+          },
+          {
+            "first": 29,
+            "second": 60,
+            "kind": "VALUE"
+          },
+          {
+            "first": 60,
+            "second": 81,
+            "kind": "VALUE"
+          },
+          {
+            "first": 60,
+            "second": 82,
+            "kind": "VALUE"
+          },
+          {
+            "first": 6,
+            "second": 86,
+            "kind": "VALUE"
+          },
+          {
+            "first": 49,
+            "second": 86,
+            "kind": "VALUE"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-in_window-006",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": [
+          {
+            "first": 12,
+            "second": 87,
+            "kind": "VALUE"
+          },
+          {
+            "first": 52,
+            "second": 87,
+            "kind": "VALUE"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-in_window-007",
+      "arm": "NEWEST_FIRST",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 35,
+            "kind": "OTHER"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-in_window-007",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 38,
+            "kind": "OTHER"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-in_window-008",
+      "arm": "NEWEST_FIRST",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 18,
+            "kind": "VALUE"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-in_window-008",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 2,
+            "kind": "VALUE"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-in_window-009",
+      "arm": "NEWEST_FIRST",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 42,
+            "kind": "KNOWLEDGE"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-in_window-009",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 2,
+            "kind": "KNOWLEDGE"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-clean-000",
+      "arm": "NEWEST_FIRST",
+      "output": {
+        "contradictions": [
+          {
+            "first": 5,
+            "second": 29,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 5,
+            "second": 33,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 5,
+            "second": 35,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 5,
+            "second": 52,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 5,
+            "second": 84,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 5,
+            "second": 89,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 5,
+            "second": 95,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 29,
+            "second": 33,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 29,
+            "second": 52,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 29,
+            "second": 84,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 29,
+            "second": 89,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 29,
+            "second": 95,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 33,
+            "second": 35,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 33,
+            "second": 52,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 35,
+            "second": 52,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 35,
+            "second": 84,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 35,
+            "second": 89,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 35,
+            "second": 95,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 52,
+            "second": 84,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 52,
+            "second": 89,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 52,
+            "second": 95,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 17,
+            "second": 18,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 17,
+            "second": 50,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 17,
+            "second": 58,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 17,
+            "second": 61,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 17,
+            "second": 71,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 18,
+            "second": 58,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 18,
+            "second": 71,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 50,
+            "second": 58,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 50,
+            "second": 71,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 58,
+            "second": 61,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 61,
+            "second": 71,
+            "kind": "WHEREABOUTS"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-clean-000",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": [
+          {
+            "first": 6,
+            "second": 22,
+            "kind": "VALUE"
+          },
+          {
+            "first": 6,
+            "second": 35,
+            "kind": "VALUE"
+          },
+          {
+            "first": 6,
+            "second": 46,
+            "kind": "VALUE"
+          },
+          {
+            "first": 6,
+            "second": 48,
+            "kind": "VALUE"
+          },
+          {
+            "first": 22,
+            "second": 57,
+            "kind": "VALUE"
+          },
+          {
+            "first": 35,
+            "second": 57,
+            "kind": "VALUE"
+          },
+          {
+            "first": 46,
+            "second": 57,
+            "kind": "VALUE"
+          },
+          {
+            "first": 48,
+            "second": 57,
+            "kind": "VALUE"
+          },
+          {
+            "first": 22,
+            "second": 61,
+            "kind": "VALUE"
+          },
+          {
+            "first": 35,
+            "second": 61,
+            "kind": "VALUE"
+          },
+          {
+            "first": 46,
+            "second": 61,
+            "kind": "VALUE"
+          },
+          {
+            "first": 48,
+            "second": 61,
+            "kind": "VALUE"
+          },
+          {
+            "first": 22,
+            "second": 71,
+            "kind": "VALUE"
+          },
+          {
+            "first": 35,
+            "second": 71,
+            "kind": "VALUE"
+          },
+          {
+            "first": 46,
+            "second": 71,
+            "kind": "VALUE"
+          },
+          {
+            "first": 48,
+            "second": 71,
+            "kind": "VALUE"
+          },
+          {
+            "first": 22,
+            "second": 77,
+            "kind": "VALUE"
+          },
+          {
+            "first": 35,
+            "second": 77,
+            "kind": "VALUE"
+          },
+          {
+            "first": 46,
+            "second": 77,
+            "kind": "VALUE"
+          },
+          {
+            "first": 48,
+            "second": 77,
+            "kind": "VALUE"
+          },
+          {
+            "first": 22,
+            "second": 95,
+            "kind": "VALUE"
+          },
+          {
+            "first": 35,
+            "second": 95,
+            "kind": "VALUE"
+          },
+          {
+            "first": 46,
+            "second": 95,
+            "kind": "VALUE"
+          },
+          {
+            "first": 48,
+            "second": 95,
+            "kind": "VALUE"
+          },
+          {
+            "first": 17,
+            "second": 88,
+            "kind": "VALUE"
+          },
+          {
+            "first": 82,
+            "second": 88,
+            "kind": "VALUE"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-clean-001",
+      "arm": "NEWEST_FIRST",
+      "output": {
+        "contradictions": [
+          {
+            "first": 11,
+            "second": 18,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 11,
+            "second": 32,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 11,
+            "second": 52,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 18,
+            "second": 32,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 18,
+            "second": 49,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 18,
+            "second": 52,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 32,
+            "second": 49,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 32,
+            "second": 52,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 49,
+            "second": 52,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 34,
+            "second": 41,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 22,
+            "second": 69,
+            "kind": "VALUE"
+          },
+          {
+            "first": 22,
+            "second": 83,
+            "kind": "VALUE"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-clean-001",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": [
+          {
+            "first": 2,
+            "second": 14,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 2,
+            "second": 34,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 2,
+            "second": 51,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 2,
+            "second": 54,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 3,
+            "second": 14,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 3,
+            "second": 34,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 3,
+            "second": 51,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 3,
+            "second": 54,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 14,
+            "second": 34,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 14,
+            "second": 54,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 34,
+            "second": 51,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 34,
+            "second": 54,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 51,
+            "second": 54,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 9,
+            "second": 11,
+            "kind": "VALUE"
+          },
+          {
+            "first": 9,
+            "second": 33,
+            "kind": "VALUE"
+          },
+          {
+            "first": 9,
+            "second": 35,
+            "kind": "VALUE"
+          },
+          {
+            "first": 9,
+            "second": 48,
+            "kind": "VALUE"
+          },
+          {
+            "first": 9,
+            "second": 63,
+            "kind": "VALUE"
+          },
+          {
+            "first": 9,
+            "second": 64,
+            "kind": "VALUE"
+          },
+          {
+            "first": 9,
+            "second": 66,
+            "kind": "VALUE"
+          },
+          {
+            "first": 9,
+            "second": 89,
+            "kind": "VALUE"
+          },
+          {
+            "first": 11,
+            "second": 81,
+            "kind": "VALUE"
+          },
+          {
+            "first": 33,
+            "second": 81,
+            "kind": "VALUE"
+          },
+          {
+            "first": 35,
+            "second": 81,
+            "kind": "VALUE"
+          },
+          {
+            "first": 48,
+            "second": 81,
+            "kind": "VALUE"
+          },
+          {
+            "first": 63,
+            "second": 81,
+            "kind": "VALUE"
+          },
+          {
+            "first": 64,
+            "second": 81,
+            "kind": "VALUE"
+          },
+          {
+            "first": 66,
+            "second": 81,
+            "kind": "VALUE"
+          },
+          {
+            "first": 81,
+            "second": 89,
+            "kind": "VALUE"
+          },
+          {
+            "first": 24,
+            "second": 71,
+            "kind": "VALUE"
+          },
+          {
+            "first": 24,
+            "second": 85,
+            "kind": "VALUE"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-clean-002",
+      "arm": "NEWEST_FIRST",
+      "output": {
+        "contradictions": [
+          {
+            "first": 3,
+            "second": 16,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 3,
+            "second": 20,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 3,
+            "second": 23,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 3,
+            "second": 34,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 3,
+            "second": 47,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 3,
+            "second": 51,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 3,
+            "second": 52,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 3,
+            "second": 66,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 8,
+            "second": 16,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 8,
+            "second": 20,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 8,
+            "second": 23,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 8,
+            "second": 34,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 8,
+            "second": 47,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 8,
+            "second": 51,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 8,
+            "second": 52,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 8,
+            "second": 66,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 16,
+            "second": 23,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 16,
+            "second": 34,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 16,
+            "second": 47,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 16,
+            "second": 52,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 16,
+            "second": 66,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 20,
+            "second": 23,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 20,
+            "second": 34,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 20,
+            "second": 47,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 20,
+            "second": 52,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 20,
+            "second": 66,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 23,
+            "second": 34,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 23,
+            "second": 47,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 23,
+            "second": 51,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 23,
+            "second": 52,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 23,
+            "second": 66,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 34,
+            "second": 51,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 34,
+            "second": 52,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 34,
+            "second": 66,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 47,
+            "second": 51,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 47,
+            "second": 52,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 47,
+            "second": 66,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 51,
+            "second": 52,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 51,
+            "second": 66,
+            "kind": "WHEREABOUTS"
+          },
+          {
+            "first": 52,
+            "second": 66,
+            "kind": "WHEREABOUTS"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-clean-002",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": []
+      }
+    },
+    {
+      "caseId": "holdout-clean-003",
+      "arm": "NEWEST_FIRST",
+      "output": {
+        "contradictions": [
+          {
+            "first": 2,
+            "second": 75,
+            "kind": "VALUE"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-clean-003",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": [
+          {
+            "first": 4,
+            "second": 77,
+            "kind": "OTHER"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-clean-004",
+      "arm": "NEWEST_FIRST",
+      "output": {
+        "contradictions": [
+          {
+            "first": 13,
+            "second": 39,
+            "kind": "VALUE"
+          },
+          {
+            "first": 13,
+            "second": 66,
+            "kind": "VALUE"
+          },
+          {
+            "first": 16,
+            "second": 39,
+            "kind": "VALUE"
+          },
+          {
+            "first": 16,
+            "second": 66,
+            "kind": "VALUE"
+          },
+          {
+            "first": 30,
+            "second": 39,
+            "kind": "VALUE"
+          },
+          {
+            "first": 30,
+            "second": 66,
+            "kind": "VALUE"
+          },
+          {
+            "first": 39,
+            "second": 95,
+            "kind": "VALUE"
+          },
+          {
+            "first": 39,
+            "second": 99,
+            "kind": "VALUE"
+          },
+          {
+            "first": 66,
+            "second": 95,
+            "kind": "VALUE"
+          },
+          {
+            "first": 66,
+            "second": 99,
+            "kind": "VALUE"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "holdout-clean-004",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": []
+      }
+    }
+  ]
+}
