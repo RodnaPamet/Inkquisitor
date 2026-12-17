@@ -14,6 +14,7 @@ import { getEmailPreferences } from '@/app-layer/usecases/email-preferences';
 import { listMySessions } from '@/app-layer/usecases/sessions';
 import { listRestorableWorkspaces } from '@/app-layer/usecases/workspace-deletion';
 import { proseReviewEnabled } from '@/app-layer/usecases/prose-usefulness-review';
+import { isOperatorContext } from '@/app-layer/usecases/operations';
 import { APP_ROUTES } from '@/lib/app-routes';
 import { currentSessionId } from '@/lib/auth/current-session';
 import { ClientMessages } from '@/lib/i18n/client-messages';
@@ -29,7 +30,8 @@ export const dynamic = 'force-dynamic';
  * 5.H-b an OWNER also finds the prose-check usefulness review here, while `PROSE_REVIEW` is on; since 6.3 every member
  * finds the workspace's author bio (D40), which the OWNER and EDITORs edit; since 7.1 the OWNER finds the plan and
  * billing page (D43); since 7.2 every member finds their own email choices (D44): the address emails go to and the
- * two lifecycle emails, off until turned on.
+ * two lifecycle emails, off until turned on. Since 2026-12-17 the operator (the OWNERs of `OPERATOR_WORKSPACE_ID`, and
+ * nobody else) finds Operations here: the switch for the nightly injection red-team.
  */
 export default async function SettingsPage({ params }: { params: Promise<{ workspaceSlug: string }> }) {
     const t = await getTranslations('pages.settings');
@@ -37,6 +39,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ works
     const tBio = await getTranslations('materials.bio');
     const tBilling = await getTranslations('billing');
     const tCollab = await getTranslations('collaboration.settings');
+    const tOps = await getTranslations('operations');
     const { workspaceSlug } = await params;
     const { ctx: workspace, workspaceName } = await getWorkspacePageCtx(workspaceSlug);
     const ctx = await getUserCtx();
@@ -88,6 +91,14 @@ export default async function SettingsPage({ params }: { params: Promise<{ works
                             {tReview('link')}
                         </Link>
                         <p className="text-sm text-content-muted">{tReview('linkHelp')}</p>
+                    </Card>
+                ) : null}
+                {isOperatorContext(workspace) ? (
+                    <Card className="space-y-tight p-4" data-testid="operations-link">
+                        <Link href={APP_ROUTES.operations(workspace.workspaceSlug)} className="text-sm font-medium text-content-brand hover:underline" id="settings-operations">
+                            {tOps('link')}
+                        </Link>
+                        <p className="text-sm text-content-muted">{tOps('linkHelp')}</p>
                     </Card>
                 ) : null}
             </div>

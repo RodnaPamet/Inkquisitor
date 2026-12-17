@@ -77,6 +77,7 @@ const EXEMPT: Readonly<Record<string, string>> = {
     '/ai-use': 'the public statement of how the AI is used: the page is itself the document, and Your data points to it',
     [W]: 'no page of its own: it sends a member to the welcome page or the books list',
     [`${W}/settings/prose-review`]: 'an internal review of the prose checks for the operator, off in production; not an author feature',
+    [`${W}/settings/operations`]: 'operator-only; not a customer page: the switch for the nightly injection red-team, a 404 in every workspace but the operator\'s',
     '/dev/kitchen-sink': 'a development page of the interface parts, a 404 in production',
 };
 

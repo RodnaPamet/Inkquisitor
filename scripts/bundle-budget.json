@@ -178,6 +178,10 @@
       "recorded": 343304,
       "budget": 377856
     },
+    "/w/[workspaceSlug]/settings/operations/page": {
+      "recorded": 345901,
+      "budget": 380928
+    },
     "/w/[workspaceSlug]/settings/prose-review/page": {
       "recorded": 348940,
       "budget": 384000

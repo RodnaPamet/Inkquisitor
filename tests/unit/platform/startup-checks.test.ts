@@ -103,6 +103,20 @@ it('the model layer: a key with a declared retention mode passes (either mode, o
     expect(productionConfigProblems({ ...GOOD, ANTHROPIC_API_KEY: undefined, AI_RETENTION_MODE: undefined, AI_DISABLED: '1', AI_MONTHLY_CEILING_USD_DEFAULT: '12.50' })).toEqual([]);
 });
 
+it('an operations setting set without its pair starts, with one WARN naming the missing one (2026-12-17); never a refusal', () => {
+    const id = 'c' + 'a'.repeat(24);
+    const token = 'github_pat_' + 'T'.repeat(30);
+    expect(productionConfigWarnings({ ...GOOD, OPERATOR_WORKSPACE_ID: id, GITHUB_OPERATIONS_TOKEN: token })).toEqual([]);
+    const lines: string[] = [];
+    const exit = jest.fn();
+    enforceProductionConfig({ ...GOOD, GITHUB_OPERATIONS_TOKEN: token }, (l) => lines.push(l), exit);
+    expect(exit).not.toHaveBeenCalled();
+    expect(lines).toEqual([expect.stringMatching(/^\[startup\] WARN: GITHUB_OPERATIONS_TOKEN is set without OPERATOR_WORKSPACE_ID/)]);
+    expect(lines.join('\n')).not.toContain(token);
+    expect(productionConfigProblems({ ...GOOD, OPERATOR_WORKSPACE_ID: id })).toEqual([]);
+    expect(productionConfigWarnings({ ...GOOD, OPERATOR_WORKSPACE_ID: id })).toEqual([expect.stringMatching(/^OPERATOR_WORKSPACE_ID is set without GITHUB_OPERATIONS_TOKEN/)]);
+});
+
 it('standard-beta retention starts, with one WARN naming it at every start; zero retention starts quietly', () => {
     expect(productionConfigWarnings(GOOD)).toEqual([]);
     expect(productionConfigWarnings({ ...GOOD, AI_RETENTION_MODE: 'standard-beta' })).toEqual([expect.stringMatching(/^AI_RETENTION_MODE=standard-beta: /)]);
