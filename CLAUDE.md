@@ -3053,7 +3053,10 @@ the guard refused is passed over at once and counted there too. The
   `PRODUCTION_HOSTS`); both sign in through the TEST sign-in, which only a loopback server registers. DAST is
   AUTHENTICATED and must prove it: every URL of `.zap/seeds.txt` answers 200 as the author and the cookie still reads
   after the scan; `ZAP_AUTH_HEADER_SITE` is the HOST without its port (with the port ZAP matched nothing and the scan
-  ran signed out). Both its gates block (`fail_action: true`; any High, allowlisted or not); fix a finding rather than
+  ran signed out). Its server is bound `-H localhost` (with `--dns-result-order=ipv4first`, checked to listen on
+  127.0.0.1 alone), NEVER a loopback literal: under `-H 127.0.0.1` Next made every proxy rewrite an HTTP round trip
+  back to itself, the entry route lost its header and every signed-in `/` was a 404 (`tests/e2e/dast-launch.spec.ts`
+  runs the sign-in step against the workflow's own launch). Both its gates block (`fail_action: true`; any High, allowlisted or not); fix a finding rather than
   list it, and a `.zap/rules.tsv` line names the alert seen and why. A new page or API read joins `.zap/seeds.txt`
   (each line is held to a `page.tsx` or a GET route). The load test passes only when every refusal is named (a 429
   with a code), every accepted stream completes and nothing fails or hangs; it runs at a hundred authors (ten times
