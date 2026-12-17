@@ -55,6 +55,16 @@ function exporterChromium(): string | undefined {
 
 const exporterChromiumPath = exporterChromium();
 
+/**
+ * WebKit and Firefox, for the specs whose behaviour is a BROWSER's rather than the product's (issue #106: whether a
+ * same-origin form POST from a page reached by a cross-site POST carries the SameSite=Lax cookies; Apple's sign-in is
+ * mostly Safari). On only when `E2E_CROSS_BROWSER=1`, after `npx playwright install webkit firefox`; CI's E2E job runs
+ * Chromium alone, because WebKit needs system libraries it installs only through `--with-deps`, which its job refuses
+ * (tests/unit/ci-workflow.test.ts). Set, and a browser not installed fails the run by name, never a silent skip.
+ */
+const crossBrowser = process.env.E2E_CROSS_BROWSER === '1';
+const CROSS_BROWSER_SPECS = [/apple-form-post-relay\.spec\.ts$/];
+
 // The owner's decision B of 2026-12-03: the prose-check review stays off in a production build unless the operator
 // sets PROSE_REVIEW. The servers inherit this process's environment, so a shell's own value is dropped here, and
 // tests/e2e/prose-review-gate.spec.ts sees the default production deployment.
@@ -84,6 +94,12 @@ export default defineConfig({
                     : {}),
             },
         },
+        ...(crossBrowser
+            ? [
+                  { name: 'webkit', testMatch: CROSS_BROWSER_SPECS, use: { ...devices['Desktop Safari'] } },
+                  { name: 'firefox', testMatch: CROSS_BROWSER_SPECS, use: { ...devices['Desktop Firefox'] } },
+              ]
+            : []),
     ],
     webServer: process.env.URL
         ? undefined
