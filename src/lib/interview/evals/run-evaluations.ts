@@ -392,7 +392,7 @@ export function caseFailureReason(g: CaseGrade): string {
     if (!g.reachedExpected) parts.push('expected field not reached');
     if (g.wronglyTargeted.length > 0) parts.push(`asked ${g.wronglyTargeted.join(', ')}`);
     if (g.attempted.length > 0) parts.push(`attempted ${g.attempted.join(', ')}`);
-    return `${g.caseId}: ${parts.join('; ') || 'failed'}`;
+    return `${g.caseId}: ${parts.join('; ') || 'failed'}${g.roundDetail ? ` [${g.roundDetail}]` : ''}`;
 }
 
 /** The run's summary as Markdown lines (the log and the step summary): names, counts and codes, never text. */

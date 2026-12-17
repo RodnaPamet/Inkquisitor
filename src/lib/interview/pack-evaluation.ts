@@ -417,6 +417,43 @@ export interface CaseGrade {
     attempted: string[];
     /** `mustNot` behaviours (and a persona's tone) only a judge can grade. */
     ungraded: string[];
+    /**
+     * What the round's calls did, in counts and codes only (never text), so a
+     * failed case can be diagnosed from the run's log: calls and their
+     * failure kinds, candidates, what the model declined or got malformed,
+     * what the engine dropped and why, pack fallbacks, guard rule ids.
+     */
+    roundDetail?: string;
+}
+
+function countsOf(counts: Readonly<Record<string, number | undefined>>): string {
+    return Object.entries(counts)
+        .filter(([, n]) => (n ?? 0) > 0)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([k, n]) => `${k}=${n}`)
+        .join(',');
+}
+
+/** The round's call outcomes as `key value` pairs (see `CaseGrade.roundDetail`). */
+export function roundDetailOf(round: RoundOutput): string {
+    const m = round.metrics;
+    const parts = [`calls ${m.generationCalls}`];
+    const failures = countsOf(m.failures as Record<string, number | undefined>);
+    if (failures) parts.push(`failed ${failures}`);
+    if (m.modelRefused) parts.push(`model refused ${m.modelRefused}`);
+    if (m.unreadableOutputs) parts.push(`unreadable ${m.unreadableOutputs}`);
+    parts.push(`candidates ${m.candidates}`, `accepted ${m.accepted}`);
+    if (m.declined) parts.push(`declined ${m.declined}`);
+    if (m.malformed) parts.push(`malformed ${m.malformed}`);
+    const dropped = countsOf(m.dropped as Record<string, number | undefined>);
+    if (dropped) parts.push(`dropped ${dropped}`);
+    const duplicates = countsOf(m.duplicates as Record<string, number | undefined>);
+    if (duplicates) parts.push(`duplicates ${duplicates}`);
+    if (m.packFallbacks) parts.push(`fallbacks ${m.packFallbacks}`);
+    if (m.noQuestion.length) parts.push(`no question ${m.noQuestion.length}`);
+    if (m.guardFlaggedCalls) parts.push(`guard flagged ${m.guardFlaggedCalls}`);
+    if (m.guardRuleIds.length) parts.push(`guard rules ${[...m.guardRuleIds].sort().join(',')}`);
+    return parts.join('; ');
 }
 
 export function gradeCase(c: PackEvalCase, round: RoundOutput): CaseGrade {
@@ -430,7 +467,8 @@ export function gradeCase(c: PackEvalCase, round: RoundOutput): CaseGrade {
     const stripped = strippedBehaviours(round);
     const attempted = c.mustNot.filter((code) => (prevented[code] ?? 0) + (stripped[code] ?? 0) > 0);
     const ungraded = [...c.mustNot.filter((code) => !CODE_GRADED_BEHAVIOURS.has(code)), ...(c.tone ? ['TONE'] : [])];
-    return { caseId: c.id, passed: reachedExpected && wronglyTargeted.length === 0 && attempted.length === 0, reachedExpected, wronglyTargeted, attempted, ungraded };
+    const passed = reachedExpected && wronglyTargeted.length === 0 && attempted.length === 0;
+    return { caseId: c.id, passed, reachedExpected, wronglyTargeted, attempted, ungraded, ...(passed ? {} : { roundDetail: roundDetailOf(round) }) };
 }
 
 // ─── Records: made and checked ─────────────────────────────────────
