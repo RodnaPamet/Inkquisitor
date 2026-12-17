@@ -98,13 +98,24 @@ facts).
 ### Owner decisions before I2
 
 1. ~~Fix the three baseline defects~~ — done (above): newest-first read and grouping, the rule-group cut recorded.
-2. **Model-level evaluation — harness built, run pending.** `src/lib/continuity/evals/selection/detection.ts` sends
-   the call each arm shows (NEWEST_FIRST, TYPED) for 45 holdout cases through the unchanged `CONTINUITY_PROMPT` and
-   grades detection (an expected pair the call SHOWED is proposed) and false alarms per arm. The sample is 30
-   POSITIVE (5 per kind), 10 IN_WINDOW (a pair both arms show, so detection is compared without a structural zero)
-   and 5 CLEAN. The reference checker proves the harness: NEWEST_FIRST shows 10 of 40 pairs, TYPED 32 of 40. The
-   real run is 90 deep calls (about $13), the Evals workflow's `selection_detection` input, dispatched by the owner;
-   its figures land here by a reviewed follow-up.
+2. **Model-level evaluation — run (Evals run 50140881012, 17 December 2026).** `src/lib/continuity/evals/selection/detection.ts`
+   sends the call each arm shows (NEWEST_FIRST, TYPED) for 45 holdout cases through the unchanged `CONTINUITY_PROMPT`
+   on the deep tier and grades detection (an expected pair the call SHOWED is proposed) and false alarms per arm. The
+   sample is 30 POSITIVE (5 per kind), 10 IN_WINDOW and 5 CLEAN. Results, 45 calls per arm:
+
+   | Arm | Pairs shown | Detected (of shown) | Detected (of 40 expected) | Unexpected pairs proposed |
+   |---|---|---|---|---|
+   | NEWEST_FIRST | 10 / 40 | 9 (90%) | 9 | 246, in 25 cases |
+   | TYPED | 32 / 40 | 25 (78%) | 25 | 151, in 16 cases |
+
+   So the selector's extra pairs reach the model, and the model flags most of them: end to end the typed selector
+   finds 25 of the 40 seeded contradictions against 9. Detection of a shown pair is lower under TYPED (78% against
+   90%), because it shows pairs the newest-first plan never does, and the denser window does not raise the number of
+   unexpected proposals (151 against 246). Read the last column with care: a "false alarm" is any proposed pair the
+   case does not expect, and the synthetic filler can contain contradictions nobody labelled, so it is an upper bound
+   on false alarms, not a count of wrong ones. The cases are synthetic, one run, one model; the run's spend is in its
+   ledger, not in the log (its summary line counts pack calls only). This is a report, not a gate: the selector stays
+   in shadow, and whether to make it the live plan is the owner's decision.
 
 ### Later (unchanged in intent, corrected in detail)
 

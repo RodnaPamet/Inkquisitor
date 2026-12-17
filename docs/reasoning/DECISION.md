@@ -83,7 +83,7 @@ test stays in Inkquisitor as the measurement, and production uses `joinWitnessPa
 
 ## Owner decisions this leaves open
 
-Round 2 status in brackets.
+Status after round 3 in brackets, and the model evaluation of 17 December.
 
 1. **Inkquisitor:** fix the three baseline defects. [Done in [#141](https://github.com/RodnaPamet/Inkquisitor/pull/141):
    the read keeps the newest 4,000 facts by arrival, each subject is newest-first before halving, and the rule-group
@@ -91,12 +91,24 @@ Round 2 status in brackets.
    half is now the one cut, which is the trade the owner chose.]
 2. **Inkquisitor:** shadow mode for the selector [built, off:
    [#142](https://github.com/RodnaPamet/Inkquisitor/pull/142), `CONTINUITY_SELECTOR_SHADOW`], and a model-level
-   evaluation on invented books (paid model calls). [Open.]
+   evaluation. [Run on 17 December 2026 (Evals run 50140881012, the deep tier, 45 holdout cases per arm): the typed
+   selector shows 32 of 40 seeded pairs and the model flags 25 of them; newest-first shows 10 and the model flags 9.
+   Unexpected pairs proposed: 151 against 246, an upper bound on false alarms because the synthetic filler is
+   unlabelled. Whether to make the selector the live plan is open; it stays in shadow until the owner decides.]
 3. **Inflect:** whether an "evidence gap" is a statement the product makes beside coverage, and which definition of
-   "current" it uses. [#6369 merged as an experiment; the product decision is open.]
+   "current" it uses. [#6369 merged as an experiment; the product decision is open. The 2,000-edge read's clock, order
+   and dropped cut flag are fixed in [#6381](https://github.com/RodnaPamet/inflect-compliance/pull/6381), merged; no
+   page shows the flag yet.]
 4. **Agrent:** fix the parcel derivation's missing season window
-   ([agri-saas#3504](https://github.com/RodnaPamet/agri-saas/issues/3504)): a harvest derives from the inputs used since
-   that field's last harvest, as the owner ruled. [In progress on its own branch, stacked on agri-saas#3506.] Also settle the advice-evaluation premises
-   ([agri-saas#3505](https://github.com/RodnaPamet/agri-saas/issues/3505)). [Open.]
-5. **Cross-repo:** [The port has been run (above).] Whether to extend `reach` with every witness, and whether D6
-   allows a package. [Open; no second user needs it yet.]
+   ([agri-saas#3504](https://github.com/RodnaPamet/agri-saas/issues/3504)). [Fixed from the next harvest on in
+   [#3507](https://github.com/RodnaPamet/agri-saas/pull/3507); existing links are append-only and keep the over-match.
+   A2 witness paths are built on it in [#3508](https://github.com/RodnaPamet/agri-saas/pull/3508): a harvest recorded
+   before the fix is labelled not season-bounded.] Also settle the advice-evaluation premises
+   ([agri-saas#3505](https://github.com/RodnaPamet/agri-saas/issues/3505)). [Routed through the advisor in
+   [#3509](https://github.com/RodnaPamet/agri-saas/pull/3509), behind `ai.advisor-routing`, off until the owner flips
+   it after merging. One deviation from the plan: the route uses `askAdvisor`, which wraps the knowledge base's own
+   answer plus the intent check, the safe fallback and the disclaimer, not `askAgronomyAdvisor`, which refuses any
+   dosage question that names no product. Still missing: labelled Bulgarian questions for a recall@k.]
+5. **Cross-repo:** [The port has been run (above). The gate stands: met for membership and support, not met for
+   witnesses.] Whether to extend `reach` with every witness, and whether D6 allows a package. [Open; no second user
+   needs it yet.]
