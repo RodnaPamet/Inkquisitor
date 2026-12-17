@@ -376,6 +376,15 @@ The rules every release follows (the launch checklist's `release-procedure` gate
   taught), then the code that WRITES it. A container on the previous image that meets a value its Prisma client was
   not generated with fails the whole read. Where a CHECK on a TEXT column can do the job instead, use that (7.H item
   10).
+- **A policy that needs a setting the previous release does not bind ships in two deploys** too: first the code that
+  binds it, then the migration that adds the policy. The book scope (issue #111) is the case: deploy 1 binds
+  `app.book_scope` and `app.user_id` in every workspace transaction and adds no policy; deploy 2 is the migration
+  `20261219120000_book_scope_backstop`, whose policies show an unset `app.book_scope` no book row. Ship deploy 2 only
+  once deploy 1 is the release serving. **Rolling back past deploy 1 needs the policies dropped first, by a NEW
+  release**: a rollback runs no migration, so the forward migration that drops them (as the owning role:
+  `DROP POLICY book_scope ON` every table that has one, the membership and invitation write policies, and the three
+  `app_book_scope*` functions) ships in a release of its own, applied and serving, BEFORE `ACTION=rollback` takes the
+  release before deploy 1; otherwise that release sees no book at all.
 - **A rollback is the previous release's images and files, with no migration**: `ACTION=rollback CONFIRM=1
   deploy/apply.sh` (with `DEPLOY_TARGET=mac` on the Mac Mini; the VM apply workflow's `rollback` on the VM, which backs
   up first). It is safe exactly when the rules above were kept; otherwise the fix is forward. On the Mac Mini there is

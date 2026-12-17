@@ -7,7 +7,7 @@ import { prisma } from '@/lib/db';
 import { appendAuditEntry, verifyAuditChain } from '@/lib/audit/audit-writer';
 import { logEvent } from '@/app-layer/events/audit';
 import { runInWorkspaceContext } from '@/lib/db/rls-middleware';
-import { createAccount } from '../helpers/workspaces';
+import { createAccount, MEMBER_SCOPE } from '../helpers/workspaces';
 
 afterAll(() => prisma.$disconnect());
 
@@ -70,7 +70,7 @@ describe('append-only, for every role', () => {
 
     it('refuses UPDATE and DELETE for the app role inside its own workspace — no grant', async () => {
         const row = await prisma.auditLog.findFirstOrThrow({ where: { workspaceId: a.workspaceId } });
-        const ctx = { workspaceId: a.workspaceId, userId: a.userId, requestId: 'audit-test' };
+        const ctx = { workspaceId: a.workspaceId, userId: a.userId, requestId: 'audit-test', bookScope: MEMBER_SCOPE };
         await expect(runInWorkspaceContext(ctx, (db) => db.$executeRaw`UPDATE "AuditLog" SET "action" = 'X' WHERE "id" = ${row.id}`)).rejects.toThrow(
             /permission denied|append-only/,
         );

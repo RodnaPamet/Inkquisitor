@@ -59,7 +59,7 @@ import {
     SHARE_VIEWS_COUNTED,
     type ShareSubject,
 } from '@/lib/collaboration/vocabulary';
-import { runInWorkspaceContext, runWithoutRls, type PrismaTx } from '@/lib/db/rls-middleware';
+import { booksScope, runInWorkspaceContext, runWithoutRls, type PrismaTx } from '@/lib/db/rls-middleware';
 import { emailBaseUrl } from '@/lib/email/links';
 import { ConflictError, GoneError, NotFoundError, ValidationError } from '@/lib/errors/types';
 import { getPermissionsForRole, type PermissionSet } from '@/lib/permissions';
@@ -256,7 +256,7 @@ function shareContext(requestId: string, workspaceId: string, bookId: string): W
     const none = (bag: Record<string, boolean>) => Object.fromEntries(Object.keys(bag).map((k) => [k, false]));
     const permissions = Object.fromEntries(Object.entries(reader).map(([domain, bag]) => [domain, none(bag as Record<string, boolean>)])) as unknown as PermissionSet;
     permissions.bible.view = true;
-    return { requestId, userId: '', workspaceId, workspaceSlug: '', role: 'READER', permissions, collaboratorKind: null, bookScope: [bookId] };
+    return { requestId, userId: '', workspaceId, workspaceSlug: '', role: 'READER', permissions, collaboratorKind: null, bookScope: booksScope([bookId]) };
 }
 
 function gone(reason: string): never {

@@ -20,6 +20,7 @@
  * trigger admits a version's deletion only once its book is gone) and its
  * vectors.
  */
+import { bookIdsIn } from '@/lib/db/book-scope';
 import { EmbeddingBackfillRepository } from '@/app-layer/repositories/embedding-backfill.repository';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { logEvent } from '@/app-layer/events/audit';
@@ -103,7 +104,7 @@ export interface BookListView {
 export async function listBooks(ctx: WorkspaceRequestContext): Promise<BookListView> {
     await assertPermission(ctx, 'bible.view');
     // Phase 7.3 (D46): a collaborator lists only its granted books (asked in the query, never cut from a longer read).
-    const rows = await runInWorkspaceContext(ctx, (db) => BookRepository.list(db, ctx.workspaceId, BOOK_LIST_MAX + 1, ctx.bookScope ?? null));
+    const rows = await runInWorkspaceContext(ctx, (db) => BookRepository.list(db, ctx.workspaceId, BOOK_LIST_MAX + 1, bookIdsIn(ctx.bookScope)));
     return { books: rows.slice(0, BOOK_LIST_MAX).map(toView), truncated: rows.length > BOOK_LIST_MAX };
 }
 

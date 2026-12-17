@@ -83,7 +83,7 @@ import {
     type DraftReadOutcome,
     type DraftReadRunStatus,
 } from '@/lib/draft-facts/vocabulary';
-import { runInWorkspaceContext } from '@/lib/db/rls-middleware';
+import { runInWorkspaceContext, jobScope } from '@/lib/db/rls-middleware';
 import { nameKey } from '@/lib/enrichment/validate';
 import type { PackRecordMode } from '@/lib/interview/pack-records-config';
 import { logger } from '@/lib/observability/logger';
@@ -173,7 +173,7 @@ interface SceneReadResult {
 /** Run one night's draft reading of one book (the job's body). */
 export async function executeDraftRead(payload: { workspaceId: string; runId: string }, deps: DraftReadDeps = {}): Promise<{ ran: boolean; outcome: DraftReadOutcome | null }> {
     const now = deps.now ?? (() => new Date());
-    const scope = { workspaceId: payload.workspaceId, requestId: randomUUID() };
+    const scope = jobScope(payload.workspaceId);
     const counts: DraftRunCounts = { scenesRead: 0, scenesRemaining: 0, factsKept: 0, mismatchesRaised: 0, mismatchesFixed: 0, linksProposed: 0, callsMade: 0 };
     const metrics: Metrics = { refusals: {}, callIds: [], bibleFactsCut: false, clockKnown: false, pairsCompared: 0, scenesDiscarded: 0, scenesPassedOver: 0, scenesTextCut: 0 };
     let cost = 0;

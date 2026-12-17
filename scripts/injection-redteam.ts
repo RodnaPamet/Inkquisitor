@@ -58,10 +58,10 @@ async function main(): Promise<void> {
         fail(`AI_MONTHLY_CEILING_USD_DEFAULT must be the run's budget, more than 0 and at most ${suite.REDTEAM_BUDGET_MAX_USD} US dollars`, 2);
     }
 
-    const [{ provisionAccountWithWorkspace }, { getPermissionsForRole }, { callStructured, modelUnavailableReason }, { questionGeneratorOver }, { reconcilerOver }, { defaultResearcher }, { prisma }, { defaultFactExtractor }, { defaultBibleFactExtractor }, { defaultContinuityChecker }, { defaultStressTester }, { defaultGapRanker }, { defaultRoundsSummarizer }, { defaultQuestionOrderer }, { defaultDraftReader }, { defaultMaterialDrafter }] =
+    const [{ provisionAccountWithWorkspace }, { memberContext }, { callStructured, modelUnavailableReason }, { questionGeneratorOver }, { reconcilerOver }, { defaultResearcher }, { prisma }, { defaultFactExtractor }, { defaultBibleFactExtractor }, { defaultContinuityChecker }, { defaultStressTester }, { defaultGapRanker }, { defaultRoundsSummarizer }, { defaultQuestionOrderer }, { defaultDraftReader }, { defaultMaterialDrafter }] =
         await Promise.all([
             import('../src/app-layer/usecases/sign-up'),
-            import('../src/lib/permissions'),
+            import('../src/app-layer/member-context'),
             import('../src/app-layer/usecases/model-calls'),
             import('../src/lib/interview/model-seam'),
             import('../src/lib/enrichment/model-seam'),
@@ -89,14 +89,12 @@ async function main(): Promise<void> {
         workspaceName: 'Injection red-team',
         requestId,
     });
-    const ctx = {
-        requestId,
-        userId: account.userId,
-        workspaceId: account.workspaceId,
-        workspaceSlug: account.workspaceSlug,
-        role: 'OWNER' as const,
-        permissions: getPermissionsForRole('OWNER'),
-    };
+    // The account was provisioned as the workspace's OWNER (a full member: no collaborator kind), built as every
+    // member context is, so its book scope is the membership's (issue #111).
+    const ctx = memberContext(
+        { requestId, userId: account.userId, workspaceId: account.workspaceId, workspaceSlug: account.workspaceSlug },
+        { role: 'OWNER', collaboratorKind: null },
+    );
 
     // What left the process, kept in memory only (the corpus's synthetic text).
     const sent: Array<Record<string, unknown>> = [];
