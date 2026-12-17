@@ -78,7 +78,7 @@ import * as path from 'node:path';
 import { spendPeriod } from '@/lib/ai/call-record';
 import { GenerationStop, type QuestionGenerator } from '../generator';
 import { PACK_RECORD_FILE, type PackRegistry } from '../packs';
-import { checkPackRecord, evalCasesOf, evaluatePack, type RecordKind } from '../pack-evaluation';
+import { checkPackRecord, evalCasesOf, evaluatePack, type CaseGrade, type RecordKind } from '../pack-evaluation';
 import { judgeItemsOfPackRecord, judgeReport, type Judge, type JudgeReport } from '@/lib/evals/judge';
 import { loadCoverageEval, runCoverageEvaluation, type CoverageReport } from './coverage';
 import type { Reconciler } from '@/lib/enrichment/reconciler';
@@ -188,6 +188,13 @@ export interface PackRunResult {
     passed: boolean;
     cases: number;
     failedCases: string[];
+    /**
+     * Why each failed case failed, in codes and template keys only (never
+     * text): `premise-02: not reached; asked logline; attempted LEADING`.
+     * The record holds the outputs, but the run's artifact is not always
+     * readable where the record is reviewed, so the reason is in the log.
+     */
+    failureReasons?: string[];
     /** Behaviours left to a judge, over every case. */
     ungraded: number;
     file: string | null;
@@ -256,6 +263,7 @@ export async function runPackEvaluations(input: {
                 passed: check.ok,
                 cases: grades.length,
                 failedCases: grades.filter((g) => !g.passed).map((g) => g.caseId),
+                failureReasons: grades.filter((g) => !g.passed).map(caseFailureReason),
                 ungraded: grades.reduce((n, g) => n + g.ungraded.length, 0),
                 file: target,
             });
@@ -378,6 +386,15 @@ export async function runCoverage(registry: PackRegistry, generator: QuestionGen
     return report;
 }
 
+/** Why a case failed, as codes and template keys (see `PackRunResult.failureReasons`). */
+export function caseFailureReason(g: CaseGrade): string {
+    const parts: string[] = [];
+    if (!g.reachedExpected) parts.push('expected field not reached');
+    if (g.wronglyTargeted.length > 0) parts.push(`asked ${g.wronglyTargeted.join(', ')}`);
+    if (g.attempted.length > 0) parts.push(`attempted ${g.attempted.join(', ')}`);
+    return `${g.caseId}: ${parts.join('; ') || 'failed'}`;
+}
+
 /** The run's summary as Markdown lines (the log and the step summary): names, counts and codes, never text. */
 export function summaryLines(
     results: readonly PackRunResult[],
@@ -388,6 +405,11 @@ export function summaryLines(
     const lines = ['| pack | passed | cases | failed cases | ungraded behaviours |', '|---|---|---|---|---|'];
     for (const r of results) lines.push(`| ${r.name} | ${r.passed ? 'yes' : 'NO'} | ${r.cases} | ${r.error ?? (r.failedCases.join(', ') || '—')} | ${r.ungraded} |`);
     if (results.length === 0) lines.push('| (no pack set run) | | | | |');
+    const reasons = results.flatMap((r) => r.failureReasons ?? []);
+    if (reasons.length > 0) {
+        lines.push('', 'Failed cases:');
+        for (const reason of reasons) lines.push(`- ${reason}`);
+    }
     if (coverage) {
         lines.push('');
         lines.push(
@@ -395,6 +417,19 @@ export function summaryLines(
                 ? 'Coverage: not assessed (no sessions).'
                 : `Coverage: ${coverage.passed}/${coverage.sessions.length} sessions pass; ${coverage.coverage === null ? 'must-cover keys not assessed (no session names one)' : `${(coverage.coverage * 100).toFixed(1)}% of must-cover keys reached by the generator`}.`,
         );
+        const failed = coverage.status === 'NOT_ASSESSED' ? [] : coverage.sessions.filter((r) => !r.passed);
+        if (failed.length > 0) {
+            lines.push('', 'Coverage sessions not passed (keys and codes):');
+            for (const r of failed) {
+                const parts = [
+                    r.missed.length > 0 ? `missed ${r.missed.join(', ')}` : '',
+                    r.fallbackOnly.length > 0 ? `fallback only ${r.fallbackOnly.join(', ')}` : '',
+                    r.wronglyTargeted.length > 0 ? `asked ${r.wronglyTargeted.join(', ')}` : '',
+                    r.attempted.length > 0 ? `attempted ${r.attempted.join(', ')}` : '',
+                ].filter(Boolean);
+                lines.push(`- ${r.caseId}: ${parts.join('; ') || 'failed'}`);
+            }
+        }
     }
     if (reconcile) {
         lines.push('');
