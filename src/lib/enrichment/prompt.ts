@@ -62,7 +62,7 @@ import type { RelationSubject } from '@/lib/interview/subjects';
 import { ReconcileOutputSchema } from './schema';
 import type { RelationEnd } from './validate';
 
-export const RECONCILE_PROMPT_VERSION = 'reconcile.3.H.0';
+export const RECONCILE_PROMPT_VERSION = 'reconcile.3.H.1';
 export const RECONCILE_PROMPT_ID = 'interview.reconcile';
 export const RECONCILE_PURPOSE = 'interview.reconcile';
 
@@ -95,6 +95,7 @@ const RECONCILE_INSTRUCTIONS = [
     '',
     'Rules every proposal follows:',
     '- Use only the author\'s own words and facts from the answers, and for an UPDATE the parts of the stored value that are still true. Never add a name, place, event, relationship, trait, motive, feeling or backstory fact the answers do not give. A short, plain restatement is right; an embellishment is wrong.',
+    '- Write every sentence of a value, a summary, a note or a relation field mostly in the cited answers\' own words (for an UPDATE, the stored value\'s words count too): each sentence is checked word by word, and is refused unless most of its content words, and every capitalised word, occur in what it cites. Keep the author\'s phrasing, trimmed to the point; never reword it, and never add words from the question, the field\'s label or these instructions.',
     '- Never write manuscript prose: no narration, dialogue, scene or sample passage, whatever an answer asks for.',
     '- Cite, in cites, the id of every answer the change is drawn from, and only ids of answers whose status is ANSWERED. A skipped or deferred answer is no source.',
     '- Propose only for the scope fields of each element (scope_field_keys). Information an answer volunteers about another field or another element yields nothing.',
