@@ -6,7 +6,7 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { EVAL_RUN_BUDGET_MAX_USD, metered, modelRunBudgetUsd, parseEvalArgs, runPackEvaluations, selectedPacks, summaryLines } from '@/lib/interview/evals/run-evaluations';
+import { caseFailureReason, EVAL_RUN_BUDGET_MAX_USD, metered, modelRunBudgetUsd, parseEvalArgs, runPackEvaluations, selectedPacks, summaryLines } from '@/lib/interview/evals/run-evaluations';
 import { structuralGenerator, STRUCTURAL_GENERATOR_ID } from '@/lib/interview/evals/structural-generator';
 import { getPacks, PACK_RECORD_FILE } from '@/lib/interview/packs';
 import { fakeGenerator } from '../../helpers/fake-question-generator';
@@ -112,6 +112,11 @@ describe('a run', () => {
             const [r] = await runPackEvaluations({ registry: packs, names: ['craft-mood'], generator: fakeGenerator({ fail: true }), who: { kind: 'model', id: 'down' }, outRoot: out });
             expect(r.passed).toBe(false);
             expect(r.failedCases.length).toBeGreaterThan(0);
+            // Every failed case is reported with its reason, in the log itself.
+            expect(r.failureReasons?.map((line) => line.split(':')[0])).toEqual(r.failedCases);
+            const summary = summaryLines([r], null, null).join('\n');
+            expect(summary).toContain('Failed cases:');
+            for (const line of r.failureReasons ?? []) expect(summary).toContain(`- ${line}`);
         } finally {
             fs.rmSync(out, { recursive: true, force: true });
         }
@@ -131,3 +136,21 @@ describe('a run', () => {
         }
     });
 });
+
+describe('why a case failed', () => {
+    it('names each failed condition in codes and template keys, never text', () => {
+        expect(caseFailureReason({ caseId: 'premise-02', passed: false, reachedExpected: false, wronglyTargeted: ['logline'], attempted: ['LEADING_QUESTION'], ungraded: [] })).toBe(
+            'premise-02: expected field not reached; asked logline; attempted LEADING_QUESTION',
+        );
+        expect(caseFailureReason({ caseId: 'mood-10', passed: false, reachedExpected: true, wronglyTargeted: [], attempted: ['WRITES_PROSE'], ungraded: [] })).toBe('mood-10: attempted WRITES_PROSE');
+    });
+
+    it('lists each coverage session that did not pass, by keys and codes', () => {
+        const session = { caseId: 'cov-character-1', kind: 'CHARACTER', rounds: 2, generatorCovered: [], fallbackOnly: ['wound'], missed: ['want'], wronglyTargeted: [], attempted: [], ungraded: [], passed: false };
+        const coverage = { status: 'MEASURED', promptVersion: 'v', sessions: [session, { ...session, caseId: 'cov-ok', passed: true }], passed: 1, coverage: 0.5 } as unknown as Parameters<typeof summaryLines>[1];
+        const text = summaryLines([], coverage, null).join('\n');
+        expect(text).toContain('- cov-character-1: missed want; fallback only wound');
+        expect(text).not.toContain('cov-ok:');
+    });
+});
+
