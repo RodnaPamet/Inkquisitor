@@ -12,7 +12,13 @@ of `ci.yml`.
    password-protected Redis, on the runner; applies the migrations.
 2. Starts `next start` on `127.0.0.1:3100` with `APP_URL` and `NEXTAUTH_URL` loopback, the **test sign-in** and the
    **stubbed model** (both registered only on such a server, D13), random per-run secrets, and the rate limits off
-   (the scan is one client; the limits are covered by their own tests).
+   (the scan is one client; the limits are covered by their own tests). It binds by NAME, `-H localhost` with
+   `NODE_OPTIONS=--dns-result-order=ipv4first`, and checks it listens on `127.0.0.1:3100` alone. Never `-H 127.0.0.1`:
+   Next writes any loopback host in the proxy's URLs as `localhost`, so under a literal bind every rewrite the proxy
+   makes names another origin than the server's, and Next proxies it back to itself over HTTP as a new request. The
+   entry rewrite (#121) then reached `/api/entry` without its header and every signed-in `/` was a 404: from #139
+   until the bind changed, every nightly run stopped at "the sign-in made no workspace".
+   `tests/e2e/dast-launch.spec.ts` starts a server as this step does and runs step 3 against it.
 3. `.zap/sign-in-and-seed.sh` signs in as a new author, creates a book, a character, a chapter and a scene with text,
    writes `zap-seeds.txt` from `.zap/seeds.txt`, and hands ZAP the session cookie, masked, through the
    `ZAP_AUTH_HEADER*` variables. ZAP adds that header to every request whose HOST is `ZAP_AUTH_HEADER_SITE`: the

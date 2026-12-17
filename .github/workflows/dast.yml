@@ -99,9 +99,21 @@ jobs:
           REDIS_URL='redis://:dast@127.0.0.1:6379' AV_SCAN_MODE=disabled FILE_STORAGE_ROOT="$RUNNER_TEMP/uploads" \
           APP_URL="$DAST_BASE_URL" NEXTAUTH_URL="$DAST_BASE_URL" AUTH_TEST_SIGN_IN=1 AI_MODEL_STUB=1 AI_DISABLED=0 \
           RATE_LIMIT_ENABLED=0 LOG_LEVEL=warn \
-            nohup npx next start -H 127.0.0.1 -p 3100 > "$RUNNER_TEMP/app.log" 2>&1 &
+          NODE_OPTIONS=--dns-result-order=ipv4first \
+            nohup npx next start -H localhost -p 3100 > "$RUNNER_TEMP/app.log" 2>&1 &
+          # Bound by NAME, never a loopback literal (`-H 127.0.0.1`): Next writes a loopback host in the proxy's URLs
+          # as `localhost`, so with a literal bind every rewrite the proxy makes named another origin than the one the
+          # server compares it with, and was proxied back to the server over HTTP as a new request, without the entry
+          # route's header (#121): every signed-in `/` answered 404 and the sign-in step below found no workspace.
+          # `ipv4first` makes `localhost` 127.0.0.1 (the scan's address) whatever order the runner's hosts file lists.
           for i in $(seq 1 90); do
-            if curl -fsS "$DAST_BASE_URL/api/health" > /dev/null 2>&1; then echo "up after ${i}s"; exit 0; fi
+            if curl -fsS "$DAST_BASE_URL/api/health" > /dev/null 2>&1; then
+              echo "up after ${i}s"
+              bound="$(ss -Hltn 'sport = :3100' | awk '{ print $4 }' | sort -u)"
+              echo "listening on: $bound"
+              [ "$bound" = 127.0.0.1:3100 ] || { echo "::error::the app must listen on 127.0.0.1:3100 alone"; exit 1; }
+              exit 0
+            fi
             sleep 1
           done
           echo "The app did not start; the last lines of its log:"; tail -n 60 "$RUNNER_TEMP/app.log"; exit 1
