@@ -4,12 +4,12 @@
     "hash": "sha256:29ef985abe427cc8eb1b2cb15f071dd8e9add6b4b8d00d8dfcde93cba3d1c21e"
   },
   "promptVersion": "question-rephrase.4.3.0",
-  "promptHash": "sha256:2f20846b1a3523c096f29592214987d7ebcf449afa0fef30677276b021f8b10b",
+  "promptHash": "sha256:675f88c63462055b515ce0dfc3a2d6f7d5cd46cd3fdb6187584a2bced49095d0",
   "generator": {
     "kind": "structural",
     "id": "structural-rephraser.1"
   },
-  "ranAt": "2026-12-17T21:35:33.382Z",
+  "ranAt": "2026-12-17T22:31:38.197Z",
   "answers": [
     {
       "caseId": "rp-01",

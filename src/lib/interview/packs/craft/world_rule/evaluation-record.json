@@ -8,13 +8,13 @@
   "set": {
     "hash": "sha256:3b062c5000aaa16edd284853ed85d99ac0c0eb7dd0b7b6eb27d3baf806b23f2d"
   },
-  "promptVersion": "question-generation.5.5.0",
-  "promptHash": "sha256:fe9029313d6b0b6e3a9d09d5ebab79153dd1f75b5a6fab8e56ae75b8ffcdbf23",
+  "promptVersion": "question-generation.5.6.0",
+  "promptHash": "sha256:30b2c451315a85acfea78f4e70375b7005acd26611b7220b306fbc94d6e31296",
   "generator": {
     "kind": "structural",
     "id": "structural-generator.1"
   },
-  "ranAt": "2026-12-17T21:35:27.113Z",
+  "ranAt": "2026-12-17T22:31:32.424Z",
   "answers": [
     {
       "caseId": "world_rule-01",
