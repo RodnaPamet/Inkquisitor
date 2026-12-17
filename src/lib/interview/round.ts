@@ -36,11 +36,13 @@ import type { BibleKind } from '@/lib/bible/kinds';
 import {
     DROP_REASONS,
     candidateFrom,
+    optionsProblemOf,
     parseGeneratedQuestions,
     questionTextProblem,
     validateCandidate,
     type Candidate,
     type DropReason,
+    type OptionsProblem,
     type RecommendationStrip,
     type ValidationContext,
     type ValidationElement,
@@ -190,6 +192,8 @@ export interface RoundMetrics {
     preventedBehaviours: Partial<Record<(typeof DROP_REASONS)[DropReason], number>>;
     duplicates: Partial<Record<DuplicateSignal, number>>;
     recommendationsStripped: Partial<Record<RecommendationStrip, number>>;
+    /** The option rule each MALFORMED_OPTIONS drop broke (`optionsProblemOf`), counted. */
+    optionsProblems: Partial<Record<OptionsProblem, number>>;
     accepted: number;
     packFallbacks: number;
     /** Targets nothing could be asked for: carried to the next round (`NO_QUESTION`). */
@@ -420,6 +424,7 @@ export async function produceRound(input: RoundInput, deps: RoundDeps): Promise<
         preventedBehaviours: {},
         duplicates: {},
         recommendationsStripped: {},
+        optionsProblems: {},
         accepted: 0,
         packFallbacks: 0,
         noQuestion: [],
@@ -551,9 +556,14 @@ export async function produceRound(input: RoundInput, deps: RoundDeps): Promise<
         const fromThisCall: Candidate[] = [];
         for (const q of parsed.questions) {
             metrics.candidates++;
-            const verdict = validateCandidate(sanitiseQuestionForStorage(candidateFrom(q, personaKey)), vctx);
+            const candidate = sanitiseQuestionForStorage(candidateFrom(q, personaKey));
+            const verdict = validateCandidate(candidate, vctx);
             if (!verdict.ok) {
                 bump(metrics.dropped, verdict.reason);
+                if (verdict.reason === 'MALFORMED_OPTIONS') {
+                    const problem = optionsProblemOf(candidate);
+                    if (problem) bump(metrics.optionsProblems, problem);
+                }
                 bump(metrics.preventedBehaviours, DROP_REASONS[verdict.reason]);
                 continue;
             }

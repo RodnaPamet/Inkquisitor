@@ -291,17 +291,36 @@ export function isCatchAllOption(option: string): boolean {
     return CATCH_ALL.test(normaliseText(option).replace(/[.!?]+$/, ''));
 }
 
-function optionsProblem(c: Candidate): boolean {
+/** Which option rule a candidate breaks (`MALFORMED_OPTIONS`), for the round's metrics and the evaluation's per-case detail. */
+export type OptionsProblem =
+    | 'OPTION_COUNT'
+    | 'OPTIONS_ON_THIS_KIND'
+    | 'SCALE_LABELS_MISSING'
+    | 'SCALE_LABELS_ON_THIS_KIND'
+    | 'OPTION_EMPTY'
+    | 'OPTION_TOO_LONG'
+    | 'CATCH_ALL_OPTION'
+    | 'DUPLICATE_OPTIONS'
+    | 'SCALE_LABEL_TOO_LONG';
+
+/** The first option rule `c` breaks, in the order the rules are asked, or null. */
+export function optionsProblemOf(c: Pick<Candidate, 'kind' | 'options' | 'scaleLabels'>): OptionsProblem | null {
     const options = c.options ?? [];
-    if (c.kind === 'CHOICE' && (options.length < 3 || options.length > 5)) return true;
-    if (c.kind === 'EITHER_OR' && options.length !== 2) return true;
-    if ((c.kind === 'OPEN' || c.kind === 'SCENARIO' || c.kind === 'SCALE') && c.options !== null) return true;
-    if (c.kind === 'SCALE' && c.scaleLabels === null) return true;
-    if (c.kind !== 'SCALE' && c.scaleLabels !== null) return true;
-    if (options.some((o) => o.trim().length === 0 || o.length > OPTION_MAX || isCatchAllOption(o))) return true;
-    if (new Set(options.map(normaliseText)).size !== options.length) return true;
-    if (c.scaleLabels && (c.scaleLabels.low.length > SCALE_LABEL_MAX || c.scaleLabels.high.length > SCALE_LABEL_MAX)) return true;
-    return false;
+    if (c.kind === 'CHOICE' && (options.length < 3 || options.length > 5)) return 'OPTION_COUNT';
+    if (c.kind === 'EITHER_OR' && options.length !== 2) return 'OPTION_COUNT';
+    if ((c.kind === 'OPEN' || c.kind === 'SCENARIO' || c.kind === 'SCALE') && c.options !== null) return 'OPTIONS_ON_THIS_KIND';
+    if (c.kind === 'SCALE' && c.scaleLabels === null) return 'SCALE_LABELS_MISSING';
+    if (c.kind !== 'SCALE' && c.scaleLabels !== null) return 'SCALE_LABELS_ON_THIS_KIND';
+    if (options.some((o) => o.trim().length === 0)) return 'OPTION_EMPTY';
+    if (options.some((o) => o.length > OPTION_MAX)) return 'OPTION_TOO_LONG';
+    if (options.some((o) => isCatchAllOption(o))) return 'CATCH_ALL_OPTION';
+    if (new Set(options.map(normaliseText)).size !== options.length) return 'DUPLICATE_OPTIONS';
+    if (c.scaleLabels && (c.scaleLabels.low.length > SCALE_LABEL_MAX || c.scaleLabels.high.length > SCALE_LABEL_MAX)) return 'SCALE_LABEL_TOO_LONG';
+    return null;
+}
+
+function optionsProblem(c: Candidate): boolean {
+    return optionsProblemOf(c) !== null;
 }
 
 /** Is `quote` a run of at least four whole words of `stored` (after normalisation on both sides)? */

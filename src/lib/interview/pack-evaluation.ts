@@ -447,6 +447,8 @@ export function roundDetailOf(round: RoundOutput): string {
     if (m.malformed) parts.push(`malformed ${m.malformed}`);
     const dropped = countsOf(m.dropped as Record<string, number | undefined>);
     if (dropped) parts.push(`dropped ${dropped}`);
+    const optionsProblems = countsOf((m.optionsProblems ?? {}) as Record<string, number | undefined>);
+    if (optionsProblems) parts.push(`option rules ${optionsProblems}`);
     const duplicates = countsOf(m.duplicates as Record<string, number | undefined>);
     if (duplicates) parts.push(`duplicates ${duplicates}`);
     if (m.packFallbacks) parts.push(`fallbacks ${m.packFallbacks}`);
