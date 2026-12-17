@@ -146,6 +146,11 @@ export interface InterviewState {
      * author text, sent only as the fenced `scene-text` data block, context for the card — never written anywhere.
      */
     sceneText?: string;
+    /**
+     * #55 item 4: the proposal of the beat a BETWEEN session's slot holds now (pending or accepted), or null. Only the
+     * PENDING field proposals naming it hold the beat's fields (D30).
+     */
+    slotBeatProposalId: string | null;
 }
 
 export async function requireSession(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, sessionId: string): Promise<SessionRow> {
@@ -302,7 +307,7 @@ async function relationSubjects(db: PrismaTx, ctx: WorkspaceRequestContext, sess
  * it, 2026-11-20): the subject is still the beat not yet created, so the scope
  * the session started with holds, but it carries the beat's name and what the
  * beat already holds — its proposal's fields, and once accepted its element's
- * — as stored values, so none of them is asked again (rule 5) and the later
+ * as it stands instead (#55 item 4) — as stored values, so none of them is asked again (rule 5) and the later
  * rounds ask about the rest (cause, effect, stakes and so on).
  */
 async function pendingSubject(db: PrismaTx, ctx: WorkspaceRequestContext, session: SessionRow) {
@@ -332,7 +337,7 @@ async function pendingSubject(db: PrismaTx, ctx: WorkspaceRequestContext, sessio
     };
     const checks: AlreadyAnsweredCheck[] = session.slotAct && getFieldDef(kind, 'act') ? [refsCheck('between-slot', [{ elementId: PENDING_SUBJECT_ID, fieldKey: 'act' }])] : [];
     const related = [after, before].map((e) => ({ kind: e.kind as BibleKind, name: e.name, summary: contextOf(e) }));
-    return { element, checks, related };
+    return { element, checks, related, cleared: beat?.cleared ?? new Map<string, Set<string>>(), beatProposalId: beat?.proposalId ?? null };
 }
 
 /** Phase 5.3: a scene interview's scene text is sent at most this long (characters of its plain text). */
@@ -405,7 +410,12 @@ export async function loadInterviewState(db: PrismaTx, ctx: WorkspaceRequestCont
         if (!a) continue;
         const subject = subjectIdOf(q);
         const fact = sourceAnswerFact(q, a);
-        if (fact) answerFacts.push({ ...fact, targets: fact.targets.map((fieldKey) => ({ elementId: subject, fieldKey })) });
+        // #55 item 4: a field the author cleared on the accepted beat's element is open again: the answer that was
+        // USED UP putting it there (cited by the proposal that did) no longer touches it. Any other answer still does,
+        // the one to the question asking it again included, so a skip or a deferral is not asked a third time.
+        const reopened = subject === PENDING_SUBJECT_ID ? (pending?.cleared ?? null) : null;
+        const targets = fact ? fact.targets.filter((fieldKey) => !reopened?.get(fieldKey)?.has(a.id)) : [];
+        if (fact && (targets.length > 0 || fact.targets.length === 0)) answerFacts.push({ ...fact, targets: targets.map((fieldKey) => ({ elementId: subject, fieldKey })) });
         promptAnswers.push({
             answerId: a.id,
             elementId: subject,
@@ -457,6 +467,7 @@ export async function loadInterviewState(db: PrismaTx, ctx: WorkspaceRequestCont
         ...(weakPoints ? { weakPoints } : {}),
         ...(scene ? { sceneText: scene.sceneText } : {}),
         elements,
+        slotBeatProposalId: pending?.beatProposalId ?? null,
         checks: [...(pending?.checks ?? []), sourceCheck, bibleCheck],
         scopeTruncated: scope.truncated,
         questions,

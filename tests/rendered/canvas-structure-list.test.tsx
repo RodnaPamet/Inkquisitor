@@ -136,6 +136,7 @@ describe('the list beside the map', () => {
                     { elementId: 'b3', name: 'The town turns' },
                 ],
                 choicesTruncated: false,
+                unavailable: null,
             },
         };
         const { requests } = mockFetch({
@@ -170,7 +171,7 @@ describe('the list beside the map', () => {
             summary: null,
             createdElementId: null,
             fields: [],
-            slot: { afterElementId: 'b1', afterName: 'One', beforeElementId: 'b2', beforeName: 'Two', act: 'opening', changed: 'GAP_FILLED', choices: [], choicesTruncated: false },
+            slot: { afterElementId: 'b1', afterName: 'One', beforeElementId: 'b2', beforeName: 'Two', act: 'opening', changed: 'GAP_FILLED', choices: [], choicesTruncated: false, unavailable: null },
         } satisfies PendingStructureView;
         const { requests } = mockFetch({
             [`GET ${PENDING}`]: { json: { proposals: [beat], answers, truncated: false } },

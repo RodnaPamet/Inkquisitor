@@ -39,15 +39,16 @@
 # commit, CGO off (as upstream builds it), and the second stage copies it over
 # the upstream one. The Go toolchain never reaches the published image.
 #
-# The builder is pinned by tag AND digest. Go 1.27.4 (2026-11-10) is the
-# current security release. Moving it is a reviewed diff; a weekly rebuild
+# The builder is pinned by tag AND digest. Go 1.27.5 (its stdlib fixes the
+# five HIGH CVEs the 2026-12-16 weekly rebuild found in 1.27.4) is the current
+# security release. Moving it is a reviewed diff; a weekly rebuild
 # whose gate finds a newer Go fix fails, visibly, until it moves.
 #
 # NOTHING ELSE CHANGES. No ENTRYPOINT, CMD, ENV, USER or config file of ours:
 # the upstream entrypoint, its environment variables and the data directory
 # behave exactly as they do in postgres:16-alpine.
 # tests/unit/postgres-image.test.ts holds the instruction set.
-FROM golang:1.27.4-alpine@sha256:0a5f7fe796599ff487605987432e7619ae45beeb2fba4c2ce0b907879932aebf AS gosu-build
+FROM golang:1.27.5-alpine@sha256:5f45016684b61f62471a0fb44e9f5db16a4583df2cd2897c8e601123415c124d AS gosu-build
 
 # gosu 1.19 (2025-09-23), the release the upstream image ships.
 ARG GOSU_VERSION=1.19

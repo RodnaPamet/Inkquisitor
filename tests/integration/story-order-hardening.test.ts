@@ -147,6 +147,7 @@ describe('a changed slot: refuse and ask (D25)', () => {
             changed: 'NEIGHBOUR_GONE',
             choices: [{ elementId: first.id, name: 'The ferry sinks' }],
             choicesTruncated: false,
+            unavailable: null,
         });
 
         // The author chooses: after the first beat.

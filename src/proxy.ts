@@ -38,7 +38,12 @@
  *      has streamed (`src/lib/auth/entry-redirect.ts`). A marker query parameter (`?entry=page`) lets a page
  *      render once the route found no session behind the token, or could not ask: a marked request is never
  *      rewritten, so the round trip ends whatever the client stores. It decides nothing about access: the route
- *      asks the database.
+ *      asks the database. The rewrite stays inside the server only when `next start` is bound by NAME or to all
+ *      interfaces (no `-H`, `0.0.0.0` as the image's HOSTNAME, `localhost`): Next writes any loopback host in
+ *      this proxy's URLs as `localhost`, so under a loopback LITERAL (`-H 127.0.0.1`, `::1`) the rewrite names
+ *      another origin than the server's and Next proxies it back over HTTP as a new request, which this proxy
+ *      strips of the entry header and the route answers 404 (the nightly DAST, 2026-12-16;
+ *      tests/e2e/dast-launch.spec.ts).
  *
  *   4. Every response carries `x-request-id`: the caller's own when it has the
  *      safe shape, a new UUID otherwise, forwarded to the handler and named in

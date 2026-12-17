@@ -241,11 +241,19 @@ jobs:
             # second build, under this architecture's own immutable tag. The
             # index job names the build tag (and the line) only after both
             # architectures pushed.
+            #
+            # GHCR sometimes answers a push `unknown blob` for a layer it has
+            # just accepted (bed6829's arm64 push; the App images workflow's
+            # #119/#130). That failure alone is retried, up to PUSH_ATTEMPTS,
+            # backing off attempt*20s, and the tag is asked for before every
+            # attempt, so a push that landed despite the error is kept, never
+            # pushed over (first write wins). Any other failure fails at once.
             - name: Push the scanned image
               id: push
               env:
                   ARCH: ${{ matrix.arch }}
                   BUILD_DATE: ${{ needs.decide.outputs.build_date }}
+                  PUSH_ATTEMPTS: '3'
               run: |
                   set -euo pipefail
                   PGVECTOR=$(sed -n 's/^ARG PGVECTOR_VERSION=v\([0-9.]*\)$/\1/p' deploy/postgres/Dockerfile)
@@ -256,18 +264,31 @@ jobs:
                   # The date is decide's, so both architectures name one build.
                   BUILD_TAG="${REGISTRY}/${IMAGE_NAME}:${LINE_TAG}-pgvector${PGVECTOR}-${BUILD_DATE}-${GITHUB_SHA::9}"
                   ARCH_TAG="${BUILD_TAG}-${ARCH}"
+                  LOG="${RUNNER_TEMP}/docker-push.log"
 
                   docker image inspect "${SCAN_REF}" > /dev/null
-                  # First write wins: an architecture's tag already published is kept.
-                  if docker buildx imagetools inspect "${ARCH_TAG}" > /dev/null 2>&1; then
-                      echo "| \`${ARCH_TAG}\` | already published: kept |" >> "$GITHUB_STEP_SUMMARY"
-                  else
+                  attempt=1
+                  while true; do
+                      # First write wins: an architecture's tag already published is kept.
+                      if docker buildx imagetools inspect "${ARCH_TAG}" > /dev/null 2>&1; then
+                          echo "| \`${ARCH_TAG}\` | already published: kept |" >> "$GITHUB_STEP_SUMMARY"
+                          break
+                      fi
                       docker tag "${SCAN_REF}" "${ARCH_TAG}"
-                      docker push "${ARCH_TAG}"
-                  fi
+                      if docker push "${ARCH_TAG}" 2>&1 | tee "${LOG}"; then
+                          echo "| \`${ARCH_TAG}\` | pushed (attempt ${attempt}) |" >> "$GITHUB_STEP_SUMMARY"
+                          break
+                      fi
+                      if [ "${attempt}" -ge "${PUSH_ATTEMPTS}" ] || ! grep -qiE 'unknown blob|blob unknown' "${LOG}"; then
+                          echo "::error::docker push ${ARCH_TAG} failed (attempt ${attempt} of ${PUSH_ATTEMPTS})"
+                          exit 1
+                      fi
+                      echo "::warning::docker push ${ARCH_TAG}: unknown blob (attempt ${attempt} of ${PUSH_ATTEMPTS}); retrying"
+                      sleep $((attempt * 20))
+                      attempt=$((attempt + 1))
+                  done
                   echo "pgvector=${PGVECTOR}" >> "$GITHUB_OUTPUT"
                   echo "build_tag=${BUILD_TAG}" >> "$GITHUB_OUTPUT"
-                  echo "| \`${ARCH_TAG}\` | pushed |" >> "$GITHUB_STEP_SUMMARY"
 
     publish-index:
         needs: [decide, build-scan-push]
