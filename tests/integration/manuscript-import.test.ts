@@ -10,7 +10,6 @@
  *   - an import appends to what the manuscript holds;
  *   - a 150,000-word manuscript imports, in a number of statements that does not grow with its scenes (5.H times it).
  */
-import { Client } from 'pg';
 import { prisma } from '@/lib/db';
 import { createBook } from '@/app-layer/usecases/books';
 import { createChapter, getManuscriptOutline } from '@/app-layer/usecases/manuscript';
@@ -18,6 +17,7 @@ import { confirmManuscriptImport, previewManuscriptImport, type ManuscriptImport
 import { getScene } from '@/app-layer/usecases/manuscript-scenes';
 import type { ImportPlan } from '@/lib/manuscript/import-split';
 import { makeDocx, makePdf } from '../helpers/source-files';
+import { countStatements } from '../helpers/statement-count';
 import { createAccount, workspaceCtx } from '../helpers/workspaces';
 
 afterAll(() => prisma.$disconnect());
@@ -195,16 +195,6 @@ describe('every problem answered at once', () => {
 });
 
 describe('scale', () => {
-    /** Statements sent to PostgreSQL while `fn` runs. */
-    async function statements<T>(fn: () => Promise<T>): Promise<{ result: T; count: number }> {
-        const spy = jest.spyOn(Client.prototype, 'query');
-        try {
-            return { result: await fn(), count: spy.mock.calls.length };
-        } finally {
-            spy.mockRestore();
-        }
-    }
-
     function manuscript(chapters: number, scenesPerChapter: number, parasPerScene: number): string {
         const sentence = 'The tide came in over the stones and the gulls rose crying into the wind again.';
         const out: string[] = [];
@@ -222,7 +212,7 @@ describe('scale', () => {
         const { ctx, bookId } = await setup();
         const bytes = enc(text);
         const preview = await previewManuscriptImport(ctx, bookId, { bytes, filename: 'big.md' }, CLEAN);
-        const { result, count } = await statements(() => confirmManuscriptImport(ctx, bookId, { bytes, filename: 'big.md' }, header(preview.plan, preview.token, preview.issuedAt), CLEAN));
+        const { result, count } = await countStatements(() => confirmManuscriptImport(ctx, bookId, { bytes, filename: 'big.md' }, header(preview.plan, preview.token, preview.issuedAt), CLEAN));
         return { result, count, words: preview.outline.words };
     }
 

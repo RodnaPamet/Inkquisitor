@@ -12,7 +12,8 @@
  * proposals read (`listFactProposals`) is measured beside it.
  *
  * Bounded, and COUNTED: the page's statements are counted (every statement the
- * driver sends, transaction control included) for a book of 1,000 facts and
+ * driver sends, transaction control included, but the workspace key cache's
+ * refresh — `countStatements`, issue #150) for a book of 1,000 facts and
  * for the load book, and must be the same number — no read grows with the
  * facts a book holds.
  *
@@ -22,12 +23,12 @@
  * are printed (stderr) and recorded in
  * docs/implementation-notes/2026-11-27-4.H-b-hardening.md.
  */
-import pg from 'pg';
 import { prisma } from '@/lib/db';
 import { getContinuityPage } from '@/app-layer/usecases/continuity';
 import { listFactProposals } from '@/app-layer/usecases/fact-proposals';
 import { CONTINUITY_LIST_MAX } from '@/lib/continuity/vocabulary';
 import { measure, seedLoadBook, seedLoadFacts, type LoadBook, type LoadFacts } from '../helpers/bible-load';
+import { countStatements } from '../helpers/statement-count';
 import { createAccount, workspaceCtx } from '../helpers/workspaces';
 
 afterAll(() => prisma.$disconnect());
@@ -84,13 +85,7 @@ it.each([
 it(`the page's statements do not grow with the facts: the same count for ${SMALL_FACTS} facts as for ${FACTS}`, async () => {
     const count = async (bookId: string): Promise<number> => {
         await getContinuityPage(ctx, bookId);
-        const spy = jest.spyOn(pg.Client.prototype, 'query');
-        try {
-            await getContinuityPage(ctx, bookId);
-            return spy.mock.calls.length;
-        } finally {
-            spy.mockRestore();
-        }
+        return (await countStatements(() => getContinuityPage(ctx, bookId))).count;
     };
     const few = await count(small.bookId);
     const many = await count(book.bookId);

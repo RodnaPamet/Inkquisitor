@@ -14,7 +14,6 @@
  *     reads back, and the work is BOUNDED: a save and a view send the same
  *     number of statements for 500 nodes as for 50 (no per-node query; item 2).
  */
-import { Client } from 'pg';
 import { prisma } from '@/lib/db';
 import { runInWorkspaceContext } from '@/lib/db/rls-middleware';
 import { createBook } from '@/app-layer/usecases/books';
@@ -24,6 +23,7 @@ import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { encodeFieldValue } from '@/lib/bible/field-values';
 import { rankBetween } from '@/lib/bible/story-order';
 import { MAX_MAP_EDGES, MAX_MAP_NODES, SNAPSHOT_PAGE_SIZE } from '@/lib/canvas/limits';
+import { countStatements as statements } from '../helpers/statement-count';
 import { createAccount, workspaceCtx } from '../helpers/workspaces';
 
 afterAll(() => prisma.$disconnect());
@@ -154,17 +154,6 @@ describe('the history after 200 saves (item 6)', () => {
 });
 
 // ─── A full map, and the statements it costs ─────────────────────────
-
-/** Statements sent to PostgreSQL while `fn` runs (every pooled client's `query`). */
-async function statements<T>(fn: () => Promise<T>): Promise<{ result: T; count: number }> {
-    const spy = jest.spyOn(Client.prototype, 'query');
-    try {
-        const result = await fn();
-        return { result, count: spy.mock.calls.length };
-    } finally {
-        spy.mockRestore();
-    }
-}
 
 interface SeededMapBook {
     bookId: string;
