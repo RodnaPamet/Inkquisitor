@@ -89,6 +89,8 @@ export const BIBLE_API = {
     /** Phase 5.H-b: the prose-check usefulness review (an OWNER's) and its export. */
     proseUsefulness: (slug: string) => `/api/w/${enc(slug)}/prose-usefulness`,
     proseUsefulnessExport: (slug: string) => `/api/w/${enc(slug)}/prose-usefulness/export`,
+    /** The operator's switch for the nightly injection red-team (2026-12-17). */
+    injectionRedteam: (slug: string) => `/api/w/${enc(slug)}/operations/injection-redteam`,
     workspaceDeletion: (slug: string) => `/api/w/${enc(slug)}/deletion`,
     /** The account's deleted workspaces, and one's restore (account routes: a deleted workspace has no context). */
     restorableWorkspaces: () => '/api/account/deleted-workspaces',

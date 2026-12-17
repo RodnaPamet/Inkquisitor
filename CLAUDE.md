@@ -801,6 +801,17 @@ src/app-layer/usecases/entry-redirect.ts → where /, /login, /signup and /w/<sl
 tests/helpers/client-namespaces.ts, tests/guards/client-message-namespaces.test.ts → each segment's namespaces, derived from its import graph
 ```
 
+The operator's switch for the nightly injection red-team (owner decisions, 2026-12-17) added:
+
+```
+src/lib/operations/          → github-variables (THE one GitHub seam: the variable and the runs; repository and host are constants),
+                               config (OPERATOR_WORKSPACE_ID / GITHUB_OPERATIONS_TOKEN shapes, the half-set WARN), switch-lock (one change
+                               at a time), view (wire types; client-safe)
+src/app-layer/usecases/operations.ts → isOperatorContext, getInjectionRedteam, setInjectionRedteam
+src/app/api/w/[workspaceSlug]/operations/injection-redteam; src/app/w/[workspaceSlug]/settings/operations → src/components/settings/InjectionRedteamPanel
+docs/operations/injection-redteam-switch.md; tests/{unit/operations,integration/operations{,-routes}.test.ts,rendered/injection-redteam-panel.test.tsx}
+```
+
 ## Rules every change obeys
 
 These are `docs/ROADMAP.md` section 3, restated. The roadmap is authoritative
@@ -3113,6 +3124,28 @@ the guard refused is passed over at once and counted there too. The
   pluginId alone, so an IGNORE of a rule that raises several alerts is narrowed in the gate (`NARROWED_IGNORES` in
   `.zap/assert-no-high-risk.mjs`: 10055 to 10055-6, the style-src alert), which fails on any other. The bounds are the owner's to
   move, and the load test is run again on the Mac Mini before launch (the `load-test` RECORD).
+- **The operator and the red-team switch (owner decisions, 2026-12-17).** THE OPERATOR is the full OWNERs (the
+  `workspace.manage` key, which no EDITOR, READER or collaborator holds) of ONE workspace, `OPERATOR_WORKSPACE_ID` (its
+  id, a cuid); unset, nobody is. `isOperatorContext` is the one reading (pages and the Settings link); every usecase asks
+  `assertPermission(ctx, 'workspace.manage')` and then it, and EVERY OTHER WORKSPACE GETS THE SAME 404 A MISSING PAGE
+  GETS — never a 403 that says the feature exists, and no Settings link. Settings → Operations switches the nightly
+  Injection red-team by writing the repository variable `INJECTION_REDTEAM_ENABLED` (`true` / `false`) through
+  `src/lib/operations/github-variables.ts`, the ONE module that speaks to GitHub: the repository (`RodnaPamet/Inkquisitor`)
+  and the host (`https://api.github.com`) are code constants there, never env or request-derived; every call has a
+  deadline, follows no redirect and reads a bounded body; a run's link is returned only when it is this repository's
+  page on github.com. `GITHUB_OPERATIONS_TOKEN` is a FINE-GRAINED token, this repository only, Variables read and
+  write and Actions read, nothing more (`docs/operations/injection-redteam-switch.md`): never logged, audited, returned
+  or quoted (failures are codes: TOKEN_NOT_CONFIGURED, GITHUB_UNAUTHORIZED, GITHUB_FORBIDDEN, GITHUB_UNAVAILABLE, each a
+  503, a body failing part-way included). ONE CHANGE AT A TIME: a set runs read → write if changed → audit
+  `OPERATIONS_INJECTION_REDTEAM_SET` (`{ enabled }` only) → READ AGAIN under the switch's lock
+  (`src/lib/operations/switch-lock.ts`: Redis `SET NX PX` and a compare-and-delete release in production, memory
+  otherwise; never a Postgres lock, which would hold a transaction across HTTP or, as a session lock, break behind
+  PgBouncer), and answers the re-read value, never the one asked for; waiting past the wait is 409 SWITCH_BUSY, a
+  store that fails 503 LOCK_UNAVAILABLE (fail closed). The runs are listed outside the lock and a failure there is
+  `runsFailure`, never a 503. The PUT route asks the gate (`assertOperator`) BEFORE it reads the body. The value is
+  compared exactly as the workflow does (`'true'`, no trim). A malformed variable refuses start-up (`src/env.ts`);
+  only one without the other is a `[startup] WARN`. A new operator control reaches GitHub through that module, the
+  same gate and, if it writes, the same lock.
 - **Sanitising author text.** Every author-text write sanitises at the
   usecase layer before it is stored: plain text through `plainLine` /
   `plainBlock` (`src/lib/bible/text.ts`, over `sanitizePlainText`), rich text

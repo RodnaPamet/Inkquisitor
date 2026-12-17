@@ -4,6 +4,7 @@ import { isNextProductionBuild } from '@/lib/build-phase';
 import { DEV_FALLBACK_DATA_ENCRYPTION_KEY, MIN_DATA_ENCRYPTION_KEY_LENGTH } from '@/lib/security/encryption-constants';
 import { DEV_FALLBACK_AUTH_SECRET, MIN_AUTH_SECRET_LENGTH } from '@/lib/auth/auth-constants';
 import { ANTHROPIC_WORKSPACE_ID_PATTERN } from '@/lib/ai/anthropic-workspace';
+import { GITHUB_OPERATIONS_TOKEN_PATTERN, OPERATOR_WORKSPACE_ID_PATTERN } from '@/lib/operations/config';
 
 /**
  * A secret production cannot run without. Optional elsewhere (development and
@@ -315,6 +316,14 @@ export const env = createEnv({
         STRIPE_PRICE_AUTHOR: z.string().regex(/^price_[A-Za-z0-9]{4,}$/).optional(),
         STRIPE_PRICE_PRO: z.string().regex(/^price_[A-Za-z0-9]{4,}$/).optional(),
 
+        // ── Operations (owner decisions, 2026-12-17; src/lib/operations/) ──
+        // The ONE workspace whose OWNERs are the operator: they get Settings → Operations, the switch for the nightly
+        // Injection red-team workflow. Unset, nobody does (the page and its route are a 404). A workspace id (cuid).
+        OPERATOR_WORKSPACE_ID: z.string().trim().regex(OPERATOR_WORKSPACE_ID_PATTERN, 'OPERATOR_WORKSPACE_ID is a workspace id (a cuid)').optional(),
+        // A fine-grained GitHub token for that switch: this repository only, Variables read and write, Actions read.
+        // Never logged, audited or returned. Set one of the two without the other: a WARN at every start.
+        GITHUB_OPERATIONS_TOKEN: z.string().trim().regex(GITHUB_OPERATIONS_TOKEN_PATTERN, 'GITHUB_OPERATIONS_TOKEN is a fine-grained GitHub token (github_pat_…)').optional(),
+
         // ── Mail (console sink when SMTP_HOST is unset) ──
         SMTP_HOST: z.string().min(1).optional(),
         SMTP_PORT: z.coerce.number().int().positive().optional(),
@@ -406,6 +415,8 @@ export const env = createEnv({
         STRIPE_WEBHOOK_SECRET: process.env.STRIPE_WEBHOOK_SECRET,
         STRIPE_PRICE_AUTHOR: process.env.STRIPE_PRICE_AUTHOR,
         STRIPE_PRICE_PRO: process.env.STRIPE_PRICE_PRO,
+        OPERATOR_WORKSPACE_ID: process.env.OPERATOR_WORKSPACE_ID,
+        GITHUB_OPERATIONS_TOKEN: process.env.GITHUB_OPERATIONS_TOKEN,
         SMTP_HOST: process.env.SMTP_HOST,
         SMTP_PORT: process.env.SMTP_PORT,
         SMTP_USER: process.env.SMTP_USER,

@@ -85,10 +85,13 @@ export function defaultShutdownStages(): ShutdownStage[] {
                 const { closeQueue } = await import('@/app-layer/jobs/queue');
                 const { disconnectRedis } = await import('@/lib/redis');
                 const { closeSignUpBudget } = await import('@/lib/security/sign-up-rate-limit');
+                const { closeSwitchLockStore } = await import('@/lib/operations/switch-lock');
                 await closeQueue();
                 await disconnectRedis();
                 // 7.H-a: the sign-up throttle's own Redis client, made only when a sign-up was reserved in production.
                 await closeSignUpBudget();
+                // The red-team switch's lock client, made only when a change of the switch was made in production.
+                await closeSwitchLockStore();
             },
         },
         { name: 'otel', budgetMs: SHUTDOWN_OTEL_MS, run: () => shutdownTelemetry(SHUTDOWN_OTEL_MS) },
