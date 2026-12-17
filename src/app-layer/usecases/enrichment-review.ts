@@ -121,7 +121,7 @@ import { SCENE_CARD_FIELDS, isSceneCardField, type SceneCardFieldKey } from '@/l
 import { ACT_FIELD_KEY, placeNewElementInOrderTx, reserveOrderPlaceTx } from './bible-order';
 import { createRelationInTx, relationExists, relationGoneAsNotFound } from './bible-relations';
 import { bookHoldsElementName } from './enrichment-names';
-import { slotChangeOf, slotLaneChoices, type SlotChange } from './story-slot';
+import { slotChangeOf, slotForReview, type SlotChange, type SlotUnavailable } from './story-slot';
 import { assertRelationBaseVersion, normaliseRelationFieldEntries, readRelationFieldValues, recordRelationVersion, relationForSave, requireRelationWithEnds, writeRelationFieldValues } from './relation-common';
 import { assertBookWritable, requireWritableBook, runInWritableBook } from './book-writability';
 
@@ -215,6 +215,12 @@ export interface SlotView {
     changed: SlotChange | null;
     choices: Array<{ elementId: string; name: string }>;
     choicesTruncated: boolean;
+    /**
+     * #55 item 2: why the slot could not be checked, or null. On a book whose beat order is past `ORDER_SCOPE_MAX`
+     * the page still loads, the slot is unchecked (`changed` null, no choices) and accepting the beat as proposed
+     * is not offered: it can be accepted unplaced, or rejected.
+     */
+    unavailable: SlotUnavailable | null;
 }
 
 /** Phase 3.3 (D24): a change to one field of a relation. */
@@ -401,17 +407,17 @@ async function proposalViews(
             let slot: SlotView | null = null;
             if (p.fillsSlot && session?.slotAfterElementId && session.slotBeforeElementId) {
                 // Only a beat still to decide is checked against its slot (D25): a decided one was placed, or not, then.
-                const changed = p.status === 'PENDING' ? await slotChangeOf(db, ctx, bookId, session) : null;
-                const lane = changed ? await slotLaneChoices(db, ctx, bookId, session.slotAct) : { choices: [], truncated: false };
+                const check = p.status === 'PENDING' ? await slotForReview(db, ctx, bookId, session) : { changed: null, choices: [], truncated: false, unavailable: null };
                 slot = {
                     afterElementId: session.slotAfterElementId,
                     afterName: elements.get(session.slotAfterElementId)?.name ?? null,
                     beforeElementId: session.slotBeforeElementId,
                     beforeName: elements.get(session.slotBeforeElementId)?.name ?? null,
                     act: session.slotAct,
-                    changed,
-                    choices: lane.choices,
-                    choicesTruncated: lane.truncated,
+                    changed: check.changed,
+                    choices: check.choices,
+                    choicesTruncated: check.truncated,
+                    unavailable: check.unavailable,
                 };
             }
             out.newElements.push({

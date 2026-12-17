@@ -103,7 +103,7 @@ export const NON_TEXT_FIELD_KEYS: readonly string[] = (() => {
 })();
 
 /** A relation's note or one of its fields, sized and not yet read: what an end's search document will carry. */
-interface RelationRef {
+export interface RelationRef {
     ref: string;
     kind: 'relationNote' | 'relationField';
     relationId: string;
@@ -113,6 +113,27 @@ interface RelationRef {
     toElementId: string;
     type: string | null;
     fromKind: BibleKind | null;
+}
+
+/**
+ * Each searched element's relation refs (a note or field of a relation it is an end of), in `refs` order: a relation
+ * between two different elements is listed under both, a self relation once, an end outside `searched` under neither.
+ * LINEAR in the refs (#55 item 3): each ref is appended to its ends' lists in place. Copying an end's whole list for
+ * every ref added made an element with thousands of relations cost the square of their number.
+ */
+export function relationRefsByEnd<R extends Pick<RelationRef, 'fromElementId' | 'toElementId'>>(refs: readonly R[], searched: ReadonlyMap<string, unknown>): Map<string, R[]> {
+    const byEnd = new Map<string, R[]>();
+    const add = (end: string, r: R) => {
+        if (!searched.has(end)) return;
+        const list = byEnd.get(end);
+        if (list) list.push(r);
+        else byEnd.set(end, [r]);
+    };
+    for (const r of refs) {
+        add(r.fromElementId, r);
+        if (r.toElementId !== r.fromElementId) add(r.toElementId, r);
+    }
+    return byEnd;
 }
 
 /** The book read as search documents, with what the read covered. */
@@ -189,10 +210,7 @@ export async function readSearchDocuments(
             relationRefs.push({ ref: `field:${f.relationId}:${f.key}`, kind: 'relationField', relationId: f.relationId, key: f.key, bytes: f.bytes, fromElementId: f.fromElementId, toElementId: f.toElementId, type: f.type, fromKind: f.fromKind as BibleKind });
         }
     }
-    const refsOf = new Map<string, RelationRef[]>();
-    for (const r of relationRefs) {
-        for (const end of new Set([r.fromElementId, r.toElementId])) if (names.has(end)) refsOf.set(end, [...(refsOf.get(end) ?? []), r]);
-    }
+    const refsOf = relationRefsByEnd(relationRefs, names);
     const ids = elements.map((e) => e.id);
     const fieldBytes = await BibleFieldRepository.storedBytesForSearch(db, ctx.workspaceId, ids, NON_TEXT_FIELD_KEYS);
     const summaryBytes = await BibleElementRepository.summaryBytesForSearch(db, ctx.workspaceId, ids);
@@ -209,13 +227,18 @@ export async function readSearchDocuments(
         const start = i;
         let bytes = 0;
         const scheduled = new Set<string>();
+        // The refs this chunk reads, as they are scheduled (never a filter of every ref for each chunk).
+        const due: RelationRef[] = [];
         while (i < elements.length && (i === start || i - start < limits.fieldChunk)) {
             const id = elements[i].id;
             const pending = (refsOf.get(id) ?? []).filter((r) => !relationText.has(r.ref) && !scheduled.has(r.ref));
             const b = (fieldBytes.get(id) ?? 0) + (summaryBytes.get(id) ?? 0) + pending.reduce((n, r) => n + r.bytes, 0);
             if (i > start && bytes + b > limits.fieldChunkBytes) break;
             bytes += b;
-            for (const r of pending) scheduled.add(r.ref);
+            for (const r of pending) {
+                scheduled.add(r.ref);
+                due.push(r);
+            }
             i++;
         }
         const chunk = elements.slice(start, i);
@@ -231,7 +254,6 @@ export async function readSearchDocuments(
         const summaries = new Map(
             (await BibleElementRepository.summariesForSearch(db, ctx.workspaceId, book.id, chunkIds.filter((id) => summaryBytes.has(id)))).map((r) => [r.id, r.summary] as const),
         );
-        const due = relationRefs.filter((r) => scheduled.has(r.ref));
         for (const n of await BibleRelationRepository.notesByIds(db, ctx.workspaceId, book.id, due.filter((r) => r.kind === 'relationNote').map((r) => r.relationId))) {
             relationText.set(`note:${n.id}`, n.note ? tidyPlainText(n.note) : '');
         }

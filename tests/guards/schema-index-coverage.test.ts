@@ -149,6 +149,8 @@ const LIST_QUERY_INDEXES: readonly ListQueryIndex[] = [
 
 /** Models read by a list query whose index the model's leading ones already give, → why. */
 const LIST_MODELS_INDEX_SUFFICIENT: Readonly<Record<string, string>> = {
+    EnrichmentCitation:
+        'the answers cited by the proposals that put a cleared field on a slot’s beat (#55 item 4): its primary key `[proposalId, answerId]` leads with the proposal and is the read’s order, at most a few proposals and 2,000 rows',
     JobCursor:
         'the embedding backfill’s read of its per-workspace cursors (7.4, D41): by primary key (`name IN …`), at most 50 names a tick',
     User: 'the lifecycle email dispatcher’s read of one workspace’s members as recipients (7.2, D44): by primary key (`id IN …`), at most 50 ids a workspace',
