@@ -332,7 +332,7 @@ async function pendingSubject(db: PrismaTx, ctx: WorkspaceRequestContext, sessio
     };
     const checks: AlreadyAnsweredCheck[] = session.slotAct && getFieldDef(kind, 'act') ? [refsCheck('between-slot', [{ elementId: PENDING_SUBJECT_ID, fieldKey: 'act' }])] : [];
     const related = [after, before].map((e) => ({ kind: e.kind as BibleKind, name: e.name, summary: contextOf(e) }));
-    return { element, checks, related, cleared: beat?.cleared ?? new Set<string>() };
+    return { element, checks, related, cleared: beat?.cleared ?? new Map<string, Set<string>>() };
 }
 
 /** Phase 5.3: a scene interview's scene text is sent at most this long (characters of its plain text). */
@@ -405,10 +405,11 @@ export async function loadInterviewState(db: PrismaTx, ctx: WorkspaceRequestCont
         if (!a) continue;
         const subject = subjectIdOf(q);
         const fact = sourceAnswerFact(q, a);
-        // #55 item 4: a field the author cleared on the accepted beat's element is open again, so this session's
-        // earlier answer about it no longer touches it (the element as it stands wins over that answer).
+        // #55 item 4: a field the author cleared on the accepted beat's element is open again: the answer that was
+        // USED UP putting it there (cited by the proposal that did) no longer touches it. Any other answer still does,
+        // the one to the question asking it again included, so a skip or a deferral is not asked a third time.
         const reopened = subject === PENDING_SUBJECT_ID ? (pending?.cleared ?? null) : null;
-        const targets = fact ? fact.targets.filter((fieldKey) => !reopened?.has(fieldKey)) : [];
+        const targets = fact ? fact.targets.filter((fieldKey) => !reopened?.get(fieldKey)?.has(a.id)) : [];
         if (fact && (targets.length > 0 || fact.targets.length === 0)) answerFacts.push({ ...fact, targets: targets.map((fieldKey) => ({ elementId: subject, fieldKey })) });
         promptAnswers.push({
             answerId: a.id,

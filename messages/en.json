@@ -1159,7 +1159,10 @@
         "slotAcceptPlaced": "Accept here",
         "slotAcceptUnplaced": "Accept without a place",
         "slotUnavailable": {
-            "ORDER_SCOPE_TOO_LARGE": "This book’s plot beats are too many to check the place this beat was proposed for, between “{a}” and “{b}”. You can accept it without a place in the story order and place it on the plot board, or reject it."
+            "ORDER_SCOPE_TOO_LARGE": "This book’s plot beats are too many to check the place this beat was proposed for, between “{a}” and “{b}”. You can accept it without a place in the story order, or reject it."
+        },
+        "slotChoicesUnavailable": {
+            "ORDER_SCOPE_TOO_LARGE": "This book’s plot beats are too many to list the places it could go instead. You can accept it without a place in the story order, or reject it."
         },
         "firstFields": "Its first fields",
         "errors": {

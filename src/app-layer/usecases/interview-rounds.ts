@@ -965,7 +965,12 @@ async function stillAskable(db: PrismaTx, ctx: WorkspaceRequestContext, session:
         if (subjects.get(q.elementId)?.relation) holdIds.relationIds.add(q.elementId);
         else holdIds.elementIds.add(q.elementId);
     }
-    const holds = await fieldHoldsFor(db, ctx, session.bookId, { elementIds: [...holdIds.elementIds], relationIds: [...holdIds.relationIds], pairs });
+    const holds = await fieldHoldsFor(db, ctx, session.bookId, {
+        elementIds: [...holdIds.elementIds],
+        relationIds: [...holdIds.relationIds],
+        pairs,
+        slotBeatSessionId: questions.some((q) => q.elementId === PENDING_SUBJECT_ID) ? session.id : null,
+    });
     return questions.filter((q) => {
         if (q.targetsFieldKeys.some((k) => holds.has(refKey({ elementId: q.elementId, fieldKey: k })))) return false;
         const g = q.generated;

@@ -240,12 +240,15 @@ export function SlotPlacement({
     const gone = t('slotNeighbourGone');
     const names = { a: slot.afterName ?? gone, b: slot.beforeName ?? gone };
     if (!pending) return null;
-    // #55 item 2: the order is too long to check this slot. The page loads; the beat is offered unplaced only.
+    // #55 item 2: the order is too long to check this slot (or, once it changed, to list where it may go instead).
+    // The page loads; the beat is offered unplaced only.
     if (slot.unavailable) {
         return (
             <div className="space-y-default rounded-md border border-border-emphasis bg-bg-subtle p-3" data-testid="slot-unavailable" data-reason={slot.unavailable}>
                 <p className="text-sm text-content-default" role="status">
-                    {t(`slotUnavailable.${slot.unavailable}`, names)}
+                    {slot.changed
+                        ? `${t(`slotChanged.${slot.changed}`, names)} ${t(`slotChoicesUnavailable.${slot.unavailable}`)}`
+                        : t(`slotUnavailable.${slot.unavailable}`, names)}
                 </p>
                 {canEdit ? (
                     <div className="flex flex-wrap items-center gap-tight">

@@ -373,10 +373,28 @@ describe('relation proposals (Phase 3.3, D24)', () => {
         };
         renderReview(review({ fields: [], newElements: [beat] }));
         expect(screen.getByTestId('slot-unavailable')).toHaveTextContent('too many to check the place this beat was proposed for, between “The bridge gives way” and “The town turns”');
+        // Every board move on such a book is refused too, so the review never sends the author there (#55 item 2).
+        expect(screen.getByTestId('slot-unavailable')).not.toHaveTextContent(/plot board/i);
         expect(screen.queryByTestId('slot-placement')).toBeNull();
         expect(screen.queryByRole('button', { name: 'Accept' })).toBeNull();
         fireEvent.click(screen.getByRole('button', { name: 'Accept without a place' }));
         await waitFor(() => expect(requests.find((r) => r.method === 'POST')?.body).toEqual({ placement: { unplaced: true } }));
+    });
+
+    it('a beat whose slot changed but whose other places are too many to list (#55 N3): the change is said, no plot-board advice', async () => {
+        mockFetch({});
+        const beat: NewElementProposalView = {
+            ...newElement,
+            newKind: 'PLOT_BEAT',
+            name: 'The signs come down',
+            slot: { afterElementId: 'b1', afterName: 'The bridge gives way', beforeElementId: 'b2', beforeName: null, act: 'opening', changed: 'NEIGHBOUR_GONE', choices: [], choicesTruncated: false, unavailable: 'ORDER_SCOPE_TOO_LARGE' },
+        };
+        renderReview(review({ fields: [], newElements: [beat] }));
+        const note = screen.getByTestId('slot-unavailable');
+        expect(note).toHaveTextContent('has been deleted');
+        expect(note).toHaveTextContent('too many to list the places it could go instead');
+        expect(note).not.toHaveTextContent(/plot board/i);
+        expect(screen.getByRole('button', { name: 'Accept without a place' })).toBeInTheDocument();
     });
 });
 

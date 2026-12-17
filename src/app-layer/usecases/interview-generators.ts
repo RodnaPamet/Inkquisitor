@@ -37,7 +37,7 @@ import { compareRanks } from '@/lib/bible/story-order';
 import { nameKey } from '@/lib/enrichment/validate';
 import { refKey, type FrontierResult } from '@/lib/interview/frontier';
 import { generatorsOn } from '@/lib/interview/dial-settings';
-import { pairSubjectId, sceneOfSubject, sceneSubjectId } from '@/lib/interview/subjects';
+import { PENDING_SUBJECT_ID, pairSubjectId, sceneOfSubject, sceneSubjectId } from '@/lib/interview/subjects';
 import { PAIR_ANGLE_FIELD } from '@/lib/interview/generators/wording';
 import { ladderKey, type ContinuityInput, type GeneratorInput, type GeneratorSubject, type PairInput, type PendingFactInput } from '@/lib/interview/generators';
 import { PAIR_ANGLES, type PairAngle } from '@/lib/interview/vocabulary';
@@ -227,7 +227,7 @@ export async function loadGeneratorInputs(
 
     // HOLD FOLLOW-UPS (owner decision 2026-11-26, A): a field whose proposed change the author has not decided yet is
     // asked about by no generator until they decide it; a pair with a new relation pending between them likewise.
-    const heldByProposals = await fieldHoldsFor(db, ctx, session.bookId, { elementIds, relationIds, pairs });
+    const heldByProposals = await fieldHoldsFor(db, ctx, session.bookId, { elementIds, relationIds, pairs, slotBeatSessionId: session.scope === 'BETWEEN' ? session.id : null });
 
     return { depth: session.depth, detail: session.detail, enabled, subjects: state.elements, frontier, ladder: { answered, askedInSession }, factsHeld, pairs, pendingFacts, continuity, heldByProposals, historyCut };
 }
@@ -266,16 +266,29 @@ export async function fieldHoldsFor(
     db: PrismaTx,
     ctx: WorkspaceRequestContext,
     bookId: string,
-    subjects: { elementIds: readonly string[]; relationIds: readonly string[]; pairs: ReadonlyArray<Pick<PairInput, 'firstElementId' | 'secondElementId'>> },
+    subjects: {
+        elementIds: readonly string[];
+        relationIds: readonly string[];
+        pairs: ReadonlyArray<Pick<PairInput, 'firstElementId' | 'secondElementId'>>;
+        /** #55 item 4: a BETWEEN session, whose beat's PENDING field proposals hold its fields (under `PENDING_SUBJECT_ID`). */
+        slotBeatSessionId?: string | null;
+    },
 ): Promise<Set<string>> {
     const held = new Set<string>();
     // Phase 5.3: a scene subject (`scene:<id>`) is its card: its fields are held by pending SCENE_CARD_FIELD proposals.
     const sceneIds = subjects.elementIds.flatMap((id) => (sceneOfSubject(id) ? [sceneOfSubject(id)!] : []));
     const elementIds = [...new Set([...subjects.elementIds.filter((id) => !sceneOfSubject(id)), ...subjects.pairs.flatMap((p) => [p.firstElementId, p.secondElementId])])];
-    const proposals = await EnrichmentProposalRepository.pendingFieldHolds(db, ctx.workspaceId, bookId, { elementIds, relationIds: subjects.relationIds, sceneIds }, PENDING_PROPOSALS_READ_MAX);
+    const proposals = await EnrichmentProposalRepository.pendingFieldHolds(
+        db,
+        ctx.workspaceId,
+        bookId,
+        { elementIds, relationIds: subjects.relationIds, sceneIds, slotBeatSessionId: subjects.slotBeatSessionId ?? null },
+        PENDING_PROPOSALS_READ_MAX,
+    );
     for (const p of proposals) {
         if (p.kind === 'SCENE_CARD_FIELD' && p.sceneId && p.fieldKey) held.add(refKey({ elementId: sceneSubjectId(p.sceneId), fieldKey: p.fieldKey }));
         if (p.kind === 'FIELD' && p.elementId && p.fieldKey) held.add(refKey({ elementId: p.elementId, fieldKey: p.fieldKey }));
+        else if (p.kind === 'FIELD' && p.targetProposalId && p.fieldKey) held.add(refKey({ elementId: PENDING_SUBJECT_ID, fieldKey: p.fieldKey }));
         else if (p.kind === 'RELATION_FIELD' && p.relationId && p.fieldKey) held.add(refKey({ elementId: p.relationId, fieldKey: p.fieldKey }));
     }
     const pendingLinks = new Set(proposals.flatMap((p) => (p.kind === 'NEW_RELATION' && p.newFromElementId && p.newToElementId ? [[p.newFromElementId, p.newToElementId].sort().join('\u0000')] : [])));

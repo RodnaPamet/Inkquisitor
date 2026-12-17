@@ -20,7 +20,10 @@ import { prisma } from '@/lib/db';
 import { createBook } from '@/app-layer/usecases/books';
 import { createElement, deleteElement, getElement, updateElementFields } from '@/app-layer/usecases/bible-elements';
 import { moveElementInOrder } from '@/app-layer/usecases/bible-order';
-import { answerQuestion } from '@/app-layer/usecases/interview-answers';
+import { answerQuestion, skipQuestion } from '@/app-layer/usecases/interview-answers';
+import { fieldHoldsFor } from '@/app-layer/usecases/interview-generators';
+import { runInWorkspaceContext } from '@/lib/db/rls-middleware';
+import { refKey } from '@/lib/interview/frontier';
 import { nextRound, startInterview } from '@/app-layer/usecases/interviews';
 import { closeRoundAndReconcile } from '@/app-layer/usecases/enrichment-reconcile';
 import { acceptProposal, bulkAcceptProposals, getSessionReview, rejectProposal } from '@/app-layer/usecases/enrichment-review';
@@ -210,6 +213,18 @@ describe('the review on a book whose beat order is past ORDER_SCOPE_MAX (#55 ite
         expect((await getSessionReview(at.ctx, at.bookId, at.sessionId)).newElements.find((n) => n.id === at.beat.id)!.slot).toMatchObject({ unavailable: null });
     });
 
+    it('a change found without the order is kept when only the places it could go are too many to list (#55 N3)', async () => {
+        const at = await beatProposed();
+        await prisma.$executeRaw`
+            INSERT INTO "BibleElement" ("id", "workspaceId", "bookId", "kind", "name", "slug", "orderRank", "updatedAt")
+            SELECT ${at.bookId} || '-bulk-' || i, ${at.ctx.workspaceId}, ${at.bookId}, 'PLOT_BEAT', 'Bulk beat ' || i, 'bulk-beat-' || i, 'zz' || lpad(i::text, 6, '0') || 'z', now()
+            FROM generate_series(1, ${ORDER_SCOPE_MAX + 1}) AS i`;
+        await prisma.$executeRaw`DELETE FROM "BibleElement" WHERE "id" = ${at.second.id}`;
+
+        const beat = (await getSessionReview(at.ctx, at.bookId, at.sessionId)).newElements.find((n) => n.id === at.beat.id)!;
+        expect(beat.slot).toMatchObject({ changed: 'NEIGHBOUR_GONE', choices: [], unavailable: 'ORDER_SCOPE_TOO_LARGE' });
+    });
+
     it('below the bound the slot is checked as before', async () => {
         const at = await beatProposed();
         const beat = (await getSessionReview(at.ctx, at.bookId, at.sessionId)).newElements.find((n) => n.id === at.beat.id)!;
@@ -233,6 +248,71 @@ describe('a field the author clears on the accepted beat (#55 item 4)', () => {
         expect(asked).toContain(cleared);
         // Every other field the element still holds stays answered (rule 5).
         for (const key of at.held.filter((k) => k !== cleared)) expect(asked).not.toContain(key);
+    });
+
+    /** The beat accepted, one of its fields cleared on its element, and round 2 asking it again. */
+    async function reopened() {
+        const at = await beatProposed();
+        const made = await acceptProposal(at.ctx, at.bookId, at.sessionId, at.beat.id, {});
+        const elementId = made.elementId!;
+        const cleared = at.held.find((k) => k !== 'act')!;
+        const element = await getElement(at.ctx, at.bookId, elementId);
+        await updateElementFields(at.ctx, at.bookId, elementId, { baseVersion: element.versionNumber, fields: [{ key: cleared, value: null }] });
+        const round2 = await nextRound(at.ctx, at.bookId, at.sessionId, deps);
+        const asking = round2.round!.questions.filter((q) => q.targetsFieldKeys.includes(cleared));
+        expect(asking.length).toBeGreaterThan(0);
+        return { ...at, elementId, cleared, round2, asking };
+    }
+
+    /** Answer every question of a round but those asking `skip`, which are skipped; close and reconcile. */
+    async function closeSkipping(at: Awaited<ReturnType<typeof reopened>>, view: View, skip: readonly string[]) {
+        let i = 0;
+        for (const q of view.round!.questions) {
+            if (skip.includes(q.id)) await skipQuestion(at.ctx, at.bookId, at.sessionId, q.id);
+            else {
+                const body = q.kind === 'CHOICE' || q.kind === 'EITHER_OR' ? { choice: q.options![0] } : q.kind === 'SCALE' ? { scale: 3 } : { text: `The quay lamps fail one by one (${i++})` };
+                await answerQuestion(at.ctx, at.bookId, at.sessionId, q.id, body);
+            }
+        }
+        return closeRoundAndReconcile(at.ctx, at.bookId, at.sessionId, String(view.round!.number), { skipUnanswered: true }, { reconciler: stubReconciler() });
+    }
+
+    /** What the session asks next: nothing when the close ended it with nothing left to ask (FRONTIER_EMPTY). */
+    const askedNext = async (at: Awaited<ReturnType<typeof reopened>>, closed: Awaited<ReturnType<typeof closeSkipping>>) => {
+        if (closed.interview.session.status === 'COMPLETED') {
+            expect(closed.interview.session.stopReason).toBe('FRONTIER_EMPTY');
+            return [];
+        }
+        const view = await nextRound(at.ctx, at.bookId, at.sessionId, deps);
+        return view.round ? view.round.questions.flatMap((q) => q.targetsFieldKeys) : [];
+    };
+
+    it('asked again and skipped: it is not asked a third time (a skip touches it, as any skip does)', async () => {
+        const at = await reopened();
+        const closed = await closeSkipping(at, at.round2, at.asking.map((q) => q.id));
+        expect(await askedNext(at, closed)).not.toContain(at.cleared);
+    });
+
+    it('asked again and answered: its new proposal waits for the author, holds the field, and the field is not asked meanwhile', async () => {
+        const at = await reopened();
+        const closed = await closeSkipping(at, at.round2, []);
+        const pending = await prisma.enrichmentProposal.findMany({ where: { sessionId: at.sessionId, kind: 'FIELD', fieldKey: at.cleared, status: 'PENDING' } });
+        expect(pending).toHaveLength(1);
+        expect(pending[0]).toMatchObject({ targetProposalId: at.beat.id, elementId: null });
+        // The proposal itself holds the field (D30), whatever the session's answers say.
+        const holds = await runInWorkspaceContext(at.ctx, (db) => fieldHoldsFor(db, at.ctx, at.bookId, { elementIds: [], relationIds: [], pairs: [], slotBeatSessionId: at.sessionId }));
+        expect(holds.has(refKey({ elementId: PENDING_SUBJECT_ID, fieldKey: at.cleared }))).toBe(true);
+        expect(await askedNext(at, closed)).not.toContain(at.cleared);
+    });
+
+    it('asked again, answered, and its proposal rejected: not asked again, as for any rejected field', async () => {
+        const at = await reopened();
+        const closed = await closeSkipping(at, at.round2, []);
+        const pending = await prisma.enrichmentProposal.findFirstOrThrow({ where: { sessionId: at.sessionId, kind: 'FIELD', fieldKey: at.cleared, status: 'PENDING' } });
+        await rejectProposal(at.ctx, at.bookId, at.sessionId, pending.id);
+        const holds = await runInWorkspaceContext(at.ctx, (db) => fieldHoldsFor(db, at.ctx, at.bookId, { elementIds: [], relationIds: [], pairs: [], slotBeatSessionId: at.sessionId }));
+        expect(holds.has(refKey({ elementId: PENDING_SUBJECT_ID, fieldKey: at.cleared }))).toBe(false);
+        expect(await askedNext(at, closed)).not.toContain(at.cleared);
     });
 
     it('before the beat is accepted nothing changes: its proposal’s first fields are never asked', async () => {

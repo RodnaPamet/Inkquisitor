@@ -200,7 +200,18 @@ export const EnrichmentProposalRepository = {
             where: { workspaceId, targetProposalId, kind: 'FIELD', status: { in: ['ACCEPTED', 'EDITED_ACCEPTED'] } },
             orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
             take,
-            select: { fieldKey: true },
+            select: { id: true, fieldKey: true },
+        });
+    },
+
+    /** The answers these proposals cite, by proposal (#55 item 4): ids only. Bounded by `take`. */
+    citationsOf(db: Db, workspaceId: string, sessionId: string, proposalIds: readonly string[], take: number) {
+        if (proposalIds.length === 0) return Promise.resolve([]);
+        return db.enrichmentCitation.findMany({
+            where: { workspaceId, sessionId, proposalId: { in: [...proposalIds] } },
+            orderBy: [{ proposalId: 'asc' }, { answerId: 'asc' }],
+            take,
+            select: { proposalId: true, answerId: true },
         });
     },
 
@@ -249,8 +260,17 @@ export const EnrichmentProposalRepository = {
      * these elements or relations, and its PENDING new relations between two of these elements — what the question
      * generators must not ask about until the author decides. Ids and keys only (no encrypted column); bounded.
      */
-    pendingFieldHolds(db: Db, workspaceId: string, bookId: string, subjects: { elementIds: readonly string[]; relationIds: readonly string[]; sceneIds?: readonly string[] }, take: number) {
+    pendingFieldHolds(
+        db: Db,
+        workspaceId: string,
+        bookId: string,
+        subjects: { elementIds: readonly string[]; relationIds: readonly string[]; sceneIds?: readonly string[]; slotBeatSessionId?: string | null },
+        take: number,
+    ) {
         const or: Prisma.EnrichmentProposalWhereInput[] = [];
+        // #55 item 4: a field of a BETWEEN session's beat with an ADD proposal for it still to decide (named by the
+        // beat's proposal, `targetProposalId`, no element) is held like an element's field.
+        if (subjects.slotBeatSessionId) or.push({ kind: 'FIELD', sessionId: subjects.slotBeatSessionId, targetProposalId: { not: null } });
         // Phase 5.3: a scene card's field with a pending proposal is held as an element's is.
         if (subjects.sceneIds && subjects.sceneIds.length > 0) or.push({ kind: 'SCENE_CARD_FIELD', sceneId: { in: [...subjects.sceneIds] } });
         if (subjects.elementIds.length > 0) {
@@ -263,7 +283,7 @@ export const EnrichmentProposalRepository = {
             where: { workspaceId, bookId, status: 'PENDING', OR: or },
             orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
             take,
-            select: { kind: true, elementId: true, relationId: true, sceneId: true, fieldKey: true, newFromElementId: true, newToElementId: true },
+            select: { kind: true, elementId: true, relationId: true, sceneId: true, fieldKey: true, newFromElementId: true, newToElementId: true, targetProposalId: true },
         });
     },
 

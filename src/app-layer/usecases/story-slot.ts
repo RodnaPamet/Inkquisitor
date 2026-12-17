@@ -139,13 +139,21 @@ export async function slotForReview(
     bookId: string,
     session: { slotAfterElementId: string | null; slotBeforeElementId: string | null; slotAct: string | null },
 ): Promise<{ changed: SlotChange | null; choices: Array<{ elementId: string; name: string }>; truncated: boolean; unavailable: SlotUnavailable | null }> {
+    let changed: SlotChange | null;
     try {
-        const changed = await slotChangeOf(db, ctx, bookId, session);
-        const lane = changed ? await slotLaneChoices(db, ctx, bookId, session.slotAct) : { choices: [], truncated: false };
-        return { changed, choices: lane.choices, truncated: lane.truncated, unavailable: null };
+        changed = await slotChangeOf(db, ctx, bookId, session);
     } catch (err) {
         if (!isOrderScopeTooLarge(err)) throw err;
         return { changed: null, choices: [], truncated: false, unavailable: 'ORDER_SCOPE_TOO_LARGE' };
+    }
+    if (!changed) return { changed, choices: [], truncated: false, unavailable: null };
+    // A change found without the whole order (a neighbour gone or unplaced) is kept when only the lane's read is refused.
+    try {
+        const lane = await slotLaneChoices(db, ctx, bookId, session.slotAct);
+        return { changed, choices: lane.choices, truncated: lane.truncated, unavailable: null };
+    } catch (err) {
+        if (!isOrderScopeTooLarge(err)) throw err;
+        return { changed, choices: [], truncated: false, unavailable: 'ORDER_SCOPE_TOO_LARGE' };
     }
 }
 
@@ -174,14 +182,18 @@ export interface SlotBeat {
     fields: Map<string, FieldValue>;
     /**
      * Fields this session put on the beat's element (its proposal's first fields, its accepted field proposals) that
-     * the element no longer holds: the author cleared them, so they are open again and asked again (#55 item 4),
-     * whatever this session answered about them before. Empty before the beat is accepted.
+     * the element no longer holds, each with the answers that were USED UP putting it there: the ones its proposal
+     * cites (#55 item 4). The author cleared the field, so those answers no longer touch it and it is asked again;
+     * an answer given since (to the question asking it again, skipped, deferred or answered) still touches it, as any
+     * answer does. Empty before the beat is accepted.
      */
-    cleared: Set<string>;
+    cleared: Map<string, Set<string>>;
 }
 
 /** Stored fields read for an accepted beat's element (a template declares a few dozen at most). */
 const BEAT_FIELDS_MAX = 50;
+/** Citations read for the proposals that put a cleared field on the beat (a proposal cites a round's answers at most). */
+const BEAT_CITATIONS_MAX = 2_000;
 
 export async function slotBeat(db: PrismaTx, ctx: WorkspaceRequestContext, session: { id: string; bookId: string }): Promise<SlotBeat | null> {
     const holders = await EnrichmentProposalRepository.slotHolders(db, ctx.workspaceId, session.id, 20);
@@ -197,11 +209,23 @@ export async function slotBeat(db: PrismaTx, ctx: WorkspaceRequestContext, sessi
     // rather than kept answered by the proposal the element was made from.
     const first = decodeNewElementFields(holder.proposedValue);
     const fields = element ? new Map<string, FieldValue>() : first;
-    const cleared = new Set<string>();
+    const cleared = new Map<string, Set<string>>();
     if (element) {
         for (const f of await BibleFieldRepository.listForElements(db, ctx.workspaceId, [element.id], BEAT_FIELDS_MAX)) fields.set(f.key, decodeFieldValue(f.value));
-        const given = [...first.keys(), ...(await EnrichmentProposalRepository.acceptedSlotBeatFieldKeys(db, ctx.workspaceId, holder.id, BEAT_FIELDS_MAX)).flatMap((p) => (p.fieldKey ? [p.fieldKey] : []))];
-        for (const key of given) if (!fields.has(key)) cleared.add(key);
+        // Which proposal put each field there: the beat's own (its first fields), or an accepted field proposal for it.
+        const givenBy: Array<{ key: string; proposalId: string }> = [...first.keys()].map((key) => ({ key, proposalId: holder.id }));
+        for (const p of await EnrichmentProposalRepository.acceptedSlotBeatFieldKeys(db, ctx.workspaceId, holder.id, BEAT_FIELDS_MAX)) {
+            if (p.fieldKey) givenBy.push({ key: p.fieldKey, proposalId: p.id });
+        }
+        const gone = givenBy.filter((g) => !fields.has(g.key));
+        if (gone.length > 0) {
+            const citations = await EnrichmentProposalRepository.citationsOf(db, ctx.workspaceId, session.id, [...new Set(gone.map((g) => g.proposalId))], BEAT_CITATIONS_MAX);
+            for (const g of gone) {
+                const used = cleared.get(g.key) ?? new Set<string>();
+                for (const c of citations) if (c.proposalId === g.proposalId) used.add(c.answerId);
+                cleared.set(g.key, used);
+            }
+        }
     }
     return {
         proposalId: holder.id,
