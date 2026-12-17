@@ -23,7 +23,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { useToast } from '@/components/ui/hooks';
 import { StatusBadge } from '@/components/ui/status-badge';
-import { NewRelationCard, ProposalFlags, ProposalSources, ProposedFields, SlotPlacement } from '@/components/enrichment/StructuralProposals';
+import { NewRelationCard, ProposalFlags, ProposalSources, ProposedFields, SlotPlacement, slotNeedsChoice } from '@/components/enrichment/StructuralProposals';
 import { APP_ROUTES } from '@/lib/app-routes';
 import { BibleApiError } from '@/lib/bible/api-client';
 import type { AcceptedStructure } from '@/lib/canvas/structure-preview';
@@ -96,7 +96,7 @@ function NewElementItem({
                 {canEdit ? (
                     <>
                         {/* A changed slot (D25): its own two choices accept it; this one would be refused. */}
-                        {p.slot?.changed ? null : (
+                        {slotNeedsChoice(p.slot) ? null : (
                             <Button variant="primary" icon={<Check className="size-4" aria-hidden="true" />} loading={busy} onClick={() => void onAccept(p)} aria-label={tc('acceptAria', { name: p.name })} id={`accept-${p.id}`}>
                                 {t('accept')}
                             </Button>
