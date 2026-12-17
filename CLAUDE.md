@@ -954,7 +954,20 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   (5 minutes, `claims-age.ts`, read time `claimsReadAt` on the token) ONLY on
   NextAuth's own route, the one pass that writes the cookie back
   (`claims-refresh.ts`), which `SessionClaimsKeeper` reads once an age while the
-  app is open — never a read on every request (#12).
+  app is open — never a read on every request (#12). APPLE'S CALLBACK IS A
+  CROSS-SITE FORM POST (`response_mode=form_post`), which carries no Lax cookie,
+  so the auth route answers it with a page that re-posts Apple's allow-listed
+  fields from this origin (`apple-form-post-relay.ts`, #106); that same-origin
+  POST carries the PKCE verifier and callback URL. EVERY auth cookie stays
+  NextAuth's default, SameSite=Lax, for every provider: never add a `cookies`
+  override (NextAuth 4 has one cookie table for all providers, so a None cookie
+  for Apple is a None cookie for all). The relay sets no `Referrer-Policy` of
+  its own: the proxy stamps `SECURITY_HEADERS` over any a route sets, so a
+  route's `no-referrer` never reaches the browser. The relayed POST therefore
+  carries this origin's `Origin` and `Referer` (the E2E spec asserts the
+  `Origin`), and a future Origin check on mutations reads it as same-origin; a
+  relay that did send `no-referrer` would make that `Origin` `null`, which such a
+  check would have to allow for.
 - **Row-level security.** Every model with a `workspaceId` (and `Workspace`)
   has FORCE RLS, a `workspace_isolation` policy (USING and WITH CHECK) and
   `superuser_bypass`, in its migration, and is reached only through
@@ -3135,7 +3148,9 @@ the guard refused is passed over at once and counted there too. The
   the only paths the proxy's matcher (`(?!_next/static/.|_next/image$)`) skips.
   The two partition every path (`tests/unit/platform/proxy-matcher.test.ts`,
   with Next's own compilers): change them together, never as a bare prefix. Every inline `<script>` takes the nonce from `x-csp-nonce`
-  (the root layout's two do). A new origin is added to the policy in the change
+  (the root layout's two do, and the Apple relay page's one, built by the auth
+  route from the request's header: `appleRelayPage`, which renders its button
+  visibly so a blocked script never leaves a blank page). A new origin is added to the policy in the change
   that needs it, never as a wildcard; the one other origin today is tldraw's
   watermark-track fetch, ONE full URL in `connect-src`
   (`TLDRAW_WATERMARK_TRACK_URL`, D20; it moves with the tldraw version). `tests/e2e/security-headers.spec.ts`

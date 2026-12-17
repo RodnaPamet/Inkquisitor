@@ -15,11 +15,19 @@ export function embeddingBackfillCursorName(workspaceId: string): string {
 }
 
 /**
+ * The lifecycle email dispatcher's member cursor for one workspace (issue #106 item 2): the last membership a tick
+ * served there, so a workspace with more members than a tick takes is served a page at a time, every member in turn.
+ */
+export function lifecycleMembersCursorName(workspaceId: string): string {
+    return `lifecycle-members:${createHash('sha256').update(workspaceId).digest('hex').slice(0, 40)}`;
+}
+
+/**
  * EVERY cursor that belongs to one workspace (7.4 review): the workspace purge deletes these with the workspace, so a
  * per-workspace cursor added later is added here or it outlives its workspace (`workspace-deletion.test.ts` holds it).
  */
 export function workspaceJobCursorNames(workspaceId: string): string[] {
-    return [embeddingBackfillCursorName(workspaceId)];
+    return [embeddingBackfillCursorName(workspaceId), lifecycleMembersCursorName(workspaceId)];
 }
 
 export const JobCursorRepository = {

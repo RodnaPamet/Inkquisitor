@@ -22,6 +22,12 @@ import { SessionRevokedError } from './session-revoked';
 import { MAX_JWT_MEMBERSHIPS, type MembershipClaim } from './workspace-gate';
 
 export interface MembershipClaims {
+    /**
+     * The account's STORED address (`User.email`, issue #106 item 6): the session's `email` is this, never the
+     * address the provider answered with at sign-in (a linked identity's provider may answer another, an Apple relay
+     * address, or one changed at the provider since).
+     */
+    email: string;
     memberships: MembershipClaim[];
     membershipsTruncated: boolean;
     sessionVersion: number;
@@ -32,6 +38,7 @@ export async function readMembershipClaims(userId: string): Promise<MembershipCl
         const user = await db.user.findUnique({
             where: { id: userId },
             select: {
+                email: true,
                 sessionVersion: true,
                 memberships: {
                     // A deleted workspace (5.H-a) is no membership to claim.
@@ -45,6 +52,7 @@ export async function readMembershipClaims(userId: string): Promise<MembershipCl
         });
         if (!user) return null;
         return {
+            email: user.email,
             memberships: user.memberships
                 .slice(0, MAX_JWT_MEMBERSHIPS)
                 .map((m) => ({ slug: m.workspace.slug, workspaceId: m.workspace.id, role: m.role })),
@@ -56,10 +64,15 @@ export async function readMembershipClaims(userId: string): Promise<MembershipCl
 
 const nowInSeconds = () => Math.floor(Date.now() / 1000);
 
-/** Write the claims onto `token` at sign-in. A user that no longer exists gets none. */
+/**
+ * Write the claims onto `token` at sign-in. A user that no longer exists gets none. The token's `email` becomes the
+ * account's stored address, replacing the one NextAuth copied from the provider's profile (issue #106 item 6); with no
+ * account it carries none.
+ */
 export async function applyMembershipClaims(token: JWT, userId: string, nowSeconds: number = nowInSeconds()): Promise<void> {
     const claims = await readMembershipClaims(userId);
     token.userId = userId;
+    token.email = claims?.email ?? null;
     token.memberships = claims?.memberships ?? [];
     token.membershipsTruncated = claims?.membershipsTruncated ?? false;
     token.sessionVersion = claims?.sessionVersion ?? 0;
@@ -105,6 +118,7 @@ export async function refreshMembershipClaims(
     }
     if (!claims) throw new SessionRevokedError('session_missing');
     if (claims.sessionVersion > (token.sessionVersion ?? 0)) throw new SessionRevokedError('session_version_bumped');
+    token.email = claims.email;
     token.memberships = claims.memberships;
     token.membershipsTruncated = claims.membershipsTruncated;
     token.claimsReadAt = now;
