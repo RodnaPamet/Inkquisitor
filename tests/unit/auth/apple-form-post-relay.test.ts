@@ -67,7 +67,15 @@ describe('the relay page', () => {
         const form = DomUtils.findOne((e) => e.name === 'form', doc.children, true)!;
         const inputs = DomUtils.findAll((e) => e.name === 'input', form.children);
         const scripts = DomUtils.findAll((e) => e.name === 'script', doc.children);
+        const buttons = DomUtils.findAll((e) => e.name === 'button', doc.children);
+        /** The element names above a node, nearest first. */
+        const ancestors = (node: { parent: unknown }) => {
+            const names: string[] = [];
+            for (let p = node.parent as { name?: string; parent: unknown } | null; p; p = p.parent as typeof p) if (p.name) names.push(p.name);
+            return names;
+        };
         return {
+            buttons: buttons.map((b) => ({ type: b.attribs.type, label: DomUtils.textContent(b), attribs: Object.keys(b.attribs), ancestors: ancestors(b) })),
             action: form.attribs.action,
             method: form.attribs.method,
             fields: inputs.map((i) => [i.attribs.name, i.attribs.value]),
@@ -93,17 +101,32 @@ describe('the relay page', () => {
         const form = formOf(html);
         expect(form.fields).toEqual([['code', hostile]]);
         expect(form.scripts).toHaveLength(1);
-        // A nonce that is not base64 is dropped: no script, and the noscript button is the way on.
-        for (const bad of ['"><script>', 'abc', '']) {
-            const page = appleRelayPage([['code', 'c']], bad, TEXT);
-            expect(formOf(page).scripts).toEqual([]);
-            expect(page).toContain('<noscript><button type="submit">Continue</button></noscript>');
+        expect(formOf(html).buttons.map((b) => b.label)).toEqual(['<b>go</b>']);
+        // A nonce that is not base64 is dropped: no script, and the button is the way on.
+        for (const bad of ['"><script>', 'abc', '', null]) {
+            const form = formOf(appleRelayPage([['code', 'c']], bad, TEXT));
+            expect(form.scripts).toEqual([]);
+            expect(form.buttons.map((b) => b.label)).toEqual(['Continue']);
         }
-        expect(formOf(appleRelayPage([['code', 'c']], null, TEXT)).scripts).toEqual([]);
     });
 
-    it('a duplicated field posts its first value only', () => {
-        expect(appleRelayFields('code=one&code=two&error=user_cancelled_authorize')).toEqual([['code', 'one'], ['error', 'user_cancelled_authorize']]);
+    it('the continue button is always visible: never in <noscript>, never hidden, inside the form it submits', () => {
+        // With scripts ON but this script blocked (a nonce that does not match, an extension), a <noscript> button would
+        // stay hidden and the person would be left on a blank page mid-sign-in.
+        for (const nonce of [NONCE, null]) {
+            const html = appleRelayPage([['code', 'c']], nonce, TEXT);
+            expect(html).not.toContain('noscript');
+            const { buttons } = formOf(html);
+            expect(buttons).toEqual([{ type: 'submit', label: 'Continue', attribs: ['type'], ancestors: ['form', 'body', 'html'] }]);
+        }
+    });
+
+    it('a duplicated field posts its LAST value, as NextAuth reads it', () => {
+        const body = 'code=one&code=two&error=user_cancelled_authorize&state=s1&state=s2';
+        expect(appleRelayFields(body)).toEqual([['code', 'two'], ['state', 's2'], ['error', 'user_cancelled_authorize']]);
+        // NextAuth's own reading of a form body (next-auth/next/utils.js getBody), for each field the relay keeps.
+        const nextAuthReads = Object.fromEntries(new URLSearchParams(body));
+        for (const [name, value] of appleRelayFields(body)) expect(value).toBe(nextAuthReads[name]);
     });
 });
 
@@ -119,7 +142,6 @@ describe('the auth route', () => {
         expect(res.status).toBe(200);
         expect(res.headers.get('content-type')).toBe('text/html; charset=utf-8');
         expect(res.headers.get('cache-control')).toBe('no-store');
-        expect(res.headers.get('referrer-policy')).toBe('no-referrer');
         // The relay writes no cookie: it reads none and sets none.
         expect(res.headers.get('set-cookie')).toBeNull();
         const html = await res.text();

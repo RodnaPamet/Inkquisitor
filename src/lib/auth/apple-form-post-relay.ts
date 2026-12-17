@@ -64,13 +64,17 @@ export function needsAppleFormPostRelay(req: RelayRequest): boolean {
     return type === FORM_URLENCODED;
 }
 
-/** The allow-listed fields of Apple's form, first value of each, in a fixed order; anything else is dropped. */
+/**
+ * The allow-listed fields of Apple's form, in a fixed order; anything else is dropped. A field sent twice keeps its LAST
+ * value, as NextAuth does when it reads a form (`Object.fromEntries(new URLSearchParams(body))` in
+ * `next-auth/next/utils.js`), so the relay never hands NextAuth a value NextAuth itself would not have read.
+ */
 export function appleRelayFields(body: string): Array<[string, string]> {
     const form = new URLSearchParams(body);
     const out: Array<[string, string]> = [];
     for (const name of APPLE_RELAY_FIELDS) {
-        const value = form.get(name);
-        if (value !== null) out.push([name, value]);
+        const values = form.getAll(name);
+        if (values.length > 0) out.push([name, values[values.length - 1]]);
     }
     return out;
 }
@@ -82,13 +86,15 @@ function escapeHtml(value: string): string {
 export interface AppleRelayText {
     /** The page's title (shown for the moment before the form posts). */
     title: string;
-    /** The button a browser without scripts submits the form with. */
+    /** The visible button that submits the form when the script does not (no scripts, a blocked script). */
     continueLabel: string;
 }
 
 /**
- * The relay page: a form posting `fields` to Apple's callback on this origin, submitted by a script that carries the
- * request's CSP nonce (no nonce of the right shape: no script, and the button is the way on).
+ * The relay page: a form posting `fields` to Apple's callback on this origin, submitted at once by a script that carries
+ * the request's CSP nonce. Its button is ALWAYS rendered and visible, never inside `<noscript>`: with scripts on but the
+ * script blocked (a nonce that does not match, an extension), a `<noscript>` button stays hidden and the person is left
+ * on a blank page mid-sign-in. No nonce of the right shape: no script, and the button is the way on.
  */
 export function appleRelayPage(fields: ReadonlyArray<readonly [string, string]>, nonce: string | null, text: AppleRelayText): string {
     const inputs = fields.map(([name, value]) => `<input type="hidden" name="${escapeHtml(name)}" value="${escapeHtml(value)}">`).join('');
@@ -98,19 +104,23 @@ export function appleRelayPage(fields: ReadonlyArray<readonly [string, string]>,
         '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex">' +
         `<title>${escapeHtml(text.title)}</title></head><body>` +
         `<form id="apple-relay" method="post" action="${escapeHtml(action)}">${inputs}` +
-        `<noscript><button type="submit">${escapeHtml(text.continueLabel)}</button></noscript></form>` +
+        `<button type="submit">${escapeHtml(text.continueLabel)}</button></form>` +
         `${script}</body></html>`
     );
 }
 
-/** The relay's response: the page, never cached, never indexed, sending no referrer. */
+/**
+ * The relay's response: the page, never cached, never indexed. It sets no `Referrer-Policy` of its own: the proxy
+ * stamps the deployment's (`SECURITY_HEADERS`, strict-origin-when-cross-origin) over any a route sets, and the page's
+ * URL is the bare callback path, which carries nothing. So the relayed POST carries this origin's `Origin` and
+ * `Referer`, as any same-origin form POST does (tests/e2e/apple-form-post-relay.spec.ts).
+ */
 export function appleRelayResponse(fields: ReadonlyArray<readonly [string, string]>, nonce: string | null, text: AppleRelayText): Response {
     return new Response(appleRelayPage(fields, nonce, text), {
         status: 200,
         headers: {
             'Content-Type': 'text/html; charset=utf-8',
             'Cache-Control': 'no-store',
-            'Referrer-Policy': 'no-referrer',
             'X-Robots-Tag': 'noindex',
         },
     });
