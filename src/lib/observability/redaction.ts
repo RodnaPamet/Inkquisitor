@@ -63,6 +63,9 @@ export const REDACTED_KEYS: readonly string[] = [
     'refresh_token',
     'id_token',
     'client_secret',
+    // The operations page's GitHub token (2026-12-17), by its variable's name and its camel-case spelling.
+    'GITHUB_OPERATIONS_TOKEN',
+    'githubOperationsToken',
     // ── Author text (roadmap rule 4) ──
     'text',
     'texts',

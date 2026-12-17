@@ -32,6 +32,7 @@ import { retentionConfigProblems } from './ai/call-log-retention';
 import { cosineThresholdsConfigProblems } from './interview/dedupe-thresholds';
 import { billingConfigProblems } from './billing/billing-config';
 import { socialProviderConfigProblems, socialProviderWarnings } from './auth/social-providers';
+import { operationsConfigWarnings } from './operations/config';
 
 export { MIN_AUTH_SECRET_LENGTH };
 
@@ -151,13 +152,14 @@ export function productionConfigProblems(e: EnvRecord): string[] {
  * What this production environment runs with but must say out loud at every
  * start: standard model-provider retention during the closed beta
  * (`AI_RETENTION_MODE=standard-beta`, decision D5 amended 2026-11-19), the
- * stubbed model, and structural pack records on its loopback test server
- * (D13). Fixed sentences naming settings, never author text. Empty outside
+ * stubbed model, structural pack records on its loopback test server
+ * (D13), and an operations setting set without its pair (2026-12-17).
+ * Fixed sentences naming settings, never author text. Empty outside
  * production.
  */
 export function productionConfigWarnings(e: EnvRecord): string[] {
     if (e.NODE_ENV !== 'production' || isNextProductionBuild(e)) return [];
-    const warnings = [...aiConfigWarnings(e), ...socialProviderWarnings(e)];
+    const warnings = [...aiConfigWarnings(e), ...socialProviderWarnings(e), ...operationsConfigWarnings(e)];
     if (packRecordModeOf(e) === 'structural') {
         warnings.push(
             'Interview packs mount on STRUCTURAL evaluation records (D13: the loopback-only model stub). ' +

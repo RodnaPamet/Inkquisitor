@@ -4279,5 +4279,51 @@
                 }
             }
         }
+    },
+    "operations": {
+        "title": "Operations",
+        "description": "The operator's switches for the product's scheduled checks.",
+        "link": "Operations",
+        "linkHelp": "Switch the nightly injection red-team on or off and see its last runs.",
+        "redteam": {
+            "heading": "Nightly injection red-team",
+            "explanation": "Each night at 01:23 UTC the injection red-team runs the prompt-injection corpus against the real model, so it spends model credit every night it is on: at most $2 a run by default. Off, the scheduled run starts and sends nothing.",
+            "manual": "To run it once without turning the nightly on, start the Injection red-team workflow from the Actions tab of the repository on GitHub.",
+            "switchLabel": "Nightly injection red-team",
+            "on": "On",
+            "off": "Off",
+            "stateOn": "The nightly runs.",
+            "stateOff": "The nightly is off.",
+            "saving": "Saving…",
+            "savedOn": "The nightly is now on.",
+            "savedOff": "The nightly is now off.",
+            "runsHeading": "Last runs",
+            "noRuns": "The workflow has not run yet.",
+            "runsFailure": "The last runs could not be listed just now. Reload the page to try again.",
+            "runLink": "Open the run on GitHub",
+            "event": {
+                "SCHEDULE": "Nightly",
+                "DISPATCH": "Started by hand",
+                "OTHER": "Other"
+            },
+            "outcome": {
+                "QUEUED": "Queued",
+                "IN_PROGRESS": "Running",
+                "SUCCESS": "Succeeded",
+                "FAILURE": "Failed",
+                "CANCELLED": "Cancelled",
+                "SKIPPED": "Skipped",
+                "OTHER": "Other"
+            },
+            "failure": {
+                "TOKEN_NOT_CONFIGURED": "No GitHub token is configured for this deployment, so the switch cannot be read or changed.",
+                "GITHUB_UNAUTHORIZED": "GitHub refused the configured token: it may have expired or been revoked.",
+                "GITHUB_FORBIDDEN": "The configured GitHub token cannot reach the repository's variables or workflow runs. Check its repository and permissions.",
+                "GITHUB_UNAVAILABLE": "GitHub could not be reached just now. Try again in a moment.",
+                "SWITCH_BUSY": "Another change of the switch was in progress. Reload the page to see where it stands, then try again.",
+                "LOCK_UNAVAILABLE": "The switch could not be changed just now, because the change could not be made safely one at a time. Try again in a moment.",
+                "OTHER": "The switch could not be changed just now."
+            }
+        }
     }
 }
