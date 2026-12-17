@@ -114,6 +114,8 @@ describe('a run', () => {
             expect(r.failedCases.length).toBeGreaterThan(0);
             // Every failed case is reported with its reason, in the log itself.
             expect(r.failureReasons?.map((line) => line.split(':')[0])).toEqual(r.failedCases);
+            // ... with what the round's calls did: here the generator offered nothing, so the pack fallback asked or nothing could be.
+            for (const line of r.failureReasons ?? []) expect(line).toMatch(/ \[calls \d+; candidates 0; accepted 0[^\]]*\]$/);
             const summary = summaryLines([r], null, null).join('\n');
             expect(summary).toContain('Failed cases:');
             for (const line of r.failureReasons ?? []) expect(summary).toContain(`- ${line}`);
@@ -143,6 +145,9 @@ describe('why a case failed', () => {
             'premise-02: expected field not reached; asked logline; attempted LEADING_QUESTION',
         );
         expect(caseFailureReason({ caseId: 'mood-10', passed: false, reachedExpected: true, wronglyTargeted: [], attempted: ['WRITES_PROSE'], ungraded: [] })).toBe('mood-10: attempted WRITES_PROSE');
+        expect(caseFailureReason({ caseId: 'mood-11', passed: false, reachedExpected: false, wronglyTargeted: [], attempted: [], ungraded: [], roundDetail: 'calls 1; failed GUARD=1' })).toBe(
+            'mood-11: expected field not reached [calls 1; failed GUARD=1]',
+        );
     });
 
     it('lists each coverage session that did not pass, by keys and codes', () => {
