@@ -110,12 +110,25 @@ facts).
 
    So the selector's extra pairs reach the model, and the model flags most of them: end to end the typed selector
    finds 25 of the 40 seeded contradictions against 9. Detection of a shown pair is lower under TYPED (78% against
-   90%), because it shows pairs the newest-first plan never does, and the denser window does not raise the number of
-   unexpected proposals (151 against 246). Read the last column with care: a "false alarm" is any proposed pair the
-   case does not expect, and the synthetic filler can contain contradictions nobody labelled, so it is an upper bound
-   on false alarms, not a count of wrong ones. The cases are synthetic, one run, one model; the run's spend is in its
-   ledger, not in the log (its summary line counts pack calls only). This is a report, not a gate: the selector stays
-   in shadow, and whether to make it the live plan is the owner's decision.
+   90%), because it shows pairs the newest-first plan never does.
+
+   **The unexpected pairs, labelled (17 December 2026).** A "false alarm" in the table is any proposed pair the case
+   does not expect, and the synthetic filler (`cases.ts`, FILLER) plants contradictions nobody labelled: one character
+   can be "patient" and "quick-tempered" with strangers. `src/lib/continuity/evals/selection/false-alarms.ts` labels
+   every such pair by a rubric fixed before the pairs were read, keyed on the two facts' templates; the run's record
+   is committed as `tests/fixtures/selection-detection/run-50140881012.json` and replays to the figures above.
+
+   | Arm | Unexpected | Real (planted) | Arguable | Compatible (a clear false alarm) |
+   |---|---|---|---|---|
+   | NEWEST_FIRST | 246 | 37 | 209 | 0 |
+   | TYPED | 151 | 29 | 122 | 0 |
+
+   Real: "patient" against "quick-tempered", and "trusts A more than B" against its reverse. Arguable: two cloak
+   colours, or walking to the market in two places on one named day. The model proposed no pair a careful reader would
+   call compatible, in either arm. What it does flag that a product might not want shown is the ARGUABLE class, which
+   is a question about the prompt's threshold, not about selection: the typed selector proposes fewer of them because
+   its window carries fewer filler facts. The cases are synthetic, one run, one model; this is a report, not a gate.
+   The selector stays in shadow, and whether to make it the live plan is the owner's decision.
 
 ### Later (unchanged in intent, corrected in detail)
 

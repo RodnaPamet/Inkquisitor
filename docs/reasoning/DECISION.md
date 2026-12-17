@@ -93,8 +93,8 @@ Status after round 3 in brackets, and the model evaluation of 17 December.
    [#142](https://github.com/RodnaPamet/Inkquisitor/pull/142), `CONTINUITY_SELECTOR_SHADOW`], and a model-level
    evaluation. [Run on 17 December 2026 (Evals run 50140881012, the deep tier, 45 holdout cases per arm): the typed
    selector shows 32 of 40 seeded pairs and the model flags 25 of them; newest-first shows 10 and the model flags 9.
-   Unexpected pairs proposed: 151 against 246, an upper bound on false alarms because the synthetic filler is
-   unlabelled. Whether to make the selector the live plan is open; it stays in shadow until the owner decides.]
+   Unexpected pairs proposed: 151 against 246; labelled by a fixed rubric, none is a clear false alarm (29 and 37
+   real contradictions the filler planted, the rest arguable). Whether to make the selector the live plan is open; it stays in shadow until the owner decides.]
 3. **Inflect:** whether an "evidence gap" is a statement the product makes beside coverage, and which definition of
    "current" it uses. [#6369 merged as an experiment; the product decision is open. The 2,000-edge read's clock, order
    and dropped cut flag are fixed in [#6381](https://github.com/RodnaPamet/inflect-compliance/pull/6381), merged; no

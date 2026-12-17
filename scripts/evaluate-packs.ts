@@ -145,6 +145,7 @@ import { DRAFT_READ_PROMPT_VERSION } from '../src/lib/draft-facts/prompt';
 import { CONTINUITY_RECORD_FORMAT, continuityPromptHash, checkContinuityRecord, modelContinuityAnswers, structuralContinuityRecord, type ContinuitySetReport } from '../src/lib/continuity/evals/evaluation';
 import { continuityEvalSet } from '../src/lib/continuity/evals/eval-set';
 import { checkDetectionRecord, detectionRecord } from '../src/lib/continuity/evals/selection/detection';
+import { falseAlarmReport, labelPairs, unexpectedPairs } from '../src/lib/continuity/evals/selection/false-alarms';
 import { CONTINUITY_PROMPT_VERSION } from '../src/lib/continuity/prompt';
 
 import { checkStressTestRecord, modelStressTestAnswers, STRESS_TEST_RECORD_FORMAT, stressTestPromptHash, structuralStressTestRecord } from '../src/lib/stress-test/evals/evaluation';
@@ -246,8 +247,14 @@ async function runSelectionDetection(checker: FactExtractor | null, modelId: str
     const check = checkDetectionRecord(record);
     if (!check.ok) return `${check.reason}: ${check.detail}`;
     const pct = (x: number | null) => (x === null ? 'not assessed' : `${(x * 100).toFixed(0)}%`);
+    // The unexpected pairs labelled by the fixed rubric (false-alarms.ts): REAL contradictions the filler planted,
+    // ARGUABLE ones, and COMPATIBLE pairs — the only clear false alarms — so "unexpected" is read as a bound.
+    const labels = falseAlarmReport(labelPairs(unexpectedPairs(record.answers)));
     return check.arms
-        .map((a) => `${a.arm}: ${a.calls} calls, ${a.shown}/${a.expected} pairs shown, ${a.detected} detected (${pct(a.detectionRate)}), ${a.falseAlarms} false alarms in ${a.falseAlarmCases.length} cases, ${a.refusals} refused items`)
+        .map((a) => {
+            const l = labels.find((x) => x.arm === a.arm)!.byLabel;
+            return `${a.arm}: ${a.calls} calls, ${a.shown}/${a.expected} pairs shown, ${a.detected} detected (${pct(a.detectionRate)}), ${a.falseAlarms} unexpected pairs in ${a.falseAlarmCases.length} cases (real ${l.REAL}, arguable ${l.ARGUABLE}, compatible ${l.COMPATIBLE}, unlabelled ${l.HAND}), ${a.refusals} refused items`;
+        })
         .join('; ');
 }
 
