@@ -5,6 +5,7 @@ import { PageHeader } from '@/components/layout/PageHeader';
 import { ProseReviewPanel } from '@/components/settings/ProseReviewPanel';
 import { getWorkspacePageCtx } from '@/app-layer/context';
 import { getProseUsefulnessReview, proseReviewEnabled } from '@/app-layer/usecases/prose-usefulness-review';
+import { ClientMessages } from '@/lib/i18n/client-messages';
 
 export const metadata: Metadata = { title: 'Prose-check review — Inkquisitor' };
 export const dynamic = 'force-dynamic';
@@ -22,9 +23,11 @@ export default async function ProseReviewPage({ params }: { params: Promise<{ wo
     if (!proseReviewEnabled() || !ctx.permissions.workspace.manage) notFound();
     const view = await getProseUsefulnessReview(ctx);
     return (
-        <div className="space-y-section" data-testid="prose-review-page">
-            <PageHeader title={t('title')} description={t('description')} />
-            <ProseReviewPanel workspaceSlug={ctx.workspaceSlug} initial={view} />
-        </div>
+        <ClientMessages namespaces={['proseReview']}>
+            <div className="space-y-section" data-testid="prose-review-page">
+                <PageHeader title={t('title')} description={t('description')} />
+                <ProseReviewPanel workspaceSlug={ctx.workspaceSlug} initial={view} />
+            </div>
+        </ClientMessages>
     );
 }

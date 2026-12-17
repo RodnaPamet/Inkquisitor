@@ -98,6 +98,10 @@ export const EXPORT_FAILURE_REASONS = [
     'VALIDATOR_MEMORY_LIMIT',
     /** EPUBCheck went over its CPU-time cap and was stopped (6.H-b). */
     'VALIDATOR_CPU_LIMIT',
+    /** The renderer filled its private directory (a tmpfs of its own size, issue #96) and was stopped. */
+    'RENDER_OUT_OF_SPACE',
+    /** EPUBCheck filled its private directory (or the exporter's own temporary space) and was stopped (issue #96). */
+    'VALIDATOR_OUT_OF_SPACE',
     /** The tools' sandbox (bubblewrap) could not run here, so neither tool was started (6.H-b). */
     'SANDBOX_UNAVAILABLE',
     /** The book was deleted while the export waited. */

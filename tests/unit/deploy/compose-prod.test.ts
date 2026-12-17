@@ -10,6 +10,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { parse } from 'yaml';
+import { EXPORT_MAX_BYTES } from '@/lib/export/options';
 import { PRODUCTION_EMBEDDING } from '@/lib/launch/checklist';
 import { REPO_ROOT } from '../../helpers/repo-files';
 
@@ -101,7 +102,10 @@ describe('the production compose file', () => {
         expect(e.cap_add).toBeUndefined();
         expect(e.privileged).toBeUndefined();
         expect(e.read_only).toBe(true);
-        expect(e.tmpfs).toEqual(['/tmp']);
+        // Sized (issue #96): it takes one EPUB the export may hand out, and stays well inside the container's memory.
+        expect(e.tmpfs).toEqual(['/tmp:size=256m']);
+        expect(256 * 1024 * 1024).toBeGreaterThan(EXPORT_MAX_BYTES);
+        expect(256).toBeLessThan(Number(/^(\d+)m$/.exec(String(e.mem_limit))![1]) / 4);
         expect(typeof e.pids_limit).toBe('number');
         expect(e.pids_limit as number).toBeGreaterThanOrEqual(512);
         expect(code).not.toMatch(/seccomp[=:]unconfined|privileged:\s*true/);

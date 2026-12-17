@@ -214,3 +214,20 @@ describe('the comments panel', () => {
         expect(screen.getByText('Only the newest are shown.')).toBeInTheDocument();
     });
 });
+
+describe('the invitation page', () => {
+    // #79 (owner decision 2026-12-12): an account whose own deletion request stands is told, beside Accept, that
+    // accepting delays the deletion and does not cancel it; nobody else sees the line.
+    it('tells a person whose account deletion is pending that accepting does not cancel it, and says nothing otherwise', async () => {
+        const { InviteRedeem } = await import('@/components/collaboration/InviteRedeem');
+        setHash(`#t=${TOKEN}`);
+        const { unmount } = render(<InviteRedeem signedIn deletionPending />);
+        expect(await screen.findByTestId('invite-deletion-pending')).toHaveTextContent(/does not cancel that: it delays it/);
+        expect(screen.getByRole('button', { name: 'Accept invitation' })).toBeInTheDocument();
+        unmount();
+        setHash(`#t=${TOKEN}`);
+        render(<InviteRedeem signedIn />);
+        expect(await screen.findByRole('button', { name: 'Accept invitation' })).toBeInTheDocument();
+        expect(screen.queryByTestId('invite-deletion-pending')).toBeNull();
+    });
+});

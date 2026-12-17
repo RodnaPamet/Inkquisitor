@@ -51,7 +51,7 @@ import { EpubcheckUnavailableError, runEpubcheck, type EpubcheckResult } from '@
 import { openFile, newFileKey, sealFile } from '@/lib/export/file-seal';
 import { printHtml } from '@/lib/export/print-html';
 import { renderPrintPdf, RenderError } from '@/lib/export/chromium-pdf';
-import { SandboxLimitError, SandboxUnavailableError } from '@/lib/export/sandbox';
+import { SandboxLimitError, SandboxUnavailableError, type SandboxLimit } from '@/lib/export/sandbox';
 import { slugify } from '@/lib/bible/slug';
 import {
     effectiveExportState,
@@ -107,6 +107,24 @@ class BuildFailure extends Error {
         this.name = 'BuildFailure';
     }
 }
+
+/** A render's failed stage as the export's reason (a cap reached is named by its cap, 6.H-b and issue #96). */
+const RENDER_FAILURES: Readonly<Record<RenderError['stage'], ExportFailureReason>> = {
+    launch: 'RENDER_FAILED',
+    layout: 'RENDER_FAILED',
+    print: 'RENDER_FAILED',
+    memory: 'RENDER_MEMORY_LIMIT',
+    cpu: 'RENDER_CPU_LIMIT',
+    disk: 'RENDER_OUT_OF_SPACE',
+    sandbox: 'SANDBOX_UNAVAILABLE',
+};
+
+/** A validator's cap as the export's reason. */
+const VALIDATOR_FAILURES: Readonly<Record<SandboxLimit, ExportFailureReason>> = {
+    memory: 'VALIDATOR_MEMORY_LIMIT',
+    cpu: 'VALIDATOR_CPU_LIMIT',
+    disk: 'VALIDATOR_OUT_OF_SPACE',
+};
 
 // ─── Reading and recording the version ──────────────────────────────
 
@@ -283,12 +301,15 @@ async function build(ctx: WorkspaceRequestContext, row: ExportRow, options: Expo
         } catch (err) {
             const stage = err instanceof RenderError ? err.stage : 'unknown';
             logger.warn('export.render_failed', { component: 'export-build', exportId: row.id, stage });
-            throw new BuildFailure(stage === 'memory' ? 'RENDER_MEMORY_LIMIT' : stage === 'cpu' ? 'RENDER_CPU_LIMIT' : stage === 'sandbox' ? 'SANDBOX_UNAVAILABLE' : 'RENDER_FAILED');
+            throw new BuildFailure(err instanceof RenderError ? RENDER_FAILURES[err.stage] : 'RENDER_FAILED');
         }
     }
     // EPUB.
     const cover = row.coverId ? await readCover(ctx, row.coverId, storage) : null;
     const { bytes, fonts } = await buildManuscriptEpub(m, { font: options.bookFont ?? 'EB_GARAMOND', at: version.at, identifier: epubIdentifier(version.id), cover: cover ?? null });
+    // Too large to hand out is said before it is validated: the validator's copy goes in the exporter's sized /tmp
+    // (deploy/docker-compose.prod.yml), and a file it would refuse anyway must not fail as out of space (issue #96).
+    if (bytes.byteLength > EXPORT_MAX_BYTES) throw new BuildFailure('TOO_LARGE');
     const reasons: StoreReadyReason[] = [];
     let validation: Prisma.InputJsonValue | null = null;
     let sentences: string[] | null = null;
@@ -301,7 +322,7 @@ async function build(ctx: WorkspaceRequestContext, row: ExportRow, options: Expo
         // is not handed out as if a validator had simply been absent.
         if (err instanceof SandboxLimitError) {
             logger.warn('export.epubcheck_limit', { component: 'export-build', exportId: row.id, limit: err.limit });
-            throw new BuildFailure(err.limit === 'memory' ? 'VALIDATOR_MEMORY_LIMIT' : 'VALIDATOR_CPU_LIMIT');
+            throw new BuildFailure(VALIDATOR_FAILURES[err.limit]);
         }
         if (err instanceof SandboxUnavailableError) {
             logger.warn('export.sandbox_unavailable', { component: 'export-build', exportId: row.id, why: err.why });

@@ -16,8 +16,9 @@
  * title and creator; they are read past and never kept.
  *
  * THE SANDBOX (6.H-b, D42): the JVM runs under bubblewrap (`sandbox.ts`: no network, a read-only root holding only
- * the system, the JDK and EPUBCheck's own directory, the run's private directory its one writable place, an
- * environment of its own) with a CPU and a memory cap on its process tree. Its heap is bounded inside that cap
+ * the system, the JDK and EPUBCheck's own directory, the run's private directory its one writable place — a tmpfs of
+ * `diskBytes` with the EPUB bound into it read-only — an environment of its own) with a CPU, a memory and a disk cap
+ * on its process tree; a full directory is `SandboxLimitError('disk')`. Its heap is bounded inside that cap
  * (`-Xmx`, half of it) and an OutOfMemoryError ends the JVM at once (exit 3), so a book that exhausts the validator
  * stops as a named limit (`SandboxLimitError`), never as a hang or the host's memory. Without a working sandbox the
  * validator is not run at all (`SandboxUnavailableError`), unless the operator set `EXPORT_SANDBOX=off`.
@@ -27,7 +28,7 @@ import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { env } from '@/env';
-import { assertSandboxAvailable, SandboxLimitError, sandboxedCommand, sandboxMode, toolEnv, toolPaths, watchTree, type SandboxLimits, type TreeWatch } from './sandbox';
+import { assertSandboxAvailable, OUT_OF_SPACE_EXIT, OUT_OF_SPACE_MARKER, SandboxLimitError, sandboxedCommand, sandboxMode, toolEnv, toolPaths, watchTree, type SandboxLimits, type TreeWatch } from './sandbox';
 
 export const EPUBCHECK_SEVERITIES = ['FATAL', 'ERROR', 'WARNING', 'USAGE', 'INFO'] as const;
 export type EpubcheckSeverity = (typeof EPUBCHECK_SEVERITIES)[number];
@@ -55,10 +56,13 @@ export interface EpubcheckResult {
 
 export const EPUBCHECK_TIMEOUT_MS = 5 * 60 * 1000;
 /**
- * The validator's caps (6.H-b): CPU below the wall-clock timeout, so a validator that spins is named as such; memory
- * for the whole JVM (its heap is half of it); and the largest file it may write (it writes none).
+ * The validator's caps (6.H-b; sized to the exporter container, owner decision 2026-12-12, issue #96): CPU below the
+ * wall-clock timeout, so a validator that spins is named as such; memory for the whole JVM and its directory, 768 MiB
+ * (the heap is half of what the directory leaves: 320 MiB); the largest file it may write (it writes none but a crash
+ * log); and its private directory, a 128 MiB tmpfs counted within the memory. Measured on the 150,000-word load book:
+ * the JVM's tree peaked at 207 MiB and wrote nothing (docs/exporter-sandbox.md, "Fitting the container").
  */
-export const EPUBCHECK_LIMITS: SandboxLimits = { cpuSeconds: 4 * 60, memoryBytes: 2 * 1024 * 1024 * 1024, fileBytes: 64 * 1024 * 1024 };
+export const EPUBCHECK_LIMITS: SandboxLimits = { cpuSeconds: 4 * 60, memoryBytes: 768 * 1024 * 1024, fileBytes: 64 * 1024 * 1024, diskBytes: 128 * 1024 * 1024 };
 /** The exit code `-XX:+ExitOnOutOfMemoryError` ends the JVM with. */
 const JVM_OOM_EXIT = 3;
 /** What `-XX:+ExitOnOutOfMemoryError` prints as it ends the JVM. */
@@ -150,9 +154,9 @@ export function epubcheckArgv(jar: string, file: string, opts: { heapMiB?: numbe
     return [...jvm, '-cp', classPath, EPUBCHECK_MAIN_CLASS, '--json', '-', file];
 }
 
-/** The JVM's heap inside a memory cap: half of it, at least 64 MiB. */
+/** The JVM's heap inside a memory cap: half of what the private directory leaves of it, at least 64 MiB. */
 export function heapFor(limits: SandboxLimits): number {
-    return Math.max(64, Math.floor(limits.memoryBytes / 2 / (1024 * 1024)));
+    return Math.max(64, Math.floor((limits.memoryBytes - limits.diskBytes) / 2 / (1024 * 1024)));
 }
 
 /** Whether a validator is configured (an EPUB is still built without one, and marked NOT_VALIDATED). */
@@ -183,8 +187,15 @@ export async function runEpubcheck(bytes: Uint8Array, opts: EpubcheckOptions = {
     try {
         await fs.chmod(dir, 0o700);
         const file = path.join(dir, 'book.epub');
-        await fs.writeFile(file, bytes, { mode: 0o600 });
-        const spec = { dir, readOnly: javaPaths, limits };
+        try {
+            await fs.writeFile(file, bytes, { mode: 0o600 });
+        } catch (err) {
+            // The exporter's own /tmp full (it is sized: deploy/docker-compose.prod.yml) is the same cap, by name.
+            if ((err as NodeJS.ErrnoException).code === 'ENOSPC') throw new SandboxLimitError('disk');
+            throw err;
+        }
+        // The EPUB is the tool's one input, bound read-only into its directory (under bubblewrap a tmpfs of its own).
+        const spec = { dir, readOnly: javaPaths, inputs: [file], limits };
         const cmd = sandboxedCommand(spec, [await javaReal, ...epubcheckArgv(path.resolve(jar), file, { heapMiB: heapFor(limits), tmpDir: dir })], mode);
         const stdout = await new Promise<string>((resolve, reject) => {
             // An argv array (the one shell is the sandbox's fixed ulimit prefix, which reads no argument), and an
@@ -194,7 +205,7 @@ export async function runEpubcheck(bytes: Uint8Array, opts: EpubcheckOptions = {
             // A cap reached settles the run AT ONCE: it never waits for the child's stdio to close, which a process the
             // kill missed (bubblewrap's sandbox process, killed before its setup asked to die with its parent) could
             // hold open for ever. The kill also sweeps every process naming the run's directory.
-            watch = child.pid === undefined ? null : watchTree(child.pid, limits, (limit) => finish(new SandboxLimitError(limit)), { marker: dir });
+            watch = child.pid === undefined ? null : watchTree(child.pid, limits, (limit) => finish(new SandboxLimitError(limit)), { marker: dir, disk: mode === 'bwrap' ? { dir } : undefined });
             const chunks: Buffer[] = [];
             let size = 0;
             let settled = false;
@@ -227,14 +238,17 @@ export async function runEpubcheck(bytes: Uint8Array, opts: EpubcheckOptions = {
             });
             child.on('error', () => finish(new EpubcheckUnavailableError('FAILED_TO_RUN')));
             // EPUBCheck exits 1 when it finds errors: the report decides, not the code.
-            // stderr is read only for the JVM's own out-of-memory line (HotSpot prints it on stdout, before any report) (its last few kilobytes; never logged: a
-            // message there could quote the book).
+            // stderr is read only for the JVM's own out-of-memory line (HotSpot prints it on stdout, before any report)
+            // and the sandbox's full-directory line (its last few kilobytes; never logged: a message there could quote
+            // the book).
             let tail = '';
             child.stderr.on('data', (chunk: Buffer) => {
                 tail = (tail + chunk.toString('utf8')).slice(-4096);
             });
             child.on('close', (code) => {
                 if (watch?.tripped) finish(new SandboxLimitError(watch.tripped));
+                // The JVM failed and the sandbox's shell found its directory full (it filled before the watchdog looked).
+                else if (code === OUT_OF_SPACE_EXIT && tail.includes(OUT_OF_SPACE_MARKER)) finish(new SandboxLimitError('disk'));
                 else if (code === JVM_OOM_EXIT && (tail.includes(JVM_OOM_LINE) || Buffer.concat(chunks).subarray(0, 4096).includes(JVM_OOM_LINE))) finish(new SandboxLimitError('memory'));
                 else finish(null, Buffer.concat(chunks).toString('utf8'));
             });

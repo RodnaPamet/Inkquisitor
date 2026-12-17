@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { AppShell } from '@/components/layout/AppShell';
 import { WorkspaceProvider } from '@/lib/workspace/workspace-context';
+import { ClientMessages } from '@/lib/i18n/client-messages';
 
 /**
  * The shell outside any workspace: today only `/dev/kitchen-sink` (a 404 in
@@ -10,8 +11,10 @@ import { WorkspaceProvider } from '@/lib/workspace/workspace-context';
  */
 export default function DevShellLayout({ children }: { children: ReactNode }) {
     return (
-        <WorkspaceProvider value={null}>
-            <AppShell>{children}</AppShell>
-        </WorkspaceProvider>
+        <ClientMessages namespaces={['nav', 'roles']}>
+            <WorkspaceProvider value={null}>
+                <AppShell>{children}</AppShell>
+            </WorkspaceProvider>
+        </ClientMessages>
     );
 }

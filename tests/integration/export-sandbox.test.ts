@@ -11,9 +11,11 @@
  *   - hostile input through the product's own functions: an EPUB and a print document that try to read those files and
  *     reach that server read and reach nothing;
  *   - the caps: a memory bomb and a CPU spin in the renderer, an EPUB whose one attribute inflates to hundreds of
- *     megabytes, and a validation given less CPU than it needs, are stopped, named, and leave no process behind; through
- *     the export job, each is a named failure (RENDER_MEMORY_LIMIT, RENDER_CPU_LIMIT, VALIDATOR_MEMORY_LIMIT,
- *     VALIDATOR_CPU_LIMIT);
+ *     megabytes, and a validation given less CPU than it needs, are stopped, named, and leave no process behind; a
+ *     tool that writes past its private directory's size (a tmpfs of its own, issue #96) gets "no space", never the
+ *     host's disk, and is stopped and named whether it then exits (the sandbox's shell names it) or lingers (the
+ *     watchdog does); through the export job, each is a named failure (RENDER_MEMORY_LIMIT, RENDER_CPU_LIMIT,
+ *     RENDER_OUT_OF_SPACE, VALIDATOR_MEMORY_LIMIT, VALIDATOR_CPU_LIMIT, VALIDATOR_OUT_OF_SPACE);
  *   - the goldens: every fixture's EPUB passes EPUBCheck with no error, and its print PDF matches its golden (pages,
  *     page size, embedded fonts, the text of every page).
  */
@@ -85,6 +87,13 @@ async function listen(): Promise<{ origin: string; port: number; hits: string[];
 }
 
 const javaHome = (real: string) => path.dirname(path.dirname(real));
+
+/** A stand-in for a tool: a shell script at `file` (its directory made), executable. */
+function fakeTool(file: string, body: string): string {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+    return file;
+}
 const java = () => process.env.EPUBCHECK_JAVA || '/usr/bin/java';
 const jar = () => path.resolve(process.env.EPUBCHECK_JAR!);
 
@@ -112,8 +121,11 @@ const jar = () => path.resolve(process.env.EPUBCHECK_JAR!);
         const server = await listen();
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ink-policy-'));
         try {
-            const limits: SandboxLimits = { cpuSeconds: 30, memoryBytes: 512 * 1024 * 1024, fileBytes: 1024 * 1024 };
-            const spec = { dir, readOnly: readOnly(), limits };
+            const limits: SandboxLimits = { cpuSeconds: 30, memoryBytes: 512 * 1024 * 1024, fileBytes: 64 * 1024 * 1024, diskBytes: 8 * 1024 * 1024 };
+            // An input the caller wrote: the tool reads it, and cannot change it.
+            const input = path.join(dir, 'input.txt');
+            fs.writeFileSync(input, 'the input');
+            const spec = { dir, readOnly: readOnly(), inputs: [input], limits };
             const script = [
                 `cat /etc/passwd 2>&1`,
                 `cat ${APP_FILE} 2>&1`,
@@ -122,6 +134,11 @@ const jar = () => path.resolve(process.env.EPUBCHECK_JAR!);
                 `/usr/bin/curl -s -m 3 ${server.origin}/from-the-sandbox 2>&1; echo "curl=$?"`,
                 `echo x > /usr/written 2>&1 || echo "root=read-only"`,
                 `echo y > "$HOME/written" && echo "home=writable"`,
+                // The private directory is a tmpfs of the disk cap's size: writing past it is "no space", stopped there.
+                `head -c 12000000 /dev/zero > "$HOME/fill"; echo "fill=$?"`,
+                `wc -c < "$HOME/fill" | tr -d ' ' | sed 's/^/filled=/'`,
+                `rm -f "$HOME/fill"`,
+                `cat "$HOME/input.txt"; echo; echo tampered > "$HOME/input.txt" 2>/dev/null || echo "input=read-only"`,
                 // Nothing but the private directory is writable: not /dev, not a read-only bind remounted (which root
                 // with capabilities could do), and no capability is left to try.
                 `echo z > /dev/written 2>&1 || echo "dev=read-only"`,
@@ -137,6 +154,16 @@ const jar = () => path.resolve(process.env.EPUBCHECK_JAR!);
             expect(out).toMatch(/curl=[1-9]/);
             expect(out).toContain('root=read-only');
             expect(out).toContain('home=writable');
+            expect(out).toContain('fill=1');
+            expect(out).toMatch(/No space left on device/);
+            const filled = Number(/^filled=(\d+)$/m.exec(out)?.[1]);
+            expect(filled).toBeGreaterThan(4 * 1024 * 1024);
+            expect(filled).toBeLessThanOrEqual(limits.diskBytes);
+            expect(out).toContain('the input');
+            expect(out).toContain('input=read-only');
+            // Nothing the tool wrote reached the host's directory: it wrote to its own tmpfs, gone with the sandbox.
+            expect(fs.readdirSync(dir)).toEqual(['input.txt']);
+            expect(fs.readFileSync(input, 'utf8')).toBe('the input');
             expect(out).toContain('dev=read-only');
             expect(out).not.toContain('remount=allowed');
             expect(out).toMatch(/^CapEff:\s+0+$/m);
@@ -200,7 +227,7 @@ const jar = () => path.resolve(process.env.EPUBCHECK_JAR!);
     });
 
     it('a memory bomb and a CPU spin in the renderer are stopped at their caps, by name, with no process left behind', async () => {
-        const small: SandboxLimits = { cpuSeconds: RENDER_LIMITS.cpuSeconds, memoryBytes: 512 * 1024 * 1024, fileBytes: RENDER_LIMITS.fileBytes };
+        const small: SandboxLimits = { cpuSeconds: RENDER_LIMITS.cpuSeconds, memoryBytes: 512 * 1024 * 1024, fileBytes: RENDER_LIMITS.fileBytes, diskBytes: 64 * 1024 * 1024 };
         const bomb = '<!doctype html><html><body><script>const a = []; for (;;) a.push(new Array(1e6).fill(Math.random()));</script></body></html>';
         await expect(renderPrintPdf(bomb, { limits: small })).rejects.toEqual(new RenderError('memory'));
         const spin = '<!doctype html><html><body><script>for (;;) {}</script></body></html>';
@@ -220,6 +247,32 @@ const jar = () => path.resolve(process.env.EPUBCHECK_JAR!);
         expect(liveToolProcessesNaming('inkquisitor-epubcheck-')).toEqual([]);
     });
 
+    it('a tool that fills its private directory is stopped as out of space, whether it then exits or lingers, with no process left behind', async () => {
+        const fakes = fs.mkdtempSync(path.join(os.tmpdir(), 'ink-fake-tools-'));
+        try {
+            const tiny = 16 * 1024 * 1024;
+            // Stand-ins in each tool's place, run by the product's own functions under the real sandbox: each writes far
+            // past its directory (the file cap is larger, so only the directory stops it).
+            const fill = `head -c ${4 * tiny} /dev/zero > "$TMPDIR/fill" 2>/dev/null`;
+            const exiting = fakeTool(path.join(fakes, 'jdk-exit', 'bin', 'java'), `${fill}; exit 1`);
+            const lingering = fakeTool(path.join(fakes, 'jdk-linger', 'bin', 'java'), `${fill}; exec sleep 60`);
+            const browser = fakeTool(path.join(fakes, 'browser', 'chrome'), `${fill}; exec sleep 60`);
+            const jarFile = fakeTool(path.join(fakes, 'epubcheck', 'epubcheck.jar'), '');
+            const validatorLimits = { ...EPUBCHECK_LIMITS, diskBytes: tiny };
+            const started = Date.now();
+            // Exits at once: the sandbox's shell finds the directory full and says so.
+            await expect(runEpubcheck(new Uint8Array([1, 2, 3]), { java: exiting, jar: jarFile, limits: validatorLimits })).rejects.toEqual(new SandboxLimitError('disk'));
+            // Lingers: the watchdog reads the full tmpfs through the sandbox's own mount namespace.
+            await expect(runEpubcheck(new Uint8Array([1, 2, 3]), { java: lingering, jar: jarFile, limits: validatorLimits })).rejects.toEqual(new SandboxLimitError('disk'));
+            await expect(renderPrintPdf('<p>x</p>', { executablePath: browser, limits: { ...RENDER_LIMITS, diskBytes: tiny } })).rejects.toEqual(new RenderError('disk'));
+            expect(Date.now() - started).toBeLessThan(60_000);
+            expect(liveToolProcessesNaming('inkquisitor-epubcheck-')).toEqual([]);
+            expect(liveToolProcessesNaming('inkquisitor-render-')).toEqual([]);
+        } finally {
+            fs.rmSync(fakes, { recursive: true, force: true });
+        }
+    });
+
     it('through the export job, each cap is a named failure on the export', async () => {
         const ctx = workspaceCtx(await createAccount());
         const book = await createBook(ctx, { title: `Sandbox ${randomBytes(3).toString('hex')}` });
@@ -234,10 +287,23 @@ const jar = () => path.resolve(process.env.EPUBCHECK_JAR!);
         };
         const tinyCpu = { ...RENDER_LIMITS, cpuSeconds: 0.2 };
         expect(await run({ kind: 'PRINT_PDF' }, { renderPdf: (html) => renderPrintPdf(html, { limits: tinyCpu }) })).toMatchObject({ status: 'FAILED', failureReason: 'RENDER_CPU_LIMIT' });
-        const tinyMemory = { ...RENDER_LIMITS, memoryBytes: 32 * 1024 * 1024 };
+        const tinyMemory = { ...RENDER_LIMITS, memoryBytes: 32 * 1024 * 1024, diskBytes: 8 * 1024 * 1024 };
         expect(await run({ kind: 'PRINT_PDF' }, { renderPdf: (html) => renderPrintPdf(html, { limits: tinyMemory }) })).toMatchObject({ status: 'FAILED', failureReason: 'RENDER_MEMORY_LIMIT' });
         expect(await run({ kind: 'EPUB' }, { epubcheck: (bytes) => runEpubcheck(bytes, { limits: { ...EPUBCHECK_LIMITS, cpuSeconds: 0.5 } }) })).toMatchObject({ status: 'FAILED', failureReason: 'VALIDATOR_CPU_LIMIT' });
-        expect(await run({ kind: 'EPUB' }, { epubcheck: (bytes) => runEpubcheck(bytes, { limits: { ...EPUBCHECK_LIMITS, memoryBytes: 48 * 1024 * 1024 } }) })).toMatchObject({ status: 'FAILED', failureReason: 'VALIDATOR_MEMORY_LIMIT' });
+        expect(await run({ kind: 'EPUB' }, { epubcheck: (bytes) => runEpubcheck(bytes, { limits: { ...EPUBCHECK_LIMITS, memoryBytes: 48 * 1024 * 1024, diskBytes: 8 * 1024 * 1024 } }) })).toMatchObject({ status: 'FAILED', failureReason: 'VALIDATOR_MEMORY_LIMIT' });
+        // A directory filled: the stand-ins of the test above, through the job.
+        const fakes = fs.mkdtempSync(path.join(os.tmpdir(), 'ink-fake-tools-'));
+        try {
+            const fill = `head -c ${64 * 1024 * 1024} /dev/zero > "$TMPDIR/fill" 2>/dev/null`;
+            const java = fakeTool(path.join(fakes, 'jdk', 'bin', 'java'), `${fill}; exit 1`);
+            const jarFile = fakeTool(path.join(fakes, 'epubcheck', 'epubcheck.jar'), '');
+            const browser = fakeTool(path.join(fakes, 'browser', 'chrome'), `${fill}; exec sleep 60`);
+            const small = 8 * 1024 * 1024;
+            expect(await run({ kind: 'EPUB' }, { epubcheck: (bytes) => runEpubcheck(bytes, { java, jar: jarFile, limits: { ...EPUBCHECK_LIMITS, diskBytes: small } }) })).toMatchObject({ status: 'FAILED', failureReason: 'VALIDATOR_OUT_OF_SPACE' });
+            expect(await run({ kind: 'PRINT_PDF' }, { renderPdf: (html) => renderPrintPdf(html, { executablePath: browser, limits: { ...RENDER_LIMITS, diskBytes: small } }) })).toMatchObject({ status: 'FAILED', failureReason: 'RENDER_OUT_OF_SPACE' });
+        } finally {
+            fs.rmSync(fakes, { recursive: true, force: true });
+        }
         // And with the caps as shipped, both build.
         expect(await run({ kind: 'EPUB' }, {})).toMatchObject({ status: 'READY', validation: { passed: true } });
         expect(await run({ kind: 'PRINT_PDF' }, {})).toMatchObject({ status: 'READY', warnings: [], uncoveredGlyphs: null });

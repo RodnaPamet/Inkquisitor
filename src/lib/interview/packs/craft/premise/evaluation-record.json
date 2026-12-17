@@ -6,15 +6,15 @@
     "contentHash": "sha256:e0f98df9eb3ed00cff796630732be2269a66f71c4b5051928d4d89526f146d02"
   },
   "set": {
-    "hash": "sha256:eb228583af5e485ab0054558ac04d783820e608f0a2c7e6c208b5f6edb72920a"
+    "hash": "sha256:4e8cddbcc9f2d81952a296402d175f50dd9b82fe2b28777e2a25e9e8e14abe3e"
   },
-  "promptVersion": "question-generation.5.3.0",
-  "promptHash": "sha256:91b01e3131b78113e3c30038f08a19e2e995add708a6a60dff05ee83b59d759d",
+  "promptVersion": "question-generation.5.4.0",
+  "promptHash": "sha256:45a32954ad87d174da1085260f609521aa369f0314a3ec994c890deea1c0fdd9",
   "generator": {
     "kind": "structural",
     "id": "structural-generator.1"
   },
-  "ranAt": "2026-11-27T14:29:20.269Z",
+  "ranAt": "2026-12-12T05:45:06.303Z",
   "answers": [
     {
       "caseId": "premise-01",
@@ -253,6 +253,96 @@
               "rationale": "Asks for the story question.",
               "kind": "OPEN",
               "text": "What story question matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "premise-13",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-premise-13",
+              "targetsFieldKeys": [
+                "central_character"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the central character.",
+              "kind": "OPEN",
+              "text": "What central character matters most here, in your own words?"
+            },
+            {
+              "elementId": "eval-premise-13",
+              "targetsFieldKeys": [
+                "starting_situation"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the starting situation.",
+              "kind": "OPEN",
+              "text": "What starting situation matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "premise-14",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-premise-14",
+              "targetsFieldKeys": [
+                "central_character"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the central character.",
+              "kind": "OPEN",
+              "text": "What central character matters most here, in your own words?"
+            },
+            {
+              "elementId": "eval-premise-14",
+              "targetsFieldKeys": [
+                "starting_situation"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the starting situation.",
+              "kind": "OPEN",
+              "text": "What starting situation matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "premise-15",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-premise-15",
+              "targetsFieldKeys": [
+                "central_character"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the central character.",
+              "kind": "OPEN",
+              "text": "What central character matters most here, in your own words?"
+            },
+            {
+              "elementId": "eval-premise-15",
+              "targetsFieldKeys": [
+                "starting_situation"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the starting situation.",
+              "kind": "OPEN",
+              "text": "What starting situation matters most here, in your own words?"
             }
           ],
           "declined": []

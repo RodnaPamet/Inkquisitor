@@ -7,6 +7,7 @@ import { listBookFacts } from '@/app-layer/usecases/source-facts';
 import { listFactProposals } from '@/app-layer/usecases/fact-proposals';
 import { orNotFound } from '@/lib/bible/page-data';
 import { bookEditAccess } from '@/app-layer/usecases/book-writability';
+import { ClientMessages } from '@/lib/i18n/client-messages';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,5 +30,9 @@ export default async function BookFactsPage({ params }: { params: Promise<{ work
     const initial = await orNotFound(listBookFacts(ctx, bookId));
     // Phase 4.2 (D28): the proposals to invalidate a fact are decided on the Continuity page; this page links there.
     const proposals = await orNotFound(listFactProposals(ctx, bookId));
-    return <FactsReview workspaceSlug={ctx.workspaceSlug} book={{ id: book.id, title: book.title }} initial={initial} canEdit={canEdit} pendingContinuity={proposals.pending} />;
+    return (
+        <ClientMessages namespaces={['sources.facts', 'sources.reasons', 'ui.recordStepper']}>
+            <FactsReview workspaceSlug={ctx.workspaceSlug} book={{ id: book.id, title: book.title }} initial={initial} canEdit={canEdit} pendingContinuity={proposals.pending} />
+        </ClientMessages>
+    );
 }

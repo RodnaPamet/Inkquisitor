@@ -179,7 +179,7 @@ describe('request → job → ready → signed download', () => {
         // Past its five minutes it opens nothing.
         await expect(serveExportDownload(ctx, bookId, requested.id, query, { storage, now: Date.now() + 301_000 })).rejects.toMatchObject({ status: 403, details: { reason: 'LINK_EXPIRED' } });
         // Altered, or for another export, nothing either.
-        await expect(serveExportDownload(ctx, bookId, requested.id, { ...query, sig: 'x' + query.sig!.slice(1) }, { storage })).rejects.toMatchObject({ status: 403 });
+        await expect(serveExportDownload(ctx, bookId, requested.id, { ...query, sig: (query.sig![0] === 'x' ? 'y' : 'x') + query.sig!.slice(1) }, { storage })).rejects.toMatchObject({ status: 403 });
         await expect(serveExportDownload(ctx, bookId, requested.id, { expires: null, sig: null }, { storage })).rejects.toMatchObject({ status: 403 });
         // Its own link works for the editor.
         expect((await download(editor, bookId, requested.id)).served.bytes.length).toBeGreaterThan(0);

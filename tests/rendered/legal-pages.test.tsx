@@ -62,6 +62,14 @@ describe('the public pages', () => {
         expect(within(table).getByRole('rowheader', { name: 'Anthropic, PBC' })).toBeInTheDocument();
     });
 
+    it('the sub-processor page says research search runs through Anthropic and links Anthropic\'s terms (owner decision 2026-12-12)', () => {
+        render(<LegalDocument page="subProcessors" values={values} retention="STANDARD_BETA" />);
+        const section = screen.getByRole('heading', { level: 2, name: 'Web searches for research' }).closest('section')!;
+        const link = within(section).getByRole('link', { name: /Anthropic.s commercial terms/ });
+        expect(link.getAttribute('href')).toMatch(/^https:\/\/www\.anthropic\.com\/legal\//);
+        expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+    });
+
     it('the footer links the four pages and the help site', () => {
         render(<PublicFooter />);
         const nav = screen.getByRole('navigation', { name: 'Legal and help' });

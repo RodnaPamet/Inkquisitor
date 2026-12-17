@@ -77,6 +77,8 @@ export const INVITE_REFUSALS = [
     'ALREADY_MEMBER',
     'WORKSPACE_GONE',
     'COLLABORATORS_FULL',
+    /** #79: the signed-in account was deleted at its own request; the invitation stays open. */
+    'ACCOUNT_GONE',
 ] as const;
 export type InviteRefusal = (typeof INVITE_REFUSALS)[number];
 

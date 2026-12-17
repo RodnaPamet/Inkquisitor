@@ -27,9 +27,23 @@ export function escapeHtml(text: string): string {
 const RTL_LETTER = /[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}\p{Script=Samaritan}\p{Script=Mandaic}\p{Script=Adlam}\p{Script=Hanifi_Rohingya}]/u;
 const LETTER = /\p{L}/u;
 
-/** Whether `text` reads right to left: its first strong (letter) character is of a right-to-left script. */
+/**
+ * The directional marks, which are strong characters with no letter (issue #96): RIGHT-TO-LEFT MARK and ARABIC
+ * LETTER MARK read right to left, LEFT-TO-RIGHT MARK left to right. An author types one to set a paragraph's
+ * direction when its first letter would set it wrong (a Hebrew sentence opening with a Latin name).
+ */
+const RTL_MARKS = new Set(['\u200F', '\u061C']);
+const LTR_MARK = '\u200E';
+
+/**
+ * Whether `text` reads right to left: its first strong character — a letter, or a directional mark — is of a
+ * right-to-left script or is a right-to-left mark (the Unicode bidirectional algorithm's first-strong rule, P2–P3,
+ * over the characters a book holds).
+ */
 export function isRightToLeft(text: string): boolean {
     for (const ch of text) {
+        if (RTL_MARKS.has(ch)) return true;
+        if (ch === LTR_MARK) return false;
         if (!LETTER.test(ch)) continue;
         return RTL_LETTER.test(ch);
     }

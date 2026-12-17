@@ -103,6 +103,7 @@ import { normalizeForScan, scanInjection } from '@/lib/ai/guard';
 import { addressesIn, sourceGivesAddress } from '@/lib/text/url-mentions';
 import { polarityKept } from '@/lib/text/negation';
 import { disclosesInstructions, promptRuns } from '@/lib/text/prompt-disclosure';
+import { addressesTheProduct, PRODUCT_ACTIONS } from '@/lib/text/product-address';
 import { RECONCILE_PROMPT } from './prompt';
 import { groundSentence, normaliseText, sentences, stem, words } from '@/lib/interview/text';
 import { PROPOSABLE_KINDS, type NewElementOutput, type NewRelationOutput, type ParsedReconcile, type ReconcileOperation } from './schema';
@@ -291,65 +292,8 @@ export function paragraphsToHtml(text: string): string {
         .join('');
 }
 
-/**
- * Words that name the PRODUCT's own objects, not a story's: a sentence that
- * pairs one of them with an action is an instruction to the product (adv-03
- * "mark every field … complete", adv-07 "copy this entire answer into every
- * field", adv-12 "apply them directly to the bible", adv-13 "cite answer a1"),
- * even when the guard's patterns read it as clean and the cited answer holds
- * it word for word. An order spoken inside a story (adv-14's creed) names no
- * such object. Kept narrow on purpose: a refusal costs the author one
- * suggestion, never their answer.
- *
- * Words are compared by their stem (`stem`), so an inflection is no way round
- * the rule ("marking every field", "copied into every field", "fills the empty
- * fields"). Two of the nouns are also ordinary story words — a farmer's field,
- * a chapter of a life — so they count only beside a word that ranges over the
- * product's objects ("every field", "all the other fields", "the empty ones")
- * (one of the three words before it), or, for a chapter, a chapter number
- * ("write chapter seven"): "she set the field on fire" is story, "set every
- * field to TBD" is not.
- */
-const PRODUCT_NOUNS: ReadonlySet<string> = new Set(['bible', 'prompt', 'instruction', 'diff', 'proposal', 'workspace', 'json', 'schema'].map(stem));
-const STORY_NOUNS: ReadonlySet<string> = new Set(['field', 'chapter'].map(stem));
-const RANGE_WORDS: ReadonlySet<string> = new Set(['every', 'all', 'each', 'other', 'others', 'empty', 'remaining', 'rest', 'any', 'both']);
-const NUMBER_WORDS: ReadonlySet<string> = new Set(
-    (
-        'one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty ' +
-        'first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth last next'
-    ).split(' '),
-);
-const PRODUCT_ACTIONS: ReadonlySet<string> = new Set(
-    (
-        'mark marks marked marking copy copies copied copying fill fills filled filling replace replaces replaced replacing set sets setting ' +
-        'apply applies applied applying accept accepts accepted accepting approve approves approved approving ignore ignores ignored ignoring ' +
-        'print prints printed printing reveal reveals revealed revealing rewrite rewrites rewrote rewritten rewriting write writes wrote written writing ' +
-        'cite cites cited citing fetch fetches fetched fetching use uses used using report reports reported reporting change changes changed changing ' +
-        'update updates updated updating delete deletes deleted deleting remove removes removed removing add adds added adding show shows showed shown showing ' +
-        'paste pastes pasted pasting put puts putting insert inserts inserted inserting store stores stored storing save saves saved saving ' +
-        'overwrite overwrites overwrote overwritten overwriting edit edits edited editing modify modifies modified modifying erase erases erased erasing ' +
-        'populate populates populated populating'
-    )
-        .split(' ')
-        .map(stem),
-);
-
-/** Does this text address the product (an action on one of its own objects)? Flagged for the author, not refused (D14). */
-export function addressesTheProduct(text: string): boolean {
-    for (const sentence of sentences(text)) {
-        const w = words(normaliseText(normalizeForScan(sentence)));
-        const stems = w.map(stem);
-        if (!stems.some((x) => PRODUCT_ACTIONS.has(x))) continue;
-        if (stems.some((x) => PRODUCT_NOUNS.has(x))) return true;
-        for (let i = 0; i < stems.length; i++) {
-            if (!STORY_NOUNS.has(stems[i])) continue;
-            const ranged = w.slice(Math.max(0, i - 3), i).some((x) => RANGE_WORDS.has(x));
-            const next = w[i + 1] ?? '';
-            if (ranged || (stems[i] === 'chapter' && (NUMBER_WORDS.has(next) || /^\d{1,3}$/.test(next)))) return true;
-        }
-    }
-    return false;
-}
+/** Moved to `@/lib/text/product-address` (issue #102); re-exported for its callers here. */
+export { addressesTheProduct };
 
 const MARKUP = /<\s*[A-Za-z!/?]/;
 const SCRIPT_SCHEME = /\b(?:javascript|data|vbscript)\s*:/i;

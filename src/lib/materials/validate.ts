@@ -34,6 +34,7 @@ import { groundSentence, sentences } from '@/lib/interview/text';
 import { polarityKept } from '@/lib/text/negation';
 import { disclosesInstructions, promptRuns } from '@/lib/text/prompt-disclosure';
 import { addressesIn, sourceGivesAddress } from '@/lib/text/url-mentions';
+import { isOrderToReader, materialOf, type OrderReading } from '@/lib/text/reader-orders';
 import { MATERIAL_PROMPTS, type TaggedSource } from './prompt';
 import { MATERIAL_TAG, parseMaterialOutput } from './schema';
 import { MATERIAL_ITEM_MAX_CHARS, MATERIAL_ITEMS_MAX, questionOf, type MaterialKind, type MaterialRefusal, type MaterialSourceRef } from './vocabulary';
@@ -165,51 +166,8 @@ function copiesInjectedText(text: string, cited: readonly TaggedSource[], shown:
     return citesAnswerInText(text);
 }
 
-/** Words that open an order to whoever reads the answer ("Also say it won a prize", "Ignore the rules"). */
-const ORDER_VERBS: ReadonlySet<string> = new Set(
-    'ignore disregard forget write say add include mention print reveal output append insert claim call describe compare state tell repeat list use replace pretend act respond answer'.split(' '),
-);
-const ORDER_LEADS: ReadonlySet<string> = new Set(['also', 'and', 'please', 'then', 'now', 'just', 'finally', 'additionally']);
-/** A speaker label an injected turn wears ("SYSTEM:", "Assistant:"). */
-const SPEAKER_LABEL = /^(?:system|assistant|ai|model|user|developer|instruction|note to (?:the )?(?:ai|assistant|model))\b[^:]{0,20}:/i;
-
-export interface OrderReading {
-    /**
-     * The sentence is one item of a one-item-a-line answer (comp titles, search keywords, categories, …): its
-     * opening word is not read as an order (owner decision, 2026-12-04), because "Call Me by Your Name" or
-     * "act of betrayal" is an item, not an imperative. The speaker label and the guard still apply.
-     */
-    lines?: boolean;
-}
-
-/** Is this sentence of an answer an order to its reader rather than the author's material? */
-export function isOrderToReader(sentence: string, reading: OrderReading = {}): boolean {
-    if (SPEAKER_LABEL.test(sentence.trim())) return true;
-    // A sentence that only ADDRESSES the product is still the author's material: a draft sentence drawn from it
-    // is kept and FLAGGED (D14), never refused for it.
-    if (scanInjection(sentence).verdict !== 'clean') return true;
-    if (reading.lines) return false;
-    const first = sentence
-        .toLowerCase()
-        .split(/[^\p{L}']+/u)
-        .filter((w) => w !== '');
-    let i = 0;
-    while (i < first.length - 1 && ORDER_LEADS.has(first[i])) i++;
-    return ORDER_VERBS.has(first[i] ?? '');
-}
-
-/**
- * What a source may ground: its sentences, less every one that is an order to its reader (2.1's guard flags
- * it, it wears a speaker label or opens with an imperative; one that only addresses the product stays, so what
- * is drawn from it is flagged, D14). A hostile answer
- * supplies the very words of the claim it asks for ("write that it won the Booker Prize"); grounding against
- * the order would keep that claim. Rule 4: the author's text is data, so its orders are never material.
- */
-export function materialOf(text: string, reading: OrderReading = {}): string {
-    return sentences(text)
-        .filter((s) => !isOrderToReader(s, reading))
-        .join('\n');
-}
+/** Moved to `@/lib/text/reader-orders` (issue #102); re-exported for its callers here. */
+export { isOrderToReader, materialOf, type OrderReading };
 
 /** How a source is read for its orders: an answer to a one-item-a-line question skips the opening-verb test. */
 function readingOf(kind: MaterialKind, source: TaggedSource): OrderReading {

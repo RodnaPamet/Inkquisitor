@@ -125,6 +125,16 @@ export const SCHEDULED_JOBS: readonly ScheduleDefinition[] = [
         defaultPayload: {},
     },
     {
+        // Daily, off the hour (03:53 UTC), after the purges and the export retention (owner decisions 2026-12-12, #123,
+        // #115, #79): an ended invitation or share link is due 30 days after it ended, an ended session 90, a Stripe
+        // event id 90 after it was processed; an account asking for deletion with no membership left goes the same run.
+        // A day's lateness is the most any of them waits.
+        name: 'data-retention',
+        pattern: '53 3 * * *',
+        description: 'Delete ended invitations and share links (30 days), ended sessions and processed Stripe event ids (90 days), and accounts that asked to be deleted and belong to no workspace.',
+        defaultPayload: {},
+    },
+    {
         // Hourly, off the hour (Phase 7.2, D44): a reminder is due by the day and a weekly note by the week, so an
         // hour's lateness is nothing; the cursor walks every workspace across ticks.
         name: 'lifecycle-email-dispatch',

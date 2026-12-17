@@ -9,6 +9,7 @@ import { listThreads } from '@/app-layer/usecases/comments';
 import { requireBookForPage } from '@/app-layer/usecases/source-pages';
 import { orNotFound } from '@/lib/bible/page-data';
 import { APP_ROUTES } from '@/lib/app-routes';
+import { ClientMessages } from '@/lib/i18n/client-messages';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,9 +28,11 @@ export default async function BookCommentsPage({ params }: { params: Promise<{ w
     const { canComment } = await bookEditAccess(ctx, bookId);
     const threads = await orNotFound(listThreads(ctx, bookId, null));
     return (
-        <div className="space-y-section" data-testid="book-comments-page">
-            <PageHeader back={{ href: APP_ROUTES.book(ctx.workspaceSlug, bookId), label: book.title }} title={t('pageTitle')} description={t('pageDescription')} />
-            <BookComments workspaceSlug={ctx.workspaceSlug} bookId={bookId} initial={threads} canWrite={canComment} canResolve={canComment && ctx.permissions.comments.resolve} />
-        </div>
+        <ClientMessages namespaces={['collaboration']}>
+            <div className="space-y-section" data-testid="book-comments-page">
+                <PageHeader back={{ href: APP_ROUTES.book(ctx.workspaceSlug, bookId), label: book.title }} title={t('pageTitle')} description={t('pageDescription')} />
+                <BookComments workspaceSlug={ctx.workspaceSlug} bookId={bookId} initial={threads} canWrite={canComment} canResolve={canComment && ctx.permissions.comments.resolve} />
+            </div>
+        </ClientMessages>
     );
 }

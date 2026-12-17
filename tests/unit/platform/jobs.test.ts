@@ -20,8 +20,8 @@ import { OTEL_CARRIER_KEY, readTraceCarrier, stripTraceCarrier } from '@/lib/obs
 afterEach(() => executorRegistry._reset());
 
 describe('executor registry', () => {
-    it('registers the heartbeat, the book purge (Phase 1.H), the call-log retention (2.H), the research run (2.6), the source ingestion (4.0), the fact layer’s dispatcher and extraction (4.1) the backfill (4.H-b), the embedding backfill (7.4), and the nightly continuity dispatcher and check (4.2) and the stress test (4.3), the prose check (5.2), the draft reading’s dispatcher and run (5.3), the export build and retention (6.2), the account email and the lifecycle email’s dispatcher and send (7.2), nothing else', () => {
-        expect(executorRegistry.listRegistered()).toEqual(['heartbeat', 'book-purge', 'scene-purge', 'workspace-purge', 'ai-call-log-retention', 'export-build', 'export-retention', 'account-email', 'lifecycle-email-dispatch', 'lifecycle-email', 'research-run', 'source-ingest', 'fact-layer-dispatch', 'bible-facts', 'embedding-backfill', 'fact-backfill', 'continuity-dispatch', 'continuity-check', 'draft-read-dispatch', 'draft-read', 'stress-test', 'prose-check']);
+    it('registers the heartbeat, the book purge (Phase 1.H), the call-log retention (2.H), the research run (2.6), the source ingestion (4.0), the fact layer’s dispatcher and extraction (4.1) the backfill (4.H-b), the embedding backfill (7.4), and the nightly continuity dispatcher and check (4.2) and the stress test (4.3), the prose check (5.2), the draft reading’s dispatcher and run (5.3), the export build and retention (6.2), the data retention (#123, #115, #79), the account email and the lifecycle email’s dispatcher and send (7.2), nothing else', () => {
+        expect(executorRegistry.listRegistered()).toEqual(['heartbeat', 'book-purge', 'scene-purge', 'workspace-purge', 'ai-call-log-retention', 'data-retention', 'export-build', 'export-retention', 'account-email', 'lifecycle-email-dispatch', 'lifecycle-email', 'research-run', 'source-ingest', 'fact-layer-dispatch', 'bible-facts', 'embedding-backfill', 'fact-backfill', 'continuity-dispatch', 'continuity-check', 'draft-read-dispatch', 'draft-read', 'stress-test', 'prose-check']);
     });
 
     it('the heartbeat is a no-op that succeeds', async () => {
@@ -69,6 +69,14 @@ describe('schedules', () => {
     it('the call-log retention runs once a day, off the hour (Phase 2.H)', () => {
         const retention = SCHEDULED_JOBS.find((s) => s.name === 'ai-call-log-retention');
         expect(retention?.pattern).toMatch(/^([1-9]|[1-5]\d) \d{1,2} \* \* \*$/);
+    });
+
+    it('the data retention runs once a day, off the hour, after the workspace purge (#123, #115, #79)', () => {
+        const retention = SCHEDULED_JOBS.find((s) => s.name === 'data-retention');
+        expect(retention?.pattern).toMatch(/^([1-9]|[1-5]\d) \d{1,2} \* \* \*$/);
+        const purge = SCHEDULED_JOBS.find((s) => s.name === 'workspace-purge')!;
+        const at = (p: string) => Number(p.split(' ')[1]) * 60 + Number(p.split(' ')[0]);
+        expect(at(retention!.pattern)).toBeGreaterThan(at(purge.pattern));
     });
 
     it('the heartbeat TTL survives at least three missed beats of its cron', () => {

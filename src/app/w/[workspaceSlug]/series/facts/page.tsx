@@ -4,6 +4,7 @@ import { getTranslations } from 'next-intl/server';
 import { FactsReview } from '@/components/sources/FactsReview';
 import { getWorkspacePageCtx } from '@/app-layer/context';
 import { listSeriesFacts } from '@/app-layer/usecases/source-facts';
+import { ClientMessages } from '@/lib/i18n/client-messages';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,5 +20,9 @@ export default async function SeriesFactsPage({ params }: { params: Promise<{ wo
     // Phase 7.3 (D46 answer 12): every member and a co-author read the series library; only a member changes it.
     if (!ctx.permissions.series.view) notFound();
     const initial = await listSeriesFacts(ctx);
-    return <FactsReview workspaceSlug={ctx.workspaceSlug} book={null} initial={initial} canEdit={ctx.permissions.bible.edit && ctx.permissions.workspace.shared} />;
+    return (
+        <ClientMessages namespaces={['sources.facts', 'sources.reasons', 'ui.recordStepper']}>
+            <FactsReview workspaceSlug={ctx.workspaceSlug} book={null} initial={initial} canEdit={ctx.permissions.bible.edit && ctx.permissions.workspace.shared} />
+        </ClientMessages>
+    );
 }

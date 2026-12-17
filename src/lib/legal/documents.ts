@@ -19,6 +19,7 @@ import { WORKSPACE_RESTORE_DAYS } from '@/lib/workspace/workspace-retention';
 import { BACKUP_RETENTION_DAYS } from './backups';
 import { EXPORT_RETENTION_DAYS, EXPORT_SNAPSHOT_RETENTION_DAYS } from '@/lib/export/options';
 import { INVITE_TTL_DAYS_MAX, SHARE_LINK_TTL_DAYS_MAX } from '@/lib/collaboration/vocabulary';
+import { ENDED_INVITE_RETENTION_DAYS, ENDED_SESSION_RETENTION_DAYS, ENDED_SHARE_LINK_RETENTION_DAYS, STRIPE_EVENT_RETENTION_DAYS } from '@/lib/data-retention';
 import { HELP_SITE_URL, OPERATOR, SUPERVISORY_AUTHORITY } from './operator';
 import { LEGAL_PAGES_UPDATED } from './status';
 
@@ -40,6 +41,12 @@ export interface LegalSection {
     readonly slot?: LegalSlot;
     /** Links to the other public pages, each worded by `legal.links.<page>`. */
     readonly links?: readonly LegalPage[];
+    /**
+     * Links to another party's own pages, by name: each is `sections.<id>.external.<name>.label` and `.url` in the
+     * catalogue (the address lives there, never in src/: the model provider's host is spelled by its client alone), and
+     * renders as a link only when the url is an https address.
+     */
+    readonly external?: readonly string[];
 }
 
 export const LEGAL_DOCUMENTS: Record<LegalPage, readonly LegalSection[]> = {
@@ -91,6 +98,7 @@ export const LEGAL_DOCUMENTS: Record<LegalPage, readonly LegalSection[]> = {
     subProcessors: [
         { id: 'list', paragraphs: 2, slot: 'subProcessors' },
         { id: 'model', paragraphs: 1, slot: 'retention' },
+        { id: 'research', paragraphs: 1, external: ['anthropicTerms'] },
         { id: 'inDeployment', paragraphs: 1 },
         { id: 'changes', paragraphs: 1, links: ['privacy'] },
     ],
@@ -105,6 +113,7 @@ export function legalKeysOf(page: LegalPage): string[] {
         for (let i = 1; i <= s.paragraphs; i++) keys.push(`${base}.p${i}`);
         for (let i = 1; i <= (s.items ?? 0); i++) keys.push(`${base}.i${i}`);
         for (let i = 1; i <= (s.after ?? 0); i++) keys.push(`${base}.q${i}`);
+        for (const name of s.external ?? []) keys.push(`${base}.external.${name}.label`, `${base}.external.${name}.url`);
     }
     return keys;
 }
@@ -133,6 +142,10 @@ export function legalValues(aiCallLogRetentionDays: number): Record<string, stri
         exportSnapshotRetentionDays: EXPORT_SNAPSHOT_RETENTION_DAYS,
         inviteMaxDays: INVITE_TTL_DAYS_MAX,
         shareLinkMaxDays: SHARE_LINK_TTL_DAYS_MAX,
+        endedInviteRetentionDays: ENDED_INVITE_RETENTION_DAYS,
+        endedShareLinkRetentionDays: ENDED_SHARE_LINK_RETENTION_DAYS,
+        endedSessionRetentionDays: ENDED_SESSION_RETENTION_DAYS,
+        stripeEventRetentionDays: STRIPE_EVENT_RETENTION_DAYS,
         backupRetentionDays: BACKUP_RETENTION_DAYS,
         aiCallLogRetentionDays,
     };

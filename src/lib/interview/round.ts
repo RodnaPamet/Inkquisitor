@@ -438,7 +438,8 @@ export async function produceRound(input: RoundInput, deps: RoundDeps): Promise<
     };
     const elements = new Map(input.elements.map((e) => [e.elementId, e] as const));
     const validationElements = new Map<string, ValidationElement>(
-        input.elements.map((e) => [e.elementId, { elementId: e.elementId, fieldKeys: new Set(e.fields.map((f) => f.key)), storedText: e.storedText }]),
+        // The summary goes with its own element only, exactly as the call shows it (issue #102).
+        input.elements.map((e) => [e.elementId, { elementId: e.elementId, fieldKeys: new Set(e.fields.map((f) => f.key)), storedText: e.storedText, summary: e.summary ?? null }]),
     );
     const assignments = new Map(input.plan.targets.map((t) => [refKey(t), t.personaKey] as const));
     const vctx: ValidationContext = {

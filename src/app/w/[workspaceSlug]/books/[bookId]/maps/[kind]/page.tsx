@@ -7,6 +7,7 @@ import { orNotFound } from '@/lib/bible/page-data';
 import { fieldDefsFor, kindSummaries, relationOptionsFor } from '@/lib/bible/ui-model';
 import { MAP_ELEMENT_KINDS, mapKindFromSlug } from '@/lib/canvas/map-kinds';
 import { bookEditAccess } from '@/app-layer/usecases/book-writability';
+import { ClientMessages } from '@/lib/i18n/client-messages';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,18 +35,35 @@ export default async function StoryMapPage({ params }: { params: Promise<{ works
     const kinds = kindSummaries();
     const drawn = MAP_ELEMENT_KINDS[data.kind];
     return (
-        <StoryMapWorkspace
-            workspaceSlug={ctx.workspaceSlug}
-            book={data.book}
-            kind={data.kind}
-            kindSlug={kind}
-            initialMap={data.map}
-            kindLabels={Object.fromEntries(kinds.map((k) => [k.kind, k.label]))}
-            fieldCounts={Object.fromEntries(kinds.map((k) => [k.kind, k.fieldCount]))}
-            relationOptions={Object.fromEntries(drawn.map((k) => [k, relationOptionsFor(k)]))}
-            fieldDefs={Object.fromEntries(drawn.map((k) => [k, fieldDefsFor(k)]))}
-            canEdit={canEdit}
-            showPresence
-        />
+        <ClientMessages
+            namespaces={[
+                'bible.completeness',
+                'bible.errors',
+                'bible.fields',
+                'billing',
+                'canvas',
+                'collaboration.presence',
+                'enrichment',
+                'interview.personas',
+                'interview.setup',
+                'manuscript.beatScenes',
+                'richtext',
+                'ui.combobox',
+            ]}
+        >
+            <StoryMapWorkspace
+                workspaceSlug={ctx.workspaceSlug}
+                book={data.book}
+                kind={data.kind}
+                kindSlug={kind}
+                initialMap={data.map}
+                kindLabels={Object.fromEntries(kinds.map((k) => [k.kind, k.label]))}
+                fieldCounts={Object.fromEntries(kinds.map((k) => [k.kind, k.fieldCount]))}
+                relationOptions={Object.fromEntries(drawn.map((k) => [k, relationOptionsFor(k)]))}
+                fieldDefs={Object.fromEntries(drawn.map((k) => [k, fieldDefsFor(k)]))}
+                canEdit={canEdit}
+                showPresence
+            />
+        </ClientMessages>
     );
 }

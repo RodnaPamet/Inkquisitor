@@ -5,6 +5,7 @@
  * was created, updated, left unchanged), or every problem of a refused
  * bundle, by file, worded from its reason; a concept note is sent as text.
  */
+import { BOOK_AREA_LABELS } from '../helpers/book-area-labels';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { axe } from 'jest-axe';
 import { Toaster } from 'sonner';
@@ -51,7 +52,7 @@ const REPORT: BundleImportReport = {
 beforeEach(() => refresh.mockClear());
 
 function board(canEdit = true, canExportBible = true) {
-    return render(<BookBoard workspaceSlug={SLUG} book={BOOK} kinds={kindSummaries()} board={boardOf([])} canEdit={canEdit} canExportBible={canExportBible} />);
+    return render(<BookBoard areaLabels={BOOK_AREA_LABELS} workspaceSlug={SLUG} book={BOOK} kinds={kindSummaries()} board={boardOf([])} canEdit={canEdit} canExportBible={canExportBible} />);
 }
 
 function openImport() {
@@ -109,7 +110,7 @@ describe('export', () => {
         const calls = exportFetch({ status: 200, body: 'PK', type: 'application/zip', disposition: 'attachment; filename="the-salt-roads-bible.zip"' });
         render(
             <>
-                <BookBoard workspaceSlug={SLUG} book={BOOK} kinds={kindSummaries()} board={boardOf([])} canEdit={false} canExportBible />
+                <BookBoard areaLabels={BOOK_AREA_LABELS} workspaceSlug={SLUG} book={BOOK} kinds={kindSummaries()} board={boardOf([])} canEdit={false} canExportBible />
                 <Toaster />
             </>,
         );
@@ -126,7 +127,7 @@ describe('export', () => {
         });
         render(
             <>
-                <BookBoard workspaceSlug={SLUG} book={BOOK} kinds={kindSummaries()} board={boardOf([])} canEdit={false} canExportBible />
+                <BookBoard areaLabels={BOOK_AREA_LABELS} workspaceSlug={SLUG} book={BOOK} kinds={kindSummaries()} board={boardOf([])} canEdit={false} canExportBible />
                 <Toaster />
             </>,
         );

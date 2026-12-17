@@ -14,11 +14,12 @@
  *
  * THE SANDBOX (6.H-b, D42): the browser runs under bubblewrap (`sandbox.ts`): playwright starts `bwrap`, which
  * starts the fixed ulimit shell, which becomes Chromium, so its world is the system's read-only directories, its own
- * install directory and the run's private directory (its profile, its temporary files, a fontconfig file that names
+ * install directory and the run's private directory (a tmpfs of `diskBytes`: its profile, its temporary files, and,
+ * bound read-only into it, a fontconfig file that names
  * ONE font directory, the shipped Noto Sans, as the last resort: no system font is read, so the PDF embeds only fonts
  * the product ships), with
  * no network namespace to leave. The pipe playwright drives it over is inherited, not a socket. The process tree is
- * held to a CPU and a memory cap (`RENDER_LIMITS`); a tree over one is killed and the render fails by that name.
+ * held to a CPU, a memory and a disk cap (`RENDER_LIMITS`); a tree over one is killed and the render fails by that name.
  * Chromium's own sandbox stays ON inside it (a second layer: renderers in namespaces of their own, seccomp) whenever
  * the exporter is not root; as root Chromium refuses to start sandboxed, so there bubblewrap is the one layer.
  * Without a working bubblewrap the browser is not started (`RenderError('sandbox')`) unless `EXPORT_SANDBOX=off`.
@@ -29,7 +30,7 @@ import * as path from 'node:path';
 import { chromium } from 'playwright-core';
 import { env } from '@/env';
 import { PDF_FONT_DIR } from '@/lib/pdf/fonts';
-import { assertSandboxAvailable, SandboxUnavailableError, sandboxedCommand, sandboxMode, toolEnv, toolPaths, watchTree, type SandboxLimits } from './sandbox';
+import { assertSandboxAvailable, OUT_OF_SPACE_MARKER, SandboxUnavailableError, sandboxedCommand, sandboxMode, toolEnv, toolPaths, watchTree, type SandboxLimits } from './sandbox';
 
 export interface RenderedPdf {
     bytes: Uint8Array;
@@ -44,14 +45,17 @@ export const RENDER_LAUNCH_TIMEOUT_MS = 60_000;
 /** How long closing the browser may take before its tree is killed instead. */
 export const RENDER_CLOSE_TIMEOUT_MS = 10_000;
 /**
- * The browser's caps (6.H-b): CPU summed over its processes, below what the wall-clock timeout allows a loop; memory
- * for the whole tree (a 150,000-word interior lays out in well under it); the largest file it may write.
+ * The browser's caps (6.H-b; sized to the exporter container, owner decision 2026-12-12, issue #96): CPU summed over
+ * its processes, below what the wall-clock timeout allows a loop; memory for the whole tree and its directory, 1 GiB;
+ * the largest file it may write; and its private directory (its profile, caches and temporary files), a 256 MiB tmpfs
+ * counted within the memory. Measured on the 150,000-word load book: the tree peaked at 510 MiB with 1.6 MiB in its
+ * directory (docs/exporter-sandbox.md, "Fitting the container").
  */
-export const RENDER_LIMITS: SandboxLimits = { cpuSeconds: 10 * 60, memoryBytes: 3 * 1024 * 1024 * 1024, fileBytes: 512 * 1024 * 1024 };
+export const RENDER_LIMITS: SandboxLimits = { cpuSeconds: 10 * 60, memoryBytes: 1024 * 1024 * 1024, fileBytes: 512 * 1024 * 1024, diskBytes: 256 * 1024 * 1024 };
 
 export class RenderError extends Error {
     readonly code = 'RENDER_FAILED';
-    constructor(readonly stage: 'launch' | 'layout' | 'print' | 'memory' | 'cpu' | 'sandbox') {
+    constructor(readonly stage: 'launch' | 'layout' | 'print' | 'memory' | 'cpu' | 'disk' | 'sandbox') {
         super(`The print interior could not be rendered (${stage}).`);
         this.name = 'RenderError';
     }
@@ -187,7 +191,6 @@ export async function renderPrintPdf(html: string, opts: RenderOptions = {}): Pr
     };
     try {
         fs.chmodSync(dir, 0o700);
-        fs.mkdirSync(path.join(dir, 'profile'), { mode: 0o700 });
         let readOnly: string[];
         let real: string;
         try {
@@ -197,11 +200,13 @@ export async function renderPrintPdf(html: string, opts: RenderOptions = {}): Pr
             throw new RenderError('launch');
         }
         const fontDir = lastResortFontDir();
-        const spec = { dir, readOnly: [...readOnly, fontDir], limits, env: { FONTCONFIG_FILE: fontconfigFile(dir, fontDir) } };
+        const fontsConf = fontconfigFile(dir, fontDir);
+        // The fontconfig file is the browser's one input, bound read-only into its directory (a tmpfs of its own).
+        const spec = { dir, readOnly: [...readOnly, fontDir], inputs: [fontsConf], limits, env: { FONTCONFIG_FILE: fontsConf } };
         // Chromium's own sandbox, inside bubblewrap, whenever it can have one (it refuses to start sandboxed as root).
         const ownSandbox = mode === 'bwrap' && typeof process.getuid === 'function' && process.getuid() !== 0;
         const cmd = sandboxedCommand(spec, [real, ...chromiumArgs(dir, ownSandbox)], mode);
-        watch = watchTree({ marker: dir }, limits);
+        watch = watchTree({ marker: dir }, limits, undefined, { disk: mode === 'bwrap' ? { dir } : undefined });
         try {
             browser = await bounded(
                 chromium.launch({
@@ -216,8 +221,10 @@ export async function renderPrintPdf(html: string, opts: RenderOptions = {}): Pr
                 timeout: RENDER_LAUNCH_TIMEOUT_MS,
                 }),
             );
-        } catch {
-            throw limitHit() ?? new RenderError('launch');
+        } catch (err) {
+            // A browser that failed to start because its directory filled says so through the sandbox's shell, whose
+            // stderr line playwright puts in the launch error (the line is the product's own, never the book's).
+            throw limitHit() ?? (err instanceof Error && err.message.includes(OUT_OF_SPACE_MARKER) ? new RenderError('disk') : new RenderError('launch'));
         }
         const context = await bounded(browser.newContext({ serviceWorkers: 'block', acceptDownloads: false, offline: true, javaScriptEnabled: true }));
         await bounded(context.route('**/*', (route) => route.abort('blockedbyclient')));

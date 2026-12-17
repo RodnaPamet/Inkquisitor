@@ -124,6 +124,35 @@ describe('the stub’s answers', () => {
         expect(stubAnswer(body('CHOICE, EITHER_OR, SCALE', { 'targets.1': targets })).questions.every((q) => ['CHOICE', 'EITHER_OR', 'SCALE'].includes(q.kind as string))).toBe(true);
     });
 
+    it('recommends on an open question from the element’s own summary when recommendations are offered (issue #102), and the engine keeps it', () => {
+        const concept = 'A ferrywoman keeps a ledger of every crossing, and the river takes a memory for each name she writes. She is not afraid of it.';
+        const element = JSON.stringify({ elementId: 'el-1', kind: 'PREMISE', name: 'Premise', summary: concept, fields: [] });
+        const offering = (kinds: string) => {
+            const b = body(kinds, { 'element.1': element, 'targets.1': targets });
+            return { ...b, system: [{ type: 'text', text: `${b.system[0].text}\nOffer a recommended answer where the author's own material supports one.` }] };
+        };
+        const open = stubAnswer(offering('OPEN')).questions;
+        expect(open.map((q) => [q.recommendedAnswer, q.recommendationBasis])).toEqual(
+            open.map(() => ['A ferrywoman keeps a ledger of every crossing, and the river takes a memory for each name she writes.', { fieldKeys: [], answerIds: [], summary: true }]),
+        );
+        const ctx = {
+            detail: 3,
+            offerRecommended: true,
+            elements: new Map([['el-1', { elementId: 'el-1', fieldKeys: new Set(['want', 'need', 'wound']), storedText: new Map(), summary: concept }]]),
+            assignments: new Map([['el-1\u0000want', null], ['el-1\u0000need', null], ['el-1\u0000wound', null]]),
+            challenge: null,
+            answerText: new Map(),
+        };
+        for (const q of GeneratedQuestionsSchema.parse({ questions: open, declined: [] }).questions) {
+            expect(validateCandidate(candidateFrom(q, null), ctx as never)).toMatchObject({ ok: true, stripped: null, candidate: { recommendationBasis: { summary: true } } });
+        }
+        // No summary in the element's block, or recommendations not offered: an open question carries none.
+        expect(stubAnswer(body('OPEN', { 'element.1': element, 'targets.1': targets })).questions.every((q) => q.recommendedAnswer === undefined)).toBe(true);
+        const bare = JSON.stringify({ elementId: 'el-1', kind: 'PREMISE', name: 'Premise', fields: [] });
+        const noSummary = body('OPEN', { 'element.1': bare, 'targets.1': targets });
+        expect(stubAnswer({ ...noSummary, system: offering('OPEN').system }).questions.every((q) => q.recommendedAnswer === undefined)).toBe(true);
+    });
+
     it('asks a rephrase in another kind and other words', () => {
         const first = stubAnswer(body('OPEN, CHOICE', { 'targets.1': JSON.stringify({ elementId: 'el-1', allowed_targets: ['want'] }) })).questions[0];
         const again = stubAnswer(body('OPEN, CHOICE', { 'targets.1': JSON.stringify({ elementId: 'el-1', allowed_targets: ['want'] }), 'previous-wording': JSON.stringify({ kind: first.kind, text: first.text }) })).questions[0];

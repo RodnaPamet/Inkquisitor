@@ -16,6 +16,7 @@ import { listRestorableWorkspaces } from '@/app-layer/usecases/workspace-deletio
 import { proseReviewEnabled } from '@/app-layer/usecases/prose-usefulness-review';
 import { APP_ROUTES } from '@/lib/app-routes';
 import { currentSessionId } from '@/lib/auth/current-session';
+import { ClientMessages } from '@/lib/i18n/client-messages';
 
 export const metadata: Metadata = { title: 'Settings — Inkquisitor' };
 export const dynamic = 'force-dynamic';
@@ -44,50 +45,52 @@ export default async function SettingsPage({ params }: { params: Promise<{ works
     const emailAccount = await getAccountEmailStatus(ctx);
     const emailPreferences = (await getEmailPreferences(ctx)).preferences;
     return (
-        <div className="space-y-section" data-testid="settings-page">
-            <PageHeader title={t('title')} description={t('description')} />
-            <SessionsPanel initialSessions={sessions} />
-            <EmailSettingsPanel account={emailAccount} initialPreferences={emailPreferences} />
-            <AiUseStatement />
-            <YourDataPanel
-                workspaceSlug={workspace.workspaceSlug}
-                workspaceName={workspaceName}
-                canExport={workspace.permissions.workspace.export}
-                canDelete={workspace.permissions.workspace.delete}
-            />
-            <RestorableWorkspaces workspaces={restorable} />
-            {workspace.permissions.workspace.billing ? (
-                <Card className="space-y-tight p-4" data-testid="billing-link">
-                    <Link href={APP_ROUTES.billing(workspace.workspaceSlug)} className="text-sm font-medium text-content-brand hover:underline" id="settings-billing">
-                        {tBilling('link')}
-                    </Link>
-                    <p className="text-sm text-content-muted">{tBilling('linkHelp')}</p>
-                </Card>
-            ) : null}
-            {workspace.permissions.workspace.shared ? (
-                <Card className="space-y-tight p-4" data-testid="author-bio-link">
-                    <Link href={APP_ROUTES.authorBio(workspace.workspaceSlug)} className="text-sm font-medium text-content-brand hover:underline" id="settings-author-bio">
-                        {tBio('link')}
-                    </Link>
-                    <p className="text-sm text-content-muted">{tBio('linkHelp')}</p>
-                </Card>
-            ) : null}
-            {workspace.permissions.members.manage ? (
-                <Card className="space-y-tight p-4" data-testid="collaborators-link">
-                    <Link href={APP_ROUTES.collaborators(workspace.workspaceSlug)} className="text-sm font-medium text-content-brand hover:underline" id="settings-collaborators">
-                        {tCollab('link')}
-                    </Link>
-                    <p className="text-sm text-content-muted">{tCollab('linkHelp')}</p>
-                </Card>
-            ) : null}
-            {proseReviewEnabled() && workspace.permissions.workspace.manage ? (
-                <Card className="space-y-tight p-4" data-testid="prose-review-link">
-                    <Link href={APP_ROUTES.proseReview(workspace.workspaceSlug)} className="text-sm font-medium text-content-brand hover:underline" id="settings-prose-review">
-                        {tReview('link')}
-                    </Link>
-                    <p className="text-sm text-content-muted">{tReview('linkHelp')}</p>
-                </Card>
-            ) : null}
-        </div>
+        <ClientMessages namespaces={['emailPrefs', 'noWorkspace.deleted', 'settingsPage.sessions', 'settingsPage.yourData']}>
+            <div className="space-y-section" data-testid="settings-page">
+                <PageHeader title={t('title')} description={t('description')} />
+                <SessionsPanel initialSessions={sessions} />
+                <EmailSettingsPanel account={emailAccount} initialPreferences={emailPreferences} />
+                <AiUseStatement />
+                <YourDataPanel
+                    workspaceSlug={workspace.workspaceSlug}
+                    workspaceName={workspaceName}
+                    canExport={workspace.permissions.workspace.export}
+                    canDelete={workspace.permissions.workspace.delete}
+                />
+                <RestorableWorkspaces workspaces={restorable} />
+                {workspace.permissions.workspace.billing ? (
+                    <Card className="space-y-tight p-4" data-testid="billing-link">
+                        <Link href={APP_ROUTES.billing(workspace.workspaceSlug)} className="text-sm font-medium text-content-brand hover:underline" id="settings-billing">
+                            {tBilling('link')}
+                        </Link>
+                        <p className="text-sm text-content-muted">{tBilling('linkHelp')}</p>
+                    </Card>
+                ) : null}
+                {workspace.permissions.workspace.shared ? (
+                    <Card className="space-y-tight p-4" data-testid="author-bio-link">
+                        <Link href={APP_ROUTES.authorBio(workspace.workspaceSlug)} className="text-sm font-medium text-content-brand hover:underline" id="settings-author-bio">
+                            {tBio('link')}
+                        </Link>
+                        <p className="text-sm text-content-muted">{tBio('linkHelp')}</p>
+                    </Card>
+                ) : null}
+                {workspace.permissions.members.manage ? (
+                    <Card className="space-y-tight p-4" data-testid="collaborators-link">
+                        <Link href={APP_ROUTES.collaborators(workspace.workspaceSlug)} className="text-sm font-medium text-content-brand hover:underline" id="settings-collaborators">
+                            {tCollab('link')}
+                        </Link>
+                        <p className="text-sm text-content-muted">{tCollab('linkHelp')}</p>
+                    </Card>
+                ) : null}
+                {proseReviewEnabled() && workspace.permissions.workspace.manage ? (
+                    <Card className="space-y-tight p-4" data-testid="prose-review-link">
+                        <Link href={APP_ROUTES.proseReview(workspace.workspaceSlug)} className="text-sm font-medium text-content-brand hover:underline" id="settings-prose-review">
+                            {tReview('link')}
+                        </Link>
+                        <p className="text-sm text-content-muted">{tReview('linkHelp')}</p>
+                    </Card>
+                ) : null}
+            </div>
+        </ClientMessages>
     );
 }

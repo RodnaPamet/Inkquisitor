@@ -14,10 +14,11 @@
  * A field the snapshot holds but the kind's current template no longer has is
  * shown last, under its key, so a diff never hides what a version contained.
  *
- * Client-safe: its one value import is `htmlToLines`, the strip
- * `<VersionDiff>` itself runs.
+ * Client- and server-safe: its one value import is `htmlToLines`, the strip
+ * `<VersionDiff>` itself runs, from a module with no `'use client'` directive
+ * (`src/lib/text/html-lines.ts`; issue #120).
  */
-import { htmlToLines } from '@/components/ui/VersionDiff';
+import { htmlToLines } from '@/lib/text/html-lines';
 import type { BibleSnapshot } from './snapshot';
 import type { FieldDef } from './template-schema';
 

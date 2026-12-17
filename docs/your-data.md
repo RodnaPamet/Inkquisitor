@@ -82,7 +82,11 @@ requester's account if they belong to no other workspace by then. Since 5.H-b (i
 ACCOUNT's own too (`User.deletionRequestedAt`): an account that asked to go with a workspace while it still belonged
 to another deleted one is deleted by whichever purge removes its last membership; restoring the workspace it was asked
 with cancels it. Every deletion therefore completes within 31 days of
-the request. `tests/integration/workspace-deletion.test.ts` counts zero rows of the workspace in every workspace-scoped
+the request. THE REQUEST STANDS (#79, owner decision 2026-12-12): accepting an invitation meanwhile DELAYS the account's
+deletion and does not cancel it (the invitation page says so), and when the account's last membership ends WITHOUT a
+purge (an OWNER removes the member: there is no way to leave) the daily `data-retention` job deletes it, normally the
+next day, under its row lock, once it holds
+no membership at all — live, deleted, or in a restore window. `tests/integration/workspace-deletion.test.ts` counts zero rows of the workspace in every workspace-scoped
 table, enumerated from the Prisma schema, the audit trail included.
 
 Objects and jobs go FIRST, rows after, and that order is retry-safe: a workspace past its window can no longer be
@@ -102,3 +106,12 @@ What remains is ONE platform record, `PurgedWorkspace`: the purged workspace's i
 author text, no email; append-only; app_user holds no grant on it, so no request — and no workspace route — can read
 it. The purge's counts (books, members, audit rows, objects, jobs, whether the account went) go to the job's result and
 the operator log, as ids and counts.
+
+## Ended records (owner decisions 2026-12-12, #123 and #115)
+
+The daily `data-retention` job (03:53 UTC, `src/app-layer/usecases/data-retention.ts`, windows in
+`src/lib/data-retention.ts`) deletes, by the database's clock and outside row-level security as the owning role: an
+invitation 30 days after it was accepted, revoked or expired; a share link 30 days after it was revoked or expired; a
+session (network address, browser description) 90 days after it was revoked or expired; a processed Stripe event id 90
+days after it was recorded. A live session, an open invitation and a live share link are never candidates. The webhook
+applies no event Stripe created more than 60 days ago, so no delivery can outlive its id. `PurgedWorkspace` is kept.

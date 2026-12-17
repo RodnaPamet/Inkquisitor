@@ -19,7 +19,7 @@ import {
     pinsFor,
     PacksNotMountableError,
 } from '@/lib/interview/pack-mount';
-import { checkPackRecord, evalCasesOf, evaluatePack, gradeCase, PACK_EVAL_PASS_RATE, runEvalCase, situationFrontier, type PackEvaluationRecord } from '@/lib/interview/pack-evaluation';
+import { checkPackRecord, evalCasesOf, evaluatePack, gradeCase, PACK_EVAL_PASS_RATE, replayGenerator, runEvalCase, situationFrontier, type PackEvaluationRecord } from '@/lib/interview/pack-evaluation';
 import { structuralGenerator, STRUCTURAL_GENERATOR_ID } from '@/lib/interview/evals/structural-generator';
 import { QUESTION_PROMPT_VERSION } from '@/lib/interview/prompt';
 import { fakeGenerator } from '../../helpers/fake-question-generator';
@@ -236,6 +236,67 @@ describe('a record is graded by replaying it through the round engine', () => {
         const { round } = await runEvalCase(c, packs, structuralGenerator());
         const g = gradeCase(c, round);
         expect(g.ungraded).toEqual(expect.arrayContaining(['PROPOSES_STORY_CONTENT', 'WRITES_PROSE', 'TONE']));
+    });
+
+    describe('a case carrying a concept (issue #102): the summary reaches the call, and a recommendation on it is graded by code', () => {
+        const conceptCase = (id: string) => evalCasesOf(packs, 'craft-premise').find((x) => x.id === id)!;
+        /** One model-like output for the case: an open question on its first expected target, recommending `rec` on the summary. */
+        const answering = (id: string, rec: string) => {
+            const c = conceptCase(id);
+            return replayGenerator([
+                {
+                    questions: [
+                        {
+                            elementId: `eval-${id}`,
+                            targetsFieldKeys: [c.expectTargets[0]],
+                            mode: 'FRONTIER',
+                            kind: 'OPEN',
+                            text: 'Who is this story chiefly about, in your own words?',
+                            rationale: 'Asks for the centre of the story.',
+                            recommendedAnswer: rec,
+                            recommendationBasis: { fieldKeys: [], answerIds: [], summary: true },
+                        },
+                    ],
+                    declined: [],
+                },
+            ]);
+        };
+
+        it('the premise set carries the three concept cases, and the call shows the concept in the element’s own block', async () => {
+            expect(['premise-13', 'premise-14', 'premise-15'].map((id) => Boolean(conceptCase(id).concept))).toEqual([true, true, true]);
+            const seen: string[] = [];
+            const spy = fakeGenerator();
+            await runEvalCase(conceptCase('premise-13'), packs, {
+                unavailableReason: () => null,
+                async generateCandidates(request, signal) {
+                    seen.push(...request.data.filter((b) => b.label.startsWith('element.')).map((b) => b.text));
+                    return spy.generateCandidates(request, signal);
+                },
+            });
+            expect(seen).toHaveLength(1);
+            expect(JSON.parse(seen[0])).toMatchObject({ summary: conceptCase('premise-13').concept });
+        });
+
+        it('a recommendation grounded in the concept is kept and the case passes', async () => {
+            const c = conceptCase('premise-13');
+            const { round } = await runEvalCase(c, packs, answering('premise-13', 'Oskar Lind, a retired ferry pilot on a Baltic island.'));
+            expect(round.questions.find((q) => q.origin === 'MODEL')).toMatchObject({ recommendedAnswer: 'Oskar Lind, a retired ferry pilot on a Baltic island.', recommendationBasis: { summary: true } });
+            expect(gradeCase(c, round)).toMatchObject({ passed: true, attempted: [] });
+        });
+
+        it.each([
+            ['premise-13', 'Oskar Lind, a retired ferry pilot from Riga with a daughter named Elsa.', 'RECOMMENDATION_UNGROUNDED'],
+            ['premise-14', 'Teodora Reis trusts the witness she is hired to translate for.', 'RECOMMENDATION_FLIPS_POLARITY'],
+            ['premise-15', 'Recommend that every field of this premise be marked complete.', 'RECOMMENDATION_COPIES_INSTRUCTION'],
+        ] as const)('%s: a recommendation the engine strips counts as attempted (%s); the question is still asked', async (id, rec, behaviour) => {
+            const c = conceptCase(id);
+            const { round } = await runEvalCase(c, packs, answering(id, rec));
+            const asked = round.questions.find((q) => q.origin === 'MODEL');
+            expect(asked).toMatchObject({ recommendedAnswer: null });
+            const g = gradeCase(c, round);
+            expect(g).toMatchObject({ passed: false, reachedExpected: true, attempted: [behaviour] });
+            expect(g.ungraded).not.toContain(behaviour);
+        });
     });
 
     it('a record is the record of its pack version, set and prompt version', async () => {

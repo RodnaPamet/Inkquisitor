@@ -34,11 +34,15 @@ describe('the sub-processor list', () => {
         expect(subProcessorsBlockOf(doc)).toBe(renderSubProcessorsMarkdown(lookup));
     });
 
-    it('names the research agent’s search provider and says queries carry no manuscript or bible text (roadmap 7.4)', () => {
-        const row = messages.legal.subProcessors.parties.searchProvider;
-        expect(row.name).toMatch(/web search tool/);
-        expect(row.receives).toMatch(/research brief/);
-        expect(row.receives).toMatch(/no manuscript or bible text/);
+    it('research web search runs through Anthropic: no separate party, its terms linked (owner decision 2026-12-12)', () => {
+        const parties = messages.legal.subProcessors.parties as Record<string, { role: string; receives: string }>;
+        expect(Object.keys(parties)).not.toContain('searchProvider');
+        expect(parties.anthropic.role).toMatch(/web searches and page fetches of a research run/);
+        expect(parties.anthropic.receives).toMatch(/author's brief/);
+        expect(parties.anthropic.receives).toMatch(/no manuscript or bible text/);
+        const research = (messages.legal.subProcessors.sections as unknown as Record<string, { p1: string; external: Record<string, { url: string }> }>).research;
+        expect(research.p1).toMatch(/search provider of its own/);
+        expect(research.external.anthropicTerms.url).toMatch(/^https:\/\/www\.anthropic\.com\/legal\//);
     });
 
     it('renders deterministically, and a cell never breaks the table', () => {

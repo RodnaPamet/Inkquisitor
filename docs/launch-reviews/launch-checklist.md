@@ -153,7 +153,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 `public-pages` · RECORD · 7.4; docs/sub-processors.md
 
-**What you do.** Publish the privacy policy (author text never trains models, and reaches the model provider under zero retention), the sub-processor list (the research agent's search provider included), the terms, and the AI-use statement an author can show a publisher.
+**What you do.** Publish the privacy policy (author text never trains models, and reaches the model provider under zero retention), the sub-processor list (the research agent's web search, through Anthropic, included), the terms, and the AI-use statement an author can show a publisher.
 
 **Evidence.** The four published pages.
 

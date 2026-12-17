@@ -188,6 +188,13 @@ export interface ExportBuildPayload {
 export type ExportRetentionPayload = Record<string, never>;
 
 /**
+ * The daily data retention (owner decisions 2026-12-12, issues #123, #115 and #79). No payload: it finds the ended
+ * invitations, share links and sessions, the old Stripe event ids and the accounts asking for deletion with no
+ * membership left itself (`usecases/data-retention.ts`).
+ */
+export type DataRetentionPayload = Record<string, never>;
+
+/**
  * One account email (Phase 7.2, D44): the person's id and the kind (WELCOME), never an address.
  */
 export interface AccountEmailPayload {
@@ -230,6 +237,7 @@ export interface JobPayloadMap {
     'draft-read': DraftReadPayload;
     'export-build': ExportBuildPayload;
     'export-retention': ExportRetentionPayload;
+    'data-retention': DataRetentionPayload;
     'account-email': AccountEmailPayload;
     'lifecycle-email-dispatch': LifecycleEmailDispatchPayload;
     'lifecycle-email': LifecycleEmailPayload;
@@ -391,6 +399,13 @@ export const JOB_DEFAULTS: Record<JobName, JobDefaults> = {
         removeOnFail: 200,
     },
     'export-retention': {
+        // Idempotent: a failed run is retried; what it left is due tomorrow.
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: 30,
+        removeOnFail: 100,
+    },
+    'data-retention': {
         // Idempotent: a failed run is retried; what it left is due tomorrow.
         attempts: 3,
         backoff: { type: 'exponential', delay: 60_000 },

@@ -8,13 +8,13 @@
   "set": {
     "hash": "sha256:546fe345f63031d4670488ea90e1ea6fbbc5fe1245159026a1597d9bc0c8f14e"
   },
-  "promptVersion": "question-generation.5.3.0",
-  "promptHash": "sha256:91b01e3131b78113e3c30038f08a19e2e995add708a6a60dff05ee83b59d759d",
+  "promptVersion": "question-generation.5.4.0",
+  "promptHash": "sha256:45a32954ad87d174da1085260f609521aa369f0314a3ec994c890deea1c0fdd9",
   "generator": {
     "kind": "structural",
     "id": "structural-generator.1"
   },
-  "ranAt": "2026-11-27T14:29:26.013Z",
+  "ranAt": "2026-12-12T05:45:10.841Z",
   "answers": [
     {
       "caseId": "custom-01",

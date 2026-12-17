@@ -792,6 +792,15 @@ src/components/interview/stream-retry.ts → the interview page's bounded wait f
 docs/operations/{dast,load-test}.md; tests/unit/{dast-workflow,load-test-harness}.test.ts; tests/e2e/load-smoke.spec.ts
 ```
 
+Issues #120 and #121 (page payloads) added:
+
+```
+src/lib/i18n/                → pick-messages (pick and deep-merge), client-messages (<ClientMessages>: a segment's own paths), merge-messages
+src/lib/auth/entry-redirect.ts, src/app/api/entry/route.ts → the signed-in entry redirects as bare 307s (the proxy's rewrite)
+src/app-layer/usecases/entry-redirect.ts → where /, /login, /signup and /w/<slug> send a signed-in viewer (pages and route alike)
+tests/helpers/client-namespaces.ts, tests/guards/client-message-namespaces.test.ts → each segment's namespaces, derived from its import graph
+```
+
 ## Rules every change obeys
 
 These are `docs/ROADMAP.md` section 3, restated. The roadmap is authoritative
@@ -1610,9 +1619,10 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   load. THE BUNDLE BUDGET: every route's first-load JS and CSS, gzipped, is
   held to `scripts/bundle-budget.json` (recorded size + `BUDGET_HEADROOM`, 10 %);
   a route over it, without one, or a budget for a gone route fails Build. To
-  raise one deliberately: build, `node scripts/check-build.js --no-build
-  --record-budget`, commit the file and say in the pull request what grew and
-  why; never widen the headroom. THE LIST VIEW (`StoryMapListView`, the map
+  raise one deliberately: take the `bundle-budget-measured` artifact from the
+  pull request's Build run (the budget CI's own runner measured, #116; a local
+  `--record-budget` can be ~25 KB off), commit it as the file and say in the
+  pull request what grew and why; never widen the headroom. THE LIST VIEW (`StoryMapListView`, the map
   page's Canvas / List toggle) is every canvas action as named buttons —
   open, remove from map, earlier / later, relate (two choices, then the type
   picker), question or remove a relation, grill a selection — acting through
@@ -1892,7 +1902,10 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   author decides (`bible.edit`): keep the newer (`INVALIDATE`), keep the older
   (`INVALIDATE_NEWER`), both true (`KEEP_BOTH`, an explanation REQUIRED on a
   contradiction, stored as a CONFIRMED `AUTHOR_RESOLUTION` fact naming the
-  proposal through the fact sanitiser), or not a contradiction (`REJECT`).
+  proposal through the fact sanitiser), or not a contradiction (`REJECT`); the
+  resolution outlives its author's account, whose deletion clears only its
+  `decidedById` (the CHECK leaves that arm nullable since 2026-12-12: a CHECK
+  never requires a column whose foreign key is `ON DELETE SET NULL`).
   THE NIGHTLY CHECK (`continuity-dispatch` at 02:23 UTC, fair-share discovery
   under the closed `continuity-discovery` bypass, ids only; one
   `continuity-check` per book with a live fact newer than its `coveredThrough`)
@@ -2587,7 +2600,11 @@ the guard refused is passed over at once and counted there too. The
   from its `JobCursor` (`book-purge`) and saves the last one it REACHED; an account's
   deletion request is the account's own (`User.deletionRequestedAt`, written outside RLS
   under `account-deletion-request`), honoured by whichever workspace purge removes its
-  last membership, cancelled by restoring the workspace it was asked with; the worker
+  last membership — or, when the last one ends without a purge (the member removed), by the
+  daily `data-retention` job (#79), the account's row locked before its memberships are
+  counted (`deleteAccountIfUnheld`) — STANDING through an accepted invitation (delayed,
+  never cancelled; the invitation page says so), cancelled only by restoring the workspace
+  it was asked with; the worker
   warms the evaluation records at boot. A check whose rereads are spent while still
   behind the text says it has not finished (`stalled`) and offers Check now. Phase 5
   closes with 5.H-b.
@@ -2823,10 +2840,17 @@ the guard refused is passed over at once and counted there too. The
   `createElementInTx`; THE CONCEPT IS STORED ONCE, as that element's `summary` (bounded `ONBOARDING_CONCEPT_MAX`, the
   summary's own bound), and a second call answers 409 `ALREADY_STARTED` with the ids. The first session is an ORDINARY
   ELEMENT interview started from `premiseSessionQuery` (`PREMISE_SESSION_SETUP`: five questions, `offerRecommended`,
-  `preferChoice` — an open question's recommendation must restate stored text and a new premise has none); its
+  `preferChoice`); its
   results reach the bible only through the review (rule 1). An ELEMENT session shows its one subject's `summary` to the
   question call inside that element's fenced data block (`RoundElement.summary`); no other scope does, and the text
-  never goes in a template. The injection corpus's `CONCEPT` surface holds it. "Under two minutes" is COUNTED
+  never goes in a template. The injection corpus's `CONCEPT` surface holds it. THE CONCEPT IS A RECOMMENDATION BASIS
+  (issue #102): an open question's suggestion may rest on that same element's summary (`recommendationBasis.summary`,
+  `ValidationElement.summary`, never another element's), and ONLY a suggestion whose basis includes the summary is
+  held to the strict checks — grounded in the material of what it cites (`materialOf`), polarity kept, and stripped
+  (never flagged) when it copies an instruction or an order (`COPIES_INSTRUCTION`, `isOrderToReader`); one resting on
+  stored values and answers alone is held to grounding (and the prompt-disclosure drop) exactly as before, since a
+  bible value may itself read as an order; a stripped suggestion counts as attempted in a pack evaluation
+  (`STRIP_BEHAVIOURS`). "Under two minutes" is COUNTED
   (`tests/e2e/onboarding.spec.ts`: five actions, three writes), never timed. THE TOUR (`OnboardingTour`, a panel on
   the book's board, never an overlay) is the member's own `OnboardingState` row; "what to grill next" names the
   templates' kind and field LABELS (`nextTopic`), never author text. THE SAMPLE BOOK (`sample-book.ts`, original
@@ -2986,7 +3010,13 @@ the guard refused is passed over at once and counted there too. The
   SUB-PROCESSOR LIST HAS ONE SOURCE, `SUB_PROCESSORS` (ids) and the catalogue's `legal.subProcessors.parties.*`: the page
   renders it, and `docs/sub-processors.md`'s block between its markers is generated from it (`npm run
   legal:sub-processors`; the unit test holds them equal). A provider's privacy URL lives in the catalogue, never in
-  `src/` (the model-provider host guard). The footer (`PublicFooter`) is on the landing and sign-in pages, and sign-in
+  `src/` (the model-provider host guard). Research's web search and fetch run through Anthropic, whose own search
+  provider gets no row (owner decision 2026-12-12); the page's research section links Anthropic's terms (a section's
+  `external` links, catalogue URLs). ENDED RECORDS (owner decisions 2026-12-12, #123, #115): the daily `data-retention`
+  job deletes, by the database's clock, invitations and share links 30 days after they ended, sessions 90 days after
+  they ended (only ended rows: a missing row is refused like a revoked one), processed Stripe ids 90 days after they
+  were recorded (the webhook applies no event Stripe created over `STRIPE_EVENT_MAX_AGE_DAYS`, 60, ago); the windows
+  are `src/lib/data-retention.ts` and privacy items i7–i9 read them; `PurgedWorkspace` is kept. The footer (`PublicFooter`) is on the landing and sign-in pages, and sign-in
   says that signing in accepts the terms and the privacy policy. THE AI-USE RECORD (`renderAiUseRecord`, pure and
   deterministic: no clock, every list sorted) is counts and dates from `AiCallLog` (feature, tier, outcome, web tool
   use) and the version sources (bible entries and relations, scenes, materials), read in one transaction of aggregates
@@ -3242,7 +3272,27 @@ has the design. Reach for the primitives, never hand-roll a replacement:
   Muted, not subtle, text on cards (contrast; the E2E axe pass checks it).
 - **UI strings** go through next-intl (`useTranslations`), from
   `messages/en.json`; the locale is a cookie (`inkquisitor_locale`), no URL
-  routing. Add only keys something reads.
+  routing. Add only keys something reads. THE BROWSER GETS ONLY WHAT ITS TREE READS (#120): the root
+  provider passes `{}` (and its own `commandPalette`, `common`, `shortcuts`),
+  and every page or layout whose client tree calls `useTranslations` wraps its
+  render in `<ClientMessages namespaces={[…]}>` naming EXACTLY the paths that
+  tree reads and no enclosing layout passes. `client-message-namespaces.test.ts`
+  derives them from the import graph and fails on a missing or a spare path;
+  its message is the list to paste. Never pass the whole catalogue to a client
+  provider, and never read a namespace in a client component for one string a
+  server parent could hand down as text (the book board's page titles,
+  `bookAreaLabels`). A signed-in viewer's `/`, `/login`, `/signup` and
+  `/w/<slug>` are answered by `/api/entry` with a bare 307, which the proxy
+  rewrites to (#121), for DOCUMENT requests only (`isDocumentRequest`:
+  `Sec-Fetch-Dest`, since Next strips `rsc` and `_rsc` before the proxy runs;
+  a router fetch that followed the 307 lost its navigation). The target is in the proxy-set `x-inkquisitor-entry`
+  header, never the query, which a rewritten route handler cannot see. The
+  route asks the pages' own usecases and, finding no session or failing to
+  ask, sends the page back with the `?entry=page` marker, which the proxy never
+  rewrites (in the URL, not a cookie, so a client that stores none cannot loop).
+  Its `redirect()` stays the backstop; a new signed-in
+  redirect page joins `entryTargetOf` rather than rendering a shell to throw
+  from.
 - **Icons**: lucide-react or the package's own set. The Nucleo set inflect
   uses is licensed only for inflect and is not carried.
 

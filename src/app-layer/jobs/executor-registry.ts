@@ -206,6 +206,24 @@ function registerDefaultExecutors(): void {
         });
     });
 
+    // Owner decisions 2026-12-12 (#123, #115, #79): ended rows past their window, and accounts asking for deletion with no
+    // membership left, deleted.
+    executorRegistry.register('data-retention', async () => {
+        const startedAt = new Date().toISOString();
+        const startMs = performance.now();
+        return runJob('data-retention', async () => {
+            const { runDataRetention } = await import('@/app-layer/usecases/data-retention');
+            const r = await runDataRetention();
+            return {
+                ...emptyResult('data-retention', startedAt, startMs),
+                success: r.accountsFailed === 0,
+                itemsActioned: r.invitesDeleted + r.shareLinksDeleted + r.sessionsDeleted + r.stripeEventsDeleted + r.accountsDeleted,
+                ...(r.accountsFailed > 0 ? { errorMessage: `${r.accountsFailed} account deletion(s) failed` } : {}),
+                details: { ...r },
+            };
+        });
+    });
+
     // Phase 6.2 (D39): one export build, named by id — run by the EXPORTER process only (its worker's allowlist).
     executorRegistry.register('export-build', async (payload) => {
         const startedAt = new Date().toISOString();

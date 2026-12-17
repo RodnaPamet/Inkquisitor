@@ -3,6 +3,9 @@
  *
  *   1. VERIFY   the event's signature over the raw body (`constructEvent`, `STRIPE_WEBHOOK_SECRET`): a missing or bad
  *               signature is 400 INVALID_SIGNATURE and nothing is read from the body.
+ *   1b. AGE     an event Stripe created more than `STRIPE_EVENT_MAX_AGE_DAYS` (60) ago is acknowledged (TOO_OLD) and
+ *               neither recorded nor applied: processed ids are deleted after `STRIPE_EVENT_RETENTION_DAYS` (90; the
+ *               daily `data-retention` job), and this keeps every event the webhook still applies inside that window.
  *   2. CLAIM    in ONE transaction outside row-level security (reason `billing`): record the event id
  *               (`StripeEvent`, ON CONFLICT DO NOTHING — a replay finds it and changes nothing) and lock the account the
  *               event's customer belongs to.
@@ -39,6 +42,7 @@ import { BookRepository } from '@/app-layer/repositories/book.repository';
 import { env } from '@/env';
 import { billingMode, type BillingEnvRecord } from '@/lib/billing/billing-config';
 import { planCeilingMicroUsd } from '@/lib/billing/plans';
+import { STRIPE_EVENT_MAX_AGE_DAYS } from '@/lib/data-retention';
 import { bindWorkspaceInTransaction, runWithoutRls } from '@/lib/db/rls-middleware';
 import { DomainError, NotFoundError } from '@/lib/errors/types';
 import { logger } from '@/lib/observability/logger';
@@ -60,7 +64,7 @@ export const STRIPE_WEBHOOK_MAX_BYTES = 256 * 1024;
 /** The webhook's transaction holds the account's lock across the live read (Stripe's client: 20 s, two retries). */
 export const WEBHOOK_TX_TIMEOUT_MS = 90_000;
 
-export type WebhookOutcome = 'APPLIED' | 'UNCHANGED' | 'REPLAY' | 'IGNORED_TYPE' | 'UNKNOWN_CUSTOMER' | 'STALE_SUBSCRIPTION' | 'DUPLICATE_CANCELLED';
+export type WebhookOutcome = 'APPLIED' | 'UNCHANGED' | 'REPLAY' | 'TOO_OLD' | 'IGNORED_TYPE' | 'UNKNOWN_CUSTOMER' | 'STALE_SUBSCRIPTION' | 'DUPLICATE_CANCELLED';
 
 /** The subscription states that bill a workspace: two of these for one workspace is one too many. */
 const LIVE_STATUSES: ReadonlySet<string> = new Set(['ACTIVE', 'TRIALING', 'PAST_DUE']);
@@ -68,6 +72,14 @@ const LIVE_STATUSES: ReadonlySet<string> = new Set(['ACTIVE', 'TRIALING', 'PAST_
 export interface WebhookDeps {
     readonly gateway?: () => StripeGateway;
     readonly env?: BillingEnvRecord;
+    /** The clock the event's age is judged by (tests). */
+    readonly now?: () => Date;
+}
+
+/** Whether Stripe created this event more than `STRIPE_EVENT_MAX_AGE_DAYS` before `now` (an event with no date is not). */
+export function eventTooOld(event: Pick<Stripe.Event, 'created'>, now: Date): boolean {
+    if (typeof event.created !== 'number' || !Number.isFinite(event.created)) return false;
+    return now.getTime() - event.created * 1000 > STRIPE_EVENT_MAX_AGE_DAYS * 24 * 60 * 60 * 1000;
 }
 
 export class InvalidSignatureError extends DomainError {
@@ -106,6 +118,15 @@ export async function handleStripeWebhook(payload: string | Buffer, signature: s
         event = gateway.constructEvent(payload, signature);
     } catch {
         throw new InvalidSignatureError();
+    }
+
+    // RETENTION (owner decision 2026-12-12, #123): processed ids are kept STRIPE_EVENT_RETENTION_DAYS, so an event
+    // Stripe created longer ago than STRIPE_EVENT_MAX_AGE_DAYS (well inside it) is acknowledged and neither recorded nor
+    // applied: no delivery can arrive after its id is gone and be applied a second time. Stripe retries for three days
+    // and resends by hand within thirty, so no real delivery should be this old (UNVERIFIED against Stripe's docs).
+    if (eventTooOld(event, (deps.now ?? (() => new Date()))())) {
+        logger.warn('stripe.webhook_event_too_old', { component: 'stripe-webhook', eventId: event.id, eventType: event.type });
+        return { outcome: 'TOO_OLD' };
     }
 
     const applied = (APPLIED_EVENT_TYPES as readonly string[]).includes(event.type);

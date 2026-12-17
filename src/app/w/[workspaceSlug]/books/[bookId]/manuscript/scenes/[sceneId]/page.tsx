@@ -7,6 +7,7 @@ import { loadScenePage } from '@/app-layer/usecases/manuscript-pages';
 import { orNotFound } from '@/lib/bible/page-data';
 import { kindLabels } from '@/lib/interview/page-model';
 import { bookEditAccess } from '@/app-layer/usecases/book-writability';
+import { ClientMessages } from '@/lib/i18n/client-messages';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,18 +35,34 @@ export default async function ScenePage({
     const { canEdit, canComment } = await bookEditAccess(ctx, bookId);
     const data = await orNotFound(loadScenePage(ctx, bookId, sceneId));
     return (
-        <SceneEditorPage
-            key={sceneId}
-            workspaceSlug={ctx.workspaceSlug}
-            book={{ id: data.book.id, title: data.book.title }}
-            initial={data.scene}
-            canEdit={canEdit}
-            kindLabels={kindLabels()}
-            openAt={openAt}
-            initialPanel={initialPanel}
-            userId={ctx.userId}
-            collaboration={{ comments: ctx.permissions.comments.view ? { canWrite: canComment, canResolve: canComment && ctx.permissions.comments.resolve } : null }}
-        />
+        <ClientMessages
+            namespaces={[
+                'aiUse',
+                'approval',
+                'collaboration',
+                'manuscript.card',
+                'manuscript.draft',
+                'manuscript.editor',
+                'manuscript.history',
+                'manuscript.picker',
+                'manuscript.proseChecks',
+                'manuscript.reasons',
+                'ui.combobox',
+            ]}
+        >
+            <SceneEditorPage
+                key={sceneId}
+                workspaceSlug={ctx.workspaceSlug}
+                book={{ id: data.book.id, title: data.book.title }}
+                initial={data.scene}
+                canEdit={canEdit}
+                kindLabels={kindLabels()}
+                openAt={openAt}
+                initialPanel={initialPanel}
+                userId={ctx.userId}
+                collaboration={{ comments: ctx.permissions.comments.view ? { canWrite: canComment, canResolve: canComment && ctx.permissions.comments.resolve } : null }}
+            />
+        </ClientMessages>
     );
 }
 

@@ -4,6 +4,7 @@ import { getTranslations } from 'next-intl/server';
 import { AuthCard } from '@/components/auth/AuthCard';
 import { SignOutButton } from '@/components/auth/SignOutButton';
 import { getSessionUser } from '@/app-layer/context';
+import { ClientMessages } from '@/lib/i18n/client-messages';
 
 export const metadata: Metadata = { title: 'Sign out — Inkquisitor' };
 export const dynamic = 'force-dynamic';
@@ -17,8 +18,10 @@ export default async function SignOutPage() {
     const t = await getTranslations('auth.signout');
     const tc = await getTranslations('common');
     return (
-        <AuthCard id="signout" title={t('title')} description={t('description', { app: tc('appName') })}>
-            <SignOutButton />
-        </AuthCard>
+        <ClientMessages namespaces={['auth.signout']}>
+            <AuthCard id="signout" title={t('title')} description={t('description', { app: tc('appName') })}>
+                <SignOutButton />
+            </AuthCard>
+        </ClientMessages>
     );
 }

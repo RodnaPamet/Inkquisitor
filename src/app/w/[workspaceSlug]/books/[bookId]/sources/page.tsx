@@ -6,6 +6,7 @@ import { requireBookForPage } from '@/app-layer/usecases/source-pages';
 import { listBookSources } from '@/app-layer/usecases/source-library';
 import { orNotFound } from '@/lib/bible/page-data';
 import { bookEditAccess } from '@/app-layer/usecases/book-writability';
+import { ClientMessages } from '@/lib/i18n/client-messages';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,5 +26,9 @@ export default async function BookSourcesPage({ params }: { params: Promise<{ wo
     const { canEdit } = await bookEditAccess(ctx, bookId);
     const book = await orNotFound(requireBookForPage(ctx, bookId));
     const listing = await orNotFound(listBookSources(ctx, bookId));
-    return <SourcesPage workspaceSlug={ctx.workspaceSlug} book={{ id: book.id, title: book.title }} sources={listing.sources} series={listing.series ?? []} canEdit={canEdit} />;
+    return (
+        <ClientMessages namespaces={['sources', 'ui.recordStepper']}>
+            <SourcesPage workspaceSlug={ctx.workspaceSlug} book={{ id: book.id, title: book.title }} sources={listing.sources} series={listing.series ?? []} canEdit={canEdit} />
+        </ClientMessages>
+    );
 }

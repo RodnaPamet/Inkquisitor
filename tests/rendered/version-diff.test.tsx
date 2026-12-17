@@ -18,11 +18,8 @@
 import { render, screen, within, fireEvent } from '@testing-library/react';
 import * as React from 'react';
 
-import {
-    VersionDiff,
-    htmlToLines,
-    stripTagsSteps,
-} from '@/components/ui/VersionDiff';
+import { VersionDiff } from '@/components/ui/VersionDiff';
+import { htmlToLines, stripTagsSteps } from '@/lib/text/html-lines';
 
 const v1 = {
     id: 'v_1',

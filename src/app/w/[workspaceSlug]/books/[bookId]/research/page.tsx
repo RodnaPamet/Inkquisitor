@@ -6,6 +6,7 @@ import { loadResearchPage } from '@/app-layer/usecases/research-pages';
 import { orNotFound } from '@/lib/bible/page-data';
 import { kindLabels } from '@/lib/interview/page-model';
 import { bookEditAccess } from '@/app-layer/usecases/book-writability';
+import { ClientMessages } from '@/lib/i18n/client-messages';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,16 +26,31 @@ export default async function BookResearchPage({ params }: { params: Promise<{ w
     const { canEdit } = await bookEditAccess(ctx, bookId);
     const data = await orNotFound(loadResearchPage(ctx, bookId));
     return (
-        <ResearchPage
-            workspaceSlug={ctx.workspaceSlug}
-            book={{ id: data.book.id, title: data.book.title }}
-            briefs={data.briefs}
-            truncated={data.truncated}
-            elements={data.elements}
-            chapters={data.chapters}
-            kindLabels={kindLabels()}
-            canEdit={canEdit}
-            initialReview={data.initialReview}
-        />
+        <ClientMessages
+            namespaces={[
+                'ai',
+                'approval',
+                'bible.fields',
+                'collaboration',
+                'enrichment',
+                'interview.personas',
+                'research',
+                'richtext',
+                'ui.combobox',
+                'ui.recordStepper',
+            ]}
+        >
+            <ResearchPage
+                workspaceSlug={ctx.workspaceSlug}
+                book={{ id: data.book.id, title: data.book.title }}
+                briefs={data.briefs}
+                truncated={data.truncated}
+                elements={data.elements}
+                chapters={data.chapters}
+                kindLabels={kindLabels()}
+                canEdit={canEdit}
+                initialReview={data.initialReview}
+            />
+        </ClientMessages>
     );
 }

@@ -5,6 +5,7 @@ import { getWorkspacePageCtx } from '@/app-layer/context';
 import { loadRecentlyDeletedPage } from '@/app-layer/usecases/manuscript-pages';
 import { orNotFound } from '@/lib/bible/page-data';
 import { bookEditAccess } from '@/app-layer/usecases/book-writability';
+import { ClientMessages } from '@/lib/i18n/client-messages';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,5 +24,9 @@ export default async function DeletedScenesPage({ params }: { params: Promise<{ 
     const { ctx } = await getWorkspacePageCtx(workspaceSlug);
     const { canEdit } = await bookEditAccess(ctx, bookId);
     const data = await orNotFound(loadRecentlyDeletedPage(ctx, bookId));
-    return <DeletedScenesList workspaceSlug={ctx.workspaceSlug} book={{ id: data.book.id, title: data.book.title }} items={data.items} truncated={data.truncated} canEdit={canEdit} />;
+    return (
+        <ClientMessages namespaces={['manuscript.deletedScenes', 'manuscript.reasons']}>
+            <DeletedScenesList workspaceSlug={ctx.workspaceSlug} book={{ id: data.book.id, title: data.book.title }} items={data.items} truncated={data.truncated} canEdit={canEdit} />
+        </ClientMessages>
+    );
 }

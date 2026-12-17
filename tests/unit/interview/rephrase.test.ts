@@ -82,3 +82,31 @@ it('carries the guard’s flag on the replacement, and rethrows a session stop',
         }),
     ).rejects.toBeInstanceOf(GenerationStop);
 });
+
+describe('the element’s own summary as a recommendation’s basis (issue #102)', () => {
+    // An ELEMENT session's one subject carries its summary (interview-state); wider scopes carry none.
+    const CONCEPT = 'Dov Hartigan, a ferry pilot, does not trust the harbour board. He has one season to clear his father’s debts.';
+    const recommending = fakeGenerator({
+        mutate: (q) => ({
+            ...q,
+            text: 'Picture a stranger meeting him on a bad day: what do they see him doing for a living?',
+            recommendedAnswer: 'Dov Hartigan is a ferry pilot.',
+            recommendationBasis: { fieldKeys: [], answerIds: [], summary: true },
+        }),
+    });
+    const withSummary = (summary: string | undefined): RephraseInput => {
+        const base = input();
+        return { ...base, element: { ...base.element, ...(summary === undefined ? {} : { summary }) } };
+    };
+
+    it('survives the rephrase when the element carries its summary (an ELEMENT session)', async () => {
+        const out = await produceRephrase(withSummary(CONCEPT), { generator: recommending });
+        expect(out.question).toMatchObject({ origin: 'REPHRASE', recommendedAnswer: 'Dov Hartigan is a ferry pilot.' });
+        expect(out.question?.recommendationBasis).toMatchObject({ summary: true });
+    });
+
+    it('is stripped (its basis unknown) when the element carries none, the question kept', async () => {
+        const out = await produceRephrase(withSummary(undefined), { generator: recommending });
+        expect(out.question).toMatchObject({ origin: 'REPHRASE', recommendedAnswer: null, recommendationBasis: null });
+    });
+});

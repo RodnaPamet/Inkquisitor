@@ -41,7 +41,7 @@ import type { BibleKind } from '@/lib/bible/kinds';
 export const REPHRASES_PER_ROUND_MAX = 4;
 
 /** The rephrase prompt's version (rule 9): recorded on every call. 2.1's version shape. */
-export const REPHRASE_PROMPT_VERSION = 'question-rephrase.4.2.0';
+export const REPHRASE_PROMPT_VERSION = 'question-rephrase.4.3.0';
 export const REPHRASE_PROMPT_ID = 'interview.rephrase';
 export const REPHRASE_PURPOSE = 'interview.rephrase';
 
@@ -186,7 +186,7 @@ const sameTargets = (c: Candidate, o: RephraseOriginal) =>
 export async function produceRephrase(input: RephraseInput, deps: { generator: QuestionGenerator; signal?: AbortSignal }): Promise<RephraseOutput> {
     const o = input.original;
     const e = input.element;
-    const validationElement: ValidationElement = { elementId: e.elementId, fieldKeys: new Set(e.fields.map((f) => f.key)), storedText: e.storedText };
+    const validationElement: ValidationElement = { elementId: e.elementId, fieldKeys: new Set(e.fields.map((f) => f.key)), storedText: e.storedText, summary: e.summary ?? null };
     const vctx: ValidationContext = {
         detail: input.dials.detail,
         offerRecommended: input.offerRecommended,
