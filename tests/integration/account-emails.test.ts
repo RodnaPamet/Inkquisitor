@@ -11,14 +11,16 @@ import { prisma } from '@/lib/db';
 import type { UserRequestContext } from '@/app-layer/context';
 import { getAccountEmailStatus, runAccountEmail } from '@/app-layer/usecases/account-email';
 import { getEmailPreferences, setEmailPreference, setPreferenceByToken } from '@/app-layer/usecases/email-preferences';
-import { LIFECYCLE_CURSOR, dispatchWorkspace, runLifecycleEmail, runLifecycleEmailDispatch } from '@/app-layer/usecases/lifecycle-email';
+import { LIFECYCLE_CURSOR, LIFECYCLE_MEMBERS_PER_TICK, LIFECYCLE_WEEK_SETTLE_MS, dispatchWorkspace, runLifecycleEmail, runLifecycleEmailDispatch } from '@/app-layer/usecases/lifecycle-email';
+import { LifecycleEmailRepository } from '@/app-layer/repositories/lifecycle-email.repository';
+import { lifecycleMembersCursorName } from '@/app-layer/repositories/job-cursor.repository';
 import { resolveSocialSignIn } from '@/app-layer/usecases/sign-up';
 import { createBook } from '@/app-layer/usecases/books';
 import { createSampleBook } from '@/app-layer/usecases/onboarding';
 import { sampleBookBundle } from '@/lib/onboarding/sample-book';
 import { createElement, updateElement } from '@/app-layer/usecases/bible-elements';
 import { signUnsubscribe } from '@/lib/email/unsubscribe-token';
-import { REMINDER_ELEMENT_NAME_MAX, REMINDER_IDLE_DAYS } from '@/lib/email/vocabulary';
+import { REMINDER_ELEMENT_NAME_MAX, REMINDER_IDLE_DAYS, lastFullWeek } from '@/lib/email/vocabulary';
 import { ZodError } from 'zod';
 import { NextRequest } from 'next/server';
 import { GET as unsubscribeGet } from '@/app/api/email/unsubscribe/route';
@@ -32,7 +34,7 @@ import { createChapter, createScene } from '@/app-layer/usecases/manuscript';
 import { saveSceneText } from '@/app-layer/usecases/manuscript-scenes';
 import { createInvite, listCollaborators, redeemInvite, setCollaboratorBooks } from '@/app-layer/usecases/invites';
 import { memberContext } from '@/app-layer/member-context';
-import { createAccount, uniqueEmail, workspaceCtx } from '../helpers/workspaces';
+import { addMember, createAccount, createBareUser, uniqueEmail, workspaceCtx } from '../helpers/workspaces';
 
 afterAll(() => prisma.$disconnect());
 jest.setTimeout(60_000);
@@ -185,7 +187,7 @@ describe('lifecycle emails', () => {
 
     it('sends nothing to someone who did not opt in; the opt-in alone is enough', async () => {
         const silent = await idleAuthor({ optIn: false });
-        expect(await dispatchWorkspace(silent.account.workspaceId, later())).toEqual({ claimed: [], requeued: [] });
+        expect(await dispatchWorkspace(silent.account.workspaceId, later())).toEqual({ claimed: [], requeued: [], membersContinued: false });
         expect(await rowsOf(silent.account.workspaceId)).toEqual([]);
         // Turning one on is all it takes: there is no confirmation step (the sign-in provider proved the address).
         await setEmailPreference(userCtx(silent.account.userId), { category: 'SESSION_REMINDER', subscribed: true });
@@ -367,6 +369,90 @@ describe('lifecycle emails', () => {
 
         // Three weeks on, the week before held nothing: no row, no email (rule 6).
         expect((await dispatchWorkspace(account.workspaceId, new Date(Date.now() + 21 * DAY))).claimed).toEqual([]);
+    });
+
+    it('checks the ledger first: a member\'s week is counted once, and a week with nothing to report is recorded so (issue #106 item 1)', async () => {
+        const { account } = await idleAuthor({ weekly: true });
+        await setPreferenceByToken(signUnsubscribe({ userId: account.userId, category: 'SESSION_REMINDER' }), false);
+        // Two weeks on, last week held nothing of theirs (everything above was saved this week). Seen an hour past its
+        // end, the week can no longer change.
+        const week = lastFullWeek(new Date(Date.now() + 14 * DAY));
+        const at = (offsetMs: number) => new Date(week.to.getTime() + offsetMs);
+        const progress = jest.spyOn(LifecycleEmailRepository, 'progress');
+        try {
+            // Within the settle margin it is counted, and NOT recorded: a save begun before the week ended may still land in it.
+            expect((await dispatchWorkspace(account.workspaceId, at(LIFECYCLE_WEEK_SETTLE_MS - 60_000))).claimed).toEqual([]);
+            expect(progress).toHaveBeenCalledTimes(1);
+            expect(await rowsOf(account.workspaceId)).toEqual([]);
+
+            // Past it: counted once more, found empty, recorded as such — settled, never queued, never sent.
+            expect((await dispatchWorkspace(account.workspaceId, at(60 * 60 * 1000))).claimed).toEqual([]);
+            expect(progress).toHaveBeenCalledTimes(2);
+            expect(await rowsOf(account.workspaceId)).toMatchObject([{ category: 'WEEKLY_PROGRESS', periodKey: week.periodKey, status: 'SKIPPED', reason: 'NO_ACTIVITY' }]);
+
+            // Every later tick of the week finds the period in the ledger and counts nothing.
+            for (const hours of [2, 3, 30, 160]) expect((await dispatchWorkspace(account.workspaceId, at(hours * 60 * 60 * 1000))).claimed).toEqual([]);
+            expect(progress).toHaveBeenCalledTimes(2);
+            expect(await rowsOf(account.workspaceId)).toHaveLength(1);
+        } finally {
+            progress.mockRestore();
+        }
+
+        // A week WITH something to report is claimed once and not counted again either (the ledger first).
+        const busy = await idleAuthor({ weekly: true });
+        await setPreferenceByToken(signUnsubscribe({ userId: busy.account.userId, category: 'SESSION_REMINDER' }), false);
+        const busyWeek = lastFullWeek(new Date(Date.now() + 7 * DAY));
+        const counted = jest.spyOn(LifecycleEmailRepository, 'progress');
+        try {
+            expect((await dispatchWorkspace(busy.account.workspaceId, new Date(busyWeek.to.getTime() + 60 * 60 * 1000))).claimed).toHaveLength(1);
+            expect((await dispatchWorkspace(busy.account.workspaceId, new Date(busyWeek.to.getTime() + 2 * 60 * 60 * 1000))).claimed).toEqual([]);
+            expect(counted).toHaveBeenCalledTimes(1);
+        } finally {
+            counted.mockRestore();
+        }
+    });
+
+    it('pages through every member, a bounded page a tick, and says when it cut (issue #106 item 2)', async () => {
+        const owner = await createAccount();
+        const extra = 3;
+        const joined = new Date(Date.now() - (REMINDER_IDLE_DAYS + 1) * DAY);
+        const memberIds: string[] = [];
+        for (let i = 0; i < LIFECYCLE_MEMBERS_PER_TICK + extra; i++) {
+            const user = await createBareUser(uniqueEmail(`page-${i}`));
+            await addMember(owner.workspaceId, user.id, 'READER');
+            await setEmailPreference(userCtx(user.id), { category: 'SESSION_REMINDER', subscribed: true });
+            memberIds.push(user.id);
+        }
+        await runWithoutRls({ reason: 'test' }, (db) => db.workspaceMembership.updateMany({ where: { workspaceId: owner.workspaceId }, data: { createdAt: joined } }));
+        const cursorOf = () => runWithoutRls({ reason: 'test' }, (db) => db.jobCursor.findUnique({ where: { name: lifecycleMembersCursorName(owner.workspaceId) } }));
+        const remindedUsers = async () => (await rowsOf(owner.workspaceId)).filter((r) => r.category === 'SESSION_REMINDER').map((r) => r.userId).sort();
+        const now = new Date();
+
+        // The first tick takes a page (the owner's membership, the oldest id, is in it and receives nothing) and says it
+        // cut: the rest are its cursor's.
+        const first = await dispatchWorkspace(owner.workspaceId, now);
+        expect(first.membersContinued).toBe(true);
+        expect(first.claimed).toHaveLength(LIFECYCLE_MEMBERS_PER_TICK - 1);
+        expect(await cursorOf()).not.toBeNull();
+
+        // The next tick serves the members past the cursor — nobody beyond the first page is skipped — and wraps.
+        const second = await dispatchWorkspace(owner.workspaceId, now);
+        expect(second.membersContinued).toBe(false);
+        expect(second.claimed).toHaveLength(extra + 1);
+        expect(await remindedUsers()).toEqual([...memberIds].sort());
+        expect(await cursorOf()).toBeNull();
+
+        // Wrapped to the start: the first page again, its reminders already in the ledger.
+        const third = await dispatchWorkspace(owner.workspaceId, now);
+        expect(third).toMatchObject({ claimed: [], membersContinued: true });
+
+        // The dispatcher counts the workspace it cut: never silent.
+        const queued: unknown[] = [];
+        let continued = 0;
+        for (let tick = 0; tick < 50 && continued === 0; tick++) {
+            continued += (await runLifecycleEmailDispatch({ enqueue: async (p) => void queued.push(p), onlyWorkspaces: new Set([owner.workspaceId]), now })).membersContinued;
+        }
+        expect(continued).toBe(1);
     });
 
     it('records a failed send and never retries it', async () => {

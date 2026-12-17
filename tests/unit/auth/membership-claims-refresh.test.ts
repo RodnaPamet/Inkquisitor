@@ -43,6 +43,7 @@ function tokenReadAt(readAt: number | undefined): JWT {
         userId: 'user-1',
         userSessionId: 's'.repeat(32),
         sessionVersion: 0,
+        email: 'stored@example.com',
         memberships: [{ slug: 'old', workspaceId: 'ws-old', role: 'OWNER' }],
         membershipsTruncated: false,
         claimsReadAt: readAt,
@@ -54,7 +55,7 @@ const fresh = () => now() - 10;
 
 beforeEach(() => {
     findUnique.mockReset();
-    findUnique.mockResolvedValue({ sessionVersion: 0, memberships: [membership('new')] });
+    findUnique.mockResolvedValue({ email: 'stored@example.com', sessionVersion: 0, memberships: [membership('new')] });
     verifySession.mockReset();
     verifySession.mockResolvedValue({ status: 'active', userId: 'user-1', sessionVersion: 0 });
 });
@@ -75,6 +76,8 @@ describe('the jwt callback re-reads membership claims by age (#12)', () => {
         expect(findUnique).toHaveBeenCalledTimes(1);
         expect(token.memberships).toEqual([{ slug: 'new', workspaceId: 'ws-new', role: 'OWNER' }]);
         expect(token.claimsReadAt).toBeGreaterThanOrEqual(before);
+        // The address is read with them: the account's stored one (issue #106 item 6).
+        expect(findUnique.mock.calls[0][0].select).toMatchObject({ email: true });
         // Now fresh: the next pass reads nothing.
         await runWritingSessionCookie(() => jwt({ token }));
         expect(findUnique).toHaveBeenCalledTimes(1);
@@ -183,8 +186,10 @@ describe('the pieces', () => {
 
     it('refreshMembershipClaims takes its reader and never adopts the stored version', async () => {
         const token = tokenReadAt(stale());
-        const read = jest.fn().mockResolvedValue({ memberships: [], membershipsTruncated: false, sessionVersion: 0 });
+        const read = jest.fn().mockResolvedValue({ email: 'changed@example.com', memberships: [], membershipsTruncated: false, sessionVersion: 0 });
         await expect(refreshMembershipClaims(token, { force: false, writesCookie: true, nowSeconds: now() }, read)).resolves.toBe('refreshed');
+        // A refresh carries the account's stored address onto the token (issue #106 item 6).
+        expect(token.email).toBe('changed@example.com');
         expect(read).toHaveBeenCalledWith('user-1');
         await expect(refreshMembershipClaims(token, { force: false, writesCookie: true }, read)).resolves.toBe('fresh');
         await expect(refreshMembershipClaims(tokenReadAt(stale()), { force: false, writesCookie: false }, read)).resolves.toBe('not-written');

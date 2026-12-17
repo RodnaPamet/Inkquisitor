@@ -3,6 +3,8 @@
  * credential, the sign-in error mapping, the providers.
  */
 import { generateKeyPairSync } from 'node:crypto';
+// NextAuth 4's own cookie table, by file (its exports map leaves it out): what `core/init.js` merges our `cookies` over.
+import { defaultCookies } from '../../../node_modules/next-auth/core/lib/cookie';
 import { authSecret, DEV_FALLBACK_AUTH_SECRET } from '@/lib/auth/auth-secret';
 import { carriesCredential } from '@/lib/auth/credential-post';
 import { signInErrorKey } from '@/components/auth/sign-in-errors';
@@ -142,7 +144,7 @@ describe('providers (sign-in is social only, owner decision 2026-12-10)', () => 
         expect(fetched).not.toHaveBeenCalled();
     });
 
-    it('Apple presents a client secret minted from its key, and its PKCE cookie can ride Apple\'s cross-site POST', () => {
+    it('Apple presents a client secret minted from its key, and every auth cookie stays SameSite=Lax (issue #106 item 5)', () => {
         process.env.APPLE_CLIENT_ID = 'com.example.web';
         process.env.APPLE_TEAM_ID = 'TEAM123456';
         process.env.APPLE_KEY_ID = 'KEY1234567';
@@ -153,8 +155,14 @@ describe('providers (sign-in is social only, owner decision 2026-12-10)', () => 
         const [header, payload] = apple.options.clientSecret.split('.').slice(0, 2).map((part) => JSON.parse(Buffer.from(part, 'base64url').toString()) as Record<string, unknown>);
         expect(header).toEqual({ alg: 'ES256', kid: 'KEY1234567', typ: 'JWT' });
         expect(payload).toMatchObject({ iss: 'TEAM123456', sub: 'com.example.web', aud: 'https://appleid.apple.com' });
-        expect(authOptions.cookies?.pkceCodeVerifier?.options).toMatchObject({ sameSite: 'none', secure: true, httpOnly: true });
-        // Without Apple, next-auth's own cookie defaults stand.
+        // NextAuth 4 has ONE cookie table for every provider (core/init.js merges `authOptions.cookies` over its
+        // defaults once): a SameSite=None cookie for Apple would be SameSite=None for Google and Microsoft too. Apple's
+        // cross-site form POST is relayed same-origin instead, so no override exists, with Apple configured or not.
+        expect(authOptions.cookies).toBeUndefined();
+        for (const secure of [true, false]) {
+            const table = { ...defaultCookies(secure), ...authOptions.cookies };
+            for (const [name, cookie] of Object.entries(table)) expect([name, cookie.options.sameSite]).toEqual([name, 'lax']);
+        }
         for (const v of VARS) delete process.env[v];
         expect(load().authOptions.cookies).toBeUndefined();
     });

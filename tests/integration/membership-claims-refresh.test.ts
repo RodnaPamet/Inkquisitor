@@ -6,7 +6,7 @@
  * not list the workspace until the restore's update reads it.
  */
 import type { JWT } from 'next-auth/jwt';
-import type { Account, User } from 'next-auth';
+import type { Account, Session, User } from 'next-auth';
 import { prisma } from '@/lib/db';
 import { authOptions } from '@/auth';
 import { MEMBERSHIP_CLAIMS_MAX_AGE_SECONDS } from '@/lib/auth/claims-age';
@@ -43,6 +43,29 @@ const slugs = (token: JWT) => (token.memberships ?? []).map((m) => m.slug).sort(
 async function markDeleted(workspaceId: string) {
     await runWithoutRls({ reason: 'test' }, (db) => db.$executeRaw`UPDATE "Workspace" SET "deletedAt" = now() AT TIME ZONE 'UTC' WHERE "id" = ${workspaceId}`);
 }
+
+it('the session carries the account\'s STORED address, never the one the provider answered with (issue #106 item 6)', async () => {
+    const me = await createAccount();
+    // The provider's profile names another address (a linked identity, a relay address, one changed at the provider):
+    // NextAuth copies it onto the token before the callback runs.
+    const providerAddress = `provider-${me.userId}@relay.example.com`;
+    let token = await jwt({
+        token: { email: providerAddress, sub: me.userId },
+        user: { id: me.userId, email: providerAddress },
+        account: await providerAccountFor(me.userId),
+        trigger: 'signIn',
+    });
+    expect(token.email).toBe(me.email);
+    const session = await (authOptions.callbacks!.session as unknown as (p: { session: Session; token: JWT }) => Promise<Session>)({ session: { expires: '' } as Session, token });
+    expect(session.user.email).toBe(me.email);
+    expect(JSON.stringify(token)).not.toContain(providerAddress);
+
+    // The stored address is read again with the claims (an update, or a stale pass on the session route).
+    const stored = `stored-${me.userId}@example.com`;
+    await runWithoutRls({ reason: 'test' }, (db) => db.user.update({ where: { id: me.userId }, data: { email: stored } }));
+    token = await update(token);
+    expect(token.email).toBe(stored);
+});
 
 it('a sign-in stamps the read time', async () => {
     const a = await createAccount();

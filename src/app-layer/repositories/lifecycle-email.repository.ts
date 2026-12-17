@@ -79,9 +79,28 @@ export const LifecycleEmailRepository = {
         return db.lifecycleEmail.findMany({ where: { workspaceId, status: 'QUEUED', createdAt: { lt: before } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take, select: ROW });
     },
 
-    /** The members a lifecycle email may be about, oldest first (app_user reads a user's id, name and email only). */
-    members(db: Db, workspaceId: string, take: number) {
-        return db.workspaceMembership.findMany({ where: { workspaceId }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take, select: MEMBER_SELECT });
+    /**
+     * A page of the members a lifecycle email may be about (issue #106 item 2): in membership id order, after `afterId`
+     * (`''` is the start), at most `take` (the caller asks one more, so a cut is a fact it holds). Read through the
+     * unique `[workspaceId, id]`. app_user reads a user's id, name and email only.
+     */
+    membersAfter(db: Db, workspaceId: string, afterId: string, take: number) {
+        return db.workspaceMembership.findMany({
+            where: { workspaceId, ...(afterId ? { id: { gt: afterId } } : {}) },
+            orderBy: { id: 'asc' },
+            take,
+            select: { id: true, ...MEMBER_SELECT },
+        });
+    },
+
+    /**
+     * Record that a member's week held nothing to report (issue #106 item 1): a SETTLED row (SKIPPED, NO_ACTIVITY), so
+     * later ticks of the week find the period in the ledger and count nothing again. Never queued, never sent. A week
+     * already holding a row (claimed, or recorded before) is left as it is.
+     */
+    async recordNothingToReport(db: Db, key: { workspaceId: string; userId: string; category: LifecycleEmailCategory; periodKey: string }, at: Date): Promise<boolean> {
+        const made = await db.lifecycleEmail.createMany({ data: [{ ...key, status: 'SKIPPED', reason: 'NO_ACTIVITY' satisfies LifecycleEmailReason, settledAt: at }], skipDuplicates: true });
+        return made.count === 1;
     },
 
     membership(db: Db, workspaceId: string, userId: string) {

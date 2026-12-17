@@ -133,7 +133,7 @@ describe('during the 30 days (decision B)', () => {
         expect(await prisma.userSession.count({ where: { userId: a.userId, revokedAt: { not: null } } })).toBe(0);
         // ... the deleted workspace is simply missing from the claims and the gate, the other one is not...
         const claims = await readMembershipClaims(a.userId);
-        expect(claims).toEqual({ memberships: [{ slug: b.workspaceSlug, workspaceId: b.workspaceId, role: 'EDITOR' }], membershipsTruncated: false, sessionVersion: before!.sessionVersion });
+        expect(claims).toEqual({ email: a.email, memberships: [{ slug: b.workspaceSlug, workspaceId: b.workspaceId, role: 'EDITOR' }], membershipsTruncated: false, sessionVersion: before!.sessionVersion });
         expect(await resolveWorkspaceMembership(a.userId, a.workspaceSlug)).toBeNull();
         expect(await resolveWorkspaceMembership(a.userId, b.workspaceSlug)).toMatchObject({ workspaceId: b.workspaceId, role: 'EDITOR' });
         // ... and the other workspace takes their work as before.

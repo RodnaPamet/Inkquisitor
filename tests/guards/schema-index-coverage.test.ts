@@ -144,7 +144,26 @@ const LIST_QUERY_INDEXES: readonly ListQueryIndex[] = [
     { model: 'AiCallLog', fields: ['workspaceId', 'bookId'], justification: 'a book’s calls grouped by feature, tier and outcome: the AI-use record (Phase 7.4)' },
     { model: 'WorkspaceMembership', fields: ['userId'], justification: 'a person’s workspaces' },
     { model: 'WorkspaceMembership', fields: ['workspaceId', 'userId'], justification: 'a workspace’s members' },
+    { model: 'WorkspaceMembership', fields: ['workspaceId', 'id'], justification: 'the lifecycle email dispatcher’s pages of a workspace’s members, in id order after its member cursor (issue #106 item 2)' },
     { model: 'UserSession', fields: ['userId', 'revokedAt'], justification: 'a person’s live sessions' },
+];
+
+/**
+ * The author-led indexes a member's activity is read through (issue #106 item 1): the weekly note's three counts
+ * (`LifecycleEmailRepository.progress`) and the reminder's idle clock (`lastSaveAt`) filter each table by workspace and
+ * author over a time window, every hour for every opted-in member. Counts and raw SQL, so Layer C's list scan does not
+ * see them: they are curated here, and each must exist exactly.
+ */
+const AUTHOR_ACTIVITY_INDEXES: readonly ListQueryIndex[] = [
+    { model: 'Answer', fields: ['workspaceId', 'answeredById', 'createdAt'], justification: 'the weekly note’s questions answered; the idle clock' },
+    { model: 'BibleEntryVersion', fields: ['workspaceId', 'authorId', 'createdAt'], justification: 'the weekly note’s bible changes; the idle clock' },
+    { model: 'SceneVersion', fields: ['workspaceId', 'authorId', 'createdAt'], justification: 'the weekly note’s scenes saved; the idle clock' },
+    { model: 'BibleRelationVersion', fields: ['workspaceId', 'authorId', 'createdAt'], justification: 'the idle clock' },
+    { model: 'SceneNoteVersion', fields: ['workspaceId', 'authorId', 'createdAt'], justification: 'the idle clock' },
+    { model: 'SceneCardVersion', fields: ['workspaceId', 'authorId', 'createdAt'], justification: 'the idle clock' },
+    { model: 'MapSnapshot', fields: ['workspaceId', 'createdById', 'createdAt'], justification: 'the idle clock' },
+    { model: 'MaterialAnswer', fields: ['workspaceId', 'createdById', 'createdAt'], justification: 'the idle clock' },
+    { model: 'MaterialVersion', fields: ['workspaceId', 'createdById', 'createdAt'], justification: 'the idle clock' },
 ];
 
 /** Models read by a list query whose index the model's leading ones already give, → why. */
@@ -265,6 +284,18 @@ describe('Layer C: the index of every list query exists, exactly', () => {
     });
     it('every curated entry says why', () => {
         expect(LIST_QUERY_INDEXES.filter((i) => i.justification.trim().length < 10)).toEqual([]);
+    });
+});
+
+describe('the author activity a lifecycle email reads stands on author-led indexes (issue #106 item 1)', () => {
+    it('every curated index is declared, exactly', () => {
+        expect(listIndexViolations(AUTHOR_ACTIVITY_INDEXES, MODEL_BY_NAME)).toEqual([]);
+    });
+    it('the activity reads name exactly these tables (a new kind of save joins the list with its index)', () => {
+        const repo = fs.readFileSync(path.join(REPO_ROOT, 'src/app-layer/repositories/lifecycle-email.repository.ts'), 'utf8');
+        const sqlTables = new Set([...repo.matchAll(/FROM "([A-Za-z]+)" [a-z]\b/g)].map((m) => m[1]).filter((t) => t !== 'Book'));
+        const counted = new Set([...repo.matchAll(/\bdb\.([a-z][A-Za-z]+)\.count\(/g)].map((m) => m[1][0].toUpperCase() + m[1].slice(1)).filter((t) => t !== 'Workspace'));
+        expect([...new Set([...sqlTables, ...counted])].sort()).toEqual([...new Set(AUTHOR_ACTIVITY_INDEXES.map((i) => i.model))].sort());
     });
 });
 
