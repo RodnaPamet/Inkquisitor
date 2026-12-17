@@ -59,7 +59,7 @@ function instructions(src: string): { op: string; args: string }[] {
         });
 }
 
-type Step = { name?: string; uses?: string; run?: string; with?: Record<string, unknown> };
+type Step = { name?: string; uses?: string; run?: string; env?: Record<string, string>; with?: Record<string, unknown> };
 type Job = {
     name?: string;
     if?: string;
@@ -259,8 +259,8 @@ describe('the publish workflow — weekly, on an upstream digest move and on dis
         expect(`ghcr.io/${wf.env?.IMAGE_NAME}`).toBe(OURS);
         expect(wf.env?.LINE_TAG).toBe('16-alpine');
         const push = job.steps.find((s) => s.name === 'Push the scanned image')?.run ?? '';
-        const pushes = push.split('\n').map((l) => l.trim()).filter((l) => l.startsWith('docker push'));
-        expect(pushes).toEqual(['docker push "${ARCH_TAG}"']);
+        const pushes = push.split('\n').map((l) => l.trim()).filter((l) => l.includes('docker push "'));
+        expect(pushes).toEqual(['if docker push "${ARCH_TAG}" 2>&1 | tee "${LOG}"; then']);
         expect(push.includes('BUILD_TAG="${REGISTRY}/${IMAGE_NAME}:${LINE_TAG}-pgvector${PGVECTOR}-${BUILD_DATE}-${GITHUB_SHA::9}"')).toBe(true);
         expect(push.includes('ARCH_TAG="${BUILD_TAG}-${ARCH}"')).toBe(true);
         const index = wf.jobs['publish-index'].steps.find((s) => s.name === 'Push the index')?.run ?? '';
@@ -290,6 +290,132 @@ describe('the publish workflow — weekly, on an upstream digest move and on dis
         const uses = text.split('\n').filter((l) => /^\s*(- )?uses: /.test(l));
         expect(uses.length).toBeGreaterThan(0);
         for (const l of uses) expect(l.trim()).toMatch(/uses: [a-z0-9-]+\/[a-z0-9-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$/);
+    });
+
+    // GHCR sometimes answers a push `unknown blob` for a layer it has just accepted (the App images workflow's
+    // #119/#130; bed6829's arm64 push here). The push step, run for real from the repository root with a stand-in
+    // `docker` whose push answers from a script: it retries THAT failure alone, asks before every attempt whether the
+    // tag is already published (first write wins), and keeps its two outputs.
+    describe('the push step, against a stand-in docker (unknown blob)', () => {
+        const push = job.steps.find((s) => s.name === 'Push the scanned image')!;
+        let tmp: string;
+        beforeEach(() => {
+            tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ink-postgres-image-push-'));
+            fs.mkdirSync(path.join(tmp, 'bin'));
+            fs.mkdirSync(path.join(tmp, 'published'));
+            // `docker push` answers each line of push-outcomes in turn: ok (publishes), blob (unknown blob),
+            // blob-but-published (fails, yet the manifest landed), other (any other failure).
+            fs.writeFileSync(
+                path.join(tmp, 'bin', 'docker'),
+                `#!/usr/bin/env bash
+S="${tmp}"
+key() { printf '%s' "$1" | tr '/:' '__'; }
+echo "$*" >> "$S/calls"
+case "$1 $2" in
+  "image inspect"|"tag "*) exit 0;;
+  "buildx imagetools") [ -e "$S/published/$(key "$4")" ]; exit;;
+  "push "*)
+    n=$(( $(cat "$S/n" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$S/n"
+    outcome=$(sed -n "\${n}p" "$S/push-outcomes"); outcome=\${outcome:-ok}
+    case "$outcome" in
+      ok) touch "$S/published/$(key "$2")"; echo "digest: sha256:0"; exit 0;;
+      blob) echo "unknown blob" >&2; exit 1;;
+      blob-but-published) touch "$S/published/$(key "$2")"; echo "unknown blob" >&2; exit 1;;
+      *) echo "denied: permission_denied" >&2; exit 1;;
+    esac;;
+esac
+exit 2
+`,
+                { mode: 0o755 },
+            );
+            fs.writeFileSync(path.join(tmp, 'bin', 'sleep'), `#!/usr/bin/env bash\necho "$1" >> "${tmp}/slept"\n`, { mode: 0o755 });
+        });
+        afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
+
+        function run(outcomes: string[], published: string[] = []) {
+            fs.writeFileSync(path.join(tmp, 'push-outcomes'), outcomes.join('\n') + '\n');
+            for (const p of published) fs.writeFileSync(path.join(tmp, 'published', p.replace(/[/:]/g, '_')), '');
+            const r = spawnSync('bash', ['-c', push.run!], {
+                cwd: REPO_ROOT,
+                encoding: 'utf8',
+                env: {
+                    NODE_ENV: 'test',
+                    PATH: `${path.join(tmp, 'bin')}:${process.env.PATH}`,
+                    GITHUB_SHA: 'abcdef1234567890',
+                    ...wf.env,
+                    ...push.env,
+                    ARCH: 'arm64',
+                    BUILD_DATE: '20261217',
+                    RUNNER_TEMP: tmp,
+                    GITHUB_STEP_SUMMARY: path.join(tmp, 'summary'),
+                    GITHUB_OUTPUT: path.join(tmp, 'output'),
+                },
+            });
+            const read = (f: string) => (fs.existsSync(path.join(tmp, f)) ? fs.readFileSync(path.join(tmp, f), 'utf8') : '');
+            const calls = read('calls').trim().split('\n').filter(Boolean);
+            return {
+                status: r.status,
+                pushes: calls.filter((c) => c.startsWith('push ')),
+                summary: read('summary'),
+                output: read('output'),
+                slept: read('slept').trim().split('\n').filter(Boolean),
+            };
+        }
+        const PGVECTOR = PGVECTOR_VERSION.slice(1);
+        const BUILD_TAG = `${OURS}:16-alpine-pgvector${PGVECTOR}-20261217-abcdef123`;
+        const ARCH_TAG = `${BUILD_TAG}-arm64`;
+        const OUTPUTS = `pgvector=${PGVECTOR}\nbuild_tag=${BUILD_TAG}\n`;
+
+        it('pushes once when nothing fails, and names the build', () => {
+            const r = run([]);
+            expect(r.status).toBe(0);
+            expect(r.pushes).toEqual([`push ${ARCH_TAG}`]);
+            expect(r.slept).toEqual([]);
+            expect(r.output).toBe(OUTPUTS);
+            expect(r.summary).toContain(`| \`${ARCH_TAG}\` | pushed (attempt 1) |`);
+        });
+
+        it('retries a push that ended `unknown blob`, backing off, and publishes', () => {
+            const r = run(['blob', 'blob', 'ok']);
+            expect(r.status).toBe(0);
+            expect(r.pushes).toEqual([`push ${ARCH_TAG}`, `push ${ARCH_TAG}`, `push ${ARCH_TAG}`]);
+            expect(r.slept).toEqual(['20', '40']);
+            expect(r.summary).toContain(`| \`${ARCH_TAG}\` | pushed (attempt 3) |`);
+            expect(r.output).toBe(OUTPUTS);
+        });
+
+        it(`stops after PUSH_ATTEMPTS (${push.env?.PUSH_ATTEMPTS}) attempts`, () => {
+            expect(push.env?.PUSH_ATTEMPTS).toBe('3');
+            const r = run(['blob', 'blob', 'blob', 'ok']);
+            expect(r.status).toBe(1);
+            expect(r.pushes).toEqual([`push ${ARCH_TAG}`, `push ${ARCH_TAG}`, `push ${ARCH_TAG}`]);
+            expect(r.output).toBe('');
+        });
+
+        it('never retries any other failure', () => {
+            const r = run(['other']);
+            expect(r.status).toBe(1);
+            expect(r.pushes).toEqual([`push ${ARCH_TAG}`]);
+            expect(r.slept).toEqual([]);
+            expect(r.output).toBe('');
+        });
+
+        it('asks again before a retry, and keeps a tag that is published by then rather than push over it', () => {
+            const r = run(['blob-but-published', 'ok']);
+            expect(r.status).toBe(0);
+            expect(r.pushes).toEqual([`push ${ARCH_TAG}`]);
+            expect(r.summary).toContain(`| \`${ARCH_TAG}\` | already published: kept |`);
+            expect(r.output).toBe(OUTPUTS);
+        });
+
+        it('pushes nothing over a tag published before the step', () => {
+            const r = run([], [ARCH_TAG]);
+            expect(r.status).toBe(0);
+            expect(r.pushes).toEqual([]);
+            expect(r.summary).toContain(`| \`${ARCH_TAG}\` | already published: kept |`);
+            expect(r.summary).not.toContain('pushed');
+            expect(r.output).toBe(OUTPUTS);
+        });
     });
 });
 
