@@ -792,6 +792,15 @@ src/components/interview/stream-retry.ts → the interview page's bounded wait f
 docs/operations/{dast,load-test}.md; tests/unit/{dast-workflow,load-test-harness}.test.ts; tests/e2e/load-smoke.spec.ts
 ```
 
+Issues #120 and #121 (page payloads) added:
+
+```
+src/lib/i18n/                → pick-messages (pick and deep-merge), client-messages (<ClientMessages>: a segment's own paths), merge-messages
+src/lib/auth/entry-redirect.ts, src/app/api/entry/route.ts → the signed-in entry redirects as bare 307s (the proxy's rewrite)
+src/app-layer/usecases/entry-redirect.ts → where /, /login, /signup and /w/<slug> send a signed-in viewer (pages and route alike)
+tests/helpers/client-namespaces.ts, tests/guards/client-message-namespaces.test.ts → each segment's namespaces, derived from its import graph
+```
+
 ## Rules every change obeys
 
 These are `docs/ROADMAP.md` section 3, restated. The roadmap is authoritative
@@ -3252,7 +3261,27 @@ has the design. Reach for the primitives, never hand-roll a replacement:
   Muted, not subtle, text on cards (contrast; the E2E axe pass checks it).
 - **UI strings** go through next-intl (`useTranslations`), from
   `messages/en.json`; the locale is a cookie (`inkquisitor_locale`), no URL
-  routing. Add only keys something reads.
+  routing. Add only keys something reads. THE BROWSER GETS ONLY WHAT ITS TREE READS (#120): the root
+  provider passes `{}` (and its own `commandPalette`, `common`, `shortcuts`),
+  and every page or layout whose client tree calls `useTranslations` wraps its
+  render in `<ClientMessages namespaces={[…]}>` naming EXACTLY the paths that
+  tree reads and no enclosing layout passes. `client-message-namespaces.test.ts`
+  derives them from the import graph and fails on a missing or a spare path;
+  its message is the list to paste. Never pass the whole catalogue to a client
+  provider, and never read a namespace in a client component for one string a
+  server parent could hand down as text (the book board's page titles,
+  `bookAreaLabels`). A signed-in viewer's `/`, `/login`, `/signup` and
+  `/w/<slug>` are answered by `/api/entry` with a bare 307, which the proxy
+  rewrites to (#121), for DOCUMENT requests only (`isDocumentRequest`:
+  `Sec-Fetch-Dest`, since Next strips `rsc` and `_rsc` before the proxy runs;
+  a router fetch that followed the 307 lost its navigation). The target is in the proxy-set `x-inkquisitor-entry`
+  header, never the query, which a rewritten route handler cannot see. The
+  route asks the pages' own usecases and, finding no session or failing to
+  ask, sends the page back with the `?entry=page` marker, which the proxy never
+  rewrites (in the URL, not a cookie, so a client that stores none cannot loop).
+  Its `redirect()` stays the backstop; a new signed-in
+  redirect page joins `entryTargetOf` rather than rendering a shell to throw
+  from.
 - **Icons**: lucide-react or the package's own set. The Nucleo set inflect
   uses is licensed only for inflect and is not carried.
 

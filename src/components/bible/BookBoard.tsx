@@ -61,8 +61,11 @@ import { planAllows, planUnlocking } from '@/lib/billing/plans';
 import { OnboardingTour } from '@/components/onboarding/OnboardingTour';
 import type { BookTourView } from '@/app-layer/usecases/onboarding';
 import type { PlanAccess } from '@/lib/billing/view';
+import type { BookAreaLabels } from '@/lib/bible/book-areas';
 
 export interface BookBoardProps {
+    /** The links' labels: each page's own title, read on the server (issue #120). */
+    areaLabels: BookAreaLabels;
     workspaceSlug: string;
     book: BookView;
     kinds: KindSummary[];
@@ -84,21 +87,14 @@ export interface BookBoardProps {
     canShare?: boolean;
 }
 
-export function BookBoard({ workspaceSlug, book, kinds, board, canEdit, canDeleteBook = false, canExport = false, canExportBible = false, planAccess = null, tour = null, canSeeComments = false, canShare = false }: BookBoardProps) {
+export function BookBoard({ areaLabels, workspaceSlug, book, kinds, board, canEdit, canDeleteBook = false, canExport = false, canExportBible = false, planAccess = null, tour = null, canSeeComments = false, canShare = false }: BookBoardProps) {
     const t = useTranslations('bible.board');
     const tStage = useTranslations('bible.stage');
     const tTransfer = useTranslations('bible.transfer');
     const tDelete = useTranslations('bible.deleteBook');
     const tInterview = useTranslations('interview.launch');
     const tSetup = useTranslations('interview.setup');
-    const tResearch = useTranslations('research');
     const tManuscript = useTranslations('manuscript.outline');
-    const tSources = useTranslations('sources');
-    const tContinuity = useTranslations('continuity');
-    const tInterrogation = useTranslations('interrogation');
-    const tReadiness = useTranslations('readiness');
-    const tExports = useTranslations('exports');
-    const tMaterials = useTranslations('materials');
     const tCanvas = useTranslations('canvas.kinds');
     const tSample = useTranslations('onboarding.sample');
     const tCollab = useTranslations('collaboration.nav');
@@ -130,16 +126,16 @@ export function BookBoard({ workspaceSlug, book, kinds, board, canEdit, canDelet
                     <div className="flex flex-wrap items-center gap-tight">
                         <Link href={APP_ROUTES.readiness(workspaceSlug, book.id)} className={buttonVariants({ variant: 'secondary' })} id="book-readiness">
                             <ClipboardCheck className="size-4" aria-hidden="true" />
-                            {tReadiness('title')}
+                            {areaLabels.readiness}
                         </Link>
                         <Link href={APP_ROUTES.materials(workspaceSlug, book.id)} className={buttonVariants({ variant: 'secondary' })} id="book-materials">
                             <Megaphone className="size-4" aria-hidden="true" />
-                            {tMaterials('title')}
+                            {areaLabels.materials}
                         </Link>
                         {canExport ? (
                             <Link href={APP_ROUTES.exports(workspaceSlug, book.id)} className={buttonVariants({ variant: 'secondary' })} id="book-exports">
                                 <FileDown className="size-4" aria-hidden="true" />
-                                {tExports('title')}
+                                {areaLabels.exports}
                             </Link>
                         ) : null}
                         {canSeeComments ? (
@@ -164,23 +160,23 @@ export function BookBoard({ workspaceSlug, book, kinds, board, canEdit, canDelet
                         </Link>
                         <Link href={APP_ROUTES.research(workspaceSlug, book.id)} className={buttonVariants({ variant: 'secondary' })} id="book-research">
                             <Search className="size-4" aria-hidden="true" />
-                            {tResearch('title')}
+                            {areaLabels.research}
                         </Link>
                         <Link href={APP_ROUTES.bookSources(workspaceSlug, book.id)} className={buttonVariants({ variant: 'secondary' })} id="book-sources">
                             <Library className="size-4" aria-hidden="true" />
-                            {tSources('title')}
+                            {areaLabels.sources}
                         </Link>
                         <Link href={APP_ROUTES.bookFacts(workspaceSlug, book.id)} className={buttonVariants({ variant: 'secondary' })} id="book-facts">
                             <BookOpenCheck className="size-4" aria-hidden="true" />
-                            {tSources('facts.title')}
+                            {areaLabels.facts}
                         </Link>
                         <Link href={APP_ROUTES.continuity(workspaceSlug, book.id)} className={buttonVariants({ variant: 'secondary' })} id="book-continuity">
                             <GitCompareArrows className="size-4" aria-hidden="true" />
-                            {tContinuity('title')}
+                            {areaLabels.continuity}
                         </Link>
                         <Link href={APP_ROUTES.interrogate(workspaceSlug, book.id)} className={buttonVariants({ variant: 'secondary' })} id="book-interrogate">
                             <Crosshair className="size-4" aria-hidden="true" />
-                            {tInterrogation('title')}
+                            {areaLabels.interrogate}
                         </Link>
                         {STORY_MAP_KINDS.map((kind) => (
                             <Link

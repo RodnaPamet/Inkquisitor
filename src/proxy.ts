@@ -32,11 +32,19 @@
  *      a revoked session there. A capped claim list defers a miss to that
  *      server check.
  *
- *   3. Every response carries `x-request-id`: the caller's own when it has the
+ *   3. THE ENTRY REDIRECTS (issue #121). A document request for `/`, `/login` or `/signup` that carries a
+ *      session token, and every `/w/<slug>` (after the gate), is REWRITTEN to `GET /api/entry`, which answers a
+ *      bare 307 from the database's answer instead of a page whose render throws `redirect()` after its layout
+ *      has streamed (`src/lib/auth/entry-redirect.ts`). A marker query parameter (`?entry=page`) lets a page
+ *      render once the route found no session behind the token, or could not ask: a marked request is never
+ *      rewritten, so the round trip ends whatever the client stores. It decides nothing about access: the route
+ *      asks the database.
+ *
+ *   4. Every response carries `x-request-id`: the caller's own when it has the
  *      safe shape, a new UUID otherwise, forwarded to the handler and named in
  *      every rate-limit log line (issue #7).
  *
- *   4. Every response carries the content-security policy, with a fresh nonce,
+ *   5. Every response carries the content-security policy, with a fresh nonce,
  *      and the security headers (src/lib/security/csp.ts) — the proxy's own
  *      refusals and redirects as well as the routes' answers (Phase 0.H). The
  *      policy and the nonce are also set on the forwarded REQUEST: Next reads
@@ -60,10 +68,13 @@ import { getToken } from 'next-auth/jwt';
 import { classifyEdgeRequest, edgePathSpellings, enforceEdgeRateLimit } from '@/lib/rate-limit/edge-tier';
 import { authSecret } from '@/lib/auth/auth-secret';
 import { checkWorkspaceAccess, workspaceGateTarget } from '@/lib/auth/workspace-gate';
+import { ENTRY_HEADER, entryHeaderValue, entryTargetOf, hasEntryMarker, isDocumentRequest, shouldRewriteEntry } from '@/lib/auth/entry-redirect';
 import { CSP_HEADER, CSP_NONCE_HEADER, applySecurityHeaders, buildCspHeader, generateNonce } from '@/lib/security/csp';
 import { env } from '@/env';
 
 const REQUEST_ID_HEADER = 'x-request-id';
+/** Where the entry pages' requests are rewritten (src/app/api/entry/route.ts). */
+const ENTRY_ROUTE = '/api/entry';
 /** A caller-supplied id is accepted only in this shape, so a header cannot inject into a log line. */
 const REQUEST_ID_SHAPE = /^[A-Za-z0-9._:-]{1,128}$/;
 
@@ -123,7 +134,8 @@ export async function proxy(req: NextRequest): Promise<NextResponse> {
     const pathname = req.nextUrl.pathname;
     const gate = workspaceGateTarget(pathname);
     const api = isApiPath(pathname);
-    const token = gate || api ? await readToken(req) : null;
+    const entry = api ? null : entryTargetOf(req.method, pathname, isDocumentRequest(req.headers));
+    const token = gate || api || entry ? await readToken(req) : null;
     const userId = typeof token?.userId === 'string' ? token.userId : null;
 
     if (api) {
@@ -142,6 +154,15 @@ export async function proxy(req: NextRequest): Promise<NextResponse> {
     headers.set(REQUEST_ID_HEADER, requestId);
     headers.set(CSP_NONCE_HEADER, nonce);
     headers.set(CSP_HEADER, s.csp);
+    // Only the proxy names an entry page to the entry route; a value a client sent is never forwarded.
+    headers.delete(ENTRY_HEADER);
+
+    if (entry && shouldRewriteEntry(entry, userId !== null, hasEntryMarker(req.nextUrl.searchParams))) {
+        const url = req.nextUrl.clone();
+        url.pathname = ENTRY_ROUTE;
+        headers.set(ENTRY_HEADER, entryHeaderValue(entry));
+        return stamp(NextResponse.rewrite(url, { request: { headers } }), s);
+    }
     return stamp(NextResponse.next({ request: { headers } }), s);
 }
 

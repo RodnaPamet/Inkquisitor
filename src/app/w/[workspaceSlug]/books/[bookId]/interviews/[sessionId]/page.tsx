@@ -9,6 +9,7 @@ import { bookEditAccess } from '@/app-layer/usecases/book-writability';
 import { listEditorQuestions } from '@/app-layer/usecases/editor-questions';
 import { EditorQuestionsPanel } from '@/components/collaboration/EditorQuestionsPanel';
 import { fieldDefsFor } from '@/lib/bible/ui-model';
+import { ClientMessages } from '@/lib/i18n/client-messages';
 
 export const dynamic = 'force-dynamic';
 
@@ -47,20 +48,42 @@ export default async function InterviewPage({ params }: { params: Promise<{ work
             reconcileAttention={reconcileAttention}
         />
     );
-    if (!queue) return session;
     return (
-        <div className="space-y-section">
-            {session}
-            <EditorQuestionsPanel
-                workspaceSlug={ctx.workspaceSlug}
-                bookId={book.id}
-                sessionId={interview.session.id}
-                elements={askable}
-                canAsk={ctx.permissions.interview.ask && interview.session.status !== 'COMPLETED' && interview.session.status !== 'STOPPED'}
-                initial={queue.questions}
-                waitingAfterEnd={queue.waitingAfterEnd}
-                scope={queue.scope}
-            />
-        </div>
+        <ClientMessages
+            namespaces={[
+                'ai',
+                'billing',
+                'collaboration.editorQuestions',
+                'interview.card',
+                'interview.errors',
+                'interview.kinds',
+                'interview.panel',
+                'interview.personas',
+                'interview.scope',
+                'interview.session',
+                'interview.status',
+                'interview.stop',
+                'ui.combobox',
+                'ui.recordStepper',
+            ]}
+        >
+            {queue ? (
+                <div className="space-y-section">
+                    {session}
+                    <EditorQuestionsPanel
+                        workspaceSlug={ctx.workspaceSlug}
+                        bookId={book.id}
+                        sessionId={interview.session.id}
+                        elements={askable}
+                        canAsk={ctx.permissions.interview.ask && interview.session.status !== 'COMPLETED' && interview.session.status !== 'STOPPED'}
+                        initial={queue.questions}
+                        waitingAfterEnd={queue.waitingAfterEnd}
+                        scope={queue.scope}
+                    />
+                </div>
+            ) : (
+                session
+            )}
+        </ClientMessages>
     );
 }

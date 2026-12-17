@@ -4,6 +4,7 @@ import { getTranslations } from 'next-intl/server';
 import { DeletedBooksList } from '@/components/bible/DeletedBooksList';
 import { getWorkspacePageCtx } from '@/app-layer/context';
 import { listDeletedBooks } from '@/app-layer/usecases/books';
+import { ClientMessages } from '@/lib/i18n/client-messages';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,5 +24,9 @@ export default async function DeletedBooksPage({ params }: { params: Promise<{ w
     const { ctx } = await getWorkspacePageCtx(workspaceSlug);
     if (!ctx.permissions.books.delete) notFound();
     const { books, truncated } = await listDeletedBooks(ctx);
-    return <DeletedBooksList workspaceSlug={ctx.workspaceSlug} books={books} truncated={truncated} />;
+    return (
+        <ClientMessages namespaces={['bible.deletedBooks', 'bible.errors', 'billing']}>
+            <DeletedBooksList workspaceSlug={ctx.workspaceSlug} books={books} truncated={truncated} />
+        </ClientMessages>
+    );
 }

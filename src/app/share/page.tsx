@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
 import { SharedBook } from '@/components/collaboration/SharedBook';
+import { ClientMessages } from '@/lib/i18n/client-messages';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,8 +18,10 @@ export async function generateMetadata(): Promise<Metadata> {
  */
 export default function SharePage() {
     return (
-        <main id="shared-book" className="mx-auto w-full max-w-4xl space-y-section px-6 py-page">
-            <SharedBook />
-        </main>
+        <ClientMessages namespaces={['canvas', 'collaboration.shared']}>
+            <main id="shared-book" className="mx-auto w-full max-w-4xl space-y-section px-6 py-page">
+                <SharedBook />
+            </main>
+        </ClientMessages>
     );
 }

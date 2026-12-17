@@ -2,13 +2,14 @@ import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
 import { cookies, headers } from 'next/headers';
 import { NextIntlClientProvider } from 'next-intl';
-import { getLocale, getMessages } from 'next-intl/server';
+import { getLocale } from 'next-intl/server';
 import { PRODUCT_DESCRIPTION, PRODUCT_NAME } from '@/lib/product';
 // The theme constants come from the SERVER-SAFE module, never from
 // ThemeProvider ('use client'), whose exports reach a server component as
 // client-reference proxies rather than their string values.
 import { THEME_COOKIE, THEME_INIT_SCRIPT, type Theme } from '@/lib/theme-constants';
 import { CSP_NONCE_HEADER, webpackNonceBridge } from '@/lib/security/csp';
+import { ClientMessages } from '@/lib/i18n/client-messages';
 import { Providers } from './providers';
 import './globals.css';
 
@@ -45,10 +46,15 @@ export const viewport: Viewport = {
  * hides a nonce attribute from the DOM after applying it, so the client sees
  * `nonce=""` where the server rendered the value. Reading the header makes
  * every page dynamic, which a per-request nonce requires anyway.
+ *
+ * THE CATALOGUE IS NOT SENT WHOLE (issue #120). The provider here carries the locale and NO messages; the
+ * `<ClientMessages>` inside it passes the paths the app-wide chrome reads (the palette, the shortcut help, the toast
+ * host's undo toast), and every layout and page below adds the paths its own client components read. React serialises
+ * a client provider's props into the page's data, so the whole catalogue here was in every response, redirects
+ * included. `tests/guards/client-message-namespaces.test.ts` derives each list from the import graph.
  */
 export default async function RootLayout({ children }: { children: ReactNode }) {
     const locale = await getLocale();
-    const messages = await getMessages();
     const cookieTheme = (await cookies()).get(THEME_COOKIE)?.value;
     const initialTheme: Theme = cookieTheme === 'light' || cookieTheme === 'dark' ? cookieTheme : 'dark';
     const nonce = (await headers()).get(CSP_NONCE_HEADER) ?? undefined;
@@ -66,8 +72,10 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
                 )}
             </head>
             <body className="min-h-screen antialiased" suppressHydrationWarning>
-                <NextIntlClientProvider messages={messages} locale={locale}>
-                    <Providers>{children}</Providers>
+                <NextIntlClientProvider messages={{}} locale={locale}>
+                    <ClientMessages namespaces={['commandPalette', 'common', 'shortcuts']}>
+                        <Providers>{children}</Providers>
+                    </ClientMessages>
                 </NextIntlClientProvider>
             </body>
         </html>

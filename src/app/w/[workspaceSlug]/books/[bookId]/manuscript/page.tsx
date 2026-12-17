@@ -5,6 +5,7 @@ import { getWorkspacePageCtx } from '@/app-layer/context';
 import { loadManuscriptPage } from '@/app-layer/usecases/manuscript-pages';
 import { orNotFound } from '@/lib/bible/page-data';
 import { bookEditAccess } from '@/app-layer/usecases/book-writability';
+import { ClientMessages } from '@/lib/i18n/client-messages';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,5 +24,18 @@ export default async function BookManuscriptPage({ params }: { params: Promise<{
     const { ctx } = await getWorkspacePageCtx(workspaceSlug);
     const { canEdit, canDeleteParts } = await bookEditAccess(ctx, bookId);
     const data = await orNotFound(loadManuscriptPage(ctx, bookId));
-    return <ManuscriptPage workspaceSlug={ctx.workspaceSlug} book={{ id: data.book.id, title: data.book.title }} initial={data.outline} canEdit={canEdit} canDelete={canDeleteParts} />;
+    return (
+        <ClientMessages
+            namespaces={[
+                'aiUse',
+                'manuscript.import',
+                'manuscript.outline',
+                'manuscript.proseChecks',
+                'manuscript.reasons',
+                'ui.combobox',
+            ]}
+        >
+            <ManuscriptPage workspaceSlug={ctx.workspaceSlug} book={{ id: data.book.id, title: data.book.title }} initial={data.outline} canEdit={canEdit} canDelete={canDeleteParts} />
+        </ClientMessages>
+    );
 }

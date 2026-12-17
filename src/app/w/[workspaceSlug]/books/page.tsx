@@ -5,6 +5,7 @@ import { getWorkspacePageCtx } from '@/app-layer/context';
 import { loadBooksPage } from '@/app-layer/usecases/bible-pages';
 import { getPlanAccess } from '@/app-layer/usecases/billing';
 import { readOnlyBookIds } from '@/app-layer/usecases/book-writability';
+import { ClientMessages } from '@/lib/i18n/client-messages';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,15 +26,27 @@ export default async function BooksPage({ params }: { params: Promise<{ workspac
     const planAccess = ctx.permissions.bible.edit ? await getPlanAccess(ctx) : null;
     const readOnlyIds = [...(await readOnlyBookIds(ctx))];
     return (
-        <BooksList
-            workspaceSlug={ctx.workspaceSlug}
-            books={books}
-            truncated={truncated}
-            canEdit={ctx.permissions.books.create}
-            canSeeSeries={ctx.permissions.series.view}
-            canManageDeleted={ctx.permissions.books.delete}
-            planAccess={planAccess}
-            readOnlyIds={readOnlyIds}
-        />
+        <ClientMessages
+            namespaces={[
+                'bible.books',
+                'bible.createBook',
+                'bible.errors',
+                'bible.stage',
+                'billing',
+                'onboarding.sample',
+                'sources',
+            ]}
+        >
+            <BooksList
+                workspaceSlug={ctx.workspaceSlug}
+                books={books}
+                truncated={truncated}
+                canEdit={ctx.permissions.books.create}
+                canSeeSeries={ctx.permissions.series.view}
+                canManageDeleted={ctx.permissions.books.delete}
+                planAccess={planAccess}
+                readOnlyIds={readOnlyIds}
+            />
+        </ClientMessages>
     );
 }

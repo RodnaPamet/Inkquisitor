@@ -49,8 +49,12 @@ static copy), so with COOP `same-origin` every page is cross-origin isolated. No
 does not govern, so `credentialless` was not needed.
 
 The allowlist today: the CSP's deliberate `style-src 'unsafe-inline'` (10055, alertRef 10055-6 only: script-src
-`unsafe-inline` or `unsafe-eval`, a wildcard or a missing directive still fail the run), Next's rendered body on a signed-in
-viewer's own redirects (10044) and the viewer's own record times in JSON (10096).
+`unsafe-inline` or `unsafe-eval`, a wildcard or a missing directive still fail the run) and the viewer's own record
+times in JSON (10096). Big Redirect Detected (10044) was listed until issue #121: a signed-in viewer's redirects from
+`/`, `/login`, `/signup` and `/w/<slug>` were answered by Next with the page shell and the whole message catalogue in
+the body. They are now answered before any page renders (the proxy hands them to `/api/entry`, a bare 307 with no
+body), so the line was removed rather than kept as headroom; a redirect thrown during a render still carries a shell,
+and if the scan meets one the alert is a finding to fix the same way.
 
 ## Running it locally
 

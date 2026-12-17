@@ -5,6 +5,7 @@ import { getWorkspacePageCtx } from '@/app-layer/context';
 import { loadInterviewsPage } from '@/app-layer/usecases/interview-pages';
 import { orNotFound } from '@/lib/bible/page-data';
 import { kindLabels } from '@/lib/interview/page-model';
+import { ClientMessages } from '@/lib/i18n/client-messages';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,13 +23,26 @@ export default async function InterviewsPage({ params }: { params: Promise<{ wor
     const { ctx } = await getWorkspacePageCtx(workspaceSlug);
     const { book, sessions, truncated, pendingBySession } = await orNotFound(loadInterviewsPage(ctx, bookId));
     return (
-        <InterviewsList
-            workspaceSlug={ctx.workspaceSlug}
-            book={{ id: book.id, title: book.title }}
-            sessions={sessions}
-            truncated={truncated}
-            kindLabels={kindLabels()}
-            pendingBySession={pendingBySession}
-        />
+        <ClientMessages
+            namespaces={[
+                'ai',
+                'billing',
+                'interview.errors',
+                'interview.list',
+                'interview.personas',
+                'interview.scope',
+                'interview.status',
+                'interview.stop',
+            ]}
+        >
+            <InterviewsList
+                workspaceSlug={ctx.workspaceSlug}
+                book={{ id: book.id, title: book.title }}
+                sessions={sessions}
+                truncated={truncated}
+                kindLabels={kindLabels()}
+                pendingBySession={pendingBySession}
+            />
+        </ClientMessages>
     );
 }

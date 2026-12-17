@@ -9,6 +9,7 @@ import { listCollaborators, listInvites } from '@/app-layer/usecases/invites';
 import { getPlanAccess } from '@/app-layer/usecases/billing';
 import { planAllows, planUnlocking } from '@/lib/billing/plans';
 import { APP_ROUTES } from '@/lib/app-routes';
+import { ClientMessages } from '@/lib/i18n/client-messages';
 
 export const metadata: Metadata = { title: 'Collaborators — Inkquisitor' };
 export const dynamic = 'force-dynamic';
@@ -27,17 +28,19 @@ export default async function CollaboratorsPage({ params }: { params: Promise<{ 
     // A full member's page: the plan is always told to one (null only for a collaborator, who never reaches here).
     if (!access) notFound();
     return (
-        <div className="space-y-section" data-testid="collaborators-page">
-            <PageHeader back={{ href: APP_ROUTES.settings(ctx.workspaceSlug), label: tSettings('backToSettings') }} title={t('title')} description={t('description')} />
-            <CollaboratorsPanel
-                workspaceSlug={ctx.workspaceSlug}
-                books={books.books.filter((b) => !b.sample).map((b) => ({ id: b.id, title: b.title }))}
-                invites={invites.invites}
-                collaborators={collaborators}
-                allowed={planAllows(access.plan, 'COLLABORATORS')}
-                unlockedBy={planUnlocking('COLLABORATORS')}
-                canManageBilling={access.canManageBilling}
-            />
-        </div>
+        <ClientMessages namespaces={['billing', 'collaboration', 'ui.combobox']}>
+            <div className="space-y-section" data-testid="collaborators-page">
+                <PageHeader back={{ href: APP_ROUTES.settings(ctx.workspaceSlug), label: tSettings('backToSettings') }} title={t('title')} description={t('description')} />
+                <CollaboratorsPanel
+                    workspaceSlug={ctx.workspaceSlug}
+                    books={books.books.filter((b) => !b.sample).map((b) => ({ id: b.id, title: b.title }))}
+                    invites={invites.invites}
+                    collaborators={collaborators}
+                    allowed={planAllows(access.plan, 'COLLABORATORS')}
+                    unlockedBy={planUnlocking('COLLABORATORS')}
+                    canManageBilling={access.canManageBilling}
+                />
+            </div>
+        </ClientMessages>
     );
 }

@@ -7,6 +7,7 @@ import { orNotFound } from '@/lib/bible/page-data';
 import { fieldDefsFor, kindSummaries, relationOptionsFor } from '@/lib/bible/ui-model';
 import type { BibleKind } from '@/lib/bible/kinds';
 import { bookEditAccess } from '@/app-layer/usecases/book-writability';
+import { ClientMessages } from '@/lib/i18n/client-messages';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,19 +30,44 @@ export default async function BibleElementPage({ params }: { params: Promise<{ w
     const { book, element, versions, maps } = await orNotFound(loadElementPage(ctx, bookId, elementId));
     const kindLabels = Object.fromEntries(kindSummaries().map((k) => [k.kind, k.label])) as Record<BibleKind, string>;
     return (
-        <ElementPage
-            workspaceSlug={ctx.workspaceSlug}
-            book={{ id: book.id, title: book.title }}
-            element={element}
-            fieldDefs={fieldDefsFor(element.kind)}
-            kindLabels={kindLabels}
-            relationOptions={relationOptionsFor(element.kind)}
-            initialVersions={versions}
-            versionPageSize={VERSION_PAGE_SIZE}
-            mapPreviews={maps}
-            canEdit={canEdit}
-            canDelete={canDeleteParts}
-            collaboration={{ comments: ctx.permissions.comments.view ? { canWrite: canComment, canResolve: canComment && ctx.permissions.comments.resolve } : null }}
-        />
+        <ClientMessages
+            namespaces={[
+                'approval',
+                'bible.autosave',
+                'bible.details',
+                'bible.element',
+                'bible.errors',
+                'bible.fields',
+                'bible.history',
+                'bible.relationSheet',
+                'bible.relations',
+                'bible.source',
+                'bible.status',
+                'billing',
+                'canvas',
+                'collaboration',
+                'interview.personas',
+                'interview.setup',
+                'manuscript.beatScenes',
+                'richtext',
+                'ui.combobox',
+                'ui.recordStepper',
+            ]}
+        >
+            <ElementPage
+                workspaceSlug={ctx.workspaceSlug}
+                book={{ id: book.id, title: book.title }}
+                element={element}
+                fieldDefs={fieldDefsFor(element.kind)}
+                kindLabels={kindLabels}
+                relationOptions={relationOptionsFor(element.kind)}
+                initialVersions={versions}
+                versionPageSize={VERSION_PAGE_SIZE}
+                mapPreviews={maps}
+                canEdit={canEdit}
+                canDelete={canDeleteParts}
+                collaboration={{ comments: ctx.permissions.comments.view ? { canWrite: canComment, canResolve: canComment && ctx.permissions.comments.resolve } : null }}
+            />
+        </ClientMessages>
     );
 }

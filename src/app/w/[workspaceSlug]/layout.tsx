@@ -4,6 +4,7 @@ import { WorkspaceAppShell } from '@/components/layout/WorkspaceAppShell';
 import { WorkspaceProvider } from '@/lib/workspace/workspace-context';
 import { getCurrentWorkspaceView } from '@/lib/workspace/current-workspace';
 import { ViewerScopeProvider } from '@/lib/workspace/viewer-scope';
+import { ClientMessages } from '@/lib/i18n/client-messages';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,13 +20,15 @@ export default async function WorkspaceLayout({ children, params }: { children: 
     const { workspaceSlug } = await params;
     const { workspace, collaborator, paymentNotice } = await getCurrentWorkspaceView(workspaceSlug);
     return (
-        <WorkspaceProvider value={workspace}>
-            <ViewerScopeProvider collaborator={collaborator}>
-                <WorkspaceAppShell>
-                    {paymentNotice && <PaymentNoticeBanner workspaceSlug={workspace.workspaceSlug} notice={paymentNotice} />}
-                    {children}
-                </WorkspaceAppShell>
-            </ViewerScopeProvider>
-        </WorkspaceProvider>
+        <ClientMessages namespaces={['billing.paymentNotice', 'nav', 'roles']}>
+            <WorkspaceProvider value={workspace}>
+                <ViewerScopeProvider collaborator={collaborator}>
+                    <WorkspaceAppShell>
+                        {paymentNotice && <PaymentNoticeBanner workspaceSlug={workspace.workspaceSlug} notice={paymentNotice} />}
+                        {children}
+                    </WorkspaceAppShell>
+                </ViewerScopeProvider>
+            </WorkspaceProvider>
+        </ClientMessages>
     );
 }
