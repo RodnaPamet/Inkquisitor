@@ -22,7 +22,8 @@
  *               `SessionRevokedError`, so `getServerSession` returns null. Never a flag. The membership claims are
  *               read again on an explicit update, or once older than MEMBERSHIP_CLAIMS_MAX_AGE_SECONDS (5 min) on a
  *               pass that writes the cookie back (`refreshMembershipClaims`, issue #12).
- *   session     Exposes id, email, name and image. Nothing else.
+ *   session     Exposes id, email (the account's STORED address, read with the membership claims: issue #106 item 6),
+ *               name and image. Nothing else.
  *   signOut     Revokes the session's row and audits USER_SIGNED_OUT.
  *
  * Adapted from inflect-compliance's `src/auth.ts` (see docs/carve-manifest.md). Dropped: SAML and OIDC SSO, SCIM, the
@@ -198,11 +199,10 @@ export const authOptions: NextAuthOptions = {
     pages: { signIn: '/login', error: '/login' },
     session: { strategy: 'jwt', maxAge: SESSION_MAX_AGE_SECONDS },
     secret: authSecret(),
-    // Apple answers with a cross-site form POST, which a SameSite=Lax cookie does not ride: the PKCE verifier's cookie
-    // must be SameSite=None (and so Secure; Apple requires HTTPS in any case). Only when Apple is configured.
-    ...(signInOptions().providers.includes('apple')
-        ? { cookies: { pkceCodeVerifier: { name: 'next-auth.pkce.code_verifier', options: { httpOnly: true, sameSite: 'none' as const, path: '/', secure: true, maxAge: 15 * 60 } } } }
-        : {}),
+    // NO `cookies` override: every auth cookie is NextAuth's own default, SameSite=Lax, for every provider (issue #106
+    // item 5). NextAuth 4 has one cookie table for all providers, so 7.2's SameSite=None PKCE cookie for Apple was
+    // SameSite=None for Google's and Microsoft's flows too. Apple's cross-site form POST is relayed same-origin instead
+    // (`src/lib/auth/apple-form-post-relay.ts`, the auth route), so its PKCE verifier and callback URL ride a Lax cookie.
     logger: {
         error(code, metadata) {
             if (metadata instanceof SessionRevokedError) {
