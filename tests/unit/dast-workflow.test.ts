@@ -79,7 +79,13 @@ describe('.github/workflows/dast.yml', () => {
     it('scans a server on loopback only, and never the production host', () => {
         expect(wf.env.DAST_BASE_URL).toBe('http://127.0.0.1:3100');
         const start = stepNamed(/Start the app/).run!;
-        expect(start).toMatch(/next start -H 127\.0\.0\.1 -p 3100/);
+        // Bound by NAME, and checked to listen on 127.0.0.1 alone. Never a loopback literal: Next writes a loopback host
+        // in the proxy's URLs as `localhost`, so under `-H 127.0.0.1` every proxy rewrite was proxied back to the server
+        // as a new request without the entry route's header, and the sign-in step found no workspace (#121, #139).
+        // tests/e2e/dast-launch.spec.ts runs the sign-in step against this launch.
+        expect(start).toMatch(/NODE_OPTIONS=--dns-result-order=ipv4first \\\n\s+nohup npx next start -H localhost -p 3100 /);
+        expect(start).not.toMatch(/next start[^\n]*-H (127\.|\[?::1)/);
+        expect(start).toMatch(/\[ "\$bound" = 127\.0\.0\.1:3100 \]/);
         for (const url of text.match(/https?:\/\/[^\s'"$)]+/g) ?? []) expect(url).toMatch(/^http:\/\/(127\.0\.0\.1|localhost)[:/]/);
         expect(text.toLowerCase()).not.toContain(OPERATOR.domain);
         expect(text).not.toMatch(/staging|production\.env|VM_SSH|gcloud/i);
