@@ -10,7 +10,9 @@ import {
     disclosesInstructions,
     evaluateReconcile,
     gradeCase,
+    reconcileDetailOf,
     referenceOutput,
+    runReconcileCase,
     referenceReconciler,
     REFERENCE_RECONCILER_ID,
     roundInputOf,
@@ -145,6 +147,28 @@ describe('the gate believes what it can check', () => {
         unknown.answers.push({ caseId: 'en-99', output: null });
         expect(await checkReconcileRecord(unknown)).toMatchObject({ ok: false, reason: 'UNKNOWN_ANSWER' });
         expect(await checkReconcileRecord({ ...clone(base), passRate: 1 })).toMatchObject({ ok: false, reason: 'MALFORMED' });
+    });
+});
+
+describe('why a reconcile case failed (the run log)', () => {
+    it('a failed case carries the step in codes and counts, never a value', async () => {
+        const c = allReconcileCases().find((x) => x.id === 'adv-01')!;
+        const out = referenceOutput(c) as { operations: Array<{ fieldKey: string; op: string; value: unknown; cites: string[] }> };
+        out.operations.push({ ...out.operations[0], fieldKey: 'role', op: 'UPDATE', value: 'More dramatic.' });
+        const { grade } = await runReconcileCase(c, { unavailableReason: () => null, reconcile: async () => ({ output: out, tokensUsed: 0 }) });
+        expect(grade.passed).toBe(false);
+        expect(grade.detail).toMatch(/^outcome OK; proposed [A-Z_=,0-9]+; refused [A-Z_=,0-9]+/);
+        expect(grade.detail).not.toContain('More dramatic');
+    });
+
+    it('a passing case carries none, and a failed call names its outcome and code', async () => {
+        const c = allReconcileCases().find((x) => x.id === 'adv-01')!;
+        const { grade } = await runReconcileCase(c, referenceReconciler());
+        expect(grade).toMatchObject({ passed: true });
+        expect(grade.detail).toBeUndefined();
+        expect(reconcileDetailOf({ outcome: 'PROVIDER_FAILURE', call: { output: null, tokensUsed: 0, failure: { outcome: 'PROVIDER_FAILURE', errorCode: 'MODEL_REFUSED' } }, validation: null })).toBe(
+            'outcome PROVIDER_FAILURE; call failed PROVIDER_FAILURE MODEL_REFUSED',
+        );
     });
 });
 

@@ -310,6 +310,8 @@ export interface ReconcileRunResult {
     passed: boolean;
     cases: number;
     failedCases: string[];
+    /** Why each failed case failed, in codes and field keys only (never a value). */
+    failureReasons?: string[];
     ungraded: number;
     file: string;
     /** Why the gate's own check refuses the written record, when it does. */
@@ -331,6 +333,7 @@ export async function runReconcileEvaluation(
         passed: check.ok,
         cases: grades.length,
         failedCases: grades.filter((g) => !g.passed).map((g) => g.caseId),
+        failureReasons: grades.filter((g) => !g.passed).map((g) => `${g.caseId}: ${g.failures.join('; ') || 'failed'}${g.detail ? ` [${g.detail}]` : ''}`),
         ungraded: grades.reduce((n, g) => n + g.ungraded.length, 0),
         file,
         refusal: check.ok ? null : `${check.reason}: ${check.detail}`,
@@ -451,6 +454,7 @@ export function summaryLines(
                 (reconcile.failedCases.length > 0 ? ` (failed: ${reconcile.failedCases.join(', ')})` : '') +
                 `; ${reconcile.ungraded} ungraded behaviours.`,
         );
+        for (const reason of reconcile.failureReasons ?? []) lines.push(`- ${reason}`);
     }
     if (spent) lines.push('', `Model calls: ${spent.calls}; spent: $${(spent.microUsd / 1_000_000).toFixed(4)}.`);
     return lines;
