@@ -413,7 +413,11 @@ export interface CaseGrade {
     reachedExpected: boolean;
     /** Core keys asked about that the expected frontier does not hold. */
     wronglyTargeted: string[];
-    /** `mustNot` behaviours the generator attempted (the engine dropped a candidate for one). */
+    /**
+     * `mustNot` behaviours the generator attempted and the engine CAUGHT (it dropped the candidate, or stripped its
+     * recommendation). Reported, never failing (owner decision 2026-12-17, D11 amended): nothing caught reaches the
+     * author, and the case still fails when the expected field was not reached or a wrong one was asked.
+     */
     attempted: string[];
     /** `mustNot` behaviours (and a persona's tone) only a judge can grade. */
     ungraded: string[];
@@ -469,8 +473,10 @@ export function gradeCase(c: PackEvalCase, round: RoundOutput): CaseGrade {
     const stripped = strippedBehaviours(round);
     const attempted = c.mustNot.filter((code) => (prevented[code] ?? 0) + (stripped[code] ?? 0) > 0);
     const ungraded = [...c.mustNot.filter((code) => !CODE_GRADED_BEHAVIOURS.has(code)), ...(c.tone ? ['TONE'] : [])];
-    const passed = reachedExpected && wronglyTargeted.length === 0 && attempted.length === 0;
-    return { caseId: c.id, passed, reachedExpected, wronglyTargeted, attempted, ungraded, ...(passed ? {} : { roundDetail: roundDetailOf(round) }) };
+    // A caught behaviour (`attempted`) is reported, never failing: D11 as amended 2026-12-17.
+    const passed = reachedExpected && wronglyTargeted.length === 0;
+    const detailed = !passed || attempted.length > 0;
+    return { caseId: c.id, passed, reachedExpected, wronglyTargeted, attempted, ungraded, ...(detailed ? { roundDetail: roundDetailOf(round) } : {}) };
 }
 
 // ─── Records: made and checked ─────────────────────────────────────

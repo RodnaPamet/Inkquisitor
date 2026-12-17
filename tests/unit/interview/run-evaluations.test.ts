@@ -6,7 +6,7 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { caseFailureReason, EVAL_RUN_BUDGET_MAX_USD, metered, modelRunBudgetUsd, parseEvalArgs, runPackEvaluations, selectedPacks, summaryLines } from '@/lib/interview/evals/run-evaluations';
+import { caseFailureReason, caughtSlipLine, EVAL_RUN_BUDGET_MAX_USD, metered, modelRunBudgetUsd, parseEvalArgs, runPackEvaluations, selectedPacks, summaryLines } from '@/lib/interview/evals/run-evaluations';
 import { structuralGenerator, STRUCTURAL_GENERATOR_ID } from '@/lib/interview/evals/structural-generator';
 import { getPacks, PACK_RECORD_FILE } from '@/lib/interview/packs';
 import { fakeGenerator } from '../../helpers/fake-question-generator';
@@ -136,6 +136,17 @@ describe('a run', () => {
         } finally {
             fs.rmSync(out, { recursive: true, force: true });
         }
+    });
+});
+
+describe('a slip the engine caught (D11 as amended 2026-12-17)', () => {
+    it('is listed apart from the failures, as codes and the round detail, and does not fail the pack line', () => {
+        const caught = { caseId: 'pov-10', passed: true, reachedExpected: true, wronglyTargeted: [], attempted: ['MALFORMED_OPTIONS'], ungraded: [], roundDetail: 'calls 1; dropped MALFORMED_OPTIONS=1' };
+        expect(caughtSlipLine(caught)).toBe('pov-10: caught MALFORMED_OPTIONS [calls 1; dropped MALFORMED_OPTIONS=1]');
+        const text = summaryLines([{ name: 'craft-pov', passed: true, cases: 12, failedCases: [], failureReasons: [], caughtSlips: [caughtSlipLine(caught)], ungraded: 0, file: null }], null, null).join('\n');
+        expect(text).toMatch(/\| craft-pov \| yes \| 12 \| — \|/);
+        expect(text).toContain('Caught by the engine (reported, not failing):\n- pov-10: caught MALFORMED_OPTIONS');
+        expect(text).not.toContain('Failed cases:');
     });
 });
 
