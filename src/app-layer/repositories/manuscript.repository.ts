@@ -431,19 +431,28 @@ export const ManuscriptSceneRepository = {
     /**
      * Word search over scenes (Phase 5.H-a, D33 addendum A): a book's LIVE scenes sized by STORED bytes of their
      * title, text and note and of their card's four fields (the D36 addendum, decision C; nothing decrypted), in id
-     * order, at most `take`, so the search reads them a bounded chunk at a time (`textsForSearch`).
+     * order, at most `take`, so the search reads them a bounded chunk at a time (`textsForSearch`). The cards are sized in
+     * a statement of their own (issue #149): as a join sharing the constant workspace and book, a book the statistics did
+     * not know yet could be planned as a scan of the book's cards once per scene. Each statement here reads one table,
+     * so no estimate can make it read a table once per row of another.
      */
     async storedBytesForSearch(db: Db, workspaceId: string, bookId: string, take: number): Promise<Array<{ id: string; chapterId: string; bytes: number }>> {
-        return db.$queryRaw<Array<{ id: string; chapterId: string; bytes: number }>>`
+        const scenes = await db.$queryRaw<Array<{ id: string; chapterId: string; bytes: number }>>`
             SELECT s."id", s."chapterId",
-                   (octet_length(s."text") + COALESCE(octet_length(s."title"), 0) + COALESCE(octet_length(s."note"), 0)
-                    + COALESCE(octet_length(c."goal"), 0) + COALESCE(octet_length(c."conflict"), 0)
-                    + COALESCE(octet_length(c."outcome"), 0) + COALESCE(octet_length(c."change"), 0))::int AS "bytes"
+                   (octet_length(s."text") + COALESCE(octet_length(s."title"), 0) + COALESCE(octet_length(s."note"), 0))::int AS "bytes"
             FROM "ManuscriptScene" s
-            LEFT JOIN "SceneCard" c ON c."workspaceId" = s."workspaceId" AND c."bookId" = s."bookId" AND c."sceneId" = s."id"
             WHERE s."workspaceId" = ${workspaceId} AND s."bookId" = ${bookId} AND s."deletedAt" IS NULL
             ORDER BY s."id"
             LIMIT ${take}`;
+        if (scenes.length === 0) return scenes;
+        const cards = await db.$queryRaw<Array<{ sceneId: string; bytes: number }>>`
+            SELECT c."sceneId",
+                   (COALESCE(octet_length(c."goal"), 0) + COALESCE(octet_length(c."conflict"), 0)
+                    + COALESCE(octet_length(c."outcome"), 0) + COALESCE(octet_length(c."change"), 0))::int AS "bytes"
+            FROM "SceneCard" c
+            WHERE c."workspaceId" = ${workspaceId} AND c."bookId" = ${bookId} AND c."sceneId" = ANY(${scenes.map((s) => s.id)}::text[])`;
+        const cardBytes = new Map(cards.map((c) => [c.sceneId, Number(c.bytes)] as const));
+        return scenes.map((s) => ({ ...s, bytes: Number(s.bytes) + (cardBytes.get(s.id) ?? 0) }));
     },
 
     /** These live scenes' title, text, note and card (decrypted by the extension), at most `ids.length`: one chunk of a search. */
