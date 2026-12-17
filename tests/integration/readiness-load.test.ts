@@ -4,7 +4,8 @@
  * hash), notes on each, and many promises — and the page's read (`getBookReadiness`) held to 300 ms at p95, the bound
  * the bible and Continuity pages are held to (`measure`, the same helper).
  *
- * Bounded, and COUNTED: every statement the read sends (transaction control included) is counted for a small book and
+ * Bounded, and COUNTED: every statement the read sends (transaction control included; the workspace key cache's refresh
+ * apart, `countStatements`, issue #150) is counted for a small book and
  * for the load book, and must be the same number — no read grows with the book. Author text is decrypted only for
  * the titles a list shows and for the scene texts a check must be compared against.
  *
@@ -12,7 +13,6 @@
  * `npm run test:load` runs the roadmap's 2,000 elements and a 150,000-word manuscript. The p95 bound is the same at
  * every size. The numbers are printed (stderr) and recorded in docs/implementation-notes/2026-12-04-6.1-readiness.md.
  */
-import pg from 'pg';
 import { prisma } from '@/lib/db';
 import { getBookReadiness } from '@/app-layer/usecases/readiness';
 import { readBookCheckSetup } from '@/app-layer/usecases/prose-check-setup';
@@ -21,6 +21,7 @@ import { proseConfigKey, proseSentenceKey, proseTextKey } from '@/lib/prose-chec
 import { PROSE_RULES_VERSION } from '@/lib/prose-checks/vocabulary';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { measure, seedLoadBook, seedLoadManuscript } from '../helpers/bible-load';
+import { countStatements } from '../helpers/statement-count';
 import { createAccount, workspaceCtx } from '../helpers/workspaces';
 
 afterAll(() => prisma.$disconnect());
@@ -104,13 +105,7 @@ it(`the page's read: p95 under ${P95_BOUND_MS} ms`, async () => {
 it('the read’s statements do not grow with the book: the same count for a small book as for the load book', async () => {
     const count = async (bookId: string): Promise<number> => {
         await getBookReadiness(ctx, bookId);
-        const spy = jest.spyOn(pg.Client.prototype, 'query');
-        try {
-            await getBookReadiness(ctx, bookId);
-            return spy.mock.calls.length;
-        } finally {
-            spy.mockRestore();
-        }
+        return (await countStatements(() => getBookReadiness(ctx, bookId))).count;
     };
     const few = await count(small.bookId);
     const many = await count(big.bookId);

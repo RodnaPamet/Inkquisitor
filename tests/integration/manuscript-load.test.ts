@@ -12,12 +12,12 @@
  * imports the roadmap's 150,000. The bounds are the same at every size. The numbers are printed (stderr) and
  * recorded in docs/implementation-notes/2026-12-03-5.H-b-speed-and-quality.md.
  */
-import { Client } from 'pg';
 import { prisma } from '@/lib/db';
 import { createBook } from '@/app-layer/usecases/books';
 import { confirmManuscriptImport, previewManuscriptImport, type ManuscriptImportDeps } from '@/app-layer/usecases/manuscript-import';
 import { loadManuscriptPage, loadScenePage } from '@/app-layer/usecases/manuscript-pages';
 import { measure } from '../helpers/bible-load';
+import { countStatements } from '../helpers/statement-count';
 import { createAccount, workspaceCtx } from '../helpers/workspaces';
 
 afterAll(() => prisma.$disconnect());
@@ -57,13 +57,7 @@ async function importInto(ctx: ReturnType<typeof workspaceCtx>, bytes: Uint8Arra
 }
 
 async function statements<T>(fn: () => Promise<T>): Promise<number> {
-    const spy = jest.spyOn(Client.prototype, 'query');
-    try {
-        await fn();
-        return spy.mock.calls.length;
-    } finally {
-        spy.mockRestore();
-    }
+    return (await countStatements(fn)).count;
 }
 
 let ctx: ReturnType<typeof workspaceCtx>;
