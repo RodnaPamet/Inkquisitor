@@ -725,6 +725,24 @@ export const BibleRelationFieldRepository = {
      * bytes and not the value (Phase 3.H, #48 item 1), and what search needs
      * of the relation: its ends, its type and its declaring end's kind. In
      * (relation, template order); `take` bounds it.
+     *
+     * Driven from the BOOK's relations (the (workspaceId, bookId) index), and
+     * each relation's fields and its declaring end are read PER RELATION by
+     * key, through `LATERAL … OFFSET 0` probes (issue #149). Written as a
+     * plain three-way join, every table shares the constant workspace id, so
+     * its plan rested on the statistics: for a book they did not know yet
+     * (rows added after the last ANALYZE), each table was estimated at one
+     * row and the planner chose nested loops that scanned the workspace's
+     * relations and elements once per field — 6,000 fields of one book took
+     * 5 s, 24 million rows read and thrown away. The `OFFSET 0` keeps each
+     * probe from being flattened back into that join, and each probe names
+     * ONLY its key (`relationId`, the element's `id`): given the workspace
+     * too, a probe on such statistics could take a workspace-led index and
+     * filter the key per row, the same scan once per field. The foreign keys
+     * keep a relation's fields and its declaring end in its workspace, and
+     * row-level security applies to every probe. So the read is one index
+     * probe per relation and per field whatever the estimate
+     * (`tests/integration/search-plan.test.ts`).
      */
     async bytesForBookSearch(
         db: Db,
@@ -733,12 +751,22 @@ export const BibleRelationFieldRepository = {
         take: number,
     ): Promise<Array<{ relationId: string; key: string; bytes: number; fromElementId: string; toElementId: string; type: string; fromKind: string }>> {
         const rows = await db.$queryRaw<Array<{ relationId: string; key: string; bytes: number; fromElementId: string; toElementId: string; type: string; fromKind: string }>>`
-            SELECT f."relationId", f."key", octet_length(f."value")::float8 AS "bytes", r."fromElementId", r."toElementId", r."type", e."kind"::text AS "fromKind"
-            FROM "BibleRelationField" f
-            JOIN "BibleRelation" r ON r."id" = f."relationId" AND r."workspaceId" = f."workspaceId"
-            JOIN "BibleElement" e ON e."id" = r."fromElementId" AND e."workspaceId" = r."workspaceId"
-            WHERE f."workspaceId" = ${workspaceId} AND r."bookId" = ${bookId}
-            ORDER BY f."relationId" ASC, f."order" ASC
+            SELECT r."id" AS "relationId", f."key", f."bytes", r."fromElementId", r."toElementId", r."type", e."kind"::text AS "fromKind"
+            FROM "BibleRelation" r
+            CROSS JOIN LATERAL (
+                SELECT fi."key", fi."order", octet_length(fi."value")::float8 AS "bytes"
+                FROM "BibleRelationField" fi
+                WHERE fi."relationId" = r."id"
+                OFFSET 0
+            ) f
+            CROSS JOIN LATERAL (
+                SELECT ei."kind"
+                FROM "BibleElement" ei
+                WHERE ei."id" = r."fromElementId"
+                OFFSET 0
+            ) e
+            WHERE r."workspaceId" = ${workspaceId} AND r."bookId" = ${bookId}
+            ORDER BY r."id" ASC, f."order" ASC
             LIMIT ${take}`;
         return rows.map((r) => ({ ...r, bytes: Number(r.bytes) }));
     },
