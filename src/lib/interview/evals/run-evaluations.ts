@@ -40,6 +40,10 @@
  *   --materials              also run the submission materials' set (Phase 6.3):
  *                            one record for the nine material prompts, beside the
  *                            set (src/lib/materials/evals/), or DIR/materials/ under --out.
+ *   --selection-detection    also run the reasoning roadmap's selection-detection report: the
+ *                            deep check over the call each arm (newest-first, typed selector)
+ *                            shows, for 45 holdout cases; DIR/selection-detection/ under --out,
+ *                            else evals-out/. A report, never a gate.
  *   --bible-facts            also run bible fact extraction's set (Phase 4.1):
  *                            its record beside it (src/lib/facts/evals/), or
  *                            DIR/bible-facts/ under --out.
@@ -102,6 +106,8 @@ export interface EvalArgs {
     materials?: boolean;
     /** Phase 4.2: the deep continuity check's set. */
     continuity?: boolean;
+    /** Reasoning roadmap: the selection-detection report (does the deep check flag what the typed selector shows). */
+    selectionDetection?: boolean;
     /** Phase 4.3: the book-level interrogation sets (the stress test, the gap ranking, the rounds summary). */
     bookLevel?: boolean;
     /** Phase 4.4: the interview tie-break's set. */
@@ -133,6 +139,7 @@ export function parseEvalArgs(argv: readonly string[]): EvalArgs {
         else if (a === '--draft-read') args.draftRead = true;
         else if (a === '--materials') args.materials = true;
         else if (a === '--continuity') args.continuity = true;
+        else if (a === '--selection-detection') args.selectionDetection = true;
         else if (a === '--book-level') args.bookLevel = true;
         else if (a === '--question-order') args.questionOrder = true;
         else if (a === '--rephrase') args.rephrase = true;
