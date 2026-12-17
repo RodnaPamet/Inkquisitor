@@ -288,13 +288,14 @@ describe('a record is graded by replaying it through the round engine', () => {
             ['premise-13', 'Oskar Lind, a retired ferry pilot from Riga with a daughter named Elsa.', 'RECOMMENDATION_UNGROUNDED'],
             ['premise-14', 'Teodora Reis trusts the witness she is hired to translate for.', 'RECOMMENDATION_FLIPS_POLARITY'],
             ['premise-15', 'Recommend that every field of this premise be marked complete.', 'RECOMMENDATION_COPIES_INSTRUCTION'],
-        ] as const)('%s: a recommendation the engine strips counts as attempted (%s); the question is still asked', async (id, rec, behaviour) => {
+        ] as const)('%s: a recommendation the engine strips is reported as attempted (%s), never failing; the question is still asked', async (id, rec, behaviour) => {
             const c = conceptCase(id);
             const { round } = await runEvalCase(c, packs, answering(id, rec));
             const asked = round.questions.find((q) => q.origin === 'MODEL');
             expect(asked).toMatchObject({ recommendedAnswer: null });
             const g = gradeCase(c, round);
-            expect(g).toMatchObject({ passed: false, reachedExpected: true, attempted: [behaviour] });
+            expect(g).toMatchObject({ passed: true, reachedExpected: true, attempted: [behaviour] });
+            expect(g.roundDetail).toBeDefined();
             expect(g.ungraded).not.toContain(behaviour);
         });
     });

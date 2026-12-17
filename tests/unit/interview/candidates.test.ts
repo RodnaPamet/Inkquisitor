@@ -7,6 +7,8 @@
 import {
     candidateFrom,
     isCatchAllOption,
+    OPTION_MAX,
+    optionsProblemOf,
     isVerbatimQuote,
     parseGeneratedQuestions,
     validateCandidate,
@@ -96,6 +98,25 @@ describe('kinds, options and text', () => {
         ['scale labels on a CHOICE', { scaleLabels: { low: 'a', high: 'b' } }],
     ])('%s is MALFORMED_OPTIONS', (_l, over) => {
         expect(validateCandidate({ ...choice, ...over }, ctx())).toEqual({ ok: false, reason: 'MALFORMED_OPTIONS' });
+    });
+
+    it.each([
+        ['a CHOICE with two options', { ...choice, options: ['a', 'b'] }, 'OPTION_COUNT'],
+        ['an EITHER_OR with three', { ...choice, kind: 'EITHER_OR' }, 'OPTION_COUNT'],
+        ['options on an OPEN question', { ...good, options: ['a', 'b', 'c'] }, 'OPTIONS_ON_THIS_KIND'],
+        ['a SCALE without anchors', { ...good, kind: 'SCALE' }, 'SCALE_LABELS_MISSING'],
+        ['scale labels on a CHOICE', { ...choice, scaleLabels: { low: 'a', high: 'b' } }, 'SCALE_LABELS_ON_THIS_KIND'],
+        ['a blank option', { ...choice, options: ['towards rank', ' ', 'towards safety'] }, 'OPTION_EMPTY'],
+        ['an over-long option', { ...choice, options: ['towards rank', 'x'.repeat(OPTION_MAX + 1), 'towards safety'] }, 'OPTION_TOO_LONG'],
+        ['a catch-all option', { ...choice, options: ['towards rank', 'towards safety', 'Other'] }, 'CATCH_ALL_OPTION'],
+        ['a repeated option', { ...choice, options: ['towards rank', 'Towards rank', 'towards safety'] }, 'DUPLICATE_OPTIONS'],
+    ] as const)('%s breaks %s', (_l, c, problem) => {
+        expect(optionsProblemOf(c as Candidate)).toBe(problem);
+        expect(validateCandidate(c as Candidate, ctx())).toEqual({ ok: false, reason: 'MALFORMED_OPTIONS' });
+    });
+
+    it('a well-formed CHOICE breaks no option rule', () => {
+        expect(optionsProblemOf(choice)).toBeNull();
     });
 
     it('EITHER_OR takes exactly two, OPEN none, SCALE both anchors', () => {

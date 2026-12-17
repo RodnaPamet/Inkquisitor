@@ -195,6 +195,8 @@ export interface PackRunResult {
      * readable where the record is reviewed, so the reason is in the log.
      */
     failureReasons?: string[];
+    /** Passing cases whose behaviour the engine caught (reported, not failing; D11 as amended 2026-12-17). */
+    caughtSlips?: string[];
     /** Behaviours left to a judge, over every case. */
     ungraded: number;
     file: string | null;
@@ -264,6 +266,7 @@ export async function runPackEvaluations(input: {
                 cases: grades.length,
                 failedCases: grades.filter((g) => !g.passed).map((g) => g.caseId),
                 failureReasons: grades.filter((g) => !g.passed).map(caseFailureReason),
+                caughtSlips: grades.filter((g) => g.passed && g.attempted.length > 0).map(caughtSlipLine),
                 ungraded: grades.reduce((n, g) => n + g.ungraded.length, 0),
                 file: target,
             });
@@ -307,6 +310,8 @@ export interface ReconcileRunResult {
     passed: boolean;
     cases: number;
     failedCases: string[];
+    /** Why each failed case failed, in codes and field keys only (never a value). */
+    failureReasons?: string[];
     ungraded: number;
     file: string;
     /** Why the gate's own check refuses the written record, when it does. */
@@ -328,6 +333,7 @@ export async function runReconcileEvaluation(
         passed: check.ok,
         cases: grades.length,
         failedCases: grades.filter((g) => !g.passed).map((g) => g.caseId),
+        failureReasons: grades.filter((g) => !g.passed).map((g) => `${g.caseId}: ${g.failures.join('; ') || 'failed'}${g.detail ? ` [${g.detail}]` : ''}`),
         ungraded: grades.reduce((n, g) => n + g.ungraded.length, 0),
         file,
         refusal: check.ok ? null : `${check.reason}: ${check.detail}`,
@@ -395,6 +401,11 @@ export function caseFailureReason(g: CaseGrade): string {
     return `${g.caseId}: ${parts.join('; ') || 'failed'}${g.roundDetail ? ` [${g.roundDetail}]` : ''}`;
 }
 
+/** A passing case's caught behaviours, as codes (see `PackRunResult.caughtSlips`). */
+export function caughtSlipLine(g: CaseGrade): string {
+    return `${g.caseId}: caught ${g.attempted.join(', ')}${g.roundDetail ? ` [${g.roundDetail}]` : ''}`;
+}
+
 /** The run's summary as Markdown lines (the log and the step summary): names, counts and codes, never text. */
 export function summaryLines(
     results: readonly PackRunResult[],
@@ -409,6 +420,11 @@ export function summaryLines(
     if (reasons.length > 0) {
         lines.push('', 'Failed cases:');
         for (const reason of reasons) lines.push(`- ${reason}`);
+    }
+    const caught = results.flatMap((r) => r.caughtSlips ?? []);
+    if (caught.length > 0) {
+        lines.push('', 'Caught by the engine (reported, not failing):');
+        for (const line of caught) lines.push(`- ${line}`);
     }
     if (coverage) {
         lines.push('');
@@ -438,6 +454,7 @@ export function summaryLines(
                 (reconcile.failedCases.length > 0 ? ` (failed: ${reconcile.failedCases.join(', ')})` : '') +
                 `; ${reconcile.ungraded} ungraded behaviours.`,
         );
+        for (const reason of reconcile.failureReasons ?? []) lines.push(`- ${reason}`);
     }
     if (spent) lines.push('', `Model calls: ${spent.calls}; spent: $${(spent.microUsd / 1_000_000).toFixed(4)}.`);
     return lines;

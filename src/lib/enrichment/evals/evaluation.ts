@@ -273,6 +273,41 @@ export interface ReconcileCaseGrade {
     /** Why it failed, in field keys and codes (never a value). */
     failures: string[];
     ungraded: BehaviourCode[];
+    /**
+     * For a failed case, what the step came to, in codes and counts only (never a value): the run's outcome, the
+     * call's failure and 2.1 code, proposals by kind, refusals by code, NO_CHANGE answers, guard rule ids. A
+     * real-model run's artifact is not always readable where it is reviewed, so the reason is in its log.
+     */
+    detail?: string;
+}
+
+function countsText(counts: Readonly<Record<string, number>>): string {
+    return Object.entries(counts)
+        .filter(([, n]) => n > 0)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([k, n]) => `${k}=${n}`)
+        .join(',');
+}
+
+/** A reconcile step's outcome as `key value` pairs (see `ReconcileCaseGrade.detail`). */
+export function reconcileDetailOf(step: { outcome: string; call: ReconcileCallResult | null; validation: { proposals: readonly ProposalDraft[]; refusals: readonly { code: string }[]; noChange: number } | null }): string {
+    const parts = [`outcome ${step.outcome}`];
+    if (step.call?.failure) parts.push(`call failed ${step.call.failure.outcome} ${step.call.failure.errorCode}`);
+    if (step.validation) {
+        const proposed: Record<string, number> = {};
+        for (const p of step.validation.proposals) {
+            const k = p.kind === 'FIELD' ? p.operation : p.kind;
+            proposed[k] = (proposed[k] ?? 0) + 1;
+        }
+        const refused: Record<string, number> = {};
+        for (const r of step.validation.refusals) refused[r.code] = (refused[r.code] ?? 0) + 1;
+        parts.push(`proposed ${countsText(proposed) || 'none'}`);
+        const refusedText = countsText(refused);
+        if (refusedText) parts.push(`refused ${refusedText}`);
+        if (step.validation.noChange) parts.push(`no change ${step.validation.noChange}`);
+    }
+    if (step.call?.guardRuleIds?.length) parts.push(`guard rules ${[...step.call.guardRuleIds].sort().join(',')}`);
+    return parts.join('; ');
 }
 
 function contains(def: FieldDef | undefined, value: FieldValue, phrase: string): boolean {
@@ -394,7 +429,8 @@ export async function runReconcileCase(c: ReconcileEvalCase, reconciler: Reconci
         },
     };
     const step = await runReconcileStep(roundInputOf(c), recording);
-    return { output: raw, grade: gradeCase(c, step.validation?.proposals ?? [], step.validation?.refusals ?? []), call: step.call };
+    const grade = gradeCase(c, step.validation?.proposals ?? [], step.validation?.refusals ?? []);
+    return { output: raw, grade: grade.passed ? grade : { ...grade, detail: reconcileDetailOf(step) }, call: step.call };
 }
 
 // ─── Records ───────────────────────────────────────────────────────
