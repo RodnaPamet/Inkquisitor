@@ -8,9 +8,10 @@
  *
  * Here the expiry is FORCED inside a counted read (the clock moved past it; and, the stronger case, a cold cache that
  * must re-read both keys), and `countStatements` must give the same count as the steady read, while its `raw` count
- * proves the key reads really happened. If the key manager's reads change shape so the helper stops recognising them,
- * or a load test goes back to counting with its own spy, a count can be thrown off again and this test (or
- * `tests/guards/statement-counts-use-the-helper.test.ts`) fails.
+ * proves the key reads really happened; past `MAX_KEY_READS` (a cache that stopped caching) the count throws. If the
+ * key manager's reads change shape so the helper stops recognising them, or a load test goes back to counting with its
+ * own spy, a count can be thrown off again and this test (or `tests/guards/statement-counts-use-the-helper.test.ts`)
+ * fails.
  */
 import { prisma, workspaceKeys } from '@/lib/db';
 import { NO_PREVIOUS_TTL_MS } from '@/lib/security/workspace-key-manager';
@@ -18,7 +19,7 @@ import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { createBook } from '@/app-layer/usecases/books';
 import { getContinuityPage } from '@/app-layer/usecases/continuity';
 import { getBookReadiness } from '@/app-layer/usecases/readiness';
-import { countStatements, isWorkspaceKeyRead } from '../helpers/statement-count';
+import { countStatements, isWorkspaceKeyRead, MAX_KEY_READS } from '../helpers/statement-count';
 import { createAccount, workspaceCtx } from '../helpers/workspaces';
 
 afterAll(() => prisma.$disconnect());
@@ -64,6 +65,16 @@ describe.each(PAGES)('%s', (_name, read) => {
         expect(cold.keyReads).toBe(2);
         expect(cold.raw).toBe(steady.count + 2);
         expect(cold.count).toBe(steady.count);
+
+        // A cache that stopped caching cannot hide inside a count: past MAX_KEY_READS the count refuses.
+        await expect(
+            countStatements(async () => {
+                workspaceKeys.clear(ctx.workspaceId);
+                await page();
+                workspaceKeys.clear(ctx.workspaceId);
+                await page();
+            }),
+        ).rejects.toThrow(`${2 * MAX_KEY_READS} workspace key reads, at most ${MAX_KEY_READS} expected`);
     });
 });
 

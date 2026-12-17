@@ -14,7 +14,8 @@
  * the expiry (and a cold cache) inside a counted read and fails if the count moves, so a key read this filter stops
  * recognising cannot pass unnoticed.
  *
- * Every statement-counting test uses this helper, never its own spy (`tests/guards/statement-counts-use-the-helper`).
+ * Every statement-counting test uses this helper, never its own spy (`tests/guards/statement-counts-use-the-helper`),
+ * and a test that injects a driver failure adds its seam here too.
  */
 import pg from 'pg';
 
@@ -48,15 +49,32 @@ export interface CountedStatements<T> {
     raw: number;
 }
 
-/** Statements sent to PostgreSQL while `fn` runs (every pooled client's `query`), the key manager's reads apart. */
-export async function countStatements<T>(fn: () => Promise<T>): Promise<CountedStatements<T>> {
+/**
+ * The most key reads a counted call over ONE workspace can make while the cache works: its primary key once (a cold
+ * cache) and its previous key once (the negative cache's expiry). More means the cache stopped caching, a cost every
+ * workspace transaction would pay, which leaving key reads out of `count` must never hide: the count throws.
+ */
+export const MAX_KEY_READS = 2;
+
+/**
+ * Statements sent to PostgreSQL while `fn` runs (every pooled client's `query`), the key manager's reads apart.
+ * Throws when `fn` made more than `maxKeyReads` key reads (`MAX_KEY_READS`; a call over several workspaces passes
+ * `MAX_KEY_READS` times their number).
+ */
+export async function countStatements<T>(fn: () => Promise<T>, options: { maxKeyReads?: number } = {}): Promise<CountedStatements<T>> {
+    const maxKeyReads = options.maxKeyReads ?? MAX_KEY_READS;
     const spy = jest.spyOn(pg.Client.prototype, 'query');
+    let counted: CountedStatements<T>;
     try {
         const result = await fn();
         const texts = spy.mock.calls.map((call) => statementText(call[0]));
         const keyReads = texts.filter(isWorkspaceKeyRead).length;
-        return { result, count: texts.length - keyReads, keyReads, raw: texts.length };
+        counted = { result, count: texts.length - keyReads, keyReads, raw: texts.length };
     } finally {
         spy.mockRestore();
     }
+    if (counted.keyReads > maxKeyReads) {
+        throw new Error(`countStatements: ${counted.keyReads} workspace key reads, at most ${maxKeyReads} expected: the key cache is not caching`);
+    }
+    return counted;
 }
