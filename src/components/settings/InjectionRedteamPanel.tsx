@@ -3,9 +3,11 @@
 /**
  * The operator's switch for the nightly Injection red-team workflow (owner decisions, 2026-12-17): On / Off, what a
  * night costs, how to run it once instead, and the workflow's last runs. Choosing On or Off PUTs the new value at
- * once (`…/operations/injection-redteam`); the switch shows the server's answer, and a refusal is worded from its
- * code (`operations.redteam.failure`), never the server's sentence. The page reaches this panel only for the operator
- * (every other workspace is a 404); what it shows comes from the server.
+ * once (`…/operations/injection-redteam`); the switch shows the server's answer (GitHub's value read again after the
+ * change), and a refusal is worded from its code (`operations.redteam.failure`), never the server's sentence. When
+ * only the runs could not be listed, the switch still shows its state and the runs section says so (`runsFailure`)
+ * rather than "has not run yet". The page reaches this panel only for the operator (every other workspace is a 404);
+ * what it shows comes from the server.
  */
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
@@ -90,7 +92,11 @@ export function InjectionRedteamPanel({ workspaceSlug, initial, failure: initial
                     <h3 id="injection-redteam-runs" className="text-sm font-semibold text-content-emphasis">
                         {t('runsHeading')}
                     </h3>
-                    {view.runs.length === 0 ? (
+                    {view.runsFailure ? (
+                        <p className="text-sm text-content-muted" data-testid="injection-redteam-runs-failure">
+                            {t('runsFailure')}
+                        </p>
+                    ) : view.runs.length === 0 ? (
                         <p className="text-sm text-content-muted">{t('noRuns')}</p>
                     ) : (
                         <ul className="space-y-tight" data-testid="injection-redteam-runs">

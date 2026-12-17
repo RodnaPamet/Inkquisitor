@@ -4299,6 +4299,7 @@
             "savedOff": "The nightly is now off.",
             "runsHeading": "Last runs",
             "noRuns": "The workflow has not run yet.",
+            "runsFailure": "The last runs could not be listed just now. Reload the page to try again.",
             "runLink": "Open the run on GitHub",
             "event": {
                 "SCHEDULE": "Nightly",
@@ -4319,6 +4320,8 @@
                 "GITHUB_UNAUTHORIZED": "GitHub refused the configured token: it may have expired or been revoked.",
                 "GITHUB_FORBIDDEN": "The configured GitHub token cannot reach the repository's variables or workflow runs. Check its repository and permissions.",
                 "GITHUB_UNAVAILABLE": "GitHub could not be reached just now. Try again in a moment.",
+                "SWITCH_BUSY": "Another change of the switch was in progress. Reload the page to see where it stands, then try again.",
+                "LOCK_UNAVAILABLE": "The switch could not be changed just now, because the change could not be made safely one at a time. Try again in a moment.",
                 "OTHER": "The switch could not be changed just now."
             }
         }

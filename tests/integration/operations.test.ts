@@ -7,41 +7,77 @@
  *   - an EDITOR, a READER and every collaborator kind of the operator's workspace are refused 403 with AUTHZ_DENIED;
  *   - a change writes the variable, then one OPERATIONS_INJECTION_REDTEAM_SET row naming `{ enabled }` and nothing
  *     else; an unchanged value writes nothing and audits nothing; a GitHub failure is a 503 naming its code, with
- *     no row.
+ *     no row;
+ *   - the answer is the variable READ AGAIN after the change, never the value asked for (and the written value when
+ *     that re-read fails); a runs failure is `runsFailure` in the answer, never a 503 for a change that was made;
+ *   - two changes at once are serialised by the switch's lock: the second reads what the first wrote (both audited,
+ *     the final state the second's); a change waiting past the lock is 409 SWITCH_BUSY and a failing lock store 503
+ *     LOCK_UNAVAILABLE, neither writing anything; the Redis store takes and releases only its own token.
  */
 import { randomBytes } from 'node:crypto';
 import { prisma } from '@/lib/db';
 import { runWithoutRls } from '@/lib/db/rls-middleware';
-import { ForbiddenError, NotFoundError, ServiceUnavailableError } from '@/lib/errors/types';
+import Redis from 'ioredis';
+import { closeRedisClient } from '@/lib/redis';
+import { ConflictError, ForbiddenError, NotFoundError, ServiceUnavailableError } from '@/lib/errors/types';
 import { COLLABORATOR_KINDS, COLLABORATOR_ROLE } from '@/lib/collaboration/vocabulary';
 import { memberContext } from '@/app-layer/member-context';
 import { getInjectionRedteam, isOperatorContext, operationsFailureOf, setInjectionRedteam } from '@/app-layer/usecases/operations';
 import { GithubOperationsError, type GithubOperations, type VariableState } from '@/lib/operations/github-variables';
+import { MemorySwitchLockStore, RedisSwitchLockStore, SWITCH_LOCK_KEY, SWITCH_LOCK_TTL_MS, type SwitchLockStore } from '@/lib/operations/switch-lock';
 import type { WorkflowRunView } from '@/lib/operations/view';
 import { addMember, createAccount, createBareUser, workspaceCtx } from '../helpers/workspaces';
+import { testRedisUrl } from '../helpers/test-redis';
 
 afterAll(() => prisma.$disconnect());
 
 const RUN: WorkflowRunView = { event: 'schedule', status: 'completed', conclusion: 'success', createdAt: '2026-12-16T01:23:05.000Z', htmlUrl: 'https://github.com/RodnaPamet/Inkquisitor/actions/runs/1' };
 
-function fakeGithub(initial: VariableState, fail: GithubOperationsError | null = null): GithubOperations & { writes: Array<[boolean, boolean]>; state: VariableState } {
+interface FakeOptions {
+    fail?: GithubOperationsError | null;
+    runsFail?: GithubOperationsError | null;
+    /** Awaited inside every write, before it lands: a test holds a write open with it. */
+    duringWrite?: () => Promise<void>;
+    /** Answers to the reads after the first, in order (then the state): a re-read that sees another hand. */
+    laterReads?: Array<VariableState | GithubOperationsError>;
+}
+
+function fakeGithub(initial: VariableState, options: GithubOperationsError | null | FakeOptions = null) {
+    const opts: FakeOptions = options instanceof GithubOperationsError || options === null ? { fail: options } : options;
+    let reads = 0;
     const fake = {
         state: { ...initial },
         writes: [] as Array<[boolean, boolean]>,
-        async readVariable() {
-            if (fail) throw fail;
+        log: [] as string[],
+        async readVariable(): Promise<VariableState> {
+            if (opts.fail) throw opts.fail;
+            reads += 1;
+            fake.log.push(`read:${fake.state.enabled}`);
+            if (reads > 1 && opts.laterReads?.length) {
+                const next = opts.laterReads.shift()!;
+                if (next instanceof GithubOperationsError) throw next;
+                return { ...next };
+            }
             return { ...fake.state };
         },
         async writeVariable(enabled: boolean, exists: boolean) {
+            fake.log.push(`write:${enabled}:start`);
+            if (opts.duringWrite) await opts.duringWrite();
             fake.writes.push([enabled, exists]);
             fake.state = { enabled, exists: true };
+            fake.log.push(`write:${enabled}:end`);
         },
         async listRuns() {
+            if (opts.runsFail) throw opts.runsFail;
             return [RUN];
         },
-    };
+    } satisfies GithubOperations & Record<string, unknown>;
     return fake;
 }
+
+const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
+/** A lock of the test's own (never the process's), polling on the next tick. */
+const lockOf = (store: SwitchLockStore = new MemorySwitchLockStore()) => ({ store, sleep: tick });
 
 const previous = process.env.OPERATOR_WORKSPACE_ID;
 afterEach(() => {
@@ -59,7 +95,7 @@ describe('the operator gate', () => {
         process.env.OPERATOR_WORKSPACE_ID = account.workspaceId;
         const ctx = workspaceCtx(account);
         expect(isOperatorContext(ctx)).toBe(true);
-        await expect(getInjectionRedteam(ctx, { github: fakeGithub({ enabled: true, exists: true }) })).resolves.toEqual({ enabled: true, runs: [RUN] });
+        await expect(getInjectionRedteam(ctx, { github: fakeGithub({ enabled: true, exists: true }) })).resolves.toEqual({ enabled: true, runs: [RUN], runsFailure: null });
     });
 
     it('an OWNER of another workspace is answered 404, and so is every OWNER while no workspace is named', async () => {
@@ -115,12 +151,12 @@ describe('setting the switch', () => {
         const github = fakeGithub({ enabled: false, exists: false });
 
         // Off and absent, asked off: nothing.
-        await expect(setInjectionRedteam(ctx, { enabled: false }, { github })).resolves.toEqual({ enabled: false, runs: [RUN] });
+        await expect(setInjectionRedteam(ctx, { enabled: false }, { github })).resolves.toEqual({ enabled: false, runs: [RUN], runsFailure: null });
         expect(github.writes).toEqual([]);
         expect(await rows(account.workspaceId, 'OPERATIONS_INJECTION_REDTEAM_SET')).toEqual([]);
 
         // On: POSTed (absent), one row.
-        await expect(setInjectionRedteam(ctx, { enabled: true }, { github })).resolves.toEqual({ enabled: true, runs: [RUN] });
+        await expect(setInjectionRedteam(ctx, { enabled: true }, { github })).resolves.toEqual({ enabled: true, runs: [RUN], runsFailure: null });
         expect(github.writes).toEqual([[true, false]]);
         expect((await rows(account.workspaceId, 'OPERATIONS_INJECTION_REDTEAM_SET')).map((r) => r.detailsJson)).toEqual([{ enabled: true }]);
 
@@ -172,6 +208,120 @@ describe('setting the switch', () => {
         } finally {
             fetchSpy.mockRestore();
             if (token !== undefined) process.env.GITHUB_OPERATIONS_TOKEN = token;
+        }
+    });
+});
+
+describe('the answer after a change', () => {
+    it('is the variable read again, not the value asked for', async () => {
+        const account = await createAccount();
+        process.env.OPERATOR_WORKSPACE_ID = account.workspaceId;
+        // Another hand put it back between this write and the re-read: the answer says Off.
+        const github = fakeGithub({ enabled: false, exists: true }, { laterReads: [{ enabled: false, exists: true }] });
+        await expect(setInjectionRedteam(workspaceCtx(account), { enabled: true }, { github, lock: lockOf() })).resolves.toEqual({ enabled: false, runs: [RUN], runsFailure: null });
+        expect(github.writes).toEqual([[true, true]]);
+        expect((await rows(account.workspaceId, 'OPERATIONS_INJECTION_REDTEAM_SET')).map((r) => r.detailsJson)).toEqual([{ enabled: true }]);
+    });
+
+    it('is the written value when the re-read fails after a write GitHub accepted, never a 503', async () => {
+        const account = await createAccount();
+        process.env.OPERATOR_WORKSPACE_ID = account.workspaceId;
+        const github = fakeGithub({ enabled: false, exists: true }, { laterReads: [new GithubOperationsError('GITHUB_UNAVAILABLE')] });
+        await expect(setInjectionRedteam(workspaceCtx(account), { enabled: true }, { github, lock: lockOf() })).resolves.toEqual({ enabled: true, runs: [RUN], runsFailure: null });
+        expect((await rows(account.workspaceId, 'OPERATIONS_INJECTION_REDTEAM_SET')).map((r) => r.detailsJson)).toEqual([{ enabled: true }]);
+    });
+
+    it('a runs failure after a successful write is runsFailure in the answer, not a 503; the GET answers the same way', async () => {
+        const account = await createAccount();
+        process.env.OPERATOR_WORKSPACE_ID = account.workspaceId;
+        const github = fakeGithub({ enabled: false, exists: false }, { runsFail: new GithubOperationsError('GITHUB_FORBIDDEN', 404) });
+        await expect(setInjectionRedteam(workspaceCtx(account), { enabled: true }, { github, lock: lockOf() })).resolves.toEqual({ enabled: true, runs: [], runsFailure: 'GITHUB_FORBIDDEN' });
+        expect(github.writes).toEqual([[true, false]]);
+        expect((await rows(account.workspaceId, 'OPERATIONS_INJECTION_REDTEAM_SET')).map((r) => r.detailsJson)).toEqual([{ enabled: true }]);
+        await expect(getInjectionRedteam(workspaceCtx(account), { github })).resolves.toEqual({ enabled: true, runs: [], runsFailure: 'GITHUB_FORBIDDEN' });
+    });
+});
+
+describe('two changes at once', () => {
+    it('are serialised: the second reads what the first wrote, both are audited, and the final state is the second\'s', async () => {
+        const account = await createAccount();
+        process.env.OPERATOR_WORKSPACE_ID = account.workspaceId;
+        let releaseFirstWrite!: () => void;
+        const firstWriteHeld = new Promise<void>((resolve) => (releaseFirstWrite = resolve));
+        let writesSeen = 0;
+        const github = fakeGithub(
+            { enabled: false, exists: true },
+            {
+                duringWrite: async () => {
+                    writesSeen += 1;
+                    if (writesSeen === 1) await firstWriteHeld;
+                },
+            },
+        );
+        const lock = lockOf();
+        const ctx = workspaceCtx(account);
+        const on = setInjectionRedteam(ctx, { enabled: true }, { github, lock });
+        // Let the first change take the lock and reach its (held) write.
+        for (let i = 0; i < 50 && github.log.length < 2; i += 1) await tick();
+        const off = setInjectionRedteam(ctx, { enabled: false }, { github, lock });
+        for (let i = 0; i < 20; i += 1) await tick();
+        // The second has not read while the first holds the lock.
+        expect(github.log).toEqual(['read:false', 'write:true:start']);
+        releaseFirstWrite();
+        const [first, second] = await Promise.all([on, off]);
+        expect(github.log).toEqual(['read:false', 'write:true:start', 'write:true:end', 'read:true', 'read:true', 'write:false:start', 'write:false:end', 'read:false']);
+        expect(first.enabled).toBe(true);
+        expect(second.enabled).toBe(false);
+        expect(github.state.enabled).toBe(false);
+        const audited = (await rows(account.workspaceId, 'OPERATIONS_INJECTION_REDTEAM_SET')).map((r) => r.detailsJson);
+        expect(audited).toHaveLength(2);
+        expect(audited).toEqual(expect.arrayContaining([{ enabled: true }, { enabled: false }]));
+    });
+
+    it('a change waiting past the lock is 409 SWITCH_BUSY; a failing lock store is 503 LOCK_UNAVAILABLE; neither writes', async () => {
+        const account = await createAccount();
+        process.env.OPERATOR_WORKSPACE_ID = account.workspaceId;
+        const github = fakeGithub({ enabled: false, exists: true });
+
+        const held = new MemorySwitchLockStore();
+        expect(await held.acquire(SWITCH_LOCK_KEY, 'another-change', SWITCH_LOCK_TTL_MS)).toBe(true);
+        let clock = 0;
+        const busy = await setInjectionRedteam(workspaceCtx(account), { enabled: true }, {
+            github,
+            lock: { store: held, waitMs: 1_000, pollMs: 250, now: () => clock, sleep: async (ms) => void (clock += ms) },
+        }).catch((e: unknown) => e);
+        expect(busy).toBeInstanceOf(ConflictError);
+        expect((busy as ConflictError).details).toEqual({ reason: 'SWITCH_BUSY' });
+
+        const broken: SwitchLockStore = { kind: 'redis', acquire: async () => Promise.reject(new Error('ECONNREFUSED')), release: async () => undefined };
+        const down = await setInjectionRedteam(workspaceCtx(account), { enabled: true }, { github, lock: { store: broken } }).catch((e: unknown) => e);
+        expect(down).toBeInstanceOf(ServiceUnavailableError);
+        expect(operationsFailureOf(down)).toBe('LOCK_UNAVAILABLE');
+
+        expect(github.log).toEqual([]);
+        expect(github.writes).toEqual([]);
+        expect(await rows(account.workspaceId, 'OPERATIONS_INJECTION_REDTEAM_SET')).toEqual([]);
+    });
+
+    it('the Redis store takes the key once, and releases only its own token', async () => {
+        const redis = new Redis(testRedisUrl(), { lazyConnect: true, maxRetriesPerRequest: 1 });
+        const key = `test:operations-lock:${randomBytes(6).toString('hex')}`;
+        try {
+            await redis.connect();
+            const store = new RedisSwitchLockStore(redis);
+            expect(await store.acquire(key, 'a', 10_000)).toBe(true);
+            expect(await store.acquire(key, 'b', 10_000)).toBe(false);
+            await store.release(key, 'b');
+            expect(await redis.get(key)).toBe('a');
+            const ttl = await redis.pttl(key);
+            expect(ttl).toBeGreaterThan(0);
+            expect(ttl).toBeLessThanOrEqual(10_000);
+            await store.release(key, 'a');
+            expect(await redis.get(key)).toBeNull();
+            expect(await store.acquire(key, 'b', 10_000)).toBe(true);
+        } finally {
+            await redis.del(key).catch(() => undefined);
+            await closeRedisClient(redis);
         }
     });
 });

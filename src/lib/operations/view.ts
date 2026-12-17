@@ -6,8 +6,19 @@
  * (`./github-variables.ts`) produces these shapes; the usecase (`src/app-layer/usecases/operations.ts`) returns them.
  */
 
-/** Why the page could not read or change the switch; each is worded on the page (`operations.redteam.failure`). */
-export const OPERATIONS_FAILURES = ['TOKEN_NOT_CONFIGURED', 'GITHUB_UNAUTHORIZED', 'GITHUB_FORBIDDEN', 'GITHUB_UNAVAILABLE'] as const;
+/**
+ * Why the page could not read or change the switch, or list the runs; each is worded on the page
+ * (`operations.redteam.failure`). The first four are GitHub's; SWITCH_BUSY (409) is another change of the switch
+ * holding its lock past the wait, LOCK_UNAVAILABLE (503) the lock's store failing.
+ */
+export const OPERATIONS_FAILURES = [
+    'TOKEN_NOT_CONFIGURED',
+    'GITHUB_UNAUTHORIZED',
+    'GITHUB_FORBIDDEN',
+    'GITHUB_UNAVAILABLE',
+    'SWITCH_BUSY',
+    'LOCK_UNAVAILABLE',
+] as const;
 export type OperationsFailure = (typeof OPERATIONS_FAILURES)[number];
 
 export function isOperationsFailure(v: unknown): v is OperationsFailure {
@@ -31,8 +42,10 @@ export interface WorkflowRunView {
 export interface InjectionRedteamView {
     /** The nightly runs only while the repository variable is exactly `true`. */
     enabled: boolean;
-    /** The workflow's newest runs, newest first (at most five). */
+    /** The workflow's newest runs, newest first (at most five); empty when they could not be read (`runsFailure`). */
     runs: WorkflowRunView[];
+    /** Why the runs could not be listed, or null. A runs failure never fails the switch's own answer. */
+    runsFailure: OperationsFailure | null;
 }
 
 /** What a run's event is shown as. */

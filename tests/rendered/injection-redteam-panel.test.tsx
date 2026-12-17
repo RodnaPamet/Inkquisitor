@@ -2,7 +2,8 @@
  * The operator's switch for the nightly injection red-team (2026-12-17), rendered: the state the server read; choosing
  * On PUTs `{ enabled: true }` and shows the server's answer; a refusal is worded from its code, never the server's
  * sentence, and the switch keeps the server's last value; the page's own failure (no token) is worded with no switch;
- * the last runs with their event, state and link; axe.
+ * the last runs with their event, state and link; runs that could not be listed are said so, beside the switch's
+ * state; a change waiting on another (SWITCH_BUSY) is worded; axe.
  */
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { axe } from 'jest-axe';
@@ -21,8 +22,8 @@ function radio(name: RegExp) {
 }
 
 it('shows the state, and choosing On sends { enabled: true } and shows the answer', async () => {
-    const { requests } = mockFetch({ [`PUT ${URL}`]: { json: { enabled: true, runs: RUNS } } });
-    const { container } = render(<InjectionRedteamPanel workspaceSlug="ada" initial={{ enabled: false, runs: RUNS }} failure={null} />);
+    const { requests } = mockFetch({ [`PUT ${URL}`]: { json: { enabled: true, runs: RUNS, runsFailure: null } } });
+    const { container } = render(<InjectionRedteamPanel workspaceSlug="ada" initial={{ enabled: false, runs: RUNS, runsFailure: null }} failure={null} />);
     expect(radio(/^Off$/)).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByTestId('injection-redteam-state')).toHaveTextContent('The nightly is off.');
     expect(screen.getByText(/at most \$2 a run/)).toBeInTheDocument();
@@ -36,7 +37,7 @@ it('shows the state, and choosing On sends { enabled: true } and shows the answe
 
 it('choosing the value it already has sends nothing', () => {
     const { requests } = mockFetch({});
-    render(<InjectionRedteamPanel workspaceSlug="ada" initial={{ enabled: true, runs: [] }} failure={null} />);
+    render(<InjectionRedteamPanel workspaceSlug="ada" initial={{ enabled: true, runs: [], runsFailure: null }} failure={null} />);
     fireEvent.click(radio(/^On$/));
     expect(requests).toEqual([]);
     expect(screen.getByText('The workflow has not run yet.')).toBeInTheDocument();
@@ -44,7 +45,7 @@ it('choosing the value it already has sends nothing', () => {
 
 it('a refusal is worded from its code and the switch keeps the server\'s value', async () => {
     mockFetch({ [`PUT ${URL}`]: { status: 503, json: { error: { code: 'SERVICE_UNAVAILABLE', message: 'server sentence', details: { reason: 'GITHUB_FORBIDDEN' } } } } });
-    render(<InjectionRedteamPanel workspaceSlug="ada" initial={{ enabled: false, runs: RUNS }} failure={null} />);
+    render(<InjectionRedteamPanel workspaceSlug="ada" initial={{ enabled: false, runs: RUNS, runsFailure: null }} failure={null} />);
     fireEvent.click(radio(/^On$/));
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent("The configured GitHub token cannot reach the repository's variables or workflow runs.");
@@ -54,7 +55,7 @@ it('a refusal is worded from its code and the switch keeps the server\'s value',
 
 it('an unknown refusal gets the general sentence', async () => {
     mockFetch({ [`PUT ${URL}`]: { status: 500, json: { error: { code: 'INTERNAL', message: 'boom' } } } });
-    render(<InjectionRedteamPanel workspaceSlug="ada" initial={{ enabled: false, runs: [] }} failure={null} />);
+    render(<InjectionRedteamPanel workspaceSlug="ada" initial={{ enabled: false, runs: [], runsFailure: null }} failure={null} />);
     fireEvent.click(radio(/^On$/));
     expect(await screen.findByRole('alert')).toHaveTextContent('The switch could not be changed just now.');
 });
@@ -66,7 +67,7 @@ it('the page\'s own failure is worded, with no switch to press', () => {
 });
 
 it('lists the last runs with their event, state and link', () => {
-    render(<InjectionRedteamPanel workspaceSlug="ada" initial={{ enabled: true, runs: RUNS }} failure={null} />);
+    render(<InjectionRedteamPanel workspaceSlug="ada" initial={{ enabled: true, runs: RUNS, runsFailure: null }} failure={null} />);
     const items = within(screen.getByTestId('injection-redteam-runs')).getAllByRole('listitem');
     expect(items).toHaveLength(2);
     expect(items[0]).toHaveTextContent('Nightly');
@@ -75,4 +76,34 @@ it('lists the last runs with their event, state and link', () => {
     expect(items[1]).toHaveTextContent('Started by hand');
     expect(items[1]).toHaveTextContent('Failed');
     expect(within(items[1]).queryByRole('link')).not.toBeInTheDocument();
+});
+
+it('runs that could not be listed are said so, and the switch still shows its state (the 2026-12-17 review)', async () => {
+    mockFetch({ [`PUT ${URL}`]: { json: { enabled: true, runs: [], runsFailure: 'GITHUB_UNAVAILABLE' } } });
+    const { container } = render(<InjectionRedteamPanel workspaceSlug="ada" initial={{ enabled: false, runs: [], runsFailure: 'GITHUB_FORBIDDEN' }} failure={null} />);
+    expect(screen.getByTestId('injection-redteam-runs-failure')).toHaveTextContent('The last runs could not be listed just now.');
+    expect(screen.queryByText('The workflow has not run yet.')).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(await axe(container)).toHaveNoViolations();
+
+    fireEvent.click(radio(/^On$/));
+    await waitFor(() => expect(screen.getByTestId('injection-redteam-state')).toHaveTextContent('The nightly is now on.'));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByTestId('injection-redteam-runs-failure')).toBeInTheDocument();
+});
+
+it('shows the value the server read again, not the one asked for', async () => {
+    mockFetch({ [`PUT ${URL}`]: { json: { enabled: false, runs: [], runsFailure: null } } });
+    render(<InjectionRedteamPanel workspaceSlug="ada" initial={{ enabled: false, runs: [], runsFailure: null }} failure={null} />);
+    // Another OWNER switched it back meanwhile: the server re-read Off after this change, and the panel shows that.
+    fireEvent.click(radio(/^On$/));
+    await waitFor(() => expect(screen.getByTestId('injection-redteam-state')).toHaveTextContent('The nightly is now off.'));
+    expect(radio(/^Off$/)).toHaveAttribute('aria-checked', 'true');
+});
+
+it('a change waiting on another is worded (SWITCH_BUSY)', async () => {
+    mockFetch({ [`PUT ${URL}`]: { status: 409, json: { error: { code: 'CONFLICT', message: 'server sentence', details: { reason: 'SWITCH_BUSY' } } } } });
+    render(<InjectionRedteamPanel workspaceSlug="ada" initial={{ enabled: false, runs: [], runsFailure: null }} failure={null} />);
+    fireEvent.click(radio(/^On$/));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Another change of the switch was in progress.');
 });

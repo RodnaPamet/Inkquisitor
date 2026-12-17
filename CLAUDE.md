@@ -805,10 +805,11 @@ The operator's switch for the nightly injection red-team (owner decisions, 2026-
 
 ```
 src/lib/operations/          → github-variables (THE one GitHub seam: the variable and the runs; repository and host are constants),
-                               config (OPERATOR_WORKSPACE_ID / GITHUB_OPERATIONS_TOKEN shapes, the half-set WARN), view (wire types; client-safe)
+                               config (OPERATOR_WORKSPACE_ID / GITHUB_OPERATIONS_TOKEN shapes, the half-set WARN), switch-lock (one change
+                               at a time), view (wire types; client-safe)
 src/app-layer/usecases/operations.ts → isOperatorContext, getInjectionRedteam, setInjectionRedteam
 src/app/api/w/[workspaceSlug]/operations/injection-redteam; src/app/w/[workspaceSlug]/settings/operations → src/components/settings/InjectionRedteamPanel
-docs/operations/injection-redteam-switch.md; tests/{unit/operations,integration/operations.test.ts,rendered/injection-redteam-panel.test.tsx}
+docs/operations/injection-redteam-switch.md; tests/{unit/operations,integration/operations{,-routes}.test.ts,rendered/injection-redteam-panel.test.tsx}
 ```
 
 ## Rules every change obeys
@@ -3135,9 +3136,16 @@ the guard refused is passed over at once and counted there too. The
   page on github.com. `GITHUB_OPERATIONS_TOKEN` is a FINE-GRAINED token, this repository only, Variables read and
   write and Actions read, nothing more (`docs/operations/injection-redteam-switch.md`): never logged, audited, returned
   or quoted (failures are codes: TOKEN_NOT_CONFIGURED, GITHUB_UNAUTHORIZED, GITHUB_FORBIDDEN, GITHUB_UNAVAILABLE, each a
-  503). A set reads first and writes (then audits `OPERATIONS_INJECTION_REDTEAM_SET`, `{ enabled }` only) only a change.
-  Neither variable is required; one without the other is a `[startup] WARN`. A new operator control reaches GitHub
-  through that module and the same gate.
+  503, a body failing part-way included). ONE CHANGE AT A TIME: a set runs read → write if changed → audit
+  `OPERATIONS_INJECTION_REDTEAM_SET` (`{ enabled }` only) → READ AGAIN under the switch's lock
+  (`src/lib/operations/switch-lock.ts`: Redis `SET NX PX` and a compare-and-delete release in production, memory
+  otherwise; never a Postgres lock, which would hold a transaction across HTTP or, as a session lock, break behind
+  PgBouncer), and answers the re-read value, never the one asked for; waiting past the wait is 409 SWITCH_BUSY, a
+  store that fails 503 LOCK_UNAVAILABLE (fail closed). The runs are listed outside the lock and a failure there is
+  `runsFailure`, never a 503. The PUT route asks the gate (`assertOperator`) BEFORE it reads the body. The value is
+  compared exactly as the workflow does (`'true'`, no trim). A malformed variable refuses start-up (`src/env.ts`);
+  only one without the other is a `[startup] WARN`. A new operator control reaches GitHub through that module, the
+  same gate and, if it writes, the same lock.
 - **Sanitising author text.** Every author-text write sanitises at the
   usecase layer before it is stored: plain text through `plainLine` /
   `plainBlock` (`src/lib/bible/text.ts`, over `sanitizePlainText`), rich text

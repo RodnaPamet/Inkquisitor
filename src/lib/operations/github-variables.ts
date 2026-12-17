@@ -96,22 +96,35 @@ const VariableSchema = z.object({ name: z.string(), value: z.string().max(1000) 
 
 function failureOf(res: Response): GithubOperationsError {
     if (res.status === 401) return new GithubOperationsError('GITHUB_UNAUTHORIZED', 401);
-    // A rate limit answers 403 with no requests left: that is GitHub being unavailable to us, not a refusal.
-    if (res.status === 403 && res.headers.get('x-ratelimit-remaining') === '0') return new GithubOperationsError('GITHUB_UNAVAILABLE', 403);
+    // A rate limit answers 403 (or 429) with no requests left, or the secondary limit with `retry-after`: that is
+    // GitHub being unavailable to us for a while, not a refusal of the token.
+    const rateLimited = res.headers.get('x-ratelimit-remaining') === '0' || res.headers.get('retry-after') !== null;
+    if ((res.status === 403 || res.status === 429) && rateLimited) return new GithubOperationsError('GITHUB_UNAVAILABLE', res.status);
     if (res.status === 403) return new GithubOperationsError('GITHUB_FORBIDDEN', 403);
     // A fine-grained token without access to the repository is answered 404, like a repository that is not there.
     if (res.status === 404) return new GithubOperationsError('GITHUB_FORBIDDEN', 404);
     return new GithubOperationsError('GITHUB_UNAVAILABLE', res.status);
 }
 
+/**
+ * The body as text, read to at most `GITHUB_RESPONSE_MAX_BYTES`. Anything that goes wrong while reading it — the
+ * deadline firing after the headers arrived, a dropped socket, a body past the bound — is `GITHUB_UNAVAILABLE` with
+ * the status and NO cause (a raw stream error would reach the route as a 500, and its message is not ours to quote).
+ */
 async function boundedText(res: Response): Promise<string> {
+    const unavailable = () => new GithubOperationsError('GITHUB_UNAVAILABLE', res.status);
     const declared = Number(res.headers.get('content-length'));
     if (Number.isFinite(declared) && declared > GITHUB_RESPONSE_MAX_BYTES) {
         await res.body?.cancel().catch(() => undefined);
-        throw new GithubOperationsError('GITHUB_UNAVAILABLE', res.status);
+        throw unavailable();
     }
     if (!res.body) return '';
-    const reader = res.body.getReader();
+    let reader: ReadableStreamDefaultReader<Uint8Array>;
+    try {
+        reader = res.body.getReader();
+    } catch {
+        throw unavailable();
+    }
     const chunks: Uint8Array[] = [];
     let total = 0;
     try {
@@ -121,14 +134,21 @@ async function boundedText(res: Response): Promise<string> {
             total += value.byteLength;
             if (total > GITHUB_RESPONSE_MAX_BYTES) {
                 await reader.cancel().catch(() => undefined);
-                throw new GithubOperationsError('GITHUB_UNAVAILABLE', res.status);
+                throw unavailable();
             }
             chunks.push(value);
         }
+        return Buffer.concat(chunks.map((c) => Buffer.from(c.buffer, c.byteOffset, c.byteLength))).toString('utf8');
+    } catch {
+        await reader.cancel().catch(() => undefined);
+        throw unavailable();
     } finally {
-        reader.releaseLock();
+        try {
+            reader.releaseLock();
+        } catch {
+            // Already released by the cancel: nothing to do.
+        }
     }
-    return Buffer.concat(chunks.map((c) => Buffer.from(c.buffer, c.byteOffset, c.byteLength))).toString('utf8');
 }
 
 async function boundedJson(res: Response): Promise<unknown> {
@@ -141,7 +161,11 @@ async function boundedJson(res: Response): Promise<unknown> {
 }
 
 async function discard(res: Response): Promise<void> {
-    await res.body?.cancel().catch(() => undefined);
+    try {
+        await res.body?.cancel();
+    } catch {
+        // A body that failed while being discarded changes nothing: its status has been read.
+    }
 }
 
 /**
@@ -186,7 +210,8 @@ export function createGithubOperations(token: string | undefined, fetchImpl: Fet
             }
             const parsed = VariableSchema.safeParse(await boundedJson(res));
             if (!parsed.success) throw new GithubOperationsError('GITHUB_UNAVAILABLE', res.status);
-            return { enabled: parsed.data.value.trim() === 'true', exists: true };
+            // Exactly as the workflow compares it (`[ "$ENABLED" != "true" ]`): `true ` or `TRUE` is off.
+            return { enabled: parsed.data.value === 'true', exists: true };
         },
 
         async writeVariable(enabled, exists) {

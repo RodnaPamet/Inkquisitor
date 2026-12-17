@@ -5,8 +5,12 @@
  *                            route and page answers 404)
  *   GITHUB_OPERATIONS_TOKEN  a fine-grained GitHub token: this repository only, Variables read and write, Actions read
  *
- * Neither is required. Setting one without the other is a WARN at every start of a production process
- * (`productionConfigWarnings`), never a refusal: the page is an owner's convenience, and the workflow runs without it.
+ * Neither is required. A MALFORMED value — an id that is not a cuid (the slug pasted instead of the id is the likely
+ * mistake), a token that is not a fine-grained `github_pat_…` — REFUSES TO START every process: `src/env.ts` checks
+ * both against the patterns below, and every process (web, worker, exporter) loads it at start. Only the HALF-SET case
+ * is softer: setting one without the other is a WARN at every start of a production process
+ * (`productionConfigWarnings`), never a refusal, because the page is an owner's convenience and the workflow runs
+ * without it.
  */
 
 /** The environment as a plain record (declared here, not imported: `src/env.ts` imports this module, and must reach nothing else). */

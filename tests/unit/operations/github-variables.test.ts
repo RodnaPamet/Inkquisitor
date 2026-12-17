@@ -72,7 +72,8 @@ describe('reading the variable', () => {
     });
 
     it('is on only for exactly true', async () => {
-        for (const [value, enabled] of [['true', true], ['false', false], ['TRUE', false], ['yes', false], ['', false]] as const) {
+        // Exactly as the workflow compares it (`[ "$ENABLED" != "true" ]`): no trimming, no case folding.
+        for (const [value, enabled] of [['true', true], ['false', false], ['TRUE', false], ['yes', false], ['', false], ['true ', false], [' true', false], ['true\n', false]] as const) {
             const { fetch } = fakeFetch([json(200, { name: 'INJECTION_REDTEAM_ENABLED', value })]);
             await expect(createGithubOperations(TOKEN, fetch).readVariable()).resolves.toEqual({ enabled, exists: true });
         }
@@ -91,6 +92,10 @@ describe('reading the variable', () => {
             [empty(403), 'GITHUB_FORBIDDEN'],
             [empty(403, { 'x-ratelimit-remaining': '0' }), 'GITHUB_UNAVAILABLE'],
             [empty(429), 'GITHUB_UNAVAILABLE'],
+            // A secondary rate limit: 403 or 429 with retry-after and requests still left in the primary limit.
+            [empty(403, { 'retry-after': '60' }), 'GITHUB_UNAVAILABLE'],
+            [empty(429, { 'retry-after': '60', 'x-ratelimit-remaining': '4000' }), 'GITHUB_UNAVAILABLE'],
+            [empty(403, { 'x-ratelimit-remaining': '4000' }), 'GITHUB_FORBIDDEN'],
             [empty(500), 'GITHUB_UNAVAILABLE'],
             [empty(502), 'GITHUB_UNAVAILABLE'],
             [() => new Response('not json', { status: 200 }), 'GITHUB_UNAVAILABLE'],
@@ -118,6 +123,41 @@ describe('reading the variable', () => {
         }).readVariable();
         expect(init?.redirect).toBe('error');
         expect(init?.signal).toBeInstanceOf(AbortSignal);
+    });
+
+    it('a body that fails part-way (the deadline after the headers, a dropped socket) is unavailable, with no cause', async () => {
+        for (const reason of [new DOMException(`The operation was aborted ${TOKEN}`, 'TimeoutError'), new TypeError(`terminated ${TOKEN}`)]) {
+            let sent = false;
+            const body = new ReadableStream<Uint8Array>({
+                pull(controller) {
+                    if (!sent) {
+                        sent = true;
+                        controller.enqueue(new TextEncoder().encode('{"name":"INJECTION_REDTEAM_ENABLED","va'));
+                        return;
+                    }
+                    controller.error(reason);
+                },
+            });
+            const { fetch } = fakeFetch([() => new Response(body, { status: 200, headers: { 'content-type': 'application/json' } })]);
+            let caught: unknown;
+            try {
+                await createGithubOperations(TOKEN, fetch).readVariable();
+            } catch (err) {
+                caught = err;
+            }
+            expect(caught).toBeInstanceOf(GithubOperationsError);
+            expect((caught as GithubOperationsError).code).toBe('GITHUB_UNAVAILABLE');
+            expect((caught as Error).cause).toBeUndefined();
+            expect(String((caught as Error).message)).not.toContain(TOKEN);
+        }
+        // The runs' body too.
+        const runsBody = new ReadableStream<Uint8Array>({
+            start(controller) {
+                controller.error(new TypeError('socket hang up'));
+            },
+        });
+        const runs = fakeFetch([() => new Response(runsBody, { status: 200 })]);
+        expect(await codeOf(createGithubOperations(TOKEN, runs.fetch).listRuns())).toBe('GITHUB_UNAVAILABLE');
     });
 
     it('refuses a body past the bound, declared or streamed', async () => {
