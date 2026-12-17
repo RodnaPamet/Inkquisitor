@@ -24,7 +24,8 @@ import type { PrismaClient } from '@prisma/client';
 import { unwrapDek, type WorkspaceDek } from './workspace-keys';
 
 const MAX_CACHE_SIZE = 1000;
-const NO_PREVIOUS_TTL_MS = 30_000;
+/** How long a "no previous key" answer is trusted (exported for the statement-count test, issue #150). */
+export const NO_PREVIOUS_TTL_MS = 30_000;
 
 /**
  * A workspace's data key is missing or cannot be unwrapped (a corrupted

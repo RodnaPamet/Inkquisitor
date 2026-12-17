@@ -5,25 +5,16 @@
  * on the scene (`reschedule` + `keepLastIfActive`: a burst of saves is one check). Work counted, never timed.
  * The import-graph half (no analysis code reachable from a save route) is `tests/guards/typing-never-waits-on-analysis.test.ts`.
  */
-import { Client } from 'pg';
 import { prisma } from '@/lib/db';
 import { createBook } from '@/app-layer/usecases/books';
 import { createChapter, createScene } from '@/app-layer/usecases/manuscript';
 import { saveSceneText } from '@/app-layer/usecases/manuscript-scenes';
 import { proseCheckDedupId, type EnqueueProseCheck } from '@/app-layer/usecases/prose-check-schedule';
 import { PROSE_CHECK_DEBOUNCE_MS } from '@/lib/prose-checks/vocabulary';
+import { countStatements as statements } from '../helpers/statement-count';
 import { createAccount, workspaceCtx } from '../helpers/workspaces';
 
 afterAll(() => prisma.$disconnect());
-
-async function statements<T>(fn: () => Promise<T>): Promise<{ result: T; count: number }> {
-    const spy = jest.spyOn(Client.prototype, 'query');
-    try {
-        return { result: await fn(), count: spy.mock.calls.length };
-    } finally {
-        spy.mockRestore();
-    }
-}
 
 const words = (n: number) => Array.from({ length: n }, (_, i) => (i % 12 === 11 ? 'harbour.' : 'tide')).join(' ');
 const html = (n: number) => Array.from({ length: Math.max(1, Math.ceil(n / 400)) }, () => `<p>${words(Math.min(400, n))}</p>`).join('');
