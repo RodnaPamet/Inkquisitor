@@ -78,9 +78,18 @@ export const LIFECYCLE_WORKSPACES_PER_TICK = 200;
  */
 export const LIFECYCLE_MEMBERS_PER_TICK = 50;
 /**
- * How long after a week ends its "nothing to report" is recorded (issue #106 item 1). A row is stamped with its
- * transaction's start, so a save begun before Monday 00:00 UTC and committed after it still lands in last week; past
- * this margin none can, and a week found empty is recorded as such rather than counted again every hour.
+ * How long after a week ends its "nothing to report" is recorded (issue #106 item 1). A counted row's `createdAt` is
+ * NOT its commit time: Prisma 7 computes `@default(now())` in the WRITING process when it builds the statement (the
+ * query interpreter's `now` generator, a `new Date()` per query, `@prisma/client/runtime/client.js`), and a raw insert
+ * that leans on the column's database default gets the transaction's start. Either way a save stamped 23:59:59 Sunday
+ * can commit, and become visible to this count, up to its transaction's length later. The longest transaction that
+ * writes a counted row is an import's, 120 s (`IMPORT_TX_TIMEOUT_MS` in bible-import.ts, and manuscript-import.ts's own);
+ * every other that writes one is shorter. So the margin holds while it exceeds that length plus the skew between the writer's
+ * clock and this dispatcher's (`deps.now`, the worker's clock): on one host the web tier and the worker read the same
+ * kernel clock, and split across hosts they rely on NTP, milliseconds. Fifteen minutes is about seven times the
+ * longest writer; a writer allowed longer than this margin must widen it. It is compared with the PROCESS clock, not
+ * the database's, because the stamps it guards are the processes' own (the database clock would be a third clock).
+ * Past the margin a week found empty is recorded as such rather than counted again every hour.
  */
 export const LIFECYCLE_WEEK_SETTLE_MS = 15 * 60 * 1000;
 /** Lost rows queued again at most a workspace a tick. */
