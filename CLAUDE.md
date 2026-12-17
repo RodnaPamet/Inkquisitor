@@ -968,7 +968,11 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   (`src/lib/db/book-scope.ts`): `BOOKS` of exact ids, or `ALL_BOOKS` with a closed reason, built only by
   `memberContext` / `memberScope` for a membership the DATABASE row says is not a collaborator's, `jobScope`, sign-up's
   provisioning and the workspace restore (`tests/guards/book-scope-construction.test.ts`); `runInWorkspaceContext`
-  binds `app.book_scope` and `app.user_id` from it, refusing a malformed scope or id before anything is bound. The
+  binds `app.book_scope` and `app.user_id` from it, refusing a malformed scope or id, and an every-book scope for a
+  person bound with no user (only `JOB` and provisioning bind none), before anything is bound. `jobScope`'s callers
+  are a closed list of job functions no route reaches (the same guard), and a job acting for a requester asks
+  `scopeReachesBook` at its claim, refusing an out-of-scope book with its own not-permitted code under the job's
+  scope (`tests/integration/job-requester-book-scope.test.ts`). The
   RESTRICTIVE `book_scope` policies that read them are deploy 2 (the migration `20261219120000_book_scope_backstop`),
   shipped after this code serves: a policy that needs a setting the previous release does not bind ships after the
   code that binds it (`docs/deployment.md`, "Releasing").

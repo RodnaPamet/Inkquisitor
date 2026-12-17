@@ -77,6 +77,15 @@ export function systemBookScope(reason: SystemAllBooksReason): BookScope {
     return Object.freeze({ kind: 'ALL_BOOKS' as const, reason });
 }
 
+/**
+ * Whether a scope reaches `bookId`. A job that acts for a member (`memberContext`) asks it of the row's book at its
+ * claim: a collaborator whose grants no longer include the book is a requester who may no longer act, refused under
+ * the job's own scope (the review of #111, SF3), never a claim the database silently hides from its context.
+ */
+export function scopeReachesBook(scope: BookScope, bookId: string): boolean {
+    return scope.kind === 'ALL_BOOKS' || scope.ids.includes(bookId);
+}
+
 /** The ids a scope names, or null for every book. */
 export function bookIdsIn(scope: BookScope): readonly string[] | null {
     return scope.kind === 'BOOKS' ? scope.ids : null;
@@ -102,12 +111,18 @@ export function bookScopeSetting(scope: BookScope | null | undefined, actor?: { 
     }
     if (scope.kind === 'ALL_BOOKS') {
         if (!ALL_BOOKS_REASONS.has(scope.reason)) throw new BookScopeError('An every-book scope gives no known reason.');
-        // A job acts for no person: one that names a user must build its context through `memberContext`, whose
-        // scope the database then holds to that person's membership.
-        if (scope.reason === 'JOB' && actor?.userId) throw new BookScopeError('A job scope names a user; build a member context instead.');
+        // A job (and sign-up's provisioning) acts for no person: one that names a user must build its context
+        // through `memberContext`, whose scope the database then holds to that person's membership.
+        if (NO_PERSON_REASONS.has(scope.reason) && actor?.userId) throw new BookScopeError('A job scope names a user; build a member context instead.');
+        // A full member and a restoring OWNER ARE a person: bound with none, the claim would be a no-person '*',
+        // which the database trusts (the review of #111, SF2). Only JOB and WORKSPACE_PROVISIONING bind no person.
+        if (!NO_PERSON_REASONS.has(scope.reason) && !actor?.userId) throw new BookScopeError('An every-book scope for a person names no user.');
         return ALL_BOOKS_SETTING;
     }
     throw new BookScopeError('A book scope of an unknown kind.');
 }
 
 const ALL_BOOKS_REASONS: ReadonlySet<string> = new Set<AllBooksReason>(['FULL_MEMBER', 'JOB', 'WORKSPACE_PROVISIONING', 'WORKSPACE_RESTORE']);
+
+/** The every-book reasons that act for NO person (`app.user_id` is ''); every other reason must name its user. */
+const NO_PERSON_REASONS: ReadonlySet<string> = new Set<AllBooksReason>(['JOB', 'WORKSPACE_PROVISIONING']);

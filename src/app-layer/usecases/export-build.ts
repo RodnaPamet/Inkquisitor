@@ -41,6 +41,7 @@ import { WorkspaceRepository } from '@/app-layer/repositories/workspace.reposito
 import { ExportCoverRepository, ExportFileRepository, ExportReadRepository, ExportSnapshotRepository, type ExportRow } from '@/app-layer/repositories/export-file.repository';
 import { renderBiblePdf } from '@/lib/bible/bible-pdf';
 import { runInWorkspaceContext, jobScope, type WorkspaceScope } from '@/lib/db/rls-middleware';
+import { scopeReachesBook } from '@/lib/db/book-scope';
 import { ValidationError } from '@/lib/errors/types';
 import { bylineFor, type ManuscriptPayload } from '@/lib/export/book-model';
 import { manuscriptDocxSmf } from '@/lib/export/manuscript-docx';
@@ -364,8 +365,9 @@ export async function executeExportBuild(payload: { workspaceId: string; exportI
             slug && membership && row.requestedById
                 ? memberContext({ requestId: scope.requestId, userId: row.requestedById, workspaceId: payload.workspaceId, workspaceSlug: slug }, membership)
                 : null;
-        // A collaborator whose workspace no longer includes collaborators no longer acts (REQUESTER_NOT_PERMITTED).
-        if (ctx && !(await memberMayStillAct(db, ctx))) return { row, ctx: null, book };
+        // A collaborator whose workspace no longer includes collaborators, or whose grants no longer include this book,
+        // no longer acts (REQUESTER_NOT_PERMITTED, recorded under the job's scope: the requester's would not see the row).
+        if (ctx && (!scopeReachesBook(ctx.bookScope, row.bookId) || !(await memberMayStillAct(db, ctx)))) return { row, ctx: null, book };
         return { row, ctx, book };
     });
     if (!claimed) return { ran: false, status: null };

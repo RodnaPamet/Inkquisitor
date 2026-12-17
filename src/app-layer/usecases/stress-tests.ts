@@ -56,6 +56,7 @@ import { WorkspaceRepository } from '@/app-layer/repositories/workspace.reposito
 import { AiUnavailableError } from '@/lib/ai/errors';
 import type { AuthorDataBlock } from '@/lib/ai/prompt';
 import { runInWorkspaceContext, type PrismaTx, jobScope } from '@/lib/db/rls-middleware';
+import { scopeReachesBook } from '@/lib/db/book-scope';
 import { AppError, ConflictError, NotFoundError, ServiceUnavailableError } from '@/lib/errors/types';
 import type { PackRecordMode } from '@/lib/interview/pack-records-config';
 import { logger } from '@/lib/observability/logger';
@@ -412,7 +413,8 @@ export async function executeStressTest(payload: { workspaceId: string; stressTe
         if (!slug || !membership || !test.requestedById) return { test, ctx: null, skip: 'NO_ACTOR' as const };
         // Phase 7.3 (D46): built as the requests are, so a collaborator's test is held to its granted books.
         const ctx: WorkspaceRequestContext = memberContext({ requestId: scope.requestId, userId: test.requestedById, workspaceId: payload.workspaceId, workspaceSlug: slug }, membership);
-        if (!ctx.permissions.bible.edit || !(await memberMayStillAct(db, ctx))) return { test, ctx: null, skip: 'NO_ACTOR' as const };
+        // A requester whose grants no longer include the book no longer acts either (recorded under the job's scope).
+        if (!ctx.permissions.bible.edit || !scopeReachesBook(ctx.bookScope, test.bookId) || !(await memberMayStillAct(db, ctx))) return { test, ctx: null, skip: 'NO_ACTOR' as const };
         return { test, ctx, skip: null };
     });
     if (!looked) return { ran: false, outcome: null };

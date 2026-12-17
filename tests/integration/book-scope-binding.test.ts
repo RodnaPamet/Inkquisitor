@@ -109,7 +109,7 @@ describe('what runInWorkspaceContext binds', () => {
     });
 
     it("binds '*' for every book, the ids for a list, and '' for none", () => {
-        expect(bookScopeSetting(fullMemberBookScope({ collaboratorKind: null }))).toBe('*');
+        expect(bookScopeSetting(fullMemberBookScope({ collaboratorKind: null }), { userId: owner.userId })).toBe('*');
         expect(bookScopeSetting(systemBookScope('JOB'))).toBe('*');
         expect(bookScopeSetting(booksScope(['cla', 'clb']))).toBe('cla,clb');
         expect(bookScopeSetting(NO_BOOKS)).toBe('');
@@ -144,6 +144,24 @@ describe('a malformed scope is refused before any transaction opens', () => {
         const watched = watchedClient();
         await expect(runInWorkspaceContext({ ...jobScope(owner.workspaceId), userId: coAuthor.userId }, async () => 'ran', { client: watched.client })).rejects.toThrow(/job scope names a user/);
         expect(watched.opened()).toBe(false);
+    });
+
+    it("a person's every-book scope bound with no person (it would read as a no-person '*', which the database trusts)", async () => {
+        // Only a job and sign-up's provisioning bind no person (the review of #111, SF2).
+        for (const reason of ['WORKSPACE_RESTORE'] as const) {
+            const watched = watchedClient();
+            await expect(runInWorkspaceContext({ workspaceId: owner.workspaceId, requestId: 'r', bookScope: systemBookScope(reason) }, async () => 'ran', { client: watched.client })).rejects.toThrow(/names no user/);
+            expect(watched.opened()).toBe(false);
+        }
+        const member = { workspaceId: owner.workspaceId, requestId: 'r', bookScope: fullMemberBookScope({ collaboratorKind: null }) };
+        for (const userId of [undefined, '']) {
+            const watched = watchedClient();
+            await expect(runInWorkspaceContext({ ...member, userId }, async () => 'ran', { client: watched.client })).rejects.toThrow(/names no user/);
+            expect(watched.opened()).toBe(false);
+        }
+        expect(() => bookScopeSetting(fullMemberBookScope({ collaboratorKind: null }))).toThrow(/names no user/);
+        expect(() => bookScopeSetting(systemBookScope('WORKSPACE_PROVISIONING'), { userId: owner.userId })).toThrow(/job scope names a user/);
+        expect(bookScopeSetting(systemBookScope('WORKSPACE_PROVISIONING'))).toBe('*');
     });
 
     it("a crafted id (a comma, the '*' marker, empty, a space), through the constructor or assembled around it", async () => {

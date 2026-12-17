@@ -107,7 +107,11 @@ export async function resolveShareIn(db: PrismaTx, workspaceId: string, share: N
     return resolveShare(share, await workspaceCeilingMicroUsd(db, workspaceId));
 }
 
-/** What `share`'s purpose has charged and holds since its `since` (a read in the caller's transaction, no lock). */
+/**
+ * What `share`'s purpose has charged and holds since its `since` (a read in the caller's transaction, no lock). Read
+ * in the caller's book scope: under a collaborator's context it under-counts (`purposeSpendSince`); the nightly jobs
+ * that call it act as a full member.
+ */
 export async function nightlyShareSpent(db: PrismaTx, ctx: Pick<WorkspaceRequestContext, 'workspaceId'>, share: NightlyShare): Promise<number> {
     const now = await AiCallRepository.dbNow(db);
     const s = await AiCallRepository.purposeSpendSince(db, ctx.workspaceId, share.purpose, share.since, now);

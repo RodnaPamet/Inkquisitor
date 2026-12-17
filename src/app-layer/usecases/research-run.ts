@@ -57,6 +57,7 @@ import {
     ResearchSourceRepository,
 } from '@/app-layer/repositories/research.repository';
 import { runInWorkspaceContext, type PrismaTx, jobScope, type WorkspaceScope } from '@/lib/db/rls-middleware';
+import { scopeReachesBook } from '@/lib/db/book-scope';
 import { sameFieldValue, type FieldValue } from '@/lib/bible/field-values';
 import type { PackRecordMode } from '@/lib/interview/pack-records-config';
 import { logger } from '@/lib/observability/logger';
@@ -153,8 +154,9 @@ export async function executeResearchRun(payload: { workspaceId: string; runId: 
         if (!slug || !membership || !run.requestedById) return { run, ctx: null };
         // Phase 7.3 (D46): a collaborator's run is held to its granted books, as its requests are.
         const ctx: WorkspaceRequestContext = memberContext({ requestId: scope.requestId, userId: run.requestedById, workspaceId: payload.workspaceId, workspaceSlug: slug }, membership);
-        // And to the plan: a collaborator whose workspace no longer includes collaborators no longer acts.
-        if (!(await memberMayStillAct(db, ctx))) return { run, ctx: null };
+        // And to the plan and its grants: a collaborator whose workspace no longer includes collaborators, or whose
+        // grants no longer include the run's book, no longer acts (REQUESTER_NOT_PERMITTED, under the job's scope).
+        if (!scopeReachesBook(ctx.bookScope, run.bookId) || !(await memberMayStillAct(db, ctx))) return { run, ctx: null };
         return { run, ctx };
     });
     const run = claimed.run;

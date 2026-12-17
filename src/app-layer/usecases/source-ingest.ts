@@ -49,6 +49,7 @@ import { getVectorRepository, type VectorRecord } from '@/app-layer/repositories
 import { WorkspaceRepository } from '@/app-layer/repositories/workspace.repository';
 import { getEmbeddingProvider, MAX_EMBED_BATCH, vectorContentHash, type EmbeddingProvider } from '@/lib/ai/embeddings';
 import { runInWorkspaceContext, jobScope, type WorkspaceScope } from '@/lib/db/rls-middleware';
+import { scopeReachesBook } from '@/lib/db/book-scope';
 import { nameKey } from '@/lib/enrichment/validate';
 import { RateLimitedError } from '@/lib/errors/types';
 import type { PackRecordMode } from '@/lib/interview/pack-records-config';
@@ -236,8 +237,11 @@ export async function executeSourceIngest(payload: { workspaceId: string; source
         if (!slug || !membership || !source.requestedById) return { source, ctx: null };
         // Phase 7.3 (D46): a collaborator's ingestion is held to its granted books, as its requests are.
         const ctx: WorkspaceRequestContext = memberContext({ requestId: scope.requestId, userId: source.requestedById, workspaceId: payload.workspaceId, workspaceSlug: slug }, membership);
-        // And to the plan: a collaborator whose workspace no longer includes collaborators no longer acts.
-        if (!(await memberMayStillAct(db, ctx))) return { source, ctx: null };
+        // And to the plan and its grants: a collaborator whose workspace no longer includes collaborators, or whose
+        // grants no longer include the book whose library holds the source, no longer acts (REQUESTER_NOT_PERMITTED,
+        // under the job's scope). A series library's source is no book's.
+        const bookId = source.library.scope === 'BOOK' ? source.library.bookId : null;
+        if ((bookId !== null && !scopeReachesBook(ctx.bookScope, bookId)) || !(await memberMayStillAct(db, ctx))) return { source, ctx: null };
         return { source, ctx };
     });
     const source = claimed.source;

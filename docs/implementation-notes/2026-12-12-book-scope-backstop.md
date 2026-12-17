@@ -57,7 +57,27 @@ full-member context within its claim; writable only by the latter).
 it; an apply runs `prisma migrate deploy` before the new containers start. So deploy 1 (`wip/book-scope-rls`) is the
 code and its tests, binding the settings, with no migration; deploy 2 (`wip/book-scope-rls-policies`, cut from it) is
 the migration `20261219120000_book_scope_backstop` and the tests that need it, shipped once deploy 1 is serving. A
-rollback past deploy 1 needs the policies dropped first (`docs/deployment.md`, "Releasing").
+rollback past deploy 1 needs the policies dropped first, by a forward migration in a NEW release applied before the
+rollback, since a rollback runs no migration (`docs/deployment.md`, "Releasing").
+
+## The security review's fixes (deploy 1)
+
+- **A no-person every-book scope has a closed population (SF2).** `jobScope()` binds `'*'` with no person, which the
+  database trusts. Its callers are listed by file AND by the job function each call sits in
+  (`tests/guards/book-scope-construction.test.ts`), and no module reachable from `src/app/**` other than the job's own
+  file names one of those functions (two job modules, `stress-tests.ts` and `bible-facts.ts`, share a file with
+  request-side code, so the rule is on the function, not the module). `bookScopeSetting` refuses `FULL_MEMBER` and
+  `WORKSPACE_RESTORE` bound with no user: only `JOB` and sign-up's `WORKSPACE_PROVISIONING` bind no person.
+- **A job acting for a requester asks the requester's book scope at its claim (SF3).** The export build, research run,
+  source ingestion, stress test and bible fact extraction each built the requester's `memberContext` and claimed the
+  row in it. A co-author whose grant had moved off the book could not see the row there: on deploy 1 the build failed
+  INTERNAL_ERROR, and on deploy 2 the claim's UPDATE is hidden and the row stays QUEUED, re-queued until its attempts
+  are spent. Each now asks `scopeReachesBook(ctx.bookScope, row.bookId)` in the look-up transaction, run under the
+  job's scope, and refuses with its existing code (REQUESTER_NOT_PERMITTED, AUTHOR_NOT_PERMITTED, NO_ACTOR), recorded
+  under the job's scope. The nightly actor (`actorFor`) and the fact backfill's fallback skip collaborator memberships:
+  they act for the workspace, on any of its books. `tests/integration/job-requester-book-scope.test.ts` holds all five.
+- **Scoped aggregates under-count** for a collaborator's context (`purposeSpendSince`, `nightlyShareSpent`, as
+  `bookWritability`'s count); the comments say so beside them. Their callers act as full members.
 
 ## Cost
 

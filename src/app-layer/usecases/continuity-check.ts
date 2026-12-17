@@ -248,7 +248,8 @@ export async function actorFor(db: PrismaTx, workspaceId: string, requestId: str
     if (!slug) return null;
     for (const role of ['OWNER', 'EDITOR'] as const) {
         const m = await MembershipRepository.oldestOfRole(db, workspaceId, role);
-        if (!m) continue;
+        // Never a collaborator (a co-author is an EDITOR): a nightly job acts for the workspace, on any of its books.
+        if (!m || m.collaboratorKind) continue;
         // Built from the membership row as read (issue #111): its book scope is the row's, never assumed.
         const ctx = memberContext({ requestId, userId: m.userId, workspaceId, workspaceSlug: slug }, m);
         if (ctx.permissions.bible.edit) return ctx;

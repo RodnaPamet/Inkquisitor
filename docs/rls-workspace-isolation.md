@@ -122,8 +122,9 @@ grants) make an unset `app.book_scope` see no book row, and the release before
 new containers start, this release binds the settings and adds no policy
 (deploy 1); the migration `20261219120000_book_scope_backstop` adds them in
 deploy 2, once deploy 1 is serving. Until then the application's checks are
-the only layer. Rolling back past deploy 1 needs the policies dropped first
-(`docs/deployment.md`, "Releasing").
+the only layer. Rolling back past deploy 1 needs the policies dropped first,
+by a forward migration in a NEW release that is applied and serving before
+the rollback (a rollback runs no migration; `docs/deployment.md`, "Releasing").
 
 ## Vectors are derivatives of encrypted text (Phase 4.H-a)
 

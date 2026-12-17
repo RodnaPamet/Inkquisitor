@@ -9,11 +9,15 @@
  *   - the string `'ALL_BOOKS'` appears in code under `src/` and `scripts/` only in `src/lib/db/book-scope.ts`, so no
  *     other file can build (or cast) one;
  *   - `fullMemberBookScope(` is called only by `memberContext`, which reads the membership row it is given;
- *   - `systemBookScope(` is called only where a context acts for no person, each with its one reason.
+ *   - `systemBookScope(` is called only where a context acts for no person, each with its one reason;
+ *   - `jobScope(` (every book, NO person: a '*' the database trusts) is called only by the listed job modules, and
+ *     none of them is reachable from a route or page (`src/app/**`), so no request can bind one (the review of #111,
+ *     SF2). A job acting FOR a person builds `memberContext` instead.
  */
 import fs from 'node:fs';
 import { repoFiles, repoRelative } from '../helpers/repo-files';
-import { codeOf } from '../helpers/source-blocks';
+import { codeOf, functionBodyOf } from '../helpers/source-blocks';
+import { reachFrom } from '../helpers/client-import-graph';
 
 const SOURCES = [...repoFiles({ under: 'src', extensions: ['.ts', '.tsx'] }), ...repoFiles({ under: 'scripts', extensions: ['.ts', '.mjs', '.js'] })].map((file) => ({
     file: repoRelative(file),
@@ -56,4 +60,58 @@ it('a WorkspaceRequestContext or a scope is never made without a book scope by a
     // `as WorkspaceRequestContext` / `as WorkspaceScope` on an object literal would let a context in without its scope.
     const casts = SOURCES.filter(({ code }) => /\}\s*as\s+(?:WorkspaceRequestContext|WorkspaceScope)\b/.test(code)).map(({ file }) => file);
     expect(casts).toEqual([]);
+});
+
+/**
+ * The callers of `jobScope`, by file and by the job function each call sits in: background jobs, run by the worker,
+ * the exporter or an operator's script, acting for the workspace and for no person. A new one is a review decision:
+ * a job that acts for someone builds `memberContext` from their membership row.
+ */
+const JOB_SCOPE_CALLERS: Record<string, readonly string[]> = {
+    'src/app-layer/usecases/bible-facts.ts': ['executeBibleFactExtraction'],
+    'src/app-layer/usecases/book-purge.ts': ['purgeDeletedBooks'],
+    'src/app-layer/usecases/continuity-check.ts': ['executeContinuityCheck'],
+    'src/app-layer/usecases/continuity-dispatch.ts': ['executeContinuityDispatch'],
+    'src/app-layer/usecases/draft-read-dispatch.ts': ['executeDraftReadDispatch'],
+    'src/app-layer/usecases/draft-read.ts': ['executeDraftRead'],
+    'src/app-layer/usecases/embedding-backfill.ts': ['serveWorkspace', 'embeddingCoverage', 'retireEmbeddingRevision'],
+    'src/app-layer/usecases/export-build.ts': ['executeExportBuild'],
+    'src/app-layer/usecases/export-retention.ts': ['runExportRetention'],
+    'src/app-layer/usecases/fact-backfill.ts': ['executeFactBackfill'],
+    'src/app-layer/usecases/fact-layer-dispatch.ts': ['executeFactLayerDispatch', 'embedWorkspaceTasks'],
+    'src/app-layer/usecases/lifecycle-email.ts': ['dispatchWorkspace', 'runLifecycleEmail'],
+    'src/app-layer/usecases/prose-check-run.ts': ['executeProseCheck'],
+    'src/app-layer/usecases/research-run.ts': ['executeResearchRun'],
+    'src/app-layer/usecases/scene-purge.ts': ['purgeLevel'],
+    'src/app-layer/usecases/source-ingest.ts': ['executeSourceIngest'],
+    'src/app-layer/usecases/stress-tests.ts': ['executeStressTest'],
+};
+
+const countOf = (code: string, re: RegExp): number => (code.match(re) ?? []).length;
+
+it('a job scope (every book, no person) is built only by the listed job functions', () => {
+    const files = [...new Set(callsOf('jobScope').map((c) => c.file))].filter((f) => f !== 'src/lib/db/rls-middleware.ts');
+    expect(files.sort()).toEqual(Object.keys(JOB_SCOPE_CALLERS).sort());
+    for (const [file, fns] of Object.entries(JOB_SCOPE_CALLERS)) {
+        const src = fs.readFileSync(file, 'utf8');
+        const inFunctions = fns.reduce((n, fn) => n + countOf(codeOf(functionBodyOf(src, fn)), /\bjobScope\(/g), 0);
+        // Every call in the file sits inside one of its listed job functions.
+        expect({ file, calls: countOf(codeOf(src), /\bjobScope\(/g) }).toEqual({ file, calls: inFunctions });
+    }
+});
+
+it('no route or page reaches a job function that builds a job scope', () => {
+    // A job module may share a file with request-side code (stress-tests.ts, bible-facts.ts); what no request may reach
+    // is the job FUNCTION. So no module reachable from `src/app/**`, other than the job's own file, names one.
+    const reach = reachFrom(repoFiles({ under: 'src/app', extensions: ['.ts', '.tsx'] }));
+    const reached = [...reach.reached.keys()].map((k) => ({ key: k, file: repoRelative(k) }));
+    expect(reached.some(({ file }) => file === 'src/app-layer/usecases/bible-elements.ts')).toBe(true); // the walk is real
+    const named: string[] = [];
+    for (const [file, fns] of Object.entries(JOB_SCOPE_CALLERS)) {
+        for (const fn of fns) {
+            const re = new RegExp(`\\b${fn}\\b`);
+            for (const r of reached) if (r.file !== file && re.test(codeOf(fs.readFileSync(r.key, 'utf8')))) named.push(`${fn}: ${reach.via(r.key)}`);
+        }
+    }
+    expect(named).toEqual([]);
 });
