@@ -259,6 +259,12 @@ export const ContinuityFactRepository = {
      * facts of its OWN library's sources (never a series source's: shared with other books, it is never proposed for
      * invalidation by one of them, 4.1's rule). Linked subjects only (a rule never crosses subjects, and a page is a
      * subject's facts). Bounded; one more is asked so a cut is known.
+     *
+     * NEWEST FIRST (reasoning roadmap, 2026-12-13): a cut drops the book's OLDEST facts, never a changed one. It was
+     * ordered by subject, then `statedAt` ascending, so a cut dropped whole later subjects by id and the NEWEST facts
+     * of the subject at the boundary — the facts a pass exists to check (`npm run continuity:selection`, case
+     * `b-read-cap`). `createdAt` is a source fact's lower bound for its arrival (`decidedAt`), so a decided source
+     * fact may sort a little older than it reached the check.
      */
     async listLiveForBook(db: Db, workspaceId: string, bookId: string, bookSourceIds: readonly string[], take: number): Promise<CheckFactRow[]> {
         return db.storyFact.findMany({
@@ -271,7 +277,7 @@ export const ContinuityFactRepository = {
                     ...(bookSourceIds.length > 0 ? [{ sourceId: { in: [...bookSourceIds] }, sourceKind: 'SOURCE_CHUNK' as const, status: 'CONFIRMED' as const }] : []),
                 ],
             },
-            orderBy: [{ subjectElementId: 'asc' }, { statedAt: 'asc' }, { id: 'asc' }],
+            orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
             take,
             select: CHECK_FACT_SELECT,
         });

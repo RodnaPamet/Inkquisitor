@@ -120,6 +120,11 @@ on:
         required: false
         default: false
         type: boolean
+      selection_detection:
+        description: "Also run the reasoning roadmap's selection-detection report (90 deep calls: does the deep check flag the pairs the typed selector shows; a report, never a gate)"
+        required: false
+        default: false
+        type: boolean
       budget_usd:
         description: "Hard spend budget for the run, US dollars (at most 25)"
         required: true
@@ -222,6 +227,7 @@ jobs:
           CONTINUITY: ${{ inputs.continuity }}
           BOOK_LEVEL: ${{ inputs.book_level }}
           MATERIALS: ${{ inputs.materials }}
+          SELECTION_DETECTION: ${{ inputs.selection_detection }}
         run: |
           set -uo pipefail
           extra=""
@@ -234,6 +240,7 @@ jobs:
           if [ "$CONTINUITY" = "true" ]; then extra="$extra --continuity"; fi
           if [ "$BOOK_LEVEL" = "true" ]; then extra="$extra --book-level --question-order"; fi
           if [ "$MATERIALS" = "true" ]; then extra="$extra --materials"; fi
+          if [ "$SELECTION_DETECTION" = "true" ]; then extra="$extra --selection-detection"; fi
           # shellcheck disable=SC2086
           # --judge: the model judge over the ungraded behaviours of the pack
           # records written (Phase 2.H): a report beside them, never a gate.

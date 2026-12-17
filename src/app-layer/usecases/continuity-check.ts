@@ -85,6 +85,7 @@ import type { AuthorDataBlock } from '@/lib/ai/prompt';
 import { continuityCallWorstCase } from '@/lib/continuity/cost';
 import { defaultContinuityChecker, NIGHTLY_SHARE_REFUSED, type ContinuityChecker } from '@/lib/continuity/model-seam';
 import { planNight, subjectOrderKey, type PlannedFact } from '@/lib/continuity/night-plan';
+import { compareShadowPlan, type ShadowComparison } from '@/lib/continuity/shadow-plan';
 import { CONTINUITY_CALL_COST_BUDGET_MICRO_USD, CONTINUITY_PROMPT_VERSION, continuityBlocks, type CheckedDraftFactLine, type CheckedFactLine } from '@/lib/continuity/prompt';
 import { continuityGate, type ContinuityGateVerdict } from '@/lib/continuity/record-gate';
 import { detectRuleContradictions, type RuleFact } from '@/lib/continuity/rules';
@@ -111,6 +112,7 @@ import {
 } from '@/lib/continuity/vocabulary';
 import { runInWorkspaceContext, type PrismaTx, jobScope } from '@/lib/db/rls-middleware';
 import type { PackRecordMode } from '@/lib/interview/pack-records-config';
+import { env } from '@/env';
 import { logger } from '@/lib/observability/logger';
 import { memberContext } from '@/app-layer/member-context';
 import { chargeModelCalls } from '@/lib/security/model-call-rate-limit';
@@ -141,6 +143,8 @@ export interface ContinuityCheckDeps {
     /** The workspace's nightly share in µUSD (tests: a figure of their own; default `CONTINUITY_NIGHTLY_SHARE` of the month's ceiling); the check's half is half of it (D35 addendum B). */
     nightlyCapMicroUsd?: number;
     factsPerCall?: number;
+    /** Reasoning roadmap I3: plan the typed selector in shadow (tests); default `CONTINUITY_SELECTOR_SHADOW === 'on'`. */
+    selectorShadow?: boolean;
 }
 
 interface Counts {
@@ -160,6 +164,17 @@ interface Metrics {
     refusals: Record<string, number>;
     callIds: string[];
     subjectFactsCut: number;
+    /**
+     * Reasoning roadmap (2026-12-13): facts read but past the rule sweep's per-subject group, so never compared by a
+     * rule. The sweep has always returned this; it was dropped. Since the read is newest-first, the group keeps a
+     * subject's NEWEST facts and these are its oldest.
+     */
+    ruleGroupCut?: number;
+    /**
+     * Reasoning roadmap I3, only while `CONTINUITY_SELECTOR_SHADOW` is on: how a plan whose oversized subjects were
+     * chosen by the typed selector differs from the live plan, in counts (`shadow-plan.ts`). Nothing is sent for it.
+     */
+    shadow?: ShadowComparison;
     /** Subjects of a page the guard refused: passed over in this pass, never retried behind it. */
     guardRefusedSubjects?: number;
     /** 4.H-a (#62 item 3): subjects of a page that failed `CONTINUITY_PAGE_FAILURES_MAX` nights in a row, passed over tonight. */
@@ -496,6 +511,7 @@ export async function executeContinuityCheck(payload: { workspaceId: string; run
         // 3. RULES (free, whatever the model's state).
         const rules = detectRuleContradictions(facts.map((f) => asRuleFact(f)), clock);
         metrics.rulePairsCompared = rules.compared;
+        metrics.ruleGroupCut = rules.cut;
         counts.ruleProposals = await runInWorkspaceContext(ctx, (db) =>
             raisePairs(db, ctx, run.bookId, run, rules.pairs.map((p) => ({ a: byId.get(p.a)!, b: byId.get(p.b)!, kind: p.kind })), 'RULE', metrics.refusals),
         );
@@ -513,6 +529,11 @@ export async function executeContinuityCheck(payload: { workspaceId: string; run
         // A subject's draft facts join its bible facts (a subject the bible says nothing about has nothing to hold the
         // draft against: two draft facts are never compared).
         for (const [subjectId, list] of bySubject) list.push(...(draftBySubject.get(subjectId) ?? []));
+        // NEWEST FIRST within a subject (reasoning roadmap, 2026-12-13), draft facts among the rest by arrival: the
+        // planner keeps the FRONT of a subject's list when the per-call budget halves it, so this order is what makes a
+        // halving keep the newest half — the changed facts — instead of the oldest (`npm run continuity:selection`,
+        // case `b-halved`). An oversized subject is cut to its newest by the planner itself.
+        for (const list of bySubject.values()) list.sort((a, b) => arrivedAt(b).getTime() - arrivedAt(a).getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
         const subjects: Array<{ key: string; facts: Array<PlannedFact & { row: CheckFactRow }> }> = [];
         // 4.H-b (D32): the subjects passed over before (outstanding) are retried in this pass whether or not they changed;
         // with more passed over than the list held (`passedOverCut`), every subject is.
@@ -597,6 +618,27 @@ export async function executeContinuityCheck(payload: { workspaceId: string; run
         });
         metrics.subjectFactsCut = plan.cut;
         counts.subjectsRemaining = plan.remaining + plan.covered;
+        // I3: the typed selector in shadow. Computed and compared, never sent; the live plan above alone feeds the calls,
+        // the charges and the cursor. A shadow that fails is logged and skipped: it must never stop the night.
+        if (deps.selectorShadow ?? env.CONTINUITY_SELECTOR_SHADOW === 'on') {
+            try {
+                metrics.shadow = compareShadowPlan({
+                    live: plan,
+                    subjects,
+                    cursor: keep.passCursor,
+                    maxCalls: deps.callsPerNight ?? CONTINUITY_CALLS_PER_NIGHT,
+                    maxFacts: deps.factsPerCall ?? CONTINUITY_FACTS_PER_CALL_MAX,
+                    minFacts: Math.min(CONTINUITY_FACTS_PER_CALL_MIN, deps.factsPerCall ?? CONTINUITY_FACTS_PER_CALL_MAX),
+                    budget: CONTINUITY_CALL_COST_BUDGET_MICRO_USD,
+                    worst: (rows) => worst(blocksOf(rows.map((r) => r.row))),
+                    changedSince: covered,
+                    selectable: (f) => ({ ...asRuleFact(f.row, draftOf.get(f.id)), createdAt: f.createdAt }),
+                    clock,
+                });
+            } catch (err) {
+                logger.warn('continuity.selector_shadow_failed', { component: 'continuity', workspaceId: ctx.workspaceId, runId: run.id, error: err instanceof Error ? err.name : 'unknown' });
+            }
+        }
         if (plan.calls.length === 0 && plan.overBudget) {
             const past = pageFailed(plan.blockedKey ? [plan.blockedKey] : []);
             return await finish('CALL_OVER_BUDGET', claim, { passTarget, passCursor: past ?? keep.passCursor });
