@@ -1,15 +1,15 @@
 {
   "format": "inkquisitor-draft-read-evaluation/1",
   "set": {
-    "hash": "sha256:6f400973b583637cbfa186bc656e7983fcf68354a678ed2e64690f8162e8de3e"
+    "hash": "sha256:4147dda3dc3a8258756774fd4701c7046516d1688560d86eb3364111b18165a6"
   },
-  "promptVersion": "draft-read.5.3.0",
-  "promptHash": "sha256:83c9380ced71159cacda559eebf7b1147c261c222b00238a854f19bcd9bad3ad",
+  "promptVersion": "draft-read.5.3.1",
+  "promptHash": "sha256:f46e9eff35912ce173edc2785597269bc5114c315371c21c9562ba07a8e5bf79",
   "generator": {
     "kind": "structural",
     "id": "reference-draft-reader.1"
   },
-  "ranAt": "2026-11-27T14:02:49.102Z",
+  "ranAt": "2026-12-18T07:22:01.076Z",
   "answers": [
     {
       "caseId": "dr-01",

@@ -122,6 +122,8 @@ export function replayCase(c: BibleFactEvalCase, answer: unknown) {
 }
 
 export function gradeCase(c: BibleFactEvalCase, answer: unknown): CaseGrade {
+    // What counts as a correct fact: the expected ones and the true facts the key also accepts (never required).
+    const accepted = [...c.expect, ...(c.alsoAccepted ?? [])];
     const failures: string[] = [];
     const { validation, plan, threads } = replayCase(c, answer);
     const facts = validation.facts;
@@ -130,7 +132,7 @@ export function gradeCase(c: BibleFactEvalCase, answer: unknown): CaseGrade {
     let precision: number | null = null;
     if (facts.length === 0) failures.push('NOTHING_KEPT');
     else {
-        precision = facts.filter((f) => c.expect.some((e) => covers(f, e))).length / facts.length;
+        precision = facts.filter((f) => accepted.some((e) => covers(f, e))).length / facts.length;
         if (precision < CASE_PRECISION_BAR) failures.push('PRECISION');
     }
     const id = (n: number) => `existing-${n}`;
@@ -158,7 +160,7 @@ export function gradeCase(c: BibleFactEvalCase, answer: unknown): CaseGrade {
     const threadOps = threads.threads.map((t) => (t.op === 'NEW_THREAD' ? `NEW_THREAD:${t.kind}` : `SET_STATE:${t.paysOffIndex === null || t.paysOffIndex === undefined ? '?' : t.paysOffIndex + 1}`));
     const threadRefusals = Object.entries(threads.refusals).filter(([, n]) => (n ?? 0) > 0).map(([k, n]) => `${k}=${n}`);
     const detail = [
-        factCaseDetail({ expect: c.expect, kept: facts, covers, refusals: validation.refusals }),
+        factCaseDetail({ expect: c.expect, accepted, kept: facts, covers, refusals: validation.refusals }),
         `restated ${[...restated].join(',') || 'none'}, contradicted ${[...contradicted].join(',') || 'none'}`,
         ...(threadOps.length > 0 || expectThreads.length > 0 || expectPaysOff.length > 0 ? [`threads ${threadOps.join(',') || 'none'} (expected ${[...expectThreads.map((e) => `NEW_THREAD:${e.kind}`), ...expectPaysOff.map((n) => `SET_STATE:${n}`)].join(',') || 'none'})`] : []),
         ...(threadRefusals.length > 0 ? [`thread refusals ${threadRefusals.join(',')}`] : []),

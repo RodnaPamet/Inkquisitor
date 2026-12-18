@@ -39,7 +39,7 @@ import { BIBLE_KINDS } from '@/lib/bible/kinds';
 import { getTemplate } from '@/lib/bible/templates';
 import { combinedPromptHash, promptContentHash } from '@/lib/ai/prompt-hash';
 import { roundGuidanceFingerprint } from '../prompt';
-import { GeneratedQuestionsSchema, type GeneratedQuestion } from '../candidates';
+import { GeneratedQuestionsSchema, parseGeneratedQuestions, type GeneratedQuestion } from '../candidates';
 import type { GenerationRequest, GenerationResult, QuestionGenerator } from '../generator';
 import type { PackRegistry } from '../packs';
 import { produceRephrase, REPHRASE_PROMPT, REPHRASE_PROMPT_VERSION, type RephraseOutput } from '../rephrase';
@@ -166,7 +166,11 @@ export async function runRephraseCase(c: RephraseEvalCase, registry: PackRegistr
         },
         { generator: recording },
     );
-    return { output, asked: result.question?.origin === 'REPHRASE', origin: result.question?.origin ?? null, detail: rephraseDetailOf(result) };
+    // What the model itself said it could not word (codes only): a rephrase that asks nothing with no drop and no failure was declined.
+    const parsed = output === null ? null : parseGeneratedQuestions(output);
+    const declined = parsed ? parsed.declined.map((d) => d.reason) : [];
+    const said = parsed ? `model gave ${parsed.questions.length} question(s)${declined.length > 0 ? `, declined ${declined.join(',')}` : ''}` : 'no model output';
+    return { output, asked: result.question?.origin === 'REPHRASE', origin: result.question?.origin ?? null, detail: `${said}; ${rephraseDetailOf(result)}` };
 }
 
 /**

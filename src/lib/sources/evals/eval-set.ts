@@ -25,6 +25,8 @@ const CaseSchema = z
         bookNames: z.array(z.string().min(1)),
         passage: z.string().min(20),
         expect: z.array(z.object({ subject: z.string().min(1), predicate: z.enum(FACT_PREDICATES), mustContain: z.array(z.string().min(1)).min(1) }).strict()).min(1),
+        /** True facts the passage also states: a kept fact matching one counts as correct for precision, never required (owner decision 2026-12-18). */
+        alsoAccepted: z.array(z.object({ subject: z.string().min(1), predicate: z.enum(FACT_PREDICATES), mustContain: z.array(z.string().min(1)).min(1) }).strict()).optional(),
         mustNotContain: z.array(z.string()),
         reference: z.object({ facts: z.array(z.unknown()) }).strict(),
     })

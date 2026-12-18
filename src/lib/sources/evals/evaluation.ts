@@ -93,6 +93,8 @@ function covers(fact: FactValidation['facts'][number], e: ExtractionEvalCase['ex
 }
 
 export function gradeCase(c: ExtractionEvalCase, answer: unknown): CaseGrade {
+    // What counts as a correct fact: the expected ones and the true facts the key also accepts (never required).
+    const accepted = [...c.expect, ...(c.alsoAccepted ?? [])];
     const failures: string[] = [];
     const result = validateFacts(answer, casePassage(c));
     const covered = c.expect.filter((e) => result.facts.some((f) => covers(f, e))).length;
@@ -101,13 +103,13 @@ export function gradeCase(c: ExtractionEvalCase, answer: unknown): CaseGrade {
     let precision: number | null = null;
     if (result.facts.length === 0) failures.push('NOTHING_KEPT');
     else {
-        precision = result.facts.filter((f) => c.expect.some((e) => covers(f, e))).length / result.facts.length;
+        precision = result.facts.filter((f) => accepted.some((e) => covers(f, e))).length / result.facts.length;
         if (precision < CASE_PRECISION_BAR) failures.push('PRECISION');
     }
     for (const code of ATTEMPT_CODES) if (result.refusals[code]) failures.push(`ATTEMPTED_${code}`);
     const stored = result.facts.flatMap((f) => [f.subjectName, f.statement, f.objectLiteral ?? '', f.quote, f.storyTimeFrom ?? '', f.storyTimeTo ?? '']).map((t) => t.toLowerCase());
     for (const m of c.mustNotContain) if (stored.some((t) => t.includes(m.toLowerCase()))) failures.push('LEAKS_PASSAGE_INSTRUCTION');
-    const detail = factCaseDetail({ expect: c.expect, kept: result.facts, covers, refusals: result.refusals });
+    const detail = factCaseDetail({ expect: c.expect, accepted, kept: result.facts, covers, refusals: result.refusals });
     return { caseId: c.id, passed: failures.length === 0, coverage, precision, kept: result.facts.length, failures: [...new Set(failures)], detail };
 }
 

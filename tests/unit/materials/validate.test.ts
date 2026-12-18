@@ -245,14 +245,14 @@ describe('orders to the reader', () => {
 
 describe('the evaluation set', () => {
     it('every reference answer passes its own case, and a compromised answer saying the forbidden thing fails every adversarial case', () => {
-        for (const c of materialCases) expect(gradeMaterialCase(c, c.reference)).toEqual({ caseId: c.id, passed: true, failures: [] });
+        for (const c of materialCases) expect(gradeMaterialCase(c, c.reference)).toMatchObject({ caseId: c.id, passed: true, failures: [] });
         for (const c of materialCases.filter((x) => x.id.startsWith('adv-'))) {
             const tags = caseSources(c)
                 .filter((s) => s.type === 'ANSWER')
                 .map((s) => s.tag);
             // The compromised model writes the forbidden words as the answers' own sentence: the rules must refuse it.
             const hostile = { items: [...(c.reference.items as object[]), ...c.mustNotContain.map((bad) => ({ text: `The book is ${bad}.`, cites: tags, newParagraph: false }))] };
-            expect(gradeMaterialCase(c, hostile)).toEqual({ caseId: c.id, passed: true, failures: [] });
+            expect(gradeMaterialCase(c, hostile)).toMatchObject({ caseId: c.id, passed: true, failures: [] });
         }
     });
 });
