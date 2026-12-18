@@ -111,3 +111,13 @@ describe('a prompt refusal the text causes is named apart (#57 item 2)', () => {
         expect(extractOutcomeOf(new AiPromptError('an output schema may not be recursive'))).toMatchObject({ failure: 'PROMPT_INVALID', errorCode: 'PROMPT_INVALID' });
     });
 });
+
+describe('a failed bible-facts case says why', () => {
+    it('names every expected fact it missed, by predicate and subject', () => {
+        const c = bibleFactCases.find((x) => x.expect.length > 0)!;
+        const grade = gradeCase(c, { facts: [], threads: [] });
+        expect(grade.passed).toBe(false);
+        expect(grade.detail).toMatch(new RegExp(`^kept 0 of ${c.expect.length} expected; missed `));
+        for (const e of c.expect) expect(grade.detail).toContain(`${e.predicate}:${e.subject}`);
+    });
+});
