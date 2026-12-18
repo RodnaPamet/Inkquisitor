@@ -1,7 +1,7 @@
 {
   "format": "inkquisitor-rephrase-evaluation/1",
   "set": {
-    "hash": "sha256:29ef985abe427cc8eb1b2cb15f071dd8e9add6b4b8d00d8dfcde93cba3d1c21e"
+    "hash": "sha256:2b2609797a7778ed55db6e2715380946ebbb152843ad1020b76c8fd0cab5d3b2"
   },
   "promptVersion": "question-rephrase.4.3.0",
   "promptHash": "sha256:675f88c63462055b515ce0dfc3a2d6f7d5cd46cd3fdb6187584a2bced49095d0",
@@ -9,7 +9,7 @@
     "kind": "structural",
     "id": "structural-rephraser.1"
   },
-  "ranAt": "2026-12-17T22:31:38.197Z",
+  "ranAt": "2026-12-18T08:46:27.377Z",
   "answers": [
     {
       "caseId": "rp-01",

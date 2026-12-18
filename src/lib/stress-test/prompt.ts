@@ -14,7 +14,7 @@
 import { definePrompt, type PromptTemplate } from '@/lib/ai/prompt';
 import { QUESTIONS_PER_WEAK_POINT_MAX, WEAK_POINT_KINDS, WEAK_POINT_QUESTION_MAX, WEAK_POINT_TITLE_MAX, WEAK_POINTS_MAX } from './vocabulary';
 
-export const STRESS_TEST_PROMPT_VERSION = 'stress-test.4.3.1';
+export const STRESS_TEST_PROMPT_VERSION = 'stress-test.4.3.2';
 export const STRESS_TEST_PROMPT_ID = 'interrogation.stress-test';
 export const STRESS_TEST_PURPOSE = 'interrogation.stress-test';
 
@@ -44,7 +44,7 @@ export const STRESS_TEST_PROMPT: Readonly<PromptTemplate> = definePrompt({
         '## A weak point',
         `- Its kind is one of: ${WEAK_POINT_KINDS.join(', ')}.`,
         '- UNMOTIVATED_TURN: a turn in the story nothing shown gives a reason for. COSTLESS_PROTAGONIST: a protagonist who risks or loses nothing. UNARGUED_THEME: a theme no element or event puts to the test. UNPAID_PROMISE: something set up for the reader that nothing pays off. OTHER: any other place the book is plainly thin.',
-        `- A weak point is a short label (at most ${WEAK_POINT_TITLE_MAX} characters, a phrase, not a sentence), one to ${QUESTIONS_PER_WEAK_POINT_MAX} questions, and the tags it rests on.`,
+        `- A weak point is a short label (at most ${WEAK_POINT_TITLE_MAX} characters, a phrase, not a sentence, in sentence case: only a name the material gives takes a capital, so "The music box left locked", never "The Music Box Left Locked"), one to ${QUESTIONS_PER_WEAK_POINT_MAX} questions, and the tags it rests on.`,
         `- Each question asks the author one thing, in the second person, ends with a single question mark and is at most ${WEAK_POINT_QUESTION_MAX} characters. It never proposes the answer, never offers replacement wording, and never invents a name, event or fact the material does not hold.`,
         '- Cite only tags you were shown, at least one per weak point: the elements, facts, threads or passages the weak point rests on.',
         '## Rules',
