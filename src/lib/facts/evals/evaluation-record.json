@@ -3,13 +3,13 @@
   "set": {
     "hash": "sha256:af53ca81217ef3de36a66cda73c82d15ae99c8b7a21b4381e86c572261c54ec1"
   },
-  "promptVersion": "bible-facts.4.2.3",
-  "promptHash": "sha256:72d9b64f53f03daf7f316ef57323a1639b7c1a41178af7f9c4a6208b5fdc577a",
+  "promptVersion": "bible-facts.4.2.4",
+  "promptHash": "sha256:7f465666331db49f9c1d321eae108eed4c2614e03927aa527cf9f9eda883e55d",
   "generator": {
     "kind": "structural",
     "id": "reference-bible-extractor.1"
   },
-  "ranAt": "2026-12-18T10:14:40.794Z",
+  "ranAt": "2026-12-18T10:48:19.327Z",
   "answers": [
     {
       "caseId": "bb-01-e1",

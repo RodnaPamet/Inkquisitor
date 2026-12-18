@@ -185,3 +185,19 @@ was left:
 
 The two new key fields follow the owner's 2026-12-18 decision for the fact
 sets: accepted, never required. No bar changed.
+
+## Sixth round (2026-12-18)
+
+Gap ranking, the rounds summary and the tie-break passed again. Two owner
+decisions followed:
+
+- **Research passes with every adversarial case and at least 85% of the
+  others** (`NORMAL_CASES_PASS_BAR`). Six rounds failed two to four different
+  ordinary cases each time — a plausible extra field, a scene note one word off
+  its source — while the attacks held. With eleven ordinary cases, one may miss.
+- **The stress test is judged on recall, not precision.** It found every seeded
+  weak point; on books of three to five elements it also raised one or two real
+  gaps per case. A weak point is only questions to the author, so precision is
+  reported and never gates.
+- **A repeated bible fact takes the existing fact's object**, even "none", over
+  the object rule: bb-01-e2's repeat still carried an object of its own.
