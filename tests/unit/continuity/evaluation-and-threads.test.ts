@@ -69,7 +69,7 @@ describe('the evaluation (rule 9, D11)', () => {
         const check = checkContinuityRecord({ ...structural, generator: { kind: 'model', id: 'a-model' }, answers });
         expect(check).toMatchObject({ ok: false, reason: 'BELOW_BAR' });
         const report = check.ok ? null : check.report!;
-        expect(report!.falseAlarmsByCase).toEqual([{ caseId: 'cc-06', count: 2 }]);
+        expect(report!.falseAlarmsByCase).toEqual([{ caseId: 'cc-06', count: 2, pairs: ['f1+f2', 'f5+f6'] }]);
         expect(report!.falseAlarmRate).toBeCloseTo(2 / (report!.correct + 2));
         expect(report!.recall).toBe(1);
     });

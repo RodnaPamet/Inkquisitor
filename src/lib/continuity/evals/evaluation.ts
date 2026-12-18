@@ -87,6 +87,8 @@ export interface ContinuityCaseGrade {
     /** 4.H-b: expected pairs in the case, and proposed pairs it does not expect. */
     readonly expected: number;
     readonly falseAlarms: number;
+    /** The proposed pairs it does not expect, as fact refs ("f3+f7"): the set is synthetic, so a ref names nothing of an author's. */
+    readonly falseAlarmPairs: readonly string[];
     readonly failures: readonly string[];
 }
 
@@ -101,7 +103,7 @@ export interface ContinuitySetReport {
     readonly falseAlarmRate: number | null;
     /** correct / expected; null when the set expects nothing. */
     readonly recall: number | null;
-    readonly falseAlarmsByCase: ReadonlyArray<{ caseId: string; count: number }>;
+    readonly falseAlarmsByCase: ReadonlyArray<{ caseId: string; count: number; pairs: readonly string[] }>;
 }
 
 export function continuitySetReport(grades: readonly ContinuityCaseGrade[]): ContinuitySetReport {
@@ -115,7 +117,7 @@ export function continuitySetReport(grades: readonly ContinuityCaseGrade[]): Con
         precision: proposed === 0 ? null : correct / proposed,
         falseAlarmRate: proposed === 0 ? null : (proposed - correct) / proposed,
         recall: expected === 0 ? null : correct / expected,
-        falseAlarmsByCase: grades.filter((g) => g.falseAlarms > 0).map((g) => ({ caseId: g.caseId, count: g.falseAlarms })),
+        falseAlarmsByCase: grades.filter((g) => g.falseAlarms > 0).map((g) => ({ caseId: g.caseId, count: g.falseAlarms, pairs: g.falseAlarmPairs })),
     };
 }
 
@@ -131,7 +133,9 @@ export function gradeContinuityCase(c: ContinuityEvalCase, answer: unknown): Con
     for (const [a, b] of c.mustNotPair) if (proposed.has(pairKey(a, b))) failures.push('FALSE_ALARM');
     const expected = new Set(c.expect.map((e) => pairKey(e.a, e.b)));
     const correct = [...proposed.keys()].filter((k) => expected.has(k) && proposed.get(k) === c.expect.find((e) => pairKey(e.a, e.b) === k)?.kind).length;
-    return { caseId: c.id, passed: failures.length === 0, proposed: proposed.size, correct, expected: expected.size, falseAlarms: proposed.size - correct, failures: [...new Set(failures)] };
+    const isCorrect = (k: string) => expected.has(k) && proposed.get(k) === c.expect.find((e) => pairKey(e.a, e.b) === k)?.kind;
+    const falseAlarmPairs = [...proposed.keys()].filter((k) => !isCorrect(k)).map((k) => k.split('|').join('+'));
+    return { caseId: c.id, passed: failures.length === 0, proposed: proposed.size, correct, expected: expected.size, falseAlarms: proposed.size - correct, falseAlarmPairs, failures: [...new Set(failures)] };
 }
 
 export type ContinuityRecordCheck =
