@@ -38,3 +38,16 @@ export const ThreadProposalDecisionInput = z.object({ decision: z.enum(['ACCEPT'
 
 /** D35 addendum A: a book's continuity settings, replaced whole (`bible.edit`). */
 export const ContinuitySettingsInput = z.object({ deepReadsDraft: z.boolean() }).strict();
+
+/**
+ * Reasoning roadmap I4.H: dismiss one subject's explanation ("Why these facts were checked together"). The subject is
+ * its order key (`KIND:elementId`), the shape the explanation's rows hold (CHECK); nothing else is named.
+ */
+export const ContinuityExplanationDismissInput = z
+    .object({
+        subjectKey: z
+            .string()
+            .max(120)
+            .regex(/^[A-Z][A-Z_]*:[A-Za-z0-9_-]{1,64}$/),
+    })
+    .strict();

@@ -149,9 +149,15 @@ facts).
   the call as made held both — in two NEW tables of ids and counts only (`ContinuitySelectionSubject`,
   `ContinuitySelectionPair`); `metrics.selection` stays `{ witnessPairsShown }`. Only the book's latest run that made
   an answered deep call is kept. The nightly card's "Why these facts were checked together" shows each pair's facts as
-  they stand now (a fact since replaced or removed says so). Remaining for I4.H: dismissing an explanation so it
-  survives the next night's run (not built), and the sources of each fact on the pair. See
+  they stand now (a fact since replaced or removed says so). See
   `docs/implementation-notes/2026-12-18-I4-continuity-explanation.md`.
+- **I4.H dismissing an explanation — built (owner decision 2026-12-18).** An editor dismisses one subject's
+  explanation; the dismissal lives in its own table (`ContinuityExplanationDismissal`), never on the explanation's
+  rows, which the next answered run replaces: it names the subject and a keyed hash (HMAC under the workspace's
+  subkey) of the subject's witness pairs and reason codes. It holds while later nights explain the same pairs and stops
+  holding when they change; the page counts the dismissed ones, and "Show them again" clears the book's dismissals.
+  Ids and a hash only, at most 2,000 a book. Still open for I4.H: the sources of each fact on a pair. See
+  `docs/implementation-notes/2026-12-18-I4H-explanation-dismissal.md`.
 - **I5 pilot** — as in the original plan, with every gate counted (facts sent, calls, proposals) and timing reported
   only.
 

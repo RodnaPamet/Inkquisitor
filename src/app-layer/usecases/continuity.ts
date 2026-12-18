@@ -29,6 +29,9 @@
  *               PROPOSAL_DECIDED). A flagged proposal (D14) is decided like any
  *               other, one by one: there is no bulk accept.
  *   stale       `dismissStaleFlag`: the author says the entry still holds.
+ *   explained   `dismissContinuityExplanation` / `clearContinuityExplanationDismissals` (reasoning roadmap I4.H): the
+ *               author hides one subject's explanation of the nightly check ("Why these facts were checked together")
+ *               while later nights explain the same witness pairs, or shows every dismissed one again (`bible.edit`).
  *   settings    `getContinuitySettings` / `saveContinuitySettings` (D35 addendum A): whether the nightly deep check
  *               also reads the book's draft facts — off until the author turns it on (`bible.edit`; read with
  *               `bible.view`), audited with ids and codes only.
@@ -43,6 +46,7 @@ import { assertPermission } from '@/app-layer/policies/permission.policy';
 import { BibleElementRepository, BibleRelationRepository } from '@/app-layer/repositories/bible.repository';
 import {
     ContinuityCheckRepository,
+    ContinuityExplanationDismissalRepository,
     ContinuityFactRepository,
     ContinuityRunRepository,
     ContinuitySelectionRepository,
@@ -54,12 +58,13 @@ import {
     type StoryThreadRow,
 } from '@/app-layer/repositories/continuity.repository';
 import { BibleVersionReadRepository, FactBackfillRepository, FactProposalRepository } from '@/app-layer/repositories/fact-layer.repository';
-import { ContinuitySettingsInput, ContinuityThreadInput, ContinuityThreadUpdateInput, ThreadProposalDecisionInput } from '@/app-layer/schemas/continuity';
+import { ContinuityExplanationDismissInput, ContinuitySettingsInput, ContinuityThreadInput, ContinuityThreadUpdateInput, ThreadProposalDecisionInput } from '@/app-layer/schemas/continuity';
 import { VersionNumberParam } from '@/app-layer/schemas/bible';
 import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors/types';
 import { sanitiseThreadForStorage } from '@/lib/continuity/storage';
-import { CONTINUITY_LIST_MAX, CONTINUITY_THREAD_LINKS_READ_MAX, SELECTION_PAIRS_PER_RUN_MAX, SELECTION_REASONS, threadStateAllowed, THREADS_PER_BOOK_MAX, type ContinuityOutcome, type SelectionReason, type ThreadKind } from '@/lib/continuity/vocabulary';
+import { explanationContentKey } from '@/lib/continuity/explanation-key';
+import { CONTINUITY_LIST_MAX, CONTINUITY_THREAD_LINKS_READ_MAX, EXPLANATION_DISMISSALS_PER_BOOK_MAX, SELECTION_PAIRS_PER_RUN_MAX, SELECTION_REASONS, threadStateAllowed, THREADS_PER_BOOK_MAX, type ContinuityOutcome, type SelectionReason, type ThreadKind } from '@/lib/continuity/vocabulary';
 import { requireBook } from './bible-common';
 import { storedTextOf } from './interview-state';
 import { views, type FactProposalView } from './fact-proposals';
@@ -237,7 +242,11 @@ export interface ContinuityPage {
      * subjects (empty: no subject was too large for one call), each with its witness pairs as the facts stand NOW.
      * `checkedAt` is when that run finished. Read-only. `truncated`: more subjects or pairs than the page reads.
      */
-    selection: { checkedAt: string | null; subjects: SelectionSubjectView[]; truncated: boolean };
+    /**
+     * I4: the latest explained night. I4.H: `subjects` leaves out those the author dismissed while their explanation is
+     * unchanged; `dismissed` counts them (among the subjects the page read).
+     */
+    selection: { checkedAt: string | null; subjects: SelectionSubjectView[]; truncated: boolean; dismissed: number };
 }
 
 /** D35 addendum A: a book's continuity settings as the page and the settings route show them. */
@@ -372,7 +381,14 @@ export async function getContinuityPage(ctx: WorkspaceRequestContext, bookId: st
             return statement === undefined ? null : { id, statement };
         };
         const known = new Set<string>(SELECTION_REASONS);
-        const selectionSubjects: SelectionSubjectView[] = selectionShown.map((r) => ({
+        // I4.H: a subject the author dismissed stays hidden while its explanation keys as it did (same pairs, same
+        // reasons); a later night that explains other pairs shows it again. One read, by the dismissals' unique key.
+        const contentKeyOf = (r: (typeof selectionShown)[number]) =>
+            explanationContentKey(ctx.workspaceId, { pairs: selectionPairs.filter((p) => p.subjectKey === r.subjectKey), reasons: r.reasons });
+        const selectionKeys = selectionShown.map((r) => ({ subjectKey: r.subjectKey, contentKey: contentKeyOf(r) }));
+        const dismissedKeys = await ContinuityExplanationDismissalRepository.dismissedOf(db, ctx.workspaceId, bookId, selectionKeys);
+        const selectionVisible = selectionShown.filter((_r, i) => !dismissedKeys.has(`${selectionKeys[i].subjectKey}\u0000${selectionKeys[i].contentKey}`));
+        const selectionSubjects: SelectionSubjectView[] = selectionVisible.map((r) => ({
             subjectKey: r.subjectKey,
             elementId: selectionElementOf(r.subjectKey),
             elementName: names.get(selectionElementOf(r.subjectKey)) ?? null,
@@ -485,6 +501,7 @@ export async function getContinuityPage(ctx: WorkspaceRequestContext, bookId: st
                 checkedAt: selectionShown[0]?.createdAt.toISOString() ?? null,
                 subjects: selectionSubjects,
                 truncated: selectionRows.length > CONTINUITY_LIST_MAX || selectionPairRows.length > SELECTION_PAIRS_PER_RUN_MAX,
+                dismissed: selectionShown.length - selectionVisible.length,
             },
         };
     });
@@ -628,6 +645,49 @@ export async function dismissStaleFlag(ctx: WorkspaceRequestContext, bookId: str
         }
         await logEvent(ctx, { action: 'STALE_FLAG_DISMISSED', entityType: 'StaleFlag', entityId: flagId, details: { bookId, elementId: flag.elementId, upstreamElementId: flag.upstreamElementId } }, { db });
         return { id: flagId };
+    });
+}
+
+/**
+ * Reasoning roadmap I4.H (owner decision 2026-12-18): the author dismisses one subject's explanation on the Continuity
+ * page (`bible.edit`). The dismissal names the subject and the keyed hash of its explanation AS IT STANDS — its stored
+ * witness pairs and reason codes (`explanationContentKey`) — never a row of it, which the next answered run replaces:
+ * so it holds while later nights explain the same pairs and stops holding when they change. A subject with no stored
+ * explanation is 404 EXPLANATION_NOT_FOUND. A repeat writes nothing. Audited with ids and a count only. Audit last.
+ */
+export async function dismissContinuityExplanation(ctx: WorkspaceRequestContext, bookId: string, input: unknown): Promise<{ subjectKey: string; dismissed: true }> {
+    await assertPermission(ctx, 'bible.edit');
+    return runInWorkspaceContext(ctx, async (db) => {
+        // The book first: another book's, a deleted one or a read-only one answers before the body is judged.
+        await requireWritableBook(db, ctx, bookId);
+        const parsed = ContinuityExplanationDismissInput.safeParse(input);
+        if (!parsed.success) throw new ValidationError('That explanation is not valid.', { reason: 'EXPLANATION_INVALID' });
+        const { subjectKey } = parsed.data;
+        const subject = await ContinuitySelectionRepository.subjectOfBook(db, ctx.workspaceId, bookId, subjectKey);
+        if (!subject) throw new NotFoundError('Explanation not found.', { reason: 'EXPLANATION_NOT_FOUND' });
+        const pairs = await ContinuitySelectionRepository.pairsForSubject(db, ctx.workspaceId, bookId, subject.runId, subjectKey, SELECTION_PAIRS_PER_RUN_MAX);
+        const contentKey = explanationContentKey(ctx.workspaceId, { pairs, reasons: subject.reasons });
+        const written = await ContinuityExplanationDismissalRepository.dismiss(db, ctx.workspaceId, bookId, { subjectKey, contentKey, dismissedById: ctx.userId, max: EXPLANATION_DISMISSALS_PER_BOOK_MAX });
+        if (written) {
+            await logEvent(ctx, { action: 'CONTINUITY_EXPLANATION_DISMISSED', entityType: 'Book', entityId: bookId, details: { bookId, runId: subject.runId, elementId: subjectKey.slice(subjectKey.indexOf(':') + 1), pairs: pairs.length } }, { db });
+        }
+        return { subjectKey, dismissed: true };
+    });
+}
+
+/**
+ * Reasoning roadmap I4.H: show every dismissed explanation of the book again (`bible.edit`): its dismissals go. A clear
+ * of none writes nothing; otherwise audited with the count only. Audit last.
+ */
+export async function clearContinuityExplanationDismissals(ctx: WorkspaceRequestContext, bookId: string): Promise<{ cleared: number }> {
+    await assertPermission(ctx, 'bible.edit');
+    return runInWorkspaceContext(ctx, async (db) => {
+        await requireWritableBook(db, ctx, bookId);
+        const cleared = await ContinuityExplanationDismissalRepository.clear(db, ctx.workspaceId, bookId);
+        if (cleared > 0) {
+            await logEvent(ctx, { action: 'CONTINUITY_EXPLANATION_DISMISSALS_CLEARED', entityType: 'Book', entityId: bookId, details: { bookId, cleared } }, { db });
+        }
+        return { cleared };
     });
 }
 

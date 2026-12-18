@@ -317,3 +317,29 @@ model ContinuitySelectionPair {
   /// The Continuity page's read (a run's pairs, by subject) and the finish's delete of earlier runs' rows.
   @@index([workspaceId, bookId, runId, subjectKey])
 }
+
+/// Reasoning roadmap I4.H (owner decision 2026-12-18): an explanation the author dismissed. Kept APART from the
+/// explanation's own rows, which every answered run replaces: a dismissal names the subject (`KIND:elementId`) and a
+/// keyed hash of what was explained — its witness pairs and reason codes (`explanationContentKey`, HMAC under the
+/// workspace's subkey) — so it holds while a later night explains the same pairs and stops holding when they change.
+/// IDS AND A HASH ONLY, never a word (CHECKs). At most `EXPLANATION_DISMISSALS_PER_BOOK_MAX` a book (oldest first out).
+model ContinuityExplanationDismissal {
+  id            String   @id @default(cuid())
+  workspaceId   String
+  bookId        String
+  /// `subjectOrderKey(kind, elementId)`: no author text (CHECK).
+  subjectKey    String
+  /// The keyed hash of the subject's sorted witness pairs and reason codes when it was dismissed (CHECK: 64 hex).
+  contentKey    String
+  dismissedById String?
+  createdAt     DateTime @default(now())
+
+  book        Book  @relation(fields: [workspaceId, bookId], references: [workspaceId, id], onDelete: Cascade)
+  dismissedBy User? @relation("ContinuityExplanationDismissedBy", fields: [dismissedById], references: [id], onDelete: SetNull)
+
+  /// The read (is this subject's explanation, as it stands, dismissed?) and a repeat dismissal's no-op.
+  @@unique([workspaceId, bookId, subjectKey, contentKey])
+  /// The bound: a book's oldest dismissals go first past it.
+  @@index([workspaceId, bookId, createdAt])
+  @@index([dismissedById])
+}

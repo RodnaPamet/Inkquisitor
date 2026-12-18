@@ -22,6 +22,7 @@ export const CONTINUITY_API = {
     contradiction: (slug: string, bookId: string, proposalId: string) => `${book(slug, bookId)}/fact-proposals/${enc(proposalId)}/decision`,
     dismissStale: (slug: string, bookId: string, flagId: string) => `${book(slug, bookId)}/stale-flags/${enc(flagId)}/dismiss`,
     settings: (slug: string, bookId: string) => `${book(slug, bookId)}/continuity/settings`,
+    explanationDismissals: (slug: string, bookId: string) => `${book(slug, bookId)}/continuity/explanations/dismissals`,
 } as const;
 
 export interface ThreadDraft {
@@ -43,4 +44,8 @@ export const continuityApi = {
     dismissStale: (slug: string, bookId: string, flagId: string) => bibleFetch<{ flag: { id: string } }>(CONTINUITY_API.dismissStale(slug, bookId, flagId), { method: 'POST' }),
     /** D35 addendum A: whether the nightly deep check also reads the draft. */
     saveSettings: (slug: string, bookId: string, settings: ContinuitySettingsView) => bibleFetch<ContinuitySettingsView>(CONTINUITY_API.settings(slug, bookId), { method: 'PUT', body: settings }),
+    /** I4.H: hide one subject's explanation while later nights explain the same pairs. */
+    dismissExplanation: (slug: string, bookId: string, subjectKey: string) => bibleFetch<{ subjectKey: string; dismissed: true }>(CONTINUITY_API.explanationDismissals(slug, bookId), { method: 'POST', body: { subjectKey } }),
+    /** I4.H: show every dismissed explanation of the book again. */
+    clearExplanationDismissals: (slug: string, bookId: string) => bibleFetch<{ cleared: number }>(CONTINUITY_API.explanationDismissals(slug, bookId), { method: 'DELETE' }),
 };

@@ -114,6 +114,8 @@ model Book {
   sceneCardVersions    SceneCardVersion[]
   /// D35 addendum A: the book's continuity settings (whether the deep check reads the draft).
   continuitySettings   ContinuitySettings?
+  /// Reasoning roadmap I4.H: the nightly check's explanations the author dismissed (ids and a keyed hash).
+  explanationDismissals ContinuityExplanationDismissal[]
   /// Phase 6.2 (D39): the book's exports, the versions they were built from, and its cover images.
   exports              Export[]
   exportSnapshots      ExportSnapshot[]

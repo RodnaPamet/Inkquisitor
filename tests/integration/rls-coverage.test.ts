@@ -41,6 +41,7 @@ import { seedStoryMap } from '../helpers/canvas';
 import { seedSourceLibrary } from '../helpers/sources';
 import { seedFactLayer } from '../helpers/facts';
 import { seedContinuity, seedSelection } from '../helpers/continuity';
+import { dismissContinuityExplanation } from '@/app-layer/usecases/continuity';
 import { seedInterrogation } from '../helpers/interrogation';
 import { seedDraftAgainstBible, seedManuscript, seedPartStyleSheet, seedProseChecks } from '../helpers/manuscript';
 import { seedExports, withTempStorageRoot } from '../helpers/exports';
@@ -314,9 +315,12 @@ beforeAll(async () => {
     // Continuity (4.2): a thread by hand and one proposed, a stale flag, a nightly run and its state.
     await seedContinuity(workspaceCtx(a), aBook.bookId, 'rls-a');
     await seedContinuity(workspaceCtx(b), bBook.bookId, 'rls-b');
-    // Reasoning roadmap I4: an oversized subject explained (a subject row and a witness pair).
-    await seedSelection(workspaceCtx(a), aBook.bookId, 'Selma');
-    await seedSelection(workspaceCtx(b), bBook.bookId, 'Selma');
+    // Reasoning roadmap I4: an oversized subject explained (a subject row and a witness pair);
+    // I4.H: and that subject's explanation dismissed (a dismissal row).
+    for (const [acct, book] of [[a, aBook], [b, bBook]] as const) {
+        const { elementId } = await seedSelection(workspaceCtx(acct), book.bookId, 'Selma');
+        await dismissContinuityExplanation(workspaceCtx(acct), book.bookId, { subjectKey: `CHARACTER:${elementId}` });
+    }
     // Book-level interrogation (4.3): a stress test and its weak point, a gap hunt, a compaction.
     await seedInterrogation(workspaceCtx(a), aBook.bookId, aInterview.sessionId, 'rls-a');
     await seedInterrogation(workspaceCtx(b), bBook.bookId, bInterview.sessionId, 'rls-b');

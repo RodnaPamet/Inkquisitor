@@ -20,7 +20,8 @@
  *   • entries that may be stale, each with "Grill me on what changed" (an
  *     interview scoped to the entry, the change as its context) and Dismiss;
  *   • reasoning roadmap I4: on the nightly card, why the latest night checked an oversized entry's facts together
- *     (`SelectionExplanation`: counts, reasons, and each witness pair as its facts stand now; read-only);
+ *     (`SelectionExplanation`: counts, reasons, and each witness pair as its facts stand now; an editor may dismiss one,
+ *     I4.H, until later nights explain other pairs);
  *   • D35 addendum A: the book's continuity settings — whether the nightly deep
  *     check reads the draft too (off by default; it spends the same nightly
  *     budget), with a sentence saying so.
@@ -525,7 +526,12 @@ export function ContinuityPage({ workspaceSlug, book, initial, canEdit }: Contin
                             {page.backfill.notRead > 0 ? ` ${t('backfill.notRead', { count: page.backfill.notRead })}` : ''}
                         </p>
                     ) : null}
-                    <SelectionExplanation selection={page.selection} />
+                    <SelectionExplanation
+                        selection={page.selection}
+                        canEdit={canEdit}
+                        onDismiss={(sub) => void run(() => continuityApi.dismissExplanation(workspaceSlug, book.id, sub.subjectKey), t('selection.dismissed'))}
+                        onShowDismissed={() => void run(() => continuityApi.clearExplanationDismissals(workspaceSlug, book.id), t('selection.shownAgain'))}
+                    />
                 </Card>
 
                 <Card className="space-y-tight p-default" aria-labelledby="continuity-settings-title">

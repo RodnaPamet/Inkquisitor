@@ -2314,7 +2314,20 @@ the guard refused is passed over at once and counted there too. The
   book"); three statements at most, the same at any fact count. Both tables are
   workspace- and book-scoped (FORCE RLS, `workspace_isolation`,
   `superuser_bypass`, RESTRICTIVE `book_scope`); `app_user` holds no UPDATE.
-  Read-only: dismissal is later work.
+  DISMISSABLE since I4.H (owner decision 2026-12-18): `bible.edit` dismisses one
+  subject (`dismissContinuityExplanation`, POST
+  `…/continuity/explanations/dismissals { subjectKey }`; DELETE there clears the
+  book's dismissals). A dismissal NEVER lives on the explanation's rows, which
+  `replace` deletes: it is `ContinuityExplanationDismissal` (subject key and
+  `contentKey`, `explanationContentKey`: HMAC under the workspace's subkey over
+  the subject's sorted `newFactId:oldFactId` pairs and reason codes; ids and a
+  hash only, CHECKed; RLS and `book_scope` as above; no UPDATE; at most
+  `EXPLANATION_DISMISSALS_PER_BOOK_MAX`, oldest first out). The page filters a
+  subject whose CURRENT key is dismissed and counts it (`selection.dismissed`),
+  so a dismissal holds while later nights explain the same pairs and stops when
+  they change; never key it on a run or a row id. The page reads one more
+  statement only when it shows a subject. Audit last, ids and counts
+  (`CONTINUITY_EXPLANATION_DISMISSED`, `…_DISMISSALS_CLEARED`).
 - **The manuscript (Phase 5.1; D3, D33).** A book has one `Manuscript` (made
   on its first write), parts, chapters and scenes ordered by fractional ranks
   unique per parent (`story-order.ts`; a spent gap REBALANCES that parent's
