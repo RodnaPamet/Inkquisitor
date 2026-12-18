@@ -38,7 +38,7 @@ import { bookRepetition } from '@/lib/interview/repetition';
 import { SOURCE_NO, SOURCE_YES } from '@/lib/interview/generators/wording';
 import { defaultQuestionOrderer } from '@/lib/interview/question-order/model-seam';
 import * as orderGate from '@/lib/interview/question-order/record-gate';
-import committedOrderRecord from '@/lib/interview/question-order/evals/evaluation-record.json';
+import { structuralQuestionOrderRecord } from '@/lib/interview/question-order/evals/evaluation';
 import { ZodError } from 'zod';
 import { AppError } from '@/lib/errors/types';
 import { fakeGenerator } from '../helpers/fake-question-generator';
@@ -451,8 +451,8 @@ describe('the tie-break (D30, item 4)', () => {
             expect((r1.metrics as { order?: unknown }).order).toMatchObject({ status: 'CODE', reason: 'REFUSED', errorCode: 'NOT_A_PERMUTATION' });
             await stopInterview(ctx, bookId, refused.session.id);
 
-            // Production accepts only a real model's record: with the structural one committed, nothing is sent.
-            const gate = jest.spyOn(orderGate, 'questionOrderGate').mockImplementation((_mode, record) => orderGate.questionOrderGateVerdict(record ?? committedOrderRecord, 'model'));
+            // Production accepts only a real model's record: with a structural one in its place, nothing is sent.
+            const gate = jest.spyOn(orderGate, 'questionOrderGate').mockImplementation((_mode, record) => orderGate.questionOrderGateVerdict(record ?? structuralQuestionOrderRecord(), 'model'));
             try {
                 const unsent = fakeAnthropic([]);
                 const notEvaluated = await startInterview(
