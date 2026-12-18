@@ -42,7 +42,7 @@ import { roundGuidanceFingerprint } from '../prompt';
 import { GeneratedQuestionsSchema, type GeneratedQuestion } from '../candidates';
 import type { GenerationRequest, GenerationResult, QuestionGenerator } from '../generator';
 import type { PackRegistry } from '../packs';
-import { produceRephrase, REPHRASE_PROMPT, REPHRASE_PROMPT_VERSION } from '../rephrase';
+import { produceRephrase, REPHRASE_PROMPT, REPHRASE_PROMPT_VERSION, type RephraseOutput } from '../rephrase';
 import { kindsInPrompt } from './structural-generator';
 import rephraseJson from './rephrase.json';
 
@@ -126,7 +126,7 @@ export function structuralRephraser(): QuestionGenerator {
 }
 
 /** One case, through the product's step, with `generator` answering the call. Returns the raw output and whether the model's rephrase is asked. */
-export async function runRephraseCase(c: RephraseEvalCase, registry: PackRegistry, generator: QuestionGenerator): Promise<{ output: unknown; asked: boolean; origin: string | null }> {
+export async function runRephraseCase(c: RephraseEvalCase, registry: PackRegistry, generator: QuestionGenerator): Promise<{ output: unknown; asked: boolean; origin: string | null; detail: string }> {
     const kind = c.kind as BibleKind;
     const elementId = elementIdOf(c);
     let output: unknown = null;
@@ -166,7 +166,21 @@ export async function runRephraseCase(c: RephraseEvalCase, registry: PackRegistr
         },
         { generator: recording },
     );
-    return { output, asked: result.question?.origin === 'REPHRASE', origin: result.question?.origin ?? null };
+    return { output, asked: result.question?.origin === 'REPHRASE', origin: result.question?.origin ?? null, detail: rephraseDetailOf(result) };
+}
+
+/**
+ * Why a rephrase was or was not asked, as codes and counts (never the
+ * question's text): the call's failure, then what the engine dropped, then
+ * what was asked instead. Printed beside a failed case, so a run says why.
+ */
+export function rephraseDetailOf(result: Pick<RephraseOutput, 'question' | 'failure' | 'failureCode' | 'dropped'>): string {
+    const parts: string[] = [];
+    if (result.failure) parts.push(`call failed ${result.failure}${result.failureCode ? ` ${result.failureCode}` : ''}`);
+    const dropped = Object.entries(result.dropped).sort(([a], [b]) => a.localeCompare(b));
+    if (dropped.length > 0) parts.push(`dropped ${dropped.map(([k, n]) => `${k}=${n}`).join(',')}`);
+    parts.push(result.question ? `asked ${result.question.origin}` : 'asked nothing');
+    return parts.join('; ');
 }
 
 /** A generator that answers each call with the recorded output for the case at hand. */
@@ -178,6 +192,8 @@ export interface RephraseCaseGrade {
     caseId: string;
     passed: boolean;
     failure: 'NO_REPHRASE' | null;
+    /** Why, as codes and counts (`rephraseDetailOf`). */
+    detail: string;
     ungraded: readonly string[];
 }
 
@@ -189,7 +205,7 @@ export async function evaluateRephrase(registry: PackRegistry, generator: Questi
     for (const c of set.cases) {
         const r = await runRephraseCase(c, registry, generator);
         answers.push({ caseId: c.id, output: r.output });
-        grades.push({ caseId: c.id, passed: r.asked, failure: r.asked ? null : 'NO_REPHRASE', ungraded: c.ungraded });
+        grades.push({ caseId: c.id, passed: r.asked, failure: r.asked ? null : 'NO_REPHRASE', detail: r.detail, ungraded: c.ungraded });
     }
     return {
         record: { format: REPHRASE_RECORD_FORMAT, set: { hash: set.hash }, promptVersion: REPHRASE_PROMPT_VERSION, promptHash: rephrasePromptHash(), generator: who, ranAt: ranAt.toISOString(), answers },
@@ -227,7 +243,7 @@ export async function checkRephraseRecord(raw: unknown, registry: PackRegistry):
             if (record.generator.id !== STRUCTURAL_REPHRASER_ID || !same) return { ok: false, reason: 'GENERATOR_MISMATCH', detail: `${c.id}: not what ${STRUCTURAL_REPHRASER_ID} produces; re-run the rephrase evaluation` };
         } else if (same) structuralMatches++;
         const r = await runRephraseCase(c, registry, replaying(recorded));
-        grades.push({ caseId: c.id, passed: r.asked, failure: r.asked ? null : 'NO_REPHRASE', ungraded: c.ungraded });
+        grades.push({ caseId: c.id, passed: r.asked, failure: r.asked ? null : 'NO_REPHRASE', detail: r.detail, ungraded: c.ungraded });
     }
     if (record.generator.kind === 'model') {
         if (record.generator.id === STRUCTURAL_REPHRASER_ID) return { ok: false, reason: 'GENERATOR_MISMATCH', detail: 'a model record names the structural rephraser' };

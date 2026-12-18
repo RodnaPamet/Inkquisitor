@@ -66,7 +66,8 @@ export interface FitSceneInput {
 }
 
 export interface ResearchRunInput {
-    readonly bookId: string;
+    /** The book the run is for; null only in an evaluation, whose calls are recorded against no book (the call log keys a book). */
+    readonly bookId: string | null;
     readonly brief: { readonly question: string; readonly purpose: string; readonly urls: readonly string[] };
     readonly depth: ResearchDepth;
     readonly uploads: ReadonlyArray<{ readonly sourceId: string; readonly filename: string; readonly text: string }>;

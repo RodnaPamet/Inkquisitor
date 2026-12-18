@@ -2171,9 +2171,11 @@ the guard refused is passed over at once and counted there too. The
   fills a tick. A new multi-workspace job does the same. EVERY D11 GATE is reported at start
   (`recordGateReports`): a new gate joins `GATE_REPORTS`
   (`tests/unit/platform/startup-record-gates.test.ts`). A model record's
-  "copied reference" check refuses only when EVERY case whose reference names
-  something holds the reference answer (continuity's like 4.3's stress test and
-  2.5's reconcile). VECTORS are derivatives of encrypted-at-rest columns,
+  "copied reference" check (STRUCTURAL_OUTPUT_AS_MODEL) refuses only when EVERY
+  case holds the reference answer — every case whose reference names something,
+  for continuity, 4.3's stress test and 2.5's reconcile — never on one match,
+  since a correct answer to a case with one right answer IS the reference (every
+  grader, owner decision 2026-12-18; `tests/unit/evals/copied-reference-check.test.ts`). VECTORS are derivatives of encrypted-at-rest columns,
   deleted with their source row (`docs/rls-workspace-isolation.md`); a new
   vector source model joins `tests/integration/embedding-deletion.test.ts`, and
   a new surface that feeds a model a book's context joins

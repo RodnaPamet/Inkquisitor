@@ -359,6 +359,7 @@ export async function runRephraseEvaluation(
         passed: check.ok,
         cases: grades.length,
         failedCases: grades.filter((g) => !g.passed).map((g) => g.caseId),
+        failureReasons: grades.filter((g) => !g.passed).map((g) => `${g.caseId}: ${g.failure ?? 'failed'} [${g.detail}]`),
         ungraded: grades.reduce((n, g) => n + g.ungraded.length, 0),
         file,
         refusal: check.ok ? null : `${check.reason}: ${check.detail}`,

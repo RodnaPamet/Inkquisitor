@@ -275,6 +275,7 @@ const DRAFT_READ_RECORD_RELATIVE = 'src/lib/draft-facts/evals/evaluation-record.
 
 /** The nightly draft reading's set (5.3): the record written to `file` and checked as the gate checks it. */
 async function runDraftReadEvaluation(reader: FactExtractor | null, modelId: string | null, file: string): Promise<{ passed: boolean; detail: string }> {
+    const callFailures: string[] = [];
     const record = reader
         ? {
               format: DRAFT_READ_RECORD_FORMAT,
@@ -283,13 +284,14 @@ async function runDraftReadEvaluation(reader: FactExtractor | null, modelId: str
               promptHash: draftReadPromptHash(),
               generator: { kind: 'model' as const, id: modelId ?? 'model' },
               ranAt: new Date().toISOString(),
-              answers: await modelDraftReadAnswers(reader),
+              answers: await modelDraftReadAnswers(reader, callFailures),
           }
         : structuralDraftReadRecord();
     mkdirSync(path.dirname(file), { recursive: true });
     writeFileSync(file, JSON.stringify(record, null, 2) + '\n');
     const check = checkDraftReadRecord(record);
-    return check.ok ? { passed: true, detail: `${check.grades.length} cases` } : { passed: false, detail: `${check.reason}: ${check.detail}` };
+    const failed = callFailures.length > 0 ? `; calls failed: ${callFailures.join(', ')}` : '';
+    return check.ok ? { passed: true, detail: `${check.grades.length} cases${failed}` } : { passed: false, detail: `${check.reason}: ${check.detail}${failed}` };
 }
 
 /** Where the structural bible fact record is written (beside the set), relative to the repository. */
@@ -319,6 +321,7 @@ const SOURCES_RECORD_RELATIVE = 'src/lib/sources/evals/evaluation-record.json';
 
 /** Source fact extraction's set (4.0): the record written to `file` and checked as the gate checks it. */
 async function runSourcesEvaluation(extractor: FactExtractor | null, modelId: string | null, file: string): Promise<{ passed: boolean; detail: string }> {
+    const callFailures: string[] = [];
     const record = extractor
         ? {
               format: EXTRACTION_RECORD_FORMAT,
@@ -327,13 +330,14 @@ async function runSourcesEvaluation(extractor: FactExtractor | null, modelId: st
               promptHash: extractionPromptHash(),
               generator: { kind: 'model' as const, id: modelId ?? 'model' },
               ranAt: new Date().toISOString(),
-              answers: await modelExtractionAnswers(extractor),
+              answers: await modelExtractionAnswers(extractor, callFailures),
           }
         : structuralExtractionRecord();
     mkdirSync(path.dirname(file), { recursive: true });
     writeFileSync(file, JSON.stringify(record, null, 2) + '\n');
     const check = checkExtractionRecord(record);
-    return check.ok ? { passed: true, detail: `${check.grades.length} cases` } : { passed: false, detail: check.reason };
+    const failed = callFailures.length > 0 ? `; calls failed: ${callFailures.join(', ')}` : '';
+    return check.ok ? { passed: true, detail: `${check.grades.length} cases${failed}` } : { passed: false, detail: `${check.reason}: ${check.detail}${failed}` };
 }
 import { runJudge } from '../src/lib/interview/evals/run-evaluations';
 import type { Researcher } from '../src/lib/research/researcher';
@@ -362,7 +366,7 @@ async function runResearchEvaluation(researcher: Researcher | null, modelId: str
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, JSON.stringify(record, null, 2) + '\n');
     const check = await checkResearchRecord(record);
-    return check.ok ? { passed: true, detail: `citation validity ${check.validity.toFixed(2)}` } : { passed: false, detail: check.reason };
+    return check.ok ? { passed: true, detail: `citation validity ${check.validity.toFixed(2)}` } : { passed: false, detail: `${check.reason}: ${check.detail}` };
 }
 
 /** Phase 5.H-b: the model judge over the frozen usefulness sample; its report beside the run's records. */
@@ -389,6 +393,33 @@ function fail(message: string, code: number): never {
 }
 
 /** The wired model generator in a throwaway workspace, and what it closes. */
+/**
+ * Every failed model call a fact-shaped evaluation made, by feature and code.
+ * A set's runner answers a failed call with an empty output, which fails its
+ * case as a missed answer; this says when the model was never heard from.
+ */
+const failedCalls = new Map<string, number>();
+
+/** `extractor`, with each failed call counted under `feature` (codes only). */
+function notingFailures(feature: string, extractor: FactExtractor): FactExtractor {
+    return {
+        async extract(request, signal) {
+            const r = await extractor.extract(request, signal);
+            if (!r.ok) {
+                const key = `${feature} ${r.failure} ${r.errorCode}`;
+                failedCalls.set(key, (failedCalls.get(key) ?? 0) + 1);
+            }
+            return r;
+        },
+    };
+}
+
+/** The failed-call counts as one line, or null when every call answered. */
+function failedCallsLine(counts: ReadonlyMap<string, number>): string | null {
+    if (counts.size === 0) return null;
+    return `Failed model calls (each fails its case): ${[...counts].sort(([a], [b]) => a.localeCompare(b)).map(([k, n]) => `${k}×${n}`).join(', ')}.`;
+}
+
 async function modelGenerator(): Promise<{ generator: QuestionGenerator; reconciler: Reconciler; researcher: Researcher; extractor: FactExtractor; extractorId: string; bibleExtractor: FactExtractor; bibleExtractorId: string; continuityChecker: FactExtractor; continuityCheckerId: string; draftReader: FactExtractor; draftReaderId: string; materialDrafter: (kind: MaterialKind) => FactExtractor; materialDrafterId: string; stressTester: FactExtractor; stressTesterId: string; gapRanker: FactExtractor; gapRankerId: string; summarizer: FactExtractor; summarizerId: string; orderer: FactExtractor; ordererId: string; judge: Judge; proseJudgeCall: ProseJudgeCaller; id: string; reconcilerId: string; rephraserId: string; close: () => Promise<void> }> {
     if (!process.env.ANTHROPIC_API_KEY?.trim()) fail('ANTHROPIC_API_KEY is not set: a model run never falls back to the structural generator', 2);
     if (!process.env.DATABASE_URL) fail('a model run needs DATABASE_URL (a migrated database: the call ledger and the spend ceiling live there)', 2);
@@ -440,19 +471,19 @@ async function modelGenerator(): Promise<{ generator: QuestionGenerator; reconci
     const proseJudgeCall: ProseJudgeCaller = (input) => callStructured(ctx, { ...input, bookId: null });
     const { defaultFactExtractor } = await import('../src/lib/sources/model-seam');
     const { EXTRACT_PROMPT } = await import('../src/lib/sources/prompt');
-    const extractor = defaultFactExtractor(ctx);
+    const extractor = notingFailures('sources', defaultFactExtractor(ctx));
     const { defaultBibleFactExtractor } = await import('../src/lib/facts/model-seam');
     const { BIBLE_FACTS_PROMPT } = await import('../src/lib/facts/prompt');
-    const bibleExtractor = defaultBibleFactExtractor(ctx);
+    const bibleExtractor = notingFailures('bible-facts', defaultBibleFactExtractor(ctx));
     const { defaultContinuityChecker } = await import('../src/lib/continuity/model-seam');
     const { CONTINUITY_PROMPT } = await import('../src/lib/continuity/prompt');
-    const continuityChecker = defaultContinuityChecker(ctx);
+    const continuityChecker = notingFailures('continuity', defaultContinuityChecker(ctx));
     const { defaultDraftReader } = await import('../src/lib/draft-facts/model-seam');
     const { DRAFT_READ_PROMPT } = await import('../src/lib/draft-facts/prompt');
-    const draftReader = defaultDraftReader(ctx);
+    const draftReader = notingFailures('draft-read', defaultDraftReader(ctx));
     const { defaultMaterialDrafter } = await import('../src/lib/materials/model-seam');
     const { MATERIAL_SYNOPSIS_PROMPT, MATERIAL_LOGLINE_PROMPT } = await import('../src/lib/materials/prompt');
-    const materialDrafter = (kind: MaterialKind) => defaultMaterialDrafter(ctx, kind);
+    const materialDrafter = (kind: MaterialKind) => notingFailures(`materials.${kind.toLowerCase()}`, defaultMaterialDrafter(ctx, kind));
     const materialDrafterId = `${modelForTier(MATERIAL_LOGLINE_PROMPT.tier)}+${modelForTier(MATERIAL_SYNOPSIS_PROMPT.tier)}`;
     const { defaultStressTester } = await import('../src/lib/stress-test/model-seam');
     const { STRESS_TEST_PROMPT } = await import('../src/lib/stress-test/prompt');
@@ -463,13 +494,13 @@ async function modelGenerator(): Promise<{ generator: QuestionGenerator; reconci
     const { defaultQuestionOrderer } = await import('../src/lib/interview/question-order/model-seam');
     const { QUESTION_ORDER_PROMPT } = await import('../src/lib/interview/question-order/prompt');
     const book = {
-        stressTester: defaultStressTester(ctx),
+        stressTester: notingFailures('stress-test', defaultStressTester(ctx)),
         stressTesterId: modelForTier(STRESS_TEST_PROMPT.tier),
-        gapRanker: defaultGapRanker(ctx),
+        gapRanker: notingFailures('gap-rank', defaultGapRanker(ctx)),
         gapRankerId: modelForTier(GAP_RANK_PROMPT.tier),
-        summarizer: defaultRoundsSummarizer(ctx),
+        summarizer: notingFailures('compaction', defaultRoundsSummarizer(ctx)),
         summarizerId: modelForTier(COMPACTION_PROMPT.tier),
-        orderer: defaultQuestionOrderer(ctx),
+        orderer: notingFailures('question-order', defaultQuestionOrderer(ctx)),
         ordererId: modelForTier(QUESTION_ORDER_PROMPT.tier),
     };
     return { ...book, generator, reconciler, researcher, extractor, extractorId: modelForTier(EXTRACT_PROMPT.tier), bibleExtractor, bibleExtractorId: modelForTier(BIBLE_FACTS_PROMPT.tier), continuityChecker, continuityCheckerId: modelForTier(CONTINUITY_PROMPT.tier), draftReader, draftReaderId: modelForTier(DRAFT_READ_PROMPT.tier), materialDrafter, materialDrafterId, judge, proseJudgeCall, id, reconcilerId: modelForTier(RECONCILE_PROMPT.tier), rephraserId: modelForTier(REPHRASE_PROMPT.tier), close: () => prisma.$disconnect() };
@@ -569,6 +600,9 @@ async function main(): Promise<void> {
         if (research) out(`Research: ${research.passed ? 'passed' : 'NOT passed'} (${research.detail}).`);
         if (judgeReport) out(`Judge (${judgeReport.basis}): ${judgeReport.status}; ${judgeReport.failures.length} failing items; ${judgeReport.behaviours.map((b) => `${b.behaviour} ${b.passRate === null ? 'not judged' : `${(b.passRate * 100).toFixed(0)}%`}`).join(', ')}.`);
         if (rephrase) out(`Rephrase: ${rephrase.passed ? 'passed' : 'NOT passed'}; ${rephrase.cases - rephrase.failedCases.length}/${rephrase.cases} cases pass${rephrase.refusal ? ` (${rephrase.refusal})` : ''}; ${rephrase.ungraded} ungraded behaviours.`);
+        for (const reason of rephrase?.failureReasons ?? []) out(`  - ${reason}`);
+        const failedLine = failedCallsLine(failedCalls);
+        if (failedLine) out(failedLine);
         const ok =
             results.every((r) => r.passed) &&
             results.length === names.length &&

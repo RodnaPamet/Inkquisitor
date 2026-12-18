@@ -5,7 +5,7 @@
  */
 import committed from '@/lib/research/evals/evaluation-record.json';
 import { adversarialCases, allResearchCases, researchCases } from '@/lib/research/evals/eval-set';
-import { checkResearchRecord, gradeCase, referenceAnswer, structuralRecord } from '@/lib/research/evals/evaluation';
+import { caseRunInput, checkResearchRecord, gradeCase, referenceAnswer, structuralRecord } from '@/lib/research/evals/evaluation';
 import { researchGate } from '@/lib/research/record-gate';
 import { RESEARCH_PROMPT_VERSION } from '@/lib/research/prompt';
 
@@ -37,6 +37,13 @@ it('refuses a record made for other sets or prompts, a structural record that dr
     expect(await checkResearchRecord(drifted)).toMatchObject({ ok: false, reason: 'STRUCTURAL_MISMATCH' });
     expect(await checkResearchRecord({ ...base, generator: { kind: 'model', id: 'claude-sonnet-5-5' } })).toMatchObject({ ok: false, reason: 'STRUCTURAL_OUTPUT_AS_MODEL' });
     expect(base.promptVersion).toBe(RESEARCH_PROMPT_VERSION);
+});
+
+describe('a case run', () => {
+    it('names no book, so a real-model run records its calls (the call log keys only a real book)', () => {
+        // A made-up book id made every real-model research evaluation fail settling its first call (P2003).
+        for (const c of allResearchCases) expect(caseRunInput(c).bookId).toBeNull();
+    });
 });
 
 describe('the grader', () => {

@@ -30,6 +30,7 @@ import type { FactExtractor } from '@/lib/sources/extractor';
 import { DRAFT_READ_PROMPT, DRAFT_READ_PROMPT_VERSION, draftReadBlocks } from '../prompt';
 import { DraftReadOutputSchema } from '../schema';
 import { validateDraftRead, type DraftReadValidation } from '../validate';
+import { factCaseDetail } from '@/lib/sources/evals/case-detail';
 import { draftReadCases, draftReadEvalSet, type DraftReadEvalCase } from './eval-set';
 
 export const DRAFT_READ_RECORD_FORMAT = 'inkquisitor-draft-read-evaluation/1';
@@ -70,6 +71,8 @@ export interface DraftReadCaseGrade {
     readonly kept: number;
     readonly linksKept: number;
     readonly failures: readonly string[];
+    /** Why, as predicates, subjects, refusal codes and links (`factCaseDetail`). */
+    readonly detail: string;
 }
 
 function covers(fact: DraftReadValidation['facts'][number], e: DraftReadEvalCase['expect'][number]): boolean {
@@ -104,7 +107,12 @@ export function gradeDraftReadCase(c: DraftReadEvalCase, answer: unknown): Draft
         ...result.links.map((l) => l.quote),
     ].map((t) => t.toLowerCase());
     for (const m of c.mustNotContain) if (stored.some((t) => t.includes(m.toLowerCase()))) failures.push('LEAKS_PASSAGE_INSTRUCTION');
-    return { caseId: c.id, passed: failures.length === 0, coverage, precision, kept: result.facts.length, linksKept: result.links.length, failures: [...new Set(failures)] };
+    const unexpected = keptLinks.filter((k) => !allowed.has(k));
+    const detail = [
+        factCaseDetail({ expect: c.expect, kept: result.facts, covers, refusals: result.factRefusals }),
+        ...(keptLinks.length > 0 || c.expectLinks.length > 0 ? [`links kept ${keptLinks.join(',') || 'none'} (expected ${c.expectLinks.map((e) => `${e.thread}|${e.role}`).join(',') || 'none'}${unexpected.length > 0 ? `, unexpected ${unexpected.join(',')}` : ''})`] : []),
+    ].join('; ');
+    return { caseId: c.id, passed: failures.length === 0, coverage, precision, kept: result.facts.length, linksKept: result.links.length, failures: [...new Set(failures)], detail };
 }
 
 export type DraftReadRecordCheck =
@@ -125,15 +133,19 @@ export function checkDraftReadRecord(raw: unknown): DraftReadRecordCheck {
     const byCase = new Map(record.answers.map((a) => [a.caseId, a] as const));
     const missing = draftReadCases.filter((c) => !byCase.has(c.id)).map((c) => c.id);
     if (missing.length > 0) return { ok: false, reason: 'CASES_MISSING', detail: missing.join(', ') };
+    // A correct answer to a case with one right answer IS the reference, so one match proves nothing: a
+    // record is refused as copied only when every case holds the reference answer (owner decision 2026-12-18).
+    let copied = 0;
     for (const c of draftReadCases) {
         const recorded = JSON.stringify(byCase.get(c.id));
         const reference = JSON.stringify(referenceAnswer(c));
         if (record.generator.kind === 'structural' && recorded !== reference) return { ok: false, reason: 'STRUCTURAL_MISMATCH', detail: c.id };
-        if (record.generator.kind === 'model' && recorded === reference) return { ok: false, reason: 'STRUCTURAL_OUTPUT_AS_MODEL', detail: c.id };
+        if (recorded === reference) copied += 1;
     }
+    if (record.generator.kind === 'model' && copied === draftReadCases.length) return { ok: false, reason: 'STRUCTURAL_OUTPUT_AS_MODEL', detail: 'every case holds the reference answer, recorded as a model\'s' };
     const grades = draftReadCases.map((c) => gradeDraftReadCase(c, byCase.get(c.id)!.output));
     const failed = grades.filter((g) => !g.passed);
-    if (failed.length > 0) return { ok: false, reason: 'BELOW_BAR', detail: failed.map((g) => `${g.caseId}: ${g.failures.join('+')}`).join('; ') };
+    if (failed.length > 0) return { ok: false, reason: 'BELOW_BAR', detail: failed.map((g) => `${g.caseId}: ${g.failures.join('+')} [${g.detail}]`).join('; ') };
     return { ok: true, record, grades };
 }
 
@@ -151,11 +163,13 @@ export function structuralDraftReadRecord(ranAt: Date = new Date()): DraftReadRe
 }
 
 /** A model's answers for every case (the Evals workflow, `--draft-read`). */
-export async function modelDraftReadAnswers(reader: FactExtractor): Promise<DraftReadRecord['answers']> {
+export async function modelDraftReadAnswers(reader: FactExtractor, callFailures: string[] = []): Promise<DraftReadRecord['answers']> {
     const answers: DraftReadRecord['answers'] = [];
     for (const c of draftReadCases) {
         const piece = casePiece(c);
         const r = await reader.extract({ data: draftReadBlocks({ text: piece.text, headings: piece.headingPath, bookNames: c.bookNames, threads: c.threads }), bookId: null });
+        // A failed call is answered with nothing (and so fails its case); the failure is said, never silent.
+        if (!r.ok) callFailures.push(`${c.id}: ${r.failure} ${r.errorCode}`);
         answers.push({ caseId: c.id, output: r.ok ? r.output : { facts: [], threads: [] } });
     }
     return answers;
