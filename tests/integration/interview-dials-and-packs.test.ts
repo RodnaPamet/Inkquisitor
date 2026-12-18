@@ -193,8 +193,8 @@ describe('pack pins', () => {
         const view = await startInterview(ctx, bookId, { scope: 'ELEMENT', elementId: el, personaKeys: ['target-reader'] }, { generator: fakeGenerator(), embedder });
         const packs = getPacks();
         expect(view.session.packs).toEqual([
-            { name: 'craft-character', version: 1, contentHash: packs.files['craft-character'].contentHash, recordKind: 'structural' },
-            { name: 'persona-target-reader', version: 1, contentHash: packs.files['persona-target-reader'].contentHash, recordKind: 'structural' },
+            { name: 'craft-character', version: 1, contentHash: packs.files['craft-character'].contentHash, recordKind: 'model' },
+            { name: 'persona-target-reader', version: 1, contentHash: packs.files['persona-target-reader'].contentHash, recordKind: 'model' },
         ]);
         await expect(prisma.$executeRaw`UPDATE "InterviewSession" SET "packPins" = '[]'::jsonb WHERE "id" = ${view.session.id}`).rejects.toThrow(/PACK_PINS_IMMUTABLE/);
         await expect(prisma.$executeRaw`UPDATE "InterviewSession" SET "packPins" = NULL WHERE "id" = ${view.session.id}`).rejects.toThrow(/PACK_PINS_IMMUTABLE/);
@@ -326,7 +326,7 @@ describe('the routes', () => {
         // Phase 3.3 (D24): one relations pack beside them, its own list; Phase 5.3: the scene pack ("Grill me on this scene") beside it.
         expect(body.relations.map((p) => p.name)).toEqual(['relations', 'scene']);
         expect(body).toMatchObject({ mountable: 27, total: 27 });
-        expect(body.personas[0]).toMatchObject({ name: 'persona-gentle-mentor', mountable: true, refusal: null, recordKind: 'structural', coverage: null });
+        expect(body.personas[0]).toMatchObject({ name: 'persona-gentle-mentor', mountable: true, refusal: null, recordKind: 'model', coverage: null });
         expect(body.craft.find((c) => c.key === 'CHARACTER')).toMatchObject({ name: 'craft-character', coverage: getPacks().craft.CHARACTER.coverage });
         expect(JSON.stringify(body)).not.toContain('## How to question');
     });
