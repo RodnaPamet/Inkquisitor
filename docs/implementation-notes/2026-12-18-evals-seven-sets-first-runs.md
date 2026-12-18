@@ -153,3 +153,11 @@ Rephrase and sources passed; research's findings now ground. What was left:
   the case allows it, as it already allowed PAYS.
 - **Research's fit proposed to fields the answer key does not list**; the
   detail now names each proposal's field, to read in the next round.
+- **Materials passed against the real model** (19 of 19).
+- **The stress test still refused a weak point as an invented name** with
+  sentence-case labels asked for; the detail now prints the refused words
+  (`inventedNames`; a synthetic set, so no author's text) to find which.
+- **The rounds summary repeated more than eight words of an answer**; the prompt
+  now states the limit and that the summary is discarded past it.
+- **The tie-break put a missing link before a contradiction**; the prompt now
+  puts a contradiction before every other kind.

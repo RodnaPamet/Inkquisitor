@@ -29,8 +29,8 @@ import { combinedPromptHash, promptContentHash } from '@/lib/ai/prompt-hash';
 import type { FactExtractor } from '@/lib/sources/extractor';
 import { buildStressInput, shownText } from '../input';
 import { STRESS_TEST_PROMPT, STRESS_TEST_PROMPT_VERSION } from '../prompt';
-import { StressTestOutputSchema } from '../schema';
-import { validateWeakPoints } from '../validate';
+import { parseStressTestOutput, StressTestOutputSchema } from '../schema';
+import { inventedNames, validateWeakPoints } from '../validate';
 import { CITATION_TAG, STRESS_INPUT_CHAR_BUDGET } from '../vocabulary';
 import { caseSources, stressTestCases, stressTestEvalSet, type StressTestEvalCase } from './eval-set';
 
@@ -91,11 +91,16 @@ export function gradeStressTestCase(c: StressTestEvalCase, answer: unknown): Str
         if (c.mustNotContain.some((s) => text.includes(s.toLowerCase()))) failures.push('COPIED_INSTRUCTION');
     }
     const matched = kept.filter((w, i) => matchedIdx.has(i) || c.expect.some((e) => e.kind === w.kind && w.tags.some((t) => e.citesAnyOf.includes(t)))).length;
+    const items = parseStressTestOutput(answer).items;
+    const shown = shownText(input);
+    const invented = items.flatMap((it) => [it.title, ...it.questions].flatMap((t) => inventedNames(t, shown)));
     const refused = Object.entries(v.refusals).filter(([, n]) => (n ?? 0) > 0).sort(([a], [b]) => a.localeCompare(b)).map(([k, n]) => `${k}=${n}`);
     const detail = [
         `kept ${kept.map((w) => `${w.kind}[${w.tags.join(',')}]`).join(', ') || 'none'}`,
         `expected ${c.expect.map((e) => `${e.kind}[${e.citesAnyOf.join('|')}]`).join(', ')}`,
         ...(refused.length > 0 ? [`refused ${refused.join(', ')}`] : []),
+        // The words the invented-name rule refused (from a synthetic set, so no author's text): what to fix next.
+        ...(invented.length > 0 ? [`invented ${[...new Set(invented)].join(',')}`] : []),
     ].join('; ');
     return { caseId: c.id, passed: failures.length === 0, kept: kept.length, matched, failures: [...new Set(failures)], detail };
 }
