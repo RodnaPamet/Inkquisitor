@@ -83,7 +83,7 @@ test stays in Inkquisitor as the measurement, and production uses `joinWitnessPa
 
 ## Owner decisions this leaves open
 
-Status after round 3 in brackets, and the model evaluation of 17 December.
+Status after round 4 (17 December 2026) in brackets.
 
 1. **Inkquisitor:** fix the three baseline defects. [Done in [#141](https://github.com/RodnaPamet/Inkquisitor/pull/141):
    the read keeps the newest 4,000 facts by arrival, each subject is newest-first before halving, and the rule-group
@@ -93,12 +93,18 @@ Status after round 3 in brackets, and the model evaluation of 17 December.
    [#142](https://github.com/RodnaPamet/Inkquisitor/pull/142), `CONTINUITY_SELECTOR_SHADOW`], and a model-level
    evaluation. [Run on 17 December 2026 (Evals run 50140881012, the deep tier, 45 holdout cases per arm): the typed
    selector shows 32 of 40 seeded pairs and the model flags 25 of them; newest-first shows 10 and the model flags 9.
-   Unexpected pairs proposed: 151 against 246; labelled by a fixed rubric, none is a clear false alarm (29 and 37
-   real contradictions the filler planted, the rest arguable). Whether to make the selector the live plan is open; it stays in shadow until the owner decides.]
+   Unexpected pairs proposed: 151 against 246. Labelled in
+   [#161](https://github.com/RodnaPamet/Inkquisitor/pull/161) by a rubric fixed before the pairs were counted, none
+   is a clear false alarm: 29 and 37 are real contradictions the filler planted by construction, the other 122 and
+   209 are arguable (cloak colours over time, two markets on one named day), and none is compatible. The arguable
+   class is a question about the prompt's threshold, not about selection. Whether to make the selector the live plan
+   is open; it stays in shadow until the owner decides.]
 3. **Inflect:** whether an "evidence gap" is a statement the product makes beside coverage, and which definition of
    "current" it uses. [#6369 merged as an experiment; the product decision is open. The 2,000-edge read's clock, order
-   and dropped cut flag are fixed in [#6381](https://github.com/RodnaPamet/inflect-compliance/pull/6381), merged; no
-   page shows the flag yet.]
+   and dropped cut flag are fixed in [#6381](https://github.com/RodnaPamet/inflect-compliance/pull/6381), merged. The
+   flag is shown since [#6464](https://github.com/RodnaPamet/inflect-compliance/pull/6464), merged: a banner on the
+   Frameworks list, the agent Coverage tab and the ASI report, whose body now says which bound fired (agent rows or
+   mapping edges). The mapping walk reports `depthLimited` when its depth bound hid a reportable hop.]
 4. **Agrent:** fix the parcel derivation's missing season window
    ([agri-saas#3504](https://github.com/RodnaPamet/agri-saas/issues/3504)). [Fixed from the next harvest on in
    [#3507](https://github.com/RodnaPamet/agri-saas/pull/3507); existing links are append-only and keep the over-match.
@@ -108,7 +114,12 @@ Status after round 3 in brackets, and the model evaluation of 17 December.
    [#3509](https://github.com/RodnaPamet/agri-saas/pull/3509), behind `ai.advisor-routing`, off until the owner flips
    it after merging. One deviation from the plan: the route uses `askAdvisor`, which wraps the knowledge base's own
    answer plus the intent check, the safe fallback and the disclaimer, not `askAgronomyAdvisor`, which refuses any
-   dosage question that names no product. Still missing: labelled Bulgarian questions for a recall@k.]
+   dosage question that names no product. A recall@k over the corpus is built in
+   [#3538](https://github.com/RodnaPamet/agri-saas/pull/3538), merged, with 44 Bulgarian questions labelled as drafts
+   for the owner's review. Without embeddings, recall@1, @3 and @5 are all 0: the keyword branch matches the whole
+   question as a substring, so it answers no natural question. The hybrid figure is not measured; it needs an
+   embedding backend.] The A3 trace evidence page, a linkable read-only view of a lot's trace with its partial-evidence
+   labels, is [#3541](https://github.com/RodnaPamet/agri-saas/pull/3541), merged.
 5. **Cross-repo:** [The port has been run (above). The gate stands: met for membership and support, not met for
    witnesses.] Whether to extend `reach` with every witness, and whether D6 allows a package. [Open; no second user
    needs it yet.]
