@@ -801,6 +801,17 @@ src/app-layer/usecases/entry-redirect.ts → where /, /login, /signup and /w/<sl
 tests/helpers/client-namespaces.ts, tests/guards/client-message-namespaces.test.ts → each segment's namespaces, derived from its import graph
 ```
 
+Issue #110 (in-app notifications, D49) added:
+
+```
+prisma/schema/notifications.prisma → Notification (ids and codes, cascading keys, CHECKed shape), NotificationPreference; RLS in …_notifications
+src/lib/notifications/       → vocabulary (kinds, bounds, wire types; client-safe), api-client
+src/app-layer/usecases/      → notifications (editor-question and invitation writers, reads, mark read, preferences),
+                               notification-comments (the comment writer; only comments.ts imports it)
+src/app/api/w/[workspaceSlug]/{notifications/**,notification-preferences}
+src/components/notifications/NotificationBell.tsx, src/components/settings/NotificationSettingsPanel.tsx; docs/user/notifications.md
+```
+
 The operator's switch for the nightly injection red-team (owner decisions, 2026-12-17) added:
 
 ```
@@ -3085,6 +3096,29 @@ the guard refused is passed over at once and counted there too. The
   unchanged and realtime co-editing is a later item. No notifications or mentions are sent (answer 8); reader scope is
   per book (answer 7). AUDIT: `INVITE_*`, `COLLABORATOR_BOOKS_CHANGED`, `COMMENT_*`, `EDITOR_QUESTION_*`,
   `SHARE_LINK_*` with ids and codes, never an address, a token, a name or a word of a comment.
+- **In-app notifications (issue #110; D49).** THREE KINDS (`NOTIFICATION_KINDS`, TEXT under a CHECK): COMMENT (a new
+  thread or reply: the thread's earlier writers and the workspace's full OWNERs, each only while
+  `membersReachingBook` says they reach the book and their role and kind may read comments), EDITOR_QUESTION_ANSWERED
+  (an ANSWERED answer to an `editorAsked` question: its asker, once) and INVITE_ACCEPTED (a redeemed invitation: the
+  full OWNERs). Each is WRITTEN IN THE ACT'S OWN TRANSACTION (`notifyCommentInTx` in `notification-comments.ts`, which
+  only `comments.ts` imports, so no module a model reaches names the comment tables; `notifyEditorQuestionAnsweredInTx`
+  and `notifyInviteAcceptedInTx` in `notifications.ts`), never by a job, never for the actor (CHECK
+  `Notification_not_own_act`), never for a person who turned the kind off here (`NotificationPreference`; every kind
+  ON until they do), at most `NOTIFICATION_RECIPIENTS_MAX` people an act, one a person and comment / editor question /
+  membership (unique keys, `skipDuplicates`). A row is IDS AND CODES ONLY (CHECK `Notification_kind_shape`), every
+  reference a cascading foreign key. Who still reaches the book is read OUTSIDE row-level security under the closed
+  reason `notification-recipients` (`membersReachingBook` in `notifications.ts`; only the people the act names, and
+  only for that book), because a collaborator's own transaction sees only its own grants; what it shows (the actor's name, the book's title, the `href`) is read live in its
+  reader's own context, and a deleted book's opens nothing. READ only by its recipient (`workspace.view`, every member
+  and collaborator; every read and the `readAt` update name `ctx.userId` in the repository — not a row policy, which the
+  RLS coverage tests reject; the book scope's RESTRICTIVE policy still hides a book outside a collaborator's grants);
+  `app_user` updates only `readAt` and deletes nothing. Deleted 90 days after it was made by `data-retention`
+  (`NOTIFICATION_RETENTION_DAYS`, read by the privacy page). The bell (`NotificationBell`, top bar) POLLS: the unread
+  count on a page change and when the tab is shown again, at most every `UNREAD_POLL_MIN_INTERVAL_MS`, never while
+  hidden, no websockets; a count it could not read is kept, never shown as zero. Switches are Settings →
+  Notifications. A new kind is a vocabulary entry, a CHECK widened in a migration, a writer in the act's transaction,
+  wording in `notifications.bell.kinds` and `notifications.settings.kinds`, and a case in
+  `tests/integration/notifications.test.ts`. No @mentions (owner).
 - **The launch checklist (D5, D11, D41, D45).** Every gate a public launch waits on is data in
   `src/lib/launch/checklist.ts` (`LAUNCH_GATES`), judged one of three ways: CONFIG against the production env file
   the operator passes (`--env-file`; read by `parseEnvText` in Docker's `--env-file` format, literal values, a

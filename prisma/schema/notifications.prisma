@@ -1,0 +1,76 @@
+// ─────────────────────────────────────────────────────────────────
+//  In-app notifications (issue #110; owner decisions 2026-12-18).
+//
+//  A notification is IDS AND CODES ONLY: who it is for, what kind, the
+//  rows it is about and who caused it. Never a word of a comment, a
+//  question or an answer: what a person sees is read live, at read time,
+//  through their own context (book scope included). Three kinds, TEXT
+//  under a CHECK (`NOTIFICATION_KINDS`, src/lib/notifications/vocabulary.ts):
+//  a new comment on a thread you wrote in or on a book of a workspace you
+//  own, your editor question answered, an invitation accepted. In-app
+//  only (no email). Deleted 90 days after it was made, read or not, by
+//  the daily `data-retention` job (`NOTIFICATION_RETENTION_DAYS`).
+// ─────────────────────────────────────────────────────────────────
+
+/// One notification for one person in one workspace. Written in the transaction of the act that caused it, under
+/// that act's own context (workspace and book scope); one a person and subject (the unique keys), so an answer's
+/// later revisions and a retried act add nothing. A collaborator reads only the rows of its granted books (the
+/// RESTRICTIVE `book_scope` policy over `bookId`; NULL for an invitation, which only OWNERs receive).
+model Notification {
+  id               String    @id @default(cuid())
+  workspaceId      String
+  /// The person it is for.
+  userId           String
+  /// COMMENT, EDITOR_QUESTION_ANSWERED or INVITE_ACCEPTED (CHECK `Notification_kind_shape`).
+  kind             String
+  bookId           String?
+  threadId         String?
+  commentId        String?
+  editorQuestionId String?
+  membershipId     String?
+  /// Who caused it; cleared, and the notification kept, when their account is deleted.
+  actorId          String?
+  createdAt        DateTime  @default(now())
+  readAt           DateTime?
+
+  workspace      Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user           User                 @relation("NotificationRecipient", fields: [userId], references: [id], onDelete: Cascade)
+  actor          User?                @relation("NotificationActor", fields: [actorId], references: [id], onDelete: SetNull)
+  book           Book?                @relation(fields: [workspaceId, bookId], references: [workspaceId, id], onDelete: Cascade)
+  thread         CommentThread?       @relation(fields: [workspaceId, bookId, threadId], references: [workspaceId, bookId, id], onDelete: Cascade)
+  comment        Comment?             @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  editorQuestion EditorQuestion?      @relation(fields: [editorQuestionId], references: [id], onDelete: Cascade)
+  membership     WorkspaceMembership? @relation(fields: [workspaceId, membershipId], references: [workspaceId, id], onDelete: Cascade)
+
+  @@unique([workspaceId, userId, commentId])
+  @@unique([workspaceId, userId, editorQuestionId])
+  @@unique([workspaceId, userId, membershipId])
+  /// A person's notifications, newest first, and their unread count.
+  @@index([workspaceId, userId, createdAt])
+  @@index([workspaceId, bookId, threadId])
+  @@index([userId])
+  @@index([actorId])
+  @@index([commentId])
+  @@index([editorQuestionId])
+  @@index([workspaceId, membershipId])
+  /// The retention's delete: made before the cutoff, across workspaces.
+  @@index([createdAt])
+}
+
+/// A person's choice about one notification kind in one workspace. No row is ON (the owner's default); a row with
+/// `enabled` false stops new notifications of that kind for that person there. Read in the transaction that would
+/// write a notification; written only by the person themselves (`setNotificationPreference`).
+model NotificationPreference {
+  workspaceId String
+  userId      String
+  /// A `NOTIFICATION_KINDS` code (CHECK `NotificationPreference_kind_known`).
+  kind        String
+  enabled     Boolean
+  updatedAt   DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User      @relation("NotificationPreferenceOwner", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([workspaceId, userId, kind])
+  @@index([userId])
+}

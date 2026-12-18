@@ -13,6 +13,11 @@ ends every one but this browser. Signing out of a browser also clears any unsave
 Which emails Inkquisitor may send you. The welcome email is sent once; reminders and the weekly progress note are off
 until you turn them on. See [Emails from Inkquisitor](emails.md).
 
+## Notifications
+
+Which notifications appear under the bell at the top of the page, for this workspace: comments, answers to your
+questions and accepted invitations. Each is on until you turn it off. See [Notifications](notifications.md).
+
 ## How Inkquisitor uses AI
 
 A short statement of what the AI does and does not do in Inkquisitor. The full statement is the public **How we use AI** page,

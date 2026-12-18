@@ -11,7 +11,7 @@ import { ClientMessages } from '@/lib/i18n/client-messages';
  */
 export default function DevShellLayout({ children }: { children: ReactNode }) {
     return (
-        <ClientMessages namespaces={['nav', 'roles']}>
+        <ClientMessages namespaces={['nav', 'notifications.bell', 'roles']}>
             <WorkspaceProvider value={null}>
                 <AppShell>{children}</AppShell>
             </WorkspaceProvider>

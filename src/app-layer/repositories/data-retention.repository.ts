@@ -46,6 +46,15 @@ export const DataRetentionRepository = {
     },
 
     /** Processed Stripe event ids recorded `days` or more ago (global: no workspace). */
+    /** In-app notifications made `days` or more ago, read or not (issue #110). */
+    async deleteOldNotifications(db: PrismaClient, days: number, batch: number): Promise<number> {
+        return db.$executeRaw`
+            DELETE FROM "Notification" WHERE "id" IN (
+                SELECT "id" FROM "Notification"
+                WHERE "createdAt" <= (now() AT TIME ZONE 'UTC') - make_interval(days => ${days}::int)
+                LIMIT ${batch}::int)`;
+    },
+
     async deleteOldStripeEvents(db: PrismaClient, days: number, batch: number): Promise<number> {
         return db.$executeRaw`
             DELETE FROM "StripeEvent" WHERE "id" IN (

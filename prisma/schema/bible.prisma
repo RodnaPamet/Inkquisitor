@@ -128,6 +128,7 @@ model Book {
   commentThreads     CommentThread[]
   comments           Comment[]
   shareLinks         ShareLink[]
+  notifications      Notification[]
   @@unique([workspaceId, id])
   /// The books list: a workspace's live books, most recently updated first.
   @@index([workspaceId, updatedAt])

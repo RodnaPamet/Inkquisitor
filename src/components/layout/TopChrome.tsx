@@ -7,13 +7,13 @@
  * docs/carve-manifest.md). A thin consumer of the `<NavBar>` primitive:
  *
  *   • Left slot  — mobile menu, brand mark, breadcrumbs.
- *   • Right slot — the theme toggle, then the workspace name and the user
- *                  menu when there is a workspace, or nothing more when signed
- *                  out.
+ *   • Right slot — the notification bell, the workspace name and the user
+ *                  menu when there is a workspace; the theme toggle alone when
+ *                  signed out.
  *
  * What was left behind: the tenant and org workspace switchers (one
- * workspace per author, D4), the notifications bell and the environment
- * badge (no Inkquisitor counterpart yet), and the account-security and MFA
+ * workspace per author, D4), and the environment badge (no Inkquisitor
+ * counterpart yet; the notification bell came back with issue #110), and the account-security and MFA
  * rows of the user menu (0.3 builds authentication; it adds its rows here).
  */
 
@@ -25,6 +25,7 @@ import { ThemeToggle } from '@/components/theme/ThemeToggle';
 import { useOptionalWorkspace } from '@/lib/workspace/workspace-context';
 import { useCurrentBreadcrumbs } from './breadcrumbs-store';
 import { WorkspaceIdentityPill } from './IdentityPill';
+import { NotificationBell } from '@/components/notifications/NotificationBell';
 import { UserMenu, USER_MENU_ROW_CLASS } from './user-menu';
 import { NavBar, NavBarBrand, NavBarMobileMenu } from './nav-bar';
 
@@ -58,6 +59,7 @@ export function TopChrome({ onMobileMenuClick, onLogout }: TopChromeProps) {
             right={
                 workspace ? (
                     <>
+                        <NotificationBell workspaceSlug={workspace.workspaceSlug} />
                         <WorkspaceIdentityPill />
                         <UserMenu
                             displayName={workspace.userName}

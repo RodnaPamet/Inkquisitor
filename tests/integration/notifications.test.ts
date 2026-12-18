@@ -1,0 +1,222 @@
+/**
+ * IN-APP NOTIFICATIONS (issue #110; owner decisions 2026-12-18), against the real database:
+ *
+ *   - a new comment tells the thread's earlier writers and the workspace's OWNERs, never its own writer, and only people
+ *     who still reach the book; a reply to a thread tells the writers before it
+ *   - an answer to an editor question tells its asker, once (a revision adds nothing)
+ *   - an accepted invitation tells the OWNERs, opening the collaborators page
+ *   - a person who turns a kind off gets none of it; every kind is on until they do
+ *   - a person reads and marks only their own; a collaborator whose grant is taken away no longer sees that book's
+ *   - a deleted book's notification opens nothing; a deleted comment takes its notification with it
+ *   - the daily retention job deletes a notification 90 days after it was made, and not a moment before
+ */
+import { randomUUID } from 'node:crypto';
+import { prisma } from '@/lib/db';
+import type { WorkspaceRequestContext } from '@/app-layer/types';
+import { memberContext } from '@/app-layer/member-context';
+import { createBook, deleteBook } from '@/app-layer/usecases/books';
+import { createElement } from '@/app-layer/usecases/bible-elements';
+import { createInvite, listCollaborators, redeemInvite, setCollaboratorBooks } from '@/app-layer/usecases/invites';
+import { addComment, createThread, deleteComment } from '@/app-layer/usecases/comments';
+import { queueEditorQuestion } from '@/app-layer/usecases/editor-questions';
+import { closeRound, getInterview, nextRound, startInterview } from '@/app-layer/usecases/interviews';
+import { answerQuestion } from '@/app-layer/usecases/interview-answers';
+import {
+    getNotificationPreferences,
+    listNotifications,
+    markNotificationsRead,
+    setNotificationPreference,
+    unreadNotificationCount,
+} from '@/app-layer/usecases/notifications';
+import { runDataRetention } from '@/app-layer/usecases/data-retention';
+import { NOTIFICATION_RETENTION_DAYS } from '@/lib/data-retention';
+import type { CollaboratorKind } from '@/lib/collaboration/vocabulary';
+import { fakeGenerator } from '../helpers/fake-question-generator';
+import { stubQuestionEmbedder } from '../helpers/interview';
+import { addMember, createAccount, createBareUser, uniqueEmail, workspaceCtx } from '../helpers/workspaces';
+
+afterAll(() => prisma.$disconnect());
+jest.setTimeout(120_000);
+
+async function contextOf(owner: WorkspaceRequestContext, userId: string): Promise<WorkspaceRequestContext> {
+    const m = await prisma.workspaceMembership.findFirstOrThrow({
+        where: { workspaceId: owner.workspaceId, userId },
+        select: { role: true, collaboratorKind: true, bookGrants: { select: { bookId: true } } },
+    });
+    return memberContext({ requestId: randomUUID(), userId, workspaceId: owner.workspaceId, workspaceSlug: owner.workspaceSlug }, m);
+}
+
+async function inviteAndAccept(owner: WorkspaceRequestContext, kind: CollaboratorKind, bookIds: string[]): Promise<WorkspaceRequestContext> {
+    const email = uniqueEmail(kind.toLowerCase());
+    const account = await createAccount({ email, name: `${kind} person` });
+    const { link } = await createInvite(owner, { email, kind, bookIds }, { send: async () => ({ delivered: true }) });
+    await redeemInvite({ requestId: randomUUID(), userId: account.userId }, link.split('#t=')[1]);
+    return contextOf(owner, account.userId);
+}
+
+const kindsOf = async (ctx: WorkspaceRequestContext) => (await listNotifications(ctx)).notifications.map((n) => n.kind);
+
+describe('who is told', () => {
+    let owner: WorkspaceRequestContext;
+    let bookId: string;
+    let elementId: string;
+    let editor: WorkspaceRequestContext;
+    let beta: WorkspaceRequestContext;
+
+    beforeAll(async () => {
+        owner = workspaceCtx(await createAccount());
+        bookId = (await createBook(owner, { title: 'The Bell' })).id;
+        elementId = (await createElement(owner, bookId, { kind: 'CHARACTER', name: 'Ilse' })).id;
+        editor = await inviteAndAccept(owner, 'EDITOR', [bookId]);
+        beta = await inviteAndAccept(owner, 'BETA_READER', [bookId]);
+    });
+
+    it('an accepted invitation tells the OWNER, opening the collaborators page', async () => {
+        const accepted = (await listNotifications(owner)).notifications.filter((n) => n.kind === 'INVITE_ACCEPTED');
+        expect(accepted).toHaveLength(2);
+        expect(accepted.every((n) => n.href === `/w/${owner.workspaceSlug}/settings/collaborators` && n.bookTitle === null && !n.read)).toBe(true);
+        expect(accepted.map((n) => n.actorName).sort()).toEqual(['BETA_READER person', 'EDITOR person']);
+        // A collaborator is told of nobody's acceptance.
+        expect(await kindsOf(editor)).toEqual([]);
+    });
+
+    it('a new thread tells the OWNER, not its writer; a reply tells the writers before it, not the one replying', async () => {
+        await markNotificationsRead(owner, { all: true });
+        const thread = await createThread(editor, bookId, { subject: { type: 'ELEMENT', id: elementId }, body: 'Is she older?' });
+        const [toOwner] = (await listNotifications(owner)).notifications;
+        expect(toOwner).toMatchObject({ kind: 'COMMENT', actorName: 'EDITOR person', bookTitle: 'The Bell', read: false, href: `/w/${owner.workspaceSlug}/books/${bookId}/comments` });
+        expect(await kindsOf(editor)).toEqual([]);
+        expect(await kindsOf(beta)).toEqual([]);
+
+        await addComment(owner, bookId, thread.id, 'Two years older.');
+        expect(await kindsOf(editor)).toEqual(['COMMENT']);
+        expect((await unreadNotificationCount(owner)).unread).toBe(1);
+
+        await addComment(beta, bookId, thread.id, 'I wondered too.');
+        expect(await kindsOf(editor)).toEqual(['COMMENT', 'COMMENT']);
+        expect((await unreadNotificationCount(owner)).unread).toBe(2);
+        expect(await kindsOf(beta)).toEqual([]);
+    });
+
+    it('a person who turned comments off is not told; every kind is on until they do', async () => {
+        expect((await getNotificationPreferences(owner)).preferences).toEqual([
+            { kind: 'COMMENT', enabled: true },
+            { kind: 'EDITOR_QUESTION_ANSWERED', enabled: true },
+            { kind: 'INVITE_ACCEPTED', enabled: true },
+        ]);
+        await setNotificationPreference(owner, { kind: 'COMMENT', enabled: false });
+        const before = (await unreadNotificationCount(owner)).unread;
+        await createThread(editor, bookId, { subject: { type: 'ELEMENT', id: elementId }, body: 'Another thought.' });
+        expect((await unreadNotificationCount(owner)).unread).toBe(before);
+        await setNotificationPreference(owner, { kind: 'COMMENT', enabled: true });
+        await createThread(editor, bookId, { subject: { type: 'ELEMENT', id: elementId }, body: 'And another.' });
+        expect((await unreadNotificationCount(owner)).unread).toBe(before + 1);
+    });
+
+    it('a person marks only their own read', async () => {
+        const ownersIds = (await listNotifications(owner)).notifications.map((n) => n.id);
+        expect((await markNotificationsRead(editor, { ids: ownersIds })).marked).toBe(0);
+        expect((await unreadNotificationCount(owner)).unread).toBeGreaterThan(0);
+        expect((await markNotificationsRead(owner, { ids: [ownersIds[0]] })).marked).toBe(1);
+        expect((await listNotifications(owner)).notifications.find((n) => n.id === ownersIds[0])!.read).toBe(true);
+        await markNotificationsRead(owner, { all: true });
+        expect(await unreadNotificationCount(owner)).toEqual({ unread: 0, capped: false });
+    });
+});
+
+describe('book scope and what goes', () => {
+    it('a collaborator whose grant is taken away is told nothing more of that book and no longer sees what it was told', async () => {
+        const owner = workspaceCtx(await createAccount());
+        const bookId = (await createBook(owner, { title: 'Granted' })).id;
+        const other = (await createBook(owner, { title: 'Other' })).id;
+        const elementId = (await createElement(owner, bookId, { kind: 'CHARACTER', name: 'Ilse' })).id;
+        let editor = await inviteAndAccept(owner, 'EDITOR', [bookId]);
+        const thread = await createThread(editor, bookId, { subject: { type: 'ELEMENT', id: elementId }, body: 'First.' });
+        await addComment(owner, bookId, thread.id, 'Reply.');
+        expect(await kindsOf(editor)).toEqual(['COMMENT']);
+
+        const membership = (await listCollaborators(owner)).find((c) => c.userId === editor.userId)!;
+        await setCollaboratorBooks(owner, membership.membershipId, [other]);
+        editor = await contextOf(owner, editor.userId);
+        expect(await kindsOf(editor)).toEqual([]);
+        await addComment(owner, bookId, thread.id, 'Another reply.');
+        const rows = await prisma.notification.count({ where: { workspaceId: owner.workspaceId, userId: editor.userId } });
+        expect(rows).toBe(1);
+    });
+
+    it('a deleted comment takes its notification; a deleted book’s notification opens nothing', async () => {
+        const owner = workspaceCtx(await createAccount());
+        const bookId = (await createBook(owner, { title: 'Doomed' })).id;
+        const elementId = (await createElement(owner, bookId, { kind: 'CHARACTER', name: 'Ilse' })).id;
+        const editor = await inviteAndAccept(owner, 'EDITOR', [bookId]);
+        const thread = await createThread(editor, bookId, { subject: { type: 'ELEMENT', id: elementId }, body: 'Keep.' });
+        const second = await addComment(editor, bookId, thread.id, 'Delete me.');
+        expect((await kindsOf(owner)).filter((k) => k === 'COMMENT')).toHaveLength(2);
+        const doomedComment = second.comments[second.comments.length - 1].id;
+        await deleteComment(editor, bookId, doomedComment);
+        expect((await kindsOf(owner)).filter((k) => k === 'COMMENT')).toHaveLength(1);
+
+        await deleteBook(owner, bookId);
+        const comment = (await listNotifications(owner)).notifications.find((n) => n.kind === 'COMMENT')!;
+        expect(comment).toMatchObject({ bookTitle: null, href: null });
+    });
+
+    it('the database refuses a notification of a person’s own act', async () => {
+        const owner = workspaceCtx(await createAccount());
+        await expect(
+            prisma.notification.create({
+                data: { workspaceId: owner.workspaceId, userId: owner.userId, actorId: owner.userId, kind: 'INVITE_ACCEPTED', membershipId: (await prisma.workspaceMembership.findFirstOrThrow({ where: { workspaceId: owner.workspaceId } })).id },
+            }),
+        ).rejects.toThrow();
+    });
+});
+
+describe('editor questions', () => {
+    it('the asker is told when the author answers, once', async () => {
+        const owner = workspaceCtx(await createAccount());
+        const bookId = (await createBook(owner, { title: 'Questions' })).id;
+        const elementId = (await createElement(owner, bookId, { kind: 'CHARACTER', name: 'Ilse' })).id;
+        const editor = await inviteAndAccept(owner, 'EDITOR', [bookId]);
+        const deps = { generator: fakeGenerator(), embedder: stubQuestionEmbedder };
+        const started = await startInterview(owner, bookId, { scope: 'ELEMENT', elementId, depth: 2, detail: 3 }, deps);
+        const sessionId = started.session.id;
+        await queueEditorQuestion(editor, bookId, sessionId, { elementId, fieldKey: 'wound', text: 'What does Ilse refuse to forgive?' });
+        let view = await getInterview(owner, bookId, sessionId);
+        await closeRound(owner, bookId, sessionId, String(view.round!.number), { skipUnanswered: true });
+        view = await nextRound(owner, bookId, sessionId, deps);
+        const [asked] = view.round!.questions;
+        expect(asked.editorAsked).toBe(true);
+        expect(await kindsOf(editor)).toEqual([]);
+
+        await answerQuestion(owner, bookId, sessionId, asked.id, { text: 'Her brother sold the farm.' });
+        const [told] = (await listNotifications(editor)).notifications;
+        expect(told).toMatchObject({ kind: 'EDITOR_QUESTION_ANSWERED', bookTitle: 'Questions', href: `/w/${owner.workspaceSlug}/books/${bookId}/interviews/${sessionId}` });
+        await answerQuestion(owner, bookId, sessionId, asked.id, { text: 'Her brother sold the farm and the horse.' });
+        expect(await kindsOf(editor)).toEqual(['EDITOR_QUESTION_ANSWERED']);
+    });
+});
+
+describe('retention', () => {
+    it('deletes a notification 90 days after it was made, and not before', async () => {
+        const owner = workspaceCtx(await createAccount());
+        const other = await createAccount();
+        // One notification a membership (a unique key), so each row names a member of its own.
+        const memberships = [await addMember(owner.workspaceId, (await createBareUser()).id, 'READER'), await addMember(owner.workspaceId, (await createBareUser()).id, 'READER')];
+        const at = async (minutesAgo: number) => {
+            const [{ at: when }] = await prisma.$queryRaw<Array<{ at: Date }>>`SELECT ((now() AT TIME ZONE 'UTC') - make_interval(mins => ${minutesAgo}::int)) AS "at"`;
+            return when;
+        };
+        const window = NOTIFICATION_RETENTION_DAYS * 24 * 60;
+        const make = async (minutesAgo: number, membershipId: string) =>
+            (
+                await prisma.notification.create({
+                    data: { workspaceId: owner.workspaceId, userId: owner.userId, actorId: other.userId, kind: 'INVITE_ACCEPTED', membershipId, createdAt: await at(minutesAgo) },
+                })
+            ).id;
+        const outside = await make(window + 60, memberships[0].id);
+        const inside = await make(window - 60, memberships[1].id);
+        await runDataRetention();
+        expect(await prisma.notification.findUnique({ where: { id: outside } })).toBeNull();
+        expect(await prisma.notification.findUnique({ where: { id: inside } })).not.toBeNull();
+    });
+});

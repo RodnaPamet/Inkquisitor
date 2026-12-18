@@ -92,6 +92,8 @@ model CommentThread {
   resolvedBy User?               @relation("CommentThreadResolvedBy", fields: [resolvedById], references: [id], onDelete: SetNull)
   comments   Comment[]
 
+  notifications Notification[]
+
   @@unique([workspaceId, id])
   /// What a comment names: its thread AND the thread's book (the 7.3 review: a comment cannot name another book).
   @@unique([workspaceId, bookId, id])
@@ -121,6 +123,8 @@ model Comment {
   thread    CommentThread @relation(fields: [workspaceId, bookId, threadId], references: [workspaceId, bookId, id], onDelete: Cascade)
   book      Book          @relation(fields: [workspaceId, bookId], references: [workspaceId, id], onDelete: Cascade)
   author    User?         @relation("CommentAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+
+  notifications Notification[]
 
   @@index([workspaceId, threadId, createdAt])
   @@index([workspaceId, bookId, threadId])
@@ -158,6 +162,8 @@ model EditorQuestion {
   element   BibleElement     @relation(fields: [bookId, elementId], references: [bookId, id], onDelete: Cascade)
   question  Question?        @relation(fields: [workspaceId, sessionId, questionId], references: [workspaceId, sessionId, id], onDelete: Cascade)
   askedBy   User?            @relation("EditorQuestionAskedBy", fields: [askedById], references: [id], onDelete: SetNull)
+
+  notifications Notification[]
 
   @@unique([workspaceId, sessionId, questionId])
   @@index([workspaceId, sessionId, status, createdAt])

@@ -41,6 +41,7 @@ import { logEvent } from '@/app-layer/events/audit';
 import { assertPermission } from '@/app-layer/policies/permission.policy';
 import { BookRepository } from '@/app-layer/repositories/book.repository';
 import { BookGrantRepository, InviteRepository } from '@/app-layer/repositories/collaboration.repository';
+import { notifyInviteAcceptedInTx } from './notifications';
 import { MembershipRepository } from '@/app-layer/repositories/membership.repository';
 import { UserRepository } from '@/app-layer/repositories/user.repository';
 import { looksLikeEmail, normaliseEmail } from '@/lib/auth/email-address';
@@ -325,6 +326,7 @@ export async function redeemInvite(ctx: UserRequestContext, token: string): Prom
             throw err;
         }
         await BookGrantRepository.replace(db, invite.workspaceId, membership.id, live);
+        await notifyInviteAcceptedInTx(db, { workspaceId: invite.workspaceId, membershipId: membership.id, actorId: ctx.userId });
         await logEvent(scope, { action: 'INVITE_ACCEPTED', entityType: 'WorkspaceInvite', entityId: invite.id, details: { membershipId: membership.id, kind, books: live.length } }, { db });
         return { workspaceSlug: workspace.slug, bookIds: live };
     });

@@ -1,0 +1,100 @@
+/**
+ * In-app notifications (issue #110). Workspace-scoped (row-level security, the book scope on `bookId`), every query
+ * also filtered by `workspaceId`, and every read and update of a person's notifications by their `userId`: the
+ * database admits any member's row to the workspace's context, so the person is the repository's filter, never the
+ * caller's. Writes run in the transaction of the act that caused them, under its context.
+ */
+import type { Prisma } from '@prisma/client';
+import type { NotificationKind } from '@/lib/notifications/vocabulary';
+
+type Db = Prisma.TransactionClient;
+
+export interface NotificationWrite {
+    workspaceId: string;
+    userId: string;
+    kind: NotificationKind;
+    actorId: string | null;
+    bookId?: string;
+    threadId?: string;
+    commentId?: string;
+    editorQuestionId?: string;
+    membershipId?: string;
+}
+
+const NOTIFICATION_READ = {
+    id: true,
+    kind: true,
+    createdAt: true,
+    readAt: true,
+    bookId: true,
+    membershipId: true,
+    actor: { select: { name: true } },
+    book: { select: { title: true, deletedAt: true } },
+    editorQuestion: { select: { sessionId: true } },
+} as const;
+
+export const NotificationRepository = {
+    /**
+     * The members, among `userIds`, who reach `bookId`: a full member reaches every book, a collaborator only a book
+     * it was granted (`MembershipBookGrant`). Anyone without a membership here is not returned.
+     */
+    membersReachingBook(db: Db, workspaceId: string, bookId: string, userIds: readonly string[]) {
+        return db.workspaceMembership.findMany({
+            where: { workspaceId, userId: { in: [...userIds] }, OR: [{ collaboratorKind: null }, { bookGrants: { some: { bookId } } }] },
+            select: { userId: true, role: true, collaboratorKind: true },
+            take: userIds.length,
+        });
+    },
+
+    /** The workspace's full OWNERs (never a collaborator). */
+    ownerUserIds(db: Db, workspaceId: string, take: number) {
+        return db.workspaceMembership.findMany({ where: { workspaceId, role: 'OWNER', collaboratorKind: null }, select: { userId: true }, orderBy: { createdAt: 'asc' }, take });
+    },
+
+    /** The editor question a question was asked from, if it was one. */
+    editorQuestionFor(db: Db, workspaceId: string, sessionId: string, questionId: string) {
+        return db.editorQuestion.findUnique({ where: { workspaceId_sessionId_questionId: { workspaceId, sessionId, questionId } }, select: { id: true, askedById: true } });
+    },
+
+    /** Who among `userIds` turned `kind` off here. */
+    async turnedOff(db: Db, workspaceId: string, kind: NotificationKind, userIds: readonly string[]): Promise<Set<string>> {
+        if (userIds.length === 0) return new Set();
+        const rows = await db.notificationPreference.findMany({ where: { workspaceId, kind, enabled: false, userId: { in: [...userIds] } }, select: { userId: true }, take: userIds.length });
+        return new Set(rows.map((r) => r.userId));
+    },
+
+    /** One a person and subject: a repeat (an answer's revision, a retried act) adds nothing. */
+    async createMany(db: Db, rows: readonly NotificationWrite[]): Promise<number> {
+        if (rows.length === 0) return 0;
+        return (await db.notification.createMany({ data: [...rows], skipDuplicates: true })).count;
+    },
+
+    /** A person's notifications, newest first (`take` is one more than shown, to say it was cut). */
+    listForUser(db: Db, workspaceId: string, userId: string, take: number) {
+        return db.notification.findMany({ where: { workspaceId, userId }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take, select: NOTIFICATION_READ });
+    },
+
+    /** A person's unread notifications, counted up to `take`. */
+    countUnread(db: Db, workspaceId: string, userId: string, take: number) {
+        return db.notification.count({ where: { workspaceId, userId, readAt: null }, take });
+    },
+
+    /** Mark a person's own notifications read: the ids named, or every unread one. */
+    async markRead(db: Db, workspaceId: string, userId: string, ids: readonly string[] | null, now: Date): Promise<number> {
+        const where = ids === null ? { workspaceId, userId, readAt: null } : { workspaceId, userId, readAt: null, id: { in: [...ids] } };
+        return (await db.notification.updateMany({ where, data: { readAt: now } })).count;
+    },
+
+    listPreferences(db: Db, workspaceId: string, userId: string, take: number) {
+        return db.notificationPreference.findMany({ where: { workspaceId, userId }, select: { kind: true, enabled: true }, take });
+    },
+
+    setPreference(db: Db, workspaceId: string, userId: string, kind: NotificationKind, enabled: boolean) {
+        return db.notificationPreference.upsert({
+            where: { workspaceId_userId_kind: { workspaceId, userId, kind } },
+            create: { workspaceId, userId, kind, enabled },
+            update: { enabled },
+            select: { kind: true },
+        });
+    },
+};

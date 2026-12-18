@@ -20,7 +20,7 @@ export default async function WorkspaceLayout({ children, params }: { children: 
     const { workspaceSlug } = await params;
     const { workspace, collaborator, paymentNotice } = await getCurrentWorkspaceView(workspaceSlug);
     return (
-        <ClientMessages namespaces={['billing.paymentNotice', 'nav', 'roles']}>
+        <ClientMessages namespaces={['billing.paymentNotice', 'nav', 'notifications.bell', 'roles']}>
             <WorkspaceProvider value={workspace}>
                 <ViewerScopeProvider collaborator={collaborator}>
                     <WorkspaceAppShell>

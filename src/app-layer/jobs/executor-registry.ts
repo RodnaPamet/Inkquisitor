@@ -217,7 +217,7 @@ function registerDefaultExecutors(): void {
             return {
                 ...emptyResult('data-retention', startedAt, startMs),
                 success: r.accountsFailed === 0,
-                itemsActioned: r.invitesDeleted + r.shareLinksDeleted + r.sessionsDeleted + r.stripeEventsDeleted + r.accountsDeleted,
+                itemsActioned: r.invitesDeleted + r.shareLinksDeleted + r.sessionsDeleted + r.stripeEventsDeleted + r.notificationsDeleted + r.accountsDeleted,
                 ...(r.accountsFailed > 0 ? { errorMessage: `${r.accountsFailed} account deletion(s) failed` } : {}),
                 details: { ...r },
             };

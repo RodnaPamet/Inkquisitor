@@ -32,6 +32,7 @@ import { answerTextMax } from '@/lib/interview/dials';
 import { decodeOptions, decodeRecommendation } from '@/lib/interview/storage';
 import { questionView, requireSession, type QuestionView } from './interview-state';
 import { requireWritableBook } from './book-writability';
+import { notifyEditorQuestionAnsweredInTx } from './notifications';
 
 /**
  * Revisions a question's answer may have at most. A session's state reads
@@ -146,6 +147,8 @@ async function record(ctx: WorkspaceRequestContext, bookId: string, sessionId: s
     return runInWorkspaceContext(ctx, async (db) => {
         const { session, question } = await requireAnswerable(db, ctx, bookId, sessionId, questionId);
         const answer = await recordAnswer(db, ctx, sessionId, questionId, value(question, session));
+        // Issue #110: the collaborator who queued this question hears it was answered (once a question).
+        if (answer.status === 'ANSWERED' && question.editorAsked) await notifyEditorQuestionAnsweredInTx(db, ctx, { bookId, sessionId, questionId });
         return questionView(question, answer);
     });
 }
