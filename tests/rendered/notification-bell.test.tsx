@@ -10,8 +10,9 @@ import type { NotificationView } from '@/lib/notifications/vocabulary';
 jest.mock('next/navigation', () => ({ usePathname: () => '/w/desk/books' }));
 
 const ITEMS: NotificationView[] = [
-    { id: 'n1', kind: 'COMMENT', createdAt: '2026-12-18T10:00:00.000Z', read: false, actorName: 'Mira', bookTitle: 'The Lamp', href: '/w/desk/books/b1/comments' },
-    { id: 'n2', kind: 'INVITE_ACCEPTED', createdAt: '2026-12-17T10:00:00.000Z', read: true, actorName: null, bookTitle: null, href: null },
+    { id: 'n1', kind: 'COMMENT', createdAt: '2026-12-18T10:00:00.000Z', read: false, actorName: 'Mira', bookTitle: 'The Lamp', href: '/w/desk/books/b1/comments', count: null },
+    { id: 'n2', kind: 'INVITE_ACCEPTED', createdAt: '2026-12-17T10:00:00.000Z', read: true, actorName: null, bookTitle: null, href: null, count: null },
+    { id: 'n3', kind: 'BACKGROUND_REFUSED', createdAt: '2026-12-16T10:00:00.000Z', read: true, actorName: null, bookTitle: 'The Lamp', href: '/w/desk/books/b1/continuity', count: 3 },
 ];
 
 let unread: { unread: number; capped: boolean } | null;
@@ -66,11 +67,14 @@ it('lists the notifications when opened, worded by kind, and marks them all read
     await flush();
     const list = screen.getByTestId('notification-list');
     const rows = within(list).getAllByTestId('notification-row');
-    expect(rows).toHaveLength(2);
+    expect(rows).toHaveLength(3);
     expect(rows[0].textContent).toContain('Mira commented on The Lamp');
     expect(within(rows[0]).getByRole('link').getAttribute('href')).toBe('/w/desk/books/b1/comments');
     expect(rows[1].textContent).toContain('Someone accepted your invitation');
     expect(rows[1].textContent).toContain('no longer there');
+    // #122: a skipped background check names its book and opens the book's Continuity page.
+    expect(rows[2].textContent).toContain('A background check of The Lamp skipped');
+    expect(within(rows[2]).getByRole('link').getAttribute('href')).toBe('/w/desk/books/b1/continuity');
 
     fireEvent.click(within(list).getByTestId('notifications-mark-all'));
     await flush();

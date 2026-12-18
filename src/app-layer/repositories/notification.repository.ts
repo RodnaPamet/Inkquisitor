@@ -4,8 +4,9 @@
  * database admits any member's row to the workspace's context, so the person is the repository's filter, never the
  * caller's. Writes run in the transaction of the act that caused them, under its context.
  */
-import type { Prisma } from '@prisma/client';
-import type { NotificationKind } from '@/lib/notifications/vocabulary';
+import { randomUUID } from 'node:crypto';
+import { Prisma } from '@prisma/client';
+import { BACKGROUND_REFUSED_COUNT_MAX, type NotificationKind } from '@/lib/notifications/vocabulary';
 
 type Db = Prisma.TransactionClient;
 
@@ -28,6 +29,7 @@ const NOTIFICATION_READ = {
     readAt: true,
     bookId: true,
     membershipId: true,
+    refusedCount: true,
     actor: { select: { name: true } },
     book: { select: { title: true, deletedAt: true } },
     editorQuestion: { select: { sessionId: true } },
@@ -67,6 +69,24 @@ export const NotificationRepository = {
     async createMany(db: Db, rows: readonly NotificationWrite[]): Promise<number> {
         if (rows.length === 0) return 0;
         return (await db.notification.createMany({ data: [...rows], skipDuplicates: true })).count;
+    },
+
+    /**
+     * A background pass's notice (#122): one a person, book and UTC day. A later pass that day adds its count and marks
+     * it unread again, in ONE statement (`ON CONFLICT` on the unique key), so two passes at once never clash.
+     */
+    async addBackgroundRefusals(db: Db, input: { workspaceId: string; bookId: string; period: string; count: number; userIds: readonly string[] }): Promise<number> {
+        if (input.userIds.length === 0 || input.count < 1) return 0;
+        const count = Math.min(Math.trunc(input.count), BACKGROUND_REFUSED_COUNT_MAX);
+        const values = input.userIds.map(
+            (userId) => Prisma.sql`(${randomUUID()}, ${input.workspaceId}, ${userId}, 'BACKGROUND_REFUSED', ${input.bookId}, ${input.period}, ${count})`,
+        );
+        return db.$executeRaw`
+            INSERT INTO "Notification" ("id", "workspaceId", "userId", "kind", "bookId", "period", "refusedCount")
+            VALUES ${Prisma.join(values)}
+            ON CONFLICT ("workspaceId", "userId", "bookId", "period") DO UPDATE
+               SET "refusedCount" = LEAST("Notification"."refusedCount" + EXCLUDED."refusedCount", ${BACKGROUND_REFUSED_COUNT_MAX}),
+                   "readAt" = NULL`;
     },
 
     /** A person's notifications, newest first (`take` is one more than shown, to say it was cut). */

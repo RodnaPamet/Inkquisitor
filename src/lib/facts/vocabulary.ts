@@ -53,6 +53,13 @@ export const FACT_EXTRACTION_OUTCOMES = [
     'GUARD_REFUSED',
     /** The entry repeats a sentence of the prompt, so no request can carry it (2.1 refuses it): as GUARD_REFUSED. */
     'REPEATS_PROMPT',
+    /**
+     * #122 (owner decision 2026-12-18): the model declined every call the version was sent in (2.1's MODEL_REFUSED).
+     * As GUARD_REFUSED: a declined piece yields nothing, the others are kept, and a version every one of whose calls
+     * was declined ends DONE with this outcome, so the declined text is sent again only once it changes. The book's
+     * OWNERs are told (`notifyBackgroundRefused`).
+     */
+    'MODEL_REFUSED',
     /** The call failed (a timeout, the provider, an invalid answer): resumable. */
     'CALL_FAILED',
     /** The worker shut down mid-run: resumable. */

@@ -8,6 +8,11 @@
  *   notifyEditorQuestionAnsweredInTx   an ANSWERED answer to a question asked from an editor question: its asker, if
  *                                      they still reach the book. One a question (an answer's revisions add nothing).
  *   notifyInviteAcceptedInTx           a redeemed invitation: the workspace's full OWNERs.
+ *   notifyBackgroundRefused            (#122) a background pass on a book (bible fact extraction, the nightly
+ *                                      continuity check, the nightly draft reading) skipped entries the model declined:
+ *                                      the workspace's full OWNERs, one notice a book and UTC day, its count summed. A
+ *                                      pass is no person's act, so this writes after the pass settles, in a transaction
+ *                                      of its own, and never fails the pass.
  * Never the actor (and a CHECK refuses it), never a person who turned the kind off here (`NotificationPreference`;
  * every kind is on until they do), at most `NOTIFICATION_RECIPIENTS_MAX` people an act. A row is IDS AND CODES ONLY.
  *
@@ -24,8 +29,10 @@ import { logEvent } from '@/app-layer/events/audit';
 import { assertPermission } from '@/app-layer/policies/permission.policy';
 import { NotificationRepository, type NotificationWrite } from '@/app-layer/repositories/notification.repository';
 import { APP_ROUTES } from '@/lib/app-routes';
+import { logger } from '@/lib/observability/logger';
 import { runInWorkspaceContext, runWithoutRls, type PrismaTx } from '@/lib/db/rls-middleware';
 import {
+    backgroundNoticePeriod,
     MARK_READ_IDS_MAX,
     NOTIFICATION_KINDS,
     NOTIFICATION_RECIPIENTS_MAX,
@@ -80,6 +87,29 @@ export async function notifyInviteAcceptedInTx(db: PrismaTx, input: { workspaceI
     );
 }
 
+/**
+ * A background pass skipped `count` entries of `bookId` because the model declined them (#122): the workspace's full
+ * OWNERs who still want the kind are told, one notice a book and UTC day (`backgroundNoticePeriod(at)`). The OWNERs
+ * are read outside row-level security under `notification-recipients` (the pass may run as a collaborator, whose own
+ * transaction reads its own standing only); the notice is written in the pass's own workspace context. Best effort:
+ * a failure is logged as a code and the pass is unaffected. Returns the notices written or added to.
+ */
+export async function notifyBackgroundRefused(ctx: WorkspaceRequestContext, input: { bookId: string; count: number; at: Date }): Promise<number> {
+    if (!(input.count >= 1)) return 0;
+    try {
+        const owners = await runWithoutRls({ reason: 'notification-recipients' }, (db) => NotificationRepository.ownerUserIds(db, ctx.workspaceId, NOTIFICATION_RECIPIENTS_MAX));
+        const ownerIds = unique(owners.map((r) => r.userId), null);
+        if (ownerIds.length === 0) return 0;
+        return await runInWorkspaceContext(ctx, async (db) => {
+            const to = await wanting(db, ctx.workspaceId, 'BACKGROUND_REFUSED', ownerIds);
+            return NotificationRepository.addBackgroundRefusals(db, { workspaceId: ctx.workspaceId, bookId: input.bookId, period: backgroundNoticePeriod(input.at), count: input.count, userIds: to });
+        });
+    } catch (err) {
+        logger.warn('notifications.background_refused_not_written', { component: 'notifications', workspaceId: ctx.workspaceId, bookId: input.bookId, error: err instanceof Error ? err.name : 'unknown' });
+        return 0;
+    }
+}
+
 type Row = Awaited<ReturnType<typeof NotificationRepository.listForUser>>[number];
 
 function hrefOf(ctx: WorkspaceRequestContext, row: Row, bookLive: boolean): string | null {
@@ -90,6 +120,8 @@ function hrefOf(ctx: WorkspaceRequestContext, row: Row, bookLive: boolean): stri
             return bookLive && row.bookId && row.editorQuestion ? APP_ROUTES.interview(ctx.workspaceSlug, row.bookId, row.editorQuestion.sessionId) : null;
         case 'INVITE_ACCEPTED':
             return ctx.permissions.members.manage ? APP_ROUTES.collaborators(ctx.workspaceSlug) : null;
+        case 'BACKGROUND_REFUSED':
+            return bookLive && row.bookId ? APP_ROUTES.continuity(ctx.workspaceSlug, row.bookId) : null;
         default:
             return null;
     }
@@ -105,6 +137,7 @@ function toView(ctx: WorkspaceRequestContext, row: Row): NotificationView {
         actorName: row.actor?.name ?? null,
         bookTitle: bookLive ? row.book!.title : null,
         href: hrefOf(ctx, row, bookLive),
+        count: row.kind === 'BACKGROUND_REFUSED' ? row.refusedCount : null,
     };
 }
 

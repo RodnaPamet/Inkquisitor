@@ -481,6 +481,28 @@ describe('review fixes (5.3 review)', () => {
         expect(await getSceneDraftNotes(f.ctx, f.bookId, f.sceneId)).toMatchObject({ readAtCurrentText: false, passedOver: true });
     });
 
+    it('#122: a scene the model declined is passed over, never read again until it changes, and the OWNER is told', async () => {
+        const f = await fixture();
+        let calls = 0;
+        const declining: NonNullable<DraftReadDeps['reader']> = () => ({
+            async extract() {
+                calls++;
+                return { ok: false as const, failure: 'PROVIDER_FAILURE' as const, errorCode: 'MODEL_REFUSED', tokensUsed: 0, costMicroUsd: 0, callIds: [] as string[] };
+            },
+        });
+        expect(await readNight(f.ctx, { reader: declining })).toEqual(['OK']);
+        const sent = calls;
+        expect(sent).toBeGreaterThan(0);
+        expect((await getContinuityPage(f.ctx, f.bookId)).draft.reading).toMatchObject({ scenesRead: 0, scenesPassedOver: 1 });
+        const cursor = await runWithoutRls({ reason: 'test' }, (db) => db.sceneDraftRead.findFirstOrThrow({ where: { sceneId: f.sceneId }, select: { outcome: true } }));
+        expect(cursor.outcome).toBe('MODEL_REFUSED');
+        const notices = await runWithoutRls({ reason: 'test' }, (db) => db.notification.findMany({ where: { workspaceId: f.ctx.workspaceId, kind: 'BACKGROUND_REFUSED' }, select: { userId: true, bookId: true, refusedCount: true } }));
+        expect(notices).toEqual([{ userId: f.ctx.userId, bookId: f.bookId, refusedCount: 1 }]);
+        // The next night sends nothing for the unchanged text (it would be declined again, and charged).
+        await readNight(f.ctx, { reader: declining });
+        expect(calls).toBe(sent);
+    });
+
     it('an open mismatch whose bible fact no longer stands leaves the list at the scene’s next read (INVALIDATED; a promised fix FIXED)', async () => {
         const f = await fixture();
         await readNight(f.ctx, { reader: draftReader('Mara', []) });

@@ -136,6 +136,22 @@ describe('a page that can never succeed (#62 item 3)', () => {
         expect(page.nightly).toMatchObject({ outcome: 'OK', parkedSubjects: 1, complete: false });
     });
 
+    it('#122: a page the model declined is passed over and the night goes on; the OWNER is told how many subjects were skipped', async () => {
+        const ctx = workspaceCtx(await createAccount());
+        const bookId = (await createBook(ctx, { title: 'Declined night' })).id;
+        await ageFacts(ctx, bookId, ['Ada', 'Bo']);
+        let calls = 0;
+        const declinesFirst = (): ContinuityChecker => ({
+            extract: async (r) => (calls++ === 0 ? { ok: false, failure: 'PROVIDER_FAILURE', errorCode: 'MODEL_REFUSED', tokensUsed: 10, costMicroUsd: 10, callIds: [] } : quiet().extract(r)),
+        });
+        // Two pages in one night: the declined one is passed over, the next is checked, and the pass finishes.
+        expect(await runNight(ctx, { checker: declinesFirst, callsPerNight: 2, factsPerCall: 1 })).toEqual(['OK']);
+        expect(calls).toBe(2);
+        expect((await getContinuityPage(ctx, bookId)).nightly).toMatchObject({ outcome: 'OK', parkedSubjects: 1, complete: false });
+        const notices = await runWithoutRls({ reason: 'test' }, (db) => db.notification.findMany({ where: { workspaceId: ctx.workspaceId, kind: 'BACKGROUND_REFUSED' }, select: { userId: true, bookId: true, refusedCount: true } }));
+        expect(notices).toEqual([{ userId: ctx.userId, bookId, refusedCount: 1 }]);
+    });
+
     it('a timeout is not the page’s fault: it is never counted against the page', async () => {
         const ctx = workspaceCtx(await createAccount());
         const bookId = (await createBook(ctx, { title: 'Flaky' })).id;

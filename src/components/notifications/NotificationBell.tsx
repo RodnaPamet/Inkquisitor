@@ -238,5 +238,7 @@ function wordingOf(t: Translate, n: NotificationView): string {
             return t('kinds.EDITOR_QUESTION_ANSWERED', { actor, book });
         case 'INVITE_ACCEPTED':
             return t('kinds.INVITE_ACCEPTED', { actor });
+        case 'BACKGROUND_REFUSED':
+            return t('kinds.BACKGROUND_REFUSED', { book, count: n.count ?? 0 });
     }
 }

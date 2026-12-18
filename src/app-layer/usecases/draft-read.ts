@@ -97,6 +97,8 @@ import { deploymentPackRecordMode } from './interview-packs';
 import { modelUnavailableReason, nightShareStop, type NightlyShare } from './model-calls';
 import { nightShareFor } from './night-share';
 import { bookIsWritable } from './book-writability';
+import { notifyBackgroundRefused } from './notifications';
+import { isModelRefusal } from '@/lib/model-refusal';
 
 export interface DraftReadDeps {
     reader?: (ctx: WorkspaceRequestContext, share: NightlyShare) => DraftReader;
@@ -150,6 +152,8 @@ interface Metrics {
     scenesDiscarded: number;
     scenesPassedOver: number;
     scenesTextCut: number;
+    /** #122: scenes with a piece the model declined (2.1's MODEL_REFUSED): that piece yields nothing, never retried. */
+    scenesDeclined?: number;
     /** D35 addendum B: why the night's share stopped the reading — past the whole share, or past its half while the check still ran. */
     shareStop?: 'TOTAL' | 'HALF';
     errorCode?: string;
@@ -192,6 +196,7 @@ export async function executeDraftRead(payload: { workspaceId: string; runId: st
     const { run } = looked;
     const finish = async (outcome: DraftReadOutcome, claimed: boolean) => {
         const at = now();
+        let settled = false;
         await runInWorkspaceContext(looked.ctx ?? scope, async (db) => {
             const done = await DraftReadRunRepository.finish(db, payload.workspaceId, run.id, {
                 status: STATUS_OF[outcome],
@@ -203,11 +208,16 @@ export async function executeDraftRead(payload: { workspaceId: string; runId: st
                 metrics: metrics as unknown as Prisma.InputJsonValue,
                 at,
             });
+            settled = done;
             // AUDIT LAST (3.H).
             if (done && looked.ctx) {
                 await logEvent(looked.ctx, { action: 'DRAFT_READ', entityType: 'DraftReadRun', entityId: run.id, details: { bookId: run.bookId, outcome, ...counts } }, { db, actorType: 'SYSTEM' });
             }
         });
+        // #122: the run is settled; the scenes the model declined tonight are told to the book's OWNERs.
+        if (settled && looked.ctx && (metrics.scenesDeclined ?? 0) > 0) {
+            await notifyBackgroundRefused(looked.ctx, { bookId: run.bookId, count: metrics.scenesDeclined ?? 0, at });
+        }
         // Ids, counts and codes only: never a scene's text or a fact's.
         logger.info('draft read finished', { component: 'draft-facts', runId: run.id, bookId: run.bookId, outcome, ...counts, costMicroUsd: cost });
         return { ran: true, outcome };
@@ -267,16 +277,17 @@ export async function executeDraftRead(payload: { workspaceId: string; runId: st
     const saveProgress = () => runInWorkspaceContext(ctx, (db) => DraftReadRunRepository.progress(db, ctx.workspaceId, run.id, counts, cost));
 
     /** Persist a scene's read (or its empty text, or its re-compare): the draft facts, mismatches, links and cursor. */
-    const persist = async (dueScene: DueScene, read: { textKey: string; revision: number; storyTime: string | null; beatIds: readonly string[]; result: SceneReadResult | null; empty: boolean; outcome: 'OK' | 'EMPTY' | 'GUARD_REFUSED' }): Promise<boolean> => {
+    const persist = async (dueScene: DueScene, read: { textKey: string; revision: number; storyTime: string | null; beatIds: readonly string[]; result: SceneReadResult | null; empty: boolean; outcome: 'OK' | 'EMPTY' | 'GUARD_REFUSED' | 'MODEL_REFUSED' }): Promise<boolean> => {
         return runInWorkspaceContext(ctx, async (db) => {
             await BibleFactRepository.lockBook(db, bookId);
             // The text read must still be the scene's: a save meanwhile discards the read (the scene stays due).
             const current = await SceneDraftReadRepository.sceneForRead(db, ctx.workspaceId, bookId, dueScene.sceneId);
             if (!current || draftTextKey(ctx.workspaceId, current.text) !== read.textKey) return false;
             const at = now();
-            if (read.outcome === 'GUARD_REFUSED') {
-                // Every piece tripped the guard: nothing was read, so nothing the scene said before is retracted or settled.
-                await SceneDraftReadRepository.upsert(db, ctx.workspaceId, bookId, dueScene.sceneId, { revision: read.revision, textKey: read.textKey, outcome: 'GUARD_REFUSED', textCut: read.result?.textCut ?? false, failures: 0, factsKept: 0, costMicroUsd: read.result?.costMicroUsd ?? 0, at });
+            if (read.outcome === 'GUARD_REFUSED' || read.outcome === 'MODEL_REFUSED') {
+                // Every piece tripped the guard (or the model declined it, #122): nothing was read, so nothing the scene
+                // said before is retracted or settled.
+                await SceneDraftReadRepository.upsert(db, ctx.workspaceId, bookId, dueScene.sceneId, { revision: read.revision, textKey: read.textKey, outcome: read.outcome, textCut: read.result?.textCut ?? false, failures: 0, factsKept: 0, costMicroUsd: read.result?.costMicroUsd ?? 0, at });
                 return true;
             }
             const live = await DraftFactRepository.liveForScene(db, ctx.workspaceId, bookId, dueScene.sceneId);
@@ -415,7 +426,7 @@ export async function executeDraftRead(payload: { workspaceId: string; runId: st
             if (textKey === dueScene.readTextKey && cursorReadItsText({ outcome: dueScene.readOutcome, failures: dueScene.failures })) {
                 // A details-only save of a text that WAS read: no call, the scene's facts compared again at its new place
                 // (its cursor keeps its outcome: a text the guard refused stays refused, nothing read from it).
-                const outcome = dueScene.readOutcome === 'GUARD_REFUSED' ? 'GUARD_REFUSED' : 'OK';
+                const outcome = dueScene.readOutcome === 'GUARD_REFUSED' || dueScene.readOutcome === 'MODEL_REFUSED' ? dueScene.readOutcome : 'OK';
                 if (await persist(dueScene, { ...base, result: null, empty: false, outcome })) counts.scenesRead++;
                 else metrics.scenesDiscarded++;
                 processed++;
@@ -475,6 +486,8 @@ export async function executeDraftRead(payload: { workspaceId: string; runId: st
 
             const result: SceneReadResult = { facts: [], links: [], guardRefusedAll: true, refusedPieces: [], textCut: plan.cut, costMicroUsd: 0 };
             let sceneFailed: string | null = null;
+            let piecesDeclined = 0;
+            let piecesGuardRefused = 0;
             for (const call of plan.calls) {
                 if (deps.signal?.aborted) return await finish('ABORTED', true);
                 if (!(await waitForModelRate(ctx, deps.charge ?? chargeModelCalls, deps.sleep ?? defaultSleep, deps.signal))) {
@@ -491,8 +504,17 @@ export async function executeDraftRead(payload: { workspaceId: string; runId: st
                     if (r.failure === 'WORKSPACE_CEILING') return await finish(r.errorCode === DRAFT_NIGHTLY_SHARE_REFUSED ? 'NIGHTLY_CAP' : 'CEILING', true);
                     if (r.failure === 'AI_UNAVAILABLE') return await finish('AI_UNAVAILABLE', true);
                     if (r.failure === 'ABORTED') return await finish('ABORTED', true);
+                    // #122 (owner decision 2026-12-18): the model declined this piece. Sent again it would be declined
+                    // again (and charged), so, as a guard refusal, it yields nothing and the scene goes on; the book's
+                    // OWNERs are told once the run settles.
+                    if (isModelRefusal(r.errorCode)) {
+                        piecesDeclined++;
+                        result.refusedPieces.push(call.piece.text);
+                        continue;
+                    }
                     // The guard refused this piece (or it repeats the prompt): it yields nothing, the scene goes on.
                     if (r.failure === 'GUARD_REFUSED' || (r.failure === 'PROMPT_INVALID' && r.errorCode === 'REPEATS_PROMPT')) {
+                        piecesGuardRefused++;
                         metrics.refusals[r.failure] = (metrics.refusals[r.failure] ?? 0) + 1;
                         result.refusedPieces.push(call.piece.text);
                         continue;
@@ -527,7 +549,9 @@ export async function executeDraftRead(payload: { workspaceId: string; runId: st
                 continue;
             }
             if (plan.cut) metrics.scenesTextCut++;
-            const ok = await persist(dueScene, { ...base, result, empty: false, outcome: result.guardRefusedAll ? 'GUARD_REFUSED' : 'OK' });
+            const unread = result.guardRefusedAll ? (piecesDeclined > 0 && piecesGuardRefused === 0 ? 'MODEL_REFUSED' : 'GUARD_REFUSED') : 'OK';
+            const ok = await persist(dueScene, { ...base, result, empty: false, outcome: unread });
+            if (ok && piecesDeclined > 0) metrics.scenesDeclined = (metrics.scenesDeclined ?? 0) + 1;
             if (ok) counts.scenesRead++;
             else metrics.scenesDiscarded++;
             processed++;

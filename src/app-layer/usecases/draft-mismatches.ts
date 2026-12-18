@@ -190,7 +190,7 @@ export async function getSceneDraftNotes(ctx: WorkspaceRequestContext, bookId: s
             readAtCurrentText: !!read && read.textKey === textKey && cursorReadItsText(read) && read.outcome !== 'GUARD_REFUSED',
             everRead: !!read && read.revision >= 0,
             readOutcome: read?.outcome ?? null,
-            passedOver: !!read && read.textKey === textKey && (read.outcome === 'PASSED_OVER' || read.outcome === 'CALL_OVER_BUDGET' || read.outcome === 'GUARD_REFUSED'),
+            passedOver: !!read && read.textKey === textKey && (read.outcome === 'PASSED_OVER' || read.outcome === 'CALL_OVER_BUDGET' || read.outcome === 'GUARD_REFUSED' || read.outcome === 'MODEL_REFUSED'),
             mismatches,
             currentTextKeyMatches,
             links,
