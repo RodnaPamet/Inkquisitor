@@ -8,13 +8,13 @@
       "hash": "sha256:e21a52e057b817ba3ea4a2eb6633ef4a73ecb967786c8911fb0da3c96dc65ee5"
     }
   },
-  "promptVersion": "reconcile.3.H.2",
-  "promptHash": "sha256:fc68047a1490bd18d608fcab279a7d76871ed498d69450d6b96232cd29904bc6",
+  "promptVersion": "reconcile.3.H.3",
+  "promptHash": "sha256:ba6371d1af3f30249c73c7b7fd326399775768da4ab298f379afe2337813986b",
   "generator": {
     "kind": "structural",
     "id": "reference-reconciler.1"
   },
-  "ranAt": "2026-12-17T23:51:44.329Z",
+  "ranAt": "2026-12-18T15:14:50.927Z",
   "answers": [
     {
       "caseId": "en-01",
