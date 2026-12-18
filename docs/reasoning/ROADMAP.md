@@ -128,18 +128,21 @@ facts).
    call compatible, in either arm. What it does flag that a product might not want shown is the ARGUABLE class, which
    is a question about the prompt's threshold, not about selection: the typed selector proposes fewer of them because
    its window carries fewer filler facts. The cases are synthetic, one run, one model; this is a report, not a gate.
-   The selector stays in shadow, and whether to make it the live plan is the owner's decision.
+   The selector stayed in shadow until the owner decided, on 18 December 2026, to make it the live plan (below).
 
 ### Later (unchanged in intent, corrected in detail)
 
 - **I2 semantic ranking.** Fact vectors already exist when an embedder is configured (Phase 4.1); the question is
   calibration per revision, not existence. Similarity ranks only among permitted candidates and never establishes
   truth, identity or chronology.
-- **I3 shadow mode — built, off.** `CONTINUITY_SELECTOR_SHADOW=on` plans each night a second time with the typed
-  selector (`src/lib/continuity/shadow-plan.ts`) and records `metrics.shadow` on the run: subjects affected, witness
-  pairs the shadow shows together that the live plan does not, facts displaced. Nothing is sent for it; two identical
-  books with the switch on and off give the checker byte-identical inputs. Turning it on in production, and reading
-  what it records, is the next decision.
+- **I3 shadow mode — superseded: the selector is LIVE (owner decision 2026-12-18).** The shadow switch
+  (`CONTINUITY_SELECTOR_SHADOW`, `shadow-plan.ts`, `metrics.shadow`) is removed. The nightly check passes
+  `selectHistory` to `planNight` as `selectOversized`, so an oversized subject's call holds the pass's new facts, the
+  older facts each could contradict, then the newest of the rest; a subject that fits one call is sent whole, as before.
+  The run records `metrics.selection.witnessPairsShown` (a count: witness pairs one call holds together). Charges,
+  the cursor, the night's share and the per-call budget are unchanged, and `CONTINUITY_PROMPT` is unchanged. There was
+  no production shadow reading before the switch: the evidence is the selection benchmark and Evals run 50140881012
+  above. See `docs/implementation-notes/2026-12-18-I-selector-live.md`.
 - **I4 explanation on the Continuity page**, **I5 pilot** — as in the original plan, with every gate counted (facts
   sent, calls, proposals) and timing reported only.
 
