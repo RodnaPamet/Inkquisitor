@@ -35,8 +35,13 @@ reminder passes through the mail service the operator of your Inkquisitor uses.
 ## Unsubscribing
 
 Every reminder and progress email ends with an unsubscribe link, and mail apps that show an "Unsubscribe" button use
-the same link (opened in a browser, that button's address leads to the same page). One click turns that one email off, with no sign-in. The other email is not touched. The page that
-confirms it offers **Turn it back on**, and **Settings → Email** shows and changes both at any time.
+the same link (opened in a browser, that button's address leads to the same page). One click turns that one email off, with no sign-in. The other email is not touched.
+
+To turn an email back on, sign in and open **Settings → Email**, which shows and changes both at any time. An
+unsubscribe link only ever turns an email off.
+
+An unsubscribe link works for a year from the email it came in. After that it says it has expired, and **Settings →
+Email** is the way to change your choice.
 
 An unsubscribe link does nothing else: it signs nobody in and shows nothing of your work.
 

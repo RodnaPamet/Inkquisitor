@@ -3,9 +3,10 @@
  *
  *   getEmailPreferences     Settings: each category's state (their choice, or the default while they have made none).
  *   setEmailPreference      Settings' switch. Signed in; the choice is the caller's own.
- *   setPreferenceByToken    the one-click link in every lifecycle email: no sign-in, the signed token names the person
- *                           and the category (`src/lib/email/unsubscribe-token.ts`). Unsubscribes, or — from the same
- *                           page — subscribes again.
+ *   unsubscribeByToken      the one-click link in every lifecycle email: no sign-in, the signed token names the person
+ *                           and the category (`src/lib/email/unsubscribe-token.ts`) and works for a year. It only
+ *                           unsubscribes: turning an email back on is `setEmailPreference`, signed in (issue #106
+ *                           item 3, owner decision 2026-12-18).
  *   subscribedTo            what the dispatcher and the send job ask.
  *
  * `EmailPreference` is global (the person's, across workspaces) with no app_user grant, so every read and write is
@@ -17,7 +18,7 @@ import type { PrismaClient } from '@prisma/client';
 import type { UserRequestContext } from '@/app-layer/context';
 import { recordUserAuthEvent } from '@/lib/audit/user-auth-events';
 import { runWithoutRls } from '@/lib/db/rls-middleware';
-import { verifyUnsubscribe } from '@/lib/email/unsubscribe-token';
+import { checkUnsubscribe } from '@/lib/email/unsubscribe-token';
 import { EMAIL_CATEGORY_DEFAULTS, LIFECYCLE_EMAIL_CATEGORIES, type LifecycleEmailCategory } from '@/lib/email/vocabulary';
 import { ValidationError } from '@/lib/errors/types';
 
@@ -74,12 +75,15 @@ export async function setEmailPreference(ctx: UserRequestContext, input: unknown
 }
 
 /**
- * The emailed link's click: turn the token's category off (or back on). Idempotent: a second click changes nothing
- * and answers the same. A token this deployment did not sign is a 400 `TOKEN_INVALID`.
+ * The emailed link's click: turn the token's category OFF. Idempotent: a second click changes nothing and answers the
+ * same. It never turns one on (that is Settings, signed in). A token this deployment did not sign is a 400
+ * `TOKEN_INVALID`; a genuine one past its year a 400 `TOKEN_EXPIRED`.
  */
-export async function setPreferenceByToken(token: unknown, subscribed: boolean, requestId?: string): Promise<{ category: LifecycleEmailCategory; subscribed: boolean }> {
-    const claims = verifyUnsubscribe(token);
-    if (!claims) throw new ValidationError('This link is no longer valid.', { reason: 'TOKEN_INVALID' });
-    await write(claims.userId, claims.category, subscribed, 'link', requestId);
-    return { category: claims.category, subscribed };
+export async function unsubscribeByToken(token: unknown, requestId?: string): Promise<{ category: LifecycleEmailCategory; subscribed: false }> {
+    const check = checkUnsubscribe(token);
+    if (!check.ok) {
+        throw new ValidationError(check.reason === 'TOKEN_EXPIRED' ? 'This link has expired.' : 'This link is no longer valid.', { reason: check.reason });
+    }
+    await write(check.claims.userId, check.claims.category, false, 'link', requestId);
+    return { category: check.claims.category, subscribed: false };
 }

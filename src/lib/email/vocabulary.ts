@@ -37,6 +37,13 @@ export const EMAIL_CATEGORY_DEFAULTS: Readonly<Record<LifecycleEmailCategory, bo
  * and cut to `REMINDER_ELEMENT_NAME_MAX` user-perceived characters (`reminderElementName`), HTML-escaped in the HTML
  * part. Never a book's title, a summary, a field's value or an answer.
  */
+/**
+ * How long an emailed unsubscribe link works (issue #106 item 3, owner decision 2026-12-18): a year from the email.
+ * Past it the link refuses `TOKEN_EXPIRED` and the person changes the setting signed in. A link only ever
+ * unsubscribes; turning an email back on is Settings → Email, signed in.
+ */
+export const UNSUBSCRIBE_LINK_LIFETIME_DAYS = 365;
+
 export const REMINDER_TOPIC_NAMES = 'KIND_FIELD_AND_ELEMENT_NAME' as const;
 /** The longest element name a reminder prints, in user-perceived characters (the ellipsis included). */
 export const REMINDER_ELEMENT_NAME_MAX = 60;
