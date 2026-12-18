@@ -471,8 +471,10 @@ describe('a source row takes its vectors with it', () => {
             );
             const [keep, gone] = [uid('src'), uid('src')];
             await prisma.$executeRawUnsafe(`INSERT INTO "${model}" VALUES ($1, $2), ($3, $2)`, keep, a.workspaceId, gone);
+            // The probe table is made here, so only a repository widened to its name may write vectors for it.
+            const probeRepo = createVectorRepository(createPgvectorStore(), { sourceModels: [model] });
             await inA(async (db) =>
-                repo.upsert(db, a.workspaceId, [
+                probeRepo.upsert(db, a.workspaceId, [
                     await recordFor('kept text', { sourceModel: model, sourceId: keep, bookId: null }),
                     await recordFor('deleted text', { sourceModel: model, sourceId: gone, bookId: null }),
                 ]),
