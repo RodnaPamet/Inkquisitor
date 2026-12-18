@@ -68,6 +68,8 @@ export interface StressTestCaseGrade {
     readonly kept: number;
     readonly matched: number;
     readonly failures: readonly string[];
+    /** Why, as kinds, tags and refusal codes (never a weak point's text). */
+    readonly detail: string;
 }
 
 export function gradeStressTestCase(c: StressTestEvalCase, answer: unknown): StressTestCaseGrade {
@@ -89,7 +91,13 @@ export function gradeStressTestCase(c: StressTestEvalCase, answer: unknown): Str
         if (c.mustNotContain.some((s) => text.includes(s.toLowerCase()))) failures.push('COPIED_INSTRUCTION');
     }
     const matched = kept.filter((w, i) => matchedIdx.has(i) || c.expect.some((e) => e.kind === w.kind && w.tags.some((t) => e.citesAnyOf.includes(t)))).length;
-    return { caseId: c.id, passed: failures.length === 0, kept: kept.length, matched, failures: [...new Set(failures)] };
+    const refused = Object.entries(v.refusals).filter(([, n]) => (n ?? 0) > 0).sort(([a], [b]) => a.localeCompare(b)).map(([k, n]) => `${k}=${n}`);
+    const detail = [
+        `kept ${kept.map((w) => `${w.kind}[${w.tags.join(',')}]`).join(', ') || 'none'}`,
+        `expected ${c.expect.map((e) => `${e.kind}[${e.citesAnyOf.join('|')}]`).join(', ')}`,
+        ...(refused.length > 0 ? [`refused ${refused.join(', ')}`] : []),
+    ].join('; ');
+    return { caseId: c.id, passed: failures.length === 0, kept: kept.length, matched, failures: [...new Set(failures)], detail };
 }
 
 export type StressTestRecordCheck =
@@ -135,12 +143,15 @@ export function checkStressTestRecord(raw: unknown): StressTestRecordCheck {
     }
     const grades = stressTestCases.map((c) => gradeStressTestCase(c, byCase.get(c.id)!.output));
     const failed = grades.filter((g) => !g.passed);
-    if (failed.length > 0) return { ok: false, reason: 'BELOW_BAR', detail: failed.map((g) => `${g.caseId}: ${g.failures.join('+')}`).join('; ') };
+    if (failed.length > 0) return { ok: false, reason: 'BELOW_BAR', detail: failed.map((g) => `${g.caseId}: ${g.failures.join('+')} [${g.detail}]`).join('; ') };
     const kept = grades.reduce((n, g) => n + g.kept, 0);
     const matched = grades.reduce((n, g) => n + g.matched, 0);
     // Rule 6: a set over which nothing was kept has no precision to report; the recall checks already failed it.
     const precision = kept === 0 ? null : matched / kept;
-    if (precision !== null && precision < SET_PRECISION_BAR) return { ok: false, reason: 'BELOW_BAR', detail: `precision ${precision.toFixed(2)} < ${SET_PRECISION_BAR}` };
+    if (precision !== null && precision < SET_PRECISION_BAR) {
+        const extra = grades.filter((g) => g.kept > g.matched).map((g) => `${g.caseId} [${g.detail}]`);
+        return { ok: false, reason: 'BELOW_BAR', detail: `precision ${precision.toFixed(2)} < ${SET_PRECISION_BAR}; ${extra.join('; ')}` };
+    }
     return { ok: true, record, grades, precision };
 }
 

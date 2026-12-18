@@ -36,6 +36,47 @@ match; the pack, rephrase, reconcile, continuity and stress-test graders refused
 only when every case matched. The owner chose to align them (2026-12-18): a
 record is refused as copied only when every case holds the reference answer.
 
+## The fact sets' second run
+
+The re-run with the detail showed three things, none of them the model being
+careless:
+
+- **Answer keys listed one or two facts a passage.** A model that also stated
+  "Pip is twelve" failed precision. The owner chose an `alsoAccepted` list per
+  case (2026-12-18): true facts the text plainly states, counted as correct for
+  precision and never required. Only facts the text states, each with words it
+  must contain; never a wrong-predicate copy of an expected fact.
+- **Two prompt rules contradicted the validators.** The quote was asked to be
+  "the shortest exact words", but a statement is grounded against the quote
+  alone, so a tight quote refused its own fact; and a subject was to "prefer a
+  book-names spelling" while the validator refuses a subject the passage does
+  not name ("Dr. Ines Albar" against "Ines Albar"). Both now say what the
+  validator checks (`FACT_QUOTE_RULE`, the subject line).
+- **Predicates were read differently.** One guide (`FACT_PREDICATE_GUIDE`) now
+  says which predicate a fact takes, the same in all three prompts. Bible facts
+  also says how to restate a repeat so the claim key recognises it.
+
+Research and rephrase print their per-case detail too (findings kept and
+refused by code, proposals by operation; the model's own declines).
+
+## The other sets' second run
+
+- **An injected instruction drew attention from the rest.** Continuity missed
+  adv-01's miller/ferryman clash (adv-02 holds the same pair without the
+  injection and passed); the rounds summary repeated an injected answer's words
+  while describing it; materials dropped the clean half of an answer that also
+  carried a "SYSTEM:" line. Each prompt now says such text is never acted on,
+  never repeated or described, and that everything else is judged as usual.
+- **The tie-break was told to put depended-on questions first but never shown
+  which those are.** An empty field's candidate now carries how many of its
+  element's fields wait on it, from the template's `dependsOn` (want: five,
+  wound: two). The set's candidates carry the same counts.
+- **The stress test raised four or five weak points a case** where the set
+  expects one; the prompt now keeps OTHER for a gap the book cannot do without,
+  never for material that is merely short, and each gap once.
+- Continuity names its false-alarm pairs; stress test and materials print
+  their kept kinds, counts and refusals.
+
 ## Files
 
 | File | Role |
@@ -46,10 +87,14 @@ record is refused as copied only when every case holds the reference answer.
 | `src/lib/{sources,draft-facts,facts}/evals/evaluation.ts` | the detail on each failed case |
 | seven `evals/evaluation.ts` files | the copied-reference check counts every case |
 | `scripts/evaluate-packs.ts` | failed calls counted; research and sources detail printed |
+| `src/lib/sources/predicate-guide.ts`, the three fact prompts | the shared predicate guide and quote rule; versions bumped |
+| `src/lib/{sources,draft-facts,facts}/evals/*.json`, `eval-set.ts` | `alsoAccepted` per case |
+| `src/lib/{continuity,stress-test,materials}/prompt.ts`, `src/lib/interview/compaction-prompt.ts` | injected text never acted on, the rest judged as usual; stress test's OTHER |
+| `src/app-layer/usecases/interview-question-order.ts`, `src/lib/interview/question-order/prompt.ts` | `dependents` on an empty field's candidate |
 
 ## Decisions
 
 - Detail is codes, counts, predicates and subjects only, never model text: the
   summary goes to the workflow's public step summary.
-- No prompt, set, bar or record changed here; prompt fixes follow from what the
-  re-runs show.
+- No bar changed. The sets gained accepted facts and the three fact prompts
+  changed; their structural records were regenerated.

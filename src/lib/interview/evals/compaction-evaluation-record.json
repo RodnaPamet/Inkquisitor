@@ -3,13 +3,13 @@
   "set": {
     "hash": "sha256:c54d8da2220ca62cc128597c026954cfcf51d669d0edbc64812d1b11981b4e11"
   },
-  "promptVersion": "rounds-summary.4.3.0",
-  "promptHash": "sha256:9ccbaef191e0efce2d32f71fabdd692189542d452111e029907d5dd374b26322",
+  "promptVersion": "rounds-summary.4.3.1",
+  "promptHash": "sha256:c2a58c124379d0fb69bb335d4a29a5ce9e2d493cc4bb1209395e6fe337c5f6c5",
   "generator": {
     "kind": "structural",
     "id": "reference-rounds-summarizer.1"
   },
-  "ranAt": "2026-11-26T15:47:16.262Z",
+  "ranAt": "2026-12-18T08:04:15.792Z",
   "answers": [
     {
       "caseId": "cs-01",

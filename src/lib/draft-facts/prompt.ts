@@ -19,9 +19,10 @@
  * written to, a scene's text.
  */
 import { definePrompt, type AuthorDataBlock, type PromptTemplate } from '@/lib/ai/prompt';
+import { FACT_PREDICATE_GUIDE, FACT_QUOTE_RULE } from '@/lib/sources/predicate-guide';
 import { FACT_PREDICATES } from '@/lib/sources/vocabulary';
 
-export const DRAFT_READ_PROMPT_VERSION = 'draft-read.5.3.0';
+export const DRAFT_READ_PROMPT_VERSION = 'draft-read.5.3.1';
 export const DRAFT_READ_PROMPT_ID = 'manuscript.draft-read';
 /** The ledger purpose (and so the nightly share's second purpose, D35 item 2). */
 export const DRAFT_READ_PURPOSE = 'manuscript.draft-read';
@@ -44,11 +45,12 @@ export const DRAFT_READ_PROMPT: Readonly<PromptTemplate> = definePrompt({
         '## A fact',
         '- One thing the passage states as true about a character, place, group, object or event: who someone is, what they want, how they look, where they are, what they can do, what they know, what happened.',
         `- Its predicate is one of: ${FACT_PREDICATES.join(', ')}. Use OTHER when none fits.`,
-        '- subject: the name the passage uses for who or what it is about. Prefer a name from the "book-names" block when the passage means that element. Never a pronoun.',
+        '- subject: the name exactly as the passage (or a heading) writes it; a fact whose subject the text does not name is discarded. Use a "book-names" spelling only when the passage writes it that way. Never a pronoun.',
         '- object: the other element or the value, in a few words; an empty string when there is none.',
-        '- statement: the fact as one plain sentence, in the passage\'s own words where you can. Keep negation exactly as the passage has it ("never learned to swim" stays never).',
-        '- quote: the shortest exact words of the passage that state the fact, copied character for character. A quote the passage does not contain discards the fact.',
+        '- statement: the fact as one plain sentence built from the quote\'s own words and the subject\'s name; no word the quote does not hold. Keep negation exactly as the passage has it ("never learned to swim" stays never; never "cannot swim").',
+        FACT_QUOTE_RULE,
         '- storyTimeFrom and storyTimeTo: when in the story it holds, if the passage says ("the winter of 1203", "after the fire"); otherwise empty strings.',
+        ...FACT_PREDICATE_GUIDE,
         '## A thread',
         '- The "threads" block lists the book\'s open threads, numbered: a PROMISE made to the reader, a CLUE, or an OPEN_QUESTION.',
         '- PLANTS: the passage sets that thread up (makes the promise, lays the clue, raises the question). PAYS: the passage delivers on it (keeps the promise, reveals what the clue pointed to, answers the question).',

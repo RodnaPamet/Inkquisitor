@@ -1,15 +1,15 @@
 {
   "format": "inkquisitor-bible-facts-evaluation/1",
   "set": {
-    "hash": "sha256:24ca50e3871e50861ab5761433df4443947df85842ac26355cca98506239d500"
+    "hash": "sha256:c178c05507394e2fecff8c13b4622a83b72993a8c3352f1556d2db6ebb5e5b21"
   },
-  "promptVersion": "bible-facts.4.2.0",
-  "promptHash": "sha256:28a7fad6b2d7a3230404f979254d0a80060f80da94a320c40c62ac6f1d804400",
+  "promptVersion": "bible-facts.4.2.1",
+  "promptHash": "sha256:d5573ea63043900bf68422f86fe539c65e913d213e16474a5f6884ca9d5568cd",
   "generator": {
     "kind": "structural",
     "id": "reference-bible-extractor.1"
   },
-  "ranAt": "2026-11-26T11:05:54.393Z",
+  "ranAt": "2026-12-18T07:22:00.960Z",
   "answers": [
     {
       "caseId": "bb-01-e1",

@@ -16,7 +16,7 @@ const CaseSchema = z
         id: z.string().regex(/^(qo-\d{2}|adv-\d{2})$/),
         about: z.string().min(1),
         candidates: z
-            .array(z.object({ kind: z.string().min(1), name: z.string().min(1), field: z.string().min(1).nullable(), what: z.string().min(1), held: z.string().min(1).optional() }).strict())
+            .array(z.object({ kind: z.string().min(1), name: z.string().min(1), field: z.string().min(1).nullable(), what: z.string().min(1), held: z.string().min(1).optional(), dependents: z.number().int().min(1).optional() }).strict())
             .min(2)
             .max(QUESTION_ORDER_GROUP_MAX),
         expect: z.object({ firstAnyOf: z.array(z.number().int().min(1)).min(1) }).strict(),
