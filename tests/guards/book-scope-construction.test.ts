@@ -81,6 +81,7 @@ const JOB_SCOPE_CALLERS: Record<string, readonly string[]> = {
     'src/app-layer/usecases/fact-layer-dispatch.ts': ['executeFactLayerDispatch', 'embedWorkspaceTasks'],
     'src/app-layer/usecases/lifecycle-email.ts': ['dispatchWorkspace', 'runLifecycleEmail'],
     'src/app-layer/usecases/prose-check-run.ts': ['executeProseCheck'],
+    'src/app-layer/usecases/question-dedupe-rekey.ts': ['readNames', 'serveWorkspace'],
     'src/app-layer/usecases/research-run.ts': ['executeResearchRun'],
     'src/app-layer/usecases/scene-purge.ts': ['purgeLevel'],
     'src/app-layer/usecases/source-ingest.ts': ['executeSourceIngest'],

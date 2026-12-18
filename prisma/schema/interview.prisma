@@ -226,8 +226,12 @@ model Question {
   challengeQuote       String?
   /// The questions whose answers settled this question's prerequisites (derived; display and audit).
   dependsOnQuestionIds String[]
-  /// Keyed hash of the normalised text (`questionDedupeKey`): exact repeats across the book, no text.
+  /// Keyed hash of the normalised text under the workspace's own key (`questionDedupeKey`, #43 item 1): exact repeats
+  /// across the book, no text.
   dedupeKey            String
+  /// The id of the key `dedupeKey` was written under (`questionDedupeKeyId`); NULL is the deployment-wide key of
+  /// before #43. A row whose id is not its workspace's current one is re-keyed by `question-dedupe-rekey`.
+  dedupeKeyId          String?
   /// The question this one replaces: the author asked "Ask me this
   /// differently" (Phase 2.4). Same session and round, same targets; one
   /// rephrase per question (unique), which may itself be rephrased.
@@ -288,6 +292,8 @@ model Question {
   @@index([bookId, relationId, createdAt])
   /// Exact repeats anywhere in the book.
   @@index([workspaceId, bookId, dedupeKey])
+  /// #43 item 1: the rows the rekey job has still to re-key.
+  @@index([workspaceId, dedupeKeyId])
   /// Phase 4.4: a pair's questions (and the foreign key's index).
   @@index([bookId, pairElementId])
   /// Phase 4.4: the questions that asked about a fact (the foreign key's SET NULL; composite since 4.H-a).

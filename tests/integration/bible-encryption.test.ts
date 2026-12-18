@@ -266,7 +266,7 @@ beforeAll(async () => {
     // Collaboration (Phase 7.3, D46): a comment thread on an element, and an editor question, marked.
     await createCommentThread(ctx, book.id, { subject: { type: 'ELEMENT', id: ids.BibleElement }, body: `Is the ${MARK} keeper older?` });
     await runInWorkspaceContext(ctx, (db) =>
-        EditorQuestionRepository.create(db, { workspaceId: ctx.workspaceId, bookId: book.id, sessionId: ids.Session, elementId: ids.BibleElement, fieldKey: 'wound', text: plainLine(`Why does the ${MARK} keeper lie?`), dedupeKey: 'a'.repeat(64), askedById: ctx.userId }),
+        EditorQuestionRepository.create(db, { workspaceId: ctx.workspaceId, bookId: book.id, sessionId: ids.Session, elementId: ids.BibleElement, fieldKey: 'wound', text: plainLine(`Why does the ${MARK} keeper lie?`), dedupeTokens: ['keeper', 'lie'], askedById: ctx.userId }),
     );
     await runInWorkspaceContext(ctx, (db) =>
         InterviewCompactionRepository.create(db, ctx.workspaceId, { sessionId: ids.Session, throughRound: 1, summary: sanitiseSummaryForStorage(`Round one asked about the ${MARK} want.`), promptVersion: 'rounds-summary.4.3.0', tokensUsed: 1, costMicroUsd: 1 }),

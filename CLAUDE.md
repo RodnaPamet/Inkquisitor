@@ -1486,8 +1486,18 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   `AiCallLog` rows past `AI_CALL_LOG_RETENTION_DAYS` (default 400, floor 365
   in the trigger) are deleted by the daily `ai-call-log-retention` job outside
   row-level security; app_user still deletes nothing. Keyed hashes per
-  workspace come from `workspaceSubkey` (the vector content hash uses it;
-  `dedupeKey` does not yet: the 2.H note has the rekey design).
+  workspace come from `workspaceSubkey`: the vector content hash, and since
+  #43 item 1 a question's `dedupeKey` (`src/lib/interview/dedupe-key.ts`,
+  owner decision 2026-12-18). The pure core compares content keys in memory
+  (`questionContentKey`) and never hashes; only the repositories store a key,
+  from the tokens, with the id of the key it used (`dedupeKeyId`), so no
+  caller stores a key under the wrong id. A row whose id is not its
+  workspace's current one (NULL is the deployment-wide key of before, or a
+  master-key rotation replaced it) is re-keyed by the hourly
+  `question-dedupe-rekey` job (at :43, bounded, a `JobCursor` over
+  workspaces, book by book under `lockBookQuestions`, a conditional write),
+  which rebuilds the tokens from the stored text and the subject's name now;
+  a pair and the slot's beat not yet created are keyed with no name.
 - **Hardening Phase 2 (2.H: robustness, cost, evaluation records).** BUDGETS:
   every model feature stops at its session's or run's budget and at the month
   before it sends anything — a round (TOKEN_BUDGET, and it opens only if the

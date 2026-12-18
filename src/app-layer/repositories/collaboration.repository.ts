@@ -4,6 +4,8 @@
  * `InviteRepository.findByTokenHash`, which the redemption takes from `runWithoutRls({ reason: 'invite-redemption' })`
  * before it knows the workspace: by a token's SHA-256, ids and codes only.
  */
+import { staleWhere } from './question-rekey.repository';
+import { questionDedupeKey, questionDedupeKeyId } from '@/lib/interview/dedupe-key';
 import type { Prisma } from '@prisma/client';
 import { INVITES_LIST_MAX } from '@/lib/collaboration/vocabulary';
 import { MEMBERSHIP_GRANTS_READ_MAX } from './membership.repository';
@@ -112,8 +114,18 @@ const EDITOR_QUESTION_VIEW = {
 } as const;
 
 export const EditorQuestionRepository = {
-    create(db: Db, data: { workspaceId: string; bookId: string; sessionId: string; elementId: string; fieldKey: string; text: string; dedupeKey: string; askedById: string }) {
-        return db.editorQuestion.create({ data, select: EDITOR_QUESTION_VIEW });
+    /** The repository keys `dedupeTokens` under the workspace's key and stamps that key's id (#43 item 1). */
+    create(db: Db, data: { workspaceId: string; bookId: string; sessionId: string; elementId: string; fieldKey: string; text: string; dedupeTokens: readonly string[]; askedById: string }) {
+        const { dedupeTokens, ...rest } = data;
+        return db.editorQuestion.create({
+            data: { ...rest, dedupeKey: questionDedupeKey(data.workspaceId, dedupeTokens), dedupeKeyId: questionDedupeKeyId(data.workspaceId) },
+            select: EDITOR_QUESTION_VIEW,
+        });
+    },
+
+    /** Re-key one editor question (#43 item 1: the `question-dedupe-rekey` job), only while it is still stale. */
+    async rekey(db: Db, workspaceId: string, id: string, keyId: string, dedupeKey: string): Promise<number> {
+        return (await db.editorQuestion.updateMany({ where: { id, ...staleWhere(workspaceId, keyId) }, data: { dedupeKey, dedupeKeyId: keyId } })).count;
     },
 
     /** A session's editor questions, oldest first (`take`, one more than shown to say it was cut); `askedById` narrows to one writer's. */

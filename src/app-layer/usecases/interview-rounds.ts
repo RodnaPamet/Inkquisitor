@@ -48,7 +48,8 @@ import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
 import { ConflictError } from '@/lib/errors/types';
 import { AiUnavailableError, type AiUnavailableReason } from '@/lib/ai/errors';
 import { isVerbatimQuote } from '@/lib/interview/candidates';
-import { dedupeTokens, exactKey, questionDedupeKey } from '@/lib/interview/dedupe';
+import { dedupeTokens, exactKey, questionContentKey } from '@/lib/interview/dedupe';
+import { questionDedupeKey } from '@/lib/interview/dedupe-key';
 import type { FrontierResult } from '@/lib/interview/frontier';
 import { GenerationStop, type QuestionGenerator } from '@/lib/interview/generator';
 import { defaultQuestionGenerator, modelBudgetSignals } from '@/lib/interview/model-seam';
@@ -847,7 +848,7 @@ export async function generateClaimedRound(
                 rationale: q.rationale,
                 challengeQuote: q.challengeQuote,
                 dependsOnQuestionIds: dependsOnQuestionIds(planned, state),
-                dedupeKey: questionDedupeKey(dedupeTokens(q, textCtx)),
+                dedupeTokens: dedupeTokens(q, textCtx),
                 reviewRequired: planned.reviewRequired,
                 ...generatorColumns(planned, targetMeta),
             });
@@ -1024,7 +1025,7 @@ async function withoutRepeats(
     relationIds: ReadonlySet<string>,
 ): Promise<PlannedQuestion[]> {
     const keyed = questions.map((q) => {
-        const dedupeKey = questionDedupeKey(dedupeTokens(sanitiseQuestionForStorage(q), textCtx));
+        const dedupeKey = questionDedupeKey(ctx.workspaceId, dedupeTokens(sanitiseQuestionForStorage(q), textCtx));
         return { q, dedupeKey, key: exactKey(q.elementId, dedupeKey) };
     });
     // 4.H-a (#66 item 3): a question about the BETWEEN slot's beat not yet created is held to the session's earlier
@@ -1057,17 +1058,27 @@ function repeatProbe(subjectId: string, dedupeKey: string, relationIds: Readonly
 async function exactRepeatsOrNone(
     ctx: WorkspaceRequestContext,
     bookId: string,
-    probes: ReadonlyArray<{ elementId: string; dedupeKey: string }>,
+    probes: ReadonlyArray<{ elementId: string; tokens: readonly string[] }>,
     relationIds: ReadonlySet<string>,
 ): Promise<Set<string>> {
     try {
         // Phase 3.3: a relation's probe names its relation; the element not yet created has no earlier question anywhere in the book.
         // Phase 4.4: a pair's names its two elements.
+        // #43 item 1: the index holds keys under the workspace's own key; the round compares content keys, so each
+        // probe is hashed here and a match is answered as the content key it was asked by.
+        const contentOf = new Map<string, string>();
         const asked = probes
             .filter((p) => p.elementId !== PENDING_SUBJECT_ID)
-            .map((p) => repeatProbe(p.elementId, p.dedupeKey, relationIds));
+            .map((p) => {
+                const dedupeKey = questionDedupeKey(ctx.workspaceId, p.tokens);
+                contentOf.set(exactKey(p.elementId, dedupeKey), questionContentKey(p.tokens));
+                return repeatProbe(p.elementId, dedupeKey, relationIds);
+            });
         const rows = await runInWorkspaceContext(ctx, (db) => QuestionRepository.findExactRepeats(db, ctx.workspaceId, bookId, asked));
-        return new Set(rows.map((r) => exactKey(r.elementId, r.dedupeKey)));
+        return new Set(rows.flatMap((r) => {
+            const content = contentOf.get(exactKey(r.elementId, r.dedupeKey));
+            return content === undefined ? [] : [exactKey(r.elementId, content)];
+        }));
     } catch (err) {
         logger.warn('interview.question_exact_repeats_unavailable', { component: 'interview', error: err instanceof Error ? err.name : 'unknown' });
         return new Set();

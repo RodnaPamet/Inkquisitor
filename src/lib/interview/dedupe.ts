@@ -13,7 +13,8 @@
  *
  * Signals, for a candidate `c` and an asked question `q`:
  *
- *   exact       the same sorted content tokens (`dedupeKey` holds them, keyed)
+ *   exact       the same sorted content tokens (`questionContentKey` in memory; the stored `dedupeKey` holds them
+ *               keyed per workspace, `dedupe-key.ts`)
  *   jaccard     Jaccard similarity of the content-token sets
  *   trigram     Dice coefficient of the character trigrams of the normalised text
  *   sameTarget  `c` and `q` share a field reference
@@ -37,8 +38,6 @@
  * answered or not), and within the book (earlier sessions' questions: a field
  * reopened in a new session may be asked again, but not in the same words).
  */
-import { createHmac } from 'node:crypto';
-import { deriveSubkey } from '@/lib/security/encryption';
 import type { FieldRef } from './frontier';
 import { contentTokens, normaliseText, words } from './text';
 import type { QuestionKind } from './vocabulary';
@@ -106,18 +105,18 @@ export function dedupeTokens(q: Pick<DedupeQuestion, 'elementId' | 'text'>, ctx:
 }
 
 /**
- * The stored `dedupeKey`: a KEYED hash (HMAC-SHA256 under a purpose-labelled
- * subkey, as `vectorContentHash` is) of the sorted content tokens. Equal keys
- * are exact repeats anywhere in the book, found by an index lookup, and the
- * key recovers nothing of the question without the deployment's key.
+ * The content key of a question: its sorted content tokens, joined. IN MEMORY ONLY: it is what the pure core compares
+ * an exact repeat by. What is STORED is the keyed hash of the same tokens under the workspace's own key
+ * (`questionDedupeKey` in `dedupe-key.ts`, issue #43 item 1), which only the usecases compute, so this module holds no
+ * key at all.
  */
-export function questionDedupeKey(tokens: readonly string[]): string {
-    return createHmac('sha256', deriveSubkey('inkquisitor-question-dedupe-key/1')).update(tokens.join(' '), 'utf8').digest('hex');
+export function questionContentKey(tokens: readonly string[]): string {
+    return tokens.join(' ');
 }
 
-/** The index key of an exact repeat: the element and the question's dedupe key. */
-export function exactKey(elementId: string, dedupeKey: string): string {
-    return `${elementId}\u0000${dedupeKey}`;
+/** The index key of an exact repeat: the element and a key of the question's tokens (content or keyed hash). */
+export function exactKey(elementId: string, key: string): string {
+    return `${elementId}\u0000${key}`;
 }
 
 export function jaccard(a: readonly string[], b: readonly string[]): number {
@@ -226,7 +225,7 @@ export interface DedupeInput<C extends DedupeQuestion> {
     neighbours?: ReadonlyMap<number, readonly EmbeddingNeighbour[]>;
     /** Questions a neighbour names that are not in `asked` (beyond the bounded read), by id. */
     neighbourTargets?: ReadonlyMap<string, Pick<DedupeQuestion, 'elementId' | 'targetsFieldKeys'>>;
-    /** `exactKey(elementId, dedupeKey)` of every question of the book about an element in scope: an exact repeat found by the index. */
+    /** `exactKey(elementId, questionContentKey(tokens))` of every question of the book about an element in scope: an exact repeat found by the index. */
     askedKeys?: ReadonlySet<string>;
     /** Candidate index → its own embedding, for comparisons within the round. */
     vectors?: ReadonlyMap<number, readonly number[]>;
@@ -266,7 +265,7 @@ export function dedupe<C extends DedupeQuestion>(input: DedupeInput<C>): DedupeR
             }
         }
         // 2. An exact repeat the book's index holds beyond the bounded read.
-        if (input.askedKeys?.has(exactKey(c.elementId, questionDedupeKey(dedupeTokens(c, input.ctx))))) {
+        if (input.askedKeys?.has(exactKey(c.elementId, questionContentKey(dedupeTokens(c, input.ctx))))) {
             result.dropped.push({ index, duplicateOf: 'dedupe-key', signal: 'EXACT', scope: 'BOOK' });
             return;
         }

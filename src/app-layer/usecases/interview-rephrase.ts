@@ -44,7 +44,8 @@ import { AnswerRepository, InterviewSessionRepository, QuestionRepository, type 
 import { runInWorkspaceContext } from '@/lib/db/rls-middleware';
 import { ConflictError, NotFoundError } from '@/lib/errors/types';
 import { AiUnavailableError } from '@/lib/ai/errors';
-import { dedupeTokens, questionDedupeKey } from '@/lib/interview/dedupe';
+import { dedupeTokens } from '@/lib/interview/dedupe';
+import { questionDedupeKey } from '@/lib/interview/dedupe-key';
 import { GenerationStop } from '@/lib/interview/generator';
 import { rephraseBudgetSignals } from '@/lib/interview/model-seam';
 import { getPacks } from '@/lib/interview/packs';
@@ -197,7 +198,8 @@ export async function rephraseQuestion(
         // THE HARD REPETITION GATE (Phase 4.4): under the book's question lock, a rephrase the book already holds in
         // these words is not asked (the original stands, NO_REPHRASE).
         await InterviewSessionRepository.lockBookQuestions(db, bookId);
-        const key = questionDedupeKey(dedupeTokens(q, textCtx));
+        const qTokens = dedupeTokens(q, textCtx);
+        const key = questionDedupeKey(ctx.workspaceId, qTokens);
         const repeats = await QuestionRepository.findExactRepeats(db, ctx.workspaceId, bookId, [{ elementId: element.elementId, dedupeKey: key, relation: element.relation !== undefined }]);
         if (repeats.length > 0) return { refused: 'NO_REPHRASE' } as const;
         // THE METER (Phase 7.1, D43): the rephrase counts as one generated question, granted under the month row's lock.
@@ -223,7 +225,7 @@ export async function rephraseQuestion(
             rationale: q.rationale,
             challengeQuote: q.challengeQuote,
             dependsOnQuestionIds: question.dependsOnQuestionIds,
-            dedupeKey: questionDedupeKey(dedupeTokens(q, textCtx)),
+            dedupeTokens: qTokens,
             replacesQuestionId: question.id,
             generator: question.generator === 'RELATIONS' ? 'RELATIONS' : 'FRONTIER',
             reviewRequired: output.question.reviewRequired,

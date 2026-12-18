@@ -4,6 +4,9 @@
  * pairs (which must match) and near-miss pairs on one field (which must not),
  * drawn from the craft packs' own example questions.
  */
+import { createHmac } from 'node:crypto';
+import { questionDedupeKey, questionDedupeKeyId } from '@/lib/interview/dedupe-key';
+import { deriveSubkey } from '@/lib/security/encryption';
 import { getPacks } from '@/lib/interview/packs';
 import {
     DEDUPE,
@@ -12,7 +15,7 @@ import {
     duplicateSignal,
     exactKey,
     jaccard,
-    questionDedupeKey,
+    questionContentKey,
     trigramDice,
     type AskedQuestion,
     type DedupeQuestion,
@@ -53,10 +56,22 @@ describe('normalisation and tokens', () => {
     });
 
     it('the dedupe key is keyed, stable and tells two texts apart', () => {
-        const a = questionDedupeKey(dedupeTokens(q('What does he want most?'), ctx));
+        const a = questionDedupeKey('ws_1', dedupeTokens(q('What does he want most?'), ctx));
         expect(a).toMatch(/^[0-9a-f]{64}$/);
-        expect(questionDedupeKey(dedupeTokens(q('Most, what does he want?'), ctx))).toBe(a);
-        expect(questionDedupeKey(dedupeTokens(q('What does he fear most?'), ctx))).not.toBe(a);
+        expect(questionDedupeKey('ws_1', dedupeTokens(q('Most, what does he want?'), ctx))).toBe(a);
+        expect(questionDedupeKey('ws_1', dedupeTokens(q('What does he fear most?'), ctx))).not.toBe(a);
+    });
+
+    it('is keyed per workspace: the same words store a different key in another workspace (#43 item 1)', () => {
+        const tokens = dedupeTokens(q('What does he want most?'), ctx);
+        expect(questionDedupeKey('ws_2', tokens)).not.toBe(questionDedupeKey('ws_1', tokens));
+        // Not the deployment-wide key of before.
+        const old = createHmac('sha256', deriveSubkey('inkquisitor-question-dedupe-key/1')).update(tokens.join(' '), 'utf8').digest('hex');
+        expect(questionDedupeKey('ws_1', tokens)).not.toBe(old);
+        // The key id names the key: stable, per workspace.
+        expect(questionDedupeKeyId('ws_1')).toMatch(/^[0-9a-f]{16}$/);
+        expect(questionDedupeKeyId('ws_1')).toBe(questionDedupeKeyId('ws_1'));
+        expect(questionDedupeKeyId('ws_2')).not.toBe(questionDedupeKeyId('ws_1'));
     });
 });
 
@@ -188,7 +203,7 @@ describe('dedupe over a round', () => {
 
     it('an exact repeat the index holds beyond the read is dropped', () => {
         const c = q('What does he want most?');
-        const key = exactKey(EL, questionDedupeKey(dedupeTokens(c, ctx)));
+        const key = exactKey(EL, questionContentKey(dedupeTokens(c, ctx)));
         expect(dedupe({ candidates: [c], asked: [], ctx, askedKeys: new Set([key]) }).dropped).toEqual([{ index: 0, duplicateOf: 'dedupe-key', signal: 'EXACT', scope: 'BOOK' }]);
     });
 
