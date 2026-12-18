@@ -159,6 +159,26 @@ describe('search: top-k by cosine, within a book and source models when asked', 
     });
 });
 
+describe('registered source models only (#32 item 3)', () => {
+    it('refuses a source model outside the registry in every method, and writes nothing', async () => {
+        const stray = { ...rec('n1', 0, [1, 0, 0, 0]), sourceModel: 'FixtureNote' };
+        expect(await refusal(repo.upsert(DB, A, [rec('q1', 0, [1, 1, 0, 0]), stray]))).toBe('UNREGISTERED_SOURCE_MODEL');
+        expect(await repo.listKeys(DB, A, REV)).toEqual([]);
+        expect(await refusal(repo.search(DB, A, { embeddingRevision: REV, embedding: [1, 0, 0, 0], k: 1, sourceModels: ['FixtureNote'] }))).toBe('UNREGISTERED_SOURCE_MODEL');
+        expect(await refusal(repo.deleteSource(DB, A, 'FixtureNote', 'n1'))).toBe('UNREGISTERED_SOURCE_MODEL');
+        expect(await refusal(repo.listSourceKeys(DB, A, REV, 'FixtureNote', 'n1'))).toBe('UNREGISTERED_SOURCE_MODEL');
+        expect(await refusal(repo.presentSources(DB, A, REV, 'FixtureNote', ['n1']))).toBe('UNREGISTERED_SOURCE_MODEL');
+        expect(await refusal(repo.rebuildRevision(IN_WS, A, REV, [[stray]]))).toBe('UNREGISTERED_SOURCE_MODEL');
+    });
+
+    it('takes a model a test names in its own list, and only there', async () => {
+        const widened = createVectorRepository(createInProcessVectorStore(), { sourceModels: ['Question', 'FixtureNote'] });
+        const stray = { ...rec('n1', 0, [1, 0, 0, 0]), sourceModel: 'FixtureNote' };
+        expect(await widened.upsert(DB, A, [stray])).toMatchObject({ inserted: 1 });
+        expect(await refusal(widened.upsert(DB, A, [{ ...rec('e1', 0, [0, 1, 0, 0]), sourceModel: 'BibleElement' }]))).toBe('UNREGISTERED_SOURCE_MODEL');
+    });
+});
+
 describe('vectors only: a record carries a key, a scope, a content hash and a vector, never text', () => {
     it('refuses a record carrying text, and writes nothing from that call', async () => {
         const withText = { ...rec('q1', 0, [1, 0, 0, 0]), text: 'What does Mara fear?' } as VectorRecord;

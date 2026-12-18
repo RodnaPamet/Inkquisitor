@@ -1,12 +1,13 @@
 /**
  * Integration fixtures for the vector store (subphase 2.0): vectors written
- * through the product's own seam (`getVectorRepository()`, inside
- * `runInWorkspaceContext`), embedded by the deterministic stub provider, so a
+ * through the product's pgvector backend (`fixtureVectorRepository`: the registry widened by the fixture models,
+ * #32 item 3, inside `runInWorkspaceContext`), embedded by the deterministic stub provider, so a
  * fixture row is exactly what a caller would leave and no test reaches a
  * network.
  */
 import type { WorkspaceRequestContext } from '@/app-layer/types';
-import { getVectorRepository, type InWorkspace, type VectorRecord } from '@/app-layer/repositories/vector.repository';
+import { createVectorRepository, VECTOR_SOURCE_MODELS, type InWorkspace, type VectorRecord } from '@/app-layer/repositories/vector.repository';
+import { createPgvectorStore } from '@/app-layer/repositories/vector/pgvector-store';
 import { vectorContentHash } from '@/lib/ai/embeddings/content-hash';
 import { StubEmbeddingProvider } from '@/lib/ai/embeddings/stub-provider';
 import { runInWorkspaceContext } from '@/lib/db/rls-middleware';
@@ -17,6 +18,15 @@ export const stub = new StubEmbeddingProvider();
 export function inWorkspace(ctx: WorkspaceRequestContext): InWorkspace {
     return (fn) => runInWorkspaceContext(ctx, fn);
 }
+
+/**
+ * The fixture source models the store's own tests write below the seam: no table, so no guard (#32 item 3 keeps them
+ * out of the product's repository, which refuses an unregistered model). Only `fixtureVectorRepository` takes them.
+ */
+export const FIXTURE_SOURCE_MODELS = ['FixtureNote', 'FixtureElement'] as const;
+
+/** The pgvector repository with the registry widened by the fixture models (tests only). */
+export const fixtureVectorRepository = createVectorRepository(createPgvectorStore(), { sourceModels: [...VECTOR_SOURCE_MODELS, ...FIXTURE_SOURCE_MODELS] });
 
 /** The workspace scope a fixture record's content hash is keyed under when the test names none (Phase 2.H: hashes are per workspace). */
 export const FIXTURE_HASH_SCOPE = 'fixture-workspace';
@@ -49,5 +59,5 @@ export async function queryFor(text: string): Promise<readonly number[]> {
 /** One vector in the workspace, for a fixture that needs a row in every scoped table. */
 export async function seedVectors(ctx: WorkspaceRequestContext, bookId: string, marker = 'seed'): Promise<void> {
     const record = await recordFor(`What does the seed character ${marker} want?`, { sourceId: `seed-${marker}`, bookId });
-    await runInWorkspaceContext(ctx, (db) => getVectorRepository().upsert(db, ctx.workspaceId, [record]));
+    await runInWorkspaceContext(ctx, (db) => fixtureVectorRepository.upsert(db, ctx.workspaceId, [record]));
 }

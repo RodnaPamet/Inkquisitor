@@ -1,8 +1,9 @@
 /**
  * The vector store against a real PostgreSQL with pgvector (subphase 2.0).
  *
- * Through the product's own seam (`getVectorRepository()` inside
- * `runInWorkspaceContext`, vectors from the deterministic stub provider):
+ * Through the pgvector repository inside `runInWorkspaceContext` (the backend of the product's
+ * `getVectorRepository()`, its registry widened by the fixture models, which the seam itself refuses: #32 item 3),
+ * vectors from the deterministic stub provider:
  * upsert and cosine search ordering, the book and source-model scopes,
  * content-hash idempotence, deletion with the source (the repository call,
  * the attachable trigger, the book's cascade), and a rebuild. Below the seam,
@@ -27,12 +28,14 @@ import { vectorContentHash } from '@/lib/ai/embeddings/content-hash';
 import { prisma } from '@/lib/db';
 import { bindWorkspaceInTransaction, runInWorkspaceContext } from '@/lib/db/rls-middleware';
 import { seedBible, type SeededBible } from '../helpers/bible';
-import { FIXTURE_HASH_SCOPE, inWorkspace, queryFor, recordFor, stub } from '../helpers/vectors';
+import { FIXTURE_HASH_SCOPE, fixtureVectorRepository, inWorkspace, queryFor, recordFor, stub } from '../helpers/vectors';
 import { createAccount, workspaceCtx } from '../helpers/workspaces';
 
 afterAll(() => prisma.$disconnect());
 
-const repo = getVectorRepository();
+// The fixture models have no table, so the product's seam refuses them (#32 item 3): the store's own behaviour is read
+// through the same pgvector backend with the registry widened by those names, and the product's seam is asked below.
+const repo = fixtureVectorRepository;
 const REV = stub.revision;
 
 let a: Awaited<ReturnType<typeof createAccount>>;
@@ -294,6 +297,22 @@ describe('the first-write lock and its isolation level (issue #23, item 3)', () 
             })(),
         ]);
         expect(results.map((r) => r.status)).toEqual(['fulfilled', 'fulfilled']);
+    });
+});
+
+describe('only registered source models (#32 item 3)', () => {
+    it("the product's seam refuses a source model with no table to guard it, whichever method names it", async () => {
+        const seam = getVectorRepository();
+        const record = await recordFor('An unregistered note', { sourceId: uid('fixture'), bookId: aBible.bookId });
+        expect(await refusal(inA((db) => seam.upsert(db, a.workspaceId, [record])))).toBe('UNREGISTERED_SOURCE_MODEL');
+        const embedding = await queryFor('note');
+        expect(await refusal(inA((db) => seam.search(db, a.workspaceId, { embeddingRevision: REV, embedding, k: 1, sourceModels: ['FixtureNote'] })))).toBe('UNREGISTERED_SOURCE_MODEL');
+        expect(await refusal(inA((db) => seam.deleteSource(db, a.workspaceId, 'FixtureNote', 'x')))).toBe('UNREGISTERED_SOURCE_MODEL');
+        expect(await refusal(inA((db) => seam.listSourceKeys(db, a.workspaceId, REV, 'FixtureNote', 'x')))).toBe('UNREGISTERED_SOURCE_MODEL');
+        expect(await refusal(inA((db) => seam.presentSources(db, a.workspaceId, REV, 'FixtureNote', ['x'])))).toBe('UNREGISTERED_SOURCE_MODEL');
+        expect(await refusal(seam.rebuildRevision(inWorkspace(actx), a.workspaceId, REV, [[record]]))).toBe('UNREGISTERED_SOURCE_MODEL');
+        // Nothing reached the table.
+        expect(await rowsOf(record.sourceId)).toEqual([]);
     });
 });
 
