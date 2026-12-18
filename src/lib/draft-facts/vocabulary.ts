@@ -69,8 +69,11 @@ export const DRAFT_READ_OUTCOMES = [
 ] as const;
 export type DraftReadOutcome = (typeof DRAFT_READ_OUTCOMES)[number];
 
-/** A scene cursor's outcome (`SceneDraftRead.outcome`). */
-export const SCENE_READ_OUTCOMES = ['OK', 'EMPTY', 'CALL_OVER_BUDGET', 'GUARD_REFUSED', 'PASSED_OVER'] as const;
+/**
+ * A scene cursor's outcome (`SceneDraftRead.outcome`). MODEL_REFUSED (#122): the model declined every piece the guard
+ * did not refuse; as GUARD_REFUSED, nothing was read or retracted, and it is not sent again until the text changes.
+ */
+export const SCENE_READ_OUTCOMES = ['OK', 'EMPTY', 'CALL_OVER_BUDGET', 'GUARD_REFUSED', 'PASSED_OVER', 'MODEL_REFUSED'] as const;
 export type SceneReadOutcome = (typeof SCENE_READ_OUTCOMES)[number];
 /**
  * The cursor outcomes that record a READ of the cursor's text (its facts stand for that text). A cursor of any other
@@ -78,7 +81,7 @@ export type SceneReadOutcome = (typeof SCENE_READ_OUTCOMES)[number];
  * read it: a scene whose revision moved with that same text must be sent again (or stay passed over), never treated as
  * "unchanged".
  */
-export const SCENE_READ_DONE_OUTCOMES: readonly SceneReadOutcome[] = ['OK', 'EMPTY', 'GUARD_REFUSED'];
+export const SCENE_READ_DONE_OUTCOMES: readonly SceneReadOutcome[] = ['OK', 'EMPTY', 'GUARD_REFUSED', 'MODEL_REFUSED'];
 export function cursorReadItsText(cursor: { outcome: string | null; failures: number; revision?: number }): boolean {
     return cursor.failures === 0 && (cursor.revision ?? 0) >= 0 && (SCENE_READ_DONE_OUTCOMES as readonly string[]).includes(cursor.outcome ?? '');
 }

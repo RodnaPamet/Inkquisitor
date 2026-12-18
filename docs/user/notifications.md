@@ -1,6 +1,7 @@
 # Notifications
 
-The bell at the top of every page tells you what other people did in your workspace while you were away. A number on
+The bell at the top of every page tells you what other people did in your workspace while you were away, and when a
+background check skipped part of a book. A number on
 it is how many you have not opened yet.
 
 ## What you are told
@@ -9,6 +10,10 @@ it is how many you have not opened yet.
   comment on any of its books.
 - **Answers to your questions**: the author answered a question you asked for their interview.
 - **Accepted invitations**: someone you invited joined your workspace. Only the workspace's owners are told.
+- **Skipped background checks**: Inkquisitor reads your bible for facts, checks the book's continuity each night and
+  reads the draft each night. When the AI model declines to read part of a book, that part is skipped and nothing is
+  changed. You are told how many entries were skipped, once a day for each book, and the notice opens the book's
+  Continuity page. Only the workspace's owners are told. A skipped entry is read again once you change it.
 
 You are never told about something you did yourself. A collaborator is told only about the books they were given.
 

@@ -118,6 +118,8 @@ import { periodStartOf } from '@/lib/ai/call-record';
 import { bookSourceSet } from './source-common';
 import { bookNamesOf } from './source-library';
 import { bookIsWritable } from './book-writability';
+import { notifyBackgroundRefused } from './notifications';
+import { isModelRefusal } from '@/lib/model-refusal';
 
 export interface BibleFactDeps {
     /** The extractor (tests: a fake); a BACKFILL extraction hands it the shares its calls are held to (4.H-b: the day's and the month's). */
@@ -161,6 +163,9 @@ interface RunMetrics {
     /** 4.H-a (#60 item 2): calls the guard refused (or that repeat the prompt), and the sections they carried: no fact. */
     refusedCalls?: number;
     refusedSections?: number;
+    /** #122: calls the model declined (2.1's MODEL_REFUSED), and the sections they carried: no fact, never retried. */
+    declinedCalls?: number;
+    declinedSections?: number;
     /** 4.H-b (D32): sections the guard refused under older rules, sent again under the current ones. */
     guardRetriedSections?: number;
     /** 4.H-b (D31, D32): a backfill extraction (its purpose and the daily share). */
@@ -535,6 +540,15 @@ export async function executeBibleFactExtraction(payload: { workspaceId: string;
                         : result.failure === 'GUARD_REFUSED' ? 'GUARD_REFUSED'
                         : result.failure === 'PROMPT_INVALID' && result.errorCode === 'REPEATS_PROMPT' ? 'REPEATS_PROMPT'
                         : 'CALL_FAILED';
+                    if (outcome === 'CALL_FAILED' && isModelRefusal(result.errorCode)) {
+                        // #122 (owner decision 2026-12-18): the model declined this piece. Sent again it would be
+                        // declined again (and charged), so, as a guard refusal, it yields nothing and the others go on;
+                        // the book's OWNERs are told once the version settles.
+                        refused.push('MODEL_REFUSED');
+                        metrics.declinedCalls = (metrics.declinedCalls ?? 0) + 1;
+                        metrics.declinedSections = (metrics.declinedSections ?? 0) + call.sections;
+                        continue;
+                    }
                     if (outcome === 'GUARD_REFUSED' || outcome === 'REPEATS_PROMPT') {
                         // 4.H-a (#60 item 2): a piece the guard refuses, or one that repeats the prompt, yields nothing — and
                         // ONLY that piece. The other pieces' facts are kept, and the version still becomes the entry's
@@ -556,7 +570,10 @@ export async function executeBibleFactExtraction(payload: { workspaceId: string;
         const settled: FactExtractionOutcome | undefined = outputs.length === 0 && refused.length > 0 ? refused[0] : undefined;
         // 4.H-b (D32): what the guard has refused so far, each under the rules that refused it: the next version's baseline record.
         const guardRefused = refusalsToRecord(prepared.carried, refusedKeys, GUARD_RULES_VERSION);
-        return await persist(ctx, row, claim, prepared, outputs, metrics, now, settled, guardRefused);
+        const ended = await persist(ctx, row, claim, prepared, outputs, metrics, now, settled, guardRefused);
+        // #122: the version is settled; if the model declined any of it, the book's OWNERs are told (one entry).
+        if (ended.ran && (metrics.declinedCalls ?? 0) > 0) await notifyBackgroundRefused(ctx, { bookId: row.bookId, count: 1, at: now() });
+        return ended;
     } catch (err) {
         logger.error('facts.extraction_failed', { component: 'facts', extractionId: row.id, error: err instanceof Error ? err.name : 'unknown' });
         return end(ctx, row, 'INTERNAL', { ...metrics, errorCode: 'INTERNAL' }, now(), claim);

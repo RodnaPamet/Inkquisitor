@@ -130,6 +130,8 @@ import { UsageRepository } from '@/app-layer/repositories/billing.repository';
 import { featureAllowed } from './entitlements';
 import { periodStartOf } from '@/lib/ai/call-record';
 import { bookIsWritable } from './book-writability';
+import { notifyBackgroundRefused } from './notifications';
+import { isModelRefusal } from '@/lib/model-refusal';
 
 export interface ContinuityCheckDeps {
     checker?: (ctx: WorkspaceRequestContext) => ContinuityChecker;
@@ -178,6 +180,8 @@ interface Metrics {
     selection?: { witnessPairsShown: number };
     /** Subjects of a page the guard refused: passed over in this pass, never retried behind it. */
     guardRefusedSubjects?: number;
+    /** #122: subjects in pages the model declined (2.1's MODEL_REFUSED): passed over, the night goes on. */
+    declinedSubjects?: number;
     /** 4.H-a (#62 item 3): subjects of a page that failed `CONTINUITY_PAGE_FAILURES_MAX` nights in a row, passed over tonight. */
     parkedSubjects?: number;
     /** D35 addendum A: the draft facts read (the author turned the deep reading of the draft on), and those past a bound. */
@@ -430,6 +434,7 @@ export async function executeContinuityCheck(payload: { workspaceId: string; run
     const page: { pageFailures?: number; parkedSubjects?: number; passedOver?: string[]; passedOverCut?: boolean } = {};
     const finish = async (outcome: ContinuityOutcome, claim: Date | undefined, state?: { coveredThrough?: Date | null; passTarget: Date | null; passCursor: string | null; pageFailures?: number; parkedSubjects?: number }) => {
         const at = now();
+        let settled = false;
         await runInWorkspaceContext(looked.ctx ?? scope, async (db) => {
             const done = await ContinuityRunRepository.finish(db, payload.workspaceId, run.id, {
                 status: STATUS_OF[outcome],
@@ -443,6 +448,7 @@ export async function executeContinuityCheck(payload: { workspaceId: string; run
                 at,
             });
             if (!done) return;
+            settled = true;
             // Reasoning roadmap I4: a run whose deep call the model answered replaces the book's explanation (ids and
             // counts only); a run that made none leaves the last one standing.
             if (selection.answered && looked.ctx) {
@@ -455,6 +461,10 @@ export async function executeContinuityCheck(payload: { workspaceId: string; run
                 await logEvent(looked.ctx, { action: 'CONTINUITY_CHECKED', entityType: 'ContinuityRun', entityId: run.id, details: { bookId: run.bookId, outcome, ...counts, deepDraftMismatches: metrics.deepDraftMismatches ?? 0 } }, { db, actorType: 'SYSTEM' });
             }
         });
+        // #122: the run is settled; the subjects the model declined tonight are told to the book's OWNERs.
+        if (settled && looked.ctx && (metrics.declinedSubjects ?? 0) > 0) {
+            await notifyBackgroundRefused(looked.ctx, { bookId: run.bookId, count: metrics.declinedSubjects ?? 0, at });
+        }
         return { ran: true, outcome };
     };
     if (looked.skip || !looked.ctx) return finish(looked.skip ?? 'NO_ACTOR', undefined);
@@ -739,6 +749,18 @@ export async function executeContinuityCheck(payload: { workspaceId: string; run
                     : result.failure === 'ABORTED' ? 'ABORTED'
                     : result.failure === 'GUARD_REFUSED' ? 'GUARD_REFUSED'
                     : 'CALL_FAILED';
+                if (outcome === 'CALL_FAILED' && isModelRefusal(result.errorCode)) {
+                    // #122 (owner decision 2026-12-18): the model declined this page. Its subjects are passed over
+                    // (counted with the pass's passed-over subjects, so the pass is never "every fact checked", and
+                    // tried again by the next pass), the cursor moves past it, and the night goes on; the book's
+                    // OWNERs are told once the run settles. Nothing is raised from it.
+                    metrics.declinedSubjects = (metrics.declinedSubjects ?? 0) + call.subjectKeys.length;
+                    page.parkedSubjects = (page.parkedSubjects ?? 0) + call.subjectKeys.length;
+                    rememberPassedOver(call.subjectKeys);
+                    counts.subjectsRemaining -= call.subjectKeys.length;
+                    cursor = call.subjectKeys[call.subjectKeys.length - 1];
+                    continue;
+                }
                 if (outcome === 'GUARD_REFUSED') {
                     // The same facts trip the guard the same way every night (on the way out, after a paid call): the
                     // night stops, but the pass resumes PAST this page, its subjects counted as refused, never retried

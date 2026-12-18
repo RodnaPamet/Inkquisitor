@@ -3925,7 +3925,7 @@
                     "i7": "An activity log of your workspace: what was done, when and by which account, as identifiers and codes, never your text.",
                     "i8": "Your email preferences: which optional emails you turned on, and which emails were sent.",
                     "i9": "Text you have typed into a scene but that has not been saved yet is kept in your own browser until it is saved. It never leaves your device that way.",
-                    "i10": "Your notifications inside the app (who replied to a comment, answered your question or accepted an invitation, as identifiers, never their words), and which kinds you turned off."
+                    "i10": "Your notifications inside the app (who replied to a comment, answered your question or accepted an invitation, and how many entries of a book a background check skipped because the model declined them, as identifiers and counts, never anyone's words), and which kinds you turned off."
                 },
                 "purposes": {
                     "title": "Why we use it, and on what legal basis",
@@ -4357,7 +4357,7 @@
             "markAllRead": "Mark all read",
             "loading": "Loading…",
             "failed": "Your notifications could not be read. Try again.",
-            "empty": "Nothing new. You will see comments, answers to your questions and accepted invitations here.",
+            "empty": "Nothing new. You will see comments, answers to your questions, accepted invitations and skipped background checks here.",
             "truncated": "Only the newest are shown.",
             "gone": "What this was about is no longer there.",
             "someone": "Someone",
@@ -4365,7 +4365,8 @@
             "kinds": {
                 "COMMENT": "{actor} commented on {book}",
                 "EDITOR_QUESTION_ANSWERED": "{actor} answered your question in {book}",
-                "INVITE_ACCEPTED": "{actor} accepted your invitation"
+                "INVITE_ACCEPTED": "{actor} accepted your invitation",
+                "BACKGROUND_REFUSED": "A background check of {book} skipped {count, plural, one {# entry} other {# entries}} the model declined. Nothing was changed."
             }
         },
         "settings": {
@@ -4383,6 +4384,10 @@
                 "INVITE_ACCEPTED": {
                     "label": "Accepted invitations",
                     "help": "Someone you invited joined this workspace. Owners only."
+                },
+                "BACKGROUND_REFUSED": {
+                    "label": "Skipped background checks",
+                    "help": "A background check of one of this workspace's books (reading its facts, the nightly continuity check, the nightly reading of the draft) skipped entries the model declined. At most one a book a day. Owners only."
                 }
             },
             "saved": "Saved",

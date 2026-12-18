@@ -6,12 +6,16 @@
  *                             workspace you own (a full OWNER membership).
  *   EDITOR_QUESTION_ANSWERED  the author answered a question you queued for their interview (an editor question).
  *   INVITE_ACCEPTED           an invited collaborator joined a workspace you own.
+ *   BACKGROUND_REFUSED        (#122, owner decision 2026-12-18) a background pass on a book of a workspace you own
+ *                             (bible fact extraction, the nightly continuity check, the nightly draft reading) skipped
+ *                             entries the model declined; nothing was changed. At most one a book and UTC day for each
+ *                             owner: a later pass that day adds its count to it and marks it unread again.
  *
  * In-app only: no email, no push. Each person turns a kind off per workspace; every kind is ON until they do. A
  * notification is ids and codes; what it shows (a name, a book's title) is read live by its reader's own context.
  */
 
-export const NOTIFICATION_KINDS = ['COMMENT', 'EDITOR_QUESTION_ANSWERED', 'INVITE_ACCEPTED'] as const;
+export const NOTIFICATION_KINDS = ['COMMENT', 'EDITOR_QUESTION_ANSWERED', 'INVITE_ACCEPTED', 'BACKGROUND_REFUSED'] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
 export function isNotificationKind(value: unknown): value is NotificationKind {
@@ -31,6 +35,13 @@ export const MARK_READ_IDS_MAX = NOTIFICATIONS_LIST_MAX;
  * decision 2026-12-18: poll, no websockets).
  */
 export const UNREAD_POLL_MIN_INTERVAL_MS = 60_000;
+/** A BACKGROUND_REFUSED notice's count is stored up to this (a bound on a sum of counts, never reached in practice). */
+export const BACKGROUND_REFUSED_COUNT_MAX = 1_000_000;
+
+/** The UTC day a background pass's notice is filed under (`YYYY-MM-DD`): one notice a book, owner and day. */
+export function backgroundNoticePeriod(at: Date): string {
+    return at.toISOString().slice(0, 10);
+}
 
 export interface NotificationView {
     id: string;
@@ -43,6 +54,8 @@ export interface NotificationView {
     bookTitle: string | null;
     /** Where it opens; null when what it was about is no longer there. */
     href: string | null;
+    /** BACKGROUND_REFUSED only: how many entries the day's background passes skipped because the model declined them. */
+    count: number | null;
 }
 
 export interface NotificationPreferenceView {

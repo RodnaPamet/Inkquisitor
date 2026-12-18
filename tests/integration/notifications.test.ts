@@ -25,6 +25,7 @@ import {
     getNotificationPreferences,
     listNotifications,
     markNotificationsRead,
+    notifyBackgroundRefused,
     setNotificationPreference,
     unreadNotificationCount,
 } from '@/app-layer/usecases/notifications';
@@ -103,6 +104,7 @@ describe('who is told', () => {
             { kind: 'COMMENT', enabled: true },
             { kind: 'EDITOR_QUESTION_ANSWERED', enabled: true },
             { kind: 'INVITE_ACCEPTED', enabled: true },
+            { kind: 'BACKGROUND_REFUSED', enabled: true },
         ]);
         await setNotificationPreference(owner, { kind: 'COMMENT', enabled: false });
         const before = (await unreadNotificationCount(owner)).unread;
@@ -168,6 +170,50 @@ describe('book scope and what goes', () => {
                 data: { workspaceId: owner.workspaceId, userId: owner.userId, actorId: owner.userId, kind: 'INVITE_ACCEPTED', membershipId: (await prisma.workspaceMembership.findFirstOrThrow({ where: { workspaceId: owner.workspaceId } })).id },
             }),
         ).rejects.toThrow();
+    });
+});
+
+describe('a background pass skipped what the model declined (#122)', () => {
+    it('tells the OWNERs only, once a book and day with the counts summed, opening the Continuity page; never a collaborator', async () => {
+        const owner = workspaceCtx(await createAccount());
+        const bookId = (await createBook(owner, { title: 'The Weir' })).id;
+        const coAuthor = await inviteAndAccept(owner, 'CO_AUTHOR', [bookId]);
+        const at = new Date('2026-12-18T02:30:00Z');
+        // A pass that runs as a collaborator still finds the OWNERs (read outside row-level security).
+        expect(await notifyBackgroundRefused(coAuthor, { bookId, count: 2, at })).toBe(1);
+        expect(await notifyBackgroundRefused(owner, { bookId, count: 3, at: new Date('2026-12-18T03:10:00Z') })).toBe(1);
+        const seen = (await listNotifications(owner)).notifications.filter((n) => n.kind === 'BACKGROUND_REFUSED');
+        expect(seen).toEqual([expect.objectContaining({ count: 5, bookTitle: 'The Weir', actorName: null, read: false, href: `/w/${owner.workspaceSlug}/books/${bookId}/continuity` })]);
+        expect(await kindsOf(coAuthor)).not.toContain('BACKGROUND_REFUSED');
+        // Another day is another notice.
+        await notifyBackgroundRefused(owner, { bookId, count: 1, at: new Date('2026-12-19T02:30:00Z') });
+        expect((await listNotifications(owner)).notifications.filter((n) => n.kind === 'BACKGROUND_REFUSED')).toHaveLength(2);
+        // Nothing skipped is nothing told.
+        expect(await notifyBackgroundRefused(owner, { bookId, count: 0, at })).toBe(0);
+    });
+
+    it('an OWNER who turned the kind off is not told, and a deleted book’s notice opens nothing', async () => {
+        const owner = workspaceCtx(await createAccount());
+        const bookId = (await createBook(owner, { title: 'Quiet' })).id;
+        await setNotificationPreference(owner, { kind: 'BACKGROUND_REFUSED', enabled: false });
+        expect(await notifyBackgroundRefused(owner, { bookId, count: 1, at: new Date() })).toBe(0);
+        await setNotificationPreference(owner, { kind: 'BACKGROUND_REFUSED', enabled: true });
+        expect(await notifyBackgroundRefused(owner, { bookId, count: 1, at: new Date() })).toBe(1);
+        await deleteBook(owner, bookId);
+        const [n] = (await listNotifications(owner)).notifications.filter((x) => x.kind === 'BACKGROUND_REFUSED');
+        expect(n).toMatchObject({ href: null, bookTitle: null, count: 1 });
+    });
+
+    it('the database holds the shape: a day and a count only on this kind, and never an actor', async () => {
+        const owner = workspaceCtx(await createAccount());
+        const bookId = (await createBook(owner, { title: 'Shape' })).id;
+        const base = { workspaceId: owner.workspaceId, userId: owner.userId, bookId };
+        await expect(prisma.notification.create({ data: { ...base, kind: 'BACKGROUND_REFUSED', period: '2026-12-18', refusedCount: 0 } })).rejects.toThrow();
+        await expect(prisma.notification.create({ data: { ...base, kind: 'BACKGROUND_REFUSED', period: '18 Dec', refusedCount: 1 } })).rejects.toThrow();
+        await expect(prisma.notification.create({ data: { ...base, kind: 'BACKGROUND_REFUSED', period: '2026-12-18', refusedCount: 1, actorId: (await createBareUser()).id } })).rejects.toThrow();
+        const thread = await createThread(owner, bookId, { subject: { type: 'ELEMENT', id: (await createElement(owner, bookId, { kind: 'CHARACTER', name: 'Oda' })).id }, body: 'A note.' });
+        const commentId = (await prisma.comment.findFirstOrThrow({ where: { threadId: thread.id }, select: { id: true } })).id;
+        await expect(prisma.notification.create({ data: { ...base, kind: 'COMMENT', threadId: thread.id, commentId, period: '2026-12-18' } })).rejects.toThrow();
     });
 });
 

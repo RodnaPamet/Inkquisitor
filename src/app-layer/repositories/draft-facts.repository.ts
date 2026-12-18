@@ -227,7 +227,7 @@ export const SceneDraftReadRepository = {
     },
     /**
      * A book's reading, counted (the Continuity page): scenes with words, READ at their revision (rule 6: a scene whose
-     * text the guard refused in every piece was not read — it counts as passed over until it changes, never as read
+     * text the guard refused — or the model declined, #122 — in every piece was not read — it counts as passed over until it changes, never as read
      * with nothing found), waiting, passed over.
      */
     async progressForBook(db: Db, workspaceId: string, bookId: string): Promise<{ withText: number; read: number; waiting: number; passedOver: number }> {
@@ -235,7 +235,7 @@ export const SceneDraftReadRepository = {
             SELECT count(*) FILTER (WHERE s."wordCount" > 0)::int AS "withText",
                    count(*) FILTER (WHERE s."wordCount" > 0 AND d."id" IS NOT NULL AND d."revision" = s."revision" AND d."outcome" IN ('OK', 'EMPTY') AND d."failures" = 0)::int AS "read",
                    count(*) FILTER (WHERE (d."id" IS NULL AND s."wordCount" > 0) OR (d."id" IS NOT NULL AND d."revision" <> s."revision"))::int AS "waiting",
-                   count(*) FILTER (WHERE d."id" IS NOT NULL AND d."revision" = s."revision" AND d."outcome" IN ('CALL_OVER_BUDGET', 'PASSED_OVER', 'GUARD_REFUSED'))::int AS "passedOver"
+                   count(*) FILTER (WHERE d."id" IS NOT NULL AND d."revision" = s."revision" AND d."outcome" IN ('CALL_OVER_BUDGET', 'PASSED_OVER', 'GUARD_REFUSED', 'MODEL_REFUSED'))::int AS "passedOver"
             FROM "ManuscriptScene" s
             LEFT JOIN "SceneDraftRead" d ON d."workspaceId" = s."workspaceId" AND d."bookId" = s."bookId" AND d."sceneId" = s."id"
             WHERE s."workspaceId" = ${workspaceId} AND s."bookId" = ${bookId} AND s."deletedAt" IS NULL`);

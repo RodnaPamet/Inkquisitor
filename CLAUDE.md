@@ -806,7 +806,7 @@ Issue #110 (in-app notifications, D49) added:
 ```
 prisma/schema/notifications.prisma → Notification (ids and codes, cascading keys, CHECKed shape), NotificationPreference; RLS in …_notifications
 src/lib/notifications/       → vocabulary (kinds, bounds, wire types; client-safe), api-client
-src/app-layer/usecases/      → notifications (editor-question and invitation writers, reads, mark read, preferences),
+src/app-layer/usecases/      → notifications (editor-question, invitation and background-refusal writers, reads, mark read, preferences),
                                notification-comments (the comment writer; only comments.ts imports it)
 src/app/api/w/[workspaceSlug]/{notifications/**,notification-preferences}
 src/components/notifications/NotificationBell.tsx, src/components/settings/NotificationSettingsPanel.tsx; docs/user/notifications.md
@@ -3096,7 +3096,7 @@ the guard refused is passed over at once and counted there too. The
   unchanged and realtime co-editing is a later item. No notifications or mentions are sent (answer 8); reader scope is
   per book (answer 7). AUDIT: `INVITE_*`, `COLLABORATOR_BOOKS_CHANGED`, `COMMENT_*`, `EDITOR_QUESTION_*`,
   `SHARE_LINK_*` with ids and codes, never an address, a token, a name or a word of a comment.
-- **In-app notifications (issue #110; D49).** THREE KINDS (`NOTIFICATION_KINDS`, TEXT under a CHECK): COMMENT (a new
+- **In-app notifications (issue #110; D49).** FOUR KINDS (`NOTIFICATION_KINDS`, TEXT under a CHECK): COMMENT (a new
   thread or reply: the thread's earlier writers and the workspace's full OWNERs, each only while
   `membersReachingBook` says they reach the book and their role and kind may read comments), EDITOR_QUESTION_ANSWERED
   (an ANSWERED answer to an `editorAsked` question: its asker, once) and INVITE_ACCEPTED (a redeemed invitation: the
@@ -3118,7 +3118,17 @@ the guard refused is passed over at once and counted there too. The
   hidden, no websockets; a count it could not read is kept, never shown as zero. Switches are Settings →
   Notifications. A new kind is a vocabulary entry, a CHECK widened in a migration, a writer in the act's transaction,
   wording in `notifications.bell.kinds` and `notifications.settings.kinds`, and a case in
-  `tests/integration/notifications.test.ts`. No @mentions (owner).
+  `tests/integration/notifications.test.ts`. No @mentions (owner). THE FOURTH, BACKGROUND_REFUSED (#122, D50, owner
+  decision 2026-12-18): a background pass that the model declined part of — bible fact extraction (a piece), the
+  nightly continuity check (a page), the nightly draft reading (a piece) — SKIPS it as it skips a guard refusal (yields
+  nothing, never retried until the text changes or, for a continuity page, the next pass; outcomes `MODEL_REFUSED` on
+  an extraction and a scene cursor, the continuity night going on past the page), and once the run SETTLES
+  `notifyBackgroundRefused` tells the workspace's full OWNERs, read outside RLS under `notification-recipients`: ONE
+  notice a book, owner and UTC day (`period`, unique key), its `refusedCount` summed and the notice marked unread again
+  by one `ON CONFLICT` statement (`app_user` may update `refusedCount` and `readAt`, nothing else), no actor, opening
+  the Continuity page. It is no person's act, so it is written after the pass in a transaction of its own and never
+  fails it. The rounds summary and the question tie-break are NOT in it: each falls back (uncompacted, the code's
+  order) and skips nothing. A new background pass that can skip what the model declines calls the same function.
 - **The launch checklist (D5, D11, D41, D45).** Every gate a public launch waits on is data in
   `src/lib/launch/checklist.ts` (`LAUNCH_GATES`), judged one of three ways: CONFIG against the production env file
   the operator passes (`--env-file`; read by `parseEnvText` in Docker's `--env-file` format, literal values, a

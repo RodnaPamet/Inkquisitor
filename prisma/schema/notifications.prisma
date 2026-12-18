@@ -4,10 +4,11 @@
 //  A notification is IDS AND CODES ONLY: who it is for, what kind, the
 //  rows it is about and who caused it. Never a word of a comment, a
 //  question or an answer: what a person sees is read live, at read time,
-//  through their own context (book scope included). Three kinds, TEXT
+//  through their own context (book scope included). Four kinds, TEXT
 //  under a CHECK (`NOTIFICATION_KINDS`, src/lib/notifications/vocabulary.ts):
 //  a new comment on a thread you wrote in or on a book of a workspace you
-//  own, your editor question answered, an invitation accepted. In-app
+//  own, your editor question answered, an invitation accepted, and (#122)
+//  a background pass that skipped entries the model declined. In-app
 //  only (no email). Deleted 90 days after it was made, read or not, by
 //  the daily `data-retention` job (`NOTIFICATION_RETENTION_DAYS`).
 // ─────────────────────────────────────────────────────────────────
@@ -21,7 +22,7 @@ model Notification {
   workspaceId      String
   /// The person it is for.
   userId           String
-  /// COMMENT, EDITOR_QUESTION_ANSWERED or INVITE_ACCEPTED (CHECK `Notification_kind_shape`).
+  /// COMMENT, EDITOR_QUESTION_ANSWERED, INVITE_ACCEPTED or BACKGROUND_REFUSED (CHECK `Notification_kind_shape`).
   kind             String
   bookId           String?
   threadId         String?
@@ -30,6 +31,10 @@ model Notification {
   membershipId     String?
   /// Who caused it; cleared, and the notification kept, when their account is deleted.
   actorId          String?
+  /// BACKGROUND_REFUSED only (#122): the UTC day it is filed under (`YYYY-MM-DD`), one a book, owner and day.
+  period           String?
+  /// BACKGROUND_REFUSED only (#122): the entries that day's background passes skipped because the model declined them.
+  refusedCount     Int?
   createdAt        DateTime  @default(now())
   readAt           DateTime?
 
@@ -45,6 +50,8 @@ model Notification {
   @@unique([workspaceId, userId, commentId])
   @@unique([workspaceId, userId, editorQuestionId])
   @@unique([workspaceId, userId, membershipId])
+  /// One background-refusal notice a person, book and UTC day (#122); NULL for every other kind, so it never clashes.
+  @@unique([workspaceId, userId, bookId, period])
   /// A person's notifications, newest first, and their unread count.
   @@index([workspaceId, userId, createdAt])
   @@index([workspaceId, bookId, threadId])
