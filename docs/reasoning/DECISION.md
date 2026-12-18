@@ -2,6 +2,9 @@
 
 > **Updated 13 December 2026 (round 2):** the `reach` port test has been run; its result is the section "The `reach`
 > port test" below, and the gate status is revised there. The decision stands.
+>
+> **Updated 18 December 2026 (round 5):** the owner answered every open point (the last section). The decision stands
+> and is now his: `reach` stays a copied module, with no every-witness mode and no D6 amendment.
 
 **Decision: do not build a shared RodnaPamet library yet.** Two operation families have shown a measured benefit in
 two repositories each, but the two implementations of each family have different contracts, so nothing has yet
@@ -75,15 +78,16 @@ test stays in Inkquisitor as the measurement, and production uses `joinWitnessPa
 - **Keep each implementation local.** They are small and shaped by their domain: subjects and propositions; evidence,
   controls and requirements; lots and links. Merge the three PRs on their own merits.
 - **`reach` has been ported and measured (above).** It matches Inkquisitor's join on membership and support and
-  falls short on witnesses. It stays a copied module, recorded in Inkquisitor's carve manifest, which D6 allows. A
-  package needs both a second user that needs every witness and an owner amendment to D6.
+  falls short on witnesses. It stays a copied module, recorded in Inkquisitor's carve manifest, which D6 allows. The
+  owner decided on 18 December 2026 to keep it that way: no `witnesses: 'all'` mode and no D6 amendment. Reopening it
+  needs a second user that needs every witness and a new owner decision.
 - **The bounded read is too small to share** (about 20 lines). Write it down as a convention instead: one past the cap,
   a deterministic order, a named reason. The check should read the generated SQL, not the source (see the review's
   correction on Prisma 7's implicit ordering).
 
 ## Owner decisions this leaves open
 
-Status after round 4 (17 December 2026) in brackets.
+Status after round 4 (17 December 2026) in brackets; round 5 (18 December 2026, the owner's answers) after it.
 
 1. **Inkquisitor:** fix the three baseline defects. [Done in [#141](https://github.com/RodnaPamet/Inkquisitor/pull/141):
    the read keeps the newest 4,000 facts by arrival, each subject is newest-first before halving, and the rule-group
@@ -98,13 +102,23 @@ Status after round 4 (17 December 2026) in brackets.
    is a clear false alarm: 29 and 37 are real contradictions the filler planted by construction, the other 122 and
    209 are arguable (cloak colours over time, two markets on one named day), and none is compatible. The arguable
    class is a question about the prompt's threshold, not about selection. Whether to make the selector the live plan
-   is open; it stays in shadow until the owner decides.]
+   is open; it stays in shadow until the owner decides.] [Round 5: the owner chose to go live outright, with no
+   shadow and no kill switch. Since [#166](https://github.com/RodnaPamet/Inkquisitor/pull/166), merged, the nightly
+   check's plan IS the typed selection: `CONTINUITY_SELECTOR_SHADOW` and the shadow comparison are removed, and each run
+   records how many witness pairs its plan showed (`metrics.selection.witnessPairsShown`). The prompt, its record and
+   the spend caps are unchanged. Rollback is a revert.]
 3. **Inflect:** whether an "evidence gap" is a statement the product makes beside coverage, and which definition of
    "current" it uses. [#6369 merged as an experiment; the product decision is open. The 2,000-edge read's clock, order
    and dropped cut flag are fixed in [#6381](https://github.com/RodnaPamet/inflect-compliance/pull/6381), merged. The
    flag is shown since [#6464](https://github.com/RodnaPamet/inflect-compliance/pull/6464), merged: a banner on the
    Frameworks list, the agent Coverage tab and the ASI report, whose body now says which bound fired (agent rows or
-   mapping edges). The mapping walk reports `depthLimited` when its depth bound hid a reportable hop.]
+   mapping edges). The mapping walk reports `depthLimited` when its depth bound hid a reportable hop.] [Round 5: the owner decided to
+   show it, to admins only. Since [#6495](https://github.com/RodnaPamet/inflect-compliance/pull/6495), merged, the
+   framework's Coverage tab carries an evidence-gap panel: controls whose current evidence (the coverage predicate)
+   will all have expired in 30 days, each with its witness path, labelled an evidence gap and never coverage. It is
+   `admin.view` only, behind a per-workspace switch that is off by default, and it says "not assessed" or shows the cut
+   banner rather than an empty list. The cut banner now names the bound that fired (mapping edges, requirements or
+   candidate frameworks), one sentence each, also in [#6495](https://github.com/RodnaPamet/inflect-compliance/pull/6495).]
 4. **Agrent:** fix the parcel derivation's missing season window
    ([agri-saas#3504](https://github.com/RodnaPamet/agri-saas/issues/3504)). [Fixed from the next harvest on in
    [#3507](https://github.com/RodnaPamet/agri-saas/pull/3507); existing links are append-only and keep the over-match.
@@ -119,7 +133,17 @@ Status after round 4 (17 December 2026) in brackets.
    for the owner's review. Without embeddings, recall@1, @3 and @5 are all 0: the keyword branch matches the whole
    question as a substring, so it answers no natural question. The hybrid figure is not measured; it needs an
    embedding backend.] The A3 trace evidence page, a linkable read-only view of a lot's trace with its partial-evidence
-   labels, is [#3541](https://github.com/RodnaPamet/agri-saas/pull/3541), merged.
+   labels, is [#3541](https://github.com/RodnaPamet/agri-saas/pull/3541), merged. [Round 5, 18 December 2026:
+   `ai.advisor-routing` is on for everyone in production. The 44 labels were reviewed with the owner and accepted as
+   written ([#3552](https://github.com/RodnaPamet/agri-saas/pull/3552)). The keyword branch is tokenised
+   ([#3559](https://github.com/RodnaPamet/agri-saas/pull/3559)): content words, a five-letter prefix, ranked by match
+   count. Keyword-only recall@1/3/5 went from 0.000 / 0.000 / 0.000 to 0.659 / 0.955 / 1.000; the prefix length was
+   chosen on these same questions, so the holdout still has to check it. Production turned out to hold no knowledge
+   chunks and no embedding backend, so the knowledge base retrieved nothing; it is now seeded keyword-only (44
+   passages, [#3555](https://github.com/RodnaPamet/agri-saas/pull/3555)), and the suite run in the production app
+   container reads the same 0.659 / 0.955 / 1.000 ([#3570](https://github.com/RodnaPamet/agri-saas/pull/3570)). The
+   hybrid figure is still unmeasured: it needs an embedder, and every production question meanwhile pays a failed
+   embedding call before the keyword branch answers.]
 5. **Cross-repo:** [The port has been run (above). The gate stands: met for membership and support, not met for
-   witnesses.] Whether to extend `reach` with every witness, and whether D6 allows a package. [Open; no second user
-   needs it yet.]
+   witnesses.] Whether to extend `reach` with every witness, and whether D6 allows a package. [Round 5: decided, no. The owner
+   chose on 18 December 2026 to keep copied modules: no every-witness mode, no D6 amendment, no shared package.]
