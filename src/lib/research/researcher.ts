@@ -38,7 +38,7 @@ export interface GatherRequest {
     readonly budgetMicroUsd: number;
     /** The egress tripwire (`query-egress.ts`): a refusal stops the run QUERY_REFUSED. */
     readonly inspectToolUse: (use: ToolUseSeen) => string | null;
-    readonly bookId: string;
+    readonly bookId: string | null;
 }
 
 export interface GatherOutput extends StepCost {
@@ -52,7 +52,7 @@ export type StepResult<T> = ({ ok: true; output: T } & StepCost) | ({ ok: false;
 
 export interface StructuredStepRequest {
     readonly data: readonly AuthorDataBlock[];
-    readonly bookId: string;
+    readonly bookId: string | null;
 }
 
 /** What the run observes as a step goes (counts only). */

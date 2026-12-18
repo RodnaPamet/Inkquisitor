@@ -128,7 +128,8 @@ export function caseBookIndex(c: ResearchEvalCase): BookTextIndex {
 /** The run the product would make for a case (no attached files: the fake web is its only source). */
 export function caseRunInput(c: ResearchEvalCase): ResearchRunInput {
     return {
-        bookId: `eval-book-${c.id}`,
+        // No book: the run's calls are recorded in the call log, whose book key names a real book (every set's evaluation does the same).
+        bookId: null,
         brief: { question: c.brief.question, purpose: c.brief.purpose, urls: [] },
         depth: c.brief.depth,
         uploads: [],

@@ -90,7 +90,7 @@ export type ResearchCaller = (input: Omit<StructuredCallInput<typeof FindingsOut
 
 /** The research run's two structured steps over a structured caller (the injection suite drives them over the fake API). */
 export function researchStepsOver(call: ResearchCaller): Pick<Researcher, 'findings' | 'fit'> {
-    const structured = async (template: typeof FINDINGS_PROMPT, schema: typeof FindingsOutputSchema | typeof FitOutputSchema, request: { data: Parameters<Researcher['findings']>[0]['data']; bookId: string }, signal?: AbortSignal): Promise<StepResult<unknown>> => {
+    const structured = async (template: typeof FINDINGS_PROMPT, schema: typeof FindingsOutputSchema | typeof FitOutputSchema, request: { data: Parameters<Researcher['findings']>[0]['data']; bookId: string | null }, signal?: AbortSignal): Promise<StepResult<unknown>> => {
         try {
             const r = await call({ template, data: request.data, schema, bookId: request.bookId, signal });
             return { ok: true, output: r.value, tokensUsed: r.tokensUsed, costMicroUsd: r.costMicroUsd, callIds: [r.callId], reviewRequired: r.reviewRequired, guardRuleIds: r.guardRuleIds };
