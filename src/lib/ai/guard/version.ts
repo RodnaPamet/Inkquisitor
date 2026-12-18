@@ -17,4 +17,4 @@
  * this number moving: bump it by one and record the new hash beside it there,
  * in the same change.
  */
-export const GUARD_RULES_VERSION = 1;
+export const GUARD_RULES_VERSION = 2;

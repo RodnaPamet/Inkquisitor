@@ -35,6 +35,8 @@ const ROOT = path.join(__dirname, '../../..');
 /** Each version and the hash of the rule files it names. */
 const RECORDED: Readonly<Record<number, string>> = {
     1: 'sha256:ceffe18e7c27a2b2b1b128d86c4b05d433e7772d281a1fc82b28dfde219359db',
+    // #43 item 7: a third party's determiner (these, those, its, their) counts only before a prompt-like noun.
+    2: 'sha256:9224ddbcf848c5b7560cbe4af69dcaa2d02e85c35d61fdd84c51e32cc3dc9d07',
 };
 
 function rulesHash(): string {
