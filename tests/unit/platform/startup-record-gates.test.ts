@@ -40,18 +40,17 @@ it('every gate module’s exported report is listed', async () => {
     expect(listed.size).toBe(files.length);
 });
 
-it('production: one WARN line for each gate the committed records leave unmounted', async () => {
+it('production: every committed record is a real model\u2019s, so no gate is left unmounted and no gate line is written', async () => {
     env.NODE_ENV = 'production';
     delete env.NEXT_PHASE;
-    const expected = await recordGateReports('model');
-    // Every committed record is a real model's but reconcile's, which is structural: production refuses that one only.
-    expect(expected).toHaveLength(1);
-    expect(expected[0]).toMatch(/reconcil/i);
+    expect(await recordGateReports('model')).toEqual([]);
     const lines: string[] = [];
     const exit = jest.fn();
     await registerNode({ report: (l) => void lines.push(l), exit });
     expect(exit).not.toHaveBeenCalled();
-    for (const gate of expected) expect(lines).toContain(`[startup] WARN: ${gate}`);
+    for (const phrase of ['reconcile step', 'deep continuity check', 'stress test', 'gap hunt', 'tie-break', 'rounds summary']) {
+        expect(lines.filter((l) => l.startsWith('[startup] WARN: ') && l.includes(phrase))).toEqual([]);
+    }
 });
 
 it('development accepts the structural records: no gate line', async () => {

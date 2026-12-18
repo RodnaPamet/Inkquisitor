@@ -1526,7 +1526,7 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   real-model record unless the owner decides otherwise: reconcile and research
   have one; "Ask me this differently" runs in production without one (D17: it
   only rewords a question), its record and hash pin held in CI. SINCE
-  2026-12-18 every committed record but reconcile's and the packs' is a REAL
+  2026-12-18 every committed record, reconcile's and the packs' included, is a REAL
   MODEL'S, from an Evals run, its `generator.id` `evals-run:<run id>` (never a
   model name); so editing such a prompt, set or schema leaves production
   without that feature (its gate refuses, `[startup] WARN`) until a new Evals

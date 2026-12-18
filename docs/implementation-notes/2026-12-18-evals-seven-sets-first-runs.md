@@ -268,3 +268,7 @@ The prompt already asked for words spoken inside the story to be quoted "where
 the field holds it"; it now says that a field stating the rule or oath keeps
 the words themselves (`reconcile.3.H.3`, with a neutral example, not the
 case's). The re-run (Evals 50324910815) passed 61 of 61.
+Its record lands with `generator.id` `evals-run:50324910815`, so every committed
+record is now a real model's and the launch checklist's `real-model-records`
+gate passes. The tests that read the shipped reconcile record as structural now
+build the reference reconciler's record where they test a structural one.

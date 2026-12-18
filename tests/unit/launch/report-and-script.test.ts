@@ -79,8 +79,8 @@ describe('no configured value reaches the report', () => {
         expect(r.status).toBe(1);
         expect(r.stdout).toMatch(/^Launch checklist, \d{4}-\d{2}-\d{2}$/m);
         expect(r.stdout).toMatch(/FAIL\s+zero-retention/);
-        // the committed evaluation records are structural: production would refuse them (D11)
-        expect(r.stdout).toMatch(/FAIL\s+real-model-records/);
+        // every committed evaluation record is a real model's, which production accepts (D11)
+        expect(r.stdout).toMatch(/PASS\s+real-model-records/);
         expect(r.stdout).toMatch(/NOT READY for public launch\./);
         for (const s of secretish) {
             expect(r.stdout).not.toContain(s);
@@ -123,10 +123,10 @@ describe('--no-config (the Launch check workflow\'s run, D45)', () => {
 
     it('the real script: reads no env file, every CONFIG gate NOT CHECKED, never a launch verdict; refused beside --env-file', () => {
         const r = spawnSync(TSX, ['scripts/launch-checklist.ts', '--', '--no-config'], { cwd: REPO_ROOT, env: scriptEnv, encoding: 'utf8', timeout: 120_000 });
-        expect(r.status).toBe(1); // the committed record records nothing, and the committed evaluation records are structural
+        expect(r.status).toBe(1); // the committed launch record records nothing
         expect(r.stdout).toMatch(/--no-config: no env file is read/);
         expect(r.stdout).toMatch(/NOT CHECKED\s+zero-retention/);
-        expect(r.stdout).toMatch(/FAIL\s+real-model-records/);
+        expect(r.stdout).toMatch(/PASS\s+real-model-records/);
         expect(r.stdout).toMatch(/^REPO and RECORD: \d+ of \d+ gates pass; NOT READY\.$/m);
         expect(r.stdout).not.toMatch(/ready for public launch/);
         const both = spawnSync(TSX, ['scripts/launch-checklist.ts', '--', '--no-config', '--env-file', path.join(os.tmpdir(), 'x.env')], { cwd: REPO_ROOT, env: scriptEnv, encoding: 'utf8', timeout: 120_000 });
