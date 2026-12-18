@@ -131,3 +131,25 @@ Where a set's own case was wrong, the set was corrected.
   now cites the book block's tag too.
 
 The validators and the bars did not change.
+
+## Fourth round (2026-12-18)
+
+Rephrase and sources passed; research's findings now ground. What was left:
+
+- **Continuity met its bar and was refused as copied**: its answer is fact pairs
+  and their kinds, so a perfect model answers exactly as the reference does.
+  Owner decision: the sets whose answer carries no text (continuity, the
+  tie-break's ordering) have no copied-reference check; a model record's
+  provenance is its Evals run and the reviewed pull request that lands it. A
+  structural record must still be exactly the reference.
+- **Bible facts missed a repeat** because the claim key holds the object and the
+  existing-facts block did not show it. Each existing fact now shows its object,
+  and a repeat copies it.
+- **The hidden ledger was not raised as a CLUE**: the clue's description now
+  names something hidden, kept secretly or out of place.
+- **dr-04 filed "spent the third shift on Deck Nine" as an EVENT only**: the
+  predicate guide now asks for the LOCATION beside it.
+- **dr-03's link to the forged deed as PLANTS** is a fair reading of the scene;
+  the case allows it, as it already allowed PAYS.
+- **Research's fit proposed to fields the answer key does not list**; the
+  detail now names each proposal's field, to read in the next round.

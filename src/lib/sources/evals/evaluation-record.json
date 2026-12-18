@@ -3,13 +3,13 @@
   "set": {
     "hash": "sha256:66c64e3c221dd053454ac8f2e3eb9de39dca151ec527e9b82b2b069a8c81d297"
   },
-  "promptVersion": "source-facts.4.0.2",
-  "promptHash": "sha256:8985d79fc82454e82e9c63ff27c3d00ff69b2881d1ce6ff1e35abbbac40d4be3",
+  "promptVersion": "source-facts.4.0.3",
+  "promptHash": "sha256:50007b7d9274315504005f28569e9bda941f88f4b146f7e4f32cd39ce4af28f5",
   "generator": {
     "kind": "structural",
     "id": "reference-extractor.1"
   },
-  "ranAt": "2026-12-18T08:50:27.699Z",
+  "ranAt": "2026-12-18T09:33:08.923Z",
   "answers": [
     {
       "caseId": "sf-01",

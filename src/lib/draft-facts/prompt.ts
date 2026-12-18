@@ -22,7 +22,7 @@ import { definePrompt, type AuthorDataBlock, type PromptTemplate } from '@/lib/a
 import { FACT_OBJECT_RULE, FACT_PREDICATE_GUIDE, FACT_QUOTE_RULE } from '@/lib/sources/predicate-guide';
 import { FACT_PREDICATES } from '@/lib/sources/vocabulary';
 
-export const DRAFT_READ_PROMPT_VERSION = 'draft-read.5.3.2';
+export const DRAFT_READ_PROMPT_VERSION = 'draft-read.5.3.3';
 export const DRAFT_READ_PROMPT_ID = 'manuscript.draft-read';
 /** The ledger purpose (and so the nightly share's second purpose, D35 item 2). */
 export const DRAFT_READ_PURPOSE = 'manuscript.draft-read';
