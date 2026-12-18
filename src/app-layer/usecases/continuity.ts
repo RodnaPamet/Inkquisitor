@@ -45,6 +45,7 @@ import {
     ContinuityCheckRepository,
     ContinuityFactRepository,
     ContinuityRunRepository,
+    ContinuitySelectionRepository,
     ContinuitySettingsRepository,
     decideLaterAnswersOf,
     StaleFlagRepository,
@@ -58,7 +59,7 @@ import { VersionNumberParam } from '@/app-layer/schemas/bible';
 import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors/types';
 import { sanitiseThreadForStorage } from '@/lib/continuity/storage';
-import { CONTINUITY_LIST_MAX, CONTINUITY_THREAD_LINKS_READ_MAX, threadStateAllowed, THREADS_PER_BOOK_MAX, type ContinuityOutcome, type ThreadKind } from '@/lib/continuity/vocabulary';
+import { CONTINUITY_LIST_MAX, CONTINUITY_THREAD_LINKS_READ_MAX, SELECTION_PAIRS_PER_RUN_MAX, SELECTION_REASONS, threadStateAllowed, THREADS_PER_BOOK_MAX, type ContinuityOutcome, type SelectionReason, type ThreadKind } from '@/lib/continuity/vocabulary';
 import { requireBook } from './bible-common';
 import { storedTextOf } from './interview-state';
 import { views, type FactProposalView } from './fact-proposals';
@@ -145,6 +146,29 @@ export interface StaleFlagView {
     raisedAt: string;
 }
 
+/** Reasoning roadmap I4: one fact of a witness pair as it stands now, or null when it is no longer live. */
+export interface SelectionFactView {
+    id: string;
+    statement: string;
+}
+
+/** Reasoning roadmap I4: an oversized subject's call, explained — counts, reasons as codes, and its witness pairs. */
+export interface SelectionSubjectView {
+    subjectKey: string;
+    /** The entry the subject is, and its name now (null: no longer in the bible). */
+    elementId: string;
+    elementName: string | null;
+    newFacts: number;
+    factsSent: number;
+    factsOmitted: number;
+    pairsShown: number;
+    pairsOmitted: number;
+    reasons: SelectionReason[];
+    /** The run stored only the first `SELECTION_PAIRS_PER_RUN_MAX` pairs: this subject's list is partial. */
+    pairsCut: boolean;
+    pairs: Array<{ newFact: SelectionFactView | null; oldFact: SelectionFactView | null; shown: boolean }>;
+}
+
 export interface ContinuityPage {
     /** Rule 6: false when the book holds no live fact — nothing was checked, so nothing is reported clean. */
     assessed: boolean;
@@ -208,6 +232,12 @@ export interface ContinuityPage {
     };
     /** D35 addendum A: the book's continuity settings (the defaults when the author has saved none). */
     settings: ContinuitySettingsView;
+    /**
+     * Reasoning roadmap I4: why the latest night that made deep calls checked an oversized subject's facts together — the
+     * subjects (empty: no subject was too large for one call), each with its witness pairs as the facts stand NOW.
+     * `checkedAt` is when that run finished. Read-only. `truncated`: more subjects or pairs than the page reads.
+     */
+    selection: { checkedAt: string | null; subjects: SelectionSubjectView[]; truncated: boolean };
 }
 
 /** D35 addendum A: a book's continuity settings as the page and the settings route show them. */
@@ -250,6 +280,13 @@ export async function getContinuityPage(ctx: WorkspaceRequestContext, bookId: st
         const later = await decideLaterAnswersOf(db, ctx.workspaceId, bookId, CONTINUITY_LIST_MAX + 1);
         const flagRows = await StaleFlagRepository.listOpen(db, ctx.workspaceId, bookId, CONTINUITY_LIST_MAX + 1);
         const { standing } = await standingStaleFlags(db, ctx.workspaceId, flagRows.slice(0, CONTINUITY_LIST_MAX));
+        // Reasoning roadmap I4: the latest explained run's subjects and pairs (one run's rows: its finish deleted the rest).
+        const selectionRows = await ContinuitySelectionRepository.subjectsForBook(db, ctx.workspaceId, bookId, CONTINUITY_LIST_MAX + 1);
+        const selectionRunId = selectionRows[0]?.runId ?? null;
+        const selectionShown = selectionRows.slice(0, CONTINUITY_LIST_MAX).filter((r) => r.runId === selectionRunId);
+        const selectionPairRows = selectionRunId ? await ContinuitySelectionRepository.pairsForRun(db, ctx.workspaceId, bookId, selectionRunId, SELECTION_PAIRS_PER_RUN_MAX + 1) : [];
+        const selectionPairs = selectionPairRows.slice(0, SELECTION_PAIRS_PER_RUN_MAX);
+        const selectionElementOf = (key: string): string => key.slice(key.indexOf(':') + 1);
 
         // Names of every element the lists mention, in one read.
         const threadsShown = threadRows.slice(0, CONTINUITY_LIST_MAX);
@@ -259,6 +296,7 @@ export async function getContinuityPage(ctx: WorkspaceRequestContext, bookId: st
             ...proposalsShown.map((p) => p.subjectElementId),
             ...later.rows.flatMap((r) => [r.question.elementId, r.question.pairElementId]),
             ...standing.flatMap((f) => [f.elementId, f.upstreamElementId]),
+            ...selectionShown.map((r) => selectionElementOf(r.subjectKey)),
         ].filter((x): x is string => !!x);
         const names = new Map((await BibleElementRepository.listByIds(db, ctx.workspaceId, bookId, [...new Set(elementIds)])).map((e) => [e.id, e.name] as const));
 
@@ -327,6 +365,26 @@ export async function getContinuityPage(ctx: WorkspaceRequestContext, bookId: st
                 unpaidSetup: !linksCut && isUnpaidSetup(thread, mine),
             };
         };
+        // Reasoning roadmap I4: each pair's two facts as they stand now (one read; a gone or superseded fact reads null).
+        const selectionStatements = await ContinuityFactRepository.liveStatements(db, ctx.workspaceId, [...new Set(selectionPairs.flatMap((p) => [p.newFactId, p.oldFactId]))]);
+        const selectionFact = (id: string): SelectionFactView | null => {
+            const statement = selectionStatements.get(id);
+            return statement === undefined ? null : { id, statement };
+        };
+        const known = new Set<string>(SELECTION_REASONS);
+        const selectionSubjects: SelectionSubjectView[] = selectionShown.map((r) => ({
+            subjectKey: r.subjectKey,
+            elementId: selectionElementOf(r.subjectKey),
+            elementName: names.get(selectionElementOf(r.subjectKey)) ?? null,
+            newFacts: r.newFacts,
+            factsSent: r.factsSent,
+            factsOmitted: r.factsOmitted,
+            pairsShown: r.pairsShown,
+            pairsOmitted: r.pairsOmitted,
+            reasons: r.reasons.filter((x): x is SelectionReason => known.has(x)),
+            pairsCut: r.pairsCut,
+            pairs: selectionPairs.filter((p) => p.subjectKey === r.subjectKey).map((p) => ({ newFact: selectionFact(p.newFactId), oldFact: selectionFact(p.oldFactId), shown: p.shown })),
+        }));
         const resolvedRows = await DraftMismatchRepository.recentlySettled(db, ctx.workspaceId, bookId, RECENTLY_RESOLVED_DAYS, RECENTLY_RESOLVED_MAX + 1);
         const settings = await ContinuitySettingsRepository.find(db, ctx.workspaceId, bookId);
         const reading = await SceneDraftReadRepository.progressForBook(db, ctx.workspaceId, bookId);
@@ -423,6 +481,11 @@ export async function getContinuityPage(ctx: WorkspaceRequestContext, bookId: st
                 },
             },
             settings: { deepReadsDraft: settings?.deepReadsDraft ?? false },
+            selection: {
+                checkedAt: selectionShown[0]?.createdAt.toISOString() ?? null,
+                subjects: selectionSubjects,
+                truncated: selectionRows.length > CONTINUITY_LIST_MAX || selectionPairRows.length > SELECTION_PAIRS_PER_RUN_MAX,
+            },
         };
     });
 }

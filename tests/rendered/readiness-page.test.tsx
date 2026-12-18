@@ -237,6 +237,7 @@ describe('dropping a promise on purpose (the Continuity page)', () => {
             recentlyResolved: { items: [], days: 30, truncated: false },
         },
         settings: { deepReadsDraft: false },
+        selection: { checkedAt: null, subjects: [], truncated: false },
     });
     const mountContinuity = (threads: ThreadView[]) =>
         render(

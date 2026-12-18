@@ -1911,6 +1911,26 @@
                 "INTERNAL": "failed; it is tried again tomorrow"
             }
         },
+        "selection": {
+            "title": "Why these facts were checked together",
+            "intro": "From the check of {when}. When an entry holds more facts than one check can read, the check reads its new facts and, beside each, the older facts it could contradict, then the newest of the rest.",
+            "introUndated": "When an entry holds more facts than one check can read, the check reads its new facts and, beside each, the older facts it could contradict, then the newest of the rest.",
+            "subjectGone": "An entry no longer in the bible",
+            "facts": "New facts: {fresh}. Facts checked: {sent}; left out: {omitted}.",
+            "pairsCount": "Pairs checked side by side: {shown}; found but not checked side by side: {omitted}.",
+            "reasons": {
+                "NEW_FACTS_CUT": "More facts were new than one check holds: only the newest of them were checked this time.",
+                "NO_WITNESS": "No older fact shared a topic with the new ones, so the rest of the check was the newest of the older facts."
+            },
+            "pairsLabel": "Facts checked together for {subject}",
+            "newFact": "New",
+            "oldFact": "Older",
+            "shown": "Checked side by side",
+            "cut": "Cut for length",
+            "unavailable": "This fact is no longer in the book.",
+            "pairsCut": "Only the first pairs of this night are listed here.",
+            "truncated": "More was checked together than this page lists."
+        },
         "facts": {
             "when": "when: {from} {to}",
             "originElement": "From your bible: {element} (version {version})",

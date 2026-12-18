@@ -13,7 +13,7 @@
  */
 import { Prisma, type PrismaClient } from '@prisma/client';
 import type { PrismaTx } from '@/lib/db/rls-middleware';
-import type { ContinuityOutcome, ContinuityRunStatus } from '@/lib/continuity/vocabulary';
+import type { ContinuityOutcome, ContinuityRunStatus, SelectionReason } from '@/lib/continuity/vocabulary';
 
 type Db = PrismaTx;
 
@@ -144,6 +144,59 @@ export const ContinuityRunRepository = {
     async addCost(db: Db, workspaceId: string, id: string, costMicroUsd: number): Promise<void> {
         if (costMicroUsd <= 0) return;
         await db.continuityRun.updateMany({ where: { workspaceId, id }, data: { costMicroUsd: { increment: BigInt(Math.round(costMicroUsd)) } } });
+    },
+};
+
+// ─── Why the deep calls held what they did (reasoning roadmap I4) ──
+
+/** One oversized subject's selection, as the run's finish stores it: ids, codes and counts only. */
+export interface SelectionSubjectInsert {
+    subjectKey: string;
+    newFacts: number;
+    factsSent: number;
+    factsOmitted: number;
+    pairsShown: number;
+    pairsOmitted: number;
+    reasons: SelectionReason[];
+    pairsCut: boolean;
+}
+
+/** One witness pair the selector placed, and whether the answered call held both of its facts. */
+export interface SelectionPairInsert {
+    subjectKey: string;
+    newFactId: string;
+    oldFactId: string;
+    shown: boolean;
+}
+
+const SELECTION_SUBJECT_SELECT = { runId: true, subjectKey: true, newFacts: true, factsSent: true, factsOmitted: true, pairsShown: true, pairsOmitted: true, reasons: true, pairsCut: true, createdAt: true } as const satisfies Prisma.ContinuitySelectionSubjectSelect;
+export type SelectionSubjectRow = Prisma.ContinuitySelectionSubjectGetPayload<{ select: typeof SELECTION_SUBJECT_SELECT }>;
+const SELECTION_PAIR_SELECT = { subjectKey: true, newFactId: true, oldFactId: true, shown: true } as const satisfies Prisma.ContinuitySelectionPairSelect;
+export type SelectionPairRow = Prisma.ContinuitySelectionPairGetPayload<{ select: typeof SELECTION_PAIR_SELECT }>;
+
+export const ContinuitySelectionRepository = {
+    /**
+     * The run's selection replaces the book's: every EARLIER run's rows are deleted, then this run's written (none, for
+     * a run whose answered calls held no oversized subject). Called by the run's finish, in its transaction, only for a
+     * run that made a deep call the model answered.
+     */
+    async replace(db: Db, workspaceId: string, bookId: string, runId: string, data: { subjects: readonly SelectionSubjectInsert[]; pairs: readonly SelectionPairInsert[]; at: Date }): Promise<void> {
+        await db.continuitySelectionPair.deleteMany({ where: { workspaceId, bookId, runId: { not: runId } } });
+        await db.continuitySelectionSubject.deleteMany({ where: { workspaceId, bookId, runId: { not: runId } } });
+        if (data.subjects.length > 0) {
+            await db.continuitySelectionSubject.createMany({ data: data.subjects.map((s) => ({ ...s, reasons: [...s.reasons], workspaceId, bookId, runId, createdAt: data.at })) });
+        }
+        if (data.pairs.length > 0) {
+            await db.continuitySelectionPair.createMany({ data: data.pairs.map((p) => ({ ...p, workspaceId, bookId, runId, createdAt: data.at })) });
+        }
+    },
+    /** The book's stored subjects (its latest explained run's), by key. Bounded; the caller asks one more to know a cut. */
+    async subjectsForBook(db: Db, workspaceId: string, bookId: string, take: number): Promise<SelectionSubjectRow[]> {
+        return db.continuitySelectionSubject.findMany({ where: { workspaceId, bookId }, orderBy: [{ subjectKey: 'asc' }, { id: 'asc' }], take, select: SELECTION_SUBJECT_SELECT });
+    },
+    /** A run's stored pairs, by subject. Bounded; the caller asks one more to know a cut. */
+    async pairsForRun(db: Db, workspaceId: string, bookId: string, runId: string, take: number): Promise<SelectionPairRow[]> {
+        return db.continuitySelectionPair.findMany({ where: { workspaceId, bookId, runId }, orderBy: [{ subjectKey: 'asc' }, { newFactId: 'asc' }, { oldFactId: 'asc' }], take, select: SELECTION_PAIR_SELECT });
     },
 };
 
@@ -305,6 +358,15 @@ export const ContinuityFactRepository = {
         if (ids.length === 0) return new Set();
         const rows = await db.storyFact.findMany({ where: { workspaceId, id: { in: [...ids] }, supersededAt: null }, take: ids.length, select: { id: true } });
         return new Set(rows.map((r) => r.id));
+    },
+    /**
+     * Reasoning roadmap I4: the statements of these facts that are still live (a superseded or deleted fact is absent, so
+     * the page says it is no longer available). One read, bounded by the ids asked.
+     */
+    async liveStatements(db: Db, workspaceId: string, ids: readonly string[]): Promise<Map<string, string>> {
+        if (ids.length === 0) return new Map();
+        const rows = await db.storyFact.findMany({ where: { workspaceId, id: { in: [...ids] }, supersededAt: null }, take: ids.length, select: { id: true, statement: true } });
+        return new Map(rows.map((r) => [r.id, r.statement] as const));
     },
     /** A proposal's explanation (the fact the author wrote resolving it). */
     async explanationsFor(db: Db, workspaceId: string, proposalIds: readonly string[]): Promise<Map<string, { id: string; statement: string }>> {

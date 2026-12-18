@@ -19,6 +19,8 @@
  *     and on each thread the scenes confirmed to plant and pay it off, an unpaid setup marked;
  *   • entries that may be stale, each with "Grill me on what changed" (an
  *     interview scoped to the entry, the change as its context) and Dismiss;
+ *   • reasoning roadmap I4: on the nightly card, why the latest night checked an oversized entry's facts together
+ *     (`SelectionExplanation`: counts, reasons, and each witness pair as its facts stand now; read-only);
  *   • D35 addendum A: the book's continuity settings — whether the nightly deep
  *     check reads the draft too (off by default; it spends the same nightly
  *     budget), with a sentence saying so.
@@ -53,6 +55,7 @@ import type { FactProposalDecision } from '@/lib/facts/vocabulary';
 import { CODE_SETUP_DEFAULTS, interviewSetupQuery } from '@/lib/interview/setup';
 import type { FactProposalView, ProposalFactView } from '@/lib/sources/api-client';
 import { DraftAgainstBible } from './DraftAgainstBible';
+import { SelectionExplanation } from './SelectionExplanation';
 
 export interface ContinuityPageProps {
     workspaceSlug: string;
@@ -522,6 +525,7 @@ export function ContinuityPage({ workspaceSlug, book, initial, canEdit }: Contin
                             {page.backfill.notRead > 0 ? ` ${t('backfill.notRead', { count: page.backfill.notRead })}` : ''}
                         </p>
                     ) : null}
+                    <SelectionExplanation selection={page.selection} />
                 </Card>
 
                 <Card className="space-y-tight p-default" aria-labelledby="continuity-settings-title">

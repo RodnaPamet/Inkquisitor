@@ -40,7 +40,7 @@ import { seedAiCall, seedReservation } from '../helpers/ai-calls';
 import { seedStoryMap } from '../helpers/canvas';
 import { seedSourceLibrary } from '../helpers/sources';
 import { seedFactLayer } from '../helpers/facts';
-import { seedContinuity } from '../helpers/continuity';
+import { seedContinuity, seedSelection } from '../helpers/continuity';
 import { seedInterrogation } from '../helpers/interrogation';
 import { seedDraftAgainstBible, seedManuscript, seedPartStyleSheet, seedProseChecks } from '../helpers/manuscript';
 import { seedExports, withTempStorageRoot } from '../helpers/exports';
@@ -314,6 +314,9 @@ beforeAll(async () => {
     // Continuity (4.2): a thread by hand and one proposed, a stale flag, a nightly run and its state.
     await seedContinuity(workspaceCtx(a), aBook.bookId, 'rls-a');
     await seedContinuity(workspaceCtx(b), bBook.bookId, 'rls-b');
+    // Reasoning roadmap I4: an oversized subject explained (a subject row and a witness pair).
+    await seedSelection(workspaceCtx(a), aBook.bookId, 'Selma');
+    await seedSelection(workspaceCtx(b), bBook.bookId, 'Selma');
     // Book-level interrogation (4.3): a stress test and its weak point, a gap hunt, a compaction.
     await seedInterrogation(workspaceCtx(a), aBook.bookId, aInterview.sessionId, 'rls-a');
     await seedInterrogation(workspaceCtx(b), bBook.bookId, bInterview.sessionId, 'rls-b');
