@@ -96,6 +96,8 @@ const LIST_QUERY_INDEXES: readonly ListQueryIndex[] = [
     { model: 'ContinuityRun', fields: ['workspaceId', 'bookId', 'createdAt'], justification: 'a book’s nightly runs, newest first (Phase 4.2: the Continuity page’s last run)' },
     { model: 'ContinuitySelectionSubject', fields: ['workspaceId', 'bookId', 'subjectKey'], justification: 'the Continuity page’s explanation: a book’s explained subjects by key (reasoning roadmap I4)' },
     { model: 'ContinuitySelectionPair', fields: ['workspaceId', 'bookId', 'runId', 'subjectKey'], justification: 'the explained run’s witness pairs, by subject (reasoning roadmap I4)' },
+    { model: 'ContinuityExplanationDismissal', fields: ['workspaceId', 'bookId', 'subjectKey', 'contentKey'], justification: 'which of the shown explanations the author dismissed, by subject and content key (reasoning roadmap I4.H): the unique key' },
+    { model: 'ContinuityExplanationDismissal', fields: ['workspaceId', 'bookId', 'createdAt'], justification: 'a book’s oldest dismissals, dropped past the bound (reasoning roadmap I4.H)' },
     { model: 'StoryThread', fields: ['workspaceId', 'bookId', 'updatedAt'], justification: 'a book’s threads, most recently changed first (Phase 4.2: the Continuity page)' },
     { model: 'StoryThread', fields: ['workspaceId', 'bookId', 'state', 'createdAt'], justification: 'a book’s open threads, oldest first (Phase 4.2: what a bible fact extraction is shown)' },
     { model: 'StoryThreadProposal', fields: ['workspaceId', 'bookId', 'status', 'createdAt'], justification: 'a book’s pending thread proposals, newest first (Phase 4.2: the Continuity page)' },

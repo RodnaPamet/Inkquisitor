@@ -81,6 +81,7 @@ model User {
   threadsUpdated          StoryThread[]          @relation("StoryThreadUpdatedBy")
   threadProposalDecisions StoryThreadProposal[]  @relation("StoryThreadProposalDecidedBy")
   staleFlagsDismissed     StaleFlag[]            @relation("StaleFlagDismissedBy")
+  explanationsDismissed   ContinuityExplanationDismissal[] @relation("ContinuityExplanationDismissedBy")
   stressTestsRequested    StressTest[]           @relation("StressTestRequestedBy")
   gapHuntsRun             GapHunt[]              @relation("GapHuntCreatedBy")
   /// Phase 6.3: material answers, versions and per-agent query letters, and the workspace's author bio.

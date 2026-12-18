@@ -70,6 +70,11 @@ export const SELECTION_PAIRS_PER_RUN_MAX = 600;
 export const SELECTION_REASONS = ['NEW_FACTS_CUT', 'NO_WITNESS'] as const;
 export type SelectionReason = (typeof SELECTION_REASONS)[number];
 /**
+ * Reasoning roadmap I4.H: the explanation dismissals a book keeps at most; past it the oldest go first (an explanation
+ * whose dismissal went shows again). Far past what one night explains (at most `CONTINUITY_LIST_MAX` subjects).
+ */
+export const EXPLANATION_DISMISSALS_PER_BOOK_MAX = 2_000;
+/**
  * Confirmed plant / pay-off links the Continuity page reads for the threads it shows (5.3; 5.H-b, issue #75 item 3:
  * one more is read, so a cut is named — `threads.linksCut` — and no thread is called an unpaid setup on a cut read).
  */

@@ -198,6 +198,48 @@ export const ContinuitySelectionRepository = {
     async pairsForRun(db: Db, workspaceId: string, bookId: string, runId: string, take: number): Promise<SelectionPairRow[]> {
         return db.continuitySelectionPair.findMany({ where: { workspaceId, bookId, runId }, orderBy: [{ subjectKey: 'asc' }, { newFactId: 'asc' }, { oldFactId: 'asc' }], take, select: SELECTION_PAIR_SELECT });
     },
+    /** I4.H: the book's stored explanation of one subject (its latest explained run's row), or null. */
+    async subjectOfBook(db: Db, workspaceId: string, bookId: string, subjectKey: string): Promise<SelectionSubjectRow | null> {
+        return db.continuitySelectionSubject.findFirst({ where: { workspaceId, bookId, subjectKey }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: SELECTION_SUBJECT_SELECT });
+    },
+    /** I4.H: one subject's stored pairs in a run. Bounded; the caller asks one more to know a cut. */
+    async pairsForSubject(db: Db, workspaceId: string, bookId: string, runId: string, subjectKey: string, take: number): Promise<SelectionPairRow[]> {
+        return db.continuitySelectionPair.findMany({ where: { workspaceId, bookId, runId, subjectKey }, orderBy: [{ newFactId: 'asc' }, { oldFactId: 'asc' }], take, select: SELECTION_PAIR_SELECT });
+    },
+};
+
+/**
+ * Reasoning roadmap I4.H: the explanations the author dismissed — a subject's order key and the keyed hash of what it
+ * explained (`explanationContentKey`), never a row of the explanation, which the next answered run replaces.
+ */
+export const ContinuityExplanationDismissalRepository = {
+    /**
+     * Record a dismissal; a repeat is a no-op (INSERT … ON CONFLICT DO NOTHING: two clicks at once never race to a
+     * unique violation). Past `max` the book's oldest go first. Returns whether a row was written.
+     */
+    async dismiss(db: Db, workspaceId: string, bookId: string, data: { subjectKey: string; contentKey: string; dismissedById: string; max: number }): Promise<boolean> {
+        const written = await db.continuityExplanationDismissal.createMany({ data: [{ workspaceId, bookId, subjectKey: data.subjectKey, contentKey: data.contentKey, dismissedById: data.dismissedById }], skipDuplicates: true });
+        const count = await db.continuityExplanationDismissal.count({ where: { workspaceId, bookId } });
+        if (count > data.max) {
+            const oldest = await db.continuityExplanationDismissal.findMany({ where: { workspaceId, bookId }, select: { id: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: count - data.max });
+            await db.continuityExplanationDismissal.deleteMany({ where: { workspaceId, id: { in: oldest.map((o) => o.id) } } });
+        }
+        return written.count > 0;
+    },
+    /** Which of these (subject, content) keys the book dismissed, as `subjectKey\u0000contentKey`. One read, by the unique key. */
+    async dismissedOf(db: Db, workspaceId: string, bookId: string, keys: ReadonlyArray<{ subjectKey: string; contentKey: string }>): Promise<Set<string>> {
+        if (keys.length === 0) return new Set();
+        const rows = await db.continuityExplanationDismissal.findMany({
+            where: { workspaceId, bookId, OR: keys.map((k) => ({ subjectKey: k.subjectKey, contentKey: k.contentKey })) },
+            select: { subjectKey: true, contentKey: true },
+            take: keys.length,
+        });
+        return new Set(rows.map((r) => `${r.subjectKey}\u0000${r.contentKey}`));
+    },
+    /** Every dismissal of the book goes (the explanations show again). Returns how many. */
+    async clear(db: Db, workspaceId: string, bookId: string): Promise<number> {
+        return (await db.continuityExplanationDismissal.deleteMany({ where: { workspaceId, bookId } })).count;
+    },
 };
 
 /** What discovery hands the dispatcher: ids only. */

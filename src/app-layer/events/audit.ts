@@ -120,6 +120,9 @@ export type AuditAction =
     | 'STORY_THREAD_DELETED'
     | 'STORY_THREAD_PROPOSAL_DECIDED'
     | 'STALE_FLAG_DISMISSED'
+    /** Reasoning roadmap I4.H: an explanation of the nightly check dismissed, or every dismissal of a book cleared. */
+    | 'CONTINUITY_EXPLANATION_DISMISSED'
+    | 'CONTINUITY_EXPLANATION_DISMISSALS_CLEARED'
     // Phase 4.3 (D29): book-level interrogation.
     | 'STRESS_TEST_REQUESTED'
     | 'STRESS_TEST_FINISHED'

@@ -2,11 +2,14 @@
  * "Why these facts were checked together" on the Continuity page (reasoning roadmap I4): the latest night's oversized
  * subjects, their counts and reasons worded from codes, and each witness pair as its facts stand now — a pair the
  * budget cut is marked cut, a fact gone says so, a cut list says so, and with no subject there is no section at all.
- * Read-only: a reader sees it as an editor does. Rendered on the page itself, so the wiring is held too.
+ * I4.H: an editor dismisses a subject's explanation (and shows the dismissed ones again); a reader sees the explanation
+ * and the count of dismissed ones, and no control. Rendered on the page itself, so the wiring is held too.
  */
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { axe } from 'jest-axe';
 import { Toaster } from 'sonner';
+
+jest.mock('next-intl', () => jest.requireActual<typeof import('../helpers/next-intl-plural')>('../helpers/next-intl-plural').pluralNextIntl());
 
 jest.mock('next/navigation', () => ({
     useRouter: () => ({ push: jest.fn(), refresh: jest.fn(), replace: jest.fn(), back: jest.fn(), forward: jest.fn(), prefetch: jest.fn() }),
@@ -83,7 +86,7 @@ function mount(data: PageData, canEdit = true) {
 }
 
 it('explains each subject: counts, reasons in words, pairs side by side or cut, and a fact gone', async () => {
-    const { container } = mount(page({ checkedAt: '2026-12-18T02:30:00.000Z', subjects: [SUBJECT], truncated: true }));
+    const { container } = mount(page({ checkedAt: '2026-12-18T02:30:00.000Z', subjects: [SUBJECT], truncated: true, dismissed: 0 }));
     const section = screen.getByTestId('continuity-selection');
     expect(within(section).getByRole('heading', { name: 'Why these facts were checked together' })).toBeInTheDocument();
     const subject = within(section).getByTestId('selection-subject');
@@ -107,7 +110,7 @@ it('explains each subject: counts, reasons in words, pairs side by side or cut, 
 });
 
 it('names an entry gone from the bible, and a reader sees the same explanation (no control to act on)', () => {
-    mount(page({ checkedAt: null, subjects: [{ ...SUBJECT, elementName: null, pairsCut: false, reasons: ['NO_WITNESS'] }], truncated: false }), false);
+    mount(page({ checkedAt: null, subjects: [{ ...SUBJECT, elementName: null, pairsCut: false, reasons: ['NO_WITNESS'] }], truncated: false, dismissed: 0 }), false);
     const section = screen.getByTestId('continuity-selection');
     expect(within(section).getByText('An entry no longer in the bible')).toBeInTheDocument();
     expect(within(section).getByTestId('selection-reason')).toHaveTextContent('No older fact shared a topic');
@@ -116,7 +119,53 @@ it('names an entry gone from the bible, and a reader sees the same explanation (
 });
 
 it('shows no section when no subject was too large for one check', () => {
-    mount(page({ checkedAt: null, subjects: [], truncated: false }));
+    mount(page({ checkedAt: null, subjects: [], truncated: false, dismissed: 0 }));
     expect(screen.queryByTestId('continuity-selection')).toBeNull();
     expect(screen.getByTestId('continuity-nightly')).toBeInTheDocument();
+});
+
+describe('dismissing an explanation (I4.H)', () => {
+    let fetchMock: jest.Mock;
+    const calls = () => fetchMock.mock.calls.map(([url, init]) => ({ url: url as string, method: (init as RequestInit | undefined)?.method ?? 'GET', body: (init as RequestInit | undefined)?.body ?? null }));
+    const answer = (body: unknown) => ({ ok: true, status: 200, json: async () => body });
+
+    beforeEach(() => {
+        fetchMock = jest.fn(async (url: string, init?: RequestInit) => {
+            if ((init?.method ?? 'GET') === 'GET') return answer(page({ checkedAt: '2026-12-18T02:30:00.000Z', subjects: [], truncated: false, dismissed: 1 }));
+            return answer(init?.method === 'DELETE' ? { cleared: 1 } : { subjectKey: SUBJECT.subjectKey, dismissed: true });
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+    });
+
+    it('an editor dismisses one subject by its key, and the page then counts it dismissed', async () => {
+        const { container } = mount(page({ checkedAt: '2026-12-18T02:30:00.000Z', subjects: [SUBJECT], truncated: false, dismissed: 0 }));
+        expect(screen.queryByTestId('continuity-selection-dismissed')).toBeNull();
+        const button = within(screen.getByTestId('selection-subject')).getByRole('button', { name: 'Dismiss the explanation for Ada <b>Locke</b>' });
+        expect(await axe(container)).toHaveNoViolations();
+        fireEvent.click(button);
+        await waitFor(() => expect(screen.getByTestId('continuity-selection-dismissed')).toBeInTheDocument());
+        expect(calls()[0]).toEqual({ url: '/api/w/ada/books/book_1/continuity/explanations/dismissals', method: 'POST', body: JSON.stringify({ subjectKey: 'CHARACTER:el_ada' }) });
+        expect(screen.queryByTestId('selection-subject')).toBeNull();
+        expect(screen.getByTestId('continuity-selection-dismissed')).toHaveTextContent('1 explanation dismissed');
+    });
+
+    it('with every subject dismissed the section stands, and an editor shows them again', async () => {
+        const { container } = mount(page({ checkedAt: '2026-12-18T02:30:00.000Z', subjects: [], truncated: false, dismissed: 2 }));
+        const dismissed = screen.getByTestId('continuity-selection-dismissed');
+        expect(dismissed).toHaveTextContent('2 explanations dismissed');
+        expect(await axe(container)).toHaveNoViolations();
+        fireEvent.click(within(dismissed).getByRole('button', { name: 'Show them again' }));
+        await waitFor(() => expect(calls().some((c) => c.method === 'DELETE')).toBe(true));
+        expect(calls().find((c) => c.method === 'DELETE')).toEqual({ url: '/api/w/ada/books/book_1/continuity/explanations/dismissals', method: 'DELETE', body: null });
+    });
+
+    it('a reader sees the explanation and the count, and no control to dismiss or show again', async () => {
+        const { container } = mount(page({ checkedAt: '2026-12-18T02:30:00.000Z', subjects: [SUBJECT], truncated: false, dismissed: 1 }), false);
+        const section = screen.getByTestId('continuity-selection');
+        expect(within(section).getByTestId('selection-subject')).toBeInTheDocument();
+        expect(within(section).getByTestId('continuity-selection-dismissed')).toHaveTextContent('1 explanation dismissed');
+        expect(within(section).queryByRole('button')).toBeNull();
+        expect(await axe(container)).toHaveNoViolations();
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
 });

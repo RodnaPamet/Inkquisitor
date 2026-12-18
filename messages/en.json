@@ -1929,7 +1929,13 @@
             "cut": "Cut for length",
             "unavailable": "This fact is no longer in the book.",
             "pairsCut": "Only the first pairs of this night are listed here.",
-            "truncated": "More was checked together than this page lists."
+            "truncated": "More was checked together than this page lists.",
+            "dismiss": "Dismiss",
+            "dismissLabel": "Dismiss the explanation for {subject}",
+            "dismissed": "Explanation dismissed. It shows again when a later night checks other facts together.",
+            "dismissedCount": "{count, plural, one {# explanation dismissed: it shows again when a later night checks other facts together.} other {# explanations dismissed: each shows again when a later night checks other facts together.}}",
+            "showDismissed": "Show them again",
+            "shownAgain": "Dismissed explanations are shown again."
         },
         "facts": {
             "when": "when: {from} {to}",
@@ -2085,7 +2091,9 @@
             "SETTINGS_INVALID": "Those settings are not valid.",
             "QUOTE_GONE": "The scene no longer says the sentence this link cites. Reject it, or wait for tonight's reading of the scene as it now stands.",
             "DROP_REASON_REQUIRED": "Say why this thread is dropped.",
-            "DROP_REASON_NOT_DROPPED": "Only a dropped thread says why it was dropped."
+            "DROP_REASON_NOT_DROPPED": "Only a dropped thread says why it was dropped.",
+            "EXPLANATION_NOT_FOUND": "That explanation is no longer on the page. Reload to see the latest night.",
+            "EXPLANATION_INVALID": "That explanation is not valid."
         },
         "draft": {
             "title": "Draft vs bible",
