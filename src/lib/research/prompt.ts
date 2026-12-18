@@ -28,7 +28,7 @@ import { definePrompt, type AuthorDataBlock, type PromptTemplate } from '@/lib/a
 
 export const GATHER_PROMPT_VERSION = 'research-gather.2.6.0';
 export const FINDINGS_PROMPT_VERSION = 'research-findings.2.6.1';
-export const FIT_PROMPT_VERSION = 'research-fit.5.1.1';
+export const FIT_PROMPT_VERSION = 'research-fit.5.1.2';
 /** The run's prompt version: all three, recorded on the run (rule 9). */
 export const RESEARCH_PROMPT_VERSION = `research.5.1.0+${GATHER_PROMPT_VERSION}+${FINDINGS_PROMPT_VERSION}+${FIT_PROMPT_VERSION}`;
 
@@ -112,7 +112,7 @@ export const FIT_PROMPT: Readonly<PromptTemplate> = definePrompt({
         '- Every proposal cites the findings it is drawn from by ref (f1, f2, ...), and gives a short rationale: how the finding bears on this entry.',
         '- A value is a bible note about facts and their bearing on the story, in plain sentences supported by the cited findings (and, for an UPDATE, the value already there). Never a scene, never dialogue, never prose for the book.',
         '- A value, a new element\'s summary and a scene note are checked word by word against the findings they cite: most of each sentence\'s meaningful words, and every capitalised word, must appear in those findings, or the proposal is discarded. Write them in the findings\' own words, with no framing of your own. A NEW_ELEMENT\'s name is spelt exactly as a cited finding names it.',
-        '- Scenes of the manuscript are shown when the research is for chapters or scenes: each has a ref (s1, s2, ...), its title, its chapter and the opening of its text. A SCENE_NOTE proposal (sceneRef set; elementId, fieldKey and the new-element members null) is a short note to the author saying how a finding bears on that scene: a fact to check, a detail that would be accurate, a mistake to avoid.',
+        '- Scenes of the manuscript are shown when the research is for chapters or scenes: each has a ref (s1, s2, ...), its title, its chapter and the opening of its text. A SCENE_NOTE proposal (sceneRef set; elementId, fieldKey and the new-element members null) is a short note to the author giving the facts from the findings that bear on that scene: each sentence states one fact in the cited finding\'s own words ("Coal barges paid a toll at every lock."). A sentence of your own advice or comment ("That would suit the chapter.") is in no finding and discards the note.',
         '- A scene note is about the facts, in plain sentences supported by the cited findings. Never write prose for the scene, never rewrite or continue it, never write dialogue or narration: the author writes the book.',
         '- Every proposal that is not a SCENE_NOTE has sceneRef null.',
         '- When a finding fits no entry, list it under noFit with a one-sentence reason.',
