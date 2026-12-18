@@ -12,7 +12,7 @@ import { definePrompt, type AuthorDataBlock, type PromptTemplate } from '@/lib/a
 import { FACT_OBJECT_RULE, FACT_PREDICATE_GUIDE, FACT_QUOTE_RULE } from './predicate-guide';
 import { FACT_PREDICATES } from './vocabulary';
 
-export const EXTRACT_PROMPT_VERSION = 'source-facts.4.0.2';
+export const EXTRACT_PROMPT_VERSION = 'source-facts.4.0.3';
 export const EXTRACT_PROMPT_ID = 'sources.extract-facts';
 export const EXTRACT_PURPOSE = 'sources.extract-facts';
 

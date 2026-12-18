@@ -97,15 +97,21 @@ const CAPITALISED = /\p{Lu}[\p{Ll}'’-]{2,}/gu;
 
 /** A capitalised word (a name) past the first word of a sentence that the material does not hold, folded. */
 export function inventsName(text: string, material: string): boolean {
+    return inventedNames(text, material).length > 0;
+}
+
+/** The capitalised words past a sentence's first that the material does not hold (`inventsName`'s reasons). */
+export function inventedNames(text: string, material: string): string[] {
     const folded = ` ${normaliseText(material).replace(/[^\p{L}\p{N}]+/gu, ' ')} `;
+    const out: string[] = [];
     for (const sentence of text.split(/(?<=[.!?:;])\s+/)) {
         const words = sentence.trim().split(/\s+/).slice(1).join(' ');
         for (const m of words.matchAll(CAPITALISED)) {
             const word = normaliseText(m[0]).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-            if (word !== '' && !folded.includes(` ${word} `) && !folded.includes(` ${word.replace(/s$/, '')} `)) return true;
+            if (word !== '' && !folded.includes(` ${word} `) && !folded.includes(` ${word.replace(/s$/, '')} `)) out.push(m[0]);
         }
     }
-    return false;
+    return out;
 }
 
 export function validateWeakPoints(raw: unknown, input: { shown: ReadonlyMap<string, ShownRef>; text: string }): WeakPointValidation {

@@ -226,6 +226,9 @@ export function researchDetailOf(result: Pick<ResearchStepsResult, 'sources' | '
     const fr = codes(m.findingRefusals);
     if (fr) parts.push(`finding refusals ${fr}`);
     parts.push(`proposals ${ops || 'none'}`);
+    // The template field each ADD / UPDATE targets (a key of the set's synthetic template, never text).
+    const fields = [...new Set(result.proposals.flatMap((p) => ('fieldKey' in p && typeof p.fieldKey === 'string' ? [`${p.operation}:${p.fieldKey}`] : [])))].sort();
+    if (fields.length > 0) parts.push(`to ${fields.join(',')}`);
     const pr = codes(m.fitRefusals);
     if (pr) parts.push(`fit refusals ${pr}`);
     if (result.noFit.size > 0) parts.push(`no fit for ${result.noFit.size}`);

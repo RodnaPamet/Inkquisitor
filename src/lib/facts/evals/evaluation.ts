@@ -225,7 +225,7 @@ export async function modelBibleFactsAnswers(extractor: FactExtractor): Promise<
     const answers: BibleFactsRecord['answers'] = [];
     for (const c of bibleFactCases) {
         const { sent } = caseEntry(c);
-        const existing = c.existing.map((e) => ({ predicate: e.predicate, statement: e.statement, storyTimeFrom: e.storyTimeFrom, storyTimeTo: e.storyTimeTo }));
+        const existing = c.existing.map((e) => ({ predicate: e.predicate, statement: e.statement, objectLiteral: e.objectLiteral, storyTimeFrom: e.storyTimeFrom, storyTimeTo: e.storyTimeTo }));
         const r = await extractor.extract({ data: bibleFactBlocks({ text: sent, subjects: c.subjects, existing, bookNames: c.bookNames, openThreads: openThreadsOf(c) }), bookId: null });
         answers.push({ caseId: c.id, facts: r.ok ? r.output : { facts: [] } });
     }

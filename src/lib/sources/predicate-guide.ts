@@ -16,6 +16,7 @@ export const FACT_PREDICATE_GUIDE: readonly string[] = [
     '- RELATIONSHIP: how someone stands towards another person, group or place ("loved Thomas", "has run the station for six years"). MEMBERSHIP: who belongs to a group or who may join it.',
     '- AGE; POSSESSION (what someone owns or carries); KNOWLEDGE (what someone knows or believes); POWER_BASE (what a group\'s power rests on); RULE (a law of the world or of a place); OTHER when none fits.',
     '- One fact for each thing stated: a sentence that gives an occupation and a relationship is two facts, never one EVENT.',
+    '- A sentence that says where someone was while something happened also gives a LOCATION fact ("spent the night on Deck Nine": LOCATION "Deck Nine"), beside the EVENT when the happening matters.',
 ];
 
 /** How a fact's quote and statement go together, as the validators check them (`groundSentence` against the quote alone). */

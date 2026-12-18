@@ -30,7 +30,7 @@ import { FACT_OBJECT_RULE, FACT_PREDICATE_GUIDE } from '@/lib/sources/predicate-
 import { FACT_PREDICATES } from '@/lib/sources/vocabulary';
 import { OPEN_THREADS_SHOWN_MAX, THREAD_KINDS } from '@/lib/continuity/vocabulary';
 
-export const BIBLE_FACTS_PROMPT_VERSION = 'bible-facts.4.2.2';
+export const BIBLE_FACTS_PROMPT_VERSION = 'bible-facts.4.2.3';
 export const BIBLE_FACTS_PROMPT_ID = 'facts.bible-extract';
 export const BIBLE_FACTS_PURPOSE = 'facts.bible-extract';
 
@@ -68,9 +68,9 @@ export const BIBLE_FACTS_PROMPT: Readonly<PromptTemplate> = definePrompt({
         '- The "existing-facts" block lists facts already recorded about the subject, numbered. For each new fact, list in "contradicts" the numbers of the existing facts it CONTRADICTS: only when the new fact and the existing fact cannot both be true at the same story time.',
         '- A changed detail of the same thing is a contradiction ("is twelve" against "is thirteen"; "lives in Harrow" against "lives in the capital"). Two different things are not ("wants to cross the river" and "wants revenge" can both be true), and neither are facts at different story times.',
         '- Do not list an existing fact the new fact merely repeats. An empty list when it contradicts none.',
-        '- When the entry repeats an existing fact unchanged, still list it, with the predicate shown in its brackets and its statement copied word for word: the product recognises a repeat by them.',
+        '- When the entry repeats an existing fact unchanged, still list it, with the predicate shown in its brackets, its statement copied word for word and its object copied as shown (an empty string for "none"): the product recognises a repeat by all three.',
         '## Threads',
-        `- Also list the story threads the entry sets up, in "threads": a PROMISE (something set up for the reader to be paid off later: a vow, a looming danger, a mystery the story owes an answer to), a CLUE (a detail planted for the reader to piece together), or an OPEN_QUESTION (something the author has left undecided or unanswered). Kinds: ${THREAD_KINDS.join(', ')}.`,
+        `- Also list the story threads the entry sets up, in "threads": a PROMISE (something set up for the reader to be paid off later: a vow, a looming danger, a mystery the story owes an answer to), a CLUE (a detail planted for the reader to piece together: something hidden, kept secretly or out of place, a mark left behind), or an OPEN_QUESTION (something the author has left undecided or unanswered). Kinds: ${THREAD_KINDS.join(', ')}.`,
         '- title: the thread in a few words, using the entry\'s own words; quote: the shortest exact words of the entry that set it up, copied character for character from one line.',
         `- The "open-threads" block, when present, lists the book's open threads, numbered from 1 (at most ${OPEN_THREADS_SHOWN_MAX}). When the entry pays off a promise, reveals a clue or answers a question listed there, give its number in "paysOff" with the same kind, and quote the words that pay it off. Otherwise paysOff is 0.`,
         '- Only threads the entry plainly sets up or pays off; an empty list when it does neither.',
@@ -85,6 +85,8 @@ export const BIBLE_FACTS_PROMPT: Readonly<PromptTemplate> = definePrompt({
 export interface ShownFact {
     readonly predicate: string;
     readonly statement: string;
+    /** Its object, shown so a repeat can copy it: the claim key holds the object (`claimParts`). */
+    readonly objectLiteral?: string | null;
     readonly storyTimeFrom: string | null;
     readonly storyTimeTo: string | null;
 }
@@ -104,7 +106,7 @@ export function bibleFactBlocks(input: { text: string; subjects: readonly string
     if (input.existing.length > 0) {
         const lines = input.existing.slice(0, EXISTING_FACTS_SHOWN_MAX).map((f, i) => {
             const when = [f.storyTimeFrom, f.storyTimeTo].filter((t): t is string => !!t).join(' – ');
-            return `${i + 1}. [${f.predicate}] ${f.statement}${when ? ` (when: ${when})` : ''}`;
+            return `${i + 1}. [${f.predicate}] ${f.statement} (object: ${f.objectLiteral ? f.objectLiteral : 'none'})${when ? ` (when: ${when})` : ''}`;
         });
         blocks.push({ label: 'existing-facts', text: lines.join('\n') });
     }
