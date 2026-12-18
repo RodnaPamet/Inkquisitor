@@ -50,7 +50,6 @@ describe('a first sign-in', () => {
         expect(user!.id).toBe(res.userId);
         expect(user!.email).toBe(email); // normalised: trimmed, lower-cased
         expect(user!.name).toBe('Ada Quill');
-        expect(user!.passwordHash).toBeNull(); // never written
         expect(user!.emailVerified).not.toBeNull(); // the provider proved it
         expect(user!.accounts.map((a) => [a.provider, a.providerAccountId])).toEqual([['google', identity.providerAccountId]]);
         expect(user!.memberships).toHaveLength(1);
@@ -190,18 +189,16 @@ describe('linking across providers', () => {
         expect(b.outcome).toBe('created');
     });
 
-    it('CLAIMS an account from before whose address nobody proved: its stored hash goes and every session is signed out', async () => {
+    it('CLAIMS an account from before whose address nobody proved: every session is signed out', async () => {
         const email = uniqueEmail('claim');
-        // An account as a password sign-up left it, when there was one: an unproved address and a stored hash.
+        // An account as a password sign-up left it, when there was one: an unproved address.
         await provisionAccountWithWorkspace({ email, name: null, emailVerified: null, workspaceName: 'Claimed', method: 'test-sign-in' });
-        await prisma.user.update({ where: { email }, data: { passwordHash: 'a-hash-from-before' } });
         const before = await prisma.user.findUniqueOrThrow({ where: { email } });
         await recordNewSession({ userId: before.id, headers: null });
 
         const res = await resolveSocialSignIn(google(email), noMail);
         expect(res).toEqual({ userId: before.id, outcome: 'claimed' });
         const after = await prisma.user.findUniqueOrThrow({ where: { email } });
-        expect(after.passwordHash).toBeNull();
         expect(after.emailVerified).not.toBeNull();
         expect(after.sessionVersion).toBe(before.sessionVersion + 1);
         expect(await prisma.userSession.count({ where: { userId: before.id, revokedAt: null } })).toBe(0);

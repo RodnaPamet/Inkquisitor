@@ -929,8 +929,10 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   page shows only those, and says so when there is none). THERE IS NO PASSWORD
   PATH: no sign-up form, password sign-in, change, forgot or reset route, no
   verification email, no breach check, no lockout; never add one back without
-  an owner decision. `User.passwordHash` is still a column and NOTHING READS IT
-  (one statement clears it, in the claim below); dropping it is a later deploy.
+  an owner decision. The `passwordHash` column and the `VerificationToken`
+  table are retired (#106 item 7): out of the Prisma client and emptied by
+  migration 20261219160000, kept one release for a rollback, dropped by the
+  next deploy; never add either back to the schema.
   AN ADDRESS COUNTS ONLY WHEN ITS PROVIDER VOUCHES FOR IT
   (`oauthEmailIsVerified`: Google `email_verified === true`; Microsoft ONLY the
   `xms_edov` claim — the plain `email` on the common endpoint is settable by any
@@ -943,7 +945,7 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   its data key and the OWNER membership in ONE transaction, `emailVerified` set
   — so every account's address is proved and nothing asks "verified?". An
   account from before whose address nobody proved is CLAIMED by the first
-  vouched sign-in (stored hash cleared, every session revoked,
+  vouched sign-in (every session revoked, the address marked verified,
   ACCOUNT_CLAIMED). THE TEST SIGN-IN (`AUTH_TEST_SIGN_IN=1`, provider id
   `test-sign-in`, D13's rule: `testSignInEnabled`) signs in whoever names an
   address, with no proof: registered outside production, and in production

@@ -30,7 +30,6 @@ export const UserRepository = {
         return db.user.findUnique({ where: { id }, select: { id: true, email: true, emailVerified: true } });
     },
 
-    /** `passwordHash` is never written: the column is from before sign-in was social only, and nothing reads it. */
     create(db: Db, data: { email: string; name: string | null; emailVerified: Date | null; image?: string | null }) {
         return db.user.create({ data, select: { id: true, email: true } });
     },
@@ -49,14 +48,13 @@ export const UserRepository = {
     /**
      * A provider that vouches for the address takes over an account whose
      * address nobody proved (an account from before sign-in was social only):
-     * the stored password hash is cleared (the one statement that names the
-     * column, and it only writes), every session is signed out
-     * (`sessionVersion`), and the address is marked verified.
+     * every session is signed out (`sessionVersion`) and the address is marked
+     * verified. Its old password hash went with migration 20261219160000.
      */
     claimUnverified(db: Db, userId: string) {
         return db.user.update({
             where: { id: userId },
-            data: { passwordHash: null, emailVerified: new Date(), sessionVersion: { increment: 1 } },
+            data: { emailVerified: new Date(), sessionVersion: { increment: 1 } },
             select: { id: true },
         });
     },

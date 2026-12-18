@@ -13,10 +13,10 @@
  * LINKING. Two provider identities are the same person only when both providers vouch for the SAME address (trimmed,
  * lower-cased): the second one is linked to the first one's account. Nothing else links an identity to an account.
  *
- * AN ACCOUNT FROM BEFORE (a password sign-up, when there was one). `User.passwordHash` is still a column and NOTHING
- * READS IT; dropping it is a later deploy. Such an account's address was never proved, so the first vouched sign-in
- * for it CLAIMS the account: the stored hash is cleared (a write, never a read), every session is signed out
- * (`sessionVersion`), the address is marked verified, and ACCOUNT_CLAIMED is audited. An account whose address was
+ * AN ACCOUNT FROM BEFORE (a password sign-up, when there was one). Its password hash was cleared by migration
+ * 20261219160000 and the client no longer knows the column (#106 item 7). Such an account's address was never proved,
+ * so the first vouched sign-in for it CLAIMS the account: every session is signed out (`sessionVersion`), the address
+ * is marked verified, and ACCOUNT_CLAIMED is audited. An account whose address was
  * already proved is simply linked (ACCOUNT_LINKED).
  *
  * `provisionAccountWithWorkspace` is ONE transaction. As the owning role it creates the user (and the provider link)
