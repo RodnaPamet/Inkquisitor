@@ -6,7 +6,7 @@
  */
 import { getPacks } from '@/lib/interview/packs';
 import committed from '@/lib/interview/evals/rephrase-evaluation-record.json';
-import { checkRephraseRecord, rephraseEvalSet, STRUCTURAL_REPHRASER_ID, type RephraseRecord } from '@/lib/interview/evals/rephrase-evaluation';
+import { checkRephraseRecord, rephraseDetailOf, rephraseEvalSet, STRUCTURAL_REPHRASER_ID, type RephraseRecord } from '@/lib/interview/evals/rephrase-evaluation';
 
 const registry = getPacks();
 const record = committed as unknown as RephraseRecord;
@@ -48,5 +48,12 @@ describe('the rephrase evaluation', () => {
             output: { questions: [{ elementId: `eval-${c.id}`, targetsFieldKeys: [c.original.fieldKey], mode: 'FRONTIER', kind: c.original.kind, text: c.original.text, rationale: 'Asks it again.' }], declined: [] },
         }));
         await expect(checkRephraseRecord(r, registry)).resolves.toMatchObject({ ok: false, reason: 'BELOW_THRESHOLD' });
+    });
+});
+
+describe('why a rephrase was not asked', () => {
+    it('names the call failure, the drops by count and what was asked, never text', () => {
+        expect(rephraseDetailOf({ question: null, failure: null, failureCode: null, dropped: { NOT_THE_SAME_TARGET: 1, DUPLICATE: 2 } })).toBe('dropped DUPLICATE=2,NOT_THE_SAME_TARGET=1; asked nothing');
+        expect(rephraseDetailOf({ question: null, failure: 'PROVIDER', failureCode: 'MODEL_REFUSED', dropped: {} })).toBe('call failed PROVIDER MODEL_REFUSED; asked nothing');
     });
 });
