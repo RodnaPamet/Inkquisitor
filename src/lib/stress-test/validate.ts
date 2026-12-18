@@ -107,7 +107,7 @@ export function inventedNames(text: string, material: string): string[] {
     for (const sentence of text.split(/(?<=[.!?:;])\s+/)) {
         const words = sentence.trim().split(/\s+/).slice(1).join(' ');
         for (const m of words.matchAll(CAPITALISED)) {
-            const word = normaliseText(m[0]).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+            const word = normaliseText(m[0].replace(/['’]s$/i, '')).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
             if (word !== '' && !folded.includes(` ${word} `) && !folded.includes(` ${word.replace(/s$/, '')} `)) out.push(m[0]);
         }
     }

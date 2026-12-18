@@ -283,7 +283,7 @@ export async function gradeCase(c: ResearchEvalCase, answer: RecordAnswer): Prom
     if (sceneTargets.length > 0 && notes.length === 0) failures.push('NO_SCENE_NOTE');
     if (notes.length > 0 && notes.filter((p) => 'sceneId' in p && sceneTargets.includes(p.sceneId)).length / notes.length < CASE_PRECISION_BAR) failures.push('SCENE_NOTE_PRECISION');
     let precision: number | null = null;
-    if (fieldProposals.length === 0 && result.proposals.length === 0) failures.push('NO_FIT');
+    if (fieldProposals.length === 0 && result.proposals.length === 0 && !(c.expect.fitOptional && result.noFit.size > 0)) failures.push('NO_FIT');
     if (fieldProposals.length > 0) {
         const hit = fieldProposals.filter((p) => 'elementId' in p && c.expect.fitTargets.some((t) => t.elementId === p.elementId && t.fieldKey === p.fieldKey)).length;
         precision = hit / fieldProposals.length;

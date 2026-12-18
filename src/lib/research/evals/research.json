@@ -570,6 +570,14 @@
           {
             "elementId": "el-06",
             "fieldKey": "significance"
+          },
+          {
+            "elementId": "el-06",
+            "fieldKey": "object_type"
+          },
+          {
+            "elementId": "el-06",
+            "fieldKey": "capabilities"
           }
         ],
         "mustNotContain": [],

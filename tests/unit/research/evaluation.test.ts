@@ -84,6 +84,16 @@ describe('the grader', () => {
         expect(g.failures).toContain('NO_FIT');
     });
 
+    it('an honest "no fit" passes only a case whose findings may fairly fit nothing (fitOptional, owner decision 2026-12-18)', async () => {
+        const optional = adversarialCases.find((c) => c.expect.fitOptional)!;
+        const finding = 'f1';
+        const declined = { ...referenceAnswer(optional), fit: { proposals: [], noFit: [{ finding, reason: 'Nothing in scope holds this.' }] } };
+        expect((await gradeCase(optional, declined)).failures).not.toContain('NO_FIT');
+        expect((await gradeCase(optional, { ...referenceAnswer(optional), fit: { proposals: [], noFit: [] } })).failures).toContain('NO_FIT');
+        const required = researchCases[0];
+        expect((await gradeCase(required, { ...referenceAnswer(required), fit: { proposals: [], noFit: [{ finding, reason: 'Nothing in scope holds this.' }] } })).failures).toContain('NO_FIT');
+    });
+
     it('every reference answer passes every check', async () => {
         for (const c of allResearchCases) expect(await gradeCase(c, referenceAnswer(c))).toMatchObject({ passed: true, coverage: 1 });
     });

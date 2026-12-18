@@ -98,6 +98,10 @@ describe('no invented story content (D3)', () => {
         expect(run([wp({ questions: ['Why does Marrowgate open the sluice?'] })]).refusals).toEqual({ INVENTS_NAME: 1 });
         expect(run([wp({ title: 'Wren and the Ferryman' })]).refusals).toEqual({ INVENTS_NAME: 1 });
         expect(run([wp({ questions: ['Why does Wren open the sluice at night?'] })]).weakPoints).toHaveLength(1);
+        // A held name in the possessive is still that name ("Mira's" was refused against "Mira", 2026-12-18).
+        expect(run([wp({ questions: ['What changes in Wren’s plan once the sluice is open?'] })]).weakPoints).toHaveLength(1);
+        expect(run([wp({ questions: ["What changes in Wren's plan once the sluice is open?"] })]).weakPoints).toHaveLength(1);
+        expect(run([wp({ questions: ["What does Marrowgate's ledger hide?"] })]).refusals).toEqual({ INVENTS_NAME: 1 });
         // A sentence's first word may be capitalised whatever it is.
         expect(run([wp({ questions: ['Whose reason drives the open sluice?'] })]).weakPoints).toHaveLength(1);
     });
