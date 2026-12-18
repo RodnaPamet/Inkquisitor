@@ -401,6 +401,23 @@ function registerDefaultExecutors(): void {
         });
     });
 
+    // #43 item 1: the question dedupe rekey, resumable and bounded.
+    executorRegistry.register('question-dedupe-rekey', async () => {
+        const startedAt = new Date().toISOString();
+        const startMs = performance.now();
+        return runJob('question-dedupe-rekey', async () => {
+            const { executeQuestionDedupeRekey } = await import('@/app-layer/usecases/question-dedupe-rekey');
+            const r = await executeQuestionDedupeRekey();
+            return {
+                ...emptyResult('question-dedupe-rekey', startedAt, startMs),
+                itemsScanned: r.workspaces,
+                itemsActioned: r.rekeyedRows + r.rekeyedEditorRows,
+                itemsSkipped: r.workspacesSkipped,
+                details: { ...r },
+            };
+        });
+    });
+
     // Phase 4.H-b (D31, D32): the hourly backfill of bibles saved before 4.1, under each workspace's daily share.
     executorRegistry.register('fact-backfill', async () => {
         const startedAt = new Date().toISOString();

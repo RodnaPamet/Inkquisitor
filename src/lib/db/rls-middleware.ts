@@ -285,6 +285,11 @@ export type RlsBypassReason =
      * each workspace's rows are then read, embedded and written inside its own context.
      */
     | 'embedding-backfill-discovery'
+    /**
+     * The question dedupe rekey (#43 item 1) finding live workspaces and keeping its cursor (`JobCursor`): ids only;
+     * each workspace's questions are then read and re-keyed inside its own context.
+     */
+    | 'question-rekey-discovery'
     /** Tests exercising the bypass path or seeding rows. */
     | 'test';
 
@@ -315,6 +320,7 @@ const KNOWN_REASONS: ReadonlySet<RlsBypassReason> = new Set<RlsBypassReason>([
     'collaborator-plan',
     'restore-verification',
     'embedding-backfill-discovery',
+    'question-rekey-discovery',
     'test',
 ]);
 

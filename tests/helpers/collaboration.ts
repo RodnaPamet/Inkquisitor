@@ -3,7 +3,7 @@
  * own usecases where one writes it — an invitation (and one accepted, so a collaborator membership and its book grant),
  * a comment thread with a comment, an editor question, a share link — each carrying a caller's marker.
  */
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { createInvite, redeemInvite } from '@/app-layer/usecases/invites';
 import { createThread } from '@/app-layer/usecases/comments';
@@ -33,7 +33,7 @@ export async function seedCollaboration(
             elementId: ids.elementId,
             fieldKey: 'wound',
             text: plainLine(`An editor question ${mark}?`),
-            dedupeKey: createHash('sha256').update(`seed-${mark}`).digest('hex'),
+            dedupeTokens: ['seed', mark],
             askedById: ctx.userId,
         }),
     );

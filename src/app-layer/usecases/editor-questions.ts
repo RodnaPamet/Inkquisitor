@@ -40,7 +40,8 @@ import { plainLine } from '@/lib/bible/text';
 import { EDITOR_QUESTION_TEXT_MAX, EDITOR_QUESTIONS_PER_ROUND_MAX, EDITOR_QUEUE_MAX, isCollaboratorKind } from '@/lib/collaboration/vocabulary';
 import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors/types';
-import { dedupeTokens, questionDedupeKey } from '@/lib/interview/dedupe';
+import { dedupeTokens } from '@/lib/interview/dedupe';
+import { questionDedupeKey } from '@/lib/interview/dedupe-key';
 import { sanitiseQuestionForStorage } from '@/lib/interview/storage';
 import { bookIsWritable, requireWritableBook } from './book-writability';
 import { requireBook } from './bible-common';
@@ -166,7 +167,8 @@ export async function queueEditorQuestion(ctx: WorkspaceRequestContext, bookId: 
         if ((await EditorQuestionRepository.countQueued(db, ctx.workspaceId, sessionId)) >= EDITOR_QUEUE_MAX) {
             throw new ConflictError('The queue is full.', { reason: 'EDITOR_QUEUE_FULL', max: EDITOR_QUEUE_MAX });
         }
-        const dedupeKey = questionDedupeKey(dedupeTokens({ elementId: subject.elementId, text }, { elementNames: new Map([[subject.elementId, subject.name]]) }));
+        const tokens = dedupeTokens({ elementId: subject.elementId, text }, { elementNames: new Map([[subject.elementId, subject.name]]) });
+        const dedupeKey = questionDedupeKey(ctx.workspaceId, tokens);
         if (await EditorQuestionRepository.findQueuedByKey(db, ctx.workspaceId, sessionId, subject.elementId, dedupeKey)) {
             throw new ConflictError('That question is already queued.', { reason: 'EDITOR_QUESTION_DUPLICATE' });
         }
@@ -177,7 +179,7 @@ export async function queueEditorQuestion(ctx: WorkspaceRequestContext, bookId: 
             elementId: subject.elementId,
             fieldKey: input.fieldKey,
             text,
-            dedupeKey,
+            dedupeTokens: tokens,
             askedById: ctx.userId,
         });
         await logEvent(
@@ -244,13 +246,17 @@ export async function openEditorRound(db: PrismaTx, ctx: WorkspaceRequestContext
     // THE HARD REPETITION GATE: under the book's question lock, a question the book already holds in these words is
     // not asked, and is settled REPEAT so the queue does not hold it for ever; an element gone from scope likewise.
     await InterviewSessionRepository.lockBookQuestions(db, session.bookId);
+    // #43 item 1: each queued question's tokens are read again from its words and its element's name NOW, and keyed
+    // under the workspace's key, so a queue entry written under an older key is never compared by it.
+    const tokensOf = new Map(queued.map((q) => [q.id, dedupeTokens({ elementId: q.elementId, text: q.text }, { elementNames: new Map([[q.elementId, subjects.get(q.elementId)?.name ?? '']]) })] as const));
+    const keyOf = new Map(queued.map((q) => [q.id, questionDedupeKey(ctx.workspaceId, tokensOf.get(q.id) ?? [])] as const));
     const repeats = new Set(
-        (await QuestionRepository.findExactRepeats(db, ctx.workspaceId, session.bookId, queued.map((q) => ({ elementId: q.elementId, dedupeKey: q.dedupeKey })))).map((r) => `${r.elementId}\u0000${r.dedupeKey}`),
+        (await QuestionRepository.findExactRepeats(db, ctx.workspaceId, session.bookId, queued.map((q) => ({ elementId: q.elementId, dedupeKey: keyOf.get(q.id) ?? '' })))).map((r) => `${r.elementId}\u0000${r.dedupeKey}`),
     );
     const askable: typeof queued = [];
     for (const q of queued) {
         const subject = subjects.get(q.elementId);
-        if (!subject || !subject.fields.some((f) => f.key === q.fieldKey) || repeats.has(`${q.elementId}\u0000${q.dedupeKey}`)) {
+        if (!subject || !subject.fields.some((f) => f.key === q.fieldKey) || repeats.has(`${q.elementId}\u0000${keyOf.get(q.id) ?? ''}`)) {
             await EditorQuestionRepository.settle(db, ctx.workspaceId, q.id, 'REPEAT', now);
             continue;
         }
@@ -312,7 +318,7 @@ export async function openEditorRound(db: PrismaTx, ctx: WorkspaceRequestContext
             rationale: null,
             challengeQuote: null,
             dependsOnQuestionIds: [],
-            dedupeKey: q.dedupeKey,
+            dedupeTokens: tokensOf.get(q.id) ?? [],
             generator: 'FRONTIER',
             editorAsked: true,
         });

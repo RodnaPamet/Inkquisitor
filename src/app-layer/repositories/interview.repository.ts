@@ -14,6 +14,8 @@
  *
  * Every list is bounded by a `take` its caller chooses.
  */
+import { staleWhere } from './question-rekey.repository';
+import { questionDedupeKey, questionDedupeKeyId } from '@/lib/interview/dedupe-key';
 import type {
     AnswerStatus,
     BibleElementKind,
@@ -300,7 +302,11 @@ export interface QuestionWrite {
     rationale: string | null;
     challengeQuote: string | null;
     dependsOnQuestionIds: string[];
-    dedupeKey: string;
+    /**
+     * The question's content tokens (`dedupeTokens`). The repository stores their keyed hash under the workspace's key
+     * and the id of that key (`dedupe-key.ts`, #43 item 1), so no caller stores a key under the wrong id.
+     */
+    dedupeTokens: readonly string[];
     /** The question a rephrase replaces (Phase 2.4); absent for a round's own question. */
     replacesQuestionId?: string | null;
     /** The guard flagged the call that worded it (Phase 2.4). */
@@ -320,11 +326,24 @@ export interface QuestionWrite {
 
 export const QuestionRepository = {
     create(db: Db, workspaceId: string, data: QuestionWrite) {
-        return db.question.create({ data: { ...data, workspaceId }, select: QUESTION_SELECT });
+        const { dedupeTokens, ...rest } = data;
+        return db.question.create({
+            data: { ...rest, workspaceId, dedupeKey: questionDedupeKey(workspaceId, dedupeTokens), dedupeKeyId: questionDedupeKeyId(workspaceId) },
+            select: QUESTION_SELECT,
+        });
     },
 
     find(db: Db, workspaceId: string, sessionId: string, questionId: string) {
         return db.question.findFirst({ where: { id: questionId, workspaceId, sessionId }, select: QUESTION_SELECT });
+    },
+
+    /**
+     * Re-key one question under the workspace's current dedupe key (#43 item 1: the `question-dedupe-rekey` job), only
+     * while it is still stale: a second tick, or a concurrent one, writes nothing. Its `data` names the key columns
+     * alone.
+     */
+    async rekey(db: Db, workspaceId: string, id: string, keyId: string, dedupeKey: string): Promise<number> {
+        return (await db.question.updateMany({ where: { id, ...staleWhere(workspaceId, keyId) }, data: { dedupeKey, dedupeKeyId: keyId } })).count;
     },
 
     /**

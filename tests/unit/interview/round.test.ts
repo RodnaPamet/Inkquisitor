@@ -184,7 +184,7 @@ it('asks the book’s index for exact repeats of its candidates and of the pack 
         generator: fakeGenerator(),
         findExactRepeats: async (probes) => {
             probed.push(probes.map((p) => p.elementId));
-            return new Set(probes.map((p) => `${p.elementId}\u0000${p.dedupeKey}`));
+            return new Set(probes.map((p) => `${p.elementId}\u0000${p.tokens.join(" ")}`));
         },
     });
     expect(probed).toHaveLength(1);

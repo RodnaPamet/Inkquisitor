@@ -124,6 +124,12 @@ export type FactBackfillPayload = Record<string, never>;
 export type EmbeddingBackfillPayload = Record<string, never>;
 
 /**
+ * #43 item 1: the question dedupe rekey. No payload: it finds the rows whose dedupe key was written under a key other
+ * than their workspace's current one itself (`usecases/question-dedupe-rekey.ts`).
+ */
+export type QuestionDedupeRekeyPayload = Record<string, never>;
+
+/**
  * Phase 4.2 (D28): the nightly continuity dispatcher. No payload: it finds the
  * books changed since their last deep check itself (`usecases/continuity-dispatch.ts`).
  */
@@ -232,6 +238,7 @@ export interface JobPayloadMap {
     'stress-test': StressTestPayload;
     'fact-backfill': FactBackfillPayload;
     'embedding-backfill': EmbeddingBackfillPayload;
+    'question-dedupe-rekey': QuestionDedupeRekeyPayload;
     'prose-check': ProseCheckPayload;
     'draft-read-dispatch': DraftReadDispatchPayload;
     'draft-read': DraftReadPayload;
@@ -359,6 +366,13 @@ export const JOB_DEFAULTS: Record<JobName, JobDefaults> = {
     },
     'embedding-backfill': {
         // One attempt: the next tick is the retry, and its cursors resume where this one stopped.
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 0 },
+        removeOnComplete: 30,
+        removeOnFail: 100,
+    },
+    'question-dedupe-rekey': {
+        // One attempt: the next tick is the retry, and every row it did not reach is still stale.
         attempts: 1,
         backoff: { type: 'fixed', delay: 0 },
         removeOnComplete: 30,

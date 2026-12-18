@@ -141,8 +141,10 @@ model EditorQuestion {
   fieldKey    String
   /// The question as the collaborator wrote it (encrypted; `plainBlock`).
   text        String
-  /// The keyed dedupe key the `Question` row will carry (`questionDedupeKey`), no text.
+  /// The keyed dedupe key of its words (`questionDedupeKey`): the queue's own duplicate check, no text.
   dedupeKey   String
+  /// The id of the key `dedupeKey` was written under (`questionDedupeKeyId`, #43 item 1); NULL is the key of before.
+  dedupeKeyId String?
   /// QUEUED, ASKED, WITHDRAWN or REPEAT (`EDITOR_QUESTION_STATUSES`; CHECK).
   status      String    @default("QUEUED")
   askedById   String?
@@ -159,6 +161,7 @@ model EditorQuestion {
 
   @@unique([workspaceId, sessionId, questionId])
   @@index([workspaceId, sessionId, status, createdAt])
+  @@index([workspaceId, dedupeKeyId])
   @@index([workspaceId, bookId])
   @@index([bookId, elementId])
   @@index([askedById])

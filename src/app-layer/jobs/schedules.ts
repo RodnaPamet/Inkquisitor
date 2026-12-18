@@ -104,6 +104,16 @@ export const SCHEDULED_JOBS: readonly ScheduleDefinition[] = [
         defaultPayload: {},
     },
     {
+        // Hourly, at :43 (no other schedule's minute): the question dedupe rekey (#43 item 1). Each tick re-keys at most
+        // QUESTION_REKEY_ROWS_PER_TICK rows written under a key other than their workspace's current one (the
+        // deployment-wide key of before, or a key a master-key rotation replaced), and costs two index probes a
+        // workspace once every row is current.
+        name: 'question-dedupe-rekey',
+        pattern: '43 * * * *',
+        description: 'Key every question again under its workspace\'s current dedupe key, resumably and bounded (#43).',
+        defaultPayload: {},
+    },
+    {
         // Hourly, at :37 (no other schedule's minute): the backfill of bibles
         // saved before 4.1 (D31, D32). A tick gives at most
         // BACKFILL_ENTRIES_PER_WORKSPACE_TICK entries of a workspace an outbox

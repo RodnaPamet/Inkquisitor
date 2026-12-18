@@ -48,7 +48,7 @@ import {
     type ValidationElement,
 } from './candidates';
 import { kindsAllowed, type Dials } from './dials';
-import { dedupe, dedupeTokens, exactKey, questionDedupeKey, type AskedQuestion, type CosineThresholds, type DedupeTextContext, type DuplicateSignal, type EmbeddingNeighbour } from './dedupe';
+import { dedupe, dedupeTokens, exactKey, questionContentKey, type AskedQuestion, type CosineThresholds, type DedupeTextContext, type DuplicateSignal, type EmbeddingNeighbour } from './dedupe';
 import { refKey, type FieldRef } from './frontier';
 import { isModelRefusal } from '@/lib/model-refusal';
 import { GenerationStop, type GenerationFailureKind, type GenerationResult, type QuestionGenerator } from './generator';
@@ -132,12 +132,14 @@ export interface RoundDeps {
         neighbourTargets: ReadonlyMap<string, { elementId: string; targetsFieldKeys: readonly string[] }>;
     }>;
     /**
-     * Which of these (element, dedupe key) pairs a question of the book
-     * already holds, as `exactKey`s: the index lookup that finds an exact
+     * Which of these (element, content tokens) pairs a question of the book
+     * already holds, as `exactKey(elementId, questionContentKey(tokens))`s
+     * (the caller hashes them under the workspace's key to ask the index,
+     * `dedupe-key.ts`): the index lookup that finds an exact
      * repeat beyond the bounded read of `asked`. Asked for the round's own
      * candidates and the pack examples that could fill its gaps.
      */
-    findExactRepeats?: (probes: ReadonlyArray<{ elementId: string; dedupeKey: string }>) => Promise<ReadonlySet<string>>;
+    findExactRepeats?: (probes: ReadonlyArray<{ elementId: string; tokens: readonly string[] }>) => Promise<ReadonlySet<string>>;
     /**
      * Watches the round as it is produced (Phase 2.4: the stream the author
      * sees). It is told, and never asked: what it does cannot change the round,
@@ -615,8 +617,8 @@ export async function produceRound(input: RoundInput, deps: RoundDeps): Promise<
             const allowed = kindsAllowed(input.dials.detail);
             return (pack?.examples ?? []).filter((e) => e.keys.length === 1 && e.keys[0] === t.fieldKey && allowed.includes(e.kind)).map((e) => asCandidate(t, e));
         });
-        const probes = [...ordered, ...fallbackProbes].map((c) => ({ elementId: c.elementId, dedupeKey: questionDedupeKey(dedupeTokens(c, textCtx)) }));
-        const unique = [...new Map(probes.map((p) => [exactKey(p.elementId, p.dedupeKey), p])).values()];
+        const probes = [...ordered, ...fallbackProbes].map((c) => ({ elementId: c.elementId, tokens: dedupeTokens(c, textCtx) }));
+        const unique = [...new Map(probes.map((p) => [exactKey(p.elementId, questionContentKey(p.tokens)), p])).values()];
         if (unique.length > 0) for (const k of await deps.findExactRepeats(unique)) askedKeys.add(k);
     }
     const deduped = dedupe({
