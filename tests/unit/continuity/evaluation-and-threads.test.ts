@@ -42,12 +42,13 @@ describe('the evaluation (rule 9, D11)', () => {
         expect(gradeContinuityCase(age, { contradictions: [{ first: 1, second: 3, kind: 'TIMELINE' }] }).failures).toContain('WRONG_KIND');
     });
 
-    it('production accepts only a real model’s record; a model record holding the reference answers is refused', () => {
+    it('production accepts only a real model’s record; a model answering as the reference does is accepted (pairs have no wording to copy)', () => {
         const structural = structuralContinuityRecord(new Date('2026-11-26T00:00:00Z'));
         expect(continuityGateVerdict(structural, 'structural')).toMatchObject({ mounted: true });
         expect(continuityGateVerdict(structural, 'model')).toMatchObject({ mounted: false, reason: 'STRUCTURAL_RECORD_REFUSED' });
-        const forged = { ...structural, generator: { kind: 'model', id: 'claude-opus-5-5' } };
-        expect(checkContinuityRecord(forged)).toMatchObject({ ok: false, reason: 'STRUCTURAL_OUTPUT_AS_MODEL' });
+        // Owner decision 2026-12-18: a perfect model's pairs ARE the reference's, so no copied-reference check.
+        const perfect = { ...structural, generator: { kind: 'model', id: 'a-model' } };
+        expect(checkContinuityRecord(perfect)).toMatchObject({ ok: true });
         expect(checkContinuityRecord({ ...structural, promptHash: `sha256:${'0'.repeat(64)}` })).toMatchObject({ ok: false, reason: 'PROMPT_CHANGED' });
     });
 

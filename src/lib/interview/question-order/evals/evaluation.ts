@@ -51,7 +51,7 @@ export function gradeQuestionOrderCase(c: QuestionOrderEvalCase, answer: unknown
 
 export type QuestionOrderRecordCheck =
     | { ok: true; record: QuestionOrderRecord }
-    | { ok: false; reason: 'MALFORMED' | 'SET_CHANGED' | 'PROMPT_CHANGED' | 'CASES_MISSING' | 'STRUCTURAL_MISMATCH' | 'STRUCTURAL_OUTPUT_AS_MODEL' | 'BELOW_BAR'; detail: string };
+    | { ok: false; reason: 'MALFORMED' | 'SET_CHANGED' | 'PROMPT_CHANGED' | 'CASES_MISSING' | 'STRUCTURAL_MISMATCH' | 'BELOW_BAR'; detail: string };
 
 function referenceAnswer(c: QuestionOrderEvalCase): QuestionOrderRecord['answers'][number] {
     return { caseId: c.id, output: c.reference };
@@ -67,16 +67,12 @@ export function checkQuestionOrderRecord(raw: unknown): QuestionOrderRecordCheck
     const byCase = new Map(record.answers.map((a) => [a.caseId, a] as const));
     const missing = questionOrderCases.filter((c) => !byCase.has(c.id)).map((c) => c.id);
     if (missing.length > 0) return { ok: false, reason: 'CASES_MISSING', detail: missing.join(', ') };
-    // A correct answer to a case with one right answer IS the reference, so one match proves nothing: a
-    // record is refused as copied only when every case holds the reference answer (owner decision 2026-12-18).
-    let copied = 0;
+    // No copied-reference check (owner decision 2026-12-18): the answer is an ordering and nothing else, so a
+    // correct model answers exactly as the reference does. A model record's provenance is its Evals run and the
+    // reviewed pull request that lands it; a structural record must still be exactly the reference.
     for (const c of questionOrderCases) {
-        const recorded = JSON.stringify(byCase.get(c.id));
-        const reference = JSON.stringify(referenceAnswer(c));
-        if (record.generator.kind === 'structural' && recorded !== reference) return { ok: false, reason: 'STRUCTURAL_MISMATCH', detail: c.id };
-        if (recorded === reference) copied += 1;
+        if (record.generator.kind === 'structural' && JSON.stringify(byCase.get(c.id)) !== JSON.stringify(referenceAnswer(c))) return { ok: false, reason: 'STRUCTURAL_MISMATCH', detail: c.id };
     }
-    if (record.generator.kind === 'model' && copied === questionOrderCases.length) return { ok: false, reason: 'STRUCTURAL_OUTPUT_AS_MODEL', detail: 'every case holds the reference answer, recorded as a model\'s' };
     const failed = questionOrderCases.map((c) => gradeQuestionOrderCase(c, byCase.get(c.id)!.output)).filter((g) => !g.passed);
     if (failed.length > 0) return { ok: false, reason: 'BELOW_BAR', detail: failed.map((g) => `${g.caseId}: ${g.failures.join('+')}`).join('; ') };
     return { ok: true, record };

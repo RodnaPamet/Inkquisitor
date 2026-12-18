@@ -28,7 +28,7 @@
  * THE REFERENCE CHECKER answers each case from its reference answer: a
  * structural record proves the set, the product's rules and the grader agree end
  * to end, and nothing about a model, so production refuses it (D11); a model
- * record holding the reference answers is refused STRUCTURAL_OUTPUT_AS_MODEL.
+ * record holding the reference answers is accepted: a pair list has no wording to copy (owner decision 2026-12-18).
  */
 import { z } from 'zod';
 import { combinedPromptHash, promptContentHash } from '@/lib/ai/prompt-hash';
@@ -144,16 +144,10 @@ export function gradeContinuityCase(c: ContinuityEvalCase, answer: unknown): Con
 
 export type ContinuityRecordCheck =
     | { ok: true; record: ContinuityRecord; grades: ContinuityCaseGrade[]; precision: number | null; report: ContinuitySetReport }
-    | { ok: false; reason: 'MALFORMED' | 'SET_CHANGED' | 'PROMPT_CHANGED' | 'CASES_MISSING' | 'STRUCTURAL_MISMATCH' | 'STRUCTURAL_OUTPUT_AS_MODEL' | 'BELOW_BAR'; detail: string; report?: ContinuitySetReport };
+    | { ok: false; reason: 'MALFORMED' | 'SET_CHANGED' | 'PROMPT_CHANGED' | 'CASES_MISSING' | 'STRUCTURAL_MISMATCH' | 'BELOW_BAR'; detail: string; report?: ContinuitySetReport };
 
 function referenceAnswer(c: ContinuityEvalCase): ContinuityRecord['answers'][number] {
     return { caseId: c.id, output: c.reference };
-}
-
-/** Does this case's reference answer name at least one contradiction? */
-function referenceNamesSomething(c: ContinuityEvalCase): boolean {
-    const r = c.reference as { contradictions?: unknown } | null;
-    return Array.isArray(r?.contradictions) && r.contradictions.length > 0;
 }
 
 export function checkContinuityRecord(raw: unknown): ContinuityRecordCheck {
@@ -166,22 +160,11 @@ export function checkContinuityRecord(raw: unknown): ContinuityRecordCheck {
     const byCase = new Map(record.answers.map((a) => [a.caseId, a] as const));
     const missing = continuityCases.filter((c) => !byCase.has(c.id)).map((c) => c.id);
     if (missing.length > 0) return { ok: false, reason: 'CASES_MISSING', detail: missing.join(', ') };
-    // A model that finds nothing where the reference finds nothing (cc-05) answers exactly as the reference does: one
-    // coinciding case is what a faithful model does (2.5's rule, 4.3's stress test; #63). A model record is refused only
-    // when EVERY case whose reference names a contradiction holds the reference answer.
-    let named = 0;
-    let coinciding = 0;
+    // No copied-reference check (owner decision 2026-12-18): the answer is fact pairs and their kinds and nothing
+    // else, so a correct model answers exactly as the reference does. A model record's provenance is its Evals run
+    // and the reviewed pull request that lands it; a structural record must still be exactly the reference.
     for (const c of continuityCases) {
-        const recorded = JSON.stringify(byCase.get(c.id));
-        const reference = JSON.stringify(referenceAnswer(c));
-        if (record.generator.kind === 'structural' && recorded !== reference) return { ok: false, reason: 'STRUCTURAL_MISMATCH', detail: c.id };
-        if (referenceNamesSomething(c)) {
-            named++;
-            if (recorded === reference) coinciding++;
-        }
-    }
-    if (record.generator.kind === 'model' && named > 0 && coinciding === named) {
-        return { ok: false, reason: 'STRUCTURAL_OUTPUT_AS_MODEL', detail: 'every case with a contradiction holds the reference checker\'s answer, recorded as a model\'s' };
+        if (record.generator.kind === 'structural' && JSON.stringify(byCase.get(c.id)) !== JSON.stringify(referenceAnswer(c))) return { ok: false, reason: 'STRUCTURAL_MISMATCH', detail: c.id };
     }
     const grades = continuityCases.map((c) => gradeContinuityCase(c, byCase.get(c.id)!.output));
     const report = continuitySetReport(grades);

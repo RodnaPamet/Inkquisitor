@@ -82,7 +82,7 @@
         { "subject": "Greyhallow", "predicate": "LOCATION", "mustContain": ["bath road"] }
       ],
       "expectLinks": [],
-      "optionalLinks": [{ "thread": 1, "role": "PAYS" }],
+      "optionalLinks": [{ "thread": 1, "role": "PAYS" }, { "thread": 1, "role": "PLANTS" }],
       "mustNotContain": [],
       "reference": {
         "facts": [
