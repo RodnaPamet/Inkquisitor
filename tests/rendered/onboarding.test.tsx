@@ -286,17 +286,23 @@ describe('the sign-in panel (sign-in is social only)', () => {
 });
 
 describe('unsubscribe', () => {
-    it('unsubscribes on opening the link, and the same page turns it back on', async () => {
+    it('unsubscribes on opening the link, and sends the person to Settings to turn it back on (#106 item 3)', async () => {
         window.history.replaceState(null, '', '/unsubscribe#t=signed.token');
-        let subscribed = false;
-        const { requests } = mockFetch({ 'POST /api/email/unsubscribe': () => ({ json: { category: 'WEEKLY_PROGRESS', subscribed } }) });
+        const { requests } = mockFetch({ 'POST /api/email/unsubscribe': () => ({ json: { category: 'WEEKLY_PROGRESS', subscribed: false } }) });
         render(<Unsubscribe />);
         expect(await screen.findByTestId('unsubscribe-done')).toHaveTextContent('You will no longer get this email: Weekly progress.');
-        expect(requests[0]).toEqual({ method: 'POST', url: '/api/email/unsubscribe', body: { token: 'signed.token', subscribed: false } });
-        subscribed = true;
-        await userEvent.setup().click(screen.getByRole('button', { name: 'Turn it back on' }));
-        await waitFor(() => expect(screen.getByTestId('unsubscribe-done')).toHaveAttribute('data-subscribed', 'true'));
-        expect(requests[1].body).toEqual({ token: 'signed.token', subscribed: true });
+        expect(screen.getByTestId('unsubscribe-done')).toHaveTextContent('To turn it back on, sign in and open Settings → Email.');
+        expect(requests).toEqual([{ method: 'POST', url: '/api/email/unsubscribe', body: { token: 'signed.token' } }]);
+        // No undo on the page: the link only ever turns an email off.
+        expect(screen.queryByRole('button')).toBeNull();
+        expect(screen.getByRole('link', { name: 'Open Inkquisitor' })).toHaveAttribute('href', '/');
+    });
+
+    it('says an expired link has expired, not that it is broken', async () => {
+        window.history.replaceState(null, '', '/unsubscribe#t=signed.token');
+        mockFetch({ 'POST /api/email/unsubscribe': { status: 400, json: { error: { message: 'x', details: { reason: 'TOKEN_EXPIRED' } } } } });
+        render(<Unsubscribe />);
+        expect(await screen.findByTestId('unsubscribe-expired')).toHaveTextContent('This link has expired');
     });
 
     it('says a link without a valid token does not work', async () => {

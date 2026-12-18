@@ -2991,8 +2991,10 @@ the guard refused is passed over at once and counted there too. The
   days and template labels: no title, summary, value, answer or workspace name; links open `/`. Widening what an
   email may carry is an owner decision, and `privacy-sinks.test.ts` holds the mail to exactly this. The unsubscribe
   token travels in the URL FRAGMENT and is POSTed in a body; only the RFC 8058 `List-Unsubscribe` URL carries it in
-  its query. Unsubscribe (`signUnsubscribe`: HMAC over user and category under a data-key subkey) is one click, no
-  sign-in, one category, and reversible with the same link. Categories, statuses, reasons and tour steps are TEXT
+  its query. Unsubscribe (`signUnsubscribe`: HMAC over user, category and an expiry under a data-key subkey) is one click, no
+  sign-in, one category, and ONLY EVER TURNS AN EMAIL OFF: the link works `UNSUBSCRIBE_LINK_LIFETIME_DAYS` (365)
+  from the email, then refuses `TOKEN_EXPIRED`, and turning an email back on is Settings → Email, signed in (issue
+  #106 item 3, owner decision 2026-12-18). Categories, statuses, reasons and tour steps are TEXT
   codes held by CHECKs, never enums. `EMAILS=off` queues and sends nothing (`jest.setup.js` sets it). An E2E spec
   that is not about onboarding signs up with `signUp` (which skips it); `signUpToWelcome` stays on the page; both go
   in through the test sign-in's form.

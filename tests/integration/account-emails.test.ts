@@ -10,7 +10,7 @@
 import { prisma } from '@/lib/db';
 import type { UserRequestContext } from '@/app-layer/context';
 import { getAccountEmailStatus, runAccountEmail } from '@/app-layer/usecases/account-email';
-import { getEmailPreferences, setEmailPreference, setPreferenceByToken } from '@/app-layer/usecases/email-preferences';
+import { getEmailPreferences, setEmailPreference, unsubscribeByToken } from '@/app-layer/usecases/email-preferences';
 import { LIFECYCLE_CURSOR, LIFECYCLE_MEMBERS_PER_TICK, LIFECYCLE_WEEK_SETTLE_MS, dispatchWorkspace, runLifecycleEmail, runLifecycleEmailDispatch } from '@/app-layer/usecases/lifecycle-email';
 import { LifecycleEmailRepository } from '@/app-layer/repositories/lifecycle-email.repository';
 import { lifecycleMembersCursorName } from '@/app-layer/repositories/job-cursor.repository';
@@ -23,7 +23,7 @@ import { signUnsubscribe } from '@/lib/email/unsubscribe-token';
 import { REMINDER_ELEMENT_NAME_MAX, REMINDER_IDLE_DAYS, lastFullWeek } from '@/lib/email/vocabulary';
 import { ZodError } from 'zod';
 import { NextRequest } from 'next/server';
-import { GET as unsubscribeGet } from '@/app/api/email/unsubscribe/route';
+import { GET as unsubscribeGet, POST as unsubscribePost } from '@/app/api/email/unsubscribe/route';
 import { AppError } from '@/lib/errors/types';
 import type { EmailMessage } from '@/lib/mailer';
 import { getTemplate } from '@/lib/bible/templates';
@@ -106,28 +106,38 @@ describe('email preferences and unsubscribe', () => {
         await setEmailPreference(ctx, { category: 'WEEKLY_PROGRESS', subscribed: true });
 
         const token = signUnsubscribe({ userId: account.userId, category: 'SESSION_REMINDER' });
-        expect(await setPreferenceByToken(token, false)).toEqual({ category: 'SESSION_REMINDER', subscribed: false });
+        expect(await unsubscribeByToken(token)).toEqual({ category: 'SESSION_REMINDER', subscribed: false });
         expect((await getEmailPreferences(ctx)).preferences).toEqual([
             { category: 'SESSION_REMINDER', subscribed: false, isDefault: false },
             { category: 'WEEKLY_PROGRESS', subscribed: true, isDefault: false },
         ]);
-        // The same link undoes it.
-        expect(await setPreferenceByToken(token, true)).toEqual({ category: 'SESSION_REMINDER', subscribed: true });
+        // A second click changes nothing and answers the same; the link never turns the email back on (#106 item 3).
+        expect(await unsubscribeByToken(token)).toEqual({ category: 'SESSION_REMINDER', subscribed: false });
+        const res = await unsubscribePost(
+            new NextRequest('https://app.example/api/email/unsubscribe', { method: 'POST', body: JSON.stringify({ token, subscribed: true }), headers: { 'content-type': 'application/json' } }),
+            { params: Promise.resolve({}) },
+        );
+        expect(res.status).toBe(400);
+        expect((await getEmailPreferences(ctx)).preferences[0]).toEqual({ category: 'SESSION_REMINDER', subscribed: false, isDefault: false });
 
         const audit = await prisma.auditLog.findMany({ where: { workspaceId: account.workspaceId, action: 'EMAIL_PREFERENCE_CHANGED' } });
-        expect(audit.map((a) => (a.detailsJson as { via: string }).via).sort()).toEqual(['link', 'link', 'settings', 'settings']);
+        expect(audit.map((a) => (a.detailsJson as { via: string }).via).sort()).toEqual(['link', 'settings', 'settings']);
     });
 
     it('refuses a forged or malformed token, an unknown category, and writes nothing for an account that is gone', async () => {
         const account = await createAccount();
         const token = signUnsubscribe({ userId: account.userId, category: 'WEEKLY_PROGRESS' });
         for (const bad of [`${token}x`, 'a.b', '', 42, null]) {
-            expect(await refusal(setPreferenceByToken(bad, false))).toMatchObject({ status: 400, details: { reason: 'TOKEN_INVALID' } });
+            expect(await refusal(unsubscribeByToken(bad))).toMatchObject({ status: 400, details: { reason: 'TOKEN_INVALID' } });
         }
         await expect(setEmailPreference(userCtx(account.userId), { category: 'MARKETING', subscribed: true })).rejects.toBeInstanceOf(ZodError);
         const ghost = signUnsubscribe({ userId: 'user_that_never_was', category: 'WEEKLY_PROGRESS' });
-        expect(await refusal(setPreferenceByToken(ghost, false))).toMatchObject({ status: 400, details: { reason: 'TOKEN_INVALID' } });
+        expect(await refusal(unsubscribeByToken(ghost))).toMatchObject({ status: 400, details: { reason: 'TOKEN_INVALID' } });
         expect(await prisma.emailPreference.count({ where: { userId: 'user_that_never_was' } })).toBe(0);
+        // A genuine link past its year is refused by name and changes nothing.
+        const old = signUnsubscribe({ userId: account.userId, category: 'WEEKLY_PROGRESS' }, new Date(Date.now() - 366 * 24 * 60 * 60 * 1000));
+        expect(await refusal(unsubscribeByToken(old))).toMatchObject({ status: 400, details: { reason: 'TOKEN_EXPIRED' } });
+        expect(await prisma.emailPreference.count({ where: { userId: account.userId } })).toBe(0);
     });
 });
 
@@ -313,7 +323,7 @@ describe('lifecycle emails', () => {
         const { account } = await idleAuthor();
         const now = later();
         const { claimed } = await dispatchWorkspace(account.workspaceId, now);
-        await setPreferenceByToken(signUnsubscribe({ userId: account.userId, category: 'SESSION_REMINDER' }), false);
+        await unsubscribeByToken(signUnsubscribe({ userId: account.userId, category: 'SESSION_REMINDER' }));
         const mail = recorder();
         expect(await runLifecycleEmail({ workspaceId: account.workspaceId, emailId: claimed[0] }, { ...mail, now })).toBe('UNSUBSCRIBED');
         expect(mail.sent).toEqual([]);
@@ -355,7 +365,7 @@ describe('lifecycle emails', () => {
 
     it('sends a weekly note of counts for a week with activity, and none for a week without', async () => {
         const { account } = await idleAuthor({ weekly: true });
-        await setPreferenceByToken(signUnsubscribe({ userId: account.userId, category: 'SESSION_REMINDER' }), false);
+        await unsubscribeByToken(signUnsubscribe({ userId: account.userId, category: 'SESSION_REMINDER' }));
         // Next week, last week is this one: the book and the character made above are its activity.
         const nextWeek = new Date(Date.now() + 7 * DAY);
         const { claimed } = await dispatchWorkspace(account.workspaceId, nextWeek);
@@ -373,7 +383,7 @@ describe('lifecycle emails', () => {
 
     it('checks the ledger first: a member\'s week is counted once, and a week with nothing to report is recorded so (issue #106 item 1)', async () => {
         const { account } = await idleAuthor({ weekly: true });
-        await setPreferenceByToken(signUnsubscribe({ userId: account.userId, category: 'SESSION_REMINDER' }), false);
+        await unsubscribeByToken(signUnsubscribe({ userId: account.userId, category: 'SESSION_REMINDER' }));
         // Two weeks on, last week held nothing of theirs (everything above was saved this week). Seen an hour past its
         // end, the week can no longer change.
         const week = lastFullWeek(new Date(Date.now() + 14 * DAY));
@@ -400,7 +410,7 @@ describe('lifecycle emails', () => {
 
         // A week WITH something to report is claimed once and not counted again either (the ledger first).
         const busy = await idleAuthor({ weekly: true });
-        await setPreferenceByToken(signUnsubscribe({ userId: busy.account.userId, category: 'SESSION_REMINDER' }), false);
+        await unsubscribeByToken(signUnsubscribe({ userId: busy.account.userId, category: 'SESSION_REMINDER' }));
         const busyWeek = lastFullWeek(new Date(Date.now() + 7 * DAY));
         const counted = jest.spyOn(LifecycleEmailRepository, 'progress');
         try {

@@ -3643,9 +3643,9 @@
             "title": "Email preferences",
             "working": "One moment…",
             "done": "You will no longer get this email: {category}.",
-            "undone": "Turned back on: {category}.",
-            "undo": "Turn it back on",
+            "backOn": "To turn it back on, sign in and open Settings → Email.",
             "invalid": "This link does not work. You can change your email preferences in Settings.",
+            "expired": "This link has expired: unsubscribe links work for a year. Sign in and open Settings → Email to change your email preferences.",
             "toApp": "Open Inkquisitor"
         }
     },

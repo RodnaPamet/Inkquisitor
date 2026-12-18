@@ -16,8 +16,10 @@ import {
 } from '@/lib/email/vocabulary';
 import { hasProgress, reminderElementName, sessionReminderEmail, weeklyProgressEmail, welcomeEmail } from '@/lib/email/templates';
 import { EMAIL_PATHS, unsubscribeLinks } from '@/lib/email/links';
-import { signUnsubscribe, verifyUnsubscribe } from '@/lib/email/unsubscribe-token';
-import { ACCOUNT_EMAIL_KINDS, REMINDER_ELEMENT_NAME_MAX } from '@/lib/email/vocabulary';
+import { createHmac } from 'node:crypto';
+import { checkUnsubscribe, signUnsubscribe, verifyUnsubscribe } from '@/lib/email/unsubscribe-token';
+import { deriveSubkey } from '@/lib/security/encryption';
+import { ACCOUNT_EMAIL_KINDS, REMINDER_ELEMENT_NAME_MAX, UNSUBSCRIBE_LINK_LIFETIME_DAYS } from '@/lib/email/vocabulary';
 
 const DAY = 24 * 60 * 60 * 1000;
 const at = (iso: string) => new Date(iso);
@@ -77,6 +79,26 @@ describe('the unsubscribe token', () => {
         expect(verifyUnsubscribe(payload)).toBeNull();
         expect(verifyUnsubscribe(`${token}.x`)).toBeNull();
         for (const bad of [undefined, null, 1, '', '.', 'a.b', 'x'.repeat(600)]) expect(verifyUnsubscribe(bad)).toBeNull();
+    });
+
+    it('works for a year from the email and is then refused as expired, never as forged (#106 item 3)', () => {
+        const sentAt = new Date('2026-01-10T12:00:00Z');
+        const token = signUnsubscribe({ userId: 'user_1', category: 'WEEKLY_PROGRESS' }, sentAt);
+        const day = 24 * 60 * 60 * 1000;
+        expect(UNSUBSCRIBE_LINK_LIFETIME_DAYS).toBe(365);
+        expect(checkUnsubscribe(token, new Date(sentAt.getTime() + 364 * day))).toEqual({ ok: true, claims: { userId: 'user_1', category: 'WEEKLY_PROGRESS' } });
+        expect(checkUnsubscribe(token, new Date(sentAt.getTime() + 365 * day - 1000))).toMatchObject({ ok: true });
+        expect(checkUnsubscribe(token, new Date(sentAt.getTime() + 365 * day))).toEqual({ ok: false, reason: 'TOKEN_EXPIRED' });
+        expect(verifyUnsubscribe(token, new Date(sentAt.getTime() + 400 * day))).toBeNull();
+        // A forged token is invalid whatever the date: the expiry is only read once the signature holds.
+        const [payload, sig] = token.split('.');
+        expect(checkUnsubscribe(`${payload}.${sig.slice(0, -1)}${sig.endsWith('A') ? 'B' : 'A'}`, sentAt)).toEqual({ ok: false, reason: 'TOKEN_INVALID' });
+    });
+
+    it('refuses a token signed under the old domain, which carried no expiry', () => {
+        const payload = Buffer.from(JSON.stringify(['user_1', 'SESSION_REMINDER']), 'utf8').toString('base64url');
+        const old = `${payload}.${createHmac('sha256', deriveSubkey('inkquisitor-email-unsubscribe/1')).update(payload, 'utf8').digest('base64url')}`;
+        expect(checkUnsubscribe(old)).toEqual({ ok: false, reason: 'TOKEN_INVALID' });
     });
 
     it('names its category, so a reminder link never reaches the weekly note', () => {

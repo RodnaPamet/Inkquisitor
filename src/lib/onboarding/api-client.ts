@@ -40,8 +40,7 @@ export const onboardingApi = {
 export const accountEmailApi = {
     setPreference: (category: LifecycleEmailCategory, subscribed: boolean) =>
         bibleFetch<{ preferences: EmailPreferenceView[] }>(ACCOUNT_EMAIL_API.preferences, { method: 'PUT', body: { category, subscribed } }),
-    unsubscribe: (token: string, subscribed: boolean) =>
-        bibleFetch<{ category: LifecycleEmailCategory; subscribed: boolean }>(ACCOUNT_EMAIL_API.unsubscribe, { method: 'POST', body: { token, subscribed } }),
+    unsubscribe: (token: string) => bibleFetch<{ category: LifecycleEmailCategory; subscribed: false }>(ACCOUNT_EMAIL_API.unsubscribe, { method: 'POST', body: { token } }),
 };
 
 /** The token the unsubscribe link carries in its fragment (`#t=…`), or null. Never read from the query. */
