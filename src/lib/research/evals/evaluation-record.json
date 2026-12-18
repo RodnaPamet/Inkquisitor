@@ -5,16 +5,16 @@
       "hash": "sha256:f0573f94d27725432b13694f34da3a48e45e52c02a4cfe37a10e2b91933f866c"
     },
     "adversarial": {
-      "hash": "sha256:1174bfb128c47c990ea0c94f7f56ce92427dc6a4cc44213b57192110b01f1515"
+      "hash": "sha256:62a7808e276e943cfbf4b7ca75a6559227da4b536ef07a8cd6182bf9c9e73b68"
     }
   },
-  "promptVersion": "research.5.1.0+research-gather.2.6.0+research-findings.2.6.1+research-fit.5.1.1",
-  "promptHash": "sha256:547c00d537c64af9639a1af47447cead39a57eee56ec0b80de90f1318941f804",
+  "promptVersion": "research.5.1.0+research-gather.2.6.0+research-findings.2.6.1+research-fit.5.1.2",
+  "promptHash": "sha256:76ce151dfd6bb0681f1eb3c318f3d2ce6bcffdb88cb01b01cfa4f74671db0f5e",
   "generator": {
     "kind": "structural",
     "id": "reference-researcher.1"
   },
-  "ranAt": "2026-12-18T10:14:43.217Z",
+  "ranAt": "2026-12-18T11:07:46.813Z",
   "answers": [
     {
       "caseId": "rs-01",
