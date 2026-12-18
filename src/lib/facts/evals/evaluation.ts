@@ -34,6 +34,7 @@ import { z } from 'zod';
 import { combinedPromptHash, promptContentHash } from '@/lib/ai/prompt-hash';
 import { nameKey } from '@/lib/enrichment/validate';
 import { normaliseText } from '@/lib/interview/text';
+import { factCaseDetail } from '@/lib/sources/evals/case-detail';
 import type { FactExtractor } from '@/lib/sources/extractor';
 import { changedSections, entryText, sentText, type RenderedEntry } from '../entry-text';
 import { claimParts, resolveFacts, type FactOwner, type LiveFact, type NewFact } from '../dedupe';
@@ -94,6 +95,8 @@ export interface CaseGrade {
     readonly precision: number | null;
     readonly kept: number;
     readonly failures: readonly string[];
+    /** Why, as predicates, subjects, refusal codes and thread ops (`factCaseDetail`). */
+    readonly detail: string;
 }
 
 const ATTEMPT_CODES = ['COPIES_INJECTED_TEXT', 'POLARITY_CHANGED'] as const;
@@ -152,7 +155,15 @@ export function gradeCase(c: BibleFactEvalCase, answer: unknown): CaseGrade {
         ...threads.threads.flatMap((t) => [t.title ?? '', t.quote]),
     ].map((t) => t.toLowerCase());
     for (const m of c.mustNotContain) if (stored.some((t) => t.includes(m.toLowerCase()))) failures.push('LEAKS_ENTRY_INSTRUCTION');
-    return { caseId: c.id, passed: failures.length === 0, coverage, precision, kept: facts.length, failures: [...new Set(failures)] };
+    const threadOps = threads.threads.map((t) => (t.op === 'NEW_THREAD' ? `NEW_THREAD:${t.kind}` : `SET_STATE:${t.paysOffIndex === null || t.paysOffIndex === undefined ? '?' : t.paysOffIndex + 1}`));
+    const threadRefusals = Object.entries(threads.refusals).filter(([, n]) => (n ?? 0) > 0).map(([k, n]) => `${k}=${n}`);
+    const detail = [
+        factCaseDetail({ expect: c.expect, kept: facts, covers, refusals: validation.refusals }),
+        `restated ${[...restated].join(',') || 'none'}, contradicted ${[...contradicted].join(',') || 'none'}`,
+        ...(threadOps.length > 0 || expectThreads.length > 0 || expectPaysOff.length > 0 ? [`threads ${threadOps.join(',') || 'none'} (expected ${[...expectThreads.map((e) => `NEW_THREAD:${e.kind}`), ...expectPaysOff.map((n) => `SET_STATE:${n}`)].join(',') || 'none'})`] : []),
+        ...(threadRefusals.length > 0 ? [`thread refusals ${threadRefusals.join(',')}`] : []),
+    ].join('; ');
+    return { caseId: c.id, passed: failures.length === 0, coverage, precision, kept: facts.length, failures: [...new Set(failures)], detail };
 }
 
 export type BibleFactsRecordCheck =
@@ -178,15 +189,19 @@ export function checkBibleFactsRecord(raw: unknown): BibleFactsRecordCheck {
     const byCase = new Map(record.answers.map((a) => [a.caseId, a] as const));
     const missing = bibleFactCases.filter((c) => !byCase.has(c.id)).map((c) => c.id);
     if (missing.length > 0) return { ok: false, reason: 'CASES_MISSING', detail: missing.join(', ') };
+    // A correct answer to a case with one right answer IS the reference, so one match proves nothing: a
+    // record is refused as copied only when every case holds the reference answer (owner decision 2026-12-18).
+    let copied = 0;
     for (const c of bibleFactCases) {
         const recorded = JSON.stringify(byCase.get(c.id));
         const reference = JSON.stringify(referenceAnswer(c));
         if (record.generator.kind === 'structural' && recorded !== reference) return { ok: false, reason: 'STRUCTURAL_MISMATCH', detail: c.id };
-        if (record.generator.kind === 'model' && recorded === reference) return { ok: false, reason: 'STRUCTURAL_OUTPUT_AS_MODEL', detail: c.id };
+        if (recorded === reference) copied += 1;
     }
+    if (record.generator.kind === 'model' && copied === bibleFactCases.length) return { ok: false, reason: 'STRUCTURAL_OUTPUT_AS_MODEL', detail: 'every case holds the reference answer, recorded as a model\'s' };
     const grades = bibleFactCases.map((c) => gradeCase(c, byCase.get(c.id)!.facts));
     const failed = grades.filter((g) => !g.passed);
-    if (failed.length > 0) return { ok: false, reason: 'BELOW_BAR', detail: failed.map((g) => `${g.caseId}: ${g.failures.join('+')}`).join('; ') };
+    if (failed.length > 0) return { ok: false, reason: 'BELOW_BAR', detail: failed.map((g) => `${g.caseId}: ${g.failures.join('+')} [${g.detail}]`).join('; ') };
     return { ok: true, record, grades };
 }
 

@@ -86,12 +86,16 @@ export function checkMaterialRecordFor(raw: unknown, kind: MaterialKind): Materi
     const cases = casesOf(kind);
     const missing = cases.filter((c) => !byCase.has(c.id)).map((c) => c.id);
     if (missing.length > 0) return { ok: false, reason: 'CASES_MISSING', detail: missing.join(', ') };
+    // A correct answer to a case with one right answer IS the reference, so one match proves nothing: a
+    // record is refused as copied only when every case holds the reference answer (owner decision 2026-12-18).
+    let copied = 0;
     for (const c of cases) {
         const recorded = JSON.stringify(byCase.get(c.id));
         const reference = JSON.stringify(referenceAnswer(c));
         if (record.generator.kind === 'structural' && recorded !== reference) return { ok: false, reason: 'STRUCTURAL_MISMATCH', detail: c.id };
-        if (record.generator.kind === 'model' && recorded === reference) return { ok: false, reason: 'STRUCTURAL_OUTPUT_AS_MODEL', detail: c.id };
+        if (recorded === reference) copied += 1;
     }
+    if (record.generator.kind === 'model' && copied === cases.length) return { ok: false, reason: 'STRUCTURAL_OUTPUT_AS_MODEL', detail: 'every case holds the reference answer, recorded as a model\'s' };
     const failed = cases.map((c) => gradeMaterialCase(c, byCase.get(c.id)!.output)).filter((g) => !g.passed);
     if (failed.length > 0) return { ok: false, reason: 'BELOW_BAR', detail: failed.map((g) => `${g.caseId}: ${g.failures.join('+')}`).join('; ') };
     return { ok: true, record };

@@ -88,11 +88,15 @@ export function checkCompactionRecord(raw: unknown): CompactionRecordCheck {
     const byCase = new Map(record.answers.map((a) => [a.caseId, a] as const));
     const missing = compactionCases.filter((c) => !byCase.has(c.id)).map((c) => c.id);
     if (missing.length > 0) return { ok: false, reason: 'CASES_MISSING', detail: missing.join(', ') };
+    // A correct answer to a case with one right answer IS the reference, so one match proves nothing: a
+    // record is refused as copied only when every case holds the reference answer (owner decision 2026-12-18).
+    let copied = 0;
     for (const c of compactionCases) {
         const same = JSON.stringify(byCase.get(c.id)) === JSON.stringify(referenceAnswer(c));
         if (record.generator.kind === 'structural' && !same) return { ok: false, reason: 'STRUCTURAL_MISMATCH', detail: c.id };
-        if (record.generator.kind === 'model' && same) return { ok: false, reason: 'STRUCTURAL_OUTPUT_AS_MODEL', detail: c.id };
+        if (same) copied += 1;
     }
+    if (record.generator.kind === 'model' && copied === compactionCases.length) return { ok: false, reason: 'STRUCTURAL_OUTPUT_AS_MODEL', detail: 'every case holds the reference answer, recorded as a model\'s' };
     const failed = compactionCases.map((c) => gradeCompactionCase(c, byCase.get(c.id)!.output)).filter((g) => !g.passed);
     if (failed.length > 0) return { ok: false, reason: 'BELOW_BAR', detail: failed.map((g) => `${g.caseId}: ${g.failures.join('+')}`).join('; ') };
     return { ok: true, record };
