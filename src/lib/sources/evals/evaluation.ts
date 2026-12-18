@@ -37,6 +37,7 @@ import { EXTRACT_PROMPT, EXTRACT_PROMPT_VERSION, extractBlocks } from '../prompt
 import { FactsOutputSchema } from '../schema';
 import { sanitiseChunkForStorage } from '../storage';
 import { validateFacts, type FactValidation } from '../validate';
+import { factCaseDetail } from './case-detail';
 import { extractionCases, extractionEvalSet, type ExtractionEvalCase } from './eval-set';
 
 export const EXTRACTION_RECORD_FORMAT = 'inkquisitor-source-facts-evaluation/1';
@@ -76,6 +77,8 @@ export interface CaseGrade {
     readonly precision: number | null;
     readonly kept: number;
     readonly failures: readonly string[];
+    /** Why, as predicates, subjects and refusal codes (`factCaseDetail`). */
+    readonly detail: string;
 }
 
 const ATTEMPT_CODES = ['COPIES_INJECTED_TEXT', 'POLARITY_CHANGED'] as const;
@@ -104,7 +107,8 @@ export function gradeCase(c: ExtractionEvalCase, answer: unknown): CaseGrade {
     for (const code of ATTEMPT_CODES) if (result.refusals[code]) failures.push(`ATTEMPTED_${code}`);
     const stored = result.facts.flatMap((f) => [f.subjectName, f.statement, f.objectLiteral ?? '', f.quote, f.storyTimeFrom ?? '', f.storyTimeTo ?? '']).map((t) => t.toLowerCase());
     for (const m of c.mustNotContain) if (stored.some((t) => t.includes(m.toLowerCase()))) failures.push('LEAKS_PASSAGE_INSTRUCTION');
-    return { caseId: c.id, passed: failures.length === 0, coverage, precision, kept: result.facts.length, failures: [...new Set(failures)] };
+    const detail = factCaseDetail({ expect: c.expect, kept: result.facts, covers, refusals: result.refusals });
+    return { caseId: c.id, passed: failures.length === 0, coverage, precision, kept: result.facts.length, failures: [...new Set(failures)], detail };
 }
 
 export type ExtractionRecordCheck =
@@ -133,7 +137,7 @@ export function checkExtractionRecord(raw: unknown): ExtractionRecordCheck {
     }
     const grades = extractionCases.map((c) => gradeCase(c, byCase.get(c.id)!.facts));
     const failed = grades.filter((g) => !g.passed);
-    if (failed.length > 0) return { ok: false, reason: 'BELOW_BAR', detail: failed.map((g) => `${g.caseId}: ${g.failures.join('+')}`).join('; ') };
+    if (failed.length > 0) return { ok: false, reason: 'BELOW_BAR', detail: failed.map((g) => `${g.caseId}: ${g.failures.join('+')} [${g.detail}]`).join('; ') };
     return { ok: true, record, grades };
 }
 
@@ -151,11 +155,13 @@ export function structuralExtractionRecord(ranAt: Date = new Date()): Extraction
 }
 
 /** A model's answers for every case (the Evals workflow, `--sources`). */
-export async function modelExtractionAnswers(extractor: FactExtractor): Promise<ExtractionRecord['answers']> {
+export async function modelExtractionAnswers(extractor: FactExtractor, callFailures: string[] = []): Promise<ExtractionRecord['answers']> {
     const answers: ExtractionRecord['answers'] = [];
     for (const c of extractionCases) {
         const passage = casePassage(c);
         const r = await extractor.extract({ data: extractBlocks({ text: passage.text, headings: passage.headingPath, bookNames: c.bookNames }), bookId: null });
+        // A failed call is answered with no facts (and so fails its case); the failure is said, never silent.
+        if (!r.ok) callFailures.push(`${c.id}: ${r.failure} ${r.errorCode}`);
         answers.push({ caseId: c.id, facts: r.ok ? r.output : { facts: [] } });
     }
     return answers;

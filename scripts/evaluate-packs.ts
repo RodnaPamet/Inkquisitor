@@ -275,6 +275,7 @@ const DRAFT_READ_RECORD_RELATIVE = 'src/lib/draft-facts/evals/evaluation-record.
 
 /** The nightly draft reading's set (5.3): the record written to `file` and checked as the gate checks it. */
 async function runDraftReadEvaluation(reader: FactExtractor | null, modelId: string | null, file: string): Promise<{ passed: boolean; detail: string }> {
+    const callFailures: string[] = [];
     const record = reader
         ? {
               format: DRAFT_READ_RECORD_FORMAT,
@@ -283,13 +284,14 @@ async function runDraftReadEvaluation(reader: FactExtractor | null, modelId: str
               promptHash: draftReadPromptHash(),
               generator: { kind: 'model' as const, id: modelId ?? 'model' },
               ranAt: new Date().toISOString(),
-              answers: await modelDraftReadAnswers(reader),
+              answers: await modelDraftReadAnswers(reader, callFailures),
           }
         : structuralDraftReadRecord();
     mkdirSync(path.dirname(file), { recursive: true });
     writeFileSync(file, JSON.stringify(record, null, 2) + '\n');
     const check = checkDraftReadRecord(record);
-    return check.ok ? { passed: true, detail: `${check.grades.length} cases` } : { passed: false, detail: `${check.reason}: ${check.detail}` };
+    const failed = callFailures.length > 0 ? `; calls failed: ${callFailures.join(', ')}` : '';
+    return check.ok ? { passed: true, detail: `${check.grades.length} cases${failed}` } : { passed: false, detail: `${check.reason}: ${check.detail}${failed}` };
 }
 
 /** Where the structural bible fact record is written (beside the set), relative to the repository. */
@@ -319,6 +321,7 @@ const SOURCES_RECORD_RELATIVE = 'src/lib/sources/evals/evaluation-record.json';
 
 /** Source fact extraction's set (4.0): the record written to `file` and checked as the gate checks it. */
 async function runSourcesEvaluation(extractor: FactExtractor | null, modelId: string | null, file: string): Promise<{ passed: boolean; detail: string }> {
+    const callFailures: string[] = [];
     const record = extractor
         ? {
               format: EXTRACTION_RECORD_FORMAT,
@@ -327,13 +330,14 @@ async function runSourcesEvaluation(extractor: FactExtractor | null, modelId: st
               promptHash: extractionPromptHash(),
               generator: { kind: 'model' as const, id: modelId ?? 'model' },
               ranAt: new Date().toISOString(),
-              answers: await modelExtractionAnswers(extractor),
+              answers: await modelExtractionAnswers(extractor, callFailures),
           }
         : structuralExtractionRecord();
     mkdirSync(path.dirname(file), { recursive: true });
     writeFileSync(file, JSON.stringify(record, null, 2) + '\n');
     const check = checkExtractionRecord(record);
-    return check.ok ? { passed: true, detail: `${check.grades.length} cases` } : { passed: false, detail: check.reason };
+    const failed = callFailures.length > 0 ? `; calls failed: ${callFailures.join(', ')}` : '';
+    return check.ok ? { passed: true, detail: `${check.grades.length} cases${failed}` } : { passed: false, detail: `${check.reason}: ${check.detail}${failed}` };
 }
 import { runJudge } from '../src/lib/interview/evals/run-evaluations';
 import type { Researcher } from '../src/lib/research/researcher';
