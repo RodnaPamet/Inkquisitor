@@ -140,6 +140,7 @@ const LIST_QUERY_INDEXES: readonly ListQueryIndex[] = [
     { model: 'MembershipBookGrant', fields: ['workspaceId', 'membershipId'], justification: 'a collaborator’s granted books (Phase 7.3, D46): the gate and the collaborators page' },
     { model: 'CommentThread', fields: ['workspaceId', 'bookId', 'lastActivityAt'], justification: 'a book’s comment threads, newest activity first (Phase 7.3, D46): the book’s comments page' },
     { model: 'CommentThread', fields: ['bookId', 'elementId', 'lastActivityAt'], justification: 'an element’s threads, newest activity first (Phase 7.3, D46): its comments panel' },
+    { model: 'Notification', fields: ['workspaceId', 'userId', 'createdAt'], justification: 'the bell (#110): a person’s notifications here, newest first, and the unread count' },
     { model: 'Comment', fields: ['workspaceId', 'threadId', 'createdAt'], justification: 'the threads’ comments oldest first (Phase 7.3, D46)' },
     { model: 'EditorQuestion', fields: ['workspaceId', 'sessionId', 'status', 'createdAt'], justification: 'a session’s queued editor questions, oldest first (Phase 7.3, D46): the round that asks them' },
     { model: 'ShareLink', fields: ['workspaceId', 'bookId', 'createdAt'], justification: 'a book’s share links newest first (Phase 7.3, D46): the sharing page' },
@@ -170,6 +171,8 @@ const AUTHOR_ACTIVITY_INDEXES: readonly ListQueryIndex[] = [
 
 /** Models read by a list query whose index the model's leading ones already give, → why. */
 const LIST_MODELS_INDEX_SUFFICIENT: Readonly<Record<string, string>> = {
+    NotificationPreference:
+        'a person’s notification switches in one workspace (#110): by primary key `[workspaceId, userId, kind]`, at most the three kinds',
     EnrichmentCitation:
         'the answers cited by the proposals that put a cleared field on a slot’s beat (#55 item 4): its primary key `[proposalId, answerId]` leads with the proposal and is the read’s order, at most a few proposals and 2,000 rows',
     JobCursor:

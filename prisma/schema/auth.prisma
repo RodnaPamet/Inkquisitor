@@ -107,6 +107,10 @@ model User {
   comments                Comment[]              @relation("CommentAuthor")
   editorQuestionsAsked    EditorQuestion[]       @relation("EditorQuestionAskedBy")
   shareLinksCreated       ShareLink[]            @relation("ShareLinkCreatedBy")
+  /// Issue #110: in-app notifications for this person, those they caused, and their choices.
+  notifications           Notification[]         @relation("NotificationRecipient")
+  notificationsCaused     Notification[]         @relation("NotificationActor")
+  notificationPreferences NotificationPreference[] @relation("NotificationPreferenceOwner")
 }
 
 /// An OAuth identity linked to a user (Google, Microsoft as `azure-ad`, or

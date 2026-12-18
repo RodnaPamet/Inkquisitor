@@ -29,6 +29,7 @@ import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
 import { NotFoundError, ValidationError } from '@/lib/errors/types';
 import { requireBook } from './bible-common';
 import { requireWritableBook } from './book-writability';
+import { notifyCommentInTx } from './notification-comments';
 
 const COLUMN: Readonly<Record<CommentSubjectType, CommentSubjectColumn>> = {
     ELEMENT: 'elementId',
@@ -136,6 +137,7 @@ export async function createThread(ctx: WorkspaceRequestContext, bookId: string,
         const column = await requireSubject(db, ctx, bookId, input.subject);
         const thread = await CommentRepository.createThread(db, { workspaceId: ctx.workspaceId, bookId, subjectType: input.subject.type, column, subjectId: input.subject.id, createdById: ctx.userId });
         const comment = await CommentRepository.createComment(db, { workspaceId: ctx.workspaceId, bookId, threadId: thread.id, authorId: ctx.userId, body });
+        await notifyCommentInTx(db, ctx, { bookId, threadId: thread.id, commentId: comment.id });
         await logEvent(ctx, { action: 'COMMENT_THREAD_CREATED', entityType: 'CommentThread', entityId: thread.id, details: { bookId, subjectType: input.subject.type, subjectId: input.subject.id, commentId: comment.id } }, { db });
         const row = await CommentRepository.findThread(db, ctx.workspaceId, bookId, thread.id);
         return (await threadViews(db, ctx, row ? [row] : []))[0];
@@ -157,6 +159,7 @@ export async function addComment(ctx: WorkspaceRequestContext, bookId: string, t
         const thread = await requireThread(db, ctx, bookId, threadId);
         const comment = await CommentRepository.createComment(db, { workspaceId: ctx.workspaceId, bookId, threadId, authorId: ctx.userId, body });
         await CommentRepository.touchThread(db, ctx.workspaceId, threadId, new Date(), thread.resolvedAt !== null);
+        await notifyCommentInTx(db, ctx, { bookId, threadId, commentId: comment.id });
         await logEvent(ctx, { action: 'COMMENT_ADDED', entityType: 'Comment', entityId: comment.id, details: { bookId, threadId, reopened: thread.resolvedAt !== null } }, { db });
         return (await threadViews(db, ctx, [await requireThread(db, ctx, bookId, threadId)]))[0];
     });

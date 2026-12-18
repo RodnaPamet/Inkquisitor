@@ -12,9 +12,11 @@
  *                    Stripe created more than `STRIPE_EVENT_MAX_AGE_DAYS` ago, so every event it still accepts is one
  *                    whose id is still held: a delivery after the id is gone can never be applied twice.
  *
+ *   Notification     `NOTIFICATION_RETENTION_DAYS` after it was made, read or not (issue #110, owner decision 2026-12-18).
+ *
  * `PurgedWorkspace` (an id and a date) is KEPT: it is the proof that a purge happened.
  *
- * The privacy policy (item i7, i8, i9) states these figures from these constants (`legalValues`), never as numbers of
+ * The privacy policy (items i7, i8, i9 and i13) states these figures from these constants (`legalValues`), never as numbers of
  * its own. Client-safe: no imports.
  */
 
@@ -26,6 +28,8 @@ export const ENDED_SHARE_LINK_RETENTION_DAYS = 30;
 export const ENDED_SESSION_RETENTION_DAYS = 90;
 /** A processed Stripe event's id (the webhook's idempotency record). */
 export const STRIPE_EVENT_RETENTION_DAYS = 90;
+/** An in-app notification, read or not, after it was made (issue #110). */
+export const NOTIFICATION_RETENTION_DAYS = 90;
 /**
  * The oldest event the webhook still applies, by Stripe's own `created`. This bound sits well inside the id's
  * retention, so a held id always covers an accepted event (`tests/unit/platform/data-retention.test.ts` holds the

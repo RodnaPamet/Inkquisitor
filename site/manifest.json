@@ -38,7 +38,8 @@
                 "docs/user/plans-and-usage.md",
                 "docs/user/collaboration.md",
                 "docs/user/sharing.md",
-                "docs/user/emails.md"
+                "docs/user/emails.md",
+                "docs/user/notifications.md"
             ]
         }
     ]

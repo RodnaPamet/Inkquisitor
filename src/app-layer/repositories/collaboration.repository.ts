@@ -190,6 +190,11 @@ export type CommentSubjectColumn = 'elementId' | 'relationId' | 'sceneId' | 'pro
 const LIVE_SUBJECT: Prisma.CommentThreadWhereInput = { OR: [{ sceneId: null }, { scene: { deletedAt: null } }] };
 
 export const CommentRepository = {
+    /** The people who have written in a thread, each once (in-app notifications, issue #110). */
+    threadWriters(db: Db, workspaceId: string, threadId: string, take: number) {
+        return db.comment.findMany({ where: { workspaceId, threadId, authorId: { not: null } }, distinct: ['authorId'], select: { authorId: true }, take });
+    },
+
     /** Whether the subject is one of the book's (a scene: a live one). */
     async subjectInBook(db: Db, workspaceId: string, bookId: string, column: CommentSubjectColumn, id: string): Promise<boolean> {
         switch (column) {

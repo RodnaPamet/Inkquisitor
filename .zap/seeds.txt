@@ -72,3 +72,6 @@
 /api/account/sessions
 /api/health
 /api/readyz
+/api/w/{slug}/notifications
+/api/w/{slug}/notifications/unread-count
+/api/w/{slug}/notification-preferences

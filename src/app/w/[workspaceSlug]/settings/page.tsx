@@ -5,12 +5,14 @@ import { Card } from '@/components/ui/card';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { AiUseStatement } from '@/components/settings/AiUseStatement';
 import { EmailSettingsPanel } from '@/components/settings/EmailSettingsPanel';
+import { NotificationSettingsPanel } from '@/components/settings/NotificationSettingsPanel';
 import { SessionsPanel } from '@/components/settings/SessionsPanel';
 import { RestorableWorkspaces } from '@/components/settings/RestorableWorkspaces';
 import { YourDataPanel } from '@/components/settings/YourDataPanel';
 import { getUserCtx, getWorkspacePageCtx } from '@/app-layer/context';
 import { getAccountEmailStatus } from '@/app-layer/usecases/account-email';
 import { getEmailPreferences } from '@/app-layer/usecases/email-preferences';
+import { getNotificationPreferences } from '@/app-layer/usecases/notifications';
 import { listMySessions } from '@/app-layer/usecases/sessions';
 import { listRestorableWorkspaces } from '@/app-layer/usecases/workspace-deletion';
 import { proseReviewEnabled } from '@/app-layer/usecases/prose-usefulness-review';
@@ -31,7 +33,8 @@ export const dynamic = 'force-dynamic';
  * finds the workspace's author bio (D40), which the OWNER and EDITORs edit; since 7.1 the OWNER finds the plan and
  * billing page (D43); since 7.2 every member finds their own email choices (D44): the address emails go to and the
  * two lifecycle emails, off until turned on. Since 2026-12-17 the operator (the OWNERs of `OPERATOR_WORKSPACE_ID`, and
- * nobody else) finds Operations here: the switch for the nightly injection red-team.
+ * nobody else) finds Operations here: the switch for the nightly injection red-team. Since #110 every member finds their
+ * in-app notification switches for this workspace, each on until turned off.
  */
 export default async function SettingsPage({ params }: { params: Promise<{ workspaceSlug: string }> }) {
     const t = await getTranslations('pages.settings');
@@ -47,12 +50,14 @@ export default async function SettingsPage({ params }: { params: Promise<{ works
     const restorable = (await listRestorableWorkspaces(ctx)).workspaces;
     const emailAccount = await getAccountEmailStatus(ctx);
     const emailPreferences = (await getEmailPreferences(ctx)).preferences;
+    const notificationPreferences = (await getNotificationPreferences(workspace)).preferences;
     return (
-        <ClientMessages namespaces={['emailPrefs', 'noWorkspace.deleted', 'settingsPage.sessions', 'settingsPage.yourData']}>
+        <ClientMessages namespaces={['emailPrefs', 'noWorkspace.deleted', 'notifications.settings', 'settingsPage.sessions', 'settingsPage.yourData']}>
             <div className="space-y-section" data-testid="settings-page">
                 <PageHeader title={t('title')} description={t('description')} />
                 <SessionsPanel initialSessions={sessions} />
                 <EmailSettingsPanel account={emailAccount} initialPreferences={emailPreferences} />
+                <NotificationSettingsPanel workspaceSlug={workspace.workspaceSlug} initialPreferences={notificationPreferences} />
                 <AiUseStatement />
                 <YourDataPanel
                     workspaceSlug={workspace.workspaceSlug}

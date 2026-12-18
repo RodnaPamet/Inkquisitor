@@ -6,6 +6,7 @@ import {
     ENDED_INVITE_RETENTION_DAYS,
     ENDED_SESSION_RETENTION_DAYS,
     ENDED_SHARE_LINK_RETENTION_DAYS,
+    NOTIFICATION_RETENTION_DAYS,
     STRIPE_EVENT_MAX_AGE_DAYS,
     STRIPE_EVENT_RETENTION_DAYS,
 } from '@/lib/data-retention';
@@ -17,6 +18,7 @@ const DAY = 24 * 60 * 60;
 describe('the retention windows', () => {
     it('are the owner’s figures', () => {
         expect([ENDED_INVITE_RETENTION_DAYS, ENDED_SHARE_LINK_RETENTION_DAYS, ENDED_SESSION_RETENTION_DAYS, STRIPE_EVENT_RETENTION_DAYS]).toEqual([30, 30, 90, 90]);
+        expect(NOTIFICATION_RETENTION_DAYS).toBe(90); // #110, owner decision 2026-12-18
     });
 
     it('the webhook accepts no event older than the ids are kept, with room to spare (Stripe resends within 30 days)', () => {
@@ -30,6 +32,7 @@ describe('the retention windows', () => {
         expect(v.endedShareLinkRetentionDays).toBe(ENDED_SHARE_LINK_RETENTION_DAYS);
         expect(v.endedSessionRetentionDays).toBe(ENDED_SESSION_RETENTION_DAYS);
         expect(v.stripeEventRetentionDays).toBe(STRIPE_EVENT_RETENTION_DAYS);
+        expect(v.notificationRetentionDays).toBe(NOTIFICATION_RETENTION_DAYS);
     });
 });
 

@@ -64,7 +64,11 @@ export const NULL_BOOK_PLACED_BY: Readonly<Record<string, string>> = {
 };
 
 /** Nullable-`bookId` tables with links whose NULL means "of no book", each with its reason. None today. */
-export const NULL_BOOK_MEANS_NO_BOOK: Readonly<Record<string, string>> = {};
+export const NULL_BOOK_MEANS_NO_BOOK: Readonly<Record<string, string>> = {
+    // CHECK Notification_kind_shape (#110): bookId is NULL exactly on an INVITE_ACCEPTED notification, which is about a
+    // membership and names no thread, comment or editor question; COMMENT and EDITOR_QUESTION_ANSWERED carry their book.
+    Notification: 'an INVITE_ACCEPTED notification is about the workspace, not a book (CHECK Notification_kind_shape)',
+};
 
 /** DIRECT tables with a nullable `bookId` that link to another book-scoped table (never itself, never `Book`). */
 export function nullableBookIdLinkers(models: readonly SchemaModel[] = parseSchemaModels()): string[] {

@@ -19,7 +19,7 @@ import { WORKSPACE_RESTORE_DAYS } from '@/lib/workspace/workspace-retention';
 import { BACKUP_RETENTION_DAYS } from './backups';
 import { EXPORT_RETENTION_DAYS, EXPORT_SNAPSHOT_RETENTION_DAYS } from '@/lib/export/options';
 import { INVITE_TTL_DAYS_MAX, SHARE_LINK_TTL_DAYS_MAX } from '@/lib/collaboration/vocabulary';
-import { ENDED_INVITE_RETENTION_DAYS, ENDED_SESSION_RETENTION_DAYS, ENDED_SHARE_LINK_RETENTION_DAYS, STRIPE_EVENT_RETENTION_DAYS } from '@/lib/data-retention';
+import { ENDED_INVITE_RETENTION_DAYS, ENDED_SESSION_RETENTION_DAYS, ENDED_SHARE_LINK_RETENTION_DAYS, NOTIFICATION_RETENTION_DAYS, STRIPE_EVENT_RETENTION_DAYS } from '@/lib/data-retention';
 import { HELP_SITE_URL, OPERATOR, SUPERVISORY_AUTHORITY } from './operator';
 import { LEGAL_PAGES_UPDATED } from './status';
 
@@ -53,13 +53,13 @@ export const LEGAL_DOCUMENTS: Record<LegalPage, readonly LegalSection[]> = {
     privacy: [
         { id: 'controller', paragraphs: 2 },
         { id: 'scope', paragraphs: 1 },
-        { id: 'data', paragraphs: 1, items: 9 },
+        { id: 'data', paragraphs: 1, items: 10 },
         { id: 'purposes', paragraphs: 1, items: 4 },
         { id: 'ai', paragraphs: 2, slot: 'retention', after: 1, links: ['aiUse'] },
         { id: 'research', paragraphs: 2 },
         { id: 'recipients', paragraphs: 2, links: ['subProcessors'] },
         { id: 'transfers', paragraphs: 1 },
-        { id: 'retention', paragraphs: 1, items: 12 },
+        { id: 'retention', paragraphs: 1, items: 13 },
         { id: 'security', paragraphs: 1 },
         { id: 'rights', paragraphs: 1, items: 7, after: 2 },
         { id: 'complaints', paragraphs: 1 },
@@ -146,6 +146,7 @@ export function legalValues(aiCallLogRetentionDays: number): Record<string, stri
         endedShareLinkRetentionDays: ENDED_SHARE_LINK_RETENTION_DAYS,
         endedSessionRetentionDays: ENDED_SESSION_RETENTION_DAYS,
         stripeEventRetentionDays: STRIPE_EVENT_RETENTION_DAYS,
+        notificationRetentionDays: NOTIFICATION_RETENTION_DAYS,
         backupRetentionDays: BACKUP_RETENTION_DAYS,
         aiCallLogRetentionDays,
     };

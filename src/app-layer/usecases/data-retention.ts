@@ -6,6 +6,7 @@
  *        share links  30 days after they were revoked or expired;
  *        sessions     90 days after they were revoked or expired (a live session is never touched; a deleted row is
  *                     refused as `missing` by the jwt callback, exactly as a revoked one);
+ *        notifications 90 days after they were made, read or not (issue #110);
  *        Stripe ids   90 days after the event was processed (the webhook applies no event Stripe created more than
  *                     `STRIPE_EVENT_MAX_AGE_DAYS` ago, so a delivery of an event whose id is gone is refused, never
  *                     applied twice; and an applied event re-reads the subscription from Stripe under the account's
@@ -35,6 +36,7 @@ import {
     ENDED_INVITE_RETENTION_DAYS,
     ENDED_SESSION_RETENTION_DAYS,
     ENDED_SHARE_LINK_RETENTION_DAYS,
+    NOTIFICATION_RETENTION_DAYS,
     STRIPE_EVENT_RETENTION_DAYS,
 } from '@/lib/data-retention';
 import { runWithoutRls } from '@/lib/db/rls-middleware';
@@ -48,6 +50,7 @@ export interface DataRetentionResult {
     shareLinksDeleted: number;
     sessionsDeleted: number;
     stripeEventsDeleted: number;
+    notificationsDeleted: number;
     accountsDeleted: number;
     /** Accounts found due but whose deletion threw (logged by id; due again tomorrow). */
     accountsFailed: number;
@@ -114,15 +117,17 @@ export async function runDataRetention(options: DataRetentionOptions = {}): Prom
     const shareLinks = await drain(DataRetentionRepository.deleteEndedShareLinks, ENDED_SHARE_LINK_RETENTION_DAYS, batch, batches);
     const sessions = await drain(DataRetentionRepository.deleteEndedSessions, ENDED_SESSION_RETENTION_DAYS, batch, batches);
     const stripeEvents = await drain(DataRetentionRepository.deleteOldStripeEvents, STRIPE_EVENT_RETENTION_DAYS, batch, batches);
+    const notifications = await drain(DataRetentionRepository.deleteOldNotifications, NOTIFICATION_RETENTION_DAYS, batch, batches);
     const accounts = await purgeAccountsAskingDeletion({ take: options.accounts });
     const result: DataRetentionResult = {
         invitesDeleted: invites.deleted,
         shareLinksDeleted: shareLinks.deleted,
         sessionsDeleted: sessions.deleted,
         stripeEventsDeleted: stripeEvents.deleted,
+        notificationsDeleted: notifications.deleted,
         accountsDeleted: accounts.deleted,
         accountsFailed: accounts.failed,
-        more: invites.more || shareLinks.more || sessions.more || stripeEvents.more || accounts.more,
+        more: invites.more || shareLinks.more || sessions.more || stripeEvents.more || notifications.more || accounts.more,
     };
     logger.info('data retention done', { component: 'data-retention', ...result });
     return result;

@@ -73,6 +73,9 @@ model Workspace {
   comments          Comment[]
   editorQuestions   EditorQuestion[]
   shareLinks        ShareLink[]
+  /// Issue #110: in-app notifications and each person's choices about them.
+  notifications     Notification[]
+  notificationPreferences NotificationPreference[]
 
   /// The purge's scan (5.H-a): workspaces deleted at or before the cutoff.
   @@index([deletedAt])
@@ -96,6 +99,8 @@ model WorkspaceMembership {
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   bookGrants MembershipBookGrant[]
+  /// Issue #110: the INVITE_ACCEPTED notifications about this membership (they go with it).
+  notifications Notification[]
 
   @@unique([workspaceId, userId])
   @@unique([workspaceId, id])
