@@ -230,7 +230,7 @@ async function runContinuityEvaluation(checker: FactExtractor | null, modelId: s
     const check = checkContinuityRecord(record);
     const fmt = (x: number | null) => (x === null ? 'not assessed' : x.toFixed(2));
     // 4.H-b: the false-alarm rate and the recall are reported with every check (never stored in the record).
-    const rates = (r: ContinuitySetReport | undefined) => (r ? `, false-alarm rate ${fmt(r.falseAlarmRate)}, recall ${fmt(r.recall)}${r.falseAlarmsByCase.length > 0 ? ` (false alarms: ${r.falseAlarmsByCase.map((f) => `${f.caseId} ×${f.count}`).join(', ')})` : ''}` : '');
+    const rates = (r: ContinuitySetReport | undefined) => (r ? `, false-alarm rate ${fmt(r.falseAlarmRate)}, recall ${fmt(r.recall)}${r.falseAlarmsByCase.length > 0 ? ` (false alarms: ${r.falseAlarmsByCase.map((f) => `${f.caseId} ×${f.count}${f.pairs.length > 0 ? ` (${f.pairs.join(', ')})` : ''}`).join(', ')})` : ''}` : '');
     return check.ok
         ? { passed: true, detail: `${check.grades.length} cases, precision ${fmt(check.precision)}${rates(check.report)}` }
         : { passed: false, detail: `${check.reason}: ${check.detail}${rates(check.report)}` };

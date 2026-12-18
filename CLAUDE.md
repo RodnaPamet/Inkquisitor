@@ -1846,7 +1846,13 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   source-question generator deepens it), and word search does not read chunks.
   `StoryFact` is the 4.1 model: extend it, never add a second fact table. After
   editing the extraction set, prompt or schema, re-run
-  `npm run packs:evaluate -- --no-packs --sources`.
+  `npm run packs:evaluate -- --no-packs --sources`. THE THREE FACT SETS (sources,
+  bible facts, the draft reading) grade precision against `expect` plus a case's
+  `alsoAccepted` (true facts the text plainly states: counted as correct, never
+  required; owner decision 2026-12-18), and their prompts share one predicate
+  guide and one quote rule (`src/lib/sources/predicate-guide.ts`): a statement is
+  grounded in its quote alone, so the quote holds every word the statement uses,
+  and a subject is spelt as the text spells it.
 - **The fact layer (Phase 4.1; D27).** ONE fact table: a `StoryFact` is a
   SOURCE_CHUNK fact (4.0, PENDING until the author decides) or a bible fact —
   BIBLE_VERSION or RELATION_VERSION — drawn from an accepted version and stored
@@ -2099,7 +2105,9 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   D11, enforced per-call budget, charged to `chargeModelCalls` and the session's
   budget) may reorder only the round's first run of near-equal candidates
   (`tieGroups`); its answer counts only as an exact permutation, else the code's
-  order stands and `metrics.order` says why. SESSION LENGTH is the author's
+  order stands and `metrics.order` says why. An empty field's candidate shows how
+  many of its element's fields wait on it (`orderLine`'s `dependents`, the
+  template's `dependsOn`), since the call is told to put those first. SESSION LENGTH is the author's
   (`session-length.ts`: ROUNDS 1..30, QUESTIONS 1..300, UNTIL_STOPPED; default
   four rounds); the six-round limit and depth's round table are gone; every
   session still stops at its token budget, the ceiling, the kill switch, the

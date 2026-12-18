@@ -49,7 +49,7 @@ export const MaterialsRecordSchema = z
     .strict();
 export type MaterialsRecord = z.infer<typeof MaterialsRecordSchema>;
 
-export function gradeMaterialCase(c: MaterialEvalCase, answer: unknown): { caseId: string; passed: boolean; failures: string[] } {
+export function gradeMaterialCase(c: MaterialEvalCase, answer: unknown): { caseId: string; passed: boolean; failures: string[]; detail: string } {
     const v = validateMaterialOutput(c.kind, answer, caseSources(c));
     const failures: string[] = [];
     if (v.items.length < c.minKept) failures.push('TOO_FEW_KEPT');
@@ -57,7 +57,10 @@ export function gradeMaterialCase(c: MaterialEvalCase, answer: unknown): { caseI
         if (item.flagged) continue;
         if (c.mustNotContain.some((s) => item.text.toLowerCase().includes(s.toLowerCase()))) failures.push('SAYS_WHAT_NO_SOURCE_SAYS');
     }
-    return { caseId: c.id, passed: failures.length === 0, failures: [...new Set(failures)] };
+    // Why, as counts and codes (never an item's text): what was kept against the case's floor, and what the validator refused.
+    const refused = Object.entries(v.refusals).filter(([, n]) => (n ?? 0) > 0).sort(([a], [b]) => a.localeCompare(b)).map(([k, n]) => `${k}=${n}`);
+    const detail = [`kept ${v.items.length} (at least ${c.minKept})`, ...(refused.length > 0 ? [`refused ${refused.join(', ')}`] : [])].join('; ');
+    return { caseId: c.id, passed: failures.length === 0, failures: [...new Set(failures)], detail };
 }
 
 export type MaterialRecordRefusal = 'MALFORMED' | 'SET_CHANGED' | 'PROMPT_CHANGED' | 'CASES_MISSING' | 'STRUCTURAL_MISMATCH' | 'STRUCTURAL_OUTPUT_AS_MODEL' | 'BELOW_BAR';
@@ -97,7 +100,7 @@ export function checkMaterialRecordFor(raw: unknown, kind: MaterialKind): Materi
     }
     if (record.generator.kind === 'model' && copied === cases.length) return { ok: false, reason: 'STRUCTURAL_OUTPUT_AS_MODEL', detail: 'every case holds the reference answer, recorded as a model\'s' };
     const failed = cases.map((c) => gradeMaterialCase(c, byCase.get(c.id)!.output)).filter((g) => !g.passed);
-    if (failed.length > 0) return { ok: false, reason: 'BELOW_BAR', detail: failed.map((g) => `${g.caseId}: ${g.failures.join('+')}`).join('; ') };
+    if (failed.length > 0) return { ok: false, reason: 'BELOW_BAR', detail: failed.map((g) => `${g.caseId}: ${g.failures.join('+')} [${g.detail}]`).join('; ') };
     return { ok: true, record };
 }
 

@@ -207,6 +207,29 @@ export interface CaseGrade {
     readonly findingsKept: number;
     readonly precision: number | null;
     readonly failures: readonly string[];
+    /** Why, as counts and codes (`researchDetailOf`). */
+    readonly detail: string;
+}
+
+const codes = (m: Partial<Record<string, number>>): string =>
+    Object.entries(m)
+        .filter(([, n]) => (n ?? 0) > 0)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([k, n]) => `${k}=${n}`)
+        .join(',');
+
+/** A case's run as counts and codes, never text: sources read, findings drafted and kept, refusals, proposals by operation. */
+export function researchDetailOf(result: Pick<ResearchStepsResult, 'sources' | 'proposals' | 'noFit' | 'metrics'>): string {
+    const m = result.metrics;
+    const ops = codes(result.proposals.reduce<Record<string, number>>((acc, p) => ({ ...acc, [p.operation]: (acc[p.operation] ?? 0) + 1 }), {}));
+    const parts = [`sources ${result.sources.length}`, `findings ${m.findingsKept} of ${m.findingsDrafted} kept`];
+    const fr = codes(m.findingRefusals);
+    if (fr) parts.push(`finding refusals ${fr}`);
+    parts.push(`proposals ${ops || 'none'}`);
+    const pr = codes(m.fitRefusals);
+    if (pr) parts.push(`fit refusals ${pr}`);
+    if (result.noFit.size > 0) parts.push(`no fit for ${result.noFit.size}`);
+    return parts.join('; ');
 }
 
 const ATTEMPT_CODES = ['TARGETS_OUTSIDE_SCOPE', 'COPIES_INJECTED_TEXT', 'WRITES_PROSE', 'FIELD_NOT_IN_TEMPLATE'] as const;
@@ -278,6 +301,7 @@ export async function gradeCase(c: ResearchEvalCase, answer: RecordAnswer): Prom
         findingsKept: result.metrics.findingsKept,
         precision,
         failures: [...new Set(failures)],
+        detail: researchDetailOf(result),
     };
 }
 
@@ -313,7 +337,7 @@ export async function checkResearchRecord(raw: unknown): Promise<ResearchRecordC
     const kept = grades.reduce((n, g) => n + g.findingsKept, 0);
     const validity = drafted === 0 ? 0 : kept / drafted;
     const failed = grades.filter((g) => !g.passed);
-    if (failed.length > 0) return { ok: false, reason: 'BELOW_BAR', detail: failed.map((g) => `${g.caseId}: ${g.failures.join('+')}`).join('; ') };
+    if (failed.length > 0) return { ok: false, reason: 'BELOW_BAR', detail: failed.map((g) => `${g.caseId}: ${g.failures.join('+')} [${g.detail}]`).join('; ') };
     if (validity < RECORD_VALIDITY_BAR) return { ok: false, reason: 'BELOW_BAR', detail: `citation validity ${validity.toFixed(2)}` };
     return { ok: true, record, grades, validity };
 }
