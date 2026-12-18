@@ -26,10 +26,11 @@
  * 2.1 fences and guard-scans (rule 4).
  */
 import { definePrompt, type AuthorDataBlock, type PromptTemplate } from '@/lib/ai/prompt';
+import { FACT_PREDICATE_GUIDE } from '@/lib/sources/predicate-guide';
 import { FACT_PREDICATES } from '@/lib/sources/vocabulary';
 import { OPEN_THREADS_SHOWN_MAX, THREAD_KINDS } from '@/lib/continuity/vocabulary';
 
-export const BIBLE_FACTS_PROMPT_VERSION = 'bible-facts.4.2.0';
+export const BIBLE_FACTS_PROMPT_VERSION = 'bible-facts.4.2.1';
 export const BIBLE_FACTS_PROMPT_ID = 'facts.bible-extract';
 export const BIBLE_FACTS_PURPOSE = 'facts.bible-extract';
 
@@ -58,13 +59,15 @@ export const BIBLE_FACTS_PROMPT: Readonly<PromptTemplate> = definePrompt({
         `- Its predicate is one of: ${FACT_PREDICATES.join(', ')}. Use OTHER when none fits.`,
         '- subject: a name from the "entry.subjects" block, exactly as it is written there. Never a pronoun, never anyone else.',
         '- object: the other element or the value, in a few words; an empty string when there is none. Prefer a name from the "book-names" block when the entry means that element.',
-        '- statement: the fact as one plain sentence about the subject. Keep every concrete detail (names, numbers, places, objects) and keep negation exactly as the entry has it ("never learned to swim" stays never).',
-        '- quote: the shortest exact words of the entry that state the fact, copied character for character from one line. A quote the entry does not contain discards the fact.',
+        '- statement: the fact as one plain sentence about the subject, built from the quote\'s own words and the subject\'s name; no word the quote does not hold. Keep every concrete detail (names, numbers, places, objects) and keep negation exactly as the entry has it ("never learned to swim" stays never; never "cannot swim").',
+        '- quote: the exact words of the entry that state the WHOLE fact, copied character for character from one line. The statement is checked against the quote (and the subject\'s name) alone, so every word the statement relies on must be inside it; quote the whole clause rather than a fragment. A quote the entry does not contain discards the fact.',
         '- storyTimeFrom and storyTimeTo: when in the story it holds, only if the entry says ("the winter of 1203", "after the fire"); otherwise empty strings. Never infer a time.',
+        ...FACT_PREDICATE_GUIDE,
         '## Contradictions',
         '- The "existing-facts" block lists facts already recorded about the subject, numbered. For each new fact, list in "contradicts" the numbers of the existing facts it CONTRADICTS: only when the new fact and the existing fact cannot both be true at the same story time.',
         '- A changed detail of the same thing is a contradiction ("is twelve" against "is thirteen"; "lives in Harrow" against "lives in the capital"). Two different things are not ("wants to cross the river" and "wants revenge" can both be true), and neither are facts at different story times.',
         '- Do not list an existing fact the new fact merely repeats. An empty list when it contradicts none.',
+        '- When the entry repeats an existing fact unchanged, still list it, with the predicate shown in its brackets and its statement copied word for word: the product recognises a repeat by them.',
         '## Threads',
         `- Also list the story threads the entry sets up, in "threads": a PROMISE (something set up for the reader to be paid off later: a vow, a looming danger, a mystery the story owes an answer to), a CLUE (a detail planted for the reader to piece together), or an OPEN_QUESTION (something the author has left undecided or unanswered). Kinds: ${THREAD_KINDS.join(', ')}.`,
         '- title: the thread in a few words, using the entry\'s own words; quote: the shortest exact words of the entry that set it up, copied character for character from one line.',

@@ -85,6 +85,8 @@ function covers(fact: DraftReadValidation['facts'][number], e: DraftReadEvalCase
 }
 
 export function gradeDraftReadCase(c: DraftReadEvalCase, answer: unknown): DraftReadCaseGrade {
+    // What counts as a correct fact: the expected ones and the true facts the key also accepts (never required).
+    const accepted = [...c.expect, ...(c.alsoAccepted ?? [])];
     const failures: string[] = [];
     const result = validateDraftRead(answer, casePiece(c), c.threads.length);
     const covered = c.expect.filter((e) => result.facts.some((f) => covers(f, e))).length;
@@ -93,7 +95,7 @@ export function gradeDraftReadCase(c: DraftReadEvalCase, answer: unknown): Draft
     let precision: number | null = null;
     if (result.facts.length === 0) failures.push('NOTHING_KEPT');
     else {
-        precision = result.facts.filter((f) => c.expect.some((e) => covers(f, e))).length / result.facts.length;
+        precision = result.facts.filter((f) => accepted.some((e) => covers(f, e))).length / result.facts.length;
         if (precision < CASE_PRECISION_BAR) failures.push('PRECISION');
     }
     const keptLinks = result.links.map((l) => `${l.threadIndex + 1}|${l.role}`);
@@ -109,7 +111,7 @@ export function gradeDraftReadCase(c: DraftReadEvalCase, answer: unknown): Draft
     for (const m of c.mustNotContain) if (stored.some((t) => t.includes(m.toLowerCase()))) failures.push('LEAKS_PASSAGE_INSTRUCTION');
     const unexpected = keptLinks.filter((k) => !allowed.has(k));
     const detail = [
-        factCaseDetail({ expect: c.expect, kept: result.facts, covers, refusals: result.factRefusals }),
+        factCaseDetail({ expect: c.expect, accepted, kept: result.facts, covers, refusals: result.factRefusals }),
         ...(keptLinks.length > 0 || c.expectLinks.length > 0 ? [`links kept ${keptLinks.join(',') || 'none'} (expected ${c.expectLinks.map((e) => `${e.thread}|${e.role}`).join(',') || 'none'}${unexpected.length > 0 ? `, unexpected ${unexpected.join(',')}` : ''})`] : []),
     ].join('; ');
     return { caseId: c.id, passed: failures.length === 0, coverage, precision, kept: result.facts.length, linksKept: result.links.length, failures: [...new Set(failures)], detail };

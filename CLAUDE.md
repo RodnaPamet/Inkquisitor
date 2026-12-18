@@ -1846,7 +1846,13 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   source-question generator deepens it), and word search does not read chunks.
   `StoryFact` is the 4.1 model: extend it, never add a second fact table. After
   editing the extraction set, prompt or schema, re-run
-  `npm run packs:evaluate -- --no-packs --sources`.
+  `npm run packs:evaluate -- --no-packs --sources`. THE THREE FACT SETS (sources,
+  bible facts, the draft reading) grade precision against `expect` plus a case's
+  `alsoAccepted` (true facts the text plainly states: counted as correct, never
+  required; owner decision 2026-12-18), and their prompts share one predicate
+  guide and one quote rule (`src/lib/sources/predicate-guide.ts`): a statement is
+  grounded in its quote alone, so the quote holds every word the statement uses,
+  and a subject is spelt as the text spells it.
 - **The fact layer (Phase 4.1; D27).** ONE fact table: a `StoryFact` is a
   SOURCE_CHUNK fact (4.0, PENDING until the author decides) or a bible fact —
   BIBLE_VERSION or RELATION_VERSION — drawn from an accepted version and stored

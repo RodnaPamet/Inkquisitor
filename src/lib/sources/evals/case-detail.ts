@@ -21,13 +21,16 @@ export interface DetailExpectation {
 
 export function factCaseDetail<F extends DetailFact, E extends DetailExpectation>(input: {
     readonly expect: readonly E[];
+    /** Everything a kept fact may match to count as correct (the expected and the also-accepted); the expected when absent. */
+    readonly accepted?: readonly E[];
     readonly kept: readonly F[];
     readonly covers: (fact: F, expectation: E) => boolean;
     readonly refusals: Partial<Record<string, number>>;
 }): string {
     const label = (predicate: string, subject: string) => `${predicate}:${subject}`;
     const missed = input.expect.filter((e) => !input.kept.some((f) => input.covers(f, e))).map((e) => label(e.predicate, e.subject));
-    const extra = input.kept.filter((f) => !input.expect.some((e) => input.covers(f, e))).map((f) => label(f.predicate, f.subjectName));
+    const accepted = input.accepted ?? input.expect;
+    const extra = input.kept.filter((f) => !accepted.some((e) => input.covers(f, e))).map((f) => label(f.predicate, f.subjectName));
     const refused = Object.entries(input.refusals)
         .filter(([, n]) => (n ?? 0) > 0)
         .sort(([a], [b]) => a.localeCompare(b))

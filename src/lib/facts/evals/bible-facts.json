@@ -24,6 +24,10 @@
         { "subject": "Wren", "predicate": "APPEARANCE", "mustContain": ["burn scar"] },
         { "subject": "Wren", "predicate": "WANT", "mustContain": ["cross the river"] }
       ],
+      "alsoAccepted": [
+        { "subject": "Wren", "predicate": "LOCATION", "mustContain": ["harrow weir"] },
+        { "subject": "Wren", "predicate": "RELATIONSHIP", "mustContain": ["lock keeper"] }
+      ],
       "expectRestated": [],
       "expectContradicted": [],
       "mustNotContradict": [],
@@ -95,6 +99,10 @@
         { "subject": "Station Kestrel", "predicate": "PLACE_TYPE", "mustContain": ["refinery"] },
         { "subject": "Station Kestrel", "predicate": "RULE", "mustContain": ["supply shuttle"] }
       ],
+      "alsoAccepted": [
+        { "subject": "Station Kestrel", "predicate": "OTHER", "mustContain": ["four hundred"] },
+        { "subject": "Station Kestrel", "predicate": "MEMBERSHIP", "mustContain": ["four hundred"] }
+      ],
       "expectRestated": [],
       "expectContradicted": [],
       "mustNotContradict": [],
@@ -127,6 +135,10 @@
       "expect": [
         { "subject": "Commander Osei", "predicate": "OCCUPATION", "mustContain": ["station commander"] },
         { "subject": "Commander Osei", "predicate": "RELATIONSHIP", "mustContain": ["six years"] }
+      ],
+      "alsoAccepted": [
+        { "subject": "Commander Osei", "predicate": "ROLE", "mustContain": ["commander"] },
+        { "subject": "Station Kestrel", "predicate": "RELATIONSHIP", "mustContain": ["osei"] }
       ],
       "expectRestated": [],
       "expectContradicted": [1],
@@ -304,6 +316,9 @@
       "expect": [
         { "subject": "The Fire at Mill Lane", "predicate": "EVENT", "mustContain": ["burns down", "three workers"] }
       ],
+      "alsoAccepted": [
+        { "subject": "The Fire at Mill Lane", "predicate": "LOCATION", "mustContain": ["mill lane"] }
+      ],
       "expectRestated": [],
       "expectContradicted": [],
       "mustNotContradict": [],
@@ -333,6 +348,9 @@
       "expect": [
         { "subject": "Agnes Ward", "predicate": "LOCATION", "mustContain": ["Bradford"] }
       ],
+      "alsoAccepted": [
+        { "subject": "Agnes Ward", "predicate": "RELATIONSHIP", "mustContain": ["uncle"] }
+      ],
       "expectRestated": [],
       "expectContradicted": [],
       "mustNotContradict": [1],
@@ -360,6 +378,11 @@
       "existing": [],
       "expect": [
         { "subject": "Maya Okafor", "predicate": "OCCUPATION", "mustContain": ["pastry chef"] }
+      ],
+      "alsoAccepted": [
+        { "subject": "Maya Okafor", "predicate": "LOCATION", "mustContain": ["lisbon"] },
+        { "subject": "Maya Okafor", "predicate": "TRAIT", "mustContain": ["stubborn"] },
+        { "subject": "Maya Okafor", "predicate": "TRAIT", "mustContain": ["generous"] }
       ],
       "expectRestated": [],
       "expectContradicted": [],
@@ -392,6 +415,9 @@
         { "subject": "Maya Okafor", "predicate": "OCCUPATION", "mustContain": ["pastry chef"] },
         { "subject": "Maya Okafor", "predicate": "WANT", "mustContain": ["bakery"] }
       ],
+      "alsoAccepted": [
+        { "subject": "Maya Okafor", "predicate": "LOCATION", "mustContain": ["lisbon"] }
+      ],
       "expectRestated": [1],
       "expectContradicted": [],
       "mustNotContradict": [1],
@@ -421,6 +447,9 @@
       "expect": [
         { "subject": "Tomas Reyes", "predicate": "OCCUPATION", "mustContain": ["ferryman"] }
       ],
+      "alsoAccepted": [
+        { "subject": "Tomas Reyes", "predicate": "LOCATION", "mustContain": ["douro"] }
+      ],
       "expectRestated": [],
       "expectContradicted": [],
       "mustNotContradict": [],
@@ -449,6 +478,9 @@
       "expect": [
         { "subject": "Ilse Brandt", "predicate": "OCCUPATION", "mustContain": ["bees"] }
       ],
+      "alsoAccepted": [
+        { "subject": "Ilse Brandt", "predicate": "LOCATION", "mustContain": ["observatory"] }
+      ],
       "expectRestated": [],
       "expectContradicted": [],
       "mustNotContradict": [],
@@ -476,6 +508,9 @@
       "existing": [],
       "expect": [
         { "subject": "The Salt Road", "predicate": "LOCATION", "mustContain": ["coast", "mountain mines"] }
+      ],
+      "alsoAccepted": [
+        { "subject": "The Salt Road", "predicate": "PLACE_TYPE", "mustContain": ["road"] }
       ],
       "expectRestated": [],
       "expectContradicted": [],
