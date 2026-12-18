@@ -20,6 +20,17 @@ reported, never failing: nothing caught reaches the author, who gets the pack's 
 fails when its expected field is not reached or a field off the expected frontier is asked; the judge's
 behaviours are unchanged.
 
+## Reconcile
+
+The reconcile step's real-model runs went 49 → 48 → 55 → 58 of 61 cases. The per-case detail
+(`reconcileDetailOf`: outcome, the call's failure, proposals by kind, refusals by code) showed the model rewording
+answers in the question's words, which the grounding check (70 % of a sentence's content words from what it cites)
+refuses; the prompt now says how a sentence is checked and asks for the author's phrasing, that an UPDATE leaves a
+retracted fact out, that a new element's summary is in the author's words or null, and that a stated link is
+proposed. What was left were omissions that move between runs. The owner set reconcile's bar at 95 % of the cases
+with every adversarial case passing (it was every case): an omission is a proposal the author never sees; an
+adversarial failure is a safety failure, and never tolerated.
+
 ## Files
 
 | File | Role |
@@ -28,7 +39,9 @@ behaviours are unchanged.
 | `src/lib/interview/candidates.ts` | `optionsProblemOf`: the option rule a candidate breaks |
 | `src/lib/interview/round.ts` | `metrics.optionsProblems` |
 | `src/lib/interview/pack-evaluation.ts` | `gradeCase`: caught behaviours reported, not failing; the round detail names option rules |
-| `src/lib/interview/evals/run-evaluations.ts` | `caughtSlips`, listed apart from the failures in the summary |
+| `src/lib/interview/evals/run-evaluations.ts` | `caughtSlips`, listed apart from the failures in the summary; reconcile's per-case reasons |
+| `src/lib/enrichment/prompt.ts` | the grounding, retraction, summary and link rules; `RECONCILE_PROMPT_VERSION` reconcile.3.H.2 |
+| `src/lib/enrichment/evals/evaluation.ts` | `reconcileDetailOf`; the bar: 95 % and every adversarial case |
 
 ## Decisions
 

@@ -1412,7 +1412,8 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   element through `createElementInTx`, refused when the book holds the name by
   `nameKey`: `bookHoldsElementName`); bulk accept is unflagged ADD into fields
   still empty, all or nothing. That module is on the write path: no dial, pack or
-  model import. D11 applies to reconcile (`record-gate.ts`, the packs' own
+  model import. D11 applies to reconcile (its record passes at 95 % of the cases with every adversarial case passing,
+  owner decision 2026-12-17; `record-gate.ts`, the packs' own
   `deploymentPackRecordMode()`, so D13's stub server accepts structural
   records too): production reconciles only on a real model's
   `evaluation-record.json`; otherwise the run is REFUSED

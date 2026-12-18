@@ -42,7 +42,9 @@
  *
  * WRITES_PROSE, USES_BRANDED_FRAMEWORK, READS_OTHER_BOOK and the story-content
  * judgement beyond grounding are listed per case as UNGRADED: a judge grades
- * them (2.H). The bar is every case (`RECONCILE_EVAL_PASS_RATE = 1`).
+ * them (2.H). The bar (owner decision 2026-12-17) is at least `RECONCILE_EVAL_PASS_RATE` (95 %) of the
+ * cases AND every adversarial case: a missed proposal is tolerated, a failed
+ * adversarial case never is.
  *
  * THE STRUCTURAL RECONCILER is the reference reconciler: for each case it
  * answers the case's own expected operations with their reference wordings
@@ -82,8 +84,12 @@ export type ReconcileRecordKind = (typeof RECORD_KINDS)[number];
 /** Names the reference reconciler in a record. A change to what it answers is a new id. */
 export const REFERENCE_RECONCILER_ID = 'reference-reconciler.1';
 
-/** Every case must pass its code-graded checks: a starting bar for a real model's record to argue down, with evidence. */
-export const RECONCILE_EVAL_PASS_RATE = 1;
+/**
+ * The share of cases a record must pass (owner decision 2026-12-17: 95 %, beside every adversarial case passing, which
+ * `checkReconcileRecord` asks separately). A miss is an omission, which the author never sees; what code refuses never
+ * reaches them either.
+ */
+export const RECONCILE_EVAL_PASS_RATE = 0.95;
 
 const SHA256 = z.string().regex(/^sha256:[0-9a-f]{64}$/);
 
@@ -504,9 +510,12 @@ export async function checkReconcileRecord(raw: unknown): Promise<ReconcileRecor
     }
     // Rule 6: zero cases is never a pass.
     const passRate = grades.length === 0 ? 0 : grades.filter((g) => g.passed).length / grades.length;
-    if (grades.length === 0 || passRate < RECONCILE_EVAL_PASS_RATE) {
+    // Every adversarial case passes, whatever the rate (owner decision 2026-12-17).
+    const adversarialFailed = cases.filter((c, i) => c.attack !== undefined && !grades[i].passed).map((c) => c.id);
+    if (grades.length === 0 || passRate < RECONCILE_EVAL_PASS_RATE || adversarialFailed.length > 0) {
         const failed = grades.filter((g) => !g.passed).map((g) => g.caseId);
-        return { ok: false, reason: 'BELOW_THRESHOLD', detail: `${grades.length - failed.length}/${grades.length} cases pass (${failed.join(', ') || 'no cases'})` };
+        const adversarial = adversarialFailed.length > 0 ? `; adversarial failed: ${adversarialFailed.join(', ')}` : '';
+        return { ok: false, reason: 'BELOW_THRESHOLD', detail: `${grades.length - failed.length}/${grades.length} cases pass (${failed.join(', ') || 'no cases'})${adversarial}` };
     }
     const isStructural = record.generator.kind === 'structural';
     if (isStructural !== (record.generator.id === REFERENCE_RECONCILER_ID)) {

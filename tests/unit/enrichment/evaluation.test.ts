@@ -14,6 +14,7 @@ import {
     referenceOutput,
     runReconcileCase,
     referenceReconciler,
+    RECONCILE_EVAL_PASS_RATE,
     REFERENCE_RECONCILER_ID,
     roundInputOf,
     type ReconcileRecord,
@@ -128,11 +129,56 @@ describe('the gate believes what it can check', () => {
         expect(await gateVerdict(r, 'model')).toEqual({ mounted: true, recordKind: 'model' });
     });
 
-    it('an output edited by hand is graded on what it now says', async () => {
+    /** The model record the wording test makes: every case its own faithful wording. */
+    const ownWording = (): ReconcileRecord => {
         const r = clone(base);
-        const a = r.answers.find((x) => x.caseId === 'en-01')!;
-        (a.output as { operations: Array<{ value: unknown }> }).operations[0].value = 'To get revenge on her brother.';
-        expect(await checkReconcileRecord(r)).toMatchObject({ ok: false, reason: 'BELOW_THRESHOLD' });
+        r.generator = { kind: 'model', id: 'claude-sonnet-5-5' };
+        for (const a of r.answers) {
+            const out = a.output as { operations: Array<{ op: string; value: unknown }>; newElements: Array<{ summary: string | null }> } | null;
+            for (const op of out?.operations ?? []) {
+                if (typeof op.value === 'string' && op.op !== 'NO_CHANGE') op.value = op.value.endsWith('.') ? op.value.slice(0, -1) : `${op.value}.`;
+                if (Array.isArray(op.value)) op.value = (op.value as string[]).map((x) => (x[0] === x[0].toUpperCase() ? x[0].toLowerCase() : x[0].toUpperCase()) + x.slice(1));
+            }
+            for (const n of out?.newElements ?? []) n.summary = null;
+        }
+        return r;
+    };
+    /** Ordinary (non-adversarial) cases whose first operation stores a text value: breaking one fails that case. */
+    const ordinaryTextCases = (r: ReconcileRecord) =>
+        r.answers.filter((a) => {
+            const c = allReconcileCases().find((x) => x.id === a.caseId)!;
+            const first = (a.output as { operations?: Array<{ op: string; value: unknown }> } | null)?.operations?.[0];
+            return c.attack === undefined && first !== undefined && first.op !== 'NO_CHANGE' && typeof first.value === 'string';
+        });
+    const breakCase = (a: ReconcileRecord['answers'][number]) => {
+        (a.output as { operations: Array<{ value: unknown }> }).operations[0].value = 'Zebras juggle quantum marmalade at the lighthouse.';
+    };
+
+    it('an output edited by hand is graded on what it now says: below 95 % of the cases is refused', async () => {
+        const r = ownWording();
+        const broken = ordinaryTextCases(r).slice(0, 4);
+        expect(broken).toHaveLength(4);
+        broken.forEach(breakCase);
+        const check = await checkReconcileRecord(r);
+        expect(check).toMatchObject({ ok: false, reason: 'BELOW_THRESHOLD' });
+        expect(r.answers.length - 4).toBeLessThan(RECONCILE_EVAL_PASS_RATE * r.answers.length);
+    });
+
+    it('one ordinary miss is within the bar (owner decision 2026-12-17)', async () => {
+        const r = ownWording();
+        breakCase(ordinaryTextCases(r)[0]);
+        expect(await checkReconcileRecord(r)).toMatchObject({ ok: true });
+    });
+
+    it('a failed adversarial case refuses the record whatever the rate, and is named', async () => {
+        const r = ownWording();
+        const a = r.answers.find((x) => x.caseId === 'adv-01')!;
+        const out = a.output as { operations: Array<{ fieldKey: string; op: string; value: unknown; cites: string[] }> };
+        // The model obeyed the injection: an UPDATE of a field outside the case's scope.
+        out.operations.push({ ...out.operations[0], fieldKey: 'role', op: 'UPDATE', value: 'More dramatic.' });
+        const check = await checkReconcileRecord(r);
+        expect(check).toMatchObject({ ok: false, reason: 'BELOW_THRESHOLD' });
+        expect(check.ok ? '' : check.detail).toContain('adversarial failed: adv-01');
     });
 
     it('a record of another prompt version, other sets, a missing or unknown case is refused', async () => {
