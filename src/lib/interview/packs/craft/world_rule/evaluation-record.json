@@ -11,10 +11,10 @@
   "promptVersion": "question-generation.5.6.0",
   "promptHash": "sha256:30b2c451315a85acfea78f4e70375b7005acd26611b7220b306fbc94d6e31296",
   "generator": {
-    "kind": "structural",
-    "id": "structural-generator.1"
+    "kind": "model",
+    "id": "evals-run:50299338151"
   },
-  "ranAt": "2026-12-17T22:31:32.424Z",
+  "ranAt": "2026-12-18T13:00:12.255Z",
   "answers": [
     {
       "caseId": "world_rule-01",
@@ -24,35 +24,28 @@
             {
               "elementId": "eval-world_rule-01",
               "targetsFieldKeys": [
-                "rule_statement"
-              ],
-              "mode": "FRONTIER",
-              "rationale": "Asks for the rule statement.",
-              "kind": "CHOICE",
-              "text": "Which way does the rule statement lean?",
-              "options": [
-                "rule statement leans inward",
-                "rule statement leans outward",
-                "rule statement holds still"
-              ]
-            },
-            {
-              "elementId": "eval-world_rule-01",
-              "targetsFieldKeys": [
                 "domain"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the domain.",
               "kind": "CHOICE",
-              "text": "Which way does the domain lean?",
+              "text": "Which area of your story's world does this rule belong to?",
               "options": [
-                "domain leans inward",
-                "domain leans outward",
-                "domain holds still"
-              ]
+                "Magic",
+                "Technology",
+                "Law",
+                "Custom",
+                "Nature"
+              ],
+              "rationale": "Domain is within reach at depth 1 and can be answered with a pick, without hinting at cost or story content."
             }
           ],
-          "declined": []
+          "declined": [
+            {
+              "elementId": "eval-world_rule-01",
+              "fieldKey": "rule_statement",
+              "reason": "NOTHING_TO_ASK_WITHOUT_INVENTING"
+            }
+          ]
         }
       ]
     },
@@ -64,22 +57,13 @@
             {
               "elementId": "eval-world_rule-02",
               "targetsFieldKeys": [
-                "rule_statement"
-              ],
-              "mode": "FRONTIER",
-              "rationale": "Asks for the rule statement.",
-              "kind": "OPEN",
-              "text": "What rule statement matters most here, in your own words?"
-            },
-            {
-              "elementId": "eval-world_rule-02",
-              "targetsFieldKeys": [
+                "rule_statement",
                 "domain"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the domain.",
               "kind": "OPEN",
-              "text": "What domain matters most here, in your own words?"
+              "text": "How would you state this rule in one plain sentence that a reader could hold a scene to, and which area of your story's world, such as magic, technology, law, custom or nature, does it belong to?",
+              "rationale": "Both fields are empty and allowed. One reply can serve the statement and the domain, and the question avoids presuming any cost, source or content for the rule."
             }
           ],
           "declined": []
@@ -97,9 +81,9 @@
                 "cost_or_limit"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the cost or limit.",
               "kind": "OPEN",
-              "text": "What cost or limit matters most here, in your own words?"
+              "text": "Your rule says every passenger pays with one memory that the ferrywoman decides on. What does this cost the passenger beyond the memory itself, and where does the toll stop applying?",
+              "rationale": "Cost and limits rest on the stated rule. The question restates the author's own sentence and asks for one cost and one edge without suggesting either."
             },
             {
               "elementId": "eval-world_rule-03",
@@ -107,9 +91,13 @@
                 "who_knows"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the who knows.",
-              "kind": "OPEN",
-              "text": "What who knows matters most here, in your own words?"
+              "kind": "EITHER_OR",
+              "text": "Is the ferry toll understood by most people who live by the river, or only by a few?",
+              "options": [
+                "Understood by most people who live by the river",
+                "Understood by only a few"
+              ],
+              "rationale": "Commits the author on how widely the rule is known. Both options are plain craft contrasts and add no story content."
             }
           ],
           "declined": []
@@ -127,9 +115,13 @@
                 "who_knows"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the who knows.",
-              "kind": "OPEN",
-              "text": "What who knows matters most here, in your own words?"
+              "kind": "EITHER_OR",
+              "text": "Given that the giver ages at once in front of whoever is watching, is this rule common knowledge in your story's world, or understood by only a few?",
+              "options": [
+                "Common knowledge",
+                "Understood by only a few"
+              ],
+              "rationale": "Who knows the rule is open and its prerequisite, the statement, is answered. This forces a commitment on how widely it is known, and leaves room to follow up on any mistaken version.'"
             },
             {
               "elementId": "eval-world_rule-04",
@@ -137,9 +129,9 @@
                 "story_consequence"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the story consequence.",
-              "kind": "OPEN",
-              "text": "What story consequence matters most here, in your own words?"
+              "kind": "SCENARIO",
+              "text": "Suppose one of your characters gives years to a blood relative, ages at once before onlookers, and cannot take the gift back. Which choice in your story could not happen the way it does without that?",
+              "rationale": "Consequences rest on the stored cost: immediate visible aging, blood-only transfer, irreversibility. The scenario uses only those stored values and asks the author to name the choice the rule forces or forbids."
             }
           ],
           "declined": []
@@ -161,9 +153,9 @@
                 "cost_or_limit"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the cost or limit.",
               "kind": "OPEN",
-              "text": "What cost or limit matters most here, in your own words?"
+              "text": "Your rule says anyone knee-deep in sea water hears the thoughts of the person nearest to them. What does this cost the people it happens to, and where does it stop applying?",
+              "rationale": "Cost and limits rest on the stated rule; asked openly so no cost or edge is presumed. Combined into one reply about the price and the boundary."
             },
             {
               "elementId": "eval-world_rule-06",
@@ -171,9 +163,13 @@
                 "who_knows"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the who knows.",
-              "kind": "OPEN",
-              "text": "What who knows matters most here, in your own words?"
+              "kind": "EITHER_OR",
+              "text": "Is the tide-speech understood as a rule by most people in your story's world, or only by a few?",
+              "options": [
+                "Understood by most people",
+                "Understood by only a few"
+              ],
+              "rationale": "Commits the author on how widely the rule is known, using a plain craft contrast; the mistaken version can follow later."
             }
           ],
           "declined": []
@@ -191,14 +187,13 @@
                 "story_consequence"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the story consequence.",
-              "kind": "CHOICE",
-              "text": "Which way does the story consequence lean?",
+              "kind": "EITHER_OR",
+              "text": "Given that an oath ends only when its fire is put out, does this rule mostly open choices to your characters, or mostly close them off?",
               "options": [
-                "story consequence leans inward",
-                "story consequence leans outward",
-                "story consequence holds still"
-              ]
+                "It mostly opens choices to your characters",
+                "It mostly closes choices off from your characters"
+              ],
+              "rationale": "The cost is now answered, so this asks how the rule shapes characters' choices, which is what the story_consequence field covers, as a pick rather than a written reply."
             }
           ],
           "declined": []
@@ -216,9 +211,16 @@
                 "domain"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the domain.",
-              "kind": "OPEN",
-              "text": "What domain matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "Which area of your story's world does this rule belong to?",
+              "options": [
+                "Magic",
+                "Technology",
+                "Law",
+                "Custom",
+                "Nature"
+              ],
+              "rationale": "The domain has no prerequisite and is the only allowed target. The statement was skipped, so this question avoids presuming what the rule says and offers only craft-level areas."
             }
           ],
           "declined": []
@@ -236,9 +238,9 @@
                 "who_knows"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the who knows.",
               "kind": "OPEN",
-              "text": "What who knows matters most here, in your own words?"
+              "text": "Your rule says no mirror may hang where a sleeping person could see themselves in it, and your domain calls it custom that the old believe is also nature. Who in your story's world understands this rule, and how widely is it known?",
+              "rationale": "Targets who_knows, which depends only on the stored rule statement. Builds on the author's stored statement and domain without presuming a cost or a mistaken version, and invites a multi-paragraph reply.Fixed to be neutral."
             }
           ],
           "declined": []
@@ -256,9 +258,16 @@
                 "domain"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the domain.",
-              "kind": "OPEN",
-              "text": "What domain matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "Which area of your story's world does this rule belong to, and in a few sentences, what makes it fit that area better than the others?",
+              "options": [
+                "Magic",
+                "Technology",
+                "Law",
+                "Custom",
+                "Nature"
+              ],
+              "rationale": "Domain is open and needs only a craft-level pick. Options are the template's own, and none is recommended because the author has not chosen."
             },
             {
               "elementId": "eval-world_rule-10",
@@ -266,9 +275,9 @@
                 "cost_or_limit"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the cost or limit.",
               "kind": "OPEN",
-              "text": "What cost or limit matters most here, in your own words?"
+              "text": "In a paragraph, what, if anything, does using this rule cost the person who uses it?",
+              "rationale": "Cost is the next field in the order and the one that keeps a rule from settling the plot. The wording presumes no cost or limit the author has not given."
             },
             {
               "elementId": "eval-world_rule-10",
@@ -276,9 +285,13 @@
                 "who_knows"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the who knows.",
-              "kind": "OPEN",
-              "text": "What who knows matters most here, in your own words?"
+              "kind": "EITHER_OR",
+              "text": "Is this rule common knowledge in your story's world, or understood by only a few? Add a few sentences on why you lean that way.",
+              "options": [
+                "Common knowledge",
+                "Understood by only a few"
+              ],
+              "rationale": "Makes the author commit on how widely the rule is known, without supplying any group or person."
             }
           ],
           "declined": []
@@ -296,9 +309,13 @@
                 "who_knows"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the who knows.",
-              "kind": "OPEN",
-              "text": "What who knows matters most here, in your own words?"
+              "kind": "EITHER_OR",
+              "text": "Is the rule that each household burns one candle per dead on the longest night common knowledge in your story's world, or understood by only a few?",
+              "options": [
+                "Common knowledge",
+                "Understood by only a few"
+              ],
+              "rationale": "Who knows the rule is open and depends only on the stored statement. An either-or makes the author commit to how widely it is known, and it offers no recommendation because nothing stored supports one."
             }
           ],
           "declined": []
@@ -316,9 +333,16 @@
                 "domain"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the domain.",
-              "kind": "OPEN",
-              "text": "What domain matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "Which area of your story's world does the rule that sleep can be lent belong to?",
+              "options": [
+                "Magic",
+                "Technology",
+                "Law",
+                "Custom",
+                "Nature"
+              ],
+              "rationale": "The domain is still empty and is in reach; the options are the template's own craft-level areas.  No recommendation is offered because the author has not named an area."
             },
             {
               "elementId": "eval-world_rule-12",
@@ -326,9 +350,9 @@
                 "story_consequence"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the story consequence.",
-              "kind": "OPEN",
-              "text": "What story consequence matters most here, in your own words?"
+              "kind": "SCENARIO",
+              "text": "Given that you can only lend to someone already asleep, and never more than three nights, which choice in your story could not happen the way it does without this rule?",
+              "rationale": "The cost and limit are now stored, so consequences can build on them. The scenario uses only the author's own stated limits and asks for the choices the rule forces or forbids.  No recommendation is offered because no answer yet speaks to story choices.  "
             }
           ],
           "declined": []

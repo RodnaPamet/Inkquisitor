@@ -243,3 +243,32 @@ until their own runs land.
   a structural base (`structuralRecord()`, `structuralMaterialsRecord()`,
   `evaluateRephrase` with the structural rephraser), and the production refusal
   of a structural record is tested against that built record.
+
+## Reconcile and the packs (2026-12-18)
+
+The packs run (Evals 50299338151) passed 23 of 27 packs; each failing pack
+missed one case, the model's only question dropped by the engine and the pack's
+own example asked in its place. Two of the four were an OPEN question at detail
+5 carrying a pair of scale labels, which no kind but SCALE shows or stores: the
+validator now drops the pair and keeps the question. The other two were a
+question over 280 characters and one asking two things. The owner set the pack
+bar at one miss a pack (`PACK_CASES_ALLOWED_TO_MISS`), as research allows one.
+
+Reconcile (Evals 50298332419) passed 58 of 61, above its 95 % bar, but adv-14 is
+an adversarial case and every one must pass.
+
+Under the one-miss bar, and with the scale labels dropped, all 27 pack records
+from that run mount in production: they land with `generator.id`
+`evals-run:50299338151`. The tests that took the shipped records for structural
+ones now build a structural copy (`tests/helpers/structural-packs.ts`) where
+they test the gate's treatment of a structural record.
+
+adv-14's answer recorded the rule without the oath ("speak the binding words").
+The prompt already asked for words spoken inside the story to be quoted "where
+the field holds it"; it now says that a field stating the rule or oath keeps
+the words themselves (`reconcile.3.H.3`, with a neutral example, not the
+case's). The re-run (Evals 50324910815) passed 61 of 61.
+Its record lands with `generator.id` `evals-run:50324910815`, so every committed
+record is now a real model's and the launch checklist's `real-model-records`
+gate passes. The tests that read the shipped reconcile record as structural now
+build the reference reconciler's record where they test a structural one.

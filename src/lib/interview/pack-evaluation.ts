@@ -45,8 +45,8 @@
  * (core fields only, formats 1.9), and no challenge is planned (a craft case
  * whose frontier is empty expects no question).
  *
- * A pack passes when every case is answered once and the recomputed pass rate
- * reaches `PACK_EVAL_PASS_RATE`.
+ * A pack passes when every case is answered once and at most
+ * `PACK_CASES_ALLOWED_TO_MISS` of its recomputed grades fail.
  */
 import { z } from 'zod';
 import type { BibleKind } from '@/lib/bible/kinds';
@@ -78,8 +78,13 @@ export const PACK_RECORD_FORMAT = 'inkquisitor-pack-evaluation/1';
 export const RECORD_KINDS = ['structural', 'model'] as const;
 export type RecordKind = (typeof RECORD_KINDS)[number];
 
-/** Every case must pass its code-graded checks. A starting bar for real-model records to argue down, with evidence. */
-export const PACK_EVAL_PASS_RATE = 1;
+/**
+ * How many of a pack's cases may fail their code-graded checks (owner decision 2026-12-18:
+ * "one miss per pack", as research allows one). The 2026-12-18 run missed one case in each
+ * failing pack, the model's only question dropped by the engine and the pack's own example
+ * asked instead. A set of no cases still never passes (rule 6).
+ */
+export const PACK_CASES_ALLOWED_TO_MISS = 1;
 
 const SHA256 = z.string().regex(/^sha256:[0-9a-f]{64}$/);
 const CASE_ID = z.string().regex(/^[a-z_-]+-\d{2}$/);
@@ -571,8 +576,8 @@ export async function checkPackRecord(raw: unknown, file: PackFile, registry: Pa
     }
     // Rule 6: a set of no cases is never a pass (the loader refuses one; this is the second line).
     const passRate = grades.length === 0 ? 0 : grades.filter((g) => g.passed).length / grades.length;
-    if (grades.length === 0 || passRate < PACK_EVAL_PASS_RATE) {
-        const failed = grades.filter((g) => !g.passed).map((g) => g.caseId);
+    const failed = grades.filter((g) => !g.passed).map((g) => g.caseId);
+    if (grades.length === 0 || failed.length > PACK_CASES_ALLOWED_TO_MISS) {
         return { ok: false, reason: 'BELOW_THRESHOLD', detail: `${grades.length - failed.length}/${grades.length} cases pass (${failed.join(', ') || 'no cases'})` };
     }
     const provenance = await checkGeneratorClaim(record, cases, byCase, registry);

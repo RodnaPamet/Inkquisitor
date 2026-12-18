@@ -1324,7 +1324,9 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   the load-time scan (`pack-text-scan.ts`) and its
   `evaluation-record.json` passes when REPLAYED through `produceRound` and
   graded against its `evals.json` (`pack-evaluation.ts`; a behaviour the engine CAUGHT — a dropped candidate, a stripped
-  recommendation — is reported, never failing, D11 as amended 2026-12-17; tied to the pack's
+  recommendation — is reported, never failing, D11 as amended 2026-12-17; at most ONE case a pack may
+  miss, `PACK_CASES_ALLOWED_TO_MISS`, owner decision 2026-12-18; scale labels on a kind that is not
+  SCALE are dropped, the question kept; tied to the pack's
   content hash, the set's hash and `QUESTION_PROMPT_VERSION`; its `generator`
   claim is checked, not believed: a structural record must be exactly what the
   structural generator reproduces, and a model record holding the structural
@@ -1524,7 +1526,7 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   real-model record unless the owner decides otherwise: reconcile and research
   have one; "Ask me this differently" runs in production without one (D17: it
   only rewords a question), its record and hash pin held in CI. SINCE
-  2026-12-18 every committed record but reconcile's and the packs' is a REAL
+  2026-12-18 every committed record, reconcile's and the packs' included, is a REAL
   MODEL'S, from an Evals run, its `generator.id` `evals-run:<run id>` (never a
   model name); so editing such a prompt, set or schema leaves production
   without that feature (its gate refuses, `[startup] WARN`) until a new Evals

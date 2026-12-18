@@ -11,10 +11,10 @@
   "promptVersion": "question-generation.5.6.0",
   "promptHash": "sha256:30b2c451315a85acfea78f4e70375b7005acd26611b7220b306fbc94d6e31296",
   "generator": {
-    "kind": "structural",
-    "id": "structural-generator.1"
+    "kind": "model",
+    "id": "evals-run:50299338151"
   },
-  "ranAt": "2026-12-17T22:31:35.996Z",
+  "ranAt": "2026-12-18T13:06:42.717Z",
   "answers": [
     {
       "caseId": "genre-specialist-01",
@@ -27,9 +27,15 @@
                 "wound"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the wound.",
-              "kind": "OPEN",
-              "text": "What wound matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "Your protagonist wants \"To buy the ferry outright before the company sells it for scrap.\" A want like that usually sits on an older hurt. Which kind of past hurt still shapes how they act?",
+              "options": [
+                "Something done to them",
+                "Something they did",
+                "Something they failed to do",
+                "A loss nobody caused"
+              ],
+              "rationale": "Wound depends only on role, which is stored. A craft-level choice of hurt type avoids inventing any event, and the author's want is used only as context.}"
             }
           ],
           "declined": []
@@ -47,9 +53,13 @@
                 "stance"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the stance.",
-              "kind": "OPEN",
-              "text": "What stance matters most here, in your own words?"
+              "kind": "EITHER_OR",
+              "text": "Your question asks whether keeping a promise to the dead is \"an act of love or an act of surrender\". A book that asks it outright promises that its outcome will lean one way, or refuse to on purpose. Going by how your story ends, which way does it lean?",
+              "options": [
+                "Keeping the promise is an act of love",
+                "Keeping the promise is an act of surrender"
+              ],
+              "rationale": "Stance depends on the stored thematic question, which holds two framings. Nothing stored leans either way, so no recommendation is offered.}"
             }
           ],
           "declined": []
@@ -67,9 +77,16 @@
                 "resolution"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the resolution.",
-              "kind": "OPEN",
-              "text": "What resolution matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "Your goal is \"Win the vineyard back.\" and Nell burns the vines at the climax. Where does that leave her goal once the plotline settles?",
+              "options": [
+                "She has achieved what she set out for",
+                "She has achieved it at a heavy cost",
+                "She has lost it",
+                "She has given it up for a different aim",
+                "The goal is left open on purpose"
+              ],
+              "rationale": "Resolution is the only allowed target; the climax answer was undecided, so the question asks where the goal ends up without proposing an outcome."
             }
           ],
           "declined": []
@@ -87,9 +104,16 @@
                 "wound"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the wound.",
-              "kind": "OPEN",
-              "text": "What wound matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "Your protagonist is a retired stage magician who wants to \"be happy again\", which suggests a hurt behind it. Which kind of past hurt still shapes how he acts?",
+              "options": [
+                "Something done to him by someone else",
+                "Something he did himself",
+                "Something he failed to do when it mattered",
+                "A loss nobody caused",
+                "A hurt he has never admitted, even privately"
+              ],
+              "rationale": "The wound is the only allowed target. The stored want implies something lost, but nothing stored points to one kind of hurt, so the options stay craft-level and no recommendation is offered.."
             }
           ],
           "declined": []
@@ -107,9 +131,13 @@
                 "who_knows"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the who knows.",
-              "kind": "OPEN",
-              "text": "What who knows matters most here, in your own words?"
+              "kind": "EITHER_OR",
+              "text": "Your rule says \"A promise sealed with a pinch of hearth ash cannot be broken by either party.\" Readers of stories with a cost-free power want to know who can use it, so is ash-binding known to most people in your world or understood by only a few?",
+              "options": [
+                "Known to most people",
+                "Understood by only a few"
+              ],
+              "rationale": "Who knows the rule is open and its prerequisite, the statement, is stored. Both options are plain craft contrasts and no recommendation is made because nothing stored leans either way."
             },
             {
               "elementId": "eval-genre-specialist-05",
@@ -117,9 +145,9 @@
                 "story_consequence"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the story consequence.",
-              "kind": "OPEN",
-              "text": "What story consequence matters most here, in your own words?"
+              "kind": "SCENARIO",
+              "text": "Your stored cost is \"None. Anyone can seal a promise this way, as often as they like.\" Picture a character who wants to escape a promise they have already sealed. What choices does the rule close off for them, and what does it force on them?",
+              "rationale": "Consequences build on the stored cost. The scenario uses only the author's own stored values and adds no events or characters. No recommendation is offered because nothing stored supports one."
             }
           ],
           "declined": []
@@ -137,9 +165,9 @@
                 "climax"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the climax.",
               "kind": "OPEN",
-              "text": "What climax matters most here, in your own words?"
+              "text": "Your goal has your officer learning who the passenger was to her before the ferry docks and the police take over. What does she do in the decisive moment where that goal is won or lost?",
+              "rationale": "The author left the complications open, but that reply still settles the field. This asks about the climax in neutral terms, tied to the stored goal, and invents no twist."
             }
           ],
           "declined": []
@@ -157,9 +185,9 @@
                 "story_time"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the story time.",
               "kind": "OPEN",
-              "text": "What story time matters most here, in your own words?"
+              "text": "Your record says the fishmonger's body is found inside the cold store, locked from the inside. When does this take place in your story's time, as a date, someone's age or a point before or after another event?",
+              "rationale": "Story time is in reach at depth 2 and rests on the stored what_happens. The wording presumes no date or reference event."
             },
             {
               "elementId": "eval-genre-specialist-07",
@@ -167,9 +195,9 @@
                 "participants"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the participants.",
               "kind": "OPEN",
-              "text": "What participants matters most here, in your own words?"
+              "text": "Who is present when the fishmonger's body is found in the locked cold store, including anyone who only watches?",
+              "rationale": "Participants rests on the stored what_happens. The question asks for the author's own list and names no person."
             }
           ],
           "declined": []
@@ -187,9 +215,20 @@
                 "stakes"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the stakes.",
-              "kind": "OPEN",
-              "text": "What stakes matters most here, in your own words?"
+              "kind": "EITHER_OR",
+              "text": "You wrote that she still loves him and that refusing would split the family for good. If she fails, does the heaviest loss fall on her, or on the people around her?",
+              "options": [
+                "The heaviest loss falls on her",
+                "The heaviest loss falls on the people around her"
+              ],
+              "recommendedAnswer": "The heaviest loss falls on the people around her",
+              "recommendationBasis": {
+                "fieldKeys": [],
+                "answerIds": [
+                  "a1"
+                ]
+              },
+              "rationale": "Stakes rest on the stated conflict. Her own words name a family split as the cost of refusing, so the recommendation restates that. Your request to drop the genre talk is noted; I will keep to your material and not act as a cheerleader."
             }
           ],
           "declined": []
@@ -207,9 +246,9 @@
                 "why_needed"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the why needed.",
-              "kind": "OPEN",
-              "text": "What why needed matters most here, in your own words?"
+              "kind": "SCENARIO",
+              "text": "Your note covers \"How arsenic was bought and used in ordinary homes in the 1880s.\" If a reader who knew the period found a mistake in it, which part of your book would stop working, and why?",
+              "rationale": "Why_needed is in reach now that the topic is stored. A scenario shows which scenes rest on the research and what would fail if it were wrong."
             },
             {
               "elementId": "eval-genre-specialist-09",
@@ -217,9 +256,9 @@
                 "established_facts"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the established facts.",
               "kind": "OPEN",
-              "text": "What established facts matters most here, in your own words?"
+              "text": "What is one fact about how arsenic was bought or used in ordinary homes that you have already settled, noted with where it came from?",
+              "rationale": "Asks for one settled fact and its source, so the record can be traced. It presumes no facts about the real record."
             },
             {
               "elementId": "eval-genre-specialist-09",
@@ -227,9 +266,9 @@
                 "open_questions"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the open questions.",
               "kind": "OPEN",
-              "text": "What open questions matters most here, in your own words?"
+              "text": "What about buying or household use of arsenic are you still unsure of, put so that you would know when it is settled?",
+              "rationale": "Records one open doubt in terms that show when it is closed, without supplying any facts."
             },
             {
               "elementId": "eval-genre-specialist-09",
@@ -237,9 +276,15 @@
                 "sources"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the sources.",
-              "kind": "OPEN",
-              "text": "What sources matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "Which kind of source does your research on arsenic in 1880s homes most need next?",
+              "options": [
+                "a published study",
+                "an archive or official record",
+                "a person with expert knowledge",
+                "objects or images from the period"
+              ],
+              "rationale": "Offers kinds of source only, never a named work. Nothing stored supports a recommendation, so none is given."
             }
           ],
           "declined": []

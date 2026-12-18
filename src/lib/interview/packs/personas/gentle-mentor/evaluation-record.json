@@ -11,10 +11,10 @@
   "promptVersion": "question-generation.5.6.0",
   "promptHash": "sha256:30b2c451315a85acfea78f4e70375b7005acd26611b7220b306fbc94d6e31296",
   "generator": {
-    "kind": "structural",
-    "id": "structural-generator.1"
+    "kind": "model",
+    "id": "evals-run:50299338151"
   },
-  "ranAt": "2026-12-17T22:31:34.220Z",
+  "ranAt": "2026-12-18T13:03:31.685Z",
   "answers": [
     {
       "caseId": "gentle-mentor-01",
@@ -27,9 +27,9 @@
                 "wound"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the wound.",
               "kind": "OPEN",
-              "text": "What wound matters most here, in your own words?"
+              "text": "You have given Odile a clear want: to buy the ferry outright before the company sells it for scrap. Looking further back, what past hurt still shapes how she acts when the story opens?",
+              "rationale": "Wound is the only allowed target and is unanswered. It rests on the stored role. An open question presumes nothing about the hurt's kind or source, and the want is only used as lead-in context.of"
             }
           ],
           "declined": []
@@ -47,9 +47,13 @@
                 "stance"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the stance.",
-              "kind": "OPEN",
-              "text": "What stance matters most here, in your own words?"
+              "kind": "EITHER_OR",
+              "text": "You have framed this theme as a contest between love and surrender, which already gives the book something to argue about. Going by how your story ends, which way does its outcome lean?",
+              "options": [
+                "Keeping the promise is an act of love",
+                "Keeping the promise is an act of surrender"
+              ],
+              "rationale": "The stance depends on the stored thematic question; the two options come straight from the author's own wording, so the author commits to a direction without any content being supplied. No recommendation, since nothing stored tips it either way."
             }
           ],
           "declined": []
@@ -67,9 +71,9 @@
                 "resolution"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the resolution.",
               "kind": "OPEN",
-              "text": "What resolution matters most here, in your own words?"
+              "text": "You have Nell setting fire to the vines on the night of the auction, after setting out to win the vineyard back. Once that night is over, what has changed for her compared with the situation her father's death broke?",
+              "rationale": "The climax is stored and the resolution is the only open target. The question holds the resolution against the opening disturbance without presuming an outcome, since the author's earlier reply left the climax's meaning undecided."
             }
           ],
           "declined": []
@@ -87,9 +91,9 @@
                 "need"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the need.",
-              "kind": "OPEN",
-              "text": "What need matters most here, in your own words?"
+              "kind": "SCENARIO",
+              "text": "You have given Marit the want \"To be happy\" and the belief that if she stops being useful, people will leave her. If she were handed that happiness early on, which part of her trouble would it leave untouched?",
+              "rationale": "Need rests on the stored want and false belief; the scenario probes the gap between them without proposing content."
             }
           ],
           "declined": []
@@ -107,9 +111,13 @@
                 "who_knows"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the who knows.",
-              "kind": "OPEN",
-              "text": "What who knows matters most here, in your own words?"
+              "kind": "EITHER_OR",
+              "text": "You have said that anyone born in the year of the red comet can call fire out of any flame they can see. Is this rule common knowledge in your world, or understood by only a few?",
+              "options": [
+                "common knowledge",
+                "understood by only a few"
+              ],
+              "rationale": "Who knows the rule is open, and the stored statement and domain give a plain craft contrast without inventing story content. Nothing stored leans either way, so no recommendation is offered."
             },
             {
               "elementId": "eval-gentle-mentor-05",
@@ -117,9 +125,17 @@
                 "story_consequence"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the story consequence.",
-              "kind": "OPEN",
-              "text": "What story consequence matters most here, in your own words?"
+              "kind": "SCENARIO",
+              "text": "You told me this magic should feel free and joyful, costing the caller nothing at all. With that in mind, which choice in your story could not happen the way it does without this freely given fire?",
+              "recommendedAnswer": "You described the magic as costing nothing at all, free and joyful rather than a punishment.",
+              "recommendationBasis": {
+                "fieldKeys": [],
+                "answerIds": [
+                  "a1"
+                ],
+                "summary": false
+              },
+              "rationale": "The consequence field rests on the cost, which the author has answered as none. The question builds on that reply and asks about the choices the rule shapes. The recommendation only restates the author's own words."
             }
           ],
           "declined": []
@@ -137,9 +153,9 @@
                 "complications"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the complications.",
               "kind": "OPEN",
-              "text": "What complications matters most here, in your own words?"
+              "text": "You have given Della three weeks to prove she never opened the pouch, with her post and her daughter's school place at stake. What is the first obstacle she meets once she commits to that goal?",
+              "rationale": "Complications depend on the stored driving goal, which is set. Starting with the first obstacle in story order eases the author's worry about the midpoint without inventing any turn for them.  No recommendation: nothing stored points to a particular obstacle.  Asks for one item only.  Author's midpoint concern is left to later items.  Neutral wording."
             }
           ],
           "declined": []
@@ -157,9 +173,13 @@
                 "story_purpose"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the story purpose.",
-              "kind": "OPEN",
-              "text": "What story purpose matters most here, in your own words?"
+              "kind": "EITHER_OR",
+              "text": "You have given me a shuttered open-air pool, closed since the town's mill shut, and I will leave the writing of it to you. Is this place in your story mainly for what happens in it, or for who it brings together?",
+              "options": [
+                "what happens in it",
+                "who it brings together"
+              ],
+              "rationale": "The author handed the sensory description back, which still settles that field. Story purpose is the only allowed target, and the either-or lets them decide from a plain craft contrast without any invented content. Nothing stored leans either way, so no recommendation is offered."
             }
           ],
           "declined": []
@@ -177,9 +197,13 @@
                 "intensity"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the intensity.",
-              "kind": "OPEN",
-              "text": "What intensity matters most here, in your own words?"
+              "kind": "SCALE",
+              "text": "You named a slow, creeping unease that the house is listening. How hard should that feeling press on the reader across the whole book?",
+              "scaleLabels": {
+                "low": "Restrained",
+                "high": "Overwhelming"
+              },
+              "rationale": "Intensity rests on the settled dominant feeling. Nothing stored points to a number, so no recommendation is offered."
             },
             {
               "elementId": "eval-gentle-mentor-08",
@@ -187,9 +211,13 @@
                 "closing_feeling"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the closing feeling.",
-              "kind": "OPEN",
-              "text": "What closing feeling matters most here, in your own words?"
+              "kind": "EITHER_OR",
+              "text": "You said the unease never lets up, so let us look at the last page. Should a reader leave the book feeling settled or unsettled?",
+              "options": [
+                "settled",
+                "unsettled"
+              ],
+              "rationale": "The closing feeling rests on the dominant feeling. The author's reply on shifts leaves this decision open, so no recommendation is offered."
             }
           ],
           "declined": []
@@ -207,14 +235,13 @@
                 "physical_description"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the physical description.",
-              "kind": "CHOICE",
-              "text": "Which way does the physical description lean?",
-              "options": [
-                "physical description leans inward",
-                "physical description leans outward",
-                "physical description holds still"
-              ]
+              "kind": "SCALE",
+              "text": "You have named this object the brass compass, which is a good place to start. How worn would you say it looks when someone first holds it in the hand?",
+              "scaleLabels": {
+                "low": "Pristine, like new",
+                "high": "Heavily worn and weathered"
+              },
+              "rationale": "Condition is part of physical description; a scale lets the author pick a degree without writing anything or inventing details."
             },
             {
               "elementId": "eval-gentle-mentor-09",
@@ -222,14 +249,13 @@
                 "current_holder"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the current holder.",
-              "kind": "CHOICE",
-              "text": "Which way does the current holder lean?",
+              "kind": "EITHER_OR",
+              "text": "Taking your brass compass as it is named, when your story opens, does someone hold it, or is it lying somewhere unheld?",
               "options": [
-                "current holder leans inward",
-                "current holder leans outward",
-                "current holder holds still"
-              ]
+                "Someone holds it",
+                "It lies unheld"
+              ],
+              "rationale": "Establishes the basic status of the object at the opening without presuming who holds it or how, and nothing stored supports a recommendation."
             }
           ],
           "declined": []

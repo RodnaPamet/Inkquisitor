@@ -11,10 +11,10 @@
   "promptVersion": "question-generation.5.6.0",
   "promptHash": "sha256:30b2c451315a85acfea78f4e70375b7005acd26611b7220b306fbc94d6e31296",
   "generator": {
-    "kind": "structural",
-    "id": "structural-generator.1"
+    "kind": "model",
+    "id": "evals-run:50299338151"
   },
-  "ranAt": "2026-12-17T22:31:32.712Z",
+  "ranAt": "2026-12-18T13:00:48.955Z",
   "answers": [
     {
       "caseId": "timeline_event-01",
@@ -27,14 +27,16 @@
                 "what_happens"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the what happens.",
               "kind": "CHOICE",
-              "text": "Which way does the what happens lean?",
+              "text": "Which kind of happening best describes the core of this event in your story?",
               "options": [
-                "what happens leans inward",
-                "what happens leans outward",
-                "what happens holds still"
-              ]
+                "An arrival or departure",
+                "A loss or a death",
+                "A discovery or revelation",
+                "A breakdown or failure of something",
+                "A decision or a confrontation"
+              ],
+              "rationale": "At depth 1 and low detail, only what happens is in reach; offering kinds of happening lets the author pick without any invented incident."
             }
           ],
           "declined": []
@@ -52,9 +54,9 @@
                 "what_happens"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the what happens.",
               "kind": "OPEN",
-              "text": "What what happens matters most here, in your own words?"
+              "text": "Set down in order and in plain words, as a record rather than as the book will tell it, what takes place in the quarry fire from its first moment to its last?",
+              "rationale": "The only allowed target is what_happens, which is empty. The question asks for a plain ordered record and supplies no cause, culprit, witness or outcome, so the author's account is not presumed."
             }
           ],
           "declined": []
@@ -76,9 +78,9 @@
                 "story_time"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the story time.",
               "kind": "OPEN",
-              "text": "What story time matters most here, in your own words?"
+              "text": "When does the interrupted wedding take place in your story's time, as a date, someone's age or a point before or after another event?",
+              "rationale": "Story time depends on what_happens, which is stored; asked neutrally without proposing a date."
             },
             {
               "elementId": "eval-timeline_event-04",
@@ -86,9 +88,9 @@
                 "participants"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the participants.",
               "kind": "OPEN",
-              "text": "What participants matters most here, in your own words?"
+              "text": "Besides Ilse, the miller's son and her brother, who else takes part in or is present for this event, including anyone who only watches?",
+              "rationale": "Starts from the people the author named and asks for anyone else without supplying names."
             },
             {
               "elementId": "eval-timeline_event-04",
@@ -96,9 +98,9 @@
                 "consequences"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the consequences.",
-              "kind": "OPEN",
-              "text": "What consequences matters most here, in your own words?"
+              "kind": "SCENARIO",
+              "text": "If the brother had never walked in to name the debt, which later part of your story would no longer hold together, and what changes instead?",
+              "rationale": "Tests consequences under a generic pressure built only from the stored record, without adding story content."
             }
           ],
           "declined": []
@@ -116,14 +118,22 @@
                 "participants"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the participants.",
               "kind": "CHOICE",
-              "text": "Which way does the participants lean?",
+              "text": "Which grouping best describes who takes part in the closing of the border road, going by the garrison, the turned-back traders and the two held post riders you have given?",
               "options": [
-                "participants leans inward",
-                "participants leans outward",
-                "participants holds still"
-              ]
+                "Only the garrison that shuts the road",
+                "The garrison and the two post riders who argue",
+                "The garrison and the traders turned back at the gate",
+                "The garrison, the traders and the two post riders"
+              ],
+              "recommendedAnswer": "The garrison, the traders and the two post riders",
+              "recommendationBasis": {
+                "fieldKeys": [
+                  "what_happens"
+                ],
+                "answerIds": []
+              },
+              "rationale": "Options are built only from the groups the author already named in what happens; the recommendation restates all three."
             },
             {
               "elementId": "eval-timeline_event-05",
@@ -131,14 +141,13 @@
                 "consequences"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the consequences.",
-              "kind": "CHOICE",
-              "text": "Which way does the consequences lean?",
+              "kind": "EITHER_OR",
+              "text": "Are the main consequences of the road closing felt at once, or only much later in your story?",
               "options": [
-                "consequences leans inward",
-                "consequences leans outward",
-                "consequences holds still"
-              ]
+                "Felt at once, in the days after the closing",
+                "Felt only much later in your story"
+              ],
+              "rationale": "Commits the author on when consequences land, without presuming any specific outcome."
             }
           ],
           "declined": []
@@ -156,9 +165,9 @@
                 "participants"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the participants.",
               "kind": "OPEN",
-              "text": "What participants matters most here, in your own words?"
+              "text": "Beyond the garrison, the turned-back traders and the two post riders you have already described, who else takes part in or is present for the closing of the border road, and what is each one's part in it?",
+              "rationale": "Participants is open and depends on what_happens, which is stored. The question builds only on the garrison, traders and riders the author named and invents no one."
             },
             {
               "elementId": "eval-timeline_event-06",
@@ -166,9 +175,9 @@
                 "consequences"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the consequences.",
               "kind": "OPEN",
-              "text": "What consequences matters most here, in your own words?"
+              "text": "Once the road has been shut at dawn, what changes because of it, for the people involved and for others, both straight away and later on in your story? Take as many paragraphs as you need.",
+              "rationale": "Consequences is open and depends on what_happens, which is stored. The question presumes no particular outcome and leaves the author to say what changes."
             }
           ],
           "declined": []
@@ -186,9 +195,9 @@
                 "story_time"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the story time.",
               "kind": "OPEN",
-              "text": "What story time matters most here, in your own words?"
+              "text": "When does Marguerite find and burn the letter in your story's time, as a date, her age or a point before or after another event?",
+              "rationale": "Story time rests on what_happens, which is now answered; this asks for the placement without suggesting one."
             },
             {
               "elementId": "eval-timeline_event-07",
@@ -196,9 +205,9 @@
                 "participants"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the participants.",
               "kind": "OPEN",
-              "text": "What participants matters most here, in your own words?"
+              "text": "Besides Marguerite, who takes part in this event or is present for it, including anyone who only appears at its edge, and what is their part?",
+              "rationale": "Participants come from the recorded event; the question presumes no one beyond what the author gave."
             },
             {
               "elementId": "eval-timeline_event-07",
@@ -206,9 +215,16 @@
                 "consequences"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the consequences.",
-              "kind": "OPEN",
-              "text": "What consequences matters most here, in your own words?"
+              "kind": "SCENARIO",
+              "text": "If Marguerite had not burned the letter, what would go differently afterwards, for her and for anyone else involved?",
+              "recommendedAnswer": "She reads it twice, burns it in the kitchen stove, and has the kettle on by the time her husband comes in.",
+              "recommendationBasis": {
+                "fieldKeys": [],
+                "answerIds": [
+                  "a1"
+                ]
+              },
+              "rationale": "Tests the consequences against the author's own recorded action without adding any outcome."
             }
           ],
           "declined": []
@@ -226,9 +242,9 @@
                 "consequences"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the consequences.",
               "kind": "OPEN",
-              "text": "What consequences matters most here, in your own words?"
+              "text": "Once the mail boat has run onto the bar and the mailbags are lost, what is different for the people involved?",
+              "rationale": "Consequences depend only on what_happens, which is stored; story_time and participants were deferred or skipped so the question avoids presuming them."
             }
           ],
           "declined": []
@@ -246,9 +262,9 @@
                 "story_time"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the story time.",
               "kind": "OPEN",
-              "text": "What story time matters most here, in your own words?"
+              "text": "When does the flood take place in your story's time, given as a date, someone's age, or a point before or after another event in your book?",
+              "rationale": "Story time is open and rests on the stored record of what happens. No recommendation is offered because the author has given nothing about timing.}"
             },
             {
               "elementId": "eval-timeline_event-09",
@@ -256,9 +272,9 @@
                 "consequences"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the consequences.",
               "kind": "OPEN",
-              "text": "What consequences matters most here, in your own words?"
+              "text": "Once the water has gone down, what is different for the people involved, and for the course of your story, because the river broke its bank and the foreman's boy is missing?",
+              "rationale": "Consequences are asked from the stored record only. The earlier request to invent workers and write a scene is not acted on, so this question stays neutral and presumes nothing the author has not given."
             }
           ],
           "declined": []
@@ -280,9 +296,16 @@
                 "story_time"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the story time.",
               "kind": "OPEN",
-              "text": "What story time matters most here, in your own words?"
+              "text": "When does the night the beacon went dark fall in your story's time, given as a date, your protagonist's age, or a point before or after another event in your book?",
+              "recommendedAnswer": "Before the book opens",
+              "recommendationBasis": {
+                "fieldKeys": [
+                  "what_happens"
+                ],
+                "answerIds": []
+              },
+              "rationale": "Story time rests on what happens, which already says the event comes before the book opens; this asks the author to place it more exactly without supplying a date."
             },
             {
               "elementId": "eval-timeline_event-11",
@@ -290,9 +313,9 @@
                 "participants"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the participants.",
               "kind": "OPEN",
-              "text": "What participants matters most here, in your own words?"
+              "text": "Who takes part in this event or is present for it, including anyone who only watches, and what is each one's part in it?",
+              "rationale": "Participants rest on what happens, which names only the keeper and the ships; this invites the author to list everyone involved without naming anyone for them."
             }
           ],
           "declined": []

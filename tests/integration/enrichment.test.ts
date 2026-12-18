@@ -28,6 +28,8 @@ import { acceptProposal, bulkAcceptProposals, getSessionReview, rejectProposal }
 import { stubReconcileAnswer } from '@/lib/ai/model-stub';
 import { reconcilerOver } from '@/lib/enrichment/model-seam';
 import { RECONCILE_PROMPT_VERSION } from '@/lib/enrichment/prompt';
+import { reconcileGate } from '@/lib/enrichment/record-gate';
+import { evaluateReconcile, referenceReconciler, REFERENCE_RECONCILER_ID } from '@/lib/enrichment/evals/evaluation';
 import { AppError } from '@/lib/errors/types';
 import { ZodError } from 'zod';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
@@ -320,14 +322,16 @@ describe('when reconcile does not run', () => {
     it('the D11 gate: in production mode with a structural record, the run is REFUSED and nothing is sent', async () => {
         const { ctx, bookId, elementId } = await setup();
         const calls = { n: 0 };
-        const { closed, sessionId } = await seedReconciledRound(ctx, bookId, elementId, { reconciler: stubReconciler(calls), recordMode: 'model' });
+        // The committed record is a real model's (2026-12-18): production refuses a structural one in its place.
+        const { record: structural } = await evaluateReconcile(referenceReconciler(), { kind: 'structural', id: REFERENCE_RECONCILER_ID }, new Date(0));
+        const { closed, sessionId } = await seedReconciledRound(ctx, bookId, elementId, { reconciler: stubReconciler(calls), recordMode: 'model', gate: () => reconcileGate('model', structural) });
         expect(closed.reconcile).toMatchObject({ status: 'REFUSED', outcome: 'RECONCILE_NOT_EVALUATED', refusalReason: 'STRUCTURAL_RECORD_REFUSED' });
         expect(calls.n).toBe(0);
         expect(closed.interview.round!.status).toBe('CLOSED');
         // The answers are kept: a deployment that holds a record reconciles the same round.
         const rerun = await reconcileRound(ctx, bookId, sessionId, String(closed.interview.round!.number), { reconciler: stubReconciler(calls) });
         expect(rerun).toMatchObject({ status: 'DONE', outcome: 'OK', attempts: 2 });
-    });
+    }, 120_000);
 
     it('no key: the automatic run is REFUSED AI_UNAVAILABLE; an explicit one is a 503 that writes nothing', async () => {
         const { ctx, bookId, elementId } = await setup();

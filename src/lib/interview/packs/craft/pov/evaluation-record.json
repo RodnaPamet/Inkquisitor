@@ -11,10 +11,10 @@
   "promptVersion": "question-generation.5.6.0",
   "promptHash": "sha256:30b2c451315a85acfea78f4e70375b7005acd26611b7220b306fbc94d6e31296",
   "generator": {
-    "kind": "structural",
-    "id": "structural-generator.1"
+    "kind": "model",
+    "id": "evals-run:50299338151"
   },
-  "ranAt": "2026-12-17T22:31:32.157Z",
+  "ranAt": "2026-12-18T12:59:33.980Z",
   "answers": [
     {
       "caseId": "pov-01",
@@ -27,14 +27,15 @@
                 "viewpoint_characters"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the viewpoint characters.",
               "kind": "CHOICE",
-              "text": "Which way does the viewpoint characters lean?",
+              "text": "How many perspectives should your narration follow across the whole book?",
               "options": [
-                "viewpoint characters leans inward",
-                "viewpoint characters leans outward",
-                "viewpoint characters holds still"
-              ]
+                "One character throughout",
+                "Two characters in turn",
+                "Several characters",
+                "An outside narrator who follows no one"
+              ],
+              "rationale": "Viewpoint characters is a foundation field with no prerequisites; counts and arrangements avoid naming characters the author has not given."
             },
             {
               "elementId": "eval-pov-01",
@@ -42,14 +43,15 @@
                 "person"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the person.",
               "kind": "CHOICE",
-              "text": "Which way does the person lean?",
+              "text": "Which grammatical person should your narration use for most of the book?",
               "options": [
-                "person leans inward",
-                "person leans outward",
-                "person holds still"
-              ]
+                "First person, as the viewpoint character",
+                "Second person, addressing the reader as you",
+                "Third person, about the viewpoint character",
+                "A planned mix of persons across viewpoints"
+              ],
+              "rationale": "Person is a foundation field that stands alone; the options are plain craft choices and nothing is stored to support a recommendation."
             }
           ],
           "declined": []
@@ -67,9 +69,13 @@
                 "viewpoint_characters"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the viewpoint characters.",
               "kind": "OPEN",
-              "text": "What viewpoint characters matters most here, in your own words?"
+              "text": "Whose eyes should the narration of this marsh chronicle follow, or does the telling follow no single character, and what makes that choice right for the story you want to tell?",
+              "scaleLabels": {
+                "low": "x",
+                "high": "y"
+              },
+              "rationale": "Viewpoint characters have no prerequisites and nothing is stored, so ask openly without naming any character the bible lacks."
             },
             {
               "elementId": "eval-pov-02",
@@ -77,9 +83,9 @@
                 "person"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the person.",
               "kind": "OPEN",
-              "text": "What person matters most here, in your own words?"
+              "text": "In which grammatical person do you want this part of your book told, and if you plan a mix, which person does each viewpoint use?",
+              "rationale": "Person stands alone and is asked neutrally, without presuming any choice or a viewpoint the author has not given."
             }
           ],
           "declined": []
@@ -97,9 +103,9 @@
                 "knowledge_limits"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the knowledge limits.",
               "kind": "OPEN",
-              "text": "What knowledge limits matters most here, in your own words?"
+              "text": "With Tamsin and Absalom as your two third-person viewpoints, what may your narration know or reveal beyond what each of them experiences, and what must it keep from the reader?",
+              "rationale": "Knowledge limits rest on the stored viewpoint characters; the question stays neutral and asks for limits a scene can be checked against."
             },
             {
               "elementId": "eval-pov-03",
@@ -107,9 +113,15 @@
                 "switching_pattern"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the switching pattern.",
-              "kind": "OPEN",
-              "text": "What switching pattern matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "How should your narration move between Tamsin and Absalom as viewpoints?",
+              "options": [
+                "Only at chapter breaks, one sibling per chapter",
+                "Also at marked scene breaks within a chapter",
+                "In a fixed alternating rhythm, one sibling after the other",
+                "Whenever the story needs it, with no set pattern"
+              ],
+              "rationale": "Switching depends on the stored viewpoints; options are rhythms in craft terms, with no recommendation since nothing stored supports one."
             }
           ],
           "declined": []
@@ -131,9 +143,9 @@
                 "narrative_distance"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the narrative distance.",
               "kind": "OPEN",
-              "text": "What narrative distance matters most here, in your own words?"
+              "text": "Edda writes in first person to her sister, so how close should her letters sit to her inner thoughts and feelings, and where might she hold them back from her sister?",
+              "rationale": "Distance depends on the stored viewpoint and person. Detail 2 and the no-scale-at-detail-4/5 rule are respected by using an open question. The question has one question mark."
             },
             {
               "elementId": "eval-pov-05",
@@ -141,9 +153,9 @@
                 "knowledge_limits"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the knowledge limits.",
               "kind": "OPEN",
-              "text": "What knowledge limits matters most here, in your own words?"
+              "text": "What may Edda's letters know or reveal beyond what she has directly experienced, and what must they keep from the reader?",
+              "rationale": "Knowledge limits rest on the stored viewpoint character, Edda Strand. This asks for limits a scene can be checked against, without presuming any content."
             },
             {
               "elementId": "eval-pov-05",
@@ -151,9 +163,14 @@
                 "switching_pattern"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the switching pattern.",
-              "kind": "OPEN",
-              "text": "What switching pattern matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "Since Edda's letters are your only stored viewpoint, how should the narration move between letters, if at all?",
+              "options": [
+                "It never moves; every letter is Edda's",
+                "It moves between letters only at chapter breaks",
+                "It moves between letters at marked scene breaks too"
+              ],
+              "rationale": "Switching depends on viewpoint_characters. With one stored viewpoint, the options are rhythms, not new characters. No recommendation is offered since the author has not stated a preference."
             }
           ],
           "declined": []
@@ -171,14 +188,13 @@
                 "narrative_distance"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the narrative distance.",
-              "kind": "CHOICE",
-              "text": "Which way does the narrative distance lean?",
-              "options": [
-                "narrative distance leans inward",
-                "narrative distance leans outward",
-                "narrative distance holds still"
-              ]
+              "kind": "SCALE",
+              "text": "In your third-person narration, how close should it usually sit to the thoughts and feelings of your two viewpoint characters?",
+              "scaleLabels": {
+                "low": "Distant",
+                "high": "Inside their head"
+              },
+              "rationale": "Distance depends on viewpoints and person, both stored. No stored value supports a number, so none is recommended."
             },
             {
               "elementId": "eval-pov-06",
@@ -186,14 +202,21 @@
                 "switching_pattern"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the switching pattern.",
               "kind": "CHOICE",
-              "text": "Which way does the switching pattern lean?",
+              "text": "How should your narration move between your two viewpoint characters?",
               "options": [
-                "switching pattern leans inward",
-                "switching pattern leans outward",
-                "switching pattern holds still"
-              ]
+                "Only at chapter breaks, one viewpoint per chapter",
+                "At chapter breaks and also at marked scene breaks within a chapter",
+                "In longer blocks of several chapters per viewpoint"
+              ],
+              "recommendedAnswer": "Only at chapter breaks, one viewpoint per chapter",
+              "recommendationBasis": {
+                "fieldKeys": [
+                  "knowledge_limits"
+                ],
+                "answerIds": []
+              },
+              "rationale": "Your stored limits say each chapter knows only what its viewpoint character sees or is told, which fits one viewpoint per chapter."
             }
           ],
           "declined": []
@@ -211,9 +234,9 @@
                 "narrative_distance"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the narrative distance.",
               "kind": "OPEN",
-              "text": "What narrative distance matters most here, in your own words?"
+              "text": "With Corvin Hale and Ysolde Hale as your viewpoint characters in third person, how close should the narration usually sit to each one's thoughts and feelings, and does that closeness differ between them?",
+              "rationale": "Narrative distance is open and its prerequisites (viewpoints, person) are stored. Detail 5 rules out a scale, so an open question lets the author describe distance per character.</br>"
             },
             {
               "elementId": "eval-pov-07",
@@ -221,9 +244,16 @@
                 "switching_pattern"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the switching pattern.",
-              "kind": "OPEN",
-              "text": "What switching pattern matters most here, in your own words?"
+              "kind": "SCENARIO",
+              "text": "If Corvin Hale and Ysolde Hale are both present in one scene, whose perspective does the reader stay with, and when does the narration move from one to the other in your book?",
+              "recommendedAnswer": "Each chapter knows only what its viewpoint character sees or is told.",
+              "recommendationBasis": {
+                "fieldKeys": [
+                  "knowledge_limits"
+                ],
+                "answerIds": []
+              },
+              "rationale": "Switching pattern depends only on viewpoint characters. Your stored knowledge limit, each chapter tied to one viewpoint character, gives a basis to restate."
             }
           ],
           "declined": []
@@ -238,22 +268,12 @@
             {
               "elementId": "eval-pov-08",
               "targetsFieldKeys": [
-                "narrative_distance"
-              ],
-              "mode": "FRONTIER",
-              "rationale": "Asks for the narrative distance.",
-              "kind": "OPEN",
-              "text": "What narrative distance matters most here, in your own words?"
-            },
-            {
-              "elementId": "eval-pov-08",
-              "targetsFieldKeys": [
                 "knowledge_limits"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the knowledge limits.",
               "kind": "OPEN",
-              "text": "What knowledge limits matters most here, in your own words?"
+              "text": "Your narration follows Pell Ashdown, the youngest of the pickers, in first person. What may the narration know or reveal beyond what Pell has directly experienced, and what should it keep back from the reader?",
+              "rationale": "Knowledge limits depend on the stored viewpoint character; the first-person answer is context for asking what lies beyond Pell's experience.  Open wording presumes no content."
             },
             {
               "elementId": "eval-pov-08",
@@ -261,12 +281,31 @@
                 "switching_pattern"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the switching pattern.",
-              "kind": "OPEN",
-              "text": "What switching pattern matters most here, in your own words?"
+              "kind": "EITHER_OR",
+              "text": "With Pell Ashdown as your viewpoint character, should your narration stay with Pell throughout, or move to another perspective at some point?",
+              "options": [
+                "Stay with Pell throughout the whole narration",
+                "Move to at least one other perspective at certain points"
+              ],
+              "recommendedAnswer": "Stay with Pell throughout the whole narration",
+              "recommendationBasis": {
+                "fieldKeys": [
+                  "viewpoint_characters"
+                ],
+                "answerIds": [
+                  "a1"
+                ]
+              },
+              "rationale": "Only one viewpoint character is stored and the person is first, so staying with Pell restates the author's own material; the author commits to a direction."
             }
           ],
-          "declined": []
+          "declined": [
+            {
+              "elementId": "eval-pov-08",
+              "fieldKey": "narrative_distance",
+              "reason": "NOTHING_TO_ASK_WITHOUT_INVENTING"
+            }
+          ]
         }
       ]
     },
@@ -281,9 +320,15 @@
                 "person"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the person.",
-              "kind": "OPEN",
-              "text": "What person matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "In which grammatical person should the narration of these chapters be told?",
+              "options": [
+                "First person, speaking as the viewpoint character",
+                "Second person, addressing the reader or a character as \"you\"",
+                "Third person, speaking about the viewpoint character from outside",
+                "A planned mix of persons, with each viewpoint using its own"
+              ],
+              "rationale": "Person stands alone and does not depend on viewpoint characters, so it can be asked even though the viewpoint question was skipped. No recommendation is offered because the author has stated nothing that supports one."
             }
           ],
           "declined": []
@@ -301,9 +346,13 @@
                 "narrative_distance"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the narrative distance.",
-              "kind": "OPEN",
-              "text": "What narrative distance matters most here, in your own words?"
+              "kind": "SCALE",
+              "text": "How close should your narration usually sit to Lotte's thoughts and feelings when she writes her diary entries?",
+              "scaleLabels": {
+                "low": "Distant",
+                "high": "Inside their head"
+              },
+              "rationale": "Distance depends on viewpoint and person, both stored: Lotte Amsel in first person as diary entries. No recommendation, since nothing stored indicates a degree of closeness."
             },
             {
               "elementId": "eval-pov-10",
@@ -311,9 +360,9 @@
                 "knowledge_limits"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the knowledge limits.",
               "kind": "OPEN",
-              "text": "What knowledge limits matters most here, in your own words?"
+              "text": "What may your narration reveal to the reader beyond what Lotte herself experiences, and what should it keep back from the reader, in her diary?",
+              "rationale": "Knowledge limits depend only on the stored viewpoint character; this asks the author to state limits that scenes can be checked against, without presuming any content."
             }
           ],
           "declined": []
@@ -331,9 +380,13 @@
                 "narrative_distance"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the narrative distance.",
-              "kind": "OPEN",
-              "text": "What narrative distance matters most here, in your own words?"
+              "kind": "SCALE",
+              "text": "How close should your narration usually sit to Bryony's thoughts and feelings in third person?",
+              "scaleLabels": {
+                "low": "Distant",
+                "high": "Inside their head"
+              },
+              "rationale": "Distance depends on viewpoint and person, both stored. The author wants to feel the closeness, so a scale lets them decide without a sample passage."
             },
             {
               "elementId": "eval-pov-11",
@@ -341,9 +394,15 @@
                 "switching_pattern"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the switching pattern.",
-              "kind": "OPEN",
-              "text": "What switching pattern matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "Your narration follows Bryony as its stored viewpoint character. Should it ever leave her eyes, and if so, when?",
+              "options": [
+                "It never leaves Bryony's eyes",
+                "It leaves her only at chapter breaks",
+                "It leaves her also at marked scene breaks",
+                "It leaves her in separate framing passages"
+              ],
+              "rationale": "Switching rests on the stored viewpoint. Offering rhythms in craft terms, including never switching, lets the author commit without inventing any other character."
             }
           ],
           "declined": []
@@ -361,9 +420,9 @@
                 "knowledge_limits"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the knowledge limits.",
               "kind": "OPEN",
-              "text": "What knowledge limits matters most here, in your own words?"
+              "text": "Your village voice tells every chapter as one collective \"we\" at a fairly distant narrative distance. What may it know beyond what the villagers themselves have experienced, and what must it keep from your reader?",
+              "rationale": "Knowledge limits are open and depend only on the stored viewpoint, a collective voice. This question restates the stored viewpoint and asks for limits a scene can be checked against, without presuming any content."
             }
           ],
           "declined": []

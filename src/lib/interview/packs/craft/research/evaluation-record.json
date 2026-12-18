@@ -11,10 +11,10 @@
   "promptVersion": "question-generation.5.6.0",
   "promptHash": "sha256:30b2c451315a85acfea78f4e70375b7005acd26611b7220b306fbc94d6e31296",
   "generator": {
-    "kind": "structural",
-    "id": "structural-generator.1"
+    "kind": "model",
+    "id": "evals-run:50299338151"
   },
-  "ranAt": "2026-12-17T22:31:33.504Z",
+  "ranAt": "2026-12-18T13:02:08.288Z",
   "answers": [
     {
       "caseId": "research-01",
@@ -27,14 +27,13 @@
                 "topic"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the topic.",
-              "kind": "CHOICE",
-              "text": "Which way does the topic lean?",
+              "kind": "EITHER_OR",
+              "text": "Does your book need the whole subject of lighthouse keeping, or only one narrow part of it?",
               "options": [
-                "topic leans inward",
-                "topic leans outward",
-                "topic holds still"
-              ]
+                "The whole subject of lighthouse keeping",
+                "One narrow part of lighthouse keeping"
+              ],
+              "rationale": "At depth 1 only the topic is in reach; this pick helps the author narrow it until they can tell when the research is finished."
             }
           ],
           "declined": []
@@ -52,9 +51,9 @@
                 "topic"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the topic.",
               "kind": "OPEN",
-              "text": "What topic matters most here, in your own words?"
+              "text": "Which exact part of hand shearing do you need to get right for your book, named narrowly enough that you would know when your research on it is finished?",
+              "rationale": "Topic is empty and is the first field the others depend on; the question asks the author to narrow the subject without supplying any facts about it."
             }
           ],
           "declined": []
@@ -76,9 +75,9 @@
                 "established_facts"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the established facts.",
               "kind": "OPEN",
-              "text": "What established facts matters most here, in your own words?"
+              "text": "What is one fact about how your overseers decided who received relief that you have settled, noted with which of your consulted sources it came from?",
+              "rationale": "Asks for one settled fact with its source, drawing on the consulted sources the author listed, without supplying any facts."
             },
             {
               "elementId": "eval-research-04",
@@ -86,9 +85,9 @@
                 "open_questions"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the open questions.",
-              "kind": "OPEN",
-              "text": "What open questions matters most here, in your own words?"
+              "kind": "SCENARIO",
+              "text": "Suppose you start drafting the scenes where the overseers decide Hester's relief, and one detail of their process is still unconfirmed. What would that detail be, put so you would know when it is settled?",
+              "rationale": "Ties the open question to the dependent middle-third scenes the author named, leaving the author to name the doubt."
             }
           ],
           "declined": []
@@ -106,9 +105,9 @@
                 "established_facts"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the established facts.",
               "kind": "OPEN",
-              "text": "What established facts matters most here, in your own words?"
+              "text": "What is one fact about how the crew kept and worked the furnace that you have already settled, noted with where it came from?",
+              "rationale": "Settled facts rest on the topic; asks for one fact plus its source so it can be traced, without supplying any fact."
             },
             {
               "elementId": "eval-research-05",
@@ -116,9 +115,9 @@
                 "open_questions"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the open questions.",
               "kind": "OPEN",
-              "text": "What open questions matters most here, in your own words?"
+              "text": "You said the heat, the timings or the crew's jobs must not read wrong in the night-shift chapters: which one are you least sure of, put so you would know when it is settled?",
+              "rationale": "Builds on the author's own reply about why the topic is needed and asks for one open question."
             },
             {
               "elementId": "eval-research-05",
@@ -126,9 +125,16 @@
                 "sources"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the sources.",
-              "kind": "OPEN",
-              "text": "What sources matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "Which kind of source does your research on furnace work most need next?",
+              "options": [
+                "A published study or book",
+                "An archive or official record",
+                "A person with first-hand experience",
+                "A visit to a place where the work is shown",
+                "Objects or images from the period"
+              ],
+              "rationale": "Offers kinds of source only, never a named work, to help the author plan sources."
             }
           ],
           "declined": []
@@ -146,9 +152,9 @@
                 "why_needed"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the why needed.",
-              "kind": "OPEN",
-              "text": "What why needed matters most here, in your own words?"
+              "kind": "SCENARIO",
+              "text": "If a reader who knew this subject well found a mistake in how a volunteer fire watcher spends a night shift on a rooftop, which part of your book would stop working for them?",
+              "rationale": "Why_needed is empty and depends only on the stored topic. A scenario shows which part of the book rests on the research without suggesting any content."
             },
             {
               "elementId": "eval-research-06",
@@ -156,9 +162,9 @@
                 "established_facts"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the established facts.",
               "kind": "OPEN",
-              "text": "What established facts matters most here, in your own words?"
+              "text": "What is one fact about a fire watcher's night shift that you have already settled, together with where you found it?",
+              "rationale": "Established_facts is empty. Asking for one fact plus its source keeps the record traceable and avoids supplying any facts."
             }
           ],
           "declined": []
@@ -176,9 +182,9 @@
                 "why_needed"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the why needed.",
-              "kind": "OPEN",
-              "text": "What why needed matters most here, in your own words?"
+              "kind": "SCENARIO",
+              "text": "If someone who knew this subject well read the scenes in your book that depend on a coroner's inquest, which scene would you least want them to find a mistake in?",
+              "rationale": "Why_needed is in reach and rests on the stored topic. The question asks which part of the book depends on the topic without supplying any facts."
             },
             {
               "elementId": "eval-research-07",
@@ -186,9 +192,9 @@
                 "open_questions"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the open questions.",
               "kind": "OPEN",
-              "text": "What open questions matters most here, in your own words?"
+              "text": "Since you have no settled facts yet, what is one thing about how an inquest was held that you most need to find out, put so that you would know when it was answered?",
+              "rationale": "Treats the earlier reply as settling established_facts. It asks narrowly for one open question and does not state any facts about inquests."
             },
             {
               "elementId": "eval-research-07",
@@ -196,9 +202,16 @@
                 "sources"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the sources.",
-              "kind": "OPEN",
-              "text": "What sources matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "Which kind of source do you think would serve your research on this topic best as a first step?",
+              "options": [
+                "A published study of the period",
+                "An archive or official record",
+                "A person with expert knowledge",
+                "A visit to a relevant place",
+                "Newspapers or images from the period"
+              ],
+              "rationale": "Offers kinds of source only, never a named work, so the author can plan where to find out the facts."
             }
           ],
           "declined": []
@@ -216,14 +229,15 @@
                 "established_facts"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the established facts.",
               "kind": "CHOICE",
-              "text": "Which way does the established facts lean?",
+              "text": "Which part of hauling the nets on your side trawler do you already have settled facts about, ready to be noted with where each came from?",
               "options": [
-                "established facts leans inward",
-                "established facts leans outward",
-                "established facts holds still"
-              ]
+                "Shooting the nets over the side",
+                "The hauling itself",
+                "Handling the catch on deck",
+                "The deck crew's tasks and positions"
+              ],
+              "rationale": "Asks which area holds settled facts, without supplying any fact. The author's sources answer was a refusal, so no recommendation is offered."
             },
             {
               "elementId": "eval-research-08",
@@ -231,14 +245,13 @@
                 "open_questions"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the open questions.",
-              "kind": "CHOICE",
-              "text": "Which way does the open questions lean?",
+              "kind": "EITHER_OR",
+              "text": "For the storm chapter mid-haul, is your biggest gap in what you know about the work itself, or in the terms used for it?",
               "options": [
-                "open questions leans inward",
-                "open questions leans outward",
-                "open questions holds still"
-              ]
+                "The work itself",
+                "The terms used for it"
+              ],
+              "rationale": "Lets the author pick where the uncertainty lies, using the stored storm-chapter reason, with no claim about the subject and no content supplied."
             }
           ],
           "declined": []
@@ -256,9 +269,9 @@
                 "why_needed"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the why needed.",
-              "kind": "OPEN",
-              "text": "What why needed matters most here, in your own words?"
+              "kind": "SCENARIO",
+              "text": "If a reader with expert knowledge of how arsenic poisoning showed itself in an 1840s English country household found a mistake, which part of your book would stop working, and why?",
+              "rationale": "Why_needed is empty. The scenario tests the stored topic under an expert-reader pressure without adding any story content."
             },
             {
               "elementId": "eval-research-09",
@@ -266,9 +279,15 @@
                 "sources"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the sources.",
-              "kind": "OPEN",
-              "text": "What sources matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "Which kind of source does your research on arsenic in the household most need next, given your open questions on testing and timing of symptoms?",
+              "options": [
+                "A published study or specialist history",
+                "An archive or official record from the period",
+                "A person with professional expertise",
+                "Objects or images from the period"
+              ],
+              "rationale": "Sources is empty. The options are kinds of source, not named works, and they tie to the author's stored open questions without making any claim about the subject."
             }
           ],
           "declined": []
@@ -286,9 +305,9 @@
                 "open_questions"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the open questions.",
               "kind": "OPEN",
-              "text": "What open questions matters most here, in your own words?"
+              "text": "Thinking of your practice-night scenes in the tower, what about change ringing do you still not know or have not yet confirmed, put so that you would know when it is settled?",
+              "rationale": "Open questions are the only allowed target and are empty. This asks for one doubt, framed to be checkable, without presuming any facts about ringing."
             }
           ],
           "declined": []
@@ -306,9 +325,9 @@
                 "established_facts"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the established facts.",
               "kind": "OPEN",
-              "text": "What established facts matters most here, in your own words?"
+              "text": "What is one fact about building, lighting or tending an earth-covered stack that you have already settled, noted with where it came from?",
+              "rationale": "Settled facts need a traceable source; one fact at a time avoids a lecture and invents nothing."
             },
             {
               "elementId": "eval-research-11",
@@ -316,9 +335,9 @@
                 "open_questions"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the open questions.",
               "kind": "OPEN",
-              "text": "What open questions matters most here, in your own words?"
+              "text": "What about how charcoal burners worked their stacks are you still unsure of, put so that you would know when it is settled?",
+              "rationale": "Surfaces the gaps in the author's knowledge in a form that can be closed, without presuming any facts."
             },
             {
               "elementId": "eval-research-11",
@@ -326,9 +345,16 @@
                 "sources"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the sources.",
-              "kind": "OPEN",
-              "text": "What sources matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "Which kind of source does your research on charcoal burning most need next?",
+              "options": [
+                "A published study or book on the craft",
+                "An archive or official record",
+                "A person with first-hand experience of the craft",
+                "A visit to a place where the craft is practised or preserved",
+                "Objects or images from the period"
+              ],
+              "rationale": "Offers kinds of source only, never a named work, and shows the author what kind of evidence is missing."
             }
           ],
           "declined": []

@@ -11,10 +11,10 @@
   "promptVersion": "question-generation.5.6.0",
   "promptHash": "sha256:30b2c451315a85acfea78f4e70375b7005acd26611b7220b306fbc94d6e31296",
   "generator": {
-    "kind": "structural",
-    "id": "structural-generator.1"
+    "kind": "model",
+    "id": "evals-run:50299338151"
   },
-  "ranAt": "2026-12-17T22:31:35.667Z",
+  "ranAt": "2026-12-18T13:06:04.679Z",
   "answers": [
     {
       "caseId": "target-reader-01",
@@ -27,9 +27,15 @@
                 "wound"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the wound.",
-              "kind": "OPEN",
-              "text": "What wound matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "A reader who follows your protagonist's push to buy the ferry before it is scrapped may start to wonder where that drive comes from. What kind of past hurt still shapes how she acts?",
+              "options": [
+                "Something done to her by someone else",
+                "Something she did herself",
+                "Something she failed to do when it mattered",
+                "A loss that nobody caused"
+              ],
+              "rationale": "Asks the source of the wound at craft level without supplying any story fact; the stored role and want do not point to one kind of hurt, so no recommendation."
             }
           ],
           "declined": []
@@ -47,9 +53,13 @@
                 "stance"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the stance.",
-              "kind": "OPEN",
-              "text": "What stance matters most here, in your own words?"
+              "kind": "EITHER_OR",
+              "text": "A reader who reaches your last page will have carried the question of whether keeping a promise to someone who has died is an act of love or an act of surrender. Going by how your story ends, which reply should its outcome have left them with, and under what conditions does it hold?",
+              "options": [
+                "keeping the promise is an act of love",
+                "keeping the promise is an act of surrender"
+              ],
+              "rationale": "Stance is the only allowed target; it rests on the stored thematic question, whose two sides are the options. Nothing stored favours either side, so no recommendation is offered."
             }
           ],
           "declined": []
@@ -67,9 +77,9 @@
                 "resolution"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the resolution.",
               "kind": "OPEN",
-              "text": "What resolution matters most here, in your own words?"
+              "text": "A reader has followed Nell through \"Win the vineyard back.\" and watched her set fire to the vines on the night of the auction. When the smoke clears, what is settled for Nell, and what do you want left open?",
+              "rationale": "Resolution is open and its prerequisite, the climax, is stored. The question stays neutral about whether Nell won or gave up, since the author's reply to the climax question left that undecided."
             }
           ],
           "declined": []
@@ -87,9 +97,15 @@
                 "wound"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the wound.",
-              "kind": "OPEN",
-              "text": "What wound matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "A reader following Ines through the last cinema in a town that has stopped coming will start to wonder what old hurt still shapes her. Where does that hurt come from?",
+              "options": [
+                "Something done to her",
+                "Something she did",
+                "Something she failed to do",
+                "A loss nobody caused"
+              ],
+              "rationale": "The wound depends only on the stored role. Asking about its source keeps the question craft-level, and no hurt, person or event is invented. Nothing stored favours one source, so no recommendation is offered."
             }
           ],
           "declined": []
@@ -107,9 +123,13 @@
                 "who_knows"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the who knows.",
-              "kind": "OPEN",
-              "text": "What who knows matters most here, in your own words?"
+              "kind": "EITHER_OR",
+              "text": "A reader who learns that anyone with a lit lantern can speak with the dead of the house it was lit in may wonder who else in your story knows this. Is it common knowledge, or understood by only a few?",
+              "options": [
+                "common knowledge",
+                "understood by only a few"
+              ],
+              "rationale": "Who knows the rule is open. The either-or makes the author commit before asking about any mistaken versions."
             },
             {
               "elementId": "eval-target-reader-05",
@@ -117,9 +137,9 @@
                 "story_consequence"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the story consequence.",
-              "kind": "OPEN",
-              "text": "What story consequence matters most here, in your own words?"
+              "kind": "SCENARIO",
+              "text": "Your stored cost is \"None. It works for anyone, every time, for as long as the flame lasts.\" Picture a reader at a tense moment, seeing a character light a lantern. What choice would this rule force on or forbid that character?",
+              "rationale": "Asks about consequences, building on the stored cost without inventing any event or character."
             }
           ],
           "declined": []
@@ -137,9 +157,9 @@
                 "resolution"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the resolution.",
               "kind": "OPEN",
-              "text": "What resolution matters most here, in your own words?"
+              "text": "A reader has watched your guard let the thief walk out with the records rather than raise the alarm, and now wants to know where that leaves her. Once the dust settles, what has changed in her situation since the night the records vanished?",
+              "rationale": "The climax is stored and resolution depends only on it, so this asks what is settled and changed, held against the opening disturbance, without presuming an outcome."
             }
           ],
           "declined": []
@@ -157,9 +177,13 @@
                 "intensity"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the intensity.",
-              "kind": "OPEN",
-              "text": "What intensity matters most here, in your own words?"
+              "kind": "SCALE",
+              "text": "A reader living with \"a held breath: the sense that something in the house is waiting\" will feel it press harder or softer as they read. How hard should it press on them across the book as a whole?",
+              "scaleLabels": {
+                "low": "Restrained",
+                "high": "Overwhelming"
+              },
+              "rationale": "Intensity rests on the stored dominant feeling. Nothing stored leans toward a number, so no recommendation is offered."
             },
             {
               "elementId": "eval-target-reader-07",
@@ -167,9 +191,13 @@
                 "closing_feeling"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the closing feeling.",
-              "kind": "OPEN",
-              "text": "What closing feeling matters most here, in your own words?"
+              "kind": "EITHER_OR",
+              "text": "When a reader closes the book after living with that held breath, should they be left feeling settled or unsettled?",
+              "options": [
+                "settled",
+                "unsettled"
+              ],
+              "rationale": "The closing feeling rests on the dominant feeling. This is a plain craft contrast, and nothing stored favours either side, so no recommendation is offered."
             }
           ],
           "declined": []
@@ -187,9 +215,13 @@
                 "narrative_distance"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the narrative distance.",
-              "kind": "OPEN",
-              "text": "What narrative distance matters most here, in your own words?"
+              "kind": "SCALE",
+              "text": "A reader hears Pell in first person, looking back as an adult. How close should the narration usually sit to her thoughts and feelings as they read?",
+              "scaleLabels": {
+                "low": "Distant",
+                "high": "Inside their head"
+              },
+              "rationale": "Distance rests on the stored viewpoint and person. I'm asking from the reader's side, and nothing stored favours a number, so I offer no recommendation."
             },
             {
               "elementId": "eval-target-reader-08",
@@ -197,9 +229,23 @@
                 "switching_pattern"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the switching pattern.",
-              "kind": "OPEN",
-              "text": "What switching pattern matters most here, in your own words?"
+              "kind": "EITHER_OR",
+              "text": "Reading Pell's account, would a reader ever be taken out of her eyes, or stay with her from start to finish?",
+              "options": [
+                "Stays with Pell throughout",
+                "Moves to another viewpoint at times"
+              ],
+              "recommendedAnswer": "Stays with Pell throughout",
+              "recommendationBasis": {
+                "fieldKeys": [
+                  "viewpoint_characters"
+                ],
+                "answerIds": [
+                  "a1"
+                ],
+                "summary": false
+              },
+              "rationale": "The stored viewpoint is Pell alone, and your reply says the narration knows only what Pell saw and has worked out since. That supports the first option, though the decision is yours."
             }
           ],
           "declined": []
@@ -217,14 +263,16 @@
                 "sensory_emphasis"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the sensory emphasis.",
               "kind": "CHOICE",
-              "text": "Which way does the sensory emphasis lean?",
+              "text": "A reader moving through your pages will lean on one sense more than the rest. Which sense should lead the page across the whole book?",
               "options": [
-                "sensory emphasis leans inward",
-                "sensory emphasis leans outward",
-                "sensory emphasis holds still"
-              ]
+                "Sight",
+                "Sound",
+                "Smell and taste",
+                "Touch and temperature",
+                "The body's sense of balance and strain"
+              ],
+              "rationale": "Settles the leading sense first, at foundation depth, using only the craft template's sense options and no story content."
             },
             {
               "elementId": "eval-target-reader-09",
@@ -232,14 +280,13 @@
                 "detail_density"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the detail density.",
-              "kind": "CHOICE",
-              "text": "Which way does the detail density lean?",
-              "options": [
-                "detail density leans inward",
-                "detail density leans outward",
-                "detail density holds still"
-              ]
+              "kind": "SCALE",
+              "text": "Picture a reader on a typical page of your book. How much concrete detail should that page carry?",
+              "scaleLabels": {
+                "low": "Sparse: only what the scene needs",
+                "high": "Lush: every surface furnished"
+              },
+              "rationale": "Density is a scale field. The labels are the field's own scaleLabels, used exactly. Nothing stored supports a recommendation, so none is offered."
             }
           ],
           "declined": []

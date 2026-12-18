@@ -62,6 +62,16 @@ it('the repaired candidate passes (every case below fails for its own defect)', 
     expect(validateCandidate(choice, ctx())).toMatchObject({ ok: true });
 });
 
+it('scale labels on a question that is not a SCALE are dropped and the question kept; a SCALE keeps its own', () => {
+    // The option rule still names the pair (`optionsProblemOf`); validation drops it before asking.
+    expect(optionsProblemOf({ ...choice, scaleLabels: { low: 'a', high: 'b' } })).toBe('SCALE_LABELS_ON_THIS_KIND');
+    const labelled = { ...good, scaleLabels: { low: 'not at all', high: 'entirely' } } as Candidate;
+    expect(validateCandidate(labelled, ctx())).toEqual({ ok: true, candidate: { ...good, scaleLabels: null }, stripped: null });
+    expect(validateCandidate({ ...choice, scaleLabels: { low: 'a', high: 'b' } } as Candidate, ctx())).toMatchObject({ ok: true, candidate: { scaleLabels: null } });
+    const scale = { ...good, kind: 'SCALE', scaleLabels: { low: 'barely', high: 'utterly' } } as Candidate;
+    expect(validateCandidate(scale, ctx())).toMatchObject({ ok: true, candidate: { scaleLabels: { low: 'barely', high: 'utterly' } } });
+});
+
 describe('targets', () => {
     it.each([
         ['another element', { elementId: 'el-2' }, 'UNKNOWN_ELEMENT'],
@@ -95,7 +105,6 @@ describe('kinds, options and text', () => {
         ['a CHOICE with six options', { options: ['a', 'b', 'c', 'd', 'e', 'f'] }],
         ['a catch-all option', { options: ['towards rank', 'towards safety', 'Other'] }],
         ['a repeated option', { options: ['towards rank', 'Towards rank', 'towards safety'] }],
-        ['scale labels on a CHOICE', { scaleLabels: { low: 'a', high: 'b' } }],
     ])('%s is MALFORMED_OPTIONS', (_l, over) => {
         expect(validateCandidate({ ...choice, ...over }, ctx())).toEqual({ ok: false, reason: 'MALFORMED_OPTIONS' });
     });
@@ -105,7 +114,6 @@ describe('kinds, options and text', () => {
         ['an EITHER_OR with three', { ...choice, kind: 'EITHER_OR' }, 'OPTION_COUNT'],
         ['options on an OPEN question', { ...good, options: ['a', 'b', 'c'] }, 'OPTIONS_ON_THIS_KIND'],
         ['a SCALE without anchors', { ...good, kind: 'SCALE' }, 'SCALE_LABELS_MISSING'],
-        ['scale labels on a CHOICE', { ...choice, scaleLabels: { low: 'a', high: 'b' } }, 'SCALE_LABELS_ON_THIS_KIND'],
         ['a blank option', { ...choice, options: ['towards rank', ' ', 'towards safety'] }, 'OPTION_EMPTY'],
         ['an over-long option', { ...choice, options: ['towards rank', 'x'.repeat(OPTION_MAX + 1), 'towards safety'] }, 'OPTION_TOO_LONG'],
         ['a catch-all option', { ...choice, options: ['towards rank', 'towards safety', 'Other'] }, 'CATCH_ALL_OPTION'],

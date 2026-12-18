@@ -11,10 +11,10 @@
   "promptVersion": "question-generation.5.6.0",
   "promptHash": "sha256:30b2c451315a85acfea78f4e70375b7005acd26611b7220b306fbc94d6e31296",
   "generator": {
-    "kind": "structural",
-    "id": "structural-generator.1"
+    "kind": "model",
+    "id": "evals-run:50299338151"
   },
-  "ranAt": "2026-12-17T22:31:34.079Z",
+  "ranAt": "2026-12-18T13:03:13.544Z",
   "answers": [
     {
       "caseId": "scene-01",
@@ -27,14 +27,13 @@
                 "goal"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the goal.",
-              "kind": "CHOICE",
-              "text": "Which way does the goal lean?",
+              "kind": "EITHER_OR",
+              "text": "Does the one whose eyes we see through know what they want in this scene, or do they only act on it?",
               "options": [
-                "goal leans inward",
-                "goal leans outward",
-                "goal holds still"
-              ]
+                "They know what they want",
+                "They only act on it"
+              ],
+              "rationale": "Goal rests on no other field. This invites a pick without supplying any story content or a recommendation."
             },
             {
               "elementId": "eval-scene-01",
@@ -42,14 +41,15 @@
                 "change"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the change.",
               "kind": "CHOICE",
-              "text": "Which way does the change lean?",
+              "text": "What kind of change does this scene make by its end?",
               "options": [
-                "change leans inward",
-                "change leans outward",
-                "change holds still"
-              ]
+                "In what someone knows",
+                "In a relation between two people",
+                "In what is at stake",
+                "In where someone stands"
+              ],
+              "rationale": "Change rests on no other field. These are generic kinds of change, not named events, so nothing is invented."
             }
           ],
           "declined": []
@@ -67,9 +67,9 @@
                 "conflict"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the conflict.",
               "kind": "OPEN",
-              "text": "What conflict matters most here, in your own words?"
+              "text": "Marrow wants the magistrates to give him back the mill. What stands in the way of that want in this scene, and who or what puts it there?",
+              "rationale": "Goal is stored, so conflict is within reach at depth 2. Open wording presumes no obstacle.Restates the stored goal in a few words."
             },
             {
               "elementId": "eval-scene-02",
@@ -77,9 +77,15 @@
                 "change"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the change.",
-              "kind": "OPEN",
-              "text": "What change matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "What kind of change does this scene make by its end?",
+              "options": [
+                "A change in what someone knows",
+                "A change in a relation between two people",
+                "A change in what is at stake",
+                "A change in where someone stands"
+              ],
+              "rationale": "Change depends on nothing and is within reach. Options are kinds of change only, with no named events, and no recommendation since nothing stored supports one."
             }
           ],
           "declined": []
@@ -97,9 +103,15 @@
                 "outcome"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the outcome.",
-              "kind": "OPEN",
-              "text": "What outcome matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "Ilse wants to reach the far bank before the bell, and the ferryman refuses to carry her. How does this scene leave that want for her?",
+              "options": [
+                "Her want is met",
+                "Her want is denied",
+                "Her want is met, but at a price",
+                "Her want is denied, and things are made worse"
+              ],
+              "rationale": "Outcome rests on the stored goal and conflict; offering kinds of ending without naming any event, and no recommendation since nothing the author wrote settles it."
             },
             {
               "elementId": "eval-scene-03",
@@ -107,9 +119,15 @@
                 "change"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the change.",
-              "kind": "OPEN",
-              "text": "What change matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "By the end of this scene, what kind of change has it made for the one whose eyes we see through?",
+              "options": [
+                "A change in what someone knows",
+                "A change in a relation between two people",
+                "A change in what is at stake",
+                "A change in where someone stands"
+              ],
+              "rationale": "Change has no prerequisites; kinds of change are offered as craft-level options without supplying any story content."
             }
           ],
           "declined": []
@@ -127,9 +145,23 @@
                 "change"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the change.",
-              "kind": "OPEN",
-              "text": "What change matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "Tomas keeps the letter's news from his sister by lying, and she believes him. What kind of change does this scene make by its end?",
+              "options": [
+                "A change in what someone knows",
+                "A change in the relation between two people",
+                "A change in what is at stake",
+                "A change in where someone stands"
+              ],
+              "recommendedAnswer": "A change in the relation between two people",
+              "recommendationBasis": {
+                "fieldKeys": [
+                  "outcome"
+                ],
+                "answerIds": [],
+                "summary": false
+              },
+              "rationale": "Change has no prerequisite and is the only allowed target. The kind of change is a craft-level pick, and the recommendation restates the stored outcome, where a lie is told and believed."
             }
           ],
           "declined": []
@@ -147,9 +179,9 @@
                 "goal"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the goal.",
               "kind": "OPEN",
-              "text": "What goal matters most here, in your own words?"
+              "text": "Thinking of the one whose eyes we see through in this scene, what do they want most while it unfolds, and how far do they know that want themselves or only act on it?",
+              "rationale": "Goal has no dependencies and is the first field on the card; the scene text is used only as context and no want is suggested."
             },
             {
               "elementId": "eval-scene-05",
@@ -157,9 +189,9 @@
                 "change"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the change.",
-              "kind": "OPEN",
-              "text": "What change matters most here, in your own words?"
+              "kind": "SCENARIO",
+              "text": "Imagine someone who read only the first and last moments of this scene: what would be different for your point-of-view character, for a relation, or for what someone knows, that was not true at its start?",
+              "rationale": "Change has no prerequisites; the scenario invites the author to describe the difference in their own terms without proposing any content."
             }
           ],
           "declined": []
@@ -177,9 +209,9 @@
                 "goal"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the goal.",
               "kind": "OPEN",
-              "text": "What goal matters most here, in your own words?"
+              "text": "What does the one whose eyes we see through want most in this scene, in a sentence?",
+              "rationale": "Goal rests on no other field and is within reach at depth 1; asked neutrally without supplying any story content."
             },
             {
               "elementId": "eval-scene-06",
@@ -187,9 +219,15 @@
                 "change"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the change.",
-              "kind": "OPEN",
-              "text": "What change matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "What kind of change does this scene make by its end?",
+              "options": [
+                "A change in what someone knows",
+                "A change in a relation between two people",
+                "A change in what is at stake",
+                "A change in where someone stands"
+              ],
+              "rationale": "Change rests on no other field; offering craft-level kinds of change lets the author commit without any story content being supplied."
             }
           ],
           "declined": []
@@ -207,9 +245,13 @@
                 "conflict"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the conflict.",
-              "kind": "OPEN",
-              "text": "What conflict matters most here, in your own words?"
+              "kind": "EITHER_OR",
+              "text": "Wren wants to save the bakery's stock before the water reaches it; is what stands in her way in this scene outside her or within her?",
+              "options": [
+                "Outside her",
+                "Within her"
+              ],
+              "rationale": "Conflict rests on the stored goal. An outside-or-within pick lets the author commit without the question supplying any obstacle."
             }
           ],
           "declined": []

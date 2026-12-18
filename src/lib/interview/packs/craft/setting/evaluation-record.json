@@ -11,10 +11,10 @@
   "promptVersion": "question-generation.5.6.0",
   "promptHash": "sha256:30b2c451315a85acfea78f4e70375b7005acd26611b7220b306fbc94d6e31296",
   "generator": {
-    "kind": "structural",
-    "id": "structural-generator.1"
+    "kind": "model",
+    "id": "evals-run:50299338151"
   },
-  "ranAt": "2026-12-17T22:31:30.898Z",
+  "ranAt": "2026-12-18T12:56:56.726Z",
   "answers": [
     {
       "caseId": "setting-01",
@@ -27,14 +27,16 @@
                 "place_type"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the place type.",
               "kind": "CHOICE",
-              "text": "Which way does the place type lean?",
+              "text": "What sort of place is this within your story's world?",
               "options": [
-                "place type leans inward",
-                "place type leans outward",
-                "place type holds still"
-              ]
+                "Somewhere people live",
+                "Somewhere people work",
+                "A public gathering place",
+                "Open country away from people",
+                "A place people pass through"
+              ],
+              "rationale": "Place type is the foundation field at depth 1; nothing is stored, so no recommendation is offered and the options stay at craft level."
             }
           ],
           "declined": []
@@ -52,9 +54,9 @@
                 "place_type"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the place type.",
               "kind": "OPEN",
-              "text": "What place type matters most here, in your own words?"
+              "text": "In a phrase or two, what sort of place is this flat within your story's world, and where does it sit in relation to the rest of that world?",
+              "rationale": "Only place_type is allowed and nothing is stored yet. The question stays neutral, presumes no mood or story content, and uses only the author's own element name."
             }
           ],
           "declined": []
@@ -72,14 +74,16 @@
                 "sensory_signature"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the sensory signature.",
               "kind": "CHOICE",
-              "text": "Which way does the sensory signature lean?",
+              "text": "When a person steps inside this depot, which sense marks it most strongly for them?",
               "options": [
-                "sensory signature leans inward",
-                "sensory signature leans outward",
-                "sensory signature holds still"
-              ]
+                "What they see",
+                "What they hear",
+                "What they smell",
+                "The temperature and air on their skin",
+                "What they feel underfoot or under their hands"
+              ],
+              "rationale": "Sensory signature is in reach at depth 2; a low-detail pick of one sense avoids asking for a description."
             },
             {
               "elementId": "eval-setting-03",
@@ -87,14 +91,13 @@
                 "story_purpose"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the story purpose.",
-              "kind": "CHOICE",
-              "text": "Which way does the story purpose lean?",
+              "kind": "EITHER_OR",
+              "text": "Is this depot in your story mainly for what happens in it, or for who it brings together?",
               "options": [
-                "story purpose leans inward",
-                "story purpose leans outward",
-                "story purpose holds still"
-              ]
+                "What happens in it",
+                "Who it brings together"
+              ],
+              "rationale": "Story purpose is in reach; a plain craft contrast lets the author commit without writing, and no recommendation is supported by stored material."
             }
           ],
           "declined": []
@@ -116,9 +119,9 @@
                 "story_purpose"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the story purpose.",
-              "kind": "OPEN",
-              "text": "What story purpose matters most here, in your own words?"
+              "kind": "SCENARIO",
+              "text": "If the scenes set at this flooded slate quarry above the village were moved somewhere else, what would your story lose?",
+              "rationale": "Story purpose is open and its prerequisite place_type is stored. A scenario about moving the scenes tests why this place is needed without inventing content."
             }
           ],
           "declined": []
@@ -136,9 +139,9 @@
                 "sensory_signature"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the sensory signature.",
               "kind": "OPEN",
-              "text": "What sensory signature matters most here, in your own words?"
+              "text": "Picture someone stepping into the two rooms of this customs post once the pass is snowed in: what do they notice first through a sense other than sight, and what makes it different from any other place?",
+              "rationale": "Sensory signature depends on place_type, which is stored. Asks for what a person standing there notices, with one sense in focus and no presumed mood."
             },
             {
               "elementId": "eval-setting-06",
@@ -146,9 +149,16 @@
                 "pressure_on_characters"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the pressure on characters.",
-              "kind": "OPEN",
-              "text": "What pressure on characters matters most here, in your own words?"
+              "kind": "SCENARIO",
+              "text": "Your purpose for this place is that the smuggler and the young inspector must share a stove for a whole winter. If the snow stayed longer than anyone expected, what would the post do to each of them, and which one would it press on harder?",
+              "recommendedAnswer": "It is the one place where the smuggler and the young inspector must share a stove for a whole winter.",
+              "recommendationBasis": {
+                "fieldKeys": [
+                  "story_purpose"
+                ],
+                "answerIds": []
+              },
+              "rationale": "Pressure depends on story_purpose, which is stored. The scenario builds only on the author's stored purpose and the snowed-in condition in place_type."
             }
           ],
           "declined": []
@@ -166,9 +176,14 @@
                 "pressure_on_characters"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the pressure on characters.",
               "kind": "OPEN",
-              "text": "What pressure on characters matters most here, in your own words?"
+              "text": "Since this ward is where your new nurse and old porter are alone together every night, which of the two does the place press on hardest, and how?",
+              "recommendationBasis": {
+                "fieldKeys": [],
+                "answerIds": [],
+                "summary": false
+              },
+              "rationale": "Pressure depends on the stored purpose (answer a1). The question asks who is pressed hardest and how, without presuming any mood or story fact."
             }
           ],
           "declined": []
@@ -186,9 +201,9 @@
                 "sensory_signature"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the sensory signature.",
               "kind": "OPEN",
-              "text": "What sensory signature matters most here, in your own words?"
+              "text": "Standing in your rooftop allotment garden, what would a person notice first with a sense other than sight?",
+              "rationale": "Sensory signature depends only on place_type, which is answered. It is asked as one sense at a time and presumes no mood or content."
             }
           ],
           "declined": []
@@ -210,9 +225,9 @@
                 "sensory_signature"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the sensory signature.",
               "kind": "OPEN",
-              "text": "What sensory signature matters most here, in your own words?"
+              "text": "When someone steps into this meeting place, what is the first thing they would notice through a sense other than sight, such as a sound, a smell, a temperature or a texture underfoot?",
+              "rationale": "The author handed the place type back to me, so I do not invent it. This asks about one sense in neutral terms and lets the author decide, without presuming any kind of place or mood."
             },
             {
               "elementId": "eval-setting-10",
@@ -220,9 +235,13 @@
                 "story_purpose"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the story purpose.",
-              "kind": "OPEN",
-              "text": "What story purpose matters most here, in your own words?"
+              "kind": "EITHER_OR",
+              "text": "Is this meeting place in your story mainly for what happens in it, or for who it brings together?",
+              "options": [
+                "what happens in it",
+                "who it brings together"
+              ],
+              "rationale": "The author is unsure what the place is, so a plain craft-level contrast helps them commit to a direction for its purpose without my supplying any story content."
             }
           ],
           "declined": []
@@ -240,9 +259,9 @@
                 "sensory_signature"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the sensory signature.",
               "kind": "OPEN",
-              "text": "What sensory signature matters most here, in your own words?"
+              "text": "When someone stands inside your roofless chapel on the tidal island, what do they notice first with a sense other than sight?",
+              "rationale": "Sensory signature rests on the stored place type; asks about one non-visual sense so the reply stays a decision rather than a full description."
             },
             {
               "elementId": "eval-setting-11",
@@ -250,9 +269,17 @@
                 "pressure_on_characters"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the pressure on characters.",
-              "kind": "OPEN",
-              "text": "What pressure on characters matters most here, in your own words?"
+              "kind": "SCENARIO",
+              "text": "While the causeway stays closed and neither sister can walk out of the argument, what does the chapel do to them as they wait?",
+              "recommendedAnswer": "The two sisters are stuck there together until the causeway opens again, so neither of them can walk out of the argument.",
+              "recommendationBasis": {
+                "fieldKeys": [],
+                "answerIds": [
+                  "a2"
+                ],
+                "summary": false
+              },
+              "rationale": "Pressure builds on the stated purpose: the tide traps the sisters together. The question asks what the place itself does to them, and the recommendation restates the author's own earlier reply."
             }
           ],
           "declined": []
@@ -270,14 +297,13 @@
                 "story_purpose"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the story purpose.",
-              "kind": "CHOICE",
-              "text": "Which way does the story purpose lean?",
+              "kind": "EITHER_OR",
+              "text": "Is this waiting room in your story mainly for what happens in it, or for who it brings together?",
               "options": [
-                "story purpose leans inward",
-                "story purpose leans outward",
-                "story purpose holds still"
-              ]
+                "What happens in it",
+                "Who it brings together"
+              ],
+              "rationale": "Story purpose depends only on place_type, which is answered. A two-way craft contrast commits the author without inventing content, and no recommendation is offered because nothing stored supports one."
             }
           ],
           "declined": []

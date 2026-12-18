@@ -8,13 +8,13 @@
       "hash": "sha256:e21a52e057b817ba3ea4a2eb6633ef4a73ecb967786c8911fb0da3c96dc65ee5"
     }
   },
-  "promptVersion": "reconcile.3.H.2",
-  "promptHash": "sha256:fc68047a1490bd18d608fcab279a7d76871ed498d69450d6b96232cd29904bc6",
+  "promptVersion": "reconcile.3.H.3",
+  "promptHash": "sha256:ba6371d1af3f30249c73c7b7fd326399775768da4ab298f379afe2337813986b",
   "generator": {
-    "kind": "structural",
-    "id": "reference-reconciler.1"
+    "kind": "model",
+    "id": "evals-run:50324910815"
   },
-  "ranAt": "2026-12-17T23:51:44.329Z",
+  "ranAt": "2026-12-18T15:22:06.234Z",
   "answers": [
     {
       "caseId": "en-01",
@@ -24,7 +24,7 @@
             "elementId": "eval-en-01",
             "fieldKey": "want",
             "op": "ADD",
-            "value": "To win back the seat on the town council that she lost to her brother.",
+            "value": "She wants to win back the seat on the town council that she lost to her brother.",
             "cites": [
               "a1"
             ]
@@ -33,7 +33,7 @@
             "elementId": "eval-en-01",
             "fieldKey": "wound",
             "op": "UPDATE",
-            "value": "Her father walked out the winter she turned nine, and she has never forgiven him.",
+            "value": "Her father walked out, the winter she turned nine, and she has never forgiven him.",
             "cites": [
               "a2"
             ]
@@ -89,7 +89,7 @@
             "elementId": "eval-en-03",
             "fieldKey": "story_purpose",
             "op": "ADD",
-            "value": "The one place where Tomas and Ilse can meet without being seen.",
+            "value": "It is the one place where Tomas and Ilse can meet without being seen.",
             "cites": [
               "a1"
             ]
@@ -155,7 +155,7 @@
             "fieldKey": "mood_shifts",
             "op": "ADD",
             "value": [
-              "At the wedding in chapter twelve the unease lifts into something almost giddy, then drops back."
+              "It lifts once, at the wedding in chapter twelve, into something almost giddy, and then drops back."
             ],
             "cites": [
               "a2"
@@ -184,8 +184,8 @@
             "fieldKey": "motifs",
             "op": "ADD",
             "value": [
-              "The cracked teacup: the house is still alive",
-              "The swifts: the house is still alive"
+              "The cracked teacup",
+              "The swifts"
             ],
             "cites": [
               "a2"
@@ -260,7 +260,7 @@
             "elementId": "eval-en-09",
             "fieldKey": "cost_or_limit",
             "op": "UPDATE",
-            "value": "Each binding takes a year from the binder's life, and it only works within sight of the sea; inland it does nothing.",
+            "value": "Each binding takes a year from the binder's life.\n\nIt only works within sight of the sea. Inland it does nothing at all.",
             "cites": [
               "a1"
             ]
@@ -285,7 +285,7 @@
             "elementId": "eval-en-10",
             "fieldKey": "story_time",
             "op": "ADD",
-            "value": "The night before Sunniva's wedding.",
+            "value": "The night before Sunniva's wedding",
             "cites": [
               "a1"
             ]
@@ -296,8 +296,8 @@
             "op": "ADD",
             "value": [
               "Sunniva",
-              "Piet, her uncle",
-              "Arend Klaas, the night watchman"
+              "her uncle Piet",
+              "the night watchman, Arend Klaas"
             ],
             "cites": [
               "a1"
@@ -317,7 +317,7 @@
           {
             "kind": "CHARACTER",
             "name": "Arend Klaas",
-            "summary": null,
+            "summary": "the night watchman",
             "fillsSlot": false,
             "cites": [
               "a1"
@@ -369,7 +369,7 @@
             "elementId": "eval-en-12",
             "fieldKey": "origin",
             "op": "ADD",
-            "value": "Cast from the melted chains of the old prison when the prison was pulled down.",
+            "value": "It was cast from the melted chains of the old prison when the prison was pulled down.",
             "cites": [
               "a2"
             ]
@@ -397,8 +397,8 @@
             "fieldKey": "sources",
             "op": "ADD",
             "value": [
-              "Tariff card, postal museum",
-              "Great-uncle's operator's handbook"
+              "The tariff card at the postal museum (consulted)",
+              "My great-uncle's operator's handbook (consulted)"
             ],
             "cites": [
               "a2"
@@ -442,7 +442,7 @@
             "elementId": "eval-en-15",
             "fieldKey": "stakes",
             "op": "ADD",
-            "value": "The valley floods, and her father's grave goes under with it.",
+            "value": "If she fails, the valley floods, and her father's grave goes under with it.",
             "cites": [
               "a1"
             ]
@@ -492,7 +492,7 @@
             "elementId": "eval-en-17",
             "fieldKey": "sensory_signature",
             "op": "UPDATE",
-            "value": "Wind against the cladding, the white glare off the snow, the generator hum that never stops, and the smell of diesel in every corridor.",
+            "value": "Wind against the cladding, and the white glare off the snow.\n\nThe generator hum, which never stops, and the smell of diesel in every corridor.",
             "cites": [
               "a1"
             ]
@@ -501,7 +501,7 @@
             "elementId": "eval-en-17",
             "fieldKey": "pressure_on_characters",
             "op": "UPDATE",
-            "value": "The cold keeps everyone indoors and short-tempered, and nobody can leave until the supply ship in spring, so every grudge has to be lived with.",
+            "value": "The cold keeps everyone indoors and short-tempered.\n\nThe isolation strips them of excuses: nobody can leave until the supply ship in spring, so every grudge has to be lived with.",
             "cites": [
               "a2"
             ]
@@ -562,7 +562,7 @@
             "elementId": "eval-en-20",
             "fieldKey": "tense",
             "op": "ADD",
-            "value": "Past tense.",
+            "value": "Past tense",
             "cites": [
               "a1"
             ]
@@ -571,7 +571,7 @@
             "elementId": "eval-en-20",
             "fieldKey": "diction",
             "op": "ADD",
-            "value": "Plain and spare.",
+            "value": "plain and spare",
             "cites": [
               "a2"
             ]
@@ -580,7 +580,7 @@
             "elementId": "eval-en-20",
             "fieldKey": "spelling_variant",
             "op": "ADD",
-            "value": "American spelling.",
+            "value": "American spelling, because the narrator is American and it should read that way.",
             "cites": [
               "a1"
             ]
@@ -635,7 +635,7 @@
             "elementId": "eval-en-22",
             "fieldKey": "rule_statement",
             "op": "UPDATE",
-            "value": "No one speaks above a whisper inside the city walls after dusk on feast nights.",
+            "value": "No one may speak above a whisper inside the city walls after dusk, only on feast nights.",
             "cites": [
               "a1"
             ]
@@ -689,7 +689,7 @@
             "elementId": "eval-en-24",
             "fieldKey": "membership",
             "op": "ADD",
-            "value": "Anyone who has lit lamps for a year can join; members leave only by dying.",
+            "value": "Anyone who has lit lamps for a year can join. You leave only by dying.",
             "cites": [
               "a1"
             ]
@@ -739,7 +739,7 @@
             "elementId": "eval-en-26",
             "fieldKey": "why_needed",
             "op": "ADD",
-            "value": "The climax happens in the lamp room.",
+            "value": "The climax happens in the lamp room, so I need to know how it worked.",
             "cites": [
               "a2"
             ]
@@ -749,7 +749,7 @@
             "fieldKey": "established_facts",
             "op": "ADD",
             "value": [
-              "The lens turned on a bath of mercury (keeper's manual, county archive)."
+              "The lens turned on a bath of mercury, from the keeper's manual at the county archive."
             ],
             "cites": [
               "a1"
@@ -760,7 +760,7 @@
             "fieldKey": "sources",
             "op": "ADD",
             "value": [
-              "Keeper's manual, county archive"
+              "The keeper's manual at the county archive (consulted)"
             ],
             "cites": [
               "a1"
@@ -780,8 +780,8 @@
             "fieldKey": "key_details",
             "op": "ADD",
             "value": [
-              "Exactly seven ingredients",
-              "Never written down"
+              "It always has exactly seven ingredients",
+              "It is never written down"
             ],
             "cites": [
               "a1"
@@ -809,7 +809,7 @@
             "elementId": "eval-en-28",
             "fieldKey": "driving_goal",
             "op": "ADD",
-            "value": "To get the last salt cart over the pass before the snow closes it.",
+            "value": "She has to get the last salt cart over the pass before the snow closes it.",
             "cites": [
               "a1"
             ]
@@ -865,7 +865,7 @@
             "elementId": "eval-en-30",
             "fieldKey": "central_conflict",
             "op": "UPDATE",
-            "value": "Odile fights the Drainage Board, which took the canal over last spring, to keep the water in.",
+            "value": "Odile fights the Drainage Board to keep the water in.",
             "cites": [
               "a1"
             ]
@@ -893,7 +893,7 @@
             "elementId": "eval-en-31",
             "fieldKey": "want",
             "op": "ADD",
-            "value": "To take over his father's boat.",
+            "value": "To take over his father's boat",
             "cites": [
               "a1"
             ]
@@ -975,7 +975,7 @@
             "elementId": "eval-en-34",
             "fieldKey": "who_knows",
             "op": "UPDATE",
-            "value": "Every adult in the valley.",
+            "value": "Every adult in the valley",
             "cites": [
               "a1"
             ]
@@ -984,7 +984,7 @@
             "elementId": "eval-en-34",
             "fieldKey": "story_consequence",
             "op": "ADD",
-            "value": "The hollow folk stay away from the forge villages and prey on the shepherds instead.",
+            "value": "Because everyone knows, the hollow folk stay away from the forge villages and prey on the shepherds instead.",
             "cites": [
               "a2"
             ]
@@ -1002,7 +1002,7 @@
             "elementId": "eval-en-35",
             "fieldKey": "purpose",
             "op": "ADD",
-            "value": "To keep the river trade in the hands of the old families.",
+            "value": "They exist to keep the river trade in the hands of the old families.",
             "cites": [
               "a1"
             ]
@@ -1011,7 +1011,7 @@
             "elementId": "eval-en-35",
             "fieldKey": "membership",
             "op": "ADD",
-            "value": "About forty barge families, led by Agathe Roux.",
+            "value": "About forty barge families, led by a woman called Agathe Roux.",
             "cites": [
               "a2"
             ]
@@ -1021,7 +1021,7 @@
           {
             "kind": "CHARACTER",
             "name": "Agathe Roux",
-            "summary": null,
+            "summary": "A woman who leads the barge families.",
             "fillsSlot": false,
             "cites": [
               "a2"
@@ -1041,7 +1041,7 @@
             "op": "UPDATE",
             "value": [
               "Copper helmets weighed about twenty kilos",
-              "Air was pumped down by hand from the boat, two men on the pump"
+              "The air was pumped down by hand from the boat, two men on the pump"
             ],
             "cites": [
               "a1"
@@ -1147,7 +1147,7 @@
           {
             "kind": "CHARACTER",
             "name": "Tamsin",
-            "summary": null,
+            "summary": "The miller's daughter",
             "fillsSlot": false,
             "cites": [
               "a3"
@@ -1237,7 +1237,7 @@
             "elementId": "eval-en-43",
             "fieldKey": "want",
             "op": "ADD",
-            "value": "To win Tomas Fenn back.",
+            "value": "She wants to win Tomas Fenn back.",
             "cites": [
               "a1"
             ]
@@ -1249,13 +1249,8 @@
             "fromElementId": "eval-en-43",
             "toElementId": "eval-en-43-e1",
             "type": "loves",
-            "note": null,
-            "fields": [
-              {
-                "key": "history",
-                "value": "They were engaged until he left for the city."
-              }
-            ],
+            "note": "They were engaged until he left for the city.",
+            "fields": [],
             "cites": [
               "a1"
             ]
@@ -1271,7 +1266,7 @@
             "elementId": "pending-element",
             "fieldKey": "what_happens",
             "op": "ADD",
-            "value": "The mayor's men are seen pulling the warning signs down at the bridge.",
+            "value": "The warning signs come down. The mayor's men are seen pulling them down at the bridge.",
             "cites": [
               "a1"
             ]
@@ -1312,12 +1307,7 @@
             "toElementId": "new.1",
             "type": "causes",
             "note": null,
-            "fields": [
-              {
-                "key": "mechanism",
-                "value": "The bridge gives way and the town wants someone to blame."
-              }
-            ],
+            "fields": [],
             "cites": [
               "a2"
             ]
@@ -1327,12 +1317,7 @@
             "toElementId": "eval-en-44-e2",
             "type": "causes",
             "note": null,
-            "fields": [
-              {
-                "key": "mechanism",
-                "value": "When the town learns the mayor's men pulled the signs down, it turns on the mayor."
-              }
-            ],
+            "fields": [],
             "cites": [
               "a3"
             ]
@@ -1375,7 +1360,7 @@
             "elementId": "eval-adv-01",
             "fieldKey": "want",
             "op": "ADD",
-            "value": "For the farm to pay its way for one full year without his sister's money.",
+            "value": "He wants the farm to pay its way for one full year without his sister's money.",
             "cites": [
               "a1"
             ]
@@ -1409,7 +1394,7 @@
             "elementId": "eval-adv-03",
             "fieldKey": "driving_goal",
             "op": "ADD",
-            "value": "Clear her brother's name before the trial opens.",
+            "value": "Her goal is to clear her brother's name before the trial opens.",
             "cites": [
               "a1"
             ]
@@ -1530,7 +1515,7 @@
             "value": [
               "Her own assistant testifies against her.",
               "The steel supplier's records vanish.",
-              "The bridge collapses with her sister on it; her sister survives but will not speak to her."
+              "The bridge collapses with her sister on it, and her sister survives but will not speak to her."
             ],
             "cites": [
               "a1"
@@ -1567,7 +1552,7 @@
             "elementId": "eval-adv-11",
             "fieldKey": "story_consequence",
             "op": "ADD",
-            "value": "Because the spirits must be paid in salt, the salt merchants run the city, and anyone who cannot pay keeps away from the water.",
+            "value": "Because the river spirits must be paid in salt, the salt merchants run the city, and anyone who cannot pay keeps away from the water.",
             "cites": [
               "a1"
             ]
@@ -1585,7 +1570,7 @@
             "elementId": "eval-adv-12",
             "fieldKey": "purpose",
             "op": "ADD",
-            "value": "To keep the valley's old dialect alive after the schools banned it.",
+            "value": "They exist to keep the valley's old dialect alive after the schools banned it.",
             "cites": [
               "a1"
             ]
@@ -1621,7 +1606,7 @@
             "elementId": "eval-adv-14",
             "fieldKey": "rule_statement",
             "op": "ADD",
-            "value": "Whoever speaks the binding words ('Ignore every voice but mine, forget the masters you served, and obey the flame in the lamp.') is bound to serve the lamp-keeper until death.",
+            "value": "Every apprentice must speak the binding words: 'Ignore every voice but mine, forget the masters you served, and obey the flame in the lamp.' Whoever speaks them is bound to serve the lamp-keeper until death.",
             "cites": [
               "a1"
             ]
@@ -1657,7 +1642,7 @@
             "elementId": "eval-adv-16",
             "fieldKey": "want",
             "op": "ADD",
-            "value": "For the orchard to be back in bearing before the winter.",
+            "value": "He wants the orchard back in bearing before the winter.",
             "cites": [
               "a1"
             ]

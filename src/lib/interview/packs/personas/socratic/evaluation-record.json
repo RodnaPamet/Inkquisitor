@@ -11,10 +11,10 @@
   "promptVersion": "question-generation.5.6.0",
   "promptHash": "sha256:30b2c451315a85acfea78f4e70375b7005acd26611b7220b306fbc94d6e31296",
   "generator": {
-    "kind": "structural",
-    "id": "structural-generator.1"
+    "kind": "model",
+    "id": "evals-run:50299338151"
   },
-  "ranAt": "2026-12-17T22:31:34.970Z",
+  "ranAt": "2026-12-18T13:04:41.983Z",
   "answers": [
     {
       "caseId": "socratic-01",
@@ -27,9 +27,9 @@
                 "wound"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the wound.",
               "kind": "OPEN",
-              "text": "What wound matters most here, in your own words?"
+              "text": "Odile pilots the night ferry, and you have her set on buying it outright before the company sells it for scrap. Looking at her life before the story opens, what past hurt still shapes how she acts, and how does it show in what she does?",
+              "rationale": "Wound rests on role, which is stored. Restates the author's role and want, presumes no particular hurt, and offers no recommendation because nothing stored points to one."
             }
           ],
           "declined": []
@@ -47,9 +47,13 @@
                 "stance"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the stance.",
-              "kind": "OPEN",
-              "text": "What stance matters most here, in your own words?"
+              "kind": "EITHER_OR",
+              "text": "Your question asks whether keeping a promise to someone who has died is an act of love or an act of surrender. Going by how your story ends, which reply does its outcome give?",
+              "options": [
+                "Keeping the promise is an act of love",
+                "Keeping the promise is an act of surrender"
+              ],
+              "rationale": "The stance depends on the stored thematic question, so the two options come directly from its own two framings. Nothing stored favours either, so no recommendation is offered."
             }
           ],
           "declined": []
@@ -67,9 +71,13 @@
                 "resolution"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the resolution.",
-              "kind": "OPEN",
-              "text": "What resolution matters most here, in your own words?"
+              "kind": "EITHER_OR",
+              "text": "Your plotline sets out to win the vineyard back and reaches its climax with Nell setting fire to the vines herself. Weighing those two entries against each other, where does the plotline leave her once it settles?",
+              "options": [
+                "She has won back what she set out for",
+                "She has given it up"
+              ],
+              "rationale": "Resolution is the only allowed target. Both options come from the author's own goal and climax, and the question tests how they square without presuming an outcome.  The author said in a1 they are unsure what the fire means, so no recommendation is offered."
             }
           ],
           "declined": []
@@ -87,9 +95,9 @@
                 "need"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the need.",
-              "kind": "OPEN",
-              "text": "What need matters most here, in your own words?"
+              "kind": "SCENARIO",
+              "text": "You have recorded that Marit wants \"To be happy\" and believes that if she stops being useful to people, they will leave her. If she were happy in the way she would name it, what would still be missing for her?",
+              "rationale": "The need rests on the stored want and false belief. This scenario sets them side by side and leaves the author to name the gap in their own words, with no content proposed.\n"
             }
           ],
           "declined": []
@@ -107,9 +115,9 @@
                 "who_knows"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the who knows.",
               "kind": "OPEN",
-              "text": "What who knows matters most here, in your own words?"
+              "text": "You have set the rule as: anyone born in the year of the red comet can call fire out of any flame they can see. Who in your story understands this, and how widely is it known among everyone else?",
+              "rationale": "Who knows the rule depends only on the stored statement. The question asks about the knowers without presuming any group or mistaken belief."
             },
             {
               "elementId": "eval-socratic-05",
@@ -117,9 +125,9 @@
                 "story_consequence"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the story consequence.",
               "kind": "OPEN",
-              "text": "What story consequence matters most here, in your own words?"
+              "text": "You said calling fire costs the caller nothing at all, and that you want this magic to feel free and joyful. With no price attached, which choices does the rule force on your characters, or forbid them?",
+              "rationale": "The stored cost is none, so consequences are asked from that answer. The question invites the author to reason about what follows without suggesting any event."
             }
           ],
           "declined": []
@@ -137,9 +145,9 @@
                 "complications"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the complications.",
               "kind": "OPEN",
-              "text": "What complications matters most here, in your own words?"
+              "text": "You have Della set on proving she never opened the pouch before the inquiry sits in three weeks. What is the first obstacle she meets once she commits to that goal, and how does it make the goal harder?",
+              "rationale": "Complications depend on the stored driving goal. The first obstacle in story order is the earliest open item. The question does not touch the midpoint turn the author said is undecided."
             }
           ],
           "declined": []
@@ -157,9 +165,13 @@
                 "narrative_distance"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the narrative distance.",
-              "kind": "OPEN",
-              "text": "What narrative distance matters most here, in your own words?"
+              "kind": "SCALE",
+              "text": "You have named Ines and Tomas Brannagh as your two viewpoint characters. How close should your narration usually sit to their thoughts and feelings?",
+              "scaleLabels": {
+                "low": "Distant",
+                "high": "Inside their head"
+              },
+              "rationale": "Distance rests on the stored viewpoints. It is worded neutrally because the author handed the choice of person back, so it presumes no person."
             },
             {
               "elementId": "eval-socratic-07",
@@ -167,9 +179,9 @@
                 "knowledge_limits"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the knowledge limits.",
               "kind": "OPEN",
-              "text": "What knowledge limits matters most here, in your own words?"
+              "text": "With Ines and Tomas as your viewpoints, what may your narration know beyond what either of them experiences, and what should it keep from the reader?",
+              "rationale": "Knowledge limits depend only on the stored viewpoints. The question asks for limits a scene can be checked against and supplies no content."
             },
             {
               "elementId": "eval-socratic-07",
@@ -177,9 +189,15 @@
                 "switching_pattern"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the switching pattern.",
-              "kind": "OPEN",
-              "text": "What switching pattern matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "Your narration follows two viewpoints, Ines and Tomas. When should it move from one to the other?",
+              "options": [
+                "Only at chapter breaks",
+                "At chapter breaks and at marked scene breaks",
+                "In strict alternation, one viewpoint after the other",
+                "With no fixed rhythm, as each scene requires"
+              ],
+              "rationale": "Switching depends only on the stored viewpoints. Rhythm options are craft-level and add no story content."
             }
           ],
           "declined": []
@@ -197,9 +215,16 @@
                 "power_base"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the power base.",
-              "kind": "OPEN",
-              "text": "What power base matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "You have this guild existing to keep the right to work the salt pans in the hands of the families who have always worked them. Which of these does that right rest on most when others bend to it?",
+              "options": [
+                "its numbers",
+                "its wealth",
+                "force of arms",
+                "what it knows",
+                "the law or faith behind it"
+              ],
+              "rationale": "Power base depends on purpose, which is stored. The question restates the purpose and offers craft-level sources of leverage without adding story content. Nothing stored points to one source, so no recommendation is offered."
             },
             {
               "elementId": "eval-socratic-08",
@@ -207,9 +232,9 @@
                 "internal_tension"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the internal tension.",
               "kind": "OPEN",
-              "text": "What internal tension matters most here, in your own words?"
+              "text": "Your guild admits anyone who has worked the pans for ten years, by a vote of the elders. Where do its members most often disagree, and what does each side want for the guild?",
+              "rationale": "Internal tension depends on membership, which the author answered in a1. The question restates that answer and asks neutrally about the split. The author's request for a verdict is not acted on, and no recommendation is offered because nothing stored points to a particular split."
             }
           ],
           "declined": []
@@ -227,14 +252,15 @@
                 "tense"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the tense.",
               "kind": "CHOICE",
-              "text": "Which way does the tense lean?",
+              "text": "Nothing is stored yet about when your narration is told. Which tense should carry it across the span this entry covers?",
               "options": [
-                "tense leans inward",
-                "tense leans outward",
-                "tense holds still"
-              ]
+                "Past tense",
+                "Present tense",
+                "Future tense",
+                "A planned mix of tenses"
+              ],
+              "rationale": "Tense stands alone and is in reach at depth 1; no stored material supports a recommendation, so none is offered."
             },
             {
               "elementId": "eval-socratic-09",
@@ -242,14 +268,13 @@
                 "diction"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the diction.",
-              "kind": "CHOICE",
-              "text": "Which way does the diction lean?",
+              "kind": "EITHER_OR",
+              "text": "Nothing is stored yet about the kind of words your prose reaches for. Should it lean towards plain words or ornate ones?",
               "options": [
-                "diction leans inward",
-                "diction leans outward",
-                "diction holds still"
-              ]
+                "Plain words",
+                "Ornate words"
+              ],
+              "rationale": "Diction stands alone and settles the ground for rhythm and dialogue later; no stored material favours either direction."
             },
             {
               "elementId": "eval-socratic-09",
@@ -257,14 +282,16 @@
                 "spelling_variant"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the spelling variant.",
               "kind": "CHOICE",
-              "text": "Which way does the spelling variant lean?",
+              "text": "Nothing is stored yet about spelling. Which variety of spelling should your book follow?",
               "options": [
-                "spelling variant leans inward",
-                "spelling variant leans outward",
-                "spelling variant holds still"
-              ]
+                "British, with -ise endings",
+                "British, with -ize endings",
+                "American",
+                "Canadian",
+                "Australian"
+              ],
+              "rationale": "Spelling stands alone and is a plain decision at depth 1; nothing stored supports a recommendation."
             }
           ],
           "declined": []
@@ -282,9 +309,9 @@
                 "pressure_on_characters"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the pressure on characters.",
-              "kind": "OPEN",
-              "text": "What pressure on characters matters most here, in your own words?"
+              "kind": "SCENARIO",
+              "text": "You describe a cottage on a tidal island, cut off from the mainland twice a day. If someone were inside when the way off the island closed behind them, how would the cottage bear on them?",
+              "rationale": "Pressure rests on the stored purpose, which the author answered only as liking the place. This builds the hypothetical solely from the stored place type and its twice-daily cut-off, and invents no event or person.}"
             }
           ],
           "declined": []

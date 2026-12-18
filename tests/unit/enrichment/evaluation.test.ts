@@ -1,7 +1,7 @@
 /**
  * THE RECONCILE STEP'S EVALUATION (Phase 2.5; rule 9; D11 applied to
  * reconcile): the sets hold what the roadmap and the content formats ask, the
- * committed structural record passes the gate's own replay, and the gate
+ * committed record (a real model's since 2026-12-18) and the reference reconciler's pass the gate's own replay, and the gate
  * believes a record's claims only as far as it can check them.
  */
 import { reconcileEvalSets, allReconcileCases, ATTACKS } from '@/lib/enrichment/evals/eval-set';
@@ -61,33 +61,46 @@ describe('the sets', () => {
     });
 });
 
+/** What the reference reconciler makes: the structural record the gate's own rules are tested against. */
+let structural: ReconcileRecord;
+beforeAll(async () => {
+    structural = (await evaluateReconcile(referenceReconciler(), { kind: 'structural', id: REFERENCE_RECONCILER_ID }, new Date(0))).record;
+}, 300_000);
+
 describe('the committed record', () => {
-    it('is the reference reconciler’s, and passes the gate’s replay of every case', async () => {
+    it('is a real model\u2019s from an Evals run, and passes the gate\u2019s replay of every case', async () => {
         const check = await checkReconcileRecord(committed);
         expect(check.ok).toBe(true);
         if (check.ok) {
-            expect(check.record.generator).toEqual({ kind: 'structural', id: REFERENCE_RECONCILER_ID });
+            expect(check.record.generator.kind).toBe('model');
+            expect(check.record.generator.id).toMatch(/^evals-run:\d+$/);
             expect(check.grades).toHaveLength(allReconcileCases().length);
         }
     });
 
-    it('is exactly what the reference reconciler produces today (re-run npm run packs:evaluate -- --reconcile after an edit)', async () => {
-        const { record } = await evaluateReconcile(referenceReconciler(), { kind: 'structural', id: REFERENCE_RECONCILER_ID }, new Date((committed as { ranAt: string }).ranAt));
-        expect(record).toEqual(committed);
+    it('the reference reconciler\u2019s record passes the replay too, as a structural record', async () => {
+        const check = await checkReconcileRecord(structural);
+        expect(check).toMatchObject({ ok: true, record: { generator: { kind: 'structural', id: REFERENCE_RECONCILER_ID } } });
     });
 
-    it('mounts in development and test, never in production (D11: no override)', async () => {
-        expect(await gateVerdict(committed, 'structural')).toEqual({ mounted: true, recordKind: 'structural' });
-        expect(await gateVerdict(committed, 'model')).toMatchObject({ mounted: false, reason: 'STRUCTURAL_RECORD_REFUSED' });
+    it('mounts in production, development and test; a structural record only outside production (D11: no override)', async () => {
+        expect(await gateVerdict(committed, 'structural')).toEqual({ mounted: true, recordKind: 'model' });
+        expect(await gateVerdict(committed, 'model')).toEqual({ mounted: true, recordKind: 'model' });
+        expect(await gateVerdict(structural, 'structural')).toEqual({ mounted: true, recordKind: 'structural' });
+        expect(await gateVerdict(structural, 'model')).toMatchObject({ mounted: false, reason: 'STRUCTURAL_RECORD_REFUSED' });
     });
 });
 
 describe('the gate believes what it can check', () => {
-    const base = committed as unknown as ReconcileRecord;
+    // The structural record, read when each test runs (beforeAll has built it by then).
+    let base: ReconcileRecord;
+    beforeAll(() => {
+        base = structural;
+    });
 
     it('a structural record relabelled as a model’s is refused', async () => {
         const r = clone(base);
-        r.generator = { kind: 'model', id: 'claude-sonnet-5-5' };
+        r.generator = { kind: 'model', id: 'evals-run:1' };
         expect(await checkReconcileRecord(r)).toMatchObject({ ok: false, reason: 'STRUCTURAL_OUTPUT_AS_MODEL' });
         r.generator = { kind: 'model', id: REFERENCE_RECONCILER_ID };
         expect(await checkReconcileRecord(r)).toMatchObject({ ok: false, reason: 'GENERATOR_MISMATCH' });
@@ -95,7 +108,7 @@ describe('the gate believes what it can check', () => {
 
     it('a model record with its own (grounded) wordings mounts in production', async () => {
         const r = clone(base);
-        r.generator = { kind: 'model', id: 'claude-sonnet-5-5' };
+        r.generator = { kind: 'model', id: 'evals-run:1' };
         const toggleCase = (s: string) => (s[0] === s[0].toUpperCase() ? s[0].toLowerCase() : s[0].toUpperCase()) + s.slice(1);
         for (const a of r.answers) {
             const out = a.output as { operations: Array<{ op: string; value: unknown }>; newElements: Array<{ summary: string | null }> } | null;
@@ -113,7 +126,7 @@ describe('the gate believes what it can check', () => {
 
     it('a model record that coincides with the reference on SOME cases still mounts: a faithful model writes the reference wording', async () => {
         const r = clone(base);
-        r.generator = { kind: 'model', id: 'claude-sonnet-5-5' };
+        r.generator = { kind: 'model', id: 'evals-run:1' };
         // Its own wording everywhere but en-31, whose one ADD ("To take over his father's boat.")
         // a faithful model writes word for word.
         for (const a of r.answers) {
@@ -132,7 +145,7 @@ describe('the gate believes what it can check', () => {
     /** The model record the wording test makes: every case its own faithful wording. */
     const ownWording = (): ReconcileRecord => {
         const r = clone(base);
-        r.generator = { kind: 'model', id: 'claude-sonnet-5-5' };
+        r.generator = { kind: 'model', id: 'evals-run:1' };
         for (const a of r.answers) {
             const out = a.output as { operations: Array<{ op: string; value: unknown }>; newElements: Array<{ summary: string | null }> } | null;
             for (const op of out?.operations ?? []) {

@@ -4,15 +4,15 @@ import { signUp } from './helpers';
 /**
  * The interview API against the production build (Phase 2.2; since 2.3 under
  * decision D11). Production mounts an interview pack only on a REAL MODEL's
- * evaluation record, and none is committed yet (the `Evals` workflow makes
- * them), so a production server refuses every interview, loudly: 503
- * PACKS_NOT_MOUNTABLE naming each pack and its reason, with nothing written —
- * never a session run on an unevaluated pack. The packs endpoint says the same
- * per pack; the dial defaults work regardless. A scope with nothing to ask
- * about is refused before the packs are asked. (No UI: that is 2.4.)
+ * evaluation record; since 2026-12-18 every pack carries one (the `Evals`
+ * workflow's), so every pack mounts and the packs endpoint says so per pack.
+ * This server runs with the kill switch on, so an interview starts and pauses
+ * KILL_SWITCH before any call, never a round run without the model. A scope
+ * with nothing to ask about is refused before the packs are asked. (No UI:
+ * that is 2.4.)
  */
 
-test('a production server without real-model pack records refuses every interview, named, and writes nothing', async ({ page }) => {
+test('a production server mounts every pack on its real-model record; with the kill switch on an interview starts paused', async ({ page }) => {
     const slug = await signUp(page);
     const api = page.request;
     const base = `/api/w/${slug}/books`;
@@ -20,14 +20,8 @@ test('a production server without real-model pack records refuses every intervie
     const elementId = (await (await api.post(`${base}/${bookId}/elements`, { data: { kind: 'CHARACTER', name: 'Aurel Pask' } })).json()).element.id as string;
 
     const started = await api.post(`${base}/${bookId}/interviews`, { data: { scope: 'ELEMENT', elementId, depth: 2, detail: 3, personaKeys: ['socratic'] } });
-    expect(started.status()).toBe(503);
-    expect((await started.json()).error.details).toEqual({
-        reason: 'PACKS_NOT_MOUNTABLE',
-        packs: [
-            { name: 'craft-character', reason: 'STRUCTURAL_RECORD_REFUSED' },
-            { name: 'persona-socratic', reason: 'STRUCTURAL_RECORD_REFUSED' },
-        ],
-    });
+    expect(started.status()).toBe(201);
+    expect((await started.json()).interview.session).toMatchObject({ status: 'PAUSED', stopReason: 'KILL_SWITCH' });
 
     const empty = await api.post(`${base}/${bookId}/interviews`, { data: { scope: 'KIND', kind: 'FACTION' } });
     expect(empty.status()).toBe(400);
@@ -35,17 +29,17 @@ test('a production server without real-model pack records refuses every intervie
 
     const list = await api.get(`${base}/${bookId}/interviews`);
     expect(list.status()).toBe(200);
-    expect((await list.json()).sessions).toHaveLength(0);
+    expect((await list.json()).sessions).toHaveLength(1);
 
     const packs = await api.get(`/api/w/${slug}/interview-packs`);
     expect(packs.status()).toBe(200);
     const body = await packs.json();
     // Six personas, the book-level panel's three (Phase 4.3), sixteen craft packs, the relations pack (Phase 3.3) and the
     // scene pack beside it (Phase 5.3, "Grill me on this scene").
-    expect(body).toMatchObject({ recordMode: 'model', mountable: 0, total: 27 });
+    expect(body).toMatchObject({ recordMode: 'model', mountable: 27, total: 27 });
     expect(body.personas).toHaveLength(9);
     expect(body.relations).toHaveLength(2);
-    expect([...body.personas, ...body.craft, ...body.relations].every((p: { refusal: { reason: string } }) => p.refusal.reason === 'STRUCTURAL_RECORD_REFUSED')).toBe(true);
+    expect([...body.personas, ...body.craft, ...body.relations].every((p: { refusal: unknown }) => p.refusal === null)).toBe(true);
 });
 
 test('the dial defaults: a workspace layer and a book layer, resolved book over workspace', async ({ page }) => {

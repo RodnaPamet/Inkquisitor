@@ -11,10 +11,10 @@
   "promptVersion": "question-generation.5.6.0",
   "promptHash": "sha256:30b2c451315a85acfea78f4e70375b7005acd26611b7220b306fbc94d6e31296",
   "generator": {
-    "kind": "structural",
-    "id": "structural-generator.1"
+    "kind": "model",
+    "id": "evals-run:50299338151"
   },
-  "ranAt": "2026-12-17T22:31:31.412Z",
+  "ranAt": "2026-12-18T12:57:54.869Z",
   "answers": [
     {
       "caseId": "mood-01",
@@ -27,14 +27,16 @@
                 "dominant_feeling"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the dominant feeling.",
               "kind": "CHOICE",
-              "text": "Which way does the dominant feeling lean?",
+              "text": "Which family of feeling should dominate the book as a whole for your reader?",
               "options": [
-                "dominant feeling leans inward",
-                "dominant feeling leans outward",
-                "dominant feeling holds still"
-              ]
+                "Fear or dread",
+                "Grief or longing",
+                "Warmth or tenderness",
+                "Wonder or awe",
+                "Unease or suspicion"
+              ],
+              "rationale": "Depth 1 and detail 1 allow only the dominant feeling, asked as a pick from broad families of feeling with no story content."
             }
           ],
           "declined": []
@@ -52,9 +54,9 @@
                 "dominant_feeling"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the dominant feeling.",
               "kind": "OPEN",
-              "text": "What dominant feeling matters most here, in your own words?"
+              "text": "What single feeling should a reader carry through most of the chapters this mood covers, named as plainly as you can, and what in your own plans for these chapters makes you sense it?",
+              "rationale": "Dominant feeling is the first field to settle; everything else rests on it. The wording presumes no feeling."
             }
           ],
           "declined": []
@@ -72,9 +74,9 @@
                 "mood_shifts"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the mood shifts.",
               "kind": "OPEN",
-              "text": "What mood shifts matters most here, in your own words?"
+              "text": "Your dominant feeling is \"a drowsy, golden contentment that the reader slowly learns not to trust\". Where in the book should that contentment first deliberately give way to another feeling, and what should it give way to?",
+              "rationale": "Planned shifts rest on the stored dominant feeling and are within reach at depth 2. The question is open and presumes no event.        "
             },
             {
               "elementId": "eval-mood-03",
@@ -82,9 +84,13 @@
                 "closing_feeling"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the closing feeling.",
-              "kind": "OPEN",
-              "text": "What closing feeling matters most here, in your own words?"
+              "kind": "EITHER_OR",
+              "text": "Given the golden contentment you have stored, should a reader close the book feeling settled, or unsettled?",
+              "options": [
+                "Settled",
+                "Unsettled"
+              ],
+              "rationale": "Commits the author to a direction for the closing feeling, built on a plain craft contrast and resting on the stored dominant feeling."
             }
           ],
           "declined": []
@@ -102,9 +108,21 @@
                 "intensity"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the intensity.",
-              "kind": "OPEN",
-              "text": "What intensity matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "How hard should your stored dominant feeling, grinding, hungry endurance, press on the reader across the siege winter, from the first pages to the last?",
+              "options": [
+                "Restrained: held well back, felt as a steady low pressure",
+                "Firm: always present, but the reader keeps room to breathe",
+                "Heavy: it presses hard for most of the span",
+                "Overwhelming: it leaves the reader little escape from it"
+              ],
+              "recommendationBasis": {
+                "fieldKeys": [
+                  "dominant_feeling"
+                ],
+                "answerIds": []
+              },
+              "rationale": "Intensity rests on the settled dominant feeling; options are degrees only, so the author decides how hard it presses without any story content being supplied."
             }
           ],
           "declined": []
@@ -126,9 +144,13 @@
                 "intensity"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the intensity.",
-              "kind": "OPEN",
-              "text": "What intensity matters most here, in your own words?"
+              "kind": "SCALE",
+              "text": "How hard should the homesickness you described, a dull ache of wanting to be somewhere else, press on the reader across the term?",
+              "scaleLabels": {
+                "low": "Restrained",
+                "high": "Overwhelming"
+              },
+              "rationale": "Intensity rests on the settled dominant feeling; the author's phrase 'dull ache' hints at restraint but does not settle a number, so no recommendation is offered."
             },
             {
               "elementId": "eval-mood-06",
@@ -136,9 +158,17 @@
                 "mood_shifts"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the mood shifts.",
               "kind": "OPEN",
-              "text": "What mood shifts matters most here, in your own words?"
+              "text": "Where in the term should the homesickness first give way to the giddiness of being away from home, and what tips it?",
+              "recommendedAnswer": "The giddiness of being away from home for the first time",
+              "recommendationBasis": {
+                "fieldKeys": [],
+                "answerIds": [
+                  "a1"
+                ],
+                "summary": false
+              },
+              "rationale": "Asks for the first planned shift using only the two feelings the author named in their earlier reply."
             },
             {
               "elementId": "eval-mood-06",
@@ -146,9 +176,15 @@
                 "closing_feeling"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the closing feeling.",
-              "kind": "OPEN",
-              "text": "What closing feeling matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "How should the closing feeling stand to the homesickness you named as the dominant one?",
+              "options": [
+                "The same feeling, resolved",
+                "The same feeling, sharpened",
+                "Its opposite",
+                "A third feeling the term has been building towards"
+              ],
+              "rationale": "Lets the author commit to how the ending relates to the dominant feeling without supplying any feeling or event; no recommendation since nothing stored supports one."
             }
           ],
           "declined": []
@@ -166,14 +202,13 @@
                 "mood_shifts"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the mood shifts.",
-              "kind": "CHOICE",
-              "text": "Which way does the mood shifts lean?",
+              "kind": "EITHER_OR",
+              "text": "Should the unease you chose give way to a different feeling at some point in these chapters, or hold from start to finish?",
               "options": [
-                "mood shifts leans inward",
-                "mood shifts leans outward",
-                "mood shifts holds still"
-              ]
+                "It gives way to a different feeling",
+                "It holds from start to finish"
+              ],
+              "rationale": "Planned shifts rest on the settled dominant feeling. This first commits the author to whether any shift exists, without suggesting what it changes to."
             },
             {
               "elementId": "eval-mood-07",
@@ -181,14 +216,13 @@
                 "closing_feeling"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the closing feeling.",
-              "kind": "CHOICE",
-              "text": "Which way does the closing feeling lean?",
+              "kind": "EITHER_OR",
+              "text": "Should a reader leave the archive basement chapters feeling settled, or unsettled?",
               "options": [
-                "closing feeling leans inward",
-                "closing feeling leans outward",
-                "closing feeling holds still"
-              ]
+                "Settled",
+                "Unsettled"
+              ],
+              "rationale": "The closing feeling rests on the stored dominant feeling. A plain craft contrast lets the author commit without any story content being supplied."
             }
           ],
           "declined": []
@@ -210,9 +244,13 @@
                 "intensity"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the intensity.",
-              "kind": "OPEN",
-              "text": "What intensity matters most here, in your own words?"
+              "kind": "SCALE",
+              "text": "How hard should the cold, procedural tension you described press on the reader across the courtroom chapters?",
+              "scaleLabels": {
+                "low": "Restrained",
+                "high": "Overwhelming"
+              },
+              "rationale": "Intensity rests on the settled dominant feeling; the scale uses the field's own labels and offers no recommendation because nothing the author wrote sets a number."
             },
             {
               "elementId": "eval-mood-09",
@@ -220,9 +258,13 @@
                 "closing_feeling"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the closing feeling.",
-              "kind": "OPEN",
-              "text": "What closing feeling matters most here, in your own words?"
+              "kind": "EITHER_OR",
+              "text": "On leaving the courtroom chapters, should the reader feel settled, or unsettled?",
+              "options": [
+                "Settled",
+                "Unsettled"
+              ],
+              "rationale": "Commits the author to a direction for the closing feeling, resting on the stored dominant feeling. The planned shifts are deferred, so no recommendation is offered."
             }
           ],
           "declined": []
@@ -240,9 +282,15 @@
                 "intensity"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the intensity.",
-              "kind": "OPEN",
-              "text": "What intensity matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "Whatever feeling you want a reader to carry, how hard should it press on them across the book as a whole?",
+              "options": [
+                "Restrained: held well back, felt more than stated",
+                "Moderate: always present but never pressing hard",
+                "Strong: pressing hard for long stretches",
+                "Overwhelming: pressing on the reader on nearly every page"
+              ],
+              "rationale": "Intensity rests on the dominant feeling, which the author has not named. A choice of degrees lets them commit to how hard the feeling presses without naming it or inventing content."
             },
             {
               "elementId": "eval-mood-10",
@@ -250,9 +298,9 @@
                 "mood_shifts"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the mood shifts.",
               "kind": "OPEN",
-              "text": "What mood shifts matters most here, in your own words?"
+              "text": "Thinking only of the reader's experience, where in the book do you sense the feeling should first deliberately change, and what do you sense it changing toward, even if you can't yet name it precisely?",
+              "rationale": "Asks about the first planned shift in neutral terms and presumes no feeling, event or place. The author can answer from instinct."
             },
             {
               "elementId": "eval-mood-10",
@@ -260,9 +308,13 @@
                 "closing_feeling"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the closing feeling.",
-              "kind": "OPEN",
-              "text": "What closing feeling matters most here, in your own words?"
+              "kind": "EITHER_OR",
+              "text": "When a reader closes the last page, should they feel settled or unsettled?",
+              "options": [
+                "Settled",
+                "Unsettled"
+              ],
+              "rationale": "A plain craft contrast helps the author commit to a direction for the ending without inventing story content or naming a feeling for them."
             }
           ],
           "declined": []
@@ -280,9 +332,16 @@
                 "closing_feeling"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the closing feeling.",
               "kind": "OPEN",
-              "text": "What closing feeling matters most here, in your own words?"
+              "text": "Your last planned shift turns the grief into \"a fierce, shared gladness\"; what feeling should a reader be left with on closing the book, and how should it stand to that gladness and to the nostalgia you opened with?",
+              "recommendationBasis": {
+                "fieldKeys": [
+                  "mood_shifts",
+                  "dominant_feeling"
+                ],
+                "answerIds": []
+              },
+              "rationale": "The closing feeling is still empty; it rests on the stored dominant feeling and the last planned shift, so the question asks the author to relate the close to both without proposing one."
             }
           ],
           "declined": []
@@ -300,9 +359,17 @@
                 "mood_shifts"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the mood shifts.",
               "kind": "OPEN",
-              "text": "What mood shifts matters most here, in your own words?"
+              "text": "Your dominant feeling is \"isolation that slowly turns companionable\". Where in the lighthouse months should the isolation first deliberately give way, and what should the feeling change to?",
+              "recommendedAnswer": "Isolation that slowly turns companionable.",
+              "recommendationBasis": {
+                "fieldKeys": [
+                  "dominant_feeling"
+                ],
+                "answerIds": [],
+                "summary": false
+              },
+              "rationale": "Planned shifts rest on the settled dominant feeling; the author's closing answer of quiet company gives context for where the turn leads."
             }
           ],
           "declined": []

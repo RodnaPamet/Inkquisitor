@@ -444,6 +444,9 @@ export function validateCandidate(candidate: Candidate, ctx: ValidationContext):
         recommendationBasis: candidate.recommendedAnswer === null ? null : candidate.recommendationBasis,
         // The rationale is held to its bound (dropped beyond it, the question kept).
         rationale: candidate.rationale !== null && candidate.rationale.length > RATIONALE_MAX ? null : candidate.rationale,
+        // Scale labels mean something on a SCALE question alone: on any other kind a pair is
+        // never shown or stored, so it is dropped and the question kept (2026-12-18 pack runs).
+        scaleLabels: candidate.kind === 'SCALE' ? candidate.scaleLabels : null,
     };
     const target = targetsProblem(c, ctx);
     if (target) return { ok: false, reason: target };

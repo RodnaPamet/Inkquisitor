@@ -22,9 +22,9 @@ function gateWith(record: unknown | null): Gate {
 }
 
 it('a reloaded graph with a broken record is refused, though the graph before it mounted on the good one', async () => {
-    expect(await gateWith(null).reconcileGate('structural')).toEqual({ mounted: true, recordKind: 'structural' });
+    expect(await gateWith(null).reconcileGate('structural')).toEqual({ mounted: true, recordKind: 'model' });
     const broken = { ...(committed as Record<string, unknown>), promptHash: `sha256:${'0'.repeat(64)}` };
     expect(await gateWith(broken).reconcileGate('structural')).toMatchObject({ mounted: false, reason: 'NO_PASSING_RECORD' });
     // And the good record is still answered from its own entry.
-    expect(await gateWith(null).reconcileGate('structural')).toEqual({ mounted: true, recordKind: 'structural' });
+    expect(await gateWith(null).reconcileGate('structural')).toEqual({ mounted: true, recordKind: 'model' });
 });

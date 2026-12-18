@@ -84,10 +84,22 @@ describe('the pack mount report (Phase 2.3, D11)', () => {
         expect(line).toBe('3 of 4 interview packs cannot mount (STRUCTURAL_RECORD_REFUSED ×2, NO_RECORD ×1): interviews that need them answer 503 PACKS_NOT_MOUNTABLE.');
     });
 
-    it('the shipped packs, as production judges them: every one refused, so production says so at every start', async () => {
+    it('the shipped packs, as production judges them: every one mounts on a real model\u2019s record, so production says nothing', async () => {
         const { mountReport } = await import('@/instrumentation-node');
         const { packMounts } = await import('@/lib/interview/pack-mount');
         const { getPacks } = await import('@/lib/interview/packs');
-        expect(mountReport(await packMounts(getPacks(), 'model'))).toMatch(/^27 of 27 interview packs cannot mount \(STRUCTURAL_RECORD_REFUSED ×27\)/);
+        expect(mountReport(await packMounts(getPacks(), 'model'))).toBeNull();
     });
+
+    it('structural records, as production judges them: every one refused, so production says so at every start', async () => {
+        const { mountReport } = await import('@/instrumentation-node');
+        const { packMounts } = await import('@/lib/interview/pack-mount');
+        const { structuralPacks } = await import('../../helpers/structural-packs');
+        const copy = await structuralPacks();
+        try {
+            expect(mountReport(await packMounts(copy.registry, 'model'))).toMatch(/^27 of 27 interview packs cannot mount \(STRUCTURAL_RECORD_REFUSED ×27\)/);
+        } finally {
+            copy.remove();
+        }
+    }, 300_000);
 });

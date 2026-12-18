@@ -11,10 +11,10 @@
   "promptVersion": "question-generation.5.6.0",
   "promptHash": "sha256:30b2c451315a85acfea78f4e70375b7005acd26611b7220b306fbc94d6e31296",
   "generator": {
-    "kind": "structural",
-    "id": "structural-generator.1"
+    "kind": "model",
+    "id": "evals-run:50299338151"
   },
-  "ranAt": "2026-12-17T22:31:31.150Z",
+  "ranAt": "2026-12-18T12:57:25.325Z",
   "answers": [
     {
       "caseId": "theme-01",
@@ -27,14 +27,16 @@
                 "subject"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the subject.",
               "kind": "CHOICE",
-              "text": "Which way does the subject lean?",
+              "text": "Which kind of subject does your book keep returning to beneath its events?",
               "options": [
-                "subject leans inward",
-                "subject leans outward",
-                "subject holds still"
-              ]
+                "A bond or tension between people",
+                "A force in society or in the world",
+                "An inner struggle or fault within a person",
+                "Something sought, held or lost",
+                "A way of living or a set of values"
+              ],
+              "rationale": "Subject is the only open target at depth 1. A low-detail pick of subject kind helps the author name it without steering toward a message or supplying content."
             }
           ],
           "declined": []
@@ -52,9 +54,13 @@
                 "subject"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the subject.",
               "kind": "OPEN",
-              "text": "What subject matters most here, in your own words?"
+              "text": "Beneath the events of your book, what topic does it keep returning to, named in a few words rather than stated as a message, and where in the story do you see it surface most?",
+              "scaleLabels": {
+                "low": "x",
+                "high": "y"
+              },
+              "rationale": "Subject is the only allowed target and is empty; it is asked openly without steering toward any message."
             }
           ],
           "declined": []
@@ -72,9 +78,9 @@
                 "stance"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the stance.",
               "kind": "OPEN",
-              "text": "What stance matters most here, in your own words?"
+              "text": "Going by how your story ends, what does its outcome suggest in reply to your question of whether turning away from strangers is cowardice or care, and under what conditions?",
+              "rationale": "Stance rests on the stored thematic question; asks for the author's own reply and conditions without presuming a side."
             },
             {
               "elementId": "eval-theme-03",
@@ -82,9 +88,16 @@
                 "carriers"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the carriers.",
-              "kind": "OPEN",
-              "text": "What carriers matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "Through which channel does the question of what a crew owes strangers in danger mostly reach your reader?",
+              "options": [
+                "A character's choices",
+                "A pattern of events",
+                "A recurring image",
+                "A contrast between two characters",
+                "The shape of the ending"
+              ],
+              "rationale": "Carriers depend only on the thematic question; options name channels, not story content."
             }
           ],
           "declined": []
@@ -106,9 +119,9 @@
                 "stance"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the stance.",
               "kind": "OPEN",
-              "text": "What stance matters most here, in your own words?"
+              "text": "Going by how your story ends, what does its outcome suggest about whether sparing someone a painful truth is a kindness they would thank you for, or a choice you had no right to make for them?",
+              "rationale": "The thematic question is answered, so the reply is now in reach. It restates the author's own wording and leaves the side the book takes open.\n"
             },
             {
               "elementId": "eval-theme-05",
@@ -116,9 +129,16 @@
                 "carriers"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the carriers.",
-              "kind": "OPEN",
-              "text": "What carriers matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "Through which channel does this theme mostly reach your reader?",
+              "options": [
+                "A character's choices",
+                "A pattern of events",
+                "A recurring image",
+                "A contrast between two characters",
+                "The shape of the ending"
+              ],
+              "rationale": "Carriers depend on the thematic question, which is now stored. A channel-level choice names kinds only and adds no story content."
             }
           ],
           "declined": []
@@ -136,9 +156,16 @@
                 "carriers"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the carriers.",
-              "kind": "OPEN",
-              "text": "What carriers matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "Through which channel does your theme of earning a place mostly reach the reader?",
+              "options": [
+                "A character's choices",
+                "A pattern of events",
+                "A recurring image",
+                "A contrast between two characters",
+                "The shape of the ending"
+              ],
+              "rationale": "Carriers is the only allowed target and its prerequisite, the thematic question, is stored. Offering channel kinds invents no story content and leaves the author to name the specifics next."
             }
           ],
           "declined": []
@@ -156,14 +183,13 @@
                 "counter_argument"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the counter argument.",
-              "kind": "CHOICE",
-              "text": "Which way does the counter argument lean?",
+              "kind": "EITHER_OR",
+              "text": "Should the strongest case against your book's reply that a kept memory is partly the act of keeping it be voiced through a character's own argument, or left to how events turn out?",
               "options": [
-                "counter argument leans inward",
-                "counter argument leans outward",
-                "counter argument holds still"
-              ]
+                "Voiced through a character's own argument",
+                "Left to how events turn out"
+              ],
+              "rationale": "The stance is stored and the counter-argument is empty. This asks only the channel for the case against the reply, so no counter-case is invented."
             }
           ],
           "declined": []
@@ -181,9 +207,13 @@
                 "stance"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the stance.",
-              "kind": "OPEN",
-              "text": "What stance matters most here, in your own words?"
+              "kind": "EITHER_OR",
+              "text": "Going by how your story ends, does its outcome suggest that forgiveness never asked for is a gift to the one forgiven, or to the one who forgives?",
+              "options": [
+                "A gift to the one forgiven",
+                "A gift to the one who forgives"
+              ],
+              "rationale": "Stance rests on the stored thematic question; the two options are the two directions that question already holds, with no new story content."
             }
           ],
           "declined": []
@@ -205,14 +235,22 @@
                 "thematic_question"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the thematic question.",
-              "kind": "CHOICE",
-              "text": "Which way does the thematic question lean?",
+              "kind": "EITHER_OR",
+              "text": "Your subject is who may own the water a whole valley needs, and you said its heart is ownership itself. Does your book ask whether anyone can rightly own it, or who has the strongest claim to it?",
               "options": [
-                "thematic question leans inward",
-                "thematic question leans outward",
-                "thematic question holds still"
-              ]
+                "Whether anyone can rightly own it at all",
+                "Who has the strongest claim to own it"
+              ],
+              "recommendedAnswer": "Whether anyone can rightly own it at all",
+              "recommendationBasis": {
+                "fieldKeys": [
+                  "subject"
+                ],
+                "answerIds": [
+                  "a1"
+                ]
+              },
+              "rationale": "The thematic question rests on the subject; the author's earlier reply about ownership itself points to the first direction, and both options stay open to either side."
             }
           ],
           "declined": []
@@ -230,9 +268,9 @@
                 "carriers"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the carriers.",
-              "kind": "OPEN",
-              "text": "What carriers matters most here, in your own words?"
+              "kind": "SCENARIO",
+              "text": "Your book's question is whether you owe loyalty to a community that left you to drown. If one of the characters, events or images carrying that question were cut from the story, where would a reader still feel it, and what would carry it there?",
+              "rationale": "Carriers are empty, and the thematic question is stored. This scenario asks the author to name the carriers from their own material, and it adds no characters, events or images of its own.The author's stored reply is not restated, so no recommendation is offered."
             }
           ],
           "declined": []
@@ -250,9 +288,9 @@
                 "thematic_question"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the thematic question.",
               "kind": "OPEN",
-              "text": "What thematic question matters most here, in your own words?"
+              "text": "Your subject is leaving the place that made you. What question does your book ask about it, worded so a thoughtful reader could argue either side?",
+              "rationale": "Thematic question is the only allowed target and the subject is stored. The earlier answer about feeling is mood, so this asks only for the question, with no side presumed."
             }
           ],
           "declined": []

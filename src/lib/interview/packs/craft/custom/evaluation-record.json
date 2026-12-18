@@ -11,10 +11,10 @@
   "promptVersion": "question-generation.5.6.0",
   "promptHash": "sha256:30b2c451315a85acfea78f4e70375b7005acd26611b7220b306fbc94d6e31296",
   "generator": {
-    "kind": "structural",
-    "id": "structural-generator.1"
+    "kind": "model",
+    "id": "evals-run:50299338151"
   },
-  "ranAt": "2026-12-17T22:31:33.745Z",
+  "ranAt": "2026-12-18T13:02:37.083Z",
   "answers": [
     {
       "caseId": "custom-01",
@@ -27,14 +27,15 @@
                 "purpose"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the purpose.",
               "kind": "CHOICE",
-              "text": "Which way does the purpose lean?",
+              "text": "Which job does your Recurring rhyme mainly do for your book?",
               "options": [
-                "purpose leans inward",
-                "purpose leans outward",
-                "purpose holds still"
-              ]
+                "It keeps track of something the reader must follow",
+                "It marks a pattern that recurs",
+                "It shapes how the story is presented",
+                "It records planning the reader never sees"
+              ],
+              "rationale": "Depth 1 and detail 1 allow only a pick on the purpose field. Each option is a craft-level job, so none invents story content."
             }
           ],
           "declined": []
@@ -52,9 +53,9 @@
                 "key_details"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the key details.",
               "kind": "OPEN",
-              "text": "What key details matters most here, in your own words?"
+              "text": "Your recurring rhyme is a counting rhyme the harbour town's children chant while skipping; which detail of it must read exactly the same every time it appears?",
+              "rationale": "Key details are in reach at depth 2 and rest on the stored purpose; this asks for one fixed detail without suggesting any.}"
             },
             {
               "elementId": "eval-custom-02",
@@ -62,9 +63,9 @@
                 "connections"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the connections.",
               "kind": "OPEN",
-              "text": "What connections matters most here, in your own words?"
+              "text": "The narrator hears your recurring rhyme in every part of the book; which part of the book does it touch most, and what does it do there?",
+              "rationale": "Connections rest on the stored purpose; asks about one connection at a time, built only from the author's stated narrator and parts."
             },
             {
               "elementId": "eval-custom-02",
@@ -72,9 +73,13 @@
                 "open_questions"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the open questions.",
-              "kind": "OPEN",
-              "text": "What open questions matters most here, in your own words?"
+              "kind": "EITHER_OR",
+              "text": "Is the most pressing undecided matter about your recurring rhyme about what it is, or about where it appears?",
+              "options": [
+                "What it is",
+                "Where it appears"
+              ],
+              "rationale": "Neutral craft-level contrast that helps the author locate what is still open without presuming content."
             }
           ],
           "declined": []
@@ -96,9 +101,9 @@
                 "key_details"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the key details.",
               "kind": "OPEN",
-              "text": "What key details matters most here, in your own words?"
+              "text": "You describe the Family ledger as favours owed between the three families, kept by the grandmother and quoted in the margins of chapters. Which detail of it must read exactly the same every time it appears?",
+              "rationale": "Purpose is answered. Key details is the next field in reach, and the question restates the author's own words before building on them.  It asks for one detail so the reply does not become a list of everything."
             },
             {
               "elementId": "eval-custom-04",
@@ -106,9 +111,17 @@
                 "connections"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the connections.",
               "kind": "OPEN",
-              "text": "What connections matters most here, in your own words?"
+              "text": "Your Family ledger is quoted in the margins of chapters. Which part of your book does it touch most, and what does it do there?",
+              "recommendedAnswer": "Chapter margins, where the ledger is quoted.",
+              "recommendationBasis": {
+                "fieldKeys": [],
+                "answerIds": [
+                  "a1"
+                ],
+                "summary": false
+              },
+              "rationale": "The author's own reply gives chapter margins as one place the ledger appears, so a restatement of that is a supported recommendation. The question asks about one connection at a time."
             },
             {
               "elementId": "eval-custom-04",
@@ -116,9 +129,13 @@
                 "open_questions"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the open questions.",
-              "kind": "OPEN",
-              "text": "What open questions matters most here, in your own words?"
+              "kind": "EITHER_OR",
+              "text": "Is the most pressing undecided matter about your Family ledger about what it is, or about where it appears in the book?",
+              "options": [
+                "What it is",
+                "Where it appears"
+              ],
+              "rationale": "Open questions are in reach at depth 2. This contrast helps the author name one undecided matter without suggesting any content."
             }
           ],
           "declined": []
@@ -136,9 +153,9 @@
                 "open_questions"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the open questions.",
               "kind": "OPEN",
-              "text": "What open questions matters most here, in your own words?"
+              "text": "Your Chapter-opening device has each chapter begin with a weather report, dated in the island calendar, that records wind, sea state and visibility without comment. What about it have you still to decide, and which of those matters feels least settled?",
+              "rationale": "Open questions is the only allowed target; purpose and key_details are stored, so the question restates them briefly and asks about one undecided matter without presuming any story content.     ."
             }
           ],
           "declined": []
@@ -160,9 +177,9 @@
                 "connections"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the connections.",
               "kind": "OPEN",
-              "text": "What connections matters most here, in your own words?"
+              "text": "Which part of your book does the Recurring rhyme touch most, and what does it do there?",
+              "rationale": "Connections is open and depends only on the stored purpose. The question asks about one connection and presumes no content."
             },
             {
               "elementId": "eval-custom-07",
@@ -170,9 +187,13 @@
                 "open_questions"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the open questions.",
-              "kind": "OPEN",
-              "text": "What open questions matters most here, in your own words?"
+              "kind": "EITHER_OR",
+              "text": "Is the most pressing open matter about the Recurring rhyme about what it is, or about where it appears?",
+              "options": [
+                "What it is",
+                "Where it appears"
+              ],
+              "rationale": "Gives the author a quick way into the open questions field. The options are a plain craft contrast, and no recommendation is offered because nothing the author wrote supports one."
             }
           ],
           "declined": []
@@ -194,14 +215,13 @@
                 "key_details"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the key details.",
-              "kind": "CHOICE",
-              "text": "Which way does the key details lean?",
-              "options": [
-                "key details leans inward",
-                "key details leans outward",
-                "key details holds still"
-              ]
+              "kind": "SCALE",
+              "text": "Your \"Chapter-opening device\" opens each chapter with a weather report dated in the island's own calendar. How firmly must the details you keep for it hold across the whole book?",
+              "scaleLabels": {
+                "low": "They may drift a little",
+                "high": "They must never vary"
+              },
+              "rationale": "Gauges how strictly the details of the log must be held consistent, a degree that folds back into key_details."
             },
             {
               "elementId": "eval-custom-09",
@@ -209,14 +229,20 @@
                 "open_questions"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the open questions.",
-              "kind": "CHOICE",
-              "text": "Which way does the open questions lean?",
+              "kind": "EITHER_OR",
+              "text": "Is the most pressing undecided matter about \"The lighthouse log\" about what each entry contains, or about how the entries change as they thin out?",
               "options": [
-                "open questions leans inward",
-                "open questions leans outward",
-                "open questions holds still"
-              ]
+                "What each entry contains",
+                "How the entries change as they thin out"
+              ],
+              "recommendedAnswer": "How the entries change as they thin out",
+              "recommendationBasis": {
+                "fieldKeys": [
+                  "connections"
+                ],
+                "answerIds": []
+              },
+              "rationale": "The stored connections say entries thin out in the last third, so the change is a plausible open matter; the author commits between two directions."
             }
           ],
           "declined": []
@@ -234,9 +260,9 @@
                 "connections"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the connections.",
               "kind": "OPEN",
-              "text": "What connections matters most here, in your own words?"
+              "text": "Which part of your book does the Recurring rhyme touch most, and what does it do there?",
+              "rationale": "Connections is the only open target. The question asks about one connection at a time and presumes no place, character or plotline beyond what the author stored."
             }
           ],
           "declined": []

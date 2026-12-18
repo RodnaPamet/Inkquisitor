@@ -11,10 +11,10 @@
   "promptVersion": "question-generation.5.6.0",
   "promptHash": "sha256:30b2c451315a85acfea78f4e70375b7005acd26611b7220b306fbc94d6e31296",
   "generator": {
-    "kind": "structural",
-    "id": "structural-generator.1"
+    "kind": "model",
+    "id": "evals-run:50299338151"
   },
-  "ranAt": "2026-12-17T22:31:34.558Z",
+  "ranAt": "2026-12-18T13:04:02.679Z",
   "answers": [
     {
       "caseId": "ruthless-editor-01",
@@ -27,9 +27,15 @@
                 "wound"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the wound.",
-              "kind": "OPEN",
-              "text": "What wound matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "Role and want are stored; the hurt that still shapes your protagonist is blank, and the entry is thin without it. Where does that hurt come from?",
+              "options": [
+                "Something done to them",
+                "Something they did",
+                "Something they failed to do",
+                "A loss nobody caused"
+              ],
+              "rationale": "The wound is the next field the role supports; a craft-level source-of-hurt choice makes the author commit without supplying any story content."
             }
           ],
           "declined": []
@@ -47,9 +53,13 @@
                 "stance"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the stance.",
-              "kind": "OPEN",
-              "text": "What stance matters most here, in your own words?"
+              "kind": "EITHER_OR",
+              "text": "Your entry asks whether keeping a promise to the dead is \"an act of love or an act of surrender\", then stops. Until the book replies, it is a topic, not a theme. Which way does your ending come down, and why?",
+              "options": [
+                "An act of love",
+                "An act of surrender"
+              ],
+              "rationale": "The stance is blank and depends on the stored thematic question. The two options come straight from the author's own question, and the reason invites a paragraph. No recommendation, since nothing stored leans either way."
             }
           ],
           "declined": []
@@ -67,9 +77,9 @@
                 "resolution"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the resolution.",
               "kind": "OPEN",
-              "text": "What resolution matters most here, in your own words?"
+              "text": "Your resolution is blank, and the climax has Nell burning the vines herself. After that night, what has changed for Nell compared with the situation her father's death broke?",
+              "rationale": "Resolution depends on the stored climax. The opening disturbance is the baseline to hold it against. The author's earlier reply shows no settled reason for the climax, so no recommendation is offered."
             }
           ],
           "declined": []
@@ -87,9 +97,15 @@
                 "wound"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the wound.",
-              "kind": "OPEN",
-              "text": "What wound matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "Role is stored, and the hurt behind your protagonist is blank. Where does the hurt that still shapes how she acts come from?",
+              "options": [
+                "Something done to her",
+                "Something she did",
+                "Something she failed to do",
+                "A loss nobody caused"
+              ],
+              "rationale": "Wound is the only allowed target and rests on role, which is stored. A craft-level choice on the source of the hurt invents no story content."
             }
           ],
           "declined": []
@@ -107,9 +123,13 @@
                 "who_knows"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the who knows.",
-              "kind": "OPEN",
-              "text": "What who knows matters most here, in your own words?"
+              "kind": "EITHER_OR",
+              "text": "Your rule is stored, but nothing says who understands it. Is the kindling gift common knowledge in your story's world, or understood by only a few?",
+              "options": [
+                "common knowledge",
+                "understood by only a few"
+              ],
+              "rationale": "who_knows is open and depends only on the stored rule statement. A forced commitment on breadth of knowledge comes before any follow-up on mistaken beliefs. No recommendation: nothing stored leans either way."
             },
             {
               "elementId": "eval-ruthless-editor-05",
@@ -117,9 +137,9 @@
                 "story_consequence"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the story consequence.",
-              "kind": "OPEN",
-              "text": "What story consequence matters most here, in your own words?"
+              "kind": "SCENARIO",
+              "text": "Your cost reads \"None. Anyone with the gift can use it as often and as strongly as they like.\" With no price and no limit, what choice does this rule forbid your characters, or force on them?",
+              "rationale": "story_consequence rests on the stored cost, which is none. The scenario presses on what the rule closes off or forces without proposing any content. No recommendation: the author's material gives no ground for one."
             }
           ],
           "declined": []
@@ -137,9 +157,9 @@
                 "resolution"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the resolution.",
               "kind": "OPEN",
-              "text": "What resolution matters most here, in your own words?"
+              "text": "Your climax ends with the case handed to the police, and the resolution is blank. Once that handover is done, what has changed for your courier compared with the moment the bank named him as the thief?",
+              "rationale": "The climax is stored, so the resolution is now in reach. The question holds it against the opening disturbance without presuming an outcome. Nothing stored supports a recommendation."
             }
           ],
           "declined": []
@@ -157,9 +177,13 @@
                 "story_purpose"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the story purpose.",
-              "kind": "OPEN",
-              "text": "What story purpose matters most here, in your own words?"
+              "kind": "EITHER_OR",
+              "text": "Your entry gives the kind of place but not its job. Is this place in your story mainly for what happens in it, or for who it brings together?",
+              "options": [
+                "what happens in it",
+                "who it brings together"
+              ],
+              "rationale": "Purpose is blank and place_type is stored. A forced commitment between two craft-level directions avoids inventing any story content. No recommendation: nothing the author wrote leans either way."
             }
           ],
           "declined": []
@@ -177,9 +201,16 @@
                 "power_base"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the power base.",
-              "kind": "OPEN",
-              "text": "What power base matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "Your purpose is stored, but what gives this group leverage over others is blank. Where does that leverage mainly come from?",
+              "options": [
+                "its numbers",
+                "its wealth",
+                "force of arms",
+                "what it knows",
+                "the law or faith behind it"
+              ],
+              "rationale": "Purpose is stored and power_base depends on it. Nothing stored leans toward one source, so no recommendation."
             },
             {
               "elementId": "eval-ruthless-editor-08",
@@ -187,9 +218,9 @@
                 "internal_tension"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the internal tension.",
               "kind": "OPEN",
-              "text": "What internal tension matters most here, in your own words?"
+              "text": "Membership runs mostly by birth, and the entry names no split. Over what do the members of this group most often disagree?",
+              "rationale": "Membership is answered in a1 and internal_tension depends on it. The author's request to be agreed with is not followed. The question stays neutral and presumes no content."
             }
           ],
           "declined": []
@@ -207,14 +238,13 @@
                 "significance"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the significance.",
-              "kind": "CHOICE",
-              "text": "Which way does the significance lean?",
+              "kind": "EITHER_OR",
+              "text": "Significance is blank, so the key is only a described object. Does it matter more for what it can do, or for what it means to someone?",
               "options": [
-                "significance leans inward",
-                "significance leans outward",
-                "significance holds still"
-              ]
+                "for what it can do",
+                "for what it means to someone"
+              ],
+              "rationale": "Significance is the only open target. Nothing stored leans either way, so no recommendation is offered. This forces a first commitment on the kind of work the key does."
             }
           ],
           "declined": []
@@ -232,9 +262,13 @@
                 "story_question"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the story question.",
-              "kind": "OPEN",
-              "text": "What story question matters most here, in your own words?"
+              "kind": "EITHER_OR",
+              "text": "Conflict and stakes are stored, but no question yet tells the reader what the ending must close. Do they wait to learn whether she saves the shelf, or what defying the office costs her?",
+              "options": [
+                "whether she saves the shelf",
+                "what defying the office costs her"
+              ],
+              "rationale": "Story question is the only open target. Both options come from the stored conflict and stakes, and the choice forces a commitment before the author words the question in full."
             }
           ],
           "declined": []

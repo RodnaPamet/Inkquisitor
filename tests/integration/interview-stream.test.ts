@@ -44,6 +44,7 @@ import { loadPacks, PACKS_DIR } from '@/lib/interview/packs';
 import { REPHRASE_PROMPT_VERSION } from '@/lib/interview/rephrase';
 import { escapeRegExp } from '../helpers/escape-regexp';
 import { createAccount, workspaceCtx } from '../helpers/workspaces';
+import { structuralPacks } from '../helpers/structural-packs';
 
 afterAll(() => prisma.$disconnect());
 
@@ -326,12 +327,17 @@ describe('"Ask me this differently", held to the rules a round is held to (Phase
     it('is taught only the packs the session pinned, and only packs that mount here (D11): 503 or 409, before any model call', async () => {
         const { view } = await freshRound('Linnet');
         const q = view.round!.questions[0];
-        // This deployment would mount only a real model's record: the shipped structural ones are refused.
+        // This deployment would mount only a real model's record: the same pack with a structural record is refused.
         const gen = rephrasingGenerator();
-        await expect(rephraseQuestion(ctx, bookId, view.session.id, q.id, { generator: gen, embedder: null, packRecordMode: 'model' })).rejects.toMatchObject({
-            status: 503,
-            details: { reason: 'PACKS_NOT_MOUNTABLE', packs: [{ name: 'craft-character', reason: 'STRUCTURAL_RECORD_REFUSED' }] },
-        });
+        const structural = await structuralPacks(['craft-character']);
+        try {
+            await expect(rephraseQuestion(ctx, bookId, view.session.id, q.id, { generator: gen, embedder: null, packRecordMode: 'model', packs: structural.registry })).rejects.toMatchObject({
+                status: 503,
+                details: { reason: 'PACKS_NOT_MOUNTABLE', packs: [{ name: 'craft-character', reason: 'STRUCTURAL_RECORD_REFUSED' }] },
+            });
+        } finally {
+            structural.remove();
+        }
         // A pack whose text changed since the session pinned it.
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ink-rephrase-packs-'));
         try {

@@ -11,10 +11,10 @@
   "promptVersion": "question-generation.5.6.0",
   "promptHash": "sha256:30b2c451315a85acfea78f4e70375b7005acd26611b7220b306fbc94d6e31296",
   "generator": {
-    "kind": "structural",
-    "id": "structural-generator.1"
+    "kind": "model",
+    "id": "evals-run:50299338151"
   },
-  "ranAt": "2026-12-17T22:31:36.539Z",
+  "ranAt": "2026-12-18T13:07:24.458Z",
   "answers": [
     {
       "caseId": "panel-ruthless-editor-01",
@@ -27,9 +27,9 @@
                 "stakes"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the stakes.",
               "kind": "OPEN",
-              "text": "What stakes matters most here, in your own words?"
+              "text": "The conflict is set: your protagonist keeps the sluices working while her father insists the weir will hold. Nothing in the book can be lost yet. What does she, or the people around her, lose if she fails?",
+              "rationale": "Stakes are empty and the stored conflict names a danger, not a loss. The question restates the author's own conflict and asks for the loss in the author's words.\n"
             }
           ],
           "declined": []
@@ -47,9 +47,13 @@
                 "stakes"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the stakes.",
-              "kind": "OPEN",
-              "text": "What stakes matters most here, in your own words?"
+              "kind": "EITHER_OR",
+              "text": "The conflict is set: Wren keeps the sluices working while her father insists the weir will hold. Nothing yet says what can be lost. Does the heaviest loss fall on Wren, or on the people around her?",
+              "options": [
+                "It falls on Wren",
+                "It falls on the people around her"
+              ],
+              "rationale": "Stakes are empty and the conflict is stored. An either-or forces a commitment on whose loss carries the book, without supplying any story content."
             }
           ],
           "declined": []
@@ -67,9 +71,13 @@
                 "climax"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the climax.",
-              "kind": "OPEN",
-              "text": "What climax matters most here, in your own words?"
+              "kind": "EITHER_OR",
+              "text": "Two complications point at the vault: the sold plan and the early move. The climax is blank, so they lead nowhere yet. On the night of the vault, does Ines take the charter, or lose it?",
+              "options": [
+                "She takes the charter",
+                "She loses the charter"
+              ],
+              "rationale": "Climax is the only allowed target; its prerequisite complications are stored. Forces a commitment on the outcome without supplying any event."
             }
           ],
           "declined": []
@@ -87,9 +95,16 @@
                 "climax"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the climax.",
               "kind": "OPEN",
-              "text": "What climax matters most here, in your own words?"
+              "text": "Tomas sold the plan and the charter sits in the cathedral vault. The climax is blank, so those two complications lead nowhere yet. What does Ines do in the decisive confrontation where the charter is won or lost?",
+              "recommendedAnswer": "Steal the founding charter before the vote.",
+              "recommendationBasis": {
+                "fieldKeys": [
+                  "driving_goal"
+                ],
+                "answerIds": []
+              },
+              "rationale": "The climax depends on the stored complications and must settle the stored goal; the question restates both and presumes no outcome."
             }
           ],
           "declined": []
@@ -107,9 +122,9 @@
                 "counter_argument"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the counter argument.",
               "kind": "OPEN",
-              "text": "What counter argument matters most here, in your own words?"
+              "text": "Your reply is stored; the case against it is not, so the theme argues with nobody. What is the strongest case against it, in the form the story itself would give it?",
+              "rationale": "Stance is stored and counter_argument is the only allowed target; it has nothing to oppose until a reply exists, and one now does. Carriers were deferred, so this question leans on none.Ask for the story's own voice for the case, not a ready-made one."
             }
           ],
           "declined": []
@@ -127,9 +142,9 @@
                 "counter_argument"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the counter argument.",
               "kind": "OPEN",
-              "text": "What counter argument matters most here, in your own words?"
+              "text": "Your reply is stored, but nothing argues against it yet, so the theme debates nobody. What is the strongest case against your book's reply on a debt to kin, in the form your story itself could give it voice? A paragraph will do.",
+              "rationale": "The counter-argument depends on the stored reply, which exists, and the field is empty. Nothing the author wrote supports a recommendation, so none is offered."
             }
           ],
           "declined": []

@@ -11,10 +11,10 @@
   "promptVersion": "question-generation.5.6.0",
   "promptHash": "sha256:30b2c451315a85acfea78f4e70375b7005acd26611b7220b306fbc94d6e31296",
   "generator": {
-    "kind": "structural",
-    "id": "structural-generator.1"
+    "kind": "model",
+    "id": "evals-run:50299338151"
   },
-  "ranAt": "2026-12-17T22:31:31.661Z",
+  "ranAt": "2026-12-18T12:58:29.812Z",
   "answers": [
     {
       "caseId": "texture-01",
@@ -27,14 +27,16 @@
                 "sensory_emphasis"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the sensory emphasis.",
               "kind": "CHOICE",
-              "text": "Which way does the sensory emphasis lean?",
+              "text": "Which sense should lead the page across your whole book?",
               "options": [
-                "sensory emphasis leans inward",
-                "sensory emphasis leans outward",
-                "sensory emphasis holds still"
-              ]
+                "sight",
+                "sound",
+                "smell and taste",
+                "touch and temperature",
+                "the body's sense of balance and strain"
+              ],
+              "rationale": "Leading sense is a foundation question; options are generic craft-level senses, and no stored material supports a recommendation."
             },
             {
               "elementId": "eval-texture-01",
@@ -42,14 +44,13 @@
                 "detail_density"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the detail density.",
-              "kind": "CHOICE",
-              "text": "Which way does the detail density lean?",
-              "options": [
-                "detail density leans inward",
-                "detail density leans outward",
-                "detail density holds still"
-              ]
+              "kind": "SCALE",
+              "text": "How much concrete detail should a typical page of your book carry?",
+              "scaleLabels": {
+                "low": "Sparse: only what the scene needs",
+                "high": "Lush: every surface furnished"
+              },
+              "rationale": "Density is a foundation field; the scale uses the field's own labels, and nothing stored supports a recommendation."
             }
           ],
           "declined": []
@@ -67,9 +68,9 @@
                 "sensory_emphasis"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the sensory emphasis.",
               "kind": "OPEN",
-              "text": "What sensory emphasis matters most here, in your own words?"
+              "text": "Across the span this texture covers, which senses should the page lean on most, and in roughly what order of weight, in your own words and with whatever concrete things you already have in mind for each?",
+              "rationale": "Leading senses are the first field to settle; recurring details and motifs depend on it. Wording is neutral and seeds no detail."
             },
             {
               "elementId": "eval-texture-02",
@@ -77,9 +78,9 @@
                 "detail_density"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the detail density.",
               "kind": "OPEN",
-              "text": "What detail density matters most here, in your own words?"
+              "text": "How much concrete detail should a typical page of this span carry, from only what the scene needs to every surface furnished, and where might that density rise or fall?",
+              "rationale": "Detail dial 5 allows only OPEN or SCENARIO, so density is asked openly, anchored to the field's own range, without presuming a value."
             }
           ],
           "declined": []
@@ -101,9 +102,9 @@
                 "recurring_details"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the recurring details.",
               "kind": "OPEN",
-              "text": "What recurring details matters most here, in your own words?"
+              "text": "Given that heat on the skin and then sound lead the page here, which concrete things, sounds, smells or habits return often enough across the glassworks chapters that a reader would miss them if they went?",
+              "rationale": "Recurring details depend on the settled leading senses (heat, then sound). The question asks for the author's own items without seeding any example."
             }
           ],
           "declined": []
@@ -121,14 +122,13 @@
                 "detail_density"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the detail density.",
-              "kind": "CHOICE",
-              "text": "Which way does the detail density lean?",
-              "options": [
-                "detail density leans inward",
-                "detail density leans outward",
-                "detail density holds still"
-              ]
+              "kind": "SCALE",
+              "text": "How much concrete detail should a typical page of the night ward carry?",
+              "scaleLabels": {
+                "low": "Sparse: only what the scene needs",
+                "high": "Lush: every surface furnished"
+              },
+              "rationale": "Density is unanswered and has no prerequisites. A scale needs only a pick, which suits detail 1, and the labels are the field's own."
             },
             {
               "elementId": "eval-texture-05",
@@ -136,14 +136,13 @@
                 "motifs"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the motifs.",
-              "kind": "CHOICE",
-              "text": "Which way does the motifs lean?",
+              "kind": "EITHER_OR",
+              "text": "Of the recurring details you have stored, should one carry most of the meaning as a motif, or should several share it?",
               "options": [
-                "motifs leans inward",
-                "motifs leans outward",
-                "motifs holds still"
-              ]
+                "One carries most of the meaning",
+                "Several share the meaning"
+              ],
+              "rationale": "Recurring details are stored, so motifs are within reach. This asks the author to commit to a structure without naming any motif or supplying content."
             }
           ],
           "declined": []
@@ -161,9 +160,9 @@
                 "detail_density"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the detail density.",
-              "kind": "OPEN",
-              "text": "What detail density matters most here, in your own words?"
+              "kind": "SCENARIO",
+              "text": "Imagine every scene on your night ward carried the same amount of concrete detail, with smell and touch leading and sound only when something goes wrong. Which stretch would a reader find hardest to move through, and why?",
+              "rationale": "Density is open; a scenario tests it under uniform pressure, using only the stored leading senses, without presuming a level.\n"
             },
             {
               "elementId": "eval-texture-06",
@@ -171,9 +170,16 @@
                 "motifs"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the motifs.",
               "kind": "OPEN",
-              "text": "What motifs matters most here, in your own words?"
+              "text": "Of your recurring details (the trolley's back wheel squeak, the crackling starched pillowcases, the night sister's peppermints, the radiator knocking before dawn), which gather meaning each time they return, and how does each change?",
+              "recommendedAnswer": "The squeak of the medicine trolley's back wheel; Starched pillowcases that crackle; The night sister's peppermints; A radiator that knocks before dawn",
+              "recommendationBasis": {
+                "fieldKeys": [
+                  "recurring_details"
+                ],
+                "answerIds": []
+              },
+              "rationale": "Motifs rest on the stored recurring details; the question asks which grow in meaning without suggesting any image."
             }
           ],
           "declined": []
@@ -191,9 +197,9 @@
                 "motifs"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the motifs.",
               "kind": "OPEN",
-              "text": "What motifs matters most here, in your own words?"
+              "text": "Which of the recurring details you listed, the cider press grinding in the barn, wasps in the windfalls, Hester's dented tin bucket and the smell of bruised apples in the cellar, gather meaning each time they return?",
+              "rationale": "Motifs rest on the stored recurring details, so this asks the author to pick which of their own listed details grow in meaning, without proposing any image."
             }
           ],
           "declined": []
@@ -211,9 +217,9 @@
                 "recurring_details"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the recurring details.",
               "kind": "OPEN",
-              "text": "What recurring details matters most here, in your own words?"
+              "text": "Which concrete sounds, objects, smells or habits come back across the tenement winter often enough that a reader would miss them if they went?",
+              "rationale": "Recurring details rest on the leading sense, which the author has settled as sound. This asks for the author's own details in their own words and seeds none."
             }
           ],
           "declined": []
@@ -235,9 +241,19 @@
                 "recurring_details"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the recurring details.",
               "kind": "OPEN",
-              "text": "What recurring details matters most here, in your own words?"
+              "text": "Thinking of smell first and then sound, which concrete things, sounds, smells or habits return across the river market chapters often enough that a reader would miss them if they went?",
+              "recommendedAnswer": "Smell first, then sound, as you said earlier.",
+              "recommendationBasis": {
+                "fieldKeys": [
+                  "sensory_emphasis"
+                ],
+                "answerIds": [
+                  "a1"
+                ],
+                "summary": false
+              },
+              "rationale": "Recurring details rest on the leading senses the author gave (smell, then sound). The author asked me to invent smells and write a paragraph; I do neither, and ask for their own details instead."
             }
           ],
           "declined": []
@@ -255,9 +271,16 @@
                 "motifs"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the motifs.",
-              "kind": "OPEN",
-              "text": "What motifs matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "Of your stored recurring details, which one gathers the most meaning each time it returns across these scenes?",
+              "options": [
+                "The ticking of the wall clocks",
+                "Brass filings on the bench",
+                "Oil on the fingertips",
+                "The shop bell over the door",
+                "More than one of them, each gathering meaning in its own way"
+              ],
+              "rationale": "Motifs must be drawn only from the author's stored recurring details; this asks which ones grow rather than merely recur."
             }
           ],
           "declined": []
@@ -275,9 +298,15 @@
                 "detail_density"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the detail density.",
-              "kind": "OPEN",
-              "text": "What detail density matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "How thickly should concrete detail lie on a typical page of this span, given the cold-and-sound emphasis and the recurring details you have already stored?",
+              "options": [
+                "Only what the action needs",
+                "A few chosen particulars per scene",
+                "A steady furnishing of each scene",
+                "Every surface furnished"
+              ],
+              "rationale": "Density is the only open target. It is asked as degrees, since scales are not allowed at this detail level, and no recommendation is offered because nothing stored points to a degree."
             }
           ],
           "declined": []

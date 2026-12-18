@@ -8,31 +8,22 @@
  * D11 must not move: production without the loopback stub mounts only a real
  * model's record, whatever else the environment says.
  */
-import * as fs from 'node:fs';
-import * as os from 'node:os';
-import * as path from 'node:path';
-import { loadPacks, getPacks, PACKS_DIR, PACK_RECORD_FILE } from '@/lib/interview/packs';
+import { getPacks } from '@/lib/interview/packs';
 import { checkPackMountable, packRecordModeOf, type PackEnvRecord } from '@/lib/interview/pack-mount';
-import { evaluatePack } from '@/lib/interview/pack-evaluation';
 import { loopbackStubMode } from '@/lib/ai/model-stub';
 import { productionConfigProblems, productionConfigWarnings } from '@/lib/startup-checks';
-import { fakeGenerator } from '../../helpers/fake-question-generator';
+import { structuralPacks, type StructuralPacks } from '../../helpers/structural-packs';
 
 const NAME = 'craft-character';
+/** The shipped pack: a real model's record since 2026-12-18. */
 const packs = getPacks();
-let modelRegistry: ReturnType<typeof loadPacks>;
-let dir: string;
+/** The same pack with a structural record in its place. */
+let structural: StructuralPacks;
 
 beforeAll(async () => {
-    // The same pack with a real model's record in place of the structural one (a model's own wording).
-    const reworded = fakeGenerator({ mutate: (q) => ({ ...q, text: q.text.replace(/\?$/, ', as you see it?'), rationale: `${q.rationale} (model)` }) });
-    const { record } = await evaluatePack(packs, NAME, reworded, { kind: 'model', id: 'claude-sonnet-5-5' }, new Date(0));
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ink-d13-'));
-    fs.cpSync(PACKS_DIR, dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, 'craft/character', PACK_RECORD_FILE), JSON.stringify(record, null, 2) + '\n');
-    modelRegistry = loadPacks(dir);
-});
-afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
+    structural = await structuralPacks([NAME]);
+}, 120_000);
+afterAll(() => structural?.remove());
 
 const ENVS = ['production', 'development', 'test'] as const;
 const STUBS = { unset: undefined, on: '1', off: '0', other: 'yes' } as const;
@@ -68,8 +59,8 @@ describe('which records mount a pack (D11, D13)', () => {
         // The loopback-stub mode is exactly the stub on, no key, both addresses loopback.
         if (nodeEnv === 'production') expect(loopbackStubMode(e)).toBe(structuralAccepted);
         // Record kind: a structural record mounts only where structural is accepted; a model's record mounts everywhere.
-        expect((await checkPackMountable(packs.files[NAME], packs, mode)).ok).toBe(structuralAccepted);
-        expect(await checkPackMountable(modelRegistry.files[NAME], modelRegistry, mode)).toMatchObject({ ok: true, pin: { recordKind: 'model' } });
+        expect((await checkPackMountable(structural.registry.files[NAME], structural.registry, mode)).ok).toBe(structuralAccepted);
+        expect(await checkPackMountable(packs.files[NAME], packs, mode)).toMatchObject({ ok: true, pin: { recordKind: 'model' } });
     });
 
     it('production without the loopback stub is model mode, whatever else is set (D11 holds)', () => {
