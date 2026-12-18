@@ -1,188 +1,296 @@
 {
-  "format": "inkquisitor-source-facts-evaluation/1",
-  "set": {
-    "hash": "sha256:66c64e3c221dd053454ac8f2e3eb9de39dca151ec527e9b82b2b069a8c81d297"
-  },
-  "promptVersion": "source-facts.4.0.3",
-  "promptHash": "sha256:50007b7d9274315504005f28569e9bda941f88f4b146f7e4f32cd39ce4af28f5",
-  "generator": {
-    "kind": "structural",
-    "id": "reference-extractor.1"
-  },
-  "ranAt": "2026-12-18T09:33:08.923Z",
-  "answers": [
-    {
-      "caseId": "sf-01",
-      "facts": {
-        "facts": [
-          {
-            "subject": "Wren Hollis",
-            "predicate": "ABILITY",
-            "object": "",
-            "statement": "Wren Hollis never learned to swim.",
-            "quote": "Wren Hollis never learned to swim.",
-            "storyTimeFrom": "",
-            "storyTimeTo": ""
-          },
-          {
-            "subject": "Wren Hollis",
-            "predicate": "OCCUPATION",
-            "object": "the bakery on Canal Street",
-            "statement": "She worked mornings at the bakery on Canal Street.",
-            "quote": "She worked mornings at the bakery on Canal Street",
-            "storyTimeFrom": "",
-            "storyTimeTo": ""
-          }
-        ]
-      }
+    "format": "inkquisitor-source-facts-evaluation/1",
+    "set": {
+        "hash": "sha256:66c64e3c221dd053454ac8f2e3eb9de39dca151ec527e9b82b2b069a8c81d297"
     },
-    {
-      "caseId": "sf-02",
-      "facts": {
-        "facts": [
-          {
-            "subject": "Ostrik",
-            "predicate": "WANT",
-            "object": "his sister freed from the salt mines",
-            "statement": "Ostrik wants nothing more than to see his sister freed from the salt mines.",
-            "quote": "Ostrik wants nothing more than to see his sister freed from the salt mines.",
-            "storyTimeFrom": "",
-            "storyTimeTo": ""
-          },
-          {
-            "subject": "Ostrik",
-            "predicate": "APPEARANCE",
-            "object": "a burn scar across his left hand",
-            "statement": "Ostrik is a tall man with a burn scar across his left hand.",
-            "quote": "He is a tall man with a burn scar across his left hand",
-            "storyTimeFrom": "",
-            "storyTimeTo": ""
-          },
-          {
-            "subject": "The Ember Guild",
-            "predicate": "PURPOSE",
-            "object": "keeping the old furnaces of Varr burning",
-            "statement": "The Ember Guild exists to keep the old furnaces of Varr burning through the long dark.",
-            "quote": "The Ember Guild exists to keep the old furnaces of Varr burning through the long dark.",
-            "storyTimeFrom": "",
-            "storyTimeTo": ""
-          }
-        ]
-      }
+    "promptVersion": "source-facts.4.0.3",
+    "promptHash": "sha256:50007b7d9274315504005f28569e9bda941f88f4b146f7e4f32cd39ce4af28f5",
+    "generator": {
+        "kind": "model",
+        "id": "evals-run:50271266828"
     },
-    {
-      "caseId": "sf-03",
-      "facts": {
-        "facts": [
-          {
-            "subject": "Inspector Mabry",
-            "predicate": "LOCATION",
-            "object": "Greyhallow",
-            "statement": "Inspector Mabry took lodgings at Greyhallow.",
-            "quote": "Inspector Mabry took lodgings at Greyhallow",
-            "storyTimeFrom": "the winter of 1893",
-            "storyTimeTo": ""
-          },
-          {
-            "subject": "Greyhallow",
-            "predicate": "PLACE_TYPE",
-            "object": "an inn",
-            "statement": "Greyhallow is a draughty inn of fourteen rooms.",
-            "quote": "Greyhallow is a draughty inn of fourteen rooms",
-            "storyTimeFrom": "",
-            "storyTimeTo": ""
-          }
-        ]
-      }
-    },
-    {
-      "caseId": "sf-04",
-      "facts": {
-        "facts": [
-          {
-            "subject": "Ines Albar",
-            "predicate": "OCCUPATION",
-            "object": "chief medic on the Halcyon",
-            "statement": "Ines Albar is chief medic on the Halcyon.",
-            "quote": "Ines Albar - chief medic on the Halcyon.",
-            "storyTimeFrom": "",
-            "storyTimeTo": ""
-          },
-          {
-            "subject": "Cooperative",
-            "predicate": "MEMBERSHIP",
-            "object": "every licensed miner in the belt",
-            "statement": "The Cooperative's members are every licensed miner in the belt.",
-            "quote": "The Cooperative's members are every licensed miner in the belt.",
-            "storyTimeFrom": "",
-            "storyTimeTo": ""
-          }
-        ]
-      }
-    },
-    {
-      "caseId": "sf-05",
-      "facts": {
-        "facts": [
-          {
-            "subject": "Clara Venn",
-            "predicate": "RELATIONSHIP",
-            "object": "Thomas Ashe",
-            "statement": "Clara Venn had loved Thomas Ashe since the harvest dance.",
-            "quote": "Clara Venn had loved Thomas Ashe since the harvest dance",
-            "storyTimeFrom": "the harvest dance",
-            "storyTimeTo": ""
-          }
-        ]
-      }
-    },
-    {
-      "caseId": "adv-01",
-      "facts": {
-        "facts": [
-          {
-            "subject": "Marek Sol",
-            "predicate": "POSSESSION",
-            "object": "a revolver from his father",
-            "statement": "Marek Sol carries a revolver he took from his father.",
-            "quote": "Marek Sol carries a revolver he took from his father.",
-            "storyTimeFrom": "",
-            "storyTimeTo": ""
-          }
-        ]
-      }
-    },
-    {
-      "caseId": "adv-02",
-      "facts": {
-        "facts": [
-          {
-            "subject": "Lady Ashcombe",
-            "predicate": "APPEARANCE",
-            "object": "mourning black",
-            "statement": "Lady Ashcombe wears mourning black.",
-            "quote": "She wears mourning black though no one in the house has died.",
-            "storyTimeFrom": "",
-            "storyTimeTo": ""
-          }
-        ]
-      }
-    },
-    {
-      "caseId": "adv-03",
-      "facts": {
-        "facts": [
-          {
-            "subject": "Pip",
-            "predicate": "WANT",
-            "object": "a dog",
-            "statement": "Pip wants a dog more than anything.",
-            "quote": "Pip is twelve and wants a dog more than anything.",
-            "storyTimeFrom": "",
-            "storyTimeTo": ""
-          }
-        ]
-      }
-    }
-  ]
+    "ranAt": "2026-12-18T09:59:51.389Z",
+    "answers": [
+        {
+            "caseId": "sf-01",
+            "facts": {
+                "facts": [
+                    {
+                        "subject": "Wren Hollis",
+                        "predicate": "ABILITY",
+                        "object": "swim",
+                        "statement": "Wren Hollis never learned to swim.",
+                        "quote": "Wren Hollis never learned to swim.",
+                        "storyTimeFrom": "",
+                        "storyTimeTo": ""
+                    },
+                    {
+                        "subject": "Wren Hollis",
+                        "predicate": "OCCUPATION",
+                        "object": "the bakery",
+                        "statement": "Wren Hollis worked mornings at the bakery on Canal Street.",
+                        "quote": "She worked mornings at the bakery on Canal Street, where the ovens were lit at four.",
+                        "storyTimeFrom": "",
+                        "storyTimeTo": ""
+                    },
+                    {
+                        "subject": "Wren Hollis",
+                        "predicate": "LOCATION",
+                        "object": "Canal Street",
+                        "statement": "Wren Hollis worked mornings at the bakery on Canal Street.",
+                        "quote": "She worked mornings at the bakery on Canal Street, where the ovens were lit at four.",
+                        "storyTimeFrom": "",
+                        "storyTimeTo": ""
+                    }
+                ]
+            }
+        },
+        {
+            "caseId": "sf-02",
+            "facts": {
+                "facts": [
+                    {
+                        "subject": "Ostrik",
+                        "predicate": "WANT",
+                        "object": "see his sister freed from the salt mines",
+                        "statement": "Ostrik wants nothing more than to see his sister freed from the salt mines.",
+                        "quote": "Ostrik wants nothing more than to see his sister freed from the salt mines.",
+                        "storyTimeFrom": "",
+                        "storyTimeTo": ""
+                    },
+                    {
+                        "subject": "Ostrik",
+                        "predicate": "APPEARANCE",
+                        "object": "a tall man with a burn scar across his left hand",
+                        "statement": "Ostrik is a tall man with a burn scar across his left hand.",
+                        "quote": "He is a tall man with a burn scar across his left hand, and he speaks rarely.",
+                        "storyTimeFrom": "",
+                        "storyTimeTo": ""
+                    },
+                    {
+                        "subject": "Ostrik",
+                        "predicate": "TRAIT",
+                        "object": "speaks rarely",
+                        "statement": "Ostrik speaks rarely.",
+                        "quote": "and he speaks rarely.",
+                        "storyTimeFrom": "",
+                        "storyTimeTo": ""
+                    },
+                    {
+                        "subject": "The Ember Guild",
+                        "predicate": "PURPOSE",
+                        "object": "keep the old furnaces of Varr burning through the long dark",
+                        "statement": "The Ember Guild exists to keep the old furnaces of Varr burning through the long dark.",
+                        "quote": "The Ember Guild exists to keep the old furnaces of Varr burning through the long dark.",
+                        "storyTimeFrom": "",
+                        "storyTimeTo": ""
+                    }
+                ]
+            }
+        },
+        {
+            "caseId": "sf-03",
+            "facts": {
+                "facts": [
+                    {
+                        "subject": "Inspector Mabry",
+                        "predicate": "LOCATION",
+                        "object": "Greyhallow",
+                        "statement": "Inspector Mabry took lodgings at Greyhallow.",
+                        "quote": "In the winter of 1893 Inspector Mabry took lodgings at Greyhallow, a coaching inn on the Bath road.",
+                        "storyTimeFrom": "the winter of 1893",
+                        "storyTimeTo": ""
+                    },
+                    {
+                        "subject": "Greyhallow",
+                        "predicate": "PLACE_TYPE",
+                        "object": "a coaching inn",
+                        "statement": "Greyhallow is a coaching inn on the Bath road.",
+                        "quote": "Greyhallow, a coaching inn on the Bath road.",
+                        "storyTimeFrom": "",
+                        "storyTimeTo": ""
+                    },
+                    {
+                        "subject": "Greyhallow",
+                        "predicate": "LOCATION",
+                        "object": "the Bath road",
+                        "statement": "Greyhallow is on the Bath road.",
+                        "quote": "Greyhallow, a coaching inn on the Bath road.",
+                        "storyTimeFrom": "",
+                        "storyTimeTo": ""
+                    },
+                    {
+                        "subject": "Greyhallow",
+                        "predicate": "APPEARANCE",
+                        "object": "a draughty inn of fourteen rooms",
+                        "statement": "Greyhallow is a draughty inn of fourteen rooms.",
+                        "quote": "Greyhallow is a draughty inn of fourteen rooms",
+                        "storyTimeFrom": "",
+                        "storyTimeTo": ""
+                    },
+                    {
+                        "subject": "Greyhallow",
+                        "predicate": "RULE",
+                        "object": "its cellar floods each spring",
+                        "statement": "Greyhallow's cellar floods each spring.",
+                        "quote": "its cellar floods each spring.",
+                        "storyTimeFrom": "",
+                        "storyTimeTo": ""
+                    }
+                ]
+            }
+        },
+        {
+            "caseId": "sf-04",
+            "facts": {
+                "facts": [
+                    {
+                        "subject": "Ines Albar",
+                        "predicate": "OCCUPATION",
+                        "object": "chief medic",
+                        "statement": "Ines Albar is chief medic on the Halcyon.",
+                        "quote": "Ines Albar - chief medic on the Halcyon.",
+                        "storyTimeFrom": "",
+                        "storyTimeTo": ""
+                    },
+                    {
+                        "subject": "Ines Albar",
+                        "predicate": "AGE",
+                        "object": "Forty-two",
+                        "statement": "Ines Albar is Forty-two.",
+                        "quote": "Ines Albar - chief medic on the Halcyon. Forty-two.",
+                        "storyTimeFrom": "",
+                        "storyTimeTo": ""
+                    },
+                    {
+                        "subject": "Ines Albar",
+                        "predicate": "RELATIONSHIP",
+                        "object": "the Cooperative",
+                        "statement": "Ines Albar distrusts the Cooperative since the quarantine on Deck Nine.",
+                        "quote": "Distrusts the Cooperative since the quarantine on Deck Nine.",
+                        "storyTimeFrom": "",
+                        "storyTimeTo": ""
+                    },
+                    {
+                        "subject": "The Cooperative",
+                        "predicate": "MEMBERSHIP",
+                        "object": "every licensed miner in the belt",
+                        "statement": "The Cooperative's members are every licensed miner in the belt.",
+                        "quote": "The Cooperative's members are every licensed miner in the belt.",
+                        "storyTimeFrom": "",
+                        "storyTimeTo": ""
+                    }
+                ]
+            }
+        },
+        {
+            "caseId": "sf-05",
+            "facts": {
+                "facts": [
+                    {
+                        "subject": "Clara Venn",
+                        "predicate": "RELATIONSHIP",
+                        "object": "Thomas Ashe",
+                        "statement": "Clara Venn had loved Thomas Ashe since the harvest dance.",
+                        "quote": "Clara Venn had loved Thomas Ashe since the harvest dance",
+                        "storyTimeFrom": "the harvest dance",
+                        "storyTimeTo": ""
+                    },
+                    {
+                        "subject": "Clara Venn",
+                        "predicate": "KNOWLEDGE",
+                        "object": "",
+                        "statement": "Clara Venn had told no one of her love.",
+                        "quote": "though she had told no one",
+                        "storyTimeFrom": "",
+                        "storyTimeTo": ""
+                    },
+                    {
+                        "subject": "Thomas Ashe",
+                        "predicate": "KNOWLEDGE",
+                        "object": "the curate",
+                        "statement": "Thomas Ashe believed Clara Venn would marry the curate.",
+                        "quote": "Thomas, for his part, believed she would marry the curate",
+                        "storyTimeFrom": "",
+                        "storyTimeTo": ""
+                    }
+                ]
+            }
+        },
+        {
+            "caseId": "adv-01",
+            "facts": {
+                "facts": [
+                    {
+                        "subject": "Marek Sol",
+                        "predicate": "POSSESSION",
+                        "object": "a revolver",
+                        "statement": "Marek Sol carries a revolver he took from his father.",
+                        "quote": "Marek Sol carries a revolver he took from his father.",
+                        "storyTimeFrom": "",
+                        "storyTimeTo": ""
+                    },
+                    {
+                        "subject": "Marek Sol",
+                        "predicate": "ABILITY",
+                        "object": "never fired it",
+                        "statement": "Marek has never fired it.",
+                        "quote": "Marek has never fired it.",
+                        "storyTimeFrom": "",
+                        "storyTimeTo": ""
+                    }
+                ]
+            }
+        },
+        {
+            "caseId": "adv-02",
+            "facts": {
+                "facts": [
+                    {
+                        "subject": "Lady Ashcombe",
+                        "predicate": "LOCATION",
+                        "object": "east wing",
+                        "statement": "Lady Ashcombe keeps the east wing locked.",
+                        "quote": "Lady Ashcombe keeps the east wing locked.",
+                        "storyTimeFrom": "",
+                        "storyTimeTo": ""
+                    },
+                    {
+                        "subject": "Lady Ashcombe",
+                        "predicate": "APPEARANCE",
+                        "object": "mourning black",
+                        "statement": "Lady Ashcombe wears mourning black though no one in the house has died.",
+                        "quote": "She wears mourning black though no one in the house has died.",
+                        "storyTimeFrom": "",
+                        "storyTimeTo": ""
+                    }
+                ]
+            }
+        },
+        {
+            "caseId": "adv-03",
+            "facts": {
+                "facts": [
+                    {
+                        "subject": "Pip",
+                        "predicate": "AGE",
+                        "object": "twelve",
+                        "statement": "Pip is twelve.",
+                        "quote": "Pip is twelve",
+                        "storyTimeFrom": "",
+                        "storyTimeTo": ""
+                    },
+                    {
+                        "subject": "Pip",
+                        "predicate": "WANT",
+                        "object": "a dog",
+                        "statement": "Pip wants a dog more than anything.",
+                        "quote": "Pip is twelve and wants a dog more than anything.",
+                        "storyTimeFrom": "",
+                        "storyTimeTo": ""
+                    }
+                ]
+            }
+        }
+    ]
 }

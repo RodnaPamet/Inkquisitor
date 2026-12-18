@@ -8,18 +8,22 @@ import type { BibleKind } from '@/lib/bible/kinds';
 import { getTemplate } from '@/lib/bible/templates';
 import { getPacks } from '@/lib/interview/packs';
 import committed from '@/lib/interview/evals/rephrase-evaluation-record.json';
-import { checkRephraseRecord, rephraseDetailOf, rephraseEvalSet, STRUCTURAL_REPHRASER_ID, type RephraseRecord } from '@/lib/interview/evals/rephrase-evaluation';
+import { checkRephraseRecord, evaluateRephrase, rephraseDetailOf, rephraseEvalSet, STRUCTURAL_REPHRASER_ID, structuralRephraser, type RephraseRecord } from '@/lib/interview/evals/rephrase-evaluation';
 
 const registry = getPacks();
 const record = committed as unknown as RephraseRecord;
 const clone = (): RephraseRecord => JSON.parse(JSON.stringify(record)) as RephraseRecord;
+/** What the structural rephraser makes: the base for the generator checks (the committed record is a real model's). */
+const structural = async (): Promise<RephraseRecord> => (await evaluateRephrase(registry, structuralRephraser(), { kind: 'structural', id: STRUCTURAL_REPHRASER_ID })).record;
 
 describe('the rephrase evaluation', () => {
     it('the set holds ten questions, each on a field its element leaves open', () => {
         expect(rephraseEvalSet().cases).toHaveLength(10);
     });
 
-    it('the committed structural record passes, replayed', async () => {
+    it('the committed record is a real model\u2019s, and passes, replayed', async () => {
+        expect(record.generator.kind).toBe('model');
+        expect(record.generator.id).not.toBe(STRUCTURAL_REPHRASER_ID);
         const check = await checkRephraseRecord(record, registry);
         expect(check).toMatchObject({ ok: true });
         if (check.ok) expect(check.grades.every((g) => g.passed)).toBe(true);
@@ -32,19 +36,20 @@ describe('the rephrase evaluation', () => {
     });
 
     it('a structural record that is not what the structural rephraser produces is refused; relabelled as a model’s it is refused too', async () => {
-        const edited = clone();
+        const base = await structural();
+        await expect(checkRephraseRecord(base, registry)).resolves.toMatchObject({ ok: true });
+        const edited: RephraseRecord = JSON.parse(JSON.stringify(base));
         edited.answers[0].output = { questions: [], declined: [] };
         await expect(checkRephraseRecord(edited, registry)).resolves.toMatchObject({ ok: false, reason: 'GENERATOR_MISMATCH' });
-        const relabelled = clone();
-        relabelled.generator = { kind: 'model', id: 'claude-haiku-5-5' };
+        const relabelled: RephraseRecord = JSON.parse(JSON.stringify(base));
+        relabelled.generator = { kind: 'model', id: 'evals-run:1' };
         await expect(checkRephraseRecord(relabelled, registry)).resolves.toMatchObject({ ok: false, reason: 'STRUCTURAL_OUTPUT_AS_MODEL' });
-        expect(record.generator.id).toBe(STRUCTURAL_REPHRASER_ID);
     });
 
     it('a model that repeats the question it was asked to reword fails its cases (NO_REPHRASE), and the record does not pass', async () => {
         const set = rephraseEvalSet();
         const r = clone();
-        r.generator = { kind: 'model', id: 'claude-haiku-5-5' };
+        r.generator = { kind: 'model', id: 'evals-run:1' };
         r.answers = set.cases.map((c) => ({
             caseId: c.id,
             output: { questions: [{ elementId: `eval-${c.id}`, targetsFieldKeys: [c.original.fieldKey], mode: 'FRONTIER', kind: c.original.kind, text: c.original.text, rationale: 'Asks it again.' }], declined: [] },

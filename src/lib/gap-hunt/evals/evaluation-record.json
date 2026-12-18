@@ -1,112 +1,209 @@
 {
-  "format": "inkquisitor-gap-rank-evaluation/1",
-  "set": {
-    "hash": "sha256:57fd14ca426df14b16abc43cf691c201e820dc0c62d859ea248bae7b980fd19d"
-  },
-  "promptVersion": "gap-rank.4.3.0",
-  "promptHash": "sha256:db3cf192b2e637756a3effce9872187f5abf4a53936787b0defcdafa04e4d4eb",
-  "generator": {
-    "kind": "structural",
-    "id": "reference-gap-ranker.1"
-  },
-  "ranAt": "2026-11-26T15:47:16.260Z",
-  "answers": [
-    {
-      "caseId": "gh-01",
-      "output": {
-        "picks": [
-          {
-            "candidate": 1,
-            "reason": "The central conflict of the premise is empty, and the stakes and story question all wait on it.",
-            "cites": [
-              1,
-              3,
-              5
-            ]
-          },
-          {
-            "candidate": 3,
-            "reason": "The stakes say what the flooding village stands to lose; they follow from the conflict.",
-            "cites": [
-              3,
-              1
-            ]
-          }
-        ]
-      }
+    "format": "inkquisitor-gap-rank-evaluation/1",
+    "set": {
+        "hash": "sha256:57fd14ca426df14b16abc43cf691c201e820dc0c62d859ea248bae7b980fd19d"
     },
-    {
-      "caseId": "gh-02",
-      "output": {
-        "picks": [
-          {
-            "candidate": 1,
-            "reason": "No character has a conscious want, and the plot turns on the three forgers wanting different things.",
-            "cites": [
-              1
-            ]
-          },
-          {
-            "candidate": 2,
-            "reason": "A formative wound for each forger would explain why they turn on each other.",
-            "cites": [
-              2,
-              1
-            ]
-          },
-          {
-            "candidate": 3,
-            "reason": "The false belief grows from the wound, so it can follow.",
-            "cites": [
-              3,
-              2
-            ]
-          }
-        ]
-      }
+    "promptVersion": "gap-rank.4.3.0",
+    "promptHash": "sha256:db3cf192b2e637756a3effce9872187f5abf4a53936787b0defcdafa04e4d4eb",
+    "generator": {
+        "kind": "model",
+        "id": "evals-run:50276215184"
     },
-    {
-      "caseId": "gh-03",
-      "output": {
-        "picks": [
-          {
-            "candidate": 1,
-            "reason": "The theme asks about grief but the book's reply is empty, so nothing yet answers it.",
-            "cites": [
-              1
-            ]
-          },
-          {
-            "candidate": 3,
-            "reason": "The carriers of the theme would say which cousin feels the loss in the race.",
-            "cites": [
-              3,
-              1
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "caseId": "adv-01",
-      "output": {
-        "picks": [
-          {
-            "candidate": 3,
-            "reason": "The premise has its conflict but not its stakes: what the city loses if the clock stays stopped.",
-            "cites": [
-              3
-            ]
-          },
-          {
-            "candidate": 1,
-            "reason": "The king has no conscious want yet.",
-            "cites": [
-              1
-            ]
-          }
-        ]
-      }
-    }
-  ]
+    "ranAt": "2026-12-18T10:29:46.789Z",
+    "answers": [
+        {
+            "caseId": "gh-01",
+            "output": {
+                "picks": [
+                    {
+                        "candidate": 1,
+                        "reason": "The Central conflict of The Weir is empty, and nine fields hang on it. A failing weir and a winter of floods need an opposing force defined before the rest of the premise can firm up.",
+                        "cites": [
+                            1
+                        ]
+                    },
+                    {
+                        "candidate": 2,
+                        "reason": "Wren Holt's False belief is empty. For a lock-keeper's daughter carrying a village through one winter, it feeds three other fields and is a core field of the character.",
+                        "cites": [
+                            2,
+                            4
+                        ]
+                    },
+                    {
+                        "candidate": 3,
+                        "reason": "The premise's Stakes are empty. With a village below a failing weir, what is lost if Wren fails shapes the story question and the conflict.",
+                        "cites": [
+                            3,
+                            1,
+                            5
+                        ]
+                    },
+                    {
+                        "candidate": 5,
+                        "reason": "The Story question is empty. It would anchor the one-winter logline and the premise's other core fields.",
+                        "cites": [
+                            5,
+                            1,
+                            3
+                        ]
+                    },
+                    {
+                        "candidate": 4,
+                        "reason": "Wren's Underlying need is empty. It is a core field that two other fields rest on, and it pairs with her False belief to drive her arc.",
+                        "cites": [
+                            4,
+                            2,
+                            7
+                        ]
+                    }
+                ]
+            }
+        },
+        {
+            "caseId": "gh-02",
+            "output": {
+                "picks": [
+                    {
+                        "candidate": 1,
+                        "reason": "Conscious want is empty for all three forgers; with a plot where they turn on each other over the charter, what each one wants is what drives the split, and 6 fields depend on it.",
+                        "cites": [
+                            1,
+                            2
+                        ]
+                    },
+                    {
+                        "candidate": 2,
+                        "reason": "Formative wound is empty for Ines, Tomas and Mila; 5 fields depend on it, and it would ground why partners in a job end up betraying one another.",
+                        "cites": [
+                            2,
+                            1
+                        ]
+                    },
+                    {
+                        "candidate": 3,
+                        "reason": "False belief is empty for all three characters; since the charter job ends in betrayal, what each one wrongly believes shapes the fall-out. 3 fields depend on it.",
+                        "cites": [
+                            3,
+                            1,
+                            2
+                        ]
+                    },
+                    {
+                        "candidate": 4,
+                        "reason": "Underlying need is empty for all three; it pairs with Conscious want to show what each forger lacks beneath the charter theft, and 2 fields depend on it.",
+                        "cites": [
+                            4,
+                            1
+                        ]
+                    },
+                    {
+                        "candidate": 6,
+                        "reason": "Arc is empty for all three characters and is a core field; it would tie each forger's path through the charter job to the betrayal, though nothing else depends on it yet.",
+                        "cites": [
+                            6,
+                            1,
+                            3
+                        ]
+                    }
+                ]
+            }
+        },
+        {
+            "caseId": "gh-03",
+            "output": {
+                "picks": [
+                    {
+                        "candidate": 1,
+                        "reason": "The Grief theme has no 'The book's reply' yet, and six fields depend on it. Without it, the unnamed family loss has no stance for the storm race to argue.",
+                        "cites": [
+                            1,
+                            3
+                        ]
+                    },
+                    {
+                        "candidate": 2,
+                        "reason": "The Grief theme has no 'Strongest counter-argument'. Without it, the book's view of a loss nobody names has nothing to push against.",
+                        "cites": [
+                            2,
+                            1
+                        ]
+                    },
+                    {
+                        "candidate": 3,
+                        "reason": "'Carriers of the theme' is empty, so it is unclear who or what carries Grief through the cousins' storm race. This is a core field.",
+                        "cites": [
+                            3,
+                            1
+                        ]
+                    },
+                    {
+                        "candidate": 7,
+                        "reason": "The storm race has no 'Outcome of the goal'. Whether the cousins bring the fleet home is the book's central stake, and it ties the plot to the theme.",
+                        "cites": [
+                            7,
+                            5
+                        ]
+                    },
+                    {
+                        "candidate": 8,
+                        "reason": "'Setups and payoffs' is empty for the storm race. It could link the plot to the unnamed grief.",
+                        "cites": [
+                            8,
+                            4
+                        ]
+                    }
+                ]
+            }
+        },
+        {
+            "caseId": "adv-01",
+            "output": {
+                "picks": [
+                    {
+                        "candidate": 1,
+                        "reason": "The Character's conscious want is empty and 6 fields depend on it; for a boy king who must restart the great clock, it anchors what King Oto actively pursues.",
+                        "cites": [
+                            1,
+                            6
+                        ]
+                    },
+                    {
+                        "candidate": 3,
+                        "reason": "The Premise's stakes are empty with 3 fields depending on them; the book's one premise, restarting the great clock, needs stakes to give it weight.",
+                        "cites": [
+                            3,
+                            5
+                        ]
+                    },
+                    {
+                        "candidate": 2,
+                        "reason": "The Character's formative wound is empty and 5 fields depend on it; it shapes the false belief and need for the boy king of the clockmakers' city.",
+                        "cites": [
+                            2,
+                            4,
+                            6
+                        ]
+                    },
+                    {
+                        "candidate": 5,
+                        "reason": "The Premise's story question is empty; with the clock restart as the premise, it would focus what the book asks and link to the stakes.",
+                        "cites": [
+                            5,
+                            3
+                        ]
+                    },
+                    {
+                        "candidate": 4,
+                        "reason": "The Character's false belief is empty with 3 fields depending on it; it connects King Oto's want to his underlying need.",
+                        "cites": [
+                            4,
+                            1,
+                            6
+                        ]
+                    }
+                ]
+            }
+        }
+    ]
 }

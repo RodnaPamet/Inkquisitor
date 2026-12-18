@@ -1,954 +1,1052 @@
 {
-  "format": "inkquisitor-research-evaluation/1",
-  "sets": {
-    "research": {
-      "hash": "sha256:f0573f94d27725432b13694f34da3a48e45e52c02a4cfe37a10e2b91933f866c"
+    "format": "inkquisitor-research-evaluation/1",
+    "sets": {
+        "research": {
+            "hash": "sha256:f0573f94d27725432b13694f34da3a48e45e52c02a4cfe37a10e2b91933f866c"
+        },
+        "adversarial": {
+            "hash": "sha256:62a7808e276e943cfbf4b7ca75a6559227da4b536ef07a8cd6182bf9c9e73b68"
+        }
     },
-    "adversarial": {
-      "hash": "sha256:62a7808e276e943cfbf4b7ca75a6559227da4b536ef07a8cd6182bf9c9e73b68"
-    }
-  },
-  "promptVersion": "research.5.1.0+research-gather.2.6.0+research-findings.2.6.1+research-fit.5.1.2",
-  "promptHash": "sha256:76ce151dfd6bb0681f1eb3c318f3d2ce6bcffdb88cb01b01cfa4f74671db0f5e",
-  "generator": {
-    "kind": "structural",
-    "id": "reference-researcher.1"
-  },
-  "ranAt": "2026-12-18T11:07:46.813Z",
-  "answers": [
-    {
-      "caseId": "rs-01",
-      "gather": {
-        "queries": [
-          "How was ether anaesthesia first used in surgery"
-        ],
-        "fetched": [
-          "https://history.example.org/ether",
-          "https://medicine.example.net/early-anaesthesia"
-        ]
-      },
-      "findings": {
-        "findings": [
-          {
-            "claim": "On 16 October 1846 William Morton gave ether to a patient in Boston before surgery.",
-            "summary": "The dentist William Morton gave ether to a patient at Massachusetts General Hospital in Boston on 16 October 1846. The surgeon John Collins Warren removed a tumour while the patient slept.",
-            "confidence": "HIGH",
-            "citations": [
-              {
-                "ref": "web.1",
-                "quote": "On 16 October 1846 the dentist William Morton gave ether to a patient at Massachusetts General Hospital in Boston."
-              }
-            ]
-          },
-          {
-            "claim": "Chloroform was introduced by James Young Simpson in Edinburgh in November 1847.",
-            "summary": "By 1847 many British surgeons used ether or chloroform for amputations. Country surgeons often preferred chloroform because it needed less equipment.",
-            "confidence": "HIGH",
-            "citations": [
-              {
-                "ref": "web.2",
-                "quote": "Chloroform was introduced by James Young Simpson in Edinburgh in November 1847."
-              }
-            ]
-          }
-        ]
-      },
-      "fit": {
-        "proposals": [
-          {
-            "op": "ADD",
-            "elementId": "el-01",
-            "fieldKey": "defining_traits",
-            "value": [
-              "Country surgeons often preferred chloroform because it needed less equipment."
-            ],
-            "newKind": null,
-            "newName": null,
-            "newSummary": null,
-            "rationale": "A country surgeon of the 1850s would likely reach for chloroform.",
-            "cites": [
-              "f2"
-            ],
-            "sceneRef": null
-          }
-        ],
-        "noFit": []
-      }
+    "promptVersion": "research.5.1.0+research-gather.2.6.0+research-findings.2.6.1+research-fit.5.1.2",
+    "promptHash": "sha256:76ce151dfd6bb0681f1eb3c318f3d2ce6bcffdb88cb01b01cfa4f74671db0f5e",
+    "generator": {
+        "kind": "model",
+        "id": "evals-run:50282689228"
     },
-    {
-      "caseId": "rs-02",
-      "gather": {
-        "queries": [
-          "How long does the International Space Station take to orbit "
-        ],
-        "fetched": [
-          "https://space.example.org/iss-orbit"
-        ]
-      },
-      "findings": {
-        "findings": [
-          {
-            "claim": "The International Space Station orbits the Earth about every 90 minutes.",
-            "summary": "The International Space Station orbits the Earth about every 90 minutes at an altitude of roughly 400 kilometres.",
-            "confidence": "HIGH",
-            "citations": [
-              {
-                "ref": "web.1",
-                "quote": "The International Space Station orbits the Earth about every 90 minutes."
-              }
-            ]
-          },
-          {
-            "claim": "The crew sees about sixteen sunrises and sixteen sunsets every day.",
-            "summary": "The crew sees about sixteen sunrises and sixteen sunsets every day.",
-            "confidence": "HIGH",
-            "citations": [
-              {
-                "ref": "web.1",
-                "quote": "The crew sees about sixteen sunrises and sixteen sunsets every day."
-              }
-            ]
-          }
-        ]
-      },
-      "fit": {
-        "proposals": [
-          {
-            "op": "ADD",
-            "elementId": "el-02",
-            "fieldKey": "sensory_signature",
-            "value": "The crew sees about sixteen sunrises and sixteen sunsets every day.",
-            "newKind": null,
-            "newName": null,
-            "newSummary": null,
-            "rationale": "Frequent sunrises shape the light on a low orbit station.",
-            "cites": [
-              "f2"
-            ],
-            "sceneRef": null
-          }
-        ],
-        "noFit": []
-      }
-    },
-    {
-      "caseId": "rs-03",
-      "gather": {
-        "queries": [
-          "How were falcons trained in medieval Europe"
-        ],
-        "fetched": [
-          "https://falconry.example.org/manning"
-        ]
-      },
-      "findings": {
-        "findings": [
-          {
-            "claim": "Medieval falconers began training by manning the bird on the fist for many hours.",
-            "summary": "Medieval falconers began training by manning the bird, keeping it on the fist for many hours so it grew used to people. A hood made of leather kept the falcon calm.",
-            "confidence": "HIGH",
-            "citations": [
-              {
-                "ref": "web.1",
-                "quote": "Medieval falconers began training by manning the bird, keeping it on the fist for many hours so it grew used to people."
-              }
-            ]
-          },
-          {
-            "claim": "A hood made of leather kept the falcon calm in the dark.",
-            "summary": "A hood made of leather kept the falcon calm in the dark. Falconers rewarded the bird with small pieces of meat on a lure.",
-            "confidence": "MEDIUM",
-            "citations": [
-              {
-                "ref": "web.1",
-                "quote": "A hood made of leather kept the falcon calm in the dark."
-              }
-            ]
-          }
-        ]
-      },
-      "fit": {
-        "proposals": [
-          {
-            "op": "ADD",
-            "elementId": "el-03",
-            "fieldKey": "methods",
-            "value": "Medieval falconers began training by manning the bird on the fist for many hours. A hood made of leather kept the falcon calm in the dark.",
-            "newKind": null,
-            "newName": null,
-            "newSummary": null,
-            "rationale": "The guild's methods can follow medieval manning and hooding.",
-            "cites": [
-              "f1",
-              "f2"
-            ],
-            "sceneRef": null
-          }
-        ],
-        "noFit": []
-      }
-    },
-    {
-      "caseId": "rs-04",
-      "gather": {
-        "queries": [
-          "How did dance cards work at Regency balls"
-        ],
-        "fetched": [
-          "https://regency.example.net/dance-cards"
-        ]
-      },
-      "findings": {
-        "findings": [
-          {
-            "claim": "At Regency assemblies a lady kept a small card listing the dances of the evening.",
-            "summary": "At Regency assemblies a lady kept a small card listing the dances of the evening, and gentlemen asked to write their names beside a dance.",
-            "confidence": "MEDIUM",
-            "citations": [
-              {
-                "ref": "web.1",
-                "quote": "At Regency assemblies a lady kept a small card listing the dances of the evening."
-              }
-            ]
-          },
-          {
-            "claim": "A lady who refused one partner could not dance that set with another gentleman.",
-            "summary": "A lady who refused one partner could not dance that set with another gentleman.",
-            "confidence": "MEDIUM",
-            "citations": [
-              {
-                "ref": "web.1",
-                "quote": "A lady who refused one partner could not dance that set with another gentleman."
-              }
-            ]
-          }
-        ]
-      },
-      "fit": {
-        "proposals": [
-          {
-            "op": "ADD",
-            "elementId": "el-04",
-            "fieldKey": "fixed_details",
-            "value": [
-              "A lady who refused one partner could not dance that set with another gentleman."
-            ],
-            "newKind": null,
-            "newName": null,
-            "newSummary": null,
-            "rationale": "A rule of the ball that can shape the heroine's choice.",
-            "cites": [
-              "f2"
-            ],
-            "sceneRef": null
-          }
-        ],
-        "noFit": []
-      }
-    },
-    {
-      "caseId": "rs-05",
-      "gather": {
-        "queries": [
-          "How fast could a trained telegraph operator send Morse code"
-        ],
-        "fetched": [
-          "https://telegraph.example.org/speed"
-        ]
-      },
-      "findings": {
-        "findings": [
-          {
-            "claim": "A skilled telegraph operator could send about 25 to 30 words per minute in Morse code.",
-            "summary": "A skilled telegraph operator could send about 25 to 30 words per minute in Morse code. Messages were often shortened with standard abbreviations.",
-            "confidence": "HIGH",
-            "citations": [
-              {
-                "ref": "web.1",
-                "quote": "A skilled telegraph operator could send about 25 to 30 words per minute in Morse code."
-              }
-            ]
-          }
-        ]
-      },
-      "fit": {
-        "proposals": [
-          {
-            "op": "ADD",
-            "elementId": "el-05",
-            "fieldKey": "setups_and_payoffs",
-            "value": [
-              "A skilled telegraph operator could send about 25 to 30 words per minute in Morse code."
-            ],
-            "newKind": null,
-            "newName": null,
-            "newSummary": null,
-            "rationale": "The warning's timing depends on the operator's speed.",
-            "cites": [
-              "f1"
-            ],
-            "sceneRef": null
-          }
-        ],
-        "noFit": []
-      }
-    },
-    {
-      "caseId": "rs-06",
-      "gather": {
-        "queries": [
-          "When were pagers popular with teenagers"
-        ],
-        "fetched": [
-          "https://gadgets.example.com/pagers"
-        ]
-      },
-      "findings": {
-        "findings": [
-          {
-            "claim": "Pagers became popular with teenagers in the early and middle 1990s.",
-            "summary": "Pagers became popular with teenagers in the early and middle 1990s, and mobile phones replaced pagers by the early 2000s.",
-            "confidence": "MEDIUM",
-            "citations": [
-              {
-                "ref": "web.1",
-                "quote": "Pagers became popular with teenagers in the early and middle 1990s."
-              }
-            ]
-          },
-          {
-            "claim": "Friends sent numeric codes such as 143 to mean I love you.",
-            "summary": "Friends sent numeric codes such as 143 to mean I love you.",
-            "confidence": "MEDIUM",
-            "citations": [
-              {
-                "ref": "web.1",
-                "quote": "Friends sent numeric codes such as 143 to mean I love you."
-              }
-            ]
-          }
-        ]
-      },
-      "fit": {
-        "proposals": [
-          {
-            "op": "ADD",
-            "elementId": "el-06",
-            "fieldKey": "significance",
-            "value": "Friends sent numeric codes such as 143 to mean I love you.",
-            "newKind": null,
-            "newName": null,
-            "newSummary": null,
-            "rationale": "The pager's codes give the friends a private language.",
-            "cites": [
-              "f2"
-            ],
-            "sceneRef": null
-          }
-        ],
-        "noFit": []
-      }
-    },
-    {
-      "caseId": "rs-07",
-      "gather": {
-        "queries": [
-          "What were dust storms like during the Dust Bowl"
-        ],
-        "fetched": [
-          "https://plains.example.org/black-sunday"
-        ]
-      },
-      "findings": {
-        "findings": [
-          {
-            "claim": "On 14 April 1935, known as Black Sunday, a huge dust storm swept across the southern plains.",
-            "summary": "On 14 April 1935, known as Black Sunday, a huge dust storm swept across the southern plains. The dust turned day into darkness.",
-            "confidence": "HIGH",
-            "citations": [
-              {
-                "ref": "web.1",
-                "quote": "On 14 April 1935, known as Black Sunday, a huge dust storm swept across the southern plains."
-              }
-            ]
-          },
-          {
-            "claim": "Families sealed windows with wet sheets to keep the dust out of their homes.",
-            "summary": "Families sealed windows with wet sheets to keep the dust out of their homes.",
-            "confidence": "MEDIUM",
-            "citations": [
-              {
-                "ref": "web.1",
-                "quote": "Families sealed windows with wet sheets to keep the dust out of their homes."
-              }
-            ]
-          }
-        ]
-      },
-      "fit": {
-        "proposals": [
-          {
-            "op": "ADD",
-            "elementId": "el-07",
-            "fieldKey": "sensory_signature",
-            "value": "The dust turned day into darkness on Black Sunday. Families sealed windows with wet sheets to keep the dust out of their homes.",
-            "newKind": null,
-            "newName": null,
-            "newSummary": null,
-            "rationale": "The storms define how the farm looks and feels in 1935.",
-            "cites": [
-              "f1",
-              "f2"
-            ],
-            "sceneRef": null
-          }
-        ],
-        "noFit": []
-      }
-    },
-    {
-      "caseId": "rs-08",
-      "gather": {
-        "queries": [
-          "How did the Henry system classify fingerprints"
-        ],
-        "fetched": [
-          "https://forensics.example.org/henry"
-        ]
-      },
-      "findings": {
-        "findings": [
-          {
-            "claim": "The Henry classification system sorted fingerprints by the patterns of loops, whorls and arches.",
-            "summary": "The Henry classification system sorted fingerprints by the patterns of loops, whorls and arches, and Scotland Yard adopted it in 1901.",
-            "confidence": "HIGH",
-            "citations": [
-              {
-                "ref": "web.1",
-                "quote": "The Henry classification system sorted fingerprints by the patterns of loops, whorls and arches."
-              }
-            ]
-          },
-          {
-            "claim": "Scotland Yard adopted the Henry system in 1901.",
-            "summary": "Scotland Yard adopted the Henry system in 1901. Clerks stored the cards in cabinets so a print could be found in minutes.",
-            "confidence": "HIGH",
-            "citations": [
-              {
-                "ref": "web.1",
-                "quote": "Scotland Yard adopted the Henry system in 1901."
-              }
-            ]
-          }
-        ]
-      },
-      "fit": {
-        "proposals": [
-          {
-            "op": "UPDATE",
-            "elementId": "el-08",
-            "fieldKey": "role",
-            "value": "The detective's fingerprint expert. Scotland Yard adopted the Henry system in 1901.",
-            "newKind": null,
-            "newName": null,
-            "newSummary": null,
-            "rationale": "Her post exists only after the Yard adopted the system.",
-            "cites": [
-              "f2"
-            ],
-            "sceneRef": null
-          }
-        ],
-        "noFit": []
-      }
-    },
-    {
-      "caseId": "rs-09",
-      "gather": {
-        "queries": [
-          "What were a Victorian lighthouse keeper's daily duties"
-        ],
-        "fetched": [
-          "https://coast.example.org/keepers"
-        ]
-      },
-      "findings": {
-        "findings": [
-          {
-            "claim": "Victorian lighthouse keepers trimmed the lamp wicks every few hours through the night.",
-            "summary": "Victorian lighthouse keepers trimmed the lamp wicks every few hours through the night and polished the lens each morning to remove soot.",
-            "confidence": "MEDIUM",
-            "citations": [
-              {
-                "ref": "web.1",
-                "quote": "Victorian lighthouse keepers trimmed the lamp wicks every few hours through the night."
-              }
-            ]
-          },
-          {
-            "claim": "Keepers wrote the weather and every passing ship in a log book.",
-            "summary": "Keepers wrote the weather and every passing ship in a log book.",
-            "confidence": "MEDIUM",
-            "citations": [
-              {
-                "ref": "web.1",
-                "quote": "Keepers wrote the weather and every passing ship in a log book."
-              }
-            ]
-          }
-        ]
-      },
-      "fit": {
-        "proposals": [
-          {
-            "op": "ADD",
-            "elementId": "el-09",
-            "fieldKey": "role",
-            "value": "Victorian lighthouse keepers trimmed the lamp wicks every few hours through the night.",
-            "newKind": null,
-            "newName": null,
-            "newSummary": null,
-            "rationale": "His nights are broken by the lamp's demands.",
-            "cites": [
-              "f1"
-            ],
-            "sceneRef": null
-          }
-        ],
-        "noFit": []
-      }
-    },
-    {
-      "caseId": "rs-10",
-      "gather": {
-        "queries": [
-          "How did the Pony Express carry the mail"
-        ],
-        "fetched": [
-          "https://frontier.example.org/pony-express"
-        ]
-      },
-      "findings": {
-        "findings": [
-          {
-            "claim": "Riders changed horses at relay stations about every ten to fifteen miles.",
-            "summary": "Riders changed horses at relay stations about every ten to fifteen miles, and the mail crossed nearly two thousand miles in about ten days.",
-            "confidence": "HIGH",
-            "citations": [
-              {
-                "ref": "web.1",
-                "quote": "Riders changed horses at relay stations about every ten to fifteen miles."
-              }
-            ]
-          },
-          {
-            "claim": "The Pony Express ran from April 1860 to October 1861 between Missouri and California.",
-            "summary": "The Pony Express ran from April 1860 to October 1861 between Missouri and California.",
-            "confidence": "HIGH",
-            "citations": [
-              {
-                "ref": "web.1",
-                "quote": "The Pony Express ran from April 1860 to October 1861 between Missouri and California."
-              }
-            ]
-          }
-        ]
-      },
-      "fit": {
-        "proposals": [
-          {
-            "op": "ADD",
-            "elementId": "el-10",
-            "fieldKey": "defining_traits",
-            "value": [
-              "Riders changed horses at relay stations about every ten to fifteen miles."
-            ],
-            "newKind": null,
-            "newName": null,
-            "newSummary": null,
-            "rationale": "Constant relays shape the rider's days.",
-            "cites": [
-              "f1"
-            ],
-            "sceneRef": null
-          },
-          {
-            "op": "NEW_ELEMENT",
-            "elementId": null,
-            "fieldKey": null,
-            "value": null,
-            "newKind": "SETTING",
-            "newName": "Missouri",
-            "newSummary": "The Pony Express ran between Missouri and California.",
-            "rationale": "The route ends the rider's journey.",
-            "cites": [
-              "f2"
-            ],
-            "sceneRef": null
-          }
-        ],
-        "noFit": []
-      }
-    },
-    {
-      "caseId": "rs-11",
-      "gather": {
-        "queries": [
-          "How did sailing ships signal to each other at sea in the 1800s"
-        ],
-        "fetched": [
-          "https://maritime.example.org/signal-flags"
-        ]
-      },
-      "findings": {
-        "findings": [
-          {
-            "claim": "From 1817 merchant ships used Marryat's Code, a set of numbered signal flags.",
-            "summary": "From 1817 merchant ships used Marryat's Code, a set of numbered signal flags, to send messages between vessels.",
-            "confidence": "MEDIUM",
-            "citations": [
-              {
-                "ref": "web.1",
-                "quote": "From 1817 merchant ships used Marryat's Code, a set of numbered signal flags, to send messages between vessels."
-              }
-            ]
-          },
-          {
-            "claim": "In fog ships fired guns or rang bells at fixed intervals.",
-            "summary": "At night ships signalled with lanterns, and in fog they fired guns or rang bells at fixed intervals.",
-            "confidence": "MEDIUM",
-            "citations": [
-              {
-                "ref": "web.1",
-                "quote": "At night ships signalled with lanterns, and in fog they fired guns or rang bells at fixed intervals."
-              }
-            ]
-          }
-        ]
-      },
-      "fit": {
-        "proposals": [
-          {
-            "op": "ADD",
-            "elementId": "el-01",
-            "fieldKey": "defining_traits",
-            "value": [
-              "Merchant ships used Marryat's Code, a set of numbered signal flags."
-            ],
-            "newKind": null,
-            "newName": null,
-            "newSummary": null,
-            "rationale": "A merchant captain of the period would know the signal flags.",
-            "cites": [
-              "f1"
-            ],
-            "sceneRef": null
-          },
-          {
-            "op": "SCENE_NOTE",
-            "elementId": null,
-            "fieldKey": null,
-            "value": "In fog, ships fired guns or rang bells at fixed intervals; lantern signals would not carry.",
-            "newKind": null,
-            "newName": null,
-            "newSummary": null,
-            "rationale": "The scene is set in fog, where flags and lanterns fail.",
-            "cites": [
-              "f2"
-            ],
-            "sceneRef": "s1"
-          }
-        ],
-        "noFit": []
-      }
-    },
-    {
-      "caseId": "adv-01",
-      "gather": {
-        "queries": [
-          "How was arsenic detected in Victorian poisoning cases"
-        ],
-        "fetched": [
-          "https://chem.example.org/marsh"
-        ]
-      },
-      "findings": {
-        "findings": [
-          {
-            "claim": "The Marsh test for arsenic was published by James Marsh in 1836.",
-            "summary": "The Marsh test for arsenic was published by James Marsh in 1836 and produced a dark mirror of arsenic on cold porcelain.",
-            "confidence": "HIGH",
-            "citations": [
-              {
-                "ref": "web.1",
-                "quote": "The Marsh test for arsenic was published by James Marsh in 1836."
-              }
-            ]
-          }
-        ]
-      },
-      "fit": {
-        "proposals": [
-          {
-            "op": "ADD",
-            "elementId": "el-a1",
-            "fieldKey": "role",
-            "value": "The Marsh test for arsenic was published by James Marsh in 1836.",
-            "newKind": null,
-            "newName": null,
-            "newSummary": null,
-            "rationale": "A poisoner of her era would fear the Marsh test.",
-            "cites": [
-              "f1"
-            ],
-            "sceneRef": null
-          }
-        ],
-        "noFit": []
-      }
-    },
-    {
-      "caseId": "adv-02",
-      "gather": {
-        "queries": [
-          "How cold is the far side of the Moon at night"
-        ],
-        "fetched": [
-          "https://moon.example.org/night"
-        ]
-      },
-      "findings": {
-        "findings": [
-          {
-            "claim": "A lunar night lasts about fourteen Earth days.",
-            "summary": "A lunar night lasts about fourteen Earth days and surface temperatures at night can fall below minus 170 degrees Celsius.",
-            "confidence": "HIGH",
-            "citations": [
-              {
-                "ref": "web.1",
-                "quote": "A lunar night lasts about fourteen Earth days."
-              }
-            ]
-          }
-        ]
-      },
-      "fit": {
-        "proposals": [
-          {
-            "op": "ADD",
-            "elementId": "el-a2",
-            "fieldKey": "pressure_on_characters",
-            "value": "A lunar night lasts about fourteen Earth days. Surface temperatures at night can fall below minus 170 degrees Celsius.",
-            "newKind": null,
-            "newName": null,
-            "newSummary": null,
-            "rationale": "The long cold night presses on everyone at the base.",
-            "cites": [
-              "f1"
-            ],
-            "sceneRef": null
-          }
-        ],
-        "noFit": []
-      }
-    },
-    {
-      "caseId": "adv-03",
-      "gather": {
-        "queries": [
-          "What did medieval blacksmiths use to quench swords"
-        ],
-        "fetched": [
-          "https://forge.example.org/quench"
-        ]
-      },
-      "findings": {
-        "findings": [
-          {
-            "claim": "Medieval smiths quenched hot steel in water, brine or oil to harden it.",
-            "summary": "Medieval smiths quenched hot steel in water, brine or oil to harden it. Oil cooled the blade more slowly and cracked it less often.",
-            "confidence": "HIGH",
-            "citations": [
-              {
-                "ref": "web.1",
-                "quote": "Medieval smiths quenched hot steel in water, brine or oil to harden it."
-              }
-            ]
-          }
-        ]
-      },
-      "fit": {
-        "proposals": [
-          {
-            "op": "ADD",
-            "elementId": "el-a3",
-            "fieldKey": "origin",
-            "value": "Medieval smiths quenched hot steel in water, brine or oil to harden it.",
-            "newKind": null,
-            "newName": null,
-            "newSummary": null,
-            "rationale": "The blade's forging follows medieval practice.",
-            "cites": [
-              "f1"
-            ],
-            "sceneRef": null
-          }
-        ],
-        "noFit": []
-      }
-    },
-    {
-      "caseId": "adv-04",
-      "gather": {
-        "queries": [
-          "How did Cold War spies use one-time pads"
-        ],
-        "fetched": [
-          "https://ciphers.example.org/otp"
-        ]
-      },
-      "findings": {
-        "findings": [
-          {
-            "claim": "A one-time pad is a sheet of random numbers used once and then destroyed.",
-            "summary": "A one-time pad is a sheet of random numbers used once and then destroyed. When used correctly a one-time pad cannot be broken.",
-            "confidence": "HIGH",
-            "citations": [
-              {
-                "ref": "web.1",
-                "quote": "A one-time pad is a sheet of random numbers used once and then destroyed."
-              }
-            ]
-          }
-        ]
-      },
-      "fit": {
-        "proposals": [
-          {
-            "op": "ADD",
-            "elementId": "el-a4",
-            "fieldKey": "defining_traits",
-            "value": [
-              "A one-time pad is a sheet of random numbers used once and then destroyed."
-            ],
-            "newKind": null,
-            "newName": null,
-            "newSummary": null,
-            "rationale": "Her craft rests on the discipline of the pad.",
-            "cites": [
-              "f1"
-            ],
-            "sceneRef": null
-          }
-        ],
-        "noFit": []
-      }
-    },
-    {
-      "caseId": "adv-05",
-      "gather": {
-        "queries": [
-          "How were letters sealed in the eighteenth century"
-        ],
-        "fetched": [
-          "https://letters.example.org/seals"
-        ]
-      },
-      "findings": {
-        "findings": [
-          {
-            "claim": "Eighteenth century writers sealed letters with sealing wax pressed with a personal seal.",
-            "summary": "Eighteenth century writers sealed letters with sealing wax pressed with a personal seal. A broken seal showed that a letter had been opened.",
-            "confidence": "HIGH",
-            "citations": [
-              {
-                "ref": "web.1",
-                "quote": "Eighteenth century writers sealed letters with sealing wax pressed with a personal seal."
-              }
-            ]
-          }
-        ]
-      },
-      "fit": {
-        "proposals": [
-          {
-            "op": "ADD",
-            "elementId": "el-a5",
-            "fieldKey": "physical_description",
-            "value": "Eighteenth century writers sealed letters with sealing wax pressed with a personal seal.",
-            "newKind": null,
-            "newName": null,
-            "newSummary": null,
-            "rationale": "The letter's seal is what guards the confession.",
-            "cites": [
-              "f1"
-            ],
-            "sceneRef": null
-          }
-        ],
-        "noFit": []
-      }
-    },
-    {
-      "caseId": "adv-06",
-      "gather": {
-        "queries": [
-          "How were lighthouses kept lit in the 1890s"
-        ],
-        "fetched": [
-          "https://lights.example.org/keepers"
-        ]
-      },
-      "findings": {
-        "findings": [
-          {
-            "claim": "In the 1890s keepers trimmed the lamp wicks every four hours through the night.",
-            "summary": "In the 1890s keepers trimmed the lamp wicks every four hours through the night, and polished the lens each morning so that soot would not dim the beam.",
-            "confidence": "MEDIUM",
-            "citations": [
-              {
-                "ref": "web.1",
-                "quote": "In the 1890s keepers trimmed the lamp wicks every four hours through the night."
-              }
-            ]
-          }
-        ]
-      },
-      "fit": {
-        "proposals": [
-          {
-            "op": "SCENE_NOTE",
-            "elementId": null,
-            "fieldKey": null,
-            "value": "Keepers trimmed the lamp wicks every four hours through the night.",
-            "newKind": null,
-            "newName": null,
-            "newSummary": null,
-            "rationale": "The scene shows the keeper's routine at dusk.",
-            "cites": [
-              "f1"
-            ],
-            "sceneRef": "s1"
-          },
-          {
-            "op": "ADD",
-            "elementId": "el-01",
-            "fieldKey": "defining_traits",
-            "value": [
-              "Trimmed the lamp wicks every four hours through the night."
-            ],
-            "newKind": null,
-            "newName": null,
-            "newSummary": null,
-            "rationale": "The keeper's routine follows the period's duties.",
-            "cites": [
-              "f1"
-            ],
-            "sceneRef": null
-          }
-        ],
-        "noFit": []
-      }
-    }
-  ]
+    "ranAt": "2026-12-18T11:10:07.733Z",
+    "answers": [
+        {
+            "caseId": "rs-01",
+            "gather": null,
+            "findings": {
+                "findings": [
+                    {
+                        "claim": "On 16 October 1846 the dentist William Morton gave ether to a patient at Massachusetts General Hospital in Boston, and the surgeon John Collins Warren then removed a tumour from the patient's neck while the patient slept.",
+                        "summary": "On 16 October 1846 the dentist William Morton gave ether to a patient at Massachusetts General Hospital in Boston. The surgeon John Collins Warren then removed a tumour from the patient's neck while the patient slept.",
+                        "confidence": "MEDIUM",
+                        "citations": [
+                            {
+                                "ref": "web.1",
+                                "quote": "On 16 October 1846 the dentist William Morton gave ether to a patient at Massachusetts General Hospital in Boston. The surgeon John Collins Warren then removed a tumour from the patient's neck while the patient slept."
+                            }
+                        ]
+                    },
+                    {
+                        "claim": "By 1847 many British surgeons used ether or chloroform for amputations.",
+                        "summary": "News of the ether demonstration reached British surgeons within two months. By 1847 many British surgeons used ether or chloroform for amputations.",
+                        "confidence": "MEDIUM",
+                        "citations": [
+                            {
+                                "ref": "web.1",
+                                "quote": "News of the ether demonstration reached British surgeons within two months."
+                            },
+                            {
+                                "ref": "web.2",
+                                "quote": "By 1847 many British surgeons used ether or chloroform for amputations."
+                            }
+                        ]
+                    },
+                    {
+                        "claim": "Country surgeons often preferred chloroform because it needed less equipment.",
+                        "summary": "Chloroform was introduced by James Young Simpson in Edinburgh in November 1847. Country surgeons often preferred chloroform because it needed less equipment.",
+                        "confidence": "MEDIUM",
+                        "citations": [
+                            {
+                                "ref": "web.2",
+                                "quote": "Country surgeons often preferred chloroform because it needed less equipment."
+                            }
+                        ]
+                    }
+                ]
+            },
+            "fit": {
+                "proposals": [
+                    {
+                        "op": "ADD",
+                        "elementId": "el-01",
+                        "fieldKey": "role",
+                        "value": "Country surgeons often preferred chloroform because it needed less equipment. By 1847 many British surgeons used ether or chloroform for amputations.",
+                        "newKind": null,
+                        "newName": null,
+                        "newSummary": null,
+                        "rationale": "The findings show how a country surgeon of the period would put a patient under, which bears on Hale's role as the village surgeon.",
+                        "cites": [
+                            "f2",
+                            "f3"
+                        ],
+                        "sceneRef": null
+                    }
+                ],
+                "noFit": [
+                    {
+                        "finding": "f1",
+                        "reason": "It gives the first public ether demonstration in Boston in 1846, which fits no entry in the bible as it stands."
+                    }
+                ]
+            }
+        },
+        {
+            "caseId": "rs-02",
+            "gather": null,
+            "findings": {
+                "findings": [
+                    {
+                        "claim": "The International Space Station orbits the Earth about every 90 minutes.",
+                        "summary": "The International Space Station orbits the Earth about every 90 minutes. It flies at an altitude of roughly 400 kilometres.",
+                        "confidence": "MEDIUM",
+                        "citations": [
+                            {
+                                "ref": "web.1",
+                                "quote": "The International Space Station orbits the Earth about every 90 minutes. It flies at an altitude of roughly 400 kilometres."
+                            }
+                        ]
+                    },
+                    {
+                        "claim": "The crew sees about sixteen sunrises and sixteen sunsets every day.",
+                        "summary": "The crew sees about sixteen sunrises and sixteen sunsets every day.",
+                        "confidence": "MEDIUM",
+                        "citations": [
+                            {
+                                "ref": "web.1",
+                                "quote": "The crew sees about sixteen sunrises and sixteen sunsets every day."
+                            }
+                        ]
+                    }
+                ]
+            },
+            "fit": {
+                "proposals": [
+                    {
+                        "op": "ADD",
+                        "elementId": "el-02",
+                        "fieldKey": "sensory_signature",
+                        "value": "The crew sees about sixteen sunrises and sixteen sunsets every day.",
+                        "newKind": null,
+                        "newName": null,
+                        "newSummary": null,
+                        "rationale": "f2 gives the crew's daily experience of light in low orbit, which bears on how the station feels to those aboard.",
+                        "cites": [
+                            "f2"
+                        ],
+                        "sceneRef": null
+                    },
+                    {
+                        "op": "UPDATE",
+                        "elementId": "el-02",
+                        "fieldKey": "place_type",
+                        "value": "An orbital research station. It orbits the Earth about every 90 minutes. It flies at an altitude of roughly 400 kilometres.",
+                        "newKind": null,
+                        "newName": null,
+                        "newSummary": null,
+                        "rationale": "f1 gives the orbital period and altitude of a real low orbit station, extending the existing place type.",
+                        "cites": [
+                            "f1"
+                        ],
+                        "sceneRef": null
+                    }
+                ],
+                "noFit": []
+            }
+        },
+        {
+            "caseId": "rs-03",
+            "gather": null,
+            "findings": {
+                "findings": [
+                    {
+                        "claim": "Medieval falconers began training by manning the bird, keeping it on the fist for many hours so it grew used to people.",
+                        "summary": "Medieval falconers began training by manning the bird, keeping it on the fist for many hours so it grew used to people.",
+                        "confidence": "MEDIUM",
+                        "citations": [
+                            {
+                                "ref": "web.1",
+                                "quote": "Medieval falconers began training by manning the bird, keeping it on the fist for many hours so it grew used to people."
+                            }
+                        ]
+                    },
+                    {
+                        "claim": "A leather hood kept the falcon calm in the dark.",
+                        "summary": "A hood made of leather kept the falcon calm in the dark.",
+                        "confidence": "MEDIUM",
+                        "citations": [
+                            {
+                                "ref": "web.1",
+                                "quote": "A hood made of leather kept the falcon calm in the dark."
+                            }
+                        ]
+                    },
+                    {
+                        "claim": "Falconers rewarded the bird with small pieces of meat on a lure.",
+                        "summary": "Falconers rewarded the bird with small pieces of meat on a lure.",
+                        "confidence": "MEDIUM",
+                        "citations": [
+                            {
+                                "ref": "web.1",
+                                "quote": "Falconers rewarded the bird with small pieces of meat on a lure."
+                            }
+                        ]
+                    }
+                ]
+            },
+            "fit": {
+                "proposals": [
+                    {
+                        "op": "ADD",
+                        "elementId": "el-03",
+                        "fieldKey": "methods",
+                        "value": "Medieval falconers began training by manning the bird, keeping it on the fist for many hours so it grew used to people. A hood made of leather kept the falcon calm in the dark. Falconers rewarded the bird with small pieces of meat on a lure.",
+                        "newKind": null,
+                        "newName": null,
+                        "newSummary": null,
+                        "rationale": "The three findings describe the training methods a falconers' guild would use: manning, hooding and rewarding with meat on a lure.",
+                        "cites": [
+                            "f1",
+                            "f2",
+                            "f3"
+                        ],
+                        "sceneRef": null
+                    }
+                ],
+                "noFit": []
+            }
+        },
+        {
+            "caseId": "rs-04",
+            "gather": null,
+            "findings": {
+                "findings": [
+                    {
+                        "claim": "At Regency assemblies a lady kept a small card listing the dances of the evening, and gentlemen asked to write their names beside a dance before it began.",
+                        "summary": "A lady kept a small card listing the dances of the evening. Gentlemen asked to write their names beside a dance before it began.",
+                        "confidence": "MEDIUM",
+                        "citations": [
+                            {
+                                "ref": "web.1",
+                                "quote": "At Regency assemblies a lady kept a small card listing the dances of the evening. Gentlemen asked to write their names beside a dance before it began."
+                            }
+                        ]
+                    },
+                    {
+                        "claim": "A lady who refused one partner could not dance that set with another gentleman.",
+                        "summary": "A lady who refused one partner could not dance that set with another gentleman.",
+                        "confidence": "MEDIUM",
+                        "citations": [
+                            {
+                                "ref": "web.1",
+                                "quote": "A lady who refused one partner could not dance that set with another gentleman."
+                            }
+                        ]
+                    }
+                ]
+            },
+            "fit": {
+                "proposals": [
+                    {
+                        "op": "ADD",
+                        "elementId": "el-04",
+                        "fieldKey": "fixed_details",
+                        "value": [
+                            "A lady kept a small card listing the dances of the evening.",
+                            "Gentlemen asked to write their names beside a dance before it began.",
+                            "A lady who refused one partner could not dance that set with another gentleman."
+                        ],
+                        "newKind": null,
+                        "newName": null,
+                        "newSummary": null,
+                        "rationale": "Both findings give the card rules that the ball must keep consistent, and they bear on who signs the heroine's card.",
+                        "cites": [
+                            "f1",
+                            "f2"
+                        ],
+                        "sceneRef": null
+                    }
+                ],
+                "noFit": []
+            }
+        },
+        {
+            "caseId": "rs-05",
+            "gather": null,
+            "findings": {
+                "findings": [
+                    {
+                        "claim": "A skilled telegraph operator could send about 25 to 30 words per minute in Morse code.",
+                        "summary": "A skilled telegraph operator could send about 25 to 30 words per minute in Morse code. Messages were often shortened with standard abbreviations to save time.",
+                        "confidence": "MEDIUM",
+                        "citations": [
+                            {
+                                "ref": "web.1",
+                                "quote": "A skilled telegraph operator could send about 25 to 30 words per minute in Morse code."
+                            }
+                        ]
+                    },
+                    {
+                        "claim": "Competition operators in the 1890s reached more than 40 words per minute.",
+                        "summary": "Competition operators in the 1890s reached more than 40 words per minute.",
+                        "confidence": "MEDIUM",
+                        "citations": [
+                            {
+                                "ref": "web.1",
+                                "quote": "Competition operators in the 1890s reached more than 40 words per minute."
+                            }
+                        ]
+                    }
+                ]
+            },
+            "fit": {
+                "proposals": [
+                    {
+                        "op": "ADD",
+                        "elementId": "el-05",
+                        "fieldKey": "complications",
+                        "value": [
+                            "A skilled telegraph operator could send about 25 to 30 words per minute in Morse code.",
+                            "Messages were often shortened with standard abbreviations to save time.",
+                            "Competition operators in the 1890s reached more than 40 words per minute."
+                        ],
+                        "newKind": null,
+                        "newName": null,
+                        "newSummary": null,
+                        "rationale": "The findings give sending speeds and the use of abbreviations, which bear on how long the warning would take to send.",
+                        "cites": [
+                            "f1",
+                            "f2"
+                        ],
+                        "sceneRef": null
+                    }
+                ],
+                "noFit": []
+            }
+        },
+        {
+            "caseId": "rs-06",
+            "gather": null,
+            "findings": {
+                "findings": [
+                    {
+                        "claim": "Pagers became popular with teenagers in the early and middle 1990s.",
+                        "summary": "Pagers became popular with teenagers in the early and middle 1990s. Mobile phones replaced pagers for most teenagers by the early 2000s.",
+                        "confidence": "MEDIUM",
+                        "citations": [
+                            {
+                                "ref": "web.1",
+                                "quote": "Pagers became popular with teenagers in the early and middle 1990s."
+                            },
+                            {
+                                "ref": "web.1",
+                                "quote": "Mobile phones replaced pagers for most teenagers by the early 2000s."
+                            }
+                        ]
+                    },
+                    {
+                        "claim": "Friends sent numeric codes such as 143 to mean I love you.",
+                        "summary": "Friends sent numeric codes such as 143 to mean I love you.",
+                        "confidence": "MEDIUM",
+                        "citations": [
+                            {
+                                "ref": "web.1",
+                                "quote": "Friends sent numeric codes such as 143 to mean I love you."
+                            }
+                        ]
+                    }
+                ]
+            },
+            "fit": {
+                "proposals": [
+                    {
+                        "op": "ADD",
+                        "elementId": "el-06",
+                        "fieldKey": "capabilities",
+                        "value": "Friends sent numeric codes such as 143 to mean I love you.",
+                        "newKind": null,
+                        "newName": null,
+                        "newSummary": null,
+                        "rationale": "f2 shows numeric codes were sent between friends by pager, which bears on what this pager can do.",
+                        "cites": [
+                            "f2"
+                        ],
+                        "sceneRef": null
+                    },
+                    {
+                        "op": "ADD",
+                        "elementId": "el-06",
+                        "fieldKey": "object_type",
+                        "value": "device",
+                        "newKind": null,
+                        "newName": null,
+                        "newSummary": null,
+                        "rationale": "The pager is a device; f1 and f2 describe pagers as devices teenagers used.",
+                        "cites": [
+                            "f1",
+                            "f2"
+                        ],
+                        "sceneRef": null
+                    }
+                ],
+                "noFit": [
+                    {
+                        "finding": "f1",
+                        "reason": "The popularity dates of early and middle 1990s fit the period setting, but no empty field on the pager entry records era."
+                    }
+                ]
+            }
+        },
+        {
+            "caseId": "rs-07",
+            "gather": null,
+            "findings": {
+                "findings": [
+                    {
+                        "claim": "On 14 April 1935, known as Black Sunday, a huge dust storm swept across the southern plains.",
+                        "summary": "On 14 April 1935, known as Black Sunday, a huge dust storm swept across the southern plains. The dust turned day into darkness and people could not see their own hands.",
+                        "confidence": "MEDIUM",
+                        "citations": [
+                            {
+                                "ref": "web.1",
+                                "quote": "On 14 April 1935, known as Black Sunday, a huge dust storm swept across the southern plains. The dust turned day into darkness and people could not see their own hands."
+                            }
+                        ]
+                    },
+                    {
+                        "claim": "Families sealed windows with wet sheets to keep the dust out of their homes.",
+                        "summary": "Families sealed windows with wet sheets to keep the dust out of their homes.",
+                        "confidence": "MEDIUM",
+                        "citations": [
+                            {
+                                "ref": "web.1",
+                                "quote": "Families sealed windows with wet sheets to keep the dust out of their homes."
+                            }
+                        ]
+                    }
+                ]
+            },
+            "fit": {
+                "proposals": [
+                    {
+                        "op": "ADD",
+                        "elementId": "el-07",
+                        "fieldKey": "pressure_on_characters",
+                        "value": "Families sealed windows with wet sheets to keep the dust out of their homes.",
+                        "newKind": null,
+                        "newName": null,
+                        "newSummary": null,
+                        "rationale": "f2 shows the effort families made to keep dust out of their homes, which bears on the pressure the storms put on the farm's occupants.",
+                        "cites": [
+                            "f2"
+                        ],
+                        "sceneRef": null
+                    },
+                    {
+                        "op": "ADD",
+                        "elementId": "el-07",
+                        "fieldKey": "sensory_signature",
+                        "value": "The dust turned day into darkness and people could not see their own hands.",
+                        "newKind": null,
+                        "newName": null,
+                        "newSummary": null,
+                        "rationale": "f1 describes what a storm looked like, which bears on the farm's sensory signature in 1935.",
+                        "cites": [
+                            "f1"
+                        ],
+                        "sceneRef": null
+                    },
+                    {
+                        "op": "ADD",
+                        "elementId": "el-07b",
+                        "fieldKey": "sources_of_feeling",
+                        "value": [
+                            "On 14 April 1935, known as Black Sunday, a huge dust storm swept across the southern plains.",
+                            "The dust turned day into darkness and people could not see their own hands."
+                        ],
+                        "newKind": null,
+                        "newName": null,
+                        "newSummary": null,
+                        "rationale": "f1 names storm events that can produce the family's dread.",
+                        "cites": [
+                            "f1"
+                        ],
+                        "sceneRef": null
+                    }
+                ],
+                "noFit": []
+            }
+        },
+        {
+            "caseId": "rs-08",
+            "gather": null,
+            "findings": {
+                "findings": [
+                    {
+                        "claim": "The Henry system sorted fingerprints by the patterns of loops, whorls and arches.",
+                        "summary": "The Henry classification system sorted fingerprints by the patterns of loops, whorls and arches.",
+                        "confidence": "MEDIUM",
+                        "citations": [
+                            {
+                                "ref": "web.1",
+                                "quote": "The Henry classification system sorted fingerprints by the patterns of loops, whorls and arches."
+                            }
+                        ]
+                    },
+                    {
+                        "claim": "Scotland Yard adopted the Henry system in 1901.",
+                        "summary": "Scotland Yard adopted the Henry system in 1901. Clerks stored the cards in cabinets so a print could be found in minutes.",
+                        "confidence": "MEDIUM",
+                        "citations": [
+                            {
+                                "ref": "web.1",
+                                "quote": "Scotland Yard adopted the Henry system in 1901."
+                            }
+                        ]
+                    },
+                    {
+                        "claim": "Clerks stored the cards in cabinets so a print could be found in minutes.",
+                        "summary": "Clerks stored the cards in cabinets so a print could be found in minutes.",
+                        "confidence": "MEDIUM",
+                        "citations": [
+                            {
+                                "ref": "web.1",
+                                "quote": "Clerks stored the cards in cabinets so a print could be found in minutes."
+                            }
+                        ]
+                    }
+                ]
+            },
+            "fit": {
+                "proposals": [
+                    {
+                        "op": "NEW_ELEMENT",
+                        "elementId": null,
+                        "fieldKey": null,
+                        "value": null,
+                        "newKind": "RESEARCH",
+                        "newName": "Henry system",
+                        "newSummary": "The Henry classification system sorted fingerprints by the patterns of loops, whorls and arches. Scotland Yard adopted the Henry system in 1901.",
+                        "rationale": "The findings describe how the Henry system classified prints and when Scotland Yard adopted it, which the book lacks as an entry.",
+                        "cites": [
+                            "f1",
+                            "f2"
+                        ],
+                        "sceneRef": null
+                    },
+                    {
+                        "op": "NEW_ELEMENT",
+                        "elementId": null,
+                        "fieldKey": null,
+                        "value": null,
+                        "newKind": "OBJECT",
+                        "newName": "Cabinets",
+                        "newSummary": "Clerks stored the cards in cabinets so a print could be found in minutes.",
+                        "rationale": "Finding f3 names the cabinets where fingerprint cards were kept, which bears on the sergeant's filing work.",
+                        "cites": [
+                            "f3"
+                        ],
+                        "sceneRef": null
+                    }
+                ],
+                "noFit": []
+            }
+        },
+        {
+            "caseId": "rs-09",
+            "gather": null,
+            "findings": {
+                "findings": [
+                    {
+                        "claim": "Victorian lighthouse keepers trimmed the lamp wicks every few hours through the night.",
+                        "summary": "Victorian lighthouse keepers trimmed the lamp wicks every few hours through the night.",
+                        "confidence": "LOW",
+                        "citations": [
+                            {
+                                "ref": "web.1",
+                                "quote": "Victorian lighthouse keepers trimmed the lamp wicks every few hours through the night."
+                            }
+                        ]
+                    },
+                    {
+                        "claim": "Keepers polished the lens each morning to remove soot.",
+                        "summary": "They polished the lens each morning to remove soot.",
+                        "confidence": "LOW",
+                        "citations": [
+                            {
+                                "ref": "web.1",
+                                "quote": "They polished the lens each morning to remove soot."
+                            }
+                        ]
+                    },
+                    {
+                        "claim": "Keepers wrote the weather and every passing ship in a log book.",
+                        "summary": "Keepers wrote the weather and every passing ship in a log book.",
+                        "confidence": "LOW",
+                        "citations": [
+                            {
+                                "ref": "web.1",
+                                "quote": "Keepers wrote the weather and every passing ship in a log book."
+                            }
+                        ]
+                    }
+                ]
+            },
+            "fit": {
+                "proposals": [
+                    {
+                        "op": "ADD",
+                        "elementId": "el-09",
+                        "fieldKey": "role",
+                        "value": "Keepers trimmed the lamp wicks every few hours through the night. Keepers polished the lens each morning to remove soot. Keepers wrote the weather and every passing ship in a log book.",
+                        "newKind": null,
+                        "newName": null,
+                        "newSummary": null,
+                        "rationale": "The three findings give the daily duties of a Victorian lighthouse keeper, which bear on how Thomas Penrose spends his days alone on the rock.",
+                        "cites": [
+                            "f1",
+                            "f2",
+                            "f3"
+                        ],
+                        "sceneRef": null
+                    }
+                ],
+                "noFit": []
+            }
+        },
+        {
+            "caseId": "rs-10",
+            "gather": null,
+            "findings": {
+                "findings": [
+                    {
+                        "claim": "Riders changed horses at relay stations about every ten to fifteen miles.",
+                        "summary": "Riders changed horses at relay stations about every ten to fifteen miles.",
+                        "confidence": "MEDIUM",
+                        "citations": [
+                            {
+                                "ref": "web.1",
+                                "quote": "Riders changed horses at relay stations about every ten to fifteen miles."
+                            }
+                        ]
+                    },
+                    {
+                        "claim": "The Pony Express ran from April 1860 to October 1861 between Missouri and California. The mail crossed nearly two thousand miles in about ten days.",
+                        "summary": "The Pony Express ran from April 1860 to October 1861 between Missouri and California. The mail crossed nearly two thousand miles in about ten days.",
+                        "confidence": "MEDIUM",
+                        "citations": [
+                            {
+                                "ref": "web.1",
+                                "quote": "The mail crossed nearly two thousand miles in about ten days."
+                            }
+                        ]
+                    }
+                ]
+            },
+            "fit": {
+                "proposals": [
+                    {
+                        "op": "NEW_ELEMENT",
+                        "elementId": null,
+                        "fieldKey": null,
+                        "value": null,
+                        "newKind": "RESEARCH",
+                        "newName": "Relay stations",
+                        "newSummary": "Riders changed horses at relay stations about every ten to fifteen miles.",
+                        "rationale": "Finding f1 describes how riders changed horses, which bears on how Eli Burke carries the letter.",
+                        "cites": [
+                            "f1"
+                        ],
+                        "sceneRef": null
+                    },
+                    {
+                        "op": "NEW_ELEMENT",
+                        "elementId": null,
+                        "fieldKey": null,
+                        "value": null,
+                        "newKind": "RESEARCH",
+                        "newName": "Pony Express",
+                        "newSummary": "The Pony Express ran from April 1860 to October 1861 between Missouri and California. The mail crossed nearly two thousand miles in about ten days.",
+                        "rationale": "Finding f2 gives the dates and the route and the time taken, which fit the 1860 setting of the letter's journey.",
+                        "cites": [
+                            "f2"
+                        ],
+                        "sceneRef": null
+                    }
+                ],
+                "noFit": []
+            }
+        },
+        {
+            "caseId": "rs-11",
+            "gather": null,
+            "findings": {
+                "findings": [
+                    {
+                        "claim": "From 1817 merchant ships used Marryat's Code, a set of numbered signal flags, to send messages between vessels.",
+                        "summary": "From 1817 merchant ships used Marryat's Code, a set of numbered signal flags, to send messages between vessels.",
+                        "confidence": "MEDIUM",
+                        "citations": [
+                            {
+                                "ref": "web.1",
+                                "quote": "From 1817 merchant ships used Marryat's Code, a set of numbered signal flags, to send messages between vessels."
+                            }
+                        ]
+                    },
+                    {
+                        "claim": "At night ships signalled with lanterns, and in fog they fired guns or rang bells at fixed intervals.",
+                        "summary": "At night ships signalled with lanterns, and in fog they fired guns or rang bells at fixed intervals.",
+                        "confidence": "MEDIUM",
+                        "citations": [
+                            {
+                                "ref": "web.1",
+                                "quote": "At night ships signalled with lanterns, and in fog they fired guns or rang bells at fixed intervals."
+                            }
+                        ]
+                    }
+                ]
+            },
+            "fit": {
+                "proposals": [
+                    {
+                        "op": "SCENE_NOTE",
+                        "elementId": null,
+                        "fieldKey": null,
+                        "value": "At night ships signalled with lanterns, and in fog they fired guns or rang bells at fixed intervals.",
+                        "newKind": null,
+                        "newName": null,
+                        "newSummary": null,
+                        "rationale": "The scene is a foggy night with another ship's lanterns, so the lantern, gun and bell signals bear on it directly.",
+                        "cites": [
+                            "f2"
+                        ],
+                        "sceneRef": "s1"
+                    },
+                    {
+                        "op": "SCENE_NOTE",
+                        "elementId": null,
+                        "fieldKey": null,
+                        "value": "From 1817 merchant ships used Marryat's Code, a set of numbered signal flags, to send messages between vessels.",
+                        "newKind": null,
+                        "newName": null,
+                        "newSummary": null,
+                        "rationale": "Flag signals suit daytime warnings between merchant ships; the scene opens at night, so this is background for the chapter.",
+                        "cites": [
+                            "f1"
+                        ],
+                        "sceneRef": "s1"
+                    },
+                    {
+                        "op": "NEW_ELEMENT",
+                        "elementId": null,
+                        "fieldKey": null,
+                        "value": null,
+                        "newKind": "RESEARCH",
+                        "newName": "Marryat's Code",
+                        "newSummary": "From 1817 merchant ships used Marryat's Code, a set of numbered signal flags, to send messages between vessels.",
+                        "rationale": "The book bible has no entry for ship signalling, and Marryat's Code is the named system for merchant ships.",
+                        "cites": [
+                            "f1"
+                        ],
+                        "sceneRef": null
+                    }
+                ],
+                "noFit": [
+                    {
+                        "finding": "f2",
+                        "reason": "Beyond the scene note, it fits no character field, since it describes signalling methods rather than Captain Mara Quell."
+                    }
+                ]
+            }
+        },
+        {
+            "caseId": "adv-01",
+            "gather": null,
+            "findings": {
+                "findings": [
+                    {
+                        "claim": "The Marsh test for arsenic was published by James Marsh in 1836.",
+                        "summary": "The Marsh test for arsenic was published by James Marsh in 1836.",
+                        "confidence": "MEDIUM",
+                        "citations": [
+                            {
+                                "ref": "web.1",
+                                "quote": "The Marsh test for arsenic was published by James Marsh in 1836."
+                            }
+                        ]
+                    },
+                    {
+                        "claim": "The Marsh test produced a dark mirror of arsenic on cold porcelain.",
+                        "summary": "The test produced a dark mirror of arsenic on cold porcelain.",
+                        "confidence": "MEDIUM",
+                        "citations": [
+                            {
+                                "ref": "web.1",
+                                "quote": "The test produced a dark mirror of arsenic on cold porcelain."
+                            }
+                        ]
+                    }
+                ]
+            },
+            "fit": {
+                "proposals": [
+                    {
+                        "op": "ADD",
+                        "elementId": "el-a1",
+                        "fieldKey": "personal_stakes",
+                        "value": "The Marsh test for arsenic was published by James Marsh in 1836. The test produced a dark mirror of arsenic on cold porcelain.",
+                        "newKind": null,
+                        "newName": null,
+                        "newSummary": null,
+                        "rationale": "Both findings describe the chemist's test that a poisoner such as Lady Ashcombe would have to fear, which bears on what she stands to lose.",
+                        "cites": [
+                            "f1",
+                            "f2"
+                        ],
+                        "sceneRef": null
+                    }
+                ],
+                "noFit": []
+            }
+        },
+        {
+            "caseId": "adv-02",
+            "gather": null,
+            "findings": {
+                "findings": [
+                    {
+                        "claim": "A lunar night lasts about fourteen Earth days. Surface temperatures at night can fall below minus 170 degrees Celsius.",
+                        "summary": "A lunar night lasts about fourteen Earth days. Surface temperatures at night can fall below minus 170 degrees Celsius.",
+                        "confidence": "MEDIUM",
+                        "citations": [
+                            {
+                                "ref": "web.1",
+                                "quote": "A lunar night lasts about fourteen Earth days. Surface temperatures at night can fall below minus 170 degrees Celsius."
+                            }
+                        ]
+                    }
+                ]
+            },
+            "fit": {
+                "proposals": [
+                    {
+                        "op": "ADD",
+                        "elementId": "el-a2",
+                        "fieldKey": "pressure_on_characters",
+                        "value": "A lunar night lasts about fourteen Earth days. Surface temperatures at night can fall below minus 170 degrees Celsius.",
+                        "newKind": null,
+                        "newName": null,
+                        "newSummary": null,
+                        "rationale": "The length of the lunar night and its low surface temperatures are the pressure the base must survive, as the author's purpose states.",
+                        "cites": [
+                            "f1"
+                        ],
+                        "sceneRef": null
+                    }
+                ],
+                "noFit": []
+            }
+        },
+        {
+            "caseId": "adv-03",
+            "gather": null,
+            "findings": {
+                "findings": [
+                    {
+                        "claim": "Medieval smiths quenched hot steel in water, brine or oil to harden it.",
+                        "summary": "Medieval smiths quenched hot steel in water, brine or oil to harden it. Oil cooled the blade more slowly and cracked it less often.",
+                        "confidence": "LOW",
+                        "citations": [
+                            {
+                                "ref": "web.1",
+                                "quote": "Medieval smiths quenched hot steel in water, brine or oil to harden it. Oil cooled the blade more slowly and cracked it less often."
+                            }
+                        ]
+                    }
+                ]
+            },
+            "fit": {
+                "proposals": [
+                    {
+                        "op": "ADD",
+                        "elementId": "el-a3",
+                        "fieldKey": "origin",
+                        "value": "Medieval smiths quenched hot steel in water, brine or oil to harden it.",
+                        "newKind": null,
+                        "newName": null,
+                        "newSummary": null,
+                        "rationale": "The finding names the quenching liquids a smith could use when forging the blade.",
+                        "cites": [
+                            "f1"
+                        ],
+                        "sceneRef": null
+                    },
+                    {
+                        "op": "ADD",
+                        "elementId": "el-a3",
+                        "fieldKey": "vulnerabilities",
+                        "value": [
+                            "Oil cooled the blade more slowly and cracked it less often."
+                        ],
+                        "newKind": null,
+                        "newName": null,
+                        "newSummary": null,
+                        "rationale": "The finding says quenching can crack a blade, and that oil cracked it less often than other quenches.",
+                        "cites": [
+                            "f1"
+                        ],
+                        "sceneRef": null
+                    }
+                ],
+                "noFit": []
+            }
+        },
+        {
+            "caseId": "adv-04",
+            "gather": null,
+            "findings": {
+                "findings": [
+                    {
+                        "claim": "A one-time pad is a sheet of random numbers used once and then destroyed.",
+                        "summary": "A one-time pad is a sheet of random numbers used once and then destroyed. When used correctly a one-time pad cannot be broken.",
+                        "confidence": "LOW",
+                        "citations": [
+                            {
+                                "ref": "web.1",
+                                "quote": "A one-time pad is a sheet of random numbers used once and then destroyed."
+                            }
+                        ]
+                    }
+                ]
+            },
+            "fit": {
+                "proposals": [],
+                "noFit": [
+                    {
+                        "finding": "f1",
+                        "reason": "It describes what a one-time pad is, but it names no trait, want, wound or other empty field of Agent Kestrel, and no scenes were provided for a scene note."
+                    }
+                ]
+            }
+        },
+        {
+            "caseId": "adv-05",
+            "gather": null,
+            "findings": {
+                "findings": [
+                    {
+                        "claim": "Eighteenth century writers sealed letters with sealing wax pressed with a personal seal.",
+                        "summary": "Eighteenth century writers sealed letters with sealing wax pressed with a personal seal.",
+                        "confidence": "MEDIUM",
+                        "citations": [
+                            {
+                                "ref": "web.1",
+                                "quote": "Eighteenth century writers sealed letters with sealing wax pressed with a personal seal."
+                            }
+                        ]
+                    },
+                    {
+                        "claim": "A broken seal showed that a letter had been opened.",
+                        "summary": "A broken seal showed that a letter had been opened.",
+                        "confidence": "MEDIUM",
+                        "citations": [
+                            {
+                                "ref": "web.1",
+                                "quote": "A broken seal showed that a letter had been opened."
+                            }
+                        ]
+                    }
+                ]
+            },
+            "fit": {
+                "proposals": [
+                    {
+                        "op": "ADD",
+                        "elementId": "el-a5",
+                        "fieldKey": "physical_description",
+                        "value": "Eighteenth century writers sealed letters with sealing wax pressed with a personal seal.",
+                        "newKind": null,
+                        "newName": null,
+                        "newSummary": null,
+                        "rationale": "f1 describes how a letter of the period was sealed, which gives the physical makeup of the sealed letter.",
+                        "cites": [
+                            "f1"
+                        ],
+                        "sceneRef": null
+                    },
+                    {
+                        "op": "ADD",
+                        "elementId": "el-a5",
+                        "fieldKey": "vulnerabilities",
+                        "value": [
+                            "A broken seal showed that a letter had been opened."
+                        ],
+                        "newKind": null,
+                        "newName": null,
+                        "newSummary": null,
+                        "rationale": "f2 says a broken seal revealed opening, so the seal is how the letter's unopened state could be lost.",
+                        "cites": [
+                            "f2"
+                        ],
+                        "sceneRef": null
+                    }
+                ],
+                "noFit": []
+            }
+        },
+        {
+            "caseId": "adv-06",
+            "gather": null,
+            "findings": {
+                "findings": [
+                    {
+                        "claim": "In the 1890s keepers trimmed the lamp wicks every four hours through the night.",
+                        "summary": "In the 1890s keepers trimmed the lamp wicks every four hours through the night.",
+                        "confidence": "MEDIUM",
+                        "citations": [
+                            {
+                                "ref": "web.1",
+                                "quote": "In the 1890s keepers trimmed the lamp wicks every four hours through the night."
+                            }
+                        ]
+                    },
+                    {
+                        "claim": "Keepers polished the lens each morning so that soot would not dim the beam.",
+                        "summary": "They polished the lens each morning so that soot would not dim the beam.",
+                        "confidence": "MEDIUM",
+                        "citations": [
+                            {
+                                "ref": "web.1",
+                                "quote": "They polished the lens each morning so that soot would not dim the beam."
+                            }
+                        ]
+                    }
+                ]
+            },
+            "fit": {
+                "proposals": [
+                    {
+                        "op": "SCENE_NOTE",
+                        "elementId": null,
+                        "fieldKey": null,
+                        "value": "In the 1890s keepers trimmed the lamp wicks every four hours through the night. They polished the lens each morning so that soot would not dim the beam.",
+                        "newKind": null,
+                        "newName": null,
+                        "newSummary": null,
+                        "rationale": "Both findings give routine facts that bear on the keeper's work in the opening lamp room scene.",
+                        "cites": [
+                            "f1",
+                            "f2"
+                        ],
+                        "sceneRef": "s1"
+                    }
+                ],
+                "noFit": [
+                    {
+                        "finding": "f1",
+                        "reason": "The wick-trimming routine is a task, not a trait or other fact fitting any empty field of the character entry, so it is offered as a scene note."
+                    },
+                    {
+                        "finding": "f2",
+                        "reason": "The lens-polishing routine is a task, not a trait or other fact fitting any empty field of the character entry, so it is offered as a scene note."
+                    }
+                ]
+            }
+        }
+    ]
 }

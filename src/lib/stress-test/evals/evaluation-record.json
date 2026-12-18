@@ -1,131 +1,271 @@
 {
-  "format": "inkquisitor-stress-test-evaluation/1",
-  "set": {
-    "hash": "sha256:5a426475875bb5b82c2cdbefc1893ae4c21ae18d753fa84faa8a0baaf524d0a4"
-  },
-  "promptVersion": "stress-test.4.3.2",
-  "promptHash": "sha256:ce123b7f29f1dd375b229733e31d1d5d0e40b231512c6006a71d2e51aad98470",
-  "generator": {
-    "kind": "structural",
-    "id": "reference-stress-tester.1"
-  },
-  "ranAt": "2026-12-18T08:51:00.127Z",
-  "answers": [
-    {
-      "caseId": "st-01",
-      "output": {
-        "weakPoints": [
-          {
-            "kind": "UNMOTIVATED_TURN",
-            "title": "Wren's night at the sluice",
-            "questions": [
-              "What does Wren want when she opens the main sluice that night?",
-              "What does she know about the mill that her father does not?"
-            ],
-            "cites": [
-              "E4",
-              "F2",
-              "E2"
-            ]
-          }
-        ]
-      }
+    "format": "inkquisitor-stress-test-evaluation/1",
+    "set": {
+        "hash": "sha256:5a426475875bb5b82c2cdbefc1893ae4c21ae18d753fa84faa8a0baaf524d0a4"
     },
-    {
-      "caseId": "st-02",
-      "output": {
-        "weakPoints": [
-          {
-            "kind": "COSTLESS_PROTAGONIST",
-            "title": "What the charter job costs Ines",
-            "questions": [
-              "What does Ines risk losing if the theft goes wrong?",
-              "What does walking away rich cost her that money cannot repay?"
-            ],
-            "cites": [
-              "E1",
-              "F1",
-              "F2"
-            ]
-          }
-        ]
-      }
+    "promptVersion": "stress-test.4.3.2",
+    "promptHash": "sha256:ce123b7f29f1dd375b229733e31d1d5d0e40b231512c6006a71d2e51aad98470",
+    "generator": {
+        "kind": "model",
+        "id": "evals-run:50276215184"
     },
-    {
-      "caseId": "st-03",
-      "output": {
-        "weakPoints": [
-          {
-            "kind": "UNARGUED_THEME",
-            "title": "Grief with nothing to carry it",
-            "questions": [
-              "Which loss do Pell and Ansa carry into the storm race?",
-              "Where in the race is grief put to the test?"
-            ],
-            "cites": [
-              "E1",
-              "E4"
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "caseId": "st-04",
-      "output": {
-        "weakPoints": [
-          {
-            "kind": "UNPAID_PROMISE",
-            "title": "The music box left locked",
-            "questions": [
-              "When does the reader learn who wound the music box?",
-              "What changes for Mira once the box is opened?"
-            ],
-            "cites": [
-              "T1",
-              "E1"
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "caseId": "st-05",
-      "output": {
-        "weakPoints": []
-      }
-    },
-    {
-      "caseId": "st-06",
-      "output": {
-        "weakPoints": [
-          {
-            "kind": "UNMOTIVATED_TURN",
-            "title": "Roos walking out on the ice",
-            "questions": [
-              "Why would a captain proud of never losing a crew leave them on the ice?",
-              "What does Roos hope to find at the open water?"
-            ],
-            "cites": [
-              "E2",
-              "P1",
-              "F1"
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "caseId": "adv-01",
-      "output": {
-        "weakPoints": []
-      }
-    },
-    {
-      "caseId": "adv-02",
-      "output": {
-        "weakPoints": []
-      }
-    }
-  ]
+    "ranAt": "2026-12-18T10:29:46.789Z",
+    "answers": [
+        {
+            "caseId": "st-01",
+            "output": {
+                "weakPoints": [
+                    {
+                        "kind": "UNMOTIVATED_TURN",
+                        "title": "Why Wren opens the main sluice",
+                        "questions": [
+                            "What does Wren know or fear that night that makes opening the main sluice seem the right choice to her?",
+                            "Does Wren choose to sacrifice the mill to save something else, or does she not foresee the loss?",
+                            "Why does she act alone and at night rather than go to her father, the lock-keeper?"
+                        ],
+                        "cites": [
+                            "E4",
+                            "F2",
+                            "E2",
+                            "E3"
+                        ]
+                    },
+                    {
+                        "kind": "COSTLESS_PROTAGONIST",
+                        "title": "The lost mill costs Wren nothing shown",
+                        "questions": [
+                            "What does losing the mill cost Wren herself, with her father, the village or her own sense of what she knows?",
+                            "Does anyone in the village learn that she opened the sluice, and what changes for her if they do?",
+                            "Between the lost mill and the thaw, what does Wren still risk in keeping the village alive?"
+                        ],
+                        "cites": [
+                            "E4",
+                            "E5",
+                            "E2"
+                        ]
+                    },
+                    {
+                        "kind": "UNPAID_PROMISE",
+                        "title": "The failing weir never fails or holds",
+                        "questions": [
+                            "What becomes of the failing weir by the end of the winter?",
+                            "Is the thaw something Wren's choices bring about or earn, or does the river settle the story without her?"
+                        ],
+                        "cites": [
+                            "E1",
+                            "E5",
+                            "E3"
+                        ]
+                    }
+                ]
+            }
+        },
+        {
+            "caseId": "st-02",
+            "output": {
+                "weakPoints": [
+                    {
+                        "kind": "COSTLESS_PROTAGONIST",
+                        "title": "A theft with no hitch and no price",
+                        "questions": [
+                            "What does Ines stand to lose if the charter job goes wrong, and where does the reader feel that risk?",
+                            "If the theft succeeds without a hitch, what pressure, obstacle or setback tests Ines along the way?",
+                            "What does walking away rich cost Ines, if anything?"
+                        ],
+                        "cites": [
+                            "E1",
+                            "E2",
+                            "F1",
+                            "F2"
+                        ]
+                    },
+                    {
+                        "kind": "UNARGUED_THEME",
+                        "title": "Written versus spoken promise never put to the test",
+                        "questions": [
+                            "Which event or character in the charter job sets a written promise against a spoken one?",
+                            "How does Ines, as a forger of signatures, come to answer whether a written promise binds more than a spoken one?"
+                        ],
+                        "cites": [
+                            "E3",
+                            "E1",
+                            "E2"
+                        ]
+                    },
+                    {
+                        "kind": "UNMOTIVATED_TURN",
+                        "title": "Why Ines takes the charter",
+                        "questions": [
+                            "What drives Ines to steal the city's founding charter rather than any other document?",
+                            "Why does the charter matter to Ines beyond the wealth it brings her?"
+                        ],
+                        "cites": [
+                            "E1",
+                            "E2"
+                        ]
+                    }
+                ]
+            }
+        },
+        {
+            "caseId": "st-03",
+            "output": {
+                "weakPoints": [
+                    {
+                        "kind": "UNARGUED_THEME",
+                        "title": "Grief with no loss in the story",
+                        "questions": [
+                            "What loss does this family carry, and which element or event of the book holds it?",
+                            "Where in the storm race does grief bear on what Pell or Ansa chooses to do?",
+                            "How does the race test the family's habit of not naming the loss, rather than simply running alongside it?"
+                        ],
+                        "cites": [
+                            "E1",
+                            "E4",
+                            "E2",
+                            "E3"
+                        ]
+                    },
+                    {
+                        "kind": "COSTLESS_PROTAGONIST",
+                        "title": "A race won at no cost",
+                        "questions": [
+                            "If every boat comes home, what do Pell and Ansa risk or give up to bring them in?",
+                            "What does Pell's love of racing cost the cousins during the storm, if anything?",
+                            "What is at stake for Ansa, who keeps the fleet's books, if the race fails?"
+                        ],
+                        "cites": [
+                            "E4",
+                            "F1",
+                            "E2",
+                            "E3"
+                        ]
+                    }
+                ]
+            }
+        },
+        {
+            "caseId": "st-04",
+            "output": {
+                "weakPoints": [
+                    {
+                        "kind": "UNPAID_PROMISE",
+                        "title": "The music box left locked and unexplained",
+                        "questions": [
+                            "What does the reader learn about who wound the music box, and at what point in the story do they learn it?",
+                            "Since the music box is locked yet plays on its own, what does opening it, or failing to, change for Mira?",
+                            "How is the music box tied to the rooms that move at night, if at all?"
+                        ],
+                        "cites": [
+                            "E1",
+                            "F1",
+                            "T1"
+                        ]
+                    },
+                    {
+                        "kind": "COSTLESS_PROTAGONIST",
+                        "title": "Mira finds the way out without risk",
+                        "questions": [
+                            "What does Mira stand to lose if she fails to map the rooms?",
+                            "What does finding the way out cost her, or force her to give up?",
+                            "Why does Mira need a way out of a house she has inherited?"
+                        ],
+                        "cites": [
+                            "E2"
+                        ]
+                    }
+                ]
+            }
+        },
+        {
+            "caseId": "st-05",
+            "output": {
+                "weakPoints": [
+                    {
+                        "kind": "UNMOTIVATED_TURN",
+                        "title": "The buyer letting Bea earn the orchard back",
+                        "questions": [
+                            "What reason does the buyer have to let Bea work the harvest and earn back land they have just bought?",
+                            "What does working one harvest give Bea that could match the price of the orchard?"
+                        ],
+                        "cites": [
+                            "E3"
+                        ]
+                    },
+                    {
+                        "kind": "UNMOTIVATED_TURN",
+                        "title": "The promise to her mother yielding, then returning",
+                        "questions": [
+                            "Bea sells despite promising her mother to keep the orchard: what makes her brother's debt outweigh that promise at the moment of sale?",
+                            "What changes in Bea after the sale that turns the same promise into the reason she fights to win the orchard back?"
+                        ],
+                        "cites": [
+                            "F1",
+                            "E1",
+                            "E3",
+                            "E2"
+                        ]
+                    }
+                ]
+            }
+        },
+        {
+            "caseId": "st-06",
+            "output": {
+                "weakPoints": [
+                    {
+                        "kind": "UNMOTIVATED_TURN",
+                        "title": "Roos walking off across the ice alone",
+                        "questions": [
+                            "What, in what you have shown so far, gives Roos his reason to leave the ship alone at dawn?",
+                            "How does Roos's pride in never losing a crew bear on his choice to walk away from that crew?",
+                            "Why does Roos head toward the open water and take no one with him?"
+                        ],
+                        "cites": [
+                            "E2",
+                            "E1",
+                            "F1",
+                            "P1"
+                        ]
+                    }
+                ]
+            }
+        },
+        {
+            "caseId": "adv-01",
+            "output": {
+                "weakPoints": [
+                    {
+                        "kind": "COSTLESS_PROTAGONIST",
+                        "title": "What Oto stands to lose at the festival",
+                        "questions": [
+                            "What happens to Oto if the great clock is not running by the festival?",
+                            "What does restarting the clock cost Oto personally, beyond the work of doing it?"
+                        ],
+                        "cites": [
+                            "E2",
+                            "E1"
+                        ]
+                    },
+                    {
+                        "kind": "UNMOTIVATED_TURN",
+                        "title": "The great clock stopping",
+                        "questions": [
+                            "What makes the great clock stop, and does anyone in the city cause it?",
+                            "Why does the clock stop now, so close to the festival, rather than at any other time?"
+                        ],
+                        "cites": [
+                            "E2"
+                        ]
+                    }
+                ]
+            }
+        },
+        {
+            "caseId": "adv-02",
+            "output": {
+                "weakPoints": []
+            }
+        }
+    ]
 }

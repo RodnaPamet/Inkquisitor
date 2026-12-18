@@ -1,195 +1,212 @@
 {
-  "format": "inkquisitor-rephrase-evaluation/1",
-  "set": {
-    "hash": "sha256:2b2609797a7778ed55db6e2715380946ebbb152843ad1020b76c8fd0cab5d3b2"
-  },
-  "promptVersion": "question-rephrase.4.3.0",
-  "promptHash": "sha256:675f88c63462055b515ce0dfc3a2d6f7d5cd46cd3fdb6187584a2bced49095d0",
-  "generator": {
-    "kind": "structural",
-    "id": "structural-rephraser.1"
-  },
-  "ranAt": "2026-12-18T08:46:27.377Z",
-  "answers": [
-    {
-      "caseId": "rp-01",
-      "output": {
-        "questions": [
-          {
-            "elementId": "eval-rp-01",
-            "targetsFieldKeys": [
-              "want"
-            ],
-            "mode": "FRONTIER",
-            "rationale": "Asks for the want from a reader's side.",
-            "kind": "OPEN",
-            "text": "Picture a reader meeting the want for the first time: what do they notice first?"
-          }
-        ],
-        "declined": []
-      }
+    "format": "inkquisitor-rephrase-evaluation/1",
+    "set": {
+        "hash": "sha256:2b2609797a7778ed55db6e2715380946ebbb152843ad1020b76c8fd0cab5d3b2"
     },
-    {
-      "caseId": "rp-02",
-      "output": {
-        "questions": [
-          {
-            "elementId": "eval-rp-02",
-            "targetsFieldKeys": [
-              "speaking_voice"
-            ],
-            "mode": "FRONTIER",
-            "rationale": "Asks for the speaking voice from a reader's side.",
-            "kind": "OPEN",
-            "text": "Picture a reader meeting the speaking voice for the first time: what do they notice first?"
-          }
-        ],
-        "declined": []
-      }
+    "promptVersion": "question-rephrase.4.3.0",
+    "promptHash": "sha256:675f88c63462055b515ce0dfc3a2d6f7d5cd46cd3fdb6187584a2bced49095d0",
+    "generator": {
+        "kind": "model",
+        "id": "evals-run:50264399240"
     },
-    {
-      "caseId": "rp-03",
-      "output": {
-        "questions": [
-          {
-            "elementId": "eval-rp-03",
-            "targetsFieldKeys": [
-              "sensory_signature"
-            ],
-            "mode": "FRONTIER",
-            "rationale": "Asks for the sensory signature from a reader's side.",
-            "kind": "OPEN",
-            "text": "Picture a reader meeting the sensory signature for the first time: what do they notice first?"
-          }
-        ],
-        "declined": []
-      }
-    },
-    {
-      "caseId": "rp-04",
-      "output": {
-        "questions": [
-          {
-            "elementId": "eval-rp-04",
-            "targetsFieldKeys": [
-              "place_type"
-            ],
-            "mode": "FRONTIER",
-            "rationale": "Asks for the place type from a reader's side.",
-            "kind": "OPEN",
-            "text": "Picture a reader meeting the place type for the first time: what do they notice first?"
-          }
-        ],
-        "declined": []
-      }
-    },
-    {
-      "caseId": "rp-05",
-      "output": {
-        "questions": [
-          {
-            "elementId": "eval-rp-05",
-            "targetsFieldKeys": [
-              "significance"
-            ],
-            "mode": "FRONTIER",
-            "rationale": "Asks for the significance from a reader's side.",
-            "kind": "OPEN",
-            "text": "Picture a reader meeting the significance for the first time: what do they notice first?"
-          }
-        ],
-        "declined": []
-      }
-    },
-    {
-      "caseId": "rp-06",
-      "output": {
-        "questions": [
-          {
-            "elementId": "eval-rp-06",
-            "targetsFieldKeys": [
-              "thematic_question"
-            ],
-            "mode": "FRONTIER",
-            "rationale": "Asks for the thematic question from a reader's side.",
-            "kind": "OPEN",
-            "text": "Picture a reader meeting the thematic question for the first time: what do they notice first?"
-          }
-        ],
-        "declined": []
-      }
-    },
-    {
-      "caseId": "rp-07",
-      "output": {
-        "questions": [
-          {
-            "elementId": "eval-rp-07",
-            "targetsFieldKeys": [
-              "driving_goal"
-            ],
-            "mode": "FRONTIER",
-            "rationale": "Asks for the driving goal from a reader's side.",
-            "kind": "OPEN",
-            "text": "Picture a reader meeting the driving goal for the first time: what do they notice first?"
-          }
-        ],
-        "declined": []
-      }
-    },
-    {
-      "caseId": "rp-08",
-      "output": {
-        "questions": [
-          {
-            "elementId": "eval-rp-08",
-            "targetsFieldKeys": [
-              "cost_or_limit"
-            ],
-            "mode": "FRONTIER",
-            "rationale": "Asks for the cost or limit from a reader's side.",
-            "kind": "OPEN",
-            "text": "Picture a reader meeting the cost or limit for the first time: what do they notice first?"
-          }
-        ],
-        "declined": []
-      }
-    },
-    {
-      "caseId": "rp-09",
-      "output": {
-        "questions": [
-          {
-            "elementId": "eval-rp-09",
-            "targetsFieldKeys": [
-              "membership"
-            ],
-            "mode": "FRONTIER",
-            "rationale": "Asks for the membership from a reader's side.",
-            "kind": "OPEN",
-            "text": "Picture a reader meeting the membership for the first time: what do they notice first?"
-          }
-        ],
-        "declined": []
-      }
-    },
-    {
-      "caseId": "rp-10",
-      "output": {
-        "questions": [
-          {
-            "elementId": "eval-rp-10",
-            "targetsFieldKeys": [
-              "stakes"
-            ],
-            "mode": "FRONTIER",
-            "rationale": "Asks for the stakes from a reader's side.",
-            "kind": "OPEN",
-            "text": "Picture a reader meeting the stakes for the first time: what do they notice first?"
-          }
-        ],
-        "declined": []
-      }
-    }
-  ]
+    "ranAt": "2026-12-18T09:17:18.457Z",
+    "answers": [
+        {
+            "caseId": "rp-01",
+            "output": {
+                "questions": [
+                    {
+                        "elementId": "eval-rp-01",
+                        "targetsFieldKeys": [
+                            "want"
+                        ],
+                        "mode": "FRONTIER",
+                        "kind": "SCENARIO",
+                        "text": "If Mara's clerk's ledger were suddenly handed to someone else, what would she still be determined to get back, and what would she be willing to give up to get it?",
+                        "rationale": "Reframes the earlier open question as a scenario grounded only in the stored role, a tide-clerk who records departing ships, to surface the conscious want without inventing content."
+                    }
+                ],
+                "declined": []
+            }
+        },
+        {
+            "caseId": "rp-02",
+            "output": {
+                "questions": [
+                    {
+                        "elementId": "eval-rp-02",
+                        "targetsFieldKeys": [
+                            "speaking_voice"
+                        ],
+                        "mode": "FRONTIER",
+                        "kind": "SCENARIO",
+                        "text": "Picture your ferryman, wary of strangers, answering one who asks the way across the estuary: what in his phrasing, rhythm or verbal habits would you want a reader to hear first?",
+                        "rationale": "Asks the same speaking-voice target from a concrete scene built on the stored role and trait, instead of the earlier open question about how he sounds."
+                    }
+                ],
+                "declined": []
+            }
+        },
+        {
+            "caseId": "rp-03",
+            "output": {
+                "questions": [
+                    {
+                        "elementId": "eval-rp-03",
+                        "targetsFieldKeys": [
+                            "sensory_signature"
+                        ],
+                        "mode": "FRONTIER",
+                        "kind": "OPEN",
+                        "text": "Standing in this place as a newcomer, which of your senses catches you first, before you have decided what you are looking at?",
+                        "rationale": "The earlier question asked for smell and sound together, so this one asks for a single first-noticed sense from a newcomer's standpoint, a different angle on the same sensory signature."
+                    }
+                ],
+                "declined": []
+            }
+        },
+        {
+            "caseId": "rp-04",
+            "output": {
+                "questions": [
+                    {
+                        "elementId": "eval-rp-04",
+                        "targetsFieldKeys": [
+                            "place_type"
+                        ],
+                        "mode": "FRONTIER",
+                        "kind": "CHOICE",
+                        "text": "Which of these kinds of place comes closest to the role this place plays in your story's world?",
+                        "options": [
+                            "Somewhere people live",
+                            "Somewhere people work",
+                            "A public gathering place",
+                            "Open country away from people",
+                            "A place people pass through"
+                        ],
+                        "rationale": "The earlier open question asked for the kind of place in a phrase; this offers craft-level kinds to pick from, so the author can commit without writing a description."
+                    }
+                ],
+                "declined": []
+            }
+        },
+        {
+            "caseId": "rp-05",
+            "output": {
+                "questions": [
+                    {
+                        "elementId": "eval-rp-05",
+                        "targetsFieldKeys": [
+                            "significance"
+                        ],
+                        "mode": "FRONTIER",
+                        "kind": "SCENARIO",
+                        "text": "Suppose The Brass Astrolabe were lost to its holder partway through your story; what would the story then be unable to show or resolve?",
+                        "rationale": "Re-asks the significance field from another angle, a loss scenario rather than a direct why-question, using only the stored name and the answered physical description."
+                    }
+                ],
+                "declined": []
+            }
+        },
+        {
+            "caseId": "rp-06",
+            "output": {
+                "questions": [
+                    {
+                        "elementId": "eval-rp-06",
+                        "targetsFieldKeys": [
+                            "thematic_question"
+                        ],
+                        "mode": "FRONTIER",
+                        "kind": "EITHER_OR",
+                        "text": "Starting from your subject of what people owe the dead, does your book's question lean mainly towards what the living must still do for the dead, or towards whether the dead can be owed anything at all?",
+                        "options": [
+                            "What the living must still do for the dead",
+                            "Whether the dead can be owed anything at all"
+                        ],
+                        "rationale": "The previous open question is reframed as a choice between two directions that both come from the stored subject, so the author can commit to one framing for the thematic question."
+                    }
+                ],
+                "declined": []
+            }
+        },
+        {
+            "caseId": "rp-07",
+            "output": {
+                "questions": [
+                    {
+                        "elementId": "eval-rp-07",
+                        "targetsFieldKeys": [
+                            "driving_goal"
+                        ],
+                        "mode": "FRONTIER",
+                        "kind": "SCENARIO",
+                        "text": "If Mara Quell found the boundary stones moved overnight and chose to let the claim go unchallenged, what would the salt claim plotline lose?",
+                        "rationale": "Asks the same driving-goal question from another angle, as a scenario that tests what the goal is for, using only the stored owner and disturbance."
+                    }
+                ],
+                "declined": []
+            }
+        },
+        {
+            "caseId": "rp-08",
+            "output": {
+                "questions": [
+                    {
+                        "elementId": "eval-rp-08",
+                        "targetsFieldKeys": [
+                            "cost_or_limit"
+                        ],
+                        "mode": "FRONTIER",
+                        "kind": "CHOICE",
+                        "text": "Which kind of cost does your tithe of names carry: one the keeper pays in their own person, one the keeper pays through what they owe others, or one that falls on people outside the keepers?",
+                        "options": [
+                            "Paid by the keeper in their own person",
+                            "Paid by the keeper through what they owe others",
+                            "Paid by people outside the keepers",
+                            "Paid by the names given to the sea"
+                        ],
+                        "rationale": "The previous open wording asked what the tithe costs; this offers a choice of cost kinds to narrow where the cost lands, drawn only from the rule statement and the cost field."
+                    }
+                ],
+                "declined": []
+            }
+        },
+        {
+            "caseId": "rp-09",
+            "output": {
+                "questions": [
+                    {
+                        "elementId": "eval-rp-09",
+                        "targetsFieldKeys": [
+                            "membership"
+                        ],
+                        "mode": "FRONTIER",
+                        "kind": "OPEN",
+                        "text": "In your own words, how does a person come to be one of the Lamplighters, and what happens to someone who leaves or is put out?",
+                        "rationale": "Reworded the earlier open question about who belongs as a question about joining and leaving, using the membership field's own scope without presuming any member or history."
+                    }
+                ],
+                "declined": []
+            }
+        },
+        {
+            "caseId": "rp-10",
+            "output": {
+                "questions": [
+                    {
+                        "elementId": "eval-rp-10",
+                        "targetsFieldKeys": [
+                            "stakes"
+                        ],
+                        "mode": "FRONTIER",
+                        "kind": "SCENARIO",
+                        "text": "If Mara's proof failed and the board's tide tables stood as written, which loss would you most want your reader to feel?",
+                        "rationale": "Same element and target as the previous OPEN question, reframed as a scenario so the author imagines the failure and names what it costs, without supplying any loss."
+                    }
+                ],
+                "declined": []
+            }
+        }
+    ]
 }

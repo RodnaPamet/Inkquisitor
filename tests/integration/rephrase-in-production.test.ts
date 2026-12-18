@@ -9,9 +9,15 @@
  * Production here is D11's reading, `packRecordMode: 'model'`, with the
  * session's packs mountable — as they are in a production holding real-model
  * pack records (simulated: the pack check is asked under the structural
- * reading, since the shipped pack records are structural). The committed
- * rephrase record is structural; the rephrase is made all the same.
+ * reading, since the shipped pack records are structural). The rephrase
+ * record is made structural here (the committed one is a real model's since
+ * 2026-12-18), so a gate that read it would refuse; the rephrase is made all
+ * the same.
  */
+jest.mock('@/lib/interview/evals/rephrase-evaluation-record.json', () => {
+    const actual = jest.requireActual<Record<string, unknown>>('@/lib/interview/evals/rephrase-evaluation-record.json');
+    return { ...actual, generator: { kind: 'structural', id: 'structural-rephraser.1' } };
+});
 jest.mock('@/lib/interview/pack-mount', () => {
     const actual = jest.requireActual<typeof import('@/lib/interview/pack-mount')>('@/lib/interview/pack-mount');
     return {
@@ -32,7 +38,7 @@ import { createAccount, workspaceCtx } from '../helpers/workspaces';
 
 afterAll(() => prisma.$disconnect());
 
-it('rephrases a question under production’s reading of D11, with only the structural rephrase record committed', async () => {
+it('rephrases a question under production’s reading of D11, with only a structural rephrase record', async () => {
     expect(committed.generator.kind).toBe('structural');
     const ctx = workspaceCtx(await createAccount({ workspaceName: 'Rephrase in production' }));
     const bookId = (await createBook(ctx, { title: 'The Weir Ledger' })).id;

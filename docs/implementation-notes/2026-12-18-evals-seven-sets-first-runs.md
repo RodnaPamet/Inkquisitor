@@ -220,3 +220,26 @@ invites a sentence of advice no finding holds. A note now gives the findings'
 facts, one a sentence, in their own words (`research-fit.5.1.2`). The prompt's
 examples are about coal barges: an example taken from a case's own source made
 that case's reference answers read as quoting the prompt.
+
+## The records land (2026-12-18)
+
+Every set passed against the real model, each from a commit whose prompts and
+sets are main's. Eleven records replace the structural ones: rephrase,
+materials, continuity, sources, the draft reading, the rounds summary, the gap
+hunt, the tie-break, the stress test, bible facts and research. Reconcile's and
+the packs' records stay structural; production still refuses those features
+until their own runs land.
+
+- **A record names its run, not its model.** `generator.id` is
+  `evals-run:<run id>`. Nothing pushed to the repository names a model, and the
+  run id leads back to the workflow run, its logs and its artifact.
+- **A stale record turns a feature off.** A later change to one of these
+  prompts, sets or output schemas makes `evaluation-records-current` fail until
+  a record is regenerated. A structural record satisfies CI but production
+  refuses it, so the feature answers its `*_NOT_EVALUATED` refusal and the web
+  tier logs a `[startup] WARN` until a new Evals run passes and lands. A failed
+  Evals run changes nothing: it commits nothing.
+- **The tests that assumed structural records** now build one where they need
+  a structural base (`structuralRecord()`, `structuralMaterialsRecord()`,
+  `evaluateRephrase` with the structural rephraser), and the production refusal
+  of a structural record is tested against that built record.
