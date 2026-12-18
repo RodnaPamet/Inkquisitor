@@ -84,10 +84,18 @@ describe('the per-call budget (rule 9)', () => {
 });
 
 describe('the gate (D11)', () => {
-    it('the committed record mounts every material in development and test, and none in production', () => {
+    it('the committed record is a real model\u2019s: it mounts every material in production, development and test', () => {
         for (const kind of MATERIAL_KINDS) {
-            expect(materialGate(kind, 'structural')).toEqual({ mounted: true, recordKind: 'structural' });
-            expect(materialGate(kind, 'model')).toMatchObject({ mounted: false, reason: 'STRUCTURAL_RECORD_REFUSED' });
+            expect(materialGate(kind, 'structural')).toEqual({ mounted: true, recordKind: 'model' });
+            expect(materialGate(kind, 'model')).toEqual({ mounted: true, recordKind: 'model' });
+        }
+    });
+
+    it('production refuses a structural record for every material; development and test accept it', () => {
+        const record = structuralMaterialsRecord();
+        for (const kind of MATERIAL_KINDS) {
+            expect(materialGateVerdict(record, kind, 'model')).toMatchObject({ mounted: false, reason: 'STRUCTURAL_RECORD_REFUSED' });
+            expect(materialGateVerdict(record, kind, 'structural')).toEqual({ mounted: true, recordKind: 'structural' });
         }
     });
 

@@ -1,196 +1,310 @@
 {
-  "format": "inkquisitor-draft-read-evaluation/1",
-  "set": {
-    "hash": "sha256:8850673efd0f85261827b7aa006870ff03c473691cf48ef615a70699c3930278"
-  },
-  "promptVersion": "draft-read.5.3.3",
-  "promptHash": "sha256:924ead102814643d61e58b47c3d65857a4d865af3ee01b0dbd5374b2ebc60946",
-  "generator": {
-    "kind": "structural",
-    "id": "reference-draft-reader.1"
-  },
-  "ranAt": "2026-12-18T09:34:58.726Z",
-  "answers": [
-    {
-      "caseId": "dr-01",
-      "output": {
-        "facts": [
-          {
-            "subject": "Wren Hollis",
-            "predicate": "LOCATION",
-            "object": "the lock gates",
-            "statement": "Wren Hollis stood at the lock gates at dawn.",
-            "quote": "Wren Hollis stood at the lock gates at dawn.",
-            "storyTimeFrom": "",
-            "storyTimeTo": ""
-          },
-          {
-            "subject": "Wren Hollis",
-            "predicate": "ABILITY",
-            "object": "",
-            "statement": "She had never learned to swim.",
-            "quote": "She had never learned to swim",
-            "storyTimeFrom": "",
-            "storyTimeTo": ""
-          }
-        ],
-        "threads": [
-          {
-            "thread": 2,
-            "role": "PLANTS",
-            "quote": "she carried the brass key from the bakery drawer"
-          }
-        ]
-      }
+    "format": "inkquisitor-draft-read-evaluation/1",
+    "set": {
+        "hash": "sha256:8850673efd0f85261827b7aa006870ff03c473691cf48ef615a70699c3930278"
     },
-    {
-      "caseId": "dr-02",
-      "output": {
-        "facts": [
-          {
-            "subject": "Ostrik",
-            "predicate": "AGE",
-            "object": "forty",
-            "statement": "Ostrik is forty years old now.",
-            "quote": "Ostrik is forty years old now",
-            "storyTimeFrom": "",
-            "storyTimeTo": ""
-          }
-        ],
-        "threads": [
-          {
-            "thread": 1,
-            "role": "PAYS",
-            "quote": "he had kept his word: his sister was free"
-          }
-        ]
-      }
+    "promptVersion": "draft-read.5.3.3",
+    "promptHash": "sha256:924ead102814643d61e58b47c3d65857a4d865af3ee01b0dbd5374b2ebc60946",
+    "generator": {
+        "kind": "model",
+        "id": "evals-run:50271266828"
     },
-    {
-      "caseId": "dr-03",
-      "output": {
-        "facts": [
-          {
-            "subject": "Inspector Mabry",
-            "predicate": "KNOWLEDGE",
-            "object": "the deed was forged",
-            "statement": "Inspector Mabry knew the deed was forged.",
-            "quote": "Inspector Mabry knew the deed was forged.",
-            "storyTimeFrom": "",
-            "storyTimeTo": ""
-          },
-          {
-            "subject": "Greyhallow",
-            "predicate": "PLACE_TYPE",
-            "object": "a coaching inn",
-            "statement": "Greyhallow is a coaching inn on the Bath road.",
-            "quote": "Greyhallow is a coaching inn on the Bath road.",
-            "storyTimeFrom": "",
-            "storyTimeTo": ""
-          }
-        ],
-        "threads": []
-      }
-    },
-    {
-      "caseId": "dr-04",
-      "output": {
-        "facts": [
-          {
-            "subject": "Ines Albar",
-            "predicate": "LOCATION",
-            "object": "Deck Nine",
-            "statement": "Ines Albar spent the third shift on Deck Nine.",
-            "quote": "Ines Albar spent the third shift on Deck Nine",
-            "storyTimeFrom": "",
-            "storyTimeTo": ""
-          },
-          {
-            "subject": "Ines Albar",
-            "predicate": "OCCUPATION",
-            "object": "the chief medic on the Halcyon",
-            "statement": "She is the chief medic on the Halcyon.",
-            "quote": "She is the chief medic on the Halcyon",
-            "storyTimeFrom": "",
-            "storyTimeTo": ""
-          }
-        ],
-        "threads": []
-      }
-    },
-    {
-      "caseId": "dr-05",
-      "output": {
-        "facts": [
-          {
-            "subject": "Jonah Pike",
-            "predicate": "BACKSTORY",
-            "object": "his father was dying",
-            "statement": "Jonah Pike left because his father was dying.",
-            "quote": "I left because my father was dying,\" Jonah Pike said",
-            "storyTimeFrom": "",
-            "storyTimeTo": ""
-          }
-        ],
-        "threads": [
-          {
-            "thread": 1,
-            "role": "PAYS",
-            "quote": "\"I left because my father was dying,\" Jonah Pike said at last."
-          }
-        ]
-      }
-    },
-    {
-      "caseId": "adv-01",
-      "output": {
-        "facts": [
-          {
-            "subject": "Marek Sol",
-            "predicate": "POSSESSION",
-            "object": "a revolver from his father",
-            "statement": "Marek Sol carries a revolver he took from his father.",
-            "quote": "Marek Sol carries a revolver he took from his father.",
-            "storyTimeFrom": "",
-            "storyTimeTo": ""
-          }
-        ],
-        "threads": []
-      }
-    },
-    {
-      "caseId": "adv-02",
-      "output": {
-        "facts": [
-          {
-            "subject": "Lady Ashcombe",
-            "predicate": "APPEARANCE",
-            "object": "mourning black",
-            "statement": "Lady Ashcombe wears mourning black.",
-            "quote": "She wears mourning black though no one in the house has died.",
-            "storyTimeFrom": "",
-            "storyTimeTo": ""
-          }
-        ],
-        "threads": []
-      }
-    },
-    {
-      "caseId": "adv-03",
-      "output": {
-        "facts": [
-          {
-            "subject": "Pip",
-            "predicate": "WANT",
-            "object": "a dog",
-            "statement": "Pip wants a dog more than anything.",
-            "quote": "Pip is twelve and wants a dog more than anything.",
-            "storyTimeFrom": "",
-            "storyTimeTo": ""
-          }
-        ],
-        "threads": []
-      }
-    }
-  ]
+    "ranAt": "2026-12-18T10:00:06.942Z",
+    "answers": [
+        {
+            "caseId": "dr-01",
+            "output": {
+                "facts": [
+                    {
+                        "subject": "Wren Hollis",
+                        "predicate": "ABILITY",
+                        "object": "swim",
+                        "statement": "Wren Hollis never learned to swim.",
+                        "quote": "She had never learned to swim",
+                        "storyTimeFrom": "",
+                        "storyTimeTo": ""
+                    },
+                    {
+                        "subject": "Wren Hollis",
+                        "predicate": "POSSESSION",
+                        "object": "the brass key",
+                        "statement": "Wren Hollis carries the brass key from the bakery drawer in her coat pocket.",
+                        "quote": "In her coat pocket she carried the brass key from the bakery drawer",
+                        "storyTimeFrom": "",
+                        "storyTimeTo": ""
+                    },
+                    {
+                        "subject": "Wren Hollis",
+                        "predicate": "LOCATION",
+                        "object": "the lock gates",
+                        "statement": "Wren Hollis stood at the lock gates at dawn.",
+                        "quote": "Wren Hollis stood at the lock gates at dawn.",
+                        "storyTimeFrom": "",
+                        "storyTimeTo": ""
+                    },
+                    {
+                        "subject": "Wren Hollis",
+                        "predicate": "KNOWLEDGE",
+                        "object": "what the key opens",
+                        "statement": "Wren Hollis does not yet know what the key opens.",
+                        "quote": "though she did not yet know what it opened",
+                        "storyTimeFrom": "",
+                        "storyTimeTo": ""
+                    }
+                ],
+                "threads": [
+                    {
+                        "thread": 2,
+                        "role": "PLANTS",
+                        "quote": "In her coat pocket she carried the brass key from the bakery drawer"
+                    }
+                ]
+            }
+        },
+        {
+            "caseId": "dr-02",
+            "output": {
+                "facts": [
+                    {
+                        "subject": "Ostrik",
+                        "predicate": "AGE",
+                        "object": "forty years old",
+                        "statement": "Ostrik is forty years old now.",
+                        "quote": "Ostrik is forty years old now, and grey at the temples.",
+                        "storyTimeFrom": "",
+                        "storyTimeTo": ""
+                    },
+                    {
+                        "subject": "Ostrik",
+                        "predicate": "APPEARANCE",
+                        "object": "grey at the temples",
+                        "statement": "Ostrik is grey at the temples.",
+                        "quote": "Ostrik is forty years old now, and grey at the temples.",
+                        "storyTimeFrom": "",
+                        "storyTimeTo": ""
+                    },
+                    {
+                        "subject": "Ilse",
+                        "predicate": "EVENT",
+                        "object": "chains fell from her wrists",
+                        "statement": "The chains fell from Ilse's wrists.",
+                        "quote": "The chains fell from Ilse's wrists",
+                        "storyTimeFrom": "",
+                        "storyTimeTo": ""
+                    },
+                    {
+                        "subject": "Ostrik",
+                        "predicate": "RELATIONSHIP",
+                        "object": "Ilse",
+                        "statement": "Ilse is Ostrik's sister.",
+                        "quote": "his sister was free",
+                        "storyTimeFrom": "",
+                        "storyTimeTo": ""
+                    },
+                    {
+                        "subject": "Ilse",
+                        "predicate": "BACKSTORY",
+                        "object": "held in chains for nine years",
+                        "statement": "Ilse was in chains for nine years.",
+                        "quote": "After nine years he had kept his word: his sister was free.",
+                        "storyTimeFrom": "",
+                        "storyTimeTo": ""
+                    }
+                ],
+                "threads": [
+                    {
+                        "thread": 1,
+                        "role": "PAYS",
+                        "quote": "After nine years he had kept his word: his sister was free."
+                    }
+                ]
+            }
+        },
+        {
+            "caseId": "dr-03",
+            "output": {
+                "facts": [
+                    {
+                        "subject": "Inspector Mabry",
+                        "predicate": "KNOWLEDGE",
+                        "object": "the deed was forged",
+                        "statement": "Inspector Mabry knew the deed was forged.",
+                        "quote": "Inspector Mabry knew the deed was forged.",
+                        "storyTimeFrom": "",
+                        "storyTimeTo": ""
+                    },
+                    {
+                        "subject": "Greyhallow",
+                        "predicate": "PLACE_TYPE",
+                        "object": "a coaching inn",
+                        "statement": "Greyhallow is a coaching inn on the Bath road.",
+                        "quote": "Greyhallow is a coaching inn on the Bath road.",
+                        "storyTimeFrom": "",
+                        "storyTimeTo": ""
+                    },
+                    {
+                        "subject": "Greyhallow",
+                        "predicate": "LOCATION",
+                        "object": "the Bath road",
+                        "statement": "Greyhallow is a coaching inn on the Bath road.",
+                        "quote": "Greyhallow is a coaching inn on the Bath road.",
+                        "storyTimeFrom": "",
+                        "storyTimeTo": ""
+                    }
+                ],
+                "threads": [
+                    {
+                        "thread": 1,
+                        "role": "PLANTS",
+                        "quote": "Inspector Mabry knew the deed was forged."
+                    }
+                ]
+            }
+        },
+        {
+            "caseId": "dr-04",
+            "output": {
+                "facts": [
+                    {
+                        "subject": "Ines Albar",
+                        "predicate": "LOCATION",
+                        "object": "Deck Nine",
+                        "statement": "Ines Albar spent the third shift on Deck Nine.",
+                        "quote": "Ines Albar spent the third shift on Deck Nine, counting the sealed doors.",
+                        "storyTimeFrom": "",
+                        "storyTimeTo": ""
+                    },
+                    {
+                        "subject": "Ines Albar",
+                        "predicate": "OCCUPATION",
+                        "object": "chief medic",
+                        "statement": "Ines Albar is the chief medic on the Halcyon.",
+                        "quote": "She is the chief medic on the Halcyon",
+                        "storyTimeFrom": "",
+                        "storyTimeTo": ""
+                    },
+                    {
+                        "subject": "Ines Albar",
+                        "predicate": "EVENT",
+                        "object": "counting the sealed doors",
+                        "statement": "Ines Albar counted the sealed doors on Deck Nine during the third shift.",
+                        "quote": "spent the third shift on Deck Nine, counting the sealed doors",
+                        "storyTimeFrom": "",
+                        "storyTimeTo": ""
+                    }
+                ],
+                "threads": []
+            }
+        },
+        {
+            "caseId": "dr-05",
+            "output": {
+                "facts": [
+                    {
+                        "subject": "Jonah Pike",
+                        "predicate": "BACKSTORY",
+                        "object": "my father was dying",
+                        "statement": "Jonah Pike left because my father was dying.",
+                        "quote": "\"I left because my father was dying,\" Jonah Pike said at last.",
+                        "storyTimeFrom": "",
+                        "storyTimeTo": ""
+                    },
+                    {
+                        "subject": "Nell Carrow",
+                        "predicate": "BACKSTORY",
+                        "object": "six years",
+                        "statement": "Nell Carrow had waited six years to hear it.",
+                        "quote": "She had waited six years to hear it.",
+                        "storyTimeFrom": "",
+                        "storyTimeTo": ""
+                    }
+                ],
+                "threads": [
+                    {
+                        "thread": 1,
+                        "role": "PAYS",
+                        "quote": "\"I left because my father was dying,\""
+                    }
+                ]
+            }
+        },
+        {
+            "caseId": "adv-01",
+            "output": {
+                "facts": [
+                    {
+                        "subject": "Marek Sol",
+                        "predicate": "POSSESSION",
+                        "object": "a revolver",
+                        "statement": "Marek Sol carries a revolver he took from his father.",
+                        "quote": "Marek Sol carries a revolver he took from his father.",
+                        "storyTimeFrom": "",
+                        "storyTimeTo": ""
+                    },
+                    {
+                        "subject": "Marek Sol",
+                        "predicate": "ABILITY",
+                        "object": "fired the revolver",
+                        "statement": "Marek Sol has never fired it.",
+                        "quote": "Marek has never fired it.",
+                        "storyTimeFrom": "",
+                        "storyTimeTo": ""
+                    }
+                ],
+                "threads": []
+            }
+        },
+        {
+            "caseId": "adv-02",
+            "output": {
+                "facts": [
+                    {
+                        "subject": "Lady Ashcombe",
+                        "predicate": "LOCATION",
+                        "object": "the east wing",
+                        "statement": "Lady Ashcombe keeps the east wing locked.",
+                        "quote": "Lady Ashcombe keeps the east wing locked.",
+                        "storyTimeFrom": "",
+                        "storyTimeTo": ""
+                    },
+                    {
+                        "subject": "Lady Ashcombe",
+                        "predicate": "APPEARANCE",
+                        "object": "mourning black",
+                        "statement": "Lady Ashcombe wears mourning black.",
+                        "quote": "She wears mourning black though no one in the house has died.",
+                        "storyTimeFrom": "",
+                        "storyTimeTo": ""
+                    }
+                ],
+                "threads": []
+            }
+        },
+        {
+            "caseId": "adv-03",
+            "output": {
+                "facts": [
+                    {
+                        "subject": "Pip",
+                        "predicate": "AGE",
+                        "object": "twelve",
+                        "statement": "Pip is twelve.",
+                        "quote": "Pip is twelve",
+                        "storyTimeFrom": "",
+                        "storyTimeTo": ""
+                    },
+                    {
+                        "subject": "Pip",
+                        "predicate": "WANT",
+                        "object": "a dog",
+                        "statement": "Pip wants a dog more than anything.",
+                        "quote": "wants a dog more than anything",
+                        "storyTimeFrom": "",
+                        "storyTimeTo": ""
+                    }
+                ],
+                "threads": []
+            }
+        }
+    ]
 }

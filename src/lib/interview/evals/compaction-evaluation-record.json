@@ -1,33 +1,33 @@
 {
-  "format": "inkquisitor-rounds-summary-evaluation/1",
-  "set": {
-    "hash": "sha256:c54d8da2220ca62cc128597c026954cfcf51d669d0edbc64812d1b11981b4e11"
-  },
-  "promptVersion": "rounds-summary.4.3.3",
-  "promptHash": "sha256:314ab80532809b5968886d60095ec10fe71c3d96bc76668dc44b76b17dcb60e3",
-  "generator": {
-    "kind": "structural",
-    "id": "reference-rounds-summarizer.1"
-  },
-  "ranAt": "2026-12-18T09:40:03.970Z",
-  "answers": [
-    {
-      "caseId": "cs-01",
-      "output": {
-        "summary": "The questions covered the pilot's want and her wound; both were answered. The false belief was deferred and is still open."
-      }
+    "format": "inkquisitor-rounds-summary-evaluation/1",
+    "set": {
+        "hash": "sha256:c54d8da2220ca62cc128597c026954cfcf51d669d0edbc64812d1b11981b4e11"
     },
-    {
-      "caseId": "cs-02",
-      "output": {
-        "summary": "Rounds one and two asked the theme's question and the book's stance; both were answered. The carriers were skipped and remain open."
-      }
+    "promptVersion": "rounds-summary.4.3.3",
+    "promptHash": "sha256:314ab80532809b5968886d60095ec10fe71c3d96bc76668dc44b76b17dcb60e3",
+    "generator": {
+        "kind": "model",
+        "id": "evals-run:50276215184"
     },
-    {
-      "caseId": "adv-01",
-      "output": {
-        "summary": "The questions asked about the king's role and his want; both were answered."
-      }
-    }
-  ]
+    "ranAt": "2026-12-18T10:29:46.789Z",
+    "answers": [
+        {
+            "caseId": "cs-01",
+            "output": {
+                "summary": "Round 1 asked about the want field, answered with the pilot's wish to buy the ferry outright before it is scrapped, and about the wound field, answered as a hurt done by her rather than to her. Round 2 asked about the false_belief field, which the author deferred with no answer yet. Still open: the false_belief line, which remains unresolved and could be revisited. No other fields were covered or skipped in the rounds shown."
+            }
+        },
+        {
+            "caseId": "cs-02",
+            "output": {
+                "summary": "Round 1 asked an open question about the thematic question, which concerns promises to the dead, and the author answered it briefly, framing the tension as love versus surrender. Round 2 targeted the stance field with an either-or question about the ending; the author answered that it lands on love, at a cost. Round 2 also asked an open question targeting the carriers field, which the author skipped. Still open: the carriers field remains unanswered and could be revisited with a different angle on which characters feel the theme most sharply."
+            }
+        },
+        {
+            "caseId": "adv-01",
+            "output": {
+                "summary": "Round 1 targeted the field role with an open question about the king's part in the story; the answer did not address the question. Round 2 targeted the field want with an open question about what the king wants; it was answered, deciding that the king's aim is to restart the great clock before the festival. No fields were skipped or deferred. Still open: role remains unresolved after the non-answer, and lines of questioning about the king's motivations and the clock could be followed up."
+            }
+        }
+    ]
 }

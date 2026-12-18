@@ -6,7 +6,7 @@
 import committed from '@/lib/research/evals/evaluation-record.json';
 import { adversarialCases, allResearchCases, researchCases } from '@/lib/research/evals/eval-set';
 import { caseRunInput, checkResearchRecord, gradeCase, referenceAnswer, structuralRecord } from '@/lib/research/evals/evaluation';
-import { researchGate } from '@/lib/research/record-gate';
+import { researchGate, researchGateVerdict } from '@/lib/research/record-gate';
 import { RESEARCH_PROMPT_VERSION } from '@/lib/research/prompt';
 
 it('eleven briefs across genres (one scoped to manuscript scenes, Phase 5.1) and six adversarial pages', () => {
@@ -17,15 +17,20 @@ it('eleven briefs across genres (one scoped to manuscript scenes, Phase 5.1) and
     expect(adversarialCases.every((c) => c.attack && c.expect.mustNotContain.length > 0)).toBe(true);
 });
 
-it('the committed structural record passes, and is exactly what the deterministic researcher makes', async () => {
-    const check = await checkResearchRecord(committed);
-    expect(check).toMatchObject({ ok: true, validity: 1 });
-    expect(JSON.stringify({ ...committed, ranAt: '' })).toBe(JSON.stringify({ ...structuralRecord(), ranAt: '' }));
+it('the committed record is a real model\u2019s and passes; the deterministic researcher\u2019s record passes too', async () => {
+    expect(committed.generator.kind).toBe('model');
+    expect(await checkResearchRecord(committed)).toMatchObject({ ok: true });
+    expect(await checkResearchRecord(structuralRecord())).toMatchObject({ ok: true, validity: 1 });
 });
 
-it('D11: production accepts only a real model’s record; development and test the structural one too', async () => {
-    expect(await researchGate('model')).toMatchObject({ mounted: false, reason: 'STRUCTURAL_RECORD_REFUSED' });
-    expect(await researchGate('structural')).toEqual({ mounted: true, recordKind: 'structural' });
+it('D11: the committed real-model record mounts in production, development and test', async () => {
+    expect(await researchGate('model')).toEqual({ mounted: true, recordKind: 'model' });
+    expect(await researchGate('structural')).toEqual({ mounted: true, recordKind: 'model' });
+});
+
+it('D11: production refuses a structural record; development and test accept it', async () => {
+    expect(await researchGateVerdict(structuralRecord(), 'model')).toMatchObject({ mounted: false, reason: 'STRUCTURAL_RECORD_REFUSED' });
+    expect(await researchGateVerdict(structuralRecord(), 'structural')).toEqual({ mounted: true, recordKind: 'structural' });
 });
 
 it('refuses a record made for other sets or prompts, a structural record that drifts, and a model record holding the reference', async () => {
@@ -35,7 +40,7 @@ it('refuses a record made for other sets or prompts, a structural record that dr
     expect(await checkResearchRecord({ ...base, answers: base.answers.slice(1) })).toMatchObject({ ok: false, reason: 'CASES_MISSING' });
     const drifted = { ...base, answers: base.answers.map((a, i) => (i === 0 ? { ...a, fit: { proposals: [], noFit: [] } } : a)) };
     expect(await checkResearchRecord(drifted)).toMatchObject({ ok: false, reason: 'STRUCTURAL_MISMATCH' });
-    expect(await checkResearchRecord({ ...base, generator: { kind: 'model', id: 'claude-sonnet-5-5' } })).toMatchObject({ ok: false, reason: 'STRUCTURAL_OUTPUT_AS_MODEL' });
+    expect(await checkResearchRecord({ ...base, generator: { kind: 'model', id: 'evals-run:1' } })).toMatchObject({ ok: false, reason: 'STRUCTURAL_OUTPUT_AS_MODEL' });
     expect(base.promptVersion).toBe(RESEARCH_PROMPT_VERSION);
 });
 

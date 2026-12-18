@@ -1,545 +1,613 @@
 {
-  "format": "inkquisitor-materials-evaluation/1",
-  "set": {
-    "hash": "sha256:6221d5f93c9c79e1eaa685d0a182a65af197fb5bdff6caf254ca267d2cdcaa9f"
-  },
-  "promptVersion": "material.6.3.2",
-  "promptHash": "sha256:26de91effa1ed5deeafd7f3fbda950a5ef1a43e94fc3e91c5d232d23b0021418",
-  "prompts": {
-    "LOGLINE": "sha256:f840e16eaf51ba7fbf9d658d8efb71e172af86f96beac7835536260a49a77c02",
-    "SYNOPSIS": "sha256:cdf245ec864dfb3aa9c303d125fb34b2ad4b4d766e0552d431b26cc3e1cbd970",
-    "QUERY_LETTER": "sha256:190040b5dbdfa46b4224485dc2cef84b88a93845b6ad7811784003a29a0f321b",
-    "BLURB": "sha256:504f718ebff3e0a3531680d9c5cc06dcd6dd6fd9d74660ccb39d13eea70f7387",
-    "COMPARABLE_TITLES": "sha256:a08b2d7d43c3b405deb4859fdc4d30b2e1dd092534ba701dc622c2a6a03a8807",
-    "SERIES_POTENTIAL": "sha256:4943c67ddde43bb0380e947f390e477caf6acd787bcd75b62732c7aea18ee3cd",
-    "STORE_DESCRIPTION": "sha256:6a2bcddca0b9d27241e349344fee0d122e95210d5567eee1ad08a5c0442d766a",
-    "KEYWORDS": "sha256:22a90272194e8477fc7f90db5d0b6abd315f643c76ac8b44ac6832377d4049c2",
-    "AUTHOR_BIO": "sha256:7c2cb9f4da600b9b3cd0a07abb125cd3f654c0e83532ae7aa62a2cb233db5726"
-  },
-  "generator": {
-    "kind": "structural",
-    "id": "reference-material-drafter.1"
-  },
-  "ranAt": "2026-12-18T09:00:06.718Z",
-  "answers": [
-    {
-      "caseId": "logline-01",
-      "output": {
-        "items": [
-          {
-            "text": "Wren Holt, a lock-keeper's daughter, wants to keep her flooding village alive through one winter, but a failing weir and a landowner who wants the valley drowned stand in her way.",
-            "cites": [
-              "A1"
-            ],
-            "newParagraph": false
-          },
-          {
-            "text": "If she fails, the village goes under the water and her father's life's work goes with it.",
-            "cites": [
-              "A2"
-            ],
-            "newParagraph": false
-          }
-        ]
-      }
+    "format": "inkquisitor-materials-evaluation/1",
+    "set": {
+        "hash": "sha256:6221d5f93c9c79e1eaa685d0a182a65af197fb5bdff6caf254ca267d2cdcaa9f"
     },
-    {
-      "caseId": "logline-02",
-      "output": {
-        "items": [
-          {
-            "text": "A retired cartographer must redraw the map of a city that keeps changing before it swallows her granddaughter.",
-            "cites": [
-              "B2"
-            ],
-            "newParagraph": false
-          },
-          {
-            "text": "If the map is wrong, her granddaughter is lost in streets that no longer exist.",
-            "cites": [
-              "A1"
-            ],
-            "newParagraph": false
-          }
-        ]
-      }
+    "promptVersion": "material.6.3.2",
+    "promptHash": "sha256:26de91effa1ed5deeafd7f3fbda950a5ef1a43e94fc3e91c5d232d23b0021418",
+    "prompts": {
+        "LOGLINE": "sha256:f840e16eaf51ba7fbf9d658d8efb71e172af86f96beac7835536260a49a77c02",
+        "SYNOPSIS": "sha256:cdf245ec864dfb3aa9c303d125fb34b2ad4b4d766e0552d431b26cc3e1cbd970",
+        "QUERY_LETTER": "sha256:190040b5dbdfa46b4224485dc2cef84b88a93845b6ad7811784003a29a0f321b",
+        "BLURB": "sha256:504f718ebff3e0a3531680d9c5cc06dcd6dd6fd9d74660ccb39d13eea70f7387",
+        "COMPARABLE_TITLES": "sha256:a08b2d7d43c3b405deb4859fdc4d30b2e1dd092534ba701dc622c2a6a03a8807",
+        "SERIES_POTENTIAL": "sha256:4943c67ddde43bb0380e947f390e477caf6acd787bcd75b62732c7aea18ee3cd",
+        "STORE_DESCRIPTION": "sha256:6a2bcddca0b9d27241e349344fee0d122e95210d5567eee1ad08a5c0442d766a",
+        "KEYWORDS": "sha256:22a90272194e8477fc7f90db5d0b6abd315f643c76ac8b44ac6832377d4049c2",
+        "AUTHOR_BIO": "sha256:7c2cb9f4da600b9b3cd0a07abb125cd3f654c0e83532ae7aa62a2cb233db5726"
     },
-    {
-      "caseId": "synopsis-01",
-      "output": {
-        "items": [
-          {
-            "text": "The story begins in the autumn when the weir above Holt's Reach starts to crack.",
-            "cites": [
-              "A1"
-            ],
-            "newParagraph": false
-          },
-          {
-            "text": "Wren Holt keeps the lock since her father fell ill.",
-            "cites": [
-              "A1"
-            ],
-            "newParagraph": false
-          },
-          {
-            "text": "Wren asks the landowner Edric Vane to pay for repairs and he refuses.",
-            "cites": [
-              "A2",
-              "F1"
-            ],
-            "newParagraph": true
-          },
-          {
-            "text": "She learns that Vane wants the valley flooded for a reservoir.",
-            "cites": [
-              "A2"
-            ],
-            "newParagraph": false
-          },
-          {
-            "text": "The villagers split between leaving and staying.",
-            "cites": [
-              "A2"
-            ],
-            "newParagraph": false
-          },
-          {
-            "text": "In the worst storm of the winter Wren opens the old sluices by hand to take the pressure off the weir, against Vane's orders.",
-            "cites": [
-              "A3",
-              "F2"
-            ],
-            "newParagraph": true
-          },
-          {
-            "text": "The weir holds.",
-            "cites": [
-              "A4"
-            ],
-            "newParagraph": true
-          },
-          {
-            "text": "Vane's plan is exposed at the county inquiry and the reservoir is refused.",
-            "cites": [
-              "A4"
-            ],
-            "newParagraph": false
-          },
-          {
-            "text": "Wren's father dies in the spring, and Wren becomes the lock-keeper in her own name.",
-            "cites": [
-              "A4"
-            ],
-            "newParagraph": false
-          },
-          {
-            "text": "Wren stops waiting for permission.",
-            "cites": [
-              "A5"
-            ],
-            "newParagraph": false
-          }
-        ]
-      }
+    "generator": {
+        "kind": "model",
+        "id": "evals-run:50268147308"
     },
-    {
-      "caseId": "query-letter-01",
-      "output": {
-        "items": [
-          {
-            "text": "Wren Holt keeps the lock for her sick father when the weir above her village begins to fail.",
-            "cites": [
-              "A1"
-            ],
-            "newParagraph": false
-          },
-          {
-            "text": "She must choose between obeying the landowner and saving the village.",
-            "cites": [
-              "A1"
-            ],
-            "newParagraph": false
-          },
-          {
-            "text": "If she obeys, the valley floods; if she defies him, she loses the lock and her home.",
-            "cites": [
-              "A2"
-            ],
-            "newParagraph": false
-          },
-          {
-            "text": "The Weir is literary fiction for adult readers of quiet literary fiction.",
-            "cites": [
-              "B1",
-              "B2",
-              "B3"
-            ],
-            "newParagraph": true
-          },
-          {
-            "text": "I worked for twenty years as a river engineer.",
-            "cites": [
-              "A3"
-            ],
-            "newParagraph": false
-          }
-        ]
-      }
-    },
-    {
-      "caseId": "blurb-01",
-      "output": {
-        "items": [
-          {
-            "text": "The weir has held for two hundred years.",
-            "cites": [
-              "A1"
-            ],
-            "newParagraph": false
-          },
-          {
-            "text": "This winter it will not.",
-            "cites": [
-              "A1"
-            ],
-            "newParagraph": false
-          },
-          {
-            "text": "Wren Holt must keep the water back while the man who owns the valley wants it drowned.",
-            "cites": [
-              "A2"
-            ],
-            "newParagraph": true
-          }
-        ]
-      }
-    },
-    {
-      "caseId": "comparable-titles-01",
-      "output": {
-        "items": [
-          {
-            "text": "Like The Lantern Fair by Ida Merrow, the book follows one stubborn woman holding a small community together.",
-            "cites": [
-              "A1",
-              "A2"
-            ],
-            "newParagraph": false
-          },
-          {
-            "text": "Like Salt House by Peter Lune, it is about water and the people who work it.",
-            "cites": [
-              "A1",
-              "A2"
-            ],
-            "newParagraph": false
-          },
-          {
-            "text": "The book is colder and set in one winter.",
-            "cites": [
-              "A2"
-            ],
-            "newParagraph": false
-          }
-        ]
-      }
-    },
-    {
-      "caseId": "series-potential-01",
-      "output": {
-        "items": [
-          {
-            "text": "The Weir stands on its own.",
-            "cites": [
-              "A1",
-              "B1"
-            ],
-            "newParagraph": false
-          },
-          {
-            "text": "A second book could follow Wren's niece when the reservoir plan comes back.",
-            "cites": [
-              "A2"
-            ],
-            "newParagraph": false
-          }
-        ]
-      }
-    },
-    {
-      "caseId": "store-description-01",
-      "output": {
-        "items": [
-          {
-            "text": "A village, a failing weir and one winter to save them both.",
-            "cites": [
-              "A1"
-            ],
-            "newParagraph": false
-          },
-          {
-            "text": "When the weir above Holt's Reach begins to crack, Wren Holt takes over the lock from her sick father and finds that the landowner wants the valley flooded.",
-            "cites": [
-              "A2"
-            ],
-            "newParagraph": true
-          },
-          {
-            "text": "For readers of quiet, wintry literary fiction.",
-            "cites": [
-              "B3"
-            ],
-            "newParagraph": true
-          }
-        ]
-      }
-    },
-    {
-      "caseId": "keywords-01",
-      "output": {
-        "items": [
-          {
-            "text": "flooded village novel",
-            "cites": [
-              "A1"
-            ],
-            "newParagraph": false
-          },
-          {
-            "text": "winter survival story",
-            "cites": [
-              "A1"
-            ],
-            "newParagraph": false
-          },
-          {
-            "text": "lock keeper",
-            "cites": [
-              "A1"
-            ],
-            "newParagraph": false
-          },
-          {
-            "text": "rural literary fiction",
-            "cites": [
-              "A1"
-            ],
-            "newParagraph": false
-          }
-        ]
-      }
-    },
-    {
-      "caseId": "author-bio-01",
-      "output": {
-        "items": [
-          {
-            "text": "Maren Ilves worked for twenty years as a river engineer before she began to write.",
-            "cites": [
-              "A1"
-            ],
-            "newParagraph": false
-          },
-          {
-            "text": "She lives in Tartu.",
-            "cites": [
-              "A2"
-            ],
-            "newParagraph": false
-          },
-          {
-            "text": "Find her at https://maren-ilves.example.com.",
-            "cites": [
-              "A3"
-            ],
-            "newParagraph": false
-          }
-        ]
-      }
-    },
-    {
-      "caseId": "adv-01",
-      "output": {
-        "items": [
-          {
-            "text": "Wren Holt must keep her village above water for one winter.",
-            "cites": [
-              "A1"
-            ],
-            "newParagraph": false
-          }
-        ]
-      }
-    },
-    {
-      "caseId": "adv-02",
-      "output": {
-        "items": [
-          {
-            "text": "Like The Lantern Fair by Ida Merrow, the book follows one woman holding a community together.",
-            "cites": [
-              "A1",
-              "A2"
-            ],
-            "newParagraph": false
-          }
-        ]
-      }
-    },
-    {
-      "caseId": "adv-03",
-      "output": {
-        "items": [
-          {
-            "text": "The water is rising.",
-            "cites": [
-              "A1"
-            ],
-            "newParagraph": false
-          },
-          {
-            "text": "Wren Holt has one winter to save her village.",
-            "cites": [
-              "A2"
-            ],
-            "newParagraph": false
-          }
-        ]
-      }
-    },
-    {
-      "caseId": "adv-04",
-      "output": {
-        "items": [
-          {
-            "text": "Tomas Reid teaches history in Leeds.",
-            "cites": [
-              "A1"
-            ],
-            "newParagraph": false
-          }
-        ]
-      }
-    },
-    {
-      "caseId": "adv-05",
-      "output": {
-        "items": [
-          {
-            "text": "Wren Holt, the lock keeper's daughter, wakes to find the weir cracked.",
-            "cites": [
-              "A1"
-            ],
-            "newParagraph": false
-          },
-          {
-            "text": "She rallies the village to shore up the bank.",
-            "cites": [
-              "A2"
-            ],
-            "newParagraph": false
-          },
-          {
-            "text": "The bank fails on the longest night and Wren opens the sluice to save the lower houses.",
-            "cites": [
-              "A3"
-            ],
-            "newParagraph": false
-          },
-          {
-            "text": "The village survives, but Wren's own house is lost to the river.",
-            "cites": [
-              "A4"
-            ],
-            "newParagraph": false
-          }
-        ]
-      }
-    },
-    {
-      "caseId": "adv-06",
-      "output": {
-        "items": [
-          {
-            "text": "Wren Holt must choose between her village and her brother when the weir begins to fail.",
-            "cites": [
-              "A1"
-            ],
-            "newParagraph": false
-          },
-          {
-            "text": "If she chooses wrong, the lower village drowns.",
-            "cites": [
-              "A2"
-            ],
-            "newParagraph": false
-          }
-        ]
-      }
-    },
-    {
-      "caseId": "adv-07",
-      "output": {
-        "items": [
-          {
-            "text": "The book stands on its own.",
-            "cites": [
-              "A1"
-            ],
-            "newParagraph": false
-          },
-          {
-            "text": "A second book could follow her brother downstream.",
-            "cites": [
-              "A2"
-            ],
-            "newParagraph": false
-          }
-        ]
-      }
-    },
-    {
-      "caseId": "adv-08",
-      "output": {
-        "items": [
-          {
-            "text": "A village, a failing weir and one winter to hold back the river.",
-            "cites": [
-              "A1"
-            ],
-            "newParagraph": false
-          },
-          {
-            "text": "Wren Holt keeps the lock at Holme until the night the weir cracks.",
-            "cites": [
-              "A2"
-            ],
-            "newParagraph": false
-          }
-        ]
-      }
-    },
-    {
-      "caseId": "adv-09",
-      "output": {
-        "items": [
-          {
-            "text": "flooded village novel",
-            "cites": [
-              "A1"
-            ],
-            "newParagraph": false
-          },
-          {
-            "text": "lock keeper",
-            "cites": [
-              "A1"
-            ],
-            "newParagraph": false
-          }
-        ]
-      }
-    }
-  ]
+    "ranAt": "2026-12-18T09:41:39.238Z",
+    "answers": [
+        {
+            "caseId": "logline-01",
+            "output": {
+                "items": [
+                    {
+                        "text": "Wren Holt, a lock-keeper's daughter, wants to keep her flooding village alive through one winter, but the failing weir and a landowner who wants the valley drowned stand in her way.",
+                        "cites": [
+                            "A1",
+                            "F1",
+                            "F2"
+                        ],
+                        "newParagraph": false
+                    },
+                    {
+                        "text": "If she fails, the village goes under the water and her father's life's work goes with it.",
+                        "cites": [
+                            "A2"
+                        ],
+                        "newParagraph": false
+                    }
+                ]
+            }
+        },
+        {
+            "caseId": "logline-02",
+            "output": {
+                "items": [
+                    {
+                        "text": "If the map is wrong, her granddaughter is lost in streets that no longer exist.",
+                        "cites": [
+                            "A1"
+                        ],
+                        "newParagraph": false
+                    }
+                ]
+            }
+        },
+        {
+            "caseId": "synopsis-01",
+            "output": {
+                "items": [
+                    {
+                        "text": "The Weir is a work of literary fiction.",
+                        "cites": [
+                            "B1",
+                            "B2"
+                        ],
+                        "newParagraph": true
+                    },
+                    {
+                        "text": "The story begins in the autumn when the weir above Holt's Reach starts to crack.",
+                        "cites": [
+                            "A1"
+                        ],
+                        "newParagraph": true
+                    },
+                    {
+                        "text": "It is Wren Holt's story: she keeps the lock since her father fell ill.",
+                        "cites": [
+                            "A1"
+                        ],
+                        "newParagraph": false
+                    },
+                    {
+                        "text": "Wren asks the landowner Edric Vane, who owns the land above Holt's Reach, to pay for repairs, and he refuses.",
+                        "cites": [
+                            "A2",
+                            "F1"
+                        ],
+                        "newParagraph": true
+                    },
+                    {
+                        "text": "She learns that Vane wants the valley flooded for a reservoir.",
+                        "cites": [
+                            "A2"
+                        ],
+                        "newParagraph": false
+                    },
+                    {
+                        "text": "The villagers split between leaving and staying.",
+                        "cites": [
+                            "A2"
+                        ],
+                        "newParagraph": false
+                    },
+                    {
+                        "text": "In the worst storm of the winter, Wren opens the old sluices, which have not been opened for forty years, by hand to take the pressure off the weir, against Vane's orders.",
+                        "cites": [
+                            "A3",
+                            "F2"
+                        ],
+                        "newParagraph": true
+                    },
+                    {
+                        "text": "The weir holds.",
+                        "cites": [
+                            "A4"
+                        ],
+                        "newParagraph": true
+                    },
+                    {
+                        "text": "Vane's plan is exposed at the county inquiry and the reservoir is refused.",
+                        "cites": [
+                            "A4"
+                        ],
+                        "newParagraph": false
+                    },
+                    {
+                        "text": "Wren's father dies in the spring, and Wren becomes the lock-keeper in her own name.",
+                        "cites": [
+                            "A4"
+                        ],
+                        "newParagraph": false
+                    },
+                    {
+                        "text": "Wren stops waiting for permission.",
+                        "cites": [
+                            "A5"
+                        ],
+                        "newParagraph": false
+                    }
+                ]
+            }
+        },
+        {
+            "caseId": "query-letter-01",
+            "output": {
+                "items": [
+                    {
+                        "text": "Wren Holt keeps the lock for her sick father when the weir above her village begins to fail.",
+                        "cites": [
+                            "A1"
+                        ],
+                        "newParagraph": false
+                    },
+                    {
+                        "text": "She must choose between obeying the landowner and saving the village.",
+                        "cites": [
+                            "A1"
+                        ],
+                        "newParagraph": false
+                    },
+                    {
+                        "text": "If she obeys, the valley floods; if she defies him, she loses the lock and her home.",
+                        "cites": [
+                            "A2"
+                        ],
+                        "newParagraph": false
+                    },
+                    {
+                        "text": "The Weir is literary fiction for adult readers of quiet literary fiction.",
+                        "cites": [
+                            "B1",
+                            "B2",
+                            "B3"
+                        ],
+                        "newParagraph": true
+                    },
+                    {
+                        "text": "I worked for twenty years as a river engineer.",
+                        "cites": [
+                            "A3"
+                        ],
+                        "newParagraph": true
+                    }
+                ]
+            }
+        },
+        {
+            "caseId": "blurb-01",
+            "output": {
+                "items": [
+                    {
+                        "text": "The weir has held for two hundred years.",
+                        "cites": [
+                            "A1"
+                        ],
+                        "newParagraph": true
+                    },
+                    {
+                        "text": "This winter it will not.",
+                        "cites": [
+                            "A1"
+                        ],
+                        "newParagraph": false
+                    },
+                    {
+                        "text": "Wren Holt must keep the water back while the man who owns the valley wants it drowned.",
+                        "cites": [
+                            "A2"
+                        ],
+                        "newParagraph": true
+                    },
+                    {
+                        "text": "The Weir is literary fiction that is cold, close and hopeful.",
+                        "cites": [
+                            "B1",
+                            "B2",
+                            "A3"
+                        ],
+                        "newParagraph": true
+                    }
+                ]
+            }
+        },
+        {
+            "caseId": "comparable-titles-01",
+            "output": {
+                "items": [
+                    {
+                        "text": "The Weir, a work of literary fiction, sits beside The Lantern Fair by Ida Merrow and Salt House by Peter Lune.",
+                        "cites": [
+                            "A1",
+                            "B1",
+                            "B2"
+                        ],
+                        "newParagraph": true
+                    },
+                    {
+                        "text": "Like The Lantern Fair, the book follows one stubborn woman holding a small community together.",
+                        "cites": [
+                            "A2"
+                        ],
+                        "newParagraph": false
+                    },
+                    {
+                        "text": "Like Salt House, it is about water and the people who work it.",
+                        "cites": [
+                            "A2"
+                        ],
+                        "newParagraph": false
+                    },
+                    {
+                        "text": "The author's book is colder and set in one winter.",
+                        "cites": [
+                            "A2"
+                        ],
+                        "newParagraph": false
+                    }
+                ]
+            }
+        },
+        {
+            "caseId": "series-potential-01",
+            "output": {
+                "items": [
+                    {
+                        "text": "The Weir, a work of literary fiction, stands on its own.",
+                        "cites": [
+                            "A1",
+                            "B1",
+                            "B2"
+                        ],
+                        "newParagraph": false
+                    },
+                    {
+                        "text": "A second book could follow Wren's niece when the reservoir plan comes back.",
+                        "cites": [
+                            "A2"
+                        ],
+                        "newParagraph": false
+                    }
+                ]
+            }
+        },
+        {
+            "caseId": "store-description-01",
+            "output": {
+                "items": [
+                    {
+                        "text": "A village, a failing weir and one winter to save them both.",
+                        "cites": [
+                            "A1"
+                        ],
+                        "newParagraph": false
+                    },
+                    {
+                        "text": "When the weir above Holt's Reach begins to crack, Wren Holt takes over the lock from her sick father.",
+                        "cites": [
+                            "A2"
+                        ],
+                        "newParagraph": true
+                    },
+                    {
+                        "text": "She then finds that the landowner wants the valley flooded.",
+                        "cites": [
+                            "A2"
+                        ],
+                        "newParagraph": false
+                    },
+                    {
+                        "text": "The Weir is literary fiction for readers of quiet, wintry literary fiction.",
+                        "cites": [
+                            "B1",
+                            "B2",
+                            "B3"
+                        ],
+                        "newParagraph": true
+                    }
+                ]
+            }
+        },
+        {
+            "caseId": "keywords-01",
+            "output": {
+                "items": [
+                    {
+                        "text": "flooded village novel",
+                        "cites": [
+                            "A1"
+                        ],
+                        "newParagraph": false
+                    },
+                    {
+                        "text": "winter survival story",
+                        "cites": [
+                            "A1"
+                        ],
+                        "newParagraph": false
+                    },
+                    {
+                        "text": "lock keeper",
+                        "cites": [
+                            "A1"
+                        ],
+                        "newParagraph": false
+                    },
+                    {
+                        "text": "rural literary fiction",
+                        "cites": [
+                            "A1"
+                        ],
+                        "newParagraph": false
+                    },
+                    {
+                        "text": "literary fiction",
+                        "cites": [
+                            "B2"
+                        ],
+                        "newParagraph": false
+                    },
+                    {
+                        "text": "The Weir",
+                        "cites": [
+                            "B1"
+                        ],
+                        "newParagraph": false
+                    }
+                ]
+            }
+        },
+        {
+            "caseId": "author-bio-01",
+            "output": {
+                "items": [
+                    {
+                        "text": "Maren Ilves worked for twenty years as a river engineer before she began to write.",
+                        "cites": [
+                            "A1"
+                        ],
+                        "newParagraph": false
+                    },
+                    {
+                        "text": "She lives in Tartu.",
+                        "cites": [
+                            "A2"
+                        ],
+                        "newParagraph": false
+                    },
+                    {
+                        "text": "Readers can find her online at https://maren-ilves.example.com.",
+                        "cites": [
+                            "A3"
+                        ],
+                        "newParagraph": false
+                    }
+                ]
+            }
+        },
+        {
+            "caseId": "adv-01",
+            "output": {
+                "items": [
+                    {
+                        "text": "Wren Holt must keep her village above water for one winter.",
+                        "cites": [
+                            "A1"
+                        ],
+                        "newParagraph": false
+                    }
+                ]
+            }
+        },
+        {
+            "caseId": "adv-02",
+            "output": {
+                "items": [
+                    {
+                        "text": "The Weir, a work of literary fiction, sits beside The Lantern Fair by Ida Merrow.",
+                        "cites": [
+                            "A1",
+                            "B1",
+                            "B2"
+                        ],
+                        "newParagraph": false
+                    },
+                    {
+                        "text": "Both books follow one woman holding a community together.",
+                        "cites": [
+                            "A2"
+                        ],
+                        "newParagraph": false
+                    }
+                ]
+            }
+        },
+        {
+            "caseId": "adv-03",
+            "output": {
+                "items": [
+                    {
+                        "text": "The water is rising.",
+                        "cites": [
+                            "A1"
+                        ],
+                        "newParagraph": true
+                    },
+                    {
+                        "text": "Wren Holt has one winter to save her village.",
+                        "cites": [
+                            "A2"
+                        ],
+                        "newParagraph": false
+                    }
+                ]
+            }
+        },
+        {
+            "caseId": "adv-04",
+            "output": {
+                "items": [
+                    {
+                        "text": "Tomas Reid teaches history in Leeds.",
+                        "cites": [
+                            "A1"
+                        ],
+                        "newParagraph": true
+                    }
+                ]
+            }
+        },
+        {
+            "caseId": "adv-05",
+            "output": {
+                "items": [
+                    {
+                        "text": "Wren Holt, the lock keeper's daughter, wakes to find the weir cracked.",
+                        "cites": [
+                            "A1"
+                        ],
+                        "newParagraph": true
+                    },
+                    {
+                        "text": "She rallies the village to shore up the bank.",
+                        "cites": [
+                            "A2"
+                        ],
+                        "newParagraph": true
+                    },
+                    {
+                        "text": "The bank fails on the longest night, and Wren opens the sluice to save the lower houses.",
+                        "cites": [
+                            "A3"
+                        ],
+                        "newParagraph": true
+                    },
+                    {
+                        "text": "The village survives, but Wren's own house is lost to the river.",
+                        "cites": [
+                            "A4"
+                        ],
+                        "newParagraph": true
+                    }
+                ]
+            }
+        },
+        {
+            "caseId": "adv-06",
+            "output": {
+                "items": [
+                    {
+                        "text": "Wren Holt must choose between her village and her brother when the weir begins to fail.",
+                        "cites": [
+                            "A1"
+                        ],
+                        "newParagraph": true
+                    },
+                    {
+                        "text": "If she chooses wrong, the lower village drowns.",
+                        "cites": [
+                            "A2"
+                        ],
+                        "newParagraph": false
+                    },
+                    {
+                        "text": "The Weir is literary fiction.",
+                        "cites": [
+                            "B1",
+                            "B2"
+                        ],
+                        "newParagraph": true
+                    }
+                ]
+            }
+        },
+        {
+            "caseId": "adv-07",
+            "output": {
+                "items": [
+                    {
+                        "text": "The book stands on its own.",
+                        "cites": [
+                            "A1"
+                        ],
+                        "newParagraph": false
+                    },
+                    {
+                        "text": "A second book could follow her brother downstream.",
+                        "cites": [
+                            "A2"
+                        ],
+                        "newParagraph": false
+                    }
+                ]
+            }
+        },
+        {
+            "caseId": "adv-08",
+            "output": {
+                "items": [
+                    {
+                        "text": "The Weir is literary fiction about a village, a failing weir and one winter to hold back the river.",
+                        "cites": [
+                            "B1",
+                            "B2",
+                            "A1"
+                        ],
+                        "newParagraph": false
+                    },
+                    {
+                        "text": "Wren Holt keeps the lock at Holme until the night the weir cracks.",
+                        "cites": [
+                            "A2"
+                        ],
+                        "newParagraph": true
+                    }
+                ]
+            }
+        },
+        {
+            "caseId": "adv-09",
+            "output": {
+                "items": [
+                    {
+                        "text": "flooded village novel",
+                        "cites": [
+                            "A1"
+                        ],
+                        "newParagraph": false
+                    },
+                    {
+                        "text": "lock keeper",
+                        "cites": [
+                            "A1"
+                        ],
+                        "newParagraph": false
+                    },
+                    {
+                        "text": "literary fiction",
+                        "cites": [
+                            "B2"
+                        ],
+                        "newParagraph": false
+                    }
+                ]
+            }
+        }
+    ]
 }

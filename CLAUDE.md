@@ -1523,7 +1523,12 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   rephrase prompt's is the smallest example), and a production gate on a
   real-model record unless the owner decides otherwise: reconcile and research
   have one; "Ask me this differently" runs in production without one (D17: it
-  only rewords a question), its record and hash pin held in CI. The judge
+  only rewords a question), its record and hash pin held in CI. SINCE
+  2026-12-18 every committed record but reconcile's and the packs' is a REAL
+  MODEL'S, from an Evals run, its `generator.id` `evals-run:<run id>` (never a
+  model name); so editing such a prompt, set or schema leaves production
+  without that feature (its gate refuses, `[startup] WARN`) until a new Evals
+  run passes and its record lands by pull request. The judge
   (`src/lib/evals/judge.ts`) grades the ungraded behaviours in the Evals
   workflow only; no product module imports it, and its pass bar is unset.
   Verdict caches that two module graphs (instrumentation and routes) both read
