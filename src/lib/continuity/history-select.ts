@@ -1,7 +1,7 @@
 /**
- * HISTORY SELECTION FOR AN OVERSIZED SUBJECT (reasoning roadmap I1). Pure. NOT WIRED INTO THE NIGHTLY JOB: the
- * production planner keeps its newest-first cut; this selector is reached only through `planNight`'s optional
- * `selectOversized` hook, which `continuity-check.ts` does not pass. Shadow mode (I3) is a later owner decision.
+ * HISTORY SELECTION FOR AN OVERSIZED SUBJECT (reasoning roadmap I1). Pure. THE LIVE PLAN of the nightly deep check
+ * since the owner's decision of 2026-12-18: `continuity-check.ts` passes it to `planNight` as `selectOversized`, so
+ * an oversized subject's call is chosen here rather than cut newest-first (the shadow mode, I3, was removed with it).
  *
  * When a subject holds more facts than one deep call carries, newest-first shows the newest `maxFacts` and never the
  * older fact a new one may contradict. This selector keeps the NEW facts (arrived after `changedSince`), then for

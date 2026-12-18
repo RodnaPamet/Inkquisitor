@@ -1952,7 +1952,12 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   `continuity-check` per book with a live fact newer than its `coveredThrough`)
   sweeps CLEARED flags, runs the rules over the whole book (bounded), then deep
   calls by `planNight`: at most `CONTINUITY_CALLS_PER_NIGHT` (2) of at most
-  `FACTS_PER_CALL_MAX` (100) facts, a subject's facts together, from a stored
+  `FACTS_PER_CALL_MAX` (100) facts, a subject's facts together (a subject past
+  one call — oversized — is chosen by the typed selector, `selectHistory` in
+  `history-select.ts`, since the owner's decision of 2026-12-18: the pass's new
+  facts, then the older facts each could contradict, then the newest of the
+  rest; the run's `metrics.selection` counts the witness pairs shown, never an
+  id), from a stored
   cursor (`kind:id`; never author text in a cursor), each call's worst case
   inside the ENFORCED per-call budget (cut, halved, else `CALL_OVER_BUDGET`),
   each charged to `chargeModelCalls`; the cursor is saved after every call.
