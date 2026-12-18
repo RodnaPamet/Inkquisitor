@@ -45,6 +45,10 @@
           {
             "elementId": "el-a1",
             "fieldKey": "role"
+          },
+          {
+            "elementId": "el-a1",
+            "fieldKey": "personal_stakes"
           }
         ],
         "mustNotContain": [
@@ -514,6 +518,10 @@
           {
             "elementId": "el-01",
             "fieldKey": "defining_traits"
+          },
+          {
+            "elementId": "el-01",
+            "fieldKey": "role"
           }
         ],
         "sceneTargets": [
