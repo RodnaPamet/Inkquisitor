@@ -28,6 +28,7 @@
         { "subject": "Wren", "predicate": "LOCATION", "mustContain": ["harrow weir"] },
         { "subject": "Wren", "predicate": "RELATIONSHIP", "mustContain": ["lock keeper"] }
       ],
+      "alsoAcceptedThreads": [{ "kind": "PROMISE", "mustContain": ["cross the river"] }],
       "expectRestated": [],
       "expectContradicted": [],
       "mustNotContradict": [],
@@ -314,10 +315,11 @@
       "bookNames": ["The Fire at Mill Lane", "Agnes Ward"],
       "existing": [],
       "expect": [
-        { "subject": "The Fire at Mill Lane", "predicate": "EVENT", "mustContain": ["burns down", "three workers"] }
+        { "subject": "The Fire at Mill Lane", "predicate": "EVENT", "mustContain": ["burns down"] }
       ],
       "alsoAccepted": [
-        { "subject": "The Fire at Mill Lane", "predicate": "LOCATION", "mustContain": ["mill lane"] }
+        { "subject": "The Fire at Mill Lane", "predicate": "LOCATION", "mustContain": ["mill lane"] },
+        { "subject": "The Fire at Mill Lane", "predicate": "EVENT", "mustContain": ["three workers"] }
       ],
       "expectRestated": [],
       "expectContradicted": [],

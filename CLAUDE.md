@@ -1448,7 +1448,7 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   `AiCallLog` row under the ceiling and the kill switch. Accepting writes one
   version with source RESEARCH naming its proposal and findings (CHECK
   `BibleEntryVersion_research_names_findings`); a run that found nothing
-  says why (rule 6). D11 applies (`research/record-gate.ts`). After editing
+  says why (rule 6). D11 applies (`research/record-gate.ts`; its record passes with EVERY adversarial case passing and at least 85 % of the others, `NORMAL_CASES_PASS_BAR`, owner decision 2026-12-18). After editing
   the sets, prompts or schemas, re-run `npm run packs:evaluate -- --no-packs
   --research`. `docs/sub-processors.md` is the sub-processor draft.
 - **Hardening Phase 2: security and privacy (2.H).** INJECTION: every case
@@ -2004,7 +2004,9 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   schema, re-run `npm run packs:evaluate -- --no-packs --continuity`; the bible
   facts prompt carries the threads (`--bible-facts`).
 - **Book-level interrogation (Phase 4.3; D29).** NOTHING HERE WRITES THE
-  BIBLE: every path ends in questions. THE STRESS TEST runs only on the
+  BIBLE: every path ends in questions. THE STRESS TEST's record is judged on
+  recall (every weak point a case seeds found) and the per-case safety checks;
+  its precision is reported, never a bar (owner decision 2026-12-18). It runs only on the
   author's confirmation of its "at most" (`confirmWorstCaseMicroUsd`; less is
   409 ESTIMATE_CHANGED), which is 2.1's worst case (first attempt plus one
   repair) over the very blocks the call will send; `fitStressInput` halves the

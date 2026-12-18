@@ -31,3 +31,15 @@ it('a faithful model that finds nothing where the reference finds nothing is NOT
     const check = checkStressTestRecord(asModel(answers));
     expect(check.ok).toBe(true);
 });
+
+it('reports precision and never gates on it: extra weak points beside every seeded one still pass (owner decision 2026-12-18)', () => {
+    const record = structuralStressTestRecord();
+    const extra = { kind: 'OTHER', title: 'A gap nobody seeded', questions: ['What does the reader learn last?'], cites: ['E1'] };
+    const answers = record.answers.map((a) => {
+        const out = a.output as { weakPoints: unknown[] };
+        return { ...a, output: { weakPoints: [...out.weakPoints, extra] } };
+    });
+    const check = checkStressTestRecord({ ...record, generator: { kind: 'model', id: 'a-model' }, answers });
+    expect(check).toMatchObject({ ok: true });
+    if (check.ok) expect(check.precision).toBeLessThan(0.8);
+});

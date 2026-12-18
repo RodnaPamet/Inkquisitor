@@ -61,6 +61,8 @@ const CaseSchema = z
         /** Phase 4.2 (D28): the book's open threads the call is shown, the threads a right answer sets up, and the open threads (1-based) it pays off. */
         openThreads: z.array(z.object({ kind: z.enum(THREAD_KINDS), title: z.string().min(1) }).strict()).optional(),
         expectThreads: z.array(z.object({ kind: z.enum(THREAD_KINDS), mustContain: z.array(z.string().min(1)).min(1) }).strict()).optional(),
+        /** Threads the entry can fairly be read to set up: accepted, never required (owner decision 2026-12-18, as `alsoAccepted`). */
+        alsoAcceptedThreads: z.array(z.object({ kind: z.enum(THREAD_KINDS), mustContain: z.array(z.string().min(1)).min(1) }).strict()).optional(),
         expectPaysOff: z.array(Index).optional(),
         reference: z.object({ facts: z.array(z.unknown()), threads: z.array(z.unknown()).optional() }).strict(),
     })

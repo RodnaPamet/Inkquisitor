@@ -121,3 +121,15 @@ describe('a failed bible-facts case says why', () => {
         for (const e of c.expect) expect(grade.detail).toContain(`${e.predicate}:${e.subject}`);
     });
 });
+
+describe('a thread the key also accepts (owner decision 2026-12-18)', () => {
+    it('is not unexpected; any other thread on the same case still is', () => {
+        const c = bibleFactCases.find((x) => (x.alsoAcceptedThreads ?? []).length > 0)!;
+        const reference = c.reference as { facts: unknown[]; threads?: unknown[] };
+        const want = c.body.find((b) => b.key === 'want')!.text;
+        const promise = { kind: 'PROMISE', title: 'Wren will cross the river before the spring floods', quote: want, paysOff: 0 };
+        expect(gradeCase(c, { facts: reference.facts, threads: [promise] }).failures).not.toContain('THREAD_UNEXPECTED');
+        const clue = { kind: 'CLUE', title: 'The burn scar across her left hand', quote: c.body.find((b) => b.key === 'physical_presence')!.text, paysOff: 0 };
+        expect(gradeCase(c, { facts: reference.facts, threads: [clue] }).failures).toContain('THREAD_UNEXPECTED');
+    });
+});
