@@ -98,3 +98,36 @@ refused by code, proposals by operation; the model's own declines).
   summary goes to the workflow's public step summary.
 - No bar changed. The sets gained accepted facts and the three fact prompts
   changed; their structural records were regenerated.
+
+## Third round (2026-12-18)
+
+Most failures in the third round were the validators refusing sound answers
+written in a shape they cannot check, so the prompts now ask for that shape.
+Where a set's own case was wrong, the set was corrected.
+
+- **Research.** Almost every finding was refused SUMMARY_UNSOURCED. The
+  findings prompt now says each claim and summary sentence is checked word by
+  word against the sources it cites: no framing of its own ("according to"),
+  and a summary may simply restate the claim. The fit prompt says the same of
+  values and scene notes, and spells a new element's name as a finding names
+  it. Versions `research-findings.2.6.1` and `research-fit.5.1.1`.
+- **Rephrase.** rp-07 and rp-10 were declined `NEEDS_ANOTHER_ELEMENT_FIRST`
+  correctly: the cases asked about fields whose `dependsOn` field was empty. The
+  set now stores those fields, and a test holds every case to its field's
+  `dependsOn`.
+- **Fact objects.** NOT_GROUNDED refusals came from an object the quote does
+  not hold ("swimming" for "never learned to swim", "baker" for "worked at the
+  bakery"). `FACT_OBJECT_RULE` asks for the quote's own words, in all three fact
+  prompts.
+- **Continuity.** cc-12's draft fact "lies on the coast" did contradict the
+  bible; the case now pairs two draft facts about the number of families, and
+  the grade prints what each case kept and refused.
+- **Stress test.** A Title Case label read as invented names (every capitalised
+  word past the first must be in the material). The prompt asks for sentence
+  case.
+- **Rounds summary.** cs-02 described a skipped field rather than naming it; the
+  summary names each targeted field by its key, in words.
+- **Materials.** A sentence naming the book's title cited only an answer; it
+  now cites the book block's tag too.
+
+The validators and the bars did not change.

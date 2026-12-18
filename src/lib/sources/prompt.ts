@@ -9,10 +9,10 @@
  * (`validate.ts`), and the author decides every fact (rule 1).
  */
 import { definePrompt, type AuthorDataBlock, type PromptTemplate } from '@/lib/ai/prompt';
-import { FACT_PREDICATE_GUIDE, FACT_QUOTE_RULE } from './predicate-guide';
+import { FACT_OBJECT_RULE, FACT_PREDICATE_GUIDE, FACT_QUOTE_RULE } from './predicate-guide';
 import { FACT_PREDICATES } from './vocabulary';
 
-export const EXTRACT_PROMPT_VERSION = 'source-facts.4.0.1';
+export const EXTRACT_PROMPT_VERSION = 'source-facts.4.0.2';
 export const EXTRACT_PROMPT_ID = 'sources.extract-facts';
 export const EXTRACT_PURPOSE = 'sources.extract-facts';
 
@@ -35,7 +35,7 @@ export const EXTRACT_PROMPT: Readonly<PromptTemplate> = definePrompt({
         '- One thing the passage states as true about a character, place, group, object or event: who someone is, what they want, how they look, where they are, what they can do, what happened.',
         `- Its predicate is one of: ${FACT_PREDICATES.join(', ')}. Use OTHER when none fits.`,
         '- subject: the name exactly as the passage (or a heading) writes it; a fact whose subject the text does not name is discarded. Use a "book-names" spelling only when the passage writes it that way. Never a pronoun.',
-        '- object: the other element or the value, in a few words; an empty string when there is none.',
+        FACT_OBJECT_RULE,
         '- statement: the fact as one plain sentence built from the quote\'s own words and the subject\'s name; no word the quote does not hold. Keep negation exactly as the passage has it ("never learned to swim" stays never; never "cannot swim").',
         FACT_QUOTE_RULE,
         '- storyTimeFrom and storyTimeTo: when in the story it holds, if the passage says ("the winter of 1203", "after the fire"); otherwise empty strings.',

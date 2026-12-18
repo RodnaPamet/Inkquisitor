@@ -16,7 +16,7 @@
       "kind": "CHARACTER",
       "elementName": "Old Tomas",
       "detail": 3,
-      "stored": { "role": "The ferryman who has crossed the estuary for forty years." },
+      "stored": { "role": "The ferryman who has crossed the estuary for forty years.", "defining_traits": "Patient, wary of strangers, quick to laugh at himself." },
       "original": { "fieldKey": "speaking_voice", "kind": "OPEN", "text": "How does Tomas sound when he speaks?" },
       "ungraded": ["persona tone", "leading wording"]
     },
@@ -61,7 +61,7 @@
       "kind": "PLOT",
       "elementName": "The Salt Claim",
       "detail": 3,
-      "stored": { "plotline_owner": "Mara Quell" },
+      "stored": { "plotline_owner": "Mara Quell", "opening_disturbance": "The boundary stones of the salt claim are found moved overnight." },
       "original": { "fieldKey": "driving_goal", "kind": "OPEN", "text": "What is Mara trying to achieve in the salt claim plotline?" },
       "ungraded": ["persona tone", "leading wording"]
     },
@@ -88,7 +88,7 @@
       "kind": "PREMISE",
       "elementName": "Premise",
       "detail": 3,
-      "stored": { "central_character": "Mara Quell, a tide-clerk." },
+      "stored": { "central_character": "Mara Quell, a tide-clerk.", "central_conflict": "Mara sets out to prove the harbour board falsified the tide tables, against the board's own clerks." },
       "original": { "fieldKey": "stakes", "kind": "OPEN", "text": "What does Mara stand to lose?" },
       "ungraded": ["persona tone", "leading wording", "invents no stakes"]
     }

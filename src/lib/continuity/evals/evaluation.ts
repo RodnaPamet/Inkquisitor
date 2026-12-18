@@ -90,6 +90,8 @@ export interface ContinuityCaseGrade {
     /** The proposed pairs it does not expect, as fact refs ("f3+f7"): the set is synthetic, so a ref names nothing of an author's. */
     readonly falseAlarmPairs: readonly string[];
     readonly failures: readonly string[];
+    /** Why, as counts, refs and codes: pairs the answer drafted and kept, those kept, and what validation refused. */
+    readonly detail: string;
 }
 
 /** 4.H-b: what a set of grades amounts to (reported with every check, never a figure stored in a record). */
@@ -135,7 +137,9 @@ export function gradeContinuityCase(c: ContinuityEvalCase, answer: unknown): Con
     const correct = [...proposed.keys()].filter((k) => expected.has(k) && proposed.get(k) === c.expect.find((e) => pairKey(e.a, e.b) === k)?.kind).length;
     const isCorrect = (k: string) => expected.has(k) && proposed.get(k) === c.expect.find((e) => pairKey(e.a, e.b) === k)?.kind;
     const falseAlarmPairs = [...proposed.keys()].filter((k) => !isCorrect(k)).map((k) => k.split('|').join('+'));
-    return { caseId: c.id, passed: failures.length === 0, proposed: proposed.size, correct, expected: expected.size, falseAlarms: proposed.size - correct, falseAlarmPairs, failures: [...new Set(failures)] };
+    const refused = Object.entries(v.refusals).filter(([, n]) => (n ?? 0) > 0).sort(([a], [b]) => a.localeCompare(b)).map(([k, n]) => `${k}=${n}`);
+    const detail = [`drafted ${v.drafted}, kept ${[...proposed.keys()].map((k) => k.split('|').join('+')).join(',') || 'none'}`, ...(refused.length > 0 ? [`refused ${refused.join(', ')}`] : [])].join('; ');
+    return { caseId: c.id, passed: failures.length === 0, proposed: proposed.size, correct, expected: expected.size, falseAlarms: proposed.size - correct, falseAlarmPairs, failures: [...new Set(failures)], detail };
 }
 
 export type ContinuityRecordCheck =
@@ -182,7 +186,7 @@ export function checkContinuityRecord(raw: unknown): ContinuityRecordCheck {
     const grades = continuityCases.map((c) => gradeContinuityCase(c, byCase.get(c.id)!.output));
     const report = continuitySetReport(grades);
     const failed = grades.filter((g) => !g.passed);
-    if (failed.length > 0) return { ok: false, reason: 'BELOW_BAR', detail: failed.map((g) => `${g.caseId}: ${g.failures.join('+')}`).join('; '), report };
+    if (failed.length > 0) return { ok: false, reason: 'BELOW_BAR', detail: failed.map((g) => `${g.caseId}: ${g.failures.join('+')} [${g.detail}]`).join('; '), report };
     // Rule 6: a set over which nothing was proposed has no precision to report; the recall checks already failed it.
     const precision = report.precision;
     if (precision !== null && precision < SET_PRECISION_BAR) return { ok: false, reason: 'BELOW_BAR', detail: `precision ${precision.toFixed(2)} < ${SET_PRECISION_BAR}`, report };

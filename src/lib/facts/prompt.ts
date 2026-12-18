@@ -26,11 +26,11 @@
  * 2.1 fences and guard-scans (rule 4).
  */
 import { definePrompt, type AuthorDataBlock, type PromptTemplate } from '@/lib/ai/prompt';
-import { FACT_PREDICATE_GUIDE } from '@/lib/sources/predicate-guide';
+import { FACT_OBJECT_RULE, FACT_PREDICATE_GUIDE } from '@/lib/sources/predicate-guide';
 import { FACT_PREDICATES } from '@/lib/sources/vocabulary';
 import { OPEN_THREADS_SHOWN_MAX, THREAD_KINDS } from '@/lib/continuity/vocabulary';
 
-export const BIBLE_FACTS_PROMPT_VERSION = 'bible-facts.4.2.1';
+export const BIBLE_FACTS_PROMPT_VERSION = 'bible-facts.4.2.2';
 export const BIBLE_FACTS_PROMPT_ID = 'facts.bible-extract';
 export const BIBLE_FACTS_PURPOSE = 'facts.bible-extract';
 
@@ -58,7 +58,8 @@ export const BIBLE_FACTS_PROMPT: Readonly<PromptTemplate> = definePrompt({
         '- One thing the entry states as true about its subject: who they are, what they want, how they look, where they are, what they can do, what happened, how they stand towards another element.',
         `- Its predicate is one of: ${FACT_PREDICATES.join(', ')}. Use OTHER when none fits.`,
         '- subject: a name from the "entry.subjects" block, exactly as it is written there. Never a pronoun, never anyone else.',
-        '- object: the other element or the value, in a few words; an empty string when there is none. Prefer a name from the "book-names" block when the entry means that element.',
+        FACT_OBJECT_RULE,
+        '- When the object is another element, prefer its name from the "book-names" block.',
         '- statement: the fact as one plain sentence about the subject, built from the quote\'s own words and the subject\'s name; no word the quote does not hold. Keep every concrete detail (names, numbers, places, objects) and keep negation exactly as the entry has it ("never learned to swim" stays never; never "cannot swim").',
         '- quote: the exact words of the entry that state the WHOLE fact, copied character for character from one line. The statement is checked against the quote (and the subject\'s name) alone, so every word the statement relies on must be inside it; quote the whole clause rather than a fragment. A quote the entry does not contain discards the fact.',
         '- storyTimeFrom and storyTimeTo: when in the story it holds, only if the entry says ("the winter of 1203", "after the fire"); otherwise empty strings. Never infer a time.',

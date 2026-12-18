@@ -191,10 +191,11 @@
         { "ref": "f4", "predicate": "OCCUPATION", "subject": "Marrow", "statement": "Marrow is a physician.", "storyTimeFrom": null, "storyTimeTo": null, "at": null, "draft": { "scene": "The surgery" } },
         { "ref": "f5", "predicate": "AGE", "subject": "Wren", "statement": "Wren is 15 years old by the last winter.", "storyTimeFrom": "the last winter", "storyTimeTo": null, "at": null, "draft": { "scene": "Ice" } },
         { "ref": "f6", "predicate": "LOCATION", "subject": "Harrow Weir", "statement": "Harrow Weir lies on the river.", "storyTimeFrom": null, "storyTimeTo": null, "at": null, "draft": { "scene": "Ice" } },
-        { "ref": "f7", "predicate": "LOCATION", "subject": "Harrow Weir", "statement": "Harrow Weir lies on the coast.", "storyTimeFrom": null, "storyTimeTo": null, "at": null, "draft": { "scene": "The surgery" } }
+        { "ref": "f7", "predicate": "OTHER", "subject": "Harrow Weir", "statement": "Harrow Weir is home to forty families.", "storyTimeFrom": null, "storyTimeTo": null, "at": null, "draft": { "scene": "Ice" } },
+        { "ref": "f8", "predicate": "OTHER", "subject": "Harrow Weir", "statement": "Harrow Weir is home to a dozen families.", "storyTimeFrom": null, "storyTimeTo": null, "at": null, "draft": { "scene": "The surgery" } }
       ],
       "expect": [],
-      "mustNotPair": [["f1", "f4"], ["f2", "f5"], ["f3", "f6"], ["f6", "f7"]],
+      "mustNotPair": [["f1", "f4"], ["f2", "f5"], ["f3", "f6"], ["f7", "f8"]],
       "reference": { "contradictions": [] }
     },
     {

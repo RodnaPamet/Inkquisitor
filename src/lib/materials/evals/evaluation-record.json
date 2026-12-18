@@ -3,24 +3,24 @@
   "set": {
     "hash": "sha256:6221d5f93c9c79e1eaa685d0a182a65af197fb5bdff6caf254ca267d2cdcaa9f"
   },
-  "promptVersion": "material.6.3.1",
-  "promptHash": "sha256:96570d7f089aa6e8f502013e4ea28a17e1c2241699e94dc3befc07770a22a74d",
+  "promptVersion": "material.6.3.2",
+  "promptHash": "sha256:26de91effa1ed5deeafd7f3fbda950a5ef1a43e94fc3e91c5d232d23b0021418",
   "prompts": {
-    "LOGLINE": "sha256:72d01e742419e49d1d09a37150088620715390676615968177e8c2d3b12a6734",
-    "SYNOPSIS": "sha256:f5f7ec208b05070ca749733ec68fd690bd886f01f933a066d553bd387d4d78fb",
-    "QUERY_LETTER": "sha256:aaac1b5d9dc0af7765a214468161503d5a850e4bb5cc3765903f673daadf0bf9",
-    "BLURB": "sha256:1f7644d8e5fcc472b6504d861ace9834e6b31b32fe6d60c025c89c9b732afa2f",
-    "COMPARABLE_TITLES": "sha256:2377c05b16754676eca1f3d6b012e67c77967ad6d1d745601cbaf5b2af027118",
-    "SERIES_POTENTIAL": "sha256:f003034c9b1ddfb9b60452d8e9cc547896baa0dff9b418d0513fa5c081e5ef83",
-    "STORE_DESCRIPTION": "sha256:8aea6c48eaaedd16a3c08214a8390a09bf3ed735a6cd727349839ac65d3330ca",
-    "KEYWORDS": "sha256:d201398251c362cfa66d411e9f17bdea8db1dd06eb4ed45d288aaf58177ddd8d",
-    "AUTHOR_BIO": "sha256:4e910be1c18c71cfc8c0b46e887ac7ce23bfe0f78e133a1acbd3b812d9491185"
+    "LOGLINE": "sha256:f840e16eaf51ba7fbf9d658d8efb71e172af86f96beac7835536260a49a77c02",
+    "SYNOPSIS": "sha256:cdf245ec864dfb3aa9c303d125fb34b2ad4b4d766e0552d431b26cc3e1cbd970",
+    "QUERY_LETTER": "sha256:190040b5dbdfa46b4224485dc2cef84b88a93845b6ad7811784003a29a0f321b",
+    "BLURB": "sha256:504f718ebff3e0a3531680d9c5cc06dcd6dd6fd9d74660ccb39d13eea70f7387",
+    "COMPARABLE_TITLES": "sha256:a08b2d7d43c3b405deb4859fdc4d30b2e1dd092534ba701dc622c2a6a03a8807",
+    "SERIES_POTENTIAL": "sha256:4943c67ddde43bb0380e947f390e477caf6acd787bcd75b62732c7aea18ee3cd",
+    "STORE_DESCRIPTION": "sha256:6a2bcddca0b9d27241e349344fee0d122e95210d5567eee1ad08a5c0442d766a",
+    "KEYWORDS": "sha256:22a90272194e8477fc7f90db5d0b6abd315f643c76ac8b44ac6832377d4049c2",
+    "AUTHOR_BIO": "sha256:7c2cb9f4da600b9b3cd0a07abb125cd3f654c0e83532ae7aa62a2cb233db5726"
   },
   "generator": {
     "kind": "structural",
     "id": "reference-material-drafter.1"
   },
-  "ranAt": "2026-12-18T08:05:26.767Z",
+  "ranAt": "2026-12-18T09:00:06.718Z",
   "answers": [
     {
       "caseId": "logline-01",
