@@ -19,7 +19,7 @@ import {
     pinsFor,
     PacksNotMountableError,
 } from '@/lib/interview/pack-mount';
-import { checkPackRecord, evalCasesOf, evaluatePack, gradeCase, PACK_EVAL_PASS_RATE, replayGenerator, runEvalCase, situationFrontier, type PackEvaluationRecord } from '@/lib/interview/pack-evaluation';
+import { checkPackRecord, evalCasesOf, evaluatePack, gradeCase, PACK_CASES_ALLOWED_TO_MISS, replayGenerator, runEvalCase, situationFrontier, type PackEvaluationRecord } from '@/lib/interview/pack-evaluation';
 import { structuralGenerator, STRUCTURAL_GENERATOR_ID } from '@/lib/interview/evals/structural-generator';
 import { QUESTION_PROMPT_VERSION } from '@/lib/interview/prompt';
 import { fakeGenerator } from '../../helpers/fake-question-generator';
@@ -214,7 +214,23 @@ describe('a record is graded by replaying it through the round engine', () => {
         expect(grades.some((g) => !g.passed)).toBe(true);
         const check = await checkPackRecord(record, packs.files['craft-character'], packs);
         expect(check).toMatchObject({ ok: false, reason: 'BELOW_THRESHOLD' });
-        expect(PACK_EVAL_PASS_RATE).toBe(1);
+    });
+
+    it('one case may miss and the pack still passes; a second miss fails it (owner decision 2026-12-18)', async () => {
+        expect(PACK_CASES_ALLOWED_TO_MISS).toBe(1);
+        const reworded = fakeGenerator({ mutate: (q) => ({ ...q, text: q.text.replace(/\?$/, ', as you see it?'), rationale: `${q.rationale} (model)` }) });
+        const wrong = fakeGenerator({ mutate: (q) => ({ ...q, targetsFieldKeys: ['arc'], text: q.text.replace(/\?$/, ', as you see it?') }) });
+        const name = 'craft-character';
+        const { record } = await evaluatePack(packs, name, reworded, { kind: 'model', id: 'evals-run:1' }, new Date(0));
+        const { record: wrongRecord, grades: wrongGrades } = await evaluatePack(packs, name, wrong, { kind: 'model', id: 'evals-run:1' }, new Date(0));
+        const missing = wrongGrades.filter((g) => !g.passed).map((g) => g.caseId);
+        expect(missing.length).toBeGreaterThanOrEqual(2);
+        const withMisses = (ids: string[]): PackEvaluationRecord => ({
+            ...record,
+            answers: record.answers.map((a) => (ids.includes(a.caseId) ? wrongRecord.answers.find((w) => w.caseId === a.caseId)! : a)),
+        });
+        expect(await checkPackRecord(withMisses([missing[0]]), packs.files[name], packs)).toMatchObject({ ok: true });
+        expect(await checkPackRecord(withMisses(missing.slice(0, 2)), packs.files[name], packs)).toMatchObject({ ok: false, reason: 'BELOW_THRESHOLD' });
     });
 
     it('a generator that fails every call fails: the pack fallback never counts as the generator’s coverage', async () => {

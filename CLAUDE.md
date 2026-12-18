@@ -1324,7 +1324,9 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   the load-time scan (`pack-text-scan.ts`) and its
   `evaluation-record.json` passes when REPLAYED through `produceRound` and
   graded against its `evals.json` (`pack-evaluation.ts`; a behaviour the engine CAUGHT — a dropped candidate, a stripped
-  recommendation — is reported, never failing, D11 as amended 2026-12-17; tied to the pack's
+  recommendation — is reported, never failing, D11 as amended 2026-12-17; at most ONE case a pack may
+  miss, `PACK_CASES_ALLOWED_TO_MISS`, owner decision 2026-12-18; scale labels on a kind that is not
+  SCALE are dropped, the question kept; tied to the pack's
   content hash, the set's hash and `QUESTION_PROMPT_VERSION`; its `generator`
   claim is checked, not believed: a structural record must be exactly what the
   structural generator reproduces, and a model record holding the structural

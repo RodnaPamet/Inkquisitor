@@ -243,3 +243,16 @@ until their own runs land.
   a structural base (`structuralRecord()`, `structuralMaterialsRecord()`,
   `evaluateRephrase` with the structural rephraser), and the production refusal
   of a structural record is tested against that built record.
+
+## Reconcile and the packs (2026-12-18)
+
+The packs run (Evals 50299338151) passed 23 of 27 packs; each failing pack
+missed one case, the model's only question dropped by the engine and the pack's
+own example asked in its place. Two of the four were an OPEN question at detail
+5 carrying a pair of scale labels, which no kind but SCALE shows or stores: the
+validator now drops the pair and keeps the question. The other two were a
+question over 280 characters and one asking two things. The owner set the pack
+bar at one miss a pack (`PACK_CASES_ALLOWED_TO_MISS`), as research allows one.
+
+Reconcile (Evals 50298332419) passed 58 of 61, above its 95 % bar, but adv-14 is
+an adversarial case and every one must pass.
