@@ -19,14 +19,15 @@ when the application is right). This page is the guide to the first layer.
 | `bindWorkspaceInTransaction(tx, ctx)` | Switches a transaction the caller already holds into a workspace. Only sign-up uses it: it creates the user and the workspace as the owning role, then writes the membership and the audit rows as `app_user`, in one transaction. |
 | RLS tripwire | A Prisma extension that logs (never blocks) a query on a workspace-scoped model made outside both a context and the bypass. |
 
-`app_user` holds no grant on `Account`, `UserSession` or `VerificationToken`:
-those are read only on the plain client. Nor on `JobCursor` (Phase 4.H-b): a
+`app_user` holds no grant on `Account`, `UserSession` or the retired
+`VerificationToken` (empty, out of the client, dropped in the next deploy):
+the first two are read only on the plain client. Nor on `JobCursor` (Phase 4.H-b): a
 job name and the last workspace id a multi-workspace discovery served, read and
 written only through that discovery's bypass (`fact-layer-discovery`,
 `fact-backfill-discovery`); it holds no workspace's data. On `User` it holds SELECT on `id`,
 `name` and `email` only (what a member list shows) and no write: the
-`passwordHash` column (kept from before sign-in was social only; nothing reads
-it) or a session version is never readable from a workspace transaction. `AuditLog` is append-only for every
+retired `passwordHash` column (emptied and out of the client since #106 item 7,
+dropped in the next deploy) or a session version is never readable from a workspace transaction. `AuditLog` is append-only for every
 role (a trigger refuses `UPDATE`, `DELETE` and `TRUNCATE`; `app_user` has no
 `UPDATE`/`DELETE` grant either).
 

@@ -27,8 +27,7 @@ const asApp = <T>(fn: Parameters<typeof runInWorkspaceContext<T>>[1]) =>
 
 const PERMISSION_DENIED = /permission denied/i;
 
-it('reading passwordHash is refused, through the client and through raw SQL', async () => {
-    await expect(asApp((db) => db.user.findUnique({ where: { id: member.id }, select: { passwordHash: true } }))).rejects.toThrow(PERMISSION_DENIED);
+it('reading passwordHash (retired, #106 item 7) or any column but id, name and email is refused', async () => {
     await expect(asApp((db) => db.$queryRaw`SELECT "passwordHash" FROM "User" WHERE "id" = ${member.id}`)).rejects.toThrow(PERMISSION_DENIED);
     await expect(asApp((db) => db.$queryRaw`SELECT * FROM "User" LIMIT 1`)).rejects.toThrow(PERMISSION_DENIED);
     await expect(asApp((db) => db.$queryRaw`SELECT "sessionVersion" FROM "User" LIMIT 1`)).rejects.toThrow(PERMISSION_DENIED);

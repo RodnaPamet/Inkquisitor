@@ -81,8 +81,8 @@ describe('the welcome email', () => {
         // The address is already proved: Settings has nothing to confirm.
         expect(await getAccountEmailStatus(userCtx(created.userId))).toEqual({ email, emailsOn: expect.any(Boolean) });
         expect((await prisma.user.findUniqueOrThrow({ where: { id: created.userId } })).emailVerified).not.toBeNull();
-        // No token of any kind was minted for it.
-        expect(await prisma.verificationToken.count({ where: { identifier: { contains: created.userId } } })).toBe(0);
+        // No token of any kind was minted for it (the retired table stays empty until it is dropped, #106 item 7).
+        expect(await prisma.$queryRaw<Array<{ n: bigint }>>`SELECT count(*) AS n FROM "VerificationToken"`).toEqual([{ n: BigInt(0) }]);
     });
 
     it('answers NO_ACCOUNT for an account that is gone, and a failed send fails the job', async () => {

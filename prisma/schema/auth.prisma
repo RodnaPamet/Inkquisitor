@@ -8,8 +8,8 @@
 //  sign-in (`src/lib/auth/**`, `src/auth.ts`), sign-up
 //  (`src/app-layer/usecases/sign-up.ts`) and the session tracker
 //  (`src/lib/security/session-tracker.ts`); app_user holds no grant on
-//  Account, VerificationToken or UserSession, and on User only SELECT
-//  of id, name and email (member lists) — no passwordHash, no write.
+//  Account or UserSession, and on User only SELECT of id, name and
+//  email (member lists) — no write.
 //  Workspace-scoped models live in workspace.prisma, audit.prisma and bible.prisma.
 // ─────────────────────────────────────────────────────────────────
 
@@ -18,16 +18,17 @@
 model User {
   id             String    @id @default(cuid())
   email          String    @unique
-  /// Set when a provider that vouches for the address (Google with
-  /// `email_verified`) signed this person in. NULL for a password-only
-  /// sign-up, whose address nobody has proved.
+  /// Set when a provider that vouches for the address signed this person in.
+  /// NULL only for an account from before sign-in was social only, whose
+  /// address nobody has proved (the first vouched sign-in claims it).
   emailVerified  DateTime?
   name           String?
   image          String?
-  /// bcrypt over the password itself, which is refused past 72 UTF-8 bytes
-  /// rather than truncated (`src/lib/auth/passwords.ts`). NULL for a
-  /// Google-only account.
-  passwordHash   String?
+  // The database still holds a "passwordHash" column, NULL on every row since
+  // migration 20261219160000 (#106 item 7, deploy 1 of 2): sign-in is social
+  // only (D44), so nothing reads or writes it and the client does not know it.
+  // Deploy 2 drops the column; until then a rollback to the release before
+  // still finds it.
   /// Bumped to sign out every session of the user at once; a JWT minted
   /// under a lower value is refused (`SessionRevokedError`).
   sessionVersion Int       @default(0)
@@ -125,17 +126,11 @@ model Account {
   @@index([userId])
 }
 
-/// Single-use tokens for email verification (the NextAuth shape). NOTHING
-/// WRITES IT: sign-in is social only (owner decision 2026-12-10, D44), so the
-/// provider proves an address and there is no verification email. The table
-/// stays because dropping it is a later deploy.
-model VerificationToken {
-  identifier String
-  token      String   @unique
-  expires    DateTime
-
-  @@unique([identifier, token])
-}
+// The database still holds a "VerificationToken" table, emptied by migration
+// 20261219160000 (#106 item 7, deploy 1 of 2): sign-in is social only (D44),
+// so there is no verification email and nothing reads or writes it. Deploy 2
+// drops it; until then it stays in GLOBAL_MODELS (src/lib/db/rls-tripwire.ts)
+// as a table the database holds.
 
 /// The operational record of one signed-in browser: one row per sign-in,
 /// verified on every JWT pass. A revoked or expired row makes the `jwt`
