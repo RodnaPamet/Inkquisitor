@@ -21,3 +21,12 @@ export const FACT_PREDICATE_GUIDE: readonly string[] = [
 /** How a fact's quote and statement go together, as the validators check them (`groundSentence` against the quote alone). */
 export const FACT_QUOTE_RULE =
     '- quote: the exact words that state the WHOLE fact, copied character for character. The statement is checked against the quote (and the subject\'s name) alone, so every word the statement relies on must be inside the quote; quote the whole clause rather than a fragment. A quote the text does not contain discards the fact.';
+
+/**
+ * How a fact's object is written. The validators ground the object with the
+ * statement, so a word the quote does not hold refuses the fact: the 2026-12-18
+ * runs lost "swimming" for "never learned to swim" and "baker" for "worked at the
+ * bakery" that way.
+ */
+export const FACT_OBJECT_RULE =
+    '- object: the other element or the value, in a few words taken from the quote as the text writes them ("swim", not "swimming"; "the bakery", not "baker"); an empty string when there is none.';

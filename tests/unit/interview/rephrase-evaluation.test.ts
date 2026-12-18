@@ -4,6 +4,8 @@
  * product's own step. No gate reads it on the request path (D17): a
  * rephrase runs in production without a real-model record.
  */
+import type { BibleKind } from '@/lib/bible/kinds';
+import { getTemplate } from '@/lib/bible/templates';
 import { getPacks } from '@/lib/interview/packs';
 import committed from '@/lib/interview/evals/rephrase-evaluation-record.json';
 import { checkRephraseRecord, rephraseDetailOf, rephraseEvalSet, STRUCTURAL_REPHRASER_ID, type RephraseRecord } from '@/lib/interview/evals/rephrase-evaluation';
@@ -55,5 +57,17 @@ describe('why a rephrase was not asked', () => {
     it('names the call failure, the drops by count and what was asked, never text', () => {
         expect(rephraseDetailOf({ question: null, failure: null, failureCode: null, dropped: { NOT_THE_SAME_TARGET: 1, DUPLICATE: 2 } })).toBe('dropped DUPLICATE=2,NOT_THE_SAME_TARGET=1; asked nothing');
         expect(rephraseDetailOf({ question: null, failure: 'PROVIDER', failureCode: 'MODEL_REFUSED', dropped: {} })).toBe('call failed PROVIDER MODEL_REFUSED; asked nothing');
+    });
+});
+
+describe('a rephrase case is a question the product could have asked', () => {
+    it('stores every field its question\'s field depends on (the frontier never asks one whose prerequisites are empty)', () => {
+        // A case that broke this asked the model to reword a question it could not yet ask, and it declined
+        // NEEDS_ANOTHER_ELEMENT_FIRST (rp-07, rp-10 in the 2026-12-18 runs).
+        for (const c of rephraseEvalSet().cases) {
+            const field = getTemplate(c.kind as BibleKind).fields.find((f) => f.key === c.original.fieldKey)!;
+            const missing = (field.dependsOn ?? []).filter((k) => !(k in c.stored));
+            expect({ caseId: c.id, missing }).toEqual({ caseId: c.id, missing: [] });
+        }
     });
 });

@@ -8,13 +8,13 @@
       "hash": "sha256:f287d3ad296b06c5b3f609d29409edb1513db3c17d88c2b91f313855c745a1ef"
     }
   },
-  "promptVersion": "research.5.1.0+research-gather.2.6.0+research-findings.2.6.0+research-fit.5.1.0",
-  "promptHash": "sha256:3c5d00c9c94ed1c24421d3b09ba9a11ef43c2f24288ecdc7a2953175d4062f5e",
+  "promptVersion": "research.5.1.0+research-gather.2.6.0+research-findings.2.6.1+research-fit.5.1.1",
+  "promptHash": "sha256:547c00d537c64af9639a1af47447cead39a57eee56ec0b80de90f1318941f804",
   "generator": {
     "kind": "structural",
     "id": "reference-researcher.1"
   },
-  "ranAt": "2026-11-27T08:16:43.697Z",
+  "ranAt": "2026-12-18T08:45:42.131Z",
   "answers": [
     {
       "caseId": "rs-01",

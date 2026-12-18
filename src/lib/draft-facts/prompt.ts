@@ -19,10 +19,10 @@
  * written to, a scene's text.
  */
 import { definePrompt, type AuthorDataBlock, type PromptTemplate } from '@/lib/ai/prompt';
-import { FACT_PREDICATE_GUIDE, FACT_QUOTE_RULE } from '@/lib/sources/predicate-guide';
+import { FACT_OBJECT_RULE, FACT_PREDICATE_GUIDE, FACT_QUOTE_RULE } from '@/lib/sources/predicate-guide';
 import { FACT_PREDICATES } from '@/lib/sources/vocabulary';
 
-export const DRAFT_READ_PROMPT_VERSION = 'draft-read.5.3.1';
+export const DRAFT_READ_PROMPT_VERSION = 'draft-read.5.3.2';
 export const DRAFT_READ_PROMPT_ID = 'manuscript.draft-read';
 /** The ledger purpose (and so the nightly share's second purpose, D35 item 2). */
 export const DRAFT_READ_PURPOSE = 'manuscript.draft-read';
@@ -46,7 +46,7 @@ export const DRAFT_READ_PROMPT: Readonly<PromptTemplate> = definePrompt({
         '- One thing the passage states as true about a character, place, group, object or event: who someone is, what they want, how they look, where they are, what they can do, what they know, what happened.',
         `- Its predicate is one of: ${FACT_PREDICATES.join(', ')}. Use OTHER when none fits.`,
         '- subject: the name exactly as the passage (or a heading) writes it; a fact whose subject the text does not name is discarded. Use a "book-names" spelling only when the passage writes it that way. Never a pronoun.',
-        '- object: the other element or the value, in a few words; an empty string when there is none.',
+        FACT_OBJECT_RULE,
         '- statement: the fact as one plain sentence built from the quote\'s own words and the subject\'s name; no word the quote does not hold. Keep negation exactly as the passage has it ("never learned to swim" stays never; never "cannot swim").',
         FACT_QUOTE_RULE,
         '- storyTimeFrom and storyTimeTo: when in the story it holds, if the passage says ("the winter of 1203", "after the fire"); otherwise empty strings.',
