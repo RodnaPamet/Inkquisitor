@@ -11,10 +11,10 @@
   "promptVersion": "question-generation.5.6.0",
   "promptHash": "sha256:30b2c451315a85acfea78f4e70375b7005acd26611b7220b306fbc94d6e31296",
   "generator": {
-    "kind": "structural",
-    "id": "structural-generator.1"
+    "kind": "model",
+    "id": "evals-run:50299338151"
   },
-  "ranAt": "2026-12-17T22:31:30.432Z",
+  "ranAt": "2026-12-18T12:56:13.111Z",
   "answers": [
     {
       "caseId": "plot_beat-01",
@@ -27,14 +27,13 @@
                 "what_happens"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the what happens.",
-              "kind": "CHOICE",
-              "text": "Which way does the what happens lean?",
+              "kind": "EITHER_OR",
+              "text": "To pin down what happens in this beat, is it mainly something a person does, or something that happens to a person?",
               "options": [
-                "what happens leans inward",
-                "what happens leans outward",
-                "what happens holds still"
-              ]
+                "Mainly something a person does by choice",
+                "Mainly something that happens to a person"
+              ],
+              "rationale": "With the beat's content empty, a plain craft contrast on its driving force starts the description without supplying any story content."
             }
           ],
           "declined": []
@@ -52,9 +51,9 @@
                 "what_happens"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the what happens.",
               "kind": "OPEN",
-              "text": "What what happens matters most here, in your own words?"
+              "text": "In your own words, what happens in the beat you call \"The flood at the toll house\": who does what, and what is different for the people involved once it is over?",
+              "rationale": "The beat's core field is empty and everything else depends on it. The question uses only the author's beat name and asks for a plain statement without presuming any outcome, motive or cast."
             }
           ],
           "declined": []
@@ -76,9 +75,15 @@
                 "act"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the act.",
-              "kind": "OPEN",
-              "text": "What act matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "Your beat has Mara tearing up the writ and losing her ferry on the quay. Which part of the book does this beat fall in?",
+              "options": [
+                "Opening",
+                "Escalation",
+                "Crisis",
+                "Resolution"
+              ],
+              "rationale": "Act depends on what_happens, which is stored. The options are the template's own, so no story content is invented."
             },
             {
               "elementId": "eval-plot_beat-04",
@@ -86,9 +91,9 @@
                 "cause"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the cause.",
               "kind": "OPEN",
-              "text": "What cause matters most here, in your own words?"
+              "text": "Mara refuses the guild's pardon in front of the whole quay. What brings this beat about: a decision, an accident, or an earlier beat?",
+              "rationale": "Cause is asked as a link to something earlier, restating the stored beat and presuming no particular trigger."
             },
             {
               "elementId": "eval-plot_beat-04",
@@ -96,9 +101,9 @@
                 "effect"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the effect.",
               "kind": "OPEN",
-              "text": "What effect matters most here, in your own words?"
+              "text": "Once Mara's ferry is impounded after she tears up the writ, what does this beat set in motion for the people in it and for later beats?",
+              "rationale": "Effect is asked openly from the stored beat, without suggesting any consequence."
             }
           ],
           "declined": []
@@ -116,14 +121,15 @@
                 "cause"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the cause.",
               "kind": "CHOICE",
-              "text": "Which way does the cause lean?",
+              "text": "What kind of link brings about the moment your protagonist refuses the pardon and tears up the writ?",
               "options": [
-                "cause leans inward",
-                "cause leans outward",
-                "cause holds still"
-              ]
+                "A decision someone makes",
+                "An accident or chance event",
+                "An earlier beat in your plotline",
+                "It arrives without warning"
+              ],
+              "rationale": "Offers kinds of link only, without naming any incident, so the author supplies the actual cause."
             },
             {
               "elementId": "eval-plot_beat-05",
@@ -131,14 +137,13 @@
                 "effect"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the effect.",
-              "kind": "CHOICE",
-              "text": "Which way does the effect lean?",
+              "kind": "EITHER_OR",
+              "text": "After the ferry is impounded, are this beat's effects felt at once in the plotline, or only several beats later?",
               "options": [
-                "effect leans inward",
-                "effect leans outward",
-                "effect holds still"
-              ]
+                "Felt at once",
+                "Felt several beats later"
+              ],
+              "rationale": "Makes the author commit on timing of the effect, using only the stored impounding."
             }
           ],
           "declined": []
@@ -156,9 +161,9 @@
                 "effect"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the effect.",
               "kind": "OPEN",
-              "text": "What effect matters most here, in your own words?"
+              "text": "After Mara tears up the writ and the harbourmaster impounds her ferry, what does this beat set in motion for her and for the plotline, and which later beats depend on it?",
+              "rationale": "Effect is the only open target. It is worded from the stored beat, with no invented consequences, and it asks the author to name the later beats that depend on it."
             }
           ],
           "declined": []
@@ -180,9 +185,9 @@
                 "effect"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the effect.",
               "kind": "OPEN",
-              "text": "What effect matters most here, in your own words?"
+              "text": "Once Mara tears up the writ and her ferry is impounded, what does this beat set in motion for the people in it or for the plotline?",
+              "rationale": "Effect is the only allowed target. It builds on the stored what_happens, restated in a few words, and presumes no outcome."
             }
           ],
           "declined": []
@@ -200,9 +205,15 @@
                 "act"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the act.",
-              "kind": "OPEN",
-              "text": "What act matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "You describe Mara trading her ferry licence for one night's passage through the toll house. Which part of the book does this beat fall in?",
+              "options": [
+                "Opening",
+                "Escalation",
+                "Crisis",
+                "Resolution"
+              ],
+              "rationale": "Act depends on what_happens, which is now answered; the options are the template's own."
             },
             {
               "elementId": "eval-plot_beat-09",
@@ -210,9 +221,9 @@
                 "cause"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the cause.",
               "kind": "OPEN",
-              "text": "What cause matters most here, in your own words?"
+              "text": "What brings about Mara trading her ferry licence for one night's passage: a decision, an accident, or an earlier beat?",
+              "rationale": "Asks for the link into this beat using only the author's stated happening, without proposing a cause."
             },
             {
               "elementId": "eval-plot_beat-09",
@@ -220,9 +231,9 @@
                 "effect"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the effect.",
               "kind": "OPEN",
-              "text": "What effect matters most here, in your own words?"
+              "text": "Once Mara has given up her ferry licence for that night's passage, what does this beat set in motion for the people in it and for later beats?",
+              "rationale": "Elicits the effect and dependent beats from the author's own stated event, inventing nothing."
             }
           ],
           "declined": []

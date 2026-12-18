@@ -11,10 +11,10 @@
   "promptVersion": "question-generation.5.6.0",
   "promptHash": "sha256:30b2c451315a85acfea78f4e70375b7005acd26611b7220b306fbc94d6e31296",
   "generator": {
-    "kind": "structural",
-    "id": "structural-generator.1"
+    "kind": "model",
+    "id": "evals-run:50299338151"
   },
-  "ranAt": "2026-12-17T22:31:29.867Z",
+  "ranAt": "2026-12-18T12:55:08.378Z",
   "answers": [
     {
       "caseId": "premise-01",
@@ -27,14 +27,15 @@
                 "central_character"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the central character.",
               "kind": "CHOICE",
-              "text": "Which way does the central character lean?",
+              "text": "What kind of figure sits at the centre of your story?",
               "options": [
-                "central character leans inward",
-                "central character leans outward",
-                "central character holds still"
-              ]
+                "One person carrying the trouble alone",
+                "Two people sharing the lead",
+                "A small group in one shared predicament",
+                "A person-like being rather than a human"
+              ],
+              "rationale": "Foundation field with nothing stored; a craft-level pick about the kind of figure avoids supplying any character content."
             },
             {
               "elementId": "eval-premise-01",
@@ -42,14 +43,13 @@
                 "starting_situation"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the starting situation.",
-              "kind": "CHOICE",
-              "text": "Which way does the starting situation lean?",
+              "kind": "EITHER_OR",
+              "text": "When your story opens, is your central character's life settled or already under strain?",
               "options": [
-                "starting situation leans inward",
-                "starting situation leans outward",
-                "starting situation holds still"
-              ]
+                "Settled, for now",
+                "Already under strain"
+              ],
+              "rationale": "A plain craft contrast that lets the author commit to how things stand at the start without inventing any story detail."
             }
           ],
           "declined": []
@@ -67,9 +67,9 @@
                 "central_character"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the central character.",
               "kind": "OPEN",
-              "text": "What central character matters most here, in your own words?"
+              "text": "Who is your story chiefly about, in the short phrase you would use to introduce them to someone who has never heard of your book?",
+              "rationale": "Nothing is stored yet, so this asks for the central character in the author's own short phrase, leaving the full profile to the character entry."
             },
             {
               "elementId": "eval-premise-02",
@@ -77,9 +77,9 @@
                 "starting_situation"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the starting situation.",
               "kind": "OPEN",
-              "text": "What starting situation matters most here, in your own words?"
+              "text": "How do things stand for your central character on the day the story opens, before any trouble begins, and what in that situation feels settled or already under strain?",
+              "rationale": "Asks for the starting situation in the author's own words without presuming any events, and allows several paragraphs of reply."
             }
           ],
           "declined": []
@@ -97,9 +97,13 @@
                 "stakes"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the stakes.",
-              "kind": "OPEN",
-              "text": "What stakes matters most here, in your own words?"
+              "kind": "EITHER_OR",
+              "text": "If Ines fails to stop the handover of the patient records, is the heaviest loss hers, or does it fall on the people around her?",
+              "options": [
+                "The heaviest loss is hers",
+                "The heaviest loss falls on the people around her"
+              ],
+              "rationale": "Stakes depend on the stored conflict. This makes the author commit to whose loss weighs most, without supplying any loss. No recommendation, since the author has not stated whose loss is heavier."
             }
           ],
           "declined": []
@@ -121,9 +125,17 @@
                 "central_conflict"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the central conflict.",
               "kind": "OPEN",
-              "text": "What central conflict matters most here, in your own words?"
+              "text": "Mara is three months from her guild examination and has never been allowed past the delta: what stands against her once the story begins, and what keeps her from simply walking away from it?",
+              "scaleLabels": {
+                "low": "x",
+                "high": "y"
+              },
+              "recommendationBasis": {
+                "fieldKeys": [],
+                "answerIds": []
+              },
+              "rationale": "Central conflict is the only allowed target; its prerequisites are stored. The wording relies only on the author's stored values and presumes no kind of opposition."
             }
           ],
           "declined": []
@@ -141,14 +153,13 @@
                 "story_question"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the story question.",
-              "kind": "CHOICE",
-              "text": "Which way does the story question lean?",
+              "kind": "EITHER_OR",
+              "text": "Is the question your reader waits on whether Bastien keeps his father and home, or what he must do to keep them?",
               "options": [
-                "story question leans inward",
-                "story question leans outward",
-                "story question holds still"
-              ]
+                "Whether he keeps his father and home",
+                "What he must do to keep them"
+              ],
+              "rationale": "Story question rests on stored conflict and stakes; this makes the author commit between two directions built from their own material, without supplying content.[1]"
             }
           ],
           "declined": []
@@ -166,9 +177,9 @@
                 "story_question"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the story question.",
               "kind": "OPEN",
-              "text": "What story question matters most here, in your own words?"
+              "text": "Given that the councils may burn every hive unless Hallie proves the blight is not her doing, and that she risks her standing and her hidden independence, what one question must your ending close for the reader?",
+              "rationale": "Story question rests on stored conflict and stakes; asks the author to phrase it as a question the ending must close, without supplying content."
             }
           ],
           "declined": []
@@ -186,9 +197,9 @@
                 "central_conflict"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the central conflict.",
               "kind": "OPEN",
-              "text": "What central conflict matters most here, in your own words?"
+              "text": "Once the trouble begins on this last voyage, what stands against Ayo, in up to three sentences?",
+              "rationale": "The central character and starting situation are settled, so the conflict is now in reach. This asks only what opposes her. Why she cannot walk away can be asked separately later."
             }
           ],
           "declined": []
@@ -210,9 +221,9 @@
                 "central_conflict"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the central conflict.",
               "kind": "OPEN",
-              "text": "What central conflict matters most here, in your own words?"
+              "text": "Once the trouble begins, what stands against your central character, in whatever form you picture it, as far as you have it so far, described in a paragraph of your own words?",
+              "rationale": "The author handed the starting situation back, but it is settled for now. The conflict can be approached in neutral terms by asking only what opposes the central character, without presuming its shape and without inventing anything."
             }
           ],
           "declined": []
@@ -230,9 +241,9 @@
                 "central_character"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the central character.",
               "kind": "OPEN",
-              "text": "What central character matters most here, in your own words?"
+              "text": "Who is your story chiefly about, in the short phrase you would use to introduce them?",
+              "rationale": "The central character is empty and is the first field the others rest on. An open question avoids presuming a kind of figure."
             }
           ],
           "declined": []
@@ -250,9 +261,9 @@
                 "story_question"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the story question.",
               "kind": "OPEN",
-              "text": "What story question matters most here, in your own words?"
+              "text": "Given that Piet risks his sister's place at the care home and his own freedom, what one question should a reader keep reading to see settled, put as a question your ending must close?",
+              "rationale": "The story question rests on the stored conflict and the stakes the author just gave. This asks for it in the author's own words, without proposing any wording.  "
             }
           ],
           "declined": []
@@ -270,9 +281,15 @@
                 "central_character"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the central character.",
               "kind": "OPEN",
-              "text": "What central character matters most here, in your own words?"
+              "text": "Your summary centres on a retired ferry pilot, so how would you introduce the person your story is chiefly about in one short phrase?",
+              "recommendedAnswer": "Oskar Lind, a retired ferry pilot on a Baltic island",
+              "recommendationBasis": {
+                "fieldKeys": [],
+                "answerIds": [],
+                "summary": true
+              },
+              "rationale": "The central character field is empty; the summary names the figure, so the author can confirm or reshape it in their own words."
             },
             {
               "elementId": "eval-premise-13",
@@ -280,9 +297,9 @@
                 "starting_situation"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the starting situation.",
               "kind": "OPEN",
-              "text": "What starting situation matters most here, in your own words?"
+              "text": "How do things stand for your central character on the day the story opens, before the trouble begins?",
+              "rationale": "The starting situation is empty and asked in neutral terms so the author supplies the details."
             }
           ],
           "declined": []
@@ -300,9 +317,15 @@
                 "central_character"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the central character.",
               "kind": "OPEN",
-              "text": "What central character matters most here, in your own words?"
+              "text": "Your summary centres on a court interpreter who distrusts the witness she translates for. In the short phrase you would use to introduce her, who is your story chiefly about?",
+              "recommendedAnswer": "Teodora Reis, a court interpreter in Lisbon",
+              "recommendationBasis": {
+                "fieldKeys": [],
+                "answerIds": [],
+                "summary": true
+              },
+              "rationale": "Central character is empty; the summary names the person, so the author can confirm or reshape it in their own short phrase."
             },
             {
               "elementId": "eval-premise-14",
@@ -310,9 +333,9 @@
                 "starting_situation"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the starting situation.",
               "kind": "OPEN",
-              "text": "What starting situation matters most here, in your own words?"
+              "text": "Your summary says the trial opens on Monday. How do things stand for your protagonist on the day the story opens, before the trouble begins?",
+              "rationale": "Starting situation is empty; the question asks for the author's own account of the opening state without presuming any detail beyond the stated Monday trial."
             }
           ],
           "declined": []
@@ -330,9 +353,9 @@
                 "central_character"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the central character.",
               "kind": "OPEN",
-              "text": "What central character matters most here, in your own words?"
+              "text": "Your summary describes a beekeeper in the Pyrenees; in the short phrase you would use to introduce them, who is your story chiefly about?",
+              "rationale": "The central character is not stored as a field value; the summary only gives context, so ask for the short form in the author's own words."
             },
             {
               "elementId": "eval-premise-15",
@@ -340,9 +363,9 @@
                 "starting_situation"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the starting situation.",
               "kind": "OPEN",
-              "text": "What starting situation matters most here, in your own words?"
+              "text": "How do things stand for your central character on the day the story opens, before any trouble begins?",
+              "rationale": "The starting situation is empty and has no prerequisites; the question keeps clear of the conflict and presumes nothing beyond the author's summary."
             }
           ],
           "declined": []

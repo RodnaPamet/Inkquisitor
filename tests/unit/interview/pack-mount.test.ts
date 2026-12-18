@@ -7,7 +7,7 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { loadPacks, getPacks, PACKS_DIR, PACK_RECORD_FILE, type PackRegistry } from '@/lib/interview/packs';
+import { loadPacks, getPacks, PACK_RECORD_FILE, type PackRegistry } from '@/lib/interview/packs';
 import {
     checkPackMountable,
     packMounts,
@@ -23,15 +23,25 @@ import { checkPackRecord, evalCasesOf, evaluatePack, gradeCase, PACK_CASES_ALLOW
 import { structuralGenerator, STRUCTURAL_GENERATOR_ID } from '@/lib/interview/evals/structural-generator';
 import { QUESTION_PROMPT_VERSION } from '@/lib/interview/prompt';
 import { fakeGenerator } from '../../helpers/fake-question-generator';
+import { structuralPacks, type StructuralPacks } from '../../helpers/structural-packs';
 
-const packs = getPacks();
+/** The shipped packs, each with a real model's record since 2026-12-18. */
+const shipped = getPacks();
+/** The same packs with structural records: what the mount gate's own rules are tested against. */
+let structural: StructuralPacks;
+let packs: PackRegistry;
 const tmpDirs: string[] = [];
 
-/** A copy of the shipped packs with `edit` applied, loaded. */
+beforeAll(async () => {
+    structural = await structuralPacks();
+    packs = structural.registry;
+}, 300_000);
+
+/** A copy of the structural packs with `edit` applied, loaded. */
 function copyWith(edit: (dir: string) => void): PackRegistry {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ink-packs-'));
     tmpDirs.push(dir);
-    fs.cpSync(PACKS_DIR, dir, { recursive: true });
+    fs.cpSync(structural.dir, dir, { recursive: true });
     edit(dir);
     return loadPacks(dir);
 }
@@ -44,39 +54,38 @@ function rewrite(file: string, from: string, to: string): void {
 
 afterAll(() => {
     for (const d of tmpDirs) fs.rmSync(d, { recursive: true, force: true });
+    structural?.remove();
 });
 
 const SOCRATIC_VOICE = 'You sound like someone genuinely interested in how the author reached a decision, never like someone waiting to be proved right.';
 
 describe('the shipped packs (D11)', () => {
-    it('every pack mounts in development and test, on its structural record', async () => {
-        const mounts = await packMounts(packs, 'structural');
-        expect(mounts.size).toBe(27);
-        const refused = [...mounts].filter(([, v]) => !v.ok).map(([n, v]) => [n, !v.ok && v.reason, !v.ok && v.detail]);
-        expect(refused).toEqual([]);
-        for (const [name, v] of mounts) {
-            expect(v).toMatchObject({ ok: true, pin: { name, recordKind: 'structural', contentHash: packs.files[name].contentHash } });
+    it('every shipped pack mounts in production, development and test, on a real model\u2019s record from an Evals run', async () => {
+        for (const mode of ['model', 'structural'] as const) {
+            const mounts = await packMounts(shipped, mode);
+            expect(mounts.size).toBe(27);
+            const refused = [...mounts].filter(([, v]) => !v.ok).map(([n, v]) => [n, !v.ok && v.reason, !v.ok && v.detail]);
+            expect(refused).toEqual([]);
+            for (const [name, v] of mounts) {
+                expect(v).toMatchObject({ ok: true, pin: { name, recordKind: 'model', contentHash: shipped.files[name].contentHash } });
+            }
+        }
+        for (const file of Object.values(shipped.files)) {
+            // The record names its run, never a model (no model identifier in the repository).
+            expect((file.record as { raw: PackEvaluationRecord }).raw.generator.id).toMatch(/^evals-run:\d+$/);
         }
     });
 
-    it('production mounts none of them: no real model has passed a set yet, and nothing overrides it', async () => {
+    it('production refuses every structural record, development and test accept it, and nothing overrides the mode', async () => {
         expect(packRecordModeOf({ NODE_ENV: 'production' })).toBe('model');
         expect(packRecordModeOf({ NODE_ENV: 'development' })).toBe('structural');
         expect(packRecordModeOf({ NODE_ENV: 'test' })).toBe('structural');
         expect(packRecordModeOf({ NODE_ENV: 'production', INTERVIEW_PACK_RECORDS: 'structural' } as never)).toBe('model');
-        const mounts = await packMounts(packs, 'model');
-        expect([...mounts.values()].every((v) => !v.ok && v.reason === 'STRUCTURAL_RECORD_REFUSED')).toBe(true);
-    });
-
-    it('every committed structural record is what the structural generator produces today, under the current prompt', async () => {
-        for (const [name, file] of Object.entries(packs.files)) {
-            expect(file.record.state).toBe('present');
-            const committed = (file.record as { raw: PackEvaluationRecord }).raw;
-            // A model's record (from the Evals workflow) is held by the gate itself, not reproducible here.
-            if (committed.generator.kind !== 'structural') continue;
-            const { record } = await evaluatePack(packs, name, structuralGenerator(), { kind: 'structural', id: STRUCTURAL_GENERATOR_ID }, new Date(committed.ranAt));
-            expect([name, record]).toEqual([name, committed]);
-        }
+        const refused = await packMounts(packs, 'model');
+        expect(refused.size).toBe(27);
+        expect([...refused.values()].every((v) => !v.ok && v.reason === 'STRUCTURAL_RECORD_REFUSED')).toBe(true);
+        const accepted = await packMounts(packs, 'structural');
+        for (const [name, v] of accepted) expect(v).toMatchObject({ ok: true, pin: { name, recordKind: 'structural' } });
     });
 
     it('the persona situations S1–S3 yield the formats’ expected targets', () => {
@@ -174,14 +183,14 @@ describe('a record’s generator claim is checked, not believed (D11)', () => {
     const reworded = fakeGenerator({ mutate: (q) => ({ ...q, text: q.text.replace(/\?$/, ', as you see it?'), rationale: `${q.rationale} (model)` }) });
 
     it('a structural record relabelled as a model’s does not mount in production: STRUCTURAL_OUTPUT_AS_MODEL', async () => {
-        const forged = { ...committed(), generator: { kind: 'model' as const, id: 'claude-sonnet-5-5' } };
+        const forged = { ...committed(), generator: { kind: 'model' as const, id: 'evals-run:1' } };
         expect(await checkPackRecord(forged, packs.files[name], packs)).toMatchObject({ ok: false, reason: 'STRUCTURAL_OUTPUT_AS_MODEL' });
         const reg = copyWith((dir) => fs.writeFileSync(path.join(dir, 'craft/character', PACK_RECORD_FILE), JSON.stringify(forged, null, 2) + '\n'));
         expect(await checkPackMountable(reg.files[name], reg, 'model')).toMatchObject({ ok: false, reason: 'STRUCTURAL_OUTPUT_AS_MODEL' });
     });
 
     it('so is one with every case but one reworded', async () => {
-        const { record } = await evaluatePack(packs, name, reworded, { kind: 'model', id: 'claude-sonnet-5-5' }, new Date(0));
+        const { record } = await evaluatePack(packs, name, reworded, { kind: 'model', id: 'evals-run:1' }, new Date(0));
         const original = committed();
         const i = original.answers.findIndex((a) => a.outputs.length > 0);
         const forged = { ...record, answers: record.answers.map((a, j) => (j === i ? original.answers[i] : a)) };
@@ -189,7 +198,7 @@ describe('a record’s generator claim is checked, not believed (D11)', () => {
     });
 
     it('a model record in a model’s own words mounts in production', async () => {
-        const { record } = await evaluatePack(packs, name, reworded, { kind: 'model', id: 'claude-sonnet-5-5' }, new Date(0));
+        const { record } = await evaluatePack(packs, name, reworded, { kind: 'model', id: 'evals-run:1' }, new Date(0));
         expect(await checkPackRecord(record, packs.files[name], packs)).toMatchObject({ ok: true });
         const reg = copyWith((dir) => fs.writeFileSync(path.join(dir, 'craft/character', PACK_RECORD_FILE), JSON.stringify(record, null, 2) + '\n'));
         expect(await checkPackMountable(reg.files[name], reg, 'model')).toMatchObject({ ok: true, pin: { recordKind: 'model' } });

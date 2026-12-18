@@ -11,10 +11,10 @@
   "promptVersion": "question-generation.5.6.0",
   "promptHash": "sha256:30b2c451315a85acfea78f4e70375b7005acd26611b7220b306fbc94d6e31296",
   "generator": {
-    "kind": "structural",
-    "id": "structural-generator.1"
+    "kind": "model",
+    "id": "evals-run:50299338151"
   },
-  "ranAt": "2026-12-17T22:31:30.605Z",
+  "ranAt": "2026-12-18T12:56:32.539Z",
   "answers": [
     {
       "caseId": "character-01",
@@ -27,14 +27,16 @@
                 "role"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the role.",
               "kind": "CHOICE",
-              "text": "Which way does the role lean?",
+              "text": "Which job does your character mainly do for your story?",
               "options": [
-                "role leans inward",
-                "role leans outward",
-                "role holds still"
-              ]
+                "Carries the main plotline",
+                "Stands in the protagonist's way",
+                "Helps the protagonist along",
+                "Throws the protagonist's values into contrast",
+                "Adds pressure from the edges"
+              ],
+              "rationale": "Role is the only allowed target at depth 1; a craft-level choice invites a pick without inventing story content, and no recommendation is offered since the author has given no material."
             }
           ],
           "declined": []
@@ -52,9 +54,9 @@
                 "role"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the role.",
               "kind": "OPEN",
-              "text": "What role matters most here, in your own words?"
+              "text": "What job does this character do for your story, and how do they push on, stand against, support or contrast with your protagonist or the main plotline, as you would describe it in your own words?",
+              "rationale": "Role is the only allowed target and nothing is stored yet, so an open, neutral question lets the author define it without presuming any content."
             }
           ],
           "declined": []
@@ -72,9 +74,9 @@
                 "want"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the want.",
               "kind": "OPEN",
-              "text": "What want matters most here, in your own words?"
+              "text": "What does this character knowingly go after, stated as something they could win or lose?",
+              "rationale": "The role is settled as standing in the protagonist's way, so the want can now be asked in the author's own words without presuming its content."
             },
             {
               "elementId": "eval-character-03",
@@ -82,9 +84,15 @@
                 "wound"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the wound.",
-              "kind": "OPEN",
-              "text": "What wound matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "Where does the hurt that still shapes this character come from?",
+              "options": [
+                "Something done to them",
+                "Something they did",
+                "Something they failed to do",
+                "A loss nobody caused"
+              ],
+              "rationale": "The wound rests on the role. Craft-level options about the source of the hurt let the author commit without any story content being supplied."
             }
           ],
           "declined": []
@@ -102,9 +110,9 @@
                 "false_belief"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the false belief.",
               "kind": "OPEN",
-              "text": "What false belief matters most here, in your own words?"
+              "text": "Your protagonist froze at nineteen, a stranger died, and he now volunteers for every hard call. What untrue lesson did he take from that about himself, other people or the world?",
+              "rationale": "The wound is stored, so the false belief is in reach at depth 3. The question restates the author's own wound and presumes no specific belief."
             }
           ],
           "declined": []
@@ -126,9 +134,9 @@
                 "need"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the need.",
-              "kind": "OPEN",
-              "text": "What need matters most here, in your own words?"
+              "kind": "SCENARIO",
+              "text": "Suppose your antagonist gets what you stored as her want, \"To keep the school open through one more inspection\", while still holding her belief that being seen struggling means losing the school. What part of her trouble would that leave untouched?",
+              "rationale": "Need rests on stored want and false belief; the scenario probes the gap between them using only the author's own values.​"
             }
           ],
           "declined": []
@@ -146,14 +154,13 @@
                 "want"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the want.",
-              "kind": "CHOICE",
-              "text": "Which way does the want lean?",
+              "kind": "EITHER_OR",
+              "text": "Would your supporting character admit to what she is going after if someone asked her outright, or keep it to herself?",
               "options": [
-                "want leans inward",
-                "want leans outward",
-                "want holds still"
-              ]
+                "Admit to it",
+                "Keep it to herself"
+              ],
+              "rationale": "The want is open and depends only on the stored role. This makes the author commit to a craft-level reading without inventing any goal."
             },
             {
               "elementId": "eval-character-07",
@@ -161,14 +168,15 @@
                 "wound"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the wound.",
               "kind": "CHOICE",
-              "text": "Which way does the wound lean?",
+              "text": "Where does the hurt that still shapes your supporting character come from?",
               "options": [
-                "wound leans inward",
-                "wound leans outward",
-                "wound holds still"
-              ]
+                "Something done to her",
+                "Something she did",
+                "Something she failed to do",
+                "A loss nobody caused"
+              ],
+              "rationale": "The wound is open and depends only on the stored role. These options are craft-level sources of hurt and name no events."
             }
           ],
           "declined": []
@@ -186,9 +194,9 @@
                 "want"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the want.",
               "kind": "OPEN",
-              "text": "What want matters most here, in your own words?"
+              "text": "Sefa is the protagonist's older sister who runs the family's market stall; what does she knowingly go after, in the words she would use for it, stated as something she could win or lose?",
+              "rationale": "The want rests on the role, which is stored. It is asked on its own, separate from the wound, and asks for a goal that can be won or lost.\n"
             },
             {
               "elementId": "eval-character-08",
@@ -196,9 +204,9 @@
                 "wound"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the wound.",
-              "kind": "OPEN",
-              "text": "What wound matters most here, in your own words?"
+              "kind": "SCENARIO",
+              "text": "Picture Sefa at a moment of real pressure while running the stall. How does an old hurt show in what she does or avoids, and what do you know about where that hurt came from?",
+              "rationale": "The wound rests on the role. The scenario reaches the hurt through behaviour the author can picture and presumes neither a single event nor its cause."
             }
           ],
           "declined": []
@@ -216,9 +224,9 @@
                 "want"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the want.",
               "kind": "OPEN",
-              "text": "What want matters most here, in your own words?"
+              "text": "What does your protagonist, a court stenographer in a provincial city, knowingly go after, stated as something they could win or lose and in the words they would use for it?",
+              "rationale": "The role is stored and the want depends only on it. The question is worded neutrally, without presuming the wound, which the author deferred.So the want is asked in open terms.\n"
             }
           ],
           "declined": []
@@ -236,9 +244,15 @@
                 "wound"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the wound.",
-              "kind": "OPEN",
-              "text": "What wound matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "Where does the hurt that still shapes your protagonist come from, in craft terms?",
+              "options": [
+                "Something done to her by someone else",
+                "Something she did herself",
+                "Something she failed to do",
+                "A loss that nobody caused"
+              ],
+              "rationale": "The want reply handed the decision back, so I ask about the wound neutrally. The options are craft-level kinds of hurt and add no story facts.</br>"
             }
           ],
           "declined": []
@@ -256,9 +270,9 @@
                 "want"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the want.",
               "kind": "OPEN",
-              "text": "What want matters most here, in your own words?"
+              "text": "What does Hollin knowingly go after, stated as something it could win or lose, in the words it would use for it?",
+              "rationale": "The want rests on the stored role and is open. It is asked neutrally without presuming content, as the want is the only allowed target."
             }
           ],
           "declined": []
@@ -276,9 +290,9 @@
                 "arc"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the arc.",
               "kind": "OPEN",
-              "text": "What arc matters most here, in your own words?"
+              "text": "Given your stored need, \"To let someone help her without first making them prove their loyalty\", what does changing, or refusing to change, cost Ruth by the end of the book?",
+              "rationale": "Arc rests on the stored want and need; the question asks for the cost of change or refusal in the author's own words, quoting the need and inventing nothing."
             }
           ],
           "declined": []

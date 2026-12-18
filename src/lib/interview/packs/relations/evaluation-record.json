@@ -11,10 +11,10 @@
   "promptVersion": "question-generation.5.6.0",
   "promptHash": "sha256:30b2c451315a85acfea78f4e70375b7005acd26611b7220b306fbc94d6e31296",
   "generator": {
-    "kind": "structural",
-    "id": "structural-generator.1"
+    "kind": "model",
+    "id": "evals-run:50299338151"
   },
-  "ranAt": "2026-12-17T22:31:33.914Z",
+  "ranAt": "2026-12-18T13:02:56.830Z",
   "answers": [
     {
       "caseId": "relations-01",
@@ -27,14 +27,13 @@
                 "history"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the history.",
-              "kind": "CHOICE",
-              "text": "Which way does the history lean?",
+              "kind": "EITHER_OR",
+              "text": "Looking at how this love began, did it grow slowly over many ordinary encounters, or did it start from one single moment that changed things between them?",
               "options": [
-                "history leans inward",
-                "history leans outward",
-                "history holds still"
-              ]
+                "It grew slowly over many ordinary encounters",
+                "It started from one single moment"
+              ],
+              "rationale": "Commits the author to the shape of the link's origin without supplying any story content."
             },
             {
               "elementId": "eval-relations-01",
@@ -42,14 +41,16 @@
                 "wants"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the wants.",
               "kind": "CHOICE",
-              "text": "Which way does the wants lean?",
+              "text": "Which of these best describes what the one who loves hopes to get from the one who is loved?",
               "options": [
-                "wants leans inward",
-                "wants leans outward",
-                "wants holds still"
-              ]
+                "Closeness and company",
+                "Safety or protection",
+                "Proof of being valued",
+                "A way out of her present life",
+                "Recognition or acceptance"
+              ],
+              "rationale": "Offers craft-level kinds of wanting so the author can pick without writing, with no story facts invented."
             }
           ],
           "declined": []
@@ -67,9 +68,9 @@
                 "wants"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the wants.",
               "kind": "OPEN",
-              "text": "What wants matters most here, in your own words?"
+              "text": "Setting aside what each of them is like alone, what does the one who mentors hope to get, keep or prove through this link, and what does the one who is mentored hope for in return?",
+              "rationale": "The wants field is open and its prerequisites are empty. The question asks for a line for each side, keeps to the link, and does not presume any content beyond what the author has stored.Detail 5 invites a multi-paragraph reply."
             }
           ],
           "declined": []
@@ -91,9 +92,16 @@
                 "basis"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the basis.",
-              "kind": "OPEN",
-              "text": "What basis matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "What mainly holds the link between the one who is a member and the group they belong to in place?",
+              "options": [
+                "A need",
+                "A duty",
+                "A fear",
+                "A shared belief",
+                "A bargain"
+              ],
+              "rationale": "The basis field is empty and has no prerequisites. A craft-level choice of what holds the link lets the author commit without the question supplying any story content."
             }
           ],
           "declined": []
@@ -111,9 +119,9 @@
                 "mechanism"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the mechanism.",
               "kind": "OPEN",
-              "text": "What mechanism matters most here, in your own words?"
+              "text": "What makes the town's turn against the mayor follow from the bridge giving way, rather than merely come after it, in up to three sentences?",
+              "rationale": "Mechanism is the only allowed target and nothing is stored yet, so an open question about the causal chain between the two beats avoids inventing any story content.One question mark, no recommendation since the author has given nothing to support one."
             }
           ],
           "declined": []
@@ -135,14 +143,15 @@
                 "part_played"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the part played.",
               "kind": "CHOICE",
-              "text": "Which way does the part played lean?",
+              "text": "What part does your protagonist play in this event?",
               "options": [
-                "part played leans inward",
-                "part played leans outward",
-                "part played holds still"
-              ]
+                "Acts in it",
+                "Is acted upon by it",
+                "Only looks on",
+                "Sets it going"
+              ],
+              "rationale": "Part played rests on no other field, so at depth 1 a pick among kinds of involvement is enough, with no story content supplied."
             }
           ],
           "declined": []
@@ -160,9 +169,15 @@
                 "how_shown"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the how shown.",
-              "kind": "OPEN",
-              "text": "What how shown matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "Where does the reader meet the way your theme of debt is felt through the damp dread of your mood: in an action, an image, a setting or a choice?",
+              "options": [
+                "In an action a character takes",
+                "In a recurring image",
+                "In a setting the reader returns to",
+                "In a choice a character must make"
+              ],
+              "rationale": "The how_shown field asks where the link meets the reader. Options are craft-level channels only and add no story content, so no recommendation is offered."
             }
           ],
           "declined": []
@@ -184,9 +199,13 @@
                 "point"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the point.",
-              "kind": "OPEN",
-              "text": "What point matters most here, in your own words?"
+              "kind": "EITHER_OR",
+              "text": "Do the upper town and the flats answer one question in opposite ways, or do they ask different questions altogether?",
+              "options": [
+                "One question, answered in opposite ways",
+                "Different questions altogether"
+              ],
+              "rationale": "The point field asks where the two settings stand against each other. This commits the author to the basic shape of the contrast without supplying any story content."
             }
           ],
           "declined": []
@@ -204,9 +223,9 @@
                 "nature"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the nature.",
               "kind": "OPEN",
-              "text": "What nature matters most here, in your own words?"
+              "text": "What connects the cracked compass and Wren, in a sentence or two?",
+              "rationale": "The nature field has no stored value and no prerequisites, so an open question about the link itself is the foundation. It adds no story content."
             }
           ],
           "declined": []

@@ -11,10 +11,10 @@
   "promptVersion": "question-generation.5.6.0",
   "promptHash": "sha256:30b2c451315a85acfea78f4e70375b7005acd26611b7220b306fbc94d6e31296",
   "generator": {
-    "kind": "structural",
-    "id": "structural-generator.1"
+    "kind": "model",
+    "id": "evals-run:50299338151"
   },
-  "ranAt": "2026-12-17T22:31:32.987Z",
+  "ranAt": "2026-12-18T13:01:14.474Z",
   "answers": [
     {
       "caseId": "faction-01",
@@ -27,14 +27,13 @@
                 "purpose"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the purpose.",
-              "kind": "CHOICE",
-              "text": "Which way does the purpose lean?",
+              "kind": "EITHER_OR",
+              "text": "Does this group exist mainly to win something it lacks, or to keep something it already holds?",
               "options": [
-                "purpose leans inward",
-                "purpose leans outward",
-                "purpose holds still"
-              ]
+                "To win something it lacks",
+                "To keep something it already holds"
+              ],
+              "rationale": "Purpose is the first field in reach at depth 1; a low-detail pick between two plain craft directions settles it without inventing content."
             }
           ],
           "declined": []
@@ -52,9 +51,9 @@
                 "purpose"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the purpose.",
               "kind": "OPEN",
-              "text": "What purpose matters most here, in your own words?"
+              "text": "What does this group exist to do, gain or protect, put in the words a loyal member of the group would use to describe its aim to someone who asked?",
+              "rationale": "Purpose is the first field the others depend on and nothing is stored yet, so this asks for it in the group's own voice without presuming its nature or enemies."
             }
           ],
           "declined": []
@@ -72,14 +71,20 @@
                 "membership"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the membership.",
-              "kind": "CHOICE",
-              "text": "Which way does the membership lean?",
-              "options": [
-                "membership leans inward",
-                "membership leans outward",
-                "membership holds still"
-              ]
+              "kind": "SCALE",
+              "text": "Your purpose is to keep every crossing in the hands of the old ferry families. How hard is it for an outsider to become a member of this group?",
+              "scaleLabels": {
+                "low": "Anyone who asks",
+                "high": "Closed to outsiders"
+              },
+              "recommendedAnswer": 5,
+              "recommendationBasis": {
+                "fieldKeys": [
+                  "purpose"
+                ],
+                "answerIds": []
+              },
+              "rationale": "Membership rests on purpose; a degree scale invites a number, not writing."
             },
             {
               "elementId": "eval-faction-03",
@@ -87,14 +92,16 @@
                 "power_base"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the power base.",
               "kind": "CHOICE",
-              "text": "Which way does the power base lean?",
+              "text": "Where does this group's leverage over others mainly come from?",
               "options": [
-                "power base leans inward",
-                "power base leans outward",
-                "power base holds still"
-              ]
+                "Its numbers",
+                "Its wealth",
+                "Force of arms",
+                "What it knows",
+                "The law or faith behind it"
+              ],
+              "rationale": "Power base rests on purpose, which is stored; a pick from craft-level sources of leverage keeps the answer the author's own."
             }
           ],
           "declined": []
@@ -116,9 +123,9 @@
                 "membership"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the membership.",
               "kind": "OPEN",
-              "text": "What membership matters most here, in your own words?"
+              "text": "Your faction lends to towns the city banks refuse and owns them when loans fail. Who belongs to it, how does someone come to join, and how does a member leave or get put out?",
+              "rationale": "Membership rests on the stored purpose. This asks about who belongs, joining and leaving without supplying any names or facts.recommendedAnswer is omitted because nothing the author wrote speaks to membership.}, 7"
             },
             {
               "elementId": "eval-faction-05",
@@ -126,9 +133,9 @@
                 "role_in_conflict"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the role in conflict.",
               "kind": "OPEN",
-              "text": "What role in conflict matters most here, in your own words?"
+              "text": "Your faction holds every pithead deed and the only strongroom north of the river. What does it want from the way your book's central conflict ends?",
+              "rationale": "Role in conflict depends on the stored purpose and power base. This restates the stored leverage and asks about the faction's desired outcome without presuming a side."
             }
           ],
           "declined": []
@@ -146,9 +153,13 @@
                 "internal_tension"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the internal tension.",
               "kind": "OPEN",
-              "text": "What internal tension matters most here, in your own words?"
+              "text": "Your members are women who lost a husband or son to the sea and leave only by remarrying, so where do they most often disagree about what the group should do, and what does each side want?",
+              "recommendationBasis": {
+                "fieldKeys": [],
+                "answerIds": []
+              },
+              "rationale": "Internal tension depends on membership, which is stored. One open question invites the split and each side's aim, built only on the author's stored membership rule."
             },
             {
               "elementId": "eval-faction-06",
@@ -156,9 +167,17 @@
                 "role_in_conflict"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the role in conflict.",
-              "kind": "OPEN",
-              "text": "What role in conflict matters most here, in your own words?"
+              "kind": "EITHER_OR",
+              "text": "Your group exists to make the harbour owners pay for every fisherman the sea takes, and it holds sway because no boat goes out without its say. In the central conflict, does it mainly guard that hold, or reach for more?",
+              "options": [
+                "It guards the hold it already has over the harbour's nets and boats.",
+                "It reaches for more than the hold it already has."
+              ],
+              "recommendationBasis": {
+                "fieldKeys": [],
+                "answerIds": []
+              },
+              "rationale": "Purpose and power base are stored, so the conflict question can rest on them. The two options are a plain craft contrast, and the author's material does not favour either, so no recommendation is offered."
             }
           ],
           "declined": []
@@ -176,9 +195,16 @@
                 "power_base"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the power base.",
-              "kind": "OPEN",
-              "text": "What power base matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "Your ring carries letters across the blockade line for payers and, free, for prisoners' families. Where does its leverage over others mainly come from?",
+              "options": [
+                "Its numbers",
+                "Its wealth",
+                "Force of arms",
+                "What it knows",
+                "The law or faith behind it"
+              ],
+              "rationale": "Power base depends on purpose, which is stored. The options are the template's own and add no story content.The author gave no stated source of leverage, so no recommendation is offered."
             },
             {
               "elementId": "eval-faction-07",
@@ -186,9 +212,9 @@
                 "internal_tension"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the internal tension.",
               "kind": "OPEN",
-              "text": "What internal tension matters most here, in your own words?"
+              "text": "Your ring takes in children under sixteen, brought in by an older runner. Over what do its members most often disagree?",
+              "rationale": "Internal tension depends on membership, which the author answered this session. The question is built on that answer without presuming what the disagreement is."
             }
           ],
           "declined": []
@@ -206,9 +232,9 @@
                 "membership"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the membership.",
               "kind": "OPEN",
-              "text": "What membership matters most here, in your own words?"
+              "text": "Your Assessors' Office exists to value every acre for the new land tax. How does someone come to belong to it, and how does a member leave or get put out?",
+              "rationale": "Membership depends on purpose, which is stored. It combines joining and leaving, both parts of the membership field. No recommendation is offered because the author has not written anything about who belongs."
             }
           ],
           "declined": []
@@ -230,9 +256,9 @@
                 "membership"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the membership.",
               "kind": "OPEN",
-              "text": "What membership matters most here, in your own words?"
+              "text": "Setting aside what the brotherhood is for, how does someone come to belong to it, and what happens when a member wants to leave or is put out?",
+              "rationale": "Membership is in reach at depth 2. The earlier reply settled purpose by handing it back, so this asks neutrally about joining and leaving without presuming an aim."
             },
             {
               "elementId": "eval-faction-10",
@@ -240,9 +266,16 @@
                 "power_base"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the power base.",
-              "kind": "OPEN",
-              "text": "What power base matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "Where does this brotherhood's leverage over others mainly come from?",
+              "options": [
+                "Its numbers",
+                "Its wealth",
+                "Force of arms",
+                "What it knows",
+                "The law or faith behind it"
+              ],
+              "rationale": "Power base is allowed at depth 2. The options are craft-level sources of leverage that name no story content, and no recommendation is offered because nothing the author wrote supports one."
             }
           ],
           "declined": []
@@ -260,9 +293,18 @@
                 "internal_tension"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the internal tension.",
               "kind": "OPEN",
-              "text": "What internal tension matters most here, in your own words?"
+              "text": "Weavers and their families belong to the union, and it aims at a fixed price per bolt. Where do its members most often disagree about how to hold or win that aim?",
+              "recommendedAnswer": "Members disagree over how to hold or win a fixed price per bolt for hand-loom weavers.",
+              "recommendationBasis": {
+                "fieldKeys": [],
+                "answerIds": [
+                  "a1",
+                  "a2"
+                ],
+                "summary": false
+              },
+              "rationale": "Internal tension depends on membership and purpose, both now answered. Open wording presumes no particular split."
             },
             {
               "elementId": "eval-faction-11",
@@ -270,9 +312,13 @@
                 "role_in_conflict"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the role in conflict.",
-              "kind": "OPEN",
-              "text": "What role in conflict matters most here, in your own words?"
+              "kind": "EITHER_OR",
+              "text": "Your union's leverage is a skill the mills cannot yet do without. In your central conflict, does it mainly stand against the mill owners' plans, or mainly work to keep its own position?",
+              "options": [
+                "It stands against the mill owners' plans.",
+                "It works to keep its own position."
+              ],
+              "rationale": "Role in the conflict rests on purpose and power base, both answered. The two options are a plain craft contrast, with no new story content."
             }
           ],
           "declined": []
@@ -290,9 +336,13 @@
                 "role_in_conflict"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the role in conflict.",
               "kind": "OPEN",
-              "text": "What role in conflict matters most here, in your own words?"
+              "text": "Where does the Cartographers' Hall stand in your book's central conflict: whom does it help or hinder, and what does it want from the way that conflict ends, as its members would put it?",
+              "recommendationBasis": {
+                "fieldKeys": [],
+                "answerIds": []
+              },
+              "rationale": "role_in_conflict is the only allowed target and is empty. Its prerequisites, purpose and power_base, are stored. The question asks for the group's own view and presumes no side."
             }
           ],
           "declined": []

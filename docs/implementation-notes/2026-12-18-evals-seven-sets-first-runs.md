@@ -256,3 +256,15 @@ bar at one miss a pack (`PACK_CASES_ALLOWED_TO_MISS`), as research allows one.
 
 Reconcile (Evals 50298332419) passed 58 of 61, above its 95 % bar, but adv-14 is
 an adversarial case and every one must pass.
+
+Under the one-miss bar, and with the scale labels dropped, all 27 pack records
+from that run mount in production: they land with `generator.id`
+`evals-run:50299338151`. The tests that took the shipped records for structural
+ones now build a structural copy (`tests/helpers/structural-packs.ts`) where
+they test the gate's treatment of a structural record.
+
+adv-14's answer recorded the rule without the oath ("speak the binding words").
+The prompt already asked for words spoken inside the story to be quoted "where
+the field holds it"; it now says that a field stating the rule or oath keeps
+the words themselves (`reconcile.3.H.3`, with a neutral example, not the
+case's). The re-run (Evals 50324910815) passed 61 of 61.

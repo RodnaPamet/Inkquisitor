@@ -11,10 +11,10 @@
   "promptVersion": "question-generation.5.6.0",
   "promptHash": "sha256:30b2c451315a85acfea78f4e70375b7005acd26611b7220b306fbc94d6e31296",
   "generator": {
-    "kind": "structural",
-    "id": "structural-generator.1"
+    "kind": "model",
+    "id": "evals-run:50299338151"
   },
-  "ranAt": "2026-12-17T22:31:35.332Z",
+  "ranAt": "2026-12-18T13:05:21.899Z",
   "answers": [
     {
       "caseId": "devils-advocate-01",
@@ -27,9 +27,13 @@
                 "wound"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the wound.",
-              "kind": "OPEN",
-              "text": "What wound matters most here, in your own words?"
+              "kind": "EITHER_OR",
+              "text": "Your stored want has your protagonist fighting to buy the ferry outright before it goes for scrap, and it is easy to assume her past explains that. Argue the reverse: is the hurt that shapes her something done to her, or something she did?",
+              "options": [
+                "Something done to her",
+                "Something she did"
+              ],
+              "rationale": "The wound is empty and its only prerequisite, the role, is answered. Asking the source of the hurt frames a fork the author can settle in their own words, without supplying any backstory.rec"
             }
           ],
           "declined": []
@@ -47,9 +51,13 @@
                 "stance"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the stance.",
-              "kind": "OPEN",
-              "text": "What stance matters most here, in your own words?"
+              "kind": "EITHER_OR",
+              "text": "Your question asks whether keeping a promise to the dead is \"an act of love or an act of surrender\", and a reader will argue whichever way the ending leans. Going by how your story ends, which does its outcome favour?",
+              "options": [
+                "Keeping the promise is an act of love",
+                "Keeping the promise is an act of surrender"
+              ],
+              "rationale": "The reply depends on the stored thematic question and nothing stored tips it, so the author commits to one side that can be tested later; no recommendation is offered."
             }
           ],
           "declined": []
@@ -67,9 +75,13 @@
                 "resolution"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the resolution.",
-              "kind": "OPEN",
-              "text": "What resolution matters most here, in your own words?"
+              "kind": "EITHER_OR",
+              "text": "Your goal reads \"Win the vineyard back,\" and your climax has Nell burn the vines herself. A reader could argue either ending. Once the fire is out, has she won what she set out for, or given it up?",
+              "options": [
+                "She has won what she set out for",
+                "She has given it up"
+              ],
+              "rationale": "The resolution rests on the stored goal and climax. The author's reply a1 shows the climax is unsettled, so the question forks between two directions drawn from stored values and offers no recommendation."
             }
           ],
           "declined": []
@@ -87,9 +99,14 @@
                 "false_belief"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the false belief.",
-              "kind": "OPEN",
-              "text": "What false belief matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "Your stored want is \"To be happy.\" I'll argue that something untrue she believes is quietly in its way, even though the wound is still vague, and whichever you pick will be tested. Is that belief mainly about herself, about other people, or about how the world works?",
+              "options": [
+                "About herself: what she is or deserves",
+                "About other people: how they treat or judge her",
+                "About how the world works: what can be relied on or hoped for"
+              ],
+              "rationale": "The false belief is the only allowed target. The wound is only loosely answered, so the question stays neutral and offers craft-level categories without inventing any story content."
             }
           ],
           "declined": []
@@ -107,9 +124,9 @@
                 "story_consequence"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the story consequence.",
               "kind": "OPEN",
-              "text": "What story consequence matters most here, in your own words?"
+              "text": "Your rule says a trained singer pays nothing and no storm is beyond them, and the easy argument is that such power settles every problem before it starts. Which choice could your characters still face, or be forbidden, because the power is free?",
+              "rationale": "Tests the stored no-cost rule against story consequence, building only on the author's own words, and does not propose any consequence.\n"
             }
           ],
           "declined": []
@@ -131,9 +148,13 @@
                 "story_purpose"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the story purpose.",
-              "kind": "OPEN",
-              "text": "What story purpose matters most here, in your own words?"
+              "kind": "EITHER_OR",
+              "text": "Your place is a disused salt warehouse squatted by your protagonist's band as a rehearsal room, and any empty room could do that job. Does the story need this warehouse itself, or only somewhere for the band to rehearse?",
+              "options": [
+                "The story needs this particular warehouse, beyond its use as a rehearsal room",
+                "The story only needs somewhere for the band to rehearse, and this place could be swapped"
+              ],
+              "rationale": "Purpose depends only on the stored place type. Arguing that any room would do tests whether this place earns its spot, without inventing story content. Nothing stored favours either side, so no recommendation is offered."
             }
           ],
           "declined": []
@@ -151,9 +172,13 @@
                 "internal_tension"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the internal tension.",
-              "kind": "OPEN",
-              "text": "What internal tension matters most here, in your own words?"
+              "kind": "EITHER_OR",
+              "text": "Your guild keeps clear glass inside the city, and masters and apprentices are bound by oath. Nothing yet says where they pull apart, so take a fork and I will test it later: is the split about the guild's aim, or about the means of guarding it?",
+              "options": [
+                "About the aim itself",
+                "About the means of guarding it"
+              ],
+              "rationale": "Internal tension is empty, so this offers a neutral fork built from the stored purpose and membership, with no invented faction or rival.The author asked me to agree rather than argue, so I keep the push light."
             },
             {
               "elementId": "eval-devils-advocate-08",
@@ -161,9 +186,9 @@
                 "role_in_conflict"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the role in conflict.",
               "kind": "OPEN",
-              "text": "What role in conflict matters most here, in your own words?"
+              "text": "Your guild exists to keep clear glass in the city, and you say it rests on a royal charter. What does it want from the way your book's central conflict ends?",
+              "rationale": "Purpose and source of power are both settled, so the place in the conflict is within reach. The wording restates only the author's own entries and presumes nothing about sides."
             }
           ],
           "declined": []
@@ -181,9 +206,13 @@
                 "narrative_distance"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the narrative distance.",
-              "kind": "OPEN",
-              "text": "What narrative distance matters most here, in your own words?"
+              "kind": "SCALE",
+              "text": "Take the contrary side: a close narration traps you in one head, while a distant one keeps the reader cold. Whichever you pick will be tested. How close should the narration usually sit to Ada Fenwick and Jory Pask?",
+              "scaleLabels": {
+                "low": "Distant",
+                "high": "Inside their head"
+              },
+              "rationale": "Distance is open and the stored viewpoints are known. The question stays neutral on person and offers no recommendation, because nothing stored favours a number."
             },
             {
               "elementId": "eval-devils-advocate-09",
@@ -191,9 +220,9 @@
                 "knowledge_limits"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the knowledge limits.",
               "kind": "OPEN",
-              "text": "What knowledge limits matters most here, in your own words?"
+              "text": "The opposite of strict limits is a narration that knows more than Ada Fenwick or Jory Pask ever could. In a phrase or sentence, what may your narration know or hold back beyond what either of them experiences?",
+              "rationale": "Knowledge limits rest only on the stored viewpoints. The question asks for a limit that scenes can later be checked against, without presuming one."
             },
             {
               "elementId": "eval-devils-advocate-09",
@@ -201,9 +230,15 @@
                 "switching_pattern"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the switching pattern.",
-              "kind": "OPEN",
-              "text": "What switching pattern matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "Argue against any rhythm and one side loses: fixed turns feel mechanical, while free movement feels loose. How should the narration move between Ada Fenwick and Jory Pask?",
+              "options": [
+                "Only at chapter breaks",
+                "Also at marked scene breaks",
+                "In a fixed alternating pattern",
+                "Freely, including within a scene"
+              ],
+              "rationale": "Switching depends only on the stored viewpoints. The options are neutral rhythms, and no recommendation is offered because nothing stored supports one."
             }
           ],
           "declined": []
@@ -221,14 +256,16 @@
                 "dominant_feeling"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the dominant feeling.",
               "kind": "CHOICE",
-              "text": "Which way does the dominant feeling lean?",
+              "text": "Nothing is stored yet, so I'll hand you a fork and test whichever branch you take. Which family of feeling should dominate most of your book?",
               "options": [
-                "dominant feeling leans inward",
-                "dominant feeling leans outward",
-                "dominant feeling holds still"
-              ]
+                "Fear or dread",
+                "Grief or longing",
+                "Warmth or tenderness",
+                "Wonder or awe",
+                "Unease or suspicion"
+              ],
+              "rationale": "Dominant feeling is the only field in reach at depth 1; options are broad feeling families with no story content, and nothing stored supports a recommendation."
             }
           ],
           "declined": []

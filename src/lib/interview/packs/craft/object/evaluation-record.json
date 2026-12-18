@@ -11,10 +11,10 @@
   "promptVersion": "question-generation.5.6.0",
   "promptHash": "sha256:30b2c451315a85acfea78f4e70375b7005acd26611b7220b306fbc94d6e31296",
   "generator": {
-    "kind": "structural",
-    "id": "structural-generator.1"
+    "kind": "model",
+    "id": "evals-run:50299338151"
   },
-  "ranAt": "2026-12-17T22:31:33.241Z",
+  "ranAt": "2026-12-18T13:01:41.588Z",
   "answers": [
     {
       "caseId": "object-01",
@@ -27,14 +27,13 @@
                 "physical_description"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the physical description.",
-              "kind": "CHOICE",
-              "text": "Which way does the physical description lean?",
-              "options": [
-                "physical description leans inward",
-                "physical description leans outward",
-                "physical description holds still"
-              ]
+              "kind": "SCALE",
+              "text": "How worn and weathered should this object look to someone holding it for the first time?",
+              "scaleLabels": {
+                "low": "Pristine, like new",
+                "high": "Heavily worn and battered"
+              },
+              "rationale": "Depth 1 and low detail: a pick-a-number question on the object's condition, a part of its physical description, presuming nothing about its history."
             },
             {
               "elementId": "eval-object-01",
@@ -42,14 +41,13 @@
                 "current_holder"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the current holder.",
-              "kind": "CHOICE",
-              "text": "Which way does the current holder lean?",
+              "kind": "EITHER_OR",
+              "text": "When your story opens, is this object held by someone, or does it lie somewhere with no one holding it?",
               "options": [
-                "current holder leans inward",
-                "current holder leans outward",
-                "current holder holds still"
-              ]
+                "Someone holds it",
+                "It lies with no one holding it"
+              ],
+              "rationale": "Establishes the basic state of custody at the opening without naming any holder or place."
             }
           ],
           "declined": []
@@ -67,9 +65,9 @@
                 "physical_description"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the physical description.",
               "kind": "OPEN",
-              "text": "What physical description matters most here, in your own words?"
+              "text": "Picture someone holding the salt-glass reliquary for the first time: what do they notice about its size, shape, material, colour, condition and any marks that set it apart, and how does it feel in the hand?",
+              "rationale": "Asks for the object as a character would meet it in the hand, without presuming powers, age or worth."
             },
             {
               "elementId": "eval-object-02",
@@ -77,9 +75,9 @@
                 "current_holder"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the current holder.",
               "kind": "OPEN",
-              "text": "What current holder matters most here, in your own words?"
+              "text": "When your story opens, who has the salt-glass reliquary, or where does it lie if no one holds it, and by what right or means do they keep it?",
+              "rationale": "Covers the holder at the opening and the basis of their hold without supplying any name, place or claim."
             }
           ],
           "declined": []
@@ -97,9 +95,15 @@
                 "origin"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the origin.",
-              "kind": "OPEN",
-              "text": "What origin matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "How did this sewing box come into being, as far as anyone in your story knows?",
+              "options": [
+                "Made by hand for one purpose",
+                "Made among many and set apart later",
+                "Found or unearthed",
+                "Formed by nature"
+              ],
+              "rationale": "Origin is open and rests on the stored description. A craft-level choice lets the author commit without the question supplying any maker, place or event."
             },
             {
               "elementId": "eval-object-03",
@@ -107,9 +111,13 @@
                 "significance"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the significance.",
-              "kind": "OPEN",
-              "text": "What significance matters most here, in your own words?"
+              "kind": "EITHER_OR",
+              "text": "Does this sewing box matter more for what it can do, or for what it means to someone in your story?",
+              "options": [
+                "For what it can do",
+                "For what it means to someone"
+              ],
+              "rationale": "Significance is open and depends on the stored description. This forces a commitment between two plain craft directions and presumes no powers or history."
             }
           ],
           "declined": []
@@ -127,9 +135,9 @@
                 "current_holder"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the current holder.",
               "kind": "OPEN",
-              "text": "What current holder matters most here, in your own words?"
+              "text": "Who has the tidewatch when your story opens, or where does it lie if no one holds it, and by what right or means do they keep it?",
+              "rationale": "Holder at the opening is open and depends on nothing; the stored description and origin leave it unspecified.The question avoids presuming any person or place."
             },
             {
               "elementId": "eval-object-04",
@@ -137,9 +145,13 @@
                 "significance"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the significance.",
-              "kind": "OPEN",
-              "text": "What significance matters most here, in your own words?"
+              "kind": "EITHER_OR",
+              "text": "Does the tidewatch matter more to your story for what it can do, or for what it means to someone?",
+              "options": [
+                "For what it can do",
+                "For what it means to someone"
+              ],
+              "rationale": "Significance rests on the described object; this commits the author to a direction without supplying content."
             }
           ],
           "declined": []
@@ -157,9 +169,18 @@
                 "origin"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the origin.",
               "kind": "OPEN",
-              "text": "What origin matters most here, in your own words?"
+              "text": "You describe sixty-six blackened iron links with one bright new steel link mended near the middle. How did this chain come into being, and how did it reach Brannock Sille's hands?",
+              "recommendationBasis": {
+                "fieldKeys": [
+                  "physical_description",
+                  "current_holder"
+                ],
+                "answerIds": [
+                  "a1"
+                ]
+              },
+              "rationale": "Origin rests on the described object and the stored holder; this asks for the chain's path without presuming any maker or event."
             },
             {
               "elementId": "eval-object-05",
@@ -167,9 +188,13 @@
                 "significance"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the significance.",
-              "kind": "OPEN",
-              "text": "What significance matters most here, in your own words?"
+              "kind": "EITHER_OR",
+              "text": "Does the surveyor's chain matter more in your story for what it does in its holder's daily work, or for what it means to someone?",
+              "options": [
+                "For what it does in the work it is used for",
+                "For what it means to someone"
+              ],
+              "rationale": "Commits the author to a direction for significance without presuming any power or value; a follow-up can ask for the reasoning."
             }
           ],
           "declined": []
@@ -187,9 +212,9 @@
                 "significance"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the significance.",
-              "kind": "OPEN",
-              "text": "What significance matters most here, in your own words?"
+              "kind": "SCENARIO",
+              "text": "If this bell, green with verdigris, its clapper gone and a crack running from lip to crown, had never existed, what in your story would have to happen differently?",
+              "rationale": "Significance depends only on the stored physical description, which is answered. The scenario tests what the story needs from the object without presuming its history, holder or powers, which the author deferred or skipped.”"
             }
           ],
           "declined": []
@@ -215,9 +240,9 @@
                 "current_holder"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the current holder.",
               "kind": "OPEN",
-              "text": "What current holder matters most here, in your own words?"
+              "text": "When your story opens, who has this letter, or where does it lie if no one holds it, and by what right or means is it kept there?",
+              "rationale": "Holder at the opening is open and its prerequisite, the physical description, is answered. The wording presumes no person or place beyond what the author gave."
             },
             {
               "elementId": "eval-object-09",
@@ -225,9 +250,9 @@
                 "significance"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the significance.",
-              "kind": "OPEN",
-              "text": "What significance matters most here, in your own words?"
+              "kind": "SCENARIO",
+              "text": "Imagine this scorched, much-folded letter had never existed. What in your story would have to happen differently, and who would be affected by its absence?",
+              "rationale": "Tests significance through a generic what-if built only on the stored description. It invents no history and writes no scene."
             }
           ],
           "declined": []
@@ -245,14 +270,13 @@
                 "current_holder"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the current holder.",
-              "kind": "CHOICE",
-              "text": "Which way does the current holder lean?",
+              "kind": "EITHER_OR",
+              "text": "When your story opens, does the holder of this walking stick keep it by a right others accept, or without one?",
               "options": [
-                "current holder leans inward",
-                "current holder leans outward",
-                "current holder holds still"
-              ]
+                "By a right others accept",
+                "Without one"
+              ],
+              "rationale": "Holder's claim is open at depth 2; this commits the author to a direction without naming any holder."
             },
             {
               "elementId": "eval-object-10",
@@ -260,14 +284,15 @@
                 "origin"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the origin.",
               "kind": "CHOICE",
-              "text": "Which way does the origin lean?",
+              "text": "Your stick is ash with a carved heron's head and mismatched glass bead eyes. How did it come into being, as far as anyone in your story knows?",
               "options": [
-                "origin leans inward",
-                "origin leans outward",
-                "origin holds still"
-              ]
+                "Made by hand for one purpose",
+                "Made among many and set apart later",
+                "Found or unearthed",
+                "Passed down with its beginnings forgotten"
+              ],
+              "rationale": "Origin rests on the stored description; options are craft-level kinds of origin with no invented maker or place."
             },
             {
               "elementId": "eval-object-10",
@@ -275,14 +300,13 @@
                 "significance"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the significance.",
-              "kind": "CHOICE",
-              "text": "Which way does the significance lean?",
+              "kind": "EITHER_OR",
+              "text": "Does this walking stick matter more for what it can do, or for what it means to someone?",
               "options": [
-                "significance leans inward",
-                "significance leans outward",
-                "significance holds still"
-              ]
+                "For what it can do",
+                "For what it means to someone"
+              ],
+              "rationale": "Significance is in reach at depth 2; a plain contrast of function versus meaning, with no story content supplied."
             }
           ],
           "declined": []
@@ -300,9 +324,9 @@
                 "significance"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the significance.",
-              "kind": "OPEN",
-              "text": "What significance matters most here, in your own words?"
+              "kind": "SCENARIO",
+              "text": "Your compass has a needle that swings towards the nearest drowned body, and Tamsin keeps it in her apron pocket. If it had never existed, what in your story would have to happen differently, for her or for anyone else?",
+              "rationale": "Significance is the only open target. The question rests on the stored description and holder, and it presumes no history, power or stakes the author has not given."
             }
           ],
           "declined": []
@@ -320,9 +344,9 @@
                 "current_holder"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the current holder.",
               "kind": "OPEN",
-              "text": "What current holder matters most here, in your own words?"
+              "text": "Who has your bone chess knight when your story opens, or where does it lie if no one holds it, and by what right or means do they keep it?",
+              "rationale": "The holder at the opening is the only open allowed target; it needs only the described object, which is already stored, and the wording presumes nothing about who or where."
             }
           ],
           "declined": []

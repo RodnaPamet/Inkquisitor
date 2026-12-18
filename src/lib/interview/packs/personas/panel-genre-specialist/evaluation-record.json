@@ -11,10 +11,10 @@
   "promptVersion": "question-generation.5.6.0",
   "promptHash": "sha256:30b2c451315a85acfea78f4e70375b7005acd26611b7220b306fbc94d6e31296",
   "generator": {
-    "kind": "structural",
-    "id": "structural-generator.1"
+    "kind": "model",
+    "id": "evals-run:50299338151"
   },
-  "ranAt": "2026-12-17T22:31:36.742Z",
+  "ranAt": "2026-12-18T13:07:40.197Z",
   "answers": [
     {
       "caseId": "panel-genre-specialist-01",
@@ -27,9 +27,9 @@
                 "stakes"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the stakes.",
               "kind": "OPEN",
-              "text": "What stakes matters most here, in your own words?"
+              "text": "A book that opens on a failing weir and a father who insists it will hold promises its reader a reckoning with the floods. If Wren fails to keep the sluices working, what would she or the people around her lose?",
+              "rationale": "Stakes rest on the stored conflict and are empty; the question asks for the cost without proposing any loss. The genre angle only frames the expectation raised by the stored opening.\n"
             }
           ],
           "declined": []
@@ -47,9 +47,9 @@
                 "stakes"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the stakes.",
               "kind": "OPEN",
-              "text": "What stakes matters most here, in your own words?"
+              "text": "A story that sets a failing weir and a father who insists it will hold against the first winter floods promises a reckoning. What would your protagonist, or the people around her, lose if she fails?",
+              "rationale": "Stakes depend on the stored conflict, which is filled. The question asks for the cost without proposing any loss, and the genre angle only shapes the wording.}],"
             }
           ],
           "declined": []
@@ -67,9 +67,9 @@
                 "climax"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the climax.",
               "kind": "OPEN",
-              "text": "What climax matters most here, in your own words?"
+              "text": "A story that has spent its middle on a sold plan and a charter moved early owes its reader a decisive confrontation over the theft. What does Ines do there, where her goal is won or lost?",
+              "rationale": "Climax is the only allowed target; goal and complications are stored, so this asks what the owner does without presuming the outcome or supplying events."
             }
           ],
           "declined": []
@@ -87,9 +87,9 @@
                 "climax"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the climax.",
               "kind": "OPEN",
-              "text": "What climax matters most here, in your own words?"
+              "text": "A theft story whose plan was sold and whose prize was moved early owes its reader a decisive confrontation over the charter. What does Ines do there, where her goal is won or lost?",
+              "rationale": "Climax is the only allowed target; its prerequisite complications are stored. The wording names only the author's own stored events and presumes no outcome."
             }
           ],
           "declined": []
@@ -107,9 +107,17 @@
                 "counter_argument"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the counter argument.",
               "kind": "OPEN",
-              "text": "What counter argument matters most here, in your own words?"
+              "text": "A book whose reply is that a debt to kin holds until paying it means becoming someone they would not recognise owes its reader a fair hearing for the other side. What is the strongest case against that reply, as your story itself gives it voice?",
+              "recommendedAnswer": "It does, until paying it means becoming someone they would not recognise.",
+              "recommendationBasis": {
+                "fieldKeys": [
+                  "stance"
+                ],
+                "answerIds": [],
+                "summary": false
+              },
+              "rationale": "The stance is stored and the counter-argument depends on it, so the case against the reply is the next open field. The recommendation only restates the author's stored reply and adds no story content."
             }
           ],
           "declined": []
@@ -127,9 +135,9 @@
                 "counter_argument"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the counter argument.",
               "kind": "OPEN",
-              "text": "What counter argument matters most here, in your own words?"
+              "text": "A book that argues a debt to kin outweighs the debt to yourself, until paying it means becoming someone they would not recognise, owes its reader a fair hearing for the other side. What is the strongest case against that reply, in the form the story itself gives it?",
+              "rationale": "The stance is stored, so the counter-argument is now in reach. This asks for the author's own case against the reply and offers none of its content."
             }
           ],
           "declined": []

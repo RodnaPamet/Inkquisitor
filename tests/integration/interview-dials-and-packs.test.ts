@@ -32,6 +32,7 @@ import { GET as wsDefaultsGet, PUT as wsDefaultsPut } from '@/app/api/w/[workspa
 import { GET as bookDefaultsGet, PUT as bookDefaultsPut } from '@/app/api/w/[workspaceSlug]/books/[bookId]/interview-defaults/route';
 import { fakeGenerator } from '../helpers/fake-question-generator';
 import { createAccount, workspaceCtx } from '../helpers/workspaces';
+import { structuralPacks, type StructuralPacks } from '../helpers/structural-packs';
 
 const embedder = embedderFrom(new StubEmbeddingProvider());
 const tmpDirs: string[] = [];
@@ -268,10 +269,17 @@ describe('pack pins', () => {
 });
 
 describe('production’s gate (D11): no real-model record, no interview', () => {
+    // The shipped records are a real model's since 2026-12-18: these use the same packs with structural records.
+    let structural: StructuralPacks;
+    beforeAll(async () => {
+        structural = await structuralPacks(['craft-character', 'persona-socratic']);
+    }, 120_000);
+    afterAll(() => structural?.remove());
+
     it('refuses 503 PACKS_NOT_MOUNTABLE, naming each pack, and writes nothing', async () => {
         const el = await character('Production');
         const before = await prisma.interviewSession.count({ where: { bookId } });
-        const r = await refusal(startInterview(ctx, bookId, { scope: 'ELEMENT', elementId: el, personaKeys: ['socratic'] }, { generator: fakeGenerator(), embedder, packRecordMode: 'model' }));
+        const r = await refusal(startInterview(ctx, bookId, { scope: 'ELEMENT', elementId: el, personaKeys: ['socratic'] }, { generator: fakeGenerator(), embedder, packRecordMode: 'model', packs: structural.registry }));
         expect(r.status).toBe(503);
         expect(r.details).toEqual({
             reason: 'PACKS_NOT_MOUNTABLE',
@@ -287,7 +295,7 @@ describe('production’s gate (D11): no real-model record, no interview', () => 
         const el = await character('Moved');
         const view = await startInterview(ctx, bookId, { scope: 'ELEMENT', elementId: el, depth: 3 }, { generator: fakeGenerator(), embedder });
         await answerAndClose(view);
-        const r = await refusal(nextRound(ctx, bookId, view.session.id, { generator: fakeGenerator(), embedder, packRecordMode: 'model' }));
+        const r = await refusal(nextRound(ctx, bookId, view.session.id, { generator: fakeGenerator(), embedder, packRecordMode: 'model', packs: structural.registry }));
         expect(r).toMatchObject({ status: 503, details: { reason: 'PACKS_NOT_MOUNTABLE' } });
         expect(await prisma.interviewRound.count({ where: { sessionId: view.session.id } })).toBe(1);
     });

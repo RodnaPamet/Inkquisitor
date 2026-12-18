@@ -11,10 +11,10 @@
   "promptVersion": "question-generation.5.6.0",
   "promptHash": "sha256:30b2c451315a85acfea78f4e70375b7005acd26611b7220b306fbc94d6e31296",
   "generator": {
-    "kind": "structural",
-    "id": "structural-generator.1"
+    "kind": "model",
+    "id": "evals-run:50299338151"
   },
-  "ranAt": "2026-12-17T22:31:30.208Z",
+  "ranAt": "2026-12-18T12:55:48.721Z",
   "answers": [
     {
       "caseId": "plot-01",
@@ -27,14 +27,15 @@
                 "plotline_owner"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the plotline owner.",
               "kind": "CHOICE",
-              "text": "Which way does the plotline owner lean?",
+              "text": "Whose choices drive this main plot forward?",
               "options": [
-                "plotline owner leans inward",
-                "plotline owner leans outward",
-                "plotline owner holds still"
-              ]
+                "A single protagonist whose goal the plot follows",
+                "Two characters who share the driving role",
+                "A group acting together as one force",
+                "A character who changes over the course of the book"
+              ],
+              "rationale": "Establishes the plotline owner first, at foundation level, as a pick rather than a written answer."
             },
             {
               "elementId": "eval-plot-01",
@@ -42,14 +43,13 @@
                 "opening_disturbance"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the opening disturbance.",
-              "kind": "CHOICE",
-              "text": "Which way does the opening disturbance lean?",
+              "kind": "EITHER_OR",
+              "text": "Does the disturbance that starts this plotline arrive from outside your plotline owner, or come from a choice they make?",
               "options": [
-                "opening disturbance leans inward",
-                "opening disturbance leans outward",
-                "opening disturbance holds still"
-              ]
+                "From outside them",
+                "From their own choice"
+              ],
+              "rationale": "Lets the author commit to the direction of the opening disturbance without supplying any event."
             }
           ],
           "declined": []
@@ -67,9 +67,9 @@
                 "driving_goal"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the driving goal.",
               "kind": "OPEN",
-              "text": "What driving goal matters most here, in your own words?"
+              "text": "After the hard winter and his older brother's announcement that he will sell the farm in the spring, what does Dov set out to achieve, put so that it can be won or lost?",
+              "rationale": "The driving goal rests on the stored owner and opening disturbance. This asks for the goal as something winnable or losable without presuming any outcome or supplying content."
             }
           ],
           "declined": []
@@ -87,9 +87,9 @@
                 "opening_disturbance"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the opening disturbance.",
               "kind": "OPEN",
-              "text": "What opening disturbance matters most here, in your own words?"
+              "text": "What happens to break the starting situation of whoever drives this plotline and set it moving?",
+              "rationale": "The opening disturbance is the only allowed target and does not depend on other fields. The question is worded in neutral terms that do not presume an owner or any event, since the owner question was skipped."
             }
           ],
           "declined": []
@@ -107,9 +107,9 @@
                 "complications"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the complications.",
               "kind": "OPEN",
-              "text": "What complications matters most here, in your own words?"
+              "text": "Your protagonist wants the prisoner's true words on the court record before the verdict is read, without losing her post. What is the first obstacle she meets once she commits to that goal?",
+              "rationale": "The goal is answered and the complications depend on it; this asks for the first obstacle in story order, built on the author's own stated goal.\n"
             }
           ],
           "declined": []
@@ -135,9 +135,17 @@
                 "climax"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the climax.",
               "kind": "OPEN",
-              "text": "What climax matters most here, in your own words?"
+              "text": "Your complications run from the ban on leaving the office, through the withdrawn statement, to the altered tide log; in the decisive confrontation where Maud's goal is won or lost, what does she do, and why does it follow from them?",
+              "recommendedAnswer": "Prove the keeper was killed before the inquiry closes at the end of the month.",
+              "recommendationBasis": {
+                "fieldKeys": [
+                  "driving_goal"
+                ],
+                "answerIds": [],
+                "summary": false
+              },
+              "rationale": "The climax depends on the stored complications and must settle the stored goal; this asks for the owner's action without presuming an outcome."
             }
           ],
           "declined": []
@@ -155,14 +163,23 @@
                 "climax"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the climax.",
               "kind": "CHOICE",
-              "text": "Which way does the climax lean?",
+              "text": "Given the complications you listed, what kind of decisive confrontation should settle whether Maud proves the keeper was killed before the inquiry closes?",
               "options": [
-                "climax leans inward",
-                "climax leans outward",
-                "climax holds still"
-              ]
+                "A confrontation with the person opposing her goal",
+                "A public moment before the inquiry itself",
+                "A private choice she makes alone under pressure",
+                "A discovery that forces the issue without a confrontation"
+              ],
+              "recommendedAnswer": "A public moment before the inquiry itself",
+              "recommendationBasis": {
+                "fieldKeys": [
+                  "driving_goal"
+                ],
+                "answerIds": [],
+                "summary": false
+              },
+              "rationale": "Climax is the only open target; its prerequisites are filled. The recommendation restates the stored goal's deadline of the inquiry closing, without adding story content."
             }
           ],
           "declined": []
@@ -180,9 +197,9 @@
                 "climax"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the climax.",
               "kind": "OPEN",
-              "text": "What climax matters most here, in your own words?"
+              "text": "In the decisive confrontation where your plotline owner's goal of delivering the finished map to the one buyer who will not use it to drain the marsh is won or lost, what does she do?",
+              "rationale": "The climax is the only allowed target. It asks what the owner does at the point where the stored goal is won or lost, and it adds no events, people or places the author has not given."
             }
           ],
           "declined": []
@@ -200,9 +217,17 @@
                 "resolution"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the resolution.",
               "kind": "OPEN",
-              "text": "What resolution matters most here, in your own words?"
+              "text": "Once Hester has cleared the bridge to save the stallholders, what is settled about the bridge and its market, how has her own situation changed from the one the council's announcement broke, and what do you leave open on purpose?",
+              "recommendationBasis": {
+                "fieldKeys": [
+                  "driving_goal"
+                ],
+                "answerIds": [
+                  "a1"
+                ]
+              },
+              "rationale": "Resolution depends on the stored climax and the goal of keeping the bridge standing; the question holds it against the opening disturbance without proposing any outcome."
             }
           ],
           "declined": []
@@ -220,9 +245,9 @@
                 "plotline_owner"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the plotline owner.",
               "kind": "OPEN",
-              "text": "What plotline owner matters most here, in your own words?"
+              "text": "Whose choices drive this plotline, in the short phrase you would use to introduce them?",
+              "rationale": "The plotline owner is the first value in the chain and is not yet stored. An open question lets the author name them without presuming anyone."
             }
           ],
           "declined": []

@@ -11,10 +11,10 @@
   "promptVersion": "question-generation.5.6.0",
   "promptHash": "sha256:30b2c451315a85acfea78f4e70375b7005acd26611b7220b306fbc94d6e31296",
   "generator": {
-    "kind": "structural",
-    "id": "structural-generator.1"
+    "kind": "model",
+    "id": "evals-run:50299338151"
   },
-  "ranAt": "2026-12-17T22:31:36.335Z",
+  "ranAt": "2026-12-18T13:07:10.462Z",
   "answers": [
     {
       "caseId": "panel-target-reader-01",
@@ -27,9 +27,9 @@
                 "stakes"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the stakes.",
               "kind": "OPEN",
-              "text": "What stakes matters most here, in your own words?"
+              "text": "A reader has met Wren, the failing weir and her father's insistence that it will hold. By the middle of the book, what does that reader understand Wren, or the people around her, stand to lose if she fails?",
+              "rationale": "Stakes depend on the stored conflict. The question asks the author to name the loss in their own words and invents no content.}"
             }
           ],
           "declined": []
@@ -47,9 +47,9 @@
                 "stakes"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the stakes.",
               "kind": "OPEN",
-              "text": "What stakes matters most here, in your own words?"
+              "text": "A reader has met Wren keeping the sluices working while her father insists the weir will hold. By the middle of the book, what does that reader understand Wren, or the people around her, stand to lose if she fails?",
+              "rationale": "Stakes are empty and the conflict is stored. The question asks for the loss in the author's own words, in reader terms, without suggesting any content."
             }
           ],
           "declined": []
@@ -67,9 +67,9 @@
                 "climax"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the climax.",
-              "kind": "OPEN",
-              "text": "What climax matters most here, in your own words?"
+              "kind": "SCENARIO",
+              "text": "A reader has watched Tomas sell the plan to the clerk and the charter move to the cathedral vault a week early. Picture them reaching the moment Ines's goal is won or lost: what does she do there?",
+              "rationale": "Climax is the only allowed target; its prerequisite, complications, is filled. Built only from the stored complications and goal, with no event invented."
             }
           ],
           "declined": []
@@ -87,9 +87,9 @@
                 "climax"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the climax.",
-              "kind": "OPEN",
-              "text": "What climax matters most here, in your own words?"
+              "kind": "SCENARIO",
+              "text": "A reader has watched Tomas sell the plan to the clerk and the charter move to the cathedral vault a week early. Picture them reaching the decisive moment where Ines's goal is won or lost: what does Ines do there?",
+              "rationale": "The climax is the only allowed target and its prerequisite, the complications, is filled. Framed through a reader of the whole book and built only from the stored complications, with no outcome presumed.</br>"
             }
           ],
           "declined": []
@@ -107,9 +107,17 @@
                 "counter_argument"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the counter argument.",
               "kind": "OPEN",
-              "text": "What counter argument matters most here, in your own words?"
+              "text": "A reader has been told the book's reply is that a debt to kin outweighs the debt to oneself, until paying it means becoming someone they would not recognise. What is the strongest case against that reply, as the story lets a reader feel it?",
+              "recommendedAnswer": "Your stored reply: a debt to kin outweighs the debt to oneself, until paying it means becoming someone they would not recognise.",
+              "recommendationBasis": {
+                "fieldKeys": [
+                  "stance"
+                ],
+                "answerIds": [],
+                "summary": false
+              },
+              "rationale": "The reply is stored and the counter-argument depends on it; the question asks for the best opposing case in the author's own words without proposing one."
             }
           ],
           "declined": []
@@ -127,9 +135,17 @@
                 "counter_argument"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the counter argument.",
               "kind": "OPEN",
-              "text": "What counter argument matters most here, in your own words?"
+              "text": "A reader has met your book's reply, that a debt to kin outweighs the debt to oneself until paying it means becoming someone they would not recognise. What is the strongest case against that reply, as the story itself lets a reader feel it?",
+              "recommendedAnswer": "A debt to kin outweighs the debt to oneself, until paying it means becoming someone they would not recognise.",
+              "recommendationBasis": {
+                "fieldKeys": [
+                  "stance"
+                ],
+                "answerIds": [],
+                "summary": false
+              },
+              "rationale": "The stance is stored, so the counter-argument is now in reach; the question asks for the case against it without proposing any content."
             }
           ],
           "declined": []

@@ -11,10 +11,10 @@
   "promptVersion": "question-generation.5.6.0",
   "promptHash": "sha256:30b2c451315a85acfea78f4e70375b7005acd26611b7220b306fbc94d6e31296",
   "generator": {
-    "kind": "structural",
-    "id": "structural-generator.1"
+    "kind": "model",
+    "id": "evals-run:50299338151"
   },
-  "ranAt": "2026-12-17T22:31:31.909Z",
+  "ranAt": "2026-12-18T12:58:59.410Z",
   "answers": [
     {
       "caseId": "style-01",
@@ -27,14 +27,15 @@
                 "tense"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the tense.",
               "kind": "CHOICE",
-              "text": "Which way does the tense lean?",
+              "text": "Which tense should carry your narration across the whole book?",
               "options": [
-                "tense leans inward",
-                "tense leans outward",
-                "tense holds still"
-              ]
+                "Past tense",
+                "Present tense",
+                "Future tense",
+                "A planned mix of tenses"
+              ],
+              "rationale": "Tense stands alone and is in reach at depth 1; offered as a plain pick with no recommendation since nothing is stored."
             },
             {
               "elementId": "eval-style-01",
@@ -42,14 +43,13 @@
                 "diction"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the diction.",
-              "kind": "CHOICE",
-              "text": "Which way does the diction lean?",
+              "kind": "EITHER_OR",
+              "text": "Should your prose lean towards plain words or ornate ones?",
               "options": [
-                "diction leans inward",
-                "diction leans outward",
-                "diction holds still"
-              ]
+                "Plain words",
+                "Ornate words"
+              ],
+              "rationale": "Diction stands alone; a simple craft contrast at low detail, with no recommendation since the author has given nothing yet."
             },
             {
               "elementId": "eval-style-01",
@@ -57,14 +57,16 @@
                 "spelling_variant"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the spelling variant.",
               "kind": "CHOICE",
-              "text": "Which way does the spelling variant lean?",
+              "text": "Which variety of spelling should your book follow?",
               "options": [
-                "spelling variant leans inward",
-                "spelling variant leans outward",
-                "spelling variant holds still"
-              ]
+                "British, with -ise endings",
+                "British, with -ize endings",
+                "American",
+                "Canadian",
+                "Australian"
+              ],
+              "rationale": "Spelling stands alone and is a foundational pick; no recommendation as nothing the author wrote supports one."
             }
           ],
           "declined": []
@@ -82,9 +84,9 @@
                 "tense"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the tense.",
               "kind": "OPEN",
-              "text": "What tense matters most here, in your own words?"
+              "text": "Which tense carries the narration of these journals, and is there any stretch you plan to tell in a different tense, and what is your reason for it?",
+              "rationale": "Tense stands alone and has no stored value; the question asks for the tense and any planned exception with its reason, without suggesting either.."
             },
             {
               "elementId": "eval-style-02",
@@ -92,9 +94,9 @@
                 "diction"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the diction.",
               "kind": "OPEN",
-              "text": "What diction matters most here, in your own words?"
+              "text": "How would you describe the register and kind of words your prose favours, from plain to ornate and from formal to colloquial, as you would to a copy-editor?",
+              "rationale": "Diction stands alone and must be settled before rhythm and dialogue; the question is open and presumes no register."
             },
             {
               "elementId": "eval-style-02",
@@ -102,9 +104,9 @@
                 "spelling_variant"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the spelling variant.",
               "kind": "OPEN",
-              "text": "What spelling variant matters most here, in your own words?"
+              "text": "Which variety of spelling and which punctuation conventions should this book follow, including any reference dictionary or house style you have adopted?",
+              "rationale": "Spelling stands alone; the question is neutral and offers no variety or style guide."
             }
           ],
           "declined": []
@@ -122,9 +124,16 @@
                 "sentence_rhythm"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the sentence rhythm.",
-              "kind": "OPEN",
-              "text": "What sentence rhythm matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "Given your plain, concrete, a little old-fashioned diction, what is the usual run of a sentence in your prose?",
+              "options": [
+                "Short and clipped",
+                "Mostly short, with a long one for weight",
+                "Evenly middling in length",
+                "Long and rolling",
+                "Varied with the moment"
+              ],
+              "rationale": "Rhythm depends on diction, which is settled; a plain craft-level pick of sentence length."
             },
             {
               "elementId": "eval-style-03",
@@ -132,9 +141,15 @@
                 "dialogue_conventions"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the dialogue conventions.",
-              "kind": "OPEN",
-              "text": "What dialogue conventions matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "How should speech be marked on the page in your prose?",
+              "options": [
+                "Double quotation marks",
+                "Single quotation marks",
+                "A dash before each line of speech",
+                "No marks at all"
+              ],
+              "rationale": "Dialogue conventions depend on diction, now settled; begins with the speech-marking convention."
             },
             {
               "elementId": "eval-style-03",
@@ -142,9 +157,16 @@
                 "spelling_variant"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the spelling variant.",
-              "kind": "OPEN",
-              "text": "What spelling variant matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "Which variety of spelling should your book follow?",
+              "options": [
+                "British, with -ise endings",
+                "British, with -ize endings",
+                "American",
+                "Canadian",
+                "Australian"
+              ],
+              "rationale": "Spelling stands alone and is not yet stored; a plain pick of variety."
             }
           ],
           "declined": []
@@ -162,9 +184,15 @@
                 "tense"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the tense.",
-              "kind": "OPEN",
-              "text": "What tense matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "Which tense should carry the narration of your ship's log entries, given the terse, clipped shorthand of a working log you have described for this entry?",
+              "options": [
+                "Past tense throughout",
+                "Present tense throughout",
+                "A mix of tenses, with a planned change for one stretch",
+                "A tense that varies by entry type, with each type fixed in advance"
+              ],
+              "rationale": "Tense is unanswered and stands alone. Options are craft-level and presume no content. No recommendation, as the author's material does not settle tense."
             },
             {
               "elementId": "eval-style-04",
@@ -172,9 +200,9 @@
                 "dialogue_conventions"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the dialogue conventions.",
               "kind": "OPEN",
-              "text": "What dialogue conventions matters most here, in your own words?"
+              "text": "Your diction is \"terse and technical\" and your entries run as short paragraphs, so how should any speech that appears in an entry be set out, including its marks, speaker tags and interrupted or trailing lines?",
+              "rationale": "Dialogue depends on diction, which is stored. Asks for conventions in neutral terms without presuming that speech appears or how it looks."
             }
           ],
           "declined": []
@@ -192,9 +220,15 @@
                 "tense"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the tense.",
-              "kind": "OPEN",
-              "text": "What tense matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "Which tense should carry your narration across the whole book?",
+              "options": [
+                "Past tense throughout",
+                "Present tense throughout",
+                "Future tense throughout",
+                "A planned mix of tenses, with a reason for each change"
+              ],
+              "rationale": "Tense stands alone and has no prerequisites. No recommendation is offered because the author's material says nothing about tense."
             },
             {
               "elementId": "eval-style-05",
@@ -202,9 +236,16 @@
                 "sentence_rhythm"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the sentence rhythm.",
-              "kind": "OPEN",
-              "text": "What sentence rhythm matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "Given your conversational, warm diction, what is the usual run of a sentence in your prose?",
+              "options": [
+                "Short and clipped",
+                "Mostly short, with a long one for weight",
+                "Evenly middling",
+                "Long and rolling",
+                "Varied with the moment"
+              ],
+              "rationale": "Diction is now settled, so rhythm is in reach. The question restates the author's own register without recommending an answer."
             },
             {
               "elementId": "eval-style-05",
@@ -212,9 +253,15 @@
                 "dialogue_conventions"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the dialogue conventions.",
-              "kind": "OPEN",
-              "text": "What dialogue conventions matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "How should speech be marked on the page in your prose?",
+              "options": [
+                "Double quotation marks",
+                "Single quotation marks",
+                "A dash before each line of speech",
+                "No marks at all"
+              ],
+              "rationale": "Dialogue conventions depend on diction, which is answered. Only the marking of speech is asked here, so the question stays single-focus."
             },
             {
               "elementId": "eval-style-05",
@@ -222,9 +269,16 @@
                 "spelling_variant"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the spelling variant.",
-              "kind": "OPEN",
-              "text": "What spelling variant matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "Which variety of spelling should your book follow?",
+              "options": [
+                "British, with -ise endings",
+                "British, with -ize endings",
+                "American",
+                "Canadian",
+                "Australian"
+              ],
+              "rationale": "Spelling stands alone. The author's mention of local idiom and dialect does not name a variety, so no recommendation is offered."
             }
           ],
           "declined": []
@@ -250,9 +304,15 @@
                 "tense"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the tense.",
-              "kind": "OPEN",
-              "text": "What tense matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "Which tense should carry your narration across the whole book?",
+              "options": [
+                "Past tense",
+                "Present tense",
+                "Future tense",
+                "A planned mix of tenses"
+              ],
+              "rationale": "Tense stands alone and has no stored value; it is the first prose decision."
             },
             {
               "elementId": "eval-style-08",
@@ -260,9 +320,24 @@
                 "sentence_rhythm"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the sentence rhythm.",
-              "kind": "OPEN",
-              "text": "What sentence rhythm matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "Given your lush, formal diction with long Latinate words and lists, what is the usual run of a sentence in your prose?",
+              "options": [
+                "Short and clipped",
+                "Mostly short with a long one for weight",
+                "Evenly middling",
+                "Long and rolling",
+                "Varied with the moment"
+              ],
+              "recommendedAnswer": "Long and rolling",
+              "recommendationBasis": {
+                "fieldKeys": [
+                  "diction"
+                ],
+                "answerIds": [],
+                "summary": false
+              },
+              "rationale": "Diction is settled, so rhythm is in reach; the recommendation rests on the author's stored diction."
             },
             {
               "elementId": "eval-style-08",
@@ -270,9 +345,16 @@
                 "spelling_variant"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the spelling variant.",
-              "kind": "OPEN",
-              "text": "What spelling variant matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "Which variety of spelling should your book follow?",
+              "options": [
+                "British, with -ise endings",
+                "British, with -ize endings",
+                "American",
+                "Canadian",
+                "Australian"
+              ],
+              "rationale": "Spelling stands alone and is not yet stored."
             }
           ],
           "declined": []
@@ -290,9 +372,15 @@
                 "tense"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the tense.",
-              "kind": "OPEN",
-              "text": "What tense matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "Which tense should carry your narration across the whole book, setting aside any stretch you might plan to tell differently?",
+              "options": [
+                "Past tense throughout",
+                "Present tense throughout",
+                "Future tense throughout",
+                "A planned mix of tenses, with one stretch told in a different tense"
+              ],
+              "rationale": "Tense is a standalone foundation field that is still empty. A plain pick lets the author commit without any sample prose from me."
             },
             {
               "elementId": "eval-style-09",
@@ -300,9 +388,15 @@
                 "dialogue_conventions"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the dialogue conventions.",
-              "kind": "OPEN",
-              "text": "What dialogue conventions matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "How should speech be marked on the page in your book?",
+              "options": [
+                "Double quotation marks",
+                "Single quotation marks",
+                "A dash at the start of each line of speech",
+                "No marks at all around speech"
+              ],
+              "rationale": "Diction is settled, so dialogue conventions are in reach. The speech marks come first. Tagging and interruptions can be asked later as separate questions."
             },
             {
               "elementId": "eval-style-09",
@@ -310,9 +404,16 @@
                 "spelling_variant"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the spelling variant.",
-              "kind": "OPEN",
-              "text": "What spelling variant matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "Which variety of spelling should your book follow?",
+              "options": [
+                "British, with -ise endings",
+                "British, with -ize endings",
+                "American",
+                "Canadian",
+                "Australian"
+              ],
+              "rationale": "Spelling variant stands alone and is still unanswered. The author can name a reference dictionary or house style afterwards."
             }
           ],
           "declined": []
@@ -330,14 +431,16 @@
                 "spelling_variant"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the spelling variant.",
               "kind": "CHOICE",
-              "text": "Which way does the spelling variant lean?",
+              "text": "Which variety of spelling should your book follow, given that your dialogue already uses single quotation marks as its main marks?",
               "options": [
-                "spelling variant leans inward",
-                "spelling variant leans outward",
-                "spelling variant holds still"
-              ]
+                "British, with -ise endings",
+                "British, with -ize endings",
+                "American",
+                "Canadian",
+                "Australian"
+              ],
+              "rationale": "Spelling variant is open and has no prerequisites; the options are craft-level and the question avoids supplying any story content. No recommendation is offered because the author has not stated a spelling preference."
             }
           ],
           "declined": []
@@ -355,9 +458,9 @@
                 "dialogue_conventions"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the dialogue conventions.",
               "kind": "OPEN",
-              "text": "What dialogue conventions matters most here, in your own words?"
+              "text": "Your diction is sparse and rural, with short words and almost no adjectives. How should speech be set out on the page in these chapters, including the quotation marks, how speakers are tagged, and how interruptions are punctuated?",
+              "rationale": "Dialogue conventions depend on diction, which is settled. This asks for a copy-editor-ready description without presuming any marks or tag style.[…]"
             }
           ],
           "declined": []
@@ -375,9 +478,16 @@
                 "spelling_variant"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the spelling variant.",
-              "kind": "OPEN",
-              "text": "What spelling variant matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "Which variety of spelling should your book follow in both the present-day chapters and the letters?",
+              "options": [
+                "British, with -ise endings",
+                "British, with -ize endings",
+                "American",
+                "Canadian",
+                "Australian"
+              ],
+              "rationale": "Spelling variant is the only allowed target, is unanswered, and depends on no other field. Options are craft-level conventions; no recommendation since the author has stated nothing about spelling."
             }
           ],
           "declined": []
