@@ -24,7 +24,7 @@ import { logEvent } from '@/app-layer/events/audit';
 import { assertPermission } from '@/app-layer/policies/permission.policy';
 import { NotificationRepository, type NotificationWrite } from '@/app-layer/repositories/notification.repository';
 import { APP_ROUTES } from '@/lib/app-routes';
-import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
+import { runInWorkspaceContext, runWithoutRls, type PrismaTx } from '@/lib/db/rls-middleware';
 import {
     MARK_READ_IDS_MAX,
     NOTIFICATION_KINDS,
@@ -41,6 +41,17 @@ export type { NotificationPreferenceView, NotificationView };
 export const unique = (ids: readonly (string | null | undefined)[], except: string | null | undefined): string[] =>
     [...new Set(ids.filter((id): id is string => typeof id === 'string' && id !== except))].slice(0, NOTIFICATION_RECIPIENTS_MAX);
 
+/**
+ * The members, among `userIds`, who reach `bookId` (a full member, or a collaborator granted it). Read OUTSIDE
+ * row-level security under the closed reason `notification-recipients`: a collaborator's own transaction sees only its
+ * own book grants, so a comment it writes could not tell that another collaborator on the thread reaches the book.
+ * Only the people the act names are read, and only their standing for this one book.
+ */
+export function membersReachingBook(workspaceId: string, bookId: string, userIds: readonly string[]) {
+    if (userIds.length === 0) return Promise.resolve([]);
+    return runWithoutRls({ reason: 'notification-recipients' }, (db) => NotificationRepository.membersReachingBook(db, workspaceId, bookId, userIds));
+}
+
 /** Drop the people who turned `kind` off here. */
 export async function wanting(db: PrismaTx, workspaceId: string, kind: NotificationKind, userIds: readonly string[]): Promise<string[]> {
     const off = await NotificationRepository.turnedOff(db, workspaceId, kind, userIds);
@@ -51,7 +62,7 @@ export async function wanting(db: PrismaTx, workspaceId: string, kind: Notificat
 export async function notifyEditorQuestionAnsweredInTx(db: PrismaTx, ctx: WorkspaceRequestContext, input: { bookId: string; sessionId: string; questionId: string }): Promise<number> {
     const asked = await NotificationRepository.editorQuestionFor(db, ctx.workspaceId, input.sessionId, input.questionId);
     if (!asked?.askedById || asked.askedById === ctx.userId) return 0;
-    const reaching = await NotificationRepository.membersReachingBook(db, ctx.workspaceId, input.bookId, [asked.askedById]);
+    const reaching = await membersReachingBook(ctx.workspaceId, input.bookId, [asked.askedById]);
     const to = await wanting(db, ctx.workspaceId, 'EDITOR_QUESTION_ANSWERED', reaching.map((m) => m.userId));
     return NotificationRepository.createMany(
         db,

@@ -10,7 +10,7 @@ import type { CollaboratorKind } from '@/lib/collaboration/vocabulary';
 import type { PrismaTx } from '@/lib/db/rls-middleware';
 import { NOTIFICATION_RECIPIENTS_MAX } from '@/lib/notifications/vocabulary';
 import { permissionsFor } from '@/lib/permissions';
-import { unique, wanting } from './notifications';
+import { membersReachingBook, unique, wanting } from './notifications';
 
 /** A new comment (a new thread's first, or a reply) in `threadId` of `bookId`, written by `ctx.userId`. */
 export async function notifyCommentInTx(db: PrismaTx, ctx: WorkspaceRequestContext, input: { bookId: string; threadId: string; commentId: string }): Promise<number> {
@@ -18,7 +18,7 @@ export async function notifyCommentInTx(db: PrismaTx, ctx: WorkspaceRequestConte
     const owners = (await NotificationRepository.ownerUserIds(db, ctx.workspaceId, NOTIFICATION_RECIPIENTS_MAX)).map((r) => r.userId);
     const candidates = unique([...owners, ...writers], ctx.userId);
     if (candidates.length === 0) return 0;
-    const reaching = await NotificationRepository.membersReachingBook(db, ctx.workspaceId, input.bookId, candidates);
+    const reaching = await membersReachingBook(ctx.workspaceId, input.bookId, candidates);
     // Only a person who may read the comment is told of it (a beta reader may, BETA_READER_MAY_COMMENT).
     const readers = reaching.filter((m) => permissionsFor(m.role as WorkspaceRole, m.collaboratorKind as CollaboratorKind | null).comments.view).map((m) => m.userId);
     const to = await wanting(db, ctx.workspaceId, 'COMMENT', readers);

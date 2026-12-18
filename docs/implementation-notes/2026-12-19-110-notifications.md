@@ -46,6 +46,11 @@ no new page.
 - **Recipient filtering in the repository, not a row policy.** A per-recipient RLS policy would be a fifth policy shape
   the coverage tests reject; the book scope's RESTRICTIVE policy still hides a book outside a collaborator's grants,
   and every read and update names `userId`.
+- **Who reaches the book is read outside row-level security** (the closed reason `notification-recipients`). A
+  collaborator's own transaction sees only its own `MembershipBookGrant` rows (the book scope's policy on the grant
+  table), so a comment it wrote could not tell that another collaborator on the thread was granted the book, and that
+  collaborator went untold (CI caught it). The read names only the people the act would notify and asks only about
+  that one book; it answers user ids, roles and kinds.
 - **The comment writer is its own module.** `interview-answers.ts` is reachable from model modules, and the
   comments-off-the-model-path guard refuses any module a model reaches naming the comment tables; the comment writer
   and `CommentRepository.threadWriters` therefore live where only `comments.ts` imports them.

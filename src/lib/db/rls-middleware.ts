@@ -290,6 +290,13 @@ export type RlsBypassReason =
      * each workspace's questions are then read and re-keyed inside its own context.
      */
     | 'question-rekey-discovery'
+    /**
+     * In-app notifications (#110): which of the people an act would notify still reach its book. A collaborator's own
+     * transaction sees only its own book grants, so a comment it writes could not tell that another collaborator on
+     * the thread was granted the book. Reads the named people's memberships and whether one holds a grant for that
+     * one book, and answers user ids, roles and kinds; the notification is then written in the act's own transaction.
+     */
+    | 'notification-recipients'
     /** Tests exercising the bypass path or seeding rows. */
     | 'test';
 
@@ -321,6 +328,7 @@ const KNOWN_REASONS: ReadonlySet<RlsBypassReason> = new Set<RlsBypassReason>([
     'restore-verification',
     'embedding-backfill-discovery',
     'question-rekey-discovery',
+    'notification-recipients',
     'test',
 ]);
 

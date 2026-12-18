@@ -3106,7 +3106,9 @@ the guard refused is passed over at once and counted there too. The
   `Notification_not_own_act`), never for a person who turned the kind off here (`NotificationPreference`; every kind
   ON until they do), at most `NOTIFICATION_RECIPIENTS_MAX` people an act, one a person and comment / editor question /
   membership (unique keys, `skipDuplicates`). A row is IDS AND CODES ONLY (CHECK `Notification_kind_shape`), every
-  reference a cascading foreign key; what it shows (the actor's name, the book's title, the `href`) is read live in its
+  reference a cascading foreign key. Who still reaches the book is read OUTSIDE row-level security under the closed
+  reason `notification-recipients` (`membersReachingBook` in `notifications.ts`; only the people the act names, and
+  only for that book), because a collaborator's own transaction sees only its own grants; what it shows (the actor's name, the book's title, the `href`) is read live in its
   reader's own context, and a deleted book's opens nothing. READ only by its recipient (`workspace.view`, every member
   and collaborator; every read and the `readAt` update name `ctx.userId` in the repository — not a row policy, which the
   RLS coverage tests reject; the book scope's RESTRICTIVE policy still hides a book outside a collaborator's grants);
