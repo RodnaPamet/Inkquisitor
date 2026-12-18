@@ -55,6 +55,7 @@ function continuity(over: Partial<PageData> = {}, nightly: Partial<PageData['nig
             recentlyResolved: { items: [], days: 30, truncated: false },
         },
         settings: { deepReadsDraft: false },
+        selection: { checkedAt: null, subjects: [], truncated: false },
         ...over,
     };
 }

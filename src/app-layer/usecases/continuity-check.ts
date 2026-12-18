@@ -69,8 +69,11 @@ import {
     ContinuityCheckRepository,
     ContinuityFactRepository,
     ContinuityRunRepository,
+    ContinuitySelectionRepository,
     ContinuitySettingsRepository,
     placedElementsOf,
+    type SelectionPairInsert,
+    type SelectionSubjectInsert,
     StaleFlagRepository,
     type CheckDraftFactRow,
     type CheckFactRow,
@@ -85,7 +88,7 @@ import type { AuthorDataBlock } from '@/lib/ai/prompt';
 import { continuityCallWorstCase } from '@/lib/continuity/cost';
 import { defaultContinuityChecker, NIGHTLY_SHARE_REFUSED, type ContinuityChecker } from '@/lib/continuity/model-seam';
 import { planNight, subjectOrderKey, type PlannedFact } from '@/lib/continuity/night-plan';
-import { selectHistory, type WitnessPair } from '@/lib/continuity/history-select';
+import { selectHistory, type HistorySelection, type SelectableFact, type WitnessPair } from '@/lib/continuity/history-select';
 import { CONTINUITY_CALL_COST_BUDGET_MICRO_USD, CONTINUITY_PROMPT_VERSION, continuityBlocks, type CheckedDraftFactLine, type CheckedFactLine } from '@/lib/continuity/prompt';
 import { continuityGate, type ContinuityGateVerdict } from '@/lib/continuity/record-gate';
 import { detectRuleContradictions, type RuleFact } from '@/lib/continuity/rules';
@@ -105,6 +108,7 @@ import {
     CONTINUITY_PAGE_FAILURES_MAX,
     CONTINUITY_PASSED_OVER_MAX,
     CONTINUITY_PROPOSALS_PER_RUN_MAX,
+    SELECTION_PAIRS_PER_RUN_MAX,
     withPassedOver,
     type ContinuityOutcome,
     type ContinuityRunStatus,
@@ -355,6 +359,51 @@ async function raiseDraftPairs(
     return DraftMismatchRepository.raise(db, ctx.workspaceId, kept);
 }
 
+/** Reasoning roadmap I4: an oversized subject's selection, kept until its call is answered. */
+interface HeldSelection {
+    readonly selection: HistorySelection<SelectableFact>;
+    /** The subject's facts the selector chose from, by id. */
+    readonly factIds: readonly string[];
+    /** Those new to the pass (arrived after the last complete pass: the selector's own test). */
+    readonly newFacts: number;
+}
+
+/**
+ * Reasoning roadmap I4: what an ANSWERED call held of an oversized subject's selection. A pair the selector placed is
+ * SHOWN when the call as made (after the per-call budget's halving) holds both of its facts; `pairsOmitted` is the pairs
+ * the selector found and had no room for, plus the placed pairs the halving cut. Ids and counts only.
+ */
+export function explainSelection(subjectKey: string, held: HeldSelection, callFactIds: ReadonlySet<string>): { subject: SelectionSubjectInsert; pairs: SelectionPairInsert[] } {
+    const pairs = held.selection.pairs.map((p) => ({ subjectKey, newFactId: p.newId, oldFactId: p.oldId, shown: callFactIds.has(p.newId) && callFactIds.has(p.oldId) }));
+    const shown = pairs.filter((p) => p.shown).length;
+    const factsSent = held.factIds.filter((id) => callFactIds.has(id)).length;
+    return {
+        subject: {
+            subjectKey,
+            newFacts: held.newFacts,
+            factsSent,
+            factsOmitted: held.factIds.length - factsSent,
+            pairsShown: shown,
+            pairsOmitted: held.selection.pairsOmitted + (pairs.length - shown),
+            reasons: [...held.selection.reasons],
+            pairsCut: false,
+        },
+        pairs,
+    };
+}
+
+/** The run's rows, the pairs bounded by `SELECTION_PAIRS_PER_RUN_MAX`: a subject whose pairs did not all fit says so. */
+export function boundSelection(explained: ReadonlyArray<{ subject: SelectionSubjectInsert; pairs: SelectionPairInsert[] }>, max: number = SELECTION_PAIRS_PER_RUN_MAX): { subjects: SelectionSubjectInsert[]; pairs: SelectionPairInsert[] } {
+    const subjects: SelectionSubjectInsert[] = [];
+    const pairs: SelectionPairInsert[] = [];
+    for (const e of explained) {
+        const room = Math.max(0, max - pairs.length);
+        pairs.push(...e.pairs.slice(0, room));
+        subjects.push({ ...e.subject, pairsCut: e.pairs.length > room });
+    }
+    return { subjects, pairs };
+}
+
 /** Run one night's check (the job's body). */
 export async function executeContinuityCheck(payload: { workspaceId: string; runId: string }, deps: ContinuityCheckDeps = {}): Promise<{ ran: boolean; outcome: ContinuityOutcome | null }> {
     const now = deps.now ?? (() => new Date());
@@ -374,6 +423,8 @@ export async function executeContinuityCheck(payload: { workspaceId: string; run
     });
     if (!looked) return { ran: false, outcome: null };
     const { run } = looked;
+    // Reasoning roadmap I4: the selections of the oversized subjects whose calls the model answered.
+    const selection: { answered: boolean; explained: Array<ReturnType<typeof explainSelection>> } = { answered: false, explained: [] };
     // 4.H-a (#62 item 3): the pass's failed-page count and its passed-over subjects, as every save of the check writes them;
     // 4.H-b (D32): and the passed-over subjects themselves, outstanding until a page covering them succeeds.
     const page: { pageFailures?: number; parkedSubjects?: number; passedOver?: string[]; passedOverCut?: boolean } = {};
@@ -392,6 +443,12 @@ export async function executeContinuityCheck(payload: { workspaceId: string; run
                 at,
             });
             if (!done) return;
+            // Reasoning roadmap I4: a run whose deep call the model answered replaces the book's explanation (ids and
+            // counts only); a run that made none leaves the last one standing.
+            if (selection.answered && looked.ctx) {
+                const bounded = boundSelection(selection.explained);
+                await ContinuitySelectionRepository.replace(db, payload.workspaceId, run.bookId, run.id, { ...bounded, at });
+            }
             if (state && looked.ctx) await ContinuityCheckRepository.save(db, payload.workspaceId, run.bookId, { ...page, ...state, lastRunAt: at, lastOutcome: outcome });
             // AUDIT LAST (3.H).
             if (looked.ctx) {
@@ -608,6 +665,9 @@ export async function executeContinuityCheck(payload: { workspaceId: string; run
         // I, owner decision 2026-12-18): the facts new to this pass, then the older facts each could contradict (a related
         // predicate and a shared proposition word), then the newest of the rest. A subject that fits is sent whole.
         const witnessPairs: WitnessPair[] = [];
+        const subjectOfFact = new Map<string, string>();
+        for (const sub of subjects) for (const f of sub.facts) subjectOfFact.set(f.id, sub.key);
+        const held = new Map<string, HeldSelection>();
         const plan = planNight({
             subjects,
             cursor: keep.passCursor,
@@ -625,6 +685,8 @@ export async function executeContinuityCheck(payload: { workspaceId: string; run
                     clock,
                 });
                 witnessPairs.push(...chosen.pairs);
+                const key = facts.length > 0 ? subjectOfFact.get(facts[0].id) : undefined;
+                if (key) held.set(key, { selection: chosen, factIds: facts.map((f) => f.id), newFacts: facts.filter((f) => f.createdAt > covered).length });
                 return chosen.facts.map((f) => byId.get(f.id)!);
             },
         });
@@ -718,6 +780,10 @@ export async function executeContinuityCheck(payload: { workspaceId: string; run
                 return n;
             });
             counts.deepProposals += raised;
+            // Reasoning roadmap I4: the call was answered — explain an oversized subject's selection (always alone in its call).
+            selection.answered = true;
+            const chosen = call.subjectKeys.length === 1 ? held.get(call.subjectKeys[0]) : undefined;
+            if (chosen) selection.explained.push(explainSelection(call.subjectKeys[0], chosen, new Set(call.facts.map((f) => f.id))));
             counts.subjectsCovered += call.subjectKeys.length;
             // What a stop later in the night leaves: the pass's subjects less those its calls have covered.
             counts.subjectsRemaining -= call.subjectKeys.length;

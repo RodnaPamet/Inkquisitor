@@ -2269,6 +2269,29 @@ the guard refused is passed over at once and counted there too. The
   editing either precision set, re-run `npm run packs:evaluate -- --no-packs
   --continuity` (the deep set; the rules' set needs no record). Phase 4 closes
   with 4.H-b.
+- **The explanation on the Continuity page (reasoning roadmap I4; owner decisions
+  2026-12-18).** Why an OVERSIZED subject's deep call held the facts it did is
+  kept in `ContinuitySelectionSubject` (counts and reason CODES) and
+  `ContinuitySelectionPair` (two plain fact ids, no foreign key, and `shown`:
+  the answered call, after the budget's halving, held both) — IDS AND COUNTS
+  ONLY, CHECKed (`subjectKey` is `subjectOrderKey`, ids an id's shape); never a
+  word, and never put a `WitnessPair.words` in either; `metrics.selection`
+  stays the one count. Rows are written by the run's finish
+  (`ContinuitySelectionRepository.replace`, in its transaction) only for a run
+  whose deep call the model ANSWERED, and that finish deletes every earlier
+  run's rows: only the book's latest such run is explained, and a run that
+  made no deep call leaves it standing. A subject whose call was never answered
+  gets no row. `pairsOmitted` = the selector's pairs found with no room + its
+  placed pairs the halving cut; pair rows are bounded a run
+  (`SELECTION_PAIRS_PER_RUN_MAX`, 600; past it `pairsCut`). The page
+  (`getContinuityPage`'s `selection`, `SelectionExplanation`, `bible.view`)
+  reads subjects (take `CONTINUITY_LIST_MAX` + 1), the run's pairs (take the
+  cap + 1) and the pairs' facts by id in ONE read of LIVE facts
+  (`liveStatements`: superseded or deleted reads null, "no longer in the
+  book"); three statements at most, the same at any fact count. Both tables are
+  workspace- and book-scoped (FORCE RLS, `workspace_isolation`,
+  `superuser_bypass`, RESTRICTIVE `book_scope`); `app_user` holds no UPDATE.
+  Read-only: dismissal is later work.
 - **The manuscript (Phase 5.1; D3, D33).** A book has one `Manuscript` (made
   on its first write), parts, chapters and scenes ordered by fractional ranks
   unique per parent (`story-order.ts`; a spent gap REBALANCES that parent's

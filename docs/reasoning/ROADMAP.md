@@ -143,8 +143,17 @@ facts).
   the cursor, the night's share and the per-call budget are unchanged, and `CONTINUITY_PROMPT` is unchanged. There was
   no production shadow reading before the switch: the evidence is the selection benchmark and Evals run 50140881012
   above. See `docs/implementation-notes/2026-12-18-I-selector-live.md`.
-- **I4 explanation on the Continuity page**, **I5 pilot** — as in the original plan, with every gate counted (facts
-  sent, calls, proposals) and timing reported only.
+- **I4 explanation on the Continuity page — built, read-only (owner decisions 2026-12-18).** The run's finish keeps,
+  for each oversized subject whose call the model answered, its counts (new facts, facts sent and left out, pairs shown
+  and not) and the selector's reasons as codes, and each witness pair the selector placed as two fact ids and whether
+  the call as made held both — in two NEW tables of ids and counts only (`ContinuitySelectionSubject`,
+  `ContinuitySelectionPair`); `metrics.selection` stays `{ witnessPairsShown }`. Only the book's latest run that made
+  an answered deep call is kept. The nightly card's "Why these facts were checked together" shows each pair's facts as
+  they stand now (a fact since replaced or removed says so). Remaining for I4.H: dismissing an explanation so it
+  survives the next night's run (not built), and the sources of each fact on the pair. See
+  `docs/implementation-notes/2026-12-18-I4-continuity-explanation.md`.
+- **I5 pilot** — as in the original plan, with every gate counted (facts sent, calls, proposals) and timing reported
+  only.
 
 
 ## The `reach` port test (library gate)

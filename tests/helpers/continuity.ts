@@ -18,7 +18,7 @@ import { runInWorkspaceContext, runWithoutRls } from '@/lib/db/rls-middleware';
 import type { FactExtractor } from '@/lib/sources/extractor';
 import { fakeGenerator } from './fake-question-generator';
 import { stubQuestionEmbedder } from './interview';
-import { extractPending } from './facts';
+import { cloneFact, extractPending } from './facts';
 import { setFakeApiKey } from './fake-anthropic';
 
 /** An ANSWERED answer to a question about `elementId` (an element interview's first question). */
@@ -86,4 +86,54 @@ export async function seedContinuity(ctx: WorkspaceRequestContext, bookId: strin
     await citeAnswers(ctx, bookId, downstream.id, [await answerAbout(ctx, bookId, upstream.id)]);
     await updateElement(ctx, bookId, upstream.id, { summary: `Up${name} has changed.`, baseVersion: 1 });
     await runNight(ctx, { checker: () => ({ extract: async () => ({ ok: true, output: { contradictions: [] }, tokensUsed: 1, costMicroUsd: 1, callIds: [] }) }) });
+}
+
+/** The sentences of an oversized subject named `name` (reasoning roadmap I4): an age, a possession, and an event about it. */
+export function selectionSentences(name: string) {
+    return { age: `${name} is 30 years old`, hides: `${name} hides the brass key in the well`, throws: `${name} throws the brass key into the sea` };
+}
+
+/** A scripted bible fact extractor: one fact for each of `selectionSentences(name)` the entry holds. */
+export function selectionExtractor(name: string): () => FactExtractor {
+    const t = selectionSentences(name);
+    const table: Array<{ quote: string; predicate: string; object: string }> = [
+        { quote: t.age, predicate: 'AGE', object: '30 years old' },
+        { quote: t.hides, predicate: 'POSSESSION', object: 'the brass key' },
+        { quote: t.throws, predicate: 'EVENT', object: '' },
+    ];
+    return () => ({
+        async extract(request) {
+            const text = request.data.find((b) => b.label === 'entry.text')?.text ?? '';
+            const facts = table
+                .filter((r) => text.includes(r.quote))
+                .map((r) => ({ subject: name, predicate: r.predicate, object: r.object, statement: `${r.quote}.`, quote: r.quote, storyTimeFrom: '', storyTimeTo: '', contradicts: [] }));
+            return { ok: true, output: { facts }, tokensUsed: 1, costMicroUsd: 1, callIds: [] };
+        },
+    });
+}
+
+/** Nights of at most four facts a call, answered with no contradiction (a subject of more is oversized). */
+export const SELECTION_NIGHT: ContinuityCheckDeps = {
+    callsPerNight: 2,
+    factsPerCall: 4,
+    checker: () => ({ extract: async () => ({ ok: true, output: { contradictions: [] }, tokensUsed: 1, costMicroUsd: 1, callIds: [] }) }),
+};
+
+/**
+ * Reasoning roadmap I4: a subject past one deep call's facts, explained — a CHARACTER whose age is stated ten times and
+ * who hides a key, checked one night; then a new event about the key, checked the next, so the run keeps a subject row
+ * and a witness pair (the new event beside the old possession). Through the product's own extraction and nights.
+ */
+export async function seedSelection(ctx: WorkspaceRequestContext, bookId: string, name: string): Promise<{ elementId: string }> {
+    const t = selectionSentences(name);
+    const el = await createElement(ctx, bookId, { kind: 'CHARACTER', name, summary: `${t.hides}. ${t.age}.` });
+    const outcomes = await extractPending(ctx, bookId, selectionExtractor(name));
+    if (!outcomes.includes('OK')) throw new Error(`the selection fixture extracted nothing (${outcomes.join(', ')})`);
+    const age = await runWithoutRls({ reason: 'test' }, (db) => db.storyFact.findFirstOrThrow({ where: { bookId, elementId: el.id, predicate: 'AGE' }, select: { id: true } }));
+    await cloneFact(age.id, 9);
+    await runNight(ctx, SELECTION_NIGHT);
+    await updateElement(ctx, bookId, el.id, { summary: `${t.hides}. ${t.age}. ${t.throws}.`, baseVersion: 1 });
+    await extractPending(ctx, bookId, selectionExtractor(name));
+    await runNight(ctx, SELECTION_NIGHT);
+    return { elementId: el.id };
 }

@@ -94,6 +94,8 @@ const LIST_QUERY_INDEXES: readonly ListQueryIndex[] = [
     { model: 'EmbeddingTask', fields: ['workspaceId', 'createdAt'], justification: 'a workspace’s oldest embedding tasks (Phase 4.1)' },
     { model: 'StoryFactOverride', fields: ['workspaceId', 'bookId', 'factId'], justification: 'a book’s overrides of the facts on one page (D26)' },
     { model: 'ContinuityRun', fields: ['workspaceId', 'bookId', 'createdAt'], justification: 'a book’s nightly runs, newest first (Phase 4.2: the Continuity page’s last run)' },
+    { model: 'ContinuitySelectionSubject', fields: ['workspaceId', 'bookId', 'subjectKey'], justification: 'the Continuity page’s explanation: a book’s explained subjects by key (reasoning roadmap I4)' },
+    { model: 'ContinuitySelectionPair', fields: ['workspaceId', 'bookId', 'runId', 'subjectKey'], justification: 'the explained run’s witness pairs, by subject (reasoning roadmap I4)' },
     { model: 'StoryThread', fields: ['workspaceId', 'bookId', 'updatedAt'], justification: 'a book’s threads, most recently changed first (Phase 4.2: the Continuity page)' },
     { model: 'StoryThread', fields: ['workspaceId', 'bookId', 'state', 'createdAt'], justification: 'a book’s open threads, oldest first (Phase 4.2: what a bible fact extraction is shown)' },
     { model: 'StoryThreadProposal', fields: ['workspaceId', 'bookId', 'status', 'createdAt'], justification: 'a book’s pending thread proposals, newest first (Phase 4.2: the Continuity page)' },

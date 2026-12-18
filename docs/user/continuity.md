@@ -70,3 +70,11 @@ too** lets the overnight check hold the scenes' claims against the bible as well
 nights, and the page says what is left. The overnight checks use at most a tenth of the workspace's monthly AI allowance a
 night, and run only on books that changed. The deep check, which uses an AI model, is part of the Author and Pro
 plans; on the Free plan the fixed rules still run every night.
+
+When an entry holds more facts than one check can read, the check reads its new facts first and, beside each, the older
+facts it could contradict (the two share a topic), then the newest of the rest. Under **Why these facts were checked
+together** the card shows, for each such entry from the latest night that made a deep check: how many facts were new,
+how many were checked and how many were left out, and each pair of a new fact and an older one, marked **Checked side by
+side** or **Cut for length** when the check had to be shortened. Each fact reads as it stands now; a fact that has since
+been replaced or removed says it is no longer in the book. The explanation is read-only, and every member who can open
+the page sees it.

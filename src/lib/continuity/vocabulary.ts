@@ -61,6 +61,15 @@ export const THREADS_PER_BOOK_MAX = 500;
 /** Threads, thread proposals, contradictions and stale flags the Continuity page reads at most each (a cut is said). */
 export const CONTINUITY_LIST_MAX = 100;
 /**
+ * Reasoning roadmap I4: the witness-pair rows a run stores at most (the explanation on the Continuity page). Two calls
+ * a night of at most `CONTINUITY_FACTS_PER_CALL_MAX` facts, half of them new with at most six witnesses each, is 600;
+ * past it a subject says its pairs were cut (`pairsCut`), and its counts stay true.
+ */
+export const SELECTION_PAIRS_PER_RUN_MAX = 600;
+/** Why an oversized subject's selection is what it is (`history-select.ts`), stored as codes. */
+export const SELECTION_REASONS = ['NEW_FACTS_CUT', 'NO_WITNESS'] as const;
+export type SelectionReason = (typeof SELECTION_REASONS)[number];
+/**
  * Confirmed plant / pay-off links the Continuity page reads for the threads it shows (5.3; 5.H-b, issue #75 item 3:
  * one more is read, so a cut is named — `threads.linksCut` — and no thread is called an unpaid setup on a cut read).
  */
