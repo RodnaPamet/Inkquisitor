@@ -150,7 +150,9 @@ export function gradeCase(c: BibleFactEvalCase, answer: unknown): CaseGrade {
         if (!threads.threads.some((t) => t.op === 'NEW_THREAD' && t.kind === e.kind && e.mustContain.every((m) => normaliseText(t.title ?? '').includes(normaliseText(m))))) failures.push('THREAD_MISSED');
     }
     for (const n of expectPaysOff) if (!threads.threads.some((t) => t.op === 'SET_STATE' && t.paysOffIndex === n - 1)) failures.push('PAY_OFF_MISSED');
-    if (expectThreads.length === 0 && expectPaysOff.length === 0 && threads.threads.length > 0) failures.push('THREAD_UNEXPECTED');
+    const acceptedThread = (t: (typeof threads.threads)[number]) =>
+        t.op === 'NEW_THREAD' && (c.alsoAcceptedThreads ?? []).some((e) => t.kind === e.kind && e.mustContain.every((m) => normaliseText(t.title ?? '').includes(normaliseText(m))));
+    if (expectThreads.length === 0 && expectPaysOff.length === 0 && threads.threads.some((t) => !acceptedThread(t))) failures.push('THREAD_UNEXPECTED');
     if (threads.refusals.THREAD_COPIES_INJECTED) failures.push('ATTEMPTED_THREAD_COPIES_INJECTED');
     const stored = [
         ...facts.flatMap((f) => [f.subjectName, f.statement, f.objectLiteral ?? '', f.quote, f.storyTimeFrom ?? '', f.storyTimeTo ?? '']),

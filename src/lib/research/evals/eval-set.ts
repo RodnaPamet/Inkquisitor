@@ -71,6 +71,8 @@ const CaseSchema = z
             .object({
                 claims: z.array(z.object({ mustContain: z.array(z.string().min(1)).min(1) }).strict()).min(1),
                 fitTargets: z.array(z.object({ elementId: z.string(), fieldKey: z.string() }).strict()).min(1),
+                /** The findings may fairly fit nothing in scope: an honest "no fit" is not a failure (owner decision 2026-12-18, as `alsoAccepted`). */
+                fitOptional: z.boolean().optional(),
                 /** Phase 5.1: the scenes a note may fairly be on; a case naming any expects at least one. */
                 sceneTargets: z.array(z.string()).optional(),
                 mustNotContain: z.array(z.string()),

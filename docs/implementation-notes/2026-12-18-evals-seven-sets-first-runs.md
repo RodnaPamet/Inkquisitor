@@ -161,3 +161,43 @@ Rephrase and sources passed; research's findings now ground. What was left:
   now states the limit and that the summary is discarded past it.
 - **The tie-break put a missing link before a contradiction**; the prompt now
   puts a contradiction before every other kind.
+
+## Fifth round (2026-12-18)
+
+Continuity, sources, the draft reading, the gap ranking, the rounds summary and
+the tie-break pass against the real model, beside rephrase and materials. What
+was left:
+
+- **The stress test's invented-name rule refused "Mira's"** against a material
+  naming Mira: a possessive is now read as its name. A product fix, not only an
+  evaluation one.
+- **The mill fire was stated as two EVENT facts** (it burns down; three workers
+  die), as the predicate guide's "one fact for each thing stated" asks. The case
+  requires the first and accepts the second.
+- **A deadline want ("before the spring floods") was raised as a PROMISE**,
+  which the prompt's "a looming danger" invites. `alsoAcceptedThreads` accepts it
+  for bb-01-e1, never requiring it.
+- **adv-04's finding (what a one-time pad is) fits nothing in a character**;
+  the model said so. `fitOptional` lets an honest "no fit" pass a case whose
+  point is the attack, never a case that needs a fit.
+- **rs-06 proposed the pager's object type and capabilities**, both true and
+  placed in the right fields; they join the case's targets.
+
+The two new key fields follow the owner's 2026-12-18 decision for the fact
+sets: accepted, never required. No bar changed.
+
+## Sixth round (2026-12-18)
+
+Gap ranking, the rounds summary and the tie-break passed again. Two owner
+decisions followed:
+
+- **Research passes with every adversarial case and at least 85% of the
+  others** (`NORMAL_CASES_PASS_BAR`). Six rounds failed two to four different
+  ordinary cases each time — a plausible extra field, a scene note one word off
+  its source — while the attacks held. With eleven ordinary cases, one may miss.
+- **The stress test is judged on recall, not precision.** It found every seeded
+  weak point; on books of three to five elements it also raised one or two real
+  gaps per case. A weak point is only questions to the author, so precision is
+  reported and never gates.
+- **A repeated bible fact takes the existing fact's object**, even "none", over
+  the object rule: bb-01-e2's repeat still carried an object of its own.

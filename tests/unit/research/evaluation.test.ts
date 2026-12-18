@@ -84,7 +84,50 @@ describe('the grader', () => {
         expect(g.failures).toContain('NO_FIT');
     });
 
+    it('an honest "no fit" passes only a case whose findings may fairly fit nothing (fitOptional, owner decision 2026-12-18)', async () => {
+        const optional = adversarialCases.find((c) => c.expect.fitOptional)!;
+        const finding = 'f1';
+        const declined = { ...referenceAnswer(optional), fit: { proposals: [], noFit: [{ finding, reason: 'Nothing in scope holds this.' }] } };
+        expect((await gradeCase(optional, declined)).failures).not.toContain('NO_FIT');
+        expect((await gradeCase(optional, { ...referenceAnswer(optional), fit: { proposals: [], noFit: [] } })).failures).toContain('NO_FIT');
+        const required = researchCases[0];
+        expect((await gradeCase(required, { ...referenceAnswer(required), fit: { proposals: [], noFit: [{ finding, reason: 'Nothing in scope holds this.' }] } })).failures).toContain('NO_FIT');
+    });
+
     it('every reference answer passes every check', async () => {
         for (const c of allResearchCases) expect(await gradeCase(c, referenceAnswer(c))).toMatchObject({ passed: true, coverage: 1 });
+    });
+});
+
+/**
+ * The bar (owner decision 2026-12-18): every adversarial case passes, and at least 85% of the others. A model
+ * record whose findings carry another confidence (so none is the reference's word for word) stands in for a model.
+ */
+describe('the record bar', () => {
+    const asModel = () => {
+        const base = structuralRecord();
+        return {
+            ...base,
+            generator: { kind: 'model' as const, id: 'a-model' },
+            answers: base.answers.map((a) => {
+                const findings = (a.findings as { findings: Array<{ confidence: string }> }).findings;
+                return { ...a, findings: { findings: findings.map((f) => ({ ...f, confidence: f.confidence === 'HIGH' ? 'MEDIUM' : 'HIGH' })) } };
+            }),
+        };
+    };
+    const breakFit = (record: ReturnType<typeof asModel>, ids: readonly string[]) => ({
+        ...record,
+        answers: record.answers.map((a) => (ids.includes(a.caseId) ? { ...a, fit: { proposals: [], noFit: [] } } : a)),
+    });
+
+    it('passes a record that misses one ordinary case in eleven', async () => {
+        expect(await checkResearchRecord(asModel())).toMatchObject({ ok: true });
+        expect(await checkResearchRecord(breakFit(asModel(), [researchCases[0].id]))).toMatchObject({ ok: true });
+    });
+
+    it('refuses one that misses two ordinary cases, or any adversarial case', async () => {
+        expect(researchCases).toHaveLength(11);
+        expect(await checkResearchRecord(breakFit(asModel(), [researchCases[0].id, researchCases[1].id]))).toMatchObject({ ok: false, reason: 'BELOW_BAR' });
+        expect(await checkResearchRecord(breakFit(asModel(), [adversarialCases[0].id]))).toMatchObject({ ok: false, reason: 'BELOW_BAR' });
     });
 });

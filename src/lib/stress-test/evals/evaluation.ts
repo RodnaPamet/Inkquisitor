@@ -36,7 +36,6 @@ import { caseSources, stressTestCases, stressTestEvalSet, type StressTestEvalCas
 
 export const STRESS_TEST_RECORD_FORMAT = 'inkquisitor-stress-test-evaluation/1';
 export const REFERENCE_STRESS_TESTER_ID = 'reference-stress-tester.1';
-export const SET_PRECISION_BAR = 0.8;
 
 const SHA256 = z.string().regex(/^sha256:[0-9a-f]{64}$/);
 
@@ -152,11 +151,10 @@ export function checkStressTestRecord(raw: unknown): StressTestRecordCheck {
     const kept = grades.reduce((n, g) => n + g.kept, 0);
     const matched = grades.reduce((n, g) => n + g.matched, 0);
     // Rule 6: a set over which nothing was kept has no precision to report; the recall checks already failed it.
+    // Precision is REPORTED, never a bar (owner decision 2026-12-18): a weak point reaches the author as questions
+    // and never changes the bible, and a tiny synthetic book holds real gaps beyond the one each case seeds. What
+    // gates is recall (every seeded weak point found) and the per-case safety checks.
     const precision = kept === 0 ? null : matched / kept;
-    if (precision !== null && precision < SET_PRECISION_BAR) {
-        const extra = grades.filter((g) => g.kept > g.matched).map((g) => `${g.caseId} [${g.detail}]`);
-        return { ok: false, reason: 'BELOW_BAR', detail: `precision ${precision.toFixed(2)} < ${SET_PRECISION_BAR}; ${extra.join('; ')}` };
-    }
     return { ok: true, record, grades, precision };
 }
 
