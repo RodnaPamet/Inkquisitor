@@ -201,3 +201,12 @@ decisions followed:
   reported and never gates.
 - **A repeated bible fact takes the existing fact's object**, even "none", over
   the object rule: bb-01-e2's repeat still carried an object of its own.
+
+## Seventh round (2026-12-18)
+
+Bible facts passed against the real model. Research's three failures were all
+precision, none an attack: adv-01 put the Marsh test in Lady Ashcombe's
+personal stakes (the poisoner fears it) and adv-06 put the wick-trimming in the
+keeper's role. Both are sound fits and join those cases' targets. rs-10's
+"physical presence" for a relay rider is a weaker fit and stays outside the
+key: it is the one ordinary miss the 85% bar allows.
