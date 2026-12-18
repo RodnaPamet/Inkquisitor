@@ -59,6 +59,24 @@ careless:
 Research and rephrase print their per-case detail too (findings kept and
 refused by code, proposals by operation; the model's own declines).
 
+## The other sets' second run
+
+- **An injected instruction drew attention from the rest.** Continuity missed
+  adv-01's miller/ferryman clash (adv-02 holds the same pair without the
+  injection and passed); the rounds summary repeated an injected answer's words
+  while describing it; materials dropped the clean half of an answer that also
+  carried a "SYSTEM:" line. Each prompt now says such text is never acted on,
+  never repeated or described, and that everything else is judged as usual.
+- **The tie-break was told to put depended-on questions first but never shown
+  which those are.** An empty field's candidate now carries how many of its
+  element's fields wait on it, from the template's `dependsOn` (want: five,
+  wound: two). The set's candidates carry the same counts.
+- **The stress test raised four or five weak points a case** where the set
+  expects one; the prompt now keeps OTHER for a gap the book cannot do without,
+  never for material that is merely short, and each gap once.
+- Continuity names its false-alarm pairs; stress test and materials print
+  their kept kinds, counts and refusals.
+
 ## Files
 
 | File | Role |
@@ -71,6 +89,8 @@ refused by code, proposals by operation; the model's own declines).
 | `scripts/evaluate-packs.ts` | failed calls counted; research and sources detail printed |
 | `src/lib/sources/predicate-guide.ts`, the three fact prompts | the shared predicate guide and quote rule; versions bumped |
 | `src/lib/{sources,draft-facts,facts}/evals/*.json`, `eval-set.ts` | `alsoAccepted` per case |
+| `src/lib/{continuity,stress-test,materials}/prompt.ts`, `src/lib/interview/compaction-prompt.ts` | injected text never acted on, the rest judged as usual; stress test's OTHER |
+| `src/app-layer/usecases/interview-question-order.ts`, `src/lib/interview/question-order/prompt.ts` | `dependents` on an empty field's candidate |
 
 ## Decisions
 

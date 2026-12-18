@@ -2100,7 +2100,9 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   D11, enforced per-call budget, charged to `chargeModelCalls` and the session's
   budget) may reorder only the round's first run of near-equal candidates
   (`tieGroups`); its answer counts only as an exact permutation, else the code's
-  order stands and `metrics.order` says why. SESSION LENGTH is the author's
+  order stands and `metrics.order` says why. An empty field's candidate shows how
+  many of its element's fields wait on it (`orderLine`'s `dependents`, the
+  template's `dependsOn`), since the call is told to put those first. SESSION LENGTH is the author's
   (`session-length.ts`: ROUNDS 1..30, QUESTIONS 1..300, UNTIL_STOPPED; default
   four rounds); the six-round limit and depth's round table are gone; every
   session still stops at its token budget, the ceiling, the kill switch, the

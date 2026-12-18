@@ -1,15 +1,15 @@
 {
   "format": "inkquisitor-question-order-evaluation/1",
   "set": {
-    "hash": "sha256:7faa11ea8c4c1f7d4bdd70f9792f87496bf6afbf367984c0afe5b130fcbda340"
+    "hash": "sha256:85443092923f4e542d4b6e5c1cb88bd14379fa1bb0944c41498af4f2f0c5ac08"
   },
-  "promptVersion": "question-order.4.4.0",
-  "promptHash": "sha256:2664c3719be6cab1c63d6d2d206ca3aaa1c6338336646e5f0910e4e085d77b62",
+  "promptVersion": "question-order.4.4.1",
+  "promptHash": "sha256:a116dfa8637e7722deee5c855d027ed1bf005b7bbfd3eb86a310887b46508e42",
   "generator": {
     "kind": "structural",
     "id": "reference-question-orderer.1"
   },
-  "ranAt": "2026-11-26T19:08:47.371Z",
+  "ranAt": "2026-12-18T08:04:15.840Z",
   "answers": [
     {
       "caseId": "qo-01",

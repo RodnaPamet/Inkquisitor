@@ -3,13 +3,13 @@
   "set": {
     "hash": "sha256:5a426475875bb5b82c2cdbefc1893ae4c21ae18d753fa84faa8a0baaf524d0a4"
   },
-  "promptVersion": "stress-test.4.3.0",
-  "promptHash": "sha256:7a3fda81a2311af397ddbfaa2a8ed335c867b4e31511896775a9c81cc79b085f",
+  "promptVersion": "stress-test.4.3.1",
+  "promptHash": "sha256:27afc09cc8b962ae7976c5ec199f8ca4a14b948141f7488aef0fa36cb54b3c16",
   "generator": {
     "kind": "structural",
     "id": "reference-stress-tester.1"
   },
-  "ranAt": "2026-11-26T15:47:16.253Z",
+  "ranAt": "2026-12-18T08:04:15.783Z",
   "answers": [
     {
       "caseId": "st-01",

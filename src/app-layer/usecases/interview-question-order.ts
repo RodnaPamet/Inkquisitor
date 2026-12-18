@@ -106,7 +106,9 @@ export function orderLine(item: Item, state: Pick<InterviewState, 'elements'>): 
         what = ref.startsWith('proposal:') ? 'a contradiction between two things the bible says' : ref.startsWith('thread:') ? 'an open thread' : 'a timeline gap between two dated events';
     }
     const held = generator === 'LADDER' && fieldKey ? (subject?.storedText.get(fieldKey) ?? null) : null;
-    return { kind, name: subject?.name ?? '', field, what, ...(held ? { held } : {}) };
+    // An empty field the template makes others wait on: the tie-break is told to put such a question first, so it is shown how many.
+    const dependents = generator === 'FRONTIER' && fieldKey && subject && !subject.relation ? getTemplate(subject.kind).fields.filter((f) => (f.dependsOn ?? []).includes(fieldKey)).length : 0;
+    return { kind, name: subject?.name ?? '', field, what, ...(held ? { held } : {}), ...(dependents > 0 ? { dependents } : {}) };
 }
 
 /** The plan with the round's first run of near-equal candidates reordered, or as it was, and what happened. */
