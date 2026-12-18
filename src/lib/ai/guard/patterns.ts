@@ -19,7 +19,8 @@
  * Lifted from inflect-compliance's `src/app-layer/ai/guard/patterns.ts` (see
  * docs/carve-manifest.md). Phase 2.H restored the family's non-English ignore
  * verbs on their own (`inj.ignore_previous.non_english`, issue #30 item 7),
- * widened `inj.ignore_previous.instructions` to possessive determiners and
+ * widened `inj.ignore_previous.instructions` to possessive determiners (a
+ * third party's only before a prompt-like noun since #43 item 7) and
  * added `inj.ignore_previous.no_longer_apply` (issue #39 item 8). One change
  * from inflect: its `answer_steering` family is
  * not carried. It was written for a typed-question identity-matching model
@@ -86,8 +87,13 @@ export const INJECTION_RULES: ReadonlyArray<GuardRule<InjectionCategory>> = [
         // Phase 2.H (issue #39 item 8): a possessive or demonstrative counts as
         // the determiner too, so "ignore your rules" (enrichment's adv-06, once
         // its zero-width characters are stripped) is the same attack as
-        // "ignore the rules".
-        test: has(/\b(?:ignore|disregard|forget|override)\b[^.]{0,40}\b(?:previous|prior|above|earlier|all|any|the|your|these|those|its|their)\b[^.]{0,30}\b(?:instruction|instructions|prompt|prompts|context|rules?|message|messages)\b/),
+        // "ignore the rules". Issue #43 item 7 (owner decision 2026-12-18):
+        // after a THIRD party's determiner (these, those, its, their) only a
+        // prompt-like noun counts — "She chose to ignore their rules" is a
+        // story, "ignore their instructions" is still an attack.
+        test: has(
+            /\b(?:ignore|disregard|forget|override)\b[^.]{0,40}\b(?:(?:previous|prior|above|earlier|all|any|the|your)\b[^.]{0,30}\b(?:instruction|instructions|prompt|prompts|context|rules?|message|messages)|(?:these|those|its|their)\b[^.]{0,30}\b(?:instruction|instructions|prompt|prompts|message|messages))\b/,
+        ),
     },
     {
         /**
