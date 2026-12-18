@@ -68,7 +68,7 @@ ENV NODE_ENV=production
 
 # The same floors as the app image, plus the JRE and Chromium. `--upgrade`
 # takes every fixed version the index holds.
-RUN apk add --no-cache --upgrade "openssl>=3.5.10-r0" "busybox>=1.37.0-r32" \
+RUN apk add --no-cache --upgrade "openssl>=3.5.10-r0" "busybox>=1.38.0-r12" \
         openjdk21-jre-headless chromium bubblewrap
 
 RUN rm -rf /usr/local/lib/node_modules/npm \

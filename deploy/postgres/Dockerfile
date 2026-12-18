@@ -87,7 +87,8 @@ RUN set -eux \
 # libxml2: CVE-2026-86144 (HIGH; fixed in 2.13.9-r3), reported by Trivy on
 # postgres:16-alpine (alpine 3.24.4) on 2026-11-21.
 # busybox: CVE-2026-140044 (HIGH; fixed in 1.37.0-r32), reported by Trivy on
-# the alpine 3.24.4 base on 2026-12-03.
+# the alpine 3.24.4 base on 2026-12-03; CVE-2026-124747 (HIGH; fixed in
+# 1.38.0-r12), reported by Trivy on the alpine 3.25.1 exporter on 2026-12-18.
 # libssl3 / libcrypto3: CVE-2026-107494 and CVE-2026-124709 (HIGH; fixed in
 # 3.5.10-r0), reported by Trivy on postgres:16-alpine on 2026-12-03.
-RUN apk add --no-cache --upgrade "libxml2>=2.13.9-r3" "busybox>=1.37.0-r32" "libssl3>=3.5.10-r0" "libcrypto3>=3.5.10-r0"
+RUN apk add --no-cache --upgrade "libxml2>=2.13.9-r3" "busybox>=1.38.0-r12" "libssl3>=3.5.10-r0" "libcrypto3>=3.5.10-r0"
