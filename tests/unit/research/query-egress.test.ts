@@ -3,7 +3,8 @@
  * URL that quotes the book's stored text is refused; a topic, a single name,
  * or another page of a site the bible cites is not.
  */
-import { buildBookTextIndex, outgoingTextRefusal, SHINGLE_WORDS, toolUseRefusal } from '@/lib/research/query-egress';
+import { domainToASCII } from 'node:url';
+import { buildBookTextIndex, outgoingTextRefusal, revealedForm, SHINGLE_WORDS, toolUseRefusal } from '@/lib/research/query-egress';
 
 const BOOK = buildBookTextIndex([
     'Wren Ashdown',
@@ -60,6 +61,40 @@ describe('outgoingTextRefusal', () => {
     it(`quotes are runs of ${SHINGLE_WORDS} words with at least two content words`, () => {
         const idx = buildBookTextIndex(['it is in the']);
         expect(outgoingTextRefusal('what it is in the end', idx)).toBeNull();
+    });
+});
+
+describe('what a text spells in disguise (issue #41 item 2)', () => {
+    const ZOE = buildBookTextIndex(['Zoë keeps the gyrfalcons in the old stone mews.']);
+    const b64 = (t: string) => Buffer.from(t, 'utf8').toString('base64');
+
+    it.each([
+        ['a punycode host', `https://${domainToASCII('zoë-keeps-the-gyrfalcons.example')}/`, ZOE],
+        ['a camel-case path', 'https://example.org/GyrfalconsInTheOldStoneMews', BOOK],
+        ['a camel-case query', 'royalFalconerWhoKeeps hawks', BOOK],
+        // Short enough for the secret scanner to pass it: the decode is what catches it.
+        ['a base64 run in a query', `falconry ${b64('gyrfalcons in the old')}`, BOOK],
+        ['a URL-safe base64 run in a URL', `https://example.org/p/${b64('falconer who keeps the').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}`, BOOK],
+    ])('refuses the stored text in %s', (_label, text, index) => {
+        expect(outgoingTextRefusal(text, index)).toBe('QUOTES_BOOK_TEXT');
+    });
+
+    it.each([
+        ['a camel-cased product name', 'JavaScript falconry tutorials'],
+        ['a hex commit id', 'falconry a1b2c3d4e5f6a7b8c9d0e1f2'],
+        ['a base64 run that decodes to bytes, not text', `falconry ${Buffer.from([0xff, 0x00, 0x13, 0x88, 0xfe, 0x01, 0x02, 0x7f, 0x80, 0x90, 0xa0, 0xb0]).toString('base64')}`],
+        ['a punycode host that spells a topic', `https://${domainToASCII('fauconnerie-médiévale.example')}/`],
+    ])('lets %s leave', (_label, text) => {
+        expect(outgoingTextRefusal(text, BOOK)).toBeNull();
+    });
+
+    it('a long base64 run is refused either way (the secret scanner sees its shape)', () => {
+        expect(outgoingTextRefusal(`falconry ${b64('keeps the queen’s gyrfalcons in the old stone mews')}`, BOOK)).not.toBeNull();
+    });
+
+    it('reads beside the text as written, never instead of it', () => {
+        expect(revealedForm('plain words')).toBe('plain words');
+        expect(revealedForm('theOldStone')).toBe('the Old Stone');
     });
 });
 

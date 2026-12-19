@@ -1461,7 +1461,10 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   gather request carries the brief and NOTHING ELSE of the book, and each
   query and fetch URL (its host too) is checked as the stream completes it — a
   TRIPWIRE (the provider runs a server tool before we see it), never described
-  as a gate. Never add bible, manuscript or answer text to the gather request.
+  as a gate; it also reads what a text spells in disguise (`revealedForm`, issue
+  #41 item 2: punycode host labels decoded, camel-case runs split, a base64 run
+  decoded when it decodes to text), beside the text as written, never instead
+  of it. Never add bible, manuscript or answer text to the gather request.
   Every query and URL a run sent is stored as the stream delivers it
   (`ResearchEgress`, encrypted, at most 100 a run, refused ones marked) and
   listed on the run's result page as plain text (D15). Fetched pages and files are untrusted data
