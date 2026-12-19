@@ -1,9 +1,10 @@
 /**
- * POST …/research/briefs/:briefId/sources?filename=notes.md — attach a text file
- * to a brief (Phase 2.6, `bible.edit`), through the 1.3 import path. The body is
- * the file itself (`text/plain` or `text/markdown`), read to at most
- * `SOURCE_UPLOAD_MAX_BYTES` (413 past it, unread), virus-scanned, decoded as
- * UTF-8 and stored as encrypted text, never as a file.
+ * POST …/research/briefs/:briefId/sources?filename=notes.md — attach a file to a
+ * brief (Phase 2.6, `bible.edit`), through the 1.3 import path. The body is the
+ * file itself (text, Markdown, and since issue #41 item 4 PDF, DOCX or EPUB),
+ * read to at most `SOURCE_UPLOAD_MAX_BYTES` (413 past it, unread), virus-scanned,
+ * read to text (UTF-8, or the source library's reader) and stored as encrypted
+ * text, never as a file.
  */
 import { NextResponse } from 'next/server';
 import { withApiErrorHandling } from '@/lib/errors/api';
