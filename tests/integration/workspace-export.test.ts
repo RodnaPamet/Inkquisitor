@@ -7,7 +7,9 @@
  *   - the manuscript is a DOCX a reader opens and Markdown, scenes in order, a deleted scene left out;
  *   - every history and decision is there as JSON Lines, its count in the manifest equal to the database's;
  *   - the passphrase opens it, a wrong one does not; it is judged (400) and never stored or audited;
- *   - only an OWNER may export (`workspace.export`), audited with counts only.
+ *   - only an OWNER may export (`workspace.export`), audited with counts only;
+ *   - at most `MAX_EXPORT_STREAMS_GLOBAL` exports run at once in a process (issue #125), the next a 429 before anything
+ *     is read or audited.
  */
 import mammoth from 'mammoth';
 import { prisma } from '@/lib/db';
@@ -21,6 +23,7 @@ import { startWorkspaceExport } from '@/app-layer/usecases/workspace-export';
 import { BOOK_FILES, BOOK_TABLE_FILES, ROOT_FILES } from '@/lib/export/archive-layout';
 import { rebalancedRanks } from '@/lib/bible/story-order';
 import { ForbiddenError, ValidationError } from '@/lib/errors/types';
+import { acquireStreamSlot, MAX_EXPORT_STREAMS_GLOBAL, streamCapacitySnapshot, type CapacityLease } from '@/lib/http/stream-capacity';
 import { readAe2Zip, readCentralDirectory } from '../helpers/ae2-zip';
 import { addMember, createAccount, createBareUser, workspaceCtx } from '../helpers/workspaces';
 
@@ -208,5 +211,32 @@ describe('deleted chapters and parts (the D36 addendum, decision D)', () => {
         const versions = files.get(`books/001-cuts/history/scene-versions.jsonl`)!.toString('utf8');
         expect(versions).toContain(b);
         expect(versions).toContain(c);
+    });
+});
+
+describe('how many at once (issue #125)', () => {
+    it('takes an EXPORT slot, refuses the export past MAX_EXPORT_STREAMS_GLOBAL with a 429 naming the bound, and frees its slot when the archive ends', async () => {
+        const owner = await createAccount();
+        const ctx = workspaceCtx(owner);
+        const before = streamCapacitySnapshot();
+        const held: CapacityLease[] = [];
+        for (let i = 0; i < MAX_EXPORT_STREAMS_GLOBAL - before.exports; i += 1) {
+            const slot = acquireStreamSlot(`elsewhere-${i}`, 'export');
+            if (typeof slot === 'string') throw new Error(slot);
+            held.push(slot);
+        }
+        try {
+            await expect(startWorkspaceExport(ctx, { passphrase: PASSPHRASE })).rejects.toMatchObject({ status: 429, details: { reason: 'STREAM_CAPACITY', bound: 'EXPORTS_AT_CAPACITY', retryAfterSeconds: 5 } });
+            const audited = await prisma.auditLog.count({ where: { workspaceId: owner.workspaceId, action: 'WORKSPACE_EXPORTED' } });
+            expect(audited).toBe(0);
+        } finally {
+            held.pop()?.release();
+        }
+        const started = await startWorkspaceExport(ctx, { passphrase: PASSPHRASE });
+        expect(streamCapacitySnapshot().exports).toBe(MAX_EXPORT_STREAMS_GLOBAL);
+        await collect(started.stream);
+        for (let i = 0; i < 50 && streamCapacitySnapshot().exports !== MAX_EXPORT_STREAMS_GLOBAL - 1; i += 1) await new Promise((r) => setTimeout(r, 10));
+        expect(streamCapacitySnapshot().exports).toBe(MAX_EXPORT_STREAMS_GLOBAL - 1);
+        for (const l of held) l.release();
     });
 });

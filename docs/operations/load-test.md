@@ -109,9 +109,32 @@ the Mac's limits already sum to 11,008 MB of the 11,264 MB the compose test allo
 nothing measured asks for it. A real stream also holds an HTTPS connection to the model provider, which these runs do
 not (the model is stubbed in process).
 
-**Only interview rounds were measured at 128.** The research progress stream and the workspace export take slots from
-the same capacity (`takeStreamSlot` / `acquireStreamSlot`), and neither was part of these runs: a research run or an
-export held open beside a hundred interviews is not measured.
-
 **Before launch, run it on the Mac Mini** (the launch checklist's `load-test` gate is a RECORD): these are one Linux
 VM's figures, with the harness on the same machine.
+
+## Exports (2026-12-19, issue #125)
+
+The workspace export (Settings → Your data) takes one of the same slots as a stream. Runs D and E measured interview
+rounds alone, so exports were measured separately, on the same kind of setup: one `next start` process with the
+heap capped at 896 MB, Postgres 16 with pgvector connected directly, Redis, and the driver on the same Linux machine.
+Each workspace held one book of four elements and a manuscript of 20 scenes (80,000 words) or 30 scenes (150,000
+words). Every export was started at once and read to its last byte, while a plain read
+(`GET /api/w/<slug>/books`) ran beside them for another author.
+
+| Run | Exports at once | Manuscript | Result |
+| --- | --- | --- | --- |
+| X1 | 1 / 8 / 32 / 64 / 128 | 80,000 words | Every export completed (a 310 KB archive). Each took 0.4 / 1.3 / 4.7 / 9.3 / 18.3 s; resident memory rose by at most about 110 MB; the read beside them took 56 / 278 / 1,392 / 3,381 / 1,233 ms at p95. |
+| X2 | 1 / 32 / 128 | 150,000 words | Every export completed (383 KB). At 128, each took 22.9 s, resident memory went from 636 to **962 MB** (about 2.5 MB an export), and the read beside them took **7.5 s** at p95. |
+| X3 | 28, beside load-test run D's 100 authors | 80,000 words | **PASS**. The load test was unaffected: 200 of 200 streams completed, no refusal, no error. All 28 exports completed in 6.4 s. |
+| X4 | 64, beside 100 authors | 80,000 words | **PASS** for the authors: 200 of 200 streams completed. 28 exports completed and 36 got a clean 429 `STREAM_CAPACITY` (`PROCESS_AT_CAPACITY`). Resident memory peaked at 656 MB. |
+
+**What that meant, and what was decided.** An export costs about the memory of a round. Unlike a round, which spends its
+slot waiting on the model, an export reads the database page after page without pausing. So many exports at once hold
+the process's connection pool (10, the Postgres driver's default), and every other request waits behind them. The
+owner decided (2026-12-19) that exports get a bound of their own inside the 128: **8 a process**
+(`MAX_EXPORT_STREAMS_GLOBAL`, `src/lib/http/stream-capacity.ts`). An export is still one of the 128 and one of its
+workspace's 4. The ninth export at once gets a 429 `STREAM_CAPACITY` naming the bound `EXPORTS_AT_CAPACITY`, with
+the same `Retry-After`; the dialog asks the author to try again in a moment. At eight, the read beside them stayed
+under 0.3 s at p95.
+
+The research progress stream was not measured. Like a round, it holds its slot while it waits on the model.

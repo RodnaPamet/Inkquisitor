@@ -321,7 +321,7 @@ src/lib/bible/picker-query.ts → the relation picker's clamped search
 Phase 2.H (robustness, cost and evaluation records) added:
 
 ```
-src/lib/http/stream-capacity.ts   → per-workspace (4) and per-process (128 since 7.H-b) stream slots, carved from inflect (takeStreamSlot)
+src/lib/http/stream-capacity.ts   → per-workspace (4) and per-process (128 since 7.H-b; exports 8 of them, #125) stream slots, carved from inflect (takeStreamSlot)
 src/lib/security/model-call-rate-limit.ts → chargeModelCalls: model calls a minute per workspace (429 MODEL_RATE_LIMITED)
 src/lib/ai/prompt-hash.ts         → promptContentHash: what a record pins besides the version
 src/lib/evals/judge.ts            → the evaluation-time judge (model in Evals, structural fallback), never in a product path
@@ -3253,7 +3253,9 @@ the guard refused is passed over at once and counted there too. The
   the expected launch concurrency) with `AI_MODEL_STUB_LATENCY_MS` at a real model's latency, at five in E2E
   (`load-smoke.spec.ts`). STREAM CAPACITY (owner decision 2026-12-11): 4 a workspace, 128 a process
   (`MAX_STREAMS_GLOBAL`; it was 32, which left a third of a hundred streaming authors unserved at a real model's
-  latency), and a `STREAM_CAPACITY` 429 carries `Retry-After` (`STREAM_RETRY_AFTER_SECONDS`, set by
+  latency), of which workspace exports hold at most 8 (`MAX_EXPORT_STREAMS_GLOBAL`, `acquireStreamSlot(…,
+  'export')`, refusal bound `EXPORTS_AT_CAPACITY`; owner decision 2026-12-19, #125: an export reads the database
+  without pausing, so many at once hold the connection pool), and a `STREAM_CAPACITY` 429 carries `Retry-After` (`STREAM_RETRY_AFTER_SECONDS`, set by
   `withApiErrorHandling` from the refusal's `retryAfterSeconds` / `retryAfterMs`). The interview page waits it out
   (`stream-retry.ts`: honours the wait, doubles, caps at 30 s then jitters, `STREAM_CAPACITY_RETRIES_MAX` tries,
   `phase: 'waiting'` worded and counting down) and retries NOTHING else; after the last try the refusal is worded as
