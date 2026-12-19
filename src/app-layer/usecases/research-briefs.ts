@@ -48,6 +48,8 @@ import { RESEARCH_PROMPT_VERSION } from '@/lib/research/prompt';
 import { researchGate, type ResearchGateVerdict } from '@/lib/research/record-gate';
 import { decodeSourceUrls, ResearchTextNotStorableError, sanitiseBriefForStorage, sanitiseSourceForStorage } from '@/lib/research/storage';
 import { webUrlOf } from '@/lib/research/sources';
+import { blocksAsText, DOCUMENT_SOURCE_MEDIA_TYPES, isDocumentMediaType, SOURCE_MEDIA_TYPES, TEXT_SOURCE_UPLOAD_MAX_BYTES } from '@/lib/research/file-text';
+import { parseSource, SourceRefusal, type ParseDeps } from '@/lib/sources/parse';
 import { DEPTH_BUDGETS, EMPTY_PROGRESS, effectiveRunState } from '@/lib/research/vocabulary';
 import { assertUploadClean } from './bible-import';
 import { deploymentPackRecordMode } from './interview-packs';
@@ -66,9 +68,6 @@ export interface ResearchDispatchDeps {
     /** The virus scanner (tests). */
     scan?: Parameters<typeof assertUploadClean>[2]['scan'];
 }
-
-/** The media types a research file may be. */
-export const SOURCE_MEDIA_TYPES = ['text/plain', 'text/markdown'] as const;
 
 /** Write a brief (`bible.edit`; the rules in the header). */
 export async function createResearchBrief(ctx: WorkspaceRequestContext, bookId: string, input: unknown) {
@@ -133,34 +132,59 @@ export async function createResearchBrief(ctx: WorkspaceRequestContext, bookId: 
     );
 }
 
-/** Attach a text file to a brief (`bible.edit`; the 1.3 path: bounded by the route, scanned here). */
+/**
+ * Attach a file to a brief (`bible.edit`; the 1.3 path: bounded by the route, scanned here). Plain text and Markdown
+ * are decoded as UTF-8; PDF, DOCX and EPUB are read to text by the source library's reader (issue #41 item 4, owner
+ * decision 2026-12-19: `parseSource`, its bounded workers, no OCR). Only the text is stored, cut to what the findings
+ * call is shown (`SOURCE_TEXT_MAX_CHARS`), and the answer says when it was cut (`truncated`).
+ */
 export async function attachResearchSource(
     ctx: WorkspaceRequestContext,
     bookId: string,
     briefId: string,
     upload: { bytes: Uint8Array; mediaType: string; filename: string },
-    deps: ResearchDispatchDeps = {},
+    deps: ResearchDispatchDeps & { parse?: ParseDeps } = {},
 ) {
     await assertPermission(ctx, 'bible.edit');
     const id = ResearchIdParam.parse(briefId);
-    const mediaType = upload.mediaType.split(';')[0].trim().toLowerCase();
-    if (!(SOURCE_MEDIA_TYPES as readonly string[]).includes(mediaType)) throw new ValidationError('Attach a plain-text or Markdown file.', { reason: 'SOURCE_TYPE' });
+    const claimed = upload.mediaType.split(';')[0].trim().toLowerCase();
+    if (!(SOURCE_MEDIA_TYPES as readonly string[]).includes(claimed)) throw new ValidationError('Attach a text, Markdown, PDF, DOCX or EPUB file.', { reason: 'SOURCE_TYPE' });
+    // A text file keeps the 1 MiB bound it has always had; only a document may use the source library's 20 MB.
+    if (!isDocumentMediaType(claimed) && upload.bytes.byteLength > TEXT_SOURCE_UPLOAD_MAX_BYTES) {
+        throw new ValidationError('That text file is too large.', { reason: 'SOURCE_TOO_LARGE', maxBytes: TEXT_SOURCE_UPLOAD_MAX_BYTES });
+    }
     // A missing brief (or a deleted book) is a 404 before the file is scanned; checked again under the lock below.
     await runInWritableBook(ctx, bookId, (db) => requireBrief(db, ctx, bookId, id));
     await assertUploadClean(ctx, upload.bytes, { scan: deps.scan }, 'research-source');
+    const filename = upload.filename || 'source.txt';
     let decoded: string;
-    try {
-        decoded = new TextDecoder('utf-8', { fatal: true }).decode(upload.bytes);
-    } catch {
-        throw new ValidationError('The file is not UTF-8 text.', { reason: 'SOURCE_NOT_TEXT' });
+    const mediaType = claimed;
+    if (isDocumentMediaType(claimed)) {
+        let parsed: Awaited<ReturnType<typeof parseSource>>;
+        try {
+            parsed = await parseSource(upload.bytes, filename, deps.parse);
+        } catch (err) {
+            if (err instanceof SourceRefusal) throw new ValidationError('That file could not be read as text.', { reason: err.reason });
+            throw err;
+        }
+        // The bytes decide: a file claimed as a PDF must be one.
+        if (parsed.format !== DOCUMENT_SOURCE_MEDIA_TYPES[claimed]) throw new ValidationError('Attach a text, Markdown, PDF, DOCX or EPUB file.', { reason: 'SOURCE_TYPE' });
+        decoded = blocksAsText(parsed.blocks);
+    } else {
+        try {
+            decoded = new TextDecoder('utf-8', { fatal: true }).decode(upload.bytes);
+        } catch {
+            throw new ValidationError('The file is not UTF-8 text.', { reason: 'SOURCE_NOT_TEXT' });
+        }
     }
     if (decoded.trim() === '') throw new ValidationError('The file is empty.', { reason: 'SOURCE_EMPTY' });
-    let stored: { filename: string; text: string };
+    let stored: { filename: string; text: string; truncated: boolean };
     try {
-        stored = sanitiseSourceForStorage({ filename: upload.filename || 'source.txt', text: decoded });
+        stored = sanitiseSourceForStorage({ filename, text: decoded });
     } catch {
         throw new ValidationError('The file holds no text.', { reason: 'SOURCE_EMPTY' });
     }
+    const { truncated } = stored;
     return runInWorkspaceContext(ctx, async (db) => {
         await assertBookWritable(db, ctx, bookId);
         await requireBrief(db, ctx, bookId, id);
@@ -170,7 +194,7 @@ export async function attachResearchSource(
         }
         const row = await ResearchSourceRepository.create(db, ctx.workspaceId, { bookId, briefId: id, filename: stored.filename, mediaType, byteLength: upload.bytes.byteLength, text: stored.text });
         await logEvent(ctx, { action: 'RESEARCH_SOURCE_ATTACHED', entityType: 'ResearchSource', entityId: row.id, details: { bookId, briefId: id, byteLength: upload.bytes.byteLength, mediaType } }, { db });
-        return { id: row.id, filename: row.filename, byteLength: row.byteLength };
+        return { id: row.id, filename: row.filename, byteLength: row.byteLength, truncated };
     });
 }
 

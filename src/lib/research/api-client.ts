@@ -10,6 +10,7 @@ import type { FieldValue } from '@/lib/bible/field-values';
 import type { BriefView, FindingView, ResearchFieldProposalView, ResearchNewElementView, ResearchSceneNoteView, RunReviewView, RunView } from '@/app-layer/usecases/research-pages';
 import type { ResearchDecisionResult } from '@/app-layer/usecases/research-review';
 import type { ResearchDepth } from './vocabulary';
+import { sourceMediaTypeOf } from './file-text';
 
 export type { BriefView, FindingView, ResearchDecisionResult, ResearchFieldProposalView, ResearchNewElementView, ResearchSceneNoteView, RunReviewView, RunView };
 
@@ -52,8 +53,8 @@ export interface ResearchAcceptBody {
 }
 
 /** A file's bytes to the attach route (the body is the file, as the bundle import's). */
-function attach(ids: ResearchIds, briefId: string, file: File): Promise<{ source: { id: string; filename: string; byteLength: number } }> {
-    const type = file.name.toLowerCase().endsWith('.md') ? 'text/markdown' : file.type || 'text/plain';
+function attach(ids: ResearchIds, briefId: string, file: File): Promise<{ source: { id: string; filename: string; byteLength: number; truncated: boolean } }> {
+    const type = sourceMediaTypeOf(file.name, file.type);
     return bibleUpload(RESEARCH_API.sources(ids, briefId, file.name), file, type);
 }
 

@@ -61,10 +61,16 @@ export function decodeSourceUrls(stored: string | null): string[] {
 }
 
 /** An attached file as stored: its name and its text. */
-export function sanitiseSourceForStorage(input: { filename: string; text: string }): { filename: string; text: string } {
+/**
+ * An attached file's name and text as stored. The text is cut at `SOURCE_TEXT_MAX_CHARS`, what the findings call is
+ * shown; `truncated` says it was (issue #41 item 4: a PDF or an EPUB is usually longer), so the page can say so.
+ */
+export function sanitiseSourceForStorage(input: { filename: string; text: string }): { filename: string; text: string; truncated: boolean } {
+    const sanitised = plainBlock(bounded(input.text, SOURCE_TEXT_MAX_CHARS)).trim();
     return {
         filename: required(plainLine(bounded(input.filename, FILENAME_MAX)), FILENAME_MAX, 'filename'),
-        text: required(plainBlock(bounded(input.text, SOURCE_TEXT_MAX_CHARS)), SOURCE_TEXT_MAX_CHARS, 'text'),
+        text: required(sanitised, SOURCE_TEXT_MAX_CHARS, 'text'),
+        truncated: sanitised.length > SOURCE_TEXT_MAX_CHARS || input.text.length > SOURCE_TEXT_MAX_CHARS * 4,
     };
 }
 

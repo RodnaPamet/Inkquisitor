@@ -13,7 +13,10 @@ change it proposes waits for you to accept it.
 - **Bible entries it is about** (optional): findings are fitted to these entries and the ones related to them.
 - **Manuscript chapters** (optional): the scenes of these chapters may get a note from a finding. Research never
   writes or changes your prose.
-- **URLs to read** (optional), one per line, and files you attach afterwards (plain text or Markdown).
+- **URLs to read** (optional), one per line, and files you attach afterwards: plain text, Markdown, PDF, Word (DOCX)
+  or EPUB. Only the file's text is kept, never the file. A PDF of scanned pages has no text to read and is refused,
+  and a long file is read from its start: the page says when only the opening of a file will be read. A web page that
+  turns out to be a PDF is not read; download it and attach it instead.
 - **Depth**: how many searches and pages a run may use.
 
 **Save brief** keeps it. **Run research** starts a run; **Run again** runs it later with the same brief.

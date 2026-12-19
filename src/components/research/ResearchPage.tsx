@@ -57,6 +57,7 @@ import {
     type RunView,
 } from '@/lib/research/api-client';
 import { RESEARCH_DEPTHS, runHasResults, type ResearchDepth } from '@/lib/research/vocabulary';
+import { SOURCE_FILE_ACCEPT } from '@/lib/research/file-text';
 import { useResearchStream } from './use-research-stream';
 
 export interface ResearchPageProps {
@@ -746,8 +747,8 @@ function BriefCard({ brief, ids, canEdit, kindLabels, onChanged, initialReview, 
         if (!file) return;
         setBusy(true);
         try {
-            await researchApi.attach(ids, brief.id, file);
-            toast.success(t('attached', { name: file.name }));
+            const { source } = await researchApi.attach(ids, brief.id, file);
+            toast.success(t(source.truncated ? 'attachedCut' : 'attached', { name: file.name }));
             await onChanged();
         } catch (err) {
             toast.error(errorText(err));
@@ -795,7 +796,7 @@ function BriefCard({ brief, ids, canEdit, kindLabels, onChanged, initialReview, 
                     <Button variant="secondary" icon={<FileUp className="size-4" aria-hidden="true" />} disabled={busy || live(run)} onClick={() => fileRef.current?.click()} id={`attach-brief-${brief.id}`}>
                         {t('attach')}
                     </Button>
-                    <input ref={fileRef} type="file" accept=".txt,.md,text/plain,text/markdown" className="sr-only" tabIndex={-1} aria-label={t('attach')} onChange={(e) => void attach(e.target.files?.[0])} data-testid={`attach-input-${brief.id}`} />
+                    <input ref={fileRef} type="file" accept={SOURCE_FILE_ACCEPT} className="sr-only" tabIndex={-1} aria-label={t('attach')} onChange={(e) => void attach(e.target.files?.[0])} data-testid={`attach-input-${brief.id}`} />
                 </div>
             ) : null}
             {run && !live(run) && runHasResults(run.metrics) ? (

@@ -1449,8 +1449,12 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   --reconcile`. The review page words refusals from `enrichment.errors`; a
   reader reads, an editor decides.
 - **Research (Phase 2.6; D9).** A brief (question, purpose, scope elements,
-  at most `SOURCES_PER_BRIEF_MAX` URLs and text/Markdown files through the 1.3
-  bounded, virus-scanned path, a depth) is run by the `research-run` job, one
+  at most `SOURCES_PER_BRIEF_MAX` URLs and files through the 1.3 bounded,
+  virus-scanned path — text and Markdown decoded as UTF-8 under 1 MiB, and since
+  #41 item 4 PDF, DOCX and EPUB under 20 MB, read to text by the source library's
+  `parseSource` (its bounded workers, no OCR; the bytes must sniff as the claimed
+  format), only the text kept, cut to `SOURCE_TEXT_MAX_CHARS` with `truncated`
+  said; a FETCHED PDF still stops the gather, owner decision 2026-12-19 — a depth) is run by the `research-run` job, one
   per run (`attempts: 1`, payload ids only), under `bible.edit`; `bible.view`
   reads. A run is three model steps: GATHER (the server web tools, through
   `runServerToolLoop`), FINDINGS and FIT (`callStructured`). QUERY EGRESS

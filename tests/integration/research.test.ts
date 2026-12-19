@@ -18,7 +18,7 @@
  */
 import { createHash } from 'node:crypto';
 import { prisma } from '@/lib/db';
-import { runWithoutRls } from '@/lib/db/rls-middleware';
+import { runInWorkspaceContext, runWithoutRls } from '@/lib/db/rls-middleware';
 import { createBook } from '@/app-layer/usecases/books';
 import { patchBook } from '../helpers/books';
 import { addRelation } from '@/app-layer/usecases/bible-relations';
@@ -35,6 +35,8 @@ import { fakeAnthropic, setFakeApiKey, type FakeTurn } from '../helpers/fake-ant
 import { CLEAN_SCAN, gatherEvents, MOUNTED_GATE, seedResearchRun, type FakePage } from '../helpers/research';
 import { addMember, createAccount, createBareUser, workspaceCtx } from '../helpers/workspaces';
 import { attachResearchSource } from '@/app-layer/usecases/research-briefs';
+import { SOURCE_TEXT_MAX_CHARS } from '@/lib/research/sources';
+import { makeDocx, makeEpub, makePdf } from '../helpers/source-files';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 
 let undoKey: () => void;
@@ -458,5 +460,53 @@ describe('isolation, retention and refusals', () => {
         });
         expect(fake.requests).toHaveLength(0);
         expect(await prisma.researchRun.findUniqueOrThrow({ where: { id: second.runId } })).toMatchObject({ status: 'FAILED', outcome: 'CLAIM_EXPIRED' });
+    });
+});
+
+describe('a PDF, DOCX or EPUB brief file is read to text (issue #41 item 4)', () => {
+    const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+    const stored = (ctx: WorkspaceRequestContext, briefId: string) =>
+        runInWorkspaceContext(ctx, (db) => db.researchSource.findMany({ where: { briefId }, select: { mediaType: true, text: true, filename: true }, orderBy: { createdAt: 'asc' }, take: 10 }));
+
+    it('stores the text the source library reads, by the format the bytes are, each block a paragraph of its own', async () => {
+        const { ctx, bookId, elementId } = await setup();
+        const brief = await createResearchBrief(ctx, bookId, { question: 'How were hawks kept calm?', purpose: 'My falconer needs a method.', scopeElementIds: [elementId], urls: [], depth: 'QUICK' });
+        const docx = makeDocx([{ heading: 'Mews' }, { para: 'Falconers kept hawks hooded in the dark.' }, { para: 'A hooded hawk rested quietly on the fist.' }]);
+        const epub = makeEpub([{ title: 'Training', paras: ['Manning the bird took many hours on the fist.'] }]);
+        const pdf = await makePdf(['Jesses were leather straps on the legs of the hawk.']);
+        expect((await attachResearchSource(ctx, bookId, brief.id, { bytes: docx, mediaType: DOCX, filename: 'mews.docx' }, { scan: CLEAN_SCAN })).truncated).toBe(false);
+        await attachResearchSource(ctx, bookId, brief.id, { bytes: epub, mediaType: 'application/epub+zip', filename: 'training.epub' }, { scan: CLEAN_SCAN });
+        await attachResearchSource(ctx, bookId, brief.id, { bytes: pdf, mediaType: 'application/pdf', filename: 'jesses.pdf' }, { scan: CLEAN_SCAN });
+
+        const rows = await stored(ctx, brief.id);
+        expect(rows.map((r) => r.mediaType)).toEqual([DOCX, 'application/epub+zip', 'application/pdf']);
+        expect(rows[0].text).toBe('Mews\n\nFalconers kept hawks hooded in the dark.\n\nA hooded hawk rested quietly on the fist.');
+        expect(rows[1].text).toContain('Manning the bird took many hours on the fist.');
+        expect(rows[2].text).toContain('Jesses were leather straps on the legs of the hawk.');
+        // Never the file: no stored object, only the text.
+        expect(rows.every((r) => !r.text.startsWith('PK') && !r.text.startsWith('%PDF'))).toBe(true);
+    });
+
+    it('cuts a long document to what the findings call is shown, and says so', async () => {
+        const { ctx, bookId, elementId } = await setup();
+        const brief = await createResearchBrief(ctx, bookId, { question: 'How were hawks fed?', purpose: 'My falconer feeds hers.', scopeElementIds: [elementId], urls: [], depth: 'QUICK' });
+        const paras = Array.from({ length: 900 }, (_, i) => ({ para: `Paragraph ${i} says that a falconer weighed the hawk before each flight and fed it by the weight.` }));
+        const result = await attachResearchSource(ctx, bookId, brief.id, { bytes: makeDocx(paras), mediaType: DOCX, filename: 'long.docx' }, { scan: CLEAN_SCAN });
+        expect(result.truncated).toBe(true);
+        const [row] = await stored(ctx, brief.id);
+        expect(row.text.length).toBeLessThanOrEqual(SOURCE_TEXT_MAX_CHARS);
+        expect(row.text.startsWith('Paragraph 0 says')).toBe(true);
+    });
+
+    it('refuses by name, writing nothing: a scanned PDF, bytes that are not the claimed format, an unknown type, a text file past 1 MiB', async () => {
+        const { ctx, bookId, elementId } = await setup();
+        const brief = await createResearchBrief(ctx, bookId, { question: 'How were hawks hooded?', purpose: 'My falconer hoods hers.', scopeElementIds: [elementId], urls: [], depth: 'QUICK' });
+        const attach = (bytes: Uint8Array, mediaType: string, filename: string) => refusal(attachResearchSource(ctx, bookId, brief.id, { bytes, mediaType, filename }, { scan: CLEAN_SCAN }));
+        expect(await attach(await makePdf(null), 'application/pdf', 'scan.pdf')).toMatchObject({ status: 400, details: { reason: 'SOURCE_NO_TEXT_LAYER' } });
+        expect(await attach(new TextEncoder().encode('Plain words about hawks.'), 'application/pdf', 'fake.pdf')).toMatchObject({ status: 400, details: { reason: 'SOURCE_TYPE' } });
+        expect(await attach(makeEpub([{ title: 'T', paras: ['Hawks.'] }]), DOCX, 'wrong.docx')).toMatchObject({ status: 400, details: { reason: 'SOURCE_TYPE' } });
+        expect(await attach(new TextEncoder().encode('Hawks.'), 'image/png', 'hawk.png')).toMatchObject({ status: 400, details: { reason: 'SOURCE_TYPE' } });
+        expect(await attach(new Uint8Array(1024 * 1024 + 1).fill(0x61), 'text/plain', 'big.txt')).toMatchObject({ status: 400, details: { reason: 'SOURCE_TOO_LARGE' } });
+        expect(await stored(ctx, brief.id)).toEqual([]);
     });
 });
