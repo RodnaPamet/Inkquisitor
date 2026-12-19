@@ -30,8 +30,15 @@
  *      by the time it is read here: this is a TRIPWIRE that records and stops,
  *      not a gate (see `src/lib/ai/server-tool-loop.ts`).
  *
+ * The tripwire also reads what a text spells in disguise (`revealedForm`,
+ * issue #41 item 2): a punycode host label (`xn--…`) decoded, camel-case runs
+ * split into their words, and a base64 run decoded when it decodes to text. It
+ * stays a tripwire: an encoding it does not read still passes, and D15's
+ * per-run list shows the author everything sent.
+ *
  * Pure. No text is logged; a refusal is a code.
  */
+import { domainToUnicode } from 'node:url';
 import { scanEgress } from '@/lib/ai/guard';
 import { groundingForm } from '@/lib/enrichment/validate';
 import { normaliseText, STOP_WORDS, words } from '@/lib/interview/text';
@@ -133,11 +140,47 @@ function checkedForms(text: string): string[] {
     }
 }
 
+/** A punycode label (`xn--…`), as a host name carries a non-ASCII word. */
+const PUNYCODE_LABEL = /\bxn--[a-z0-9-]+/gi;
+/** A lower-case letter followed by an upper-case one: where a camel-case run joins two words. */
+const CAMEL_JOIN = /(\p{Ll})(\p{Lu})/gu;
+/** A run that may be base64 (standard or URL-safe), long enough to carry a phrase; and the same without `/`, a URL's path separator. */
+const BASE64_RUN = /[A-Za-z0-9+/_-]{16,}={0,2}/g;
+const BASE64_SEGMENT = /[A-Za-z0-9+_-]{16,}={0,2}/g;
+/** A decoded run counts as text only when this share of it is letters, digits, spaces or common punctuation. */
+const BASE64_TEXT_SHARE = 0.9;
+
+/** A base64 run's text, or null when it does not decode to readable UTF-8. */
+function base64Text(run: string): string | null {
+    const bytes = Buffer.from(run.replace(/-/g, '+').replace(/_/g, '/'), 'base64');
+    if (bytes.length === 0) return null;
+    const text = bytes.toString('utf8');
+    if (text.includes('\uFFFD')) return null;
+    const readable = text.match(/[\p{L}\p{N}\s.,;:'’"!?()-]/gu)?.length ?? 0;
+    return readable / text.length >= BASE64_TEXT_SHARE ? text : null;
+}
+
+/**
+ * What a text spells in disguise (issue #41 item 2): punycode labels decoded, camel-case runs split, base64 runs
+ * that decode to text appended. Read beside the text as written, never instead of it.
+ */
+export function revealedForm(text: string): string {
+    const unicodeHosts = text.replace(PUNYCODE_LABEL, (label) => domainToUnicode(label) || label);
+    const split = unicodeHosts.replace(CAMEL_JOIN, '$1 $2');
+    const decoded: string[] = [];
+    for (const run of new Set([...(text.match(BASE64_RUN) ?? []), ...(text.match(BASE64_SEGMENT) ?? [])])) {
+        const t = base64Text(run);
+        if (t !== null) decoded.push(t);
+    }
+    return decoded.length === 0 ? split : `${split}\n${decoded.join('\n')}`;
+}
+
 /** Why `text` may not leave the product, or null. */
 export function outgoingTextRefusal(text: string, index: BookTextIndex): EgressRefusal | null {
     if (index.incomplete) return 'INDEX_INCOMPLETE';
     if (scanEgress(text).verdict !== 'clean') return 'CARRIES_SECRET';
-    for (const form of checkedForms(text)) {
+    const forms = checkedForms(text);
+    for (const form of [...forms, ...forms.map(revealedForm)]) {
         const own = new Set<string>();
         shinglesOf(egressWords(form), own);
         for (const s of own) if (index.shingles.has(s)) return 'QUOTES_BOOK_TEXT';
