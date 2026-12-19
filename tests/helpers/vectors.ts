@@ -6,7 +6,7 @@
  * network.
  */
 import type { WorkspaceRequestContext } from '@/app-layer/types';
-import { createVectorRepository, VECTOR_SOURCE_MODELS, type InWorkspace, type VectorRecord } from '@/app-layer/repositories/vector.repository';
+import { createVectorRepository, VECTOR_SOURCE_MODELS, type InWorkspace, type RebuildSource, type VectorRecord } from '@/app-layer/repositories/vector.repository';
 import { createPgvectorStore } from '@/app-layer/repositories/vector/pgvector-store';
 import { vectorContentHash } from '@/lib/ai/embeddings/content-hash';
 import { StubEmbeddingProvider } from '@/lib/ai/embeddings/stub-provider';
@@ -60,4 +60,11 @@ export async function queryFor(text: string): Promise<readonly number[]> {
 export async function seedVectors(ctx: WorkspaceRequestContext, bookId: string, marker = 'seed'): Promise<void> {
     const record = await recordFor(`What does the seed character ${marker} want?`, { sourceId: `seed-${marker}`, bookId });
     await runInWorkspaceContext(ctx, (db) => fixtureVectorRepository.upsert(db, ctx.workspaceId, [record]));
+}
+
+/** A rebuild source of fixed batches (#32 item 4: the rebuild calls it after its start point). */
+export function rebuildSourceOf(...batches: (readonly VectorRecord[])[]): RebuildSource {
+    return async function* () {
+        for (const b of batches) yield b;
+    };
 }

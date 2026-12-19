@@ -36,6 +36,7 @@ import { AppError } from '@/lib/errors/types';
 import { getTemplate } from '@/lib/bible/templates';
 import type { InterviewView, QuestionView } from '@/app-layer/usecases/interview-state';
 import { fakeGenerator, fakeQuestion } from '../helpers/fake-question-generator';
+import { rebuildSourceOf } from '../helpers/vectors';
 import { createAccount, workspaceCtx } from '../helpers/workspaces';
 
 afterAll(() => prisma.$disconnect());
@@ -377,7 +378,7 @@ describe('question vectors live and die with the question (issue #23, item 1)', 
     it('the store refuses a vector for a question that does not exist, and a rebuild skips one', async () => {
         const rec = questionRecord(ctx.workspaceId, `gone-${randomBytes(4).toString('hex')}`, bookId, 'A question nobody asked?', [1, 0, 0], 'guard-test:d3:p00000000');
         await expect(runInWorkspaceContext(ctx, (db) => getVectorRepository().upsert(db, ctx.workspaceId, [rec]))).rejects.toThrow(/VECTOR_SOURCE_MISSING/);
-        const outcome = await getVectorRepository().rebuildRevision((fn) => runInWorkspaceContext(ctx, fn), ctx.workspaceId, 'guard-test:d3:p00000000', [[rec]], { allowEmpty: true });
+        const outcome = await getVectorRepository().rebuildRevision((fn) => runInWorkspaceContext(ctx, fn), ctx.workspaceId, 'guard-test:d3:p00000000', rebuildSourceOf([rec]), { allowEmpty: true });
         // Seen, but nothing written — and nothing counted as written.
         expect(outcome).toEqual({ inserted: 0, updated: 0, unchanged: 0, deleted: 0, seen: 1 });
         expect(await prisma.vectorEmbedding.count({ where: { sourceId: rec.sourceId } })).toBe(0);
@@ -396,7 +397,7 @@ describe('question vectors live and die with the question (issue #23, item 1)', 
         const revision = 'rebuild-guard:d64:p00000000';
         const late = doomedQuestions.map((q) => questionRecord(ictx.workspaceId, q.id, ibook, 'stale text', new Array(64).fill(0).map((_, i) => (i === 0 ? 1 : 0)), revision));
         await deleteElement(ictx, ibook, doomed.id);
-        const skipped = await getVectorRepository().rebuildRevision((fn) => runInWorkspaceContext(ictx, fn), ictx.workspaceId, revision, [late], { allowEmpty: true });
+        const skipped = await getVectorRepository().rebuildRevision((fn) => runInWorkspaceContext(ictx, fn), ictx.workspaceId, revision, rebuildSourceOf(late), { allowEmpty: true });
         expect(skipped).toMatchObject({ inserted: 0, updated: 0, unchanged: 0, seen: late.length });
         expect(await prisma.vectorEmbedding.count({ where: { embeddingRevision: revision } })).toBe(0);
 

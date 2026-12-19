@@ -150,7 +150,7 @@ export async function rebuildQuestionEmbeddings(ctx: WorkspaceRequestContext, de
 
     // Rule 6: an empty source erases the index only when the workspace really has no question.
     const none = (await runInWorkspaceContext(ctx, (db) => QuestionRepository.pageForEmbedding(db, ctx.workspaceId, null, 1))).length === 0;
-    const outcome = await getVectorRepository().rebuildRevision((fn) => runInWorkspaceContext(ctx, fn), ctx.workspaceId, embedder.revision, source(), {
+    const outcome = await getVectorRepository().rebuildRevision((fn) => runInWorkspaceContext(ctx, fn), ctx.workspaceId, embedder.revision, source, {
         allowEmpty: none,
     });
     return { rebuilt: true as const, ...outcome };

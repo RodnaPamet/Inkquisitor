@@ -41,6 +41,7 @@ import {
     MAX_SEARCH_K,
     VectorStoreError,
     type InWorkspace,
+    type RebuildSource,
     type VectorDb,
     type VectorRecord,
     type VectorRepository,
@@ -77,8 +78,11 @@ async function refusal(p: Promise<unknown>): Promise<string> {
     throw new Error('expected a refusal');
 }
 
-async function* batchesOf(...batches: VectorRecord[][]): AsyncGenerator<VectorRecord[]> {
-    for (const b of batches) yield b;
+/** A rebuild source (#32 item 4): a factory the rebuild calls after its start point. */
+function batchesOf(...batches: VectorRecord[][]): RebuildSource {
+    return async function* () {
+        for (const b of batches) yield b;
+    };
 }
 
 let repo: VectorRepository;
@@ -168,7 +172,7 @@ describe('registered source models only (#32 item 3)', () => {
         expect(await refusal(repo.deleteSource(DB, A, 'FixtureNote', 'n1'))).toBe('UNREGISTERED_SOURCE_MODEL');
         expect(await refusal(repo.listSourceKeys(DB, A, REV, 'FixtureNote', 'n1'))).toBe('UNREGISTERED_SOURCE_MODEL');
         expect(await refusal(repo.presentSources(DB, A, REV, 'FixtureNote', ['n1']))).toBe('UNREGISTERED_SOURCE_MODEL');
-        expect(await refusal(repo.rebuildRevision(IN_WS, A, REV, [[stray]]))).toBe('UNREGISTERED_SOURCE_MODEL');
+        expect(await refusal(repo.rebuildRevision(IN_WS, A, REV, batchesOf([stray])))).toBe('UNREGISTERED_SOURCE_MODEL');
     });
 
     it('takes a model a test names in its own list, and only there', async () => {
@@ -319,14 +323,14 @@ describe('the store is rebuildable from the source rows', () => {
     });
 
     it('re-running a rebuild is a no-op', async () => {
-        await repo.rebuildRevision(IN_WS, A, REV, [[...DOC1, ...DOC2]]);
-        expect(await repo.rebuildRevision(IN_WS, A, REV, [[...DOC1, ...DOC2]])).toEqual({ inserted: 0, updated: 0, unchanged: 3, deleted: 0, seen: 3 });
+        await repo.rebuildRevision(IN_WS, A, REV, batchesOf([...DOC1, ...DOC2]));
+        expect(await repo.rebuildRevision(IN_WS, A, REV, batchesOf([...DOC1, ...DOC2]))).toEqual({ inserted: 0, updated: 0, unchanged: 3, deleted: 0, seen: 3 });
     });
 
     it("deletes the rows the source no longer yields, and only that revision's", async () => {
         await repo.upsert(DB, A, [...DOC1, ...DOC2]);
         await repo.upsert(DB, A, [{ ...DOC2[0], embeddingRevision: 'other@4' }]);
-        const outcome = await repo.rebuildRevision(IN_WS, A, REV, [DOC1]);
+        const outcome = await repo.rebuildRevision(IN_WS, A, REV, batchesOf(DOC1));
         expect(outcome.deleted).toBe(1);
         expect((await repo.listKeys(DB, A, REV)).map((k) => k.sourceId)).toEqual(['q1', 'q1']);
         expect(await repo.listKeys(DB, A, 'other@4')).toHaveLength(1);
@@ -338,20 +342,20 @@ describe('the store is rebuildable from the source rows', () => {
             yield [DOC1[0]];
             throw new Error('source read failed');
         }
-        await expect(repo.rebuildRevision(IN_WS, A, REV, failing())).rejects.toThrow('source read failed');
+        await expect(repo.rebuildRevision(IN_WS, A, REV, failing)).rejects.toThrow('source read failed');
         expect(await repo.listKeys(DB, A, REV)).toHaveLength(3);
     });
 
     it('an empty source is refused and erases nothing, unless the caller says there is nothing to embed', async () => {
         await repo.upsert(DB, A, DOC1);
-        expect(await refusal(repo.rebuildRevision(IN_WS, A, REV, []))).toBe('EMPTY_REBUILD_SOURCE');
+        expect(await refusal(repo.rebuildRevision(IN_WS, A, REV, batchesOf()))).toBe('EMPTY_REBUILD_SOURCE');
         expect(await repo.listKeys(DB, A, REV)).toHaveLength(2);
-        expect((await repo.rebuildRevision(IN_WS, A, REV, [], { allowEmpty: true })).deleted).toBe(2);
+        expect((await repo.rebuildRevision(IN_WS, A, REV, batchesOf(), { allowEmpty: true })).deleted).toBe(2);
         expect(await repo.listKeys(DB, A, REV)).toEqual([]);
     });
 
     it('refuses a rebuild batch of another revision', async () => {
-        expect(await refusal(repo.rebuildRevision(IN_WS, A, 'other@4', [DOC1]))).toBe('MIXED_REVISIONS');
+        expect(await refusal(repo.rebuildRevision(IN_WS, A, 'other@4', batchesOf(DOC1)))).toBe('MIXED_REVISIONS');
     });
 });
 
@@ -363,7 +367,7 @@ describe('a rebuild never erases a write that landed while it ran', () => {
             await repo.upsert(DB, A, [ingested]);
             yield [DOC1[1]];
         }
-        const outcome = await repo.rebuildRevision(IN_WS, A, REV, source());
+        const outcome = await repo.rebuildRevision(IN_WS, A, REV, source);
         expect(outcome.deleted).toBe(0);
         expect((await repo.listKeys(DB, A, REV)).map((k) => k.sourceId)).toEqual(['q-new', 'q1', 'q1']);
     });
@@ -372,10 +376,10 @@ describe('a rebuild never erases a write that landed while it ran', () => {
         const later = rec('q-later', 0, [0, 0, 0, 1]);
         async function* outer(): AsyncGenerator<VectorRecord[]> {
             yield [DOC1[0]];
-            await repo.rebuildRevision(IN_WS, A, REV, [[DOC1[0], later]]);
+            await repo.rebuildRevision(IN_WS, A, REV, batchesOf([DOC1[0], later]));
             yield [DOC1[1]];
         }
-        await repo.rebuildRevision(IN_WS, A, REV, outer());
+        await repo.rebuildRevision(IN_WS, A, REV, outer);
         expect((await repo.listKeys(DB, A, REV)).map((k) => k.sourceId)).toEqual(['q-later', 'q1', 'q1']);
     });
 
@@ -386,9 +390,33 @@ describe('a rebuild never erases a write that landed while it ran', () => {
             await repo.upsert(DB, A, [rec('q-new', 0, [0, 0, 1, 0])]);
             yield [DOC1[1]];
         }
-        const outcome = await repo.rebuildRevision(IN_WS, A, REV, source());
+        const outcome = await repo.rebuildRevision(IN_WS, A, REV, source);
         expect(outcome.deleted).toBe(1);
         expect((await repo.listKeys(DB, A, REV)).map((k) => k.sourceId)).not.toContain('q2');
+    });
+});
+
+describe('a rebuild reads its source only after its start point (#32 item 4)', () => {
+    it('calls the source factory once the backend has begun, never before', async () => {
+        const order: string[] = [];
+        const inner = createInProcessVectorStore();
+        const backend = {
+            ...inner,
+            async rebuildRevision(...args: Parameters<typeof inner.rebuildRevision>) {
+                order.push('start point');
+                return inner.rebuildRevision(...args);
+            },
+        };
+        const seam = createVectorRepository(backend);
+        // Calling the factory before the backend's start point would read the source rows too early.
+        const pending = seam.rebuildRevision(IN_WS, A, REV, () => {
+            order.push('source read');
+            return (async function* () {
+                yield DOC1;
+            })();
+        });
+        await pending;
+        expect(order).toEqual(['start point', 'source read']);
     });
 });
 

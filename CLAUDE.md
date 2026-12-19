@@ -1127,7 +1127,9 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   other name is refused `UNREGISTERED_SOURCE_MODEL` by every method, and only a
   test widens the list (`createVectorRepository`'s `sourceModels`; the store's
   own tests use `fixtureVectorRepository`). A new source table joins the
-  registry in the change that attaches its two triggers. A rebuild of an empty source is refused unless
+  registry in the change that attaches its two triggers. A rebuild's source is a FACTORY
+  (`RebuildSource`, #32 item 4) the rebuild calls only after its start point, returning an async iterable
+  that reads the source rows as it goes (an array is not one). A rebuild of an empty source is refused unless
   `allowEmpty` (rule 6). Search is exact (no HNSW index until the production
   model is chosen; see `vector-search-params.ts`). The migration's `CREATE
   EXTENSION vector` needs a superuser: the image's `POSTGRES_USER` in the dev

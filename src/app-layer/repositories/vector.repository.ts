@@ -38,7 +38,8 @@
  *     the caller says the workspace really has nothing to embed
  *     (`allowEmpty`): "rebuild from an empty read" and "the source is broken"
  *     look the same, and only one of them should erase the index (rule 6,
- *     zero is never complete).
+ *     zero is never complete). The source is a factory the rebuild calls
+ *     after its start point, so it is read lazily by type (`RebuildSource`).
  *  5. BOUNDED. `k ≤ MAX_SEARCH_K`, a write batch ≤ `MAX_UPSERT_BATCH`, a key
  *     listing ≤ `MAX_LIST_KEYS` (`./vector-search-params.ts`).
  *  6. IDEMPOTENT. Upserting a key whose stored hash and scope are the
@@ -278,15 +279,28 @@ export interface VectorRepository {
     /**
      * Re-embed a whole revision: `inWorkspace` opens each transaction
      * (`(fn) => runInWorkspaceContext(ctx, fn)`).
+     *
+     * `source` is a FACTORY, called only once the rebuild has recorded its
+     * start point (#32 item 4, from #23 item 2): a source read before that
+     * point could miss a write that commits in between, and the rebuild would
+     * then delete that write's vector. It must return an async iterable that
+     * reads its source rows as it is iterated; an array is not one, so a
+     * precomputed list cannot be passed.
      */
     rebuildRevision(
         inWorkspace: InWorkspace,
         workspaceId: string,
         embeddingRevision: string,
-        source: AsyncIterable<readonly VectorRecord[]> | Iterable<readonly VectorRecord[]>,
+        source: RebuildSource,
         options?: { allowEmpty?: boolean },
     ): Promise<RebuildOutcome & { seen: number }>;
 }
+
+/**
+ * A rebuild's source (#32 item 4): a factory the rebuild calls after its start
+ * point, returning batches read lazily from the source rows.
+ */
+export type RebuildSource = () => AsyncIterable<readonly VectorRecord[]>;
 
 export function createVectorRepository(store: VectorStoreBackend, options: { sourceModels?: readonly string[] } = {}): VectorRepository {
     const registered: ReadonlySet<string> = new Set(options.sourceModels ?? VECTOR_SOURCE_MODELS);
@@ -402,10 +416,12 @@ export function createVectorRepository(store: VectorStoreBackend, options: { sou
                 // INSIDE the iteration — before it completes — so the backend's
                 // delete-what-was-not-seen step is never reached on a read that
                 // yielded nothing.
+                // A generator body runs only at the backend's first `next()`, after its
+                // start point, so the factory is called there and not before.
                 async function* checked(): AsyncGenerator<readonly VectorRecord[]> {
                     let seen = 0;
                     let dimensions: number | null = null;
-                    for await (const batch of source) {
+                    for await (const batch of source()) {
                         const parsed = validateBatch(batch, embeddingRevision);
                         for (const r of parsed) mustBeRegistered(r.sourceModel);
                         if (parsed.length === 0) continue;
