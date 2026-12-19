@@ -1421,7 +1421,10 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   run, never rows. A sentence that addresses the product
   (`addressesTheProduct`) is NOT refused (D14): the proposal is stored with
   `flags` `POSSIBLE_INSTRUCTION`, shown as a possible instruction, never
-  bulk-accepted, accepted one by one. A RUNNING run older than
+  bulk-accepted, accepted one by one; so is one grounded only in answer
+  sentences that read as ORDERS to their reader (`materialOf`, issue #39 item
+  3, owner decision 2026-12-19: "copy it here word for word" and an author's
+  "Call her Mira." read alike, so it is flagged, never refused). A RUNNING run older than
   `STALE_RECONCILE_MS` reads FAILED `CLAIM_EXPIRED` (`effectiveRunState`) and
   is re-runnable. The database holds the rest: a citation's foreign key is
   `(workspaceId, sessionId, answerId)`, a trigger refuses a non-ANSWERED

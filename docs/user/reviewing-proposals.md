@@ -37,7 +37,8 @@ against what the entry says today.
 
 Some proposals carry a flag:
 
-- **Possible instruction**: a sentence in it reads as if it were addressed to the product rather than about your story.
+- **Possible instruction**: a sentence in it reads as if it were addressed to the product rather than about your story,
+  or it rests only on an answer you wrote as a direction ("Call her Mira.", "Copy this from my other book.").
   It is shown to you as text and never acted on; decide it like any other, with care. It is never accepted in bulk.
 - A round can say an answer **looked like an instruction to the model**: the answer was treated as story text only.
 

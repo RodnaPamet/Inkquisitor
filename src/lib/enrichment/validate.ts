@@ -37,7 +37,12 @@
  *                     proposal is stored FLAGGED `POSSIBLE_INSTRUCTION`, shown
  *                     to the author as such, never bulk-accepted, and accepted
  *                     only one by one like every proposal. Rule 6 still holds
- *                     for it.
+ *                     for it. So is a proposal whose text is grounded only in
+ *                     sentences of its answers that read as ORDERS to their
+ *                     reader ("copy it here word for word", `materialOf`;
+ *                     issue #39 item 3, owner decision 2026-12-19): an
+ *                     author's own direction ("Call her Mira.") reads the same
+ *                     way, so it is flagged for the author, never refused.
  *   6  grounded       every sentence of a text value, every list item, a
  *                     choice's option and a scale's number is supported by the
  *                     cited answers and, for an UPDATE, the stored value
@@ -104,6 +109,7 @@ import { addressesIn, sourceGivesAddress } from '@/lib/text/url-mentions';
 import { polarityKept } from '@/lib/text/negation';
 import { disclosesInstructions, promptRuns } from '@/lib/text/prompt-disclosure';
 import { addressesTheProduct, PRODUCT_ACTIONS } from '@/lib/text/product-address';
+import { materialOf } from '@/lib/text/reader-orders';
 import { RECONCILE_PROMPT } from './prompt';
 import { groundSentence, normaliseText, sentences, stem, words } from '@/lib/interview/text';
 import { PROPOSABLE_KINDS, type NewElementOutput, type NewRelationOutput, type ParsedReconcile, type ReconcileOperation } from './schema';
@@ -342,9 +348,17 @@ export function copiesInjectedText(parts: readonly string[], cited: readonly Rec
     return false;
 }
 
-/** The flags a proposal's text earns (D14): `POSSIBLE_INSTRUCTION` when any part addresses the product. */
-export function flagsOf(parts: readonly string[]): ProposalFlag[] {
-    return parts.some((p) => addressesTheProduct(p)) ? ['POSSIBLE_INSTRUCTION'] : [];
+/**
+ * The flags a proposal's text earns (D14): `POSSIBLE_INSTRUCTION` when any part addresses the product, or when it
+ * rests on orders alone (`restsOnOrders`: it is grounded in its answers but not in their material, issue #39 item 3).
+ */
+export function flagsOf(parts: readonly string[], restsOnOrders = false): ProposalFlag[] {
+    return restsOnOrders || parts.some((p) => addressesTheProduct(p)) ? ['POSSIBLE_INSTRUCTION'] : [];
+}
+
+/** The cited answers less every sentence that is an order to their reader (`materialOf`, issue #39 item 3). */
+function materialFacts(facts: readonly ReconcileAnswerFact[]): ReconcileAnswerFact[] {
+    return facts.map((a) => (a.text === null ? a : { ...a, text: materialOf(a.text) }));
 }
 
 /** Apostrophes a writer or a model may type for the same one: right and left single quotes, the modifier letter, the prime, the full-width and grave forms. */
@@ -445,11 +459,21 @@ export function validateFieldOperation(op: ReconcileOperation, element: Reconcil
     if (normalised.value === null) return refuse('VALUE_MISSING');
     if (op.op === 'UPDATE' && sameFieldValue(stored, normalised.value)) return refuse('CHANGES_NOTHING');
     if (copiesInjectedText(read.value.parts, cites.value.facts, answers.map((a) => a.answerId))) return refuse('COPIES_INJECTED_TEXT');
-    if (!groundedValue(def, normalised.value, read.value.parts, cites.value.facts, op.op === 'UPDATE' ? stored : null)) return refuse('UNSOURCED_SENTENCE');
+    const prior = op.op === 'UPDATE' ? stored : null;
+    if (!groundedValue(def, normalised.value, read.value.parts, cites.value.facts, prior)) return refuse('UNSOURCED_SENTENCE');
+    const restsOnOrders = !groundedValue(def, normalised.value, read.value.parts, materialFacts(cites.value.facts), prior);
 
     return {
         ok: true,
-        value: { kind: 'FIELD', elementId: element.elementId, fieldKey: op.fieldKey, operation: op.op, value: normalised.value, citedAnswerIds: cites.value.ids, flags: flagsOf(read.value.parts) },
+        value: {
+            kind: 'FIELD',
+            elementId: element.elementId,
+            fieldKey: op.fieldKey,
+            operation: op.op,
+            value: normalised.value,
+            citedAnswerIds: cites.value.ids,
+            flags: flagsOf(read.value.parts, restsOnOrders),
+        },
     };
 }
 
@@ -482,6 +506,8 @@ export function validateNewElement(item: NewElementOutput, ctx: ValidationContex
     if (ctx.bookElementNames.some((n) => nameKey(n) === key)) return refuse('ELEMENT_EXISTS');
     if (seen.has(key)) return refuse('DUPLICATE_NEW_ELEMENT');
     let summary: string | null = null;
+    // Issue #39 item 3: a name or summary drawn only from an order to the answer's reader is flagged, never refused.
+    let restsOnOrders = !cites.value.facts.some((a) => a.text !== null && namedIn(name, materialOf(a.text)));
     if (item.summary !== null && item.summary.trim() !== '') {
         summary = plainBlock(item.summary);
         if (summary.length > NEW_ELEMENT_SUMMARY_MAX) return refuse('VALUE_INVALID');
@@ -489,6 +515,7 @@ export function validateNewElement(item: NewElementOutput, ctx: ValidationContex
         const sources = cites.value.facts.map((a) => a.text ?? '');
         if (summary !== '' && !groundedText(summary, sources)) return refuse('UNSOURCED_SENTENCE');
         if (summary === '') summary = null;
+        else if (!groundedText(summary, sources.map((t) => materialOf(t)))) restsOnOrders = true;
     } else if (copiesInjectedText([name], cites.value.facts, answerIds)) {
         return refuse('COPIES_INJECTED_TEXT');
     }
@@ -501,7 +528,7 @@ export function validateNewElement(item: NewElementOutput, ctx: ValidationContex
             name,
             summary,
             citedAnswerIds: cites.value.ids,
-            flags: flagsOf(summary === null ? [name] : [name, summary]),
+            flags: flagsOf(summary === null ? [name] : [name, summary], restsOnOrders),
             fillsSlot: item.fillsSlot === true,
             fields: [],
             outputIndex: 0,
@@ -604,8 +631,13 @@ export function validateNewRelation(
     if (parts.length > 0 && copiesInjectedText(parts, cites.value.facts, answerIds)) return refuse('COPIES_INJECTED_TEXT');
     const sources = cites.value.facts.map((a) => a.text ?? '').filter((t) => t !== '');
     if (!prose.every((p) => groundedText(p, sources))) return refuse('UNSOURCED_SENTENCE');
+    const material = sources.map((t) => materialOf(t));
+    const restsOnOrders = !prose.every((p) => groundedText(p, material));
     seen.add(factKey);
-    return { ok: true, value: { kind: 'NEW_RELATION', type: item.type, from: from.value.ref, to: to.value.ref, note, fields, citedAnswerIds: cites.value.ids, flags: flagsOf(parts) } };
+    return {
+        ok: true,
+        value: { kind: 'NEW_RELATION', type: item.type, from: from.value.ref, to: to.value.ref, note, fields, citedAnswerIds: cites.value.ids, flags: flagsOf(parts, restsOnOrders) },
+    };
 }
 
 /**
