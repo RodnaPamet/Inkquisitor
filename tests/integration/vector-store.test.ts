@@ -28,7 +28,7 @@ import { vectorContentHash } from '@/lib/ai/embeddings/content-hash';
 import { prisma } from '@/lib/db';
 import { bindWorkspaceInTransaction, runInWorkspaceContext } from '@/lib/db/rls-middleware';
 import { seedBible, type SeededBible } from '../helpers/bible';
-import { FIXTURE_HASH_SCOPE, fixtureVectorRepository, inWorkspace, queryFor, recordFor, stub } from '../helpers/vectors';
+import { FIXTURE_HASH_SCOPE, fixtureVectorRepository, inWorkspace, queryFor, rebuildSourceOf, recordFor, stub } from '../helpers/vectors';
 import { createAccount, workspaceCtx } from '../helpers/workspaces';
 
 afterAll(() => prisma.$disconnect());
@@ -310,7 +310,7 @@ describe('only registered source models (#32 item 3)', () => {
         expect(await refusal(inA((db) => seam.deleteSource(db, a.workspaceId, 'FixtureNote', 'x')))).toBe('UNREGISTERED_SOURCE_MODEL');
         expect(await refusal(inA((db) => seam.listSourceKeys(db, a.workspaceId, REV, 'FixtureNote', 'x')))).toBe('UNREGISTERED_SOURCE_MODEL');
         expect(await refusal(inA((db) => seam.presentSources(db, a.workspaceId, REV, 'FixtureNote', ['x'])))).toBe('UNREGISTERED_SOURCE_MODEL');
-        expect(await refusal(seam.rebuildRevision(inWorkspace(actx), a.workspaceId, REV, [[record]]))).toBe('UNREGISTERED_SOURCE_MODEL');
+        expect(await refusal(seam.rebuildRevision(inWorkspace(actx), a.workspaceId, REV, rebuildSourceOf([record])))).toBe('UNREGISTERED_SOURCE_MODEL');
         // Nothing reached the table.
         expect(await rowsOf(record.sourceId)).toEqual([]);
     });
@@ -542,13 +542,13 @@ describe('a rebuild makes a revision exactly what the source yields', () => {
         const bRow = as(await recordFor('rebuild B', { sourceId: uid('rb'), bookId: bBible.bookId }));
         await inB((db) => repo.upsert(db, b.workspaceId, [bRow]));
 
-        const outcome = await repo.rebuildRevision(inWorkspace(actx), a.workspaceId, rev2, [[r1], [r3]]);
+        const outcome = await repo.rebuildRevision(inWorkspace(actx), a.workspaceId, rev2, rebuildSourceOf([r1], [r3]));
         expect(outcome).toEqual({ inserted: 1, updated: 0, unchanged: 1, deleted: 1, seen: 2 });
         expect((await inA((db) => repo.listKeys(db, a.workspaceId, rev2))).map((k) => k.sourceId).sort()).toEqual([one, three].sort());
         expect(await inB((db) => repo.listKeys(db, b.workspaceId, rev2))).toHaveLength(1);
 
         // Re-running it is a no-op.
-        expect(await repo.rebuildRevision(inWorkspace(actx), a.workspaceId, rev2, [[r1, r3]])).toEqual({
+        expect(await repo.rebuildRevision(inWorkspace(actx), a.workspaceId, rev2, rebuildSourceOf([r1, r3]))).toEqual({
             inserted: 0,
             updated: 0,
             unchanged: 2,
