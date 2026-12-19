@@ -1120,7 +1120,14 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   compared. A source row's vectors are deleted with it: `deleteSource` in the
   same transaction, and the source table's migration attaches
   `vector_embedding_delete_with_source('<Model>')`; a book's and a workspace's
-  vectors go by cascade. A rebuild of an empty source is refused unless
+  vectors go by cascade. A source model is one of `VECTOR_SOURCE_MODELS` (#32
+  item 3: Question, SourceChunk, BibleElement, StoryFact, Answer), each a table
+  with both the delete-with-source trigger and the require-source guard
+  (`tests/guards/vector-source-registry.test.ts` reads the migrations); any
+  other name is refused `UNREGISTERED_SOURCE_MODEL` by every method, and only a
+  test widens the list (`createVectorRepository`'s `sourceModels`; the store's
+  own tests use `fixtureVectorRepository`). A new source table joins the
+  registry in the change that attaches its two triggers. A rebuild of an empty source is refused unless
   `allowEmpty` (rule 6). Search is exact (no HNSW index until the production
   model is chosen; see `vector-search-params.ts`). The migration's `CREATE
   EXTENSION vector` needs a superuser: the image's `POSTGRES_USER` in the dev

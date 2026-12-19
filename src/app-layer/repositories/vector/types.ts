@@ -217,6 +217,8 @@ export type VectorStoreRefusal =
     | 'INVALID_QUERY'
     | 'MIXED_REVISIONS'
     | 'EMPTY_REBUILD_SOURCE'
+    /** #32 item 3: a source model not in the registry (`VECTOR_SOURCE_MODELS`), so no table guards its vectors. */
+    | 'UNREGISTERED_SOURCE_MODEL'
     /** A write in a transaction whose isolation is not READ COMMITTED (issue #23, item 3). */
     | 'UNSUPPORTED_ISOLATION';
 

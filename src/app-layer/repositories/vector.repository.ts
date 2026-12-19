@@ -44,6 +44,17 @@
  *  6. IDEMPOTENT. Upserting a key whose stored hash and scope are the
  *     record's writes nothing and reports it `unchanged`.
  *
+ *  7. REGISTERED SOURCES ONLY (#32 item 3). A source model is one of
+ *     `VECTOR_SOURCE_MODELS`, each a table whose migration attaches both the
+ *     delete-with-source trigger and the require-source guard
+ *     (`tests/guards/vector-source-registry.test.ts` reads the migrations for
+ *     both). Any other name — written, searched, listed or deleted — is refused
+ *     `UNREGISTERED_SOURCE_MODEL`, so a vector can never belong to a table that
+ *     neither checks it exists nor takes it away. A new source table joins the
+ *     registry in the change that attaches its two triggers. Only a test passes
+ *     its own list (`createVectorRepository`'s `sourceModels`), for fixture
+ *     names below the seam.
+ *
  * Deleting with the source: a usecase that deletes a source row calls
  * `deleteSource` on the same `db`; the source table's migration also attaches
  * `vector_embedding_delete_with_source()`, which deletes the vectors whoever
@@ -101,6 +112,14 @@ export type { VectorStoreRefusal } from './vector/types';
 // 20261119300000_vector_store).
 
 const SOURCE_MODEL = z.string().regex(/^[A-Z][A-Za-z0-9]{0,63}$/);
+
+/**
+ * The source models a vector may belong to (guarantee 7): each a table with the delete-with-source trigger and the
+ * require-source guard. The values are the models' own constants' (`QUESTION`'s literal, `SOURCE_CHUNK_MODEL`,
+ * `BIBLE_ELEMENT_MODEL`, `STORY_FACT_MODEL`, `ANSWER_MODEL`), held equal by the registry guard.
+ */
+export const VECTOR_SOURCE_MODELS = ['Question', 'SourceChunk', 'BibleElement', 'StoryFact', 'Answer'] as const;
+export type VectorSourceModel = (typeof VECTOR_SOURCE_MODELS)[number];
 const ROW_ID = z.string().regex(/^[A-Za-z0-9_:.-]{1,128}$/);
 const EMBEDDING_REVISION = z.string().regex(EMBEDDING_REVISION_PATTERN);
 const CONTENT_HASH = z.string().regex(/^[0-9a-f]{64}$/);
@@ -269,7 +288,12 @@ export interface VectorRepository {
     ): Promise<RebuildOutcome & { seen: number }>;
 }
 
-export function createVectorRepository(store: VectorStoreBackend): VectorRepository {
+export function createVectorRepository(store: VectorStoreBackend, options: { sourceModels?: readonly string[] } = {}): VectorRepository {
+    const registered: ReadonlySet<string> = new Set(options.sourceModels ?? VECTOR_SOURCE_MODELS);
+    /** Guarantee 7: a model outside the registry is refused, whichever method names it. */
+    function mustBeRegistered(model: string): void {
+        if (!registered.has(model)) throw new VectorStoreError('UNREGISTERED_SOURCE_MODEL', 'the source model is not a registered vector source');
+    }
     async function observed<T>(op: Operation, workspaceId: string, fn: () => Promise<T>): Promise<T> {
         const started = performance.now();
         try {
@@ -297,6 +321,7 @@ export function createVectorRepository(store: VectorStoreBackend): VectorReposit
             return observed('upsert', workspaceId, async () => {
                 must(WORKSPACE_ID, workspaceId, 'workspaceId');
                 const parsed = validateBatch(records);
+                for (const r of parsed) mustBeRegistered(r.sourceModel);
                 if (parsed.length === 0) return { inserted: 0, updated: 0, unchanged: 0 };
                 return store.upsert(db, workspaceId, parsed);
             });
@@ -307,6 +332,7 @@ export function createVectorRepository(store: VectorStoreBackend): VectorReposit
                 must(WORKSPACE_ID, workspaceId, 'workspaceId');
                 const parsed = QUERY.safeParse(query);
                 if (!parsed.success) throw new VectorStoreError('INVALID_QUERY', `invalid field(s): ${fieldsOf(parsed.error)}`);
+                for (const model of parsed.data.sourceModels ?? []) mustBeRegistered(model);
                 return store.search(db, workspaceId, parsed.data);
             });
         },
@@ -316,6 +342,7 @@ export function createVectorRepository(store: VectorStoreBackend): VectorReposit
                 must(WORKSPACE_ID, workspaceId, 'workspaceId');
                 must(EMBEDDING_REVISION, embeddingRevision, 'embeddingRevision');
                 must(SOURCE_MODEL, sourceModel, 'sourceModel');
+                mustBeRegistered(sourceModel);
                 const ids = must(z.array(ROW_ID).max(MAX_PRESENT_IDS), [...sourceIds], 'sourceIds');
                 return store.presentSources(db, workspaceId, embeddingRevision, sourceModel, ids);
             });
@@ -334,6 +361,7 @@ export function createVectorRepository(store: VectorStoreBackend): VectorReposit
                 must(WORKSPACE_ID, workspaceId, 'workspaceId');
                 must(EMBEDDING_REVISION, embeddingRevision, 'embeddingRevision');
                 must(SOURCE_MODEL, sourceModel, 'sourceModel');
+                mustBeRegistered(sourceModel);
                 must(ROW_ID, sourceId, 'sourceId');
                 return store.listSourceKeys(db, workspaceId, embeddingRevision, sourceModel, sourceId, boundedLimit(options?.limit));
             });
@@ -343,6 +371,7 @@ export function createVectorRepository(store: VectorStoreBackend): VectorReposit
             return observed('delete_source', workspaceId, async () => {
                 must(WORKSPACE_ID, workspaceId, 'workspaceId');
                 must(SOURCE_MODEL, sourceModel, 'sourceModel');
+                mustBeRegistered(sourceModel);
                 must(ROW_ID, sourceId, 'sourceId');
                 return store.deleteSource(db, workspaceId, sourceModel, sourceId);
             });
@@ -378,6 +407,7 @@ export function createVectorRepository(store: VectorStoreBackend): VectorReposit
                     let dimensions: number | null = null;
                     for await (const batch of source) {
                         const parsed = validateBatch(batch, embeddingRevision);
+                        for (const r of parsed) mustBeRegistered(r.sourceModel);
                         if (parsed.length === 0) continue;
                         dimensions ??= parsed[0].embedding.length;
                         if (parsed[0].embedding.length !== dimensions) {
