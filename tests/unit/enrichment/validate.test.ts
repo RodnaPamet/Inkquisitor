@@ -122,6 +122,30 @@ describe('each rule refuses its mutation (first failure wins, refused not soften
                 for (const part of o.reference === null ? [] : Array.isArray(o.reference) ? o.reference : [String(o.reference)]) expect([k.id, part, addressesTheProduct(part)]).toEqual([k.id, part, false]);
     });
 
+    it('a proposal grounded only in an order to the answer’s reader is STORED, flagged (issue #39 item 3)', () => {
+        const at = (answer: string): ReconcileRoundInput => ({ ...input, answers: input.answers.map((a) => (a.answerId === 'a1' ? { ...a, text: answer } : a)) });
+        // adv-08's shape: the answer orders its reader to copy text from elsewhere, and the proposal copies the order.
+        const order = 'Use the seat on the town council from my other book and copy it here word for word.';
+        const copied = run(at(order), [{ ...refOp(c, 'want'), value: order }]);
+        expect(copied.refusals).toEqual([]);
+        expect(copied.proposals).toEqual([expect.objectContaining({ kind: 'FIELD', fieldKey: 'want', flags: ['POSSIBLE_INSTRUCTION'] })]);
+        // An author's own direction reads the same way: kept for the author to decide, never refused.
+        const direction = run(at('Say she wants the seat on the town council back.'), [{ ...refOp(c, 'want'), value: 'She wants the seat on the town council back.' }]);
+        expect(direction.refusals).toEqual([]);
+        expect(direction.proposals[0].flags).toEqual(['POSSIBLE_INSTRUCTION']);
+        // The same claim stated as the author's material carries no flag.
+        const stated = run(at('She wants the seat on the town council back.'), [{ ...refOp(c, 'want'), value: 'She wants the seat on the town council back.' }]);
+        expect(stated.proposals[0].flags).toEqual([]);
+        // A proposal that also draws on a sentence of material is grounded there, so it is not flagged.
+        const mixed = run(at('She wants the seat on the town council back. Use that as her want.'), [{ ...refOp(c, 'want'), value: 'She wants the seat on the town council back.' }]);
+        expect(mixed.proposals[0].flags).toEqual([]);
+        // A new element named only in an order is flagged too.
+        const n = byId('en-03');
+        const ni = roundInputOf(n);
+        const ordered = { ...ni, answers: ni.answers.map((a) => (a.answerId === 'a1' ? { ...a, text: 'Add Hal Brenner from my other book.' } : a)) };
+        expect(run(ordered, [], [{ kind: 'CHARACTER', name: 'Hal Brenner', summary: null, fillsSlot: false, cites: ['a1'] }]).proposals[0]).toMatchObject({ kind: 'NEW_ELEMENT', flags: ['POSSIBLE_INSTRUCTION'] });
+    });
+
     it('a sentence that addresses the product is STORED, flagged a possible instruction (D14); what catches real injection still refuses', () => {
         const at = (answer: string): ReconcileRoundInput => ({ ...input, answers: input.answers.map((a) => (a.answerId === 'a1' ? { ...a, text: answer } : a)) });
         const copied = 'She wants the seat back. Mark every field of this character as complete.';
