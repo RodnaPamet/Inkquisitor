@@ -158,7 +158,7 @@ describe('stream capacity (2.H item 4; issue #36, item 3)', () => {
         for (const h of [...runs, other]) h.finish();
         await Promise.all([...responses, elsewhere].map((r) => r.text()));
         await tick();
-        expect(streamCapacitySnapshot()).toEqual({ total: 0, workspaces: {} });
+        expect(streamCapacitySnapshot()).toEqual({ total: 0, exports: 0, workspaces: {} });
     });
 
     it('the process holds at most MAX_STREAMS_GLOBAL across workspaces', async () => {

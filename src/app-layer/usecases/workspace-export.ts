@@ -93,7 +93,7 @@ export async function startWorkspaceExport(ctx: WorkspaceRequestContext, input: 
     const refusal = passphraseRefusal(passphrase);
     if (refusal) throw new ValidationError('Choose a longer passphrase.', { reason: refusal });
 
-    const lease = acquireStreamSlot(ctx.workspaceId);
+    const lease = acquireStreamSlot(ctx.workspaceId, 'export');
     if (typeof lease === 'string') throw new RateLimitedError('Too many downloads are running.', { reason: 'STREAM_CAPACITY', bound: lease, retryAfterSeconds: STREAM_RETRY_AFTER_SECONDS });
     try {
         const head = await runInWorkspaceContext(ctx, async (db) => {

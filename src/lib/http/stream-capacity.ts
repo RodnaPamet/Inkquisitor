@@ -46,6 +46,19 @@ export const MAX_STREAMS_PER_WORKSPACE = 4;
 export const MAX_STREAMS_GLOBAL = 128;
 
 /**
+ * How many of those slots full workspace exports may hold at once in this process: 8, by owner decision (2026-12-19,
+ * issue #125). An export costs about the memory of an interview round (about 2.5 MB at 150,000 words; 128 at once
+ * peaked at 962 MB under the Mac Mini's 1,280 MB), but unlike a round, which waits on the model, it reads the database
+ * page after page with no pause, so many at once hold the process's connection pool: beside 128 exports a plain read
+ * waited 7.5 s at p95, beside 32 about 1.8 s, beside 8 about 0.3 s (docs/operations/load-test.md, "Exports"). An
+ * export is still one of the `MAX_STREAMS_GLOBAL`, and of its workspace's `MAX_STREAMS_PER_WORKSPACE`.
+ */
+export const MAX_EXPORT_STREAMS_GLOBAL = 8;
+
+/** What a slot is for: a stream an author watches (an interview round, a research run), or a workspace export. */
+export type StreamKind = 'stream' | 'export';
+
+/**
  * What a `STREAM_CAPACITY` 429 tells the client to wait, in seconds (`Retry-After`; owner decision 2026-12-11). A
  * slot frees when a round ends, and a full process at 128 slots of ~30 s rounds frees about four a second, so a few
  * seconds is long enough to find one and short enough that the author is not kept waiting past it. The interview
@@ -55,8 +68,9 @@ export const STREAM_RETRY_AFTER_SECONDS = 5;
 
 const perWorkspace = new Map<string, number>();
 let total = 0;
+let exportsHeld = 0;
 
-export type CapacityRefusal = 'WORKSPACE_AT_CAPACITY' | 'PROCESS_AT_CAPACITY';
+export type CapacityRefusal = 'WORKSPACE_AT_CAPACITY' | 'PROCESS_AT_CAPACITY' | 'EXPORTS_AT_CAPACITY';
 
 export interface CapacityLease {
     /** Idempotent: the release paths overlap (an abort and the run's end), and a double decrement would leak capacity upward. */
@@ -68,18 +82,21 @@ export interface CapacityLease {
  * workspace, or a full process, need different operator actions). Refuses the
  * N+1 rather than degrading the N already open.
  */
-export function acquireStreamSlot(workspaceId: string): CapacityLease | CapacityRefusal {
+export function acquireStreamSlot(workspaceId: string, kind: StreamKind = 'stream'): CapacityLease | CapacityRefusal {
     if (total >= MAX_STREAMS_GLOBAL) return 'PROCESS_AT_CAPACITY';
+    if (kind === 'export' && exportsHeld >= MAX_EXPORT_STREAMS_GLOBAL) return 'EXPORTS_AT_CAPACITY';
     const held = perWorkspace.get(workspaceId) ?? 0;
     if (held >= MAX_STREAMS_PER_WORKSPACE) return 'WORKSPACE_AT_CAPACITY';
     perWorkspace.set(workspaceId, held + 1);
     total += 1;
+    if (kind === 'export') exportsHeld += 1;
     let released = false;
     return {
         release: () => {
             if (released) return;
             released = true;
             total -= 1;
+            if (kind === 'export') exportsHeld -= 1;
             const now = (perWorkspace.get(workspaceId) ?? 1) - 1;
             if (now <= 0) perWorkspace.delete(workspaceId);
             else perWorkspace.set(workspaceId, now);
@@ -88,12 +105,13 @@ export function acquireStreamSlot(workspaceId: string): CapacityLease | Capacity
 }
 
 /** For tests and diagnostics. Never used to make a decision. */
-export function streamCapacitySnapshot(): { total: number; workspaces: Record<string, number> } {
-    return { total, workspaces: Object.fromEntries(perWorkspace) };
+export function streamCapacitySnapshot(): { total: number; exports: number; workspaces: Record<string, number> } {
+    return { total, exports: exportsHeld, workspaces: Object.fromEntries(perWorkspace) };
 }
 
 /** Test-only reset, so one suite's leaked slot cannot fail the next. */
 export function __resetStreamCapacity(): void {
     perWorkspace.clear();
     total = 0;
+    exportsHeld = 0;
 }
