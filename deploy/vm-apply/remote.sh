@@ -51,9 +51,14 @@ readonly INKQ_ROOT LOG_DIR
 # tunnel's token and the pre-migration dumps would be untracked, unignored files in a public repository's working tree,
 # one `git add -A` from being published and one `git clean -fdx` from being deleted. Refused before anything is
 # written. The walk needs no git: a `.git` entry (a directory, or a worktree's file) in the root or above it refuses.
+# It walks the path as the filesystem has it, not as it is spelled: the deepest directory of it that exists, every link
+# in that resolved (`cd -P`; a root that is a link INTO a checkout is inside that checkout), then the part not made yet.
 work_tree_holding() {
-    local dir="$1"
+    local dir="$1" rest="" real
     [[ "$dir" == /* ]] || dir="${PWD}/${dir}"
+    while [[ "$dir" != / && ! -d "$dir" ]]; do rest="/${dir##*/}${rest}"; dir="${dir%/*}"; dir="${dir:-/}"; done
+    if real="$(cd -P -- "$dir" 2> /dev/null && pwd -P)"; then dir="${real%/}${rest}"; else dir="${dir%/}${rest}"; fi
+    dir="${dir:-/}"
     while :; do
         if [[ -e "${dir}/.git" ]]; then printf '%s' "$dir"; return 0; fi
         if [[ "$dir" == / || -z "$dir" ]]; then return 1; fi
@@ -491,6 +496,14 @@ preflight() {
     step "preflight passed: nothing running was changed (the release files are unpacked, inert)"
 }
 
+# THE BACKUP BEFORE A CHANGE runs the RUNNING release's backup.sh (current/, before anything moves it), never the
+# release being applied or rolled back to. backup.sh's compose() reads the running release's compose file, and a
+# script and its compose file change together (a variable the file requires is one the script sets: A-88's
+# INKQUISITOR_MOUNTS_DIR). The target's script against the running file was refused by Compose on a rollback to a
+# release older than such a change, and a refused rollback is the one that matters. The nightly timer runs the same
+# script (deploy/backup/systemd/inkquisitor-backup@.service).
+running_backup_script() { printf '%s/%s/current/deploy/backup/backup.sh' "$INKQ_ROOT" "$1"; }
+
 apply() {
     local env="$1" commit="$2" tarball="$3" sha="$4" release
     preflight "$env" "$commit" "$tarball" "$sha"
@@ -502,9 +515,10 @@ apply() {
     if [[ -L "${INKQ_ROOT}/${env}/current" ]] && backups_on; then
         # A release is deployed, so there is a database to lose: only a backup that ran counts. backup.sh's exit 3
         # ("not running: nothing to back up", for the nightly timer before a stack exists) is a refusal here, never
-        # a skip: a stopped database is started and backed up, then migrated.
+        # a skip: a stopped database refuses the apply, and the operator starts it (or finds out why it stopped) and
+        # applies again. The script is the RUNNING release's (running_backup_script), never the one being applied.
         step "backing up before the migration"
-        run bash "${release}/deploy/backup/backup.sh" "$env" \
+        run bash "$(running_backup_script "$env")" "$env" \
             || die "the backup did not complete (exit $?; 3 is a database that is not running): nothing was migrated or rolled"
     elif ! backups_on; then
         step "no backup before the migration: backups are off on this host (D47)"
@@ -545,8 +559,9 @@ rollback() {
     step "rollback: ${env} to ${commit} (no migration: the schema stays where it is, forward-only)"
     check_env_file "$env" "$release"
     if backups_on; then
+        # The release being left's script, not the target's: an older backup.sh cannot read a newer compose file.
         step "backing up first"
-        run bash "${release}/deploy/backup/backup.sh" "$env" \
+        run bash "$(running_backup_script "$env")" "$env" \
             || die "the backup did not complete (exit $?; 3 is a database that is not running): nothing was rolled back"
     fi
     stage_mounts "$env" "$release"

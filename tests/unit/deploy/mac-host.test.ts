@@ -12,7 +12,7 @@
  */
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { REPO_ROOT } from '../../helpers/repo-files';
@@ -441,6 +441,31 @@ describe('deploy/apply.sh on the Mac Mini (a BSD userland, fake Docker)', () => 
         expect(statSync(dir).mode & 0o777).toBe(0o700);
     });
 
+    it('deletes a dump older than 35 days even when the newest three would keep it: the age bound is its own rule (A-91)', () => {
+        // The privacy policy promises both halves (legal.privacy.sections.retention.i11): fewer dumps than the count
+        // keeps, so only the age bound can take the old one.
+        const f = macFixture();
+        expect(f.run('deploy/apply.sh', { CONFIRM: '1' }).status).toBe(0);
+        const dir = path.join(f.root, 'dumps', 'production');
+        mkdirSync(dir, { recursive: true });
+        const day = 24 * 60 * 60 * 1000;
+        const plant = (name: string, ageDays: number) => {
+            const p = path.join(dir, name);
+            writeFileSync(p, 'old');
+            const t = new Date(Date.now() - ageDays * day);
+            utimesSync(p, t, t);
+        };
+        plant('20251101T000000Z-before-000000000009.dump.age', 36);
+        plant('20251103T000000Z-before-000000000008.dump.age', 34);
+        const r = f.run('deploy/apply.sh', { CONFIRM: '1' });
+        expect(r.stderr).toBe('');
+        expect(r.status).toBe(0);
+        expect(readdirSync(dir).sort()).toEqual([
+            '20251103T000000Z-before-000000000008.dump.age',
+            expect.stringMatching(new RegExp(`-before-${f.commit.slice(0, 12)}\\.dump\\.age$`)),
+        ]);
+    });
+
     it('refuses to apply without the dump key: no file, an empty one, a key age refuses, or no age at all', () => {
         const f = macFixture();
         const recipients = path.join(f.root, 'env', 'dump-recipients.txt');
@@ -508,14 +533,22 @@ describe('deploy/apply.sh on the Mac Mini (a BSD userland, fake Docker)', () => 
 
     it('refuses a deploy root inside a git work tree, before writing anything (A-86)', () => {
         const f = macFixture();
+        // A root that is a link INTO a checkout is inside it: the walk reads the path as the filesystem has it.
+        const target = path.join(f.repo, 'linked-target');
+        mkdirSync(target);
+        const link = path.join(f.base, 'linked-root');
+        symlinkSync(target, link);
+        // The work tree as the filesystem names it (a macOS temporary directory is itself behind a link).
+        const tree = realpathSync(f.repo);
         // ~/inkquisitor IS the checkout `git clone …/Inkquisitor` makes in ~ on macOS's case-insensitive disk.
-        for (const inside of [f.repo, path.join(f.repo, 'deploy-root')]) {
+        for (const inside of [f.repo, path.join(f.repo, 'deploy-root'), path.join(f.repo, 'a', 'b'), link, path.join(link, 'not-yet')]) {
             const before = existsSync(inside) ? readdirSync(inside).sort() : null;
             const r = f.run('deploy/apply.sh', { CONFIRM: '1', INKQ_ROOT: inside });
             expect([inside, r.status]).toEqual([inside, 1]);
-            expect(r.stderr).toContain(`the deploy root ${inside} is inside the git work tree at ${f.repo}`);
+            expect(r.stderr).toContain(`the deploy root ${inside} is inside the git work tree at ${tree}`);
             expect(existsSync(inside) ? readdirSync(inside).sort() : null).toEqual(before);
         }
+        expect(readdirSync(target)).toEqual([]);
         expect(f.calls().some((c) => c.startsWith('docker compose --project-name'))).toBe(false);
     });
 

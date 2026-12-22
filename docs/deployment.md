@@ -380,7 +380,9 @@ In order, each step refusing rather than going on:
 3. **Pull** the images.
 4. **Back up** the environment (`deploy/backup/backup.sh`), on the VM only, unless it has never run. Only a backup that
    ran counts: one that failed, or found the database not running (its exit 3, which the nightly timer reads as "a
-   stack not yet started"), stops the apply, and nothing is migrated; start a stopped database first. **On the Mac
+   stack not yet started"), stops the apply, and nothing is migrated; start a stopped database first. The script is
+   the RUNNING release's, as the nightly timer's is, never the release being applied or rolled back to: it reads the
+   running release's compose file, and a script and its compose file change together. **On the Mac
    Mini there is no backup step**: it says so, and takes the encrypted pre-migration dump above instead (not a
    backup); a failed dump stops the apply.
 5. **Start the data services** (Postgres, PgBouncer, Redis) and wait for their health checks. The files a container
@@ -423,9 +425,9 @@ The rules every release follows (the launch checklist's `release-procedure` gate
   release before deploy 1; otherwise that release sees no book at all.
 - **A rollback is the previous release's images and files, with no migration**: `ACTION=rollback CONFIRM=1
   deploy/apply.sh` (with `DEPLOY_TARGET=mac` on the Mac Mini; the VM apply workflow's `rollback` on the VM, which backs
-  up first). It is safe exactly when the rules above were kept; otherwise the fix is forward. On the Mac Mini there is
-  no backup to fall back on: a migration that destroys data cannot be undone, so **read every migration in a release
-  before applying it**.
+  up first, with the release it leaves). It is safe exactly when the rules above were kept; otherwise the fix is
+  forward. On the Mac Mini there is no backup to fall back on: a migration that destroys data cannot be undone, so
+  **read every migration in a release before applying it**.
 - **A release is a commit on `main`** with its images published. With no staging, it is checked in CI and on the
   owner's development machine before it is applied.
 

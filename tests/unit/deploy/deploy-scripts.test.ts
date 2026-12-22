@@ -92,14 +92,14 @@ describe('the apply order', () => {
 
     it('preflight, pull, backup, data services, migrate, record, roll, verify: in that order', () => {
         // Recorded BEFORE the roll: a failure from there on leaves `current` naming what runs (A-85).
-        const order = ['preflight "$env"', 'pull --quiet', 'backup/backup.sh', 'up -d --wait --wait-timeout "$READY_TIMEOUT_SECONDS" postgres pgbouncer redis', 'run --rm --no-deps migrate', 'record_release', '--remove-orphans', 'wait_ready'].map(at);
+        const order = ['preflight "$env"', 'pull --quiet', 'run bash "$(running_backup_script "$env")"', 'up -d --wait --wait-timeout "$READY_TIMEOUT_SECONDS" postgres pgbouncer redis', 'run --rm --no-deps migrate', 'record_release', '--remove-orphans', 'wait_ready'].map(at);
         expect(order).toEqual([...order].sort((a, b) => a - b));
     });
 
     it('a backup that did not complete stops the apply and the rollback: exit 3 ("not running") is a refusal there, never a skip', () => {
         const rollback = remote.slice(remote.indexOf('rollback() {'), remote.indexOf('backups_off_here() {'));
         for (const [name, part, said] of [['apply', body, 'nothing was migrated or rolled'], ['rollback', rollback, 'nothing was rolled back']] as const) {
-            expect([name, /run bash "\$\{release\}\/deploy\/backup\/backup\.sh" "\$env" \\\n\s+\|\| die "the backup did not complete/.test(part)]).toEqual([name, true]);
+            expect([name, /run bash "\$\(running_backup_script "\$env"\)" "\$env" \\\n\s+\|\| die "the backup did not complete/.test(part)]).toEqual([name, true]);
             expect([name, part.includes(said)]).toEqual([name, true]);
             expect([name, /== 3|code=\$\?/.test(part)]).toEqual([name, false]);
         }
@@ -121,6 +121,109 @@ describe('the apply order', () => {
     it('a rollback runs no migration (forward-only)', () => {
         const rollback = remote.slice(remote.indexOf('rollback() {'), remote.indexOf('backup_now() {'));
         expect(rollback).not.toContain('migrate');
+    });
+});
+
+/**
+ * The backup before an apply or a rollback runs the RUNNING release's backup.sh, never the target's. backup.sh's
+ * compose() reads the running release's compose file, and a script and its compose file change together: A-88 made the
+ * compose file require INKQUISITOR_MOUNTS_DIR, which only a script of that release sets. A rollback that ran the
+ * target (an older release's) script against the newer file was refused by Compose, which that script reads as exit 3,
+ * and the rollback refused: rolling back from the first release with the change was impossible (review of A-84).
+ *
+ * The VM half has no VM here (its root is /opt/inkquisitor, as root), so remote.sh's own apply() and rollback() are run
+ * in a harness: their text, read from the script, beside stubs for every step that would reach Docker or the host.
+ * Each release's backup.sh records that it ran; the one a correct choice never runs exits 3, as the older script does.
+ */
+describe('the backup before a change is the running release\'s script', () => {
+    const remote = read('deploy/vm-apply/remote.sh');
+    /** A top-level function's whole text: from `name() {` to the first `}` at column 0 after it. */
+    const fn = (name: string) => {
+        const start = remote.indexOf(`\n${name}() {\n`);
+        expect([name, start >= 0]).toEqual([name, true]);
+        return remote.slice(start + 1, remote.indexOf('\n}\n', start) + 3);
+    };
+    const helpers = /^running_backup_script\(\) \{[^\n]*\}$/m.exec(remote)?.[0] ?? '';
+    const STUBBED = ['preflight', 'check_env_arg', 'check_commit_arg', 'check_env_file', 'stage_mounts', 'reload_caddy_if_changed', 'wait_ready', 'check_not_exposed', 'install_backups', 'prune_releases', 'pre_migration_dump', 'docker'];
+    const RUNNING = 'a'.repeat(40);
+    const OTHER = 'b'.repeat(40);
+
+    const host = (opts: { current: string; previous?: string; runningExit?: number }) => {
+        const dir = mkdtempSync(path.join(os.tmpdir(), 'backup-choice-'));
+        const root = path.join(dir, 'opt');
+        const log = path.join(dir, 'calls.log');
+        for (const [commit, exit] of [[RUNNING, opts.runningExit ?? 0], [OTHER, 3]] as const) {
+            const script = path.join(root, 'releases', commit, 'deploy/backup/backup.sh');
+            mkdirSync(path.dirname(script), { recursive: true });
+            writeFileSync(script, `printf 'backup %s %s\\n' ${commit.slice(0, 1)} "$1" >> '${log}'\nexit ${exit}\n`);
+        }
+        const env = path.join(root, 'production');
+        mkdirSync(env, { recursive: true });
+        symlinkSync(path.join(root, 'releases', opts.current), path.join(env, 'current'));
+        writeFileSync(path.join(env, 'current-commit'), `${opts.current}\n`);
+        if (opts.previous) {
+            symlinkSync(path.join(root, 'releases', opts.previous), path.join(env, 'previous'));
+            writeFileSync(path.join(env, 'previous-commit'), `${opts.previous}\n`);
+        }
+        const harness = path.join(dir, 'harness.sh');
+        writeFileSync(
+            harness,
+            [
+                'set -euo pipefail',
+                `INKQ_ROOT='${root}'; INKQ_HOST=vm; EDGE_NETWORK=edge; READY_TIMEOUT_SECONDS=1`,
+                "die() { printf 'REFUSED: %s\\n' \"$*\" >&2; exit 1; }",
+                'step() { :; }',
+                'run() { "$@"; }',
+                'backups_on() { return 0; }',
+                ...STUBBED.map((s) => `${s}() { :; }`),
+                `compose_in() { printf 'compose %s\\n' "\${*:4}" >> '${log}'; }`,
+                `record_release() { printf 'record %s\\n' "$3" >> '${log}'; }`,
+                helpers,
+                fn('apply'),
+                fn('rollback'),
+                '"$@"',
+            ].join('\n'),
+        );
+        const calls = () => (existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean) : []);
+        return { run: (...args: string[]) => spawnSync('bash', [harness, ...args], { encoding: 'utf8' }), calls };
+    };
+
+    it('a rollback backs up with the release it leaves, never the older one it goes to', () => {
+        const h = host({ current: RUNNING, previous: OTHER });
+        const r = h.run('rollback', 'production');
+        expect(r.stderr).toBe('');
+        expect(r.status).toBe(0);
+        expect(h.calls()).toContain('backup a production');
+        expect(h.calls().some((c) => c.startsWith('backup b'))).toBe(false);
+        // Backed up before anything rolled, then recorded once up.
+        expect(h.calls()[0]).toBe('backup a production');
+        expect(h.calls()[h.calls().length - 1]).toBe(`record ${OTHER}`);
+    });
+
+    it('an apply backs up with the release that runs, never the one being applied', () => {
+        const h = host({ current: RUNNING });
+        const r = h.run('apply', 'production', OTHER, '/nonexistent.tar', 'x');
+        expect(r.stderr).toBe('');
+        expect(r.status).toBe(0);
+        const calls = h.calls();
+        expect(calls.some((c) => c.startsWith('backup b'))).toBe(false);
+        const backup = calls.indexOf('backup a production');
+        const migrate = calls.findIndex((c) => / run --rm --no-deps migrate$/.test(c));
+        expect(backup).toBeGreaterThanOrEqual(0);
+        expect(backup).toBeLessThan(migrate);
+    });
+
+    it('a backup the running release refuses (exit 3: its database is not running) still stops both', () => {
+        for (const [action, args, said] of [
+            ['rollback', [], 'nothing was rolled back'],
+            ['apply', [OTHER, '/nonexistent.tar', 'x'], 'nothing was migrated or rolled'],
+        ] as const) {
+            const h = host({ current: RUNNING, previous: OTHER, runningExit: 3 });
+            const r = h.run(action, 'production', ...args);
+            expect([action, r.status]).toEqual([action, 1]);
+            expect(r.stderr).toContain(`the backup did not complete (exit 3; 3 is a database that is not running): ${said}`);
+            expect([action, h.calls().filter((c) => c.startsWith('record') || / migrate$/.test(c) || / --remove-orphans$/.test(c))]).toEqual([action, []]);
+        }
     });
 });
 
