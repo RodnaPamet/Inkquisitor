@@ -272,7 +272,9 @@ export function InterviewSession(props: InterviewSessionProps) {
                 // Phase 3.3: new relations are proposed changes too (a relation's field changes count as ADD, UPDATE, REMOVE).
                 setNotice(t('reconciled', { count: p.ADD + p.UPDATE + p.REMOVE + p.NEW_ELEMENT + (p.NEW_RELATION ?? 0) }));
             }
-            noteReconcileRuns(reconcile ? [reconcile] : []);
+            // `null`: the automatic run failed before it could answer (its claim may never have landed). The round's
+            // answers wait, and the review page offers it again.
+            noteReconcileRuns(reconcile ? [reconcile] : reconcile === null ? [{ roundNumber: round.number, status: 'FAILED', outcome: null }] : []);
             // Straight on to the next round, unless the session ended.
             if (interview.session.status === 'ACTIVE') await runStream(INTERVIEW_API.nextRoundStream(ids.slug, ids.bookId, ids.sessionId), {}, ids.sessionId, true);
         } catch (err) {

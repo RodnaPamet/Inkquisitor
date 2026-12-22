@@ -14,7 +14,8 @@ import { allReconcileCases, type ReconcileEvalCase } from '@/lib/enrichment/eval
 import { referenceOutput, roundInputOf } from '@/lib/enrichment/evals/evaluation';
 import { reconcilerOver } from '@/lib/enrichment/model-seam';
 import { RECONCILE_CALL_COST_BUDGET_MICRO_USD, RECONCILE_PROMPT, RECONCILE_PROMPT_VERSION } from '@/lib/enrichment/prompt';
-import { reconcileRequestFor, runReconcileStep } from '@/lib/enrichment/reconcile';
+import { reconcileRequestFor, reconcileWillCall, runReconcileStep, type ReconcileRoundInput } from '@/lib/enrichment/reconcile';
+import { pairSubjectId } from '@/lib/interview/subjects';
 import type { Reconciler } from '@/lib/enrichment/reconciler';
 import { bulkEligible } from '@/lib/enrichment/review-rules';
 import { ReconcileOutputSchema } from '@/lib/enrichment/schema';
@@ -111,6 +112,69 @@ describe('2.1 outcome → the run (the table in model-seam.ts); a failed call pr
         const step = await runReconcileStep({ ...input, answers: input.answers.map((a) => ({ ...a, status: 'SKIPPED' as const, text: null })) }, spy);
         expect(step.outcome).toBe('NOTHING_TO_RECONCILE');
         expect(reconcile).not.toHaveBeenCalled();
+    });
+
+    // Phase 4.4 (D30, item 3): a PAIR's answer fills no field, but may become a NEW_RELATION between its two
+    // elements. A round of pair questions alone used to end NOTHING_TO_RECONCILE (DONE, never re-runnable), and the
+    // relation its answer states was lost for good.
+    describe('a round of pair questions alone', () => {
+        const wren = 'el-wren';
+        const quill = 'el-quill';
+        const words = 'Wren Holt wants Harbourmaster Quill to keep the lock open past the tide.';
+        const pairRound = (over: Partial<ReconcileRoundInput> = {}): ReconcileRoundInput => ({
+            bookId: 'book-1',
+            elements: [],
+            answers: [
+                {
+                    answerId: 'a1',
+                    elementId: pairSubjectId(wren, quill),
+                    targetsFieldKeys: ['nature'],
+                    questionKind: 'OPEN',
+                    question: 'What does Wren Holt want from Harbourmaster Quill?',
+                    options: null,
+                    scaleLabels: null,
+                    status: 'ANSWERED',
+                    text: words,
+                    choice: null,
+                    scale: null,
+                },
+            ],
+            bookElements: [
+                { kind: 'CHARACTER', name: 'Wren Holt' },
+                { kind: 'CHARACTER', name: 'Harbourmaster Quill' },
+            ],
+            relationEnds: [
+                { elementId: wren, kind: 'CHARACTER', name: 'Wren Holt' },
+                { elementId: quill, kind: 'CHARACTER', name: 'Harbourmaster Quill' },
+            ],
+            existingRelations: [],
+            slot: null,
+            ...over,
+        });
+        const relation = { operations: [], newElements: [], newRelations: [{ fromElementId: wren, toElementId: quill, type: 'related_to', note: words, fields: [], cites: ['a1'] }] };
+
+        it('makes its one call, and the relation its answer states is proposed', async () => {
+            const reconcile = jest.fn(async () => ({ output: relation, tokensUsed: 100 }));
+            const input = pairRound();
+            expect(reconcileWillCall(input)).toBe(true);
+            const step = await runReconcileStep(input, { unavailableReason: () => null, reconcile });
+            expect(reconcile).toHaveBeenCalledTimes(1);
+            expect(step.outcome).toBe('OK');
+            expect(step.validation!.refusals).toEqual([]);
+            expect(step.validation!.proposals.map((p) => p.kind)).toEqual(['NEW_RELATION']);
+        });
+
+        it('makes no call when the pair was only skipped, or one of its elements is no longer an end', async () => {
+            const reconcile = jest.fn();
+            const skipped = pairRound();
+            const notAnswered = { ...skipped, answers: skipped.answers.map((a) => ({ ...a, status: 'SKIPPED' as const, text: null })) };
+            const endGone = pairRound({ relationEnds: [{ elementId: wren, kind: 'CHARACTER', name: 'Wren Holt' }] });
+            for (const input of [notAnswered, endGone]) {
+                expect(reconcileWillCall(input)).toBe(false);
+                expect((await runReconcileStep(input, { unavailableReason: () => null, reconcile })).outcome).toBe('NOTHING_TO_RECONCILE');
+            }
+            expect(reconcile).not.toHaveBeenCalled();
+        });
     });
 });
 

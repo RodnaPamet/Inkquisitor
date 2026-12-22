@@ -411,6 +411,33 @@ describe('relations (D30, item 3)', () => {
         // Nothing was written to the bible: the author decides.
         expect(await prisma.bibleRelation.count({ where: { bookId } })).toBe(0);
     }, 60_000);
+
+    it('a round of pair questions alone is reconciled: the relation its answer states is proposed', async () => {
+        const { ctx, bookId } = await fresh('The Lock');
+        const wren = (await createElement(ctx, bookId, { kind: 'CHARACTER', name: 'Wren Holt' })).id;
+        const harbour = (await createElement(ctx, bookId, { kind: 'CHARACTER', name: 'Harbourmaster Quill' })).id;
+        // Only the relations generator is on: every question of the round is about the pair.
+        const view = await startInterview(ctx, bookId, { scope: 'KIND', kind: 'CHARACTER', depth: 2, detail: 3, generatorsOff: ['FRONTIER', 'LADDER', 'SOURCES', 'CONTINUITY'] }, { generator: fakeGenerator(), embedder });
+        const questions = view.round!.questions;
+        expect(questions.length).toBeGreaterThan(0);
+        expect(questions.every((q) => q.generator === 'RELATIONS')).toBe(true);
+        const wants = questions.find((q) => q.angle === 'WANTS')!;
+        const words = 'Wren Holt wants the Harbourmaster Quill to keep the lock open past the tide.';
+        await answerQuestion(ctx, bookId, view.session.id, wants.id, { text: words });
+        const calls = { n: 0 };
+        const reconciler = scripted((facts) => {
+            const answer = facts.answers.find((a) => a.answer === words)!;
+            return { operations: [], newElements: [], newRelations: [{ fromElementId: wren, toElementId: harbour, type: 'related_to', note: words, fields: [], cites: [answer.answerId] }] };
+        }, calls);
+        const closed = await closeRoundAndReconcile(ctx, bookId, view.session.id, String(view.round!.number), { skipUnanswered: true }, { reconciler });
+        expect(calls.n).toBe(1);
+        expect(closed.reconcile).toMatchObject({ status: 'DONE', outcome: 'OK' });
+        expect(closed.reconcile!.proposed.NEW_RELATION).toBe(1);
+        const review = await getSessionReview(ctx, bookId, view.session.id);
+        expect(review.newRelations).toHaveLength(1);
+        expect(review.newRelations[0]).toMatchObject({ from: { elementId: wren }, to: { elementId: harbour }, status: 'PENDING' });
+        expect(await prisma.bibleRelation.count({ where: { bookId } })).toBe(0);
+    }, 60_000);
 });
 
 describe('the tie-break (D30, item 4)', () => {

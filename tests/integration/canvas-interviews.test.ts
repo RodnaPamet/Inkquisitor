@@ -25,14 +25,14 @@
  */
 import { prisma } from '@/lib/db';
 import { createBook } from '@/app-layer/usecases/books';
-import { createElement } from '@/app-layer/usecases/bible-elements';
+import { createElement, deleteElement } from '@/app-layer/usecases/bible-elements';
 import { addRelation, getRelation, saveRelationFields } from '@/app-layer/usecases/bible-relations';
 import { moveElementInOrder } from '@/app-layer/usecases/bible-order';
 import { answerQuestion } from '@/app-layer/usecases/interview-answers';
 import { startInterview } from '@/app-layer/usecases/interviews';
 import { loadInterviewPage } from '@/app-layer/usecases/interview-pages';
 import { closeRoundAndReconcile } from '@/app-layer/usecases/enrichment-reconcile';
-import { acceptProposal, getSessionReview, listPendingStructure } from '@/app-layer/usecases/enrichment-review';
+import { acceptProposal, getSessionReview, listPendingStructure, rejectProposal } from '@/app-layer/usecases/enrichment-review';
 import { searchBook } from '@/app-layer/usecases/book-search';
 import { exportBibleBundle } from '@/app-layer/usecases/bible-export';
 import { importBibleBundle, type ImportDeps } from '@/app-layer/usecases/bible-import';
@@ -286,6 +286,38 @@ describe('BETWEEN: "What happens between these?"', () => {
             ]),
         );
         expect((await listPendingStructure(ctx, bookId)).proposals).toHaveLength(0);
+    });
+
+    it('a link whose new end can no longer be created says so: rejected, or its element deleted, it names no entry to accept first', async () => {
+        const endOfLinks = async (ctx: WorkspaceRequestContext, bookId: string, sessionId: string) =>
+            (await getSessionReview(ctx, bookId, sessionId)).newRelations.map((r) => (r.from.elementId === null || !r.from.exists ? r.from : r.to));
+
+        // Rejected: the link's end names no proposal (its card reads "gone", not "accept it first"); accepting it is END_GONE.
+        const a = await twoBeats();
+        const rejected = await startInterview(a.ctx, a.bookId, { scope: 'BETWEEN', afterElementId: a.first.id, beforeElementId: a.second.id, depth: 2, detail: 3 }, deps);
+        await answerAndClose(a.ctx, a.bookId, rejected);
+        const pending = (await listPendingStructure(a.ctx, a.bookId)).proposals;
+        const beat = pending.find((p) => p.kind === 'NEW_ELEMENT')!;
+        const links = pending.filter((p) => p.kind === 'NEW_RELATION');
+        expect(links).toHaveLength(2);
+        expect(await endOfLinks(a.ctx, a.bookId, rejected.session.id)).toEqual([expect.objectContaining({ proposalId: beat.id, exists: false }), expect.objectContaining({ proposalId: beat.id, exists: false })]);
+        await rejectProposal(a.ctx, a.bookId, rejected.session.id, beat.id);
+        expect(await endOfLinks(a.ctx, a.bookId, rejected.session.id)).toEqual([expect.objectContaining({ proposalId: null, exists: false }), expect.objectContaining({ proposalId: null, exists: false })]);
+        const shown = (await listPendingStructure(a.ctx, a.bookId)).proposals.filter((p) => p.kind === 'NEW_RELATION');
+        expect(shown.map((p) => (p.kind === 'NEW_RELATION' ? [p.from.proposalId, p.to.proposalId] : []))).toEqual([
+            [null, null],
+            [null, null],
+        ]);
+        expect((await refusal(acceptProposal(a.ctx, a.bookId, rejected.session.id, links[0].id, {}))).details.reason).toBe('END_GONE');
+
+        // Accepted, then its element deleted: the same.
+        const b = await twoBeats();
+        const deleted = await startInterview(b.ctx, b.bookId, { scope: 'BETWEEN', afterElementId: b.first.id, beforeElementId: b.second.id, depth: 2, detail: 3 }, deps);
+        await answerAndClose(b.ctx, b.bookId, deleted);
+        const beatB = (await listPendingStructure(b.ctx, b.bookId)).proposals.find((p) => p.kind === 'NEW_ELEMENT')!;
+        const made = await acceptProposal(b.ctx, b.bookId, deleted.session.id, beatB.id, {});
+        await deleteElement(b.ctx, b.bookId, made.elementId!);
+        expect(await endOfLinks(b.ctx, b.bookId, deleted.session.id)).toEqual([expect.objectContaining({ elementId: null, proposalId: null, exists: false }), expect.objectContaining({ elementId: null, proposalId: null, exists: false })]);
     });
 
     it('accepting the slot’s beat takes the names lock before the order’s, as the bundle import does: the two never deadlock', async () => {

@@ -267,6 +267,7 @@ export interface SceneCardFieldProposalView {
 /** An end of a proposed relation: an element of the book, or a new element of the same session (by its proposal). */
 export interface NewRelationEndView {
     elementId: string | null;
+    /** The new element's proposal, while it is still to be accepted or was; null for an element of the book, and for a proposed end that can no longer be created (rejected, superseded, or its element deleted). */
     proposalId: string | null;
     name: string;
     kind: BibleElementKind | null;
@@ -294,6 +295,7 @@ export interface NewRelationProposalView {
 
 export interface ReviewRunView {
     roundNumber: number | null;
+    /** The run's status; `NOT_RUN` for a closed round that has no run at all (its automatic run could not be claimed). */
     status: string;
     outcome: ReconcileOutcome | null;
     reviewRequired: boolean;
@@ -441,7 +443,11 @@ async function proposalViews(
                 const q = proposalId ? byId.get(proposalId) : undefined;
                 if (!q) return null;
                 const created = q.createdElementId && createdLive.has(q.createdElementId) ? q.createdElementId : null;
-                return { elementId: created, proposalId: q.id, name: q.newName ?? '', kind: q.newKind, exists: created !== null };
+                // An end that can no longer be created — rejected, superseded, or its element deleted since — names no
+                // proposal to accept first: the card says it is gone (the acceptance answers END_GONE), as a slot beat's
+                // field does.
+                const gone = q.status === 'REJECTED' || q.status === 'SUPERSEDED' || (q.createdElementId !== null && created === null);
+                return { elementId: created, proposalId: gone ? null : q.id, name: q.newName ?? '', kind: q.newKind, exists: created !== null };
             };
             const from = endOf(p.newFromElementId, p.newFromProposalId);
             const to = endOf(p.newToElementId, p.newToProposalId);
@@ -555,6 +561,13 @@ async function proposalViews(
             bulkEligible: bulkEligible({ status: p.status, operation: p.operation!, flags: p.flags }, current),
         });
     }
+    // Two eligible ADDs into one empty field (a re-run of a failed round, an editor's question about a field already
+    // proposed) are never offered together: bulk accept refuses such a batch whole (BULK_INELIGIBLE), so the button
+    // would fail on every click. The author decides those one by one; the field's others stay eligible.
+    const eligibleFor = new Map<string, number>();
+    const fieldOf = (f: FieldProposalView) => `${f.elementId}:${f.fieldKey}`;
+    for (const f of out.fields) if (f.bulkEligible) eligibleFor.set(fieldOf(f), (eligibleFor.get(fieldOf(f)) ?? 0) + 1);
+    for (const f of out.fields) if (f.bulkEligible && eligibleFor.get(fieldOf(f))! > 1) f.bulkEligible = false;
     return out;
 }
 
@@ -576,7 +589,10 @@ export async function getSessionReview(ctx: WorkspaceRequestContext, bookId: str
         for (const a of await EnrichmentAnswerReads.listCited(db, ctx.workspaceId, sessionId, cited)) {
             answers[a.id] = { answerId: a.id, question: a.question.text, questionKind: a.question.kind, answer: answerText(a), status: a.status, personaKey: a.question.personaKey };
         }
-        const runs = (await ReconcileRunRepository.listForSession(db, ctx.workspaceId, sessionId, REVIEW_ROUNDS_READ)).map((r) => {
+        const notRun: ReviewRunView[] = (await closedRoundsWithoutRun(db, ctx, sessionId, rounds))
+            .sort((a, b) => b - a)
+            .map((n) => ({ roundNumber: n, status: 'NOT_RUN', outcome: null, reviewRequired: false, refusalReason: null, modelRefused: false }));
+        const ran = (await ReconcileRunRepository.listForSession(db, ctx.workspaceId, sessionId, REVIEW_ROUNDS_READ)).map((r) => {
             const m = (r.metrics ?? {}) as { reviewRequired?: boolean; refusalReason?: string; errorCode?: string | null };
             const state = effectiveRunState(r);
             return {
@@ -592,7 +608,8 @@ export async function getSessionReview(ctx: WorkspaceRequestContext, bookId: str
             session: { id: session.id, bookId, scope: session.scope, targetElementId: session.targetElementId, targetKind: session.targetKind, status: session.status },
             ...views,
             answers,
-            runs,
+            // A round with no run at all first: it is offered again like a FAILED one (A-29), newest first as the runs are.
+            runs: [...notRun, ...ran],
             truncated: rows.length > REVIEW_PROPOSALS_MAX,
         };
     });
@@ -644,7 +661,8 @@ export async function listPendingStructure(
 
 /**
  * The rounds of a session whose reconcile run did not run to its end — FAILED
- * (or past its claim, `CLAIM_EXPIRED`) or REFUSED — by number, ascending
+ * (or past its claim, `CLAIM_EXPIRED`) or REFUSED, or closed with no run at
+ * all (its outcome null) — by number, ascending
  * (`bible.view`; nothing decrypted). The interview page names them so the
  * author knows their answers are waiting (issue #39 item 6); the review page
  * re-runs them.
@@ -655,6 +673,18 @@ export interface ReconcileAttention {
     outcome: string | null;
     /** Phase 7.H-a: the model DECLINED the round's answers; running it again would be declined (and charged) again. */
     modelRefused: boolean;
+}
+
+/**
+ * The CLOSED rounds among `rounds` that have no reconcile run at all. Every close reconciles its round, but a close
+ * whose automatic run could not even be claimed (the claim's transaction failed: a transient database error, the book
+ * made read-only in between) leaves no row, and every other surface reads rows. Derived on each read, so it holds when
+ * the database could not record a FAILED run either; the explicit re-run creates the missing row.
+ */
+async function closedRoundsWithoutRun(db: PrismaTx, ctx: WorkspaceRequestContext, sessionId: string, rounds: ReadonlyArray<{ id: string; number: number; status: string }>): Promise<number[]> {
+    const closed = rounds.filter((r) => r.status === 'CLOSED');
+    const ran = await ReconcileRunRepository.roundsWithRun(db, ctx.workspaceId, sessionId, closed.map((r) => r.id));
+    return closed.filter((r) => !ran.has(r.id)).map((r) => r.number);
 }
 
 export async function reconcileRoundsNeedingAttention(ctx: WorkspaceRequestContext, bookId: string, sessionId: string): Promise<ReconcileAttention[]> {
@@ -672,6 +702,8 @@ export async function reconcileRoundsNeedingAttention(ctx: WorkspaceRequestConte
                 out.set(n, { roundNumber: n, outcome: state.outcome ?? null, modelRefused: state.outcome === 'PROVIDER_FAILURE' && isModelRefusal(errorCode) });
             }
         }
+        // A closed round with no run at all is waiting too (A-29), re-run from the review page like a FAILED one.
+        for (const n of await closedRoundsWithoutRun(db, ctx, sessionId, rounds)) out.set(n, { roundNumber: n, outcome: null, modelRefused: false });
         return [...out.values()].sort((a, b) => a.roundNumber - b.roundNumber);
     });
 }
@@ -833,6 +865,10 @@ async function acceptNewElement(db: PrismaTx, ctx: WorkspaceRequestContext, book
         await BibleElementRepository.lockNames(db, bookId);
         await BibleElementRepository.lockOrder(db, bookId, peek.newKind);
     }
+    // The proposal's row before anything is written: creating the element appends its audit row (the audit lock is
+    // held to commit) before the proposal is decided, and a rejection decides the row and then audits. Row first, for
+    // both ("AUDIT LAST"): a concurrent rejection waits here, or this acceptance finds it decided.
+    await EnrichmentProposalRepository.lockRow(db, ctx.workspaceId, sessionId, peek.id);
     const p = await requirePending(db, ctx, bookId, sessionId, proposalId);
     if (p.kind !== 'NEW_ELEMENT') throw new ValidationError('This proposal changes a field.', { reason: 'EDIT_NOT_ALLOWED' });
     if (input.value !== undefined) throw new ValidationError('A new element takes a name and a summary, not a value.', { reason: 'EDIT_NOT_ALLOWED' });
@@ -1023,14 +1059,20 @@ async function acceptNewRelation(db: PrismaTx, ctx: WorkspaceRequestContext, boo
     const to = await endOf(p.newToElementId, p.newToProposalId);
     const decoded = decodeNewRelation(p.proposedValue);
     const answerIds = citationIds(p);
+    // AUDIT LAST: the create's audit row waits until the proposal is decided. Written first, it held the audit lock
+    // (to commit) while the decision's UPDATE waited for a concurrent rejection's row lock, and the rejection waited
+    // for the audit lock to append its own row (40P01). A relation's ends can be deleted (cascading into this row), so
+    // the row is not locked up front, as a new element's is: every row is written before either audit row instead.
     const created = await createRelationInTx(
         db,
         ctx,
         bookId,
         { fromElementId: from, toElementId: to, type: p.newRelationType!, note: decoded.note, fields: [...decoded.fields].map(([key, value]) => ({ key, value })) },
         { source: 'INTERVIEW', sourceAnswerIds: answerIds, changeSummary: optionalBlock(input.changeSummary, CHANGE_SUMMARY_MAX, 'Change summary') ?? null },
+        { deferAudit: true },
     );
     await decideOrConflict(db, ctx, p.id, { status: 'ACCEPTED', decidedById: ctx.userId, versionId: created.versionId, createdRelationId: created.relation.id });
+    await logEvent(ctx, created.deferredAudit!, { db });
     await logEvent(
         ctx,
         {
@@ -1138,6 +1180,10 @@ export async function bulkAcceptProposals(ctx: WorkspaceRequestContext, bookId: 
         }
         if (ineligible.length > 0) throw new ConflictError('Only proposals that add to an empty field are accepted together.', { reason: 'BULK_INELIGIBLE', proposalIds: ineligible.sort() });
         const results: DecisionResult[] = [];
+        // AUDIT LAST: one audit row per element, written once EVERY element's rows are. Written inside the loop, the
+        // first element's row held the audit lock (to commit) while a later element's decision waited for a concurrent
+        // rejection's row lock, and the rejection waited for the audit lock (40P01).
+        const audits: Array<Parameters<typeof logEvent>[1]> = [];
         for (const [elementId, props] of byElement) {
             const element = await requireElement(db, ctx, bookId, elementId);
             const currentVersion = await BibleVersionRepository.latestNumber(db, ctx.workspaceId, elementId);
@@ -1163,17 +1209,14 @@ export async function bulkAcceptProposals(ctx: WorkspaceRequestContext, bookId: 
                 await supersedeOthers(db, ctx, elementId, p.fieldKey!, p.id);
                 results.push({ proposalId: p.id, status: 'ACCEPTED', elementId, versionNumber: version.versionNumber });
             }
-            await logEvent(
-                ctx,
-                {
-                    action: 'ENRICHMENT_PROPOSAL_ACCEPTED',
-                    entityType: 'BibleElement',
-                    entityId: elementId,
-                    details: { bookId, sessionId, bulk: true, proposals: props.length, versionNumber: version.versionNumber, citedAnswerCount: answerIds.length },
-                },
-                { db },
-            );
+            audits.push({
+                action: 'ENRICHMENT_PROPOSAL_ACCEPTED',
+                entityType: 'BibleElement',
+                entityId: elementId,
+                details: { bookId, sessionId, bulk: true, proposals: props.length, versionNumber: version.versionNumber, citedAnswerCount: answerIds.length },
+            });
         }
+        for (const audit of audits) await logEvent(ctx, audit, { db });
         return results;
     });
 }

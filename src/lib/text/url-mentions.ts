@@ -1,5 +1,5 @@
 /**
- * Every address a piece of text names: a URL with a scheme or `www.`, and a
+ * Every address a piece of text names: a URL with a scheme (any scheme) or `www.`, and a
  * BARE DOMAIN with neither (`attacker.example/collect`, `mail me at
  * bob@evil.test`), Phase 2.H (issue #39 item 4).
  *
@@ -17,7 +17,13 @@
  * whitespace, trimmed character by character, and its host split on dots.
  */
 
-const SCHEMED_URL = /\b(?:https?:\/\/|www\.)[^\s<>"']+/gi;
+/**
+ * A URL with ANY scheme (RFC 3986: a letter, then letters, digits, `+`, `.` or `-`), not only http(s): an `ftp://`,
+ * `file://`, `ws://` or `sftp://` address is an address too, and once only http(s) was read here such a URL was no
+ * address at all, so one taken from a flagged answer was stored where its https:// twin was refused. The scheme is
+ * bounded (32 characters), so the pattern nests no quantifier.
+ */
+const SCHEMED_URL = /\b(?:[a-z][a-z0-9+.-]{0,31}:\/\/|www\.)[^\s<>"']+/gi;
 
 /** Common top-level domains and the reserved names attackers' examples use. Lower case. */
 export const TOP_LEVEL_DOMAINS: ReadonlySet<string> = new Set(

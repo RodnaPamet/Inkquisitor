@@ -110,6 +110,13 @@ export const ReconcileRunRepository = {
         return db.reconcileRun.findMany({ where: { workspaceId, sessionId }, orderBy: { startedAt: 'desc' }, take, select: RUN_SELECT });
     },
 
+    /** Which of these rounds of the session have a run at all (a closed round with none is waiting to be reconciled). */
+    async roundsWithRun(db: Db, workspaceId: string, sessionId: string, roundIds: readonly string[]): Promise<Set<string>> {
+        if (roundIds.length === 0) return new Set();
+        const rows = await db.reconcileRun.findMany({ where: { workspaceId, sessionId, roundId: { in: [...roundIds] } }, take: roundIds.length, select: { roundId: true } });
+        return new Set(rows.map((r) => r.roundId));
+    },
+
     create(db: Db, workspaceId: string, data: { bookId: string; sessionId: string; roundId: string; promptVersion: string }) {
         return db.reconcileRun.create({ data: { ...data, workspaceId, status: 'RUNNING' }, select: RUN_SELECT });
     },
@@ -142,6 +149,17 @@ export const EnrichmentProposalRepository = {
 
     find(db: Db, workspaceId: string, sessionId: string, proposalId: string) {
         return db.enrichmentProposal.findFirst({ where: { id: proposalId, workspaceId, sessionId }, select: PROPOSAL_SELECT });
+    },
+
+    /**
+     * The proposal's ROW, held FOR NO KEY UPDATE to commit (the lock its decision's UPDATE takes, taken early). An
+     * acceptance that creates an element writes the create's audit row BEFORE it decides the proposal, and the audit
+     * lock is held to commit; a rejection decides the row and then audits. Taking the row first gives both the one
+     * order, row then audit (CLAUDE.md, "AUDIT LAST"), so a concurrent accept and reject never deadlock (40P01): the
+     * second waits here and finds the proposal decided.
+     */
+    async lockRow(db: Db, workspaceId: string, sessionId: string, proposalId: string): Promise<void> {
+        await db.$queryRaw`SELECT "id" FROM "EnrichmentProposal" WHERE "workspaceId" = ${workspaceId} AND "sessionId" = ${sessionId} AND "id" = ${proposalId} FOR NO KEY UPDATE`;
     },
 
     /** Some proposals of a session by id. */

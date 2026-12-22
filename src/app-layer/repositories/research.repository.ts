@@ -297,6 +297,15 @@ export const ResearchProposalRepository = {
         return db.researchProposal.findFirst({ where: { id: proposalId, workspaceId, OR: [{ sceneId: null }, { scene: { deletedAt: null } }] }, select: RESEARCH_PROPOSAL_SELECT });
     },
 
+    /**
+     * The proposal's ROW, held FOR NO KEY UPDATE to commit (the lock its decision's UPDATE takes, taken early): an
+     * acceptance of a new element writes the create's audit row before it decides the proposal, and a rejection
+     * decides the row and then audits. Row first, then audit, for both ("AUDIT LAST"), so the two never deadlock.
+     */
+    async lockRow(db: Db, workspaceId: string, proposalId: string): Promise<void> {
+        await db.$queryRaw`SELECT "id" FROM "ResearchProposal" WHERE "workspaceId" = ${workspaceId} AND "id" = ${proposalId} FOR NO KEY UPDATE`;
+    },
+
     /** The pending research proposals for one field, other than `exceptId`. */
     pendingForField(db: Db, workspaceId: string, elementId: string, fieldKey: string, exceptId: string, take: number) {
         return db.researchProposal.findMany({ where: { workspaceId, elementId, fieldKey, status: 'PENDING', id: { not: exceptId } }, take, select: { id: true } });

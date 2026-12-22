@@ -240,6 +240,15 @@ describe('the review', () => {
         expect(document.getElementById('retry-round-3')).toBeNull();
     });
 
+    it('a closed round with no run at all (its claim never landed) says so, and an editor can run it', async () => {
+        const { requests } = mockFetch({ [`POST ${API}/rounds/5/reconcile`]: { json: { reconcile: {} } }, [`GET ${API}/proposals`]: { json: { review: review() } } });
+        renderReview(review({ fields: [], newElements: [], runs: [{ roundNumber: 5, status: 'NOT_RUN', outcome: null, reviewRequired: false, refusalReason: null, modelRefused: false }] }));
+        expect(screen.getByTestId('reconcile-run')).toHaveTextContent('Not reconciled: the step did not start.');
+        expect(screen.getByTestId('reconcile-run')).not.toHaveTextContent('Reconciling');
+        fireEvent.click(document.getElementById('retry-round-5')!);
+        await waitFor(() => expect(requests.map((r) => `${r.method} ${r.url}`)).toContain(`POST ${API}/rounds/5/reconcile`));
+    });
+
     it('7.H-a: a round that failed for another reason keeps its Retry', () => {
         mockFetch({});
         renderReview(review({ fields: [], newElements: [], runs: [{ roundNumber: 4, status: 'FAILED', outcome: 'PROVIDER_FAILURE', reviewRequired: false, refusalReason: null, modelRefused: false }] }));

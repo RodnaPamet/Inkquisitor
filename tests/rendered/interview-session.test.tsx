@@ -566,6 +566,19 @@ describe('a round whose reconcile failed or was refused is named on the intervie
         expect(screen.queryByTestId('reconcile-attention')).toBeNull();
     });
 
+    it('a finished round whose reconcile answered nothing at all (null) is named as waiting', async () => {
+        const q = answered(question(), { text: 'Yes.' });
+        global.fetch = jest.fn(async (url: RequestInfo | URL) => {
+            const u = String(url);
+            if (u.endsWith('/rounds/1/close')) return { ok: true, status: 200, json: async () => ({ interview: interview({ questions: [q], roundStatus: 'CLOSED', status: 'COMPLETED', stopReason: 'FRONTIER_EMPTY' }), reconcile: null }) } as unknown as Response;
+            return { ok: true, status: 200, json: async () => ({ interview: interview({ questions: [q], roundStatus: 'CLOSED' }) }) } as unknown as Response;
+        }) as unknown as typeof fetch;
+        mount({ kind: 'existing', interview: interview({ questions: [q] }) });
+        expect(screen.queryByTestId('reconcile-attention')).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Finish round' }));
+        expect(await screen.findByTestId('reconcile-attention')).toHaveTextContent('The answers of round 1 were not turned into proposed bible changes');
+    });
+
     it('a run that succeeded clears its round from the notice', async () => {
         const q = answered(question(), { text: 'Yes.' });
         global.fetch = jest.fn(async (url: RequestInfo | URL) => {
