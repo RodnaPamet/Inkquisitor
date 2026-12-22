@@ -16,7 +16,9 @@
  *              one, writes nothing.
  *   BOUND      at most `QUESTION_REKEY_ROWS_PER_TICK` rows a tick, questions and editor questions together. A
  *              workspace's share is spent on its QUEUED editor questions first (the queue's duplicate check and the
- *              editor round read them), then its questions, then its settled editor questions.
+ *              editor round read them), then its questions, then its settled editor questions. Each book's rows are
+ *              counted as its transaction commits (`RekeyCount`), so a workspace that fails part-way still spends the
+ *              tick's room on the books it re-keyed before the failure.
  *
  * The tokens are read from the stored text and the subject's name NOW, as a new question about the subject would be
  * keyed (`dedupeTokens`): a scene's title, a relation's "A — label — B", an element's name, and the BETWEEN slot's
@@ -125,11 +127,18 @@ async function readNames(workspaceId: string, questions: readonly RekeyQuestionR
     });
 }
 
+/** Rows a workspace's books have re-keyed, counted as each book's transaction commits. */
+interface RekeyCount {
+    questions: number;
+    editor: number;
+}
+
 /**
  * Re-key one workspace's stale rows: at most `rows` questions and `rows` editor questions, and at most `room` rows in
- * all (the tick's room left), QUEUED editor questions first, then questions, then settled editor questions.
+ * all (the tick's room left), QUEUED editor questions first, then questions, then settled editor questions. What a
+ * book commits is added to `committed` at once, so the caller can read it even when a later book throws.
  */
-async function serveWorkspace(workspaceId: string, rows: number, room: number): Promise<{ questions: number; editor: number; more: boolean }> {
+async function serveWorkspace(workspaceId: string, rows: number, room: number, committed: RekeyCount): Promise<{ more: boolean }> {
     const keyId = questionDedupeKeyId(workspaceId);
     const read = Math.min(rows, room) + 1;
     const { questions, editor } = await runInWorkspaceContext(jobScope(workspaceId), async (db) => ({
@@ -144,11 +153,9 @@ async function serveWorkspace(workspaceId: string, rows: number, room: number): 
     const settledEditor = editor.filter((q) => q.status !== 'QUEUED').slice(0, Math.min(rows - queuedEditor.length, left));
     const takeEditor = [...queuedEditor, ...settledEditor];
     const more = questions.length > takeQuestions.length || editor.length > takeEditor.length;
-    if (takeQuestions.length === 0 && takeEditor.length === 0) return { questions: 0, editor: 0, more: false };
+    if (takeQuestions.length === 0 && takeEditor.length === 0) return { more: false };
     const names = await readNames(workspaceId, takeQuestions, takeEditor);
     const books = [...new Set([...takeQuestions.map((q) => q.bookId), ...takeEditor.map((q) => q.bookId)])].sort();
-    let rekeyedQuestions = 0;
-    let rekeyedEditor = 0;
     for (const bookId of books) {
         const counts = await runInWorkspaceContext(jobScope(workspaceId), async (db) => {
             await InterviewSessionRepository.lockBookQuestions(db, bookId);
@@ -164,10 +171,11 @@ async function serveWorkspace(workspaceId: string, rows: number, room: number): 
             }
             return { q, e };
         });
-        rekeyedQuestions += counts.q;
-        rekeyedEditor += counts.e;
+        // Committed: counted now, before the next book can throw.
+        committed.questions += counts.q;
+        committed.editor += counts.e;
     }
-    return { questions: rekeyedQuestions, editor: rekeyedEditor, more };
+    return { more };
 }
 
 /** Run one tick (the job's body). */
@@ -191,14 +199,16 @@ export async function executeQuestionDedupeRekey(deps: QuestionRekeyDeps = {}): 
         reached = workspaceId;
         const rows = deps.rowsPerWorkspace ?? QUESTION_REKEY_ROWS_PER_WORKSPACE;
         const left = room;
-        const served = await servedWorkspace('question-dedupe-rekey', { workspaceId }, () => serveWorkspace(workspaceId, rows, left));
+        const committed: RekeyCount = { questions: 0, editor: 0 };
+        const served = await servedWorkspace('question-dedupe-rekey', { workspaceId }, () => serveWorkspace(workspaceId, rows, left, committed));
+        // What its books committed is spent whether or not the workspace then failed: the bound holds either way.
+        room -= committed.questions + committed.editor;
+        result.rekeyedRows += committed.questions;
+        result.rekeyedEditorRows += committed.editor;
         if (served === null) {
             result.workspacesSkipped++;
             continue;
         }
-        room -= served.questions + served.editor;
-        result.rekeyedRows += served.questions;
-        result.rekeyedEditorRows += served.editor;
         if (served.more) result.workspacesWithMore++;
     }
     if (reached !== null) {

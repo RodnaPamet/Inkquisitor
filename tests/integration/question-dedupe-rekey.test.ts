@@ -12,9 +12,12 @@
  *     round has no other check);
  *   - a queued editor question is re-keyed too, QUEUED ones first, and a tick's bound holds across both tables;
  *   - BEFORE the rekey reaches a row (`dedupeKeyId` NULL, the `/1` key), every probe still finds it: the index, the
- *     editor round, the queue's duplicate check; and one editor round never asks the same words twice.
+ *     editor round, the queue's duplicate check, a generator round's own index read, the round's hard gate at persist
+ *     and the rephrase gate; and one editor round never asks the same words twice;
+ *   - a workspace that fails part-way through a tick still spends the tick's room on the books it re-keyed first.
  */
 import { createHmac, randomUUID } from 'node:crypto';
+import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db';
 import { createBook } from '@/app-layer/usecases/books';
 import { createElement } from '@/app-layer/usecases/bible-elements';
@@ -23,12 +26,15 @@ import { moveElementInOrder } from '@/app-layer/usecases/bible-order';
 import { closeRound, getInterview, nextRound, startInterview, stopInterview } from '@/app-layer/usecases/interviews';
 import { createChapter, createScene } from '@/app-layer/usecases/manuscript';
 import { listEditorQuestions, queueEditorQuestion } from '@/app-layer/usecases/editor-questions';
+import { rephraseQuestion } from '@/app-layer/usecases/interview-rephrase';
 import { executeQuestionDedupeRekey, rekeyTokens } from '@/app-layer/usecases/question-dedupe-rekey';
 import { EditorQuestionRepository } from '@/app-layer/repositories/collaboration.repository';
 import { QuestionRepository } from '@/app-layer/repositories/interview.repository';
 import { runInWorkspaceContext, runWithoutRls } from '@/lib/db/rls-middleware';
 import { questionDedupeKey, questionDedupeKeyId, questionProbeKeys } from '@/lib/interview/dedupe-key';
 import { deriveSubkey } from '@/lib/security/encryption';
+import type { GeneratedQuestion } from '@/lib/interview/candidates';
+import type { QuestionGenerator } from '@/lib/interview/generator';
 import { fakeGenerator } from '../helpers/fake-question-generator';
 import { FRONTIER_ONLY, stubQuestionEmbedder } from '../helpers/interview';
 import { createAccount, workspaceCtx } from '../helpers/workspaces';
@@ -329,4 +335,195 @@ describe('before the rekey reaches a row (the `/1` key, no key id)', () => {
         expect(new Map(statuses.map((s) => [s.id, s.status]))).toEqual(new Map([[ids[0], 'ASKED'], [ids[1], 'REPEAT']]));
         expect((await getInterview(ctx, bookId, sessionId)).round!.questions).toHaveLength(1);
     }, 60_000);
+});
+
+describe('before the rekey reaches a row: the round’s and the rephrase’s own gates', () => {
+    type Ctx = ReturnType<typeof workspaceCtx>;
+    interface Holder {
+        ctx: Ctx;
+        bookId: string;
+        elementId: string;
+        /** A stopped session about another element: the round the older release's row is filed in. */
+        holder: { sessionId: string; roundId: string };
+    }
+
+    /** A book with NAME's element and a stopped session about another element (no question about NAME yet). */
+    async function bookWithHolder(title: string): Promise<Holder> {
+        const ctx = workspaceCtx(await createAccount());
+        const bookId = (await createBook(ctx, { title })).id;
+        const elementId = (await createElement(ctx, bookId, { kind: 'CHARACTER', name: NAME })).id;
+        const other = (await createElement(ctx, bookId, { kind: 'CHARACTER', name: 'Wren Ashdown' })).id;
+        const held = await startInterview(ctx, bookId, { scope: 'ELEMENT', elementId: other, depth: 2, detail: 3, generatorsOff: [...FRONTIER_ONLY] }, { generator: fakeGenerator(), embedder: null });
+        if (held.session.status === 'ACTIVE') await stopInterview(ctx, bookId, held.session.id);
+        const round = await prisma.question.findFirstOrThrow({ where: { sessionId: held.session.id }, select: { roundId: true } });
+        return { ctx, bookId, elementId, holder: { sessionId: held.session.id, roundId: round.roundId } };
+    }
+
+    /** A question about NAME in these words, as a release from before #43 writes it: the `/1` key, no key id. */
+    async function writeAsBefore43(at: Holder, q: Pick<GeneratedQuestion, 'text' | 'targetsFieldKeys'>) {
+        const tokens = rekeyTokens(q.text, NAME);
+        const row = await runInWorkspaceContext(at.ctx, async (db) =>
+            QuestionRepository.create(db, at.ctx.workspaceId, {
+                bookId: at.bookId,
+                sessionId: at.holder.sessionId,
+                roundId: at.holder.roundId,
+                position: (await QuestionRepository.maxPosition(db, at.ctx.workspaceId, at.holder.sessionId, at.holder.roundId)) + 1,
+                elementId: at.elementId,
+                targetsFieldKeys: q.targetsFieldKeys,
+                mode: 'FRONTIER',
+                origin: 'MODEL',
+                personaKey: null,
+                kind: 'OPEN',
+                text: q.text,
+                options: null,
+                scaleLabels: null,
+                recommendedAnswer: null,
+                recommendationBasis: Prisma.DbNull,
+                rationale: null,
+                challengeQuote: null,
+                dependsOnQuestionIds: [],
+                dedupeTokens: tokens,
+            }),
+        );
+        await prisma.question.update({ where: { id: row.id }, data: { dedupeKey: legacyKey(tokens), dedupeKeyId: null } });
+    }
+
+    /**
+     * While the call words its questions (no transaction is open), an older release writes a question in the words of
+     * the first one. It lands after every bounded read of earlier questions the round or the rephrase made, so only the
+     * book's index can find it, and only by its `/1` key.
+     */
+    function racedByAnOlderRelease(at: Holder, inner: QuestionGenerator): QuestionGenerator & { seeded: string[] } {
+        const seeded: string[] = [];
+        return {
+            unavailableReason: () => null,
+            seeded,
+            async generateCandidates(request, signal) {
+                const result = await inner.generateCandidates(request, signal);
+                const first = (result.output as { questions?: GeneratedQuestion[] } | null)?.questions?.[0];
+                if (first && seeded.length === 0) {
+                    await writeAsBefore43(at, first);
+                    seeded.push(first.text);
+                }
+                return result;
+            },
+        };
+    }
+
+    async function textsOf(at: Holder, sessionId: string) {
+        const rows = await runInWorkspaceContext(at.ctx, (db) => db.question.findMany({ where: { workspaceId: at.ctx.workspaceId, sessionId }, select: { text: true }, take: 100 }));
+        return rows.map((r) => r.text);
+    }
+
+    async function roundMetrics(sessionId: string) {
+        const round = await prisma.interviewRound.findFirstOrThrow({ where: { sessionId, number: 1 }, select: { metrics: true } });
+        return round.metrics as { duplicates?: Record<string, number>; repeatsBlocked?: number };
+    }
+
+    const start = (at: Holder, generator: QuestionGenerator) =>
+        startInterview(at.ctx, at.bookId, { scope: 'ELEMENT', elementId: at.elementId, depth: 2, detail: 3, generatorsOff: [...FRONTIER_ONLY] }, { generator, embedder: null });
+
+    it('a generator round’s own index read drops it as an exact repeat, before the persist', async () => {
+        const at = await bookWithHolder('Raced read');
+        const generator = racedByAnOlderRelease(at, fakeGenerator());
+        const view = await start(at, generator);
+        expect(generator.seeded).toHaveLength(1);
+        const asked = await textsOf(at, view.session.id);
+        expect(asked.length).toBeGreaterThan(0);
+        expect(asked).not.toContain(generator.seeded[0]);
+        // The round's read of the index dropped it; nothing reached the hard gate.
+        const metrics = await roundMetrics(view.session.id);
+        expect(metrics.duplicates?.EXACT).toBe(1);
+        expect(metrics.repeatsBlocked).toBe(0);
+    }, 60_000);
+
+    it('with that read down, the round’s hard gate drops it at the persist', async () => {
+        const at = await bookWithHolder('Raced gate');
+        const generator = racedByAnOlderRelease(at, fakeGenerator());
+        // The round's read of the index fails (it fails open); the gate's read, under the book's lock, does not.
+        const spy = jest.spyOn(QuestionRepository, 'findExactRepeats').mockRejectedValueOnce(new Error('index unavailable'));
+        try {
+            const view = await start(at, generator);
+            expect(spy.mock.calls.length).toBeGreaterThanOrEqual(2);
+            expect(generator.seeded).toHaveLength(1);
+            const asked = await textsOf(at, view.session.id);
+            expect(asked.length).toBeGreaterThan(0);
+            expect(asked).not.toContain(generator.seeded[0]);
+            const metrics = await roundMetrics(view.session.id);
+            expect(metrics.duplicates?.EXACT ?? 0).toBe(0);
+            expect(metrics.repeatsBlocked).toBe(1);
+        } finally {
+            spy.mockRestore();
+        }
+    }, 60_000);
+
+    it('the rephrase gate refuses a rephrase in words the book holds under the `/1` key; the original stands', async () => {
+        const at = await bookWithHolder('Raced rephrase');
+        const view = await start(at, fakeGenerator());
+        const [first, second] = view.round!.questions.filter((q) => q.origin === 'MODEL');
+        expect(second).toBeDefined();
+        // The rephrase call words each question by its field (another field, other words).
+        const rephrasing = () =>
+            fakeGenerator({
+                mutate: (q, request) =>
+                    request.data.some((b) => b.label === 'previous-wording') ? { ...q, text: `Picture a reader meeting the ${q.targetsFieldKeys[0].split('_').join(' ')}: what do they notice first?` } : q,
+            });
+        // Unraced, the call's rephrase is asked: the path works.
+        const control = await rephraseQuestion(at.ctx, at.bookId, view.session.id, second.id, { generator: rephrasing(), embedder: null });
+        expect(control.replacesQuestionId).toBe(second.id);
+
+        const raced = racedByAnOlderRelease(at, rephrasing());
+        await expect(rephraseQuestion(at.ctx, at.bookId, view.session.id, first.id, { generator: raced, embedder: null })).rejects.toMatchObject({ details: { reason: 'NO_REPHRASE' } });
+        expect(raced.seeded).toHaveLength(1);
+        expect(await textsOf(at, view.session.id)).not.toContain(raced.seeded[0]);
+        const original = await prisma.question.findUniqueOrThrow({ where: { id: first.id }, select: { supersededAt: true } });
+        expect(original.supersededAt).toBeNull();
+    }, 60_000);
+});
+
+describe('the tick’s bound when a workspace fails part-way', () => {
+    async function bookIn(ctx: ReturnType<typeof workspaceCtx>, title: string) {
+        const bookId = (await createBook(ctx, { title })).id;
+        const elementId = (await createElement(ctx, bookId, { kind: 'CHARACTER', name: NAME })).id;
+        const view = await startInterview(ctx, bookId, { scope: 'ELEMENT', elementId, depth: 2, detail: 3, generatorsOff: [...FRONTIER_ONLY] }, { generator: fakeGenerator(), embedder: null });
+        if (view.session.status === 'ACTIVE') await stopInterview(ctx, bookId, view.session.id);
+        return bookId;
+    }
+
+    it('rows a book committed before the workspace failed are spent from the tick’s room', async () => {
+        const ctxs = [workspaceCtx(await createAccount()), workspaceCtx(await createAccount())];
+        // The tick serves workspaces in id order, as the database orders them: the failing one first.
+        const order = await prisma.workspace.findMany({ where: { id: { in: ctxs.map((c) => c.workspaceId) } }, orderBy: { id: 'asc' }, select: { id: true } });
+        const [failing, other] = order.map((o) => ctxs.find((c) => c.workspaceId === o.id)!);
+        // Two books in the failing workspace, in the order the tick takes them (by id); one stale row in each.
+        const [firstBook, secondBook] = [await bookIn(failing, 'First'), await bookIn(failing, 'Second')].sort();
+        const staleIn = async (bookId: string) => {
+            const row = await prisma.question.findFirstOrThrow({ where: { bookId }, select: { id: true }, orderBy: { id: 'asc' } });
+            await prisma.question.update({ where: { id: row.id }, data: { dedupeKeyId: STALE_KEY_ID } });
+            return row.id;
+        };
+        const committedRow = await staleIn(firstBook);
+        const failingRow = await staleIn(secondBook);
+        // Every row of the other workspace's book is stale.
+        const otherBook = await bookIn(other, 'Other');
+        await prisma.question.updateMany({ where: { bookId: otherBook }, data: { dedupeKeyId: STALE_KEY_ID } });
+        expect(await prisma.question.count({ where: { bookId: otherBook } })).toBeGreaterThan(1);
+
+        // The second book's write fails, after the first book's has committed.
+        const rekey = QuestionRepository.rekey.bind(QuestionRepository);
+        const spy = jest.spyOn(QuestionRepository, 'rekey').mockImplementation((db, workspaceId, id, keyId, key) => (id === failingRow ? Promise.reject(new Error('book write failed')) : rekey(db, workspaceId, id, keyId, key)));
+        try {
+            const cursorName = `question-dedupe-rekey:test-${randomUUID().slice(0, 8)}`;
+            const r = await executeQuestionDedupeRekey({ workspaceIds: [failing.workspaceId, other.workspaceId], cursorName, rowsPerWorkspace: 2, rowsPerTick: 2 });
+            expect(r).toMatchObject({ workspacesSkipped: 1, rekeyedRows: 2 });
+        } finally {
+            spy.mockRestore();
+        }
+        const keyIdOf = async (id: string) => (await prisma.question.findUniqueOrThrow({ where: { id }, select: { dedupeKeyId: true } })).dedupeKeyId;
+        // The first book's row committed; the second's rolled back.
+        expect(await keyIdOf(committedRow)).toBe(questionDedupeKeyId(failing.workspaceId));
+        expect(await keyIdOf(failingRow)).toBe(STALE_KEY_ID);
+        // The tick's room was two: the committed row took one, so the other workspace got one, never two.
+        expect(await prisma.question.count({ where: { bookId: otherBook, dedupeKeyId: questionDedupeKeyId(other.workspaceId) } })).toBe(1);
+    }, 120_000);
 });
