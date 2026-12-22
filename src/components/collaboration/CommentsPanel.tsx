@@ -2,10 +2,11 @@
 
 /**
  * A subject's comment threads (Phase 7.3, D46): an element's, a scene's or a proposed change's. Reads the threads
- * (newest activity first, bounded), and — for a viewer who may write — starts one, replies, edits or deletes one's
- * own comment (delete through the undo toast), and resolves or reopens a thread when the viewer may. Comments are
- * plain text rendered as React text; they are never shown to a model. What the viewer may do comes from the page
- * (`canWrite`, `canResolve`), never from a role read here.
+ * (newest activity first, bounded), and — for a viewer who may write — starts one, replies, edits one's own comment,
+ * deletes a comment the server says the viewer may (`canDelete`: one's own, or anyone's for the workspace's OWNER;
+ * through the undo toast), and resolves or reopens a thread when the viewer may. Comments are plain text rendered as
+ * React text; they are never shown to a model. What the viewer may do comes from the page (`canWrite`, `canResolve`)
+ * and from each comment (`canDelete`), never from a role read here.
  */
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
@@ -19,7 +20,17 @@ import { bibleFetch, reasonOf } from '@/lib/bible/api-client';
 import { COLLAB_API, type ThreadView } from '@/lib/collaboration/api-client';
 import { COMMENT_BODY_MAX, COMMENTS_PER_THREAD_MAX, type CommentSubjectType } from '@/lib/collaboration/vocabulary';
 
-const KNOWN_REASONS = ['COMMENT_EMPTY', 'COMMENT_TOO_LONG', 'THREAD_FULL', 'BOOK_READ_ONLY_ON_PLAN', 'SAMPLE_BOOK_READ_ONLY'];
+/** The refusals a comment write is worded from (`collaboration.comments.reasons`); any other is "did not save". */
+const KNOWN_REASONS = ['COMMENT_EMPTY', 'COMMENT_TOO_LONG', 'THREAD_FULL', 'BOOK_THREADS_FULL', 'BOOK_READ_ONLY_ON_PLAN', 'SAMPLE_BOOK_READ_ONLY'];
+
+/** A comment write's refusal in words, from its reason (never the server's sentence). */
+export function useCommentRefusal(): (err: unknown) => string {
+    const t = useTranslations('collaboration.comments');
+    return (err: unknown) => {
+        const reason = reasonOf(err);
+        return reason && KNOWN_REASONS.includes(reason) ? t(`reasons.${reason}`) : t('failed');
+    };
+}
 
 export interface CommentsPanelProps {
     workspaceSlug: string;
@@ -41,11 +52,7 @@ export function CommentsPanel({ workspaceSlug, bookId, subject, canWrite, canRes
     const [busy, setBusy] = useState(false);
     const [hidden, setHidden] = useState<Set<string>>(new Set());
     const url = COLLAB_API.comments(workspaceSlug, bookId, subject);
-
-    const wordError = (err: unknown) => {
-        const reason = reasonOf(err);
-        return reason && KNOWN_REASONS.includes(reason) ? t(`reasons.${reason}`) : t('failed');
-    };
+    const wordError = useCommentRefusal();
 
     const reload = useCallback(async () => {
         const r = await bibleFetch<{ threads: ThreadView[]; truncated: boolean }>(url);
@@ -201,14 +208,19 @@ export function ThreadCard({ thread, canWrite, canResolve, busy, onReply, onReso
                         ) : (
                             <p className="whitespace-pre-wrap text-sm text-content-default">{c.body}</p>
                         )}
-                        {canWrite && c.mine && editing?.id !== c.id ? (
+                        {/* Edit is the writer's alone; Delete is offered where the server says (`canDelete`). */}
+                        {canWrite && (c.mine || c.canDelete) && editing?.id !== c.id ? (
                             <div className="flex gap-tight">
-                                <Button size="sm" variant="secondary" onClick={() => setEditing({ id: c.id, body: c.body })}>
-                                    {t('edit')}
-                                </Button>
-                                <Button size="sm" variant="secondary" onClick={() => onDelete(c.id)}>
-                                    {t('delete')}
-                                </Button>
+                                {c.mine ? (
+                                    <Button size="sm" variant="secondary" onClick={() => setEditing({ id: c.id, body: c.body })}>
+                                        {t('edit')}
+                                    </Button>
+                                ) : null}
+                                {c.canDelete ? (
+                                    <Button size="sm" variant="secondary" onClick={() => onDelete(c.id)}>
+                                        {t('delete')}
+                                    </Button>
+                                ) : null}
                             </div>
                         ) : null}
                     </li>

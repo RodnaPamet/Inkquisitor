@@ -3822,7 +3822,8 @@
                 "COMMENT_TOO_LONG": "That comment is too long.",
                 "BOOK_READ_ONLY_ON_PLAN": "This book is read-only on your plan.",
                 "SAMPLE_BOOK_READ_ONLY": "The sample book is read-only.",
-                "THREAD_FULL": "This thread is full. Start a new thread to go on."
+                "THREAD_FULL": "This thread is full. Start a new thread to go on.",
+        "BOOK_THREADS_FULL": "This book holds as many comment threads as it can. A thread goes when its last comment is deleted, which makes room for a new one."
             }
         },
         "editorQuestions": {

@@ -8,6 +8,12 @@
  *   comments.write    start a thread, reply, and edit or delete one's OWN comment (a beta reader too:
  *                     `BETA_READER_MAY_COMMENT`, the owner's answer 1 of 2026-12-10)
  *   comments.resolve  resolve and reopen a thread (soft: `resolvedAt`; a reply reopens it) — never a beta reader
+ *   comments.moderate delete ANYONE's comment: the workspace OWNER alone, never a collaborator or an EDITOR (owner
+ *                     decision 2026-12-22, round 2). Audited COMMENT_DELETED with `deletedAs: 'OWNER'` and the
+ *                     comment's author by id, never its words. EDITS stay the writer's alone.
+ *
+ * What a viewer may do to each comment is the server's answer on the comment (`canDelete`), never a role the client
+ * reads; the page's `canWrite` (the book writable on the plan) stands beside it.
  *
  * A comment's body is author text: plain paragraphs (`sanitiseCommentBody`), at most `COMMENT_BODY_MAX` characters,
  * encrypted at rest, in the full export, never logged, never audited, NEVER SENT TO A MODEL (no model module reaches
@@ -22,7 +28,10 @@
  * always shown. A LISTING HAS ONE BUDGET (the audit's A-7): its threads share `COMMENTS_PER_LISTING_MAX` comments
  * (`commentShares`), so a page of long threads reads and decrypts no more than a page of short ones, each thread cut to
  * its newest saying so. A THREAD HOLDS AT MOST `COMMENTS_PER_THREAD_MAX`: a reply past it is refused (409 `THREAD_FULL`,
- * counted under the thread's row lock), so a new thread is shown whole on its own. Audit rows carry ids and codes only.
+ * counted under the thread's row lock), so a new thread is shown whole on its own. A BOOK HOLDS AT MOST
+ * `COMMENT_THREADS_PER_BOOK_MAX` THREADS (owner decision 2026-12-22): a new thread past it is refused (409
+ * `BOOK_THREADS_FULL`), counted under the book's thread lock (`lockBookThreads`), taken right after the writability seam
+ * and before any other lock. Audit rows carry ids and codes only.
  *
  * A REPLY AND A DELETION ARE SERIALISED ON THE THREAD'S ROW (the audit's A-8): `addComment` locks it before it writes
  * the reply and `deleteComment` before it deletes the comment, so the last comment's deletion never takes a reply
@@ -40,10 +49,12 @@ import { commentBodyTooLong, sanitiseCommentBody } from '@/lib/collaboration/sto
 import { commentShares } from '@/lib/collaboration/comment-shares';
 import {
     COMMENT_BODY_MAX,
+    COMMENT_THREADS_PER_BOOK_MAX,
     COMMENTS_PER_LISTING_MAX,
     COMMENTS_PER_THREAD_MAX,
     THREADS_PER_BOOK_LIST_MAX,
     THREADS_PER_SUBJECT_MAX,
+    type CommentDeletedAs,
     type CommentSubjectType,
 } from '@/lib/collaboration/vocabulary';
 import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
@@ -70,6 +81,12 @@ export interface CommentView {
     body: string;
     authorName: string | null;
     mine: boolean;
+    /**
+     * The viewer may delete this comment (the server's answer, never a role the client reads): its writer holding
+     * `comments.write`, or the workspace OWNER (`comments.moderate`). Whether the book takes writes now is the page's
+     * `canWrite`, beside it.
+     */
+    canDelete: boolean;
     edited: boolean;
     createdAt: string;
 }
@@ -96,8 +113,23 @@ function subjectOf(t: ThreadRow): CommentSubject {
     return { type: 'PROPOSAL', id: t.proposalId ?? '' };
 }
 
+/** Whether the viewer may delete a comment written by `authorId`: as its writer, or as the workspace OWNER. */
+function deletionRightOf(ctx: WorkspaceRequestContext, authorId: string | null): CommentDeletedAs | null {
+    if (authorId === ctx.userId && ctx.permissions.comments.write) return 'WRITER';
+    if (ctx.permissions.comments.moderate) return 'OWNER';
+    return null;
+}
+
 function commentView(ctx: WorkspaceRequestContext, c: CommentRow): CommentView {
-    return { id: c.id, body: c.body, authorName: c.author?.name ?? null, mine: c.authorId === ctx.userId, edited: c.editedAt !== null, createdAt: c.createdAt.toISOString() };
+    return {
+        id: c.id,
+        body: c.body,
+        authorName: c.author?.name ?? null,
+        mine: c.authorId === ctx.userId,
+        canDelete: deletionRightOf(ctx, c.authorId) !== null,
+        edited: c.editedAt !== null,
+        createdAt: c.createdAt.toISOString(),
+    };
 }
 
 async function threadViews(db: PrismaTx, ctx: WorkspaceRequestContext, threads: readonly ThreadRow[]): Promise<ThreadView[]> {
@@ -171,6 +203,12 @@ export async function createThread(ctx: WorkspaceRequestContext, bookId: string,
     const reach = await readBookReach(ctx.workspaceId, bookId);
     return runInWorkspaceContext(ctx, async (db) => {
         await requireWritableBook(db, ctx, bookId);
+        // The book's thread lock, right after the seam and before any other lock (a thread's insert takes its subject's
+        // and the book's rows KEY SHARE): the count runs after every thread being started on the book has committed.
+        await CommentRepository.lockBookThreads(db, bookId);
+        if ((await CommentRepository.countBookThreads(db, ctx.workspaceId, bookId)) >= COMMENT_THREADS_PER_BOOK_MAX) {
+            throw new ConflictError('This book holds as many comment threads as it can.', { reason: 'BOOK_THREADS_FULL', max: COMMENT_THREADS_PER_BOOK_MAX });
+        }
         const column = await requireSubject(db, ctx, bookId, input.subject);
         const thread = await CommentRepository.createThread(db, { workspaceId: ctx.workspaceId, bookId, subjectType: input.subject.type, column, subjectId: input.subject.id, createdById: ctx.userId });
         const comment = await CommentRepository.createComment(db, { workspaceId: ctx.workspaceId, bookId, threadId: thread.id, authorId: ctx.userId, body });
@@ -210,33 +248,50 @@ export async function addComment(ctx: WorkspaceRequestContext, bookId: string, t
     });
 }
 
-/** Someone else's comment, found inside the transaction: thrown out of it, and recorded and refused after it (A-120). */
+/**
+ * Someone else's comment, found inside the transaction: thrown out of it, and recorded and refused after it (A-120).
+ * `key` is what the viewer lacked: an edit of another's comment is never anyone's (`comments.write` on one's own), a
+ * deletion of another's is the OWNER's (`comments.moderate`).
+ */
 class NotOwnComment extends Error {
-    constructor() {
+    constructor(readonly key: 'comments.write' | 'comments.moderate') {
         super('not own comment');
         this.name = 'NotOwnComment';
     }
 }
 
-async function requireOwnComment(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, commentId: string) {
+async function requireComment(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, commentId: string) {
     const comment = await CommentRepository.findComment(db, ctx.workspaceId, bookId, commentId);
     if (!comment) throw new NotFoundError('Comment not found.');
     await requireThread(db, ctx, bookId, comment.threadId);
-    // Only its writer edits or deletes a comment; a resolve is how anyone else closes a thread.
-    if (comment.authorId !== ctx.userId) throw new NotOwnComment();
     return comment;
 }
 
+async function requireOwnComment(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, commentId: string) {
+    const comment = await requireComment(db, ctx, bookId, commentId);
+    // Only its writer edits a comment, the OWNER included (owner decision 2026-12-22): its words stay its writer's.
+    if (comment.authorId !== ctx.userId) throw new NotOwnComment('comments.write');
+    return comment;
+}
+
+/** A comment the viewer may delete, and as whom: its writer, or the workspace OWNER (`comments.moderate`). */
+async function requireDeletableComment(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, commentId: string) {
+    const comment = await requireComment(db, ctx, bookId, commentId);
+    const deletedAs = deletionRightOf(ctx, comment.authorId);
+    if (!deletedAs) throw new NotOwnComment('comments.moderate');
+    return { ...comment, deletedAs };
+}
+
 /**
- * A write to one's own comment, in a workspace transaction. A comment that is someone else's rolls the transaction back
- * and is THEN recorded and refused (the audited 403): the AUTHZ_DENIED row's own transaction must never wait for a
- * second connection while this one holds the first (A-120).
+ * A write to a comment, in a workspace transaction. A comment the viewer may not touch rolls the transaction back and is
+ * THEN recorded and refused (the audited 403): the AUTHZ_DENIED row's own transaction must never wait for a second
+ * connection while this one holds the first (A-120).
  */
 async function asCommentWriter<T>(ctx: WorkspaceRequestContext, fn: (db: PrismaTx) => Promise<T>): Promise<T> {
     try {
         return await runInWorkspaceContext(ctx, fn);
     } catch (err) {
-        if (err instanceof NotOwnComment) return denyPermission(ctx, 'comments.write', {}, { site: 'own-comment' });
+        if (err instanceof NotOwnComment) return denyPermission(ctx, err.key, {}, { site: 'own-comment' });
         throw err;
     }
 }
@@ -253,18 +308,31 @@ export async function editComment(ctx: WorkspaceRequestContext, bookId: string, 
     });
 }
 
-/** Delete one's own comment; a thread left with none goes with it. */
+/**
+ * Delete one's own comment, or — the workspace OWNER — anyone's (owner decision 2026-12-22, round 2); a thread left with
+ * none goes with it. The audit row says which (`deletedAs`), and names the comment's author by id when it was not the
+ * actor; never its words.
+ */
 export async function deleteComment(ctx: WorkspaceRequestContext, bookId: string, commentId: string): Promise<{ id: string; threadDeleted: boolean }> {
     await assertPermission(ctx, 'comments.write');
     return asCommentWriter(ctx, async (db) => {
         await requireWritableBook(db, ctx, bookId);
-        const comment = await requireOwnComment(db, ctx, bookId, commentId);
+        const comment = await requireDeletableComment(db, ctx, bookId, commentId);
         // A-8: the thread's row before the comment's (a reply locks it first too, and a subject's cascade takes the
         // thread before its comments), so a reply being written commits before the emptiness count below, which sees it.
         if (!(await CommentRepository.lockThreadForDelete(db, ctx.workspaceId, comment.threadId))) throw new NotFoundError('Comment not found.');
         await CommentRepository.deleteComment(db, ctx.workspaceId, commentId);
         const threadDeleted = await CommentRepository.deleteThreadIfEmpty(db, ctx.workspaceId, comment.threadId);
-        await logEvent(ctx, { action: 'COMMENT_DELETED', entityType: 'Comment', entityId: commentId, details: { bookId, threadId: comment.threadId, threadDeleted } }, { db });
+        await logEvent(
+            ctx,
+            {
+                action: 'COMMENT_DELETED',
+                entityType: 'Comment',
+                entityId: commentId,
+                details: { bookId, threadId: comment.threadId, threadDeleted, deletedAs: comment.deletedAs, ...(comment.deletedAs === 'OWNER' ? { authorId: comment.authorId } : {}) },
+            },
+            { db },
+        );
         return { id: commentId, threadDeleted };
     });
 }

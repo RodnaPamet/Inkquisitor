@@ -11,7 +11,13 @@
  *     nothing, counted under the thread's row lock, so two replies racing for the last place give one comment (A-7);
  *   - a reply and the deletion of a thread's last comment are serialised on the thread's row (A-8): a reply being
  *     written when the last comment goes keeps the thread and itself, and a reply to a thread whose last comment is
- *     being deleted is the 404 a missing thread gets, never a foreign-key 500.
+ *     being deleted is the 404 a missing thread gets, never a foreign-key 500;
+ *   - the workspace OWNER deletes anyone's comment, audited as the OWNER's act with no word of it, and edits only its
+ *     own; nobody else — a full EDITOR, a co-author, an editor — deletes somebody else's, and another workspace's
+ *     OWNER reaches nothing; each comment says whether the viewer may delete it (owner decision 2026-12-22);
+ *   - a book holds at most `COMMENT_THREADS_PER_BOOK_MAX` threads: a new one past it is refused 409 BOOK_THREADS_FULL
+ *     and writes nothing, counted under the book's thread lock, so two threads racing for the last place give one
+ *     (owner decision 2026-12-22).
  *
  * The concurrency cases hold one transaction open at a chosen point and wait, by polling `pg_stat_activity`, until the
  * other is waiting on a lock: the verdict is what was written, never a clock.
@@ -24,10 +30,17 @@ import { CommentRepository } from '@/app-layer/repositories/collaboration.reposi
 import { createBook } from '@/app-layer/usecases/books';
 import { createElement } from '@/app-layer/usecases/bible-elements';
 import { createInvite, redeemInvite } from '@/app-layer/usecases/invites';
-import { addComment, createThread, deleteComment, listThreads } from '@/app-layer/usecases/comments';
-import { COMMENTS_PER_LISTING_MAX, COMMENTS_PER_THREAD_MAX, THREADS_PER_BOOK_LIST_MAX, THREADS_PER_SUBJECT_MAX } from '@/lib/collaboration/vocabulary';
+import { addComment, createThread, deleteComment, editComment, listThreads } from '@/app-layer/usecases/comments';
+import {
+    COMMENT_THREADS_PER_BOOK_MAX,
+    COMMENTS_PER_LISTING_MAX,
+    COMMENTS_PER_THREAD_MAX,
+    THREADS_PER_BOOK_LIST_MAX,
+    THREADS_PER_SUBJECT_MAX,
+    type CollaboratorKind,
+} from '@/lib/collaboration/vocabulary';
 import { runInWorkspaceContext } from '@/lib/db/rls-middleware';
-import { createAccount, uniqueEmail, workspaceCtx } from '../helpers/workspaces';
+import { addMember, createAccount, uniqueEmail, workspaceCtx } from '../helpers/workspaces';
 
 afterAll(async () => {
     await prisma.$disconnect();
@@ -43,10 +56,10 @@ const statusOf = async (p: Promise<unknown>) => {
     }
 };
 
-async function editorOf(owner: WorkspaceRequestContext, bookId: string): Promise<WorkspaceRequestContext> {
-    const email = uniqueEmail('editor');
+async function editorOf(owner: WorkspaceRequestContext, bookId: string, kind: CollaboratorKind = 'EDITOR'): Promise<WorkspaceRequestContext> {
+    const email = uniqueEmail(kind.toLowerCase());
     const account = await createAccount({ email });
-    const { link } = await createInvite(owner, { email, kind: 'EDITOR', bookIds: [bookId] }, { send: async () => ({ delivered: true }) });
+    const { link } = await createInvite(owner, { email, kind, bookIds: [bookId] }, { send: async () => ({ delivered: true }) });
     await redeemInvite({ requestId: randomUUID(), userId: account.userId }, link.split('#t=')[1]);
     const m = await prisma.workspaceMembership.findFirstOrThrow({
         where: { workspaceId: owner.workspaceId, userId: account.userId },
@@ -323,3 +336,188 @@ describe('a reply and the deletion of a thread’s last comment are serialised o
         expect(await prisma.auditLog.count({ where: { workspaceId: owner.workspaceId, action: 'COMMENT_ADDED', actorUserId: editor.userId } })).toBe(0);
     });
 });
+
+const statusAndReason = async (p: Promise<unknown>) => {
+    try {
+        await p;
+        return { status: 200, reason: null };
+    } catch (err) {
+        const e = err as { status?: number; details?: { reason?: string } };
+        return { status: e.status ?? 500, reason: e.details?.reason ?? null };
+    }
+};
+
+describe('the workspace OWNER deletes any comment; edits stay the writer’s (owner decision 2026-12-22)', () => {
+    let owner: WorkspaceRequestContext;
+    let bookId: string;
+    let elementId: string;
+    let editor: WorkspaceRequestContext;
+    let coAuthor: WorkspaceRequestContext;
+    let fullEditor: WorkspaceRequestContext;
+
+    beforeAll(async () => {
+        owner = workspaceCtx(await createAccount());
+        bookId = (await createBook(owner, { title: 'Moderated' })).id;
+        elementId = (await createElement(owner, bookId, { kind: 'CHARACTER', name: 'Wren' })).id;
+        editor = await editorOf(owner, bookId, 'EDITOR');
+        coAuthor = await editorOf(owner, bookId, 'CO_AUTHOR');
+        // A full member on the EDITOR role (no collaborator kind): it edits the book, and still deletes only its own.
+        const member = await createAccount();
+        await addMember(owner.workspaceId, member.userId, 'EDITOR');
+        fullEditor = memberContext({ requestId: randomUUID(), userId: member.userId, workspaceId: owner.workspaceId, workspaceSlug: owner.workspaceSlug }, { role: 'EDITOR', collaboratorKind: null });
+    });
+
+    const denials = (ctx: WorkspaceRequestContext) =>
+        prisma.auditLog.findMany({ where: { workspaceId: ctx.workspaceId, action: 'AUTHZ_DENIED', actorUserId: ctx.userId }, select: { id: true, detailsJson: true } });
+
+    it('each comment says whether its viewer may delete it: the writer its own, the OWNER every one, nobody else another’s', async () => {
+        const thread = await createThread(editor, bookId, { subject: { type: 'ELEMENT', id: elementId }, body: 'Is she the eldest?' });
+        await addComment(coAuthor, bookId, thread.id, 'The second.');
+        const read = async (ctx: WorkspaceRequestContext) => {
+            const [view] = (await listThreads(ctx, bookId, { type: 'ELEMENT', id: elementId })).threads.filter((t) => t.id === thread.id);
+            return view.comments.map((c) => ({ mine: c.mine, canDelete: c.canDelete }));
+        };
+        expect(await read(owner)).toEqual([
+            { mine: false, canDelete: true },
+            { mine: false, canDelete: true },
+        ]);
+        expect(await read(editor)).toEqual([
+            { mine: true, canDelete: true },
+            { mine: false, canDelete: false },
+        ]);
+        expect(await read(coAuthor)).toEqual([
+            { mine: false, canDelete: false },
+            { mine: true, canDelete: true },
+        ]);
+        expect(await read(fullEditor)).toEqual([
+            { mine: false, canDelete: false },
+            { mine: false, canDelete: false },
+        ]);
+    });
+
+    it('a co-author, an editor and a full EDITOR are refused somebody else’s comment, audited, and nothing goes', async () => {
+        const thread = await createThread(owner, bookId, { subject: { type: 'ELEMENT', id: elementId }, body: 'Does she swim?' });
+        const editorsReply = (await addComment(editor, bookId, thread.id, 'Badly.')).comments.at(-1)!.id;
+        const ownersComment = thread.comments[0].id;
+        for (const [ctx, commentId] of [
+            [coAuthor, ownersComment],
+            [coAuthor, editorsReply],
+            [fullEditor, ownersComment],
+            [editor, ownersComment],
+        ] as const) {
+            const before = new Set((await denials(ctx)).map((d) => d.id));
+            expect(await statusOf(deleteComment(ctx, bookId, commentId))).toBe(403);
+            const added = (await denials(ctx)).filter((d) => !before.has(d.id));
+            // The one refusal, recorded as the key it lacked: deleting somebody else's comment is the OWNER's.
+            expect(added.map((d) => d.detailsJson)).toEqual([expect.objectContaining({ permission: 'comments.moderate' })]);
+        }
+        expect(await prisma.comment.count({ where: { threadId: thread.id } })).toBe(2);
+    });
+
+    it('the OWNER deletes an editor’s comment: audited as the OWNER’s act, naming the writer by id, without its words', async () => {
+        const words = `A remark worth taking back ${randomUUID()}`;
+        const thread = await createThread(editor, bookId, { subject: { type: 'ELEMENT', id: elementId }, body: words });
+        const commentId = thread.comments[0].id;
+        // Edits stay the writer's alone, the OWNER's included.
+        expect(await statusOf(editComment(owner, bookId, commentId, 'Rewritten by the owner.'))).toBe(403);
+
+        expect(await deleteComment(owner, bookId, commentId)).toEqual({ id: commentId, threadDeleted: true });
+        expect(await prisma.comment.count({ where: { id: commentId } })).toBe(0);
+        expect(await prisma.commentThread.count({ where: { id: thread.id } })).toBe(0);
+        const row = await prisma.auditLog.findFirstOrThrow({ where: { workspaceId: owner.workspaceId, action: 'COMMENT_DELETED', entityId: commentId }, select: { actorUserId: true, detailsJson: true } });
+        expect(row.actorUserId).toBe(owner.userId);
+        expect(row.detailsJson).toEqual({ bookId, threadId: thread.id, threadDeleted: true, deletedAs: 'OWNER', authorId: editor.userId });
+        expect(JSON.stringify(row)).not.toContain('worth taking back');
+    });
+
+    it('a writer’s own deletion is audited as the writer’s, the OWNER deleting its own comment included', async () => {
+        for (const ctx of [editor, owner]) {
+            const thread = await createThread(ctx, bookId, { subject: { type: 'ELEMENT', id: elementId }, body: 'Never mind.' });
+            const commentId = thread.comments[0].id;
+            await deleteComment(ctx, bookId, commentId);
+            const row = await prisma.auditLog.findFirstOrThrow({ where: { workspaceId: owner.workspaceId, action: 'COMMENT_DELETED', entityId: commentId }, select: { detailsJson: true } });
+            expect(row.detailsJson).toEqual({ bookId, threadId: thread.id, threadDeleted: true, deletedAs: 'WRITER' });
+        }
+    });
+
+    it('another workspace’s OWNER reaches no comment of this one', async () => {
+        const stranger = workspaceCtx(await createAccount());
+        const theirBook = (await createBook(stranger, { title: 'Elsewhere' })).id;
+        const thread = await createThread(editor, bookId, { subject: { type: 'ELEMENT', id: elementId }, body: 'Ours.' });
+        const commentId = thread.comments[0].id;
+        // This book through their workspace, and the comment through their own book: both the 404 of a missing one.
+        expect(await statusOf(deleteComment(stranger, bookId, commentId))).toBe(404);
+        expect(await statusOf(deleteComment(stranger, theirBook, commentId))).toBe(404);
+        expect(await prisma.comment.count({ where: { id: commentId } })).toBe(1);
+        expect(await prisma.auditLog.count({ where: { workspaceId: stranger.workspaceId, action: 'COMMENT_DELETED' } })).toBe(0);
+    });
+});
+
+describe('a book holds at most COMMENT_THREADS_PER_BOOK_MAX threads (owner decision 2026-12-22)', () => {
+    /** A book holding `count` threads (no comments: the count is the cap's), all on one element. */
+    async function bookWithThreads(count: number) {
+        const owner = workspaceCtx(await createAccount());
+        const bookId = (await createBook(owner, { title: 'Busy Margins' })).id;
+        const elementId = (await createElement(owner, bookId, { kind: 'CHARACTER', name: 'Tam' })).id;
+        await runInWorkspaceContext(owner, (db) =>
+            db.commentThread.createMany({ data: Array.from({ length: count }, () => ({ workspaceId: owner.workspaceId, bookId, subjectType: 'ELEMENT', elementId, createdById: owner.userId })) }),
+        );
+        return { owner, bookId, elementId, subject: { type: 'ELEMENT' as const, id: elementId } };
+    }
+
+    it('the thread that fills the book is written; the next is refused BOOK_THREADS_FULL with nothing written; a thread deleted makes room', async () => {
+        const { owner, bookId, subject } = await bookWithThreads(COMMENT_THREADS_PER_BOOK_MAX - 1);
+        const last = await createThread(owner, bookId, { subject, body: 'The last place.' });
+        expect(await prisma.commentThread.count({ where: { bookId } })).toBe(COMMENT_THREADS_PER_BOOK_MAX);
+
+        const audited = () => prisma.auditLog.count({ where: { workspaceId: owner.workspaceId, action: 'COMMENT_THREAD_CREATED' } });
+        const before = await audited();
+        const refusal = await createThread(owner, bookId, { subject, body: 'No room.' }).catch((err: unknown) => err as { status?: number; details?: { reason?: string; max?: number } });
+        expect(refusal).toMatchObject({ status: 409, details: { reason: 'BOOK_THREADS_FULL', max: COMMENT_THREADS_PER_BOOK_MAX } });
+        expect(await prisma.commentThread.count({ where: { bookId } })).toBe(COMMENT_THREADS_PER_BOOK_MAX);
+        expect(await prisma.comment.count({ where: { bookId } })).toBe(1);
+        expect(await audited()).toBe(before);
+
+        // A reply to a thread of the full book is still taken: the book's cap is on new threads.
+        expect((await addComment(owner, bookId, last.id, 'Still talking.')).commentCount).toBe(2);
+        // The last comment of a thread deleted takes the thread with it, which makes room for a new one.
+        for (const c of (await listThreads(owner, bookId, subject)).threads.find((t) => t.id === last.id)!.comments) await deleteComment(owner, bookId, c.id);
+        expect((await createThread(owner, bookId, { subject, body: 'Room again.' })).comments).toHaveLength(1);
+        expect(await prisma.commentThread.count({ where: { bookId } })).toBe(COMMENT_THREADS_PER_BOOK_MAX);
+    });
+
+    it('two threads racing for the book’s last place give one: the count is made under the book’s thread lock', async () => {
+        const { owner, bookId, elementId, subject } = await bookWithThreads(COMMENT_THREADS_PER_BOOK_MAX - 1);
+        const written = latch();
+        const gate = latch();
+        // The first thread in flight: the book's thread lock taken as a new thread takes it, the last place written, not
+        // yet committed.
+        const first = runInWorkspaceContext(owner, async (db) => {
+            await CommentRepository.lockBookThreads(db, bookId);
+            await CommentRepository.createThread(db, { workspaceId: owner.workspaceId, bookId, subjectType: 'ELEMENT', column: 'elementId', subjectId: elementId, createdById: owner.userId });
+            written.open();
+            await gate.promise;
+        });
+        await written.promise;
+        const second = statusAndReason(createThread(owner, bookId, { subject, body: 'Second in.' }));
+        await untilSomebodyWaitsOnAnAdvisoryLock();
+        gate.open();
+        await first;
+
+        expect(await second).toEqual({ status: 409, reason: 'BOOK_THREADS_FULL' });
+        expect(await prisma.commentThread.count({ where: { bookId } })).toBe(COMMENT_THREADS_PER_BOOK_MAX);
+        expect(await prisma.comment.count({ where: { bookId } })).toBe(0);
+    });
+});
+
+/** Wait until a statement in this database waits on an advisory lock (bounded: a case that never blocks fails). */
+async function untilSomebodyWaitsOnAnAdvisoryLock(): Promise<void> {
+    for (let i = 0; i < 400; i++) {
+        const [{ n }] = await prisma.$queryRaw<Array<{ n: number }>>`
+            SELECT count(*)::int AS "n" FROM pg_stat_activity
+            WHERE datname = current_database() AND wait_event_type = 'Lock' AND wait_event = 'advisory'`;
+        if (n > 0) return;
+        await new Promise((r) => setTimeout(r, 25));
+    }
+    throw new Error('No transaction waited on an advisory lock.');
+}

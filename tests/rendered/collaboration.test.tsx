@@ -4,7 +4,7 @@
  * the comments panel gives a reader the threads and nothing to press, lets a writer start a thread and reply, and
  * offers resolve only to a viewer who may; axe.
  */
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { axe } from 'jest-axe';
 import { Toaster } from 'sonner';
 
@@ -156,8 +156,8 @@ function thread(over: Partial<ThreadView> = {}): ThreadView {
         commentCount: 2,
         truncated: false,
         comments: [
-            { id: 'c1', body: 'Is she <older>?', authorName: 'Ed Itor', mine: false, edited: false, createdAt: '2026-12-09T10:00:00.000Z' },
-            { id: 'c2', body: 'She is.', authorName: 'Ada', mine: true, edited: true, createdAt: '2026-12-09T11:00:00.000Z' },
+            { id: 'c1', body: 'Is she <older>?', authorName: 'Ed Itor', mine: false, canDelete: false, edited: false, createdAt: '2026-12-09T10:00:00.000Z' },
+            { id: 'c2', body: 'She is.', authorName: 'Ada', mine: true, canDelete: true, edited: true, createdAt: '2026-12-09T11:00:00.000Z' },
         ],
         ...over,
     };
@@ -240,6 +240,78 @@ describe('the comments panel', () => {
         );
         expect(screen.getByRole('textbox', { name: 'Reply' })).toBeInTheDocument();
         expect(screen.queryByText('This thread is full. Start a new thread to go on.')).toBeNull();
+    });
+
+    it('Delete follows the server’s answer on each comment: the OWNER is offered somebody else’s, never its Edit', () => {
+        // The writer's view: their own comment alone has Edit and Delete.
+        const { unmount } = render(<CommentsPanel workspaceSlug="ada" bookId="book_1" subject={SUBJECT} canWrite canResolve initial={{ threads: [thread()], truncated: false }} />);
+        expect(within(screen.getByTestId('comment-c1')).queryByRole('button')).toBeNull();
+        expect(within(screen.getByTestId('comment-c2')).getByRole('button', { name: 'Edit' })).toBeInTheDocument();
+        expect(within(screen.getByTestId('comment-c2')).getByRole('button', { name: 'Delete comment' })).toBeInTheDocument();
+        unmount();
+        // The workspace OWNER's view: the server says it may delete the editor's comment too; editing it stays the editor's.
+        const owners = thread({
+            comments: [
+                { id: 'c1', body: 'Is she <older>?', authorName: 'Ed Itor', mine: false, canDelete: true, edited: false, createdAt: '2026-12-09T10:00:00.000Z' },
+                { id: 'c2', body: 'She is.', authorName: 'Ada', mine: true, canDelete: true, edited: true, createdAt: '2026-12-09T11:00:00.000Z' },
+            ],
+        });
+        const second = render(<CommentsPanel workspaceSlug="ada" bookId="book_1" subject={SUBJECT} canWrite canResolve initial={{ threads: [owners], truncated: false }} />);
+        expect(within(screen.getByTestId('comment-c1')).getByRole('button', { name: 'Delete comment' })).toBeInTheDocument();
+        expect(within(screen.getByTestId('comment-c1')).queryByRole('button', { name: 'Edit' })).toBeNull();
+        second.unmount();
+        // A book that takes no writes now (the page's canWrite) offers no deletion, whatever the comment says.
+        render(<CommentsPanel workspaceSlug="ada" bookId="book_1" subject={SUBJECT} canWrite={false} canResolve={false} initial={{ threads: [owners], truncated: false }} />);
+        expect(screen.queryByRole('button', { name: 'Delete comment' })).toBeNull();
+    });
+
+    it('the OWNER deletes somebody else’s comment through the undo toast, and the DELETE is sent once the toast lapses', async () => {
+        jest.useFakeTimers();
+        try {
+            const owners = thread({
+                comments: [
+                    { id: 'c1', body: 'Is she <older>?', authorName: 'Ed Itor', mine: false, canDelete: true, edited: false, createdAt: '2026-12-09T10:00:00.000Z' },
+                    { id: 'c2', body: 'She is.', authorName: 'Ada', mine: true, canDelete: true, edited: true, createdAt: '2026-12-09T11:00:00.000Z' },
+                ],
+            });
+            const { requests } = mockFetch({
+                'DELETE /api/w/ada/books/book_1/comments/messages/c1': { json: { id: 'c1', threadDeleted: false } },
+                [`GET ${COMMENTS_URL}`]: { json: { threads: [thread({ comments: [owners.comments[1]], commentCount: 1 })], truncated: false } },
+            });
+            render(
+                <>
+                    <CommentsPanel workspaceSlug="ada" bookId="book_1" subject={SUBJECT} canWrite canResolve initial={{ threads: [owners], truncated: false }} />
+                    <Toaster />
+                </>,
+            );
+            fireEvent.click(within(screen.getByTestId('comment-c1')).getByRole('button', { name: 'Delete comment' }));
+            // Hidden at once, and nothing sent while the undo window is open.
+            expect(screen.queryByText('Is she <older>?')).toBeNull();
+            expect(requests.filter((r) => r.method === 'DELETE')).toEqual([]);
+            await act(async () => {
+                jest.advanceTimersByTime(6_000);
+            });
+            expect(requests.filter((r) => r.method === 'DELETE')).toEqual([{ method: 'DELETE', url: '/api/w/ada/books/book_1/comments/messages/c1', body: undefined }]);
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    it('a new thread refused because the book holds as many threads as it can is worded from its reason, and the draft is kept', async () => {
+        mockFetch({
+            [`POST ${COMMENTS_URL}`]: { status: 409, json: { error: { code: 'CONFLICT', message: 'server words', details: { reason: 'BOOK_THREADS_FULL', max: 500 } } } },
+        });
+        render(
+            <>
+                <CommentsPanel workspaceSlug="ada" bookId="book_1" subject={SUBJECT} canWrite canResolve={false} initial={{ threads: [thread()], truncated: false }} />
+                <Toaster />
+            </>,
+        );
+        fireEvent.change(screen.getByLabelText('Start a thread'), { target: { value: 'One thread too many.' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Comment' }));
+        expect(await screen.findByText('This book holds as many comment threads as it can. A thread goes when its last comment is deleted, which makes room for a new one.')).toBeInTheDocument();
+        expect(screen.queryByText('server words')).toBeNull();
+        expect(screen.getByLabelText('Start a thread')).toHaveValue('One thread too many.');
     });
 
     it('a reply refused because the thread filled meanwhile is worded from its reason', async () => {

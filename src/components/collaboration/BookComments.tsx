@@ -11,10 +11,10 @@ import { toast } from 'sonner';
 import { Card } from '@/components/ui/card';
 import { useToastWithUndo } from '@/components/ui/hooks';
 import { StatusBadge } from '@/components/ui/status-badge';
-import { bibleFetch, reasonOf } from '@/lib/bible/api-client';
+import { bibleFetch } from '@/lib/bible/api-client';
 import { APP_ROUTES } from '@/lib/app-routes';
 import { COLLAB_API, type ThreadView } from '@/lib/collaboration/api-client';
-import { ThreadCard } from './CommentsPanel';
+import { ThreadCard, useCommentRefusal } from './CommentsPanel';
 
 export interface BookCommentsProps {
     workspaceSlug: string;
@@ -30,6 +30,7 @@ export function BookComments({ workspaceSlug, bookId, initial, canWrite, canReso
     const [busy, setBusy] = useState(false);
     const tCollab = useTranslations('collaboration');
     const triggerUndo = useToastWithUndo();
+    const wordError = useCommentRefusal();
     const reload = async () => setView(await bibleFetch<{ threads: ThreadView[]; truncated: boolean }>(COLLAB_API.comments(workspaceSlug, bookId)));
 
     function remove(commentId: string) {
@@ -38,7 +39,7 @@ export function BookComments({ workspaceSlug, bookId, initial, canWrite, canReso
             undoMessage: tCollab('undo'),
             action: () => bibleFetch(COLLAB_API.comment(workspaceSlug, bookId, commentId), { method: 'DELETE' }),
             onCommit: () => void reload(),
-            onError: () => toast.error(t('failed')),
+            onError: (err: unknown) => toast.error(wordError(err)),
         });
     }
 
@@ -50,7 +51,7 @@ export function BookComments({ workspaceSlug, bookId, initial, canWrite, canReso
             ok = true;
             await reload();
         } catch (err) {
-            if (!ok) toast.error(reasonOf(err) === 'THREAD_FULL' ? t('reasons.THREAD_FULL') : t('failed'));
+            if (!ok) toast.error(wordError(err));
         }
         setBusy(false);
         return ok;

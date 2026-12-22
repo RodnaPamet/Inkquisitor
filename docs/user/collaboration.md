@@ -54,17 +54,21 @@ are told to ask you.
 ## Comments
 
 Anyone who may comment (every role, beta readers included) can start a thread on a bible entry, a scene or a proposed
-change from an interview, and reply to one. You edit or delete only your own comments. The author, a co-author and other
-members who may edit resolve a thread; a beta reader does not; a reply reopens it. Nobody is notified of a comment: it
-is there the next time someone opens the page. **Comments** on a book's page lists every thread on the book, newest first.
+change from an interview, and reply to one. You edit only your own comments, and delete your own; the workspace's
+owner may also delete anyone's comment (the deletion is recorded, without its words), and nobody else may. Deleting a
+comment gives you a few seconds to undo it. The author, a co-author and other members who may edit resolve a thread; a
+beta reader does not; a reply reopens it. Nobody is notified of a comment: it is there the next time someone opens the
+page. **Comments** on a book's page lists every thread on the book, newest first.
 
 Comments are kept encrypted, are never sent to an AI model, and go with what they are about: delete a bible entry or a
 scene and its threads go too. They are in the workspace's full export.
 
 A book that is read-only (the sample book, or a book past your plan's book limit) takes no new comments.
 
-A thread holds up to 200 comments; when one is full, start a new thread to go on. A page with a great many comments
-shows each thread's newest and says "Only the newest are shown"; a short thread is always shown whole.
+A thread holds up to 200 comments; when one is full, start a new thread to go on. A book holds up to 500 threads,
+counting those on a recently deleted scene until it is gone for good; a thread goes when its last comment is deleted,
+which makes room for a new one. A page with a great many comments shows each thread's newest and says "Only the newest
+are shown"; a short thread is always shown whole.
 
 ## Editor questions
 

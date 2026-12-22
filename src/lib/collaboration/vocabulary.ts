@@ -94,8 +94,21 @@ export const THREADS_PER_SUBJECT_MAX = 50;
  * thread; the audit's A-7), and a thread shows at most its newest this many (one written before the cap may hold more).
  */
 export const COMMENTS_PER_THREAD_MAX = 200;
+/**
+ * The comment threads a book holds (owner decision 2026-12-22, round 2): a new thread on a book that holds this many is
+ * refused (409 `BOOK_THREADS_FULL`), counted under the book's own thread lock so two starting at once never pass it.
+ * Every thread of the book counts, a recently deleted scene's too (they come back with its restore, and go with its
+ * purge); a thread goes when its last comment is deleted, which makes room.
+ */
+export const COMMENT_THREADS_PER_BOOK_MAX = 500;
 /** Threads listed on the book's comments page. */
 export const THREADS_PER_BOOK_LIST_MAX = 100;
+/**
+ * Who deleted a comment, as its COMMENT_DELETED audit row records it (a code, never a name): its WRITER, or the
+ * workspace's OWNER deleting somebody else's (owner decision 2026-12-22, round 2: `comments.moderate`).
+ */
+export const COMMENT_DELETED_AS = ['WRITER', 'OWNER'] as const;
+export type CommentDeletedAs = (typeof COMMENT_DELETED_AS)[number];
 /**
  * The comments ONE listing reads and decrypts, across all its threads (a subject's panel, the book's comments page; the
  * audit's A-7: a page of full threads was 20,100 rows, seconds of blocked event loop). Shared fairly

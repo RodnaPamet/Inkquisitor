@@ -62,6 +62,11 @@
  *   comments.view      read comment threads                     OWNER, EDITOR, READER, every collaborator
  *   comments.write     start a thread, reply, edit or delete    OWNER, EDITOR, every collaborator
  *                      one's own comment
+ *   comments.moderate  delete ANYONE's comment (audited         OWNER
+ *                      COMMENT_DELETED, deletedAs OWNER; owner
+ *                      decision 2026-12-22, round 2): never a
+ *                      collaborator or an EDITOR; edits stay
+ *                      the writer's alone
  *   comments.resolve   resolve or reopen any thread             OWNER, EDITOR, CO_AUTHOR
  *   interview.ask      add one's own question to an             OWNER, EDITOR, CO_AUTHOR, EDITOR collaborator
  *                      interview's queue ("editor questions")
@@ -88,7 +93,7 @@ export interface PermissionSet {
     authorBio: { edit: boolean };
     audit: { view: boolean };
     /** Phase 7.3 (D46). */
-    comments: { view: boolean; write: boolean; resolve: boolean };
+    comments: { view: boolean; write: boolean; resolve: boolean; moderate: boolean };
     interview: { ask: boolean };
 }
 
@@ -106,7 +111,7 @@ const ROLE_PERMISSIONS: Readonly<Record<WorkspaceRole, PermissionSet>> = {
         books: { delete: true, export: true, create: true, share: true },
         authorBio: { edit: true },
         audit: { view: true },
-        comments: { view: true, write: true, resolve: true },
+        comments: { view: true, write: true, resolve: true, moderate: true },
         interview: { ask: true },
     },
     EDITOR: {
@@ -117,7 +122,7 @@ const ROLE_PERMISSIONS: Readonly<Record<WorkspaceRole, PermissionSet>> = {
         books: { delete: false, export: true, create: true, share: false },
         authorBio: { edit: true },
         audit: { view: false },
-        comments: { view: true, write: true, resolve: true },
+        comments: { view: true, write: true, resolve: true, moderate: false },
         interview: { ask: true },
     },
     READER: {
@@ -128,7 +133,7 @@ const ROLE_PERMISSIONS: Readonly<Record<WorkspaceRole, PermissionSet>> = {
         books: { delete: false, export: false, create: false, share: false },
         authorBio: { edit: false },
         audit: { view: false },
-        comments: { view: true, write: false, resolve: false },
+        comments: { view: true, write: false, resolve: false, moderate: false },
         interview: { ask: false },
     },
 };
@@ -144,7 +149,7 @@ export function getPermissionsForRole(role: WorkspaceRole): PermissionSet {
  * its kind holds. Never wider than its role's set.
  */
 const COLLABORATOR_GRANTS: Readonly<
-    Record<CollaboratorKind, { comments: PermissionSet['comments']; ask: boolean; edit: boolean; export: boolean; bibleExport: boolean; seriesView: boolean }>
+    Record<CollaboratorKind, { comments: Omit<PermissionSet['comments'], 'moderate'>; ask: boolean; edit: boolean; export: boolean; bibleExport: boolean; seriesView: boolean }>
 > = {
     CO_AUTHOR: { comments: { view: true, write: true, resolve: true }, ask: true, edit: true, export: CO_AUTHOR_MAY_EXPORT, bibleExport: CO_AUTHOR_MAY_EXPORT_BIBLE, seriesView: CO_AUTHOR_MAY_READ_SERIES },
     EDITOR: { comments: { view: true, write: true, resolve: false }, ask: true, edit: false, export: false, bibleExport: false, seriesView: false },
@@ -164,7 +169,8 @@ export function permissionsFor(role: WorkspaceRole, collaboratorKind: Collaborat
         books: { delete: false, export: base.books.export && grant.export, create: false, share: false },
         authorBio: { edit: false },
         audit: { view: false },
-        comments: { view: base.comments.view && grant.comments.view, write: grant.comments.write && grant.comments.view, resolve: grant.comments.resolve },
+        // A collaborator never deletes somebody else's comment: `moderate` is the workspace OWNER's alone.
+        comments: { view: base.comments.view && grant.comments.view, write: grant.comments.write && grant.comments.view, resolve: grant.comments.resolve, moderate: false },
         interview: { ask: grant.ask },
     };
 }

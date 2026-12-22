@@ -215,6 +215,20 @@ export const CommentRepository = {
         }
     },
 
+    /**
+     * The book's thread lock (owner decision 2026-12-22, round 2): taken by every new thread right after the book's
+     * writability seam and before any other lock, so the count below runs after every thread being started on the book
+     * has committed and sees it — two threads racing for a book's last place give one. Only a new thread takes it.
+     */
+    async lockBookThreads(db: Db, bookId: string): Promise<void> {
+        await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'comment-threads:' + bookId}))`;
+    },
+
+    /** Every thread the book holds, a recently deleted scene's included (they come back with its restore). */
+    countBookThreads(db: Db, workspaceId: string, bookId: string): Promise<number> {
+        return db.commentThread.count({ where: { workspaceId, bookId } });
+    },
+
     createThread(db: Db, data: { workspaceId: string; bookId: string; subjectType: string; column: CommentSubjectColumn; subjectId: string; createdById: string }) {
         return db.commentThread.create({
             data: { workspaceId: data.workspaceId, bookId: data.bookId, subjectType: data.subjectType, [data.column]: data.subjectId, createdById: data.createdById },
