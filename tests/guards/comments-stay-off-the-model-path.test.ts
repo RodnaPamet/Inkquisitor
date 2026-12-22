@@ -10,8 +10,9 @@
  *      `CommentRepository`, the Prisma delegates `comment` / `commentThread`, the tables in raw SQL, or a relation
  *      field to them in a read shape (`include` / `select`: `{ commentThreads: { include: { comments: true } } }`, a
  *      nested read's arguments `{ comments: { orderBy, take } }`, a value the scanner cannot see into — a constant, a
- *      call, a conditional, a spread — a computed key, or the fluent `db.book.findUnique(…).comments()`, inline or on a
- *      stored query; the relation fields derived from the schema, so a new one is covered by being declared; a field
+ *      call, a conditional, a spread — anywhere but a filter, a write or a Zod schema the file imports, a shape
+ *      passed through `Object.freeze` or `Prisma.validator`, a computed key, or the fluent
+ *      `db.book.findUnique(…).comments()`, inline or on a stored query; the relation fields derived from the schema, so a new one is covered by being declared; a field
  *      whose name another model also uses for something else (`thread`, also StoryThread's) is judged by the query's
  *      model where the scanner can name it; audit A-97);
  *   3. no model module itself names the editor queue (`EditorQuestionRepository`, the `editorQuestion` delegate, the
@@ -107,7 +108,7 @@ const READ_SHAPE_KEYS = new Set(['include', 'select']);
 const RELATION_READ_ARGS = new Set(['select', 'include', 'omit', 'where', 'orderBy', 'take', 'skip', 'cursor', 'distinct']);
 /** The keys under which a relation field is a FILTER or a write, never a read (`where: { comments: { some: {} } }`). */
 const NOT_A_READ_KEYS = new Set(['where', 'some', 'every', 'none', 'is', 'isNot', 'AND', 'OR', 'NOT', 'orderBy', 'data', 'create', 'update', 'upsert', 'connect', 'connectOrCreate']);
-/** A delegate's methods: an object passed to anything else (`z.object({ thread: z.number() })`) is no Prisma shape. */
+/** A delegate's methods: the queries whose arguments are a Prisma shape, and whose model a call names. */
 const PRISMA_METHODS = new Set(['findFirst', 'findFirstOrThrow', 'findUnique', 'findUniqueOrThrow', 'findMany', 'create', 'createMany', 'createManyAndReturn', 'update', 'updateMany', 'updateManyAndReturn', 'upsert', 'delete', 'deleteMany', 'count', 'aggregate', 'groupBy']);
 /** The delegate methods that return a query a fluent relation read can be called on (`q.comments()`). */
 const FLUENT_METHODS = new Set(['findFirst', 'findFirstOrThrow', 'findUnique', 'findUniqueOrThrow', 'create', 'update', 'upsert', 'delete']);
@@ -119,11 +120,34 @@ function keyOf(name: ts.PropertyName | undefined): string | null {
     if (ts.isComputedPropertyName(name) && (ts.isStringLiteral(name.expression) || ts.isNoSubstitutionTemplateLiteral(name.expression))) return name.expression.text;
     return null;
 }
-const unwrap = (e: ts.Expression): ts.Expression => (ts.isAsExpression(e) || ts.isSatisfiesExpression(e) || ts.isParenthesizedExpression(e) ? unwrap(e.expression) : e);
-/** The node an expression is the operand of, past `as`, `satisfies` and parentheses. */
+/**
+ * A call that hands its one argument back as it is, for the scanner (round 3): `Object.freeze(x)` (the model seams'
+ * own idiom) and Prisma's `Prisma.validator<T>()(x)`. A shape passed through one is the shape it was written as.
+ */
+function passesThrough(call: ts.CallExpression): boolean {
+    if (call.arguments.length !== 1) return false;
+    const callee = unwrap(call.expression);
+    if (ts.isPropertyAccessExpression(callee) && callee.name.text === 'freeze' && ts.isIdentifier(callee.expression) && callee.expression.text === 'Object') return true;
+    return ts.isCallExpression(callee) && callee.arguments.length === 0 && calleeName(callee) === 'validator';
+}
+/** Whether `up` holds `at` and gives it back unchanged: `as`, `satisfies`, parentheses, or a call that passes it through. */
+function wraps(up: ts.Node, at: ts.Node): boolean {
+    if (ts.isAsExpression(up) || ts.isSatisfiesExpression(up) || ts.isParenthesizedExpression(up)) return true;
+    return ts.isCallExpression(up) && passesThrough(up) && up.arguments[0] === at;
+}
+/** An expression past `as`, `satisfies`, parentheses and the calls that pass their argument through. */
+function unwrap(e: ts.Expression): ts.Expression {
+    if (ts.isAsExpression(e) || ts.isSatisfiesExpression(e) || ts.isParenthesizedExpression(e)) return unwrap(e.expression);
+    return ts.isCallExpression(e) && passesThrough(e) ? unwrap(e.arguments[0]) : e;
+}
+/** The node an expression is the operand of, past every wrapper that gives it back unchanged. */
 function outerOf(e: ts.Node): ts.Node {
+    let at: ts.Node = e;
     let up = e.parent;
-    while (up && (ts.isAsExpression(up) || ts.isSatisfiesExpression(up) || ts.isParenthesizedExpression(up))) up = up.parent;
+    while (up && wraps(up, at)) {
+        at = up;
+        up = up.parent;
+    }
     return up;
 }
 /** A call's method name: `db.book.findFirst(…)` → `findFirst`, `z.object(…)` → `object`, `build(…)` → `build`. */
@@ -131,6 +155,29 @@ function calleeName(call: ts.CallExpression | ts.NewExpression): string | null {
     const callee = unwrap(call.expression);
     if (ts.isPropertyAccessExpression(callee)) return callee.name.text;
     return ts.isIdentifier(callee) ? callee.text : null;
+}
+/** The identifier a call chain starts from: `z.object({…}).extend({…})` → `z`, `db.book.findFirst(…)` → `db`. */
+function rootOf(e: ts.Expression): ts.Identifier | null {
+    const at = unwrap(e);
+    if (ts.isIdentifier(at)) return at;
+    if (ts.isPropertyAccessExpression(at) || ts.isElementAccessExpression(at) || ts.isCallExpression(at) || ts.isNonNullExpression(at)) return rootOf(at.expression);
+    return null;
+}
+/** The local names a file binds to Zod by a value import (`import { z } from 'zod'`, `import * as z from 'zod/v4'`). */
+function zodBindings(sf: ts.SourceFile): ReadonlySet<string> {
+    const out = new Set<string>();
+    for (const st of sf.statements) {
+        if (!ts.isImportDeclaration(st) || !ts.isStringLiteral(st.moduleSpecifier) || !/^zod(?:\/|$)/.test(st.moduleSpecifier.text)) continue;
+        const clause = st.importClause;
+        if (!clause || clause.isTypeOnly) continue;
+        if (clause.name) out.add(clause.name.text);
+        const bindings = clause.namedBindings;
+        if (bindings && ts.isNamespaceImport(bindings)) out.add(bindings.name.text);
+        if (bindings && ts.isNamedImports(bindings)) {
+            for (const el of bindings.elements) if (!el.isTypeOnly && (el.propertyName ?? el.name).text === 'z') out.add(el.name.text);
+        }
+    }
+    return out;
 }
 
 /** The key of the property whose value is the object literal holding `node`, or null when it is not a property's value. */
@@ -151,11 +198,17 @@ function insideFilterOrWrite(node: ts.ObjectLiteralElementLike): boolean {
     return false;
 }
 
-/** Whether a property's object is passed straight to a call that is not a delegate's method (a Zod schema, a helper). */
-function argumentOfOtherCall(node: ts.ObjectLiteralElementLike): boolean {
+/**
+ * Whether a property's object is passed straight to a Zod schema builder: a call whose chain starts from a name the
+ * file imports from Zod (`z.object({ thread: z.number() })`, `….extend({ … })`), the one place a relation field's name is
+ * certainly a key of something else (round 3). Any other call — a helper, `Object.freeze`, `Prisma.validator` — may
+ * hand its object to a query, so it is no exemption.
+ */
+function argumentOfZodSchema(node: ts.ObjectLiteralElementLike, zod: ReadonlySet<string>): boolean {
     const holder = outerOf(node.parent);
-    if (!holder || !(ts.isCallExpression(holder) || ts.isNewExpression(holder))) return false;
-    return (holder.arguments ?? []).some((a) => unwrap(a) === node.parent) && !PRISMA_METHODS.has(calleeName(holder) ?? '');
+    if (!holder || !ts.isCallExpression(holder) || !holder.arguments.some((a) => unwrap(a) === node.parent)) return false;
+    const root = rootOf(holder.expression);
+    return root !== null && zod.has(root.text);
 }
 
 /**
@@ -164,13 +217,14 @@ function argumentOfOtherCall(node: ts.ObjectLiteralElementLike): boolean {
  * `orderBy`, `take`, …) or a spread — so a shape held in a constant counts as one written inline; or its value is one
  * the scanner cannot see into (a constant `commentThreads: T`, a call `threadRead(50)`, a conditional
  * `cond ? { take: 5 } : false`, a shorthand `{ comments }`), which counts unless it sits in a filter or a write, or in an
- * object handed to a call that is no delegate method. Only `false` and a plain object literal of other keys are
- * certainly no read: a permission bag (`comments: { view: true }`), a schema key (`thread: z.number()`) or a relation
- * filter (`where: { comments: { some: {} } }`) is none.
+ * object handed to a Zod schema builder. Only `false` and a plain object literal of other keys are certainly no read: a
+ * permission bag (`comments: { view: true }`), a Zod schema key (`thread: z.number()`) or a relation filter
+ * (`where: { comments: { some: {} } }`) is none. A wrapper that gives its argument back (`Object.freeze`,
+ * `Prisma.validator<T>()`) hides nothing.
  */
-function readsRelation(node: ts.PropertyAssignment | ts.ShorthandPropertyAssignment): boolean {
+function readsRelation(node: ts.PropertyAssignment | ts.ShorthandPropertyAssignment, zod: ReadonlySet<string>): boolean {
     if (READ_SHAPE_KEYS.has(holderKey(node) ?? '')) return true;
-    const opaque = () => !insideFilterOrWrite(node) && !argumentOfOtherCall(node);
+    const opaque = () => !insideFilterOrWrite(node) && !argumentOfZodSchema(node, zod);
     if (ts.isShorthandPropertyAssignment(node)) return opaque();
     const value = unwrap(node.initializer);
     if (value.kind === ts.SyntaxKind.FalseKeyword) return false;
@@ -202,14 +256,26 @@ function modelOfQuery(call: ts.CallExpression): string | null {
     return null;
 }
 
+/** The Prisma type a wrapper checks its operand against: `as T`, `satisfies T`, `Prisma.validator<T>()(…)`. */
+function wrapperType(up: ts.Node): ts.TypeNode | undefined {
+    if (ts.isAsExpression(up) || ts.isSatisfiesExpression(up)) return up.type;
+    if (ts.isCallExpression(up)) {
+        const inner = unwrap(up.expression);
+        return ts.isCallExpression(inner) ? inner.typeArguments?.[0] : undefined;
+    }
+    return undefined;
+}
+
 /**
  * The model whose fields an object literal's keys name (or whose query's arguments it is), when the scanner can say:
  * the query it is passed to, the relation it is nested under, or a Prisma type it is checked against
- * (`satisfies Prisma.StoryThreadProposalInclude`). A shape held in an untyped constant has none.
+ * (`satisfies Prisma.StoryThreadProposalInclude`, `Prisma.validator<Prisma.StoryThreadProposalInclude>()`). A shape
+ * held in an untyped constant has none.
  */
 function modelOfShape(obj: ts.Expression): string | null {
-    for (let up: ts.Node = obj.parent; up && (ts.isAsExpression(up) || ts.isSatisfiesExpression(up) || ts.isParenthesizedExpression(up)); up = up.parent) {
-        const named = ts.isParenthesizedExpression(up) ? null : modelOfTypeName(up.type);
+    for (let at: ts.Node = obj, up: ts.Node = obj.parent; up && wraps(up, at); at = up, up = up.parent) {
+        const type = wrapperType(up);
+        const named = type ? modelOfTypeName(type) : null;
         if (named) return named;
     }
     const holder = outerOf(obj);
@@ -274,9 +340,10 @@ export function namesIn(source: string, names: Names, fileName = 'x.ts'): string
     const hits: string[] = [];
     const tableRe = new RegExp(`"(${names.tables.join('|')})"`);
     const stored = storedQueries(sf);
+    const zod = zodBindings(sf);
     const visit = (node: ts.Node) => {
         if (ts.isIdentifier(node) && names.identifiers.includes(node.text)) hits.push(node.text);
-        if ((ts.isPropertyAssignment(node) || ts.isShorthandPropertyAssignment(node)) && names.relations.includes(keyOf(node.name) ?? '') && readsRelation(node)) {
+        if ((ts.isPropertyAssignment(node) || ts.isShorthandPropertyAssignment(node)) && names.relations.includes(keyOf(node.name) ?? '') && readsRelation(node, zod)) {
             const field = keyOf(node.name) ?? '';
             const hit = relationHit(ts.isObjectLiteralExpression(node.parent) ? modelOfShape(node.parent) : null, field, names, `{${field}}`);
             if (hit) hits.push(hit);
@@ -351,7 +418,7 @@ describe('the scanner sees what it should (planted sources)', () => {
         expect(namesIn('const READ = { id: true, comments: { select: { body: true } } } as const;', COMMENT_NAMES)).toEqual(['{comments}']);
         expect(namesIn("const shape = { 'commentThreads': true };", COMMENT_NAMES)).toEqual(['{commentThreads}']);
         expect(namesIn('const READ = { editorQuestion: { select: { sessionId: true } } };', QUEUE_NAMES)).toEqual(['{editorQuestion}']);
-        expect(namesIn('const p = { comments: { view: true, write: false } }; const s = z.object({ thread: z.number() });', COMMENT_NAMES)).toEqual([]);
+        expect(namesIn("import { z } from 'zod';\nconst p = { comments: { view: true, write: false } }; const s = z.object({ thread: z.number() });", COMMENT_NAMES)).toEqual([]);
         expect(namesIn('await db.book.findFirst({ where: { comments: { some: {} } } });', COMMENT_NAMES)).toEqual([]);
     });
 
@@ -379,9 +446,28 @@ describe('the scanner sees what it should (planted sources)', () => {
         expect(namesIn('const READ = { editorQuestions: shapes[0] };', QUEUE_NAMES)).toEqual(['{editorQuestions}']);
         // `false`, a permission bag, a Zod schema key, and the same opaque values in a filter, a write or an order are no read
         expect(namesIn('const READ = { comments: false, commentThreads: { view: canView } };', COMMENT_NAMES)).toEqual([]);
-        expect(namesIn('const S = z.object({ thread: z.number().int(), comments: z.array(Line) }).extend({ commentThreads: X });', COMMENT_NAMES)).toEqual([]);
+        expect(namesIn("import { z } from 'zod';\nconst S = z.object({ thread: z.number().int(), comments: z.array(Line) }).extend({ commentThreads: X });", COMMENT_NAMES)).toEqual([]);
         expect(namesIn('await db.book.findMany({ where: { comments: FILTER, thread: cond ? a : b }, orderBy: { comments: ORDER } });', COMMENT_NAMES)).toEqual([]);
         expect(namesIn('await db.book.update({ data: { comments: nested(), commentThreads: { ...WRITE } } });', COMMENT_NAMES)).toEqual([]);
+    });
+
+    it('sees through Object.freeze and Prisma.validator, and exempts only a Zod schema builder the file imports (round 3)', () => {
+        // a wrapper that gives its argument back hides nothing: the model seams freeze their constants
+        expect(namesIn('const READ = Object.freeze({ commentThreads: T }); await db.book.findFirst({ include: READ });', COMMENT_NAMES)).toEqual(['{commentThreads}']);
+        expect(namesIn('const READ = Prisma.validator<Prisma.BookInclude>()({ commentThreads: T });', COMMENT_NAMES)).toEqual(['{commentThreads}']);
+        expect(namesIn('await db.book.findFirst({ include: Object.freeze({ comments: SHAPE }) });', COMMENT_NAMES)).toEqual(['{comments}']);
+        expect(namesIn('const READ = Object.freeze({ comments: Object.freeze({ take: 5 }) });', COMMENT_NAMES)).toEqual(['{comments}']);
+        // ...and keeps the model a validator names, or the homonyms when nothing names one
+        expect(namesIn('const READ = Prisma.validator<Prisma.StoryThreadProposalInclude>()({ thread: true });', COMMENT_NAMES)).toEqual([]);
+        expect(namesIn('const READ = Prisma.validator<Prisma.CommentInclude>()({ thread: true });', COMMENT_NAMES)).toEqual(['{thread}']);
+        expect(namesIn('const READ = Object.freeze({ thread: true });', COMMENT_NAMES)).toEqual([THREAD_IN_A_CONSTANT]);
+        // any other call may hand its object to a query
+        expect(namesIn('const READ = pick({ commentThreads: T }); const R2 = new Shape({ comments: SHAPE });', COMMENT_NAMES)).toEqual(['{commentThreads}', '{comments}']);
+        // a Zod builder is exempt only when the file imports it from Zod as a value, under whatever local name
+        expect(namesIn("import { z as zod } from 'zod';\nconst S = zod.object({ thread: zod.number() });", COMMENT_NAMES)).toEqual([]);
+        expect(namesIn("import * as z from 'zod/v4';\nconst S = z.object({ comments: z.array(Line) }).partial();", COMMENT_NAMES)).toEqual([]);
+        expect(namesIn('const z = helpers; const S = z.object({ commentThreads: T });', COMMENT_NAMES)).toEqual(['{commentThreads}']);
+        expect(namesIn("import type { z } from 'zod';\nconst S = z.object({ commentThreads: T });", COMMENT_NAMES)).toEqual(['{commentThreads}']);
     });
 
     it('finds the fluent read on a stored query, and none on a stored value that is no query (round 2)', () => {

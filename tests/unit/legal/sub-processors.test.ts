@@ -46,7 +46,7 @@ describe('the sub-processor list', () => {
     });
 
     it('the model section names every other party whose own row says it receives words of a book (A-95)', () => {
-        // The section says Anthropic is the only provider that receives the writing TO WORK ON IT; a row that says another party
+        // The section says Anthropic is the only provider that receives the writing to work on it; a row that says another party
         // receives any of it (Cloudflare all of it in transit, the email provider one element name) must be named beside that
         // claim, or the page states an exclusivity its own table contradicts. A row that only says it receives none
         // ("No writing", "Never an author's writing") needs nothing. The hosting row is the operator itself, not a
@@ -60,7 +60,7 @@ describe('the sub-processor list', () => {
             .sort();
         expect(receivesWriting).toEqual(Object.keys(named).sort());
         const model = (messages.legal.subProcessors.sections as unknown as Record<string, { p1: string }>).model.p1;
-        expect(model).toMatch(/^Anthropic is the only provider that receives an author's writing to process it\./);
+        expect(model).toMatch(/^Anthropic is the only provider that receives an author's writing to work on it\./);
         for (const [id, words] of Object.entries(named)) expect([id, words.test(model)]).toEqual([id, true]);
         // ...and never understates what a party carries: one whose own row says it carries EVERY request, the writing
         // included, is said to carry all of it, never "some of it" or "part of it".
@@ -76,8 +76,11 @@ describe('the sub-processor list', () => {
     it('never says a provider receives or carries data without processing it: carrying it IS processing (round 2)', () => {
         // The list's own first paragraph says each provider below processes personal data on our behalf, and under the
         // GDPR transmitting data is processing (Cloudflare decrypts every request at its edge). A sentence saying a
-        // party carries the writing "without processing it" contradicts the page it is on. The model section draws the
-        // line by PURPOSE instead: Anthropic receives the writing to work on it, the others to deliver it.
+        // party carries the writing "without processing it" contradicts the page it is on, and so does one that sets
+        // processing apart as one party's ("the only provider that receives an author's writing to process it", beside
+        // two that deliver it). The model section draws the line by PURPOSE instead, and never says "process": Anthropic
+        // is "the only provider that receives an author's writing to work on it", the others receive it "to deliver it
+        // rather than to work on it".
         const sections = messages.legal.subProcessors.sections as unknown as Record<string, Record<string, unknown>>;
         expect(sections.list.p1).toMatch(/^Each provider below processes personal data on our behalf\b/);
         const strings: string[] = [];
@@ -87,7 +90,8 @@ describe('the sub-processor list', () => {
         };
         walk(messages.legal);
         expect(strings.filter((s) => /\bwithout\s+(?:\w+\s+){0,2}process/i.test(s))).toEqual([]);
-        expect(sections.model.p1).toMatch(/\bto deliver it rather than to work on it\b/);
+        expect(sections.model.p1).toMatch(/^Anthropic is the only provider that receives an author's writing to work on it\. Two others also receive it, to deliver it rather than to work on it:/);
+        expect(String(sections.model.p1)).not.toMatch(/process/i);
     });
 
     it('renders deterministically, and a cell never breaks the table', () => {

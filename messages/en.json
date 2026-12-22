@@ -4346,7 +4346,7 @@
                 },
                 "model": {
                     "title": "How the model provider keeps your text",
-                    "p1": "Anthropic is the only provider that receives an author's writing to process it. Two others also receive it, to deliver it rather than to work on it: Cloudflare passes all of it on in transit, as it carries every request between your browser and the service, and our email delivery provider delivers one part of it, the name of one bible entry, in the optional session reminder."
+                    "p1": "Anthropic is the only provider that receives an author's writing to work on it. Two others also receive it, to deliver it rather than to work on it: Cloudflare passes all of it on in transit, as it carries every request between your browser and the service, and our email delivery provider delivers one part of it, the name of one bible entry, in the optional session reminder."
                 },
                 "research": {
                     "title": "Web searches for research",

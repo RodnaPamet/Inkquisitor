@@ -56,10 +56,12 @@ function conditionsOf(text: string): string[] {
 }
 
 /**
- * Every way the file makes a gate advisory without deleting it: `continue-on-error`, a swallowed exit, an `if:` beyond
- * the four that gate nothing, a `shell:` or `defaults:` key (a `shell: bash {0}` drops the `-e` the runner's default
- * bash runs with; none is needed today), and a flow-style mapping (`- { name: x, if: false, run: … }`), which hides its
- * keys from every line-anchored read here.
+ * The edits KNOWN to make a gate advisory without deleting it (a list of spellings, not a proof that none other exists):
+ * `continue-on-error`, a swallowed exit, an `if:` beyond the four that gate nothing, a `shell:` or `defaults:` key (a
+ * `shell: bash {0}` drops the `-e` the runner's default bash runs with; none is needed today), a flow-style mapping
+ * (`- { name: x, if: false, run: … }`), which hides its keys from every line-anchored read here, and the side doors of
+ * `SIDE_DOORS`. A gate's own step is held exactly (`gatesNotHeld`); what it runs can still be changed from outside it,
+ * and each such door found is added to `SIDE_DOORS`.
  */
 function advisory(text: string): string[] {
     const out: string[] = [];
@@ -73,8 +75,27 @@ function advisory(text: string): string[] {
         if (/^\s*(?:- )?["']?(?:shell|defaults)["']?\s*:/.test(line)) out.push(`key: ${line.trim()}`);
         if (/(?:^\s*-|:)\s*\{/.test(line)) out.push(`flow mapping: ${line.trim()}`);
     }
+    for (const line of text.split('\n').filter((l) => !/^\s*#/.test(l))) {
+        for (const [door, re] of SIDE_DOORS) if (re.test(line)) out.push(`side door (${door}): ${line.trim()}`);
+    }
     return out;
 }
+
+/**
+ * Ways to change what a gate's command runs from OUTSIDE its step (review of round 2), each refused on any line of the
+ * file (comment lines dropped, `${{ … }}` kept, since a path or a variable can be named inside one): an npm setting from
+ * the environment (`npm_config_script_shell: /bin/true` makes every `npm test` run `true`), Node's or bash's start-up
+ * variables, Trivy's own settings (`TRIVY_EXIT_CODE`), an earlier step that rewrites a script or npm's configuration
+ * (`npm pkg set scripts.test=true`, `npm config set`, `npm set`), and a write to the runner's PATH or environment files
+ * (a stub `npm` on `$GITHUB_PATH`), or the retired workflow commands that did the same. None is used today.
+ */
+const SIDE_DOORS: ReadonlyArray<readonly [string, RegExp]> = [
+    ['npm setting', /npm_config_/i],
+    ['start-up variable', /\b(?:NODE_OPTIONS|NODE_PATH|BASH_ENV|ENV)\b\s*[:=]/],
+    ['Trivy setting', /\bTRIVY_\w+/],
+    ['npm rewrite', /\bnpm\s+(?:pkg\s+(?:set|delete)|config\s+(?:set|delete|edit)|set)\b/],
+    ['runner PATH or env', /\bGITHUB_(?:PATH|ENV)\b|::(?:add-path|set-env)\b/],
+];
 
 /** Top-level job blocks: `  <id>:` at two spaces under `jobs:`. */
 function jobsOf(text: string): Record<string, string> {
@@ -106,7 +127,8 @@ function stepsOf(job: string): string[][] {
 /**
  * Each job's gate commands, held EXACTLY (round 2): the step is its `run:` line and, at most, a `name:` — no `shell:`,
  * `if:`, `env:` or other key beside it, no block scalar, and the command byte for byte to the end of its line, so no
- * `&`, `| tee`, `!`, `|| …` or `set +o pipefail` can ride on it. Trivy's steps are `uses:` and are held below by their inputs.
+ * `&`, `| tee`, `!`, `|| …` or `set +o pipefail` can ride on it. Trivy's three steps are `uses:`, held exactly by
+ * `TRIVY_GATES`.
  */
 const GATES: Record<string, readonly string[]> = {
     lint: ['npm run lint', 'npm run lint:shell'],
@@ -119,7 +141,28 @@ const GATES: Record<string, readonly string[]> = {
     e2e: ['npm run migrate:deploy', 'npm run build', 'npm run test:e2e'],
 };
 
-/** The gates a workflow text does not hold exactly once, as `<job>: <command>`. */
+/**
+ * The Docker job's three Trivy gates, by step name and the image each scans, held EXACTLY (round 3): the step is its
+ * `- name:` line, the action pinned to a release's commit, and this `with:` block line for line (comments dropped), so
+ * no `exit-code: '0'`, narrowed severity, dropped `ignore-unfixed`, extra input or key beside them gets through.
+ */
+const TRIVY_GATES: Record<string, string> = {
+    'Gate: Trivy (CRITICAL,HIGH, fixable)': 'inkquisitor',
+    'Gate: Trivy of the inkquisitor-postgres image (CRITICAL,HIGH, fixable)': 'inkquisitor-postgres',
+    'Gate: Trivy of the inkquisitor-exporter image (CRITICAL,HIGH, fixable)': 'inkquisitor-exporter',
+};
+const trivyStep = (image: string): string[] => [
+    '        with:',
+    `          image-ref: ${image}:ci-\${{ github.sha }}`,
+    '          format: table',
+    "          exit-code: '1'",
+    '          ignore-unfixed: true',
+    '          vuln-type: os,library',
+    '          severity: CRITICAL,HIGH',
+    "          timeout: '15m'",
+];
+
+/** The gates a workflow text does not hold exactly once, as `<job>: <command>` (a Trivy gate as `docker: <step name>`). */
 function gatesNotHeld(text: string): string[] {
     const jobs = jobsOf(text);
     const out: string[] = [];
@@ -131,6 +174,16 @@ function gatesNotHeld(text: string): string[] {
                 .join('\n'),
         );
         for (const command of commands) if (keys.filter((k) => k === `        run: ${command}`).length !== 1) out.push(`${id}: ${command}`);
+    }
+    const docker = stepsOf(jobs.docker ?? '');
+    for (const [name, image] of Object.entries(TRIVY_GATES)) {
+        const held = docker.filter(
+            (step) =>
+                step[0] === `      - name: '${name}'` &&
+                /^ {8}uses: aquasecurity\/trivy-action@[0-9a-f]{40} # v\d+\.\d+\.\d+$/.test(step[1] ?? '') &&
+                JSON.stringify(step.slice(2)) === JSON.stringify(trivyStep(image)),
+        );
+        if (held.length !== 1 || docker.filter((step) => step[0].includes(name)).length !== 1) out.push(`docker: ${name}`);
     }
     return out;
 }
@@ -217,7 +270,7 @@ describe('.github/workflows/ci.yml', () => {
         }
     });
 
-    it('no gate can be made advisory: no continue-on-error, no swallowed exit, no shell or defaults, no flow step, and no `if:` beyond the four that gate nothing', () => {
+    it('makes no step advisory by any spelling it knows of: no continue-on-error, no swallowed exit, no shell or defaults, no flow step, no side door, and no `if:` beyond the four that gate nothing', () => {
         expect(conditionsOf(ci)).toEqual(ALLOWED_CONDITIONS);
         expect(advisory(ci)).toEqual([]);
     });
@@ -227,9 +280,18 @@ describe('.github/workflows/ci.yml', () => {
         expect(gatesNotHeld(ci)).toEqual([]);
     });
 
+    it('holds each of the three Trivy gates exactly, by its step (round 3)', () => {
+        // The three named steps are every Trivy step the job has, so none is held by another's lines.
+        const trivy = stepsOf(all.docker).filter((step) => step.some((l) => /uses: aquasecurity\/trivy-action@/.test(l)));
+        expect(trivy.map((step) => step[0])).toEqual(Object.keys(TRIVY_GATES).map((name) => `      - name: '${name}'`));
+        expect(gatesNotHeld(ci).filter((g) => g.startsWith('docker: Gate: Trivy'))).toEqual([]);
+    });
+
     it('catches each one-line edit that would make a gate advisory, in a copy of the real file (round 2)', () => {
         const unit = '      - name: Unit tests\n        run: npm test -- --ci\n';
         expect(ci).toContain(unit);
+        const exporterTrivy = ci.slice(ci.indexOf("      - name: 'Gate: Trivy of the inkquisitor-exporter image"), ci.indexOf("          timeout: '15m'", ci.indexOf('Gate: Trivy of the inkquisitor-exporter image')));
+        expect(exporterTrivy).toMatch(/exit-code: '1'\n[\s\S]*ignore-unfixed: true\n[\s\S]*severity: CRITICAL,HIGH\n$/);
         const planted: ReadonlyArray<readonly [string, string, { gate: boolean; advisory: boolean }]> = [
             ['backgrounded', ci.replace(unit, '      - name: Unit tests\n        run: npm test -- --ci &\n'), { gate: true, advisory: true }],
             ['pipefail off and piped', ci.replace(unit, '      - name: Unit tests\n        run: set +o pipefail; npm test -- --ci | tee t.log\n'), { gate: true, advisory: true }],
@@ -244,6 +306,15 @@ describe('.github/workflows/ci.yml', () => {
             ['a single-quoted if', ci.replace(unit, `${unit}        'if': false\n`), { gate: true, advisory: true }],
             ['a flow-style step', ci.replace(unit, '      - { name: Unit tests, if: false, run: npm test -- --ci }\n'), { gate: true, advisory: true }],
             ['a swallow on a non-gate step', ci.replace('run: bash scripts/fetch-bubblewrap.sh .tools/bubblewrap\n', 'run: bash scripts/fetch-bubblewrap.sh .tools/bubblewrap || true\n'), { gate: false, advisory: true }],
+            // round 3: a Trivy gate's inputs, and the side doors that change what a gate runs from outside its step
+            ["the exporter's Trivy exit-code '0'", ci.replace(exporterTrivy, exporterTrivy.replace("exit-code: '1'", "exit-code: '0'")), { gate: true, advisory: false }],
+            ["the exporter's Trivy severity narrowed", ci.replace(exporterTrivy, exporterTrivy.replace('severity: CRITICAL,HIGH', 'severity: CRITICAL')), { gate: true, advisory: false }],
+            ["the exporter's Trivy ignore-unfixed dropped", ci.replace(exporterTrivy, exporterTrivy.replace('          ignore-unfixed: true\n', '')), { gate: true, advisory: false }],
+            ["a skip-dirs input on the app's Trivy", ci.replace("          image-ref: inkquisitor:ci-${{ github.sha }}\n", "          image-ref: inkquisitor:ci-${{ github.sha }}\n          skip-dirs: /app\n"), { gate: true, advisory: false }],
+            ['a job-level npm setting', ci.replace('\n    timeout-minutes: 15\n    steps:\n', '\n    timeout-minutes: 15\n    env:\n      npm_config_script_shell: /bin/true\n    steps:\n'), { gate: false, advisory: true }],
+            ['an earlier step rewriting the test script', ci.replace(unit, `      - run: npm pkg set scripts.test=true\n${unit}`), { gate: false, advisory: true }],
+            ['a stub npm put first on the PATH', ci.replace(unit, `      - run: mkdir -p .stub && printf '#!/bin/sh\\n' > .stub/npm && chmod +x .stub/npm && echo "$PWD/.stub" >> "$GITHUB_PATH"\n${unit}`), { gate: false, advisory: true }],
+            ['a Trivy setting from the environment', ci.replace("\n    timeout-minutes: 30\n    steps:\n", "\n    timeout-minutes: 30\n    env:\n      TRIVY_EXIT_CODE: '0'\n    steps:\n"), { gate: false, advisory: true }],
         ];
         for (const [what, text, caught] of planted) {
             expect([what, text === ci]).toEqual([what, false]);

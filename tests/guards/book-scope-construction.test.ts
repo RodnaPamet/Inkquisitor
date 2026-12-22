@@ -111,7 +111,10 @@ const MODULE_TOP_LEVEL = '<module top level>';
 /**
  * The top-level declarations of a module that lead to one of `fns`: the listed functions, and every top-level function
  * or `const` of the same file that names one of them (a call, or the function handed on as a value), to a fixed point.
- * Code at the module's top level that names one counts as `MODULE_TOP_LEVEL` (it would run on import).
+ * Code at the module's top level that names one counts as `MODULE_TOP_LEVEL` (it would run on import), and so does the
+ * module's DEFAULT export, in every spelling (`export default job`, `export { job as default }`,
+ * `export default function job(…)`): an importer names a default as it likes, so the job's name need never appear in
+ * the code that reaches it, and a request that reaches the file is taken to reach it.
  */
 export function sameFileCarriers(source: string, fns: readonly string[], fileName = 'x.ts'): string[] {
     const sf = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, fileName.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
@@ -125,13 +128,21 @@ export function sameFileCarriers(source: string, fns: readonly string[], fileNam
         return out;
     };
     const declared = new Map<string, Set<string>>();
+    const isDefault = (st: ts.Statement): boolean => (ts.canHaveModifiers(st) ? ts.getModifiers(st) ?? [] : []).some((m) => m.kind === ts.SyntaxKind.DefaultKeyword);
     for (const st of sf.statements) {
-        if ((ts.isFunctionDeclaration(st) || ts.isClassDeclaration(st)) && st.name) declared.set(st.name.text, names(st));
-        else if (ts.isExportDeclaration(st)) {
+        if ((ts.isFunctionDeclaration(st) || ts.isClassDeclaration(st)) && st.name) {
+            declared.set(st.name.text, names(st));
+            // `export default function job(…)` (round 3): the module's top level carries it, as for `export default job`.
+            if (isDefault(st)) {
+                const top = declared.get(MODULE_TOP_LEVEL) ?? new Set<string>();
+                top.add(st.name.text);
+                declared.set(MODULE_TOP_LEVEL, top);
+            }
+        } else if (ts.isExportDeclaration(st)) {
             // `export { job }` names, it runs nothing: its importers are judged by name. But an ALIAS is a new name for
             // it (`export { job as startNow }`, round 2), which an importer spells and the job's name never appears in:
             // the exported name carries whatever its local one does. A default (`export { job as default }`) is named
-            // by its importers as they like, so it counts as the module's top level, as `export default job` does.
+            // by its importers as they like, so it counts as the module's top level (see the docstring above).
             if (st.moduleSpecifier || !st.exportClause || !ts.isNamedExports(st.exportClause)) continue;
             for (const spec of st.exportClause.elements) {
                 const local = (spec.propertyName ?? spec.name).text;
@@ -211,4 +222,17 @@ it('an export alias carries the job function it renames, and a plain or unrelate
     expect(sameFileCarriers(`${job}\nexport { executeStressTest as default };`, ['executeStressTest'])).toEqual([MODULE_TOP_LEVEL, 'executeStressTest'].sort());
     // `export { executeStressTest }` and a re-export from elsewhere add no name
     expect(sameFileCarriers(`${job}\nexport { executeStressTest, other };\nexport { x as y } from './z';`, ['executeStressTest'])).toEqual(['executeStressTest']);
+});
+
+it('a default export in every spelling is the module\'s top level when it carries a job function (planted sources, round 3)', () => {
+    const job = 'export default async function executeStressTest(p) { return runInWorkspaceContext(jobScope(p.workspaceId), () => 1); }';
+    expect(sameFileCarriers(job, ['executeStressTest'])).toEqual([MODULE_TOP_LEVEL, 'executeStressTest'].sort());
+    // a default class or function that only CALLS the job carries it too
+    const viaClass = 'function executeStressTest(p) { return jobScope(p); }\nexport default class Runner { go(p) { return executeStressTest(p); } }';
+    expect(sameFileCarriers(viaClass, ['executeStressTest'])).toEqual([MODULE_TOP_LEVEL, 'Runner', 'executeStressTest'].sort());
+    // an anonymous default that calls it, and `export default job`, are the top level already
+    expect(sameFileCarriers('function job(p) { return jobScope(p); }\nexport default function (p) { return job(p); }', ['job'])).toEqual([MODULE_TOP_LEVEL, 'job'].sort());
+    expect(sameFileCarriers('function job(p) { return jobScope(p); }\nexport default job;', ['job'])).toEqual([MODULE_TOP_LEVEL, 'job'].sort());
+    // ...and a default that carries nothing, or a plain named export of the job, adds no top level
+    expect(sameFileCarriers('export function job(p) { return jobScope(p); }\nexport default function other() { return 2; }', ['job'])).toEqual(['job']);
 });
