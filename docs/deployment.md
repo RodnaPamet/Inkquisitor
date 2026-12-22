@@ -256,8 +256,8 @@ source upload, a research attachment and a manuscript import are read in the web
 threads of it, so their memory is the web container's, beside its V8 heap and Node's memory outside it. Each upload is
 admitted before its route reads it: one at a time a workspace, and four in the process as long as their sizes, each
 counted twice, stay within 80 MB (a further one is refused at once, "another file is being read just now"). Twice,
-because Next has already gathered the upload before the route runs (below) and the route copies it into a buffer of its
-own. Beside those, two small uploads (2 MB or less, such as a Markdown manuscript or a research note) have places and 8
+because the route copies the upload into a buffer of its own as it arrives, and the pieces it arrived in are freed only
+when the runtime next collects them. Beside those, two small uploads (2 MB or less, such as a Markdown manuscript or a research note) have places and 8
 MB of their own that no larger upload can take, so slow large uploads from other accounts never refuse a small one; a
 small upload uses the main places only once its own are full. One PDF, Word or EPUB read runs at a time and two may
 wait; plain text and Markdown are read in a small pool of their own, so they never wait behind those. The readers'
@@ -270,15 +270,18 @@ ClamAV; keeping the Word reader's bound, as the same decision required, took 192
 larger and the owner is asked to confirm the web's and the worker's. ClamAV's 2176m needs no confirming: owner decision
 9 accepted it, with the reload that fits inside it.
 
-**What the web container's budget cannot count.** Under `next start`, Next copies the body of every request the proxy
-runs for that is not a GET (every path but the static assets) before the proxy or the route runs, and holds all of it
-until it has arrived, up to `experimental.proxyClientMaxBodySize` in `next.config.mjs` (21 MiB: the largest body a route
-accepts, 20 MiB, and a margin; Caddy's own limit on the VM is 25 MB). So a body that is arriving, or one a route
-refused, sits in the web container's memory whatever the application does, signed in or not, and how many can arrive at
-once is bounded only by the connections the edge lets through. A refusal from the proxy would not shorten that either:
-Next waits for the whole copied body to arrive whatever the proxy answers, before it sends the answer. The admission
-above bounds what the readers hold, not the arrivals. Bounding those is a change to where uploads are routed (outside
-the proxy's matcher, so Next does not copy them) or a connection limit at the edge, and it is open below.
+**What the web container's budget cannot count, and what it no longer has to** (owner decision 10, 2026-12-22). Under
+`next start`, Next copies the body of every request the proxy runs for that is not a GET, before the proxy or the route
+runs, and holds all of it until it has arrived. The routes that read a large body (a source upload, a research
+attachment, a manuscript import and its preview, a bible bundle or concept-note import, an export cover) are outside
+the proxy, so Next copies nothing of theirs: the route admits an upload, or refuses it, as soon as the request's head
+has arrived, before its first byte is read, and a refused upload's body is never gathered. Each of those routes keeps
+its own checks (the session and the membership in the database, of which the proxy's workspace gate was only a
+pre-filter; the permission; the cross-origin check; the mutation rate limit, which was always the route's) and
+supplies its own request id, and `next.config.mjs` gives its answers the security headers with a fixed policy. Every other route reads at most a 2 MiB JSON body, so Next's copy is
+now limited to 3 MiB (`experimental.proxyClientMaxBodySize`, where it was 21 MiB); what still sits outside the sum
+above is that copy, 3 MiB at most per request arriving at a path the proxy runs for, as many as the edge lets
+connect at once.
 
 ### Deploying on the Mac Mini
 
@@ -627,7 +630,9 @@ Each has a conservative default in the repository, behind a named constant or a 
 recommendation is what 7.4 would choose. Answered on 2026-12-11 and no longer listed: the Mac Mini's memory (16 GB;
 "Memory"), where it is (Bulgaria, EU; the hosting line names no premises), the pre-migration dump (yes; above) and
 `www` (a Cloudflare redirect rule; "The tunnel"). Answered on 2026-12-22: ClamAV's concurrent signature reload on the
-Mac Mini (off, through a mounted `clamd.conf`; owner decision 9, "Memory").
+Mac Mini (off, through a mounted `clamd.conf`; owner decision 9, "Memory"), and bounding the uploads that arrive at
+once (the upload routes are outside the proxy, so Next no longer copies their bodies, and every other body it copies is
+held to 3 MiB; owner decision 10, "Memory").
 
 | Question | Options | Default now | Recommendation |
 | --- | --- | --- | --- |
@@ -635,7 +640,6 @@ Mac Mini (off, through a mounted `clamd.conf`; owner decision 9, "Memory").
 | VM size (later) | 8 vCPU / 32 GB (both stacks); 4 vCPU / 16 GB with staging stopped when idle | none | 8 vCPU, 32 GB, 160 GB SSD: two projects' limits (14,656 MB each) and Caddy's (256 MB) add to 29,568 MB, about 28.9 GB, leaving about 3 GB for the host |
 | The Mac Mini's web and worker caps (decision 4; ClamAV's 2176m was accepted with decision 9) | the figures decision 4 named (about 1952m for the web, and about 420 MB from the worker and ClamAV together), which do not hold the Word reader's 512 / 768 MB bound; the applied ones | web 2112m, worker 1088m ("Memory") | confirm the applied web and worker figures: the decision's own Word-reader bound needs them |
 | freshclam's test load beside clamd's engine on the Mac Mini | `TestDatabases` on (the image's default: each downloaded database is loaded once in freshclam's own process, in the clamav container, while clamd holds its engine); off, through `FRESHCLAM_CONF_TestDatabases=no` or a mounted `freshclam.conf` (a database that loads badly then reaches clamd untested) | on | read the day's real `memory.peak` after a signature update on the Mac Mini ("Memory"); if it nears 2176m, turn the test load off there |
-| Bounding the uploads that arrive at once | uploads routed outside the proxy's matcher, so Next does not copy their bodies and the admission comes before their first byte (a change to the security proxy and to where five routes live); a connection limit at the edge; neither | neither: each arriving body is bounded at 21 MiB, their number by connections only ("Memory") | route uploads outside the proxy, reviewed as the security change it is |
 | Backup retention (once on) | 14, 35, 90 days off-site | 35 days, which is also the maximum `backup.sh` accepts | 35 (decided, D47): the privacy policy names it |
 | Off-site storage (once on) | any S3-compatible provider in the EU | none named; `BACKUP_REMOTE` is the operator's | an EU provider different from the host's, with object lock or versioning on the bucket |
 | The query-embedding latency budget | `EMBED_QUERY_P95_BUDGET_MS` | 300 ms | keep, and revisit once the calibration report has a real p95 from the Mac Mini |

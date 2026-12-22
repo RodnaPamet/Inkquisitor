@@ -33,7 +33,11 @@ import type { RateLimitConfig } from '@/lib/security/rate-limit';
  * only (`@/lib/observability/safe-error`).
  */
 
-/** The id the proxy stamped, if it has the safe shape, else a new one. */
+/**
+ * The request's id: the one the proxy stamped (or, on an upload route, which the proxy does not run for, the caller's
+ * own: owner decision 10) when it has the safe shape, else a new one. The wrapper SUPPLIES it either way: it is on the
+ * response, on every log line and span of the request, and the route's context reads it (`src/app-layer/context.ts`).
+ */
 const REQUEST_ID_SHAPE = /^[A-Za-z0-9._:-]{1,128}$/;
 /**
  * A 429's `Retry-After`, in whole seconds (at least 1), from what the refusal says about when to come back:
@@ -137,7 +141,8 @@ type ApiRouteHandler<Context> = (req: NextRequest, ctx: Context) => Promise<Next
  * into standardized ApiErrorResponse JSON payloads.
  *
  * Also provides:
- * - x-request-id for correlation tracking
+ * - x-request-id for correlation tracking, supplied when the request carries
+ *   none (an upload route, which the proxy does not run for)
  * - Observability request context (AsyncLocalStorage)
  * - Structured request lifecycle logs (start/end/error) via Pino
  * - OpenTelemetry root span (api.request) with HTTP attributes

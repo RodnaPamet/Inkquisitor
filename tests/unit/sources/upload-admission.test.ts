@@ -1,7 +1,7 @@
 /**
  * Admitting an upload before its route reads it (the A-40 review and its second and third rounds): one in flight a
  * workspace, `UPLOADS_IN_FLIGHT_MAX` a process and `UPLOAD_MEMORY_MAX_BYTES` charged (each upload at twice its declared
- * size: the body Next gathered before the route ran, and the buffer the route copies it into), and beside those a reserve
+ * size: the buffer the route copies it into, and the chunks it arrived in, freed only when collected), and beside those a reserve
  * of places and memory only a small upload (at most `SMALL_UPLOAD_MAX_BYTES` declared) is charged against, each held to
  * the end of its read, so the web container's memory budget can count them and accounts sending slow uploads cannot hold
  * every author's reader. Past every bound open to it an upload is refused at once, its body unread by the route, with the
@@ -125,7 +125,7 @@ describe('admitting an upload (the A-40 review)', () => {
 
     it('charges each upload twice its declared size (the bound, when it declares none), and refuses one whose charge would pass UPLOAD_MEMORY_MAX_BYTES, at once, unread', async () => {
         const held = gate();
-        // Two uploads at the bound, declared, fill the memory: each is held twice (Next's copy and the route's).
+        // Two uploads at the bound, declared, fill the memory: each is held twice (the route's buffer and the chunks it came in).
         const big = new Uint8Array(SOURCE_UPLOAD_MAX_BYTES);
         expect(2 * UPLOAD_COPIES * SOURCE_UPLOAD_MAX_BYTES).toBe(UPLOAD_MEMORY_MAX_BYTES);
         const running = [withSourceUpload(upload(big).req, 'ws-1', () => held.wait), withSourceUpload(upload(big).req, 'ws-2', () => held.wait)];

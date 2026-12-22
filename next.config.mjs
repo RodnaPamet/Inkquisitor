@@ -9,8 +9,9 @@ import createNextIntlPlugin from 'next-intl/plugin';
  * Security headers (Phase 0.H). The proxy (src/proxy.ts) stamps the
  * content-security policy, with a per-request nonce, and the headers in
  * `SECURITY_HEADERS` (src/lib/security/csp.ts) on every response except the
- * static assets, which it does not run for. `headers()` below gives those
- * assets the same set with a policy of their own (`STATIC_ASSET_CSP`). The
+ * static assets and the upload routes, which it does not run for. `headers()`
+ * below gives those the same set with a policy of their own
+ * (`STATIC_ASSET_CSP`, `UPLOAD_ROUTE_CSP`). The
  * list is repeated rather than imported because this file is loaded at run
  * time from an image that carries no TypeScript source;
  * tests/e2e/security-headers.spec.ts checks both copies on real responses.
@@ -42,23 +43,29 @@ import createNextIntlPlugin from 'next-intl/plugin';
  * worker's chunk is therefore left out of that splitting, whole.
  * `scripts/check-build.js` fails a build where it is not.
  *
- * THE PROXY'S COPY OF A REQUEST BODY (the A-40 review's second round). Under `next start`, Next 16 clones the body of
- * every request the proxy runs for that is not a GET or a HEAD (every path but the static assets), before the proxy runs
- * and whether or not anything reads it, and holds the whole body until it has arrived: the route reads that copy. Past
- * `experimental.proxyClientMaxBodySize` it drops the rest and the route gets a body CUT SHORT (Next's default is 10 MiB,
- * which cut every source upload, research attachment and bundle import between 10 and 20 MiB). So the limit is the
- * largest body any route accepts and a margin past it (`PROXY_CLIENT_MAX_BODY_BYTES`, at most Caddy's
- * `request_body max_size`): a body past a route's own bound is still refused by that route, and a body cut short is
- * refused by `readBoundedBytes` (BODY_INCOMPLETE), never read as a shorter file.
- * tests/unit/platform/proxy-body-clone.test.ts holds both halves and runs Next's own clone over a real socket.
+ * THE PROXY'S COPY OF A REQUEST BODY (the A-40 review's second round; owner decision 10). Under `next start`, Next 16
+ * clones the body of every request the proxy runs for that is not a GET or a HEAD, before the proxy runs and whether or
+ * not anything reads it, and holds the whole body until it has arrived: the route reads that copy. Past
+ * `experimental.proxyClientMaxBodySize` it drops the rest and the route gets a body CUT SHORT. So the routes that read
+ * a LARGE body (a source upload, a research attachment, a manuscript import and its preview, a bible bundle or concept
+ * note import, an export cover) are outside the proxy's matcher (src/proxy.ts): Next never copies their bodies, the
+ * route admits an upload before its first byte is read, and a refused one is never gathered. `headers()` below gives
+ * those paths the security headers with a policy of their own (`UPLOAD_ROUTE_HEADERS`), as it does the static assets.
+ * Every other route's body is JSON within `JSON_BODY_MAX_BYTES` (2 MiB) or smaller, so the limit is that and a margin
+ * (`PROXY_CLIENT_MAX_BODY_BYTES`), which is also the most any arriving body to a proxied path holds before its route
+ * runs: a body past a route's own bound is still refused by that route, and a body cut short is refused by
+ * `readBoundedBytes` (BODY_INCOMPLETE), never read as a shorter body.
+ * tests/unit/platform/proxy-body-clone.test.ts holds both halves and runs Next's own clone over a real socket;
+ * tests/unit/platform/proxy-matcher.test.ts holds the partition, with the upload routes found by what they call.
  */
 
 /**
- * The most of a request body Next's proxy clone holds: the largest body a route accepts (20 MiB: a source upload, a
- * research attachment, a manuscript import, a bible bundle) and one MiB past it, more than one socket read, so a body
- * longer than a route's bound always reaches the route longer than that bound (a 413), never cut to within it.
+ * The most of a request body Next's proxy clone holds: the largest body a route the proxy runs for accepts (2 MiB, a
+ * JSON body: `JSON_BODY_MAX_BYTES`; the upload routes are outside the proxy) and one MiB past it, more than one socket
+ * read, so a body longer than a route's bound always reaches the route longer than that bound (a 413), never cut to
+ * within it. Next's own default is 10 MiB; this is lower so a body arriving at any proxied path holds at most this.
  */
-const PROXY_CLIENT_MAX_BODY_BYTES = 21 * 1024 * 1024;
+const PROXY_CLIENT_MAX_BODY_BYTES = 3 * 1024 * 1024;
 
 /** The static assets' headers; `headers()` below. */
 const STATIC_ASSET_HEADERS = [
@@ -74,6 +81,38 @@ const STATIC_ASSET_HEADERS = [
     ...(process.env.NODE_ENV === 'production'
         ? [{ key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' }]
         : []),
+];
+
+/**
+ * The upload routes' headers (owner decision 10): the static assets' list with a policy of the upload routes' own,
+ * `UPLOAD_ROUTE_CSP` in src/lib/security/csp.ts (a JSON answer loads nothing). The rest of the list is the proxy's
+ * `SECURITY_HEADERS` and, in production, HSTS, as on every other response.
+ */
+const UPLOAD_ROUTE_HEADERS = [
+    { key: 'Content-Security-Policy', value: "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'" },
+    ...STATIC_ASSET_HEADERS.filter((h) => h.key !== 'Content-Security-Policy'),
+];
+
+/**
+ * One dynamic segment of an upload route's path: a workspace slug or a record id. Letters, digits and hyphens only, so
+ * a path matched here has one spelling: no `%`, `.`, `_` or `\` (src/proxy.ts excludes exactly the same paths).
+ */
+const UPLOAD_SEGMENT = '[0-9A-Za-z-]+';
+
+/**
+ * The routes that read a large body, which the proxy does not run for (src/proxy.ts's matcher excludes exactly these).
+ * tests/unit/platform/proxy-matcher.test.ts finds them by what they call and fails when a route reading a large body is
+ * missing here or a path here serves anything else.
+ */
+const UPLOAD_ROUTE_SOURCES = [
+    `/api/w/:workspaceSlug(${UPLOAD_SEGMENT})/books/:bookId(${UPLOAD_SEGMENT})/sources/upload`,
+    `/api/w/:workspaceSlug(${UPLOAD_SEGMENT})/series/sources/upload`,
+    `/api/w/:workspaceSlug(${UPLOAD_SEGMENT})/books/:bookId(${UPLOAD_SEGMENT})/manuscript/import`,
+    `/api/w/:workspaceSlug(${UPLOAD_SEGMENT})/books/:bookId(${UPLOAD_SEGMENT})/manuscript/import/preview`,
+    `/api/w/:workspaceSlug(${UPLOAD_SEGMENT})/books/:bookId(${UPLOAD_SEGMENT})/research/briefs/:briefId(${UPLOAD_SEGMENT})/sources`,
+    `/api/w/:workspaceSlug(${UPLOAD_SEGMENT})/books/:bookId(${UPLOAD_SEGMENT})/import/bundle`,
+    `/api/w/:workspaceSlug(${UPLOAD_SEGMENT})/books/:bookId(${UPLOAD_SEGMENT})/import/concept-note`,
+    `/api/w/:workspaceSlug(${UPLOAD_SEGMENT})/books/:bookId(${UPLOAD_SEGMENT})/exports/cover`,
 ];
 
 /** The layout worker's chunk name: its constructor's `name` (src/lib/canvas/auto-layout-worker-factory.ts). */
@@ -101,6 +140,8 @@ const nextConfig = {
             // is the proxy's), and the optimiser's own path.
             { source: '/_next/static/:path+', headers: STATIC_ASSET_HEADERS },
             { source: '/_next/image', headers: STATIC_ASSET_HEADERS },
+            // Exactly the upload routes the matcher skips (owner decision 10).
+            ...UPLOAD_ROUTE_SOURCES.map((source) => ({ source, headers: UPLOAD_ROUTE_HEADERS })),
         ];
     },
     reactStrictMode: true,

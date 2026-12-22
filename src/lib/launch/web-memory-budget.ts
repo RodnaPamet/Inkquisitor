@@ -12,10 +12,10 @@
  *       the memory the uploads in flight may hold (`UPLOAD_MEMORY_IN_ALL_BYTES`, `src/lib/sources/upload-admission.ts`:
  *       the main charge, `UPLOAD_MEMORY_MAX_BYTES`, and the small-upload reserve beside it, `SMALL_UPLOAD_RESERVE_BYTES`):
  *       each upload, from its admission to the end of its read (scanned, waiting for a reader, being read), is charged
- *       `UPLOAD_COPIES` (two) times its declared size, because Next has gathered the body before the route runs (the
- *       proxy's copy, next.config.mjs) and the route copies it into one buffer of its own, and only the collector frees
- *       the first; the admission refuses an upload whose charge would pass what is open to it (the review: uploads being
- *       scanned were counted nowhere, and then counted once while held twice)
+ *       `UPLOAD_COPIES` (two) times its declared size, because the route copies the chunks the body arrives in into
+ *       one buffer of its own and only the collector frees the chunks; the admission refuses an upload whose charge
+ *       would pass what is open to it (the review: uploads being scanned were counted nowhere, and then counted once
+ *       while held twice)
  *     + for each read that may run at once in the worker's pool (`PARSE_WORKERS_MAX`), the larger of its worker at
  *       its worst and an archive's inflated entries. A DOCX's entries are MOVED to its worker (`readZipPaced` gives
  *       each a buffer of its own, `docx-text.ts` transfers it), so the worker's bound counts them and the web thread
@@ -28,13 +28,13 @@
  * fit that does not exist (the review's finding against the first version of this budget, which counted the workers
  * and the heap only).
  *
- * WHAT IT DOES NOT COUNT, AND WHY IT CANNOT (the second round). Next 16 gathers the body of every non-GET request its
- * proxy runs for before any of this code runs, up to `experimental.proxyClientMaxBodySize` (21 MiB, next.config.mjs),
- * and holds it until the request ends: a body arriving, or one the admission refused, is in this container's memory
- * whatever the application does, and how many may arrive at once is bounded only by the connections the edge passes
- * (Caddy on the VM, Cloudflare's tunnel on the Mac Mini). The sum above is therefore what the READERS hold, at their
- * worst; bounding the arrivals is a change to where uploads are routed (outside the proxy's matcher, so Next does not
- * copy them) or to the edge, and is named in docs/deployment.md, "Memory", as the open question it is.
+ * WHAT IT DOES NOT COUNT (the second round; owner decision 10). Next 16 gathers the body of every non-GET request its
+ * proxy runs for before any of this code runs, and holds it until the request ends. The upload routes are outside the
+ * proxy's matcher (src/proxy.ts), so no upload is held before its admission, and a refused one is never read. Every
+ * other path's body is still gathered, at most `experimental.proxyClientMaxBodySize` (3 MiB, next.config.mjs: every
+ * such route reads at most 2 MiB) each, whatever the application does, and how many may arrive at once is bounded only
+ * by the connections the edge passes (Caddy on the VM, Cloudflare's tunnel on the Mac Mini): that is outside the sum,
+ * as docs/deployment.md, "Memory", says.
  *
  * The launch checklist's `web-memory` gate judges it from the compose files AS COMMITTED (`repo-facts.ts`); the readers'
  * bounds are this code's. Pure but for the constants it imports.

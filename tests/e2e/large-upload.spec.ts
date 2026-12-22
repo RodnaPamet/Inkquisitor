@@ -1,13 +1,17 @@
 import { randomBytes } from 'node:crypto';
+import http from 'node:http';
 import { expect, test } from '@playwright/test';
 import { strToU8, zipSync } from 'fflate';
+import { UPLOAD_ROUTE_TEMPLATES, uploadPathOf } from './upload-paths';
 
 /**
- * A file past Next's default proxy body limit reaches its route whole, through the production build (the A-40
- * review's second round). Under `next start` the route reads the proxy's copy of a request body, which Next cuts at
- * `experimental.proxyClientMaxBodySize` (next.config.mjs; 10 MiB by default): a source upload of 15 MB, well inside
- * its own 20 MB bound, used to reach the reader cut at 10 MiB and be refused as a malformed archive. Requests only (the
- * test sign-in over HTTP, as the load harness signs in), no browser.
+ * A large upload through the production build (the A-40 review's second round; owner decision 10). Under `next start`
+ * Next copies the body of every non-GET request the proxy runs for before the proxy or the route runs, holding all of
+ * it until it has arrived, and cuts it at `experimental.proxyClientMaxBodySize` (next.config.mjs): a source upload of
+ * 15 MB, well inside its own 20 MB bound, once reached the reader cut at 10 MiB and was refused as a malformed archive.
+ * The upload routes are now outside the proxy (src/proxy.ts), so Next copies nothing: a 15 MB upload reaches the reader
+ * whole, and an upload route answers (here, refuses a request with no session) before its body has arrived. Requests
+ * only (the test sign-in over HTTP, as the load harness signs in), no browser.
  */
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -27,7 +31,7 @@ function largeDocx(size: number): Buffer {
     );
 }
 
-test('a 15 MB source upload reaches the reader whole, not cut at Next’s default proxy body limit', async ({ request }, testInfo) => {
+test('a 15 MB source upload reaches the reader whole, not cut by a proxy copy', async ({ request }, testInfo) => {
     test.setTimeout(120_000);
     const origin = String(testInfo.project.use.baseURL);
     const email = `large-upload-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}@example.test`;
@@ -43,7 +47,7 @@ test('a 15 MB source upload reaches the reader whole, not cut at Next’s defaul
 
     const file = largeDocx(15 * 1024 * 1024);
     expect(file.byteLength).toBeGreaterThan(15 * 1024 * 1024);
-    const res = await request.post(`/api/w/${slug}/books/${book.book.id}/sources`, {
+    const res = await request.post(`/api/w/${slug}/books/${book.book.id}/sources/upload`, {
         data: file,
         headers: { 'content-type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'x-source-filename': 'long-draft.docx' },
     });
@@ -51,4 +55,38 @@ test('a 15 MB source upload reaches the reader whole, not cut at Next’s defaul
     expect([res.status(), res.status() === 201 ? null : await res.text()]).toEqual([201, null]);
     const { source } = (await res.json()) as { source: { filename: string; format: string; byteLength: number; chunkCount: number } };
     expect(source).toMatchObject({ filename: 'long-draft.docx', format: 'DOCX', byteLength: file.byteLength, chunkCount: 1 });
+});
+
+/**
+ * Declare `size` bytes, send the first 64 KiB, and wait for the answer WITHOUT sending the rest: only a route that ran
+ * before the body arrived can answer. Behind the proxy's copy no answer comes (Next waits for the whole body first),
+ * so after `waitMs` the request is given up and the test fails, naming the path.
+ */
+function firstChunkThenAnswer(origin: string, path: string, size: number, waitMs: number): Promise<{ status: number; headers: http.IncomingHttpHeaders }> {
+    const url = new URL(path, origin);
+    return new Promise((resolve, reject) => {
+        const req = http.request({ host: url.hostname, port: url.port, method: 'POST', path: url.pathname, headers: { 'content-type': 'application/octet-stream', 'content-length': String(size), connection: 'close' } }, (res) => {
+            clearTimeout(timer);
+            res.resume();
+            resolve({ status: res.statusCode ?? 0, headers: res.headers });
+            req.destroy();
+        });
+        req.on('error', () => undefined);
+        const timer = setTimeout(() => {
+            req.destroy();
+            reject(new Error(`no answer from ${path} while its body was incomplete: Next held the request until its body arrived`));
+        }, waitMs);
+        req.write(Buffer.alloc(64 * 1024, 1));
+    });
+}
+
+test('every upload route answers before its body has arrived: Next does not copy it first (owner decision 10)', async ({ baseURL }) => {
+    test.setTimeout(120_000);
+    const origin = String(baseURL);
+    for (const template of UPLOAD_ROUTE_TEMPLATES) {
+        const path = uploadPathOf(template, { workspaceSlug: 'workspace-3fa9c1' });
+        // No session: the route's own check refuses it (the proxy, which used to, does not run for it).
+        const answer = await firstChunkThenAnswer(origin, path, 15 * 1024 * 1024, 20_000);
+        expect([path, answer.status, typeof answer.headers['x-request-id']]).toEqual([path, 401, 'string']);
+    }
 });

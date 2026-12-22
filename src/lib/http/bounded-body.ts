@@ -15,10 +15,11 @@
  *
  * A body that ends before its declared length is refused 400 (`BAD_REQUEST`,
  * reason `BODY_INCOMPLETE`), never read as the shorter body it became: under
- * `next start` the route reads the proxy's copy of the body, which Next cuts at
- * `experimental.proxyClientMaxBodySize` (next.config.mjs), and Node never ends a
- * body of a declared length early otherwise (a client that stops sending aborts
- * the request).
+ * `next start` a route the proxy runs for reads the proxy's copy of its body,
+ * which Next cuts at `experimental.proxyClientMaxBodySize` (3 MiB,
+ * next.config.mjs; the upload routes are outside the proxy and read the request
+ * itself, owner decision 10), and Node never ends a body of a declared length
+ * early otherwise (a client that stops sending aborts the request).
  */
 import { DomainError, ValidationError } from '@/lib/errors/types';
 
@@ -32,9 +33,10 @@ export function bodyTooLarge(maxBytes: number): DomainError {
 /**
  * The body's bytes, refusing (and cancelling the stream) once they pass `max`. A body that declares its length (a
  * browser's always does) is read straight into one buffer of that length, each chunk let go as it is copied, so an
- * upload holds its bytes once while it arrives, never its chunks and their concatenation side by side. (Under
- * `next start` the chunks were already gathered by the proxy's copy before the route ran, so the upload is held twice
- * until the collector frees them: `UPLOAD_COPIES` in `src/lib/sources/upload-admission.ts`.) A body without one, or one
+ * upload holds its bytes once while it arrives, never its chunks and their concatenation side by side. (The chunks are
+ * let go as they are copied, but only the collector frees them, so an upload is counted twice until its read is done:
+ * `UPLOAD_COPIES` in `src/lib/sources/upload-admission.ts`. No copy of Next's precedes it: the upload routes are outside
+ * the proxy, owner decision 10.) A body without one, or one
  * that runs past what it declared, is gathered and joined at the end; one that falls short of it is refused
  * `BODY_INCOMPLETE`.
  */

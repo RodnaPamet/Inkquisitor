@@ -2,8 +2,9 @@
  * `readBoundedBytes` (src/lib/http/bounded-body.ts): a body's bytes to at most a cap, a 413 past it. A body that
  * declares its length is read straight into one buffer of that length, so an upload holds its bytes once while it
  * arrives, and the same bytes come back whatever the stream did: a declared length the body keeps, runs past, or no
- * length at all. A body that falls short of its declared length was cut on its way (Next's proxy copy cuts a body at
- * `experimental.proxyClientMaxBodySize`, next.config.mjs) and is refused BODY_INCOMPLETE, never read as a shorter file.
+ * length at all. A body that falls short of its declared length was cut on its way (Next's proxy copy cuts a body to a
+ * path the proxy runs for at `experimental.proxyClientMaxBodySize`, next.config.mjs) and is refused BODY_INCOMPLETE,
+ * never read as a shorter file.
  */
 import { readBoundedBytes } from '@/lib/http/bounded-body';
 

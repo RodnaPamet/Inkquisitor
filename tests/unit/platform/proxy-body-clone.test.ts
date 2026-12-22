@@ -1,28 +1,32 @@
 /**
- * The proxy's copy of a request body (the A-40 review's second round). Under `next start`, Next 16 clones the body of
- * every non-GET request its proxy runs for (`getCloneableBody` in next/dist/server/body-streams.js, called by
- * `runMiddleware`), holds all of it until it has arrived, and hands the route that copy; past
- * `experimental.proxyClientMaxBodySize` it drops the rest, and the route reads a body CUT SHORT. Next's default is
- * 10 MiB, which cut every upload between 10 and 20 MiB.
+ * The proxy's copy of a request body (the A-40 review's second round; owner decision 10). Under `next start`, Next 16
+ * attaches a cloneable body to every request (`getCloneableBody` in next/dist/server/body-streams.js), and clones it for
+ * every non-GET request its proxy runs for (`runMiddleware`'s `cloneBodyStream`), holds all of it until it has arrived
+ * (`finalize`, in a `finally`), and hands the route that copy; past `experimental.proxyClientMaxBodySize` it drops the
+ * rest, and the route reads a body CUT SHORT.
  *
- * Held here: the configured limit stands past every bound a route reads a body to (by a margin larger than a socket
- * read) and within the edge's own limit; over a real socket, Next's own clone at that limit hands the route a 15 MiB
- * upload whole, while at Next's default the route refuses the cut body BODY_INCOMPLETE rather than reading the shorter
- * file it became; and the clone has gathered the whole body before the route runs (why an upload is charged twice).
+ * Held here, over a real socket with Next's own clone, deciding whether to clone with the proxy's REAL matcher:
+ *
+ *   - the routes that read a large body (found by what they call, tests/helpers/upload-routes.ts) are outside the
+ *     proxy, and are NOT copied: such a route runs as soon as the request's head has arrived, so it admits an upload,
+ *     or refuses it, before the body has arrived, and an upload of 15 MiB reaches it whole;
+ *   - every route the proxy runs for reads at most a JSON body (2 MiB), and the configured limit stands past that by
+ *     more than a socket read and within the edge's own limit: a JSON body at its bound reaches its route whole, and a
+ *     larger one is cut and refused BODY_INCOMPLETE, never read short;
+ *   - a proxied route still runs only once the whole body has arrived.
  */
+jest.mock('next-auth/jwt', () => ({ getToken: jest.fn(async () => null) }));
+
 import { readFileSync } from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import * as path from 'node:path';
-import { APPLE_RELAY_BODY_MAX_BYTES } from '@/lib/auth/apple-form-post-relay';
-import { AUTH_POST_BODY_MAX_BYTES } from '@/lib/auth/credential-post';
-import { BUNDLE_UPLOAD_MAX_BYTES } from '@/lib/bible/transfer-limits';
-import { COVER_MAX_BYTES } from '@/lib/export/options';
+import { config as proxyConfig } from '@/proxy';
 import { readBoundedBytes } from '@/lib/http/bounded-body';
 import { JSON_BODY_MAX_BYTES } from '@/lib/http/json-body';
 import { SOURCE_UPLOAD_MAX_BYTES } from '@/lib/sources/vocabulary';
-import { STRIPE_WEBHOOK_MAX_BYTES } from '@/app-layer/usecases/stripe-webhook';
 import { REPO_ROOT, repoRelativeFiles } from '../../helpers/repo-files';
+import { appRouteBodyReads, BODY_BOUNDS, proxyRunsFor, readNextConfig, readsLargeBody, samplePathOf, urlTemplateOf } from '../../helpers/upload-routes';
 
 // Next's own clone, as `runMiddleware` uses it (CommonJS, from the installed build).
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -31,25 +35,12 @@ const { getCloneableBody } = require('next/dist/server/body-streams') as {
 };
 
 const MiB = 1024 * 1024;
-const config = readFileSync(path.join(REPO_ROOT, 'next.config.mjs'), 'utf8');
+const proxyRuns = proxyRunsFor(proxyConfig.matcher);
+const configuredLimit = readNextConfig().proxyClientMaxBodySize;
 
-/** The configured limit, read from next.config.mjs as written (`PROXY_CLIENT_MAX_BODY_BYTES = a * b * c;`). */
-function configuredLimit(): number {
-    const m = /^const PROXY_CLIENT_MAX_BODY_BYTES = ([\d\s*]+);$/m.exec(config);
-    if (!m) throw new Error('next.config.mjs declares no PROXY_CLIENT_MAX_BODY_BYTES');
-    return m[1].split('*').reduce((product, factor) => product * Number(factor.trim()), 1);
-}
-
-/** Every bound a route reads a body to, by the constant `readBoundedBytes` is handed (the upload admission's is the bound). */
-const BOUNDS: Record<string, number> = {
-    APPLE_RELAY_BODY_MAX_BYTES,
-    AUTH_POST_BODY_MAX_BYTES,
-    BUNDLE_UPLOAD_MAX_BYTES,
-    COVER_MAX_BYTES,
-    JSON_BODY_MAX_BYTES,
-    SOURCE_UPLOAD_MAX_BYTES,
-    STRIPE_WEBHOOK_MAX_BYTES,
-};
+/** An upload route's path (a source upload) and a path the proxy runs for (an element save). */
+const UPLOAD_PATH = samplePathOf('/api/w/[workspaceSlug]/books/[bookId]/sources/upload');
+const PROXIED_PATH = samplePathOf('/api/w/[workspaceSlug]/books/[bookId]/elements');
 
 /** Caddy's `request_body max_size` (deploy/caddy/Caddyfile), in bytes (Caddy reads MB as 10^6, MiB as 2^20). */
 function caddyMaxBytes(): number {
@@ -58,30 +49,54 @@ function caddyMaxBytes(): number {
     return Number(m[1]) * (m[2] === 'MiB' ? MiB : 1_000_000);
 }
 
+type Route = (req: http.IncomingMessage, res: http.ServerResponse, events: string[]) => Promise<void>;
+
+/** A route that reads its body with `readBoundedBytes` to `bound`, and answers its length and last byte. */
+const reading =
+    (bound: number): Route =>
+    async (req, res) => {
+        const route = new Request('http://inkquisitor.test/upload', {
+            method: 'POST',
+            headers: { 'content-length': String(req.headers['content-length']) },
+            body: req as unknown as ReadableStream<Uint8Array>,
+            duplex: 'half',
+        } as RequestInit);
+        try {
+            const bytes = await readBoundedBytes(route, bound);
+            res.end(JSON.stringify({ length: bytes.byteLength, last: bytes[bytes.byteLength - 1] }));
+        } catch (err) {
+            res.statusCode = (err as { status?: number }).status ?? 500;
+            res.end(JSON.stringify({ reason: (err as { details?: { reason?: string } }).details?.reason ?? 'UNKNOWN' }));
+        }
+    };
+
+/** A route that refuses at once, reading nothing (a request with no session, or one the upload admission turns away). */
+const refusing: Route = async (_req, res, events) => {
+    events.push('route refuses');
+    res.statusCode = 401;
+    res.end(JSON.stringify({ reason: 'UNAUTHORIZED' }));
+};
+
 /**
- * A server that does what `next start` does for a proxied POST: clone the body (the proxy reads none of it), wait for
- * the clone to finish (`runMiddleware`'s `finally`), then let the route read the request with `readBoundedBytes`.
+ * A server that does what `next start` does for a POST: attach the cloneable body; when the proxy's matcher runs for
+ * the path, clone it (the proxy reads none of it) and wait for the clone to finish (`runMiddleware`'s `finally`); then
+ * let the route run.
  */
-async function withServer(sizeLimit: number | undefined, run: (port: number, events: string[]) => Promise<void>): Promise<void> {
+async function withServer(sizeLimit: number | undefined, route: Route, run: (port: number, events: string[]) => Promise<void>): Promise<void> {
     const events: string[] = [];
     const server = http.createServer((req, res) => {
         void (async () => {
-            const clone = getCloneableBody(req, sizeLimit);
-            clone.cloneBodyStream();
-            await clone.finalize();
-            events.push('route runs');
-            const route = new Request('http://inkquisitor.test/upload', {
-                method: 'POST',
-                headers: { 'content-length': String(req.headers['content-length']) },
-                body: req as unknown as ReadableStream<Uint8Array>,
-                duplex: 'half',
-            } as RequestInit);
             try {
-                const bytes = await readBoundedBytes(route, SOURCE_UPLOAD_MAX_BYTES);
-                res.end(JSON.stringify({ length: bytes.byteLength, last: bytes[bytes.byteLength - 1] }));
-            } catch (err) {
-                res.statusCode = (err as { status?: number }).status ?? 500;
-                res.end(JSON.stringify({ reason: (err as { details?: { reason?: string } }).details?.reason ?? 'UNKNOWN' }));
+                const clone = getCloneableBody(req, sizeLimit);
+                if (proxyRuns(req.url ?? '/')) {
+                    events.push('proxy copies the body');
+                    clone.cloneBodyStream();
+                    await clone.finalize();
+                }
+                events.push('route runs');
+                await route(req, res, events);
+            } catch {
+                res.destroy();
             }
         })();
     });
@@ -89,14 +104,15 @@ async function withServer(sizeLimit: number | undefined, run: (port: number, eve
     try {
         await run((server.address() as AddressInfo).port, events);
     } finally {
+        server.closeAllConnections();
         await new Promise<void>((resolve) => server.close(() => resolve()));
     }
 }
 
-/** POST `size` bytes (the last one 7) in 64 KiB writes, and the answer; `events` records when the last write was sent. */
-function post(port: number, size: number, events: string[]): Promise<{ status: number; body: { length?: number; last?: number; reason?: string } }> {
+/** POST `size` bytes (the last one 7) to `urlPath` in 64 KiB writes, and the answer; `events` records when the last write was sent. */
+function post(port: number, urlPath: string, size: number, events: string[]): Promise<{ status: number; body: { length?: number; last?: number; reason?: string } }> {
     return new Promise((resolve, reject) => {
-        const req = http.request({ host: '127.0.0.1', port, method: 'POST', path: '/upload', headers: { 'content-length': String(size), connection: 'close' } }, (res) => {
+        const req = http.request({ host: '127.0.0.1', port, method: 'POST', path: urlPath, headers: { 'content-length': String(size), connection: 'close' } }, (res) => {
             const parts: Buffer[] = [];
             res.on('data', (c: Buffer) => parts.push(c));
             res.on('end', () => resolve({ status: res.statusCode ?? 0, body: JSON.parse(Buffer.concat(parts).toString('utf8')) }));
@@ -119,11 +135,34 @@ function post(port: number, size: number, events: string[]): Promise<{ status: n
     });
 }
 
-describe('the proxy’s copy of a request body (the A-40 review’s second round)', () => {
-    it('is configured past every bound a route reads a body to, by more than a socket read, and within the edge’s limit', () => {
-        expect(config).toMatch(/experimental: \{\s*proxyClientMaxBodySize: PROXY_CLIENT_MAX_BODY_BYTES,\s*\}/);
-        const limit = configuredLimit();
-        // Every route's bound is one of the constants above: a new bound fails here until it is weighed against the limit.
+/**
+ * Declare `size` bytes, send the first 64 KiB, and wait for the answer WITHOUT sending the rest: an answer can only come
+ * from a route that ran before the body arrived. A route behind the proxy's copy never answers (the copy waits for the
+ * rest), so after `waitMs` the request is given up and the test fails, naming it.
+ */
+function postFirstChunkAndAwaitAnswer(port: number, urlPath: string, size: number, waitMs: number): Promise<{ status: number; sentBeforeAnswer: number }> {
+    return new Promise((resolve, reject) => {
+        const first = 64 * 1024;
+        const req = http.request({ host: '127.0.0.1', port, method: 'POST', path: urlPath, headers: { 'content-length': String(size), connection: 'close' } }, (res) => {
+            clearTimeout(timer);
+            res.resume();
+            resolve({ status: res.statusCode ?? 0, sentBeforeAnswer: first });
+            req.destroy();
+        });
+        req.on('error', () => undefined);
+        const timer = setTimeout(() => {
+            req.destroy();
+            reject(new Error(`no answer from ${urlPath} while its body was incomplete: the route did not run before the body arrived`));
+        }, waitMs);
+        req.write(Buffer.alloc(first, 1));
+    });
+}
+
+describe('the proxy’s copy of a request body (the A-40 review’s second round; owner decision 10)', () => {
+    it('is configured past every bound a route the proxy runs for reads, by more than a socket read, and within the edge’s limit; every larger bound is an upload route’s, outside the proxy', () => {
+        expect(typeof configuredLimit).toBe('number');
+        const limit = configuredLimit as number;
+        // Every bound handed to readBoundedBytes anywhere is weighed (tests/helpers/upload-routes.ts names it).
         const named = new Set<string>();
         for (const file of repoRelativeFiles().filter((f) => f.startsWith('src/') && f.endsWith('.ts'))) {
             const src = readFileSync(path.join(REPO_ROOT, file), 'utf8');
@@ -133,34 +172,53 @@ describe('the proxy’s copy of a request body (the A-40 review’s second round
                 for (const c of constants) named.add(c);
             }
         }
-        expect([...named].filter((c) => !(c in BOUNDS))).toEqual([]);
-        const largest = Math.max(...Object.values(BOUNDS));
-        expect(largest).toBe(20 * MiB);
-        expect(limit).toBeGreaterThanOrEqual(largest + MiB);
+        expect([...named].filter((c) => !(c in BODY_BOUNDS))).toEqual([]);
+
+        const reads = appRouteBodyReads();
+        const proxied = reads.filter((r) => proxyRuns(samplePathOf(urlTemplateOf(r.file))));
+        const outside = reads.filter((r) => !proxyRuns(samplePathOf(urlTemplateOf(r.file))));
+        // The routes the proxy does not run for are exactly the upload routes.
+        expect(outside.map((r) => r.file)).toEqual(reads.filter(readsLargeBody).map((r) => r.file));
+        const largestProxied = Math.max(...proxied.flatMap((r) => r.bounds.map((b) => BODY_BOUNDS[b])));
+        expect(largestProxied).toBe(JSON_BODY_MAX_BYTES);
+        expect(limit).toBeGreaterThanOrEqual(largestProxied + MiB);
         expect(limit).toBeLessThanOrEqual(caddyMaxBytes());
+        // Below every upload's bound: had an upload route stayed behind the proxy, its uploads would be cut.
+        expect(limit).toBeLessThan(SOURCE_UPLOAD_MAX_BYTES);
     });
 
-    it('hands the route a 15 MiB upload whole at the configured limit; at Next’s default the cut body is refused BODY_INCOMPLETE, never read short', async () => {
+    it('does not copy an upload route’s body: the route runs, and can refuse, before the body has arrived', async () => {
+        expect(proxyRuns(UPLOAD_PATH)).toBe(false);
+        await withServer(configuredLimit, refusing, async (port, events) => {
+            expect(await postFirstChunkAndAwaitAnswer(port, UPLOAD_PATH, 15 * MiB, 10_000)).toEqual({ status: 401, sentBeforeAnswer: 64 * 1024 });
+            expect(events).toEqual(['route runs', 'route refuses']);
+        });
+    }, 30_000);
+
+    it('hands an upload route a 15 MiB upload whole; behind the proxy the same body is cut at the limit and refused BODY_INCOMPLETE, never read short', async () => {
         const size = 15 * MiB;
-        await withServer(configuredLimit(), async (port, events) => {
-            expect(await post(port, size, events)).toEqual({ status: 200, body: { length: size, last: 7 } });
+        await withServer(configuredLimit, reading(SOURCE_UPLOAD_MAX_BYTES), async (port, events) => {
+            expect(await post(port, UPLOAD_PATH, size, events)).toEqual({ status: 200, body: { length: size, last: 7 } });
+            expect(events).not.toContain('proxy copies the body');
         });
         // Next warns as it cuts (its own console line); held here so the suite's output stays its own.
         const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
         try {
-            await withServer(undefined, async (port, events) => {
-                expect(await post(port, size, events)).toEqual({ status: 400, body: { reason: 'BODY_INCOMPLETE' } });
+            await withServer(configuredLimit, reading(SOURCE_UPLOAD_MAX_BYTES), async (port, events) => {
+                expect(await post(port, PROXIED_PATH, size, events)).toEqual({ status: 400, body: { reason: 'BODY_INCOMPLETE' } });
             });
-            expect(warn.mock.calls.map((c) => String(c[0]))).toEqual([expect.stringContaining('Request body exceeded 10MB')]);
+            expect(warn.mock.calls.map((c) => String(c[0]))).toEqual([expect.stringContaining('Request body exceeded 3MB')]);
         } finally {
             warn.mockRestore();
         }
     }, 60_000);
 
-    it('has gathered the whole body before the route runs: an upload is in memory before it is admitted, and is charged twice', async () => {
-        await withServer(configuredLimit(), async (port, events) => {
-            await post(port, 4 * MiB, events);
-            expect(events).toEqual(['client sent all', 'route runs']);
+    it('hands a route the proxy runs for a JSON body at its bound whole, gathered before the route runs', async () => {
+        await withServer(configuredLimit, reading(JSON_BODY_MAX_BYTES), async (port, events) => {
+            expect(await post(port, PROXIED_PATH, JSON_BODY_MAX_BYTES, events)).toEqual({ status: 200, body: { length: JSON_BODY_MAX_BYTES, last: 7 } });
+            // Whenever the copy began, the route ran only once the client had sent the whole body.
+            expect(events.filter((e) => e !== 'proxy copies the body')).toEqual(['client sent all', 'route runs']);
+            expect(events).toContain('proxy copies the body');
         });
     }, 60_000);
 });

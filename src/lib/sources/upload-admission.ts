@@ -29,13 +29,13 @@
  * own, so a text read finds a place while the worker's queue is full, and a small one finds an admission while larger
  * uploads hold the memory. Per process, like the stream slots: the web tier is one process a container.
  *
- * WHAT THIS DOES NOT BOUND (the second round). Under `next start` Next has already gathered the body before the route
- * runs: it copies the body of every request its proxy runs for that is not a GET or a HEAD, whether or not anything
- * reads it, up to `experimental.proxyClientMaxBodySize` (next.config.mjs), and waits for all of it to arrive before the
- * proxy's answer is used. So an upload is admitted after its bytes are in memory, not before them; a refused one holds
- * them until its request ends and the collector frees them; and how many bodies may be arriving at once is bounded only
- * by connections, each at most that limit. This admission bounds what the READERS hold; the arrivals are named in the
- * memory budget's header as the residual they are.
+ * WHAT COMES BEFORE THIS (owner decision 10). Every route that calls this is outside the proxy's matcher (src/proxy.ts),
+ * so Next does NOT gather the body before the route runs: under `next start` it copies the body of every non-GET request
+ * its proxy runs for, holding all of it until it has arrived (next.config.mjs), and before decision 10 it did so for
+ * these routes too, so an upload was in memory before it was admitted and a refused one held it until its request
+ * ended. Now an upload is admitted before its first byte is read, and a refused one is never read: Node discards the
+ * rest of its body as it arrives. tests/unit/platform/proxy-body-clone.test.ts and tests/e2e/large-upload.spec.ts hold
+ * it.
  */
 import { bodyTooLarge, readBoundedBytes } from '@/lib/http/bounded-body';
 import { RateLimitedError } from '@/lib/errors/types';
@@ -50,9 +50,10 @@ export const UPLOADS_PER_WORKSPACE_MAX = 1;
  */
 export const UPLOADS_IN_FLIGHT_MAX = 4;
 /**
- * How many copies of an upload's bytes the web process holds while the upload is read in: the body Next gathered before
- * the route ran (its proxy copy), and the one buffer `readBoundedBytes` copies it into. The first is let go chunk by
- * chunk as the copy proceeds, but only the collector frees it, so both are counted until the read is done.
+ * How many copies of an upload's bytes the web process holds while the upload is read in: the one buffer
+ * `readBoundedBytes` copies the body into, and the chunks it arrived in. Each chunk is let go as it is copied, but only
+ * the collector frees it, so both are counted until the read is done. (Next's proxy copy, which this once counted, no
+ * longer precedes an upload: the upload routes are outside the proxy, owner decision 10.)
  */
 export const UPLOAD_COPIES = 2;
 /**

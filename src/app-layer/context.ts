@@ -32,14 +32,21 @@ import { MAX_JWT_MEMBERSHIPS } from '@/lib/auth/workspace-gate';
 import { assertBookInScope } from './policies/book-scope.policy';
 import { memberContext } from './member-context';
 import { assertFeature } from './usecases/entitlements';
-import { mergeRequestContext } from '@/lib/observability/context';
+import { getRequestContext, mergeRequestContext } from '@/lib/observability/context';
 import { logger } from '@/lib/observability/logger';
 import { MembershipRepository } from './repositories/membership.repository';
 import type { RequestContext, WorkspaceRequestContext, WorkspaceRole } from './types';
 
 const REQUEST_ID_SHAPE = /^[A-Za-z0-9._:-]{1,128}$/;
 
+/**
+ * The request's id: inside a route, the one `withApiErrorHandling` chose and stamps on the response (the request's own
+ * when it has the safe shape, a new one when it carries none, as an upload route's does, which the proxy does not run
+ * for: owner decision 10), so the context, the logs and the answer name one id; otherwise the request's own, else new.
+ */
 function requestIdOf(req?: NextRequest): string {
+    const current = getRequestContext()?.requestId;
+    if (current) return current;
     const offered = req?.headers.get('x-request-id');
     return offered && REQUEST_ID_SHAPE.test(offered) ? offered : randomUUID();
 }

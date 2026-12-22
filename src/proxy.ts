@@ -61,9 +61,11 @@
  *      the policy there to stamp its own scripts, and the root layout reads
  *      the nonce for the two inline scripts it renders.
  *
- * The matcher is every path except the static assets, which next.config.mjs
- * gives the same headers: the two are a PARTITION of every path (each path is
- * stamped by exactly one of them), held by tests/unit/platform/proxy-matcher.test.ts.
+ * The matcher is every path except the static assets and the upload routes
+ * (owner decision 10), which next.config.mjs gives the same headers: the two
+ * are a PARTITION of every path (each path is stamped by exactly one of them),
+ * held by tests/unit/platform/proxy-matcher.test.ts. An upload route is outside
+ * so that Next never copies its body before the route runs (`config` below).
  *
  * THE GRAPH STAYS RUNTIME-NEUTRAL. Next 16 runs the proxy on Node, but nothing
  * it imports needs Node: Web Crypto, `fetch`-only Upstash, the console logger.
@@ -191,19 +193,37 @@ export async function proxy(req: NextRequest): Promise<NextResponse> {
 }
 
 /**
- * Every path except the static assets (next.config.mjs stamps those): pages,
- * API routes, the 404 page, the probes. A path the proxy does not run for
- * would answer without a policy.
+ * Every path except the static assets and the upload routes (next.config.mjs stamps those): pages, every other API
+ * route, the 404 page, the probes. A path the proxy does not run for would answer without a policy.
  *
- * The exclusion is anchored at a segment boundary. It used to be
- * `(?!_next/static|_next/image)`, a bare prefix, so `/_next/imagefoo`,
- * `/_next/image_`, `/_next/static-x` and `/_next/staticx/a` skipped the proxy
- * and rendered the 404 page with no policy, no headers and un-nonced scripts.
- * Now only a path INSIDE `/_next/static/` (at least one character after the
- * slash) and the image optimiser's own path, exactly `/_next/image` (its
- * input is the query string, which the matcher never sees), are skipped —
- * the two sources `headers()` in next.config.mjs stamps instead.
+ * The static-asset exclusion is anchored at a segment boundary. It used to be `(?!_next/static|_next/image)`, a bare
+ * prefix, so `/_next/imagefoo`, `/_next/image_`, `/_next/static-x` and `/_next/staticx/a` skipped the proxy and
+ * rendered the 404 page with no policy, no headers and un-nonced scripts. Now only a path INSIDE `/_next/static/` (at
+ * least one character after the slash) and the image optimiser's own path, exactly `/_next/image` (its input is the
+ * query string, which the matcher never sees), are skipped.
+ *
+ * THE UPLOAD ROUTES (owner decision 10). Under `next start` Next copies the body of every non-GET request the proxy
+ * runs for, before the proxy runs, and holds all of it until it has arrived (next.config.mjs, "THE PROXY'S COPY"). So
+ * the routes that read a large body are skipped, exactly these paths and nothing else (S is one dynamic segment,
+ * `[0-9A-Za-z-]+`):
+ *
+ *   api/w/S/books/S/sources/upload                api/w/S/series/sources/upload
+ *   api/w/S/books/S/manuscript/import             api/w/S/books/S/manuscript/import/preview
+ *   api/w/S/books/S/research/briefs/S/sources     api/w/S/books/S/import/bundle
+ *   api/w/S/books/S/import/concept-note           api/w/S/books/S/exports/cover
+ *
+ * written below with each letter as `[xX]`: Next matches next.config.mjs's header sources without regard to case and
+ * this matcher with regard to it, so a case-sensitive exclusion would leave `/API/w/…` stamped by both. A path is
+ * skipped only when the raw path matches, which holds no `%` (Next runs the proxy when the raw OR the decoded path
+ * matches the matcher, so every encoded, dot-segment or trailing-slash spelling still runs it), and Next sends `//` and
+ * `\` to a redirect before either. What the proxy did for these paths, each route does for itself: the database's
+ * membership check and the permission (`requirePermission` → `getWorkspaceCtx`: the gate here is only a pre-filter),
+ * the upload's admission (`withSourceUpload`), the cross-origin check and the mutation tier (`withApiErrorHandling`,
+ * which also supplies the `x-request-id`). Neither rate-limit tier the proxy charges applies to them: the auth tier is
+ * `/api/auth` only, and each holds only POST (and the cover's DELETE), the mutation tier, which the route charges; a
+ * GET or HEAD there is Next's own 405. tests/unit/platform/proxy-matcher.test.ts finds the routes by what they call and
+ * holds the partition, spellings included.
  */
 export const config = {
-    matcher: ['/((?!_next/static/.|_next/image$).*)'],
+    matcher: ['/((?!_next/static/.|_next/image$|[aA][pP][iI]/[wW]/[0-9A-Za-z-]+/(?:[sS][eE][rR][iI][eE][sS]/[sS][oO][uU][rR][cC][eE][sS]/[uU][pP][lL][oO][aA][dD]|[bB][oO][oO][kK][sS]/[0-9A-Za-z-]+/(?:[sS][oO][uU][rR][cC][eE][sS]/[uU][pP][lL][oO][aA][dD]|[mM][aA][nN][uU][sS][cC][rR][iI][pP][tT]/[iI][mM][pP][oO][rR][tT](?:/[pP][rR][eE][vV][iI][eE][wW])?|[rR][eE][sS][eE][aA][rR][cC][hH]/[bB][rR][iI][eE][fF][sS]/[0-9A-Za-z-]+/[sS][oO][uU][rR][cC][eE][sS]|[iI][mM][pP][oO][rR][tT]/(?:[bB][uU][nN][dD][lL][eE]|[cC][oO][nN][cC][eE][pP][tT]-[nN][oO][tT][eE])|[eE][xX][pP][oO][rR][tT][sS]/[cC][oO][vV][eE][rR]))$).*)'],
 };
