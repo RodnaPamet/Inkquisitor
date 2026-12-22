@@ -105,6 +105,7 @@ describe('the shared page', () => {
                 json: {
                     ...base,
                     relationNotes: [{ from: 'Wren', label: 'related to', to: 'Ostrik', note: 'Old <u>debt</u>', fields: [] }],
+                    relationNotesTruncated: true,
                     stickyNotes: ['Check the <s>flood</s> year'],
                     stickyNotesTruncated: false,
                 } satisfies SharedView,
@@ -113,12 +114,14 @@ describe('the shared page', () => {
         const { container, unmount } = render(<SharedBook />);
         await screen.findByTestId('shared-view');
         expect(screen.getByTestId('shared-relation-notes')).toHaveTextContent('Old <u>debt</u>');
+        // A cut is said (audit A-115: the relation notes are cut at the link's field budget).
+        expect(screen.getByTestId('shared-relation-notes')).toHaveTextContent('Only the first relation notes are shown.');
         expect(screen.getByTestId('shared-sticky-notes')).toHaveTextContent('Check the <s>flood</s> year');
         expect(container.querySelector('u, s')).toBeNull();
         expect(await axe(container)).toHaveNoViolations();
         unmount();
 
-        mockFetch({ 'POST /api/share': { json: { ...base, relationNotes: null, stickyNotes: null, stickyNotesTruncated: false } satisfies SharedView } });
+        mockFetch({ 'POST /api/share': { json: { ...base, relationNotes: null, relationNotesTruncated: false, stickyNotes: null, stickyNotesTruncated: false } satisfies SharedView } });
         render(<SharedBook />);
         await screen.findByTestId('shared-view');
         expect(screen.queryByTestId('shared-relation-notes')).toBeNull();

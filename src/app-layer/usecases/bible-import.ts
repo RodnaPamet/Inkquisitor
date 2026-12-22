@@ -79,6 +79,7 @@ import { ELEMENT_NAME_MAX, ELEMENT_SUMMARY_MAX, RELATION_NOTE_MAX } from '@/app-
 import {
     BUNDLE_MAX_ELEMENTS,
     BUNDLE_MAX_PROBLEMS,
+    BUNDLE_MAX_RELATIONS,
     BUNDLE_ZIP_LIMITS,
     BundleBookFrontmatter,
     BundleElementFrontmatter,
@@ -397,6 +398,7 @@ async function parseBundle(entries: ReadonlyMap<string, Uint8Array>, wantBook: b
     const elements: PreparedElement[] = [];
     const slugPaths = new Map<string, string>();
     let elementFiles = 0;
+    let relationsDeclared = 0;
     for (const [path, bytes] of [...entries].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
         if (path === MANIFEST_FILE || isDesktopLitter(path)) continue;
         await yieldToEventLoop();
@@ -439,6 +441,13 @@ async function parseBundle(entries: ReadonlyMap<string, Uint8Array>, wantBook: b
             continue;
         }
         const fm = parsed.data;
+        // The bundle's relations, counted across its files: the export's own bound (audit A-116), so a file may hold
+        // every relation its element stores and the whole bundle no more than a book's export may.
+        relationsDeclared += fm.relations?.length ?? 0;
+        if (relationsDeclared > BUNDLE_MAX_RELATIONS) {
+            problems.add({ path, reason: 'TOO_MANY_RELATIONS', key: 'relations' });
+            break;
+        }
         if (fm.kind !== kind) {
             problems.add({ path, reason: 'KIND_MISMATCH', key: 'kind' });
             continue;

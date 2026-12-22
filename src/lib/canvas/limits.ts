@@ -23,6 +23,17 @@ export const FREEFORM_MAX_BYTES = 512 * 1024;
 export const FREEFORM_MAX_RECORDS = 2000;
 /** How deep a freeform record may nest (a rich-text document is a few levels). */
 export const FREEFORM_MAX_DEPTH = 24;
+/**
+ * The sanitiser's work on one layer, bounded BEFORE it is done (audit A-114): the byte bound is measured on what
+ * would be stored, after every string leaf has been sanitised, and a sanitise is a full HTML parse (two at least),
+ * so a 2 MiB body of 500,000 `&` leaves cost 13 s of CPU before it was refused. Only a leaf holding `<` or `&` is
+ * parsed; at most this many of them a layer (about 0.15 s of parses), and at most `FREEFORM_MAX_SANITISED_CHARS`
+ * characters across them (one long leaf costs by its length). The canvas never writes markup (its rich text is a
+ * document of text nodes), so a real layer reaches neither: its strings total less than the stored bound.
+ */
+export const FREEFORM_MAX_SANITISED_STRINGS = 5_000;
+/** Characters (UTF-16 units) handed to the sanitiser across one layer: the stored bound, which every stored layer's strings fit. */
+export const FREEFORM_MAX_SANITISED_CHARS = FREEFORM_MAX_BYTES;
 
 /** Page-unit bounds a node's position and size keep (the migration's CHECK repeats them). */
 export const COORDINATE_BOUND = 10_000_000;

@@ -44,7 +44,7 @@ export function ElementPicker({ id, workspaceSlug, bookId, kinds, selected, onSe
         const mine = ++seq.current;
         const timer = setTimeout(() => {
             setLoading(true);
-            bibleFetch<ElementPageView>(BIBLE_API.elements(workspaceSlug, bookId, { kinds: kindsKey.split(','), q: pickerQuery(query), take: PICKER_PAGE }))
+            bibleFetch<ElementPageView>(BIBLE_API.elementPage(workspaceSlug, bookId), { method: 'POST', body: { kinds: kindsKey.split(','), q: pickerQuery(query), take: PICKER_PAGE } })
                 .then((page) => {
                     if (mine !== seq.current) return;
                     setOptions(page.elements.filter((e) => !exclude?.has(e.id)).map((e) => ({ value: e.id, label: e.name, meta: e.kind })));

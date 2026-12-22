@@ -374,7 +374,7 @@ export function SceneTextEditor({
         if (query === null) return;
         let live = true;
         const timer = setTimeout(() => {
-            bibleFetch<ElementPageView>(BIBLE_API.elements(workspaceSlug, bookId, { q: pickerQuery(query), take: PICKER_TAKE }))
+            bibleFetch<ElementPageView>(BIBLE_API.elementPage(workspaceSlug, bookId), { method: 'POST', body: { q: pickerQuery(query), take: PICKER_TAKE } })
                 .then((page) => {
                     if (!live) return;
                     setItems(page.elements.map((e) => ({ id: e.id, name: e.name, kind: e.kind })));

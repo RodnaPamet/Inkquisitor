@@ -60,7 +60,7 @@ export function SharedBook() {
                 <>
                     <h2 className="sr-only">{t('mapHeading')}</h2>
                     <StoryMapPreview workspaceSlug="" bookId="" mapKind={view.mapKind} map={view.map} currentElementId="" kindLabels={view.kindLabels} shared />
-                    {view.relationNotes ? <SharedMapRelationNotes notes={view.relationNotes} /> : null}
+                    {view.relationNotes ? <SharedMapRelationNotes notes={view.relationNotes} truncated={view.relationNotesTruncated} /> : null}
                     {view.stickyNotes ? <SharedStickyNotes notes={view.stickyNotes} truncated={view.stickyNotesTruncated} /> : null}
                 </>
             ) : (
@@ -84,7 +84,7 @@ function FieldList({ fields }: { fields: SharedField[] }) {
     );
 }
 
-function SharedMapRelationNotes({ notes }: { notes: SharedMapRelationNote[] }) {
+function SharedMapRelationNotes({ notes, truncated }: { notes: SharedMapRelationNote[]; truncated: boolean }) {
     const t = useTranslations('collaboration.shared');
     if (notes.length === 0) return null;
     return (
@@ -101,6 +101,7 @@ function SharedMapRelationNotes({ notes }: { notes: SharedMapRelationNote[] }) {
                     </li>
                 ))}
             </ul>
+            {truncated ? <p className="text-xs text-content-muted">{t('relationNotesTruncated')}</p> : null}
         </section>
     );
 }

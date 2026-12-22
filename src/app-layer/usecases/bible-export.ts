@@ -28,7 +28,18 @@
  * is a fact the usecase holds, and an export never silently leaves anything
  * out. So is a bundle whose bytes the import would refuse (past the upload
  * bound, or a file or the whole past the zip reader's inflated bounds): an
- * export is only ever an archive the import takes back.
+ * export is only ever an archive the import takes back. And so, FIRST, is a
+ * bible whose stored bytes pass `BIBLE_EXPORT_MAX_STORED_BYTES` (audit
+ * A-115): measured in the database before one value is decrypted, so a book
+ * too large to export costs a sum, never its whole text in memory.
+ *
+ * ONE PROCESS, SHARED (audit A-58). Both downloads are built in the web
+ * process, so each takes one of the process's export slots
+ * (`acquireStreamSlot(…, 'export')`, the workspace export's) for its build,
+ * refusing 429 `STREAM_CAPACITY` with `Retry-After` when none is free, and
+ * the PDF is laid out in slices that give the event loop back
+ * (`renderBiblePdf`): one member's large bible never holds every other
+ * workspace's requests behind it.
  *
  * Nothing is stored: the files are built in memory and handed to the
  * response. The bundle's bytes are a function of the bible alone (no time,
@@ -39,7 +50,7 @@ import { logEvent } from '@/app-layer/events/audit';
 import { assertPermission } from '@/app-layer/policies/permission.policy';
 import { BibleElementRepository, BibleFieldRepository, BibleRelationFieldRepository, BibleRelationRepository } from '@/app-layer/repositories/bible.repository';
 import { WorkspaceRepository } from '@/app-layer/repositories/workspace.repository';
-import { BUNDLE_MAX_ELEMENTS, BUNDLE_MAX_RELATIONS, BUNDLE_UPLOAD_MAX_BYTES, BUNDLE_ZIP_LIMITS } from '@/app-layer/schemas/bible-transfer';
+import { BIBLE_EXPORT_MAX_STORED_BYTES, BUNDLE_MAX_ELEMENTS, BUNDLE_MAX_RELATIONS, BUNDLE_UPLOAD_MAX_BYTES, BUNDLE_ZIP_LIMITS } from '@/app-layer/schemas/bible-transfer';
 import { readZip, writeZip, ZipRefusal } from '@/lib/archive/zip';
 import { renderBiblePdf } from '@/lib/bible/bible-pdf';
 import { bylineFor } from '@/lib/export/book-model';
@@ -54,7 +65,8 @@ import { slugify } from '@/lib/bible/slug';
 import { RELATION_FIELDS_MAX } from '@/lib/bible/template-schema';
 import { getFieldDef, getRelationFieldDef } from '@/lib/bible/templates';
 import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
-import { ValidationError } from '@/lib/errors/types';
+import { RateLimitedError, ValidationError } from '@/lib/errors/types';
+import { acquireStreamSlot, STREAM_RETRY_AFTER_SECONDS } from '@/lib/http/stream-capacity';
 import { requireBook } from './bible-common';
 import { assertFeature } from './entitlements';
 
@@ -79,6 +91,8 @@ export interface BibleBundleRead {
 /** The whole bible of a book, as the bundle's data. The caller has asked `bible.view`. */
 export async function readBibleBundle(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, read: BibleBundleRead = {}): Promise<BibleBundle> {
     const book = await requireBook(db, ctx, bookId);
+    // Before anything is decrypted (audit A-115): a sum in the database, never the bible read to be measured.
+    if ((await BibleElementRepository.storedBytesOfBook(db, ctx.workspaceId, bookId)) > BIBLE_EXPORT_MAX_STORED_BYTES) throw tooLarge('bytes', BIBLE_EXPORT_MAX_STORED_BYTES);
     const rows = await BibleElementRepository.listForExport(db, ctx.workspaceId, bookId, BUNDLE_MAX_ELEMENTS + 1);
     if (rows.length > BUNDLE_MAX_ELEMENTS) throw tooLarge('elements', BUNDLE_MAX_ELEMENTS);
 
@@ -169,8 +183,27 @@ function fileNameFor(title: string, ext: string): string {
     return `${slugify(title) || 'book'}-bible.${ext}`;
 }
 
+/**
+ * One of the process's export slots for a download built here (audit A-58), or 429 `STREAM_CAPACITY` with
+ * `Retry-After`: the same slots, and the same refusal, as the workspace export's.
+ */
+function takeExportSlot(ctx: WorkspaceRequestContext): { release(): void } {
+    const lease = acquireStreamSlot(ctx.workspaceId, 'export');
+    if (typeof lease === 'string') throw new RateLimitedError('Too many downloads are running.', { reason: 'STREAM_CAPACITY', bound: lease, retryAfterSeconds: STREAM_RETRY_AFTER_SECONDS });
+    return lease;
+}
+
 export async function exportBibleBundle(ctx: WorkspaceRequestContext, bookId: string): Promise<BibleExport> {
     await assertPermission(ctx, 'bible.export');
+    const lease = takeExportSlot(ctx);
+    try {
+        return await buildBibleBundle(ctx, bookId);
+    } finally {
+        lease.release();
+    }
+}
+
+async function buildBibleBundle(ctx: WorkspaceRequestContext, bookId: string): Promise<BibleExport> {
     const bundle = await runInWorkspaceContext(ctx, async (db) => {
         const data = await readBibleBundle(db, ctx, bookId);
         await logEvent(
@@ -253,6 +286,15 @@ function importableZip(files: ReadonlyMap<string, string>): Uint8Array {
 
 export async function exportBiblePdf(ctx: WorkspaceRequestContext, bookId: string, now: Date = new Date()): Promise<BibleExport> {
     await assertPermission(ctx, 'bible.export');
+    const lease = takeExportSlot(ctx);
+    try {
+        return await buildBiblePdf(ctx, bookId, now);
+    } finally {
+        lease.release();
+    }
+}
+
+async function buildBiblePdf(ctx: WorkspaceRequestContext, bookId: string, now: Date): Promise<BibleExport> {
     const { bundle, workspaceName, byline } = await runInWorkspaceContext(ctx, async (db) => {
         // Phase 7.1 (D43): the bible as a PDF is a paid plan's export; its Markdown bundle is every plan's.
         await assertFeature(db, ctx, 'EXPORTS_ALL');

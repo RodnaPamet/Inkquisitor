@@ -41,9 +41,13 @@ export { BUNDLE_UPLOAD_MAX_BYTES, CONCEPT_NOTE_MAX };
 
 /** The most elements a bundle may carry, and an export may hold. */
 export const BUNDLE_MAX_ELEMENTS = 2_000;
-/** The most relations one element file may declare. */
-export const BUNDLE_MAX_RELATIONS_PER_ELEMENT = 200;
-/** The most relations a book's export may hold. */
+/**
+ * The most relations a book's export may hold, and a bundle's element files may declare between them (the import
+ * counts them across the files, `TOO_MANY_RELATIONS`). One element file may declare all of them: the export writes
+ * every relation an element stores in that element's file, and nothing caps the relations one element holds, so a
+ * cap per file narrower than this one refused the import of an export (audit A-116: a protagonist related to 201
+ * others), where every export must import back.
+ */
 export const BUNDLE_MAX_RELATIONS = 20_000;
 /** The zip reader's bounds for a bundle (src/lib/archive/zip.ts). */
 export const BUNDLE_ZIP_LIMITS = {
@@ -65,6 +69,15 @@ export const BUNDLE_ZIP_LIMITS = {
     /** Inflated over compressed, for an entry past the exempt size. */
     maxRatio: 100,
 } as const;
+/**
+ * The stored bytes of a book's bible an export reads at most (audit A-115), measured before one value is decrypted
+ * (`BibleElementRepository.storedBytesOfBook`): every element's name, label, summary and fields, every relation's
+ * note and fields. The bundle's own bound is `BUNDLE_ZIP_LIMITS.maxTotalBytes` of files, checked only once the files
+ * are built; a stored value is a base64 ciphertext, a third larger than its text, and the bundle writes every value
+ * at least once (in its frontmatter) and most twice (the body read by people), so a bible past this would not fit
+ * the bundle's total. It bounds the PDF too, which has no file bound of its own, and the decrypted bible in memory.
+ */
+export const BIBLE_EXPORT_MAX_STORED_BYTES = BUNDLE_ZIP_LIMITS.maxTotalBytes;
 /** Refusals listed in one answer, at most; past it the report says it was cut. */
 export const BUNDLE_MAX_PROBLEMS = 100;
 
@@ -133,7 +146,7 @@ export const BundleElementFrontmatter = z
             .record(identifier, BundleFieldValue)
             .refine((f) => Object.keys(f).length <= FIELDS_PER_SAVE_MAX, { message: 'Too many fields.' })
             .optional(),
-        relations: z.array(BundleRelationEntry).max(BUNDLE_MAX_RELATIONS_PER_ELEMENT).optional(),
+        relations: z.array(BundleRelationEntry).max(BUNDLE_MAX_RELATIONS).optional(),
     })
     .strict();
 export type BundleElementFrontmatter = z.infer<typeof BundleElementFrontmatter>;

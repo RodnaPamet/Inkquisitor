@@ -9,7 +9,11 @@
  * (encrypted, as the manifest lists it):
  *
  *   1. bounded: at most FREEFORM_MAX_RECORDS records and FREEFORM_MAX_BYTES of
- *      JSON, nested at most FREEFORM_MAX_DEPTH deep;
+ *      JSON, nested at most FREEFORM_MAX_DEPTH deep, and the sanitiser's work
+ *      bounded before it is done (at most FREEFORM_MAX_SANITISED_STRINGS
+ *      parsed leaves and FREEFORM_MAX_SANITISED_CHARS characters across them,
+ *      audit A-114: the byte bound is measured on what would be stored, so it
+ *      cannot stop the parses that precede it);
  *   2. shaped: every record is an object with an id of tldraw's shape
  *      (`shape:…` / `binding:…`) and a typeName of `shape` or `binding`; a
  *      record of the canvas's own types (a node, an edge, an edge line) is
@@ -36,7 +40,7 @@
 import { stripControlChars } from '@/lib/bible/text';
 import { ValidationError } from '@/lib/errors/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
-import { FREEFORM_MAX_BYTES, FREEFORM_MAX_DEPTH, FREEFORM_MAX_RECORDS } from './limits';
+import { FREEFORM_MAX_BYTES, FREEFORM_MAX_DEPTH, FREEFORM_MAX_RECORDS, FREEFORM_MAX_SANITISED_CHARS, FREEFORM_MAX_SANITISED_STRINGS } from './limits';
 import { STRUCTURED_RECORD_TYPES } from './shape-types';
 
 export type FreeformProblem =
@@ -63,23 +67,35 @@ function refuse(problem: FreeformProblem, index?: number): never {
     });
 }
 
-/** A string leaf, as stored: no control characters, no markup. Cheap when it holds neither `<` nor `&`. */
-function cleanString(s: string): string {
+/** The sanitiser's work spent on one layer so far (see the header, 1). */
+interface SanitiseBudget {
+    strings: number;
+    chars: number;
+}
+
+/**
+ * A string leaf, as stored: no control characters, no markup. Cheap when it holds neither `<` nor `&`; otherwise it
+ * is charged to the layer's budget BEFORE it is parsed, and past the budget the layer is refused unparsed.
+ */
+function cleanString(s: string, budget: SanitiseBudget, index: number): string {
     const stripped = stripControlChars(s);
     if (!stripped.includes('<') && !stripped.includes('&')) return stripped;
+    budget.strings += 1;
+    budget.chars += stripped.length;
+    if (budget.strings > FREEFORM_MAX_SANITISED_STRINGS || budget.chars > FREEFORM_MAX_SANITISED_CHARS) refuse('TOO_LARGE', index);
     return stripControlChars(sanitizePlainText(stripped));
 }
 
-function cleanValue(value: unknown, depth: number, index: number): unknown {
+function cleanValue(value: unknown, depth: number, index: number, budget: SanitiseBudget): unknown {
     if (depth > FREEFORM_MAX_DEPTH) refuse('TOO_DEEP', index);
-    if (typeof value === 'string') return cleanString(value);
+    if (typeof value === 'string') return cleanString(value, budget, index);
     if (value === null || typeof value === 'number' || typeof value === 'boolean') return value;
-    if (Array.isArray(value)) return value.map((v) => cleanValue(v, depth + 1, index));
+    if (Array.isArray(value)) return value.map((v) => cleanValue(v, depth + 1, index, budget));
     if (typeof value === 'object') {
         const out: Record<string, unknown> = {};
         for (const key of Object.keys(value)) {
             if (FORBIDDEN_KEYS.has(key)) refuse('FORBIDDEN_KEY', index);
-            out[key] = cleanValue((value as Record<string, unknown>)[key], depth + 1, index);
+            out[key] = cleanValue((value as Record<string, unknown>)[key], depth + 1, index, budget);
         }
         return out;
     }
@@ -92,6 +108,7 @@ export function sanitiseFreeformRecords(input: unknown): Record<string, unknown>
     if (!Array.isArray(input)) refuse('NOT_A_LIST');
     if (input.length > FREEFORM_MAX_RECORDS) refuse('TOO_MANY_RECORDS');
     const seen = new Set<string>();
+    const budget: SanitiseBudget = { strings: 0, chars: 0 };
     return input.map((record, index) => {
         if (typeof record !== 'object' || record === null || Array.isArray(record)) refuse('NOT_A_RECORD', index);
         const r = record as Record<string, unknown>;
@@ -100,7 +117,7 @@ export function sanitiseFreeformRecords(input: unknown): Record<string, unknown>
         if (typeof r.type === 'string' && STRUCTURED_RECORD_TYPES.has(r.type)) refuse('STRUCTURED_TYPE', index);
         if (seen.has(r.id)) refuse('DUPLICATE_ID', index);
         seen.add(r.id);
-        return cleanValue(r, 1, index) as Record<string, unknown>;
+        return cleanValue(r, 1, index, budget) as Record<string, unknown>;
     });
 }
 

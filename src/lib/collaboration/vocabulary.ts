@@ -134,6 +134,15 @@ export const SHARE_HIDDEN_KINDS = ['RESEARCH', 'STYLE'] as const;
 export const SHARE_RELATIONS_MAX = 1000;
 /** Sticky notes a shared map lists when its link includes them (one more read to say it was cut). */
 export const SHARE_STICKY_NOTES_MAX = 200;
+/**
+ * The stored bytes of fields one opening of a link decrypts at most (audit A-115), the elements' and, for a link with
+ * relation notes, the relations' each: measured before a field is read (`octet_length`, nothing decrypted), and past
+ * it the rest is cut and said to be (`truncated`, `relationsTruncated`, `relationNotesTruncated`; the first element
+ * or relation is shown whatever its size). The link is public, and a field may hold 100,000 characters: 500
+ * elements' fields with no bound was the whole bible in memory. A summary and a note are bounded by their rows
+ * (5,000 and 2,000 characters) and are not counted.
+ */
+export const SHARE_FIELD_BYTES_MAX = 4 * 1024 * 1024;
 export const SHARE_REFUSALS = ['SHARE_NOT_FOUND', 'SHARE_EXPIRED', 'SHARE_REVOKED', 'SHARE_GONE'] as const;
 export type ShareRefusal = (typeof SHARE_REFUSALS)[number];
 

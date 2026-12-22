@@ -616,6 +616,7 @@
                 "BOOK_FILE_MISSING": "book.md is missing, so the book's details cannot be applied.",
                 "UNEXPECTED_ENTRY": "This file is not part of a bundle.",
                 "TOO_MANY_ELEMENTS": "The bundle holds too many entries.",
+                "TOO_MANY_RELATIONS": "The bundle holds too many relations.",
                 "BUNDLE_EMPTY": "The bundle holds no entries.",
                 "ELEMENT_INVALID": "A value in the frontmatter is missing or has the wrong form.",
                 "UNKNOWN_KEY": "The frontmatter has a key the format does not know.",
@@ -647,6 +648,7 @@
                 "FIELD_TYPE_CHANGED": "This field changed type since the bundle was made, and its value cannot be carried over without losing something. Fix the value in the file, or enter it again after importing."
             },
             "exportTooLarge": "This bible is too large to export as one file.",
+            "exportBusy": "Too many downloads are running; try again in a moment.",
             "exportFailed": "The export could not be downloaded. Try again."
         },
         "deleteBook": {
@@ -3905,6 +3907,7 @@
             "mapHeading": "The map",
             "relationsTruncated": "Only the first relations are shown.",
             "relationNotes": "Relation notes",
+            "relationNotesTruncated": "Only the first relation notes are shown.",
             "stickyNotes": "Sticky notes",
             "stickyNotesNone": "This map has no sticky notes.",
             "stickyNotesTruncated": "Only the first sticky notes are shown.",

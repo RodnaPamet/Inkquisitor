@@ -247,6 +247,33 @@ export const BibleElementRepository = {
     },
 
     /**
+     * Every stored byte of a book's bible an export reads (audit A-115): each element's name, custom label, summary
+     * and fields, each relation's note and fields, summed as `octet_length` (a ciphertext's size, which bounds the
+     * text it decrypts to; PostgreSQL answers it from a TOASTed value's header). Nothing is decrypted, so an export
+     * refuses a bible too large for it before it reads one value. The fields are probed PER element and PER relation
+     * by key through `LATERAL … OFFSET 0`, as `bytesForBookSearch` reads them (issue #149: a plain join's plan rests
+     * on the statistics).
+     */
+    async storedBytesOfBook(db: Db, workspaceId: string, bookId: string): Promise<number> {
+        const rows = await db.$queryRaw<Array<{ bytes: number }>>`
+            SELECT (
+                coalesce((
+                    SELECT sum(octet_length(e."name") + coalesce(octet_length(e."customLabel"), 0) + coalesce(octet_length(e."summary"), 0) + coalesce(f."bytes", 0))
+                    FROM "BibleElement" e
+                    CROSS JOIN LATERAL (SELECT sum(octet_length(fi."value")) AS "bytes" FROM "BibleField" fi WHERE fi."elementId" = e."id" OFFSET 0) f
+                    WHERE e."workspaceId" = ${workspaceId} AND e."bookId" = ${bookId}
+                ), 0)
+                + coalesce((
+                    SELECT sum(coalesce(octet_length(r."note"), 0) + coalesce(f."bytes", 0))
+                    FROM "BibleRelation" r
+                    CROSS JOIN LATERAL (SELECT sum(octet_length(fi."value")) AS "bytes" FROM "BibleRelationField" fi WHERE fi."relationId" = r."id" OFFSET 0) f
+                    WHERE r."workspaceId" = ${workspaceId} AND r."bookId" = ${bookId}
+                ), 0)
+            )::float8 AS "bytes"`;
+        return Number(rows[0]?.bytes ?? 0);
+    },
+
+    /**
      * Each element's stored summary bytes (Phase 3.H): `octet_length` of the
      * ciphertext, which bounds the text it decrypts to; nothing decrypted. An
      * element with no summary is absent.
@@ -794,6 +821,20 @@ export const BibleRelationFieldRepository = {
             ORDER BY r."id" ASC, f."order" ASC
             LIMIT ${take}`;
         return rows.map((r) => ({ ...r, bytes: Number(r.bytes) }));
+    },
+
+    /**
+     * The stored bytes of some relations' fields, by relation (audit A-115: a share link's budget): `octet_length`
+     * of each value, nothing decrypted. A relation with no field is absent.
+     */
+    async storedBytesForRelations(db: Db, workspaceId: string, relationIds: readonly string[]): Promise<Map<string, number>> {
+        if (relationIds.length === 0) return new Map();
+        const rows = await db.$queryRaw<Array<{ relationId: string; bytes: number }>>`
+            SELECT "relationId", sum(octet_length("value"))::float8 AS "bytes"
+            FROM "BibleRelationField"
+            WHERE "workspaceId" = ${workspaceId} AND "relationId" = ANY(${[...relationIds]}::text[])
+            GROUP BY "relationId"`;
+        return new Map(rows.map((r) => [r.relationId, Number(r.bytes)]));
     },
 
     /** Some relations' field values, decrypted (bounded by the relations asked for times `perRelation`). */
