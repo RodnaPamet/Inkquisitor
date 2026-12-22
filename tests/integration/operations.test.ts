@@ -18,7 +18,7 @@
  */
 import { randomBytes } from 'node:crypto';
 import { prisma } from '@/lib/db';
-import { runWithoutRls } from '@/lib/db/rls-middleware';
+import { runWithoutRls, WORKSPACE_TX_OPTIONS } from '@/lib/db/rls-middleware';
 import Redis from 'ioredis';
 import { closeRedisClient } from '@/lib/redis';
 import { ConflictError, ForbiddenError, NotFoundError, ServiceUnavailableError } from '@/lib/errors/types';
@@ -27,7 +27,7 @@ import { memberContext } from '@/app-layer/member-context';
 import { getInjectionRedteam, isOperatorContext, OPERATIONS_AUDIT_FAILED, operationsFailureOf, setInjectionRedteam } from '@/app-layer/usecases/operations';
 import * as auditWriter from '@/lib/audit/audit-writer';
 import { logger } from '@/lib/observability/logger';
-import { createGithubOperations, GithubOperationsError, type GithubOperations, type VariableState } from '@/lib/operations/github-variables';
+import { createGithubOperations, GITHUB_TIMEOUT_MS, GithubOperationsError, type GithubOperations, type VariableState } from '@/lib/operations/github-variables';
 import { MemorySwitchLockStore, RedisSwitchLockStore, SWITCH_LOCK_KEY, SWITCH_LOCK_TTL_MS, type SwitchLockStore } from '@/lib/operations/switch-lock';
 import type { WorkflowRunView } from '@/lib/operations/view';
 import { addMember, createAccount, createBareUser, workspaceCtx } from '../helpers/workspaces';
@@ -259,10 +259,12 @@ describe('the answer after a change', () => {
         process.env.OPERATOR_WORKSPACE_ID = account.workspaceId;
         const ctx = workspaceCtx(account);
         const github = fakeGithub({ enabled: false, exists: true });
+        // The writer as it was before the spy replaces it on the module (`requireActual` is that same, spied object).
+        const original = auditWriter.appendAuditEntry;
         const append = jest.spyOn(auditWriter, 'appendAuditEntry');
         append.mockImplementation(async (input) => {
             if (input.action === 'OPERATIONS_INJECTION_REDTEAM_SET') throw new Error(`injected audit failure ${account.workspaceId} github_pat_TESTONLY`);
-            return jest.requireActual<typeof auditWriter>('@/lib/audit/audit-writer').appendAuditEntry(input);
+            return original(input);
         });
         const errorLog = jest.spyOn(logger, 'error');
         try {
@@ -330,6 +332,45 @@ describe('two changes at once', () => {
         const audited = (await rows(account.workspaceId, 'OPERATIONS_INJECTION_REDTEAM_SET')).map((r) => r.detailsJson);
         expect(audited).toHaveLength(2);
         expect(audited).toEqual(expect.arrayContaining([{ enabled: true }, { enabled: false }]));
+    });
+
+    it('the worst change holds the lock for no more than its TTL: six GitHub calls under it through the real seam, and the audit row', async () => {
+        const account = await createAccount();
+        process.env.OPERATOR_WORKSPACE_ID = account.workspaceId;
+        // Absent, created meanwhile by another hand (the POST loses, 409, and PATCHes), then deleted again before the
+        // re-read: every read answers 404 and is followed by its probe.
+        let held = false;
+        const inner = new MemorySwitchLockStore();
+        const store: SwitchLockStore = {
+            kind: 'memory',
+            acquire: async (key, token, ttl) => (held = await inner.acquire(key, token, ttl)),
+            release: async (key, token) => {
+                held = false;
+                await inner.release(key, token);
+            },
+        };
+        const underLock: string[] = [];
+        const github = createGithubOperations('github_pat_TESTONLY0000000000000000000000', async (url, init) => {
+            const method = String(init.method);
+            if (held) underLock.push(`${method} ${url.replace('https://api.github.com/repos/RodnaPamet/Inkquisitor/actions/', '')}`);
+            if (url.includes('/runs?')) return new Response(JSON.stringify({ workflow_runs: [] }), { status: 200 });
+            if (url.endsWith('/variables?per_page=1')) return new Response(JSON.stringify({ total_count: 0, variables: [] }), { status: 200 });
+            if (method === 'POST') return new Response(null, { status: 409 });
+            if (method === 'PATCH') return new Response(null, { status: 204 });
+            return new Response(null, { status: 404 });
+        });
+        await expect(setInjectionRedteam(workspaceCtx(account), { enabled: true }, { github, lock: lockOf(store) })).resolves.toEqual({ enabled: false, runs: [], runsFailure: null });
+        expect(underLock).toEqual([
+            'GET variables/INJECTION_REDTEAM_ENABLED',
+            'GET variables?per_page=1',
+            'POST variables',
+            'PATCH variables/INJECTION_REDTEAM_ENABLED',
+            'GET variables/INJECTION_REDTEAM_ENABLED',
+            'GET variables?per_page=1',
+        ]);
+        // The audit row was written under the lock too: its transaction's wait and timeout are part of the hold.
+        expect((await rows(account.workspaceId, 'OPERATIONS_INJECTION_REDTEAM_SET')).map((r) => r.detailsJson)).toEqual([{ enabled: true }]);
+        expect(SWITCH_LOCK_TTL_MS).toBeGreaterThan(underLock.length * GITHUB_TIMEOUT_MS + WORKSPACE_TX_OPTIONS.maxWait + WORKSPACE_TX_OPTIONS.timeout);
     });
 
     it('a change waiting past the lock is 409 SWITCH_BUSY; a failing lock store is 503 LOCK_UNAVAILABLE; neither writes', async () => {

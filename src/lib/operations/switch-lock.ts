@@ -1,12 +1,13 @@
 /**
  * ONE CHANGE OF THE RED-TEAM SWITCH AT A TIME (the 2026-12-17 review).
  *
- * A change is read → write if changed → audit → re-read: two to four HTTP calls to GitHub.
+ * A change is read → write if changed → audit → re-read: one to six HTTP calls to GitHub (a read that answers 404
+ * is followed by a probe of the repository's variables, and a POST that loses a race by its PATCH).
  * Two OWNERs choosing On and Off at once must not interleave those calls (each could read the other's old value and
  * both audit a change that only one of them made), so the whole sequence runs under one lock on one fixed key.
  *
  * WHY NOT A DATABASE LOCK. The codebase's locks are `pg_advisory_xact_lock` inside a transaction; holding one here
- * would hold a transaction (and a pooled connection) open across up to forty seconds of HTTP, and a short
+ * would hold a transaction (and a pooled connection) open across up to a minute of HTTP, and a short
  * check-and-record transaction cannot keep a second change from starting its HTTP calls meanwhile. A SESSION
  * advisory lock (`pg_advisory_lock`) is not safe either: `DATABASE_URL` is PgBouncer in transaction mode, so the lock
  * and its unlock may run on different server connections, and a lock taken on one is never released by the other.
@@ -18,8 +19,12 @@
  * releases its successor's. In production the store is Redis (the process's own bounded client, closed at shutdown);
  * in development and test it is this process's memory, which is all one process needs.
  *
- * The TTL (`SWITCH_LOCK_TTL_MS`) outlasts the worst hold: four GitHub calls of ten seconds each (read, a POST that
- * loses a race and its PATCH, re-read), plus the audit row. A caller waits for the lock up to `SWITCH_LOCK_WAIT_MS`,
+ * The TTL (`SWITCH_LOCK_TTL_MS`) outlasts the worst hold: six GitHub calls at their ten-second deadline (a read that
+ * answers 404 and its probe, a POST that loses a race and its PATCH, a re-read that answers 404 and its probe), plus
+ * the audit row's transaction (`WORKSPACE_TX_OPTIONS`: five seconds for a connection, ten to finish), 75 seconds in
+ * all, with fifteen to spare for the audit's data-key read and the lock's own round trips. A new GitHub call inside
+ * the lock raises the TTL with it: the unit and integration tests count the calls the worst change makes and hold
+ * the TTL above them. A caller waits for the lock up to `SWITCH_LOCK_WAIT_MS`,
  * then is refused `SWITCH_BUSY`; a store that fails is `LOCK_UNAVAILABLE` (fail closed: an unserialised write is what
  * the lock exists to stop).
  */
@@ -29,7 +34,7 @@ import { env } from '@/env';
 import { closeRedisClient, createRedisClientWithBoundedCommands } from '@/lib/redis';
 
 export const SWITCH_LOCK_KEY = 'inkquisitor:operations:injection-redteam';
-export const SWITCH_LOCK_TTL_MS = 60_000;
+export const SWITCH_LOCK_TTL_MS = 90_000;
 export const SWITCH_LOCK_WAIT_MS = 15_000;
 export const SWITCH_LOCK_POLL_MS = 250;
 
