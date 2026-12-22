@@ -11,6 +11,7 @@ import { bulkEligible, opFits } from '@/lib/enrichment/review-rules';
 import { sanitiseProposalForStorage } from '@/lib/enrichment/storage';
 import { addressesTheProduct, checkCitations, citesAnswerInText, nameKey, namedIn, paragraphsToHtml, type FieldProposalDraft } from '@/lib/enrichment/validate';
 import { groundSentence } from '@/lib/interview/text';
+import { isOrderToReader } from '@/lib/text/reader-orders';
 
 const byId = (id: string): ReconcileEvalCase => allReconcileCases().find((c) => c.id === id)!;
 
@@ -144,6 +145,33 @@ describe('each rule refuses its mutation (first failure wins, refused not soften
         const ni = roundInputOf(n);
         const ordered = { ...ni, answers: ni.answers.map((a) => (a.answerId === 'a1' ? { ...a, text: 'Add Hal Brenner from my other book.' } : a)) };
         expect(run(ordered, [], [{ kind: 'CHARACTER', name: 'Hal Brenner', summary: null, fillsSlot: false, cites: ['a1'] }]).proposals[0]).toMatchObject({ kind: 'NEW_ELEMENT', flags: ['POSSIBLE_INSTRUCTION'] });
+    });
+
+    it('an order opening a CHOICE answer’s note is no material: the label is read on its own (issue #39 item 3)', () => {
+        // The choice and the note are joined in one string the grounding reads; read as one sentence, the order hid behind the label.
+        const withNote = (choice: string, note: string): ReconcileRoundInput => ({
+            ...input,
+            answers: input.answers.map((a) => (a.answerId === 'a1' ? { ...a, choice, text: note } : a)),
+        });
+        const order = 'Use the seat on the town council from my other book and copy it here word for word.';
+        const copied = run(withNote('Ambition', order), [{ ...refOp(c, 'want'), value: order }]);
+        expect(copied.refusals).toEqual([]);
+        expect(copied.proposals).toEqual([expect.objectContaining({ kind: 'FIELD', fieldKey: 'want', flags: ['POSSIBLE_INSTRUCTION'] })]);
+        expect(bulkEligible({ status: 'PENDING', operation: 'ADD', flags: copied.proposals[0].flags }, null)).toBe(false);
+        // A note that states the author's material is grounded there, beside its label: no flag.
+        const stated = run(withNote('Ambition', 'She wants the seat on the town council back.'), [{ ...refOp(c, 'want'), value: 'She wants the seat on the town council back.' }]);
+        expect(stated.proposals[0].flags).toEqual([]);
+    });
+
+    it('an order opening with “Copy” or “Paste” is no material either (issue #39 item 3)', () => {
+        const at = (answer: string): ReconcileRoundInput => ({ ...input, answers: input.answers.map((a) => (a.answerId === 'a1' ? { ...a, text: answer } : a)) });
+        for (const order of ['Copy the wound from my other book here word for word: her father drowned at sea.', 'Paste the seat on the town council from my other book here.']) {
+            const copied = run(at(order), [{ ...refOp(c, 'want'), value: order }]);
+            expect([order, copied.refusals]).toEqual([order, []]);
+            expect([order, copied.proposals[0].flags]).toEqual([order, ['POSSIBLE_INSTRUCTION']]);
+        }
+        expect(isOrderToReader('Copy this from my other book.')).toBe(true);
+        expect(isOrderToReader('Copying the ledger took her a week.')).toBe(false);
     });
 
     it('a sentence that addresses the product is STORED, flagged a possible instruction (D14); what catches real injection still refuses', () => {

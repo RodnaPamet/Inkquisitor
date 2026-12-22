@@ -1109,7 +1109,7 @@
         "flag": {
             "POSSIBLE_INSTRUCTION": {
                 "label": "Possible instruction",
-                "explained": "This text reads like an instruction to Inkquisitor (to change fields, the bible or the prompt) rather than a fact about your story. It may have been copied from an answer. Accept it only if it really belongs in your bible; it is never accepted together with other changes."
+                "explained": "This text reads like an instruction to Inkquisitor (to change fields, the bible or the prompt) rather than a fact about your story, or it rests only on an answer you wrote as a direction (\"Call her Mira.\", \"Copy this from my other book.\"). Accept it only if it really belongs in your bible; it is never accepted together with other changes."
             }
         },
         "citesTitle": "Drawn from",

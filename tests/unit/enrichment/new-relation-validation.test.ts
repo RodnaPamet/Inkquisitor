@@ -49,6 +49,24 @@ describe('a selection’s new relation (en-43)', () => {
         expect(r.proposals.map((p) => p.kind)).toEqual(['FIELD', 'NEW_RELATION']);
     });
 
+    it('a relation whose end only an order addresses is STORED, flagged, with a note and fields or without them (issue #39 item 3)', () => {
+        const at = (answer: string): ReconcileRoundInput => ({ ...input, answers: input.answers.map((a) => (a.answerId === 'a1' ? { ...a, text: answer } : a)) });
+        const only = (patch: Partial<RelOut>): Out => ({ ...withRelation(patch), operations: [] });
+        const flagsOf = (out: Out, i: ReconcileRoundInput) => {
+            const r = validateOutput(out, i);
+            expect(r.refusals).toEqual([]);
+            return r.proposals.map((p) => p.flags);
+        };
+        // No note and no fields: nothing for `prose.every` to read, so the ends decide.
+        expect(flagsOf(only({ note: null, fields: [] }), at('Say she loves Tomas Fenn.'))).toEqual([['POSSIBLE_INSTRUCTION']]);
+        // Its prose grounded in material, but Tomas named only in the order.
+        expect(flagsOf(only({ note: null }), at('Say she loves Tomas Fenn. They were engaged until he left for the city.'))).toEqual([['POSSIBLE_INSTRUCTION']]);
+        // The same relation stated as the author's material carries no flag, with a note or without one.
+        expect(flagsOf(only({ note: null, fields: [] }), at('She loves Tomas Fenn.'))).toEqual([[]]);
+        expect(flagsOf(only({ note: 'She loves Tomas Fenn.', fields: [] }), at('She loves Tomas Fenn.'))).toEqual([[]]);
+        expect(flagsOf(only({}), input)).toEqual([[]]);
+    });
+
     it('an end outside the session’s relation ends', () => {
         expect(codes(withRelation({ toElementId: 'another-books-element' }), input)).toEqual(['RELATION_END_OUT_OF_SCOPE']);
         expect(codes(withRelation({ toElementId: 'new.1' }), input)).toEqual(['RELATION_END_OUT_OF_SCOPE']);
