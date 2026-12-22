@@ -9,7 +9,7 @@
  * is rendered and no OCR is attempted (D26): a PDF whose pages hold no text is
  * refused `SOURCE_NO_TEXT_LAYER` by the caller, never guessed at.
  */
-import { parseWorkerPath, runParseWorker, type ParseWorkerLimits } from './parse-worker';
+import { ParseSlotRefusal, parseWorkerPath, runParseWorker, withParseSlot, type ParseSlot, type ParseWorkerLimits } from './parse-worker';
 
 export interface PdfTextLimits extends ParseWorkerLimits {
     maxPages: number;
@@ -24,18 +24,31 @@ export interface PdfTextLimits extends ParseWorkerLimits {
  */
 export const PDF_TEXT_LIMITS: PdfTextLimits = { timeoutMs: 30_000, maxPages: 3_000, maxChars: 12_000_000, heapMb: 128, memoryMb: 128 };
 
-export type PdfTextResult = { ok: true; pages: string[] } | { ok: false; reason: 'SOURCE_ENCRYPTED' | 'SOURCE_PARSE_FAILED' | 'SOURCE_PARSE_TIMEOUT' | 'SOURCE_TOO_LONG' };
+export type PdfTextResult = { ok: true; pages: string[] } | { ok: false; reason: 'SOURCE_ENCRYPTED' | 'SOURCE_PARSE_FAILED' | 'SOURCE_PARSE_TIMEOUT' | 'SOURCE_TOO_LONG' | 'SOURCE_READER_BUSY' };
 
 /** Where the worker script is: `<cwd>/scripts`, as the fonts are read from `<cwd>/fonts` (the image copies both). */
 export function pdfWorkerPath(cwd: string = process.cwd()): string {
     return parseWorkerPath('pdf-text-worker.mjs', cwd);
 }
 
-export async function readPdfText(bytes: Uint8Array, limits: PdfTextLimits = PDF_TEXT_LIMITS): Promise<PdfTextResult> {
+/**
+ * `slot`: the parse slot the caller holds (`withParseSlot`, the whole upload's read in `parse.ts`), so the copy below is
+ * made only once a slot is held, never by a read still waiting for one; without it, a slot is taken here first.
+ */
+export async function readPdfText(bytes: Uint8Array, limits: PdfTextLimits = PDF_TEXT_LIMITS, slot?: ParseSlot): Promise<PdfTextResult> {
+    if (slot === undefined) {
+        try {
+            return await withParseSlot(limits.timeoutMs, (own) => readPdfText(bytes, limits, own));
+        } catch (err) {
+            if (err instanceof ParseSlotRefusal) return { ok: false, reason: err.reason === 'BUSY' ? 'SOURCE_READER_BUSY' : 'SOURCE_PARSE_TIMEOUT' };
+            throw err;
+        }
+    }
     // One copy, MOVED to the worker (never copied a second time on its way there). A NEW buffer: a Buffer's `slice` is
     // a view of its memory, and moving that would take the caller's bytes (and a pooled buffer's neighbours) with it.
     const copy = new Uint8Array(bytes);
-    const outcome = await runParseWorker(pdfWorkerPath(), { bytes: copy, maxPages: limits.maxPages, maxChars: limits.maxChars }, limits, [copy.buffer]);
+    const outcome = await runParseWorker(pdfWorkerPath(), { bytes: copy, maxPages: limits.maxPages, maxChars: limits.maxChars }, limits, [copy.buffer], slot);
+    if (outcome.kind === 'BUSY') return { ok: false, reason: 'SOURCE_READER_BUSY' };
     if (outcome.kind === 'TIMEOUT') return { ok: false, reason: 'SOURCE_PARSE_TIMEOUT' };
     if (outcome.kind === 'MEMORY') return { ok: false, reason: 'SOURCE_TOO_LONG' };
     if (outcome.kind === 'FAILED') return { ok: false, reason: 'SOURCE_PARSE_FAILED' };

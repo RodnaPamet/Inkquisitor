@@ -17,6 +17,7 @@ import type { RepoFacts, TrademarkCommitStanding } from './checklist';
 import { APPLY_TIME_VARIABLES, COMPOSE_FILE, ComposeEnvError, composeServiceEnvironment } from './compose-env';
 import { realGit, type GitRunner } from './git';
 import { trademarkSignOffCommit } from './review-docs';
+import { webMemoryBudget, WebMemoryReadError } from './web-memory-budget';
 
 /** Production's mode, the one the checklist judges in (D11: never structural). */
 export const LAUNCH_RECORD_MODE: PackRecordMode = 'model';
@@ -57,6 +58,25 @@ export const DEPLOYMENT_TOOLING: readonly string[] = [
     '.github/workflows/vm-check.yml',
     '.github/workflows/vm-apply.yml',
 ];
+
+/** The Mac Mini's override of the compose file (7.4, D47): deploy/apply.sh adds it there. */
+export const MAC_COMPOSE_FILE = 'deploy/docker-compose.mac.yml';
+
+/**
+ * The web container's memory on each host with the source readers at their worst (A-40's review), from the compose
+ * files AS COMMITTED at HEAD and this code's reader bounds (`web-memory-budget.ts`).
+ */
+export function webMemoryFacts(root: string, git: GitRunner = realGit): RepoFacts['webMemory'] {
+    const base = readAtHead(root, COMPOSE_FILE, git);
+    const mac = readAtHead(root, MAC_COMPOSE_FILE, git);
+    if (base === null || mac === null) return { problem: `${base === null ? COMPOSE_FILE : MAC_COMPOSE_FILE} is not committed at HEAD` };
+    try {
+        return { hosts: webMemoryBudget(base, mac) };
+    } catch (err) {
+        if (err instanceof WebMemoryReadError) return { problem: err.code };
+        throw err;
+    }
+}
 
 /** The deployment files committed at HEAD (7.4): which are missing, and whether the compose file reads. */
 export function deploymentFacts(root: string, git: GitRunner = realGit): RepoFacts['deployment'] {
@@ -163,6 +183,7 @@ export async function gatherRepoFacts(src: RepoFactSources): Promise<RepoFacts> 
         deployment: deploymentFacts(src.repoRoot, git),
         legalPagesDraft,
         backupsInService,
+        webMemory: webMemoryFacts(src.repoRoot, git),
     };
 }
 

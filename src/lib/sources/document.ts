@@ -29,54 +29,82 @@ const PARA_ELEMENTS: ReadonlySet<string> = new Set([
 ]);
 const NON_TEXT: ReadonlySet<string> = new Set(['script', 'style', 'template', 'noscript', 'textarea', 'iframe', 'object', 'embed', 'svg', 'math', 'head', 'title']);
 
+/**
+ * The HTML block reader, fed a document in pieces (`write`), so a long one can be read a slice at a time with the
+ * event loop turning between slices (`parse.ts`); `end` flushes and returns the blocks. A piece may end anywhere, a
+ * tag or an entity included (htmlparser2's tokenizer carries its state across writes): the blocks are the same as for
+ * the whole document at once. `count` is the blocks so far, for a caller that bounds them.
+ */
+export class HtmlBlockReader {
+    private readonly blocks: DocBlock[] = [];
+    private parts: string[] = [];
+    private heading: number | null = null;
+    private skipping = 0;
+    private readonly parser: Parser;
+
+    constructor() {
+        this.parser = new Parser(
+            {
+                onopentag: (name) => {
+                    if (NON_TEXT.has(name)) {
+                        this.skipping++;
+                        return;
+                    }
+                    if (name in HEADINGS) {
+                        this.flush();
+                        this.heading = HEADINGS[name];
+                    } else if (PARA_ELEMENTS.has(name)) this.flush();
+                    else if (name === 'br') this.parts.push(' ');
+                    else if (name === 'hr') {
+                        this.flush();
+                        this.blocks.push({ kind: 'break', strength: 'scene' });
+                    }
+                },
+                onclosetag: (name) => {
+                    if (NON_TEXT.has(name)) {
+                        this.skipping = Math.max(0, this.skipping - 1);
+                        return;
+                    }
+                    if (name in HEADINGS) {
+                        this.flush();
+                        this.heading = null;
+                    } else if (PARA_ELEMENTS.has(name)) this.flush();
+                },
+                ontext: (text) => {
+                    if (this.skipping === 0) this.parts.push(text);
+                },
+            },
+            { decodeEntities: true, lowerCaseTags: true },
+        );
+    }
+
+    private flush(): void {
+        const text = tidyPlainText(this.parts.join('')).replace(/\n/g, ' ');
+        this.parts = [];
+        if (text === '') return;
+        this.blocks.push(this.heading !== null ? { kind: 'heading', level: this.heading, text } : { kind: 'para', text });
+    }
+
+    get count(): number {
+        return this.blocks.length;
+    }
+
+    write(html: string): void {
+        this.parser.write(html);
+    }
+
+    end(): DocBlock[] {
+        this.parser.end();
+        this.flush();
+        return this.blocks;
+    }
+}
+
 /** Blocks from an HTML (or XHTML) document. */
 export function blocksFromHtml(html: string): DocBlock[] {
-    const blocks: DocBlock[] = [];
-    let parts: string[] = [];
-    let heading: number | null = null;
-    let skipping = 0;
-    const flush = () => {
-        const text = tidyPlainText(parts.join('')).replace(/\n/g, ' ');
-        parts = [];
-        if (text === '') return;
-        blocks.push(heading !== null ? { kind: 'heading', level: heading, text } : { kind: 'para', text });
-    };
-    const parser = new Parser(
-        {
-            onopentag(name) {
-                if (NON_TEXT.has(name)) {
-                    skipping++;
-                    return;
-                }
-                if (name in HEADINGS) {
-                    flush();
-                    heading = HEADINGS[name];
-                } else if (PARA_ELEMENTS.has(name)) flush();
-                else if (name === 'br') parts.push(' ');
-                else if (name === 'hr') {
-                    flush();
-                    blocks.push({ kind: 'break', strength: 'scene' });
-                }
-            },
-            onclosetag(name) {
-                if (NON_TEXT.has(name)) {
-                    skipping = Math.max(0, skipping - 1);
-                    return;
-                }
-                if (name in HEADINGS) {
-                    flush();
-                    heading = null;
-                } else if (PARA_ELEMENTS.has(name)) flush();
-            },
-            ontext(text) {
-                if (skipping === 0) parts.push(text);
-            },
-        },
-        { decodeEntities: true, lowerCaseTags: true },
-    );
-    parser.parseComplete(html);
-    flush();
-    return blocks;
+    const reader = new HtmlBlockReader();
+    reader.write(html);
+    return reader.end();
 }
 
 /** A line of only stars, dashes, tildes or hashes (spaces aside): a scene break. Checked without a nested quantifier. */
@@ -96,68 +124,83 @@ export function isChapterLine(line: string): boolean {
     return HEADING_WORDS.test(t) && !/[.!?,;]$/.test(t);
 }
 
-/** Blocks from plain text: blank-line paragraphs, chapter lines as headings, break lines as breaks. */
-export function blocksFromPlainText(text: string): DocBlock[] {
-    const blocks: DocBlock[] = [];
-    let para: string[] = [];
-    const flush = () => {
-        const t = para.join(' ').replace(/[^\S\n]+/g, ' ').trim();
-        para = [];
-        if (t !== '') blocks.push({ kind: 'para', text: t });
-    };
-    for (const raw of text.replace(/\r\n?/g, '\n').split('\n')) {
+/**
+ * The plain-text (or Markdown) block reader, fed a line at a time (`line`), so a long text can be read in slices with
+ * the event loop turning between them (`parse.ts`); `end` flushes and returns the blocks. `count` is the blocks so far.
+ * Lines are the text's after `\r\n` and `\r` became `\n` (`normaliseLineBreaks`).
+ *
+ *   plain text   blank-line paragraphs, chapter lines as headings, break lines as breaks
+ *   Markdown     `#` headings, blank-line paragraphs, `***` / `---` breaks; everything else read as plain text
+ */
+export class TextBlockReader {
+    private readonly blocks: DocBlock[] = [];
+    private para: string[] = [];
+
+    constructor(private readonly markdown: boolean) {}
+
+    private flush(): void {
+        const t = this.para.join(' ').replace(/[^\S\n]+/g, ' ').trim();
+        this.para = [];
+        if (t !== '') this.blocks.push({ kind: 'para', text: t });
+    }
+
+    get count(): number {
+        return this.blocks.length;
+    }
+
+    line(raw: string): void {
         const line = raw.trim();
         if (line === '') {
-            flush();
-            continue;
+            this.flush();
+            return;
+        }
+        if (this.markdown) {
+            const hashes = /^(#{1,6})\s/.exec(line);
+            if (hashes) {
+                this.flush();
+                const title = line.slice(hashes[1].length).trim();
+                if (title !== '') this.blocks.push({ kind: 'heading', level: hashes[1].length, text: title });
+                return;
+            }
         }
         if (isBreakLine(line)) {
-            flush();
-            blocks.push({ kind: 'break', strength: 'scene' });
-            continue;
+            this.flush();
+            this.blocks.push({ kind: 'break', strength: 'scene' });
+            return;
         }
-        if (isChapterLine(line)) {
-            flush();
-            blocks.push({ kind: 'heading', level: 2, text: line });
-            continue;
+        if (!this.markdown && isChapterLine(line)) {
+            this.flush();
+            this.blocks.push({ kind: 'heading', level: 2, text: line });
+            return;
         }
-        para.push(line);
+        this.para.push(line);
     }
-    flush();
-    return blocks;
+
+    end(): DocBlock[] {
+        this.flush();
+        return this.blocks;
+    }
+}
+
+/** A text's line breaks as `\n` alone (`\r\n` and a lone `\r` both end a line). */
+export function normaliseLineBreaks(text: string): string {
+    return text.replace(/\r\n?/g, '\n');
+}
+
+function readLines(text: string, markdown: boolean): DocBlock[] {
+    const reader = new TextBlockReader(markdown);
+    for (const raw of normaliseLineBreaks(text).split('\n')) reader.line(raw);
+    return reader.end();
+}
+
+/** Blocks from plain text: blank-line paragraphs, chapter lines as headings, break lines as breaks. */
+export function blocksFromPlainText(text: string): DocBlock[] {
+    return readLines(text, false);
 }
 
 /** Blocks from Markdown: `#` headings, blank-line paragraphs, `***` / `---` breaks; everything else read as plain text. */
 export function blocksFromMarkdown(text: string): DocBlock[] {
-    const blocks: DocBlock[] = [];
-    let para: string[] = [];
-    const flush = () => {
-        const t = para.join(' ').replace(/[^\S\n]+/g, ' ').trim();
-        para = [];
-        if (t !== '') blocks.push({ kind: 'para', text: t });
-    };
-    for (const raw of text.replace(/\r\n?/g, '\n').split('\n')) {
-        const line = raw.trim();
-        if (line === '') {
-            flush();
-            continue;
-        }
-        const hashes = /^(#{1,6})\s/.exec(line);
-        if (hashes) {
-            flush();
-            const title = line.slice(hashes[1].length).trim();
-            if (title !== '') blocks.push({ kind: 'heading', level: hashes[1].length, text: title });
-            continue;
-        }
-        if (isBreakLine(line)) {
-            flush();
-            blocks.push({ kind: 'break', strength: 'scene' });
-            continue;
-        }
-        para.push(line);
-    }
-    flush();
-    return blocks;
+    return readLines(text, true);
 }
 
 /** The document's text as the chunker lays it out: blocks joined by blank lines, breaks omitted. */

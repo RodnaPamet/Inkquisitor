@@ -37,6 +37,7 @@ import { DEV_FALLBACK_AUTH_SECRET, MIN_AUTH_SECRET_LENGTH } from '@/lib/auth/aut
 import { daysBetween } from './dates';
 import { isRepoPathEvidence, type AnyGateRecord, type GateRecord, type ParsedLaunchRecord, type RecordGateId } from './record';
 import { judgeTrademarkReview, type ReviewProblem, type ReviewVerdict } from './review-docs';
+import { NODE_NON_HEAP_HEADROOM_MB, type HostWebMemory } from './web-memory-budget';
 
 export const GATE_KINDS = ['CONFIG', 'REPO', 'RECORD'] as const;
 export type GateKind = (typeof GATE_KINDS)[number];
@@ -110,6 +111,8 @@ export const REASON_TEXT = {
     AUTH_SECRET_WEAK: `AUTH_SECRET is missing, shorter than ${MIN_AUTH_SECRET_LENGTH} characters, or the development fallback.`,
     DEPLOY_FILE_MISSING: 'A file a release needs is not committed at HEAD (the deploy set, apply and drift scripts, or a VM workflow; the detail names it).',
     DEPLOY_COMPOSE_UNREADABLE: 'deploy/docker-compose.prod.yml at HEAD cannot be read the way the checklist reads it (the detail names the refusal).',
+    WEB_MEMORY_OVER_LIMIT: `The web container cannot hold the source readers at their worst beside its own heap: its stated V8 heap, ${NODE_NON_HEAP_HEADROOM_MB} MB of Node outside its heap and the readers at their worst (src/lib/launch/web-memory-budget.ts) pass its mem_limit, so a hostile upload can take the whole web tier past it and the kernel kills it (the detail names the host and the sum).`,
+    WEB_MEMORY_UNREADABLE: 'The web service\'s mem_limit or stated V8 heap cannot be read from the compose files at HEAD (the detail names what).',
     COMPOSE_VARIABLE_MISSING: 'A variable deploy/docker-compose.prod.yml requires is not set in the env file: Compose would refuse to start (the detail names it).',
     COMPOSE_PASSWORD_NOT_URL_SAFE: 'A database or Redis password is not URL-safe (letters, digits, - and _, at least 24): the compose file builds the connection URLs from it (the detail names it).',
     TEI_REVISION_NOT_A_COMMIT: 'TEI_MODEL_REVISION is not a 40-character commit hash of the model repository: TEI must load one fixed revision.',
@@ -194,6 +197,11 @@ export interface RepoFacts {
     legalPagesDraft: boolean;
     /** Whether backups are in service (`BACKUPS_IN_SERVICE` as committed; D47: false while self-hosted). */
     backupsInService: boolean;
+    /**
+     * The web container's memory on each host with the source readers at their worst (`web-memory-budget.ts`, from the
+     * compose files as committed and this code's reader bounds), or what could not be read.
+     */
+    webMemory: { hosts: HostWebMemory[] } | { problem: string };
 }
 
 /** What git says of a reviewed commit (`repo-facts.ts`, `trademarkCommitStanding`). */
@@ -403,6 +411,23 @@ export const LAUNCH_GATES: readonly LaunchGate[] = [
         judge: (repo) => {
             const reasons: Reason[] = repo.deployment.missing.map((rel) => ({ code: 'DEPLOY_FILE_MISSING' as const, detail: rel }));
             if (repo.deployment.composeProblem !== null) reasons.push({ code: 'DEPLOY_COMPOSE_UNREADABLE', detail: repo.deployment.composeProblem });
+            return { reasons };
+        },
+    },
+    {
+        id: 'web-memory',
+        kind: 'REPO',
+        stage: 'operations',
+        title: 'The web container holds the source readers at their worst, beside its own heap, on every host',
+        source: 'A-40 and its review',
+        whatYouDo:
+            'An owner decision. A source upload is read in the web process, so its readers\' memory is the web container\'s: its stated V8 heap, Node\'s memory outside the heap and the readers at their worst (one read running, its upload and its worker or archive, and the reads allowed to wait) must fit under the web service\'s mem_limit, or one hostile upload can have the kernel kill the web tier. The readers\' bounds are sized to read a 150,000-word Word manuscript, so make the room in the deployment: raise the web mem_limit (on the Mac Mini within the 12 GB OrbStack is given, which may mean lowering another service), lower the web\'s V8 heap, or run the source readers in a container of their own with its own limit. This gate reads the compose files as committed and passes once the sum fits on both hosts.',
+        evidence: 'The committed compose files and the readers\' bounds; this gate computes the sum.',
+        judge: (repo) => {
+            if ('problem' in repo.webMemory) return { reasons: [{ code: 'WEB_MEMORY_UNREADABLE', detail: repo.webMemory.problem }] };
+            const reasons: Reason[] = repo.webMemory.hosts
+                .filter((h) => !h.fits)
+                .map((h) => ({ code: 'WEB_MEMORY_OVER_LIMIT' as const, detail: `${h.host}: ${h.heapMb} (heap) + ${h.headroomMb} (Node outside its heap) + ${h.parseMb} (the source readers) = ${h.usedMb} MB of ${h.limitMb} MB` }));
             return { reasons };
         },
     },

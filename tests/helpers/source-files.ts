@@ -37,6 +37,43 @@ export function makeDocx(parts: readonly DocPart[], extra: Record<string, string
     return writeZip(files);
 }
 
+/**
+ * A long manuscript as WORD writes one (the A-40 review), for the DOCX reader's bounds: Word splits a paragraph into a
+ * run wherever an edit, a spelling mark or a revision id falls, and gives every run its properties (fonts, size,
+ * language) and an rsid, with `proofErr` marks between runs; a paragraph carries its own rsids and properties. So a
+ * manuscript of `words` words at `wordsPerRun` a run is several times the markup of the plain document `makeDocx`
+ * writes for the same words. A chapter heading every 3,000 words. Deterministic.
+ */
+export function makeWordManuscriptDocx(words: number, wordsPerRun: number): Uint8Array {
+    const paras: string[] = [];
+    let written = 0;
+    let run = 0;
+    let chapter = 0;
+    while (written < words) {
+        if (written % 3_000 === 0) {
+            chapter++;
+            paras.push(`<w:p w:rsidR="00A1B2C3" w:rsidRDefault="00D4E5F6"><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Chapter ${chapter}</w:t></w:r></w:p>`);
+        }
+        const runs: string[] = [];
+        for (let r = 0; r < Math.ceil(100 / wordsPerRun) && written < words; r++) {
+            const text = Array.from({ length: wordsPerRun }, (_, i) => `word${(written + i) % 997}`).join(' ');
+            written += wordsPerRun;
+            run++;
+            if (run % 9 === 0) runs.push('<w:proofErr w:type="spellStart"/>');
+            runs.push(
+                `<w:r w:rsidR="00${(run % 9973).toString(16).padStart(6, '0')}" w:rsidRPr="00D4E5F6"><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/><w:sz w:val="24"/><w:szCs w:val="24"/><w:lang w:val="en-GB"/></w:rPr><w:t xml:space="preserve">${text} </w:t></w:r>`,
+            );
+            if (run % 9 === 0) runs.push('<w:proofErr w:type="spellEnd"/>');
+        }
+        paras.push(
+            `<w:p w:rsidR="00A1B2C3" w:rsidRDefault="00D4E5F6" w:rsidP="00112233"><w:pPr><w:spacing w:after="0" w:line="480" w:lineRule="auto"/><w:ind w:firstLine="720"/><w:jc w:val="both"/><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:lang w:val="en-GB"/></w:rPr></w:pPr>${runs.join('')}</w:p>`,
+        );
+    }
+    return makeDocx([{ para: 'x' }], {
+        'word/document.xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${paras.join('')}</w:body></w:document>`,
+    });
+}
+
 export function makeEpub(chapters: ReadonlyArray<{ title: string; paras: readonly string[] }>, extra: Record<string, string> = {}): Uint8Array {
     const files = new Map<string, string>([
         ['mimetype', 'application/epub+zip'],

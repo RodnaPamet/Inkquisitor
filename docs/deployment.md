@@ -208,6 +208,17 @@ pauses for the reload), or move to a larger machine. The exporter's Chromium may
 (`docs/exporter-sandbox.md`), which the container's 2 GB cap reaches first: a very large print interior fails as a
 killed render rather than a named memory cap, on both hosts.
 
+**The web container also reads source uploads, and has no room for them at their worst.** A source upload, a research
+attachment and a manuscript import are read in the web process: the PDF and Word readers are threads of it, so their
+memory is the web container's, beside its V8 heap and Node's memory outside it. One read runs at a time and four may
+wait (a fifth is refused at once, "too many files are being read just now"), and the readers' bounds are sized to read
+a 150,000-word Word manuscript. At their worst they take about 770 MB, which with the heap and Node's own memory is
+about 2,050 MB on the VM (1536m) and 1,920 MB on the Mac Mini (1280m): a hostile upload while the web heap is near its
+cap can take the container past its limit, and the kernel then kills the whole web tier. The launch checklist's
+`web-memory` gate computes this sum from the compose files and fails until it fits on both hosts. Making the room is an
+owner decision: a larger web mem_limit (on the Mac Mini within the 12 GB OrbStack is given), a smaller web heap, or
+the readers in a container of their own.
+
 ### Deploying on the Mac Mini
 
 An apply is **preflight by default**; `CONFIRM=1` acts. On the Mac Mini, from the repository checkout, with `main`

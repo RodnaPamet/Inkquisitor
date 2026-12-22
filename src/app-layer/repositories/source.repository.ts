@@ -233,7 +233,7 @@ export const SourceChunkRepository = {
         db: Db,
         workspaceId: string,
         sourceId: string,
-        rows: ReadonlyArray<{ position: number; headingPath: string | null; text: string; startOffset: number; endOffset: number; tokenEstimate: number; requestBytes: number; requestChars: number }>,
+        rows: ReadonlyArray<{ position: number; headingPath: string | null; text: string; startOffset: number; endOffset: number; tokenEstimate: number; requestBytes: number; requestChars: number; requestShareVersion: number }>,
     ): Promise<void> {
         if (rows.length === 0) return;
         await db.sourceChunk.createMany({
@@ -248,19 +248,27 @@ export const SourceChunkRepository = {
                 tokenEstimate: r.tokenEstimate,
                 requestBytes: r.requestBytes,
                 requestChars: r.requestChars,
+                requestShareVersion: r.requestShareVersion,
             })),
         });
     },
     /**
-     * A page of the source's chunks not yet read, in order, with their stored request shares (A-43): no passage and no
-     * heading is selected, so nothing is decrypted. A share is NULL for a chunk stored before A-43.
+     * A page of the source's chunks not yet read, in order, with their stored request shares and the pricing version
+     * that computed them (A-43): no passage and no heading is selected, so nothing is decrypted. A share is NULL for a
+     * chunk stored before A-43.
      */
-    async listPendingShares(db: Db, workspaceId: string, sourceId: string, afterPosition: number, take: number): Promise<Array<{ id: string; position: number; requestBytes: number | null; requestChars: number | null }>> {
+    async listPendingShares(
+        db: Db,
+        workspaceId: string,
+        sourceId: string,
+        afterPosition: number,
+        take: number,
+    ): Promise<Array<{ id: string; position: number; requestBytes: number | null; requestChars: number | null; requestShareVersion: number | null }>> {
         return db.sourceChunk.findMany({
             where: { workspaceId, sourceId, extractedAt: null, position: { gt: afterPosition } },
             orderBy: { position: 'asc' },
             take,
-            select: { id: true, position: true, requestBytes: true, requestChars: true },
+            select: { id: true, position: true, requestBytes: true, requestChars: true, requestShareVersion: true },
         });
     },
     /** The next chunks whose facts are not yet extracted, in order. */

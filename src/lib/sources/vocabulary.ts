@@ -134,6 +134,8 @@ export const SOURCE_REFUSALS = [
     'SOURCE_XML_REFUSED',
     'SOURCE_PARSE_FAILED',
     'SOURCE_PARSE_TIMEOUT',
+    // Every reader of the process busy (a 429 with Retry-After): nothing was read, and the same file may be sent again.
+    'SOURCE_READER_BUSY',
     'SOURCE_TOO_LONG',
     'SOURCE_DUPLICATE',
     'LIBRARY_FULL',

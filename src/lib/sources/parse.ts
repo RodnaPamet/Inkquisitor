@@ -38,13 +38,25 @@
  * (`parse-worker.ts`: a deadline, a heap limit, the worker's memory watched,
  * one at a time), never on the request's thread; the other readers are bounded
  * by their input, which these limits bound. A text past
- * `SOURCE_TEXT_MAX_CHARS` is refused `SOURCE_TOO_LONG`.
+ * `SOURCE_TEXT_MAX_CHARS`, or a document of more than `SOURCE_BLOCKS_MAX`
+ * blocks, is refused `SOURCE_TOO_LONG`.
+ *
+ * THE REQUEST'S THREAD. The whole read of an upload holds a parse slot
+ * (`withParseSlot`), taken before anything is inflated, copied or decoded, so
+ * at most `PARSE_WORKERS_MAX` uploads are decoded in the process at once; a
+ * further `PARSE_WAITING_MAX` wait holding nothing but their bytes, and one
+ * more is refused at once with a 429 `SOURCE_READER_BUSY`. A document's blocks
+ * (an EPUB's XHTML, a text's lines, the HTML mammoth hands back, a PDF's pages)
+ * are read in slices of `BLOCK_SLICE_CHARS`, the event loop turning between
+ * them, and counted as they are read.
  */
 import { Parser } from 'htmlparser2';
 import { readZip, writeZip, ZipRefusal, type ZipLimits } from '@/lib/archive/zip';
-import { blocksFromHtml, blocksFromMarkdown, blocksFromPlainText, type DocBlock } from './document';
+import { RateLimitedError } from '@/lib/errors/types';
+import { HtmlBlockReader, normaliseLineBreaks, TextBlockReader, type DocBlock } from './document';
 import { DOCX_TEXT_LIMITS, readDocxHtml, type DocxHtmlResult } from './docx-text';
-import { readPdfText, type PdfTextResult } from './pdf-text';
+import { ParseSlotRefusal, withParseSlot, type ParseSlot } from './parse-worker';
+import { PDF_TEXT_LIMITS, readPdfText, type PdfTextResult } from './pdf-text';
 import { SOURCE_TEXT_MAX_CHARS, type SourceFormat, type SourceRefusalReason } from './vocabulary';
 
 export class SourceRefusal extends Error {
@@ -63,6 +75,25 @@ export const SOURCE_ZIP_LIMITS: ZipLimits = { maxEntries: 4_000, maxEntryBytes: 
 
 /** EPUB spine documents read at most. */
 export const EPUB_SPINE_MAX = 2_000;
+/**
+ * Blocks a source may hold, at most, refused `SOURCE_TOO_LONG` past it as they are read. A long novel is a few tens
+ * of thousands of paragraphs (150,000 words of dialogue at ten words a paragraph is 15,000); 1.2 million empty-ish
+ * paragraphs in a 5 MB EPUB held the request's thread for seconds before anything could refuse them (the A-40 review).
+ */
+export const SOURCE_BLOCKS_MAX = 200_000;
+/**
+ * How much of a document is read between two turns of the event loop: an HTML slice of this many characters, or text
+ * lines up to it. Reading the blocks of a long document is the request's thread's own work (the readers in the bounded
+ * worker hand back HTML or pages, and an EPUB's or a text's blocks are read here), so it is read in slices, never in
+ * one go: a slice of tiny paragraphs is tens of milliseconds.
+ */
+export const BLOCK_SLICE_CHARS = 64 * 1024;
+/**
+ * One read of an upload: the wait for a parse slot and the reading, under the readers' own deadline (`withParseSlot`).
+ */
+export const PARSE_DEADLINE_MS = Math.max(DOCX_TEXT_LIMITS.timeoutMs, PDF_TEXT_LIMITS.timeoutMs);
+/** What a `SOURCE_READER_BUSY` 429 tells the client to wait, in seconds (`Retry-After`): about one read's worth. */
+export const READER_BUSY_RETRY_AFTER_SECONDS = 10;
 /**
  * The EPUB's container and package (OPF) documents, at most: a real OPF of `EPUB_SPINE_MAX` documents is
  * well under a megabyte, and every element of it is collected, so a 40 MB one would be half a gigabyte of
@@ -150,6 +181,73 @@ function assertTextBound(text: string): void {
     if (text.length > SOURCE_TEXT_MAX_CHARS) throw new SourceRefusal('SOURCE_TOO_LONG');
 }
 
+/** The reader is busy: every parse slot held and `PARSE_WAITING_MAX` waiting. A 429 with `Retry-After`, never a 400. */
+function readerBusy(): RateLimitedError {
+    return new RateLimitedError('The file reader is busy. Try again in a moment.', { reason: 'SOURCE_READER_BUSY', retryAfterSeconds: READER_BUSY_RETRY_AFTER_SECONDS });
+}
+
+/** A reader's refusal, the busy one as the 429 it is. */
+function readerRefusal(reason: SourceRefusalReason): Error {
+    return reason === 'SOURCE_READER_BUSY' ? readerBusy() : new SourceRefusal(reason);
+}
+
+/**
+ * Paces this thread's reading of a long document: after every `BLOCK_SLICE_CHARS` characters read, across every slice,
+ * page and spine document of one upload, the event loop turns once, so no request waits behind the read for long.
+ */
+class Pacer {
+    private since = 0;
+
+    async spent(chars: number): Promise<void> {
+        this.since += chars;
+        if (this.since < BLOCK_SLICE_CHARS) return;
+        this.since = 0;
+        await new Promise<void>((resolve) => setImmediate(resolve));
+    }
+}
+
+/** The blocks read so far, refused past `SOURCE_BLOCKS_MAX`. */
+function assertBlockBound(count: number): void {
+    if (count > SOURCE_BLOCKS_MAX) throw new SourceRefusal('SOURCE_TOO_LONG');
+}
+
+/**
+ * An HTML document's blocks, read a `BLOCK_SLICE_CHARS` slice at a time under `pacer`, and refused past
+ * `SOURCE_BLOCKS_MAX` (counting `before`, the blocks already read from earlier documents of the upload).
+ */
+async function htmlBlocksInSlices(html: string, before: number, pacer: Pacer): Promise<DocBlock[]> {
+    const reader = new HtmlBlockReader();
+    for (let at = 0; at < html.length; at += BLOCK_SLICE_CHARS) {
+        const slice = html.slice(at, at + BLOCK_SLICE_CHARS);
+        reader.write(slice);
+        assertBlockBound(before + reader.count);
+        await pacer.spent(slice.length);
+    }
+    const blocks = reader.end();
+    assertBlockBound(before + blocks.length);
+    return blocks;
+}
+
+/**
+ * A plain text's (or Markdown's) blocks, read in slices of whole lines of about `BLOCK_SLICE_CHARS` under `pacer`, and
+ * refused past `SOURCE_BLOCKS_MAX` (counting `before`).
+ */
+async function textBlocksInSlices(text: string, markdown: boolean, before: number, pacer: Pacer): Promise<DocBlock[]> {
+    const reader = new TextBlockReader(markdown);
+    const normal = normaliseLineBreaks(text);
+    for (let at = 0; at <= normal.length; ) {
+        const cut = normal.indexOf('\n', Math.min(normal.length, at + BLOCK_SLICE_CHARS));
+        const end = cut < 0 ? normal.length : cut;
+        for (const line of normal.slice(at, end).split('\n')) reader.line(line);
+        assertBlockBound(before + reader.count);
+        await pacer.spent(end - at + 1);
+        at = end + 1;
+    }
+    const blocks = reader.end();
+    assertBlockBound(before + blocks.length);
+    return blocks;
+}
+
 function readZipOrRefuse(bytes: Uint8Array): Map<string, Uint8Array> {
     try {
         return readZip(bytes, SOURCE_ZIP_LIMITS);
@@ -190,7 +288,7 @@ function decodeURIComponentSafe(s: string): string | null {
     }
 }
 
-async function parseDocx(entries: Map<string, Uint8Array>, deps: ParseDeps): Promise<DocBlock[]> {
+async function parseDocx(entries: Map<string, Uint8Array>, deps: ParseDeps, slot: ParseSlot, pacer: Pacer): Promise<DocBlock[]> {
     assertNoEntityDeclarations(entries, { dtd: true });
     // Mammoth reads the ZIP rebuilt from what `readZip` accepted, in the bounded worker (`docx-text.ts`), never on this thread.
     // Rebuilt STORED: deflating it again was the request's thread held for seconds, for an archive nobody keeps (A-42).
@@ -198,10 +296,10 @@ async function parseDocx(entries: Map<string, Uint8Array>, deps: ParseDeps): Pro
     // The entries are in the archive now: let them go before the worker runs, and hand the archive itself over rather
     // than a copy of it, so the web process holds neither while mammoth reads (A-40).
     entries.clear();
-    const result = await (deps.readDocx ? deps.readDocx(zip) : readDocxHtml(zip, DOCX_TEXT_LIMITS, { transfer: true }));
-    if (!result.ok) throw new SourceRefusal(result.reason);
+    const result = await (deps.readDocx ? deps.readDocx(zip) : readDocxHtml(zip, DOCX_TEXT_LIMITS, { transfer: true, slot }));
+    if (!result.ok) throw readerRefusal(result.reason);
     assertTextBound(result.html);
-    return blocksFromHtml(result.html);
+    return htmlBlocksInSlices(result.html, 0, pacer);
 }
 
 /** The container or the OPF as text, refused past `EPUB_PACKAGE_MAX_BYTES` before anything parses it. */
@@ -211,7 +309,7 @@ function packageText(entries: ReadonlyMap<string, Uint8Array>, name: string): st
     return textOfEntry(entries, name);
 }
 
-function parseEpub(entries: Map<string, Uint8Array>): DocBlock[] {
+async function parseEpub(entries: Map<string, Uint8Array>, pacer: Pacer): Promise<DocBlock[]> {
     // An EPUB 2 document carries the XHTML DOCTYPE as a matter of course; its markup is read by htmlparser2, which never fetches or expands one.
     assertNoEntityDeclarations(entries, { dtd: false });
     const container = packageText(entries, 'META-INF/container.xml');
@@ -238,22 +336,25 @@ function parseEpub(entries: Map<string, Uint8Array>): DocBlock[] {
         if (xhtml === null) continue;
         chars += xhtml.length;
         if (chars > SOURCE_TEXT_MAX_CHARS * 2) throw new SourceRefusal('SOURCE_TOO_LONG');
-        const doc = blocksFromHtml(xhtml);
+        // In slices, the event loop turning between them, and the blocks bounded as they are read (the A-40 review: an
+        // EPUB of tiny paragraphs held the request's thread for seconds here).
+        const doc = await htmlBlocksInSlices(xhtml, blocks.length, pacer);
         if (doc.length === 0) continue;
         if (blocks.length > 0) blocks.push({ kind: 'break', strength: 'chapter' });
-        blocks.push(...doc);
+        for (const b of doc) blocks.push(b);
     }
     return blocks;
 }
 
-async function parsePdf(bytes: Uint8Array, deps: ParseDeps): Promise<DocBlock[]> {
-    const result = await (deps.readPdf ?? readPdfText)(bytes);
-    if (!result.ok) throw new SourceRefusal(result.reason);
+async function parsePdf(bytes: Uint8Array, deps: ParseDeps, slot: ParseSlot, pacer: Pacer): Promise<DocBlock[]> {
+    // The bytes are copied for the worker only now, with the slot held (`readPdfText`): never by a read still waiting.
+    const result = await (deps.readPdf ? deps.readPdf(bytes) : readPdfText(bytes, PDF_TEXT_LIMITS, slot));
+    if (!result.ok) throw readerRefusal(result.reason);
     const visible = result.pages.reduce((n, p) => n + p.replace(/\s/g, '').length, 0);
     // No OCR (D26): a scanned PDF's pages are images, and their text layer is empty.
     if (visible < 10) throw new SourceRefusal('SOURCE_NO_TEXT_LAYER');
     const blocks: DocBlock[] = [];
-    for (const page of result.pages) blocks.push(...blocksFromPlainText(page));
+    for (const page of result.pages) for (const b of await textBlocksInSlices(page, false, blocks.length, pacer)) blocks.push(b);
     return blocks;
 }
 
@@ -274,27 +375,46 @@ export function sniffFormat(bytes: Uint8Array, filename: string): { format: Sour
     throw new SourceRefusal('SOURCE_TYPE');
 }
 
-/** Read an upload into blocks. Throws `SourceRefusal` (the reasons in the header). */
+/**
+ * Read an upload into blocks. Throws `SourceRefusal` (the reasons in the header), or a 429 `SOURCE_READER_BUSY`
+ * (`RateLimitedError`, with `Retry-After`) when every parse slot is held and `PARSE_WAITING_MAX` reads wait already.
+ *
+ * The WHOLE read holds a parse slot (`withParseSlot`), taken before anything is inflated, copied or decoded: a ZIP's
+ * entries, its rebuilt archive, a PDF's copy for its worker and a document's blocks exist for at most
+ * `PARSE_WORKERS_MAX` uploads at once, and a waiting upload holds nothing but its own bytes (the A-40 review: with the
+ * slot taken only by the worker, eight waiting DOCX uploads held their inflated archives and took the web process up
+ * 832 MB). One deadline (`PARSE_DEADLINE_MS`) covers the wait and the read; past it, `SOURCE_PARSE_TIMEOUT`.
+ */
 export async function parseSource(bytes: Uint8Array, filename: string, deps: ParseDeps = {}): Promise<ParsedSource> {
+    try {
+        return await withParseSlot(PARSE_DEADLINE_MS, (slot) => parseHolding(bytes, filename, deps, slot));
+    } catch (err) {
+        if (err instanceof ParseSlotRefusal) throw err.reason === 'BUSY' ? readerBusy() : new SourceRefusal('SOURCE_PARSE_TIMEOUT');
+        throw err;
+    }
+}
+
+async function parseHolding(bytes: Uint8Array, filename: string, deps: ParseDeps, slot: ParseSlot): Promise<ParsedSource> {
     const sniffed = sniffFormat(bytes, filename);
+    const pacer = new Pacer();
     let blocks: DocBlock[];
     switch (sniffed.format) {
         case 'PDF':
-            blocks = await parsePdf(bytes, deps);
+            blocks = await parsePdf(bytes, deps, slot, pacer);
             break;
         case 'DOCX':
-            blocks = await parseDocx(sniffed.entries!, deps);
+            blocks = await parseDocx(sniffed.entries!, deps, slot, pacer);
             break;
         case 'EPUB':
-            blocks = parseEpub(sniffed.entries!);
+            blocks = await parseEpub(sniffed.entries!, pacer);
             break;
         case 'MARKDOWN':
             assertTextBound(sniffed.text!);
-            blocks = blocksFromMarkdown(sniffed.text!);
+            blocks = await textBlocksInSlices(sniffed.text!, true, 0, pacer);
             break;
         default:
             assertTextBound(sniffed.text!);
-            blocks = blocksFromPlainText(sniffed.text!);
+            blocks = await textBlocksInSlices(sniffed.text!, false, 0, pacer);
     }
     const chars = blocks.reduce((n, b) => n + (b.kind === 'break' ? 0 : b.text.length), 0);
     if (chars === 0) throw new SourceRefusal(sniffed.format === 'PDF' ? 'SOURCE_NO_TEXT_LAYER' : 'SOURCE_EMPTY');

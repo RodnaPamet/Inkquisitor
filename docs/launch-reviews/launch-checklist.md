@@ -79,7 +79,15 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Evidence.** The committed files themselves; this gate reads them.
 
-### 5. A staging environment that mirrors production
+### 5. The web container holds the source readers at their worst, beside its own heap, on every host
+
+`web-memory` · REPO · A-40 and its review
+
+**What you do.** An owner decision. A source upload is read in the web process, so its readers' memory is the web container's: its stated V8 heap, Node's memory outside the heap and the readers at their worst (one read running, its upload and its worker or archive, and the reads allowed to wait) must fit under the web service's mem_limit, or one hostile upload can have the kernel kill the web tier. The readers' bounds are sized to read a 150,000-word Word manuscript, so make the room in the deployment: raise the web mem_limit (on the Mac Mini within the 12 GB OrbStack is given, which may mean lowering another service), lower the web's V8 heap, or run the source readers in a container of their own with its own limit. This gate reads the compose files as committed and passes once the sum fits on both hosts.
+
+**Evidence.** The committed compose files and the readers' bounds; this gate computes the sum.
+
+### 6. A staging environment that mirrors production
 
 `staging` · RECORD · 7.4
 
@@ -89,7 +97,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Record** (`gates.staging`): `recordedAt`, `recordedBy`, `evidence`, optional `notes`, and `mirrorsProduction: true`.
 
-### 6. Backups, with a restore tested
+### 7. Backups, with a restore tested
 
 `backup-restore` · RECORD · 7.4; docs/backup-restore.md
 
@@ -99,7 +107,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Record** (`gates.backup-restore`): `recordedAt`, `recordedBy`, `evidence`, optional `notes`, and `restoreTestedAt`, `restoredRowsVerified: true`.
 
-### 7. Uptime and error alerts reach someone
+### 8. Uptime and error alerts reach someone
 
 `alerting` · RECORD · 7.4
 
@@ -109,7 +117,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Record** (`gates.alerting`): `recordedAt`, `recordedBy`, `evidence`, optional `notes`, and `uptimeAlerts: true`, `errorAlerts: true`, `testAlertReceivedAt`.
 
-### 8. A public status page
+### 9. A public status page
 
 `status-page` · RECORD · 7.4
 
@@ -119,7 +127,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Record** (`gates.status-page`): `recordedAt`, `recordedBy`, `evidence`, optional `notes`, and `url` (https).
 
-### 9. Authenticated DAST nightly; dependency and container scans blocking
+### 10. Authenticated DAST nightly; dependency and container scans blocking
 
 `dast-and-scans` · RECORD · 7.H item 2
 
@@ -129,7 +137,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Record** (`gates.dast-and-scans`): `recordedAt`, `recordedBy`, `evidence`, optional `notes`, and `dastWorkflow`, `dastAuthenticated: true`, `dastNightly: true`, `dependencyScanBlocking: true`, `containerScanBlocking: true`.
 
-### 10. The release procedure: migrations forward-only, and the two-deploy enum rule
+### 11. The release procedure: migrations forward-only, and the two-deploy enum rule
 
 `release-procedure` · RECORD · 7.4 (migrations as forward-only); 7.H item 10; issue #50 item 1
 
@@ -139,7 +147,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Record** (`gates.release-procedure`): `recordedAt`, `recordedBy`, `evidence`, optional `notes`, and `releaseProcedure`, `forwardOnlyMigrations: true`, `twoDeployEnumRule: true`.
 
-### 11. An incident runbook and an on-call rota
+### 12. An incident runbook and an on-call rota
 
 `incident-response` · RECORD · 7.H item 7
 
@@ -149,7 +157,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Record** (`gates.incident-response`): `recordedAt`, `recordedBy`, `evidence`, optional `notes`, and `runbook`, `onCallRota`.
 
-### 12. Privacy policy, sub-processors, terms and the AI-use statement published
+### 13. Privacy policy, sub-processors, terms and the AI-use statement published
 
 `public-pages` · RECORD · 7.4; docs/sub-processors.md
 
@@ -159,7 +167,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Record** (`gates.public-pages`): `recordedAt`, `recordedBy`, `evidence`, optional `notes`, and `privacyPolicy`, `subProcessors`, `terms`, `aiUseStatement` (each https), `privacyStatesNoTraining: true`, `privacyStatesZeroRetention: true`.
 
-### 13. The per-book AI-use record: exportable, and true to the ledger
+### 14. The per-book AI-use record: exportable, and true to the ledger
 
 `ai-use-record` · RECORD · 7.4 (the AI-use statement's exportable per-book record)
 
@@ -169,7 +177,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Record** (`gates.ai-use-record`): `recordedAt`, `recordedBy`, `evidence`, optional `notes`, and `verifiedAt`, `perBookExportAvailable: true`, `matchesCallLogAndVersionSources: true`.
 
-### 14. The help site published: a guide per page, and the how-tos
+### 15. The help site published: a guide per page, and the how-tos
 
 `help-site` · RECORD · 7.4 (help site)
 
@@ -179,7 +187,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Record** (`gates.help-site`): `recordedAt`, `recordedBy`, `evidence`, optional `notes`, and `url` (https), `guidePerPage: true`, `howTosPublished: true`.
 
-### 15. GDPR: export, deletion, the DPA and records of processing
+### 16. GDPR: export, deletion, the DPA and records of processing
 
 `gdpr` · RECORD · 7.H item 6
 
@@ -189,7 +197,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Record** (`gates.gdpr`): `recordedAt`, `recordedBy`, `evidence`, optional `notes`, and `dataExport: true`, `deletion: true`, `dpa`, `recordsOfProcessing`.
 
-### 16. Stripe's live-mode webhook verified end to end
+### 17. Stripe's live-mode webhook verified end to end
 
 `stripe-live-webhook` · RECORD · D43; issue #100
 
@@ -199,7 +207,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Record** (`gates.stripe-live-webhook`): `recordedAt`, `recordedBy`, `evidence`, optional `notes`, and `verifiedAt`, `liveMode: true`, `eventTypes` (the Stripe events seen).
 
-### 17. Every configured sign-in provider verified live
+### 18. Every configured sign-in provider verified live
 
 `sign-in-providers-live` · RECORD · D44; issue #105
 
@@ -211,7 +219,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 ## Reviews and tests by others
 
-### 18. External penetration test, every high and medium finding fixed
+### 19. External penetration test, every high and medium finding fixed
 
 `pen-test` · RECORD · 7.H item 1
 
@@ -221,7 +229,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Record** (`gates.pen-test`): `recordedAt`, `recordedBy`, `evidence`, optional `notes`, and `tester`, `reportDate`, `highFound`, `mediumFound`, `highOpen`, `mediumOpen`.
 
-### 19. Load test at ten times launch traffic, streams included
+### 20. Load test at ten times launch traffic, streams included
 
 `load-test` · RECORD · 7.H item 3
 
@@ -231,7 +239,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Record** (`gates.load-test`): `recordedAt`, `recordedBy`, `evidence`, optional `notes`, and `ranAt`, `trafficMultiple` (≥ 10), `concurrentStreams`, `streamCapacityEnforced: true`.
 
-### 20. Abuse controls
+### 21. Abuse controls
 
 `abuse-controls` · RECORD · 7.H item 4
 
@@ -241,7 +249,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Record** (`gates.abuse-controls`): `recordedAt`, `recordedBy`, `evidence`, optional `notes`, and `signUpThrottling: true`, `freeTierCostCeiling: true`, `providerRefusalsSurfaced: true`.
 
-### 21. Billing edge cases
+### 22. Billing edge cases
 
 `billing-edge-cases` · RECORD · 7.H item 5; D43
 
@@ -251,7 +259,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Record** (`gates.billing-edge-cases`): `recordedAt`, `recordedBy`, `evidence`, optional `notes`, and `failedPayment: true`, `downgradeOverLimitReadOnly: true`, `refund: true`.
 
-### 22. Counsel signs off the craft-framework list and the wording
+### 23. Counsel signs off the craft-framework list and the wording
 
 `trademark-review` · REPO · 7.H item 12; D41; 6.H item 5
 
@@ -261,7 +269,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 ## The owner tests it
 
-### 23. The owner's own end-to-end test of the product, exports and readiness checklists included
+### 24. The owner's own end-to-end test of the product, exports and readiness checklists included
 
 `owner-test` · RECORD · D45 (replaces 7.H items 8, 9 and 11: the closed beta, the author trial, the output review)
 
@@ -271,7 +279,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Record** (`gates.owner-test`): `recordedAt`, `recordedBy`, `evidence`, optional `notes`, and `exportsTested: true`, `readinessChecklistsTested: true`, optional `issues`: `{ summary, resolution: { pullRequest } | { answer } }`.
 
-### 24. The injection red-team runs nightly, and its latest run passed
+### 25. The injection red-team runs nightly, and its latest run passed
 
 `injection-redteam` · RECORD · 2.H; D17; .github/workflows/injection-redteam.yml
 
@@ -283,7 +291,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 ## The production environment, on launch day
 
-### 25. Zero data retention declared: AI_RETENTION_MODE=zdr
+### 26. Zero data retention declared: AI_RETENTION_MODE=zdr
 
 `zero-retention` · CONFIG · D5 (amended 2026-11-19); 7.4; D41
 
@@ -291,7 +299,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Evidence.** The production env file.
 
-### 26. The model layer is on: a provider key, no kill switch
+### 27. The model layer is on: a provider key, no kill switch
 
 `ai-on` · CONFIG · D5; 2.1
 
@@ -299,7 +307,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Evidence.** The production env file.
 
-### 27. No stubbed model
+### 28. No stubbed model
 
 `no-model-stub` · CONFIG · D13
 
@@ -307,7 +315,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Evidence.** The production env file.
 
-### 28. No test sign-in
+### 29. No test sign-in
 
 `no-test-sign-in` · CONFIG · D44 (D13's rule)
 
@@ -315,7 +323,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Evidence.** The production env file.
 
-### 29. The exporter's tools run sandboxed
+### 30. The exporter's tools run sandboxed
 
 `export-sandbox-on` · CONFIG · D42
 
@@ -323,7 +331,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Evidence.** The production env file.
 
-### 30. The prose-check review page is off
+### 31. The prose-check review page is off
 
 `prose-review-off` · CONFIG · D37 addendum B
 
@@ -331,7 +339,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Evidence.** The production env file.
 
-### 31. Rate limits on
+### 32. Rate limits on
 
 `rate-limits-on` · CONFIG · 0.4 (the three rate-limit tiers); 2.H (model calls a minute)
 
@@ -339,7 +347,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Evidence.** The production env file.
 
-### 32. Virus scanning strict
+### 33. Virus scanning strict
 
 `av-scan-strict` · CONFIG · 0.4 (ClamAV); 1.3; 6.2
 
@@ -347,7 +355,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Evidence.** The production env file.
 
-### 33. Emails on, and delivered
+### 34. Emails on, and delivered
 
 `emails-on` · CONFIG · D44
 
@@ -355,7 +363,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Evidence.** The production env file.
 
-### 34. Prose checks on
+### 35. Prose checks on
 
 `prose-checks-on` · CONFIG · D34
 
@@ -363,7 +371,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Evidence.** The production env file.
 
-### 35. Errors reported (Sentry)
+### 36. Errors reported (Sentry)
 
 `error-reporting` · CONFIG · 7.4 (uptime and error alerts); 0.4
 
@@ -371,7 +379,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Evidence.** The production env file.
 
-### 36. The exporter's start-up checks accept the environment
+### 37. The exporter's start-up checks accept the environment
 
 `exporter-starts` · CONFIG · D39; D42; src/lib/startup-checks.ts (exporterConfigProblems)
 
@@ -379,7 +387,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Evidence.** The production env file.
 
-### 37. At least one sign-in provider fully configured, none in part
+### 38. At least one sign-in provider fully configured, none in part
 
 `sign-in-providers` · CONFIG · D44
 
@@ -387,7 +395,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Evidence.** The production env file.
 
-### 38. Stripe in SaaS mode with a live key, its webhook secret and both prices
+### 39. Stripe in SaaS mode with a live key, its webhook secret and both prices
 
 `billing-live` · CONFIG · D43; issue #100
 
@@ -395,7 +403,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Evidence.** The production env file.
 
-### 39. The master keys are set, long enough, and not the development fallbacks
+### 40. The master keys are set, long enough, and not the development fallbacks
 
 `secrets` · CONFIG · 0.3
 
@@ -403,7 +411,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Evidence.** The production env file.
 
-### 40. Embeddings from TEI, on the production model, with calibrated thresholds
+### 41. Embeddings from TEI, on the production model, with calibrated thresholds
 
 `embeddings-production` · CONFIG · D8; D41; issue #89; 7.4
 
@@ -411,7 +419,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Evidence.** The production env file.
 
-### 41. APP_URL and NEXTAUTH_URL are the public https origin
+### 42. APP_URL and NEXTAUTH_URL are the public https origin
 
 `public-urls` · CONFIG · 0.3; 7.4
 
@@ -419,7 +427,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Evidence.** The production env file.
 
-### 42. The env file holds what the production compose file requires
+### 43. The env file holds what the production compose file requires
 
 `compose-variables` · CONFIG · 7.4 (D47); deploy/docker-compose.prod.yml
 
@@ -427,7 +435,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Evidence.** The production env file.
 
-### 43. The production start-up checks accept the environment
+### 44. The production start-up checks accept the environment
 
 `production-starts` · CONFIG · src/lib/startup-checks.ts
 

@@ -57,6 +57,7 @@ import type { PackRecordMode } from '@/lib/interview/pack-records-config';
 import { logger } from '@/lib/observability/logger';
 import { workspaceSubkey } from '@/lib/security/encryption';
 import { chunkBlocks } from '@/lib/sources/chunk';
+import { CHUNK_SHARE_VERSION } from '@/lib/sources/chunk-share-version';
 import { chunkShareMeter, sourceCostFromShares, type ChunkRequestShare } from '@/lib/sources/cost';
 import { blocksText } from '@/lib/sources/document';
 import { parseSource, SourceRefusal, type ParseDeps } from '@/lib/sources/parse';
@@ -270,7 +271,7 @@ export async function uploadSource(ctx: WorkspaceRequestContext, target: SourceT
                 requestedById: ctx.userId,
             });
             for (let i = 0; i < chunks.length; i += CHUNK_INSERT_BATCH) {
-                const batch = chunks.slice(i, i + CHUNK_INSERT_BATCH).map((c, k) => ({ ...c, requestBytes: shares[i + k].bytes, requestChars: shares[i + k].chars }));
+                const batch = chunks.slice(i, i + CHUNK_INSERT_BATCH).map((c, k) => ({ ...c, requestBytes: shares[i + k].bytes, requestChars: shares[i + k].chars, requestShareVersion: CHUNK_SHARE_VERSION }));
                 await SourceChunkRepository.createMany(db, ctx.workspaceId, row.id, batch);
             }
             await logEvent(
@@ -364,8 +365,9 @@ export async function setSeriesOptIn(ctx: WorkspaceRequestContext, bookId: strin
 
 /**
  * What the source's unextracted chunks will cost, expected and at most (µUSD): from each chunk's share stored at upload
- * and the book's names priced once (A-43), so no passage is decrypted or neutralised again; only a chunk stored before
- * A-43, which has no share, is priced from its text.
+ * and the book's names priced once (A-43), so no passage is decrypted or neutralised again. A chunk with no share
+ * (stored before A-43), or whose share was priced by another version of the pricing (`CHUNK_SHARE_VERSION`: the fence
+ * or the neutraliser has changed since, the A-43 review), is priced from its text, as the job will price it.
  */
 async function remainingCost(db: PrismaTx, ctx: WorkspaceRequestContext, source: SourceRow): Promise<{ expected: number; worst: number; pending: number }> {
     const bookNames = source.library.scope === 'BOOK' && source.library.bookId ? (await bookNamesOf(db, ctx, source.library.bookId)).map((n) => n.name) : [];
@@ -377,7 +379,7 @@ async function remainingCost(db: PrismaTx, ctx: WorkspaceRequestContext, source:
         const unpriced: string[] = [];
         for (const c of page) {
             after = c.position;
-            if (c.requestBytes !== null && c.requestChars !== null) shares.push({ bytes: c.requestBytes, chars: c.requestChars });
+            if (c.requestBytes !== null && c.requestChars !== null && c.requestShareVersion === CHUNK_SHARE_VERSION) shares.push({ bytes: c.requestBytes, chars: c.requestChars });
             else unpriced.push(c.id);
         }
         if (unpriced.length > 0) {

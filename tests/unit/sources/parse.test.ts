@@ -5,9 +5,12 @@
  */
 import { deflateSync } from 'node:zlib';
 import { randomBytes } from 'node:crypto';
+import * as zipModule from '@/lib/archive/zip';
 import { readZip, writeZip } from '@/lib/archive/zip';
-import { blocksFromHtml, blocksFromMarkdown, blocksFromPlainText, isBreakLine, isChapterLine } from '@/lib/sources/document';
-import { EPUB_PACKAGE_MAX_BYTES, parseSource, resolveZipPath, sniffFormat, SOURCE_ZIP_LIMITS, SourceRefusal } from '@/lib/sources/parse';
+import { RateLimitedError } from '@/lib/errors/types';
+import { blocksFromHtml, blocksFromMarkdown, blocksFromPlainText, HtmlBlockReader, isBreakLine, isChapterLine } from '@/lib/sources/document';
+import { BLOCK_SLICE_CHARS, EPUB_PACKAGE_MAX_BYTES, parseSource, READER_BUSY_RETRY_AFTER_SECONDS, resolveZipPath, sniffFormat, SOURCE_BLOCKS_MAX, SOURCE_ZIP_LIMITS, SourceRefusal } from '@/lib/sources/parse';
+import { _parseWorkerSlots, PARSE_WAITING_MAX, PARSE_WORKERS_MAX } from '@/lib/sources/parse-worker';
 import { SOURCE_TEXT_MAX_CHARS } from '@/lib/sources/vocabulary';
 import { makeDocx, makeEpub, makePdf } from '../../helpers/source-files';
 
@@ -269,5 +272,104 @@ describe('PDF', () => {
 describe('size', () => {
     it('refuses a text past the source bound', async () => {
         expect(await refusal(parseSource(utf8('a '.repeat(SOURCE_TEXT_MAX_CHARS / 2 + 10)), 'huge.txt'))).toBe('SOURCE_TOO_LONG');
+    });
+});
+
+describe('the request’s thread (the A-40 review)', () => {
+    /** Run `fn` while a counter advances once per turn of the event loop: a read that never yields runs in one turn. */
+    async function countingTurns<T>(fn: () => Promise<T>): Promise<{ result: T; turns: number }> {
+        let turns = 0;
+        let running = true;
+        const spin = () => {
+            turns++;
+            if (running) setImmediate(spin);
+        };
+        spin();
+        try {
+            return { result: await fn(), turns };
+        } finally {
+            running = false;
+        }
+    }
+
+    it('holds the parse slot over the WHOLE read: concurrent DOCX uploads inflate one archive at a time, and past PARSE_WAITING_MAX one is refused at once, 429 SOURCE_READER_BUSY', async () => {
+        const docx = makeDocx([{ para: 'Wren never learned to swim.' }]);
+        const readZipSpy = jest.spyOn(zipModule, 'readZip');
+        readZipSpy.mockClear();
+        let entered = 0;
+        const seen: Array<{ entered: number; inflated: number; slots: { running: number; waiting: number } }> = [];
+        const gates: Array<() => void> = [];
+        // The reader is entered holding the rebuilt archive: it waits there until released, as mammoth would read.
+        const readDocx = async () => {
+            entered++;
+            seen.push({ entered, inflated: readZipSpy.mock.calls.length, slots: _parseWorkerSlots() });
+            await new Promise<void>((resolve) => gates.push(resolve));
+            return { ok: true as const, html: '<p>Wren never learned to swim.</p>' };
+        };
+        const total = PARSE_WORKERS_MAX + PARSE_WAITING_MAX + 2;
+        const outcomes = Array.from({ length: total }, (_, i) =>
+            parseSource(new Uint8Array(docx), `f${i}.docx`, { readDocx }).then(
+                () => 'READ',
+                (err: unknown) => err,
+            ),
+        );
+        try {
+            // The ones past the queue are answered at once, holding nothing: a 429 with its wait, never a 400.
+            const busy = await Promise.all(outcomes.slice(PARSE_WORKERS_MAX + PARSE_WAITING_MAX));
+            for (const err of busy) {
+                expect(err).toBeInstanceOf(RateLimitedError);
+                expect((err as RateLimitedError).details).toEqual({ reason: 'SOURCE_READER_BUSY', retryAfterSeconds: READER_BUSY_RETRY_AFTER_SECONDS });
+            }
+            // One by one: when a read reaches its reader, it alone has inflated an archive; the rest wait un-inflated.
+            for (let n = 1; n <= PARSE_WORKERS_MAX + PARSE_WAITING_MAX; n++) {
+                while (gates.length === 0) await new Promise<void>((r) => setImmediate(r));
+                expect(seen[n - 1]).toEqual({ entered: n, inflated: n, slots: { running: PARSE_WORKERS_MAX, waiting: PARSE_WAITING_MAX - (n - 1) } });
+                gates.shift()!();
+            }
+            expect(await Promise.all(outcomes.slice(0, PARSE_WORKERS_MAX + PARSE_WAITING_MAX))).toEqual(Array(PARSE_WORKERS_MAX + PARSE_WAITING_MAX).fill('READ'));
+            expect(_parseWorkerSlots()).toEqual({ running: 0, waiting: 0 });
+        } finally {
+            readZipSpy.mockRestore();
+        }
+    });
+
+    it('reads an HTML document in pieces to exactly the blocks of the whole, wherever a piece ends (inside a tag, an entity or a pair)', () => {
+        const html = '<h1>Part &amp; One</h1><p>Wren &lt;b&gt; swam&nbsp;far.</p><script>x()</script><p>Caf&#xe9; \ud83d\ude00 &quot;quoted&quot;<br/>line</p><hr/><div><p>Next</p></div>';
+        const whole = blocksFromHtml(html);
+        for (let size = 1; size <= html.length; size++) {
+            const reader = new HtmlBlockReader();
+            for (let at = 0; at < html.length; at += size) reader.write(html.slice(at, at + size));
+            expect([size, reader.end()]).toEqual([size, whole]);
+        }
+    });
+
+    it('reads a long text in slices of whole lines, to exactly the blocks of the whole, the event loop turning between them', async () => {
+        const parts: string[] = [];
+        for (let i = 0; i < 5_000; i++) parts.push(i % 50 === 0 ? `Chapter ${i}` : `Line ${i} of the draft about Wren.\r\nIt goes on.`, i % 7 === 0 ? '* * *' : '');
+        const text = parts.join('\n');
+        expect(text.length).toBeGreaterThan(3 * BLOCK_SLICE_CHARS);
+        const { result, turns } = await countingTurns(() => parseSource(utf8(text), 'long.txt'));
+        expect(result.blocks).toEqual(blocksFromPlainText(text));
+        expect(turns).toBeGreaterThanOrEqual(3);
+        const md = (await parseSource(utf8(`# Book\n\n${text}`), 'long.md')).blocks;
+        expect(md).toEqual(blocksFromMarkdown(`# Book\n\n${text}`));
+    });
+
+    it('reads an EPUB of many tiny paragraphs in slices and refuses it past SOURCE_BLOCKS_MAX, the event loop turning as it reads', async () => {
+        // The review's shape: chapters of tiny paragraphs, each a block; past the bound before the last document.
+        const perChapter = 50_000;
+        const chapters = Array.from({ length: Math.ceil(SOURCE_BLOCKS_MAX / perChapter) + 1 }, (_, c) => ({ title: `C${c}`, paras: Array.from({ length: perChapter }, (_, k) => `p${k}`) }));
+        const { result, turns } = await countingTurns(() => refusal(parseSource(makeEpub(chapters), 'tiny.epub')));
+        expect(result).toBe('SOURCE_TOO_LONG');
+        expect(turns).toBeGreaterThanOrEqual(10);
+        // A long EPUB under the bound still reads whole, in order, a chapter break between documents.
+        const fine = await parseSource(makeEpub([{ title: 'One', paras: Array.from({ length: 30_000 }, (_, k) => `a${k}`) }, { title: 'Two', paras: ['b'] }]), 'fine.epub');
+        expect(fine.blocks).toHaveLength(30_000 + 1 + 1 + 2);
+        expect(fine.blocks.at(-3)).toEqual({ kind: 'break', strength: 'chapter' });
+    }, 60_000);
+
+    it('refuses a text of more blocks than SOURCE_BLOCKS_MAX as it reads them', async () => {
+        expect(await refusal(parseSource(utf8('a\n\n'.repeat(SOURCE_BLOCKS_MAX + 1)), 'many.txt'))).toBe('SOURCE_TOO_LONG');
+        expect((await parseSource(utf8('a\n\n'.repeat(SOURCE_BLOCKS_MAX)), 'enough.txt')).blocks).toHaveLength(SOURCE_BLOCKS_MAX);
     });
 });
