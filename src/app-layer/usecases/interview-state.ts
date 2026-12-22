@@ -46,7 +46,7 @@ import type { AskedQuestion } from '@/lib/interview/dedupe';
 import { bibleFactsCheck, sourceFactsCheck } from './source-retrieval';
 import { computeFrontier, emptyFrontierReason, refsCheck, type AlreadyAnsweredCheck, type AnswerFact, type BlockedField, type FieldRef, type FrontierResult } from '@/lib/interview/frontier';
 import { slotBeat } from './story-slot';
-import { PENDING_SUBJECT_ID, relationSubjectName, sceneSubjectId, subjectIdOf, type RelationSubject } from '@/lib/interview/subjects';
+import { PENDING_SUBJECT_ID, pendingSubjectName, relationSubjectName, sceneSubjectId, subjectIdOf, type RelationSubject } from '@/lib/interview/subjects';
 import type { RoundPlan } from '@/lib/interview/plan';
 import type { PromptAnswer } from '@/lib/interview/prompt';
 import type { RoundElement } from '@/lib/interview/round';
@@ -329,7 +329,7 @@ async function pendingSubject(db: PrismaTx, ctx: WorkspaceRequestContext, sessio
     const element: RoundElement = {
         elementId: PENDING_SUBJECT_ID,
         kind,
-        name: beat && beat.name !== '' ? beat.name : `${after.name} → … → ${before.name}`,
+        name: pendingSubjectName(beat?.name, after.name, before.name),
         customLabel: null,
         fields: getTemplate(kind).fields,
         storedText: beatText,

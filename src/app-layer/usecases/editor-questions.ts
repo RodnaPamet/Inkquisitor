@@ -41,7 +41,7 @@ import { EDITOR_QUESTION_TEXT_MAX, EDITOR_QUESTIONS_PER_ROUND_MAX, EDITOR_QUEUE_
 import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors/types';
 import { dedupeTokens } from '@/lib/interview/dedupe';
-import { questionDedupeKey } from '@/lib/interview/dedupe-key';
+import { questionProbeKeys } from '@/lib/interview/dedupe-key';
 import { sanitiseQuestionForStorage } from '@/lib/interview/storage';
 import { bookIsWritable, requireWritableBook } from './book-writability';
 import { requireBook } from './bible-common';
@@ -168,8 +168,7 @@ export async function queueEditorQuestion(ctx: WorkspaceRequestContext, bookId: 
             throw new ConflictError('The queue is full.', { reason: 'EDITOR_QUEUE_FULL', max: EDITOR_QUEUE_MAX });
         }
         const tokens = dedupeTokens({ elementId: subject.elementId, text }, { elementNames: new Map([[subject.elementId, subject.name]]) });
-        const dedupeKey = questionDedupeKey(ctx.workspaceId, tokens);
-        if (await EditorQuestionRepository.findQueuedByKey(db, ctx.workspaceId, sessionId, subject.elementId, dedupeKey)) {
+        if (await EditorQuestionRepository.findQueuedByKey(db, ctx.workspaceId, sessionId, subject.elementId, questionProbeKeys(ctx.workspaceId, tokens))) {
             throw new ConflictError('That question is already queued.', { reason: 'EDITOR_QUESTION_DUPLICATE' });
         }
         const row = await EditorQuestionRepository.create(db, {
@@ -247,19 +246,25 @@ export async function openEditorRound(db: PrismaTx, ctx: WorkspaceRequestContext
     // not asked, and is settled REPEAT so the queue does not hold it for ever; an element gone from scope likewise.
     await InterviewSessionRepository.lockBookQuestions(db, session.bookId);
     // #43 item 1: each queued question's tokens are read again from its words and its element's name NOW, and keyed
-    // under the workspace's key, so a queue entry written under an older key is never compared by it.
+    // under the workspace's key, so a queue entry written under an older key is never compared by it. A question of the
+    // book the rekey has not reached yet is found by its `/1` key (`questionProbeKeys`).
     const tokensOf = new Map(queued.map((q) => [q.id, dedupeTokens({ elementId: q.elementId, text: q.text }, { elementNames: new Map([[q.elementId, subjects.get(q.elementId)?.name ?? '']]) })] as const));
-    const keyOf = new Map(queued.map((q) => [q.id, questionDedupeKey(ctx.workspaceId, tokensOf.get(q.id) ?? [])] as const));
+    const keysOf = new Map(queued.map((q) => [q.id, questionProbeKeys(ctx.workspaceId, tokensOf.get(q.id) ?? [])] as const));
+    const indexKey = (q: (typeof queued)[number]) => `${q.elementId}\u0000${keysOf.get(q.id)?.dedupeKey ?? ''}`;
     const repeats = new Set(
-        (await QuestionRepository.findExactRepeats(db, ctx.workspaceId, session.bookId, queued.map((q) => ({ elementId: q.elementId, dedupeKey: keyOf.get(q.id) ?? '' })))).map((r) => `${r.elementId}\u0000${r.dedupeKey}`),
+        (await QuestionRepository.findExactRepeats(db, ctx.workspaceId, session.bookId, queued.map((q) => ({ elementId: q.elementId, dedupeKey: keysOf.get(q.id)?.dedupeKey ?? '', legacyDedupeKey: keysOf.get(q.id)?.legacyDedupeKey ?? '' })))).map((r) => `${r.elementId}\u0000${r.dedupeKey}`),
     );
     const askable: typeof queued = [];
+    // Two entries the queue holds in the same words NOW (one queued under an older key or an older name) are one
+    // question: the round asks the first, and the other is settled REPEAT.
+    const inRound = new Set<string>();
     for (const q of queued) {
         const subject = subjects.get(q.elementId);
-        if (!subject || !subject.fields.some((f) => f.key === q.fieldKey) || repeats.has(`${q.elementId}\u0000${keyOf.get(q.id) ?? ''}`)) {
+        if (!subject || !subject.fields.some((f) => f.key === q.fieldKey) || repeats.has(indexKey(q)) || inRound.has(indexKey(q))) {
             await EditorQuestionRepository.settle(db, ctx.workspaceId, q.id, 'REPEAT', now);
             continue;
         }
+        inRound.add(indexKey(q));
         askable.push(q);
     }
     if (askable.length === 0) return null;

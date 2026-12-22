@@ -70,6 +70,15 @@ export function relationSubjectName(r: Pick<RelationSubject, 'fromName' | 'toNam
 }
 
 /**
+ * How a BETWEEN session's beat not yet created is named (`pendingSubject`): the beat's name once the slot holds one,
+ * else "A → … → B" over the slot's two neighbours. The words a question's dedupe key drops for it (#43 item 1: the
+ * rekey names it the same way).
+ */
+export function pendingSubjectName(beatName: string | null | undefined, afterName: string, beforeName: string): string {
+    return beatName && beatName !== '' ? beatName : `${afterName} → … → ${beforeName}`;
+}
+
+/**
  * Phase 4.4 (D30): a PAIR — two elements of the session's scope with no relation yet ("What does Wren want from the
  * Harbourmaster?"). Its subject id is `pair:<first>:<second>` (cuids hold no colon, so it is never an element's or a
  * relation's id), its fields the built-in `related_to`'s, nothing stored. A question about it is filed under the first
