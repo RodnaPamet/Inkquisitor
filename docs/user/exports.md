@@ -13,7 +13,7 @@ exports; readers cannot.
 | **Print interior (PDF)** | A print-ready interior at a trim size: 5 × 8 in, 5.25 × 8 in, 5.5 × 8.5 in, 6 × 9 in or A5. It has running heads (the book's title on left-hand pages, the chapter's on right-hand pages), page numbers in the outer corner, a wider inside margin on the binding side, and each chapter starting on a right-hand page. Its text is set in EB Garamond or Libre Baskerville, embedded. |
 | **Manuscript (Markdown)** | Your manuscript as one plain-text Markdown file, for another writing tool or your own records: the title and your name, part and chapter titles as headings, `* * *` between scenes, and italics, bold, quotes and lists as Markdown. It is built from the same version of your book as the other manuscript exports. |
 | **Bible (PDF)** | Your book bible as one PDF. |
-| **Bible (Markdown)** | Your book bible as a Markdown bundle (a .zip of plain-text files). The bible imports back into a book exactly as it was; the submission materials and author bio it also carries, in a `materials` folder, are there to read and are not imported. |
+| **Bible (Markdown)** | Your book bible as a Markdown bundle (a .zip of plain-text files). The bible imports back into a book exactly as it was; the book's submission materials it also carries, in a `materials` folder, are there to read and are not imported. It does not carry your author bio: everyone who may export the book can download its exports, and the bio is the workspace's. **Export Markdown** on the book's page, and the export of your whole workspace, carry it for a member of the workspace. |
 
 What goes into a manuscript export:
 
@@ -50,8 +50,9 @@ and the page says so.
 3. Choose **Build export**.
 
 The export is built in the background; the page shows it as **Queued**, then **Building**, then **Ready**, and
-updates by itself. A large book takes a few seconds. A book can have up to five exports waiting or being built at once:
-while it has five, a new request is refused, and you ask again once one has finished.
+updates by itself. A large book takes a few seconds. A book can have up to five exports waiting or being built at once,
+and so can your whole workspace, across all its books: while either has five, a new request is refused, and you ask
+again once one has finished.
 
 When it is ready, choose **Download**. The download link is made for you alone and works for a few minutes; choose
 **Download** again for a fresh one.
@@ -79,7 +80,7 @@ Otherwise it is marked **Not store-ready**, with the reasons. Without a cover th
 typeset title page. Choose **Validation** on an EPUB to read what EPUBCheck reported.
 
 A cover you replace or remove stays with the EPUBs already requested with it: rebuilding one of them uses the cover it
-was built with.
+was built with. A cover no EPUB was requested with is deleted when you replace or remove it.
 
 ## How long files are kept
 

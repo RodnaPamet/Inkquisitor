@@ -4,6 +4,9 @@
  */
 import { z } from 'zod';
 import { MATERIAL_ANSWER_MAX_CHARS, MATERIAL_ITEM_MAX_CHARS, QUERY_AGENT_NAME_MAX_CHARS, QUERY_PERSONAL_LINE_MAX_CHARS } from '@/lib/materials/vocabulary';
+// A version number that reaches an Int column is bounded to PostgreSQL's integer, or an out-of-range one is a P2020 500
+// rather than a 400 (A-74): the bible's own bounds.
+import { BaseVersionInput, VersionNumberParam } from './bible';
 
 const QUESTION_KEY = /^[a-z][a-z_]{0,39}$/;
 
@@ -23,7 +26,7 @@ export const MaterialDraftInput = z.object({ confirmWorstCaseMicroUsd: z.number(
 /** The author's edit of a version (`baseVersion`), its items as they now stand (`src/lib/materials/edit.ts`). */
 export const MaterialEditInput = z
     .object({
-        baseVersion: z.number().int().min(1),
+        baseVersion: BaseVersionInput,
         items: z
             .array(
                 z
@@ -39,7 +42,7 @@ export const MaterialEditInput = z
     .strict();
 
 /** A versions page: `?before=<versionNumber>`. */
-export const MaterialVersionsQuery = z.object({ before: z.coerce.number().int().min(1).optional() }).strict();
+export const MaterialVersionsQuery = z.object({ before: VersionNumberParam.optional() }).strict();
 
 export const QueryVariantCreateInput = z
     .object({ agentName: z.string().max(QUERY_AGENT_NAME_MAX_CHARS * 2), personalLine: z.string().max(QUERY_PERSONAL_LINE_MAX_CHARS * 2) })
@@ -47,7 +50,7 @@ export const QueryVariantCreateInput = z
 
 export const QueryVariantUpdateInput = z
     .object({
-        expectedVersion: z.number().int().min(1),
+        expectedVersion: BaseVersionInput,
         agentName: z.string().max(QUERY_AGENT_NAME_MAX_CHARS * 2),
         personalLine: z.string().max(QUERY_PERSONAL_LINE_MAX_CHARS * 2),
         /** Move the variant onto the query letter's newest version. */

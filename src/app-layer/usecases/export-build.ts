@@ -77,7 +77,7 @@ import { memberMayStillAct } from './entitlements';
 import { assertWorkspaceKey, getStorageProvider } from '@/lib/storage';
 import { scanBuffer, scanMode, type ScanResult } from '@/lib/storage/av-scan';
 import type { StorageProvider } from '@/lib/storage/types';
-import { bibleBundleZip, readBibleBundle } from './bible-export';
+import { bibleBundleZip, bundleWithoutAuthorBio, readBibleBundle } from './bible-export';
 import { byRank, readOutlineRows } from './manuscript-common';
 
 /** Scenes whose text is read in one transaction while a manuscript is recorded. */
@@ -129,7 +129,10 @@ const VALIDATOR_FAILURES: Readonly<Record<SandboxLimit, ExportFailureReason>> = 
 
 // ─── Reading and recording the version ──────────────────────────────
 
-async function readManuscriptPayload(ctx: WorkspaceRequestContext, bookId: string, book: BookIdentity): Promise<{ payload: ManuscriptPayload; sceneIds: string[] }> {
+/** What a manuscript version holds, for the purge (D36): its scenes, and its parts and chapters (their titles; A-62). */
+type ManuscriptHolds = { sceneIds: string[]; structureIds: string[] };
+
+async function readManuscriptPayload(ctx: WorkspaceRequestContext, bookId: string, book: BookIdentity): Promise<{ payload: ManuscriptPayload } & ManuscriptHolds> {
     const { rows, byline } = await runInWorkspaceContext(ctx, async (db) => ({
         rows: await readOutlineRows(db, ctx, bookId),
         byline: bylineFor(book.penName, await ExportReadRepository.ownerName(db, ctx.workspaceId)),
@@ -144,19 +147,23 @@ async function readManuscriptPayload(ctx: WorkspaceRequestContext, bookId: strin
     let words = 0;
     let scenes = 0;
     const sceneIds: string[] = [];
-    const parts = byRank(rows.parts).map((p) => ({
-        title: p.title,
-        chapters: byRank(rows.chapters.filter((c) => c.partId === p.id)).map((c) => ({
-            title: c.title,
-            scenes: byRank(rows.scenes.filter((s) => s.chapterId === c.id && blocksOf.has(s.id))).map((s) => {
+    // Every part and chapter the payload maps, empty ones too: each carries its title (A-62).
+    const structureIds: string[] = [];
+    const parts = byRank(rows.parts).map((p) => {
+        structureIds.push(p.id);
+        const chapters = byRank(rows.chapters.filter((c) => c.partId === p.id)).map((c) => {
+            structureIds.push(c.id);
+            const sceneRows = byRank(rows.scenes.filter((s) => s.chapterId === c.id && blocksOf.has(s.id))).map((s) => {
                 const scene = blocksOf.get(s.id)!;
                 sceneIds.push(s.id);
                 words += scene.words;
                 if (scene.words > 0) scenes++;
                 return { title: scene.title, blocks: scene.blocks };
-            }),
-        })),
-    }));
+            });
+            return { title: c.title, scenes: sceneRows };
+        });
+        return { title: p.title, chapters };
+    });
     const payload: ManuscriptPayload = {
         v: 1,
         bookTitle: book.title,
@@ -166,7 +173,7 @@ async function readManuscriptPayload(ctx: WorkspaceRequestContext, bookId: strin
         words,
         scenes,
     };
-    return { payload, sceneIds };
+    return { payload, sceneIds, structureIds };
 }
 
 async function readBiblePayload(ctx: WorkspaceRequestContext, bookId: string, book: BookIdentity): Promise<BiblePayload> {
@@ -174,7 +181,9 @@ async function readBiblePayload(ctx: WorkspaceRequestContext, bookId: string, bo
         ctx,
         async (db) => {
             try {
-                const bundle = await readBibleBundle(db, ctx, bookId);
+                // Never the workspace's author bio (A-57): the recorded version and its file are every `books.export`
+                // holder's of the book to download and rebuild, a co-author's included, and the bio is a full member's.
+                const bundle = await readBibleBundle(db, ctx, bookId, { authorBio: false });
                 const workspaceName = (await WorkspaceRepository.findName(db, ctx.workspaceId)) ?? ctx.workspaceSlug;
                 const byline = bylineFor(book.penName, await ExportReadRepository.ownerName(db, ctx.workspaceId));
                 return { v: 1 as const, workspaceName, byline, bundle };
@@ -195,28 +204,31 @@ type BookIdentity = { title: string; penName: string | null };
 
 async function recordVersion(ctx: WorkspaceRequestContext, row: ExportRow, book: BookIdentity): Promise<RecordedVersion> {
     if (readsManuscript(row.kind)) {
-        const { payload, sceneIds } = await readManuscriptPayload(ctx, row.bookId, book);
+        const { payload, sceneIds, structureIds } = await readManuscriptPayload(ctx, row.bookId, book);
         if (payload.words === 0 || payload.scenes === 0) throw new BuildFailure('EMPTY_MANUSCRIPT');
         const serialised = serialiseManuscriptPayload(payload);
-        const snap = await storeSnapshot(ctx, row, 'MANUSCRIPT', serialised, sceneIds, payload.words);
+        const snap = await storeSnapshot(ctx, row, 'MANUSCRIPT', serialised, { sceneIds, structureIds }, payload.words);
         return { kind: 'MANUSCRIPT', payload, id: snap.id, at: snap.createdAt };
     }
     const payload = await readBiblePayload(ctx, row.bookId, book);
     if (payload.bundle.elements.length === 0) throw new BuildFailure('EMPTY_BIBLE');
     const serialised = serialiseBiblePayload(payload);
-    const snap = await storeSnapshot(ctx, row, 'BIBLE', serialised, [], payload.bundle.elements.length);
+    const snap = await storeSnapshot(ctx, row, 'BIBLE', serialised, { sceneIds: [], structureIds: [] }, payload.bundle.elements.length);
     // Read back through the parser, so a fresh build and a rebuild read the same shape.
     return { kind: 'BIBLE', payload: parseBiblePayload(serialised), id: snap.id, at: snap.createdAt };
 }
 
-async function storeSnapshot(ctx: WorkspaceRequestContext, row: ExportRow, kind: 'MANUSCRIPT' | 'BIBLE', serialised: string, sceneIds: string[], units: number) {
+async function storeSnapshot(ctx: WorkspaceRequestContext, row: ExportRow, kind: 'MANUSCRIPT' | 'BIBLE', serialised: string, holds: ManuscriptHolds, units: number) {
     const contentHash = snapshotContentHash(ctx.workspaceId, kind, serialised);
     return runInWorkspaceContext(
         ctx,
         async (db) => {
             await ExportSnapshotRepository.lockContent(db, row.bookId, kind, contentHash);
             const found = await ExportSnapshotRepository.findByHash(db, ctx.workspaceId, row.bookId, kind, contentHash);
-            const snap = found ?? (await ExportSnapshotRepository.create(db, ctx.workspaceId, { bookId: row.bookId, kind, contentHash, payload: serialised, sceneIds, units }));
+            const snap = found ?? (await ExportSnapshotRepository.create(db, ctx.workspaceId, { bookId: row.bookId, kind, contentHash, payload: serialised, sceneIds: holds.sceneIds, units }));
+            // What holds the content NOW (A-61, A-62): a version found by its content may have been recorded from rows since
+            // deleted, its text now held by live ones (the same text recreated); a purge of the old rows must not take it.
+            await ExportSnapshotRepository.setHolds(db, ctx.workspaceId, snap.id, holds);
             if (!(await ExportFileRepository.setSnapshot(db, ctx.workspaceId, row.id, snap.id))) throw new BuildFailure('INTERRUPTED');
             // #88: a version found by its content is used again, so its year starts again (a new one is stamped by its insert).
             if (found) await ExportSnapshotRepository.markUsed(db, ctx.workspaceId, snap.id);
@@ -286,7 +298,8 @@ function validationOf(r: EpubcheckResult): { validation: Prisma.InputJsonValue; 
 async function build(ctx: WorkspaceRequestContext, row: ExportRow, options: ExportOptions, version: RecordedVersion, deps: ExportBuildDeps, storage: StorageProvider): Promise<Built> {
     const plain = { pages: null, validation: null, validationSentences: null, storeReady: false, storeReadyReasons: [] as StoreReadyReason[], warnings: [] as ExportWarning[], uncoveredGlyphs: null };
     if (version.kind === 'BIBLE') {
-        if (row.kind === 'BIBLE_MARKDOWN') return { ...plain, bytes: bibleBundleZip(version.payload.bundle) };
+        // A version recorded before A-57 may hold the bio: stripped, so a rebuild of it never writes it again.
+        if (row.kind === 'BIBLE_MARKDOWN') return { ...plain, bytes: bibleBundleZip(bundleWithoutAuthorBio(version.payload.bundle)) };
         const pdf = await renderBiblePdf(version.payload.bundle, { workspaceName: version.payload.workspaceName, byline: version.payload.byline, generatedAt: version.at.toISOString() });
         return { ...plain, bytes: new Uint8Array(pdf.buffer, pdf.byteOffset, pdf.byteLength) };
     }

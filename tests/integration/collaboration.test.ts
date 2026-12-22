@@ -41,7 +41,7 @@ import { SOURCE_NO, SOURCE_YES } from '@/lib/interview/generators/wording';
 import { getSource } from '@/app-layer/usecases/source-library';
 import { CLEAN_SCAN, ingestText } from '../helpers/sources';
 import { startWorkspaceExport } from '@/app-layer/usecases/workspace-export';
-import { getAuthorBio } from '@/app-layer/usecases/materials';
+import { getAuthorBio, getMaterialsPage } from '@/app-layer/usecases/materials';
 import { closeRound, getInterview, nextRound, startInterview, stopInterview } from '@/app-layer/usecases/interviews';
 import { getContinuityPage } from '@/app-layer/usecases/continuity';
 import { createSampleBook } from '@/app-layer/usecases/onboarding';
@@ -219,6 +219,10 @@ describe('a collaborator reaches its books and nothing else', () => {
         for (const kind of ['CO_AUTHOR', 'EDITOR', 'BETA_READER'] as const) reach.set(kind, await inviteAndAccept(owner, kind, [bookA]));
     });
 
+    it('a member sees the workspace bio on the Materials page (A-76)', async () => {
+        expect((await getMaterialsPage(owner, bookA)).bio).toMatchObject({ shared: true });
+    });
+
     it.each(['CO_AUTHOR', 'EDITOR', 'BETA_READER'] as const)('%s: lists, reads and searches book A only', async (kind) => {
         const ctx = reach.get(kind)!;
         expect((await listBooks(ctx)).books.map((b) => b.id)).toEqual([bookA]);
@@ -235,6 +239,8 @@ describe('a collaborator reaches its books and nothing else', () => {
         expect(await statusOf(listMembers(ctx))).toBe(403);
         expect(await statusOf(listSeriesSources(ctx))).toBe(kind === 'CO_AUTHOR' ? 200 : 403);
         expect(await statusOf(getAuthorBio(ctx))).toBe(403);
+        // A-76: the book's Materials page shows no bio, and says it is not theirs, not that there is none.
+        expect((await getMaterialsPage(ctx, bookA)).bio).toMatchObject({ latest: null, shared: false });
         expect(await statusOf(startWorkspaceExport(ctx, { passphrase: 'a long enough passphrase' }))).toBe(403);
         expect(await statusOf(createBook(ctx, { title: 'Mine' }))).toBe(403);
         // The workspace's usage, plan and interview defaults are its members' (the 7.3 review).

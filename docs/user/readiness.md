@@ -77,7 +77,8 @@ side by side.
 it was drafted from has been answered differently since, and no bible fact it cites has been set aside. A material
 whose answers have changed reads **out of date**; one you have not drafted reads **Not drafted yet**. Each links to its
 card on the Materials page (the author bio to yours, which every book shares). Until anything has been drafted — for
-this book, or your author bio — the materials read **Not assessed**.
+this book, or your author bio — the materials read **Not assessed**. The author bio belongs to the workspace, so a
+collaborator's checklist shows it as **Not assessed**, and only the book's own materials count for them.
 
 Whether an exported file is store-ready (its EPUB validated, its cover large enough) is shown on the **Exports** page.
 

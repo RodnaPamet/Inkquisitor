@@ -142,9 +142,22 @@ export const ExportFileRepository = {
         await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'export-requests:' + bookId}))`;
     },
 
+    /**
+     * Serialise the WORKSPACE's export requests and rebuilds to commit (A-59): the workspace's in-flight bound counts
+     * across its books and then inserts. Taken BEFORE the book's `lockRequests`, always (no path takes it after one).
+     */
+    async lockWorkspaceRequests(db: Db, workspaceId: string): Promise<void> {
+        await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'export-requests-workspace:' + workspaceId}))`;
+    },
+
     /** The book's exports queued or running and not yet past the stale rule (the in-flight bound counts them). */
     countInFlight(db: Db, workspaceId: string, bookId: string, now: Date): Promise<number> {
         return db.export.count({ where: { workspaceId, bookId, ...inFlightWhere(now, false) } });
+    },
+
+    /** The workspace's exports queued or running, every book's, under the same stale rule (A-59). */
+    countInFlightInWorkspace(db: Db, workspaceId: string, now: Date): Promise<number> {
+        return db.export.count({ where: { workspaceId, ...inFlightWhere(now, false) } });
     },
 
     /** Workspaces holding an export its exporter lost (ids only; the retention's discovery). */
@@ -378,13 +391,28 @@ export const ExportSnapshotRepository = {
     },
 
     /**
-     * Delete every snapshot holding one of `sceneIds` (a purged scene's text must not outlive it, D36): an export that
-     * named one keeps its row and reads VERSION_GONE on rebuild (its key is set NULL by the foreign key).
+     * What a version holds NOW (A-61, A-62): the scenes, and the parts and chapters, of the reading that recorded or
+     * found it — replaced, never merged, so a version first recorded from rows since deleted (their text now held by
+     * live rows that read the same) is not taken by those rows' purge. Under the version's content lock.
+     * `structureIds` is set in SQL beside the typed `sceneIds`; it is read only by `deleteHoldingScenes`.
      */
-    async deleteHoldingScenes(db: Db, workspaceId: string, bookId: string, sceneIds: readonly string[], now: Date): Promise<{ snapshots: number; exportsDue: number }> {
-        if (sceneIds.length === 0) return { snapshots: 0, exportsDue: 0 };
+    async setHolds(db: Db, workspaceId: string, id: string, holds: { sceneIds: readonly string[]; structureIds: readonly string[] }): Promise<void> {
+        await db.$executeRaw`UPDATE "ExportSnapshot" SET "sceneIds" = ${[...holds.sceneIds]}::text[], "structureIds" = ${[...holds.structureIds]}::text[] WHERE "workspaceId" = ${workspaceId} AND "id" = ${id}`;
+    },
+
+    /**
+     * Delete every snapshot holding one of `sceneIds`, or one of `structureIds` (a purged part's or chapter's id: its
+     * title is in the payload, A-62) — a purged row's text must not outlive it (D36): an export that named one keeps its
+     * row and reads VERSION_GONE on rebuild (its key is set NULL by the foreign key).
+     */
+    async deleteHoldingScenes(db: Db, workspaceId: string, bookId: string, sceneIds: readonly string[], now: Date, structureIds: readonly string[] = []): Promise<{ snapshots: number; exportsDue: number }> {
+        if (sceneIds.length === 0 && structureIds.length === 0) return { snapshots: 0, exportsDue: 0 };
         // Every snapshot of a book is one per distinct content: a few hundred at most, read whole (never cut).
-        const held = await db.exportSnapshot.findMany({ where: { workspaceId, bookId, sceneIds: { hasSome: [...sceneIds] } }, select: { id: true }, take: SNAPSHOTS_PER_PURGE_MAX + 1 });
+        const held = await db.$queryRaw<Array<{ id: string }>>`
+            SELECT "id" FROM "ExportSnapshot"
+            WHERE "workspaceId" = ${workspaceId} AND "bookId" = ${bookId}
+              AND ("sceneIds" && ${[...sceneIds]}::text[] OR "structureIds" && ${[...structureIds]}::text[])
+            LIMIT ${SNAPSHOTS_PER_PURGE_MAX + 1}`;
         if (held.length > SNAPSHOTS_PER_PURGE_MAX) throw new Error('export snapshots: more holding a purged scene than one transaction deletes');
         if (held.length === 0) return { snapshots: 0, exportsDue: 0 };
         const ids = held.map((h) => h.id);
@@ -446,9 +474,27 @@ export const ExportCoverRepository = {
         return db.exportCover.findFirst({ where: { workspaceId, id }, select: { ...COVER_SELECT, fileKey: true } });
     },
 
-    /** Remove the book's current cover(s): kept (an export that named one rebuilds with it), no longer the book's. */
-    async removeCurrent(db: Db, workspaceId: string, bookId: string, now: Date): Promise<number> {
-        const r = await db.exportCover.updateMany({ where: { workspaceId, bookId, removedAt: null }, data: { removedAt: now } });
-        return r.count;
+    /**
+     * The book's current cover(s) stop being its cover (a replacement or a removal, A-60): one NO export names is deleted
+     * (its row here; the caller deletes the returned objects after commit), one an export names is kept, stamped removed
+     * (a rebuild of that export carries it). Call under the book's export request lock (`lockRequests`), so a request
+     * naming the current cover either commits first, and keeps it, or reads the next one. Each statement asks again.
+     */
+    async retireCurrent(db: Db, workspaceId: string, bookId: string, now: Date): Promise<{ retired: number; deletedObjectKeys: string[] }> {
+        // A book holds one current cover (two only after a race the lock now prevents): a few rows, read whole.
+        const unused = await db.exportCover.findMany({ where: { workspaceId, bookId, removedAt: null, exports: { none: {} } }, select: { id: true, objectKey: true }, take: COVERS_RETIRED_MAX });
+        let gone: typeof unused = [];
+        if (unused.length > 0) {
+            const ids = unused.map((c) => c.id);
+            await db.exportCover.deleteMany({ where: { workspaceId, bookId, id: { in: ids }, exports: { none: {} } } });
+            // Only the rows that went lose their object: one an export named meanwhile is kept (stamped below).
+            const left = new Set((await db.exportCover.findMany({ where: { workspaceId, id: { in: ids } }, select: { id: true }, take: ids.length })).map((c) => c.id));
+            gone = unused.filter((c) => !left.has(c.id));
+        }
+        const kept = await db.exportCover.updateMany({ where: { workspaceId, bookId, removedAt: null }, data: { removedAt: now } });
+        return { retired: gone.length + kept.count, deletedObjectKeys: gone.map((c) => c.objectKey) };
     },
 };
+
+/** Current covers one replacement or removal reads at most (a book holds one). */
+const COVERS_RETIRED_MAX = 50;

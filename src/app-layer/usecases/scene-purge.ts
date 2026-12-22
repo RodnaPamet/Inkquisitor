@@ -16,7 +16,8 @@
  *      a `MANUSCRIPT_{SCENE,CHAPTER,PART}_PURGED` audit row (ids and counts) commits with it. The version tables'
  *      append-only triggers admit those deletes only once the scene row is gone AND the transaction names that scene
  *      (`SceneHistoryRepository.deleteForGoneScene`). Phase 6.2: every export snapshot holding a purged scene is
- *      deleted too, and the ready files built from them are made due for the retention run. The audit row is appended under the workspace's row-level
+ *      deleted too — and one holding a purged chapter or part, whose title it carries (A-62) — and the ready files
+ *      built from them are made due for the retention run. The audit row is appended under the workspace's row-level
  *      security (`bindWorkspaceInTransaction`), as sign-up does.
  *
  * One row's failure is logged and counted, never thrown: the others still go, and the failed one is due again
@@ -70,10 +71,13 @@ function whole(ids: string[], take: number, what: string): string[] {
     return ids;
 }
 
-/** Every purged scene's history, deleted after its row (the trigger admits it only for a gone scene the transaction names). */
-async function deleteHistories(db: Tx, workspaceId: string, bookId: string, sceneIds: readonly string[]) {
-    // Phase 6.2 (D39, D36): the export versions holding a purged scene go with it, and the files built from them are due.
-    const exported = await ExportSnapshotRepository.deleteHoldingScenes(db, workspaceId, bookId, sceneIds, new Date());
+/**
+ * Every purged scene's history, deleted after its row (the trigger admits it only for a gone scene the transaction
+ * names). `structureIds`: the purged part and chapters, whose titles an export version holds (A-62).
+ */
+async function deleteHistories(db: Tx, workspaceId: string, bookId: string, sceneIds: readonly string[], structureIds: readonly string[] = []) {
+    // Phase 6.2 (D39, D36): the export versions holding a purged scene, chapter or part go with it, and the files built from them are due.
+    const exported = await ExportSnapshotRepository.deleteHoldingScenes(db, workspaceId, bookId, sceneIds, new Date(), structureIds);
     const total = { versionCount: 0, noteVersionCount: 0, cardVersionCount: 0, exportSnapshotCount: exported.snapshots, exportsDueCount: exported.exportsDue };
     for (const id of sceneIds) {
         const h = await SceneHistoryRepository.deleteForGoneScene(db, workspaceId, bookId, id);
@@ -144,7 +148,7 @@ export async function purgeDeletedScenes(options: { batch?: number; chapterBatch
             // Every scene under it, in any state, read BEFORE the cascade takes their rows (their histories go after).
             const sceneIds = whole(await ManuscriptSceneRepository.idsOfChapters(db, row.workspaceId, row.bookId, [row.id], ID_READ_MAX), ID_READ_MAX, 'scenes');
             if ((await ManuscriptChapterRepository.purge(db, row.workspaceId, row.bookId, row.id, cutoff)) !== 1) return null;
-            return { sceneCount: sceneIds.length, ...(await deleteHistories(db, row.workspaceId, row.bookId, sceneIds)) };
+            return { sceneCount: sceneIds.length, ...(await deleteHistories(db, row.workspaceId, row.bookId, sceneIds, [row.id])) };
         },
     );
     const part = await purgeLevel(
@@ -155,7 +159,7 @@ export async function purgeDeletedScenes(options: { batch?: number; chapterBatch
             const chapterIds = whole(await ManuscriptChapterRepository.idsOfPart(db, row.workspaceId, row.bookId, row.id, ID_READ_MAX), ID_READ_MAX, 'chapters');
             const sceneIds = whole(await ManuscriptSceneRepository.idsOfChapters(db, row.workspaceId, row.bookId, chapterIds, ID_READ_MAX), ID_READ_MAX, 'scenes');
             if ((await ManuscriptPartRepository.purge(db, row.workspaceId, row.bookId, row.id, cutoff)) !== 1) return null;
-            return { chapterCount: chapterIds.length, sceneCount: sceneIds.length, ...(await deleteHistories(db, row.workspaceId, row.bookId, sceneIds)) };
+            return { chapterCount: chapterIds.length, sceneCount: sceneIds.length, ...(await deleteHistories(db, row.workspaceId, row.bookId, sceneIds, [row.id, ...chapterIds])) };
         },
     );
     const levels = { scene, chapter, part };

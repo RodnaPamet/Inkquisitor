@@ -24,22 +24,25 @@
 
 /// The version an export is built from (encrypted, content-keyed, shared by every export of it).
 model ExportSnapshot {
-  id          String             @id @default(cuid())
-  workspaceId String
-  bookId      String
-  kind        ExportSnapshotKind
+  id           String             @id @default(cuid())
+  workspaceId  String
+  bookId       String
+  kind         ExportSnapshotKind
   /// HMAC-SHA256 of the payload under the workspace's own subkey (hex): equal for equal content in ONE workspace.
-  contentHash String
+  contentHash  String
   /// The manuscript or the bible as it stood, one JSON document (encrypted).
-  payload     String
+  payload      String
   /// The scenes the payload holds (a manuscript's), so a purged scene's snapshot goes with it.
-  sceneIds    String[]           @default([])
+  sceneIds     String[]           @default([])
+  /// The parts and chapters the payload holds (a manuscript's: their titles, empty ones included), so a purged part's
+  /// or chapter's snapshot goes with it too (A-62). Written and matched in SQL (`ExportSnapshotRepository`).
+  structureIds String[]           @default([])
   /// Words in the payload's prose (a manuscript's), elements (a bible's).
-  units       Int                @default(0)
-  createdAt   DateTime           @default(now())
+  units        Int                @default(0)
+  createdAt    DateTime           @default(now())
   /// Phase 6.H-a (#88): when an export last named this version (its creation, a reuse by equal content, a rebuild),
   /// the database's clock, stamped under the content lock. The year it is kept counts from here.
-  lastUsedAt  DateTime           @default(now())
+  lastUsedAt   DateTime           @default(now())
 
   book    Book     @relation(fields: [workspaceId, bookId], references: [workspaceId, id], onDelete: Cascade)
   exports Export[]

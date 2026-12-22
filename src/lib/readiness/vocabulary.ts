@@ -97,6 +97,8 @@ export const NOT_ASSESSED_REASONS = [
     'PROSE_COMPARE_CUT',
     /** No material (6.3) has a version yet, for this book or the workspace's author bio: nothing to check (6.H-a, #91). */
     'NO_MATERIALS',
+    /** The author bio is the workspace's, and this reader (a collaborator) may not read it: nothing it can be told (A-75). */
+    'BIO_NOT_SHARED',
 ] as const;
 export type NotAssessedReason = (typeof NOT_ASSESSED_REASONS)[number];
 

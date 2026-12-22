@@ -44,7 +44,7 @@ import { readZip, writeZip, ZipRefusal } from '@/lib/archive/zip';
 import { renderBiblePdf } from '@/lib/bible/bible-pdf';
 import { bylineFor } from '@/lib/export/book-model';
 import { ExportReadRepository } from '@/app-layer/repositories/export-file.repository';
-import { bundleFiles, type BibleBundle, type BundleElement, type BundleMaterial, type BundleRelation } from '@/lib/bible/bundle-format';
+import { bundleFiles, materialPath, type BibleBundle, type BundleElement, type BundleMaterial, type BundleRelation } from '@/lib/bible/bundle-format';
 import { AuthorBioVersionRepository, MaterialVersionRepository } from '@/app-layer/repositories/materials.repository';
 import { BOOK_MATERIAL_KINDS, type MaterialKind } from '@/lib/materials/vocabulary';
 import { decodeMaterialContent } from '@/lib/materials/storage';
@@ -67,8 +67,17 @@ function tooLarge(what: 'elements' | 'relations' | 'bytes', max: number): Valida
     return new ValidationError('This bible is too large to export in one file.', { reason: 'EXPORT_TOO_LARGE', what, max });
 }
 
+/**
+ * How a bundle is read. `authorBio: false` leaves the workspace's author bio out whoever reads (a STORED export's
+ * reading: its file and recorded version are any `books.export` holder's of the book to download and rebuild, a
+ * co-author's included, and the bio is a full member's alone; the A-57 audit). Omitted, the bio goes to a full member.
+ */
+export interface BibleBundleRead {
+    authorBio?: boolean;
+}
+
 /** The whole bible of a book, as the bundle's data. The caller has asked `bible.view`. */
-export async function readBibleBundle(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string): Promise<BibleBundle> {
+export async function readBibleBundle(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, read: BibleBundleRead = {}): Promise<BibleBundle> {
     const book = await requireBook(db, ctx, bookId);
     const rows = await BibleElementRepository.listForExport(db, ctx.workspaceId, bookId, BUNDLE_MAX_ELEMENTS + 1);
     if (rows.length > BUNDLE_MAX_ELEMENTS) throw tooLarge('elements', BUNDLE_MAX_ELEMENTS);
@@ -112,7 +121,7 @@ export async function readBibleBundle(db: PrismaTx, ctx: WorkspaceRequestContext
         fields: fieldsById.get(r.id)!,
         relations: relationsById.get(r.id) ?? [],
     }));
-    const materials = await readBundleMaterials(db, ctx, bookId);
+    const materials = await readBundleMaterials(db, ctx, bookId, read.authorBio !== false);
     return {
         book: {
             title: book.title,
@@ -134,7 +143,7 @@ export async function readBibleBundle(db: PrismaTx, ctx: WorkspaceRequestContext
  * #91) — each only for a caller who may read it anywhere else (Phase 7.3): the materials under `bible.view` (the
  * materials page's key), the bio under `workspace.shared` (a full member's; never a collaborator's).
  */
-async function readBundleMaterials(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string): Promise<BundleMaterial[]> {
+async function readBundleMaterials(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, authorBio: boolean): Promise<BundleMaterial[]> {
     if (!ctx.permissions.bible.view) return [];
     const newest = new Map((await MaterialVersionRepository.latestOfEach(db, ctx.workspaceId, bookId)).map((v) => [v.kind as MaterialKind, v] as const));
     const out: BundleMaterial[] = [];
@@ -144,7 +153,7 @@ async function readBundleMaterials(db: PrismaTx, ctx: WorkspaceRequestContext, b
         const v = newest.get(kind);
         if (v) add(kind, v.versionNumber, v.content);
     }
-    const bio = ctx.permissions.workspace.shared ? await AuthorBioVersionRepository.latest(db, ctx.workspaceId) : null;
+    const bio = authorBio && ctx.permissions.workspace.shared ? await AuthorBioVersionRepository.latest(db, ctx.workspaceId) : null;
     if (bio) add('AUTHOR_BIO', bio.versionNumber, bio.content);
     return out;
 }
@@ -205,6 +214,29 @@ export async function bibleBundleBytesInTx(db: PrismaTx, ctx: WorkspaceRequestCo
 /** A read bundle as the importable zip (the 6.2 exporter builds it from a recorded version, D39). */
 export function bibleBundleZip(bundle: BibleBundle): Uint8Array {
     return importableZip(bundleFiles(bundle));
+}
+
+/**
+ * The bundle with the workspace's author bio left out (A-57): what a STORED export carries, whoever requested it, since
+ * its file is any `books.export` holder's of the book to download or rebuild. A version recorded before stored exports
+ * stopped reading the bio may still hold one; the build strips it here, so a rebuild of it does not write it again.
+ */
+export function bundleWithoutAuthorBio(bundle: BibleBundle): BibleBundle {
+    const kept = (bundle.materials ?? []).filter((m) => m.kind !== 'AUTHOR_BIO');
+    return { book: bundle.book, elements: bundle.elements, ...(kept.length > 0 ? { materials: kept } : {}) };
+}
+
+/**
+ * A stored bundle's bytes as a viewer who may not read the author bio (`workspace.shared`: a collaborator) receives
+ * them (A-57): `materials/author-bio.md` left out, or the bytes unchanged when the archive holds none. A file built
+ * before stored exports stopped carrying the bio may hold it, and a co-author downloads any of the book's exports.
+ */
+export function bundleZipWithoutAuthorBio(bytes: Uint8Array): Uint8Array {
+    const files = readZip(bytes, BUNDLE_ZIP_LIMITS);
+    const bio = materialPath('AUTHOR_BIO');
+    if (!files.has(bio)) return bytes;
+    files.delete(bio);
+    return writeZip(files, { maxRatio: BUNDLE_ZIP_LIMITS.maxRatio });
 }
 
 function importableZip(files: ReadonlyMap<string, string>): Uint8Array {

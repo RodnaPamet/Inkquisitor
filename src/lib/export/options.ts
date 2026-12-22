@@ -177,6 +177,12 @@ export function snapshotKeptUntil(lastUsedAt: Date): Date {
 export const EXPORTS_LISTED_MAX = 50;
 /** A book may have this many exports queued or running at once. */
 export const EXPORTS_IN_FLIGHT_MAX = 5;
+/**
+ * A WORKSPACE may have this many exports queued or running at once, across its books (owner decision 2026-12-22, A-59):
+ * the exporter serves every workspace from one queue a build at a time, so a bound per book alone let a workspace with
+ * many books hold the queue past `EXPORT_QUEUED_STALE_MS` and every other workspace's exports failed unbuilt.
+ */
+export const EXPORTS_IN_FLIGHT_WORKSPACE_MAX = 5;
 /** A RUNNING export older than this reads FAILED INTERRUPTED (its exporter died: the render's own bound is 15 minutes). */
 export const EXPORT_RUNNING_STALE_MS = 30 * 60 * 1000;
 /** A QUEUED export older than this reads FAILED INTERRUPTED (no exporter took it), and the exporter will not start it. */

@@ -33,7 +33,7 @@ function readyBook(): ReadinessReadModel {
 /** Every submission material drafted and current. */
 function allCurrent(): ReadinessReadModel['materials'] {
     const none = noMaterialsRead();
-    return { any: true, byKind: Object.fromEntries(Object.keys(none.byKind).map((k) => [k, { state: 'CURRENT' as const, versionNumber: 2 }])) as ReadinessReadModel['materials']['byKind'] };
+    return { any: true, byKind: Object.fromEntries(Object.keys(none.byKind).map((k) => [k, { state: 'CURRENT' as const, versionNumber: 2 }])) as ReadinessReadModel['materials']['byKind'], bioShared: true };
 }
 
 function item(m: ReadinessReadModel, id: ReadinessItemId): ReadinessItemResult {
@@ -337,6 +337,14 @@ describe('Submission materials (6.H-a, #91)', () => {
     it('no material drafted at all is NOT assessed (rule 6), never missing or done — and links to the material', () => {
         const m = { ...readyBook(), materials: noMaterialsRead() };
         for (const [id, material] of MATERIAL_ITEMS) expect(item(m, id)).toMatchObject({ status: 'NOT_ASSESSED', reason: 'NO_MATERIALS', link: { to: 'material', material } });
+    });
+
+    it('a reader who may not read the author bio is told nothing of it: not assessed by name, whatever the bio is (A-75)', () => {
+        for (const materials of [{ ...readyBook().materials, bioShared: false }, { ...noMaterialsRead(), bioShared: false }]) {
+            const m = { ...readyBook(), materials };
+            expect(item(m, 'submission.author_bio')).toMatchObject({ status: 'NOT_ASSESSED', reason: 'BIO_NOT_SHARED', link: { to: 'material', material: 'AUTHOR_BIO' } });
+            expect(item(m, 'submission.author_bio').measure ?? null).toBeNull();
+        }
     });
 
     it('a current material is DONE with its version; an outdated one or none is MISSING naming its state', () => {

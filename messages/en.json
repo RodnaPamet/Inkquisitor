@@ -2978,7 +2978,8 @@
             "NO_THREADS": "No promises or clues are recorded.",
             "NOTHING_FROM_ANSWERS": "Nothing in the bible came from interview answers, so nothing can be stale.",
             "PROSE_COMPARE_CUT": "Some scenes could not be compared with their prose checks in one read.",
-            "NO_MATERIALS": "No submission material has been drafted yet, for this book or your author bio."
+            "NO_MATERIALS": "No submission material has been drafted yet, for this book or your author bio.",
+            "BIO_NOT_SHARED": "The author bio belongs to the workspace and is kept for its members."
         },
         "missing": {
             "title": "What is missing",
@@ -3169,6 +3170,7 @@
             "INTERNAL_ERROR": "Something went wrong while building the file.",
             "EXPORT_REQUEST_INVALID": "That export choice is not one this page offers.",
             "EXPORTS_IN_FLIGHT": "This book already has several exports being built. Wait for one to finish.",
+            "EXPORTS_IN_FLIGHT_WORKSPACE": "This workspace already has several exports being built across its books. Wait for one to finish.",
             "NOT_REBUILDABLE": "This export cannot be built again: its version is gone or it is still being built.",
             "EXPORT_NOT_READY": "This export has no file to download.",
             "EXPORT_NOT_CLEARED": "This file is not cleared for download.",
@@ -3384,6 +3386,7 @@
         "bio": {
             "reused": "Your author bio belongs to the whole workspace and is shown with every book.",
             "none": "No author bio yet.",
+            "notShared": "The author bio belongs to the workspace and is kept for its members.",
             "edit": "Edit your author bio",
             "open": "Read the author bio",
             "pageTitle": "Author bio",

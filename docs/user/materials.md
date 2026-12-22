@@ -84,7 +84,8 @@ them. Owners and editors answer, draft and edit the author bio; readers can read
 ## Your data
 
 Your answers, drafts, agents' versions and bio are stored encrypted. They are included when you export your
-workspace. The book's **Bible (Markdown)** export also carries the newest version of each material, and the author
-bio, as files to read in a `materials` folder. Importing that bundle into a book does not bring them back: a material
+workspace. The book's **Bible (Markdown)** export also carries the newest version of each material as files to read in
+a `materials` folder; the bible bundle you download with **Export Markdown** on the book's page carries the author bio
+there too, for a member of the workspace. Importing that bundle into a book does not bring them back: a material
 is drafted from its own answers, never from a file. A book's materials are removed when the book is deleted for good; the author bio is removed with the
 workspace.

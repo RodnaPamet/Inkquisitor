@@ -75,10 +75,19 @@ export interface ReadinessReadModel {
     materials: {
         any: boolean;
         byKind: Record<SubmissionMaterialKind, { state: MaterialCurrency; versionNumber: number }>;
+        /**
+         * The reader may read the workspace's author bio (`workspace.shared`: a full member). A collaborator may not, so
+         * the bio is neither read nor counted for them (A-75): its item says so, never whether it exists.
+         */
+        bioShared: boolean;
     };
 }
 
 /** No material drafted: every submission material NONE (a book before 6.3's materials, and tests). */
 export function noMaterialsRead(): ReadinessReadModel['materials'] {
-    return { any: false, byKind: Object.fromEntries(SUBMISSION_MATERIAL_KINDS.map((k) => [k, { state: 'NONE' as const, versionNumber: 0 }])) as ReadinessReadModel['materials']['byKind'] };
+    return {
+        any: false,
+        byKind: Object.fromEntries(SUBMISSION_MATERIAL_KINDS.map((k) => [k, { state: 'NONE' as const, versionNumber: 0 }])) as ReadinessReadModel['materials']['byKind'],
+        bioShared: true,
+    };
 }
