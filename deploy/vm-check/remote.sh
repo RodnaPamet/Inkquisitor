@@ -43,6 +43,27 @@ web_script() {
     [[ -n "$c" ]] || die "no web container in inkquisitor-${env}"
     docker exec -e LOG_LEVEL=silent "$c" node "dist/$1" "${@:2}"
 }
+# release_binds <release>: the paths under <root>/<env>/mounts that the release's compose files bind, one a line, a
+# file or a directory (`${INKQUISITOR_MOUNTS_DIR:?…}/<path>:<target>`). Every compose file the release ships is read,
+# the Mac Mini's beside the VM's: a bind counted that this host does not use only keeps a copy reported.
+release_binds() {
+    local c
+    for c in "$1"/deploy/docker-compose*.yml; do
+        [[ -f "$c" ]] || continue
+        sed -n 's#.*[$]{INKQUISITOR_MOUNTS_DIR[^}]*}/\([^:]*\):.*#\1#p' "$c"
+    done
+}
+# left_by_newer_release <release> <path under mounts> <binds>: true only for a copy nothing the running release starts
+# can read (the drift-manifest check, below, says why).
+left_by_newer_release() {
+    local release="$1" f="$2" b
+    [[ -e "${release}/${f}" || -d "${release}/$(dirname "$f")" ]] && return 1
+    while IFS= read -r b; do
+        [[ -n "$b" ]] || continue
+        [[ "$f" == "$b" || "$f" == "${b%/}/"* ]] && return 1
+    done <<< "$3"
+    return 0
+}
 env_arg() {
     [[ "${1:-}" == production || "${1:-}" == staging ]] || die "the environment is production or staging"
     [[ "$1" == production || "$INKQ_HOST" == vm ]] || die "there is no staging on the Mac Mini (D47)"
@@ -98,12 +119,18 @@ case "${1:-}" in
         (cd "$dir" && find . -type f | sed 's#^\./##' | LC_ALL=C sort | while IFS= read -r f; do sha256_lines "$f"; done)
         # The copies a container binds (deploy/vm-apply/remote.sh, stage_mounts) are the release's files at a path that
         # never changes: one that differs from the release's own is listed as `mounts/<path>`, which no commit holds,
-        # so check-drift.sh reports it. A hand edit there is drift like any other. A copy the running release ships no
-        # file for is skipped: it is left by a newer release after a rollback to one before that file (stage_mounts),
-        # and nothing the running release's compose files bind reads it.
+        # so check-drift.sh reports it. A hand edit there is drift like any other, and so is a file added by hand,
+        # inside a bound directory (Caddy binds all of deploy/caddy) or anywhere else.
+        #
+        # ONE COPY IS SKIPPED: one left by a newer release after a rollback to a release before that file
+        # (stage_mounts). It is skipped only when the running release ships no such file, NO BIND of the running
+        # release's compose files names it or a directory holding it, and the running release has no directory where
+        # it sits (clamd.conf, rolled back to a release with no deploy/clamav). Nothing the running release starts
+        # can read such a copy. Each condition alone hid too much: the first hid every file added to a bound directory.
         if [[ -d "${INKQ_ROOT}/$2/mounts" ]]; then
+            binds="$(release_binds "$dir")"
             (cd "${INKQ_ROOT}/$2/mounts" && find . -type f | sed 's#^\./##' | LC_ALL=C sort | while IFS= read -r f; do
-                [[ -e "${dir}/${f}" ]] || continue
+                left_by_newer_release "$dir" "$f" "$binds" && continue
                 cmp -s "$f" "${dir}/${f}" || sha256_lines "$f" | sed 's#  #  mounts/#'
             done)
         fi

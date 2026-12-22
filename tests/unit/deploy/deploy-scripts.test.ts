@@ -72,6 +72,11 @@ describe('the deploy set', () => {
         const expected = DEPLOY_SET.filter((p) => fromMountsDir.some((m) => p === m || p.startsWith(`${m}/`))).sort();
         expect(fromMountsDir.sort()).toEqual(['deploy/caddy', 'deploy/clamav/clamd.conf', 'prisma/init-roles.sh']);
         expect(staged).toEqual(expected);
+        // The drift check reads the same binds out of a release's compose files (deploy/vm-check/remote.sh): a bind it
+        // missed would let a file added under that path pass as a copy a newer release left behind.
+        const releaseBinds = /^release_binds\(\) \{\n[\s\S]*?\n\}$/m.exec(read('deploy/vm-check/remote.sh'))![0];
+        const found = spawnSync('bash', ['-c', `${releaseBinds}\nrelease_binds "$1"`, 'probe', REPO_ROOT], { encoding: 'utf8' });
+        expect([found.status, found.stdout.trim().split('\n').sort()]).toEqual([0, [...fromMountsDir].sort()]);
         for (const rel of [...SCRIPTS.filter((s) => s !== 'deploy/apply.sh' && s !== 'deploy/check-drift.sh' && s !== 'deploy/vm-check/check.sh'), 'deploy/docker-compose.prod.yml', 'deploy/docker-compose.mac.yml']) expect(DEPLOY_SET).toContain(rel);
     });
 

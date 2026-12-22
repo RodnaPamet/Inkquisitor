@@ -36,6 +36,18 @@ shortly", a 503 `SCAN_UNAVAILABLE`, which Sentry receives as a 5xx); an export s
 A few of those once a day are that minute. Many, or any outside it, mean ClamAV is down or restarting: look at
 `docker ps` (the clamav container's health) and its log.
 
+**A clamd the kernel killed is not restarted.** The image starts clamd and freshclam in the background and then waits
+on nothing (its `/init` ends in `exec tail -f /dev/null`), and nothing in the container watches either process. So when
+the kernel's out-of-memory killer takes clamd (the cap's risk on the Mac Mini: freshclam's test load beside clamd's
+engine, `docs/deployment.md`, "Memory"), the container keeps running and only turns unhealthy, and
+`restart: unless-stopped` does nothing, because the container never exits. Every upload is then refused
+`SCAN_UNAVAILABLE` until somebody runs `docker restart inkquisitor-production-clamav-1` (on the VM, the environment's
+own container), after which scanning resumes once clamd has loaded its signatures. The container's own record says
+whether this was the cause: `docker exec inkquisitor-production-clamav-1 cat /sys/fs/cgroup/memory.events` counts the
+processes the kernel killed in it (`oom_kill`, above 0 since the container started), and on the VM the kernel's log
+names the process in an "Out of memory: Killed process" line. A freshclam killed the same way leaves scanning on but
+stops the signature updates (its log ends); the same restart brings it back.
+
 ## The uptime provider
 
 D47 names a hosted free tier: **Better Stack** (Uptime) or **UptimeRobot**. Either provides HTTP monitors, heartbeat

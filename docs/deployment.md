@@ -40,6 +40,7 @@ difference. The Mac Mini adds one small override, `deploy/docker-compose.mac.yml
 | TEI image | the `cpu-arm64-1.10.1` tag | the `cpu-1.10.1` tag (same release and model) |
 | Root | `~/inkquisitor` (`INKQ_ROOT`), the user's own | `/opt/inkquisitor`, root's |
 | Memory caps | 11 GB in all (the Mac file; "Memory" below) | about 14.3 GB a project |
+| ClamAV's `clamd.conf` | `deploy/clamav/clamd.conf`, bound read-only: the signature reload is not concurrent (owner decision 9; "Memory") | the image's own: the concurrent reload |
 | Deploys | `deploy/apply.sh` run on the Mac itself | `deploy/apply.sh` over SSH, or the VM apply workflow |
 | Backups | **off** (D47); a local dump before each migration, not a backup | nightly, encrypted, off-site, 35 days (`docs/backup-restore.md`) |
 
@@ -231,10 +232,15 @@ downloads, in its own process inside the same container, before it replaces the 
 image), and it does so while clamd still holds its engine: the day's peak is clamd's engine and that test load, not
 clamd's engine alone. The image's own `freshclam.conf` says this "uses a lot of RAM" and that a system with limited RAM
 running clamd "may need to set `TestDatabases no`"; whether to is open below. Read the real peak once the release with
-`clamd.conf` runs on the Mac Mini: ask clamd to reload (`docker exec inkquisitor-production-clamav-1 clamdscan
---reload`), wait for clamd's log to say "Database correctly reloaded", then read the most the container has used
-(`docker exec inkquisitor-production-clamav-1 cat /sys/fs/cgroup/memory.peak`, in bytes; `docker stats` shows the use
-live). That reload has no freshclam test load beside it, so the peak it shows is clamd's alone.
+`clamd.conf` runs on the Mac Mini, after a day on which freshclam fetched new signatures (its log says which databases
+it updated): `docker exec inkquisitor-production-clamav-1 cat /sys/fs/cgroup/memory.peak`, in bytes. That figure is the
+most the container has used since it started, every process in it together: clamd's first load, each of freshclam's
+test loads beside clamd's engine (the one freshclam's first check makes at start-up included) and each daily reload. It
+is therefore the day's real peak, the figure the `TestDatabases` question below needs, and never clamd's reload alone.
+To watch clamd's reload by itself, keep `docker stats inkquisitor-production-clamav-1` open, ask clamd to reload
+(`docker exec inkquisitor-production-clamav-1 clamdscan --reload`) while freshclam is between checks, and read the
+highest use it shows until clamd's log says "Database correctly reloaded"; `memory.peak` is no help for that minute
+alone, being the high-water mark of the container's whole life.
 
 `clamd.conf` reaches the Mac Mini as every file a container binds does: in the deploy set, copied in place to
 `<root>/production/mounts/` at each apply. clamd reads it only when it starts, so an apply that changes it recreates
@@ -507,10 +513,15 @@ ENVIRONMENT=production VM_SSH_TARGET=deploy@<vm> deploy/check-drift.sh         #
 Reads the running release's file hashes from the host (the read-only `drift-manifest` check) and compares them with
 the same files at the commit the host says it runs; then says how far that commit is behind `main` and which deployed
 files `main` has changed since. Exit 0: no drift. Exit 1: a file on the host was edited, removed or added. Exit 2: it
-could not tell. The fix for drift is never to edit the host copy back: a pull request, then an apply. The read-only
-checks (`containers`, `health`, `release`, `backups`, `disk`, `versions`, `drift-manifest`, `embeddings`,
-`embedding-calibration`) run locally on the Mac Mini through `deploy/vm-check/check.sh`, and on the VM through the
-**VM check** workflow, whose output is public, so every check prints names, states and counts only.
+could not tell. The copies containers bind (`<root>/<env>/mounts/`) are held to the release too: one that differs from
+the release's own, and a file added there (inside a directory a container binds, such as Caddy's, at any depth, or
+anywhere the release has a directory), is reported as `mounts/<path>`. The one copy left out is one a newer release
+left after a rollback (above): the running release ships no such file, has no directory where it sits, and none of its
+compose files binds it or a directory holding it. The fix for drift is never to edit the host copy back: a pull
+request, then an apply. The read-only checks (`containers`, `health`, `release`, `backups`, `disk`, `versions`,
+`drift-manifest`, `embeddings`, `embedding-calibration`) run locally on the Mac Mini through `deploy/vm-check/check.sh`,
+and on the VM through the **VM check** workflow, whose output is public, so every check prints names, states and counts
+only.
 
 ## Changing the configuration
 

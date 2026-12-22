@@ -205,6 +205,28 @@ describe('admitting an upload (the A-40 review)', () => {
         expect(await withSourceUpload(upload(new TextEncoder().encode('# Again')).req, 'ws-past', async (bytes) => bytes.byteLength)).toBe(7);
     });
 
+    it('charges a small upload against the reserve FIRST, with the main places free, and against the main places only once the reserve is full (round 3 review)', async () => {
+        // Main first would let small uploads take the main places the larger ones need: the starvation the reserve ends.
+        const size = 1024;
+        const held = gate();
+        const running: Array<Promise<unknown>> = [withSourceUpload(upload(new Uint8Array(size)).req, 'ws-0', () => held.wait)];
+        try {
+            await tick();
+            // Nothing else is held: the main places are all free, and still the reserve is charged.
+            expect(_uploadCharges()).toEqual({ main: { places: 0, bytes: 0 }, reserve: { places: 1, bytes: UPLOAD_COPIES * size } });
+            for (let i = 1; i < SMALL_UPLOADS_RESERVED; i++) running.push(withSourceUpload(upload(new Uint8Array(size)).req, `ws-${i}`, () => held.wait));
+            await tick();
+            expect(_uploadCharges()).toEqual({ main: { places: 0, bytes: 0 }, reserve: { places: SMALL_UPLOADS_RESERVED, bytes: SMALL_UPLOADS_RESERVED * UPLOAD_COPIES * size } });
+            // The reserve full, the next small upload takes a main place.
+            running.push(withSourceUpload(upload(new Uint8Array(size)).req, 'ws-next', () => held.wait));
+            await tick();
+            expect(_uploadCharges()).toEqual({ main: { places: 1, bytes: UPLOAD_COPIES * size }, reserve: { places: SMALL_UPLOADS_RESERVED, bytes: SMALL_UPLOADS_RESERVED * UPLOAD_COPIES * size } });
+        } finally {
+            held.open();
+        }
+        await Promise.all(running);
+    });
+
     it('never charges the reserve with an upload above its size, however much room it has', async () => {
         const held = gate();
         const big = new Uint8Array(SOURCE_UPLOAD_MAX_BYTES);

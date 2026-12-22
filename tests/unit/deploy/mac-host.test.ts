@@ -535,6 +535,24 @@ describe('deploy/apply.sh on the Mac Mini (a BSD userland, fake Docker)', () => 
         expect(drift.stdout).toContain('mounts/deploy/caddy/Caddyfile: differs from the release (the copy a container binds)');
     });
 
+    it('reports a file added by hand under the bound copies as drift: in a bound directory at any depth, and anywhere the release has a directory (round 3 review)', () => {
+        // Caddy binds all of deploy/caddy, so a file added there is inside the Caddy container. Only a copy a newer
+        // release left after a rollback is skipped (the rollback case below), never one a bind of the running release covers.
+        const f = macFixture();
+        expect(f.run('deploy/apply.sh', { CONFIRM: '1' }).status).toBe(0);
+        expect(f.run('deploy/check-drift.sh').status).toBe(0);
+        const mounts = path.join(f.root, 'production', 'mounts');
+        for (const rel of ['deploy/caddy/extra.caddy', 'deploy/caddy/sites/extra.caddy', 'prisma/extra.sql', 'notes.txt']) {
+            const added = path.join(mounts, rel);
+            mkdirSync(path.dirname(added), { recursive: true });
+            writeFileSync(added, 'added by hand\n');
+            const drift = f.run('deploy/check-drift.sh');
+            expect([rel, drift.status, drift.stdout]).toEqual([rel, 1, expect.stringContaining(`mounts/${rel}: differs from the release (the copy a container binds)`)]);
+            rmSync(added);
+        }
+        expect(f.run('deploy/check-drift.sh').status).toBe(0);
+    });
+
     it('recreates ClamAV after the roll when its clamd.conf changed and the roll kept it, and at no other time (owner decision 9)', () => {
         const f = macFixture();
         const recreations = () => f.calls().filter((c) => / up -d .*--force-recreate clamav$/.test(c));
@@ -618,7 +636,8 @@ describe('deploy/apply.sh on the Mac Mini (a BSD userland, fake Docker)', () => 
         expect(readFileSync(path.join(f.root, 'production', 'previous-commit'), 'utf8').trim()).toBe(second);
         expect(f.calls().some((c) => c.includes(`releases/${older}/deploy/docker-compose.mac.yml`) && / up -d .*--remove-orphans$/.test(c))).toBe(true);
         // The copy stays as it was (nothing in the older release binds it; a rollback that failed part way would
-        // leave the newer containers binding it), and it is not drift: the running release ships no such file.
+        // leave the newer containers binding it), and it is not drift: the running release ships no such file, has no
+        // directory where it sits and binds nothing that holds it.
         expect(readFileSync(copy, 'utf8')).toBe(newer.conf);
         const drift = f.run('deploy/check-drift.sh');
         expect([drift.status, drift.stdout]).toEqual([0, expect.not.stringContaining('mounts/deploy/clamav')]);
