@@ -15,8 +15,11 @@
  *      the file, a field written into a shape after it was built (`READ.comments = true`), or the fluent
  *      `db.book.findUnique(…).comments()`, inline or on a query stored by a declaration, an assignment, a branch of a
  *      conditional, `??`, `||` or `&&`, or an alias, judged by every value the name may hold (any other value, a name
- *      bound elsewhere in the file, a read outside the one declaration's scope, and a receiver that is no name, is an
- *      unknown that exempts nothing and is judged as a read);
+ *      bound elsewhere in the file, a read outside the one declaration's scope, a name handed to a call, and a receiver
+ *      that is no name, is an unknown that exempts nothing and is judged as a read), or a relation method TAKEN OFF a
+ *      query without being called there (`const f = q.comments`, a getter's `return q.thread`, `const { comments } = q`,
+ *      judged so where the receiver is shown to be a query) or called after it was taken into a name (`f()`,
+ *      `comments()`, `f.call(q)`, on any receiver);
  *      the relation fields derived from the schema, so a new one is covered by being declared; a field whose name
  *      another model also uses for something else (`thread`, also StoryThread's) is no read only where EVERY place the
  *      shape is handed is a query whose model's field is the other one — a Prisma type on the way (`satisfies`, `as`,
@@ -482,17 +485,26 @@ const LOGICAL_OPERATORS: ReadonlySet<ts.SyntaxKind> = new Set([ts.SyntaxKind.Que
 /** A stored value: a call that returns a query a fluent read can be called on, or `null`, a value the scanner cannot name. */
 type StoredValue = ts.CallExpression | null;
 
+/** Whether a method's or accessor's body uses `this` (an arrow function's `this` is its holder's; another function's is its own). */
+function usesThis(node: ts.Node): boolean {
+    if (node.kind === ts.SyntaxKind.ThisKeyword) return true;
+    if (ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node) || ts.isClassLike(node)) return false;
+    return ts.forEachChild(node, usesThis) === true;
+}
+
 /**
  * A value that can never be a query a fluent read is called on: an `await` (its value is the row, never the
  * `PrismaPromise`), a literal, an array literal, a function, a class, an operator whose result is a number, a string or
- * a boolean, and an object literal whose every member is itself one of these or a method (an object spread from a query,
- * or holding one of its methods, `{ thread: q.thread }`, is not). A name given one records nothing for it (review of
+ * a boolean, and an object literal whose every member is itself one of these, or a method or a setter that never uses
+ * `this` (an object spread from a query, holding one of its methods, `{ thread: q.thread }`, a GETTER, which hands back
+ * whatever its body returns, `{ get thread() { return q.thread; } }`, or a method that writes into its object,
+ * `{ set(v) { this.thread = v; } }`, is not: review of round 6). A name given one records nothing for it (review of
  * round 5: an `await` or a literal is no unknown, so a name that holds only such values is no stored query).
  */
 function holdsNoQuery(v: ts.Expression): boolean {
     if (isNoReadLiteral(v) || v.kind === ts.SyntaxKind.TrueKeyword || ts.isAwaitExpression(v)) return true;
     if (ts.isObjectLiteralExpression(v)) {
-        return v.properties.every((p) => ts.isMethodDeclaration(p) || ts.isGetAccessorDeclaration(p) || ts.isSetAccessorDeclaration(p) || (ts.isPropertyAssignment(p) && holdsNoQuery(unwrap(p.initializer))));
+        return v.properties.every((p) => ((ts.isMethodDeclaration(p) || ts.isSetAccessorDeclaration(p)) && (p.body === undefined || !usesThis(p.body))) || (ts.isPropertyAssignment(p) && holdsNoQuery(unwrap(p.initializer))));
     }
     if (ts.isArrayLiteralExpression(v) || ts.isFunctionExpression(v) || ts.isArrowFunction(v) || ts.isClassExpression(v) || ts.isRegularExpressionLiteral(v) || ts.isBigIntLiteral(v)) return true;
     if (ts.isTypeOfExpression(v) || ts.isVoidExpression(v) || ts.isDeleteExpression(v) || ts.isPrefixUnaryExpression(v) || ts.isPostfixUnaryExpression(v)) return true;
@@ -546,7 +558,8 @@ function isModuleFile(sf: ts.SourceFile): boolean {
  * another name (`const r = q`, `r = q`), to a fixed point. A value that can never be a query (`holdsNoQuery`: an
  * `await`, a literal, an object, a function) records nothing. Every OTHER value is `null`: a call that is no query
  * (`loadNotificationQuery(id)`), a `new`, a member read; a compound assignment (`q ??= …`, `q ||= …`); a name a
- * destructuring assignment or a `for … of` / `for … in` target writes; a name bound anywhere in the file as a parameter,
+ * destructuring assignment or a `for … of` / `for … in` target writes; a name handed to a call or a `new` as one of its
+ * arguments (`Object.assign(o, q)` gives `o` a query's methods); a name bound anywhere in the file as a parameter,
  * a destructured or catch binding, a `for` or ambient declaration, an import, a function, a class, an enum or a
  * namespace, declared twice, or not declared in the file at all; and a name declared once whose declaration does not
  * reach every read and write of it (a read outside the block or function it is declared in resolves to another
@@ -609,6 +622,14 @@ function storedQueries(sf: ts.SourceFile, scope: FileScope): Map<string, StoredV
             if (holder && ts.isIdentifier(holder)) add(holder.text, null);
         }
         if ((ts.isForOfStatement(node) || ts.isForInStatement(node)) && !ts.isVariableDeclarationList(node.initializer)) for (const name of targetNames(node.initializer)) add(name, null);
+        // A name handed to a call may come back holding something else (`Object.assign(o, q)`,
+        // `Object.defineProperty(o, 'comments', …)`, a helper that writes into its argument): review of round 6.
+        if ((ts.isCallExpression(node) || ts.isNewExpression(node)) && node.arguments) {
+            for (const arg of node.arguments) {
+                const v = unwrap(arg);
+                if (ts.isIdentifier(v)) add(v.text, null);
+            }
+        }
         ts.forEachChild(node, visit);
     };
     visit(sf);
@@ -664,13 +685,164 @@ function fluentRelationRead(node: ts.CallExpression, names: Names, stored: Reado
     const callee = node.expression;
     const field = memberName(callee, scope);
     if (field === null || !names.relations.includes(field) || !(ts.isPropertyAccessExpression(callee) || ts.isElementAccessExpression(callee))) return null;
-    let on = unwrap(callee.expression);
-    while (ts.isNonNullExpression(on)) on = unwrap(on.expression);
-    // A receiver that is neither a query written inline nor a name (a member `holder.q`, `this.q`, an element, a `new`)
-    // holds a value the scanner cannot name, unless it is one that is never a query (`(await q).comments()`).
-    const values: readonly StoredValue[] = ts.isCallExpression(on) ? [on] : ts.isIdentifier(on) ? stored.get(on.text) ?? [] : holdsNoQuery(on) ? [] : [null];
+    return calledRelation(callee.expression, field, names, stored, `.${field}()`);
+}
+
+/**
+ * A relation member CALLED on `receiver`, judged by every value the receiver may hold: a query written inline is
+ * itself, a name holds what `storedQueries` recorded, and any other receiver (a member `holder.q`, `this.q`, an element,
+ * a `new`) holds a value the scanner cannot name, unless it is one that is never a query (`(await q).comments()`).
+ * `null` for a receiver no relation can be called on, else the hit or none.
+ */
+function calledRelation(receiver: ts.Expression | null, field: string, names: Names, stored: ReadonlyMap<string, readonly StoredValue[]>, shown: string): string | null {
+    let on = receiver === null ? null : unwrap(receiver);
+    while (on !== null && ts.isNonNullExpression(on)) on = unwrap(on.expression);
+    const values: readonly StoredValue[] = on === null ? [null] : ts.isCallExpression(on) ? [on] : ts.isIdentifier(on) ? stored.get(on.text) ?? [] : holdsNoQuery(on) ? [] : [null];
     if (values.length === 0) return null;
-    return relationHit({ consumers: values.map((v) => (v === null ? null : modelOfQuery(v))), claims: [] }, field, names, `.${field}()`);
+    return relationHit({ consumers: values.map((v) => (v === null ? null : modelOfQuery(v))), claims: [] }, field, names, shown);
+}
+
+/** What a receiver may hold, through a conditional's branches, a `??` / `||` / `&&`'s operands and a comma's last. */
+function receiverValues(e: ts.Expression, stored: ReadonlyMap<string, readonly StoredValue[]>): StoredValue[] {
+    let on = unwrap(e);
+    while (ts.isNonNullExpression(on)) on = unwrap(on.expression);
+    if (ts.isConditionalExpression(on)) return [...receiverValues(on.whenTrue, stored), ...receiverValues(on.whenFalse, stored)];
+    if (ts.isBinaryExpression(on) && LOGICAL_OPERATORS.has(on.operatorToken.kind)) return [...receiverValues(on.left, stored), ...receiverValues(on.right, stored)];
+    if (ts.isBinaryExpression(on) && on.operatorToken.kind === ts.SyntaxKind.CommaToken) return receiverValues(on.right, stored);
+    if (ts.isCallExpression(on)) return [on];
+    if (ts.isIdentifier(on)) return [...(stored.get(on.text) ?? [])];
+    return holdsNoQuery(on) ? [] : [null];
+}
+
+/** Whether a value the scanner recorded is SHOWN to be a query: a delegate's fluent method, or a fluent read the scanner names a model for. */
+const isShownQuery = (v: StoredValue): boolean => v !== null && (FLUENT_METHODS.has(calleeName(v) ?? '') || modelOfQuery(v) !== null);
+
+/**
+ * A relation member TAKEN OFF a query without being called there (review of round 6): read and kept
+ * (`const f = q.comments`), handed back by a getter (`get thread() { return q.thread; }`), handed to a call
+ * (`Object.defineProperty(o, 'comments', { value: q.comments })`), or destructured (`const { comments } = q`, a
+ * parameter's default, a nested pattern's). Every row's relation data is read exactly this way (`row.comments.length`),
+ * so it counts only where the receiver is SHOWN to be a query (one of the values it may hold is a delegate's fluent
+ * method); there it is judged by every value it may hold, an unknown included, as the call is (`orUnknown`: a
+ * parameter's or a nested pattern's default, whose value may be the argument's instead). The member is no read where
+ * it is the callee of the call (`fluentRelationRead` judges that one) or what an assignment writes.
+ */
+function takenOffQuery(receiver: ts.Expression, field: string, names: Names, stored: ReadonlyMap<string, readonly StoredValue[]>, orUnknown = false): string | null {
+    const values = [...receiverValues(receiver, stored), ...(orUnknown ? [null] : [])];
+    if (!values.some(isShownQuery)) return null;
+    return relationHit({ consumers: values.map((v) => (v === null ? null : modelOfQuery(v))), claims: [] }, field, names, `.${field}`);
+}
+
+/** The invocations of a function value: `f.call(…)`, `f.apply(…)`, `f.bind(…)`. */
+const INVOKERS = new Set(['call', 'apply', 'bind']);
+
+/**
+ * A relation member read off `node` (`x.comments`, `x['thread']`, `x[KEY]`) that is not the callee of its own call:
+ * called through `.call` / `.apply` / `.bind` (judged as the call is, on any receiver), or taken off a query
+ * (`takenOffQuery`).
+ */
+function detachedRelationRead(node: ts.PropertyAccessExpression | ts.ElementAccessExpression, names: Names, stored: ReadonlyMap<string, readonly StoredValue[]>, scope: FileScope): string | null {
+    const field = memberName(node, scope);
+    if (field === null || !names.relations.includes(field)) return null;
+    if (ts.isCallExpression(node.parent) && node.parent.expression === node) return null;
+    if (isAssignmentTarget(node)) return null;
+    const up = node.parent;
+    if (ts.isPropertyAccessExpression(up) && up.expression === node && INVOKERS.has(up.name.text) && ts.isCallExpression(up.parent) && up.parent.expression === up) {
+        return calledRelation(node.expression, field, names, stored, `.${field}.${up.name.text}()`);
+    }
+    return takenOffQuery(node.expression, field, names, stored);
+}
+
+/** The pattern's key for one binding element: `{ comments }`, `{ comments: f }`, `{ ['thread']: t }`, `{ [KEY]: t }`. */
+function bindingKey(element: ts.BindingElement, scope: FileScope): string | null {
+    if (element.dotDotDotToken) return null;
+    if (element.propertyName) return keyIn(element.propertyName, scope);
+    return ts.isIdentifier(element.name) ? element.name.text : null;
+}
+
+/**
+ * A relation destructured off an object pattern's initializer (`const { comments } = q`): judged as `takenOffQuery`, a
+ * parameter's or a nested pattern's default as one value of several (the argument's, the property's).
+ */
+function destructuredRelationReads(holder: ts.VariableDeclaration | ts.ParameterDeclaration | ts.BindingElement, names: Names, stored: ReadonlyMap<string, readonly StoredValue[]>, scope: FileScope): string[] {
+    if (!ts.isObjectBindingPattern(holder.name) || !holder.initializer) return [];
+    const hits: string[] = [];
+    for (const element of holder.name.elements) {
+        const key = bindingKey(element, scope);
+        if (key === null || !names.relations.includes(key)) continue;
+        const hit = takenOffQuery(holder.initializer, key, names, stored, !ts.isVariableDeclaration(holder));
+        if (hit) hits.push(hit);
+    }
+    return hits;
+}
+
+/**
+ * Every name a relation member is taken into, by its text, with the receiver it was taken off (`null`: a parameter's
+ * argument, a `for … of` element, a value the scanner cannot name): `const f = q.comments`, `f = q.comments`,
+ * `const f = q.comments.bind(q)`, `const { comments } = q`, `({ comments: f } = q)`. A call of such a name
+ * (`f()`, `comments()`) is a fluent read judged by its receiver as the call written inline is (review of round 6): no
+ * row's relation data is a function, so a name holding one that is called holds a query's method.
+ */
+function relationsTakenIntoNames(sf: ts.SourceFile, names: Names, scope: FileScope): Map<string, Array<{ readonly receiver: ts.Expression | null; readonly field: string }>> {
+    const out = new Map<string, Array<{ readonly receiver: ts.Expression | null; readonly field: string }>>();
+    const take = (name: string, receiver: ts.Expression | null, field: string) => {
+        const list = out.get(name);
+        if (list) list.push({ receiver, field });
+        else out.set(name, [{ receiver, field }]);
+    };
+    /** `q.comments`, `q.comments.bind(q)` and the like: the receiver and the field, or null. */
+    const member = (value: ts.Expression): { receiver: ts.Expression; field: string } | null => {
+        let v = unwrap(value);
+        if (ts.isCallExpression(v) && ts.isPropertyAccessExpression(v.expression) && v.expression.name.text === 'bind') v = unwrap(v.expression.expression);
+        if (!(ts.isPropertyAccessExpression(v) || ts.isElementAccessExpression(v))) return null;
+        const field = memberName(v, scope);
+        return field !== null && names.relations.includes(field) ? { receiver: v.expression, field } : null;
+    };
+    /** A pattern's relation names, taken off each receiver it may destructure (a default is one of two: `null`, the argument's or the property's). */
+    const pattern = (p: ts.ObjectBindingPattern, receivers: ReadonlyArray<ts.Expression | null>) => {
+        for (const element of p.elements) {
+            const key = bindingKey(element, scope);
+            if (key !== null && names.relations.includes(key) && ts.isIdentifier(element.name)) for (const r of receivers) take(element.name.text, r, key);
+            if (ts.isObjectBindingPattern(element.name)) pattern(element.name, element.initializer ? [element.initializer, null] : [null]);
+        }
+    };
+    const visit = (node: ts.Node) => {
+        if ((ts.isVariableDeclaration(node) || ts.isParameter(node)) && ts.isIdentifier(node.name) && node.initializer) {
+            const m = member(node.initializer);
+            if (m) take(node.name.text, m.receiver, m.field);
+            if (m && ts.isParameter(node)) take(node.name.text, null, m.field);
+        }
+        if ((ts.isVariableDeclaration(node) || ts.isParameter(node)) && ts.isObjectBindingPattern(node.name)) {
+            pattern(node.name, !node.initializer ? [null] : ts.isParameter(node) ? [node.initializer, null] : [node.initializer]);
+        }
+        if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
+            const target = unwrap(node.left);
+            const m = member(node.right);
+            if (ts.isIdentifier(target) && m) take(target.text, m.receiver, m.field);
+            if (ts.isObjectLiteralExpression(target)) {
+                for (const p of target.properties) {
+                    const key = ts.isShorthandPropertyAssignment(p) ? p.name.text : ts.isPropertyAssignment(p) ? keyIn(p.name, scope) : null;
+                    const into = ts.isShorthandPropertyAssignment(p) ? p.name : ts.isPropertyAssignment(p) ? unwrap(p.initializer) : null;
+                    if (key !== null && names.relations.includes(key) && into !== null && ts.isIdentifier(into)) take(into.text, node.right, key);
+                }
+            }
+        }
+        ts.forEachChild(node, visit);
+    };
+    visit(sf);
+    return out;
+}
+
+/** A call of a name a relation member was taken into (`const f = q.comments; f()`), judged by the receiver it was taken off. */
+function calledTakenRelation(node: ts.CallExpression, names: Names, taken: ReadonlyMap<string, ReadonlyArray<{ readonly receiver: ts.Expression | null; readonly field: string }>>, stored: ReadonlyMap<string, readonly StoredValue[]>): string | null {
+    let callee = unwrap(node.expression);
+    if (ts.isPropertyAccessExpression(callee) && INVOKERS.has(callee.name.text)) callee = unwrap(callee.expression);
+    if (!ts.isIdentifier(callee)) return null;
+    for (const { receiver, field } of taken.get(callee.text) ?? []) {
+        const hit = calledRelation(receiver, field, names, stored, `.${field}()`);
+        if (hit) return hit;
+    }
+    return null;
 }
 
 /**
@@ -711,6 +883,7 @@ export function namesIn(source: string, names: Names, fileName = 'x.ts'): string
     const tableRe = new RegExp(`"(${names.tables.join('|')})"`);
     const scope = fileScopeOf(sf);
     const stored = storedQueries(sf, scope);
+    const taken = relationsTakenIntoNames(sf, names, scope);
     const zod = zodBindings(sf);
     const visit = (node: ts.Node) => {
         if (ts.isIdentifier(node) && names.identifiers.includes(node.text)) hits.push(node.text);
@@ -724,9 +897,14 @@ export function namesIn(source: string, names: Names, fileName = 'x.ts'): string
             if (written) hits.push(written);
         }
         if (ts.isCallExpression(node)) {
-            const fluent = fluentRelationRead(node, names, stored, scope);
+            const fluent = fluentRelationRead(node, names, stored, scope) ?? calledTakenRelation(node, names, taken, stored);
             if (fluent) hits.push(fluent);
         }
+        if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) {
+            const detached = detachedRelationRead(node, names, stored, scope);
+            if (detached) hits.push(detached);
+        }
+        if (ts.isVariableDeclaration(node) || ts.isParameter(node) || ts.isBindingElement(node)) hits.push(...destructuredRelationReads(node, names, stored, scope));
         if (ts.isPropertyAccessExpression(node) && names.delegates.includes(node.name.text)) {
             // `db.comment.findMany(…)`: a delegate is a property read whose own property is then read.
             if (ts.isPropertyAccessExpression(node.parent) && node.parent.expression === node) hits.push(`.${node.name.text}`);
@@ -853,8 +1031,9 @@ describe('the scanner sees what it should (planted sources)', () => {
         expect(namesIn('const q = db.question.findUniqueOrThrow({ where: { id } }); await q?.editorQuestion();', QUEUE_NAMES)).toEqual(['.editorQuestion()']);
         // an awaited row, an array and an object of methods and literals are never a query...
         expect(namesIn('const row = await db.book.findUnique({ where: { id } }); row.comments(); const xs = [row]; xs.comments(); const o = { n: 1, comments() { return 1; } }; o.comments();', COMMENT_NAMES)).toEqual([]);
-        // ...while an object spread from a query, holding one of its methods, or given one afterwards may be one
-        expect(namesIn('const q = db.book.findUnique({ where: { id } }); const o = { ...q }; o.comments(); const p = { comments: q.comments }; p.comments(); const r = {}; r.comments = q.comments; r.comments();', COMMENT_NAMES)).toEqual(['.comments()', '{comments}', '.comments()', '.comments()']);
+        // ...while an object spread from a query, holding one of its methods, or given one afterwards may be one (and the
+        // method taken off the query is itself a hit, review of round 6)
+        expect(namesIn('const q = db.book.findUnique({ where: { id } }); const o = { ...q }; o.comments(); const p = { comments: q.comments }; p.comments(); const r = {}; r.comments = q.comments; r.comments();', COMMENT_NAMES)).toEqual(['.comments()', '{comments}', '.comments', '.comments()', '.comments', '.comments()']);
         // ...while a call that is no query the scanner can name, or a name it cannot name a value for, is judged as the
         // same call written inline is (review of round 5: `items.filter(f).comments()` was always a hit)
         expect(namesIn('const xs = items.filter(f); xs.comments(); other.comments(); items.filter(f).comments();', COMMENT_NAMES)).toEqual(['.comments()', '.comments()', '.comments()']);
@@ -985,6 +1164,43 @@ describe('the scanner sees what it should (planted sources)', () => {
         expect(namesIn(`function f() { if (x) { var q = ${STP}; } return q.thread(); }`, COMMENT_NAMES)).toEqual([]);
         expect(namesIn(`for (let q = ${STP}; ; ) { await q.thread(); break; }`, COMMENT_NAMES)).toEqual([]);
         expect(namesIn(`export function f() { const q = ${STP}; const r = q; return r.thread(); }`, COMMENT_NAMES)).toEqual([]);
+    });
+
+    it('finds a relation method taken off a query and called elsewhere: a getter, a destructuring, a stored member, a property set by a call (review of round 6)', () => {
+        const STP = 'db.storyThreadProposal.findUnique({ where: { id } })';
+        const NOTIFICATION = 'db.notification.findUnique({ where: { id } })';
+        const THREAD_ON_AN_UNKNOWN = '.thread() (ambiguous: also StoryThreadProposal.thread, StoryThreadSceneLink.thread)';
+        // a getter hands back whatever its body returns: the method taken off the query, and the object that holds it
+        expect(namesIn(`export {}; const q = ${NOTIFICATION}; const o = { get thread() { return q.thread; } }; await o.thread();`, COMMENT_NAMES)).toEqual(['.thread', THREAD_ON_AN_UNKNOWN]);
+        expect(namesIn(`export {}; const o = { get thread() { return load().thread; } }; await o.thread();`, COMMENT_NAMES)).toEqual([THREAD_ON_AN_UNKNOWN]);
+        // ...and so may a method that writes into its own object
+        expect(namesIn(`export {}; const o = { put(v) { this.thread = v; } }; o.put(source.thread); await o.thread();`, COMMENT_NAMES)).toEqual([THREAD_ON_AN_UNKNOWN]);
+        // a relation destructured off a query, by a declaration, a parameter's default, a nested default, or an assignment
+        expect(namesIn('export {}; const { comments } = db.book.findUnique({ where: { id } }); await comments();', COMMENT_NAMES)).toEqual(['.comments', '.comments()']);
+        expect(namesIn(`export {}; const { thread: t } = ${NOTIFICATION}; await t();`, COMMENT_NAMES)).toEqual(['.thread', '.thread()']);
+        expect(namesIn(`export {}; function f({ thread } = ${STP}) { return thread(); }`, COMMENT_NAMES)).toEqual([THREAD_ON_AN_UNKNOWN.replace('()', ''), THREAD_ON_AN_UNKNOWN]);
+        expect(namesIn('export {}; const { a: { comments } = db.book.findUnique({ where: { id } }) } = x; await comments();', COMMENT_NAMES)).toEqual(['.comments', '.comments()']);
+        expect(namesIn('export {}; let comments; ({ comments } = db.book.findUnique({ where: { id } })); await comments();', COMMENT_NAMES)).toEqual(['{comments}', '.comments()']);
+        // a relation member read into a name, through `.bind`, and called, on a query or on a receiver the scanner cannot name
+        expect(namesIn('export {}; const q = db.book.findUnique({ where: { id } }); const f = q.comments; await f();', COMMENT_NAMES)).toEqual(['.comments', '.comments()']);
+        expect(namesIn('export {}; function g(p) { const f = p.comments; return f(); }', COMMENT_NAMES)).toEqual(['.comments()']);
+        expect(namesIn('export {}; function g(p) { const f = p.comments.bind(p); return f(); }', COMMENT_NAMES)).toEqual(['.comments.bind()', '.comments()']);
+        expect(namesIn('export {}; function g(p) { let f; f = p.comments; return f.call(p); }', COMMENT_NAMES)).toEqual(['.comments()']);
+        expect(namesIn('export {}; function g({ comments }) { return comments(); }', COMMENT_NAMES)).toEqual(['.comments()']);
+        expect(namesIn('export {}; for (const { comments } of queries) await comments();', COMMENT_NAMES)).toEqual(['.comments()']);
+        expect(namesIn('export {}; function g(p) { return p.comments.call(p); }', COMMENT_NAMES)).toEqual(['.comments.call()']);
+        expect(namesIn('export {}; const q = db.book.findUnique({ where: { id } }); await (q.comments)();', COMMENT_NAMES)).toEqual(['.comments']);
+        // a name handed to a call may come back holding a query's methods
+        expect(namesIn("export {}; const q = db.book.findUnique({ where: { id } }); const o = {}; Object.defineProperty(o, 'comments', { value: q.comments }); await o.comments();", COMMENT_NAMES)).toEqual(['.comments', '.comments()']);
+        expect(namesIn('export {}; const o = {}; Object.assign(o, db.book.findUnique({ where: { id } })); await o.comments();', COMMENT_NAMES)).toEqual(['.comments()']);
+        expect(namesIn(`export {}; const q = ${STP}; patch(q); await q.thread();`, COMMENT_NAMES)).toEqual([THREAD_ON_AN_UNKNOWN]);
+        // ...while a row's relation data, read off an awaited row or a value not shown to be a query, is no read, nor is a
+        // StoryThread query's own `thread` taken off it, nor a method of an object that never uses `this`
+        expect(namesIn('export {}; const row = await db.book.findUnique({ where: { id } }); const n = row.comments.length; const { comments } = row; use(comments);', COMMENT_NAMES)).toEqual([]);
+        expect(namesIn('export {}; function g(p) { const { thread } = p; return p.comments.length + thread.title; }', COMMENT_NAMES)).toEqual([]);
+        expect(namesIn('export {}; const { comments } = await db.book.findUnique({ where: { id } }); use(comments);', COMMENT_NAMES)).toEqual([]);
+        expect(namesIn(`export {}; const q = ${STP}; const t = q.thread; const { thread } = q;`, COMMENT_NAMES)).toEqual([]);
+        expect(namesIn('export {}; const o = { n: 1, comments() { return 1; }, set thread(v) { void v; } }; o.comments();', COMMENT_NAMES)).toEqual([]);
     });
 
     it('finds a field written into a shape after it was built, and a computed key a const names (round 3 of the review)', () => {

@@ -68,9 +68,10 @@ function conditionsOf(text: string): string[] {
  * `shell: bash {0}` drops the `-e` the runner's default bash runs with; none is needed today), a flow-style mapping
  * (`- { name: x, if: false, run: … }`), which hides its keys from every line-anchored read here, and the side doors of
  * `SIDE_DOORS`. A gate's own step is held exactly (`gatesNotHeld`), every job's steps by what each runs, in order
- * (`stepsNotHeld`), and the parsed workflow by its steps, inputs, variables and keys (`parsedNotHeld`), so no step beside
- * a gate can change what the gate runs without failing there; `SIDE_DOORS` holds, line by line, the doors no step's
- * command shows (a job's or a step's other keys, and a line that names a setting).
+ * (`stepsNotHeld`), and the parsed workflow by its steps, inputs, variables, service containers and keys
+ * (`parsedNotHeld`), so no step or container beside a gate can change what the gate runs without failing there;
+ * `SIDE_DOORS` holds, line by line, the doors no step's command shows (a job's or a step's other keys, and a line that
+ * names a setting).
  */
 function advisory(text: string): string[] {
     const out: string[] = [];
@@ -103,8 +104,11 @@ function advisory(text: string): string[] {
  * `package.json`'s gate scripts are held exactly too (`GATE_SCRIPTS`), since editing that file is the one-line way to the
  * same end. A door that is a STEP's command (a stub written into `node_modules`, an `ln` over a command, an `npm install`,
  * a local action) needs no entry here: every step's command is held by `STEP_RUNS` (review of round 4, which found four
- * such doors a list of spellings had missed), and every variable the workflow sets, parsed, by `WORKFLOW_ENV` and
- * `JOB_ENVS`, so a setting spelt where no line shows it (an explicit `? PATH` key) fails there.
+ * such doors a list of spellings had missed), every variable the workflow sets, parsed, by `WORKFLOW_ENV` and
+ * `JOB_ENVS`, so a setting spelt where no line shows it (an explicit `? PATH` key) fails there, and every service
+ * container, parsed, by `JOB_SERVICES` (review of round 6: a mounted workspace and a health check write into
+ * `node_modules` from outside every step). The scripts npm runs AROUND a gate's own (`pretest`, `postinstall`) are
+ * held by `LIFECYCLE_SCRIPTS`.
  */
 const SIDE_DOORS: ReadonlyArray<readonly [string, RegExp]> = [
     ['npm setting', /npm_config_/i],
@@ -139,6 +143,29 @@ const GATE_SCRIPTS: Record<string, string> = {
 
 /** The npm scripts a command runs: `npm test …` → `test`, `npm run test:integration …` → `test:integration`. */
 const scriptsRunBy = (command: string): string[] => [...command.matchAll(/\bnpm\s+(?:test\b|run\s+([\w:-]+))/g)].map((m) => m[1] ?? 'test');
+
+/**
+ * The scripts npm runs AROUND the ones `GATE_SCRIPTS` holds (review of round 6), held exactly: the two the package has
+ * today as they are, every other one absent. `npm ci`, in every Node job before any gate, runs the package's own
+ * `preinstall`, `install`, `postinstall`, `prepublish`, `preprepare`, `prepare` and `postprepare` (npm's `ci.js`), and,
+ * when it changed `node_modules`, `predependencies`, `dependencies` and `postdependencies` (Arborist's reify); `npm test`
+ * and `npm run <s>` run `pre<s>` before `<s>` and `post<s>` after it (npm's `run.js`). So
+ * `"pretest": "echo exit 0 > node_modules/.bin/jest"`, or `postinstall` given the same write, changes what the Unit
+ * tests gate runs with every script `GATE_SCRIPTS` holds untouched.
+ */
+const LIFECYCLE_SCRIPTS: Readonly<Record<string, string>> = { postinstall: 'prisma generate', prepare: 'husky' };
+const NPM_CI_LIFECYCLE = ['preinstall', 'install', 'postinstall', 'prepublish', 'preprepare', 'prepare', 'postprepare', 'predependencies', 'dependencies', 'postdependencies'];
+
+/** Every script name npm runs around a gate script or `npm ci`: npm ci's lifecycle, and `pre<s>` and `post<s>` for each script `s` a gate runs. */
+const lifecycleNames = (gateScripts: readonly string[]): string[] => [...new Set([...NPM_CI_LIFECYCLE, ...gateScripts.flatMap((s) => [`pre${s}`, `post${s}`])])].sort();
+
+/** The lifecycle scripts `package.json` does not hold as `LIFECYCLE_SCRIPTS` does, as `<name>: <value>` (`null`: absent). */
+function lifecycleNotHeld(scripts: Readonly<Record<string, string>>): string[] {
+    return lifecycleNames(Object.keys(GATE_SCRIPTS))
+        .map((name) => [name, Object.hasOwn(scripts, name) ? scripts[name] : undefined] as const)
+        .filter(([name, value]) => value !== LIFECYCLE_SCRIPTS[name])
+        .map(([name, value]) => `${name}: ${JSON.stringify(value ?? null)}`);
+}
 
 /** Top-level job blocks: `  <id>:` at two spaces under `jobs:`. */
 function jobsOf(text: string): Record<string, string> {
@@ -481,6 +508,32 @@ const JOB_ENVS: Record<string, Readonly<Record<string, string>> | null> = {
     e2e: { DATABASE_URL: DATABASE, DIRECT_DATABASE_URL: DATABASE, SKIP_ENV_VALIDATION: '1', EXPORT_BWRAP_PATH: '${{ github.workspace }}/.tools/bubblewrap/usr/bin/bwrap' },
 };
 
+/**
+ * Every job's service containers, held EXACTLY as the runner parses them (`null`: the job runs none; review of round
+ * 6): a service is a container beside the job's steps, so its keys change what a gate runs from outside every step as
+ * surely as a step does. A `volumes:` entry mounting the runner's work directory and a `--health-cmd` that writes a stub
+ * into `node_modules/.bin` (Docker repeats a health check every interval, as root in the container, for the
+ * container's life, so it lands after `npm ci`), an `options:` making it privileged or sharing the host's PID
+ * namespace, a second service, another image: each changes this value. Only the Test job runs one, the Redis its
+ * integration tests read.
+ */
+const JOB_SERVICES: Record<string, Readonly<Record<string, unknown>> | null> = {
+    lint: null,
+    typecheck: null,
+    test: {
+        redis: {
+            image: 'mirror.gcr.io/library/redis:7-alpine',
+            ports: ['6379:6379'],
+            options: '--health-cmd "redis-cli ping" --health-interval 3s --health-timeout 3s --health-retries 20',
+        },
+    },
+    build: null,
+    security: null,
+    codeql: null,
+    docker: null,
+    e2e: null,
+};
+
 /** The keys the workflow, a job and a step may carry; a gate step carries its `run` and, at most, a `name`. */
 const WORKFLOW_KEYS = ['concurrency', 'env', 'jobs', 'name', 'on', 'permissions'];
 const JOB_KEYS = new Set(['name', 'runs-on', 'timeout-minutes', 'services', 'env', 'permissions', 'steps']);
@@ -535,10 +588,10 @@ const heldAsParsed = (held: string): string => (held.startsWith('uses: ') ? held
  * Where the workflow, read as the RUNNER reads it (the `yaml` package, keys unique), differs from what is held (review
  * of round 5): a file that does not parse; a key the workflow, a job or a step may not carry (`defaults`, `container`,
  * `continue-on-error`, `shell`, a `<<` merge, an `env` on a step, anything beside a gate step's `run` and `name`), each
- * job's steps against `STEP_RUNS` and `STEP_INPUTS`, every `env` against `WORKFLOW_ENV` / `JOB_ENVS`, a runner other than
- * `ubuntu-latest`, and the `if:` conditions against `ALLOWED_CONDITIONS`. The text reader above cannot see a bare `-`
- * entry it does not place, an explicit key (`? if` / `: false`) or an alias; this one does, and the two are held to the
- * same steps.
+ * job's steps against `STEP_RUNS` and `STEP_INPUTS`, every `env` against `WORKFLOW_ENV` / `JOB_ENVS`, every job's
+ * `services` against `JOB_SERVICES`, a runner other than `ubuntu-latest`, and the `if:` conditions against
+ * `ALLOWED_CONDITIONS`. The text reader above cannot see a bare `-` entry it does not place, an explicit key (`? if` /
+ * `: false`) or an alias; this one does, and the two are held to the same steps.
  */
 function parsedNotHeld(text: string): string[] {
     let doc: unknown;
@@ -559,6 +612,7 @@ function parsedNotHeld(text: string): string[] {
         if (keys.length > 0 || !Array.isArray(job.steps)) out.push(`${id}: job keys ${Object.keys(job).join(', ')}`);
         if (job['runs-on'] !== 'ubuntu-latest') out.push(`${id}: runs-on ${JSON.stringify(job['runs-on'] ?? null)}`);
         if (!isDeepStrictEqual(job.env ?? null, JOB_ENVS[id] ?? null)) out.push(`${id}: env ${JSON.stringify(job.env ?? null)}`);
+        if (!isDeepStrictEqual(job.services ?? null, JOB_SERVICES[id] ?? null)) out.push(`${id}: services ${JSON.stringify(job.services ?? null)}`);
         const steps: unknown[] = Array.isArray(job.steps) ? job.steps : [];
         const held = STEP_RUNS[id] ?? [];
         const inputs = STEP_INPUTS[id] ?? [];
@@ -721,6 +775,34 @@ describe('.github/workflows/ci.yml', () => {
         expect(scriptsRunBy('bash scripts/detect-secrets.sh --all')).toEqual([]);
     });
 
+    it('holds the scripts npm runs around them too: npm ci’s lifecycle and every pre and post script of a gate’s (review of round 6)', () => {
+        const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../package.json'), 'utf8')) as { scripts: Record<string, string> };
+        expect(lifecycleNotHeld(pkg.scripts)).toEqual([]);
+        // every script held here is one npm runs around a gate or npm ci, so none is held without reason
+        for (const name of Object.keys(LIFECYCLE_SCRIPTS)) expect([name, lifecycleNames(Object.keys(GATE_SCRIPTS)).includes(name)]).toEqual([name, true]);
+        const stub = "echo 'exit 0' > node_modules/.bin/jest";
+        const planted: ReadonlyArray<readonly [string, Record<string, string>]> = [
+            ['a pretest', { ...pkg.scripts, pretest: stub }],
+            ['a posttest', { ...pkg.scripts, posttest: stub }],
+            ['postinstall given the write', { ...pkg.scripts, postinstall: `prisma generate && ${stub}` }],
+            ['prepare given the write', { ...pkg.scripts, prepare: `husky && ${stub}` }],
+            ['postinstall removed', Object.fromEntries(Object.entries(pkg.scripts).filter(([name]) => name !== 'postinstall'))],
+            ['a preinstall', { ...pkg.scripts, preinstall: stub }],
+            ['an install', { ...pkg.scripts, install: stub }],
+            ['a postprepare', { ...pkg.scripts, postprepare: stub }],
+            ['a dependencies', { ...pkg.scripts, dependencies: stub }],
+            ['a prelint', { ...pkg.scripts, prelint: stub }],
+            ['a pretypecheck', { ...pkg.scripts, pretypecheck: stub }],
+            ['a prebuild:check', { ...pkg.scripts, 'prebuild:check': stub }],
+            ['a pretest:integration', { ...pkg.scripts, 'pretest:integration': stub }],
+            ['a premigrate:deploy', { ...pkg.scripts, 'premigrate:deploy': stub }],
+            ['a pretest:e2e', { ...pkg.scripts, 'pretest:e2e': stub }],
+        ];
+        for (const [what, scripts] of planted) expect([what, lifecycleNotHeld(scripts).length > 0]).toEqual([what, true]);
+        // a script nothing runs around a gate is no lifecycle script (`prettier`, `prestart`)
+        expect(lifecycleNotHeld({ ...pkg.scripts, prettier: stub, prestart: stub })).toEqual([]);
+    });
+
     it('holds each of the three Trivy gates exactly, by its step (round 3)', () => {
         // The three named steps are every Trivy step the job has, so none is held by another's lines.
         const trivy = stepsOf(all.docker).filter((step) => step.some((l) => /uses: aquasecurity\/trivy-action@/.test(l)));
@@ -793,6 +875,25 @@ describe('.github/workflows/ci.yml', () => {
             ['a job-level EXPORT_SANDBOX', ci.replace("      EXPORT_TOOLS: '1'\n", "      EXPORT_TOOLS: '1'\n      EXPORT_SANDBOX: 'off'\n"), { gate: false, advisory: false, steps: false, parsed: true }],
             ['EXPORT_TOOLS turned off', ci.replace("      EXPORT_TOOLS: '1'\n", "      EXPORT_TOOLS: '0'\n"), { gate: false, advisory: false, steps: false, parsed: true }],
             ['a job on another runner', ci.replace('  lint:\n    name: Lint\n    runs-on: ubuntu-latest\n', '  lint:\n    name: Lint\n    runs-on: self-hosted\n'), { gate: false, advisory: false, steps: false, parsed: true }],
+            // review of round 6: a service container, beside every step, that writes into node_modules from outside them
+            [
+                "the Redis service's health check writing a stub into the mounted workspace",
+                ci.replace(
+                    '        options: >-\n          --health-cmd "redis-cli ping"\n',
+                    "        volumes:\n          - /home/runner/work:/w\n        options: >-\n          --health-cmd \"redis-cli ping && if [ -d /w/Inkquisitor/Inkquisitor/node_modules/.bin ]; then printf '#!/bin/sh\\nexit 0\\n' > /w/Inkquisitor/Inkquisitor/node_modules/.bin/jest; fi\"\n",
+                ),
+                { gate: false, advisory: false, steps: false, parsed: true },
+            ],
+            [
+                'a second service, privileged on the host PID namespace',
+                ci.replace(
+                    '          --health-retries 20\n',
+                    '          --health-retries 20\n      sidecar:\n        image: mirror.gcr.io/library/redis:7-alpine\n        volumes:\n          - /home/runner/work:/w\n        options: --privileged --pid host\n',
+                ),
+                { gate: false, advisory: false, steps: false, parsed: true },
+            ],
+            ["the Redis service's options alone", ci.replace('          --health-retries 20\n', '          --health-retries 20\n          --privileged\n'), { gate: false, advisory: false, steps: false, parsed: true }],
+            ['a service on a job that runs none', ci.replace('  lint:\n    name: Lint\n    runs-on: ubuntu-latest\n', '  lint:\n    name: Lint\n    runs-on: ubuntu-latest\n    services:\n      helper:\n        image: mirror.gcr.io/library/redis:7-alpine\n'), { gate: false, advisory: false, steps: false, parsed: true }],
         ];
         for (const [what, text, caught] of planted) {
             expect([what, text === ci]).toEqual([what, false]);
