@@ -60,12 +60,14 @@ export interface CompactionDeps {
 const PROPOSALS_READ_MAX = 500;
 const RUNS_READ_MAX = 50;
 
-/** The session's answers with the round each question was asked in (latest revision each), as the prompt carries them. */
-export function roundAnswersOf(state: Pick<InterviewState, 'questions' | 'latest' | 'rounds'>): RoundAnswer[] {
-    const roundOf = new Map(state.rounds.map((r) => [r.id, r.number] as const));
+/**
+ * The session's answers with the round each question was asked in (latest revision each), as the prompt carries them.
+ * Every round's, through `roundNumbers` — a long session's earliest answers included, never only the newest rounds'.
+ */
+export function roundAnswersOf(state: Pick<InterviewState, 'questions' | 'latest' | 'roundNumbers'>): RoundAnswer[] {
     return state.questions.flatMap((q) => {
         const a = state.latest.get(q.id);
-        const round = roundOf.get(q.roundId);
+        const round = state.roundNumbers.get(q.roundId);
         if (!a || round === undefined) return [];
         return [{ answerId: a.id, elementId: subjectIdOf(q), targetsFieldKeys: q.targetsFieldKeys, questionKind: q.kind, question: q.text, status: a.status, answer: answerText(a), roundNumber: round }];
     });

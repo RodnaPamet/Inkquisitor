@@ -27,7 +27,7 @@ function session(over: Partial<SessionRow> = {}): SessionRow {
 function state(stored: Record<string, string>): InterviewState {
     return {
         elements: [{ elementId: EL, kind: 'THEME', name: 'Grief', customLabel: null, fields: getTemplate('THEME').fields, storedText: new Map(Object.entries(stored)) }],
-        checks: [], scopeTruncated: false, questions: [], latest: new Map(), answerFacts: [], promptAnswers: [], asked: [], related: [], rounds: [], challenged: [], challengesPlanned: 0, slotBeatProposalId: null,
+        checks: [], scopeTruncated: false, questions: [], latest: new Map(), answerFacts: [], promptAnswers: [], asked: [], related: [], rounds: [], roundNumbers: new Map(), challenged: [], challengesPlanned: 0, slotBeatProposalId: null,
     };
 }
 

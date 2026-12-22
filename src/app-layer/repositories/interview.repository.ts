@@ -270,6 +270,24 @@ export const InterviewRoundRepository = {
         return rows.reverse();
     },
 
+    /** The numbers of these rounds of the session (ids and numbers only, at most one row an id). */
+    numbersOf(db: Db, workspaceId: string, sessionId: string, roundIds: readonly string[]) {
+        if (roundIds.length === 0) return Promise.resolve([]);
+        return db.interviewRound.findMany({ where: { workspaceId, sessionId, id: { in: [...roundIds] } }, select: { id: true, number: true }, take: roundIds.length });
+    },
+
+    /**
+     * How many of the session's rounds numbered below `beforeNumber` were asked (not FAILED) with a challenge planned
+     * (`plan.challenge`, an object when planned, null otherwise: `storedPlan`). Counted, never read.
+     */
+    async countChallengesBefore(db: Db, workspaceId: string, sessionId: string, beforeNumber: number): Promise<number> {
+        const rows = await db.$queryRaw<Array<{ n: number }>>`
+            SELECT count(*)::int AS n FROM "InterviewRound"
+             WHERE "workspaceId" = ${workspaceId} AND "sessionId" = ${sessionId} AND "number" < ${beforeNumber}
+               AND "status" <> 'FAILED' AND jsonb_typeof("plan" -> 'challenge') = 'object'`;
+        return Number(rows[0]?.n ?? 0);
+    },
+
     /** One round of the session, by id. */
     find(db: Db, workspaceId: string, sessionId: string, roundId: string) {
         return db.interviewRound.findFirst({ where: { id: roundId, workspaceId, sessionId }, select: ROUND_SELECT });

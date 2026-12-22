@@ -419,14 +419,21 @@ export async function nextRound(ctx: WorkspaceRequestContext, bookId: string, se
         await InterviewSessionRepository.lock(db, sessionId);
         let session = await requireSession(db, ctx, bookId, sessionId);
         assertNotEnded(session);
-        if (goOn && !session.minorAccepted) {
+        const minorAccepted = goOn && !session.minorAccepted;
+        if (minorAccepted) {
             await InterviewSessionRepository.update(db, ctx.workspaceId, sessionId, { minorAccepted: true });
-            await logEvent(ctx, { action: 'INTERVIEW_MINOR_ACCEPTED', entityType: 'InterviewSession', entityId: sessionId, details: { bookId, roundsRun: session.roundsRun } }, { db });
             session = await requireSession(db, ctx, bookId, sessionId);
         }
         // Phase 7.3 (D46): a queue of collaborators' editor questions is asked first, as written, with no model call.
-        if ((await openEditorRound(db, ctx, session)) !== null) return { session, claim: null };
-        return { session, claim: await claimRound(db, ctx, session, generator, packContext, !contextEmbedderOf(deps)) };
+        const editorRound = await openEditorRound(db, ctx, session);
+        const claim = editorRound !== null ? null : await claimRound(db, ctx, session, generator, packContext, !contextEmbedderOf(deps));
+        // AUDIT LAST (3.H): the author's "go on" is recorded after the editor round has taken the book's question lock and
+        // the month's usage row (and after the claim's rows). The audit lock is held to commit, and every round and
+        // rephrase persist takes those two locks before appending its own row: written first, this deadlocked with one.
+        if (minorAccepted) {
+            await logEvent(ctx, { action: 'INTERVIEW_MINOR_ACCEPTED', entityType: 'InterviewSession', entityId: sessionId, details: { bookId, roundsRun: session.roundsRun } }, { db });
+        }
+        return { session, claim };
     });
     if (claimed.claim) {
         announceClaim(deps, claimed.claim);

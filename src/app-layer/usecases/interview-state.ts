@@ -127,8 +127,15 @@ export interface InterviewState {
     promptAnswers: PromptAnswer[];
     asked: AskedQuestion[];
     related: Array<{ kind: BibleKind; name: string; summary: string | null }>;
+    /** The session's newest rounds (`SESSION_ROUNDS_READ` of them): the open or generating one is always among them. */
     rounds: RoundRow[];
+    /**
+     * The number of EVERY round a question of the session was asked in, older than `rounds` too: what a question's
+     * round is read through (compaction's answers by round), never the bounded window alone.
+     */
+    roundNumbers: ReadonlyMap<string, number>;
     challenged: FieldRef[];
+    /** The challenges planned by every asked round of the session, not only the newest `rounds`. */
     challengesPlanned: number;
     /**
      * Phase 4.2 (D28): a "grill me on what changed" session's stale entry, the fields of it the change may touch
@@ -450,8 +457,11 @@ export async function loadInterviewState(db: PrismaTx, ctx: WorkspaceRequestCont
     }
 
     const rounds = await InterviewRoundRepository.listForSession(db, ctx.workspaceId, session.id, SESSION_ROUNDS_READ);
+    const roundNumbers = await roundNumbersOf(db, ctx, session.id, rounds, questions);
     const challenged = questions.filter((q) => q.mode === 'CHALLENGE').map((q) => ({ elementId: subjectIdOf(q), fieldKey: q.targetsFieldKeys[0] }));
-    const challengesPlanned = challengesPlannedOf(rounds);
+    // A session past the window still spends its per-session limit with the challenges its older rounds planned.
+    const challengesPlanned =
+        challengesPlannedOf(rounds) + (rounds.length === SESSION_ROUNDS_READ ? await InterviewRoundRepository.countChallengesBefore(db, ctx.workspaceId, session.id, rounds[0].number) : 0);
 
     // Phase 4.0 (D23, rule 5): a CONFIRMED fact from the book's sources answers its field; a pending one never does.
     const scopeRows = scope.rows.map((e) => ({ elementId: e.id, kind: e.kind, name: e.name }));
@@ -477,9 +487,21 @@ export async function loadInterviewState(db: PrismaTx, ctx: WorkspaceRequestCont
         asked,
         related,
         rounds,
+        roundNumbers,
         challenged,
         challengesPlanned,
     };
+}
+
+/**
+ * The number of every round the session's questions name: the window's from the rows read, and — only for a session
+ * older than the window — the rest by one bounded read of their ids (at most one a question, `SESSION_QUESTIONS_MAX`).
+ */
+async function roundNumbersOf(db: PrismaTx, ctx: WorkspaceRequestContext, sessionId: string, rounds: readonly Pick<RoundRow, 'id' | 'number'>[], questions: readonly Pick<QuestionRow, 'roundId'>[]): Promise<Map<string, number>> {
+    const numbers = new Map(rounds.map((r) => [r.id, r.number] as const));
+    const older = [...new Set(questions.map((q) => q.roundId))].filter((id) => !numbers.has(id));
+    for (const r of await InterviewRoundRepository.numbersOf(db, ctx.workspaceId, sessionId, older)) numbers.set(r.id, r.number);
+    return numbers;
 }
 
 /** Phase 4.2 (D28): what a grill session on what changed reads (the header of `InterviewState.stale`). */

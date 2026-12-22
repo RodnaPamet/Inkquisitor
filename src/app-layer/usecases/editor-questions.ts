@@ -37,7 +37,7 @@ import { EditorQuestionRepository } from '@/app-layer/repositories/collaboration
 import { InterviewRoundRepository, InterviewSessionRepository, QuestionRepository } from '@/app-layer/repositories/interview.repository';
 import { UsageRepository } from '@/app-layer/repositories/billing.repository';
 import { plainLine } from '@/lib/bible/text';
-import { EDITOR_QUESTION_TEXT_MAX, EDITOR_QUESTIONS_PER_ROUND_MAX, EDITOR_QUEUE_MAX, isCollaboratorKind } from '@/lib/collaboration/vocabulary';
+import { EDITOR_QUESTION_TEXT_MAX, EDITOR_QUESTIONS_COUNT_AGAINST_PLAN, EDITOR_QUESTIONS_PER_ROUND_MAX, EDITOR_QUEUE_MAX, isCollaboratorKind } from '@/lib/collaboration/vocabulary';
 import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors/types';
 import { dedupeTokens } from '@/lib/interview/dedupe';
@@ -228,6 +228,12 @@ export async function withdrawEditorQuestion(ctx: WorkspaceRequestContext, bookI
     }
 }
 
+/** The month's generated questions granted to an editor round (up to `wanted`), under the month row's lock. */
+async function meteredQuestions(db: PrismaTx, ctx: WorkspaceRequestContext, wanted: number): Promise<number> {
+    const allowance = await questionAllowance(db, ctx.workspaceId);
+    return (await UsageRepository.reserveQuestions(db, ctx.workspaceId, allowance.periodStart, allowance.allowance, wanted)).granted;
+}
+
 /**
  * Whether the session's queue holds a question its next round may still ask: one is queued AND the session has room
  * for it (`editorRoomOf`). A round's close does not end such a session; a session at its limit ends with the queue
@@ -283,11 +289,12 @@ export async function openEditorRound(db: PrismaTx, ctx: WorkspaceRequestContext
         askable.push(q);
     }
     if (askable.length === 0) return null;
-    // THE METER (Phase 7.1): the month takes what it can; the rest wait in the queue.
-    const allowance = await questionAllowance(db, ctx.workspaceId);
+    // THE METER (Phase 7.1): the month takes what it can; the rest wait in the queue. Whether an editor question counts
+    // against the plan at all is the owner's answer (D46 answer 9, `EDITOR_QUESTIONS_COUNT_AGAINST_PLAN`), read here:
+    // when it does not, the round asks what the session has room for and reserves nothing of the month.
     const wanted = Math.min(askable.length, room);
-    const meter = await UsageRepository.reserveQuestions(db, ctx.workspaceId, allowance.periodStart, allowance.allowance, wanted);
-    const asked = askable.slice(0, Math.min(meter.granted, wanted));
+    const granted = EDITOR_QUESTIONS_COUNT_AGAINST_PLAN ? await meteredQuestions(db, ctx, wanted) : wanted;
+    const asked = askable.slice(0, Math.min(granted, wanted));
     if (asked.length === 0) return null;
     const roundNumber = nextRoundNumber(state);
     const round = await InterviewRoundRepository.create(db, ctx.workspaceId, {

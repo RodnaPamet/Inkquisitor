@@ -14,6 +14,7 @@ import {
     CO_AUTHOR_MAY_EXPORT,
     CO_AUTHOR_MAY_EXPORT_BIBLE,
     CO_AUTHOR_MAY_READ_SERIES,
+    EDITOR_QUESTIONS_COUNT_AGAINST_PLAN,
     INVITE_BURNS_ON_MISMATCH,
     INVITE_INVITER_NAME_MAX,
     PRESENCE_HEARTBEAT_MS,
@@ -152,6 +153,8 @@ describe('collaborator kinds and the owner questions', () => {
             expect([p.books.export, p.bible.export, p.series.view, p.workspace.shared]).toEqual([false, false, false, false]);
         }
         expect(INVITE_BURNS_ON_MISMATCH).toBe(false);
+        // Answer 9: an editor question counts against the plan's monthly meter (read by the editor round).
+        expect(EDITOR_QUESTIONS_COUNT_AGAINST_PLAN).toBe(true);
         expect(SAMPLE_BOOK_SHAREABLE).toBe(false);
         // Answer 3: both share flags are off unless the owner ticks them.
         expect(SHARE_INCLUDE_RELATION_NOTES_DEFAULT).toBe(false);
