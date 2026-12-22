@@ -23,8 +23,15 @@ test-results/
 playwright-report/
 blob-report/
 
-# Claude Code runtime state (worktrees hold full checkouts of the repo)
-.claude/
+# Claude Code runtime state. Ignored as CONTENTS (`.claude/*`) rather than as a
+# directory: git cannot re-include anything beneath an excluded directory, so
+# `.claude/` + `!.claude/skills/` would silently keep the skills ignored.
+# `.claude/worktrees/` stays ignored, and that is load-bearing: it holds FULL
+# checkouts of the repo, which the source scans must never read (#103).
+.claude/*
+# Skills are source, not runtime state: reviewed in pull requests, and the only
+# thing here that must survive an ephemeral execution environment.
+!.claude/skills/
 
 # OS / editors
 .DS_Store
