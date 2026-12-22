@@ -545,7 +545,9 @@ export const ExportCoverRepository = {
     /**
      * The book's current cover(s) stop being its cover (a replacement or a removal, A-60): one NO export names is deleted
      * (its row here; the caller deletes the returned objects after commit), one an export names is kept, stamped removed
-     * (a rebuild of that export carries it). Call under the book's export request lock (`lockRequests`), so a request
+     * (a rebuild of that export carries it while it is stored: the upload's cap, `trimToCap`, and the daily retention,
+     * `export-retention.ts` step 5, delete a removed cover later, owner decision 2026-12-22, and its exports then read
+     * `coverGone`). Call under the book's export request lock (`lockRequests`), so a request
      * naming the current cover either commits first, and keeps it, or reads the next one. Each statement asks again.
      */
     async retireCurrent(db: Db, workspaceId: string, bookId: string, now: Date): Promise<{ retired: number; deletedObjectKeys: string[] }> {

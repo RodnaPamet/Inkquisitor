@@ -16,8 +16,9 @@
  *               job names it by id; a job that cannot be queued ends the row FAILED `QUEUE_UNAVAILABLE` at once.
  *   REBUILD     a new row of the same kind and options naming the SAME recorded version (`snapshotId`) and cover, so
  *               it builds the same file; refused (409 `NOT_REBUILDABLE`) for an export that recorded no version. One
- *               whose cover was deleted since (`coverGone`, owner decision 2026-12-22) cannot be built as it was: the
- *               rebuild's row is written FAILED `COVER_GONE` at once, audited, and no job is queued.
+ *               whose cover was deleted since (`coverGone`, owner decision 2026-12-22) cannot be built as it was: its
+ *               view reads `rebuildable: false`, and a rebuild asked for anyway is written FAILED `COVER_GONE` at once,
+ *               audited, and no job is queued.
  *   DOWNLOAD    two steps. POST issues a URL (`publicBaseUrl()`, never the request's host) signed for the caller
  *               and five minutes (`download-token.ts`); GET serves it — after the session, the membership and
  *               `books.export` again, the signature for THIS caller, the row READY with its file kept and its scan
@@ -28,8 +29,9 @@
  *   COVER       a JPEG or PNG through the bounded, virus-scanned upload path (`assertUploadClean`), recognised by its
  *               magic bytes and measured (`cover-image.ts`), stored sealed; the page shows which store minimums it
  *               meets (`store-cover-minimums.ts`). Replacing or removing it keeps the row and the file while an export
- *               names it (that export rebuilds with it), and deletes both when none does (A-60, under the book's request
- *               lock, the object after commit). A book keeps at most `COVERS_KEPT_PER_BOOK_MAX` covers (owner decision
+ *               names it (that export rebuilds with it, while the cover is stored), and deletes both when none does
+ *               (A-60, under the book's request lock, the object after commit). A book keeps at most
+ *               `COVERS_KEPT_PER_BOOK_MAX` covers (owner decision
  *               2026-12-22): adding one past it deletes the oldest removed covers in the same transaction (never the
  *               current one, never one a live build names; objects after commit), and the exports that carried them read
  *               `coverGone`. The daily retention deletes a removed cover once no export naming it can still be rebuilt
@@ -113,7 +115,7 @@ export interface ExportView {
     coverGone: boolean;
     /** The file is kept and may be downloaded now. */
     downloadable: boolean;
-    /** It recorded a version, so it can be built again. */
+    /** It recorded a version and the cover it carried is still stored, so it can be built again exactly. */
     rebuildable: boolean;
     rebuildOfId: string | null;
     createdAt: string;
@@ -192,7 +194,9 @@ export function exportView(row: ExportRow, sentences: string[], now: number = Da
         hasCover: row.coverId !== null || row.coverGone,
         coverGone: row.coverGone,
         downloadable: state.status === 'READY' && row.objectKey !== null && isDownloadAllowed(row.scanStatus),
-        rebuildable: row.snapshotId !== null && (state.status === 'READY' || state.status === 'EXPIRED' || state.status === 'FAILED'),
+        // A coverGone export is not rebuildable (owner decision 2026-12-22): its rebuild can only fail COVER_GONE, so
+        // the view never offers one; the rebuild route still answers a direct call with that named failure.
+        rebuildable: row.snapshotId !== null && !row.coverGone && (state.status === 'READY' || state.status === 'EXPIRED' || state.status === 'FAILED'),
         rebuildOfId: row.rebuildOfId,
         createdAt: row.createdAt.toISOString(),
         finishedAt: row.finishedAt?.toISOString() ?? null,
@@ -528,7 +532,10 @@ async function deleteCoverObjects(ctx: WorkspaceRequestContext, storage: Storage
 
 /**
  * Stop using the book's cover (`books.export`): kept for the exports that carried it, and deleted, row and image, when
- * none did (A-60: nothing else ever deletes a cover but the book's purge).
+ * none did (A-60). A removed cover an export carried is deleted later by the book's cover cap
+ * (`COVERS_KEPT_PER_BOOK_MAX`, in `uploadExportCover`), by the daily retention once no export naming it can still be
+ * rebuilt (`export-retention.ts`, step 5), or by the book's purge (owner decision 2026-12-22); its exports then read
+ * `coverGone`.
  */
 export async function removeExportCover(ctx: WorkspaceRequestContext, bookId: string, deps: { storage?: StorageProvider } = {}): Promise<{ removed: number }> {
     await assertPermission(ctx, 'books.export');

@@ -163,7 +163,7 @@ function ExportsWorkbench({
                                         {t('validation.open')}
                                     </Button>
                                 ) : null}
-                                {e.rebuildable && !e.coverGone && !inFlight(e) ? (
+                                {e.rebuildable && !inFlight(e) ? (
                                     <Button variant="secondary" icon={<RotateCcw className="size-4" aria-hidden="true" />} disabled={busy === e.id} onClick={() => void rebuild(e)} id={`export-rebuild-${e.id}`}>
                                         {t('rebuild')}
                                     </Button>
@@ -288,14 +288,36 @@ function ExportsWorkbench({
     );
 }
 
+type RebuildNote = 'expiredRebuild' | 'expiredGone' | 'expiredCoverGone' | 'readyVersionGone' | 'readyCoverGone' | 'coverGone';
+
+/**
+ * The ONE sentence on whether an export can be built again, from the server's answer (`rebuildable`, `versionGone`,
+ * `coverGone`), so a row never says both that it can be rebuilt and that it cannot. A gone version is named before a
+ * gone cover (the daily retention deletes a cover only once its exports' versions are gone or past their year); a
+ * failed rebuild that ran into a gone cover says it once, by its reason.
+ */
+function rebuildNoteOf(e: ExportView): RebuildNote | null {
+    if (e.status === 'EXPIRED') {
+        if (e.rebuildable) return 'expiredRebuild';
+        return e.coverGone && !e.versionGone ? 'expiredCoverGone' : 'expiredGone';
+    }
+    if (e.status === 'READY') {
+        if (e.versionGone) return 'readyVersionGone';
+        return e.coverGone ? 'readyCoverGone' : null;
+    }
+    return e.coverGone && e.failureReason !== 'COVER_GONE' ? 'coverGone' : null;
+}
+
+const COVER_NOTES: ReadonlySet<RebuildNote> = new Set(['expiredCoverGone', 'readyCoverGone', 'coverGone']);
+
 function ExportStatus({ e, say }: { e: ExportView; say: (reason: string | null) => string }) {
     const t = useTranslations('exports');
     const variant = e.status === 'READY' ? 'success' : e.status === 'FAILED' ? 'error' : e.status === 'EXPIRED' ? 'neutral' : 'info';
+    const note = rebuildNoteOf(e);
     return (
         <div className="space-y-tight" data-testid={`export-status-${e.id}`}>
             <StatusBadge variant={variant}>{t(`status.${e.status}`)}</StatusBadge>
             {e.status === 'FAILED' && e.failureReason ? <p className="text-xs text-content-error">{say(e.failureReason)}</p> : null}
-            {e.status === 'EXPIRED' ? <p className="text-xs text-content-muted">{e.rebuildable ? t('expiredRebuild') : t('expiredGone')}</p> : null}
             {e.status === 'READY'
                 ? e.warnings
                       .filter((w) => (EXPORT_WARNINGS as readonly string[]).includes(w))
@@ -305,13 +327,13 @@ function ExportStatus({ e, say }: { e: ExportView; say: (reason: string | null) 
                           </p>
                       ))
                 : null}
-            {e.status === 'READY' && e.versionGone ? <p className="text-xs text-content-muted">{t('readyVersionGone')}</p> : null}
-            {e.coverGone && e.failureReason !== 'COVER_GONE' ? (
-                <p className="text-xs text-content-muted" data-testid={`export-cover-gone-${e.id}`}>
-                    {t('coverGone', { max: COVERS_KEPT_PER_BOOK_MAX })}
+            {note ? (
+                <p className="text-xs text-content-muted" data-testid={COVER_NOTES.has(note) ? `export-cover-gone-${e.id}` : undefined}>
+                    {t(note)}
                 </p>
             ) : null}
-            {(e.status === 'READY' || e.status === 'EXPIRED') && e.versionKeptUntil ? (
+            {/* How long the version is kept matters only while it can be rebuilt from: never once its cover is gone. */}
+            {(e.status === 'READY' || e.status === 'EXPIRED') && e.versionKeptUntil && !e.coverGone ? (
                 <p className="text-xs text-content-muted" data-testid={`export-version-kept-${e.id}`}>
                     {t('versionKeptUntil', { date: formatDate(e.versionKeptUntil) })}
                 </p>

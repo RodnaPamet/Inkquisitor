@@ -107,11 +107,12 @@ describe('a book keeps at most COVERS_KEPT_PER_BOOK_MAX covers (owner decision 2
         expect(onDisk(firstKey)).toBe(false);
         expect(await coverRow(twentyFirst.id)).toMatchObject({ removedAt: null });
         expect(await exportRow(epubId)).toMatchObject({ status: 'READY', coverId: null, coverGone: true });
-        expect(await getExport(ctx, bookId, epubId)).toMatchObject({ hasCover: true, coverGone: true, rebuildable: true });
+        // Its view offers no rebuild (it can only fail COVER_GONE), and says nothing of a version it could rebuild from.
+        expect(await getExport(ctx, bookId, epubId)).toMatchObject({ status: 'READY', hasCover: true, coverGone: true, rebuildable: false, versionGone: false });
         const deleted = await auditOf(ctx.workspaceId, 'EXPORT_COVER_DELETED');
         expect(deleted).toEqual([{ entityId: covers[0], detailsJson: { bookId, reason: 'CAP', max: COVERS_KEPT_PER_BOOK_MAX } }]);
 
-        // Its rebuild is a named build failure, at once: no job, no version named, the reason COVER_GONE.
+        // A rebuild asked for anyway is a named build failure, at once: no job, no version named, the reason COVER_GONE.
         const jobs: unknown[] = [];
         const rebuilt = await rebuildExport(ctx, bookId, epubId, { enqueue: async (payload: unknown) => void jobs.push(payload) });
         expect(jobs).toHaveLength(0);
@@ -195,6 +196,8 @@ describe('the daily retention deletes a removed cover once no export naming it c
         expect(await coverRow(first.id)).toBeNull();
         expect(onDisk(firstKey)).toBe(false);
         expect(await exportRow(epubId)).toMatchObject({ coverId: null, coverGone: true, snapshotId: null });
+        // Its view: not rebuildable, for its version first (the page names that cause, not the cap's).
+        expect(await getExport(ctx, bookId, epubId)).toMatchObject({ status: 'EXPIRED', rebuildable: false, versionGone: true, coverGone: true, versionKeptUntil: null });
         expect(await auditOf(ctx.workspaceId, 'EXPORT_COVER_DELETED')).toEqual([{ entityId: first.id, detailsJson: { bookId, reason: 'RETENTION', exportsNamingIt: 1 } }]);
         // The current cover is never the retention's, whatever its age; a second run deletes nothing more.
         await runWithoutRls({ reason: 'test' }, (db) => db.exportCover.update({ where: { id: current.id }, data: { createdAt: new Date(Date.now() - 400 * DAY) } }));

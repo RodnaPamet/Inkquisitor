@@ -90,7 +90,8 @@ Removed covers are not kept for ever:
   one's recorded version is gone (see below).
 
 An EPUB whose cover was deleted keeps its row, and its file while the file is kept, but it can no longer be rebuilt
-exactly: the page says so, and a rebuild of it is marked **Failed** with that reason. Build a new EPUB instead.
+exactly: the page says so and offers no **Rebuild** for it (a rebuild asked for anyway is marked **Failed** with that
+reason). Build a new EPUB instead.
 
 ## How long files are kept
 
