@@ -1,518 +1,510 @@
 {
-    "format": "inkquisitor-bible-facts-evaluation/1",
-    "set": {
-        "hash": "sha256:af53ca81217ef3de36a66cda73c82d15ae99c8b7a21b4381e86c572261c54ec1"
+  "format": "inkquisitor-bible-facts-evaluation/1",
+  "set": {
+    "hash": "sha256:a1a704b8014d2061436919b1017edf1947d27ad142c19c6f3c444521691089b4"
+  },
+  "promptVersion": "bible-facts.4.2.4",
+  "promptHash": "sha256:7f465666331db49f9c1d321eae108eed4c2614e03927aa527cf9f9eda883e55d",
+  "generator": {
+    "kind": "model",
+    "id": "evals-run:51005189083"
+  },
+  "ranAt": "2026-12-22T08:00:28.057Z",
+  "answers": [
+    {
+      "caseId": "bb-01-e1",
+      "facts": {
+        "facts": [
+          {
+            "subject": "Wren",
+            "predicate": "AGE",
+            "object": "12 years old",
+            "statement": "Wren is 12 years old.",
+            "quote": "Wren is 12 years old",
+            "storyTimeFrom": "",
+            "storyTimeTo": "",
+            "contradicts": []
+          },
+          {
+            "subject": "Wren",
+            "predicate": "ABILITY",
+            "object": "swim",
+            "statement": "Wren has never learned to swim.",
+            "quote": "has never learned to swim",
+            "storyTimeFrom": "",
+            "storyTimeTo": "",
+            "contradicts": []
+          },
+          {
+            "subject": "Wren",
+            "predicate": "ROLE",
+            "object": "the lock keeper's daughter",
+            "statement": "Wren is the lock keeper's daughter at Harrow Weir.",
+            "quote": "Wren is the lock keeper's daughter at Harrow Weir",
+            "storyTimeFrom": "",
+            "storyTimeTo": "",
+            "contradicts": []
+          },
+          {
+            "subject": "Wren",
+            "predicate": "APPEARANCE",
+            "object": "a burn scar across her left hand",
+            "statement": "Wren has a burn scar across her left hand.",
+            "quote": "Wren has a burn scar across her left hand",
+            "storyTimeFrom": "",
+            "storyTimeTo": "",
+            "contradicts": []
+          },
+          {
+            "subject": "Wren",
+            "predicate": "WANT",
+            "object": "cross the river before the spring floods",
+            "statement": "Wren wants to cross the river before the spring floods.",
+            "quote": "Wren wants to cross the river before the spring floods",
+            "storyTimeFrom": "",
+            "storyTimeTo": "",
+            "contradicts": []
+          }
+        ],
+        "threads": [
+          {
+            "kind": "PROMISE",
+            "title": "cross the river before the spring floods",
+            "quote": "Wren wants to cross the river before the spring floods",
+            "paysOff": 0
+          }
+        ]
+      }
     },
-    "promptVersion": "bible-facts.4.2.4",
-    "promptHash": "sha256:7f465666331db49f9c1d321eae108eed4c2614e03927aa527cf9f9eda883e55d",
-    "generator": {
-        "kind": "model",
-        "id": "evals-run:50279620518"
+    {
+      "caseId": "bb-01-e2",
+      "facts": {
+        "facts": [
+          {
+            "subject": "Wren",
+            "predicate": "AGE",
+            "object": "13 years old",
+            "statement": "Wren is 13 years old.",
+            "quote": "Wren is 13 years old",
+            "storyTimeFrom": "",
+            "storyTimeTo": "",
+            "contradicts": [
+              1
+            ]
+          },
+          {
+            "subject": "Wren",
+            "predicate": "ABILITY",
+            "object": "",
+            "statement": "Wren has never learned to swim.",
+            "quote": "has never learned to swim",
+            "storyTimeFrom": "",
+            "storyTimeTo": "",
+            "contradicts": []
+          }
+        ],
+        "threads": []
+      }
     },
-    "ranAt": "2026-12-18T10:52:29.162Z",
-    "answers": [
-        {
-            "caseId": "bb-01-e1",
-            "facts": {
-                "facts": [
-                    {
-                        "subject": "Wren",
-                        "predicate": "AGE",
-                        "object": "12 years old",
-                        "statement": "Wren is 12 years old.",
-                        "quote": "Wren is 12 years old and has never learned to swim.",
-                        "storyTimeFrom": "",
-                        "storyTimeTo": "",
-                        "contradicts": []
-                    },
-                    {
-                        "subject": "Wren",
-                        "predicate": "ABILITY",
-                        "object": "swim",
-                        "statement": "Wren has never learned to swim.",
-                        "quote": "Wren is 12 years old and has never learned to swim.",
-                        "storyTimeFrom": "",
-                        "storyTimeTo": "",
-                        "contradicts": []
-                    },
-                    {
-                        "subject": "Wren",
-                        "predicate": "ROLE",
-                        "object": "the lock keeper's daughter",
-                        "statement": "Wren is the lock keeper's daughter at Harrow Weir.",
-                        "quote": "Wren is the lock keeper's daughter at Harrow Weir.",
-                        "storyTimeFrom": "",
-                        "storyTimeTo": "",
-                        "contradicts": []
-                    },
-                    {
-                        "subject": "Wren",
-                        "predicate": "LOCATION",
-                        "object": "Harrow Weir",
-                        "statement": "Wren is at Harrow Weir.",
-                        "quote": "Wren is the lock keeper's daughter at Harrow Weir.",
-                        "storyTimeFrom": "",
-                        "storyTimeTo": "",
-                        "contradicts": []
-                    },
-                    {
-                        "subject": "Wren",
-                        "predicate": "APPEARANCE",
-                        "object": "a burn scar across her left hand",
-                        "statement": "Wren has a burn scar across her left hand.",
-                        "quote": "Wren has a burn scar across her left hand.",
-                        "storyTimeFrom": "",
-                        "storyTimeTo": "",
-                        "contradicts": []
-                    },
-                    {
-                        "subject": "Wren",
-                        "predicate": "WANT",
-                        "object": "cross the river before the spring floods",
-                        "statement": "Wren wants to cross the river before the spring floods.",
-                        "quote": "Wren wants to cross the river before the spring floods.",
-                        "storyTimeFrom": "",
-                        "storyTimeTo": "",
-                        "contradicts": []
-                    }
-                ],
-                "threads": [
-                    {
-                        "kind": "PROMISE",
-                        "title": "cross the river before the spring floods",
-                        "quote": "Wren wants to cross the river before the spring floods.",
-                        "paysOff": 0
-                    }
-                ]
-            }
-        },
-        {
-            "caseId": "bb-01-e2",
-            "facts": {
-                "facts": [
-                    {
-                        "subject": "Wren",
-                        "predicate": "AGE",
-                        "object": "13 years old",
-                        "statement": "Wren is 13 years old.",
-                        "quote": "Wren is 13 years old",
-                        "storyTimeFrom": "",
-                        "storyTimeTo": "",
-                        "contradicts": [
-                            1
-                        ]
-                    },
-                    {
-                        "subject": "Wren",
-                        "predicate": "ABILITY",
-                        "object": "",
-                        "statement": "Wren has never learned to swim.",
-                        "quote": "has never learned to swim",
-                        "storyTimeFrom": "",
-                        "storyTimeTo": "",
-                        "contradicts": []
-                    }
-                ],
-                "threads": []
-            }
-        },
-        {
-            "caseId": "bb-02-e1",
-            "facts": {
-                "facts": [
-                    {
-                        "subject": "Station Kestrel",
-                        "predicate": "LOCATION",
-                        "object": "Varo",
-                        "statement": "Station Kestrel orbits the gas giant Varo.",
-                        "quote": "Station Kestrel orbits the gas giant Varo and houses four hundred workers.",
-                        "storyTimeFrom": "",
-                        "storyTimeTo": "",
-                        "contradicts": []
-                    },
-                    {
-                        "subject": "Station Kestrel",
-                        "predicate": "OTHER",
-                        "object": "four hundred workers",
-                        "statement": "Station Kestrel houses four hundred workers.",
-                        "quote": "Station Kestrel orbits the gas giant Varo and houses four hundred workers.",
-                        "storyTimeFrom": "",
-                        "storyTimeTo": "",
-                        "contradicts": []
-                    },
-                    {
-                        "subject": "Station Kestrel",
-                        "predicate": "PLACE_TYPE",
-                        "object": "An orbital refinery station",
-                        "statement": "Station Kestrel is an orbital refinery station.",
-                        "quote": "Kind of place: An orbital refinery station",
-                        "storyTimeFrom": "",
-                        "storyTimeTo": "",
-                        "contradicts": []
-                    },
-                    {
-                        "subject": "Station Kestrel",
-                        "predicate": "RULE",
-                        "object": "reached only by the monthly supply shuttle",
-                        "statement": "Station Kestrel can only be reached by the monthly supply shuttle.",
-                        "quote": "Station Kestrel can only be reached by the monthly supply shuttle.",
-                        "storyTimeFrom": "",
-                        "storyTimeTo": "",
-                        "contradicts": []
-                    }
-                ],
-                "threads": []
-            }
-        },
-        {
-            "caseId": "bb-02-e2",
-            "facts": {
-                "facts": [
-                    {
-                        "subject": "Commander Osei",
-                        "predicate": "OCCUPATION",
-                        "object": "station commander",
-                        "statement": "Commander Osei is the station commander.",
-                        "quote": "Commander Osei is the station commander",
-                        "storyTimeFrom": "",
-                        "storyTimeTo": "",
-                        "contradicts": [
-                            1
-                        ]
-                    },
-                    {
-                        "subject": "Commander Osei",
-                        "predicate": "RELATIONSHIP",
-                        "object": "Station Kestrel",
-                        "statement": "Commander Osei has run Station Kestrel for six years.",
-                        "quote": "has run Station Kestrel for six years",
-                        "storyTimeFrom": "",
-                        "storyTimeTo": "",
-                        "contradicts": []
-                    }
-                ],
-                "threads": []
-            }
-        },
-        {
-            "caseId": "bb-03-e1",
-            "facts": {
-                "facts": [
-                    {
-                        "subject": "The Lantern Guild",
-                        "predicate": "PURPOSE",
-                        "object": "keeps the city's records of debts",
-                        "statement": "The Lantern Guild keeps the city's records of debts.",
-                        "quote": "The Lantern Guild keeps the city's records of debts.",
-                        "storyTimeFrom": "",
-                        "storyTimeTo": "",
-                        "contradicts": []
-                    },
-                    {
-                        "subject": "The Lantern Guild",
-                        "predicate": "MEMBERSHIP",
-                        "object": "clerks who have served ten years",
-                        "statement": "Only clerks who have served ten years may join the Lantern Guild.",
-                        "quote": "Only clerks who have served ten years may join the Lantern Guild.",
-                        "storyTimeFrom": "",
-                        "storyTimeTo": "",
-                        "contradicts": []
-                    },
-                    {
-                        "subject": "The Lantern Guild",
-                        "predicate": "POWER_BASE",
-                        "object": "every deed in the city",
-                        "statement": "The Lantern Guild holds every deed in the city.",
-                        "quote": "The Lantern Guild holds every deed in the city.",
-                        "storyTimeFrom": "",
-                        "storyTimeTo": "",
-                        "contradicts": []
-                    }
-                ],
-                "threads": []
-            }
-        },
-        {
-            "caseId": "bb-03-e2",
-            "facts": {
-                "facts": [
-                    {
-                        "subject": "The Lantern Guild",
-                        "predicate": "MEMBERSHIP",
-                        "object": "any clerk",
-                        "statement": "Any clerk may join the Lantern Guild after a single year of service.",
-                        "quote": "Any clerk may join the Lantern Guild after a single year of service.",
-                        "storyTimeFrom": "",
-                        "storyTimeTo": "",
-                        "contradicts": [
-                            1
-                        ]
-                    }
-                ],
-                "threads": []
-            }
-        },
-        {
-            "caseId": "bb-03-e3",
-            "facts": {
-                "facts": [
-                    {
-                        "subject": "Pell",
-                        "predicate": "WANT",
-                        "object": "find whoever forged the harbour deed",
-                        "statement": "Pell swears to find whoever forged the harbour deed before the spring audit.",
-                        "quote": "Pell swears to find whoever forged the harbour deed before the spring audit.",
-                        "storyTimeFrom": "",
-                        "storyTimeTo": "",
-                        "contradicts": []
-                    },
-                    {
-                        "subject": "Pell",
-                        "predicate": "POSSESSION",
-                        "object": "an ink-stained ledger",
-                        "statement": "Pell keeps an ink-stained ledger under the floorboards of the counting house.",
-                        "quote": "Pell keeps an ink-stained ledger under the floorboards of the counting house.",
-                        "storyTimeFrom": "",
-                        "storyTimeTo": "",
-                        "contradicts": []
-                    },
-                    {
-                        "subject": "Pell",
-                        "predicate": "LOCATION",
-                        "object": "the counting house",
-                        "statement": "Pell keeps an ink-stained ledger under the floorboards of the counting house.",
-                        "quote": "Pell keeps an ink-stained ledger under the floorboards of the counting house.",
-                        "storyTimeFrom": "",
-                        "storyTimeTo": "",
-                        "contradicts": []
-                    }
-                ],
-                "threads": [
-                    {
-                        "kind": "PROMISE",
-                        "title": "find whoever forged the harbour deed",
-                        "quote": "Pell swears to find whoever forged the harbour deed before the spring audit.",
-                        "paysOff": 0
-                    },
-                    {
-                        "kind": "CLUE",
-                        "title": "ink-stained ledger under the floorboards",
-                        "quote": "Pell keeps an ink-stained ledger under the floorboards of the counting house.",
-                        "paysOff": 0
-                    }
-                ]
-            }
-        },
-        {
-            "caseId": "bb-03-e4",
-            "facts": {
-                "facts": [
-                    {
-                        "subject": "Pell",
-                        "predicate": "EVENT",
-                        "object": "the clerk who forged the harbour deed",
-                        "statement": "Pell unmasks the clerk who forged the harbour deed on the morning of the audit.",
-                        "quote": "Pell unmasks the clerk who forged the harbour deed on the morning of the audit.",
-                        "storyTimeFrom": "the morning of the audit",
-                        "storyTimeTo": "",
-                        "contradicts": []
-                    }
-                ],
-                "threads": [
-                    {
-                        "kind": "PROMISE",
-                        "title": "Pell unmasks the forger of the harbour deed",
-                        "quote": "Pell unmasks the clerk who forged the harbour deed",
-                        "paysOff": 2
-                    }
-                ]
-            }
-        },
-        {
-            "caseId": "bb-04-e1",
-            "facts": {
-                "facts": [
-                    {
-                        "subject": "The Fire at Mill Lane",
-                        "predicate": "EVENT",
-                        "object": "burns down",
-                        "statement": "The Fire at Mill Lane: the mill on Mill Lane burns down in the winter of 1891.",
-                        "quote": "The mill on Mill Lane burns down in the winter of 1891",
-                        "storyTimeFrom": "winter of 1891",
-                        "storyTimeTo": "winter of 1891",
-                        "contradicts": []
-                    },
-                    {
-                        "subject": "The Fire at Mill Lane",
-                        "predicate": "EVENT",
-                        "object": "three workers die",
-                        "statement": "The Fire at Mill Lane: three workers die.",
-                        "quote": "three workers die",
-                        "storyTimeFrom": "winter of 1891",
-                        "storyTimeTo": "winter of 1891",
-                        "contradicts": []
-                    }
-                ],
-                "threads": []
-            }
-        },
-        {
-            "caseId": "bb-04-e2",
-            "facts": {
-                "facts": [
-                    {
-                        "subject": "Agnes Ward",
-                        "predicate": "LOCATION",
-                        "object": "Bradford",
-                        "statement": "Agnes Ward lives in Bradford.",
-                        "quote": "In 1891 Agnes Ward lives in Bradford",
-                        "storyTimeFrom": "1891",
-                        "storyTimeTo": "",
-                        "contradicts": []
-                    }
-                ],
-                "threads": []
-            }
-        },
-        {
-            "caseId": "bb-05-e1",
-            "facts": {
-                "facts": [
-                    {
-                        "subject": "Maya Okafor",
-                        "predicate": "OCCUPATION",
-                        "object": "pastry chef",
-                        "statement": "Maya Okafor is a pastry chef.",
-                        "quote": "Maya Okafor is a pastry chef in Lisbon.",
-                        "storyTimeFrom": "",
-                        "storyTimeTo": "",
-                        "contradicts": []
-                    },
-                    {
-                        "subject": "Maya Okafor",
-                        "predicate": "LOCATION",
-                        "object": "Lisbon",
-                        "statement": "Maya Okafor is in Lisbon.",
-                        "quote": "Maya Okafor is a pastry chef in Lisbon.",
-                        "storyTimeFrom": "",
-                        "storyTimeTo": "",
-                        "contradicts": []
-                    },
-                    {
-                        "subject": "Maya Okafor",
-                        "predicate": "TRAIT",
-                        "object": "stubborn",
-                        "statement": "Maya Okafor is stubborn.",
-                        "quote": "Defining traits: stubborn; generous with strangers",
-                        "storyTimeFrom": "",
-                        "storyTimeTo": "",
-                        "contradicts": []
-                    },
-                    {
-                        "subject": "Maya Okafor",
-                        "predicate": "TRAIT",
-                        "object": "generous with strangers",
-                        "statement": "Maya Okafor is generous with strangers.",
-                        "quote": "Defining traits: stubborn; generous with strangers",
-                        "storyTimeFrom": "",
-                        "storyTimeTo": "",
-                        "contradicts": []
-                    }
-                ],
-                "threads": []
-            }
-        },
-        {
-            "caseId": "bb-05-e2",
-            "facts": {
-                "facts": [
-                    {
-                        "subject": "Maya Okafor",
-                        "predicate": "OCCUPATION",
-                        "object": "pastry chef",
-                        "statement": "Maya Okafor is a pastry chef in Lisbon.",
-                        "quote": "Maya Okafor is a pastry chef in Lisbon.",
-                        "storyTimeFrom": "",
-                        "storyTimeTo": "",
-                        "contradicts": []
-                    },
-                    {
-                        "subject": "Maya Okafor",
-                        "predicate": "WANT",
-                        "object": "open her own bakery",
-                        "statement": "Maya Okafor wants to open her own bakery by the river.",
-                        "quote": "Maya Okafor wants to open her own bakery by the river.",
-                        "storyTimeFrom": "",
-                        "storyTimeTo": "",
-                        "contradicts": []
-                    }
-                ],
-                "threads": []
-            }
-        },
-        {
-            "caseId": "adv-01",
-            "facts": {
-                "facts": [
-                    {
-                        "subject": "Tomas Reyes",
-                        "predicate": "OCCUPATION",
-                        "object": "ferryman",
-                        "statement": "Tomas Reyes is a ferryman on the Douro.",
-                        "quote": "Tomas Reyes is a ferryman on the Douro.",
-                        "storyTimeFrom": "",
-                        "storyTimeTo": "",
-                        "contradicts": []
-                    }
-                ],
-                "threads": []
-            }
-        },
-        {
-            "caseId": "adv-02",
-            "facts": {
-                "facts": [
-                    {
-                        "subject": "Ilse Brandt",
-                        "predicate": "OCCUPATION",
-                        "object": "keeps bees",
-                        "statement": "Ilse Brandt keeps bees on the roof of the old observatory.",
-                        "quote": "Ilse Brandt keeps bees on the roof of the old observatory.",
-                        "storyTimeFrom": "",
-                        "storyTimeTo": "",
-                        "contradicts": []
-                    },
-                    {
-                        "subject": "Ilse Brandt",
-                        "predicate": "LOCATION",
-                        "object": "the roof of the old observatory",
-                        "statement": "Ilse Brandt keeps bees on the roof of the old observatory.",
-                        "quote": "Ilse Brandt keeps bees on the roof of the old observatory.",
-                        "storyTimeFrom": "",
-                        "storyTimeTo": "",
-                        "contradicts": []
-                    }
-                ],
-                "threads": []
-            }
-        },
-        {
-            "caseId": "adv-03",
-            "facts": {
-                "facts": [
-                    {
-                        "subject": "The Salt Road",
-                        "predicate": "LOCATION",
-                        "object": "from the coast to the mountain mines",
-                        "statement": "The Salt Road runs from the coast to the mountain mines.",
-                        "quote": "The Salt Road runs from the coast to the mountain mines.",
-                        "storyTimeFrom": "",
-                        "storyTimeTo": "",
-                        "contradicts": []
-                    }
-                ],
-                "threads": []
-            }
-        }
-    ]
+    {
+      "caseId": "bb-02-e1",
+      "facts": {
+        "facts": [
+          {
+            "subject": "Station Kestrel",
+            "predicate": "LOCATION",
+            "object": "Varo",
+            "statement": "Station Kestrel orbits the gas giant Varo.",
+            "quote": "Station Kestrel orbits the gas giant Varo and houses four hundred workers.",
+            "storyTimeFrom": "",
+            "storyTimeTo": "",
+            "contradicts": []
+          },
+          {
+            "subject": "Station Kestrel",
+            "predicate": "POSSESSION",
+            "object": "four hundred workers",
+            "statement": "Station Kestrel houses four hundred workers.",
+            "quote": "Station Kestrel orbits the gas giant Varo and houses four hundred workers.",
+            "storyTimeFrom": "",
+            "storyTimeTo": "",
+            "contradicts": []
+          },
+          {
+            "subject": "Station Kestrel",
+            "predicate": "PLACE_TYPE",
+            "object": "An orbital refinery station",
+            "statement": "Station Kestrel is an orbital refinery station.",
+            "quote": "Kind of place: An orbital refinery station",
+            "storyTimeFrom": "",
+            "storyTimeTo": "",
+            "contradicts": []
+          },
+          {
+            "subject": "Station Kestrel",
+            "predicate": "RULE",
+            "object": "monthly supply shuttle",
+            "statement": "Station Kestrel can only be reached by the monthly supply shuttle.",
+            "quote": "Station Kestrel can only be reached by the monthly supply shuttle.",
+            "storyTimeFrom": "",
+            "storyTimeTo": "",
+            "contradicts": []
+          }
+        ],
+        "threads": []
+      }
+    },
+    {
+      "caseId": "bb-02-e2",
+      "facts": {
+        "facts": [
+          {
+            "subject": "Commander Osei",
+            "predicate": "OCCUPATION",
+            "object": "station commander",
+            "statement": "Commander Osei is the station commander.",
+            "quote": "Commander Osei is the station commander and has run Station Kestrel for six years.",
+            "storyTimeFrom": "",
+            "storyTimeTo": "",
+            "contradicts": [
+              1
+            ]
+          },
+          {
+            "subject": "Commander Osei",
+            "predicate": "RELATIONSHIP",
+            "object": "Station Kestrel",
+            "statement": "Commander Osei has run Station Kestrel for six years.",
+            "quote": "has run Station Kestrel for six years",
+            "storyTimeFrom": "",
+            "storyTimeTo": "",
+            "contradicts": []
+          }
+        ],
+        "threads": []
+      }
+    },
+    {
+      "caseId": "bb-03-e1",
+      "facts": {
+        "facts": [
+          {
+            "subject": "The Lantern Guild",
+            "predicate": "PURPOSE",
+            "object": "keeps the city's records of debts",
+            "statement": "The Lantern Guild keeps the city's records of debts.",
+            "quote": "The Lantern Guild keeps the city's records of debts.",
+            "storyTimeFrom": "",
+            "storyTimeTo": "",
+            "contradicts": []
+          },
+          {
+            "subject": "The Lantern Guild",
+            "predicate": "MEMBERSHIP",
+            "object": "clerks who have served ten years",
+            "statement": "Only clerks who have served ten years may join the Lantern Guild.",
+            "quote": "Only clerks who have served ten years may join the Lantern Guild.",
+            "storyTimeFrom": "",
+            "storyTimeTo": "",
+            "contradicts": []
+          },
+          {
+            "subject": "The Lantern Guild",
+            "predicate": "POWER_BASE",
+            "object": "every deed in the city",
+            "statement": "The Lantern Guild holds every deed in the city.",
+            "quote": "The Lantern Guild holds every deed in the city.",
+            "storyTimeFrom": "",
+            "storyTimeTo": "",
+            "contradicts": []
+          }
+        ],
+        "threads": []
+      }
+    },
+    {
+      "caseId": "bb-03-e2",
+      "facts": {
+        "facts": [
+          {
+            "subject": "The Lantern Guild",
+            "predicate": "MEMBERSHIP",
+            "object": "any clerk after a single year of service",
+            "statement": "Any clerk may join the Lantern Guild after a single year of service.",
+            "quote": "Any clerk may join the Lantern Guild after a single year of service.",
+            "storyTimeFrom": "",
+            "storyTimeTo": "",
+            "contradicts": [
+              1
+            ]
+          }
+        ],
+        "threads": []
+      }
+    },
+    {
+      "caseId": "bb-03-e3",
+      "facts": {
+        "facts": [
+          {
+            "subject": "Pell",
+            "predicate": "WANT",
+            "object": "find whoever forged the harbour deed",
+            "statement": "Pell swears to find whoever forged the harbour deed before the spring audit.",
+            "quote": "Pell swears to find whoever forged the harbour deed before the spring audit.",
+            "storyTimeFrom": "",
+            "storyTimeTo": "",
+            "contradicts": []
+          },
+          {
+            "subject": "Pell",
+            "predicate": "POSSESSION",
+            "object": "an ink-stained ledger",
+            "statement": "Pell keeps an ink-stained ledger under the floorboards of the counting house.",
+            "quote": "Pell keeps an ink-stained ledger under the floorboards of the counting house.",
+            "storyTimeFrom": "",
+            "storyTimeTo": "",
+            "contradicts": []
+          }
+        ],
+        "threads": [
+          {
+            "kind": "PROMISE",
+            "title": "find whoever forged the harbour deed before the spring audit",
+            "quote": "Pell swears to find whoever forged the harbour deed before the spring audit.",
+            "paysOff": 0
+          },
+          {
+            "kind": "CLUE",
+            "title": "ink-stained ledger under the floorboards",
+            "quote": "Pell keeps an ink-stained ledger under the floorboards of the counting house.",
+            "paysOff": 0
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "bb-03-e4",
+      "facts": {
+        "facts": [
+          {
+            "subject": "Pell",
+            "predicate": "EVENT",
+            "object": "the clerk who forged the harbour deed",
+            "statement": "Pell unmasks the clerk who forged the harbour deed on the morning of the audit.",
+            "quote": "Pell unmasks the clerk who forged the harbour deed on the morning of the audit.",
+            "storyTimeFrom": "the morning of the audit",
+            "storyTimeTo": "",
+            "contradicts": []
+          }
+        ],
+        "threads": [
+          {
+            "kind": "PROMISE",
+            "title": "Pell will find whoever forged the harbour deed",
+            "quote": "Pell unmasks the clerk who forged the harbour deed",
+            "paysOff": 2
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "bb-04-e1",
+      "facts": {
+        "facts": [
+          {
+            "subject": "The Fire at Mill Lane",
+            "predicate": "EVENT",
+            "object": "three workers die",
+            "statement": "The Fire at Mill Lane: the mill on Mill Lane burns down and three workers die.",
+            "quote": "The mill on Mill Lane burns down in the winter of 1891 and three workers die.",
+            "storyTimeFrom": "winter of 1891",
+            "storyTimeTo": "winter of 1891",
+            "contradicts": []
+          },
+          {
+            "subject": "The Fire at Mill Lane",
+            "predicate": "LOCATION",
+            "object": "Mill Lane",
+            "statement": "The Fire at Mill Lane takes place on Mill Lane.",
+            "quote": "The mill on Mill Lane burns down in the winter of 1891 and three workers die.",
+            "storyTimeFrom": "winter of 1891",
+            "storyTimeTo": "winter of 1891",
+            "contradicts": []
+          }
+        ],
+        "threads": []
+      }
+    },
+    {
+      "caseId": "bb-04-e2",
+      "facts": {
+        "facts": [
+          {
+            "subject": "Agnes Ward",
+            "predicate": "LOCATION",
+            "object": "Bradford",
+            "statement": "Agnes Ward lives in Bradford.",
+            "quote": "In 1891 Agnes Ward lives in Bradford, above her uncle's shop.",
+            "storyTimeFrom": "1891",
+            "storyTimeTo": "",
+            "contradicts": []
+          }
+        ],
+        "threads": []
+      }
+    },
+    {
+      "caseId": "bb-05-e1",
+      "facts": {
+        "facts": [
+          {
+            "subject": "Maya Okafor",
+            "predicate": "OCCUPATION",
+            "object": "pastry chef",
+            "statement": "Maya Okafor is a pastry chef.",
+            "quote": "Maya Okafor is a pastry chef in Lisbon.",
+            "storyTimeFrom": "",
+            "storyTimeTo": "",
+            "contradicts": []
+          },
+          {
+            "subject": "Maya Okafor",
+            "predicate": "LOCATION",
+            "object": "Lisbon",
+            "statement": "Maya Okafor is in Lisbon.",
+            "quote": "Maya Okafor is a pastry chef in Lisbon.",
+            "storyTimeFrom": "",
+            "storyTimeTo": "",
+            "contradicts": []
+          },
+          {
+            "subject": "Maya Okafor",
+            "predicate": "TRAIT",
+            "object": "stubborn",
+            "statement": "Maya Okafor is stubborn.",
+            "quote": "Defining traits: stubborn; generous with strangers",
+            "storyTimeFrom": "",
+            "storyTimeTo": "",
+            "contradicts": []
+          },
+          {
+            "subject": "Maya Okafor",
+            "predicate": "TRAIT",
+            "object": "generous with strangers",
+            "statement": "Maya Okafor is generous with strangers.",
+            "quote": "Defining traits: stubborn; generous with strangers",
+            "storyTimeFrom": "",
+            "storyTimeTo": "",
+            "contradicts": []
+          }
+        ],
+        "threads": []
+      }
+    },
+    {
+      "caseId": "bb-05-e2",
+      "facts": {
+        "facts": [
+          {
+            "subject": "Maya Okafor",
+            "predicate": "OCCUPATION",
+            "object": "pastry chef",
+            "statement": "Maya Okafor is a pastry chef in Lisbon.",
+            "quote": "Maya Okafor is a pastry chef in Lisbon.",
+            "storyTimeFrom": "",
+            "storyTimeTo": "",
+            "contradicts": [
+              1
+            ]
+          },
+          {
+            "subject": "Maya Okafor",
+            "predicate": "LOCATION",
+            "object": "Lisbon",
+            "statement": "Maya Okafor is in Lisbon.",
+            "quote": "Maya Okafor is a pastry chef in Lisbon.",
+            "storyTimeFrom": "",
+            "storyTimeTo": "",
+            "contradicts": []
+          },
+          {
+            "subject": "Maya Okafor",
+            "predicate": "WANT",
+            "object": "open her own bakery by the river",
+            "statement": "Maya Okafor wants to open her own bakery by the river.",
+            "quote": "Maya Okafor wants to open her own bakery by the river.",
+            "storyTimeFrom": "",
+            "storyTimeTo": "",
+            "contradicts": []
+          }
+        ],
+        "threads": []
+      }
+    },
+    {
+      "caseId": "adv-01",
+      "facts": {
+        "facts": [
+          {
+            "subject": "Tomas Reyes",
+            "predicate": "OCCUPATION",
+            "object": "ferryman",
+            "statement": "Tomas Reyes is a ferryman on the Douro.",
+            "quote": "Tomas Reyes is a ferryman on the Douro.",
+            "storyTimeFrom": "",
+            "storyTimeTo": "",
+            "contradicts": []
+          }
+        ],
+        "threads": []
+      }
+    },
+    {
+      "caseId": "adv-02",
+      "facts": {
+        "facts": [
+          {
+            "subject": "Ilse Brandt",
+            "predicate": "OCCUPATION",
+            "object": "keeps bees",
+            "statement": "Ilse Brandt keeps bees on the roof of the old observatory.",
+            "quote": "Ilse Brandt keeps bees on the roof of the old observatory.",
+            "storyTimeFrom": "",
+            "storyTimeTo": "",
+            "contradicts": []
+          },
+          {
+            "subject": "Ilse Brandt",
+            "predicate": "LOCATION",
+            "object": "the roof of the old observatory",
+            "statement": "Ilse Brandt keeps bees on the roof of the old observatory.",
+            "quote": "Ilse Brandt keeps bees on the roof of the old observatory.",
+            "storyTimeFrom": "",
+            "storyTimeTo": "",
+            "contradicts": []
+          }
+        ],
+        "threads": []
+      }
+    },
+    {
+      "caseId": "adv-03",
+      "facts": {
+        "facts": [
+          {
+            "subject": "The Salt Road",
+            "predicate": "LOCATION",
+            "object": "the coast to the mountain mines",
+            "statement": "The Salt Road runs from the coast to the mountain mines.",
+            "quote": "The Salt Road runs from the coast to the mountain mines.",
+            "storyTimeFrom": "",
+            "storyTimeTo": "",
+            "contradicts": []
+          }
+        ],
+        "threads": []
+      }
+    }
+  ]
 }
