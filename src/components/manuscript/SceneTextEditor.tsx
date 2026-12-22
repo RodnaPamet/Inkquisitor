@@ -261,8 +261,10 @@ export function SceneTextEditor({
         editorRef.current = editor;
     }, [editor]);
 
+    // Taking typing away or giving it back is no edit: TipTap's `setEditable` emits `update` by default, which `onUpdate`
+    // would report as the unchanged text, to be saved over whatever the server holds now (a restore under way).
     useEffect(() => {
-        editor?.setEditable(editable);
+        editor?.setEditable(editable, false);
     }, [editor, editable]);
 
     // Phase 5.H-a: a word-search result opens the editor at its match, once.

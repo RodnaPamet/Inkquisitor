@@ -3,7 +3,8 @@
  * page reads the scene again, a restore that the author's own unsaved words must not be lost to (and one the page could
  * not read back, which must not be lost to them), and a card or note
  * left unsaved. The text editor (TipTap) is a stand-in that types through the page's own `onChange`; every request
- * goes through a `fetch` mock that records it.
+ * goes through a `fetch` mock that records it. The stand-in reports nothing when `editable` changes, as the real editor
+ * must not either: `scene-editor-restore-real-editor.test.tsx` mounts the real one through a restore.
  */
 import { act, fireEvent, render, screen } from '@testing-library/react';
 
