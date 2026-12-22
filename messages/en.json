@@ -1148,7 +1148,7 @@
         "newRelationsHelp": "Links between entries that your answers state. Accepting one creates the relation; a link to a new entry waits until you accept that entry.",
         "relationNote": "Note",
         "relationWaits": "Accept the new entry “{name}” first; this link joins it.",
-        "relationEndGone": "An entry this link joins was not created, so it cannot be accepted. Reject it.",
+        "relationEndGone": "An entry this link joins was rejected or deleted, so it cannot be accepted. Reject it.",
         "beatFieldWaits": "Accept the new entry “{name}” first; this field belongs to it.",
         "beatFieldGone": "The new entry this field belongs to was not created, so it cannot be accepted. Reject it.",
         "acceptedRelation": "Accepted. The relation is now in the bible.",

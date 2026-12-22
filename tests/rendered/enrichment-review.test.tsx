@@ -330,7 +330,7 @@ describe('relation proposals (Phase 3.3, D24)', () => {
         });
         renderReview(review({ fields: [], newElements: [], newRelations: [stuck] }));
         const proposed = screen.getByTestId('new-relation-proposal');
-        expect(within(proposed).getByTestId('relation-waits')).toHaveTextContent('An entry this link joins was not created, so it cannot be accepted. Reject it.');
+        expect(within(proposed).getByTestId('relation-waits')).toHaveTextContent('An entry this link joins was rejected or deleted, so it cannot be accepted. Reject it.');
         expect(within(proposed).getByTestId('relation-waits')).not.toHaveTextContent('first');
         expect(within(proposed).getByRole('button', { name: 'Accept the relation Ilse loves Oren' })).toBeDisabled();
         expect(within(proposed).getByRole('button', { name: 'Reject the relation Ilse loves Oren' })).toBeEnabled();

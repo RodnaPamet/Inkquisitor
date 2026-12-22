@@ -19,8 +19,9 @@ Proposals come in four groups:
   one creates the entry. A new plot beat from **What happens between…** is placed between the two beats it was asked
   about; if the story order has changed since, you choose where it goes.
 - **Relation changes**: what a link between two entries holds.
-- **New relations**: links your answers state. A link to a new entry waits until you accept that entry. If an entry
-  it joins was rejected, or deleted since, the link can no longer be accepted, and says so: reject it.
+- **New relations**: links your answers state. A link to a new entry waits until you accept that entry. If a new entry
+  it joins was rejected, or deleted after you accepted it, the link can no longer be accepted, and says so: reject it. A
+  proposed link to an entry that was already in the bible goes with that entry when you delete it.
 
 ## Deciding
 

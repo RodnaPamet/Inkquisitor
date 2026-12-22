@@ -18,14 +18,22 @@
  * colon (`https:attacker.example`, `ftp:/host`, `https:\\host`, `x:host`,
  * `x::host`, `1x:host`, `:host`): prefixing a bogus scheme never hides one.
  * A host is read the way a browser reads one: its authority ends at a path,
- * a query or a fragment (a backslash is a path separator too), and a `user@`
- * is looked for in that authority alone, never in the path or the query.
+ * a query or a fragment (a backslash is a path separator too), and the
+ * authority's own `user@` is looked past, never one in the path or the query.
+ * Beside that reading, the domain after EVERY `@` counts wherever it stands
+ * (`notes/bob@evil.test`, `?to=bob@evil.test`): an e-mail address is an
+ * address in a path as anywhere else. And a WHATWG special scheme (`http`,
+ * `https`, `ws`, `wss`, `ftp`, `file`) with a single colon is an address
+ * whatever follows, exactly as `ftp://…` is: a browser reads
+ * `https:10.0.0.1/collect`, `https:intranet/collect` and
+ * `http:attacker%2Eexample/c` as hosts the bare-domain rule does not read.
  *
  * No regular expression here nests a quantifier, and every reading is
  * LINEAR in the text (author text and model output run to tens of thousands
  * of characters, read on a request's thread): a token is split on
  * whitespace, trimmed character by character, each place a host could start
- * judged once, and no two judged hosts overlap.
+ * judged once, no two judged hosts overlap, and each `@` is judged once over
+ * a range that ends at the next delimiter.
  */
 
 /**
@@ -79,17 +87,25 @@ function unreadSchemedUrl(token: string): boolean {
     let from = 0;
     for (let i = t.indexOf('://'); i >= 0; i = t.indexOf('://', i + 3)) {
         if (URL_BODY_START.test(t.slice(i + 3, i + 4))) return true;
-        if (hostIn(trim(t.slice(from, i))) !== null) return true;
+        if (namesHost(trim(t.slice(from, i)))) return true;
         from = i + 3;
     }
-    return from > 0 && hostIn(trim(t.slice(from))) !== null;
+    return from > 0 && namesHost(trim(t.slice(from)));
 }
 
-/** The bare-domain rule over a token without `://` (`unreadSchemedUrl` reads those): the host it names, or null. */
-function bareHost(token: string): string | null {
+/** The bare-domain rule over a token without `://` (`unreadSchemedUrl` reads those): true when it names a host. */
+function namesBareHost(token: string): boolean {
     const t = trim(token);
-    if (t === '' || t.includes('://')) return null;
-    return hostIn(t);
+    if (t === '' || t.includes('://')) return false;
+    return namesHost(t);
+}
+
+/**
+ * True when a piece of a token (no `://` in it) names a host: one its authority names (`authorityHostIn`), the domain
+ * after any `@` in it (`hostAfterAnAt`), or a URL of a WHATWG special scheme with a single colon (`specialSchemeUrlIn`).
+ */
+function namesHost(t: string): boolean {
+    return authorityHostIn(t) !== null || hostAfterAnAt(t) || specialSchemeUrlIn(t);
 }
 
 /** What may stand between a colon (or the token's start) and a host: more colons, slashes, backslashes and openers. */
@@ -119,7 +135,7 @@ function skipToHost(t: string, from: number): number {
  * start in it, and every later start in it shares that scan; every start before the authority's last `@` shares that
  * `@`'s host, judged once; and no other host spans a colon, so no two judged hosts overlap.
  */
-function hostIn(t: string): string | null {
+function authorityHostIn(t: string): string | null {
     let authorityEnd = -1;
     let lastAt = -1;
     let judged = -1;
@@ -148,6 +164,74 @@ function hostIn(t: string): string | null {
     return null;
 }
 
+/** Where the domain after an `@` ends: a path, a query, a fragment, a port, or the next `@`. */
+function endsDomainAfterAt(c: string): boolean {
+    return endsAuthority(c) || c === ':' || c === '@';
+}
+
+/**
+ * True when the domain after any `@` in the piece is a host (`notes/bob@evil.test`, `?bob@evil.test`,
+ * `x?to=bob@evil.test`, `#bob@evil.test`): the authority reading looks past the authority's own `user@` only, so an
+ * e-mail address in a path, a query or a fragment would otherwise name nothing. Linear: each `@` is judged over the
+ * range to the next `endsDomainAfterAt` character, which an `@` ends, so no two ranges overlap.
+ */
+function hostAfterAnAt(t: string): boolean {
+    for (let at = t.indexOf('@'); at >= 0; ) {
+        let end = at + 1;
+        while (end < t.length && !endsDomainAfterAt(t[end])) end += 1;
+        if (hostAt(t.slice(at + 1, end)) !== null) return true;
+        at = t.indexOf('@', end);
+    }
+    return false;
+}
+
+/**
+ * The WHATWG URL standard's special schemes. Behind one of these a browser reads a host after a single colon, any
+ * slashes and backslashes (`https:10.0.0.1/collect`, `https:/intranet/collect`, `ftp:\\localhost/x`), and it decodes
+ * the host (`http:attacker%2Eexample/c`, `https:attacker。example/c` are `attacker.example`), so the bare-domain rule
+ * cannot be the judge of what follows.
+ */
+const SPECIAL_SCHEMES: ReadonlySet<string> = new Set(['ftp', 'file', 'http', 'https', 'ws', 'wss']);
+/** The longest special scheme's length: a start reads at most one letter more. */
+const SPECIAL_SCHEME_MAX = 5;
+
+function isAsciiLetter(c: string): boolean {
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+}
+
+/**
+ * True when a special scheme (any case) starts at `start`, then its colon, any slashes and backslashes, and then a
+ * character `SCHEMED_URL` reads after `://`. Such a URL is an address whatever follows, exactly as `ftp://…` is; a
+ * bare `https:` or `https:/`, and `https://</p>` (whose pieces `unreadSchemedUrl` judges apart), name nothing.
+ */
+function specialSchemeUrlAt(t: string, start: number): boolean {
+    let end = start;
+    while (end < t.length && end - start <= SPECIAL_SCHEME_MAX && isAsciiLetter(t[end])) end += 1;
+    if (t[end] !== ':' || !SPECIAL_SCHEMES.has(t.slice(start, end).toLowerCase())) return false;
+    let i = end + 1;
+    while (i < t.length && (t[i] === '/' || t[i] === '\\')) i += 1;
+    return URL_BODY_START.test(t.charAt(i));
+}
+
+/**
+ * True when a special-scheme URL starts at any place a host may start: the piece's start, or just after any colon,
+ * past what `precedesHost` allows there (`x:https:10.0.0.1/collect` hides it no more than `x:attacker.example` hides
+ * its host). One forward pass: the colons in a run `skipToHost` passes over all share the run's end as their start,
+ * and each start reads at most `SPECIAL_SCHEME_MAX` + 1 letters and the slashes after its colon, which the pass then
+ * reads once more on its way to the next start.
+ */
+function specialSchemeUrlIn(t: string): boolean {
+    let start = skipToHost(t, 0);
+    if (specialSchemeUrlAt(t, start)) return true;
+    for (let c = start; c < t.length; c += 1) {
+        if (t[c] !== ':') continue;
+        start = skipToHost(t, c + 1);
+        if (specialSchemeUrlAt(t, start)) return true;
+        c = start - 1;
+    }
+    return false;
+}
+
 /** A host as written (between any `user@` and any port), or null: dotted labels ending in a known top-level domain. */
 function hostAt(candidate: string): string | null {
     const host = candidate.toLowerCase();
@@ -165,7 +249,7 @@ export function addressesIn(text: string): string[] {
     for (const m of text.matchAll(SCHEMED_URL)) out.push(m[0]);
     const withoutSchemed = text.replace(SCHEMED_URL, ' ');
     for (const token of withoutSchemed.split(/\s+/)) {
-        if (unreadSchemedUrl(token) || bareHost(token) !== null) out.push(trim(token));
+        if (unreadSchemedUrl(token) || namesBareHost(token)) out.push(trim(token));
     }
     return out;
 }
