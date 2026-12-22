@@ -82,20 +82,51 @@ function advisory(text: string): string[] {
 }
 
 /**
- * Ways to change what a gate's command runs from OUTSIDE its step (review of round 2), each refused on any line of the
- * file (comment lines dropped, `${{ … }}` kept, since a path or a variable can be named inside one): an npm setting from
- * the environment (`npm_config_script_shell: /bin/true` makes every `npm test` run `true`), Node's or bash's start-up
- * variables, Trivy's own settings (`TRIVY_EXIT_CODE`), an earlier step that rewrites a script or npm's configuration
- * (`npm pkg set scripts.test=true`, `npm config set`, `npm set`), and a write to the runner's PATH or environment files
- * (a stub `npm` on `$GITHUB_PATH`), or the retired workflow commands that did the same. None is used today.
+ * Ways to change what a gate's command runs from OUTSIDE its step (reviews of round 2 and 3), each refused on any line of
+ * the file (comment lines dropped, `${{ … }}` kept, since a path or a variable can be named inside one): an npm setting
+ * from the environment (`npm_config_script_shell: /bin/true` makes every `npm test` run `true`), Node's or bash's start-up
+ * variables, a `PATH` set as a job's or a step's variable (a stub `npm` first on it), Trivy's own settings
+ * (`TRIVY_EXIT_CODE`), an earlier step that rewrites a script or npm's configuration (`npm pkg set scripts.test=true`,
+ * `npm config set`, `npm set`) or names the files they live in (`> .npmrc`, `sed -i … package.json`) or the test runners'
+ * own configuration (`jest.config.js`, `playwright.config.ts`, `eslint.config.mjs`, a `tsconfig`), a write to the runner's
+ * PATH or environment files (a stub `npm` on `$GITHUB_PATH`) or the retired workflow commands that did the same, and a
+ * job `container:`, which runs every step, gates included, with another image's `npm` and `node`. None is used today.
+ * `package.json`'s gate scripts are held exactly too (`GATE_SCRIPTS`), since editing that file is the one-line way to the
+ * same end.
  */
 const SIDE_DOORS: ReadonlyArray<readonly [string, RegExp]> = [
     ['npm setting', /npm_config_/i],
     ['start-up variable', /\b(?:NODE_OPTIONS|NODE_PATH|BASH_ENV|ENV)\b\s*[:=]/],
+    ['PATH variable', /^\s*["']?PATH["']?\s*:/],
     ['Trivy setting', /\bTRIVY_\w+/],
     ['npm rewrite', /\bnpm\s+(?:pkg\s+(?:set|delete)|config\s+(?:set|delete|edit)|set)\b/],
+    ['npm configuration file', /\.npmrc\b/],
+    ['package.json named', /\bpackage\.json\b/],
+    ['test runner configuration', /\b(?:jest\.(?:config|setup)|playwright\.config|eslint\.config)\b|\btsconfig\b/],
     ['runner PATH or env', /\bGITHUB_(?:PATH|ENV)\b|::(?:add-path|set-env)\b/],
+    ['job container', /^\s*["']?container["']?\s*:/],
 ];
+
+/**
+ * The `package.json` scripts the gates run, held exactly (review of round 3): `npm test` runs whatever `scripts.test`
+ * says, so `"test": "true"` would make the Test check pass with every command in `ci.yml` untouched. A gate command's
+ * script is listed here or the test below fails.
+ */
+const GATE_SCRIPTS: Record<string, string> = {
+    test: 'jest --selectProjects unit rendered',
+    'test:integration': 'jest --selectProjects integration --runInBand',
+    'test:e2e': 'playwright test',
+    lint: 'eslint .',
+    'lint:shell': "git ls-files -z '*.sh' | xargs -0 shellcheck -S warning",
+    typecheck: 'tsc --noEmit && tsc --noEmit -p packages/ui/tsconfig.json',
+    build: 'next build --webpack',
+    'build:check': 'node scripts/check-build.js',
+    'build:worker': 'node scripts/build-worker.mjs',
+    'migrate:deploy': 'prisma migrate deploy',
+};
+
+/** The npm scripts a command runs: `npm test …` → `test`, `npm run test:integration …` → `test:integration`. */
+const scriptsRunBy = (command: string): string[] => [...command.matchAll(/\bnpm\s+(?:test\b|run\s+([\w:-]+))/g)].map((m) => m[1] ?? 'test');
 
 /** Top-level job blocks: `  <id>:` at two spaces under `jobs:`. */
 function jobsOf(text: string): Record<string, string> {
@@ -280,6 +311,17 @@ describe('.github/workflows/ci.yml', () => {
         expect(gatesNotHeld(ci)).toEqual([]);
     });
 
+    it("holds every npm script a gate runs exactly, in package.json (review of round 3)", () => {
+        const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../package.json'), 'utf8')) as { scripts: Record<string, string> };
+        const run = [...new Set(Object.values(GATES).flat().flatMap(scriptsRunBy))].sort();
+        expect(run).toEqual(Object.keys(GATE_SCRIPTS).sort());
+        expect(Object.fromEntries(run.map((name) => [name, pkg.scripts[name]]))).toEqual(GATE_SCRIPTS);
+        // the reader sees each spelling the gates use
+        expect(scriptsRunBy('npm test -- --ci')).toEqual(['test']);
+        expect(scriptsRunBy('npm run test:integration -- --ci')).toEqual(['test:integration']);
+        expect(scriptsRunBy('bash scripts/detect-secrets.sh --all')).toEqual([]);
+    });
+
     it('holds each of the three Trivy gates exactly, by its step (round 3)', () => {
         // The three named steps are every Trivy step the job has, so none is held by another's lines.
         const trivy = stepsOf(all.docker).filter((step) => step.some((l) => /uses: aquasecurity\/trivy-action@/.test(l)));
@@ -315,6 +357,15 @@ describe('.github/workflows/ci.yml', () => {
             ['an earlier step rewriting the test script', ci.replace(unit, `      - run: npm pkg set scripts.test=true\n${unit}`), { gate: false, advisory: true }],
             ['a stub npm put first on the PATH', ci.replace(unit, `      - run: mkdir -p .stub && printf '#!/bin/sh\\n' > .stub/npm && chmod +x .stub/npm && echo "$PWD/.stub" >> "$GITHUB_PATH"\n${unit}`), { gate: false, advisory: true }],
             ['a Trivy setting from the environment', ci.replace("\n    timeout-minutes: 30\n    steps:\n", "\n    timeout-minutes: 30\n    env:\n      TRIVY_EXIT_CODE: '0'\n    steps:\n"), { gate: false, advisory: true }],
+            // review of round 3: a stub first on a job's PATH, npm's configuration or a script rewritten by another means,
+            // and a job run in another image
+            ['a job-level PATH', ci.replace('\n    timeout-minutes: 15\n    steps:\n', '\n    timeout-minutes: 15\n    env:\n      PATH: ${{ github.workspace }}/.stub:/usr/bin:/bin\n    steps:\n'), { gate: false, advisory: true }],
+            ['a step-level quoted PATH', ci.replace(unit, `      - run: mkdir -p .stub\n        env:\n          "PATH": .stub\n${unit}`), { gate: false, advisory: true }],
+            ['an earlier step writing .npmrc', ci.replace(unit, `      - run: echo 'script-shell=/bin/true' > .npmrc\n${unit}`), { gate: false, advisory: true }],
+            ['an earlier step rewriting package.json by sed', ci.replace(unit, `      - run: sed -i 's/jest --selectProjects unit rendered/true/' package.json\n${unit}`), { gate: false, advisory: true }],
+            ['an earlier block scalar rewriting package.json', ci.replace(unit, `      - run: |\n          node -e "const p=require('./package.json')"\n${unit}`), { gate: false, advisory: true }],
+            ['an earlier step rewriting the Jest configuration', ci.replace(unit, `      - run: echo 'module.exports={testMatch:[]}' > jest.config.js\n${unit}`), { gate: false, advisory: true }],
+            ['a job container', ci.replace('\n    timeout-minutes: 15\n    steps:\n', '\n    timeout-minutes: 15\n    container: mirror.gcr.io/library/node:24\n    steps:\n'), { gate: false, advisory: true }],
         ];
         for (const [what, text, caught] of planted) {
             expect([what, text === ci]).toEqual([what, false]);

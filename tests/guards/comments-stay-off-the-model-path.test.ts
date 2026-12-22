@@ -11,10 +11,14 @@
  *      field to them in a read shape (`include` / `select`: `{ commentThreads: { include: { comments: true } } }`, a
  *      nested read's arguments `{ comments: { orderBy, take } }`, a value the scanner cannot see into — a constant, a
  *      call, a conditional, a spread — anywhere but a filter, a write or a Zod schema the file imports, a shape
- *      passed through `Object.freeze` or `Prisma.validator`, a computed key, or the fluent
- *      `db.book.findUnique(…).comments()`, inline or on a stored query; the relation fields derived from the schema, so a new one is covered by being declared; a field
- *      whose name another model also uses for something else (`thread`, also StoryThread's) is judged by the query's
- *      model where the scanner can name it; audit A-97);
+ *      passed through `Object.freeze` or `Prisma.validator`, a computed key that is a literal or a `const` string of
+ *      the file, a field written into a shape after it was built (`READ.comments = true`), or the fluent
+ *      `db.book.findUnique(…).comments()`, inline or on a query stored by a declaration, an assignment or an alias;
+ *      the relation fields derived from the schema, so a new one is covered by being declared; a field whose name
+ *      another model also uses for something else (`thread`, also StoryThread's) is no read only where EVERY place the
+ *      shape is handed is a query whose model's field is the other one — a Prisma type on the way (`satisfies`, `as`,
+ *      `Prisma.validator<T>()`, an annotation) is never checked against that query, so it can add a hit and never
+ *      exempt one; audit A-97);
  *   3. no model module itself names the editor queue (`EditorQuestionRepository`, the `editorQuestion` delegate, the
  *      table in SQL, a relation field to it in a read shape): an editor's question reaches a model ONLY as an asked `Question` — written by the editor round,
  *      which makes no model call — shown beside its answer to the round's reconcile and to the rounds summary, as
@@ -212,13 +216,23 @@ function argumentOfZodSchema(node: ts.ObjectLiteralElementLike, zod: ReadonlySet
 }
 
 /**
+ * A value no read shape can hold for a relation (Prisma takes `true`, `false` or an object): `false`, `null`,
+ * `undefined`, a number or a string. Each is certainly no read.
+ */
+function isNoReadLiteral(value: ts.Expression): boolean {
+    if (value.kind === ts.SyntaxKind.FalseKeyword || value.kind === ts.SyntaxKind.NullKeyword) return true;
+    if (ts.isIdentifier(value) && value.text === 'undefined') return true;
+    return ts.isNumericLiteral(value) || ts.isStringLiteral(value) || ts.isNoSubstitutionTemplateLiteral(value) || ts.isTemplateExpression(value);
+}
+
+/**
  * Whether a property names a relation field in a READ SHAPE. Its object is the value of an `include` / `select`; or its
  * own value reads it — `true`, `{}`, an object literal carrying a nested-read argument (`select`, `include`,
  * `orderBy`, `take`, …) or a spread — so a shape held in a constant counts as one written inline; or its value is one
  * the scanner cannot see into (a constant `commentThreads: T`, a call `threadRead(50)`, a conditional
  * `cond ? { take: 5 } : false`, a shorthand `{ comments }`), which counts unless it sits in a filter or a write, or in an
- * object handed to a Zod schema builder. Only `false` and a plain object literal of other keys are certainly no read: a
- * permission bag (`comments: { view: true }`), a Zod schema key (`thread: z.number()`) or a relation filter
+ * object handed to a Zod schema builder. Only a value no shape takes (`false`, a number, …) and a plain object literal of
+ * other keys are certainly no read: a permission bag (`comments: { view: true }`), a Zod schema key (`thread: z.number()`) or a relation filter
  * (`where: { comments: { some: {} } }`) is none. A wrapper that gives its argument back (`Object.freeze`,
  * `Prisma.validator<T>()`) hides nothing.
  */
@@ -227,7 +241,7 @@ function readsRelation(node: ts.PropertyAssignment | ts.ShorthandPropertyAssignm
     const opaque = () => !insideFilterOrWrite(node) && !argumentOfZodSchema(node, zod);
     if (ts.isShorthandPropertyAssignment(node)) return opaque();
     const value = unwrap(node.initializer);
-    if (value.kind === ts.SyntaxKind.FalseKeyword) return false;
+    if (isNoReadLiteral(value)) return false;
     if (value.kind === ts.SyntaxKind.TrueKeyword) return true;
     if (!ts.isObjectLiteralExpression(value)) return opaque();
     if (value.properties.length === 0) return !insideFilterOrWrite(node);
@@ -267,68 +281,252 @@ function wrapperType(up: ts.Node): ts.TypeNode | undefined {
 }
 
 /**
- * The model whose fields an object literal's keys name (or whose query's arguments it is), when the scanner can say:
- * the query it is passed to, the relation it is nested under, or a Prisma type it is checked against
- * (`satisfies Prisma.StoryThreadProposalInclude`, `Prisma.validator<Prisma.StoryThreadProposalInclude>()`). A shape
- * held in an untyped constant has none.
+ * What the scanner can say about the model a shape's keys name (round 3 of the review):
+ *
+ *   - `consumers`: the model of each place the shape is HANDED to — the query it is an argument of, the relation it is
+ *     nested under in a shape that is itself handed somewhere, and, for a shape held in a constant, every place the
+ *     constant is used. A place the scanner cannot name a model for (a helper's argument, a return, an export, a
+ *     constant used nowhere) is `null`.
+ *   - `claims`: the models a TYPE on the way says it is (`satisfies Prisma.StoryThreadProposalInclude`, an `as`, a
+ *     `Prisma.validator<T>()`, a constant's annotation). A type is never checked against the query the shape reaches
+ *     (TypeScript accepts `{ thread: true } satisfies Prisma.StoryThreadProposalInclude` as a Notification's include),
+ *     so a claim can only ADD a hit, never exempt one.
  */
-function modelOfShape(obj: ts.Expression): string | null {
-    for (let at: ts.Node = obj, up: ts.Node = obj.parent; up && wraps(up, at); at = up, up = up.parent) {
-        const type = wrapperType(up);
-        const named = type ? modelOfTypeName(type) : null;
-        if (named) return named;
-    }
-    const holder = outerOf(obj);
-    if (!holder) return null;
-    if (ts.isPropertyAssignment(holder) && ts.isObjectLiteralExpression(holder.parent)) {
-        const key = keyOf(holder.name) ?? '';
-        const parent = modelOfShape(holder.parent);
-        if (!parent || READ_SHAPE_KEYS.has(key) || key === 'omit') return parent;
-        const type = fieldType(parent, key);
-        return type !== undefined && SCHEMA.has(type) ? type : null;
-    }
-    if (ts.isCallExpression(holder) && holder.arguments.some((a) => unwrap(a) === obj)) return modelOfQuery(holder);
-    return null;
+interface Judgement {
+    readonly consumers: ReadonlyArray<string | null>;
+    readonly claims: readonly string[];
+}
+const UNKNOWN: Judgement = { consumers: [null], claims: [] };
+
+/** One file's names, for following a constant to where it is used. */
+interface FileScope {
+    /** Every identifier in a value position (`include: READ`, `{ READ }`, `export { READ }`), by its text. */
+    readonly refs: ReadonlyMap<string, readonly ts.Identifier[]>;
+    /** Every variable declared with a plain name, by that name. */
+    readonly decls: ReadonlyMap<string, readonly ts.VariableDeclaration[]>;
+    /** `const KEY = 'comments'`: the string a `const` names, for a computed key `[KEY]`. */
+    readonly strings: ReadonlyMap<string, string>;
+    readonly memo: Map<ts.Node, Judgement | 'pending'>;
 }
 
-/**
- * A read of relation field `field` reads one of the tables: on a model the scanner can name, when that model's field is
- * one of them (or the model has no such field: no query Prisma accepts, so it fails closed); on none, always — and a
- * field another model uses for something else says so, so the hit explains itself.
- */
-function relationHit(model: string | null, field: string, names: Names, shown: string): string | null {
-    if (model) {
-        const type = fieldType(model, field);
-        return type === undefined || names.tables.includes(type) ? shown : null;
-    }
-    const homonyms = homonymsOf(field, names);
-    return homonyms.length === 0 ? shown : `${shown} (ambiguous: also ${homonyms.join(', ')})`;
+/** Whether an identifier is a declaration's or a key's name rather than a use of a value. */
+function isNameNotUse(id: ts.Identifier): boolean {
+    const p = id.parent;
+    if ((ts.isPropertyAccessExpression(p) && p.name === id) || (ts.isQualifiedName(p) && p.right === id)) return true;
+    if ((ts.isPropertyAssignment(p) || ts.isMethodDeclaration(p) || ts.isPropertyDeclaration(p) || ts.isPropertySignature(p) || ts.isMethodSignature(p) || ts.isGetAccessor(p) || ts.isSetAccessor(p)) && p.name === id) return true;
+    if ((ts.isVariableDeclaration(p) || ts.isParameter(p) || ts.isBindingElement(p) || ts.isFunctionDeclaration(p) || ts.isFunctionExpression(p) || ts.isClassDeclaration(p) || ts.isClassExpression(p) || ts.isInterfaceDeclaration(p) || ts.isTypeAliasDeclaration(p) || ts.isEnumDeclaration(p) || ts.isEnumMember(p) || ts.isTypeParameterDeclaration(p)) && p.name === id) return true;
+    if (ts.isBindingElement(p) && p.propertyName === id) return true;
+    if (ts.isImportSpecifier(p) || ts.isImportClause(p) || ts.isNamespaceImport(p) || ts.isImportEqualsDeclaration(p)) return true;
+    if (ts.isTypeReferenceNode(p) || ts.isTypeQueryNode(p) || ts.isExpressionWithTypeArguments(p) || ts.isLabeledStatement(p) || ts.isBreakOrContinueStatement(p)) return true;
+    return ts.isExportSpecifier(p) && p.propertyName !== undefined && p.name === id;
 }
 
-/** The queries a file stores before reading them: `const q = db.book.findUnique(…)`, by name. */
-function storedQueries(sf: ts.SourceFile): Map<string, ts.CallExpression> {
-    const out = new Map<string, ts.CallExpression>();
+function fileScopeOf(sf: ts.SourceFile): FileScope {
+    const refs = new Map<string, ts.Identifier[]>();
+    const decls = new Map<string, ts.VariableDeclaration[]>();
+    const strings = new Map<string, string>();
+    const push = <T>(into: Map<string, T[]>, key: string, value: T) => {
+        const list = into.get(key);
+        if (list) list.push(value);
+        else into.set(key, [value]);
+    };
     const visit = (node: ts.Node) => {
-        if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
-            const init = unwrap(node.initializer);
-            if (ts.isCallExpression(init) && FLUENT_METHODS.has(calleeName(init) ?? '')) out.set(node.name.text, init);
+        if (ts.isIdentifier(node) && !isNameNotUse(node)) push(refs, node.text, node);
+        if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name)) {
+            push(decls, node.name.text, node);
+            const init = node.initializer ? unwrap(node.initializer) : undefined;
+            const isConst = ts.isVariableDeclarationList(node.parent) && (node.parent.flags & ts.NodeFlags.Const) !== 0;
+            if (isConst && init && (ts.isStringLiteral(init) || ts.isNoSubstitutionTemplateLiteral(init))) strings.set(node.name.text, init.text);
         }
         ts.forEachChild(node, visit);
     };
     visit(sf);
+    return { refs, decls, strings, memo: new Map() };
+}
+
+/** A property's key as text, a computed key a `const` of the file names (`[KEY]`) included. */
+function keyIn(name: ts.PropertyName | undefined, scope: FileScope): string | null {
+    const literal = keyOf(name);
+    if (literal !== null || !name || !ts.isComputedPropertyName(name) || !ts.isIdentifier(name.expression)) return literal;
+    return scope.strings.get(name.expression.text) ?? null;
+}
+
+/** A judgement carried one key down: through `include` / `select` / `omit` the model stays; through a relation it becomes the relation's. */
+function under(parent: Judgement, key: string | null): Judgement {
+    const step = (m: string): string | null => {
+        if (key === null) return null;
+        if (READ_SHAPE_KEYS.has(key) || key === 'omit') return m;
+        const type = fieldType(m, key);
+        return type !== undefined && SCHEMA.has(type) ? type : null;
+    };
+    return {
+        consumers: parent.consumers.map((c) => (c === null ? null : step(c))),
+        claims: parent.claims.map(step).filter((m): m is string => m !== null),
+    };
+}
+
+const joined = (claims: readonly string[], j: Judgement): Judgement => ({ consumers: j.consumers, claims: [...claims, ...j.claims] });
+
+/** Whether `node` is what an assignment writes to (`READ.comments = …`, `READ['x'] ??= …`). */
+function isAssignmentTarget(node: ts.Node): boolean {
+    const p = node.parent;
+    return ts.isBinaryExpression(p) && p.left === node && p.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && p.operatorToken.kind <= ts.SyntaxKind.LastAssignment;
+}
+
+/** Where a value is handed, past every wrapper that gives it back unchanged (the wrappers' types become claims). */
+function judgeExpression(e: ts.Node, scope: FileScope): Judgement {
+    const claims: string[] = [];
+    let at: ts.Node = e;
+    let up = e.parent;
+    while (up && wraps(up, at)) {
+        const type = wrapperType(up);
+        const named = type ? modelOfTypeName(type) : null;
+        if (named) claims.push(named);
+        at = up;
+        up = up.parent;
+    }
+    if (!up) return joined(claims, UNKNOWN);
+    if (ts.isPropertyAssignment(up) && up.initializer === at && ts.isObjectLiteralExpression(up.parent)) return joined(claims, under(judgeExpression(up.parent, scope), keyIn(up.name, scope)));
+    if (ts.isShorthandPropertyAssignment(up) && ts.isObjectLiteralExpression(up.parent)) return joined(claims, under(judgeExpression(up.parent, scope), up.name.text));
+    if (ts.isSpreadAssignment(up) && ts.isObjectLiteralExpression(up.parent)) return joined(claims, judgeExpression(up.parent, scope));
+    if (ts.isCallExpression(up) && up.arguments.some((a) => a === at)) return { consumers: [modelOfQuery(up)], claims };
+    if (ts.isVariableDeclaration(up) && up.initializer === at) return joined(claims, judgeVariable(up, scope));
+    return joined(claims, UNKNOWN);
+}
+
+/**
+ * Every place a constant is used: its annotation is a claim, and each use a consumer. An exported constant, one used
+ * nowhere, or a use that hands on a part of it (`READ.inner`) is a place the scanner cannot name; a write into it
+ * (`READ.comments = true`) hands it nowhere.
+ */
+function judgeVariable(decl: ts.VariableDeclaration, scope: FileScope): Judgement {
+    const memo = scope.memo.get(decl);
+    if (memo === 'pending') return UNKNOWN;
+    if (memo) return memo;
+    scope.memo.set(decl, 'pending');
+    const claims: string[] = [];
+    const consumers: Array<string | null> = [];
+    const named = decl.type ? modelOfTypeName(decl.type) : null;
+    if (named) claims.push(named);
+    const statement = decl.parent.parent;
+    if (ts.isVariableStatement(statement) && (ts.getModifiers(statement) ?? []).some((m) => m.kind === ts.SyntaxKind.ExportKeyword)) consumers.push(null);
+    if (!ts.isIdentifier(decl.name)) consumers.push(null);
+    else {
+        for (const ref of scope.refs.get(decl.name.text) ?? []) {
+            const p = ref.parent;
+            if (ts.isExportSpecifier(p) || ts.isExportAssignment(p)) consumers.push(null);
+            else if ((ts.isPropertyAccessExpression(p) || ts.isElementAccessExpression(p)) && p.expression === ref) {
+                if (!isAssignmentTarget(p)) consumers.push(null);
+            } else {
+                const j = judgeExpression(ref, scope);
+                consumers.push(...j.consumers);
+                claims.push(...j.claims);
+            }
+        }
+    }
+    const out: Judgement = { consumers, claims };
+    scope.memo.set(decl, out);
     return out;
 }
 
 /**
- * Prisma's fluent relation read: a relation called on a query's result, inline (`db.book.findUnique({ … }).comments()`)
- * or on a query stored first (`const q = db.book.findUnique(…); await q.comments()`).
+ * A read of relation field `field` reads one of the tables when ANY model the scanner can name for it — a consumer's
+ * or a type's claim — has that field to one of them (or has no such field: no query Prisma accepts, so it fails
+ * closed). It is no read only when every place the shape is handed names a model, and none of those models, nor any
+ * type on the way, has the field to one of the tables. Otherwise it is a read, and a field another model uses for
+ * something else says so, so the hit explains itself.
  */
-function fluentRelationRead(node: ts.CallExpression, names: Names, stored: ReadonlyMap<string, ts.CallExpression>): string | null {
+function relationHit(j: Judgement, field: string, names: Names, shown: string): string | null {
+    for (const m of [...j.claims, ...j.consumers.filter((c): c is string => c !== null)]) {
+        const type = fieldType(m, field);
+        if (type === undefined || names.tables.includes(type)) return shown;
+    }
+    if (j.consumers.length > 0 && j.consumers.every((c) => c !== null)) return null;
+    const homonyms = homonymsOf(field, names);
+    return homonyms.length === 0 ? shown : `${shown} (ambiguous: also ${homonyms.join(', ')})`;
+}
+
+/**
+ * The queries a file stores before reading them, by the name they are stored under: a declaration
+ * (`const q = db.book.findUnique(…)`), an assignment (`q = db.book.findUnique(…)`), and an alias of either
+ * (`const r = q`, `r = q`), to a fixed point.
+ */
+function storedQueries(sf: ts.SourceFile): Map<string, ts.CallExpression[]> {
+    const direct = new Map<string, ts.CallExpression[]>();
+    const aliases: Array<readonly [string, string]> = [];
+    const store = (name: string, value: ts.Expression) => {
+        const v = unwrap(value);
+        if (ts.isCallExpression(v) && FLUENT_METHODS.has(calleeName(v) ?? '')) direct.set(name, [...(direct.get(name) ?? []), v]);
+        else if (ts.isIdentifier(v)) aliases.push([name, v.text]);
+    };
+    const visit = (node: ts.Node) => {
+        if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) store(node.name.text, node.initializer);
+        if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isIdentifier(node.left)) store(node.left.text, node.right);
+        ts.forEachChild(node, visit);
+    };
+    visit(sf);
+    for (let grew = true; grew; ) {
+        grew = false;
+        for (const [to, from] of aliases) {
+            const have = direct.get(to) ?? [];
+            const add = (direct.get(from) ?? []).filter((q) => !have.includes(q));
+            if (add.length > 0) {
+                direct.set(to, [...have, ...add]);
+                grew = true;
+            }
+        }
+    }
+    return direct;
+}
+
+/** A member's name, written `.comments` or `['comments']` (or `[KEY]`, a `const` of the file). */
+function memberName(e: ts.Expression, scope: FileScope): string | null {
+    if (ts.isPropertyAccessExpression(e)) return e.name.text;
+    if (!ts.isElementAccessExpression(e)) return null;
+    const arg = e.argumentExpression;
+    if (ts.isStringLiteral(arg) || ts.isNoSubstitutionTemplateLiteral(arg)) return arg.text;
+    return ts.isIdentifier(arg) ? scope.strings.get(arg.text) ?? null : null;
+}
+
+/**
+ * Prisma's fluent relation read: a relation called on a query's result, inline (`db.book.findUnique({ … }).comments()`)
+ * or on a query stored first (`const q = db.book.findUnique(…); await q.comments()`, by assignment or through an alias).
+ */
+function fluentRelationRead(node: ts.CallExpression, names: Names, stored: ReadonlyMap<string, readonly ts.CallExpression[]>, scope: FileScope): string | null {
     const callee = node.expression;
-    if (!ts.isPropertyAccessExpression(callee) || !names.relations.includes(callee.name.text)) return null;
+    const field = memberName(callee, scope);
+    if (field === null || !names.relations.includes(field) || !(ts.isPropertyAccessExpression(callee) || ts.isElementAccessExpression(callee))) return null;
     const on = unwrap(callee.expression);
-    const query = ts.isCallExpression(on) ? on : ts.isIdentifier(on) ? stored.get(on.text) : undefined;
-    return query ? relationHit(modelOfQuery(query), callee.name.text, names, `.${callee.name.text}()`) : null;
+    const queries = ts.isCallExpression(on) ? [on] : ts.isIdentifier(on) ? stored.get(on.text) ?? [] : [];
+    return queries.length > 0 ? relationHit({ consumers: queries.map(modelOfQuery), claims: [] }, field, names, `.${field}()`) : null;
+}
+
+/**
+ * A relation field written INTO a shape after it was built (`const READ: Prisma.BookInclude = {}; READ.comments = true;`,
+ * the conditional include's idiom): a read when its value is `true`, `{}` or a nested read's arguments, or one the scanner
+ * cannot see into written to an object a Prisma type names or a query is handed; never `false` (or another value no
+ * shape takes), a plain object literal of other keys, or a write to a filter or a write (`where.comments = { some: {} }`).
+ * Judged by every place the shape it is written into is handed.
+ */
+function memberAssignmentRead(node: ts.BinaryExpression, names: Names, scope: FileScope): string | null {
+    if (!isAssignmentTarget(node.left) || !(ts.isPropertyAccessExpression(node.left) || ts.isElementAccessExpression(node.left))) return null;
+    const field = memberName(node.left, scope);
+    if (field === null || !names.relations.includes(field)) return null;
+    const target = unwrap(node.left.expression);
+    const targetKey = ts.isIdentifier(target) ? target.text : ts.isPropertyAccessExpression(target) ? target.name.text : null;
+    if (targetKey !== null && NOT_A_READ_KEYS.has(targetKey)) return null;
+    const value = unwrap(node.right);
+    if (isNoReadLiteral(value)) return null;
+    if (ts.isObjectLiteralExpression(value) && value.properties.length > 0 && !value.properties.some((p) => ts.isSpreadAssignment(p) || RELATION_READ_ARGS.has(keyOf(p.name) ?? ''))) return null;
+    const decls = ts.isIdentifier(target) ? scope.decls.get(target.text) ?? [] : [];
+    const each = decls.map((d) => judgeVariable(d, scope));
+    const judgement: Judgement = each.length > 0 ? { consumers: each.flatMap((j) => j.consumers), claims: each.flatMap((j) => j.claims) } : UNKNOWN;
+    // `true`, `{}` or a nested read's arguments say "read shape" by themselves; a value the scanner cannot see into
+    // (`row.thread = thread`) counts only where the object written to is shown to be one: a Prisma type names it, or it
+    // is handed to a query.
+    const plainRead = value.kind === ts.SyntaxKind.TrueKeyword || ts.isObjectLiteralExpression(value);
+    if (!plainRead && judgement.claims.length === 0 && !judgement.consumers.some((c) => c !== null)) return null;
+    return relationHit(judgement, field, names, `{${field}}`);
 }
 
 /**
@@ -339,17 +537,22 @@ export function namesIn(source: string, names: Names, fileName = 'x.ts'): string
     const sf = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, fileName.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
     const hits: string[] = [];
     const tableRe = new RegExp(`"(${names.tables.join('|')})"`);
+    const scope = fileScopeOf(sf);
     const stored = storedQueries(sf);
     const zod = zodBindings(sf);
     const visit = (node: ts.Node) => {
         if (ts.isIdentifier(node) && names.identifiers.includes(node.text)) hits.push(node.text);
-        if ((ts.isPropertyAssignment(node) || ts.isShorthandPropertyAssignment(node)) && names.relations.includes(keyOf(node.name) ?? '') && readsRelation(node, zod)) {
-            const field = keyOf(node.name) ?? '';
-            const hit = relationHit(ts.isObjectLiteralExpression(node.parent) ? modelOfShape(node.parent) : null, field, names, `{${field}}`);
+        if ((ts.isPropertyAssignment(node) || ts.isShorthandPropertyAssignment(node)) && names.relations.includes(keyIn(node.name, scope) ?? '') && readsRelation(node, zod)) {
+            const field = keyIn(node.name, scope) ?? '';
+            const hit = relationHit(ts.isObjectLiteralExpression(node.parent) ? judgeExpression(node.parent, scope) : UNKNOWN, field, names, `{${field}}`);
             if (hit) hits.push(hit);
         }
+        if (ts.isBinaryExpression(node)) {
+            const written = memberAssignmentRead(node, names, scope);
+            if (written) hits.push(written);
+        }
         if (ts.isCallExpression(node)) {
-            const fluent = fluentRelationRead(node, names, stored);
+            const fluent = fluentRelationRead(node, names, stored, scope);
             if (fluent) hits.push(fluent);
         }
         if (ts.isPropertyAccessExpression(node) && names.delegates.includes(node.name.text)) {
@@ -457,8 +660,9 @@ describe('the scanner sees what it should (planted sources)', () => {
         expect(namesIn('const READ = Prisma.validator<Prisma.BookInclude>()({ commentThreads: T });', COMMENT_NAMES)).toEqual(['{commentThreads}']);
         expect(namesIn('await db.book.findFirst({ include: Object.freeze({ comments: SHAPE }) });', COMMENT_NAMES)).toEqual(['{comments}']);
         expect(namesIn('const READ = Object.freeze({ comments: Object.freeze({ take: 5 }) });', COMMENT_NAMES)).toEqual(['{comments}']);
-        // ...and keeps the model a validator names, or the homonyms when nothing names one
-        expect(namesIn('const READ = Prisma.validator<Prisma.StoryThreadProposalInclude>()({ thread: true });', COMMENT_NAMES)).toEqual([]);
+        // ...and a validator's type can add a hit, never exempt one: only the query the shape reaches does
+        expect(namesIn('const READ = Prisma.validator<Prisma.StoryThreadProposalInclude>()({ thread: true });', COMMENT_NAMES)).toEqual([THREAD_IN_A_CONSTANT]);
+        expect(namesIn('const READ = Prisma.validator<Prisma.StoryThreadProposalInclude>()({ thread: true }); await db.storyThreadProposal.findMany({ include: READ });', COMMENT_NAMES)).toEqual([]);
         expect(namesIn('const READ = Prisma.validator<Prisma.CommentInclude>()({ thread: true });', COMMENT_NAMES)).toEqual(['{thread}']);
         expect(namesIn('const READ = Object.freeze({ thread: true });', COMMENT_NAMES)).toEqual([THREAD_IN_A_CONSTANT]);
         // any other call may hand its object to a query
@@ -484,16 +688,62 @@ describe('the scanner sees what it should (planted sources)', () => {
         expect(COMMENT_NAMES.relations).toContain('thread');
         expect(namesIn('await db.storyThreadProposal.findMany({ include: { thread: true } });', COMMENT_NAMES)).toEqual([]);
         expect(namesIn('await tx.storyThreadSceneLink.findMany({ select: { id: true, thread: { select: { kind: true } } } });', COMMENT_NAMES)).toEqual([]);
-        expect(namesIn('const READ = { thread: { select: { kind: true } } } satisfies Prisma.StoryThreadSceneLinkInclude;', COMMENT_NAMES)).toEqual([]);
+        expect(namesIn('const READ = { thread: { select: { kind: true } } } satisfies Prisma.StoryThreadSceneLinkInclude; await tx.storyThreadSceneLink.findMany({ include: READ });', COMMENT_NAMES)).toEqual([]);
         expect(namesIn('const q = db.storyThreadProposal.findUnique({ where: { id } }); await q.thread();', COMMENT_NAMES)).toEqual([]);
         // ...while the comment models' `thread` is a comment read, inline, nested, typed or fluent
         expect(namesIn('await db.notification.findMany({ include: { thread: true } });', COMMENT_NAMES)).toEqual(['{thread}']);
         expect(namesIn('await db.book.findFirst({ include: { comments: { include: { thread: true } } } });', COMMENT_NAMES)).toEqual(['{comments}', '{thread}']);
         expect(namesIn('const READ = { thread: true } satisfies Prisma.CommentInclude;', COMMENT_NAMES)).toEqual(['{thread}']);
         expect(namesIn('await db.notification.findUnique({ where: { id } }).thread();', COMMENT_NAMES)).toEqual(['.thread()']);
-        // ...and an untyped constant names the homonyms, so the hit explains itself
+        // ...and a constant used nowhere the scanner can name (or typed, and used nowhere) names the homonyms, so the
+        // hit explains itself
         expect(namesIn('const READ = { thread: true };', COMMENT_NAMES)).toEqual([THREAD_IN_A_CONSTANT]);
+        expect(namesIn('const READ = { thread: { select: { kind: true } } } satisfies Prisma.StoryThreadSceneLinkInclude;', COMMENT_NAMES)).toEqual([THREAD_IN_A_CONSTANT]);
         // a field the query's model does not have fails closed
         expect(namesIn('await db.book.findMany({ include: { thread: true } });', COMMENT_NAMES)).toEqual(['{thread}']);
+    });
+
+    it('never lets a type on the way exempt a homonym the query reads as a comment (round 3 of the review)', () => {
+        // TypeScript accepts each of these: a StoryThread include is structurally a Notification include
+        expect(namesIn('await db.notification.findMany({ include: { thread: true } satisfies Prisma.StoryThreadProposalInclude });', COMMENT_NAMES)).toEqual(['{thread}']);
+        expect(namesIn('await db.notification.findMany({ include: Prisma.validator<Prisma.StoryThreadSceneLinkInclude>()({ thread: true }) });', COMMENT_NAMES)).toEqual(['{thread}']);
+        expect(namesIn('const READ = { thread: true } satisfies Prisma.StoryThreadProposalInclude; await db.notification.findMany({ include: READ });', COMMENT_NAMES)).toEqual(['{thread}']);
+        expect(namesIn('const READ: Prisma.StoryThreadProposalInclude = { thread: true }; await db.notification.findMany({ include: READ });', COMMENT_NAMES)).toEqual(['{thread}']);
+        expect(namesIn('const READ = { thread: true } as Prisma.StoryThreadProposalInclude; const ARGS = { include: READ }; await db.notification.findFirst(ARGS);', COMMENT_NAMES)).toEqual(['{thread}']);
+        expect(namesIn('const READ = { thread: true } satisfies Prisma.StoryThreadProposalInclude; await db.notification.findMany({ include: { ...READ } });', COMMENT_NAMES)).toEqual(['{thread}']);
+        // a constant is no read only when every use is a query whose model's field is the other one
+        expect(namesIn('const READ = { thread: true } satisfies Prisma.StoryThreadProposalInclude; await db.storyThreadProposal.findMany({ include: READ }); await tx.storyThreadProposal.findFirst({ include: READ });', COMMENT_NAMES)).toEqual([]);
+        expect(namesIn('const READ = { thread: true }; const ARGS = { where: {}, include: READ }; await db.storyThreadProposal.findMany(ARGS);', COMMENT_NAMES)).toEqual([]);
+        expect(namesIn('const READ = { thread: true }; await db.storyThreadProposal.findMany({ include: READ }); await db.notification.findMany({ include: READ });', COMMENT_NAMES)).toEqual(['{thread}']);
+        expect(namesIn('const READ = { thread: true }; await db.storyThreadProposal.findMany({ include: READ }); helper(READ);', COMMENT_NAMES)).toEqual([THREAD_IN_A_CONSTANT]);
+        expect(namesIn('export const READ = { thread: true }; await db.storyThreadProposal.findMany({ include: READ });', COMMENT_NAMES)).toEqual([THREAD_IN_A_CONSTANT]);
+        expect(namesIn('const READ = { thread: true }; await db.storyThreadProposal.findMany({ include: READ }); export { READ as SHAPE };', COMMENT_NAMES)).toEqual([THREAD_IN_A_CONSTANT]);
+        expect(namesIn('const READ = { thread: true }; await db.storyThreadProposal.findMany({ include: READ.thread ? READ : {} });', COMMENT_NAMES)).toEqual([THREAD_IN_A_CONSTANT]);
+    });
+
+    it('finds the fluent read on a query stored by an assignment or through an alias (round 3 of the review)', () => {
+        expect(namesIn('let q; q = db.book.findUnique({ where: { id } }); await q.comments();', COMMENT_NAMES)).toEqual(['.comments()']);
+        expect(namesIn('const q = db.book.findUnique({ where: { id } }); const r = q; await r.comments();', COMMENT_NAMES)).toEqual(['.comments()']);
+        expect(namesIn('let r; const q = db.book.findUnique({ where: { id } }); const s = r; r = (q as Q); await s.commentThreads({ take: 5 });', COMMENT_NAMES)).toEqual(['.commentThreads()']);
+        expect(namesIn("const q = db.book.findUnique({ where: { id } }); await q['comments']();", COMMENT_NAMES)).toEqual(['.comments()']);
+        // a stored query of a model whose `thread` is StoryThread is no comment read, unless the name is also given another
+        expect(namesIn('const q = db.storyThreadProposal.findUnique({ where: { id } }); const r = q; await r.thread();', COMMENT_NAMES)).toEqual([]);
+        expect(namesIn('let q = db.storyThreadProposal.findUnique({ where: { id } }); q = db.notification.findUnique({ where: { id } }); await q.thread();', COMMENT_NAMES)).toEqual(['.thread()']);
+    });
+
+    it('finds a field written into a shape after it was built, and a computed key a const names (round 3 of the review)', () => {
+        expect(namesIn('const READ: Prisma.BookInclude = {}; READ.comments = true; await db.book.findFirst({ include: READ });', COMMENT_NAMES)).toEqual(['{comments}']);
+        expect(namesIn("const READ = {} as Prisma.BookInclude; READ['commentThreads'] = { take: 5 };", COMMENT_NAMES)).toEqual(['{commentThreads}']);
+        expect(namesIn('const include: Prisma.BookInclude = {}; if (x) include.comments = SHAPE; await db.book.findMany({ include });', COMMENT_NAMES)).toEqual(['{comments}']);
+        expect(namesIn('const READ = {}; READ.comments = BOUNDED; await db.book.findMany({ include: READ });', COMMENT_NAMES)).toEqual(['{comments}']);
+        expect(namesIn('const READ = {}; READ.thread = true; await db.notification.findMany({ include: READ });', COMMENT_NAMES)).toEqual(['{thread}']);
+        expect(namesIn('const READ: Prisma.StoryThreadProposalInclude = {}; READ.thread = true; await db.notification.findMany({ include: READ });', COMMENT_NAMES)).toEqual(['{thread}']);
+        expect(namesIn("const KEY = 'comments'; const READ = { [KEY]: true };", COMMENT_NAMES)).toEqual(['{comments}']);
+        expect(namesIn("const KEY = 'commentThreads'; const q = db.book.findUnique({ where: { id } }); await q[KEY]();", COMMENT_NAMES)).toEqual(['.commentThreads()']);
+        // `false`, a filter's or a write's object, StoryThread's own `thread`, and a plain object's field are no read
+        expect(namesIn('const READ: Prisma.BookInclude = {}; READ.comments = false;', COMMENT_NAMES)).toEqual([]);
+        expect(namesIn('const where: Prisma.BookWhereInput = {}; where.comments = { some: {} }; args.data.comments = X;', COMMENT_NAMES)).toEqual([]);
+        expect(namesIn('const READ: Prisma.StoryThreadProposalInclude = {}; READ.thread = true; await db.storyThreadProposal.findMany({ include: READ });', COMMENT_NAMES)).toEqual([]);
+        expect(namesIn('const result = { id }; result.thread = thread; row.comment = text; return result;', COMMENT_NAMES)).toEqual([]);
     });
 });

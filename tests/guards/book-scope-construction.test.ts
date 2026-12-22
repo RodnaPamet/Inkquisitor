@@ -110,7 +110,9 @@ const MODULE_TOP_LEVEL = '<module top level>';
 
 /**
  * The top-level declarations of a module that lead to one of `fns`: the listed functions, and every top-level function
- * or `const` of the same file that names one of them (a call, or the function handed on as a value), to a fixed point.
+ * or `const` of the same file (each name a destructuring binds included) that names one of them (a call, or the
+ * function handed on as a value), and every alias an export gives one, to a fixed point; two declarations of one name
+ * carry what both name, in either order.
  * Code at the module's top level that names one counts as `MODULE_TOP_LEVEL` (it would run on import), and so does the
  * module's DEFAULT export, in every spelling (`export default job`, `export { job as default }`,
  * `export default function job(…)`): an importer names a default as it likes, so the job's name need never appear in
@@ -128,16 +130,22 @@ export function sameFileCarriers(source: string, fns: readonly string[], fileNam
         return out;
     };
     const declared = new Map<string, Set<string>>();
+    // Every declaration ADDS to what its name carries (review of round 3): a function declared after an alias export of
+    // the same name (`export { job as startNow }` … `function startNow() {}`) must not erase what the alias carries.
+    const carry = (holder: string, refs: Iterable<string>) => {
+        const into = declared.get(holder) ?? new Set<string>();
+        for (const r of refs) into.add(r);
+        declared.set(holder, into);
+    };
+    // Every name a declaration binds: `const go = …`, and each name of a destructuring (`const { go, run: [later] } = …`).
+    const bound = (name: ts.BindingName): string[] =>
+        ts.isIdentifier(name) ? [name.text] : name.elements.flatMap((el) => (ts.isOmittedExpression(el) ? [] : bound(el.name)));
     const isDefault = (st: ts.Statement): boolean => (ts.canHaveModifiers(st) ? ts.getModifiers(st) ?? [] : []).some((m) => m.kind === ts.SyntaxKind.DefaultKeyword);
     for (const st of sf.statements) {
         if ((ts.isFunctionDeclaration(st) || ts.isClassDeclaration(st)) && st.name) {
-            declared.set(st.name.text, names(st));
+            carry(st.name.text, names(st));
             // `export default function job(…)` (round 3): the module's top level carries it, as for `export default job`.
-            if (isDefault(st)) {
-                const top = declared.get(MODULE_TOP_LEVEL) ?? new Set<string>();
-                top.add(st.name.text);
-                declared.set(MODULE_TOP_LEVEL, top);
-            }
+            if (isDefault(st)) carry(MODULE_TOP_LEVEL, [st.name.text]);
         } else if (ts.isExportDeclaration(st)) {
             // `export { job }` names, it runs nothing: its importers are judged by name. But an ALIAS is a new name for
             // it (`export { job as startNow }`, round 2), which an importer spells and the job's name never appears in:
@@ -148,18 +156,13 @@ export function sameFileCarriers(source: string, fns: readonly string[], fileNam
                 const local = (spec.propertyName ?? spec.name).text;
                 const exported = spec.name.text;
                 if (exported === local) continue;
-                const holder = exported === 'default' ? MODULE_TOP_LEVEL : exported;
-                const refs = declared.get(holder) ?? new Set<string>();
-                refs.add(local);
-                declared.set(holder, refs);
+                carry(exported === 'default' ? MODULE_TOP_LEVEL : exported, [local]);
             }
-        }
-        else if (ts.isVariableStatement(st)) {
-            for (const d of st.declarationList.declarations) if (ts.isIdentifier(d.name)) declared.set(d.name.text, d.initializer ? names(d.initializer) : new Set());
+        } else if (ts.isVariableStatement(st)) {
+            // A destructured binding carries whatever its initializer names (`const { go } = { go: job }`), as a plain one does.
+            for (const d of st.declarationList.declarations) for (const name of bound(d.name)) carry(name, d.initializer ? names(d.initializer) : []);
         } else if (!ts.isImportDeclaration(st) && !ts.isTypeAliasDeclaration(st) && !ts.isInterfaceDeclaration(st)) {
-            const top = declared.get(MODULE_TOP_LEVEL) ?? new Set<string>();
-            for (const n of names(st)) top.add(n);
-            declared.set(MODULE_TOP_LEVEL, top);
+            carry(MODULE_TOP_LEVEL, names(st));
         }
     }
     const carriers = new Set(fns);
@@ -235,4 +238,17 @@ it('a default export in every spelling is the module\'s top level when it carrie
     expect(sameFileCarriers('function job(p) { return jobScope(p); }\nexport default job;', ['job'])).toEqual([MODULE_TOP_LEVEL, 'job'].sort());
     // ...and a default that carries nothing, or a plain named export of the job, adds no top level
     expect(sameFileCarriers('export function job(p) { return jobScope(p); }\nexport default function other() { return 2; }', ['job'])).toEqual(['job']);
+});
+
+it('every declaration adds to what its name carries, whatever the order, and a destructured export carries its initializer (planted sources, review of round 3)', () => {
+    const job = 'function executeStressTest(p) { return jobScope(p); }';
+    const aliasFirst = `${job}\nexport { executeStressTest as startNow };\nfunction startNow() { return 1; }`;
+    const aliasLast = `${job}\nfunction startNow() { return 1; }\nexport { executeStressTest as startNow };`;
+    expect(sameFileCarriers(aliasFirst, ['executeStressTest'])).toEqual(['executeStressTest', 'startNow']);
+    expect(sameFileCarriers(aliasLast, ['executeStressTest'])).toEqual(['executeStressTest', 'startNow']);
+    // each name a destructuring binds, of any shape, carries every name its initializer holds (as a plain binding does)
+    expect(sameFileCarriers(`${job}\nexport const { go } = { go: executeStressTest };`, ['executeStressTest'])).toEqual(['executeStressTest', 'go']);
+    expect(sameFileCarriers(`${job}\nexport const [first, { run: later }] = [executeStressTest, { run: executeStressTest }];`, ['executeStressTest'])).toEqual(['executeStressTest', 'first', 'later']);
+    // ...and one whose initializer names no carrier carries nothing
+    expect(sameFileCarriers(`${job}\nexport const { a, b } = { a: 1, b: other };`, ['executeStressTest'])).toEqual(['executeStressTest']);
 });
