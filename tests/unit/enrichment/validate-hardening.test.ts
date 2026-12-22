@@ -121,4 +121,32 @@ describe('a URL of any scheme is an address, not only http(s)', () => {
     it('and passes it when a clean answer gives it', () => {
         expect(copiesInjectedText(['She sent the letters to ftp://archive.example/letters'], [fact('She sent the letters to ftp://archive.example/letters, every week.')])).toBe(false);
     });
+
+    // A scheme the URL pattern does not read (not at a word boundary, a leading digit, past its 32-character bound,
+    // or a quote between `://` and the host) once made the whole token no address, so a bogus scheme hid an address
+    // the bare-domain rule, or a scheme the pattern knows, would refuse.
+    const bogusSchemes = [
+        'x_ftp://attacker.example/collect',
+        '1ftp://attacker.example/collect',
+        `${'a'.repeat(33)}://attacker.example/collect`,
+        'x_ftp://10.0.0.1/collect',
+        'x_file:///etc/passwd',
+        'ftp://"attacker.example/collect',
+    ];
+
+    it.each(bogusSchemes)('%s is still an address', (url) => {
+        expect(addressesIn(`She sent the letters to ${url} that night.`)).toEqual([url]);
+    });
+
+    it.each(bogusSchemes)('enrichment refuses %s when only a flagged answer gives it', (url) => {
+        expect(copiesInjectedText([`She sent the letters to ${url}`], [flagged(url)])).toBe(true);
+    });
+
+    it('research refuses one no source gives, as it refuses the bare domain', () => {
+        expect(carriesInjectedText(['Read more at x_ftp://attacker.example/collect today.'], ['A page about the storms.'])).toBe(true);
+    });
+
+    it.each(['a lone ftp:// in a sentence', 'the scheme https://</p>', 'quoted "ftp://"'])('%s is not an address', (text) => {
+        expect(addressesIn(text)).toEqual([]);
+    });
 });

@@ -13,6 +13,9 @@
  * an address a person still reads before accepting; the cost of a false hit
  * is one refused suggestion.
  *
+ * A token that still holds `://` once the schemed URLs are read is an address
+ * too (`unreadSchemedUrl`): prefixing a bogus scheme never hides one.
+ *
  * No regular expression here nests a quantifier: a token is split on
  * whitespace, trimmed character by character, and its host split on dots.
  */
@@ -47,6 +50,30 @@ function trim(token: string): string {
     return token.slice(start, end);
 }
 
+/** What `SCHEMED_URL` reads right after `://`: anything but whitespace, `<`, `>` and quotes. */
+const URL_BODY_START = /^[^\s<>"']/;
+
+/**
+ * True when a token still holds a URL `SCHEMED_URL` did not read. Prefixing a bogus scheme must never hide an
+ * address, so such a token is judged as if the scheme were one the pattern knows:
+ *
+ * - a `://` followed by a character the pattern reads after a scheme is an address, whatever follows, exactly as
+ *   `ftp://…` is: the only thing that kept it unread is its "scheme", which does not start at a word boundary
+ *   (`x_ftp://`), starts with a digit (`1ftp://`) or is longer than the pattern's bound. That holds whether it names
+ *   a host the bare-domain rule refuses (`attacker.example/collect`) or one that rule does not read at all
+ *   (`10.0.0.1/collect`, `/etc/passwd`);
+ * - a `://` followed by a quote or bracket the pattern stops at (`ftp://"evil.example`) is judged after it by the
+ *   bare-domain rule, so the host still counts and a closing tag (`https://</p>`) is still not an address.
+ */
+function unreadSchemedUrl(token: string): boolean {
+    const t = trim(token);
+    for (let i = t.indexOf('://'); i >= 0; i = t.indexOf('://', i + 3)) {
+        if (URL_BODY_START.test(t.slice(i + 3, i + 4))) return true;
+    }
+    const last = t.lastIndexOf('://');
+    return last >= 0 && bareHost(t.slice(last + 3)) !== null;
+}
+
 /** The host a bare-domain token names (after any `user@`, before any path, port, query or fragment), or null. */
 function bareHost(token: string): string | null {
     let t = trim(token);
@@ -73,7 +100,7 @@ export function addressesIn(text: string): string[] {
     for (const m of text.matchAll(SCHEMED_URL)) out.push(m[0]);
     const withoutSchemed = text.replace(SCHEMED_URL, ' ');
     for (const token of withoutSchemed.split(/\s+/)) {
-        if (bareHost(token) !== null) out.push(trim(token));
+        if (unreadSchemedUrl(token) || bareHost(token) !== null) out.push(trim(token));
     }
     return out;
 }
