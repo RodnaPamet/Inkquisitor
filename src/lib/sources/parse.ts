@@ -22,17 +22,18 @@
  *
  * Anything else is refused `SOURCE_TYPE`.
  *
- * BOUNDS. A ZIP is read ONLY through `readZip` (counts, sizes, ratio, names,
- * the local header against the central directory: a zip bomb is refused
- * `SOURCE_ARCHIVE_REFUSED`). EVERY entry of a DOCX or an EPUB — whatever its
+ * BOUNDS. A ZIP is read ONLY through `readZipPaced` (`readZip`'s counts, sizes,
+ * ratio, names, the local header against the central directory: a zip bomb is
+ * refused `SOURCE_ARCHIVE_REFUSED`). EVERY entry of a DOCX or an EPUB — whatever its
  * name, since mammoth follows the package's relationships to a part of any
  * name — is refused when it declares an entity (`<!ENTITY`, a parameter entity
  * included: entity expansion is how a small XML file becomes a huge one), in
  * UTF-8 or UTF-16, `SOURCE_XML_REFUSED`; a DOCX entry whose DOCTYPE has an
  * internal subset or names an external DTD (no Word part has either), or that
  * holds a second DOCTYPE (well-formed XML holds one at most), is refused the
- * same. Mammoth is handed a ZIP REBUILT from the entries `readZip`
- * accepted, so it reads nothing that was not checked, and it never inlines an
+ * same. Mammoth is handed the ENTRIES `readZipPaced` accepted and this scan
+ * passed, moved to its worker as its package (never an archive rebuilt for it),
+ * so it reads nothing that was not checked, and it never inlines an
  * image (a photo is not text, and as a data URI it would count against the
  * text bound). Mammoth and the PDF reader each run in a bounded worker thread
  * (`parse-worker.ts`: a deadline, a heap limit, the worker's memory watched,
@@ -43,21 +44,28 @@
  *
  * THE REQUEST'S THREAD. The whole read of an upload holds a parse slot
  * (`withParseSlot`), taken before anything is inflated, copied or decoded, so
- * at most `PARSE_WORKERS_MAX` uploads are decoded in the process at once; a
- * further `PARSE_WAITING_MAX` wait holding nothing but their bytes, and one
- * more is refused at once with a 429 `SOURCE_READER_BUSY`. A document's blocks
- * (an EPUB's XHTML, a text's lines, the HTML mammoth hands back, a PDF's pages)
- * are read in slices of `BLOCK_SLICE_CHARS`, the event loop turning between
- * them, and counted as they are read.
+ * at most `PARSE_WORKERS_MAX` PDF, DOCX or EPUB uploads are decoded in the
+ * process at once; a further `PARSE_WAITING_MAX` wait holding nothing but their
+ * bytes, and one more is refused at once with a 429 `SOURCE_READER_BUSY`. A
+ * plain text or Markdown read takes a slot of its own small pool
+ * (`TEXT_READS_MAX`), never one behind those (the A-40 review). An archive is
+ * inflated off this thread or a slice at a time (`readZipPaced`), and scanned a
+ * `SCAN_SLICE_BYTES` slice at a time, with no copy of an entry made for the scan
+ * (the A-41 review: the scan's lower-cased copies and its NUL strip were 1.5 s
+ * of one synchronous span). A document's blocks (an EPUB's XHTML, a text's
+ * lines, the HTML mammoth hands back, a PDF's pages) are read in slices of
+ * `BLOCK_SLICE_CHARS`, the event loop turning between them, and counted as they
+ * are read. Each upload is admitted before its first byte is read
+ * (`upload-admission.ts`: one a workspace, a few a process).
  */
 import { Parser } from 'htmlparser2';
-import { readZip, writeZip, ZipRefusal, type ZipLimits } from '@/lib/archive/zip';
-import { RateLimitedError } from '@/lib/errors/types';
+import { readZipPaced, ZipRefusal, type ZipLimits } from '@/lib/archive/zip';
 import { htmlNestingWithin } from '@/lib/security/html-nesting';
 import { HtmlBlockReader, HtmlNestingTooDeep, normaliseLineBreaks, TextBlockReader, type DocBlock } from './document';
 import { DOCX_TEXT_LIMITS, readDocxHtml, type DocxHtmlResult } from './docx-text';
-import { ParseSlotRefusal, withParseSlot, type ParseSlot } from './parse-worker';
+import { ParseSlotRefusal, withParseSlot, type ParseSlot, type ParseSlotPool } from './parse-worker';
 import { PDF_TEXT_LIMITS, readPdfText, type PdfTextResult } from './pdf-text';
+import { sourceReaderBusy } from './upload-admission';
 import { SOURCE_TEXT_MAX_CHARS, type SourceFormat, type SourceRefusalReason } from './vocabulary';
 
 export class SourceRefusal extends Error {
@@ -93,8 +101,8 @@ export const BLOCK_SLICE_CHARS = 64 * 1024;
  * One read of an upload: the wait for a parse slot and the reading, under the readers' own deadline (`withParseSlot`).
  */
 export const PARSE_DEADLINE_MS = Math.max(DOCX_TEXT_LIMITS.timeoutMs, PDF_TEXT_LIMITS.timeoutMs);
-/** What a `SOURCE_READER_BUSY` 429 tells the client to wait, in seconds (`Retry-After`): about one read's worth. */
-export const READER_BUSY_RETRY_AFTER_SECONDS = 10;
+/** What a `SOURCE_READER_BUSY` 429 tells the client to wait (`upload-admission.ts` refuses with the same). */
+export { READER_BUSY_RETRY_AFTER_SECONDS } from './upload-admission';
 /**
  * The EPUB's container and package (OPF) documents, at most: a real OPF of `EPUB_SPINE_MAX` documents is
  * well under a megabyte, and every element of it is collected, so a 40 MB one would be half a gigabyte of
@@ -110,8 +118,12 @@ export interface ParsedSource {
 export interface ParseDeps {
     /** The PDF reader (tests: a fake; omitted: the bounded worker). */
     readPdf?: (bytes: Uint8Array) => Promise<PdfTextResult>;
-    /** The DOCX reader over the rebuilt ZIP (tests: a fake; omitted: mammoth in the bounded worker). */
-    readDocx?: (zip: Uint8Array) => Promise<DocxHtmlResult>;
+    /**
+     * The DOCX reader over the checked entries (tests: a fake; omitted: mammoth in the bounded worker). It takes what it
+     * needs of them before its first `await`, as the real reader does (it moves them to its worker): the map is cleared
+     * as soon as the call returns.
+     */
+    readDocx?: (entries: ReadonlyMap<string, Uint8Array>) => Promise<DocxHtmlResult>;
 }
 
 const ZIP_MAGIC = [0x50, 0x4b, 0x03, 0x04];
@@ -144,37 +156,113 @@ function textOfEntry(entries: ReadonlyMap<string, Uint8Array>, name: string): st
 
 /** How far past `<!DOCTYPE` its declaration is read for an internal subset or an external identifier. */
 const DOCTYPE_WINDOW = 1_024;
+/** Bytes of an archive's entries scanned between two turns of the event loop. */
+export const SCAN_SLICE_BYTES = 1024 * 1024;
+
+const ENTITY_MARK = Uint8Array.from('<!entity', (c) => c.charCodeAt(0));
+const DOCTYPE_MARK = Uint8Array.from('<!doctype', (c) => c.charCodeAt(0));
+const LT = 0x3c;
 
 /**
- * A DOCTYPE with an internal subset (`[`) or an external DTD (`SYSTEM` / `PUBLIC`); `<!DOCTYPE html>` alone is neither.
- * Scanned with indexOf, never a backtracking pattern. Only the FIRST declaration is read: well-formed XML holds at most
- * one (and no Word part holds even one), so a second is refused rather than read. Reading each was a kilobyte of work
- * per nine bytes of input, seconds of the request's thread for a small archive of entries that repeat it (A-41); this is
- * two forward scans of the entry at most, whatever it holds.
+ * A DOCTYPE with an internal subset (`[`) or an external DTD (`SYSTEM` / `PUBLIC`) in the window after the first
+ * `<!DOCTYPE` (Latin-1, lower case); `<!DOCTYPE html>` alone is neither. Only the FIRST declaration is read: well-formed
+ * XML holds at most one (and no Word part holds even one), so a second is refused rather than read (A-41).
  */
-function declaresDtd(lower: string): boolean {
-    const at = lower.indexOf('<!doctype');
-    if (at < 0) return false;
-    if (lower.indexOf('<!doctype', at + 9) >= 0) return true;
-    const window = lower.slice(at + 9, at + 9 + DOCTYPE_WINDOW);
-    const end = window.indexOf('>');
-    const decl = end >= 0 ? window.slice(0, end) : window;
+function windowDeclaresDtd(window: readonly number[]): boolean {
+    const text = Buffer.from(window).toString('latin1').toLowerCase();
+    const end = text.indexOf('>');
+    const decl = end >= 0 ? text.slice(0, end) : text;
     return decl.includes('[') || /\b(?:system|public)\b/.test(decl);
 }
 
 /**
- * Refuse an archive any entry of which declares an XML entity (or, with `dtd`, carries a DOCTYPE with an
- * internal subset or an external DTD). Every entry, whatever its name: a reader that follows the package's
+ * Refuse an archive any entry of which declares an XML entity (or, with `dtd`, carries a DOCTYPE with an internal
+ * subset or an external DTD, or a second DOCTYPE). Every entry, whatever its name: a reader that follows the package's
  * relationships parses a part of any name as XML.
+ *
+ * The markers are found in the bytes themselves, read as Latin-1 would read them (so whatever the encoding claims),
+ * case-folded as ASCII, both as they are and with their NULs skipped (a UTF-16 document's ASCII markup reads as ASCII
+ * that way), by three small state machines over one pass: no copy of an entry is made, and the event loop turns after
+ * every `SCAN_SLICE_BYTES` (the A-41 review: two 40 MiB entries' Latin-1 strings, their lower-cased copies and a regex
+ * NUL strip held the request's thread for 1.5 s). An entity marker found with the NULs skipped is found in either
+ * reading, so one machine answers both; the DOCTYPE rule is judged on each reading, from the `DOCTYPE_WINDOW` bytes of
+ * that reading after its first match. Each marker starts with `<` and holds no second `<`, so a mismatch falls back to
+ * the start (or, on a `<`, one byte in), and while no machine is part-way the scan jumps to the next `<` by the native
+ * search.
  */
-function assertNoEntityDeclarations(entries: ReadonlyMap<string, Uint8Array>, refuse: { dtd: boolean }): void {
-    for (const data of entries.values()) {
-        // Latin-1 keeps every byte one character, so the marker is found whatever the encoding claims;
-        // without its NULs, a UTF-16 document's ASCII markup reads as ASCII too.
-        const latin1 = Buffer.from(data.buffer, data.byteOffset, data.byteLength).toString('latin1').toLowerCase();
-        for (const text of latin1.includes('\u0000') ? [latin1, latin1.replace(/\u0000/g, '')] : [latin1]) {
-            if (text.includes('<!entity') || (refuse.dtd && declaresDtd(text))) throw new SourceRefusal('SOURCE_XML_REFUSED');
+async function assertNoEntityDeclarations(entries: ReadonlyMap<string, Uint8Array>, refuse: { dtd: boolean }, turn: () => Promise<void>): Promise<void> {
+    const entity = ENTITY_MARK;
+    const doctype = DOCTYPE_MARK;
+    let untilTurn = SCAN_SLICE_BYTES;
+    for (const entry of entries.values()) {
+        const data = Buffer.from(entry.buffer, entry.byteOffset, entry.byteLength);
+        const n = data.length;
+        // Each machine's progress through its marker: the entity with NULs skipped, the DOCTYPE as read and with NULs skipped.
+        let e = 0;
+        let dp = 0;
+        let ds = 0;
+        let plainCount = 0;
+        let strippedCount = 0;
+        const plainWindow: number[] = [];
+        const strippedWindow: number[] = [];
+        let plainOpen = false;
+        let strippedOpen = false;
+        let i = 0;
+        while (i < n) {
+            if (e === 0 && dp === 0 && ds === 0 && !plainOpen && !strippedOpen) {
+                // Nothing part-way: the next `<`, searched no further than this slice's end, so the native search is
+                // sliced like the rest.
+                const end = Math.min(n, i + untilTurn);
+                const found = data.subarray(i, end).indexOf(LT);
+                const to = found < 0 ? end : i + found;
+                untilTurn -= to - i;
+                i = to;
+                if (untilTurn <= 0) {
+                    untilTurn = SCAN_SLICE_BYTES;
+                    await turn();
+                }
+                if (found < 0) continue;
+            }
+            const byte = data[i];
+            if (plainOpen) {
+                plainWindow.push(byte);
+                plainOpen = plainWindow.length < DOCTYPE_WINDOW;
+            }
+            if (strippedOpen && byte !== 0) {
+                strippedWindow.push(byte);
+                strippedOpen = strippedWindow.length < DOCTYPE_WINDOW;
+            }
+            const b = byte >= 0x41 && byte <= 0x5a ? byte + 0x20 : byte;
+            if (byte !== 0) {
+                if (b === entity[e]) {
+                    if (++e === entity.length) throw new SourceRefusal('SOURCE_XML_REFUSED');
+                } else e = b === LT ? 1 : 0;
+            }
+            if (refuse.dtd) {
+                if (b === doctype[dp]) {
+                    if (++dp === doctype.length) {
+                        dp = 0;
+                        if (++plainCount > 1) throw new SourceRefusal('SOURCE_XML_REFUSED');
+                        plainOpen = true;
+                    }
+                } else dp = b === LT ? 1 : 0;
+                if (byte !== 0) {
+                    if (b === doctype[ds]) {
+                        if (++ds === doctype.length) {
+                            ds = 0;
+                            if (++strippedCount > 1) throw new SourceRefusal('SOURCE_XML_REFUSED');
+                            strippedOpen = true;
+                        }
+                    } else ds = b === LT ? 1 : 0;
+                }
+            }
+            i++;
+            if (--untilTurn <= 0) {
+                untilTurn = SCAN_SLICE_BYTES;
+                await turn();
+            }
         }
+        if ((plainCount === 1 && windowDeclaresDtd(plainWindow)) || (strippedCount === 1 && windowDeclaresDtd(strippedWindow))) throw new SourceRefusal('SOURCE_XML_REFUSED');
     }
 }
 
@@ -182,9 +270,9 @@ function assertTextBound(text: string): void {
     if (text.length > SOURCE_TEXT_MAX_CHARS) throw new SourceRefusal('SOURCE_TOO_LONG');
 }
 
-/** The reader is busy: every parse slot held and `PARSE_WAITING_MAX` waiting. A 429 with `Retry-After`, never a 400. */
-function readerBusy(): RateLimitedError {
-    return new RateLimitedError('The file reader is busy. Try again in a moment.', { reason: 'SOURCE_READER_BUSY', retryAfterSeconds: READER_BUSY_RETRY_AFTER_SECONDS });
+/** The reader is busy: every slot of its pool held and its waiting places taken. A 429 with `Retry-After`, never a 400. */
+function readerBusy(): Error {
+    return sourceReaderBusy();
 }
 
 /** A reader's refusal, the busy one as the 429 it is. */
@@ -262,9 +350,9 @@ async function textBlocksInSlices(text: string, markdown: boolean, before: numbe
     return blocks;
 }
 
-function readZipOrRefuse(bytes: Uint8Array): Map<string, Uint8Array> {
+async function readZipOrRefuse(bytes: Uint8Array, turn: () => Promise<void>): Promise<Map<string, Uint8Array>> {
     try {
-        return readZip(bytes, SOURCE_ZIP_LIMITS);
+        return await readZipPaced(bytes, SOURCE_ZIP_LIMITS, turn);
     } catch (err) {
         if (err instanceof ZipRefusal) throw new SourceRefusal('SOURCE_ARCHIVE_REFUSED', err.reason);
         throw err;
@@ -307,14 +395,14 @@ function decodeURIComponentSafe(s: string): string | null {
 }
 
 async function parseDocx(entries: Map<string, Uint8Array>, deps: ParseDeps, slot: ParseSlot, pacer: Pacer): Promise<DocBlock[]> {
-    assertNoEntityDeclarations(entries, { dtd: true });
-    // Mammoth reads the ZIP rebuilt from what `readZip` accepted, in the bounded worker (`docx-text.ts`), never on this thread.
-    // Rebuilt STORED: deflating it again was the request's thread held for seconds, for an archive nobody keeps (A-42).
-    const zip = writeZip(entries, { store: true });
-    // The entries are in the archive now: let them go before the worker runs, and hand the archive itself over rather
-    // than a copy of it, so the web process holds neither while mammoth reads (A-40).
+    await assertNoEntityDeclarations(entries, { dtd: true }, nextTurn);
+    // Mammoth reads the checked entries themselves, in the bounded worker (`docx-text.ts`), never on this thread and never
+    // through an archive rebuilt for it (the A-42 review). They are MOVED to the worker, so the web process holds none of
+    // them while mammoth reads (A-40, and the review of the budget: a cleared map left them to a collection nothing
+    // forced, beside the worker); the map is cleared after, so nothing here reads a moved entry.
+    const read = deps.readDocx ? deps.readDocx(entries) : readDocxHtml(entries, DOCX_TEXT_LIMITS, { transfer: true, slot });
     entries.clear();
-    const result = await (deps.readDocx ? deps.readDocx(zip) : readDocxHtml(zip, DOCX_TEXT_LIMITS, { transfer: true, slot }));
+    const result = await read;
     if (!result.ok) throw readerRefusal(result.reason);
     assertTextBound(result.html);
     return htmlBlocksInSlices(result.html, 0, pacer);
@@ -329,7 +417,7 @@ function packageText(entries: ReadonlyMap<string, Uint8Array>, name: string): st
 
 async function parseEpub(entries: Map<string, Uint8Array>, pacer: Pacer): Promise<DocBlock[]> {
     // An EPUB 2 document carries the XHTML DOCTYPE as a matter of course; its markup is read by htmlparser2, which never fetches or expands one.
-    assertNoEntityDeclarations(entries, { dtd: false });
+    await assertNoEntityDeclarations(entries, { dtd: false }, nextTurn);
     const container = packageText(entries, 'META-INF/container.xml');
     if (container === null) throw new SourceRefusal('SOURCE_PARSE_FAILED');
     const rootfile = xmlElements(container).find((e) => e.name === 'rootfile' && typeof e.attrs['full-path'] === 'string');
@@ -376,66 +464,100 @@ async function parsePdf(bytes: Uint8Array, deps: ParseDeps, slot: ParseSlot, pac
     return blocks;
 }
 
-/** What the upload is (sniffed from its bytes; the name tells Markdown from text). Throws `SourceRefusal`. */
-export function sniffFormat(bytes: Uint8Array, filename: string): { format: SourceFormat; entries?: Map<string, Uint8Array>; text?: string } {
+/** The event loop's next turn. */
+function nextTurn(): Promise<void> {
+    return new Promise<void>((resolve) => setImmediate(resolve));
+}
+
+/**
+ * Which reader an upload goes to, from its first bytes alone, before any slot is taken: a ZIP or a PDF (the worker's
+ * pool), or text (the text pool; a PDF header behind junk in bytes that are not text is found there and moved).
+ */
+function readerOf(bytes: Uint8Array): 'ARCHIVE' | 'PDF' | 'TEXT' {
+    if (startsWith(bytes, ZIP_MAGIC)) return 'ARCHIVE';
+    if (startsWith(bytes, PDF_MAGIC)) return 'PDF';
+    return 'TEXT';
+}
+
+/** A text upload's format: the name tells Markdown from plain text. */
+function textFormatOf(filename: string): 'MARKDOWN' | 'TXT' {
+    return /\.(?:md|markdown)$/i.test(filename.trim()) ? 'MARKDOWN' : 'TXT';
+}
+
+/** What the upload is, as `parseSource` decides it (sniffed from its bytes; the name tells Markdown from text). Throws `SourceRefusal`. */
+export async function sniffFormat(bytes: Uint8Array, filename: string): Promise<{ format: SourceFormat }> {
     if (bytes.byteLength === 0) throw new SourceRefusal('SOURCE_EMPTY');
-    if (startsWith(bytes, ZIP_MAGIC)) {
-        const entries = readZipOrRefuse(bytes);
-        const mimetype = textOfEntry(entries, 'mimetype');
-        if (mimetype !== null && mimetype.trim() === 'application/epub+zip') return { format: 'EPUB', entries };
-        if (entries.has('word/document.xml') && entries.has('[Content_Types].xml')) return { format: 'DOCX', entries };
-        throw new SourceRefusal('SOURCE_TYPE');
-    }
-    if (startsWith(bytes, PDF_MAGIC)) return { format: 'PDF' };
-    const text = decodeUtf8(bytes);
-    if (text !== null) return { format: /\.(?:md|markdown)$/i.test(filename.trim()) ? 'MARKDOWN' : 'TXT', text };
+    const reader = readerOf(bytes);
+    if (reader === 'ARCHIVE') return { format: archiveFormat(await readZipOrRefuse(bytes, nextTurn)) };
+    if (reader === 'PDF') return { format: 'PDF' };
+    if (decodeUtf8(bytes) !== null) return { format: textFormatOf(filename) };
     if (hasPdfHeaderNearStart(bytes)) return { format: 'PDF' };
+    throw new SourceRefusal('SOURCE_TYPE');
+}
+
+/** An archive's format, from its entries. Throws `SourceRefusal`. */
+function archiveFormat(entries: ReadonlyMap<string, Uint8Array>): 'EPUB' | 'DOCX' {
+    const mimetype = textOfEntry(entries, 'mimetype');
+    if (mimetype !== null && mimetype.trim() === 'application/epub+zip') return 'EPUB';
+    if (entries.has('word/document.xml') && entries.has('[Content_Types].xml')) return 'DOCX';
     throw new SourceRefusal('SOURCE_TYPE');
 }
 
 /**
  * Read an upload into blocks. Throws `SourceRefusal` (the reasons in the header), or a 429 `SOURCE_READER_BUSY`
- * (`RateLimitedError`, with `Retry-After`) when every parse slot is held and `PARSE_WAITING_MAX` reads wait already.
+ * (`RateLimitedError`, with `Retry-After`) when every slot of its pool is held and its waiting places are taken.
  *
  * The WHOLE read holds a parse slot (`withParseSlot`), taken before anything is inflated, copied or decoded: a ZIP's
- * entries, its rebuilt archive, a PDF's copy for its worker and a document's blocks exist for at most
- * `PARSE_WORKERS_MAX` uploads at once, and a waiting upload holds nothing but its own bytes (the A-40 review: with the
- * slot taken only by the worker, eight waiting DOCX uploads held their inflated archives and took the web process up
- * 832 MB). One deadline (`PARSE_DEADLINE_MS`) covers the wait and the read; past it, `SOURCE_PARSE_TIMEOUT`.
+ * entries, a PDF's copy for its worker and a document's blocks exist for at most `PARSE_WORKERS_MAX` uploads at once,
+ * and a waiting upload holds nothing but its own bytes (the A-40 review: with the slot taken only by the worker, eight
+ * waiting DOCX uploads held their inflated archives and took the web process up 832 MB). A text or Markdown read takes
+ * a slot of the text pool instead, never queued behind those. One deadline (`PARSE_DEADLINE_MS`) covers the wait and the
+ * read; past it, `SOURCE_PARSE_TIMEOUT`.
  */
 export async function parseSource(bytes: Uint8Array, filename: string, deps: ParseDeps = {}): Promise<ParsedSource> {
+    if (bytes.byteLength === 0) throw new SourceRefusal('SOURCE_EMPTY');
+    const reader = readerOf(bytes);
+    if (reader === 'TEXT') {
+        const text = await holdingSlot('TEXT', () => readText(bytes, filename));
+        if (text !== null) return text;
+        // Not text: a PDF header behind a few bytes of junk, as readers accept, or nothing this product reads.
+        if (!hasPdfHeaderNearStart(bytes)) throw new SourceRefusal('SOURCE_TYPE');
+    }
+    return holdingSlot('WORKER', (slot) => (reader === 'ARCHIVE' ? readArchive(bytes, deps, slot) : readPdf(bytes, deps, slot)));
+}
+
+async function holdingSlot<T>(pool: ParseSlotPool, read: (slot: ParseSlot) => Promise<T>): Promise<T> {
     try {
-        return await withParseSlot(PARSE_DEADLINE_MS, (slot) => parseHolding(bytes, filename, deps, slot));
+        return await withParseSlot(PARSE_DEADLINE_MS, read, pool);
     } catch (err) {
         if (err instanceof ParseSlotRefusal) throw err.reason === 'BUSY' ? readerBusy() : new SourceRefusal('SOURCE_PARSE_TIMEOUT');
         throw err;
     }
 }
 
-async function parseHolding(bytes: Uint8Array, filename: string, deps: ParseDeps, slot: ParseSlot): Promise<ParsedSource> {
-    const sniffed = sniffFormat(bytes, filename);
+/** A text or Markdown upload's blocks, or null when its bytes are not UTF-8 text. */
+async function readText(bytes: Uint8Array, filename: string): Promise<ParsedSource | null> {
+    const text = decodeUtf8(bytes);
+    if (text === null) return null;
+    const format = textFormatOf(filename);
+    assertTextBound(text);
+    return finished(format, await textBlocksInSlices(text, format === 'MARKDOWN', 0, new Pacer()));
+}
+
+async function readArchive(bytes: Uint8Array, deps: ParseDeps, slot: ParseSlot): Promise<ParsedSource> {
+    const entries = await readZipOrRefuse(bytes, nextTurn);
+    const format = archiveFormat(entries);
     const pacer = new Pacer();
-    let blocks: DocBlock[];
-    switch (sniffed.format) {
-        case 'PDF':
-            blocks = await parsePdf(bytes, deps, slot, pacer);
-            break;
-        case 'DOCX':
-            blocks = await parseDocx(sniffed.entries!, deps, slot, pacer);
-            break;
-        case 'EPUB':
-            blocks = await parseEpub(sniffed.entries!, pacer);
-            break;
-        case 'MARKDOWN':
-            assertTextBound(sniffed.text!);
-            blocks = await textBlocksInSlices(sniffed.text!, true, 0, pacer);
-            break;
-        default:
-            assertTextBound(sniffed.text!);
-            blocks = await textBlocksInSlices(sniffed.text!, false, 0, pacer);
-    }
+    return finished(format, format === 'DOCX' ? await parseDocx(entries, deps, slot, pacer) : await parseEpub(entries, pacer));
+}
+
+async function readPdf(bytes: Uint8Array, deps: ParseDeps, slot: ParseSlot): Promise<ParsedSource> {
+    return finished('PDF', await parsePdf(bytes, deps, slot, new Pacer()));
+}
+
+function finished(format: SourceFormat, blocks: DocBlock[]): ParsedSource {
     const chars = blocks.reduce((n, b) => n + (b.kind === 'break' ? 0 : b.text.length), 0);
-    if (chars === 0) throw new SourceRefusal(sniffed.format === 'PDF' ? 'SOURCE_NO_TEXT_LAYER' : 'SOURCE_EMPTY');
+    if (chars === 0) throw new SourceRefusal(format === 'PDF' ? 'SOURCE_NO_TEXT_LAYER' : 'SOURCE_EMPTY');
     if (chars > SOURCE_TEXT_MAX_CHARS) throw new SourceRefusal('SOURCE_TOO_LONG');
-    return { format: sniffed.format, blocks };
+    return { format, blocks };
 }

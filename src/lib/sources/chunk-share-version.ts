@@ -11,6 +11,8 @@
  *
  * `tests/unit/sources/chunk-share-version.test.ts` hashes the files that compute a share and fails when they change
  * while this stays put: bump it by one and record the new hash there. A bump costs one thing: the next dispatch of
- * each source still waiting prices its pending chunks from their text, once.
+ * each source still waiting prices its pending chunks from their text, outside its transaction, and STORES the new
+ * shares under this version (`refreshStaleShares` in `source-library.ts`), so it is paid once a chunk, never again
+ * at a later dispatch, a refused one included.
  */
-export const CHUNK_SHARE_VERSION = 1;
+export const CHUNK_SHARE_VERSION = 2;

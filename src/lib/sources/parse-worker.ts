@@ -28,12 +28,19 @@
  *              JavaScript decoders (pdf.js's inflate, JSZip over a ZIP
  *              `readZip` already bounded), which allocate a piece at a time at
  *              interrupt points, so no single allocation is unbounded.
- *   slots      at most `PARSE_WORKERS_MAX` reads run in a process at once (one:
- *              their memory is the web container's, A-40), and at most
- *              `PARSE_WAITING_MAX` wait; a further one is refused at once
- *              (`BUSY`). An upload's whole read holds its slot (`withParseSlot`,
- *              from `parse.ts`), taken before an archive is inflated or a file
- *              copied, so a waiting upload holds nothing but its bytes
+ *   slots      at most `PARSE_WORKERS_MAX` reads of a PDF, a DOCX or an EPUB
+ *              run in a process at once (one: their memory is the web
+ *              container's, A-40), and at most `PARSE_WAITING_MAX` wait; a
+ *              further one is refused at once (`BUSY`). An upload's whole read
+ *              holds its slot (`withParseSlot`, from `parse.ts`), taken before
+ *              an archive is inflated or a file copied, so a waiting upload
+ *              holds nothing but its bytes. A plain text's or a Markdown file's
+ *              read, which starts no worker and inflates no archive, takes a
+ *              slot of its own small pool instead (`TEXT_READS_MAX`,
+ *              `TEXT_WAITING_MAX`), so it is never queued behind the slow ones
+ *              (the A-40 review). Each upload is first admitted by
+ *              `upload-admission.ts`: one a workspace, `UPLOADS_IN_FLIGHT_MAX`
+ *              a process, from its first byte to the end of its read
  *
  * A worker that crashes, runs out of heap or exits without answering is
  * `FAILED`. The script is a fixed file under `<cwd>/scripts` (the image copies
@@ -70,7 +77,15 @@ export const PARSE_WORKERS_MAX = 1;
  * (src/lib/launch/web-memory-budget.ts); past them a request is answered at once and lets its bytes go, rather than
  * holding them until its deadline.
  */
-export const PARSE_WAITING_MAX = 4;
+export const PARSE_WAITING_MAX = 2;
+/**
+ * Text and Markdown reads running at once, and waiting, at most (the A-40 review). They start no worker and inflate no
+ * archive: their memory is their upload (counted by `upload-admission.ts`) and the main heap, so they have their own
+ * small pool rather than a place in the worker's queue, where a plain Markdown import waited behind five slow DOCX reads
+ * and was refused with them.
+ */
+export const TEXT_READS_MAX = 2;
+export const TEXT_WAITING_MAX = 2;
 /** How often the parent reads a running worker's memory. */
 export const MEMORY_POLL_MS = 50;
 /** A heap read unanswered this long means the worker is held in a native call: the process's memory is read instead (4.H-a). */
@@ -83,40 +98,60 @@ export function parseWorkerPath(name: 'pdf-text-worker.mjs' | 'docx-text-worker.
     return path.join(cwd, 'scripts', name);
 }
 
-let running = 0;
-const waiting: Array<() => void> = [];
+/** One pool of read slots: at most `max` running, at most `waitingMax` waiting, a further one refused at once. */
+class SlotPool {
+    private running = 0;
+    private readonly waiting: Array<() => void> = [];
 
-function release(): void {
-    const next = waiting.shift();
-    if (next) next();
-    else running--;
-}
+    constructor(
+        private readonly max: number,
+        private readonly waitingMax: number,
+    ) {}
 
-/**
- * A slot: TAKEN, or TIMEOUT when `signal` ends the wait first, or BUSY at once when `PARSE_WAITING_MAX` are waiting
- * already (the A-40 review: an unbounded queue of waiting parses held their uploads for as long as the deadline let them).
- */
-function takeSlot(signal: AbortSignal): Promise<'TAKEN' | 'TIMEOUT' | 'BUSY'> {
-    if (signal.aborted) return Promise.resolve('TIMEOUT');
-    if (running < PARSE_WORKERS_MAX) {
-        running++;
-        return Promise.resolve('TAKEN');
+    release(): void {
+        const next = this.waiting.shift();
+        if (next) next();
+        else this.running--;
     }
-    if (waiting.length >= PARSE_WAITING_MAX) return Promise.resolve('BUSY');
-    return new Promise((resolve) => {
-        const turn = () => {
-            signal.removeEventListener('abort', gaveUp);
-            resolve('TAKEN');
-        };
-        const gaveUp = () => {
-            const at = waiting.indexOf(turn);
-            if (at >= 0) waiting.splice(at, 1);
-            resolve('TIMEOUT');
-        };
-        waiting.push(turn);
-        signal.addEventListener('abort', gaveUp, { once: true });
-    });
+
+    /**
+     * A slot: TAKEN, or TIMEOUT when `signal` ends the wait first, or BUSY at once when `waitingMax` are waiting already
+     * (the A-40 review: an unbounded queue of waiting parses held their uploads for as long as the deadline let them).
+     */
+    take(signal: AbortSignal): Promise<'TAKEN' | 'TIMEOUT' | 'BUSY'> {
+        if (signal.aborted) return Promise.resolve('TIMEOUT');
+        if (this.running < this.max) {
+            this.running++;
+            return Promise.resolve('TAKEN');
+        }
+        if (this.waiting.length >= this.waitingMax) return Promise.resolve('BUSY');
+        return new Promise((resolve) => {
+            const turn = () => {
+                signal.removeEventListener('abort', gaveUp);
+                resolve('TAKEN');
+            };
+            const gaveUp = () => {
+                const at = this.waiting.indexOf(turn);
+                if (at >= 0) this.waiting.splice(at, 1);
+                resolve('TIMEOUT');
+            };
+            this.waiting.push(turn);
+            signal.addEventListener('abort', gaveUp, { once: true });
+        });
+    }
+
+    stats(): { running: number; waiting: number } {
+        return { running: this.running, waiting: this.waiting.length };
+    }
 }
+
+/** The readers that start a worker or inflate an archive (PDF, DOCX, EPUB). */
+const workerPool = new SlotPool(PARSE_WORKERS_MAX, PARSE_WAITING_MAX);
+/** Plain text and Markdown reads. */
+const textPool = new SlotPool(TEXT_READS_MAX, TEXT_WAITING_MAX);
+
+/** Which pool a read takes its slot from. */
+export type ParseSlotPool = 'WORKER' | 'TEXT';
 
 /** Why `withParseSlot` gave no slot: every slot held and `PARSE_WAITING_MAX` waiting (BUSY), or its deadline (TIMEOUT). */
 export class ParseSlotRefusal extends Error {
@@ -131,7 +166,7 @@ export interface ParseSlot {
     readonly deadline: AbortSignal;
 }
 
-/** The slots `withParseSlot` holds now: a worker started with one of these takes no second slot. */
+/** The WORKER slots `withParseSlot` holds now: a worker started with one of these takes no second slot (a TEXT slot never counts). */
 const heldSlots = new WeakSet<ParseSlot>();
 
 /**
@@ -141,17 +176,18 @@ const heldSlots = new WeakSet<ParseSlot>();
  * held its inflated entries and its rebuilt archive, and eight of them took the web process up 832 MB). Throws
  * `ParseSlotRefusal` when no slot is given.
  */
-export async function withParseSlot<T>(timeoutMs: number, read: (slot: ParseSlot) => Promise<T>): Promise<T> {
+export async function withParseSlot<T>(timeoutMs: number, read: (slot: ParseSlot) => Promise<T>, pool: ParseSlotPool = 'WORKER'): Promise<T> {
+    const slots = pool === 'WORKER' ? workerPool : textPool;
     const deadline = AbortSignal.timeout(timeoutMs);
-    const taken = await takeSlot(deadline);
+    const taken = await slots.take(deadline);
     if (taken !== 'TAKEN') throw new ParseSlotRefusal(taken);
     const slot: ParseSlot = Object.freeze({ deadline });
-    heldSlots.add(slot);
+    if (pool === 'WORKER') heldSlots.add(slot);
     try {
         return await read(slot);
     } finally {
         heldSlots.delete(slot);
-        release();
+        slots.release();
     }
 }
 
@@ -166,9 +202,14 @@ function residentBeyondThisIsolate(): number {
     return m.rss - m.heapTotal - m.external;
 }
 
-/** @internal test-only: the slots in use and waiting. */
+/** @internal test-only: the worker slots in use and waiting. */
 export function _parseWorkerSlots(): { running: number; waiting: number } {
-    return { running, waiting: waiting.length };
+    return workerPool.stats();
+}
+
+/** @internal test-only: the text slots in use and waiting. */
+export function _parseTextSlots(): { running: number; waiting: number } {
+    return textPool.stats();
 }
 
 /**

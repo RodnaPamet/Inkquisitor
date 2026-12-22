@@ -10,9 +10,8 @@
  */
 import { NextResponse } from 'next/server';
 import { withApiErrorHandling } from '@/lib/errors/api';
-import { readBoundedBytes } from '@/lib/http/bounded-body';
 import { requirePermission } from '@/lib/security/permission-middleware';
-import { SOURCE_UPLOAD_MAX_BYTES } from '@/app-layer/schemas/research';
+import { withSourceUpload } from '@/lib/sources/upload-admission';
 import { filenameFromHeader, SOURCE_FILENAME_HEADER } from '@/app-layer/schemas/sources';
 import { attachResearchSource } from '@/app-layer/usecases/research-briefs';
 
@@ -21,9 +20,8 @@ type Params = { workspaceSlug: string; bookId: string; briefId: string };
 export const POST = withApiErrorHandling(
     requirePermission<Params>('bible.edit', async (req, { params }, ctx) => {
         const mediaType = req.headers.get('content-type') ?? '';
-        const bytes = await readBoundedBytes(req, SOURCE_UPLOAD_MAX_BYTES);
         const filename = filenameFromHeader(req.headers.get(SOURCE_FILENAME_HEADER));
-        const source = await attachResearchSource(ctx, params.bookId, params.briefId, { bytes, mediaType, filename });
+        const source = await withSourceUpload(req, ctx.workspaceId, (bytes) => attachResearchSource(ctx, params.bookId, params.briefId, { bytes, mediaType, filename }));
         return NextResponse.json({ source }, { status: 201 });
     }),
 );

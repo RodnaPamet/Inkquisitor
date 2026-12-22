@@ -11,7 +11,7 @@
  * inserted once and then only DECIDED (a trigger refuses any other change).
  * Every list is bounded by a `take` its caller chooses.
  */
-import type { Prisma, SourceFormat, SourceLibraryScope, SourceStatus, StoryFactStatus } from '@prisma/client';
+import { Prisma, type SourceFormat, type SourceLibraryScope, type SourceStatus, type StoryFactStatus } from '@prisma/client';
 
 type Db = Prisma.TransactionClient;
 
@@ -270,6 +270,43 @@ export const SourceChunkRepository = {
             take,
             select: { id: true, position: true, requestBytes: true, requestChars: true, requestShareVersion: true },
         });
+    },
+    /**
+     * A page of the source's chunks not yet read whose stored share is missing or names another version of the pricing
+     * than `version`, in order, with their text and heading path (to price them) and the version their share names (to
+     * store a new one only over it).
+     */
+    async listStaleShares(
+        db: Db,
+        workspaceId: string,
+        sourceId: string,
+        version: number,
+        afterPosition: number,
+        take: number,
+    ): Promise<Array<{ id: string; position: number; headingPath: string | null; text: string; requestShareVersion: number | null }>> {
+        return db.sourceChunk.findMany({
+            where: { workspaceId, sourceId, extractedAt: null, position: { gt: afterPosition }, OR: [{ requestShareVersion: null }, { requestShareVersion: { not: version } }] },
+            orderBy: { position: 'asc' },
+            take,
+            select: { id: true, position: true, headingPath: true, text: true, requestShareVersion: true },
+        });
+    },
+    /**
+     * Store chunks' shares priced under `version`, each only over the share version it was priced from (`from`; NULL for
+     * a chunk with none) and only while unread: a chunk another dispatch stored meanwhile keeps what that one wrote. One
+     * statement. Returns the rows written.
+     */
+    async storeShares(db: Db, workspaceId: string, version: number, rows: ReadonlyArray<{ id: string; bytes: number; chars: number; from: number | null }>): Promise<number> {
+        if (rows.length === 0) return 0;
+        const values = rows.map((r) => Prisma.sql`(${r.id}, ${r.bytes}::integer, ${r.chars}::integer, ${r.from}::integer)`);
+        return db.$executeRaw`
+            UPDATE "SourceChunk" AS c
+               SET "requestBytes" = v.bytes, "requestChars" = v.chars, "requestShareVersion" = ${version}::integer
+              FROM (VALUES ${Prisma.join(values)}) AS v(id, bytes, chars, "from")
+             WHERE c."workspaceId" = ${workspaceId}
+               AND c."id" = v.id
+               AND c."extractedAt" IS NULL
+               AND c."requestShareVersion" IS NOT DISTINCT FROM v."from"`;
     },
     /** The next chunks whose facts are not yet extracted, in order. */
     async listPending(db: Db, workspaceId: string, sourceId: string, take: number): Promise<SourceChunkRow[]> {

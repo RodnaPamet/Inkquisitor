@@ -22,16 +22,27 @@ export function bodyTooLarge(maxBytes: number): DomainError {
     });
 }
 
-/** The body's bytes, refusing (and cancelling the stream) once they pass `max`. */
+/**
+ * The body's bytes, refusing (and cancelling the stream) once they pass `max`. A body that declares its length (a
+ * browser's always does) is read straight into one buffer of that length, each chunk let go as it is copied, so an
+ * upload holds its bytes once while it arrives, never its chunks and their concatenation side by side (the A-40
+ * review's memory budget counts an upload in flight at its size). A body without one, or one that runs past what it
+ * declared, is gathered and joined at the end.
+ */
 export async function readBoundedBytes(req: Request, max: number): Promise<Uint8Array> {
     const declared = req.headers.get('content-length');
+    let length: number | null = null;
     if (declared !== null) {
         const n = Number(declared);
         if (Number.isFinite(n) && n > max) throw bodyTooLarge(max);
+        if (Number.isInteger(n) && n >= 0) length = n;
     }
     const body = req.body;
     if (!body) return new Uint8Array(0);
     const reader = body.getReader();
+    // The declared length's buffer, filled in place; past it (or with no length), the chunks to join.
+    const filled = length !== null ? new Uint8Array(length) : null;
+    let inPlace = 0;
     const chunks: Uint8Array[] = [];
     let total = 0;
     try {
@@ -43,13 +54,21 @@ export async function readBoundedBytes(req: Request, max: number): Promise<Uint8
                 await reader.cancel().catch(() => undefined);
                 throw bodyTooLarge(max);
             }
-            chunks.push(value);
+            if (filled !== null && chunks.length === 0 && inPlace + value.byteLength <= filled.byteLength) {
+                filled.set(value, inPlace);
+                inPlace += value.byteLength;
+            } else chunks.push(value);
         }
     } finally {
         reader.releaseLock();
     }
+    if (chunks.length === 0) return filled === null ? new Uint8Array(0) : inPlace === filled.byteLength ? filled : filled.subarray(0, inPlace);
     const bytes = new Uint8Array(total);
     let offset = 0;
+    if (filled !== null) {
+        bytes.set(filled.subarray(0, inPlace), 0);
+        offset = inPlace;
+    }
     for (const c of chunks) {
         bytes.set(c, offset);
         offset += c.byteLength;

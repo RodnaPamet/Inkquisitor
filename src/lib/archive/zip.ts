@@ -46,8 +46,9 @@
  * checked anyway so a bundle that would be unsafe to unpack is refused here
  * rather than trusted downstream.
  */
-import { crc32, inflateRawSync } from 'node:zlib';
-import { deflateSync, zipSync, type Zippable } from 'fflate';
+import { promisify } from 'node:util';
+import { crc32, inflateRaw, inflateRawSync } from 'node:zlib';
+import { deflateSync, inflateSync, zipSync, type Zippable } from 'fflate';
 
 // ─── Writing ────────────────────────────────────────────────────────
 
@@ -264,12 +265,8 @@ interface CentralEntry {
     rawName: Buffer;
 }
 
-/**
- * Every file entry of the archive, by name, inflated and checked; directory
- * entries (a name ending in `/`) are left out. Throws `ZipRefusal`.
- */
-export function readZip(bytes: Uint8Array, limits: ZipLimits): Map<string, Uint8Array> {
-    const buf = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+/** The central directory read and every bound checked, before anything is inflated (pass 1 of `readZip`). */
+function readDirectory(buf: Buffer, limits: ZipLimits): { entries: CentralEntry[]; directoryOffset: number } {
     if (buf.length < EOCD_SIZE) throw new ZipRefusal('NOT_A_ZIP');
     const eocd = findEndOfCentralDirectory(buf);
     if (eocd < 0) throw new ZipRefusal('NOT_A_ZIP');
@@ -323,36 +320,51 @@ export function readZip(bytes: Uint8Array, limits: ZipLimits): Map<string, Uint8
         if (method === METHOD_STORED && compressedSize !== size) throw new ZipRefusal('ENTRY_CORRUPT', name);
         entries.push({ name, flags, method, crc, compressedSize, size, localOffset, rawName });
     }
+    return { entries, directoryOffset };
+}
+
+/** An entry's compressed bytes (a view of the archive), once its local header is checked against the directory. */
+function entryData(buf: Buffer, e: CentralEntry, directoryOffset: number): Buffer {
+    const local = e.localOffset;
+    if (local + LOCAL_SIZE > directoryOffset || buf.readUInt32LE(local) !== SIG_LOCAL) throw new ZipRefusal('ENTRY_CORRUPT', e.name);
+    const nameLength = buf.readUInt16LE(local + 26);
+    const extraLength = buf.readUInt16LE(local + 28);
+    const localName = buf.subarray(local + LOCAL_SIZE, local + LOCAL_SIZE + nameLength);
+    if (!localName.equals(e.rawName)) throw new ZipRefusal('ENTRY_CORRUPT', e.name);
+    // The local header must say what the central directory says. A virus
+    // scanner reads an archive front to back, through these headers; this
+    // reader trusts the directory. Were they allowed to differ, the two
+    // could read different content (Phase 1.H). The method always; the
+    // CRC and sizes unless the entry defers them to a data descriptor
+    // (flag bit 3), where the local header leaves them zero.
+    const localFlags = buf.readUInt16LE(local + 6);
+    if (buf.readUInt16LE(local + 8) !== e.method || (localFlags & FLAG_DATA_DESCRIPTOR) !== (e.flags & FLAG_DATA_DESCRIPTOR)) {
+        throw new ZipRefusal('ENTRY_CORRUPT', e.name);
+    }
+    if (
+        !(localFlags & FLAG_DATA_DESCRIPTOR) &&
+        (buf.readUInt32LE(local + 14) !== e.crc || buf.readUInt32LE(local + 18) !== e.compressedSize || buf.readUInt32LE(local + 22) !== e.size)
+    ) {
+        throw new ZipRefusal('ENTRY_CORRUPT', e.name);
+    }
+    const start = local + LOCAL_SIZE + nameLength + extraLength;
+    const end = start + e.compressedSize;
+    if (end > directoryOffset) throw new ZipRefusal('ENTRY_CORRUPT', e.name);
+    return buf.subarray(start, end);
+}
+
+/**
+ * Every file entry of the archive, by name, inflated and checked; directory
+ * entries (a name ending in `/`) are left out. Throws `ZipRefusal`.
+ */
+export function readZip(bytes: Uint8Array, limits: ZipLimits): Map<string, Uint8Array> {
+    const buf = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const { entries, directoryOffset } = readDirectory(buf, limits);
 
     // Pass 2: each entry's data, inflated no further than its declared size.
     const out = new Map<string, Uint8Array>();
     for (const e of entries) {
-        const local = e.localOffset;
-        if (local + LOCAL_SIZE > directoryOffset || buf.readUInt32LE(local) !== SIG_LOCAL) throw new ZipRefusal('ENTRY_CORRUPT', e.name);
-        const nameLength = buf.readUInt16LE(local + 26);
-        const extraLength = buf.readUInt16LE(local + 28);
-        const localName = buf.subarray(local + LOCAL_SIZE, local + LOCAL_SIZE + nameLength);
-        if (!localName.equals(e.rawName)) throw new ZipRefusal('ENTRY_CORRUPT', e.name);
-        // The local header must say what the central directory says. A virus
-        // scanner reads an archive front to back, through these headers; this
-        // reader trusts the directory. Were they allowed to differ, the two
-        // could read different content (Phase 1.H). The method always; the
-        // CRC and sizes unless the entry defers them to a data descriptor
-        // (flag bit 3), where the local header leaves them zero.
-        const localFlags = buf.readUInt16LE(local + 6);
-        if (buf.readUInt16LE(local + 8) !== e.method || (localFlags & FLAG_DATA_DESCRIPTOR) !== (e.flags & FLAG_DATA_DESCRIPTOR)) {
-            throw new ZipRefusal('ENTRY_CORRUPT', e.name);
-        }
-        if (
-            !(localFlags & FLAG_DATA_DESCRIPTOR) &&
-            (buf.readUInt32LE(local + 14) !== e.crc || buf.readUInt32LE(local + 18) !== e.compressedSize || buf.readUInt32LE(local + 22) !== e.size)
-        ) {
-            throw new ZipRefusal('ENTRY_CORRUPT', e.name);
-        }
-        const start = local + LOCAL_SIZE + nameLength + extraLength;
-        const end = start + e.compressedSize;
-        if (end > directoryOffset) throw new ZipRefusal('ENTRY_CORRUPT', e.name);
-        const data = buf.subarray(start, end);
+        const data = entryData(buf, e, directoryOffset);
         let content: Buffer;
         if (e.method === METHOD_STORED) {
             content = Buffer.from(data);
@@ -367,4 +379,92 @@ export function readZip(bytes: Uint8Array, limits: ZipLimits): Map<string, Uint8
         out.set(e.name, new Uint8Array(content.buffer, content.byteOffset, content.byteLength));
     }
     return out;
+}
+
+/** Bytes of work (an entry copied, a CRC-32 computed) between two turns of the event loop in `readZipPaced`. */
+export const ZIP_READ_SLICE_BYTES = 1024 * 1024;
+
+/** The buffers `readZipPaced` allocated, each for ONE entry alone: nothing else in the process references them. */
+const entryOwnedBuffers = new WeakSet<ArrayBufferLike>();
+
+/**
+ * Is this view an entry `readZipPaced` read, over a buffer allocated for it alone (so moving that buffer to another
+ * thread takes nothing else with it)? Its buffer may be one byte longer than the entry: the inflate's room to show that
+ * a stream ran past its declared size.
+ */
+export function isZipEntryOwnBuffer(view: Uint8Array): boolean {
+    return view.byteOffset === 0 && entryOwnedBuffers.has(view.buffer);
+}
+
+const inflateRawAsync = promisify(inflateRaw);
+
+/**
+ * `readZip`'s entries, with the same checks and the same refusals, read WITHOUT holding the event loop (the A-41 /
+ * A-42 review: a DOCX's inflate, entity scan and rebuild were one synchronous span on the request's thread, 2.8 s for
+ * an 18 MB upload of 80 MiB of entries). The directory is read as `readZip` reads it (one pass over a few kilobytes);
+ * then each entry, in turn:
+ *
+ *   stored      copied into a buffer of its own
+ *   deflated    an entry of at least half Node's Buffer pool slab is inflated by zlib on its thread pool (OFF this
+ *               thread), into one buffer of its declared size plus one byte (`chunkSize`), so no chunk is left behind
+ *               as garbage and a stream that runs past its declared size shows it; a smaller one is inflated here by
+ *               fflate into a buffer of its own of the same shape (zlib would take it from the shared pool)
+ *   checked     its length, and its CRC-32 computed a `ZIP_READ_SLICE_BYTES` slice at a time
+ *
+ * `turn` is awaited after every `ZIP_READ_SLICE_BYTES` of work. Every entry's buffer is allocated for it alone and
+ * holds nothing else (`isZipEntryOwnBuffer`), so a reader on another thread can be handed the entries by MOVING their
+ * buffers, with no copy left behind on this one. `tests/unit/platform/zip-paced-read.test.ts` holds it to `readZip`.
+ */
+export async function readZipPaced(bytes: Uint8Array, limits: ZipLimits, turn: () => Promise<void> = nextTurn): Promise<Map<string, Uint8Array>> {
+    const buf = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const { entries, directoryOffset } = readDirectory(buf, limits);
+    const out = new Map<string, Uint8Array>();
+    let since = 0;
+    const spent = async (n: number) => {
+        since += n;
+        if (since < ZIP_READ_SLICE_BYTES) return;
+        since = 0;
+        await turn();
+    };
+    for (const e of entries) {
+        const data = entryData(buf, e, directoryOffset);
+        let content: Uint8Array;
+        if (e.method === METHOD_STORED) {
+            content = new Uint8Array(e.size);
+            for (let at = 0; at < e.size; at += ZIP_READ_SLICE_BYTES) {
+                content.set(data.subarray(at, Math.min(e.size, at + ZIP_READ_SLICE_BYTES)), at);
+                await spent(Math.min(ZIP_READ_SLICE_BYTES, e.size - at));
+            }
+        } else if (e.size >= Buffer.poolSize >>> 1) {
+            let inflated: Buffer;
+            try {
+                inflated = await inflateRawAsync(data, { maxOutputLength: Math.max(1, e.size), chunkSize: e.size + 1 });
+            } catch {
+                throw new ZipRefusal('ENTRY_CORRUPT', e.name);
+            }
+            content = new Uint8Array(inflated.buffer, inflated.byteOffset, inflated.byteLength);
+        } else {
+            try {
+                content = inflateSync(data, { out: new Uint8Array(e.size + 1) });
+            } catch {
+                throw new ZipRefusal('ENTRY_CORRUPT', e.name);
+            }
+            await spent(e.size);
+        }
+        if (content.byteLength !== e.size || content.byteOffset !== 0 || content.buffer.byteLength > e.size + 1) throw new ZipRefusal('ENTRY_CORRUPT', e.name);
+        let crc = 0;
+        for (let at = 0; at < e.size; at += ZIP_READ_SLICE_BYTES) {
+            crc = crc32(content.subarray(at, Math.min(e.size, at + ZIP_READ_SLICE_BYTES)), crc);
+            await spent(Math.min(ZIP_READ_SLICE_BYTES, e.size - at));
+        }
+        if (crc !== e.crc) throw new ZipRefusal('ENTRY_CORRUPT', e.name);
+        entryOwnedBuffers.add(content.buffer);
+        out.set(e.name, content);
+        await spent(1);
+    }
+    return out;
+}
+
+function nextTurn(): Promise<void> {
+    return new Promise<void>((resolve) => setImmediate(resolve));
 }

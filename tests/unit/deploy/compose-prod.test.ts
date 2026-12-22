@@ -210,7 +210,7 @@ describe('the Mac Mini\'s compose file (deploy/docker-compose.mac.yml)', () => {
             expect([name, Object.keys(mac[name]).sort()]).toEqual([name, allowed]);
         }
         expect(mac.web.environment).toEqual({ NODE_OPTIONS: '--max-old-space-size=896' });
-        expect(mac.worker.environment).toEqual({ NODE_OPTIONS: '--max-old-space-size=896' });
+        expect(mac.worker.environment).toEqual({ NODE_OPTIONS: '--max-old-space-size=768' });
     });
 
     it('fits a 16 GB Mac Mini: every limit on the Mac sums under the 12 GB OrbStack is given, with room for its own Linux', () => {

@@ -39,7 +39,7 @@ deployed service would refuse it anyway. The deployed service is never load-test
 
 **The recorded run resembles production.** It runs the published web image of the commit being launched, in a
 SCRATCH Compose project (`scripts/load-test/docker-compose.load-test.yml`, project `inkquisitor-loadtest`), behind
-PgBouncer, under the Mac Mini's container memory limit (1,280 MB) and V8 heap (`NODE_OPTIONS=--max-old-space-size=896`),
+PgBouncer, under the Mac Mini's container memory limit (2,112 MB) and V8 heap (`NODE_OPTIONS=--max-old-space-size=896`),
 against a scratch database named explicitly in `DATABASE_URL` (`inkquisitor_loadtest`). That project has no
 cloudflared (a second connector holding the tunnel's token would join production's tunnel and be sent live traffic),
 no Caddy, no env file, and publishes one port, on 127.0.0.1.
@@ -102,12 +102,13 @@ heap capped as on the Mac Mini (`NODE_OPTIONS=--max-old-space-size=896`):
 | D | 100 | 15 s | 128 (shipped) | **PASS**. 2,600 requests, no error; 200 of 200 streams completed, 100 open at once, none refused; round p95 32.2 s; the other steps' p95 0.2–2.3 s; resident memory peaked at **569 MB** (282 MB at start). |
 | E | 140 (past the cap) | 15 s | 128 (shipped) | **PASS**. 3,691 requests, no error; 280 of 280 streams completed, **128** open at once; 51 clean 429 `PROCESS_AT_CAPACITY`, every one served after its `Retry-After`; no author unserved; resident memory peaked at **638 MB**. |
 
-**Memory on the Mac Mini.** The web service's limit there is 1,280 MB with an 896 MB heap
-(`deploy/docker-compose.mac.yml`). With the heap capped, 128 open streams peaked at 638 MB resident, about 640 MB under
-the limit; run C's 950 MB was a process with no heap cap, whose collector simply ran later. The limit is not raised:
-the Mac's limits already sum to 11,008 MB of the 11,264 MB the compose test allows, so there is 256 MB to give and
-nothing measured asks for it. A real stream also holds an HTTPS connection to the model provider, which these runs do
-not (the model is stubbed in process).
+**Memory on the Mac Mini.** The web service's limit there is 2,112 MB with an 896 MB heap
+(`deploy/docker-compose.mac.yml`). With the heap capped, 128 open streams peaked at 638 MB resident, far under the
+limit; run C's 950 MB was a process with no heap cap, whose collector simply ran later. The limit was raised from
+1,280 MB by owner decision 4 (2026-12-22) for the source readers, not for streams: a source upload is read in the web
+process, and the launch checklist's `web-memory` gate holds the heap, Node's memory outside it and the readers at their
+worst under it (`src/lib/launch/web-memory-budget.ts`). These runs read no file. A real stream also holds an HTTPS
+connection to the model provider, which these runs do not (the model is stubbed in process).
 
 **Before launch, run it on the Mac Mini** (the launch checklist's `load-test` gate is a RECORD): these are one Linux
 VM's figures, with the harness on the same machine.

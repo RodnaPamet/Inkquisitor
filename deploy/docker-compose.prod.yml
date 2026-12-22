@@ -145,7 +145,9 @@ services:
     # ── The web tier (Next.js) ──────────────────────────────────────────────────────────────────────────────────────
     web:
         logging: *default-logging
-        mem_limit: 1536m
+        # The heap below, Node's own memory outside it and the source readers at their worst (owner decision 4,
+        # 2026-12-22): the launch checklist's web-memory gate holds the sum (src/lib/launch/web-memory-budget.ts).
+        mem_limit: 2240m
         cpus: 1.5
         # Next's HTTP drain (10 s) and then the shutdown stages (8 s at most) must finish before Docker's SIGKILL
         # (src/lib/observability/shutdown-budget.ts); Docker's default of 10 s killed them at the drain's end.

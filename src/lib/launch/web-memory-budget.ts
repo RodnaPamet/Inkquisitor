@@ -1,5 +1,5 @@
 /**
- * THE WEB CONTAINER'S MEMORY, WITH THE SOURCE READERS IN IT (A-40 and its review).
+ * THE WEB CONTAINER'S MEMORY, WITH THE SOURCE READERS IN IT (A-40 and its reviews).
  *
  * A source upload is read in the web process: its parse workers are THREADS of it (`src/lib/sources/parse-worker.ts`),
  * so everything a reader holds is charged to the web container's cgroup, beside the main thread's V8 heap and Node's
@@ -8,11 +8,17 @@
  *
  *   the web process's stated V8 heap (--max-old-space-size)
  *   + Node's memory outside its heap (`NODE_NON_HEAP_HEADROOM_MB`: code, the bundle, Buffers, the native heap)
- *   + the source readers at their worst (`parseMemoryWorstCase`): for each read that may run at once
- *     (`PARSE_WORKERS_MAX`), its upload plus the larger of its worker at its worst and an archive's working set
- *     (the inflated entries beside the stored archive rebuilt from them, before the archive moves to the worker);
- *     plus each read that may wait (`PARSE_WAITING_MAX`), its upload and nothing more (the slot is taken before
- *     anything is inflated or copied)
+ *   + the source readers at their worst (`parseMemoryWorstCase`):
+ *       every upload that may be in flight (`UPLOADS_IN_FLIGHT_MAX`, `src/lib/sources/upload-admission.ts`), at its
+ *       size: arriving, being scanned, waiting for a reader or being read, each upload is admitted before its first
+ *       byte and held until its read is done, so this counts the uploads the readers' own queues hold and those not
+ *       yet at them (the review: uploads being received or scanned were counted nowhere)
+ *     + for each read that may run at once in the worker's pool (`PARSE_WORKERS_MAX`), the larger of its worker at
+ *       its worst and an archive's inflated entries. A DOCX's entries are MOVED to its worker (`readZipPaced` gives
+ *       each a buffer of its own, `docx-text.ts` transfers it), so the worker's bound counts them and the web thread
+ *       holds none beside it (the review: a cleared map left 96 MiB to a collection nothing forced while the worker
+ *       grew); an EPUB's stay here, and no worker runs beside them
+ *     a plain text or Markdown read holds its upload and strings on the main heap: counted above
  *
  * and it must stand at or under the web service's mem_limit. Every term is a CAP or a measured worst case, never a
  * typical figure: a typical web process sits well under its heap cap, but a budget that counted it so would certify a
@@ -25,8 +31,9 @@
 import { parse } from 'yaml';
 import { DOCX_TEXT_LIMITS } from '@/lib/sources/docx-text';
 import { SOURCE_ZIP_LIMITS } from '@/lib/sources/parse';
-import { PARSE_WAITING_MAX, PARSE_WORKERS_MAX } from '@/lib/sources/parse-worker';
+import { PARSE_WORKERS_MAX } from '@/lib/sources/parse-worker';
 import { PDF_TEXT_LIMITS } from '@/lib/sources/pdf-text';
+import { UPLOADS_IN_FLIGHT_MAX } from '@/lib/sources/upload-admission';
 import { SOURCE_UPLOAD_MAX_BYTES } from '@/lib/sources/vocabulary';
 
 const MiB = 1024 * 1024;
@@ -50,15 +57,15 @@ export interface ParseMemory {
     readers: { pdf: number; docx: number };
     /** The larger of the two. */
     workerMb: number;
-    /** An archive's working set on the web thread: its inflated entries and the stored archive rebuilt from them. */
+    /** An archive's inflated entries on the web thread, at most (each in a buffer of its own: one spare byte apiece). */
     archiveMb: number;
     /** One upload's bytes, as the request holds them. */
     uploadMb: number;
-    /** One running read at its worst: its upload and the larger of its worker and its archive. */
+    /** Every upload that may be in flight at once, at its size. */
+    uploadsMb: number;
+    /** One running read in the worker's pool at its worst, beyond its upload: the larger of its worker and its archive. */
     runningMb: number;
-    /** The reads that may wait, each holding its upload. */
-    waitingMb: number;
-    /** All of it: `PARSE_WORKERS_MAX` running reads and the waiting ones. */
+    /** All of it: the uploads in flight and `PARSE_WORKERS_MAX` running reads. */
     totalMb: number;
 }
 
@@ -67,14 +74,14 @@ export function parseMemoryWorstCase(): ParseMemory {
     // pdf.js grows a decode buffer by DOUBLING: the doubled buffer is allocated before the next read of the worker's
     // memory can see it, with the old one still alive, so a PDF worker may hold about twice its bound.
     const pdf = 2 * PDF_TEXT_LIMITS.memoryMb + WORKER_BEYOND_BOUND_MB;
-    // Nothing the DOCX reader allocates grows by doubling (the archive is handed over whole; mammoth's DOM is heap).
+    // Nothing the DOCX reader allocates grows by doubling (the entries are handed over whole; mammoth's DOM is heap).
     const docx = DOCX_TEXT_LIMITS.memoryMb + WORKER_BEYOND_BOUND_MB;
     const workerMb = Math.max(pdf, docx);
-    const archiveMb = Math.ceil((2 * SOURCE_ZIP_LIMITS.maxTotalBytes) / MiB);
+    const archiveMb = Math.ceil((SOURCE_ZIP_LIMITS.maxTotalBytes + SOURCE_ZIP_LIMITS.maxEntries) / MiB);
     const uploadMb = Math.ceil(SOURCE_UPLOAD_MAX_BYTES / MiB);
-    const runningMb = uploadMb + Math.max(workerMb, archiveMb);
-    const waitingMb = PARSE_WAITING_MAX * uploadMb;
-    return { readers: { pdf, docx }, workerMb, archiveMb, uploadMb, runningMb, waitingMb, totalMb: PARSE_WORKERS_MAX * runningMb + waitingMb };
+    const uploadsMb = UPLOADS_IN_FLIGHT_MAX * uploadMb;
+    const runningMb = Math.max(workerMb, archiveMb);
+    return { readers: { pdf, docx }, workerMb, archiveMb, uploadMb, uploadsMb, runningMb, totalMb: uploadsMb + PARSE_WORKERS_MAX * runningMb };
 }
 
 export interface HostWebMemory {

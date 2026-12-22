@@ -9,8 +9,9 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { readZip, readZipPaced } from '@/lib/archive/zip';
 import { readDocxHtml, DOCX_TEXT_LIMITS, docxWorkerPath } from '@/lib/sources/docx-text';
-import { parseSource } from '@/lib/sources/parse';
+import { parseSource, SOURCE_ZIP_LIMITS } from '@/lib/sources/parse';
 import { _parseWorkerSlots, PARSE_WORKERS_MAX, runParseWorker } from '@/lib/sources/parse-worker';
 import { PDF_TEXT_LIMITS, pdfWorkerPath, readPdfText } from '@/lib/sources/pdf-text';
 import { makeDocx, makePdf, makePdfStreamBomb } from '../../helpers/source-files';
@@ -33,8 +34,8 @@ describe('the parse workers', () => {
         const docx = makeDocx(Array.from({ length: 20_000 }, (_, i) => ({ para: `Paragraph ${i} of a long draft about Wren.` })));
         const read = await parseSource(docx, 'long.docx');
         expect(read.blocks).toHaveLength(20_000);
-        expect(await readDocxHtml(docx, { ...DOCX_TEXT_LIMITS, memoryMb: 16 })).toEqual({ ok: false, reason: 'SOURCE_TOO_LONG' });
-        expect(await readDocxHtml(docx, { ...DOCX_TEXT_LIMITS, maxChars: 1_000 })).toEqual({ ok: false, reason: 'SOURCE_TOO_LONG' });
+        expect(await readDocxHtml(readZip(docx, SOURCE_ZIP_LIMITS), { ...DOCX_TEXT_LIMITS, memoryMb: 16 })).toEqual({ ok: false, reason: 'SOURCE_TOO_LONG' });
+        expect(await readDocxHtml(readZip(docx, SOURCE_ZIP_LIMITS), { ...DOCX_TEXT_LIMITS, maxChars: 1_000 })).toEqual({ ok: false, reason: 'SOURCE_TOO_LONG' });
     }, 60_000);
 
     it('run at most PARSE_WORKERS_MAX at once; the rest wait their turn and still read', async () => {
@@ -52,23 +53,38 @@ describe('the parse workers', () => {
         expect(_parseWorkerSlots()).toEqual({ running: 0, waiting: 0 });
     }, 60_000);
 
-    it('move an archive the caller gives away to the worker, and copy anything else, never taking the caller’s bytes (A-40)', async () => {
+    it('move the entries the caller gives away to the worker, each over a buffer of its own, and copy anything else, never taking the caller’s bytes (A-40)', async () => {
         const docx = makeDocx([{ para: 'Wren never learned to swim.' }]);
-        const kept = new Uint8Array(docx);
+        // Given away, as parse.ts gives readZipPaced's entries: each moved, so the web process holds none while mammoth reads.
+        const given = await readZipPaced(docx, SOURCE_ZIP_LIMITS);
+        const views = [...given.values()];
+        const read = await readDocxHtml(given, DOCX_TEXT_LIMITS, { transfer: true });
+        expect(read).toEqual({ ok: true, html: '<p>Wren never learned to swim.</p>' });
+        expect(views.every((v) => v.byteLength === 0)).toBe(true);
+        // Not given away: copied, every entry the caller's still.
+        const kept = await readZipPaced(docx, SOURCE_ZIP_LIMITS);
+        const before = [...kept.values()].map((v) => v.byteLength);
         expect((await readDocxHtml(kept)).ok).toBe(true);
-        expect(kept.byteLength).toBe(docx.byteLength);
-        // Given away: the web process holds no second copy while mammoth reads it.
-        const given = new Uint8Array(docx);
-        expect((await readDocxHtml(given, DOCX_TEXT_LIMITS, { transfer: true })).ok).toBe(true);
-        expect(given.byteLength).toBe(0);
-        // A view into a larger buffer is copied even when given away: never its neighbours.
-        const larger = Buffer.concat([Buffer.alloc(16, 1), Buffer.from(docx)]);
-        expect((await readDocxHtml(larger.subarray(16), DOCX_TEXT_LIMITS, { transfer: true })).ok).toBe(true);
-        expect(larger.byteLength).toBe(16 + docx.byteLength);
+        expect([...kept.values()].map((v) => v.byteLength)).toEqual(before);
+        // Given away, but over buffers that hold more than the entry (readZip's views, a Buffer from the shared pool, a
+        // view into a larger buffer): copied, never moved, so nothing beside them is taken.
+        const views2 = readZip(docx, SOURCE_ZIP_LIMITS);
+        const larger = Buffer.concat([Buffer.alloc(16, 1), Buffer.from(views2.get('word/document.xml')!)]);
+        views2.set('word/document.xml', larger.subarray(16));
+        const sizes = [...views2.values()].map((v) => v.byteLength);
+        expect((await readDocxHtml(views2, DOCX_TEXT_LIMITS, { transfer: true })).ok).toBe(true);
+        expect([...views2.values()].map((v) => v.byteLength)).toEqual(sizes);
+        expect(larger.byteLength).toBe(16 + views2.get('word/document.xml')!.byteLength);
         // A PDF's bytes stay the caller's (a Buffer's `slice` is a view: moving it would take them).
         const pdf = Buffer.from(await makePdf(['Wren never learned to swim.']));
         expect((await readPdfText(pdf)).ok).toBe(true);
         expect(pdf.byteLength).toBeGreaterThan(0);
+    }, 60_000);
+
+    it('give mammoth the entries as its package: a part not among them is read as missing, never fetched from anywhere else', async () => {
+        const entries = readZip(makeDocx([{ para: 'Wren never learned to swim.' }]), SOURCE_ZIP_LIMITS);
+        entries.delete('word/document.xml');
+        expect(await readDocxHtml(entries)).toEqual({ ok: false, reason: 'SOURCE_PARSE_FAILED' });
     }, 60_000);
 
     it('are each copied into the image’s runner stage, at the fixed path the code reads them from', () => {

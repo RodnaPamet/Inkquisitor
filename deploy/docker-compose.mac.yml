@@ -19,33 +19,43 @@
 #      the same release (1.10.1), entrypoint, flags and model (nomic-embed-text-v1.5 at TEI_MODEL_REVISION), so the
 #      embedding revision is unchanged and production never falls back to the stub. Its command is the base file's
 #      with one flag more (3).
-#   3. THE MEMORY BUDGET of a 16 GB Mac Mini (owner, 2026-12-11). OrbStack is given about 12 GB (docs/deployment.md,
-#      "Memory"); macOS keeps the rest. The limits below are CAPS, not reservations, and they sum to about 10.75 GB, so
-#      every container at its cap at once still leaves OrbStack's own Linux about 1 GB:
+#   3. THE MEMORY BUDGET of a 16 GB Mac Mini (owner, 2026-12-11; the web container raised by owner decision 4,
+#      2026-12-22). OrbStack is given about 12 GB (docs/deployment.md, "Memory"); macOS keeps the rest. The limits below
+#      are CAPS, not reservations, and they sum to 11 GB, so every container at its cap at once still leaves OrbStack's
+#      own Linux about 1 GB:
 #
 #        service      VM (base)  Mac     cut
-#        web          1536m      1280m   V8 heap 1024 → 896 MB
-#        worker       1536m      1280m   V8 heap 1024 → 896 MB
+#        web          2240m      2112m   V8 heap 1024 → 896 MB; the source readers at their worst beside it (below)
+#        worker       1536m      1088m   V8 heap 1024 → 768 MB
 #        exporter     2048m      2048m   —
 #        postgres     2048m      1024m   one author's data; shared_buffers is the image's 128 MB
 #        pgbouncer    128m       128m    —
 #        redis        512m       512m    —
-#        clamav       3072m      2560m   room for steady state plus most of a signature reload (see below)
+#        clamav       3072m      2176m   room for steady state and part of a signature reload (see below)
 #        tei          3072m      2048m   --max-batch-tokens 8192 (TEI's default 16384, halved; the model's window)
 #        cloudflared  —          128m    —
 #
+#      The web container reads source uploads in its own process: its heap (896), Node's memory outside it (256) and
+#      the readers at their worst (944: four uploads in flight and one DOCX worker at its bound) are 2,096 MB, which
+#      the launch checklist's web-memory gate holds under 2112m (src/lib/launch/web-memory-budget.ts). The 832 MB that
+#      took came off the worker (192) and ClamAV (384), and the 256 MB of the cap that was spare (owner decision 4).
+#
 #      What was cut has a cost the owner should know. ClamAV builds its new engine beside the old one when the
-#      signatures reload; if that peak passes 2560m the kernel kills clamd, the container restarts, and uploads are
-#      refused (strict scanning) for the minute it takes to load. TEI runs one input of up to 8192 tokens at a time;
-#      an element near that length may need more than 2 GB for attention, and TEI is then killed and restarted and the
-#      embedding is retried. The base file's figures are the VM's, which has the room.
+#      signatures reload; if that peak passes 2176m the kernel kills clamd, the container restarts, and uploads are
+#      refused (strict scanning) for the minute it takes to load. The worker's heap is 768 MB: a job past it fails and
+#      is retried. TEI runs one input of up to 8192 tokens at a time; an element near that length may need more than
+#      2 GB for attention, and TEI is then killed and restarted and the embedding is retried. The base file's figures
+#      are the VM's, which has the room.
 #
 # No other image needs an override: each is a multi-platform index with an arm64 build (apply.sh's preflight checks
 # every one against the host's architecture, and refuses one whose architectures it cannot read).
 
-x-mac-node-options: &mac-node-options
+x-mac-web-node-options: &mac-web-node-options
     # The V8 heap stated below the Mac's mem_limit, as the base file does for the VM's.
     NODE_OPTIONS: --max-old-space-size=896
+
+x-mac-worker-node-options: &mac-worker-node-options
+    NODE_OPTIONS: --max-old-space-size=768
 
 services:
     cloudflared:
@@ -79,18 +89,18 @@ services:
             start_period: 30s
 
     web:
-        mem_limit: 1280m
-        environment: *mac-node-options
+        mem_limit: 2112m
+        environment: *mac-web-node-options
 
     worker:
-        mem_limit: 1280m
-        environment: *mac-node-options
+        mem_limit: 1088m
+        environment: *mac-worker-node-options
 
     postgres:
         mem_limit: 1024m
 
     clamav:
-        mem_limit: 2560m
+        mem_limit: 2176m
 
     tei:
         mem_limit: 2048m

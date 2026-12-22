@@ -24,7 +24,10 @@ const ROOT = path.join(__dirname, '../../..');
 
 /** Each version and the hash of the share files it names. */
 const RECORDED: Readonly<Record<number, string>> = {
-    1: 'sha256:6789cc9dd83cd5282b41f1271332acc7cc82204d61dbe0e94ca4d13af7d09de7',
+    1: 'sha256:96b39ae557fc80de537cb94b25571a8749fffe1b8fa87c212e248a44bb7e55b3',
+    // The guard's fold changed (a plain-text backslash keeps its word, every view read) on a branch beside the one that
+    // recorded 1.
+    2: 'sha256:6789cc9dd83cd5282b41f1271332acc7cc82204d61dbe0e94ca4d13af7d09de7',
 };
 
 function sharesHash(): string {

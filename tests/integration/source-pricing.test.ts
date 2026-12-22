@@ -7,10 +7,13 @@
  *   dispatch   prices the source from the stored shares and the book's names, priced once: no passage is
  *              neutralised again, however often a stale confirmation is refused; a chunk stored before A-43 (no
  *              share), or whose share names another version of the pricing (the A-43 review), is priced from its
- *              text, to the figure the job checks
+ *              text, to the figure the job checks, outside every transaction, and its share STORED, so the next
+ *              dispatch, after a refused one too, neutralises no passage (the review of A-43)
  */
 import { prisma } from '@/lib/db';
 import { getDbContext } from '@/lib/db/db-context';
+import { runInWorkspaceContext } from '@/lib/db/rls-middleware';
+import { SourceChunkRepository } from '@/app-layer/repositories/source.repository';
 import { createBook } from '@/app-layer/usecases/books';
 import { createElement } from '@/app-layer/usecases/bible-elements';
 import { dispatchIngestion, getSource, PRICE_YIELD_EVERY, uploadSource } from '@/app-layer/usecases/source-library';
@@ -63,6 +66,11 @@ function longDraft(chapters: number, tag: string): Uint8Array {
     const parts: string[] = [];
     for (let i = 1; i <= chapters; i++) parts.push(`Chapter ${i}`, `Wren wants to find the keeper ${tag} number ${i}.`, Array.from({ length: 700 }, (_, k) => `filler${k}`).join(' ') + '.');
     return new TextEncoder().encode(parts.join('\n\n'));
+}
+
+/** A source's chunks' stored shares, in order. */
+function sharesOf(sourceId: string) {
+    return prisma.sourceChunk.findMany({ where: { sourceId }, orderBy: { position: 'asc' }, select: { requestBytes: true, requestChars: true, requestShareVersion: true }, take: 100 });
 }
 
 async function refusal(p: Promise<unknown>): Promise<{ status: number; details: Record<string, unknown> }> {
@@ -155,13 +163,26 @@ describe('pricing a source (A-43)', () => {
         expect(await dispatchIngestion(ctx, uploaded.id, { confirmWorstCaseMicroUsd: uploaded.worstCaseMicroUsd }, deps)).toMatchObject({ sourceId: uploaded.id });
     });
 
-    it('prices a chunk stored before A-43 (no share) from its text, to the same figure', async () => {
-        const uploaded = await uploadSource(ctx, { kind: 'book', bookId }, { bytes: longDraft(5, 'd'), filename: 'legacy.txt' }, deps);
+    it('prices a chunk stored before A-43 (no share) from its text, to the same figure, once: its share is stored, and the next dispatch neutralises no passage', async () => {
+        const chapters = 2 * PRICE_YIELD_EVERY + 1;
+        const uploaded = await uploadSource(ctx, { kind: 'book', bookId }, { bytes: longDraft(chapters, 'd'), filename: 'legacy.txt' }, deps);
+        const asUploaded = await sharesOf(uploaded.id);
         await prisma.$executeRaw`UPDATE "SourceChunk" SET "requestBytes" = NULL, "requestChars" = NULL, "requestShareVersion" = NULL WHERE "sourceId" = ${uploaded.id}`;
         calls.length = 0;
-        const refused = await refusal(dispatchIngestion(ctx, uploaded.id, { confirmWorstCaseMicroUsd: 1 }, deps));
-        expect(refused.details).toMatchObject({ reason: 'ESTIMATE_CHANGED', expectedMicroUsd: uploaded.estimateMicroUsd, worstCaseMicroUsd: uploaded.worstCaseMicroUsd, pendingChunks: 5 });
-        expect(calls.length).toBeGreaterThanOrEqual(5);
+        const refused = await countingTurns(() => refusal(dispatchIngestion(ctx, uploaded.id, { confirmWorstCaseMicroUsd: 1 }, deps)));
+        expect(refused.details).toMatchObject({ reason: 'ESTIMATE_CHANGED', expectedMicroUsd: uploaded.estimateMicroUsd, worstCaseMicroUsd: uploaded.worstCaseMicroUsd, pendingChunks: chapters });
+        const passages = calls.filter((c) => c.length > 'Wren'.length);
+        expect(passages.length).toBeGreaterThanOrEqual(chapters);
+        // Priced outside every transaction (never under the source's lock), the event loop turning as it went...
+        expect(passages.filter((c) => c.inTransaction)).toEqual([]);
+        expect(new Set(passages.map((c) => c.turn)).size).toBeGreaterThanOrEqual(3);
+        // ...and stored, though the dispatch was refused: the same shares the upload computed, under this version.
+        expect(await sharesOf(uploaded.id)).toEqual(asUploaded);
+        // So the next dispatch, refused again, neutralises no passage, and gives the same figure.
+        calls.length = 0;
+        const again = await refusal(dispatchIngestion(ctx, uploaded.id, { confirmWorstCaseMicroUsd: 1 }, deps));
+        expect(again.details).toMatchObject({ reason: 'ESTIMATE_CHANGED', worstCaseMicroUsd: uploaded.worstCaseMicroUsd, pendingChunks: chapters });
+        expect(calls.filter((c) => c.length > 'Wren'.length)).toEqual([]);
         expect((await getSource(ctx, uploaded.id)).status).toBe('ESTIMATED');
     });
 
@@ -176,10 +197,36 @@ describe('pricing a source (A-43)', () => {
         // The figure is the text's (the upload's own), not the understated share's.
         expect(refused.details).toMatchObject({ reason: 'ESTIMATE_CHANGED', expectedMicroUsd: uploaded.estimateMicroUsd, worstCaseMicroUsd: uploaded.worstCaseMicroUsd, pendingChunks: 4 });
         expect(calls.filter((c) => c.length > 'Wren'.length).length).toBeGreaterThanOrEqual(4);
+        // Repriced once: the text's share is stored over the stale one, under this version, and a second dispatch
+        // neutralises no passage (the review of A-43: three dispatches neutralised twelve passages each).
+        expect((await sharesOf(uploaded.id)).every((sh) => sh.requestShareVersion === CHUNK_SHARE_VERSION)).toBe(true);
+        calls.length = 0;
+        const again = await refusal(dispatchIngestion(ctx, uploaded.id, { confirmWorstCaseMicroUsd: 1 }, deps));
+        expect(again.details).toMatchObject({ reason: 'ESTIMATE_CHANGED', worstCaseMicroUsd: uploaded.worstCaseMicroUsd, pendingChunks: 4 });
+        expect(calls.filter((c) => c.length > 'Wren'.length)).toEqual([]);
         // The same understated share under THIS version would have been believed: what the version is for.
-        await prisma.$executeRaw`UPDATE "SourceChunk" SET "requestShareVersion" = ${CHUNK_SHARE_VERSION} WHERE "sourceId" = ${uploaded.id}`;
+        await prisma.$executeRaw`UPDATE "SourceChunk" SET "requestBytes" = "requestBytes" - 300, "requestShareVersion" = ${CHUNK_SHARE_VERSION} WHERE "sourceId" = ${uploaded.id}`;
         const believed = await refusal(dispatchIngestion(ctx, uploaded.id, { confirmWorstCaseMicroUsd: 1 }, deps));
         expect(believed.details.worstCaseMicroUsd as number).toBeLessThan(uploaded.worstCaseMicroUsd);
+    });
+
+    it('stores a repriced share only over the version it was priced from: a share written meanwhile is kept', async () => {
+        const uploaded = await uploadSource(ctx, { kind: 'book', bookId }, { bytes: longDraft(2, 'g'), filename: 'race.txt' }, deps);
+        const ids = (await prisma.sourceChunk.findMany({ where: { sourceId: uploaded.id }, orderBy: { position: 'asc' }, select: { id: true }, take: 3 })).map((c) => c.id);
+        await prisma.$executeRaw`UPDATE "SourceChunk" SET "requestBytes" = 1, "requestChars" = 1, "requestShareVersion" = ${CHUNK_SHARE_VERSION} WHERE "id" = ${ids[0]}`;
+        // Priced from a stale version 7 that is no longer what the chunk holds: nothing is written over the newer share.
+        const written = await runInWorkspaceContext(ctx, (db) =>
+            SourceChunkRepository.storeShares(db, ctx.workspaceId, CHUNK_SHARE_VERSION, [
+                { id: ids[0], bytes: 999, chars: 999, from: CHUNK_SHARE_VERSION + 6 },
+                { id: ids[1], bytes: 999, chars: 999, from: CHUNK_SHARE_VERSION },
+            ]),
+        );
+        expect(written).toBe(1);
+        const after = await prisma.sourceChunk.findMany({ where: { id: { in: ids } }, orderBy: { position: 'asc' }, select: { requestBytes: true, requestShareVersion: true }, take: 3 });
+        expect(after).toEqual([
+            { requestBytes: 1, requestShareVersion: CHUNK_SHARE_VERSION },
+            { requestBytes: 999, requestShareVersion: CHUNK_SHARE_VERSION },
+        ]);
     });
 
     it('holds a share only beside its other half and its version (CHECK)', async () => {

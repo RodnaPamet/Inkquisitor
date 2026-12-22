@@ -39,14 +39,14 @@ difference. The Mac Mini adds one small override, `deploy/docker-compose.mac.yml
 | TLS | ends at Cloudflare | Caddy's own certificates |
 | TEI image | the `cpu-arm64-1.10.1` tag | the `cpu-1.10.1` tag (same release and model) |
 | Root | `~/inkquisitor` (`INKQ_ROOT`), the user's own | `/opt/inkquisitor`, root's |
-| Memory caps | about 10.75 GB in all (the Mac file; "Memory" below) | about 14 GB a project |
+| Memory caps | 11 GB in all (the Mac file; "Memory" below) | about 14.3 GB a project |
 | Deploys | `deploy/apply.sh` run on the Mac itself | `deploy/apply.sh` over SSH, or the VM apply workflow |
 | Backups | **off** (D47); a local dump before each migration, not a backup | nightly, encrypted, off-site, 35 days (`docs/backup-restore.md`) |
 
 `status.prosveta.club` is the hosted status page (`docs/operations/monitoring.md`), not on either host, so it stays up
 when the host does not. Mail is sent from `noreply@prosveta.club` through the SMTP service named in the env file.
 
-Each project runs these services (memory limits from the compose file: a VM project needs about 14 GB at its limits;
+Each project runs these services (memory limits from the compose file: a VM project needs about 14.3 GB at its limits;
 the Mac Mini's own lower limits are in "Memory" below):
 
 | Service | Image | What it is |
@@ -191,42 +191,44 @@ anything does. The first apply, before anything runs, says it will check after t
 ### Memory
 
 The Mac Mini has **16 GB** (owner, 2026-12-11). Give OrbStack's Linux machine **12 GB**; macOS keeps 4. The base
-file's limits sum to about 14 GB, which does not fit, so `deploy/docker-compose.mac.yml` lowers five of them, to a
-total of about **10.75 GB** of caps, leaving about 1 GB for OrbStack's own Linux if every container sat at its cap at
-once (they do not; caps are not reservations):
+file's limits sum to about 14.3 GB, which does not fit, so `deploy/docker-compose.mac.yml` lowers six of them, to a
+total of **11 GB** of caps, leaving about 1 GB for OrbStack's own Linux if every container sat at its cap at once (they
+do not; caps are not reservations):
 
 | Service | VM | Mac Mini | What was cut |
 | --- | --- | --- | --- |
-| web | 1536m | 1280m | V8 heap 1024 → 896 MB |
-| worker | 1536m | 1280m | V8 heap 1024 → 896 MB |
+| web | 2240m | 2112m | V8 heap 1024 → 896 MB; the source readers sit beside it (below) |
+| worker | 1536m | 1088m | V8 heap 1024 → 768 MB |
 | exporter | 2048m | 2048m | — |
 | postgres | 2048m | 1024m | room for one author's data; `shared_buffers` stays the image's 128 MB |
 | pgbouncer | 128m | 128m | — |
 | redis | 512m | 512m | — |
-| clamav | 3072m | 2560m | steady state plus most of a signature reload |
+| clamav | 3072m | 2176m | steady state and part of a signature reload |
 | tei | 3072m | 2048m | `--max-batch-tokens 8192`, half TEI's default and the model's own window (TEI refuses lower) |
 | cloudflared | — | 128m | — |
 
 **What this costs, plainly.** ClamAV loads a second engine beside the first when its signatures reload; if that peak
-passes 2.5 GB the kernel kills clamd, the container restarts, and while it reloads every upload is refused (scanning is
-strict). TEI handles one input of up to 8,192 tokens at a time, and a single bible entry near that length may need
-more than 2 GB for attention; TEI is then killed and restarted and that embedding is retried. If either happens more
-than rarely, the next things to drop are: stop the exporter while no export is running (exports then wait), turn
-ClamAV's concurrent reload off with a mounted `clamd.conf` (`ConcurrentDatabaseReload no`: half the peak, and scanning
-pauses for the reload), or move to a larger machine. The exporter's Chromium may use up to 3 GB inside its sandbox
-(`docs/exporter-sandbox.md`), which the container's 2 GB cap reaches first: a very large print interior fails as a
-killed render rather than a named memory cap, on both hosts.
+passes about 2.1 GB the kernel kills clamd, the container restarts, and while it reloads every upload is refused
+(scanning is strict). The worker's heap is 768 MB: a job that needs more fails and is retried. TEI handles one input of
+up to 8,192 tokens at a time, and a single bible entry near that length may need more than 2 GB for attention; TEI is
+then killed and restarted and that embedding is retried. If either happens more than rarely, the next things to drop
+are: stop the exporter while no export is running (exports then wait), turn ClamAV's concurrent reload off with a
+mounted `clamd.conf` (`ConcurrentDatabaseReload no`: half the peak, and scanning pauses for the reload), or move to a
+larger machine. The exporter's Chromium may use up to 3 GB inside its sandbox (`docs/exporter-sandbox.md`), which the
+container's 2 GB cap reaches first: a very large print interior fails as a killed render rather than a named memory
+cap, on both hosts.
 
-**The web container also reads source uploads, and has no room for them at their worst.** A source upload, a research
-attachment and a manuscript import are read in the web process: the PDF and Word readers are threads of it, so their
-memory is the web container's, beside its V8 heap and Node's memory outside it. One read runs at a time and four may
-wait (a fifth is refused at once, "too many files are being read just now"), and the readers' bounds are sized to read
-a 150,000-word Word manuscript. At their worst they take about 770 MB, which with the heap and Node's own memory is
-about 2,050 MB on the VM (1536m) and 1,920 MB on the Mac Mini (1280m): a hostile upload while the web heap is near its
-cap can take the container past its limit, and the kernel then kills the whole web tier. The launch checklist's
-`web-memory` gate computes this sum from the compose files and fails until it fits on both hosts. Making the room is an
-owner decision: a larger web mem_limit (on the Mac Mini within the 12 GB OrbStack is given), a smaller web heap, or
-the readers in a container of their own.
+**The web container also reads source uploads, and is sized for them at their worst** (owner decision 4,
+2026-12-22). A source upload, a research attachment and a manuscript import are read in the web process: the PDF and
+Word readers are threads of it, so their memory is the web container's, beside its V8 heap and Node's memory outside
+it. Each upload is admitted before its first byte is read: one at a time a workspace and four in the process (a
+further one is refused at once, "another file is being read just now"). One PDF, Word or EPUB read runs at a time and
+two may wait; plain text and Markdown are read in a small pool of their own, so they never wait behind those. The
+readers' bounds are sized to read a 150,000-word Word manuscript. At their worst they take 944 MB (four uploads of
+20 MB, and one Word reader at its bound with the entries it was handed), which with the heap and Node's own memory is
+2,224 MB on the VM (2240m) and 2,096 MB on the Mac Mini (2112m). The launch checklist's `web-memory` gate computes this
+sum from the compose files and fails if either host stops fitting; the room on the Mac Mini came from the worker and
+ClamAV.
 
 ### Deploying on the Mac Mini
 
