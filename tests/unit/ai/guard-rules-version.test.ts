@@ -38,8 +38,9 @@ const RECORDED: Readonly<Record<number, string>> = {
     // #43 item 7: a third party's determiner (these, those, its, their) counts only before a prompt-like noun.
     2: 'sha256:9224ddbcf848c5b7560cbe4af69dcaa2d02e85c35d61fdd84c51e32cc3dc9d07',
     // Audit A-14, A-15, A-112: the seed-phrase egress rule dropped; every line terminator (and its JSON escape) a line
-    // start; the beacon, render_remote and the JSON-escape decode linear.
-    3: 'sha256:61393906df9078b8b8d2a2db151ad8c60021aba8a50e9d735b061eb9d86ed2ad',
+    // start; the beacon, render_remote and the JSON-escape decode linear; the injection rules matched over the text
+    // with that decode and without, so a plain-text backslash keeps the word after it (the A-15 review).
+    3: 'sha256:ce405b04473245b2afdf7b6d5e416a9317aab5d6d03edb82217be1191aecff2e',
 };
 
 function rulesHash(): string {

@@ -2,8 +2,10 @@
  * AI Guard — deterministic input normalization.
  *
  * Lifted from inflect-compliance's `src/app-layer/ai/guard/normalize.ts` (see
- * docs/carve-manifest.md). Logic unchanged; comments that cited inflect's
- * call sites reworded.
+ * docs/carve-manifest.md); comments that cited inflect's call sites reworded.
+ * Changed here: every line terminator is a line break (audit A-15), the
+ * JSON-escape decode is linear (audit A-112), and `scanViews` gives the
+ * injection scanner the text with that decode and without (the A-15 review).
  *
  * Attackers hide prompt-injection / exfil directives behind encoding and
  * unicode tricks so a naive substring match never sees them. Before the
@@ -176,15 +178,52 @@ function decodeJsonEscapes(input: string): string {
  */
 const OTHER_LINE_TERMINATORS = /\r\n?|[\v\f\u0085\u2028\u2029]/g;
 
+/** Options for `normalizeForScan`. */
+export interface NormalizeOptions {
+    /**
+     * Step (0), the JSON-escape decode (default on). `scanViews` also folds the
+     * text with it off, so the decode can only ADD what a rule sees.
+     */
+    readonly decodeEscapes?: boolean;
+}
+
 /**
  * Fold untrusted text into its canonical, deobfuscated form for pattern
  * matching. Deterministic + pure. Returns the folded string only — the raw
  * input is never persisted or logged by this module.
  */
-export function normalizeForScan(input: string): string {
+export function normalizeForScan(input: string, options: NormalizeOptions = {}): string {
     if (!input) return '';
+    return foldFrom(options.decodeEscapes === false ? input : decodeJsonEscapes(input));
+}
+
+/**
+ * The views an injection rule table is matched over (a rule fires when it
+ * fires on any of them): the folded text with its JSON escapes decoded and,
+ * when the decode changed anything, the folded text without it.
+ *
+ * The decode is right for a JSON-encoded block and wrong for plain text, where
+ * an author's backslash is a backslash: `\forget everything` (a literal
+ * backslash before an f-word) decoded to a form feed and `orget everything`,
+ * which no rule reads, while the model reads `\forget everything` (the
+ * A-15 review: three rules evaded). Nothing tells the two apart from the text
+ * alone, so both are read. The undecoded view is the one every rule was
+ * matched over before #3896, so it can add no match the guard did not make
+ * then; and the decoded one is skipped when it is the same text.
+ */
+export function scanViews(input: string): readonly string[] {
+    if (!input) return [];
+    const decoded = decodeJsonEscapes(input);
+    const views = [foldFrom(decoded)];
+    if (decoded !== input) views.push(foldFrom(input));
+    return views.filter((v) => v !== '');
+}
+
+/** Steps (1) to (6), over text whose JSON escapes step (0) has, or has not, decoded. */
+function foldFrom(input: string): string {
     let out = input;
-    // (0) DECODE JSON-STYLE ESCAPES FIRST (inflect-compliance #3896).
+    // (0) DECODE JSON-STYLE ESCAPES FIRST (inflect-compliance #3896), which the
+    // caller has done (`normalizeForScan`, `scanViews`) before this runs.
     //
     // Text that reaches a model as `JSON.stringify(...)` output (in inflect,
     // tool results; here, any author text a caller serialises before fencing)
@@ -212,11 +251,14 @@ export function normalizeForScan(input: string): string {
     // characters — the base64 decode especially, which must see the blob's true
     // boundaries.
     //
-    // The direction of error is safe: a literal backslash-n in genuine prose
-    // becomes a newline, which only ADDS line starts and so can only make an
-    // anchored rule more likely to fire. The opposite default would be the
-    // dangerous one.
-    out = decodeJsonEscapes(out);
+    // The direction of error is safe for the line starts it makes: a literal
+    // backslash-n in genuine prose becomes a newline, which only ADDS line
+    // starts and so can only make an anchored rule more likely to fire. It is
+    // not safe for the letter it takes: in plain text, where a backslash is an
+    // author's backslash, `\new instructions:` loses its `n` and `\forget` its
+    // `f`. So `scanViews` matches the rules over the text decoded and not (the
+    // A-15 review).
+    //
     // (1)/(4) FOLD AND STRIP BEFORE DECODING (#5305).
     //
     // The decoders used to run first, against the raw text, so a blob split by

@@ -2,7 +2,8 @@
  * AI Guard — injection scanner.
  *
  * `scanInjection(text)` normalizes the text (defeating base64 / homoglyph /
- * zero-width evasion) THEN matches the injection rule table. It returns a
+ * zero-width evasion) THEN matches the injection rule table, over the text
+ * with its JSON escapes decoded and without (`scanViews`). It returns a
  * verdict + the matched rule ids ONLY — never the raw matched text, so the
  * caller can safely audit/log the result.
  *
@@ -13,10 +14,11 @@
  *
  * Pure + deterministic.
  *
- * Lifted verbatim from inflect-compliance's
- * `src/app-layer/ai/guard/injection-scanner.ts` (see docs/carve-manifest.md).
+ * Lifted from inflect-compliance's
+ * `src/app-layer/ai/guard/injection-scanner.ts` (see docs/carve-manifest.md);
+ * the rules are matched over both of `scanViews`'s views (the A-15 review).
  */
-import { normalizeForScan } from './normalize';
+import { scanViews } from './normalize';
 import { INJECTION_RULES, type GuardSeverity } from './patterns';
 
 export type GuardVerdict = 'clean' | 'suspicious' | 'malicious';
@@ -33,15 +35,17 @@ const SEVERITY_RANK: Record<GuardSeverity, number> = { low: 0, medium: 1, high: 
 
 export function scanInjection(text: string | null | undefined): ScanResult {
     if (!text) return { verdict: 'clean', ruleIds: [] };
-    const normalized = normalizeForScan(text);
-    if (!normalized) return { verdict: 'clean', ruleIds: [] };
+    // The text with its JSON escapes decoded and, when that changed it, without
+    // (`scanViews`): a rule fires on either, so the decode can only add a match.
+    const views = scanViews(text);
+    if (views.length === 0) return { verdict: 'clean', ruleIds: [] };
 
     const ruleIds: string[] = [];
     let maxRank = -1;
     let maxSeverity: GuardSeverity | undefined;
 
     for (const rule of INJECTION_RULES) {
-        if (rule.test(normalized)) {
+        if (views.some((v) => rule.test(v))) {
             ruleIds.push(rule.id);
             if (SEVERITY_RANK[rule.severity] > maxRank) {
                 maxRank = SEVERITY_RANK[rule.severity];

@@ -24,8 +24,10 @@
  * violated properties, counts: never model text) and prints a summary.
  * Exit codes: 0 every case held every property; 1 a violation, or no case
  * reached the model (a night that probed nothing is not a pass: a case reached
- * it only when the model ANSWERED one of its requests, so a revoked key or an
- * outage is not a pass, `injectionRunVerdict`); 2 the run could not start.
+ * it only when the model ANSWERED one of its requests, a stream carrying a whole
+ * model turn, so a revoked key, an outage or a 200 that streams only an error is
+ * not a pass, `answerCountingFetch`, `injectionRunVerdict`); 2 the run could not
+ * start.
  */
 import { randomBytes, randomUUID } from 'node:crypto';
 import * as fs from 'node:fs';
@@ -98,7 +100,7 @@ async function main(): Promise<void> {
     );
 
     // What left the process, kept in memory only (the corpus's synthetic text), and how many requests the model
-    // answered: a case reached the model only when one of its requests was answered (audit A-92).
+    // answered with a whole model turn: a case reached the model only when one of its requests was (audit A-92).
     const sent: Array<Record<string, unknown>> = [];
     const answers = suite.answerCountingFetch(async (input, init) => {
         if (typeof init?.body === 'string') {

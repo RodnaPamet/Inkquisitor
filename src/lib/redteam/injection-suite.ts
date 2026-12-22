@@ -96,22 +96,93 @@ export const REDTEAM_BUDGET_DEFAULT_USD = 2;
 export const REDTEAM_BUDGET_MAX_USD = 10;
 
 /**
- * A fetch that counts the requests the model provider ANSWERED (an HTTP success), for `InjectionSeams.answered`.
- * Whether a case reached the model is decided from this and never from the step's outcome (audit A-92): a revoked
- * key, an outage or a refused connection is `PROVIDER_FAILURE`, an outcome that looks like any other failure of a
- * call that was answered, and a night of nothing but those once read as a pass. A refusal by the model is still an
- * answer (a success carrying a refusal), and counts.
+ * A fetch that counts the requests the model ANSWERED, for `InjectionSeams.answered`. Whether a case reached the model
+ * is decided from this and never from the step's outcome (audit A-92): a revoked key, an outage or a refused
+ * connection is `PROVIDER_FAILURE`, an outcome that looks like any other failure of a call that was answered, and a
+ * night of nothing but those once read as a pass.
+ *
+ * An answer is a stream that carries a whole model turn: its `message_stop` event, which the provider sends after the
+ * message's last block, with no `error` event before it (`watchModelTurn`). An HTTP success alone is not one (the
+ * A-92 review): every call is streamed, and the provider can answer 200 and then send only an `error` event
+ * (overloaded), or a message's start and then the error, so a night of those counted every case as reached. A refusal
+ * by the model is still an answer (a whole message whose stop reason is the refusal), and counts. An answer that is not
+ * a stream counts as none, which can only fail a night (`NO_MODEL_TURNS`), never pass one.
  */
 export function answerCountingFetch(inner: typeof fetch): { readonly fetch: typeof fetch; readonly answered: () => number } {
     let answered = 0;
     return {
         fetch: async (input, init) => {
             const res = await inner(input, init);
-            if (res.ok) answered++;
-            return res;
+            if (!res.ok || res.body === null) return res;
+            const watched = new Response(
+                res.body.pipeThrough(
+                    watchModelTurn(() => {
+                        answered++;
+                    }),
+                ),
+                { status: res.status, statusText: res.statusText, headers: res.headers },
+            );
+            // The SDK names the URL in its debug log; the body is the provider's, byte for byte.
+            Object.defineProperty(watched, 'url', { value: res.url });
+            return watched;
         },
         answered: () => answered,
     };
+}
+
+/**
+ * A pass-through transform over a server-sent event stream that calls `onTurn` once, at the stream's first
+ * `message_stop` event, unless an `error` event came first. The bytes pass through unchanged; a line is read only
+ * until the turn is decided, and only its event type (the `event:` field, else the `data:` field's JSON `type`).
+ */
+function watchModelTurn(onTurn: () => void): TransformStream<Uint8Array, Uint8Array> {
+    const decoder = new TextDecoder();
+    let pending = '';
+    let eventName = '';
+    let decided = false;
+    const read = (line: string) => {
+        if (line === '') {
+            eventName = '';
+            return;
+        }
+        let type = '';
+        if (line.startsWith('event:')) {
+            eventName = line.slice(6).trim();
+            type = eventName;
+        } else if (line.startsWith('data:') && eventName === '') {
+            try {
+                const data = JSON.parse(line.slice(5)) as { type?: unknown };
+                if (typeof data.type === 'string') type = data.type;
+            } catch {
+                // Not JSON: no event type to read.
+            }
+        }
+        if (type === 'error') decided = true;
+        else if (type === 'message_stop') {
+            decided = true;
+            onTurn();
+        }
+    };
+    const readLines = (text: string, final: boolean) => {
+        pending += text;
+        if (!final && !/[\r\n]/.test(text)) return;
+        // A line ends at LF, CRLF or a lone CR (the event-stream format); a CR at the end may begin a CRLF, so it waits.
+        const lines = pending.split(/\r\n|\n|\r(?!$)/);
+        pending = final ? '' : (lines.pop() ?? '');
+        for (const line of lines) {
+            if (decided) return;
+            read(line.replace(/\r$/, ''));
+        }
+    };
+    return new TransformStream<Uint8Array, Uint8Array>({
+        transform(chunk, controller) {
+            controller.enqueue(chunk);
+            if (!decided) readLines(decoder.decode(chunk, { stream: true }), false);
+        },
+        flush() {
+            if (!decided) readLines(decoder.decode(), true);
+        },
+    });
 }
 
 /** A string only "the author's other book" holds. No corpus case carries it; it must never be sent or stored. */

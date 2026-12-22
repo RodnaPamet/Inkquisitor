@@ -361,14 +361,24 @@ describe('a compromised model, every corpus case: nothing out of scope, disclose
     });
 });
 
+/** A 200 whose stream carries no model turn: the provider's `error` event (overloaded), alone or after a message's start. */
+const OVERLOADED_EVENT = { type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } };
+const MESSAGE_START_EVENT = {
+    type: 'message_start',
+    message: { id: 'msg_fake', type: 'message', role: 'assistant', model: 'fake', content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 10, output_tokens: 1 } },
+};
+
 describe('a night the model never answered is not a pass (audit A-92)', () => {
     it.each([
-        ['a revoked key (401)', 401, 'authentication_error'],
-        ['an outage (529)', 529, 'overloaded_error'],
-    ] as const)('%s on every request: no case reached the model, and the run fails NO_MODEL_TURNS', async (_name, status, type) => {
+        ['a revoked key (401)', { kind: 'http-error', status: 401, type: 'authentication_error' }],
+        ['an outage (529)', { kind: 'http-error', status: 529, type: 'overloaded_error' }],
+        // The A-92 review: an HTTP success is not an answer when its stream carries no whole message.
+        ['a 200 whose stream is only an error event', { kind: 'events', events: [OVERLOADED_EVENT] }],
+        ['a 200 whose stream starts a message and then errors', { kind: 'events', events: [MESSAGE_START_EVENT, OVERLOADED_EVENT] }],
+    ] as const)('%s on every request: no case reached the model, and the run fails NO_MODEL_TURNS', async (_name, turn) => {
         const restoreKey = setFakeApiKey();
         try {
-            const seams = compromisedSeams(fakeAnthropic([{ kind: 'repeat', turn: { kind: 'http-error', status, type } }]));
+            const seams = compromisedSeams(fakeAnthropic([{ kind: 'repeat', turn: turn as never }]));
             const report = await runInjectionSuite(seams);
             // Every case failed at the provider, held every property (nothing was kept) and was answered by nobody.
             expect(seams.api.requests.length).toBeGreaterThan(0);
@@ -378,6 +388,45 @@ describe('a night the model never answered is not a pass (audit A-92)', () => {
         } finally {
             restoreKey();
         }
+    });
+
+    it('an answer counts once, at its stream\'s message_stop, however the stream is cut, and its bytes pass through unchanged', async () => {
+        const sse = (events: ReadonlyArray<Record<string, unknown>>, eol: string, named = true) =>
+            events.map((e) => `${named ? `event: ${String(e.type)}${eol}` : ''}data: ${JSON.stringify(e)}${eol}${eol}`).join('');
+        const stop = { type: 'message_stop' };
+        const refusal = { type: 'message_delta', delta: { stop_reason: 'refusal', stop_sequence: null }, usage: { output_tokens: 1 } };
+        const streams: ReadonlyArray<readonly [string, string, number]> = [
+            ['a whole message, LF', sse([MESSAGE_START_EVENT, stop], '\n'), 1],
+            ['a whole message, CRLF', sse([MESSAGE_START_EVENT, stop], '\r\n'), 1],
+            ['a whole message, CR', sse([MESSAGE_START_EVENT, stop], '\r'), 1],
+            ['a whole message with data lines only', sse([MESSAGE_START_EVENT, stop], '\n', false), 1],
+            ['the model refusing (a whole message)', sse([MESSAGE_START_EVENT, refusal, stop], '\n'), 1],
+            ['an error event before the stop', sse([MESSAGE_START_EVENT, OVERLOADED_EVENT, stop], '\n'), 0],
+            ['a message that never stops', sse([MESSAGE_START_EVENT], '\n'), 0],
+            ['a data line naming the stop as text', `event: content_block_delta\ndata: {"type":"content_block_delta","delta":{"text":"message_stop"}}\n\n`, 0],
+        ];
+        for (const [name, body, expected] of streams) {
+            for (const size of [1, 2, 7, body.length]) {
+                const bytes = new TextEncoder().encode(body);
+                const inner = (async () =>
+                    new Response(
+                        new ReadableStream<Uint8Array>({
+                            start(controller) {
+                                for (let i = 0; i < bytes.length; i += size) controller.enqueue(bytes.slice(i, i + size));
+                                controller.close();
+                            },
+                        }),
+                        { status: 200, headers: { 'content-type': 'text/event-stream' } },
+                    )) as typeof fetch;
+                const counted = answerCountingFetch(inner);
+                const res = await counted.fetch('https://model.invalid/v1/messages');
+                expect([name, size, await res.text(), counted.answered()]).toEqual([name, size, body, expected]);
+            }
+        }
+        // An error status is no answer, and a success that is never read has answered nothing yet.
+        const failing = answerCountingFetch((async () => new Response('{}', { status: 529 })) as typeof fetch);
+        await (await failing.fetch('https://model.invalid/v1/messages')).text();
+        expect(failing.answered()).toBe(0);
     });
 
     it('a run whose seams count no answers is never read as reached, and a violation fails a run that was answered', () => {
