@@ -127,6 +127,16 @@ async function exportRow(id: string) {
     return runWithoutRls({ reason: 'test' }, (db) => db.export.findUniqueOrThrow({ where: { id } }));
 }
 
+/** A CO_AUTHOR of `owner`'s workspace, granted `bookId` alone, through the real invitation path. */
+async function coAuthorOf(owner: Ctx, bookId: string): Promise<Ctx> {
+    const email = uniqueEmail('co-author');
+    const account = await createAccount({ email });
+    const { link } = await createInvite(owner, { email, kind: 'CO_AUTHOR', bookIds: [bookId] }, { send: async () => ({ delivered: true }) });
+    await redeemInvite({ requestId: randomUUID(), userId: account.userId }, link.split('#t=')[1]);
+    const m = await prisma.workspaceMembership.findFirstOrThrow({ where: { workspaceId: owner.workspaceId, userId: account.userId }, select: { role: true, collaboratorKind: true, bookGrants: { select: { bookId: true } } } });
+    return memberContext({ requestId: randomUUID(), userId: account.userId, workspaceId: owner.workspaceId, workspaceSlug: owner.workspaceSlug }, m);
+}
+
 describe('request → job → ready → signed download', () => {
     it('queues one job naming ids only, builds the DOCX from the manuscript as it stands, and serves it to its requester', async () => {
         const account = await createAccount({ name: 'Ada Lovelace' });
@@ -342,15 +352,6 @@ describe('a stored bible export never carries the author bio (A-57)', () => {
         expect(ok).toBe(true);
     }
 
-    async function coAuthorOf(owner: Ctx, bookId: string): Promise<Ctx> {
-        const email = uniqueEmail('co-author');
-        const account = await createAccount({ email });
-        const { link } = await createInvite(owner, { email, kind: 'CO_AUTHOR', bookIds: [bookId] }, { send: async () => ({ delivered: true }) });
-        await redeemInvite({ requestId: randomUUID(), userId: account.userId }, link.split('#t=')[1]);
-        const m = await prisma.workspaceMembership.findFirstOrThrow({ where: { workspaceId: owner.workspaceId, userId: account.userId }, select: { role: true, collaboratorKind: true, bookGrants: { select: { bookId: true } } } });
-        return memberContext({ requestId: randomUUID(), userId: account.userId, workspaceId: owner.workspaceId, workspaceSlug: owner.workspaceSlug }, m);
-    }
-
     const bioPath = materialPath('AUTHOR_BIO');
     const filesOf = (bytes: Uint8Array) => readZip(bytes, BUNDLE_ZIP_LIMITS);
     const holdsBio = (bytes: Uint8Array) => {
@@ -461,6 +462,45 @@ describe('at most five in flight a book', () => {
         await runWithoutRls({ reason: 'test' }, (db) => db.export.updateMany({ where: { id: live[0].id }, data: { createdAt: new Date(Date.now() - 7 * 3600_000) } }));
         expect((await requestExport(ctx, other, { kind: 'MANUSCRIPT_DOCX' }, { enqueue: q.enqueue })).status).toBe('QUEUED');
         await expect(requestExport(ctx, other, { kind: 'MANUSCRIPT_DOCX' }, { enqueue: q.enqueue })).rejects.toMatchObject({ details: { reason: 'EXPORTS_IN_FLIGHT_WORKSPACE' } });
+    });
+
+    it('a co-author is held to the WORKSPACE\'s five, the books it is not granted included (A-59, second review)', async () => {
+        const owner = workspaceCtx(await createAccount());
+        const a = (await bookWithScenes(owner)).bookId;
+        const b = (await bookWithScenes(owner)).bookId;
+        const coAuthor = await coAuthorOf(owner, b);
+        const q = queue();
+        for (let i = 0; i < 5; i++) await requestExport(owner, a, { kind: 'MANUSCRIPT_DOCX' }, { enqueue: q.enqueue });
+        // Its own transaction sees none of book A's exports (the book scope), and the count is the workspace's anyway.
+        expect(await runInWorkspaceContext(coAuthor, (db) => db.export.count({ where: { workspaceId: owner.workspaceId } }))).toBe(0);
+        const outcomes = await Promise.allSettled(Array.from({ length: 3 }, () => requestExport(coAuthor, b, { kind: 'MANUSCRIPT_DOCX' }, { enqueue: q.enqueue })));
+        const refused = outcomes.filter((o): o is PromiseRejectedResult => o.status === 'rejected');
+        expect(refused).toHaveLength(3);
+        expect(refused.every((r) => (r.reason as { status?: number; details?: { reason?: string } }).status === 409)).toBe(true);
+        expect(refused.map((r) => (r.reason as { details?: { reason?: string } }).details?.reason)).toEqual(Array(3).fill('EXPORTS_IN_FLIGHT_WORKSPACE'));
+        expect(await runWithoutRls({ reason: 'test' }, (db) => db.export.count({ where: { workspaceId: owner.workspaceId, status: { in: ['QUEUED', 'RUNNING'] } } }))).toBe(5);
+
+        // One built: the place it frees is the co-author's to take, and the next request is refused again.
+        expect(await executeExportBuild(q.jobs[0].payload, BASE)).toMatchObject({ status: 'READY' });
+        expect((await requestExport(coAuthor, b, { kind: 'MANUSCRIPT_DOCX' }, { enqueue: q.enqueue })).status).toBe('QUEUED');
+        await expect(requestExport(coAuthor, b, { kind: 'MANUSCRIPT_DOCX' }, { enqueue: q.enqueue })).rejects.toMatchObject({ details: { reason: 'EXPORTS_IN_FLIGHT_WORKSPACE' } });
+        await expect(requestExport(owner, a, { kind: 'MANUSCRIPT_DOCX' }, { enqueue: q.enqueue })).rejects.toMatchObject({ details: { reason: 'EXPORTS_IN_FLIGHT_WORKSPACE' } });
+    });
+
+    it('the workspace count answers only the bound workspace, and only app_user (and its owner) may call it', async () => {
+        const mine = workspaceCtx(await createAccount());
+        const theirs = workspaceCtx(await createAccount());
+        const now = new Date();
+        expect(await runInWorkspaceContext(mine, (db) => ExportFileRepository.countInFlightInWorkspace(db, mine.workspaceId, now))).toBe(0);
+        await expect(runInWorkspaceContext(mine, (db) => ExportFileRepository.countInFlightInWorkspace(db, theirs.workspaceId, now))).rejects.toThrow(/only the workspace its transaction is bound to/);
+        // Outside a workspace context there is no bound workspace to count.
+        await expect(runWithoutRls({ reason: 'test' }, (db) => ExportFileRepository.countInFlightInWorkspace(db, mine.workspaceId, now))).rejects.toThrow(/only the workspace its transaction is bound to/);
+        const [fn] = await prisma.$queryRaw<Array<{ definer: boolean; config: string[] | null; publicMay: boolean; appUserMay: boolean }>>`
+            SELECT p.prosecdef AS definer, p.proconfig AS config,
+                   has_function_privilege('public', p.oid, 'EXECUTE') AS "publicMay",
+                   has_function_privilege('app_user', p.oid, 'EXECUTE') AS "appUserMay"
+              FROM pg_proc p WHERE p.proname = 'export_workspace_in_flight'`;
+        expect(fn).toEqual({ definer: true, config: ['search_path=pg_catalog, public, pg_temp'], publicMay: false, appUserMay: true });
     });
 
     it('a build its exporter lost holds no place, and the daily job writes it FAILED INTERRUPTED with its audit row', async () => {
@@ -925,6 +965,52 @@ describe('retention and rebuilds', () => {
         expect(row.snapshotId).toBe(snapshotId);
         expect(row.expiresAt!.getTime()).toBeGreaterThan(Date.now() + 24 * 3600 * 1000);
         expect(await getExport(ctx, bookId, second.requested.id)).toMatchObject({ status: 'READY', rebuildable: true, downloadable: true });
+    });
+
+    it('a version a build re-holds while the purge runs is kept, and its files are not made due (A-61, second review)', async () => {
+        const ctx = workspaceCtx(await createAccount());
+        const html = `<p>Words written twice ${MARK}.</p>`;
+        const { bookId, chapterId, scenes } = await bookWithScenes(ctx, [html]);
+        const first = await exportNow(ctx, bookId, { kind: 'MANUSCRIPT_DOCX' });
+        const snapshotId = (await exportRow(first.requested.id)).snapshotId!;
+        const before = (await exportRow(first.requested.id)).expiresAt!.getTime();
+        // The scene deleted and the same text written again: the version still says it holds the deleted scene.
+        await deleteScene(ctx, bookId, scenes[0]);
+        const again = await createScene(ctx, bookId, { chapterId, title: 'Scene 1' });
+        await saveSceneText(ctx, bookId, again.id, { html, baseRevision: 0 }, { enqueueProseCheck: async () => undefined });
+        await backdateSceneDeletion(scenes[0]);
+        const structureIds = (await runWithoutRls({ reason: 'test' }, (db) => db.$queryRaw<Array<{ ids: string[] }>>`SELECT "structureIds" AS ids FROM "ExportSnapshot" WHERE "id" = ${snapshotId}`))[0].ids;
+
+        // A build that found the version by its content re-holds it, as `storeSnapshot` does, and has not committed yet.
+        let release!: () => void;
+        let held!: () => void;
+        const isHeld = new Promise<void>((r) => (held = r));
+        const holder = prisma.$transaction(
+            async (tx) => {
+                await ExportSnapshotRepository.lockContent(tx, bookId, 'MANUSCRIPT', (await tx.exportSnapshot.findUniqueOrThrow({ where: { id: snapshotId }, select: { contentHash: true } })).contentHash);
+                await ExportSnapshotRepository.setHolds(tx, ctx.workspaceId, snapshotId, { sceneIds: [again.id], structureIds });
+                held();
+                await new Promise<void>((r) => (release = r));
+            },
+            { timeout: 60_000, maxWait: 10_000 },
+        );
+        await isHeld;
+        // The purge reaches the version while the build holds it, and waits for it.
+        const purge = purgeDeletedScenes();
+        const waiting = async () => Number((await prisma.$queryRaw<Array<{ n: bigint }>>`SELECT count(*) AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`)[0].n);
+        for (let i = 0; i < 400 && (await waiting()) < 1; i++) await new Promise((r) => setTimeout(r, 25));
+        expect(await waiting()).toBeGreaterThanOrEqual(1);
+        release();
+        await holder;
+        expect((await purge).failed).toBe(0);
+        expect(await runWithoutRls({ reason: 'test' }, (db) => db.manuscriptScene.count({ where: { id: scenes[0] } }))).toBe(0);
+
+        // The build committed first: the version holds the live scene, so it stays, and the file built from it is not due.
+        expect((await runWithoutRls({ reason: 'test' }, (db) => db.exportSnapshot.findUnique({ where: { id: snapshotId }, select: { sceneIds: true } })))?.sceneIds).toEqual([again.id]);
+        const row = await exportRow(first.requested.id);
+        expect(row.snapshotId).toBe(snapshotId);
+        expect(row.expiresAt!.getTime()).toBe(before);
+        expect(await getExport(ctx, bookId, first.requested.id)).toMatchObject({ status: 'READY', rebuildable: true, downloadable: true });
     });
 
     it('the purge of an empty chapter, or of a part of empty chapters, takes the versions carrying its title (A-62)', async () => {

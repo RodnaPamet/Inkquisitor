@@ -231,6 +231,22 @@ no person, and are unchanged; `BOOK_SCOPE_SOURCE_TABLES` in
 `tests/helpers/book-scope.ts` names the tables and both coverage tests hold
 the policies exactly.
 
+### A count across every book
+
+A bound that is the WORKSPACE's cannot be counted in a collaborator's
+transaction: there the book scope hides every book outside its grants. The
+exports' in-flight bound (A-59) is counted by `export_workspace_in_flight`
+(migration `20261223020100`), the one `SECURITY DEFINER` function: it runs as
+its owner, the migrating role, which bypasses row-level security (it refuses
+to count under an owner that does not, rather than count fewer), filters by
+the bound workspace itself, answers one integer, and refuses a call naming any
+workspace but the bound one, or none. Its `search_path` is pinned with
+`pg_temp` last, `PUBLIC` holds no `EXECUTE` and `app_user` does. It is called
+in the caller's own transaction, under the workspace's request lock: a nested
+`runWithoutRls` there would need a second pool connection while every request
+queued on the lock holds one. A new workspace-wide bound follows the same
+shape, one integer for the bound workspace, never rows.
+
 ### What it does not cover
 
 - `app_user` can call `set_config` itself: the policies are a backstop

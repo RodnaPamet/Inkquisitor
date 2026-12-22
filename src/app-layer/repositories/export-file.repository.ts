@@ -13,14 +13,18 @@ import { EXPORT_QUEUED_STALE_MS, EXPORT_RUNNING_STALE_MS } from '@/lib/export/op
 
 type Db = Prisma.TransactionClient;
 
+/** The stale rule's two edges at `now`: a QUEUED row made before the first, a RUNNING one started before the second, is lost. */
+function inFlightEdges(now: Date): { queuedEdge: Date; runningEdge: Date } {
+    return { queuedEdge: new Date(now.getTime() - EXPORT_QUEUED_STALE_MS), runningEdge: new Date(now.getTime() - EXPORT_RUNNING_STALE_MS) };
+}
+
 /**
  * `effectiveExportState`'s stale rule as a filter: a QUEUED row past `EXPORT_QUEUED_STALE_MS` since it was made, a
  * RUNNING one past `EXPORT_RUNNING_STALE_MS` since it started (or was made, when it never says). `stale: false` is
  * every in-flight row the rule leaves live.
  */
 function inFlightWhere(now: Date, stale: boolean): Prisma.ExportWhereInput {
-    const queuedEdge = new Date(now.getTime() - EXPORT_QUEUED_STALE_MS);
-    const runningEdge = new Date(now.getTime() - EXPORT_RUNNING_STALE_MS);
+    const { queuedEdge, runningEdge } = inFlightEdges(now);
     return stale
         ? {
               OR: [
@@ -155,9 +159,19 @@ export const ExportFileRepository = {
         return db.export.count({ where: { workspaceId, bookId, ...inFlightWhere(now, false) } });
     },
 
-    /** The workspace's exports queued or running, every book's, under the same stale rule (A-59). */
-    countInFlightInWorkspace(db: Db, workspaceId: string, now: Date): Promise<number> {
-        return db.export.count({ where: { workspaceId, ...inFlightWhere(now, false) } });
+    /**
+     * The workspace's exports queued or running, EVERY book's, under the same stale rule (A-59). Not a `count` in the
+     * caller's transaction: there a collaborator sees only its granted books' rows (the RESTRICTIVE `book_scope` on
+     * `Export`), so a co-author would be held to the bound by its own books alone. The SECURITY DEFINER function
+     * `export_workspace_in_flight` (migration 20261223020100) counts the bound workspace's rows in this same
+     * transaction (no second connection while the workspace's lock is held), answers one integer, and refuses any
+     * workspace but the bound one.
+     */
+    async countInFlightInWorkspace(db: Db, workspaceId: string, now: Date): Promise<number> {
+        const { queuedEdge, runningEdge } = inFlightEdges(now);
+        const [row] = await db.$queryRaw<Array<{ n: number }>>`
+            SELECT export_workspace_in_flight(${workspaceId}, ${queuedEdge}::timestamp, ${runningEdge}::timestamp) AS "n"`;
+        return Number(row.n);
     },
 
     /** Workspaces holding an export its exporter lost (ids only; the retention's discovery). */
@@ -404,6 +418,13 @@ export const ExportSnapshotRepository = {
      * Delete every snapshot holding one of `sceneIds`, or one of `structureIds` (a purged part's or chapter's id: its
      * title is in the payload, A-62) — a purged row's text must not outlive it (D36): an export that named one keeps its
      * row and reads VERSION_GONE on rebuild (its key is set NULL by the foreign key).
+     *
+     * A version a build is re-holding meanwhile is kept (A-61, second review). A build that found it by its content
+     * replaces what it holds (`setHolds`) under its content lock, which this does not take; so the read LOCKS the
+     * versions it finds, in id order, and PostgreSQL asks the holds again of each one as it stands once its lock is
+     * granted (READ COMMITTED's re-check of a locked row): one re-held by a build that committed while this waited is
+     * left out. The rows stay locked to commit, and the update and the delete ask the holds again besides, so neither
+     * acts on a version the read did not find holding a purged row.
      */
     async deleteHoldingScenes(db: Db, workspaceId: string, bookId: string, sceneIds: readonly string[], now: Date, structureIds: readonly string[] = []): Promise<{ snapshots: number; exportsDue: number }> {
         if (sceneIds.length === 0 && structureIds.length === 0) return { snapshots: 0, exportsDue: 0 };
@@ -412,13 +433,18 @@ export const ExportSnapshotRepository = {
             SELECT "id" FROM "ExportSnapshot"
             WHERE "workspaceId" = ${workspaceId} AND "bookId" = ${bookId}
               AND ("sceneIds" && ${[...sceneIds]}::text[] OR "structureIds" && ${[...structureIds]}::text[])
-            LIMIT ${SNAPSHOTS_PER_PURGE_MAX + 1}`;
+            ORDER BY "id"
+            LIMIT ${SNAPSHOTS_PER_PURGE_MAX + 1}
+            FOR UPDATE`;
         if (held.length > SNAPSHOTS_PER_PURGE_MAX) throw new Error('export snapshots: more holding a purged scene than one transaction deletes');
         if (held.length === 0) return { snapshots: 0, exportsDue: 0 };
         const ids = held.map((h) => h.id);
+        const holds: Prisma.ExportSnapshotWhereInput = {
+            OR: [...(sceneIds.length > 0 ? [{ sceneIds: { hasSome: [...sceneIds] } }] : []), ...(structureIds.length > 0 ? [{ structureIds: { hasSome: [...structureIds] } }] : [])],
+        };
         // The files built from them hold the scene too: due now, so the next retention run deletes them.
-        const due = await db.export.updateMany({ where: { workspaceId, bookId, snapshotId: { in: ids }, status: 'READY' }, data: { expiresAt: now } });
-        const r = await db.exportSnapshot.deleteMany({ where: { workspaceId, bookId, id: { in: ids } } });
+        const due = await db.export.updateMany({ where: { workspaceId, bookId, snapshotId: { in: ids }, status: 'READY', snapshot: { is: holds } }, data: { expiresAt: now } });
+        const r = await db.exportSnapshot.deleteMany({ where: { workspaceId, bookId, id: { in: ids }, ...holds } });
         return { snapshots: r.count, exportsDue: due.count };
     },
 };
