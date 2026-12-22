@@ -7,7 +7,7 @@
 import { constants as zlibConstants, deflateRawSync } from 'node:zlib';
 import { randomBytes } from 'node:crypto';
 import { isZipEntryOwnBuffer, readZip, readZipPaced, writeZip, ZIP_READ_SLICE_BYTES, ZipRefusal, type ZipLimits } from '@/lib/archive/zip';
-import { craftZip, type CraftedEntry } from '../../helpers/zip-craft';
+import { countZlibInflated, craftZip, deflatedZeros, type CraftedEntry } from '../../helpers/zip-craft';
 
 const LIMITS: ZipLimits = { maxEntries: 40, maxEntryBytes: 8 * 1024 * 1024, maxTotalBytes: 12 * 1024 * 1024, maxRatio: 100 };
 
@@ -39,6 +39,10 @@ function liar(declared: number): Uint8Array {
 
 const big = (n: number) => Buffer.from(Array.from(randomBytes(n), (b) => 97 + (b % 26)));
 
+/** The second round's review: an entry declaring 4,000 bytes (under the pool slab, ratio-exempt) over about a gigabyte of deflated zeros, a megabyte of stream. */
+const SMALL_BOMB_DECLARED = 4000;
+const SMALL_BOMB = craftZip([{ name: 'bomb.md', body: deflatedZeros(1024 * 1024 * 1024), size: SMALL_BOMB_DECLARED, crc: 0 }]);
+
 const CORPUS: Array<[string, Uint8Array]> = [
     ['three files written by writeZip', writeZip(new Map([['manifest.json', '{"x":1}'], ['book.md', '# Book\n'], ['character/mara.md', 'Mara '.repeat(500)]]))],
     ['stored entries', writeZip(new Map<string, string | Uint8Array>([['a.md', 'hello'], ['b.md', big(200_000)]]), { store: true })],
@@ -65,6 +69,7 @@ const CORPUS: Array<[string, Uint8Array]> = [
     ['a corrupt deflate stream, small', craftZip([{ name: 'a.md', body: Buffer.from([0xff, 0xff, 0xff, 0xff]), size: 10, crc: 0 }])],
     ['a corrupt deflate stream, large', craftZip([{ name: 'a.md', body: Buffer.from([0xff, 0xff, 0xff, 0xff]), size: 100_000, crc: 0 }])],
     ['a deflate stream cut short', craftZip([{ name: 'a.md', body: deflateRawSync(big(100_000)).subarray(0, 1000), size: 100_000, crc: 0 }])],
+    ['a small entry declaring 4,000 bytes over a megabyte of deflated zeros (about a gigabyte of output)', SMALL_BOMB],
 ];
 
 describe('readZipPaced', () => {
@@ -83,6 +88,43 @@ describe('readZipPaced', () => {
         expect(buffers.size).toBe(entries.size);
         // readZip's entries are not: a small one is a view of Node's shared pool.
         for (const view of readZip(bytes, LIMITS).values()) expect(isZipEntryOwnBuffer(view)).toBe(false);
+    });
+
+    it('inflates no entry past its declared size and one zlib chunk, however long its stream would run (the second round’s review)', async () => {
+        // Before, a small entry was inflated on the request's thread by fflate into a fixed buffer, which neither grows
+        // nor stops: this one decoded its whole gigabyte (a minute of one span for a 4 MB upload) before it was refused.
+        const produced = countZlibInflated();
+        try {
+            expect(await pacedOutcomeOf(SMALL_BOMB)).toEqual({ refused: 'ENTRY_CORRUPT', entry: 'bomb.md' });
+        } finally {
+            produced.restore();
+        }
+        // zlib's engine did the work (more than the claim: it was stopped BY the claim) and stopped within one chunk of it.
+        expect(produced.bytes).toBeGreaterThan(SMALL_BOMB_DECLARED);
+        expect(produced.bytes).toBeLessThanOrEqual(SMALL_BOMB_DECLARED + zlibConstants.Z_DEFAULT_CHUNK);
+    });
+
+    it('stops a large entry that runs past its claim within one chunk of its declared size plus one byte, and inflates a true entry to exactly its size', async () => {
+        const declared = 64 * 1024;
+        let produced = countZlibInflated();
+        try {
+            expect(await pacedOutcomeOf(liar(declared))).toEqual({ refused: 'ENTRY_CORRUPT', entry: 'liar.md' });
+        } finally {
+            produced.restore();
+        }
+        expect(produced.bytes).toBeGreaterThan(declared);
+        expect(produced.bytes).toBeLessThanOrEqual(declared + (declared + 1));
+        // Small and large alike go through the same bounded engine, and a true entry costs exactly its own bytes.
+        const small = big(1000);
+        const large = big(200_000);
+        produced = countZlibInflated();
+        try {
+            const entries = await readZipPaced(craftZip([{ name: 'small.md', data: small }, { name: 'large.md', data: large }]), LIMITS);
+            expect([Buffer.from(entries.get('small.md')!).equals(small), Buffer.from(entries.get('large.md')!).equals(large)]).toEqual([true, true]);
+        } finally {
+            produced.restore();
+        }
+        expect(produced.bytes).toBe(small.length + large.length);
     });
 
     it('turns the event loop as it reads: a copy and a CRC a slice at a time, never one span over a large archive', async () => {

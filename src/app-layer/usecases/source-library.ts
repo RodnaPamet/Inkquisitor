@@ -377,6 +377,26 @@ export async function setSeriesOptIn(ctx: WorkspaceRequestContext, bookId: strin
     });
 }
 
+/** A chunk's share priced under `CHUNK_SHARE_VERSION`, to be stored only over the version it was priced from (`from`). */
+type PricedShare = { id: string; bytes: number; chars: number; from: number | null };
+
+/** May a share of this version be written over with this release's pricing? Missing, or older: never a later release's. */
+function shareStorableOver(version: number | null): boolean {
+    return version === null || version < CHUNK_SHARE_VERSION;
+}
+
+/**
+ * Store shares priced under `CHUNK_SHARE_VERSION`, in a transaction of their own: a write to the book's rows, so the
+ * book must still take one (a plan change since the dispatch's check). Returns the rows written.
+ */
+async function storePricedShares(ctx: WorkspaceRequestContext, sourceId: string, priced: readonly PricedShare[]): Promise<number> {
+    if (priced.length === 0) return 0;
+    return runInWorkspaceContext(ctx, async (db) => {
+        await assertSourceWritable(db, ctx, sourceId);
+        return SourceChunkRepository.storeShares(db, ctx.workspaceId, CHUNK_SHARE_VERSION, priced);
+    });
+}
+
 /**
  * Price from its text every pending chunk of the source with no stored share (stored before A-43), or whose share was
  * priced by another version of the pricing (`CHUNK_SHARE_VERSION`: the fence or the neutraliser has changed since, the
@@ -386,6 +406,11 @@ export async function setSeriesOptIn(ctx: WorkspaceRequestContext, bookId: strin
  * each page is read in a short transaction of its own, priced with none open, yielding to the event loop as it goes,
  * and written back in another, each share only over the version it was priced from, so a chunk another dispatch
  * refreshed meanwhile keeps what that one wrote. A refused dispatch keeps what this stored.
+ *
+ * Only a share that is missing or OLDER than `CHUNK_SHARE_VERSION` is refreshed: one a later release stored (a
+ * rollback, or two releases side by side during a deploy) is that release's, and is never written over with this
+ * one's pricing (the review of the second round: the two flip-flopped). `remainingCost` still prices such a chunk from
+ * its text for this release's estimate, which is the figure this release's job will check.
  */
 async function refreshStaleShares(ctx: WorkspaceRequestContext, sourceId: string): Promise<number> {
     let meter: ReturnType<typeof chunkShareMeter> | null = null;
@@ -395,17 +420,13 @@ async function refreshStaleShares(ctx: WorkspaceRequestContext, sourceId: string
         const page = await runInWorkspaceContext(ctx, (db) => SourceChunkRepository.listStaleShares(db, ctx.workspaceId, sourceId, CHUNK_SHARE_VERSION, after, STALE_SHARE_PAGE));
         if (page.length === 0) break;
         meter ??= chunkShareMeter();
-        const priced: Array<{ id: string; bytes: number; chars: number; from: number | null }> = [];
+        const priced: PricedShare[] = [];
         for (let i = 0; i < page.length; i++) {
             if (i > 0 && i % PRICE_YIELD_EVERY === 0) await new Promise<void>((resolve) => setImmediate(resolve));
             const share = meter({ headings: decodeHeadingPath(page[i].headingPath), text: page[i].text });
             priced.push({ id: page[i].id, bytes: share.bytes, chars: share.chars, from: page[i].requestShareVersion });
         }
-        stored += await runInWorkspaceContext(ctx, async (db) => {
-            // A write to the book's rows, so the book must still take one (a plan change since the dispatch's check).
-            await assertSourceWritable(db, ctx, sourceId);
-            return SourceChunkRepository.storeShares(db, ctx.workspaceId, CHUNK_SHARE_VERSION, priced);
-        });
+        stored += await storePricedShares(ctx, sourceId, priced);
         after = page[page.length - 1].position;
         if (page.length < STALE_SHARE_PAGE) break;
         await new Promise<void>((resolve) => setImmediate(resolve));
@@ -417,9 +438,13 @@ async function refreshStaleShares(ctx: WorkspaceRequestContext, sourceId: string
  * What the source's unextracted chunks will cost, expected and at most (µUSD): from each chunk's share stored at upload
  * (or by `refreshStaleShares`, which a dispatch runs first) and the book's names priced once (A-43), so no passage is
  * decrypted or neutralised again. A chunk whose share is still missing or stale here (one written meanwhile by a release
- * that priced it otherwise) is priced from its text, as the job will price it, and its share stored too.
+ * that priced it otherwise) is priced from its text, as the job will price it, yielding as it goes. Its share is NOT
+ * stored here: this runs in the dispatch's transaction, which a refusal (ESTIMATE_CHANGED, the common one) rolls back,
+ * so it is put in `late`, and the dispatch stores `late` after its transaction settles, accepted or refused, in one of
+ * its own (the review of the second round). A share a later release stored is priced from text for this estimate and
+ * never put in `late` (`shareStorableOver`).
  */
-async function remainingCost(db: PrismaTx, ctx: WorkspaceRequestContext, source: SourceRow): Promise<{ expected: number; worst: number; pending: number }> {
+async function remainingCost(db: PrismaTx, ctx: WorkspaceRequestContext, source: SourceRow, late: PricedShare[]): Promise<{ expected: number; worst: number; pending: number }> {
     const bookNames = source.library.scope === 'BOOK' && source.library.bookId ? (await bookNamesOf(db, ctx, source.library.bookId)).map((n) => n.name) : [];
     const shares: ChunkRequestShare[] = [];
     let meter: ReturnType<typeof chunkShareMeter> | null = null;
@@ -435,15 +460,14 @@ async function remainingCost(db: PrismaTx, ctx: WorkspaceRequestContext, source:
         if (unpriced.length > 0) {
             meter ??= chunkShareMeter();
             const versions = new Map(page.map((c) => [c.id, c.requestShareVersion]));
-            const priced: Array<{ id: string; bytes: number; chars: number; from: number | null }> = [];
             const chunks = await SourceChunkRepository.listByIds(db, ctx.workspaceId, unpriced);
             for (let i = 0; i < chunks.length; i++) {
                 if (i > 0 && i % PRICE_YIELD_EVERY === 0) await new Promise<void>((resolve) => setImmediate(resolve));
                 const share = meter({ headings: decodeHeadingPath(chunks[i].headingPath), text: chunks[i].text });
                 shares.push(share);
-                priced.push({ id: chunks[i].id, bytes: share.bytes, chars: share.chars, from: versions.get(chunks[i].id) ?? null });
+                const from = versions.get(chunks[i].id) ?? null;
+                if (shareStorableOver(from)) late.push({ id: chunks[i].id, bytes: share.bytes, chars: share.chars, from });
             }
-            await SourceChunkRepository.storeShares(db, ctx.workspaceId, CHUNK_SHARE_VERSION, priced);
         }
         if (page.length < SHARE_PAGE) break;
     }
@@ -465,16 +489,19 @@ export async function dispatchIngestion(ctx: WorkspaceRequestContext, sourceId: 
     // The chunks a dispatch would price from their text are priced now and their shares stored, outside the dispatch's
     // transaction and its lock, so neither this dispatch nor the next prices them again (the A-43 review).
     await refreshStaleShares(ctx, sourceId);
-    const queued = await runInWorkspaceContext(
+    // The shares the transaction still had to price from text, stored once it settles, whatever its outcome.
+    const late: PricedShare[] = [];
+    const queued = await withLateShares(ctx, sourceId, late, () => runInWorkspaceContext(
         ctx,
         async (db) => {
             await assertSourceWritable(db, ctx, sourceId);
+            late.length = 0;
             await SourceRepository.lock(db, sourceId);
             const source = await requireSource(db, ctx, sourceId);
             const now = new Date();
             const state = effectiveSourceState(source, now);
             if (isLiveStatus(state.status)) throw new ConflictError('This source is already being read.', { reason: 'INGEST_IN_PROGRESS' });
-            const cost = await remainingCost(db, ctx, source);
+            const cost = await remainingCost(db, ctx, source, late);
             // 4.H-a (#60 item 6): with every passage read, only a source whose embedding failed may run again (it re-embeds).
             if (cost.pending === 0 && !awaitsEmbedding(source)) throw new ConflictError('Every passage of this source has been read.', { reason: 'NOTHING_TO_INGEST' });
             if (!Number.isFinite(input.confirmWorstCaseMicroUsd) || input.confirmWorstCaseMicroUsd < cost.worst) {
@@ -488,7 +515,7 @@ export async function dispatchIngestion(ctx: WorkspaceRequestContext, sourceId: 
             return { budget };
         },
         { timeout: 60_000 },
-    );
+    ));
     const payload = { workspaceId: ctx.workspaceId, sourceId };
     // A fresh job id each dispatch: a resumed source's earlier job may still be kept in the queue's history.
     const jobId = `source-ingest-${sourceId}-${Date.now().toString(36)}`;
@@ -502,6 +529,23 @@ export async function dispatchIngestion(ctx: WorkspaceRequestContext, sourceId: 
         throw err;
     }
     return { sourceId, budgetMicroUsd: queued.budget };
+}
+
+/**
+ * Run the dispatch's transaction, then store the shares it priced from text (`late`) in a transaction of their own,
+ * whether it committed or threw: a share is a cache of this release's pricing, true whatever the dispatch decided. A
+ * failure to store them is logged by its code and never replaces the dispatch's own outcome.
+ */
+async function withLateShares<T>(ctx: WorkspaceRequestContext, sourceId: string, late: readonly PricedShare[], run: () => Promise<T>): Promise<T> {
+    try {
+        return await run();
+    } finally {
+        try {
+            await storePricedShares(ctx, sourceId, late);
+        } catch (err) {
+            logger.warn('sources.late_share_store_failed', { component: 'sources', sourceId, shares: late.length, error: err instanceof AppError ? err.code : 'unknown' });
+        }
+    }
 }
 
 /** Facts counted by status over these sources (the pages' headline). */

@@ -48,7 +48,7 @@
  */
 import { promisify } from 'node:util';
 import { crc32, inflateRaw, inflateRawSync } from 'node:zlib';
-import { deflateSync, inflateSync, zipSync, type Zippable } from 'fflate';
+import { deflateSync, zipSync, type Zippable } from 'fflate';
 
 // ─── Writing ────────────────────────────────────────────────────────
 
@@ -405,10 +405,15 @@ const inflateRawAsync = promisify(inflateRaw);
  * then each entry, in turn:
  *
  *   stored      copied into a buffer of its own
- *   deflated    an entry of at least half Node's Buffer pool slab is inflated by zlib on its thread pool (OFF this
- *               thread), into one buffer of its declared size plus one byte (`chunkSize`), so no chunk is left behind
- *               as garbage and a stream that runs past its declared size shows it; a smaller one is inflated here by
- *               fflate into a buffer of its own of the same shape (zlib would take it from the shared pool)
+ *   deflated    EVERY deflated entry is inflated by zlib on its thread pool, OFF this thread, and no further than its
+ *               declared size (`maxOutputLength`, as `readZip` inflates): zlib stops one output chunk past the claim,
+ *               however long the stream would run (the review of the second round: a small entry was inflated here by
+ *               fflate into a fixed buffer, which neither grows nor stops, so an entry declaring 4,000 bytes over a
+ *               megabyte of deflated zeros held the thread for every gigabyte of output it decoded and dropped). An
+ *               entry of at least half Node's Buffer pool slab is inflated into one buffer of its declared size plus
+ *               one byte (`chunkSize`), so no chunk is left behind as garbage and a stream that runs past its claim
+ *               shows it; a smaller one is inflated in zlib's own chunks (which may sit in the shared pool) and copied
+ *               into a buffer of its own. A stream that decodes to nothing for megabytes is zlib's thread's work too.
  *   checked     its length, and its CRC-32 computed a `ZIP_READ_SLICE_BYTES` slice at a time
  *
  * `turn` is awaited after every `ZIP_READ_SLICE_BYTES` of work. Every entry's buffer is allocated for it alone and
@@ -435,21 +440,27 @@ export async function readZipPaced(bytes: Uint8Array, limits: ZipLimits, turn: (
                 content.set(data.subarray(at, Math.min(e.size, at + ZIP_READ_SLICE_BYTES)), at);
                 await spent(Math.min(ZIP_READ_SLICE_BYTES, e.size - at));
             }
-        } else if (e.size >= Buffer.poolSize >>> 1) {
+        } else {
+            // One chunk of its own for a large entry; zlib's own chunks for a small one, copied below.
+            const ownChunk = e.size >= Buffer.poolSize >>> 1;
             let inflated: Buffer;
             try {
-                inflated = await inflateRawAsync(data, { maxOutputLength: Math.max(1, e.size), chunkSize: e.size + 1 });
+                inflated = await inflateRawAsync(data, ownChunk ? { maxOutputLength: Math.max(1, e.size), chunkSize: e.size + 1 } : { maxOutputLength: Math.max(1, e.size) });
             } catch {
                 throw new ZipRefusal('ENTRY_CORRUPT', e.name);
             }
-            content = new Uint8Array(inflated.buffer, inflated.byteOffset, inflated.byteLength);
-        } else {
-            try {
-                content = inflateSync(data, { out: new Uint8Array(e.size + 1) });
-            } catch {
-                throw new ZipRefusal('ENTRY_CORRUPT', e.name);
+            if (inflated.byteLength !== e.size) throw new ZipRefusal('ENTRY_CORRUPT', e.name);
+            if (inflated.byteOffset === 0 && inflated.buffer.byteLength <= e.size + 1) {
+                content = new Uint8Array(inflated.buffer, 0, inflated.byteLength);
+            } else {
+                // A view of a buffer shared with something else (Node's pool, or a chunk zlib concatenated): copied, a
+                // slice at a time, into one allocated for this entry alone.
+                content = new Uint8Array(e.size);
+                for (let at = 0; at < e.size; at += ZIP_READ_SLICE_BYTES) {
+                    content.set(inflated.subarray(at, Math.min(e.size, at + ZIP_READ_SLICE_BYTES)), at);
+                    await spent(Math.min(ZIP_READ_SLICE_BYTES, e.size - at));
+                }
             }
-            await spent(e.size);
         }
         if (content.byteLength !== e.size || content.byteOffset !== 0 || content.buffer.byteLength > e.size + 1) throw new ZipRefusal('ENTRY_CORRUPT', e.name);
         let crc = 0;

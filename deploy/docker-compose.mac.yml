@@ -62,6 +62,11 @@
 #      an element near that length may need more than 2 GB for attention, and TEI is then killed and restarted and the
 #      embedding is retried. The base file's figures are the VM's, which has the room.
 #
+#      THE OWNER ANSWERS CLAMAV'S BEFORE THE NEXT MAC MINI APPLY (docs/deployment.md, "Memory" and "Owner questions"):
+#      read clamd's real reload peak on the running Mac Mini first (`clamdscan --reload`, then the container's
+#      /sys/fs/cgroup/memory.peak), and turn the concurrent reload off, or take the cut from the worker instead, if it is
+#      near or past 2176m. This file applies neither.
+#
 # No other image needs an override: each is a multi-platform index with an arm64 build (apply.sh's preflight checks
 # every one against the host's architecture, and refuses one whose architectures it cannot read).
 

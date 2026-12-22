@@ -3,7 +3,7 @@
  * entry's declared sizes, CRC, flags, method and name can lie, which a real
  * zip writer never lets them do.
  */
-import { crc32, deflateRawSync } from 'node:zlib';
+import { constants as zlibConstants, crc32, deflateRawSync, InflateRaw } from 'node:zlib';
 
 export interface CraftedEntry {
     name: string;
@@ -70,4 +70,39 @@ export function craftZip(entries: readonly CraftedEntry[], options: { entryCount
     eocd.writeUInt32LE(directory.length, 12);
     eocd.writeUInt32LE(offset, 16);
     return new Uint8Array(Buffer.concat([...locals, directory, eocd]));
+}
+
+/**
+ * A raw DEFLATE stream of about `virtualBytes` zeros, built from one fully flushed block of `blockBytes` zeros repeated
+ * and a final empty block, so a gigabyte of output costs a megabyte of memory to write (the second round's review: a
+ * small entry declaring a few kilobytes over such a stream).
+ */
+export function deflatedZeros(virtualBytes: number, blockBytes = 4 * 1024 * 1024): Buffer {
+    const block = deflateRawSync(Buffer.alloc(blockBytes), { finishFlush: zlibConstants.Z_FULL_FLUSH });
+    const count = Math.max(1, Math.ceil(virtualBytes / blockBytes));
+    return Buffer.concat([...Array.from({ length: count }, () => block), Buffer.from([0x03, 0x00])]);
+}
+
+/**
+ * Count every byte zlib's streaming inflate produces while it is installed (the engine behind `inflateRaw`, which
+ * pushes each output chunk as it is produced): the work an inflate DID, counted, never timed. `restore` puts zlib back.
+ */
+export function countZlibInflated(): { readonly bytes: number; restore: () => void } {
+    const proto = InflateRaw.prototype as unknown as { push: (chunk: unknown, encoding?: BufferEncoding) => boolean };
+    const own = Object.prototype.hasOwnProperty.call(proto, 'push');
+    const original = proto.push;
+    let bytes = 0;
+    proto.push = function push(this: unknown, chunk: unknown, encoding?: BufferEncoding) {
+        if (chunk instanceof Uint8Array) bytes += chunk.byteLength;
+        return original.call(this, chunk, encoding);
+    };
+    return {
+        get bytes() {
+            return bytes;
+        },
+        restore() {
+            if (own) proto.push = original;
+            else delete (proto as { push?: unknown }).push;
+        },
+    };
 }

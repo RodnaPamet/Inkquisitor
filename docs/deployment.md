@@ -218,7 +218,19 @@ was measured holding about 30 MB of heap while it ran): a job that needs more fa
 input of up to 8,192 tokens at a time, and a single bible entry near that length may need more than 2 GB for
 attention; TEI is then killed and restarted and that embedding is retried. If either happens more than rarely, the
 next things to drop are: stop the exporter while no export is running (exports then wait), turn ClamAV's concurrent
-reload off as above, or move to a larger machine. The exporter's Chromium may use up to 3 GB inside its sandbox
+reload off as above, or move to a larger machine.
+
+**Before the next apply of these caps on the Mac Mini, the owner confirms ClamAV's** (open below). 2176m is 384 MB
+under the 2560m the release before it gave ClamAV, and under the reload peak ClamAV documents. Read the real peak on
+the running Mac Mini first, while ClamAV still has that earlier cap: ask clamd to reload its signatures
+(`docker exec inkquisitor-production-clamav-1 clamdscan --reload`), wait for the reload to finish (clamd's log
+says "Database correctly reloaded"), then read the most the container has used
+(`docker exec inkquisitor-production-clamav-1 cat /sys/fs/cgroup/memory.peak`, in bytes; `docker stats` shows
+the use live). A peak near or past 2176m means one of: a mounted `clamd.conf` with `ConcurrentDatabaseReload no`;
+more of the cut taken from the worker instead (its one measured job held about 30 MB of heap, but nothing else it runs
+was measured); or keeping ClamAV at 2560m by some other cut. None of these is applied by the repository.
+
+The exporter's Chromium may use up to 3 GB inside its sandbox
 (`docs/exporter-sandbox.md`), which the container's 2 GB cap reaches first: a very large print interior fails as a
 killed render rather than a named memory cap, on both hosts.
 
@@ -589,7 +601,7 @@ recommendation is what 7.4 would choose. Answered on 2026-12-11 and no longer li
 | DAST target | the Mac Mini's production; none until staging exists | none | none against production: a scan writes data; run it against a local stack until there is a staging |
 | VM size (later) | 8 vCPU / 32 GB (both stacks); 4 vCPU / 16 GB with staging stopped when idle | none | 8 vCPU, 32 GB, 160 GB SSD: two projects' limits (14,656 MB each) and Caddy's (256 MB) add to 29,568 MB, about 28.9 GB, leaving about 3 GB for the host |
 | The Mac Mini's web, worker and ClamAV caps (decision 4) | the figures decision 4 named (about 1952m for the web, 420 MB from the worker and ClamAV), which do not hold the Word reader's 512 / 768 MB bound; the applied ones | web 2112m, worker 1088m, ClamAV 2176m ("Memory") | confirm the applied figures: the decision's own Word-reader bound needs them |
-| ClamAV's concurrent signature reload on the Mac Mini | on (ClamAV's default; its documented reload peak, about 2.4 GiB, passes 2176m); off, through a mounted `clamd.conf` (`ConcurrentDatabaseReload no`: the reload needs about half, scanning pauses while it runs) | on | off, once the reload's peak has been read with `docker stats` on the Mac Mini and found past the cap |
+| ClamAV's cap and concurrent signature reload on the Mac Mini, **to be answered before the next Mac Mini apply** | the reload on (ClamAV's default; its documented reload peak, about 2.4 GiB, passes 2176m, which 2560m covered); off, through a mounted `clamd.conf` (`ConcurrentDatabaseReload no`: the reload needs about half, scanning pauses while it runs); or the 384 MB ClamAV gave taken from the worker instead (worker about 704m with a heap near 450 MB, ClamAV back at 2560m) | on, at 2176m | read the reload's real peak first ("Memory": `memory.peak` after `clamdscan --reload`, while the running cap is still 2560m); if it is near or past 2176m, turn the concurrent reload off |
 | Bounding the uploads that arrive at once | uploads routed outside the proxy's matcher, so Next does not copy their bodies and the admission comes before their first byte (a change to the security proxy and to where five routes live); a connection limit at the edge; neither | neither: each arriving body is bounded at 21 MiB, their number by connections only ("Memory") | route uploads outside the proxy, reviewed as the security change it is |
 | Backup retention (once on) | 14, 35, 90 days off-site | 35 days, which is also the maximum `backup.sh` accepts | 35 (decided, D47): the privacy policy names it |
 | Off-site storage (once on) | any S3-compatible provider in the EU | none named; `BACKUP_REMOTE` is the operator's | an EU provider different from the host's, with object lock or versioning on the bucket |

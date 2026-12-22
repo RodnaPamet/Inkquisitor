@@ -3,7 +3,7 @@
  * read into blocks, and every refusal named — no text layer, a zip bomb, an
  * entity-declaring XML part, a wrong format, an oversize text.
  */
-import { deflateSync } from 'node:zlib';
+import { constants as zlibConstants, deflateSync } from 'node:zlib';
 import { randomBytes } from 'node:crypto';
 import * as zipModule from '@/lib/archive/zip';
 import { readZip, writeZip } from '@/lib/archive/zip';
@@ -14,6 +14,7 @@ import { _parseTextSlots, _parseWorkerSlots, PARSE_WAITING_MAX, PARSE_WORKERS_MA
 import { SOURCE_TEXT_MAX_CHARS } from '@/lib/sources/vocabulary';
 import { HTML_NESTING_MAX } from '@/lib/security/html-nesting';
 import { makeDocx, makeEpub, makePdf } from '../../helpers/source-files';
+import { countZlibInflated, craftZip, deflatedZeros } from '../../helpers/zip-craft';
 
 const utf8 = (s: string) => new TextEncoder().encode(s);
 
@@ -222,6 +223,24 @@ describe('DOCX', () => {
         eocd.writeUInt32LE(localPart.length, 16);
         const zip = new Uint8Array(Buffer.concat([localPart, centralPart, eocd]));
         expect(await refusal(parseSource(zip, 'bomb.docx'))).toBe('SOURCE_ARCHIVE_REFUSED:ENTRY_RATIO');
+    });
+
+    it('refuses a small entry declaring 4,000 bytes over a megabyte of deflated zeros, inflating no further than its claim and one zlib chunk (the second round’s review)', async () => {
+        // Under the ratio check (a small entry is exempt), so only the inflate's own bound stops it: before, fflate decoded
+        // the whole gigabyte on the request's thread, three seconds of one span for this one-megabyte upload.
+        const contentTypes = '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>';
+        const docx = craftZip([
+            { name: '[Content_Types].xml', data: contentTypes },
+            { name: 'word/document.xml', body: deflatedZeros(1024 * 1024 * 1024), size: 4000, crc: 0 },
+        ]);
+        const produced = countZlibInflated();
+        try {
+            expect(await refusal(parseSource(docx, 'bomb.docx'))).toBe('SOURCE_ARCHIVE_REFUSED:ENTRY_CORRUPT');
+        } finally {
+            produced.restore();
+        }
+        expect(produced.bytes).toBeGreaterThan(contentTypes.length + 4000);
+        expect(produced.bytes).toBeLessThanOrEqual(contentTypes.length + 4000 + zlibConstants.Z_DEFAULT_CHUNK);
     });
 });
 

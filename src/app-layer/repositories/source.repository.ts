@@ -272,9 +272,10 @@ export const SourceChunkRepository = {
         });
     },
     /**
-     * A page of the source's chunks not yet read whose stored share is missing or names another version of the pricing
+     * A page of the source's chunks not yet read whose stored share is missing or names an OLDER version of the pricing
      * than `version`, in order, with their text and heading path (to price them) and the version their share names (to
-     * store a new one only over it).
+     * store a new one only over it). A share of a later version is a later release's (a rollback, or two releases side
+     * by side), and is never listed to be written over.
      */
     async listStaleShares(
         db: Db,
@@ -285,7 +286,7 @@ export const SourceChunkRepository = {
         take: number,
     ): Promise<Array<{ id: string; position: number; headingPath: string | null; text: string; requestShareVersion: number | null }>> {
         return db.sourceChunk.findMany({
-            where: { workspaceId, sourceId, extractedAt: null, position: { gt: afterPosition }, OR: [{ requestShareVersion: null }, { requestShareVersion: { not: version } }] },
+            where: { workspaceId, sourceId, extractedAt: null, position: { gt: afterPosition }, OR: [{ requestShareVersion: null }, { requestShareVersion: { lt: version } }] },
             orderBy: { position: 'asc' },
             take,
             select: { id: true, position: true, headingPath: true, text: true, requestShareVersion: true },
@@ -293,8 +294,9 @@ export const SourceChunkRepository = {
     },
     /**
      * Store chunks' shares priced under `version`, each only over the share version it was priced from (`from`; NULL for
-     * a chunk with none) and only while unread: a chunk another dispatch stored meanwhile keeps what that one wrote. One
-     * statement. Returns the rows written.
+     * a chunk with none), only while unread, and only over a share missing or OLDER than `version`: a chunk another
+     * dispatch stored meanwhile keeps what that one wrote, and a later release's share is never written over with an
+     * earlier one's (the two would flip-flop). One statement. Returns the rows written.
      */
     async storeShares(db: Db, workspaceId: string, version: number, rows: ReadonlyArray<{ id: string; bytes: number; chars: number; from: number | null }>): Promise<number> {
         if (rows.length === 0) return 0;
@@ -306,7 +308,8 @@ export const SourceChunkRepository = {
              WHERE c."workspaceId" = ${workspaceId}
                AND c."id" = v.id
                AND c."extractedAt" IS NULL
-               AND c."requestShareVersion" IS NOT DISTINCT FROM v."from"`;
+               AND c."requestShareVersion" IS NOT DISTINCT FROM v."from"
+               AND (c."requestShareVersion" IS NULL OR c."requestShareVersion" < ${version}::integer)`;
     },
     /** The next chunks whose facts are not yet extracted, in order. */
     async listPending(db: Db, workspaceId: string, sourceId: string, take: number): Promise<SourceChunkRow[]> {
