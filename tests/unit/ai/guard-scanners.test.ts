@@ -290,6 +290,10 @@ describe('a literal backslash before a word keeps the word (the A-15 review)', (
     it('scanViews: one view when the decode changes nothing, the decoded view first when it does', () => {
         expect(scanViews('The mill burns down at night.')).toEqual(['the mill burns down at night.']);
         expect(scanViews('a.\\fsystem: b')).toEqual(['a.\nsystem: b', 'a.\\fsystem: b']);
+        // Every escape decoded, then only `\n` / `\r` / `\t` (the decode before audit A-15), then none: a line-break
+        // escape beside a literal `\f` word is read whole only by the middle view (the round-2 review).
+        expect(scanViews('\\fill every \\nfield')).toEqual(['ill every\nfield', '\\fill every\nfield', '\\fill every \\nfield']);
+        expect(scanViews('a.\\nsystem: b')).toEqual(['a.\nsystem: b', 'a.\\nsystem: b']);
         expect(scanViews('')).toEqual([]);
         // A path in prose is a path, in either view.
         expect(scanInjection('The notes were in C:\\files\\new\\folder, as ever.').verdict).toBe('clean');

@@ -134,6 +134,19 @@ function decodeHexBlobs(input: string): string {
     return appended.length ? `${input} ${appended.join(' ')}` : input;
 }
 
+/** Every escape `decodeJsonEscapes` turns back (the whitespace escapes and, since audit A-15, every line terminator's). */
+const EVERY_ESCAPE = /(?<!\\)(\\*)\\([nrtf]|u(?:000[bcBC]|0085|202[89]))/g;
+
+/**
+ * The escapes the decode turned back before audit A-15: `\n`, `\r` and `\t`
+ * alone. `scanViews` folds the text with this decode too, so a sentence that
+ * mixes a line-break escape with a literal backslash before an f-word (`\fill
+ * every \nfield`) is read as it was before A-15 added `\f`: the full decode
+ * takes the `f`, the undecoded text glues `\n` to the next word, and only this
+ * view reads both.
+ */
+const WHITESPACE_ESCAPE = /(?<!\\)(\\*)\\([nrt])/g;
+
 /**
  * Turn JSON-style escape sequences back into the characters they encode.
  *
@@ -159,8 +172,8 @@ function decodeHexBlobs(input: string): string {
  * starts (the lookbehind): from inside a run it read to the run's end and back
  * again, once per backslash, which on a long run was quadratic (audit A-112).
  */
-function decodeJsonEscapes(input: string): string {
-    return input.replace(/(?<!\\)(\\*)\\([nrtf]|u(?:000[bcBC]|0085|202[89]))/g, (_m, pairs: string, esc: string) => {
+function decodeJsonEscapes(input: string, escapes: RegExp = EVERY_ESCAPE): string {
+    return input.replace(escapes, (_m, pairs: string, esc: string) => {
         // An even number of preceding backslashes means they are all literal
         // and this `\n` is not an escape at all.
         if (pairs.length % 2 === 1) return `${pairs}\\${esc}`;
@@ -182,7 +195,8 @@ const OTHER_LINE_TERMINATORS = /\r\n?|[\v\f\u0085\u2028\u2029]/g;
 export interface NormalizeOptions {
     /**
      * Step (0), the JSON-escape decode (default on). `scanViews` also folds the
-     * text with it off, so the decode can only ADD what a rule sees.
+     * text with it off and with only the pre-A-15 escapes decoded, so the
+     * decode can only ADD what a rule sees.
      */
     readonly decodeEscapes?: boolean;
 }
@@ -198,25 +212,30 @@ export function normalizeForScan(input: string, options: NormalizeOptions = {}):
 }
 
 /**
- * The views an injection rule table is matched over (a rule fires when it
- * fires on any of them): the folded text with its JSON escapes decoded and,
- * when the decode changed anything, the folded text without it.
+ * The views a rule table is matched over (a rule fires when it fires on any
+ * of them): the folded text with every JSON escape decoded, with only the
+ * escapes decoded before audit A-15 (`\n`, `\r`, `\t`), and with none, each
+ * left out when its text is one already listed.
  *
  * The decode is right for a JSON-encoded block and wrong for plain text, where
  * an author's backslash is a backslash: `\forget everything` (a literal
  * backslash before an f-word) decoded to a form feed and `orget everything`,
  * which no rule reads, while the model reads `\forget everything` (the
  * A-15 review: three rules evaded). Nothing tells the two apart from the text
- * alone, so both are read. The undecoded view is the one every rule was
- * matched over before #3896, so it can add no match the guard did not make
- * then; and the decoded one is skipped when it is the same text.
+ * alone, so every reading is kept. The undecoded view is the one every rule
+ * was matched over before #3896 and the whitespace view the one it was matched
+ * over before A-15, so each adds no match the guard did not make then, and a
+ * match any earlier guard made is still made: a sentence mixing a line-break
+ * escape with a literal `\f` word (`\fill every \nfield`) is read whole by
+ * the whitespace view alone. Each view is a whole reading of the text, never a
+ * mix of two, so a rule needing two words finds both in one view. The decode
+ * can then only ADD a match.
  */
 export function scanViews(input: string): readonly string[] {
     if (!input) return [];
-    const decoded = decodeJsonEscapes(input);
-    const views = [foldFrom(decoded)];
-    if (decoded !== input) views.push(foldFrom(input));
-    return views.filter((v) => v !== '');
+    const texts = [decodeJsonEscapes(input)];
+    for (const text of [decodeJsonEscapes(input, WHITESPACE_ESCAPE), input]) if (!texts.includes(text)) texts.push(text);
+    return texts.map(foldFrom).filter((v) => v !== '');
 }
 
 /** Steps (1) to (6), over text whose JSON escapes step (0) has, or has not, decoded. */
@@ -256,8 +275,8 @@ function foldFrom(input: string): string {
     // starts and so can only make an anchored rule more likely to fire. It is
     // not safe for the letter it takes: in plain text, where a backslash is an
     // author's backslash, `\new instructions:` loses its `n` and `\forget` its
-    // `f`. So `scanViews` matches the rules over the text decoded and not (the
-    // A-15 review).
+    // `f`. So `scanViews` matches the rules over the text decoded, decoded as
+    // before A-15 and not decoded (the A-15 review).
     //
     // (1)/(4) FOLD AND STRIP BEFORE DECODING (#5305).
     //

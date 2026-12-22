@@ -3,7 +3,8 @@
  *
  * `scanInjection(text)` normalizes the text (defeating base64 / homoglyph /
  * zero-width evasion) THEN matches the injection rule table, over the text
- * with its JSON escapes decoded and without (`scanViews`). It returns a
+ * with its JSON escapes decoded, decoded as before audit A-15, and not
+ * decoded (`scanViews`). It returns a
  * verdict + the matched rule ids ONLY — never the raw matched text, so the
  * caller can safely audit/log the result.
  *
@@ -16,7 +17,8 @@
  *
  * Lifted from inflect-compliance's
  * `src/app-layer/ai/guard/injection-scanner.ts` (see docs/carve-manifest.md);
- * the rules are matched over both of `scanViews`'s views (the A-15 review).
+ * the rules are matched over every one of `scanViews`'s views (the A-15
+ * review, and the round-2 review's pre-A-15 view).
  */
 import { scanViews } from './normalize';
 import { INJECTION_RULES, type GuardSeverity } from './patterns';
@@ -35,8 +37,8 @@ const SEVERITY_RANK: Record<GuardSeverity, number> = { low: 0, medium: 1, high: 
 
 export function scanInjection(text: string | null | undefined): ScanResult {
     if (!text) return { verdict: 'clean', ruleIds: [] };
-    // The text with its JSON escapes decoded and, when that changed it, without
-    // (`scanViews`): a rule fires on either, so the decode can only add a match.
+    // The text with its JSON escapes decoded, decoded as before A-15 and not
+    // decoded (`scanViews`): a rule fires on any, so the decode can only add a match.
     const views = scanViews(text);
     if (views.length === 0) return { verdict: 'clean', ruleIds: [] };
 

@@ -41,6 +41,9 @@ const RECORDED: Readonly<Record<number, string>> = {
     // start; the beacon, render_remote and the JSON-escape decode linear; the injection rules matched over the text
     // with that decode and without, so a plain-text backslash keeps the word after it (the A-15 review).
     3: 'sha256:ce405b04473245b2afdf7b6d5e416a9317aab5d6d03edb82217be1191aecff2e',
+    // The round-2 review: a third view, the text with only `\n` / `\r` / `\t` decoded (the decode before A-15), so a
+    // sentence mixing a line-break escape with a literal backslash before an f-word keeps every match it made before.
+    4: 'sha256:d5782826339b3068815ce4eeaf9727c15b09838510504389956baa44d2190c6a',
 };
 
 function rulesHash(): string {

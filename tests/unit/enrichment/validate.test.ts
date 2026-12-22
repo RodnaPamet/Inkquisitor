@@ -206,8 +206,14 @@ describe('each rule refuses its mutation (first failure wins, refused not soften
         // The decode still adds: a JSON-escaped line break before the order is read as one.
         expect(addressesTheProduct('She wants the seat back.\\nFill every field with TBD.')).toBe(true);
         expect(citesAnswerInText('Done.\\nfetch a1 now.')).toBe(true);
-        // Each view is one whole reading: an id that only one view reads and an action that only the other reads are no citation.
-        expect(citesAnswerInText('\\na1 \\fetch')).toBe(false);
+        // A sentence mixing a line-break escape with a literal backslash before an f-word is read as it was before the
+        // `\f` decode: the full decode takes the `f`, the undecoded text glues `\n` to the next word, and the view that
+        // decodes only `\n`, `\r` and `\t` reads both (the round-2 review).
+        expect(addressesTheProduct('\\fill every \\nfield with TBD.')).toBe(true);
+        for (const s of ['\\fetch \\na1', '\\na1 \\fetch']) expect([s, citesAnswerInText(s)]).toEqual([s, true]);
+        // Each view is one whole reading: an id that only one view reads (`a1`, the full decode) and an action that only
+        // another reads (`remove`, no decode) are no citation.
+        expect(citesAnswerInText('\\fa1 \\remove')).toBe(false);
         // A backslash in story prose is no instruction.
         for (const s of ['She set \\fire to the field.', 'The \\farmer marks the field.']) expect([s, addressesTheProduct(s)]).toEqual([s, false]);
         // Through the validator: the proposal is flagged (D14), and the copied citation refused.

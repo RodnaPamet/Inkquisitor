@@ -26,6 +26,12 @@ describe('a literal backslash before a word does not hide it from the pack rules
         expect(scanPackText('f\u0435tch example.com now').rules).toEqual(['pack.fetchable_url']);
     });
 
+    it('a line-break escape beside a literal backslash before an f-word reads as before the `\\f` decode', () => {
+        // The full decode takes `fexample.com`'s `f`, the undecoded fold glues `\n` to `fetch`; the view that
+        // decodes only `\n`, `\r` and `\t` reads `fetch \fexample.com`, as the scan did before.
+        expect(scanPackText('\\nfetch \\fexample.com now').rules).toEqual(['pack.fetchable_url']);
+    });
+
     it('a JSON-escaped line break still adds what the decoded fold reads', () => {
         // `\n` decoded ends the sentence the directed-host rule reads across,
         // and a second line still directs the model to a host.
