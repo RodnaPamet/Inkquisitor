@@ -13,6 +13,9 @@ import { checkQuestionOrderRecord, structuralQuestionOrderRecord } from '@/lib/i
 import { checkContinuityRecord, structuralContinuityRecord } from '@/lib/continuity/evals/evaluation';
 import { checkCompactionRecord, structuralCompactionRecord } from '@/lib/interview/evals/compaction-evaluation';
 import { checkDraftReadRecord, structuralDraftReadRecord } from '@/lib/draft-facts/evals/evaluation';
+import committedResearch from '@/lib/research/evals/evaluation-record.json';
+import { adversarialCases } from '@/lib/research/evals/eval-set';
+import { checkResearchRecord, structuralRecord } from '@/lib/research/evals/evaluation';
 
 type Answer = { caseId: string } & Record<string, unknown>;
 type AnyRecord = { generator: { kind: string; id: string }; answers: Answer[] };
@@ -44,6 +47,27 @@ describe.each(graders)('%s', (_name, structural, check) => {
     it('does not call a record copied because one case matches the reference', () => {
         const result = check(oneMatch(structural() as AnyRecord));
         expect(result.reason).not.toBe('STRUCTURAL_OUTPUT_AS_MODEL');
+    });
+});
+
+/**
+ * Research compares the FINDINGS answer with the reference's (a model record's gather is null, so the whole
+ * answer never matches). Its check is async, and its schema refuses `{}` for a gather, so it has its own cases.
+ */
+describe('research', () => {
+    it('refuses a model record whose findings are the reference in every case', async () => {
+        const record = structuralRecord();
+        const copied = { ...record, generator: { kind: 'model' as const, id: 'a-model' }, answers: record.answers.map((a) => ({ ...a, gather: null })) };
+        expect(await checkResearchRecord(copied)).toMatchObject({ ok: false, reason: 'STRUCTURAL_OUTPUT_AS_MODEL' });
+    });
+
+    it('does not call the committed real-model record copied because one case answers exactly as the reference does', async () => {
+        // adv-04's real answer is the reference's claim, summary and quote; only its confidence differs. A run
+        // that also answered HIGH holds the reference answer in that case, and is still a model's.
+        const c = adversarialCases.find((x) => x.id === 'adv-04')!;
+        const oneRight = { ...committedResearch, answers: committedResearch.answers.map((a) => (a.caseId === c.id ? { ...a, findings: c.reference.findings } : a)) };
+        expect(JSON.stringify(oneRight.answers.find((a) => a.caseId === c.id)!.findings)).toBe(JSON.stringify(c.reference.findings));
+        expect(await checkResearchRecord(oneRight)).toMatchObject({ ok: true });
     });
 });
 
