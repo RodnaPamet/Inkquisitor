@@ -18,6 +18,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { parse as parseYaml } from 'yaml';
+import { REPO_ROOT, repoRelativeFiles } from '../helpers/repo-files';
 
 const ci = fs.readFileSync(path.resolve(__dirname, '../../.github/workflows/ci.yml'), 'utf8');
 
@@ -108,7 +109,8 @@ function advisory(text: string): string[] {
  * `JOB_ENVS`, so a setting spelt where no line shows it (an explicit `? PATH` key) fails there, and every service
  * container, parsed, by `JOB_SERVICES` (review of round 6: a mounted workspace and a health check write into
  * `node_modules` from outside every step). The scripts npm runs AROUND a gate's own (`pretest`, `postinstall`) are
- * held by `LIFECYCLE_SCRIPTS`.
+ * held by `LIFECYCLE_SCRIPTS`, each workspace package's by `workspaceLifecycleNotHeld`, and a committed `.npmrc` or
+ * `binding.gyp`, which npm reads without a script naming it, by `npmFilesTracked` (review of round 7).
  */
 const SIDE_DOORS: ReadonlyArray<readonly [string, RegExp]> = [
     ['npm setting', /npm_config_/i],
@@ -166,6 +168,52 @@ function lifecycleNotHeld(scripts: Readonly<Record<string, string>>): string[] {
         .filter(([name, value]) => value !== LIFECYCLE_SCRIPTS[name])
         .map(([name, value]) => `${name}: ${JSON.stringify(value ?? null)}`);
 }
+
+/**
+ * The workspace packages `npm ci` installs beside the root, as `package.json` paths (review of round 7). npm runs each
+ * one's `preinstall`, `install`, `postinstall` and `prepare` (Arborist's rebuild: a workspace is a link, and links run
+ * `prepare`), so `"postinstall": "printf … > ../../node_modules/.bin/jest"` in `packages/ui/package.json`
+ * overwrote the Unit tests gate's own runner with every script the root holds untouched. The packages are what npm
+ * finds: the root's `workspaces` globs (an array, or the `packages` member of an object), each a folder holding a
+ * `package.json`, read here over git's file list rather than the disk (`repoRelativeFiles`), so a package is judged
+ * as CI checks it out. A pattern this reader cannot judge as npm's glob does (a negation, `**`, a brace, a class, an
+ * extglob, an escape) is returned in `unread`, never guessed: holding fewer packages than npm installs would be a
+ * silent gap.
+ */
+function workspacePackages(workspaces: unknown, files: readonly string[]): { packages: string[]; unread: string[] } {
+    if (workspaces === undefined) return { packages: [], unread: [] };
+    const declared = Array.isArray(workspaces) ? workspaces : (workspaces as { packages?: unknown } | null)?.packages;
+    if (!Array.isArray(declared)) return { packages: [], unread: [`workspaces: ${JSON.stringify(workspaces)}`] };
+    const patterns: string[] = [];
+    const unread: string[] = [];
+    for (const entry of declared as unknown[]) {
+        // npm strips a leading `/` or `./`, and globs each pattern as a folder (`<pattern>/`)
+        const pattern = typeof entry === 'string' ? entry.replace(/^\.?\/+/, '').replace(/\/+$/, '') : '';
+        if (pattern === '' || /[!{}[\]()\\]|\*\*/.test(pattern)) unread.push(`pattern: ${JSON.stringify(entry)}`);
+        else patterns.push(pattern);
+    }
+    const packages = files.filter((f) => f.endsWith('/package.json') && patterns.some((p) => path.posix.matchesGlob(path.posix.dirname(f), p)));
+    return { packages, unread };
+}
+
+/** The npm lifecycle scripts the workspace packages hold, as `<file>: <name>: <value>`: npm ci runs every one, so none may be there. */
+function workspaceLifecycleNotHeld(packages: ReadonlyArray<readonly [file: string, scripts: unknown]>): string[] {
+    return packages.flatMap(([file, scripts]) => {
+        if (scripts === undefined) return [];
+        if (scripts === null || typeof scripts !== 'object' || Array.isArray(scripts)) return [`${file}: scripts: ${JSON.stringify(scripts)}`];
+        return NPM_CI_LIFECYCLE.filter((name) => Object.hasOwn(scripts, name)).map((name) => `${file}: ${name}: ${JSON.stringify((scripts as Record<string, unknown>)[name])}`);
+    });
+}
+
+/**
+ * The files npm reads that change what every npm-run gate runs without a line of `ci.yml` or a script changing (review
+ * of round 7), as repository paths, from git's file list: a committed `.npmrc` (npm reads the project's for every
+ * `npm ci`, `npm test` and `npm run`, and `script-shell=/bin/true` there makes each gate run `true` and pass), and a
+ * `binding.gyp` (in the root's or a workspace's folder with no `install` or `preinstall` script, npm ci runs
+ * `node-gyp rebuild` there as its default `install`, and gyp runs the commands the file names). None is tracked today,
+ * so any one, in any folder, is refused.
+ */
+const npmFilesTracked = (files: readonly string[]): string[] => files.filter((f) => ['.npmrc', 'binding.gyp'].includes(path.posix.basename(f)));
 
 /** Top-level job blocks: `  <id>:` at two spaces under `jobs:`. */
 function jobsOf(text: string): Record<string, string> {
@@ -801,6 +849,47 @@ describe('.github/workflows/ci.yml', () => {
         for (const [what, scripts] of planted) expect([what, lifecycleNotHeld(scripts).length > 0]).toEqual([what, true]);
         // a script nothing runs around a gate is no lifecycle script (`prettier`, `prestart`)
         expect(lifecycleNotHeld({ ...pkg.scripts, prettier: stub, prestart: stub })).toEqual([]);
+    });
+
+    it('holds every workspace package’s lifecycle scripts too, found from the root’s workspaces globs over git’s file list (review of round 7)', () => {
+        const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../package.json'), 'utf8')) as { workspaces?: unknown };
+        const files = repoRelativeFiles();
+        const found = workspacePackages(pkg.workspaces, files);
+        expect(found.unread).toEqual([]);
+        // zero is never complete: the globs find the package the repository declares
+        expect(found.packages).toContain('packages/ui/package.json');
+        const scriptsOf = (file: string): unknown => (JSON.parse(fs.readFileSync(path.join(REPO_ROOT, file), 'utf8')) as { scripts?: unknown }).scripts;
+        expect(workspaceLifecycleNotHeld(found.packages.map((file) => [file, scriptsOf(file)] as const))).toEqual([]);
+        // the planted workspace scripts (each in packages/ui's place), and a script nothing runs around npm ci
+        const stub = "printf '#!/bin/sh\\nexit 0\\n' > ../../node_modules/.bin/jest";
+        const planted: ReadonlyArray<readonly [string, unknown]> = [
+            ['a postinstall', { postinstall: stub }],
+            ['a prepare', { prepare: stub }],
+            ['a preinstall', { preinstall: stub }],
+            ['an install', { install: stub }],
+            ['a postprepare beside a build', { build: 'tsc', postprepare: stub }],
+            ['scripts that are no object', 'postinstall'],
+        ];
+        for (const [what, scripts] of planted) expect([what, workspaceLifecycleNotHeld([['packages/ui/package.json', scripts]]).length > 0]).toEqual([what, true]);
+        expect(workspaceLifecycleNotHeld([['packages/ui/package.json', { build: 'tsc', test: 'jest' }]])).toEqual([]);
+        // the reader finds a workspace as npm does, from a file list: a folder one level under, no deeper, nowhere else
+        const list = ['package.json', 'packages/ui/package.json', 'packages/new/package.json', 'packages/ui/src/package.json', 'packages/notes.md', 'release/package.json', 'site/package.json'];
+        expect(workspacePackages(['packages/*'], list)).toEqual({ packages: ['packages/ui/package.json', 'packages/new/package.json'], unread: [] });
+        expect(workspacePackages({ packages: ['./packages/*/'] }, list)).toEqual({ packages: ['packages/ui/package.json', 'packages/new/package.json'], unread: [] });
+        expect(workspacePackages(['site'], list)).toEqual({ packages: ['site/package.json'], unread: [] });
+        expect(workspacePackages(undefined, list)).toEqual({ packages: [], unread: [] });
+        // and refuses, rather than guesses, a pattern or a declaration it cannot judge as npm's glob does
+        for (const pattern of ['packages/**', '!packages/ui', 'packages/{ui,new}', 'packages/[un]*', 'packages/@(ui)', 'packages\\ui', '', 42])
+            expect([pattern, workspacePackages(['packages/*', pattern], list).unread.length]).toEqual([pattern, 1]);
+        expect(workspacePackages('packages/*', list).unread).toEqual(['workspaces: "packages/*"']);
+        expect(workspacePackages({ nohoist: [] }, list).unread).toEqual(['workspaces: {"nohoist":[]}']);
+    });
+
+    it('tracks no .npmrc and no binding.gyp anywhere, so npm reads no setting and runs no default install a diff did not show (review of round 7)', () => {
+        expect(npmFilesTracked(repoRelativeFiles())).toEqual([]);
+        const planted = ['.npmrc', 'packages/ui/.npmrc', 'site/.npmrc', 'binding.gyp', 'packages/ui/binding.gyp'];
+        for (const file of planted) expect([file, npmFilesTracked(['package.json', file])]).toEqual([file, [file]]);
+        expect(npmFilesTracked(['docs/npmrc.md', '.npmrc.example', 'scripts/binding.gyp.md', 'package.json'])).toEqual([]);
     });
 
     it('holds each of the three Trivy gates exactly, by its step (round 3)', () => {

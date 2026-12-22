@@ -56,6 +56,9 @@ const RECORDED: Readonly<Record<number, string>> = {
     // A-15's line terminators) kept as a fourth view beside the reading before A-15, so a sentence needing that decode,
     // a literal `\f` kept and a NEL read as a line break fires as it did at version 4.
     7: 'sha256:20de61e4bf59ce37b2defca2c12ce9eeb9d9c2b9995abad0bc9496849826e7fd',
+    // The round-4 review: comments only. `scanViews` says the undecoded view can add a match no guard before A-15
+    // made (the round-2 guard made it), and `NormalizeOptions` names its three readings; no rule, view or fold changed.
+    8: 'sha256:f7311ae4694f11d7c2a159d8cb85de1b0029e077fde28ea1450e9d802a5803d7',
 };
 
 function rulesHash(): string {

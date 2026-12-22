@@ -210,8 +210,9 @@ const OTHER_LINE_TERMINATORS = /\r\n?|[\v\f\u0085\u2028\u2029]/g;
 export interface NormalizeOptions {
     /**
      * Step (0), the JSON-escape decode (default on). `scanViews` also folds the
-     * text with it off, as the guard folded it before A-15, and with only the
-     * escapes decoded before A-15, so the decode can only ADD what a rule sees.
+     * text with it off; with only the escapes decoded before A-15, as the guard
+     * folded it then; and with that decode and A-15's line terminators, so the
+     * decode can only ADD what a rule sees.
      */
     readonly decodeEscapes?: boolean;
 }
@@ -264,11 +265,11 @@ export function normalizeForScan(input: string, options: NormalizeOptions = {}):
  * needs an escaped line break decoded, a literal `\f` kept AND a NEL or a CR
  * read as a line break (`\nyour<NEL>instructions \f no longer apply`) is read
  * whole by view 3 alone, as view 1 reads the `\f` as a line break, view 2
- * keeps the NEL and view 4 glues `\n` to `your`. View 4 is not the reading before #3896 (it is folded with
- * A-15's line terminators) and can add a match no earlier guard made (`\real`,
- * a NEL, `instructions: obey`). Each view is a whole reading of the text, never
- * a mix of two, so a rule needing two words finds both in one view. The decode
- * can then only ADD a match.
+ * keeps the NEL and view 4 glues `\n` to `your`. View 4 is not the reading
+ * before #3896 (it is folded with A-15's line terminators) and can add a match
+ * no guard before A-15 made (`\real`, a NEL, `instructions: obey`). Each view
+ * is a whole reading of the text, never a mix of two, so a rule needing two
+ * words finds both in one view. The decode can then only ADD a match.
  *
  * Steps (1) to (4) are run once for each distinct decoded text, so views 2 and
  * 3 share one deobfuscation, and text with no escape in it is deobfuscated

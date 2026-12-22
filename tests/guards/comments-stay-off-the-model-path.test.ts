@@ -779,9 +779,10 @@ function destructuredRelationReads(holder: ts.VariableDeclaration | ts.Parameter
 /**
  * Every name a relation member is taken into, by its text, with the receiver it was taken off (`null`: a parameter's
  * argument, a `for … of` element, a value the scanner cannot name): `const f = q.comments`, `f = q.comments`,
- * `const f = q.comments.bind(q)`, `const { comments } = q`, `({ comments: f } = q)`. A call of such a name
- * (`f()`, `comments()`) is a fluent read judged by its receiver as the call written inline is (review of round 6): no
- * row's relation data is a function, so a name holding one that is called holds a query's method.
+ * `const f = q.comments.bind(q)`, `const f = c ? q.comments : noop` (each branch the value may take),
+ * `const { comments } = q`, `({ comments: f } = q)`. A call of such a name (`f()`, `comments()`) is a fluent read
+ * judged by its receiver as the call written inline is (review of round 6): no row's relation data is a function, so a
+ * name holding one that is called holds a query's method.
  */
 function relationsTakenIntoNames(sf: ts.SourceFile, names: Names, scope: FileScope): Map<string, Array<{ readonly receiver: ts.Expression | null; readonly field: string }>> {
     const out = new Map<string, Array<{ readonly receiver: ts.Expression | null; readonly field: string }>>();
@@ -790,13 +791,20 @@ function relationsTakenIntoNames(sf: ts.SourceFile, names: Names, scope: FileSco
         if (list) list.push({ receiver, field });
         else out.set(name, [{ receiver, field }]);
     };
-    /** `q.comments`, `q.comments.bind(q)` and the like: the receiver and the field, or null. */
-    const member = (value: ts.Expression): { receiver: ts.Expression; field: string } | null => {
+    /**
+     * `q.comments`, `q.comments.bind(q)` and the like, in every branch the value may take (a conditional's two, a
+     * `??` / `||` / `&&`'s operands, a comma's last, as `storedQueries` reads a value; review of round 7:
+     * `const f = p.comments ?? noop; f()` was no read): each receiver and field.
+     */
+    const members = (value: ts.Expression): Array<{ receiver: ts.Expression; field: string }> => {
         let v = unwrap(value);
+        if (ts.isConditionalExpression(v)) return [...members(v.whenTrue), ...members(v.whenFalse)];
+        if (ts.isBinaryExpression(v) && LOGICAL_OPERATORS.has(v.operatorToken.kind)) return [...members(v.left), ...members(v.right)];
+        if (ts.isBinaryExpression(v) && v.operatorToken.kind === ts.SyntaxKind.CommaToken) return members(v.right);
         if (ts.isCallExpression(v) && ts.isPropertyAccessExpression(v.expression) && v.expression.name.text === 'bind') v = unwrap(v.expression.expression);
-        if (!(ts.isPropertyAccessExpression(v) || ts.isElementAccessExpression(v))) return null;
+        if (!(ts.isPropertyAccessExpression(v) || ts.isElementAccessExpression(v))) return [];
         const field = memberName(v, scope);
-        return field !== null && names.relations.includes(field) ? { receiver: v.expression, field } : null;
+        return field !== null && names.relations.includes(field) ? [{ receiver: v.expression, field }] : [];
     };
     /** A pattern's relation names, taken off each receiver it may destructure (a default is one of two: `null`, the argument's or the property's). */
     const pattern = (p: ts.ObjectBindingPattern, receivers: ReadonlyArray<ts.Expression | null>) => {
@@ -808,17 +816,17 @@ function relationsTakenIntoNames(sf: ts.SourceFile, names: Names, scope: FileSco
     };
     const visit = (node: ts.Node) => {
         if ((ts.isVariableDeclaration(node) || ts.isParameter(node)) && ts.isIdentifier(node.name) && node.initializer) {
-            const m = member(node.initializer);
-            if (m) take(node.name.text, m.receiver, m.field);
-            if (m && ts.isParameter(node)) take(node.name.text, null, m.field);
+            for (const m of members(node.initializer)) {
+                take(node.name.text, m.receiver, m.field);
+                if (ts.isParameter(node)) take(node.name.text, null, m.field);
+            }
         }
         if ((ts.isVariableDeclaration(node) || ts.isParameter(node)) && ts.isObjectBindingPattern(node.name)) {
             pattern(node.name, !node.initializer ? [null] : ts.isParameter(node) ? [node.initializer, null] : [node.initializer]);
         }
         if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
             const target = unwrap(node.left);
-            const m = member(node.right);
-            if (ts.isIdentifier(target) && m) take(target.text, m.receiver, m.field);
+            if (ts.isIdentifier(target)) for (const m of members(node.right)) take(target.text, m.receiver, m.field);
             if (ts.isObjectLiteralExpression(target)) {
                 for (const p of target.properties) {
                     const key = ts.isShorthandPropertyAssignment(p) ? p.name.text : ts.isPropertyAssignment(p) ? keyIn(p.name, scope) : null;
@@ -1186,6 +1194,20 @@ describe('the scanner sees what it should (planted sources)', () => {
         expect(namesIn('export {}; function g(p) { const f = p.comments; return f(); }', COMMENT_NAMES)).toEqual(['.comments()']);
         expect(namesIn('export {}; function g(p) { const f = p.comments.bind(p); return f(); }', COMMENT_NAMES)).toEqual(['.comments.bind()', '.comments()']);
         expect(namesIn('export {}; function g(p) { let f; f = p.comments; return f.call(p); }', COMMENT_NAMES)).toEqual(['.comments()']);
+        // ...through every branch the value may take: a conditional's, a `??` / `||` / `&&`'s operands, a comma's last
+        // (review of round 7)
+        expect(namesIn('export {}; function g(p) { const f = p.comments ?? noop; return f(); }', COMMENT_NAMES)).toEqual(['.comments()']);
+        expect(namesIn('export {}; function g(p, c) { const f = c ? p.comments : noop; return f(); }', COMMENT_NAMES)).toEqual(['.comments()']);
+        expect(namesIn('export {}; function g(p, c) { const f = c ? noop : (p.commentThreads as F); return f(); }', COMMENT_NAMES)).toEqual(['.commentThreads()']);
+        expect(namesIn('export {}; function g(p) { const f = p.comments || noop; return f(); }', COMMENT_NAMES)).toEqual(['.comments()']);
+        expect(namesIn('export {}; function g(p, c) { const f = c && p.comments.bind(p); return f(); }', COMMENT_NAMES)).toEqual(['.comments.bind()', '.comments()']);
+        expect(namesIn('export {}; function g(p) { const f = (log(), p.comments); return f(); }', COMMENT_NAMES)).toEqual(['.comments()']);
+        expect(namesIn('export {}; function g(p, c) { let f; f = c ? p.comments : (d ? noop : p.commentThreads); return f(); }', COMMENT_NAMES)).toEqual(['.comments()']);
+        expect(namesIn('export {}; function g(p, c, f = c ? p.comments : noop) { return f(); }', COMMENT_NAMES)).toEqual(['.comments()']);
+        expect(namesIn('export {}; const q = db.book.findUnique({ where: { id } }); const f = q.comments ?? noop; await f();', COMMENT_NAMES)).toEqual(['.comments', '.comments()']);
+        // ...and a branch's member that is a row's data, or a StoryThread query's own `thread`, is still no read
+        expect(namesIn('export {}; const row = await db.book.findUnique({ where: { id } }); const f = row.comments ?? noop; f();', COMMENT_NAMES)).toEqual([]);
+        expect(namesIn(`export {}; const q = ${STP}; const f = c ? q.thread : noop; await f();`, COMMENT_NAMES)).toEqual([]);
         expect(namesIn('export {}; function g({ comments }) { return comments(); }', COMMENT_NAMES)).toEqual(['.comments()']);
         expect(namesIn('export {}; for (const { comments } of queries) await comments();', COMMENT_NAMES)).toEqual(['.comments()']);
         expect(namesIn('export {}; function g(p) { return p.comments.call(p); }', COMMENT_NAMES)).toEqual(['.comments.call()']);
