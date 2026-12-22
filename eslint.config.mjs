@@ -90,9 +90,10 @@ const config = [
         // (vectors only), refuses a transaction not bound to the workspace a
         // call names, and bounds every read. So no other file under `src/` may
         // load a backend under `repositories/vector/`, name the store's table
-        // in a literal, or reach its Prisma delegate.
+        // in a literal, or reach its Prisma delegate — and neither may a
+        // script, which is bundled into the production image beside it.
         // See eslint-rules/rules/vector-store-single-seam.js.
-        files: ['src/**/*.ts', 'src/**/*.tsx'],
+        files: ['src/**/*.ts', 'src/**/*.tsx', 'scripts/**/*.ts'],
         rules: { 'local/vector-store-single-seam': 'error' },
     },
     {

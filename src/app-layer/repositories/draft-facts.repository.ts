@@ -164,7 +164,7 @@ export interface DueScene {
     revision: number;
     wordCount: number;
     readTextKey: string | null;
-    /** The cursor's outcome (null: never read). Only an OK / EMPTY / GUARD_REFUSED cursor with no failure counted is a READ of `readTextKey`. */
+    /** The cursor's outcome (null: never read). Only an OK / EMPTY / GUARD_REFUSED / MODEL_REFUSED cursor with no failure counted is DONE with `readTextKey` (the last two not read: nothing is sent for it again until it changes). */
     readOutcome: string | null;
     failures: number;
 }

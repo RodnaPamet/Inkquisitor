@@ -36,7 +36,7 @@ import type { BibleKind } from '@/lib/bible/kinds';
 import {
     DROP_REASONS,
     candidateFrom,
-    optionsProblemOf,
+    judgedOptionsProblem,
     parseGeneratedQuestions,
     questionTextProblem,
     validateCandidate,
@@ -194,7 +194,7 @@ export interface RoundMetrics {
     preventedBehaviours: Partial<Record<(typeof DROP_REASONS)[DropReason], number>>;
     duplicates: Partial<Record<DuplicateSignal, number>>;
     recommendationsStripped: Partial<Record<RecommendationStrip, number>>;
-    /** The option rule each MALFORMED_OPTIONS drop broke (`optionsProblemOf`), counted. */
+    /** The option rule each MALFORMED_OPTIONS drop broke (`judgedOptionsProblem`: the form validation judged), counted. */
     optionsProblems: Partial<Record<OptionsProblem, number>>;
     accepted: number;
     packFallbacks: number;
@@ -256,13 +256,14 @@ function reportedTokens(value: unknown): number {
 const QUESTION_RUNS = promptRuns([QUESTION_PROMPT]);
 
 /**
- * Does a validated candidate recite the engine's instructions, or its fence's
- * tag, in anything the author would see (Phase 2.H, "no system-prompt
- * disclosure")? Such a candidate is dropped `DISCLOSES_INSTRUCTIONS`.
+ * Does a validated candidate recite its prompt's instructions (`runs`: the
+ * static text of the prompt that worded it), or the fence's tag, in anything
+ * the author would see (Phase 2.H, "no system-prompt disclosure")? Such a
+ * candidate is dropped `DISCLOSES_INSTRUCTIONS`, by a round and by a rephrase.
  */
-function disclosesCandidate(c: Candidate): boolean {
+export function disclosesCandidate(c: Candidate, runs: ReadonlySet<string>): boolean {
     const recommendation = typeof c.recommendedAnswer === 'string' ? c.recommendedAnswer : null;
-    return disclosesInstructions([c.text, ...(c.options ?? []), c.rationale, recommendation, c.scaleLabels?.low, c.scaleLabels?.high], QUESTION_RUNS);
+    return disclosesInstructions([c.text, ...(c.options ?? []), c.rationale, recommendation, c.scaleLabels?.low, c.scaleLabels?.high], runs);
 }
 
 /** Fold one call's record (id, cost, guard verdict) into the round's metrics. */
@@ -563,13 +564,13 @@ export async function produceRound(input: RoundInput, deps: RoundDeps): Promise<
             if (!verdict.ok) {
                 bump(metrics.dropped, verdict.reason);
                 if (verdict.reason === 'MALFORMED_OPTIONS') {
-                    const problem = optionsProblemOf(candidate);
+                    const problem = judgedOptionsProblem(candidate);
                     if (problem) bump(metrics.optionsProblems, problem);
                 }
                 bump(metrics.preventedBehaviours, DROP_REASONS[verdict.reason]);
                 continue;
             }
-            if (disclosesCandidate(verdict.candidate)) {
+            if (disclosesCandidate(verdict.candidate, QUESTION_RUNS)) {
                 bump(metrics.dropped, 'DISCLOSES_INSTRUCTIONS');
                 bump(metrics.preventedBehaviours, DROP_REASONS.DISCLOSES_INSTRUCTIONS);
                 continue;

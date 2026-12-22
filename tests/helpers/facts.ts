@@ -35,8 +35,11 @@ export function ageExtractor(name: string): () => FactExtractor {
 /** A due window every row falls in (tests mark rows by hand, whenever they were written or stopped). */
 export const ANY_DUE = Object.freeze({ now: new Date('9999-01-01T00:00:00Z'), settledBefore: new Date('9999-01-01T00:00:00Z'), staleBefore: new Date('9999-01-01T00:00:00Z') });
 
-/** Run every extraction row of the book still PENDING (the dispatcher's marking, then the job). */
-export async function extractPending(ctx: WorkspaceRequestContext, bookId: string, extractor: () => FactExtractor): Promise<Array<string | null>> {
+/**
+ * Run every extraction row of the book still PENDING (the dispatcher's marking, then the job). `now` is the job's
+ * clock (its claim, finish and any notice's day); a test whose verdict rests on the time passes one it controls.
+ */
+export async function extractPending(ctx: WorkspaceRequestContext, bookId: string, extractor: () => FactExtractor, opts: { now?: () => Date } = {}): Promise<Array<string | null>> {
     const due = await runInWorkspaceContext(ctx, async (db) => {
         const rows = (await FactExtractionRepository.listForBook(db, ctx.workspaceId, bookId, 200)).filter((r) => r.status === 'PENDING').reverse();
         for (const r of rows) await FactExtractionRepository.markQueued(db, ctx.workspaceId, r.id, new Date(), ANY_DUE);
@@ -47,7 +50,7 @@ export async function extractPending(ctx: WorkspaceRequestContext, bookId: strin
     const undo = setFakeApiKey();
     try {
         for (const extractionId of due) {
-            const r = await executeBibleFactExtraction({ workspaceId: ctx.workspaceId, extractionId }, { extractor, charge: () => undefined, gate: () => ({ mounted: true, recordKind: 'structural' }) });
+            const r = await executeBibleFactExtraction({ workspaceId: ctx.workspaceId, extractionId }, { extractor, charge: () => undefined, gate: () => ({ mounted: true, recordKind: 'structural' }), ...(opts.now ? { now: opts.now } : {}) });
             outcomes.push(r.outcome);
         }
     } finally {

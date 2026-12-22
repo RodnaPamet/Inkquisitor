@@ -378,7 +378,7 @@ describe('question vectors live and die with the question (issue #23, item 1)', 
     it('the store refuses a vector for a question that does not exist, and a rebuild skips one', async () => {
         const rec = questionRecord(ctx.workspaceId, `gone-${randomBytes(4).toString('hex')}`, bookId, 'A question nobody asked?', [1, 0, 0], 'guard-test:d3:p00000000');
         await expect(runInWorkspaceContext(ctx, (db) => getVectorRepository().upsert(db, ctx.workspaceId, [rec]))).rejects.toThrow(/VECTOR_SOURCE_MISSING/);
-        const outcome = await getVectorRepository().rebuildRevision((fn) => runInWorkspaceContext(ctx, fn), ctx.workspaceId, 'guard-test:d3:p00000000', rebuildSourceOf([rec]), { allowEmpty: true });
+        const outcome = await getVectorRepository().rebuildRevision((fn) => runInWorkspaceContext(ctx, fn), ctx.workspaceId, 'guard-test:d3:p00000000', rebuildSourceOf([rec]), { sourceModels: ['Question'], allowEmpty: true });
         // Seen, but nothing written — and nothing counted as written.
         expect(outcome).toEqual({ inserted: 0, updated: 0, unchanged: 0, deleted: 0, seen: 1 });
         expect(await prisma.vectorEmbedding.count({ where: { sourceId: rec.sourceId } })).toBe(0);
@@ -397,7 +397,7 @@ describe('question vectors live and die with the question (issue #23, item 1)', 
         const revision = 'rebuild-guard:d64:p00000000';
         const late = doomedQuestions.map((q) => questionRecord(ictx.workspaceId, q.id, ibook, 'stale text', new Array(64).fill(0).map((_, i) => (i === 0 ? 1 : 0)), revision));
         await deleteElement(ictx, ibook, doomed.id);
-        const skipped = await getVectorRepository().rebuildRevision((fn) => runInWorkspaceContext(ictx, fn), ictx.workspaceId, revision, rebuildSourceOf(late), { allowEmpty: true });
+        const skipped = await getVectorRepository().rebuildRevision((fn) => runInWorkspaceContext(ictx, fn), ictx.workspaceId, revision, rebuildSourceOf(late), { sourceModels: ['Question'], allowEmpty: true });
         expect(skipped).toMatchObject({ inserted: 0, updated: 0, unchanged: 0, seen: late.length });
         expect(await prisma.vectorEmbedding.count({ where: { embeddingRevision: revision } })).toBe(0);
 
@@ -407,5 +407,43 @@ describe('question vectors live and die with the question (issue #23, item 1)', 
         expect(await prisma.vectorEmbedding.count({ where: { workspaceId: ictx.workspaceId, sourceModel: 'Question', embeddingRevision: embedder.revision } })).toBe(ids.length);
         const one = await prisma.vectorEmbedding.findFirst({ where: { sourceId: ids[0] }, select: { contentHash: true } });
         expect(one!.contentHash).toBe(vectorContentHash(ictx.workspaceId, kept.round!.questions[0].text));
+    });
+});
+
+describe('a question rebuild judges questions only: the revision is shared with every other source model', () => {
+    /** An element's vector under the question embedder's revision, as the fact layer files it (one revision a provider). */
+    async function elementVector(wctx: ReturnType<typeof workspaceCtx>, book: string, elementId: string, text: string) {
+        const [embedding] = await embedder.embed([text]);
+        const record = { sourceModel: 'BibleElement', sourceId: elementId, chunkIndex: 0, embeddingRevision: embedder.revision, bookId: book, contentHash: vectorContentHash(wctx.workspaceId, text), embedding: embedding! };
+        await runInWorkspaceContext(wctx, (db) => getVectorRepository().upsert(db, wctx.workspaceId, [record]));
+        return () => prisma.vectorEmbedding.count({ where: { workspaceId: wctx.workspaceId, sourceModel: 'BibleElement', sourceId: elementId, embeddingRevision: embedder.revision } });
+    }
+
+    it('keeps the elements, facts, chunks and answers of the revision when it rebuilds the questions', async () => {
+        const isolatedOwner = await createAccount();
+        const ictx = workspaceCtx(isolatedOwner);
+        const ibook = (await createBook(ictx, { title: 'Shared revision' })).id;
+        const el = await createElement(ictx, ibook, { kind: 'CHARACTER', name: 'Embedded Too' });
+        const started = await startInterview(ictx, ibook, { scope: 'ELEMENT', elementId: el.id, depth: 1, detail: 2 }, { generator: fakeGenerator(), embedder });
+        const elementRows = await elementVector(ictx, ibook, el.id, 'Embedded Too');
+        expect(await elementRows()).toBe(1);
+
+        const result = await rebuildQuestionEmbeddings(ictx, { embedder });
+        expect(result).toMatchObject({ rebuilt: true, deleted: 0, seen: started.round!.questions.length });
+        expect(await elementRows()).toBe(1);
+        expect(await prisma.vectorEmbedding.count({ where: { workspaceId: ictx.workspaceId, sourceModel: 'Question', embeddingRevision: embedder.revision } })).toBe(started.round!.questions.length);
+    });
+
+    it('a workspace with no question erases no other model’s vectors (rule 6: no question is not an empty revision)', async () => {
+        const isolatedOwner = await createAccount();
+        const ictx = workspaceCtx(isolatedOwner);
+        const ibook = (await createBook(ictx, { title: 'No questions yet' })).id;
+        const el = await createElement(ictx, ibook, { kind: 'CHARACTER', name: 'Never Asked' });
+        const elementRows = await elementVector(ictx, ibook, el.id, 'Never Asked');
+        expect(await prisma.question.count({ where: { workspaceId: ictx.workspaceId } })).toBe(0);
+
+        const result = await rebuildQuestionEmbeddings(ictx, { embedder });
+        expect(result).toMatchObject({ rebuilt: true, deleted: 0, seen: 0 });
+        expect(await elementRows()).toBe(1);
     });
 });

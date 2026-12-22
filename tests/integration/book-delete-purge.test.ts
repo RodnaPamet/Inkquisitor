@@ -220,9 +220,9 @@ describe('a deleted book', () => {
                     : JSON.stringify(valid[`${method} ${tail}`] ?? {});
             const contentType = tail === 'import/bundle/route.ts' ? 'application/zip' : upload ? 'text/plain' : 'application/json';
             return handler(
-                new NextRequest(`http://localhost${url}${upload ? '?filename=notes.txt' : tail === 'exports/[exportId]/file/route.ts' ? signed : ''}`, {
+                new NextRequest(`http://localhost${url}${tail === 'exports/[exportId]/file/route.ts' ? signed : ''}`, {
                     method,
-                    headers: { 'content-type': contentType, 'x-forwarded-for': '198.51.100.81' },
+                    headers: { 'content-type': contentType, 'x-forwarded-for': '198.51.100.81', ...(upload ? { 'x-source-filename': 'notes.txt' } : {}) },
                     body,
                 }),
                 { params: Promise.resolve(params) },

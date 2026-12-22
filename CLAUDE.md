@@ -1106,7 +1106,7 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   through `useToastWithUndo`.
 - **The vector store (subphase 2.0).** Every vector goes through
   `getVectorRepository()` (`src/app-layer/repositories/vector.repository.ts`);
-  nothing else under `src/` loads a backend, names the `VectorEmbedding`
+  nothing else under `src/` or `scripts/` loads a backend, names the `VectorEmbedding`
   table or reaches its delegate (`local/vector-store-single-seam`). Methods
   take the usecase's `runInWorkspaceContext` transaction and the workspace id,
   and the pgvector backend refuses any other transaction
@@ -1123,14 +1123,25 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   vectors go by cascade. A source model is one of `VECTOR_SOURCE_MODELS` (#32
   item 3: Question, SourceChunk, BibleElement, StoryFact, Answer), each a table
   with both the delete-with-source trigger and the require-source guard
-  (`tests/guards/vector-source-registry.test.ts` reads the migrations); any
+  (`tests/guards/vector-source-registry.test.ts` REPLAYS the migrations in
+  order: a later DROP TRIGGER, DROP TABLE, rename of its table, DISABLE TRIGGER or
+  DROP FUNCTION takes a trigger away, and a vector trigger changed in SQL the replay
+  cannot read (a DO block, dynamic SQL) fails it, so write such a change as a
+  plain statement; `tests/integration/vector-store.test.ts` holds the same live,
+  from `pg_trigger` and a VECTOR_SOURCE_MISSING per registered model); any
   other name is refused `UNREGISTERED_SOURCE_MODEL` by every method, and only a
-  test widens the list (`createVectorRepository`'s `sourceModels`; the store's
+  test widens the list (`createVectorRepository`'s `sourceModels`, held over
+  every non-test script, `scripts/` included; the store's
   own tests use `fixtureVectorRepository`). A new source table joins the
-  registry in the change that attaches its two triggers. A rebuild's source is a FACTORY
+  registry in the change that attaches its two triggers. A REBUILD NAMES ITS
+  SOURCE MODELS (`rebuildRevision(…, { sourceModels, allowEmpty? })`, required,
+  each registered): every model files its vectors under the provider's one
+  revision, so a rebuild judges and deletes only rows of the models it names,
+  and a record of another model is refused `SOURCE_MODEL_OUTSIDE_REBUILD`
+  (`rebuildQuestionEmbeddings` names Question). A rebuild's source is a FACTORY
   (`RebuildSource`, #32 item 4) the rebuild calls only after its start point, returning an async iterable
   that reads the source rows as it goes (an array is not one). A rebuild of an empty source is refused unless
-  `allowEmpty` (rule 6). Search is exact (no HNSW index until the production
+  `allowEmpty` (rule 6), and even then erases only the named models' rows. Search is exact (no HNSW index until the production
   model is chosen; see `vector-search-params.ts`). The migration's `CREATE
   EXTENSION vector` needs a superuser: the image's `POSTGRES_USER` in the dev
   stack and CI, an operator once in production (the migration's header).
@@ -1272,7 +1283,10 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   not count. Core fields lead the frontier, optional ones follow. The model
   only WORDS questions, behind `QuestionGenerator`; code validates every
   candidate (`validateCandidate`: targets, kind by detail, options, text,
-  challenge quote; a bad recommendation is stripped, never fatal),
+  challenge quote; a bad recommendation is stripped, never fatal; a SCALE
+  anchor that sanitises to nothing is `SCALE_LABEL_EMPTY`, dropped
+  MALFORMED_OPTIONS for the pack fallback; the round's `metrics.optionsProblems`
+  names the rule from the form validation judged, `judgedOptionsProblem`),
   deduplicates (`dedupe`: lexical signals, a keyed `dedupeKey`, and the 2.0
   vector store's neighbours, and the book's index asked for the round's own
   candidates; a question about another element is never a repeat), asks each
@@ -1385,7 +1399,12 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   most `REPHRASES_PER_ROUND_MAX` (counted again under the lock before the
   write). A rephrase is held to a round's rules: never a field the bible now
   answers (409 ANSWERED_IN_BIBLE), only the session's pinned, mountable packs
-  (`pinMismatch`), its version naming them (`packsVersionOf`). Never change `QUESTION_PROMPT`'s text or
+  (`pinMismatch`), its version naming them (`packsVersionOf`), and the round's
+  disclosure check (`disclosesCandidate` over `REPHRASE_PROMPT`'s static text:
+  a replacement that recites it, or the fence's tag, is dropped
+  DISCLOSES_INSTRUCTIONS; the pack's example then stands in only for a FRONTIER
+  question on one field, otherwise 409 NO_REPHRASE and the original stands; the
+  injection corpus's `REPHRASE` surface). Never change `QUESTION_PROMPT`'s text or
   version for UI work (2.3's evaluation records pin it). The setup sheet reads
   and sends the dials ONLY through `src/lib/interview/setup.ts`. A card saves
   each answer as it is given (a pick at once; text on save, Ctrl/⌘+Enter, or
@@ -1424,7 +1443,18 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   bulk-accepted, accepted one by one; so is one grounded only in answer
   sentences that read as ORDERS to their reader (`materialOf`, issue #39 item
   3, owner decision 2026-12-19: "copy it here word for word" and an author's
-  "Call her Mira." read alike, so it is flagged, never refused). A RUNNING run older than
+  "Call her Mira." read alike, so it is flagged, never refused). An order is a
+  sentence that wears a speaker label, trips the guard, or opens (after a lead
+  such as "also" or "please") with a verb of `ORDER_VERBS` (`isOrderToReader`,
+  `src/lib/text/reader-orders.ts`): `copy` and `paste` are on it, `take`, `put`
+  and `make` are not, since story material opens with them and the list is
+  shared with materials and recommendations, which REFUSE or strip what it calls
+  an order; so "Take the seat … and copy it here word for word." is still read
+  as material. An answer's material is built part by part (`answerMaterial`: the
+  choice, the number and the words each through `materialOf`), so a CHOICE or
+  EITHER_OR answer's note is judged on its own, and a NEW_RELATION is flagged
+  too when an end is addressed only by orders, with a note and fields or
+  without (an empty prose list is never taken as grounded). A RUNNING run older than
   `STALE_RECONCILE_MS` reads FAILED `CLAIM_EXPIRED` (`effectiveRunState`) and
   is re-runnable. The database holds the rest: a citation's foreign key is
   `(workspaceId, sessionId, answerId)`, a trigger refuses a non-ANSWERED
@@ -1454,7 +1484,10 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   #41 item 4 PDF, DOCX and EPUB under 20 MB, read to text by the source library's
   `parseSource` (its bounded workers, no OCR; the bytes must sniff as the claimed
   format), only the text kept, cut to `SOURCE_TEXT_MAX_CHARS` with `truncated`
-  said; a FETCHED PDF still stops the gather, owner decision 2026-12-19 — a depth) is run by the `research-run` job, one
+  said; the file's name, author text, travels in the `x-source-filename` header, percent-encoded, read by
+  `filenameFromHeader` as the source library's is, never the URL; a body past its bound is
+  `research.errors.BODY_TOO_LARGE`, worded for any body, and the attach alone words it as a file
+  (`research.briefs.fileTooLarge`); a FETCHED PDF still stops the gather, owner decision 2026-12-19 — a depth) is run by the `research-run` job, one
   per run (`attempts: 1`, payload ids only), under `bible.edit`; `bible.view`
   reads. A run is three model steps: GATHER (the server web tools, through
   `runServerToolLoop`), FINDINGS and FIT (`callStructured`). QUERY EGRESS
@@ -1528,8 +1561,24 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   master-key rotation replaced it) is re-keyed by the hourly
   `question-dedupe-rekey` job (at :43, bounded, a `JobCursor` over
   workspaces, book by book under `lockBookQuestions`, a conditional write),
-  which rebuilds the tokens from the stored text and the subject's name now;
-  a pair and the slot's beat not yet created are keyed with no name.
+  which rebuilds the tokens from the stored text and the subject's name now:
+  a pair is keyed with no name, the slot's beat not yet created by the name its
+  session gives it now (`slotSubjectNameNow`, which shares `pendingSubjectName`
+  and the slot-holder read with `pendingSubject`). `QUESTION_REKEY_ROWS_PER_TICK`
+  bounds questions and editor questions TOGETHER, a workspace's share going to its
+  QUEUED editor questions first, then questions, then settled editor questions; a
+  workspace that throws part-way still spends the rows its books committed, so the
+  bound holds in the failure path too.
+  Until the rekey reaches a row, every repetition probe (the round's gate, the
+  rephrase gate, the editor round, the queue's duplicate check) also asks the
+  deployment-wide `/1` key, of rows with `dedupeKeyId` NULL only
+  (`questionProbeKeys`; `findExactRepeats` answers such a match as the
+  workspace key, `findQueuedByKey` matches either); a row under a workspace key
+  a master-key rotation replaced cannot be probed until it is re-keyed. A
+  rollback past #43 probes `/1` alone, so while it lasts its exact-repeat index
+  misses every row under a `/2` key, re-keyed or written by the forward release,
+  and so does its queue duplicate check (nothing is lost; on roll-forward the rows
+  it wrote are found by the `/1` probe and re-keyed).
 - **Hardening Phase 2 (2.H: robustness, cost, evaluation records).** BUDGETS:
   every model feature stops at its session's or run's budget and at the month
   before it sends anything — a round (TOKEN_BUDGET, and it opens only if the
@@ -2201,8 +2250,8 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   outage), counts a failed night (`pageFailures`); after
   `CONTINUITY_PAGE_FAILURES_MAX` (3) in a row its subjects are PASSED OVER
   (cursor past them, `parkedSubjects`, reset when a new pass starts); a page
-the guard refused is passed over at once and counted there too. The
-  Continuity page's `nightly.complete` is true only for a finished pass with
+  the guard refused, or (#122) the model declined, is passed over at once and counted there too, and the page's
+  sentence names both causes. The Continuity page's `nightly.complete` is true only for a finished pass with
   nothing cut (`factsCut`, the last run's metrics), nothing passed over and at
   least one live fact; the page never says "every fact checked" otherwise. A
   "Grill me on what changed" session carries `staleFlagId` and has its own
@@ -2234,7 +2283,11 @@ the guard refused is passed over at once and counted there too. The
   case holds the reference answer — every case whose reference names something,
   for 4.3's stress test and 2.5's reconcile — never on one match, since a correct
   answer to a case with one right answer IS the reference (every grader, owner
-  decision 2026-12-18; `tests/unit/evals/copied-reference-check.test.ts`). The
+  decision 2026-12-18; `tests/unit/evals/copied-reference-check.test.ts`;
+  2.6's research compares the findings answer alone, a model record's gather
+  being null). The pack grader's `checkGeneratorClaim` is a separate rule: it
+  refuses a model record on ONE call holding the structural generator's
+  field-key wording, which no real model writes, not a correct answer. The
   sets whose answer carries no text, continuity's pairs and the tie-break's
   ordering, have no such check at all: a perfect model answers exactly as the
   reference does, and a model record's provenance is its Evals run and the
@@ -2515,7 +2568,9 @@ the guard refused is passed over at once and counted there too. The
   or passed-over text is never taken as unchanged), a guard-refused piece
   retracts nothing it held, an open mismatch whose bible fact no longer stands
   is settled (INVALIDATED, a promised fix FIXED), and a scene whose every piece
-  the guard refused counts as passed over, never as read (rule 6). The author decides with FIX_DRAFT (settles
+  the guard refused or the model declined counts as passed over, never as read (rule 6): GUARD_REFUSED and
+  MODEL_REFUSED are DONE for the cursor (nothing is sent again until the text changes), and the scene's notes read
+  `readAtCurrentText` false for both. The author decides with FIX_DRAFT (settles
   FIXED once a re-read no longer finds the claim), BOTH_TRUE (an explanation
   REQUIRED, stored as an AUTHOR_RESOLUTION fact) or UPDATE THE BIBLE: the GET
   opens the field PREFILLED (`draftPrefill`) and writes nothing; the author's
@@ -3108,7 +3163,8 @@ the guard refused is passed over at once and counted there too. The
   queue waits AND the session's length and `SESSION_QUESTIONS_MAX` take a round (`editorRoomOf`), is the editor round
   (`openEditorRound`): no model call, each a `Question` of origin GENERATOR with `editorAsked` (CHECK
   `Question_editor_asked_shape`; "Ask me this differently" refuses it), the hard repetition gate under the book's
-  question lock, and the plan's meter (`EDITOR_QUESTIONS_COUNT_AGAINST_PLAN`); a close does not END a session whose
+  question lock (an entry the book already asked in those words, or one the same round already asks, is settled
+  REPEAT: the round asks the first), and the plan's meter (`EDITOR_QUESTIONS_COUNT_AGAINST_PLAN`); a close does not END a session whose
   queue waits and which has room; past its bounds the queue waits unasked and the page says how many
   (`waitingAfterEnd`); answers reconcile as any answer. The wording reaches reconcile and the rounds summary, so it is
   the injection corpus's `EDITOR_QUESTION` surface. SHARE LINKS (`share-links.ts`, the OWNER's `books.share`, the
@@ -3138,16 +3194,23 @@ the guard refused is passed over at once and counted there too. The
   `Notification_not_own_act`), never for a person who turned the kind off here (`NotificationPreference`; every kind
   ON until they do), at most `NOTIFICATION_RECIPIENTS_MAX` people an act, one a person and comment / editor question /
   membership (unique keys, `skipDuplicates`). A row is IDS AND CODES ONLY (CHECK `Notification_kind_shape`), every
-  reference a cascading foreign key. Who still reaches the book is read OUTSIDE row-level security under the closed
-  reason `notification-recipients` (`membersReachingBook` in `notifications.ts`; only the people the act names, and
-  only for that book), because a collaborator's own transaction sees only its own grants; what it shows (the actor's name, the book's title, the `href`) is read live in its
+  reference a cascading foreign key. Who still reaches the book is read in two halves, because a collaborator's own
+  transaction sees only its own grants: BEFORE the act's transaction opens, `readBookReach` reads OUTSIDE row-level
+  security, under the closed reason `notification-recipients`, the user ids of the collaborators granted that one book
+  (at most `COLLABORATORS_MAX`); inside it, `membersReachingBook(db, ctx, reach, userIds)` reads the memberships of the
+  people the act names on the act's own connection and keeps a full member, or a collaborator the reach found granted.
+  NEVER a bypass read from inside the act's transaction: it waits for a second pooled connection while the first is
+  held, and a pool the acts fill waits until every one times out (`tests/integration/notification-pool.test.ts` runs
+  the acts at once on one connection). What it shows (the actor's name, the book's title, the `href`) is read live in its
   reader's own context, and a deleted book's opens nothing. READ only by its recipient (`workspace.view`, every member
   and collaborator; every read and the `readAt` update name `ctx.userId` in the repository — not a row policy, which the
   RLS coverage tests reject; the book scope's RESTRICTIVE policy still hides a book outside a collaborator's grants);
-  `app_user` updates only `readAt` and deletes nothing. Deleted 90 days after it was made by `data-retention`
-  (`NOTIFICATION_RETENTION_DAYS`, read by the privacy page). The bell (`NotificationBell`, top bar) POLLS: the unread
+  `app_user` updates only `readAt` (and a background notice's raise, below) and deletes nothing. Deleted 90 days after
+  it was made, a background notice after its latest raise, by `data-retention` (`NOTIFICATION_RETENTION_DAYS`, read by
+  the privacy page). The bell (`NotificationBell`, top bar) POLLS: the unread
   count on a page change and when the tab is shown again, at most every `UNREAD_POLL_MIN_INTERVAL_MS`, never while
-  hidden, no websockets; a count it could not read is kept, never shown as zero. Switches are Settings →
+  hidden, no websockets; a count it could not read is kept, never shown as zero; "Mark all read" is offered while the
+  count is above zero, so unread ones past the 50 listed can be cleared. Switches are Settings →
   Notifications. A new kind is a vocabulary entry, a CHECK widened in a migration, a writer in the act's transaction,
   wording in `notifications.bell.kinds` and `notifications.settings.kinds`, and a case in
   `tests/integration/notifications.test.ts`. No @mentions (owner). THE FOURTH, BACKGROUND_REFUSED (#122, D50, owner
@@ -3156,8 +3219,10 @@ the guard refused is passed over at once and counted there too. The
   nothing, never retried until the text changes or, for a continuity page, the next pass; outcomes `MODEL_REFUSED` on
   an extraction and a scene cursor, the continuity night going on past the page), and once the run SETTLES
   `notifyBackgroundRefused` tells the workspace's full OWNERs, read outside RLS under `notification-recipients`: ONE
-  notice a book, owner and UTC day (`period`, unique key), its `refusedCount` summed and the notice marked unread again
-  by one `ON CONFLICT` statement (`app_user` may update `refusedCount` and `readAt`, nothing else), no actor, opening
+  notice a book, owner and UTC day (`period`, unique key), its `refusedCount` summed, the notice marked unread again
+  and its `createdAt` moved to this raise, so it is dated, listed and kept as new, by one `ON CONFLICT` statement
+  (`app_user` may update `refusedCount`, `readAt` and `createdAt`, nothing else; for app_user the trigger
+  `notification_created_at_is_a_raise` sets the database's clock and refuses the move on any other kind), no actor, opening
   the Continuity page. It is no person's act, so it is written after the pass in a transaction of its own and never
   fails it. The rounds summary and the question tie-break are NOT in it: each falls back (uncompacted, the code's
   order) and skips nothing. A new background pass that can skip what the model declines calls the same function.
@@ -3278,7 +3343,10 @@ the guard refused is passed over at once and counted there too. The
   `src/lib/operations/github-variables.ts`, the ONE module that speaks to GitHub: the repository (`RodnaPamet/Inkquisitor`)
   and the host (`https://api.github.com`) are code constants there, never env or request-derived; every call has a
   deadline, follows no redirect and reads a bounded body; a run's link is returned only when it is this repository's
-  page on github.com. `GITHUB_OPERATIONS_TOKEN` is a FINE-GRAINED token, this repository only, Variables read and
+  page on github.com. A 404 for the variable reads as absent and off only once
+  `GET …/actions/variables?per_page=1` answers the token through the same seam: GitHub answers a token that cannot
+  reach the repository 404 too, so any other answer to that probe goes through `failureOf` (a 404 there is
+  GITHUB_FORBIDDEN), never a false Off. `GITHUB_OPERATIONS_TOKEN` is a FINE-GRAINED token, this repository only, Variables read and
   write and Actions read, nothing more (`docs/operations/injection-redteam-switch.md`): never logged, audited, returned
   or quoted (failures are codes: TOKEN_NOT_CONFIGURED, GITHUB_UNAUTHORIZED, GITHUB_FORBIDDEN, GITHUB_UNAVAILABLE, each a
   503, a body failing part-way included). ONE CHANGE AT A TIME: a set runs read → write if changed → audit
@@ -3286,7 +3354,13 @@ the guard refused is passed over at once and counted there too. The
   (`src/lib/operations/switch-lock.ts`: Redis `SET NX PX` and a compare-and-delete release in production, memory
   otherwise; never a Postgres lock, which would hold a transaction across HTTP or, as a session lock, break behind
   PgBouncer), and answers the re-read value, never the one asked for; waiting past the wait is 409 SWITCH_BUSY, a
-  store that fails 503 LOCK_UNAVAILABLE (fail closed). The runs are listed outside the lock and a failure there is
+  store that fails 503 LOCK_UNAVAILABLE (fail closed). The lock's TTL (`SWITCH_LOCK_TTL_MS`, 90 s) outlasts the worst
+  hold, six GitHub calls at their deadline (a read and its probe, a POST and its PATCH, a re-read and its probe) plus
+  the audit transaction; a unit and an integration test count the calls, so a new call under the lock moves the TTL.
+  An audit append that fails AFTER GitHub accepted the write is never a 500: it is logged by code and ids
+  (`operations.injection_redteam_audit_failed`, `OPERATIONS_AUDIT_FAILED`: workspace, person, new value, the
+  error's class name), counted (`operations.injection_redteam.audit_failed`), and the re-read value is still the
+  answer; that log line is then the change's only record. The runs are listed outside the lock and a failure there is
   `runsFailure`, never a 503. The PUT route asks the gate (`assertOperator`) BEFORE it reads the body. The value is
   compared exactly as the workflow does (`'true'`, no trim). A malformed variable refuses start-up (`src/env.ts`);
   only one without the other is a `[startup] WARN`. A new operator control reaches GitHub through that module, the
@@ -3554,7 +3628,9 @@ has the design. Reach for the primitives, never hand-roll a replacement:
 - No test's verdict rests on a wall clock it does not control: count the work
   (statements, calls, writes), never time it. (The lesson's first case, a suite
   of bcrypt compares at cost 12 running past Jest's 5 s under load, went with
-  password sign-in in 7.2.)
+  password sign-in in 7.2.) A verdict that depends on the day a row is filed runs
+  on a pinned job clock (`extractPending`'s `{ now }` in `tests/helpers/facts.ts`),
+  never on the real one staying inside a UTC day.
 
 ## Implementation notes
 

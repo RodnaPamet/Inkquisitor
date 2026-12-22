@@ -12,7 +12,11 @@ import {
     withSwitchLock,
     type SwitchLockStore,
 } from '@/lib/operations/switch-lock';
-import { GITHUB_TIMEOUT_MS } from '@/lib/operations/github-variables';
+import { createGithubOperations, GITHUB_TIMEOUT_MS } from '@/lib/operations/github-variables';
+import { WORKSPACE_TX_OPTIONS } from '@/lib/db/rls-middleware';
+
+// The audit transaction's bounds are read from the real module; its client is never used here.
+jest.mock('@/lib/db', () => ({ prisma: {} }));
 
 const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
 
@@ -110,7 +114,23 @@ it('an expired lock may be taken, and its old holder never releases the new one'
     expect(await store.acquire(SWITCH_LOCK_KEY, 'third', 1_000)).toBe(true);
 });
 
-it('the lock outlasts the longest change it guards: every GitHub call at its deadline', () => {
-    // Read, write (a POST that loses a race is a POST and a PATCH), re-read: four requests at most.
-    expect(SWITCH_LOCK_TTL_MS).toBeGreaterThan(4 * GITHUB_TIMEOUT_MS);
+it('the lock outlasts the longest change it guards: every GitHub call at its deadline, and the audit row\'s transaction', async () => {
+    // The worst change, counted through the real seam: a read that answers 404 and its probe of the repository's
+    // variables, a POST that loses a race (409) and its PATCH, a re-read that answers 404 and its probe. Six
+    // requests, each up to its deadline; between the write and the re-read, the audit row's transaction (a wait for
+    // a connection, then its own timeout). The integration suite counts the same change through the usecase.
+    const answers = [404, 200, 409, 204, 404, 200];
+    let sent = 0;
+    const github = createGithubOperations('test-token', async () => {
+        const status = answers[sent];
+        sent += 1;
+        if (status === undefined) throw new Error('unexpected call');
+        return new Response(null, { status });
+    });
+    const current = await github.readVariable();
+    expect(current).toEqual({ enabled: false, exists: false });
+    await github.writeVariable(true, current.exists);
+    await expect(github.readVariable()).resolves.toEqual({ enabled: false, exists: false });
+    expect(sent).toBe(answers.length);
+    expect(SWITCH_LOCK_TTL_MS).toBeGreaterThan(sent * GITHUB_TIMEOUT_MS + WORKSPACE_TX_OPTIONS.maxWait + WORKSPACE_TX_OPTIONS.timeout);
 });

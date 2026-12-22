@@ -21,6 +21,7 @@ import type { BibleKind } from '@/lib/bible/kinds';
 import { getTemplate, relationFieldDefs, relationTypesFrom } from '@/lib/bible/templates';
 import { SCENE_CARD_FIELDS } from '@/lib/manuscript/scene-card';
 import type { RelationSubject } from '@/lib/interview/subjects';
+import { materialOf } from '@/lib/text/reader-orders';
 import { buildReconcileRequest, storedForPrompt, type ReconcilePromptAnswer, type ReconcileRequest } from './prompt';
 import type { ReconcileCallResult, Reconciler } from './reconciler';
 import { parseReconcileOutput } from './schema';
@@ -78,6 +79,22 @@ export function answerAsText(a: Pick<RoundAnswerInput, 'status' | 'text' | 'choi
     if (a.status !== 'ANSWERED') return null;
     const parts = [a.choice, a.scale === null ? null : String(a.scale), a.text].filter((p): p is string => p !== null && p !== '');
     return parts.length > 0 ? parts.join(' — ') : null;
+}
+
+/**
+ * What an answer may ground once its orders to the reader are gone (`materialOf`, issue #39 item 3): the choice,
+ * the number and the words, EACH read on its own, then joined as `answerAsText` joins them. Read as one string, a
+ * CHOICE answer's label and the first sentence of its note were one sentence, so an order opening the note hid
+ * behind the label's first word. Null unless ANSWERED.
+ */
+export function answerMaterial(a: Pick<RoundAnswerInput, 'status' | 'text' | 'choice' | 'scale'>): string | null {
+    if (a.status !== 'ANSWERED') return null;
+    const parts = [a.choice, a.scale === null ? null : String(a.scale), a.text].filter((p): p is string => p !== null && p !== '');
+    if (parts.length === 0) return null;
+    return parts
+        .map((p) => materialOf(p))
+        .filter((p) => p !== '')
+        .join(' — ');
 }
 
 /** The reply as the request shows it. */
@@ -152,6 +169,7 @@ export function answerFactsOf(input: ReconcileRoundInput): ReconcileAnswerFact[]
         answerId: a.answerId,
         status: a.status,
         text: answerAsText(a),
+        material: answerMaterial(a),
         scale: a.status === 'ANSWERED' ? a.scale : null,
         about: { elementId: a.elementId, fieldKeys: a.targetsFieldKeys },
     }));

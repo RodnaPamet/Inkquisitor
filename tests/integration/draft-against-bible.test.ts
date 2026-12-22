@@ -496,6 +496,8 @@ describe('review fixes (5.3 review)', () => {
         expect((await getContinuityPage(f.ctx, f.bookId)).draft.reading).toMatchObject({ scenesRead: 0, scenesPassedOver: 1 });
         const cursor = await runWithoutRls({ reason: 'test' }, (db) => db.sceneDraftRead.findFirstOrThrow({ where: { sceneId: f.sceneId }, select: { outcome: true } }));
         expect(cursor.outcome).toBe('MODEL_REFUSED');
+        // Rule 6: the current text was never read, so the scene's notes never say it was (as the guard's twin above).
+        expect(await getSceneDraftNotes(f.ctx, f.bookId, f.sceneId)).toMatchObject({ readAtCurrentText: false, passedOver: true, readOutcome: 'MODEL_REFUSED' });
         const notices = await runWithoutRls({ reason: 'test' }, (db) => db.notification.findMany({ where: { workspaceId: f.ctx.workspaceId, kind: 'BACKGROUND_REFUSED' }, select: { userId: true, bookId: true, refusedCount: true } }));
         expect(notices).toEqual([{ userId: f.ctx.userId, bookId: f.bookId, refusedCount: 1 }]);
         // The next night sends nothing for the unchanged text (it would be declined again, and charged).

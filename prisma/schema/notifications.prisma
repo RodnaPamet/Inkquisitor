@@ -35,6 +35,8 @@ model Notification {
   period           String?
   /// BACKGROUND_REFUSED only (#122): the entries that day's background passes skipped because the model declined them.
   refusedCount     Int?
+  /// When it was made; a background notice raised again the same day (#122) is moved to that raise, by the database's
+  /// clock (trigger `notification_created_at_is_a_raise`, which refuses any other kind's move for app_user).
   createdAt        DateTime  @default(now())
   readAt           DateTime?
 

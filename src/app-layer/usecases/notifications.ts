@@ -13,6 +13,9 @@
  *                                      the workspace's full OWNERs, one notice a book and UTC day, its count summed. A
  *                                      pass is no person's act, so this writes after the pass settles, in a transaction
  *                                      of its own, and never fails the pass.
+ * The first two take the book's `BookReach`, which the act reads BEFORE its transaction opens (`readBookReach`): the one
+ * fact the act's own transaction cannot see, read on a connection given back before the act takes its own, so an act
+ * never needs two pooled connections at once (the review's notifications/U-1).
  * Never the actor (and a CHECK refuses it), never a person who turned the kind off here (`NotificationPreference`;
  * every kind is on until they do), at most `NOTIFICATION_RECIPIENTS_MAX` people an act. A row is IDS AND CODES ONLY.
  *
@@ -21,7 +24,8 @@
  * where it opens — is read live through the reader's own context, so a collaborator never sees a book outside its
  * grants (the book scope hides the row) and a deleted book opens nothing.
  *
- * Deleted 90 days after it was made by the daily `data-retention` job (`NOTIFICATION_RETENTION_DAYS`).
+ * Deleted 90 days after it was made by the daily `data-retention` job (`NOTIFICATION_RETENTION_DAYS`); a background
+ * notice raised again the same day is dated, listed and kept from that raise.
  */
 import { z } from 'zod';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
@@ -31,6 +35,7 @@ import { NotificationRepository, type NotificationWrite } from '@/app-layer/repo
 import { APP_ROUTES } from '@/lib/app-routes';
 import { logger } from '@/lib/observability/logger';
 import { runInWorkspaceContext, runWithoutRls, type PrismaTx } from '@/lib/db/rls-middleware';
+import { COLLABORATORS_MAX } from '@/lib/collaboration/vocabulary';
 import {
     backgroundNoticePeriod,
     MARK_READ_IDS_MAX,
@@ -49,14 +54,39 @@ export const unique = (ids: readonly (string | null | undefined)[], except: stri
     [...new Set(ids.filter((id): id is string => typeof id === 'string' && id !== except))].slice(0, NOTIFICATION_RECIPIENTS_MAX);
 
 /**
- * The members, among `userIds`, who reach `bookId` (a full member, or a collaborator granted it). Read OUTSIDE
- * row-level security under the closed reason `notification-recipients`: a collaborator's own transaction sees only its
- * own book grants, so a comment it writes could not tell that another collaborator on the thread reaches the book.
- * Only the people the act names are read, and only their standing for this one book.
+ * Who reaches one book, as far as an act's notification needs to know it: the COLLABORATORS granted the book. A full
+ * member reaches every book, and every member's row is visible to the act's own transaction; a collaborator's grants
+ * are not (a collaborator's own transaction sees only its own: the book scope's policy on `MembershipBookGrant`), so a
+ * comment one collaborator writes could not otherwise tell that another on the thread was granted the book.
  */
-export function membersReachingBook(workspaceId: string, bookId: string, userIds: readonly string[]) {
-    if (userIds.length === 0) return Promise.resolve([]);
-    return runWithoutRls({ reason: 'notification-recipients' }, (db) => NotificationRepository.membersReachingBook(db, workspaceId, bookId, userIds));
+export interface BookReach {
+    readonly workspaceId: string;
+    readonly bookId: string;
+    readonly grantedCollaborators: ReadonlySet<string>;
+}
+
+/**
+ * Read OUTSIDE row-level security under the closed reason `notification-recipients`, and BEFORE the act's transaction
+ * opens. From inside it, this bypass waited for a second pooled connection while the transaction held the first, so a
+ * pool that many acts had filled at once waited until every one of them timed out (`src/lib/db.ts`). One book's
+ * grants, user ids only. A workspace holds at most `COLLABORATORS_MAX` collaborators (`invites.ts`), so this reads them
+ * all; a grant past the bound would only leave its holder untold, never tell anybody wrongly.
+ */
+export async function readBookReach(workspaceId: string, bookId: string): Promise<BookReach> {
+    const rows = await runWithoutRls({ reason: 'notification-recipients' }, (db) => NotificationRepository.collaboratorsGrantedBook(db, workspaceId, bookId, COLLABORATORS_MAX));
+    return { workspaceId, bookId, grantedCollaborators: new Set(rows.map((r) => r.userId)) };
+}
+
+/**
+ * The members, among `userIds`, who reach `reach.bookId`: a full member, or a collaborator `reach` found granted the
+ * book. Their memberships are read in the act's own transaction, on its own connection (so a person no longer a member
+ * is never told, and their role and kind are the ones the act sees); only the grants come from `reach`.
+ */
+export async function membersReachingBook(db: PrismaTx, ctx: WorkspaceRequestContext, reach: BookReach, userIds: readonly string[]) {
+    if (reach.workspaceId !== ctx.workspaceId) throw new Error('A book reach read for another workspace.');
+    if (userIds.length === 0) return [];
+    const members = await NotificationRepository.memberships(db, ctx.workspaceId, userIds);
+    return members.filter((m) => m.collaboratorKind === null || reach.grantedCollaborators.has(m.userId));
 }
 
 /** Drop the people who turned `kind` off here. */
@@ -65,15 +95,15 @@ export async function wanting(db: PrismaTx, workspaceId: string, kind: Notificat
     return userIds.filter((id) => !off.has(id));
 }
 
-/** An ANSWERED answer to `questionId`: its editor question's asker is told, once. */
-export async function notifyEditorQuestionAnsweredInTx(db: PrismaTx, ctx: WorkspaceRequestContext, input: { bookId: string; sessionId: string; questionId: string }): Promise<number> {
+/** An ANSWERED answer to `questionId` in a session of `reach.bookId`: its editor question's asker is told, once. */
+export async function notifyEditorQuestionAnsweredInTx(db: PrismaTx, ctx: WorkspaceRequestContext, reach: BookReach, input: { sessionId: string; questionId: string }): Promise<number> {
     const asked = await NotificationRepository.editorQuestionFor(db, ctx.workspaceId, input.sessionId, input.questionId);
     if (!asked?.askedById || asked.askedById === ctx.userId) return 0;
-    const reaching = await membersReachingBook(ctx.workspaceId, input.bookId, [asked.askedById]);
+    const reaching = await membersReachingBook(db, ctx, reach, [asked.askedById]);
     const to = await wanting(db, ctx.workspaceId, 'EDITOR_QUESTION_ANSWERED', reaching.map((m) => m.userId));
     return NotificationRepository.createMany(
         db,
-        to.map((userId): NotificationWrite => ({ workspaceId: ctx.workspaceId, userId, kind: 'EDITOR_QUESTION_ANSWERED', actorId: ctx.userId, bookId: input.bookId, editorQuestionId: asked.id })),
+        to.map((userId): NotificationWrite => ({ workspaceId: ctx.workspaceId, userId, kind: 'EDITOR_QUESTION_ANSWERED', actorId: ctx.userId, bookId: reach.bookId, editorQuestionId: asked.id })),
     );
 }
 

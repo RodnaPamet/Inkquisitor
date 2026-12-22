@@ -291,10 +291,11 @@ export type RlsBypassReason =
      */
     | 'question-rekey-discovery'
     /**
-     * In-app notifications (#110): which of the people an act would notify still reach its book. A collaborator's own
+     * In-app notifications (#110): which collaborators hold a grant for an act's one book. A collaborator's own
      * transaction sees only its own book grants, so a comment it writes could not tell that another collaborator on
-     * the thread was granted the book. Reads the named people's memberships and whether one holds a grant for that
-     * one book, and answers user ids, roles and kinds; the notification is then written in the act's own transaction.
+     * the thread was granted the book. Read BEFORE the act's transaction opens (never from inside it: that waited for
+     * a second pooled connection while the transaction held the first), user ids only; the act then reads the people
+     * it names, their memberships, and writes the notification in its own transaction (`readBookReach`).
      * Also (#122) a background pass's notice: the workspace's full OWNERs, user ids only; the notice is then written
      * in the pass's own workspace context.
      */

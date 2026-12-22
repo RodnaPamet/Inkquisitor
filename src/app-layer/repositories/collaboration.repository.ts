@@ -5,7 +5,7 @@
  * before it knows the workspace: by a token's SHA-256, ids and codes only.
  */
 import { staleWhere } from './question-rekey.repository';
-import { questionDedupeKey, questionDedupeKeyId } from '@/lib/interview/dedupe-key';
+import { questionDedupeKey, questionDedupeKeyId, type QuestionProbeKeys } from '@/lib/interview/dedupe-key';
 import type { Prisma } from '@prisma/client';
 import { INVITES_LIST_MAX } from '@/lib/collaboration/vocabulary';
 import { MEMBERSHIP_GRANTS_READ_MAX } from './membership.repository';
@@ -147,9 +147,15 @@ export const EditorQuestionRepository = {
         return db.editorQuestion.count({ where: { workspaceId, sessionId, status: 'QUEUED' } });
     },
 
-    /** A queued question already holding this key (the queue holds one of each). */
-    findQueuedByKey(db: Db, workspaceId: string, sessionId: string, elementId: string, dedupeKey: string) {
-        return db.editorQuestion.findFirst({ where: { workspaceId, sessionId, elementId, dedupeKey, status: 'QUEUED' }, select: { id: true } });
+    /**
+     * A queued question already holding this key (the queue holds one of each): the workspace's key, or the `/1` key
+     * an entry the rekey has not reached yet still holds (`dedupeKeyId` NULL; `questionProbeKeys`, #43 item 1).
+     */
+    findQueuedByKey(db: Db, workspaceId: string, sessionId: string, elementId: string, keys: QuestionProbeKeys) {
+        return db.editorQuestion.findFirst({
+            where: { workspaceId, sessionId, elementId, status: 'QUEUED', OR: [{ dedupeKey: keys.dedupeKey }, { dedupeKeyId: null, dedupeKey: keys.legacyDedupeKey }] },
+            select: { id: true },
+        });
     },
 
     find(db: Db, workspaceId: string, sessionId: string, id: string) {

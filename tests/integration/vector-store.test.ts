@@ -20,7 +20,7 @@
  */
 import { randomBytes } from 'node:crypto';
 import { Prisma } from '@prisma/client';
-import { createVectorRepository, getVectorRepository, VectorStoreError, type VectorRecord } from '@/app-layer/repositories/vector.repository';
+import { createVectorRepository, getVectorRepository, VECTOR_SOURCE_MODELS, VectorStoreError, type VectorRecord } from '@/app-layer/repositories/vector.repository';
 import { createPgvectorStore } from '@/app-layer/repositories/vector/pgvector-store';
 import { deleteBook } from '@/app-layer/usecases/books';
 import { purgeDeletedBooks } from '@/app-layer/usecases/book-purge';
@@ -310,8 +310,32 @@ describe('only registered source models (#32 item 3)', () => {
         expect(await refusal(inA((db) => seam.deleteSource(db, a.workspaceId, 'FixtureNote', 'x')))).toBe('UNREGISTERED_SOURCE_MODEL');
         expect(await refusal(inA((db) => seam.listSourceKeys(db, a.workspaceId, REV, 'FixtureNote', 'x')))).toBe('UNREGISTERED_SOURCE_MODEL');
         expect(await refusal(inA((db) => seam.presentSources(db, a.workspaceId, REV, 'FixtureNote', ['x'])))).toBe('UNREGISTERED_SOURCE_MODEL');
-        expect(await refusal(seam.rebuildRevision(inWorkspace(actx), a.workspaceId, REV, rebuildSourceOf([record])))).toBe('UNREGISTERED_SOURCE_MODEL');
+        expect(await refusal(seam.rebuildRevision(inWorkspace(actx), a.workspaceId, REV, rebuildSourceOf([record]), { sourceModels: ['Question'] }))).toBe('UNREGISTERED_SOURCE_MODEL');
+        expect(await refusal(seam.rebuildRevision(inWorkspace(actx), a.workspaceId, REV, rebuildSourceOf([record]), { sourceModels: ['FixtureNote'] }))).toBe('UNREGISTERED_SOURCE_MODEL');
         // Nothing reached the table.
+        expect(await rowsOf(record.sourceId)).toEqual([]);
+    });
+});
+
+describe('every registered source model is guarded in the database (the live half of the registry guard)', () => {
+    /** The vector store's triggers as the catalogue holds them: table, function, arguments, and whether they fire. */
+    async function vectorTriggers() {
+        const rows = await prisma.$queryRaw<Array<{ tbl: string; fn: string; args: string; enabled: string }>>`
+            SELECT t.tgrelid::regclass::text AS tbl, p.proname AS fn, encode(t.tgargs, 'escape') AS args, t.tgenabled::text AS enabled
+            FROM pg_trigger t JOIN pg_proc p ON p.oid = t.tgfoid
+            WHERE NOT t.tgisinternal AND starts_with(p.proname, 'vector_embedding_')`;
+        return rows.map((r) => ({ ...r, args: r.args.split('\\000').filter(Boolean), fires: r.enabled === 'O' || r.enabled === 'A' }));
+    }
+
+    it.each(VECTOR_SOURCE_MODELS)('%s: its delete trigger and its require-source guard stand and fire, and a vector for a missing row is refused', async (model) => {
+        const triggers = await vectorTriggers();
+        const deletes = triggers.filter((t) => t.tbl === `"${model}"` && t.fn === 'vector_embedding_delete_with_source' && t.args.join(',') === model && t.fires);
+        const guards = triggers.filter((t) => t.tbl === '"VectorEmbedding"' && /^vector_embedding_require(?:_append_only)?_source$/.test(t.fn) && t.args.join(',') === `${model},${model}` && t.fires);
+        expect(deletes).toHaveLength(1);
+        expect(guards).toHaveLength(1);
+        // The guard's behaviour, not only its presence: no row, no vector.
+        const record = await recordFor('A vector for a row that is not there', { sourceModel: model, sourceId: uid('missing'), bookId: aBible.bookId, workspaceId: a.workspaceId });
+        await expect(inA((db) => getVectorRepository().upsert(db, a.workspaceId, [record]))).rejects.toThrow(/VECTOR_SOURCE_MISSING/);
         expect(await rowsOf(record.sourceId)).toEqual([]);
     });
 });
@@ -529,6 +553,9 @@ describe('a source row takes its vectors with it', () => {
     });
 });
 
+/** The population the fixture rebuilds judge: their records are notes. */
+const NOTES = { sourceModels: ['FixtureNote'] } as const;
+
 describe('a rebuild makes a revision exactly what the source yields', () => {
     it('keeps what it confirms, writes what is new, deletes what the source no longer yields — in this revision only', async () => {
         const rev2 = 'rebuild-test:d64:p00000000';
@@ -542,18 +569,40 @@ describe('a rebuild makes a revision exactly what the source yields', () => {
         const bRow = as(await recordFor('rebuild B', { sourceId: uid('rb'), bookId: bBible.bookId }));
         await inB((db) => repo.upsert(db, b.workspaceId, [bRow]));
 
-        const outcome = await repo.rebuildRevision(inWorkspace(actx), a.workspaceId, rev2, rebuildSourceOf([r1], [r3]));
+        const outcome = await repo.rebuildRevision(inWorkspace(actx), a.workspaceId, rev2, rebuildSourceOf([r1], [r3]), NOTES);
         expect(outcome).toEqual({ inserted: 1, updated: 0, unchanged: 1, deleted: 1, seen: 2 });
         expect((await inA((db) => repo.listKeys(db, a.workspaceId, rev2))).map((k) => k.sourceId).sort()).toEqual([one, three].sort());
         expect(await inB((db) => repo.listKeys(db, b.workspaceId, rev2))).toHaveLength(1);
 
         // Re-running it is a no-op.
-        expect(await repo.rebuildRevision(inWorkspace(actx), a.workspaceId, rev2, rebuildSourceOf([r1, r3]))).toEqual({
+        expect(await repo.rebuildRevision(inWorkspace(actx), a.workspaceId, rev2, rebuildSourceOf([r1, r3]), NOTES)).toEqual({
             inserted: 0,
             updated: 0,
             unchanged: 2,
             deleted: 0,
             seen: 2,
         });
+    });
+
+    it("judges only the source models it names: another model's rows of the revision survive, an allowed empty source included", async () => {
+        const rev3 = 'rebuild-scope:d64:p00000000';
+        const as = (r: VectorRecord): VectorRecord => ({ ...r, embeddingRevision: rev3 });
+        const [kept, gone, element] = [uid('n-kept'), uid('n-gone'), uid('el')];
+        const note = as(await recordFor('scoped note kept', { sourceId: kept, bookId: aBible.bookId }));
+        const stale = as(await recordFor('scoped note gone', { sourceId: gone, bookId: aBible.bookId }));
+        const other = as(await recordFor('scoped element', { sourceModel: 'FixtureElement', sourceId: element, bookId: aBible.bookId }));
+        await inA((db) => repo.upsert(db, a.workspaceId, [note, stale, other]));
+        const keys = async () => (await inA((db) => repo.listKeys(db, a.workspaceId, rev3))).map((k) => `${k.sourceModel}:${k.sourceId}`).sort();
+
+        expect(await repo.rebuildRevision(inWorkspace(actx), a.workspaceId, rev3, rebuildSourceOf([note]), NOTES)).toMatchObject({ unchanged: 1, deleted: 1, seen: 1 });
+        expect(await keys()).toEqual([`FixtureElement:${element}`, `FixtureNote:${kept}`].sort());
+
+        // "Nothing of these models to embed" erases those models' rows, never the revision's.
+        expect(await repo.rebuildRevision(inWorkspace(actx), a.workspaceId, rev3, rebuildSourceOf(), { ...NOTES, allowEmpty: true })).toMatchObject({ deleted: 1, seen: 0 });
+        expect(await keys()).toEqual([`FixtureElement:${element}`]);
+
+        // A record of a model the rebuild does not name is refused before it is written, and nothing is deleted.
+        expect(await refusal(repo.rebuildRevision(inWorkspace(actx), a.workspaceId, rev3, rebuildSourceOf([note, other]), NOTES))).toBe('SOURCE_MODEL_OUTSIDE_REBUILD');
+        expect(await keys()).toEqual([`FixtureElement:${element}`]);
     });
 });

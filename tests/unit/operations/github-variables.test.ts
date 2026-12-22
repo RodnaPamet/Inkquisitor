@@ -1,8 +1,9 @@
 /**
  * The operations page's GitHub seam (2026-12-17), over a fake fetch: no test reaches GitHub. An absent variable is
- * off; only `true` is on; a set PATCHes an existing variable and POSTs an absent one (PATCH after a 409 race); every
- * failure is a named code; a run's link is kept only for this repository on github.com; the token goes only in the
- * Authorization header and never into an error; the repository and host are constants.
+ * off, and a 404 counts as absent only once the repository's variables answer the token; only `true` is on; a set
+ * PATCHes an existing variable and POSTs an absent one (PATCH after a 409 race); every failure is a named code; a
+ * run's link is kept only for this repository on github.com; the token goes only in the Authorization header and
+ * never into an error; the repository and host are constants.
  */
 import {
     createGithubOperations,
@@ -58,17 +59,47 @@ async function codeOf(p: Promise<unknown>): Promise<string> {
 }
 
 describe('reading the variable', () => {
-    it('is off and absent when GitHub answers 404', async () => {
-        const { fetch, calls } = fakeFetch([empty(404)]);
+    it('is off and absent when GitHub answers 404 and the repository\'s variables answer the token', async () => {
+        const { fetch, calls } = fakeFetch([empty(404), json(200, { total_count: 0, variables: [] })]);
         await expect(createGithubOperations(TOKEN, fetch).readVariable()).resolves.toEqual({ enabled: false, exists: false });
-        expect(calls[0].url).toBe('https://api.github.com/repos/RodnaPamet/Inkquisitor/actions/variables/INJECTION_REDTEAM_ENABLED');
-        expect(calls[0].method).toBe('GET');
-        expect(calls[0].headers).toEqual({
-            authorization: `Bearer ${TOKEN}`,
-            accept: 'application/vnd.github+json',
-            'x-github-api-version': '2022-11-28',
-            'user-agent': 'Inkquisitor-Operations',
-        });
+        expect(calls.map((c) => [c.method, c.url])).toEqual([
+            ['GET', 'https://api.github.com/repos/RodnaPamet/Inkquisitor/actions/variables/INJECTION_REDTEAM_ENABLED'],
+            ['GET', 'https://api.github.com/repos/RodnaPamet/Inkquisitor/actions/variables?per_page=1'],
+        ]);
+        for (const call of calls) {
+            expect(call.headers).toEqual({
+                authorization: `Bearer ${TOKEN}`,
+                accept: 'application/vnd.github+json',
+                'x-github-api-version': '2022-11-28',
+                'user-agent': 'Inkquisitor-Operations',
+            });
+            expect(call.body).toBeUndefined();
+        }
+    });
+
+    it('a 404 from a token that cannot reach the repository is its failure, never "absent, off"', async () => {
+        // GitHub answers a fine-grained token without access to the repository 404, the variable's GET included: only
+        // the repository's own variable list answering tells "not there" from "cannot see".
+        const cases: Array<[() => Response, string]> = [
+            [empty(404), 'GITHUB_FORBIDDEN'],
+            [empty(403), 'GITHUB_FORBIDDEN'],
+            [empty(401), 'GITHUB_UNAUTHORIZED'],
+            [empty(403, { 'x-ratelimit-remaining': '0' }), 'GITHUB_UNAVAILABLE'],
+            [empty(502), 'GITHUB_UNAVAILABLE'],
+        ];
+        for (const [probe, code] of cases) {
+            const { fetch, calls } = fakeFetch([empty(404), probe]);
+            expect([code, await codeOf(createGithubOperations(TOKEN, fetch).readVariable())]).toEqual([code, code]);
+            expect(calls).toHaveLength(2);
+        }
+        // A probe that never answers is unavailable too.
+        let sent = 0;
+        const dropped: FetchLike = async () => {
+            sent += 1;
+            if (sent === 1) return new Response(null, { status: 404 });
+            throw new Error(`socket hang up ${TOKEN}`);
+        };
+        expect(await codeOf(createGithubOperations(TOKEN, dropped).readVariable())).toBe('GITHUB_UNAVAILABLE');
     });
 
     it('is on only for exactly true', async () => {
@@ -114,15 +145,18 @@ describe('reading the variable', () => {
         expect(await codeOf(createGithubOperations(TOKEN, fetch).readVariable())).toBe('GITHUB_UNAVAILABLE');
     });
 
-    it('follows no redirect and sets a deadline', async () => {
-        const { fetch } = fakeFetch([empty(404)]);
-        let init: RequestInit | undefined;
+    it('follows no redirect and sets a deadline, the 404\'s probe too', async () => {
+        const { fetch } = fakeFetch([empty(404), json(200, { total_count: 0, variables: [] })]);
+        const inits: RequestInit[] = [];
         await createGithubOperations(TOKEN, async (url, i) => {
-            init = i;
+            inits.push(i);
             return fetch(url, i);
         }).readVariable();
-        expect(init?.redirect).toBe('error');
-        expect(init?.signal).toBeInstanceOf(AbortSignal);
+        expect(inits).toHaveLength(2);
+        for (const init of inits) {
+            expect(init.redirect).toBe('error');
+            expect(init.signal).toBeInstanceOf(AbortSignal);
+        }
     });
 
     it('a body that fails part-way (the deadline after the headers, a dropped socket) is unavailable, with no cause', async () => {

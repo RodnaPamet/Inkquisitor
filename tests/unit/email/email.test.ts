@@ -91,8 +91,15 @@ describe('the unsubscribe token', () => {
         expect(checkUnsubscribe(token, new Date(sentAt.getTime() + 365 * day))).toEqual({ ok: false, reason: 'TOKEN_EXPIRED' });
         expect(verifyUnsubscribe(token, new Date(sentAt.getTime() + 400 * day))).toBeNull();
         // A forged token is invalid whatever the date: the expiry is only read once the signature holds.
+        // Asked at a moment past the date the payload claims, too: a reader that took the date before the signature
+        // would answer "expired" there, and an unsigned payload's date would choose the answer.
         const [payload, sig] = token.split('.');
-        expect(checkUnsubscribe(`${payload}.${sig.slice(0, -1)}${sig.endsWith('A') ? 'B' : 'A'}`, sentAt)).toEqual({ ok: false, reason: 'TOKEN_INVALID' });
+        const forged = `${payload}.${sig.slice(0, -1)}${sig.endsWith('A') ? 'B' : 'A'}`;
+        expect(checkUnsubscribe(forged, sentAt)).toEqual({ ok: false, reason: 'TOKEN_INVALID' });
+        expect(checkUnsubscribe(forged, new Date(sentAt.getTime() + 400 * day))).toEqual({ ok: false, reason: 'TOKEN_INVALID' });
+        // A payload claiming a date already gone, under a signature that is not its own: invalid, never expired.
+        const pastPayload = Buffer.from(JSON.stringify(['user_1', 'WEEKLY_PROGRESS', Math.floor(sentAt.getTime() / 1000) - 1]), 'utf8').toString('base64url');
+        expect(checkUnsubscribe(`${pastPayload}.${sig}`, sentAt)).toEqual({ ok: false, reason: 'TOKEN_INVALID' });
     });
 
     it('refuses a token signed under the old domain, which carried no expiry', () => {

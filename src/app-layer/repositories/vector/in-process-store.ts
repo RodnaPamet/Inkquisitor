@@ -18,9 +18,10 @@
  *
  * Every write stamps the row with the next value of a store-wide write
  * sequence (the pgvector backend's `writeSeq`). A rebuild notes the sequence
- * when it starts and, at the end, deletes only rows it did not stamp that
- * were last written BEFORE it started — so an upsert or another rebuild
- * landing between its batches is never erased by it.
+ * when it starts and, at the end, deletes only rows of the source models it
+ * rebuilds that it did not stamp and that were last written BEFORE it started
+ * — so an upsert or another rebuild landing between its batches is never
+ * erased by it, and neither is another model's population of the revision.
  */
 import {
     compareKeys,
@@ -225,8 +226,9 @@ export function createInProcessVectorStore(): VectorStoreBackend {
             return { deleted, remaining };
         },
 
-        async rebuildRevision(_inWorkspace, workspaceId, embeddingRevision, batches): Promise<RebuildOutcome & { seen: number }> {
+        async rebuildRevision(_inWorkspace, workspaceId, embeddingRevision, batches, sourceModels): Promise<RebuildOutcome & { seen: number }> {
             const generation = ++generationCounter;
+            const rebuilt = new Set(sourceModels);
             const startSeq = writeSeq;
             const rows = rowsOf(workspaceId);
             const outcome: RebuildOutcome = { inserted: 0, updated: 0, unchanged: 0, deleted: 0 };
@@ -236,7 +238,7 @@ export function createInProcessVectorStore(): VectorStoreBackend {
                 seen += batch.length;
             }
             for (const [key, row] of rows) {
-                if (row.embeddingRevision === embeddingRevision && row.generation !== generation && row.writeSeq <= startSeq) {
+                if (row.embeddingRevision === embeddingRevision && rebuilt.has(row.sourceModel) && row.generation !== generation && row.writeSeq <= startSeq) {
                     rows.delete(key);
                     outcome.deleted++;
                 }

@@ -30,6 +30,7 @@ import { NotFoundError, ValidationError } from '@/lib/errors/types';
 import { requireBook } from './bible-common';
 import { requireWritableBook } from './book-writability';
 import { notifyCommentInTx } from './notification-comments';
+import { readBookReach } from './notifications';
 
 const COLUMN: Readonly<Record<CommentSubjectType, CommentSubjectColumn>> = {
     ELEMENT: 'elementId',
@@ -132,12 +133,14 @@ export async function listThreads(ctx: WorkspaceRequestContext, bookId: string, 
 export async function createThread(ctx: WorkspaceRequestContext, bookId: string, input: { subject: CommentSubject; body: string }): Promise<ThreadView> {
     await assertPermission(ctx, 'comments.write');
     const body = storedBody(input.body);
+    // Who reaches the book is read before the transaction opens: never a second connection while it holds one.
+    const reach = await readBookReach(ctx.workspaceId, bookId);
     return runInWorkspaceContext(ctx, async (db) => {
         await requireWritableBook(db, ctx, bookId);
         const column = await requireSubject(db, ctx, bookId, input.subject);
         const thread = await CommentRepository.createThread(db, { workspaceId: ctx.workspaceId, bookId, subjectType: input.subject.type, column, subjectId: input.subject.id, createdById: ctx.userId });
         const comment = await CommentRepository.createComment(db, { workspaceId: ctx.workspaceId, bookId, threadId: thread.id, authorId: ctx.userId, body });
-        await notifyCommentInTx(db, ctx, { bookId, threadId: thread.id, commentId: comment.id });
+        await notifyCommentInTx(db, ctx, reach, { threadId: thread.id, commentId: comment.id });
         await logEvent(ctx, { action: 'COMMENT_THREAD_CREATED', entityType: 'CommentThread', entityId: thread.id, details: { bookId, subjectType: input.subject.type, subjectId: input.subject.id, commentId: comment.id } }, { db });
         const row = await CommentRepository.findThread(db, ctx.workspaceId, bookId, thread.id);
         return (await threadViews(db, ctx, row ? [row] : []))[0];
@@ -154,12 +157,13 @@ async function requireThread(db: PrismaTx, ctx: WorkspaceRequestContext, bookId:
 export async function addComment(ctx: WorkspaceRequestContext, bookId: string, threadId: string, rawBody: string): Promise<ThreadView> {
     await assertPermission(ctx, 'comments.write');
     const body = storedBody(rawBody);
+    const reach = await readBookReach(ctx.workspaceId, bookId);
     return runInWorkspaceContext(ctx, async (db) => {
         await requireWritableBook(db, ctx, bookId);
         const thread = await requireThread(db, ctx, bookId, threadId);
         const comment = await CommentRepository.createComment(db, { workspaceId: ctx.workspaceId, bookId, threadId, authorId: ctx.userId, body });
         await CommentRepository.touchThread(db, ctx.workspaceId, threadId, new Date(), thread.resolvedAt !== null);
-        await notifyCommentInTx(db, ctx, { bookId, threadId, commentId: comment.id });
+        await notifyCommentInTx(db, ctx, reach, { threadId, commentId: comment.id });
         await logEvent(ctx, { action: 'COMMENT_ADDED', entityType: 'Comment', entityId: comment.id, details: { bookId, threadId, reopened: thread.resolvedAt !== null } }, { db });
         return (await threadViews(db, ctx, [await requireThread(db, ctx, bookId, threadId)]))[0];
     });

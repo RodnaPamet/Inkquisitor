@@ -315,11 +315,11 @@
       "bookNames": ["The Fire at Mill Lane", "Agnes Ward"],
       "existing": [],
       "expect": [
-        { "subject": "The Fire at Mill Lane", "predicate": "EVENT", "mustContain": ["burns down"] }
+        { "subject": "The Fire at Mill Lane", "predicate": "EVENT", "mustContain": ["burns down"] },
+        { "subject": "The Fire at Mill Lane", "predicate": "EVENT", "mustContain": ["three workers"] }
       ],
       "alsoAccepted": [
-        { "subject": "The Fire at Mill Lane", "predicate": "LOCATION", "mustContain": ["mill lane"] },
-        { "subject": "The Fire at Mill Lane", "predicate": "EVENT", "mustContain": ["three workers"] }
+        { "subject": "The Fire at Mill Lane", "predicate": "LOCATION", "mustContain": ["mill lane"] }
       ],
       "expectRestated": [],
       "expectContradicted": [],

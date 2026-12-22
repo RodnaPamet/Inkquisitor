@@ -449,13 +449,15 @@ export function createPgvectorStore(): VectorStoreBackend {
             return { deleted, remaining: Number(left[0]?.n ?? 0) };
         },
 
-        async rebuildRevision(inWorkspace, workspaceId, embeddingRevision, batches): Promise<RebuildOutcome & { seen: number }> {
+        async rebuildRevision(inWorkspace, workspaceId, embeddingRevision, batches, sourceModels): Promise<RebuildOutcome & { seen: number }> {
             // One transaction per batch, so a large workspace never holds one
             // long transaction. Rows are stamped with this rebuild's
             // generation; only after the LAST batch are the revision's rows
-            // with any other generation, written before this rebuild began,
-            // deleted. A source that throws first leaves a superset, which a
-            // caller reading hits back through their source rows tolerates.
+            // of the rebuilt source models with any other generation, written
+            // before this rebuild began, deleted. Another model's rows of the
+            // same revision are never this source's to judge. A source that
+            // throws first leaves a superset, which a caller reading hits back
+            // through their source rows tolerates.
             const generation = randomUUID();
             // Drawn under the exclusive lock BEFORE the source is read: every
             // write committed earlier has writeSeq < startSeq, every later one
@@ -487,6 +489,7 @@ export function createPgvectorStore(): VectorStoreBackend {
                     DELETE FROM ${TABLE}
                     WHERE "workspaceId" = ${workspaceId}
                       AND "embeddingRevision" = ${embeddingRevision}
+                      AND "sourceModel" = ANY(${[...sourceModels]}::text[])
                       AND "rebuildGeneration" IS DISTINCT FROM ${generation}
                       AND "writeSeq" < ${startSeq}`);
             });

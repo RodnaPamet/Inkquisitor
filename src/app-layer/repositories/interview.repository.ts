@@ -412,12 +412,16 @@ export const QuestionRepository = {
      * Which of these (element, dedupe key) pairs a question of the book already
      * holds, each pair once however many questions hold it (no text is read):
      * the exact-repeat lookup beyond the bounded read of earlier questions.
+     *
+     * #43 item 1: each probe carries its tokens' workspace key (`dedupeKey`) and their deployment-wide `/1` key
+     * (`legacyDedupeKey`, `questionProbeKeys`). A row the rekey has not reached yet (`dedupeKeyId` NULL) is matched by
+     * the second, and answered as the first, so a caller compares what it hashed.
      */
     async findExactRepeats(
         db: Db,
         workspaceId: string,
         bookId: string,
-        probes: ReadonlyArray<{ elementId: string; dedupeKey: string; relation?: boolean; pairElementId?: string; pendingIn?: { sessionId: string }; sceneId?: string }>,
+        probes: ReadonlyArray<{ elementId: string; dedupeKey: string; legacyDedupeKey: string; relation?: boolean; pairElementId?: string; pendingIn?: { sessionId: string }; sceneId?: string }>,
     ) {
         if (probes.length === 0) return [];
         // Phase 3.3: a relation's probe names the relation (its subject id); an element's matches only questions about the element itself.
@@ -425,31 +429,44 @@ export const QuestionRepository = {
         // 4.H-a (#66 item 3): a probe for a BETWEEN slot's beat not yet created (`pendingIn`) names the slot's anchor
         // (`elementId`) and the session: it matches that session's earlier questions about the beat, answered under
         // `PENDING_SUBJECT_ID`. Another session's beat after the same anchor is another beat.
+        const subjectOf = (p: (typeof probes)[number]): Prisma.QuestionWhereInput =>
+            // Phase 5.3: a scene's probe names the scene; its questions are answered under the scene's subject id.
+            p.sceneId
+              ? { sceneId: p.sceneId }
+              : p.pendingIn
+                ? { aboutPending: true, sessionId: p.pendingIn.sessionId, elementId: p.elementId }
+                : p.relation
+                  ? { aboutPending: false, relationId: p.elementId }
+                  : p.pairElementId
+                    ? { aboutPending: false, elementId: p.elementId, pairElementId: p.pairElementId }
+                    : { aboutPending: false, elementId: p.elementId, relationId: null, pairElementId: null, sceneId: null };
         const rows = await db.question.groupBy({
             by: ['elementId', 'relationId', 'pairElementId', 'aboutPending', 'sceneId', 'dedupeKey'],
             where: {
                 workspaceId,
                 bookId,
-                OR: probes.map((p) =>
-                    // Phase 5.3: a scene's probe names the scene; its questions are answered under the scene's subject id.
-                    p.sceneId
-                      ? { sceneId: p.sceneId, dedupeKey: p.dedupeKey }
-                      : p.pendingIn
-                        ? { aboutPending: true, sessionId: p.pendingIn.sessionId, elementId: p.elementId, dedupeKey: p.dedupeKey }
-                        : p.relation
-                          ? { aboutPending: false, relationId: p.elementId, dedupeKey: p.dedupeKey }
-                          : p.pairElementId
-                            ? { aboutPending: false, elementId: p.elementId, pairElementId: p.pairElementId, dedupeKey: p.dedupeKey }
-                            : { aboutPending: false, elementId: p.elementId, relationId: null, pairElementId: null, sceneId: null, dedupeKey: p.dedupeKey },
-                ),
+                OR: probes.flatMap((p) => [
+                    { ...subjectOf(p), dedupeKey: p.dedupeKey },
+                    { ...subjectOf(p), dedupeKeyId: null, dedupeKey: p.legacyDedupeKey },
+                ]),
             },
             orderBy: [{ elementId: 'asc' }, { dedupeKey: 'asc' }],
-            take: probes.length * 2,
+            // Two keys a probe, each answered by up to two groups (as one key was before).
+            take: probes.length * 4,
         });
-        return rows.map((r) => ({
-            elementId: r.sceneId ? `scene:${r.sceneId}` : r.aboutPending ? PENDING_SUBJECT_ID : (r.relationId ?? (r.pairElementId ? `pair:${r.elementId}:${r.pairElementId}` : r.elementId)),
-            dedupeKey: r.dedupeKey,
-        }));
+        // A `/1` key names the same tokens as its probe's workspace key: the match is answered as that key.
+        const current = new Map(probes.map((p) => [p.legacyDedupeKey, p.dedupeKey] as const));
+        const seen = new Set<string>();
+        return rows.flatMap((r) => {
+            const out = {
+                elementId: r.sceneId ? `scene:${r.sceneId}` : r.aboutPending ? PENDING_SUBJECT_ID : (r.relationId ?? (r.pairElementId ? `pair:${r.elementId}:${r.pairElementId}` : r.elementId)),
+                dedupeKey: current.get(r.dedupeKey) ?? r.dedupeKey,
+            };
+            const key = `${out.elementId}\u0000${out.dedupeKey}`;
+            if (seen.has(key)) return [];
+            seen.add(key);
+            return [out];
+        });
     },
 
     /**

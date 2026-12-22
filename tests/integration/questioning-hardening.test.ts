@@ -98,7 +98,8 @@ describe('the hard repetition gate and a BETWEEN slot’s beat (#66 item 3)', ()
     it('the book-wide lookup finds the session’s earlier questions about the beat, and no other session’s', async () => {
         const at = await betweenSession();
         const pending = await runWithoutRls({ reason: 'test' }, (db) => db.question.findFirstOrThrow({ where: { sessionId: at.view.session.id, aboutPending: true }, select: { elementId: true, dedupeKey: true } }));
-        const probe = { elementId: pending.elementId, dedupeKey: pending.dedupeKey };
+        // The stored key; no row here was written before #43 (so the `/1` probe matches nothing).
+        const probe = { elementId: pending.elementId, dedupeKey: pending.dedupeKey, legacyDedupeKey: 'none' };
         const found = await runInWorkspaceContext(at.ctx, (db) => QuestionRepository.findExactRepeats(db, at.ctx.workspaceId, at.bookId, [{ ...probe, pendingIn: { sessionId: at.view.session.id } }]));
         expect(found).toEqual([{ elementId: PENDING_SUBJECT_ID, dedupeKey: pending.dedupeKey }]);
         const other = await runInWorkspaceContext(at.ctx, (db) => QuestionRepository.findExactRepeats(db, at.ctx.workspaceId, at.bookId, [{ ...probe, pendingIn: { sessionId: 'another-session' } }]));
