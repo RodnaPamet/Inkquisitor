@@ -57,9 +57,11 @@ tab (`workflow_dispatch`, with its own budget input).
 
 ## What it does, and what it never does
 
-- **Reads** the variable (`GET …/actions/variables/INJECTION_REDTEAM_ENABLED`; a 404 reads as off) and the workflow's
-  five newest runs (event, status, conclusion, time and the run's page, shown only when it is this repository's page on
-  github.com).
+- **Reads** the variable (`GET …/actions/variables/INJECTION_REDTEAM_ENABLED`) and the workflow's five newest runs
+  (event, status, conclusion, time and the run's page, shown only when it is this repository's page on github.com).
+  A 404 for the variable reads as off only once the repository's variable list (`GET …/actions/variables?per_page=1`)
+  answers the token: GitHub answers a token that cannot reach the repository 404 too, and that is `GITHUB_FORBIDDEN`,
+  never a switch shown off while the variable may still be `true`.
 - **Writes** the variable only when the chosen value differs from the one read (PATCH when it exists, POST when it
   does not), then writes one audit row, `OPERATIONS_INJECTION_REDTEAM_SET`, with `{ enabled }` and nothing else, then
   **reads the variable again** and shows that, never the value it asked for. The value is compared exactly as the
@@ -87,6 +89,11 @@ tab (`workflow_dispatch`, with its own budget input).
 | `LOCK_UNAVAILABLE` | the lock's store (Redis) could not be reached, so the change was not made | check Redis, try again |
 
 Each but `SWITCH_BUSY` is a 503 from the API; the page renders and words it.
+
+**An audit row that cannot be written after GitHub accepted the change** (the database unreachable for a moment) does
+not turn the answer into a failure: the page shows the variable as GitHub now holds it. The missing row is an error
+log line, `operations.injection_redteam_audit_failed` with the code `OPERATIONS_AUDIT_FAILED`, naming the workspace,
+the person and the new value, and the counter `operations.injection_redteam.audit_failed` rises.
 
 **A write that times out after GitHub applied it** leaves no audit row: the deadline fired before GitHub's answer
 arrived, so the page cannot tell that the variable changed, and says GitHub could not be reached. A reload reads the
