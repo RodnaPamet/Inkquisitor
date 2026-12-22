@@ -119,6 +119,14 @@ export function SceneEditorPage({ workspaceSlug, book, initial, canEdit, kindLab
     const [cardDirty, setCardDirty] = useState(false);
     /** A restore that did not happen, in words (A-53): nothing restores silently, and nothing fails silently. */
     const [restoreError, setRestoreError] = useState<string | null>(null);
+    /**
+     * A restore the server made that the page could not read back: the editor still shows the text from before it, and
+     * its base is still the revision from before it, so a word typed now meets the conflict notice, never a save over the
+     * restored text. The author is told, and offered the restored text.
+     */
+    const [restoredUnshown, setRestoredUnshown] = useState(false);
+    /** A restore under way: the editor takes no typing until it is shown or said not shown, so nothing typed is dropped. */
+    const [restoring, setRestoring] = useState(false);
     const [goalInput, setGoalInput] = useState('');
     const kindLabel = useCallback((k: string) => kindLabels[k] ?? k, [kindLabels]);
 
@@ -269,12 +277,43 @@ export function SceneEditorPage({ workspaceSlug, book, initial, canEdit, kindLab
         };
     }, [noteDirty, cardDirty, leaveMessage]);
 
-    async function reloadTheirs() {
+    /** The server's text as it stands, in the editor, and the autosave based on it. Throws when it cannot be read. */
+    async function showServerText() {
         const fresh = await refresh();
         setEditorHtml(fresh.text);
         setEditorKey((k) => k + 1);
         setWords(fresh.wordCount);
         autosave.rebase(fresh.revision);
+        // The editor now shows the server's text, so a restore it could not show is shown.
+        setRestoredUnshown(false);
+        setRestoreError(null);
+    }
+
+    async function reloadTheirs() {
+        await showServerText();
+    }
+
+    function keepMine() {
+        // The author chose their words over what the server holds, a restore the page could not show included: the
+        // restored text stays in the history, and the notice that it was not shown no longer says anything true.
+        setRestoredUnshown(false);
+        setRestoreError(null);
+        autosave.keepMine();
+    }
+
+    /**
+     * The restored text in the editor, and the autosave based on the revision that holds it, or neither (false). Anything
+     * typed since the restore is sent first, over the revision from BEFORE it: it is refused, and the conflict notice lets
+     * the author choose, so the editor is replaced only with nothing of theirs unsaved.
+     */
+    async function showRestored(): Promise<boolean> {
+        if (!(await autosave.flush())) return false;
+        try {
+            await showServerText();
+            return true;
+        } catch {
+            return false;
+        }
     }
 
     async function saveDetails(change: Record<string, unknown>) {
@@ -315,21 +354,23 @@ export function SceneEditorPage({ workspaceSlug, book, initial, canEdit, kindLab
             setRestoreError(t('restoreBlocked'));
             return;
         }
-        let r: SceneTextResult;
+        setRestoring(true);
         try {
-            // The revision as it is NOW: the flush above may have moved it past the one this render saw.
-            r = await bibleFetch<SceneTextResult>(MANUSCRIPT_API.restore(workspaceSlug, book.id, initial.id, n), { method: 'POST', body: { baseRevision: autosave.currentRevision() } });
-        } catch (err) {
-            setRestoreError(reasonText(reasonOf(err)));
-            return;
-        }
-        autosave.rebase(r.revision);
-        setWords(r.wordCount);
-        const fresh = await refresh().catch(() => null);
-        if (fresh) {
-            setEditorHtml(fresh.text);
-            setEditorKey((k) => k + 1);
-            setWords(fresh.wordCount);
+            try {
+                // The revision as it is NOW: the flush above may have moved it past the one this render saw.
+                await bibleFetch<SceneTextResult>(MANUSCRIPT_API.restore(workspaceSlug, book.id, initial.id, n), { method: 'POST', body: { baseRevision: autosave.currentRevision() } });
+            } catch (err) {
+                setRestoreError(reasonText(reasonOf(err)));
+                return;
+            }
+            // The editor is moved to the restored text and its base to the revision that holds it together, or not at
+            // all: a base moved past a text the editor does not show would save the old words over the restore.
+            if (!(await showRestored())) {
+                setRestoredUnshown(true);
+                setRestoreError(t('restoredUnshown', { version: n }));
+            }
+        } finally {
+            setRestoring(false);
         }
     }
 
@@ -395,7 +436,7 @@ export function SceneEditorPage({ workspaceSlug, book, initial, canEdit, kindLab
                                 <Button variant="secondary" size="sm" onClick={() => void reloadTheirs()} id="scene-reload">
                                     {t('reloadTheirs')}
                                 </Button>
-                                <Button variant="primary" size="sm" onClick={() => autosave.keepMine()} id="scene-keep">
+                                <Button variant="primary" size="sm" onClick={keepMine} id="scene-keep">
                                     {t('keepMine')}
                                 </Button>
                             </div>
@@ -412,7 +453,7 @@ export function SceneEditorPage({ workspaceSlug, book, initial, canEdit, kindLab
                                 bookId={book.id}
                                 initialHtml={editorHtml}
                                 openAt={editorKey === 0 ? openAt : null}
-                                editable={canEdit && !buffered}
+                                editable={canEdit && !buffered && !restoring}
                                 onChange={onChange}
                                 label={t('textLabel')}
                                 kindLabel={kindLabel}
@@ -720,9 +761,14 @@ export function SceneEditorPage({ workspaceSlug, book, initial, canEdit, kindLab
                     {tab === 'history' ? (
                         <Card className="space-y-default p-4">
                             {restoreError ? (
-                                <p className="text-sm text-content-error" role="alert" data-testid="scene-restore-error">
-                                    {restoreError}
-                                </p>
+                                <div className="space-y-tight" role="alert" data-testid="scene-restore-error">
+                                    <p className="text-sm text-content-error">{restoreError}</p>
+                                    {restoredUnshown ? (
+                                        <Button variant="secondary" size="sm" onClick={() => void showRestored()} id="scene-restored-show">
+                                            {t('restoredShow')}
+                                        </Button>
+                                    ) : null}
+                                </div>
                             ) : null}
                             <SceneHistoryPanel workspaceSlug={workspaceSlug} bookId={book.id} sceneId={initial.id} latestVersion={scene.latestVersion} canEdit={canEdit} onRestore={restore} />
                         </Card>

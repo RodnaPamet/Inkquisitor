@@ -2470,6 +2470,8 @@
             "noteNone": "No note.",
             "leaveUnsaved": "Your note or card has changes that are not saved. Leave without saving them?",
             "restoreBlocked": "Your latest words are not saved yet, so this version was not restored. Save them (Retry), or reload, then restore.",
+            "restoredUnshown": "Version {version} was restored, but the page could not show it. Show the restored text before you go on: until then, nothing you type is saved over it.",
+            "restoredShow": "Show the restored text",
             "save": {
                 "idle": "All saved",
                 "pending": "Unsaved changes",

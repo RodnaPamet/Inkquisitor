@@ -1,18 +1,19 @@
 /**
  * The scene editor page, rendered (Phase 5.1; audit A-50, A-53, A-81): the chapter and manuscript counts after the
- * page reads the scene again, a restore that the author's own unsaved words must not be lost to, and a card or note
+ * page reads the scene again, a restore that the author's own unsaved words must not be lost to (and one the page could
+ * not read back, which must not be lost to them), and a card or note
  * left unsaved. The text editor (TipTap) is a stand-in that types through the page's own `onChange`; every request
  * goes through a `fetch` mock that records it.
  */
 import { act, fireEvent, render, screen } from '@testing-library/react';
 
-let mockEditor: { onChange: (html: string, words: number) => void; initialHtml: string } | null = null;
+let mockEditor: { onChange: (html: string, words: number) => void; initialHtml: string; editable: boolean } | null = null;
 
 jest.mock('next/dynamic', () => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const React = require('react') as typeof import('react');
     return () =>
-        function StubSceneEditor(props: { onChange: (html: string, words: number) => void; initialHtml: string }) {
+        function StubSceneEditor(props: { onChange: (html: string, words: number) => void; initialHtml: string; editable: boolean }) {
             mockEditor = props;
             return React.createElement('div', { 'data-testid': 'stub-editor' }, props.initialHtml);
         };
@@ -178,6 +179,89 @@ describe('restoring a version (A-53)', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Restore version 1' }));
         await elapse(0);
         expect(screen.getByTestId('scene-restore-error')).toHaveTextContent('This was saved elsewhere since you began');
+    });
+
+    // The server restored, but the page could not read the scene back: the editor still shows the old words. Its base
+    // stays the revision from before the restore, so the next word typed is refused, never saved over the restore.
+    function restoredButUnread() {
+        let readable = false;
+        const restored = { ...BASE, text: '<p>Version one.</p>', wordCount: 90, revision: 3, latestVersion: 3 };
+        const mock = mockFetch({
+            [`GET ${SCENE}/versions`]: { json: VERSIONS },
+            [`GET ${SCENE}/versions/1`]: { json: { version: { text: '<p>Version one.</p>' } } },
+            [`GET ${SCENE}/versions/2`]: { json: { version: { text: '<p>Old words.</p>' } } },
+            [`POST ${SCENE}/versions/1/restore`]: { json: { revision: 3, wordCount: 90, versionNumber: 3, mentionsCut: 0, linksChanged: false } },
+            [`GET ${SCENE}`]: () => (readable ? { json: { scene: restored } } : { status: 503, json: { error: { code: 'UNAVAILABLE', message: 'x' } } }),
+            // The server holds revision 3: a save naming any other is refused.
+            [`PUT ${SCENE}/text`]: { status: 409, json: { error: { code: 'CONFLICT', message: 'x', details: { reason: 'VERSION_CONFLICT', currentRevision: 3 } } } },
+        });
+        return { ...mock, readable: () => (readable = true) };
+    }
+
+    it('a restore the page could not read back is said, and the next word is refused rather than saved over it', async () => {
+        const { requests } = restoredButUnread();
+        mount();
+        tab('History');
+        await elapse(0);
+        fireEvent.click(screen.getByRole('button', { name: 'Restore version 1' }));
+        await elapse(0);
+        await elapse(0);
+        expect(requests.some((r) => r.method === 'POST' && r.url.endsWith('/versions/1/restore'))).toBe(true);
+        expect(screen.getByTestId('scene-restore-error')).toHaveTextContent('Version 1 was restored, but the page could not show it');
+        expect(mockEditor!.initialHtml).toBe('<p>Old words.</p>');
+        await type('<p>Old words. More.</p>', 3);
+        await elapse(1_000);
+        await elapse(0);
+        const puts = requests.filter((r) => r.method === 'PUT');
+        expect(puts.length).toBeGreaterThan(0);
+        // Every save named the revision from before the restore, and the author is asked, not overwritten.
+        expect(puts.every((r) => (r.body as { baseRevision: number }).baseRevision === 1)).toBe(true);
+        expect(screen.getByTestId('scene-conflict')).toBeInTheDocument();
+    });
+
+    it('takes no typing while the restore is under way, so nothing typed then is dropped by the reload', async () => {
+        let answer: (reply: { json: unknown }) => void = () => undefined;
+        const restored = { ...BASE, text: '<p>Version one.</p>', wordCount: 90, revision: 3, latestVersion: 3 };
+        mockFetch({
+            [`GET ${SCENE}/versions`]: { json: VERSIONS },
+            [`GET ${SCENE}/versions/1`]: { json: { version: { text: '<p>Version one.</p>' } } },
+            [`GET ${SCENE}/versions/2`]: { json: { version: { text: '<p>Old words.</p>' } } },
+            [`POST ${SCENE}/versions/1/restore`]: { json: { revision: 3, wordCount: 90, versionNumber: 3, mentionsCut: 0, linksChanged: false } },
+            [`GET ${SCENE}`]: () => new Promise((resolve) => (answer = resolve)),
+        });
+        mount();
+        tab('History');
+        await elapse(0);
+        expect(mockEditor!.editable).toBe(true);
+        fireEvent.click(screen.getByRole('button', { name: 'Restore version 1' }));
+        await elapse(0);
+        await elapse(0);
+        expect(mockEditor!.editable).toBe(false);
+        await act(async () => answer({ json: { scene: restored } }));
+        await elapse(0);
+        expect(mockEditor!.initialHtml).toBe('<p>Version one.</p>');
+        expect(mockEditor!.editable).toBe(true);
+    });
+
+    it('offers the restored text, and shows it once the scene can be read', async () => {
+        const { readable, requests } = restoredButUnread();
+        mount();
+        tab('History');
+        await elapse(0);
+        fireEvent.click(screen.getByRole('button', { name: 'Restore version 1' }));
+        await elapse(0);
+        await elapse(0);
+        readable();
+        fireEvent.click(screen.getByRole('button', { name: 'Show the restored text' }));
+        await elapse(0);
+        await elapse(0);
+        expect(mockEditor!.initialHtml).toBe('<p>Version one.</p>');
+        expect(screen.queryByTestId('scene-restore-error')).toBeNull();
+        // Based on the restored revision now: the next word is saved over revision 3.
+        await type('<p>Version one. More.</p>', 3);
+        await elapse(1_000);
+        await elapse(0);
+        expect(requests.filter((r) => r.method === 'PUT').map((r) => (r.body as { baseRevision: number }).baseRevision)).toEqual([3]);
     });
 });
 
