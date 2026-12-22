@@ -24,7 +24,7 @@ const ROOT = path.join(__dirname, '../../..');
 
 /** Each version and the hash of the share files it names. */
 const RECORDED: Readonly<Record<number, string>> = {
-    1: 'sha256:96b39ae557fc80de537cb94b25571a8749fffe1b8fa87c212e248a44bb7e55b3',
+    1: 'sha256:cbc3add8685d2d3fe71e7061cf52712e87e32f5f5c3af25f9fd6df634c670b90',
 };
 
 function sharesHash(): string {

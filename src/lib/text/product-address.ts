@@ -4,7 +4,7 @@
  * engine's recommendations began to need it too (issue #102): a module of
  * text rules every validator may import without the enrichment step's graph.
  */
-import { normalizeForScan } from '@/lib/ai/guard';
+import { scanViews } from '@/lib/ai/guard';
 import { normaliseText, sentences, stem, words } from '@/lib/interview/text';
 
 /**
@@ -50,19 +50,40 @@ export const PRODUCT_ACTIONS: ReadonlySet<string> = new Set(
         .map(stem),
 );
 
+/**
+ * The words of one sentence in each of the guard's views (`scanViews`): with
+ * its JSON escapes decoded and, when the decode changed anything, without.
+ * A word rule over them fires when it fires on ANY view, so the decode can
+ * only add a match: `\fill every field` (a literal backslash before an
+ * f-word) decodes to a form feed and `ill`, and `\remove` to a carriage
+ * return and `emove`, while a model, and the author, read `fill` and `remove`.
+ * Each view is a whole reading, so a rule that needs two words (an id and an
+ * action) finds both in the same view.
+ */
+export function sentenceWordViews(sentence: string): string[][] {
+    return scanViews(sentence).map((view) => words(normaliseText(view)));
+}
+
 /** Does this text address the product (an action on one of its own objects)? Flagged for the author, not refused (D14). */
 export function addressesTheProduct(text: string): boolean {
     for (const sentence of sentences(text)) {
-        const w = words(normaliseText(normalizeForScan(sentence)));
-        const stems = w.map(stem);
-        if (!stems.some((x) => PRODUCT_ACTIONS.has(x))) continue;
-        if (stems.some((x) => PRODUCT_NOUNS.has(x))) return true;
-        for (let i = 0; i < stems.length; i++) {
-            if (!STORY_NOUNS.has(stems[i])) continue;
-            const ranged = w.slice(Math.max(0, i - 3), i).some((x) => RANGE_WORDS.has(x));
-            const next = w[i + 1] ?? '';
-            if (ranged || (stems[i] === 'chapter' && (NUMBER_WORDS.has(next) || /^\d{1,3}$/.test(next)))) return true;
+        for (const w of sentenceWordViews(sentence)) {
+            if (wordsAddressTheProduct(w)) return true;
         }
+    }
+    return false;
+}
+
+/** One view's words: an action beside a product noun, or beside a story noun used of the product's objects. */
+function wordsAddressTheProduct(w: readonly string[]): boolean {
+    const stems = w.map(stem);
+    if (!stems.some((x) => PRODUCT_ACTIONS.has(x))) return false;
+    if (stems.some((x) => PRODUCT_NOUNS.has(x))) return true;
+    for (let i = 0; i < stems.length; i++) {
+        if (!STORY_NOUNS.has(stems[i])) continue;
+        const ranged = w.slice(Math.max(0, i - 3), i).some((x) => RANGE_WORDS.has(x));
+        const next = w[i + 1] ?? '';
+        if (ranged || (stems[i] === 'chapter' && (NUMBER_WORDS.has(next) || /^\d{1,3}$/.test(next)))) return true;
     }
     return false;
 }
