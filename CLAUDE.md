@@ -13,6 +13,31 @@ BUSL-1.1). Code is copied at a recorded commit, never shared as a package
 (decision D6), and every copied or adapted file is listed in
 `docs/carve-manifest.md`. Do not copy compliance domain code.
 
+## Working agreements (Claude Code sessions)
+
+The owner's standing instructions for how Claude drives changes here (recorded
+2026-12-22; given to sessions before that). They are written down because the
+execution environment is ephemeral: only committed files survive.
+
+- **Open a pull request once the work is pushed.** Do not leave finished work
+  sitting on a branch, and do not wait to be asked.
+- **Merge every green pull request you own**, with no per-PR confirmation.
+  Green means every required check in the repository's ruleset (`Lint`,
+  `Typecheck`, `Test`, `Build`, `Security`, `CodeQL`, `Docker`, `E2E`; the
+  ruleset is the authority) has completed successfully on the CURRENT head,
+  verified by name and freshly, with no merge conflict. A pending, missing or
+  failing required check is not green. Never merge past one, never bypass or
+  admin-merge, and never lower a gate to get green: drive the pull request to
+  green, or say exactly what blocks it.
+- **A SIGNIFICANT change** (a schema migration, a security-relevant change, a
+  dependency major bump) is merged on the same terms, but carries a `Risk
+  assessment` and a `Rollback plan` in its description first.
+- **A decision that is the owner's is asked, never assumed.** A merge is not
+  one: this agreement makes it.
+
+`.claude/skills/steward/SKILL.md` applies these: how to read the checks, how a
+merge is made, what to run before a push.
+
 ## Commands
 
 ```bash
