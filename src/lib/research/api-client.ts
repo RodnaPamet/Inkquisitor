@@ -5,7 +5,7 @@
  * which the page words through next-intl). Types only from the usecases.
  * Client-safe.
  */
-import { bibleFetch, bibleUpload } from '@/lib/bible/api-client';
+import { answerOf, bibleFetch } from '@/lib/bible/api-client';
 import type { FieldValue } from '@/lib/bible/field-values';
 import type { BriefView, FindingView, ResearchFieldProposalView, ResearchNewElementView, ResearchSceneNoteView, RunReviewView, RunView } from '@/app-layer/usecases/research-pages';
 import type { ResearchDecisionResult } from '@/app-layer/usecases/research-review';
@@ -25,7 +25,7 @@ const base = (ids: ResearchIds) => `/api/w/${enc(ids.slug)}/books/${enc(ids.book
 
 export const RESEARCH_API = {
     briefs: (ids: ResearchIds) => `${base(ids)}/briefs`,
-    sources: (ids: ResearchIds, briefId: string, filename: string) => `${base(ids)}/briefs/${enc(briefId)}/sources?filename=${enc(filename)}`,
+    sources: (ids: ResearchIds, briefId: string) => `${base(ids)}/briefs/${enc(briefId)}/sources`,
     runs: (ids: ResearchIds, briefId: string) => `${base(ids)}/briefs/${enc(briefId)}/runs`,
     run: (ids: ResearchIds, runId: string) => `${base(ids)}/runs/${enc(runId)}`,
     stream: (ids: ResearchIds, runId: string) => `${base(ids)}/runs/${enc(runId)}/stream`,
@@ -52,10 +52,20 @@ export interface ResearchAcceptBody {
     summary?: string | null;
 }
 
-/** A file's bytes to the attach route (the body is the file, as the bundle import's). */
-function attach(ids: ResearchIds, briefId: string, file: File): Promise<{ source: { id: string; filename: string; byteLength: number; truncated: boolean } }> {
-    const type = sourceMediaTypeOf(file.name, file.type);
-    return bibleUpload(RESEARCH_API.sources(ids, briefId, file.name), file, type);
+/**
+ * A file's bytes to the attach route: the body is the file, its name in the `x-source-filename` header, percent-encoded,
+ * as the source library sends it (never the URL: a query string reaches request spans and access logs, and a file's
+ * name is author text).
+ */
+async function attach(ids: ResearchIds, briefId: string, file: File): Promise<{ source: { id: string; filename: string; byteLength: number; truncated: boolean } }> {
+    const res = await fetch(RESEARCH_API.sources(ids, briefId), {
+        method: 'POST',
+        headers: { 'content-type': sourceMediaTypeOf(file.name, file.type), 'x-source-filename': enc(file.name) },
+        body: file,
+        credentials: 'same-origin',
+        cache: 'no-store',
+    });
+    return answerOf(res);
 }
 
 export const researchApi = {
