@@ -14,6 +14,13 @@ import * as path from 'node:path';
 
 const ci = fs.readFileSync(path.resolve(__dirname, '../../.github/workflows/ci.yml'), 'utf8');
 
+/**
+ * A shell command whose failure is made not to count (audit A-100): `|| true`, `|| :` (the no-op, however it ends),
+ * `|| exit 0`, `|| echo …`, or errexit turned off. `|| exit` alone keeps the failing status and is no swallow; a
+ * longer word (`|| truer`, `|| echoed`) is no match.
+ */
+const SWALLOWED_EXIT = /\|\|\s*(?:true(?![\w-])|:(?![\w:-])|exit\s+0(?![\w-])|echo(?![\w-]))|\bset\s+\+(?:[a-z]*e[a-z]*\b|o\s+errexit\b)/;
+
 /** Top-level job blocks: `  <id>:` at two spaces under `jobs:`. */
 function jobs(): Record<string, string> {
     const body = ci.slice(ci.indexOf('\njobs:\n') + '\njobs:\n'.length);
@@ -76,11 +83,21 @@ describe('.github/workflows/ci.yml', () => {
         A gate is lowered as surely by making its failure not count as by deleting it (audit A-100): one
         `continue-on-error: true` on a gate step, or on its job, leaves every command below in place and the check green
         whatever it found; an `if:` skips the step; `|| true` swallows the command's exit. None is allowed anywhere in
-        the file: the three `if:` lines it holds are listed by their step, each a step that gates nothing.
+        the file: the four `if:` lines it holds (three steps, the EPUBCheck fetch in two jobs) are listed by their step,
+        each a step that gates nothing.
     */
-    it('no gate can be made advisory: no continue-on-error, no swallowed exit, and no `if:` beyond three that gate nothing', () => {
+    it('sees every spelling of a swallowed exit, and not a command that keeps its status', () => {
+        for (const swallowed of ['npm test || true', 'npm test || :', 'npm test ||:', 'npm test || : # tolerated', 'npm test || :;', 'npm test || exit 0', 'npm test || echo "ignored"', 'set +e', 'set +ex', 'set +o errexit']) {
+            expect([swallowed, SWALLOWED_EXIT.test(swallowed)]).toEqual([swallowed, true]);
+        }
+        for (const kept of ['npm test || exit', 'npm test || exit 1', 'a || truer', "${{ a && 'always' || 'never' }}", 'npm test && true', 'set -e', 'set +x', 'url: http://x']) {
+            expect([kept, SWALLOWED_EXIT.test(kept)]).toEqual([kept, false]);
+        }
+    });
+
+    it('no gate can be made advisory: no continue-on-error, no swallowed exit, and no `if:` beyond the four that gate nothing', () => {
         expect(ci.match(/continue-on-error/g)).toBeNull();
-        expect(ci.match(/\|\|\s*(?:true|:|exit 0)\b|\bset \+e\b/g)).toBeNull();
+        expect(SWALLOWED_EXIT.exec(ci)?.[0] ?? null).toBeNull();
         const lines = ci.split('\n');
         const conditions = lines.flatMap((line, i) => {
             const m = /^(\s*)(?:- )?if:\s*(.+)$/.exec(line);

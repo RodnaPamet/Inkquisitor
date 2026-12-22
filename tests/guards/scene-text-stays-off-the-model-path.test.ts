@@ -274,6 +274,16 @@ export function nestedTextTableWrites(source: string, file: string, fields: Read
 
 /** The scene's text column assigned, quoted or not (`"text" =`, `text =`), never `==`, a cast, a qualified name or a longer name. */
 const SETS_TEXT = /(?<![:\w".])(?:"text"|text)\s*=(?!=)/i;
+/** A multi-column assignment's column list: `SET (text, "rank") = (…)` / `= ROW(…)` / `= (SELECT …)`. */
+const SET_COLUMN_LIST = /\bSET\s*\(([^()]*)\)\s*=(?!=)/gi;
+const TEXT_COLUMN = /^(?:"text"|text)$/i;
+
+/** Whether an UPDATE's tail assigns the text column, one column at a time or in a parenthesised column list. */
+function setsText(tail: string): boolean {
+    if (SETS_TEXT.test(tail)) return true;
+    for (const list of tail.matchAll(SET_COLUMN_LIST)) if (list[1].split(',').some((column) => TEXT_COLUMN.test(column.trim()))) return true;
+    return false;
+}
 
 /** Raw SQL that inserts a scene or a version, writes a version, or sets a scene's text (`MERGE`, `COPY` and a schema prefix included). */
 export function rawTextTableWrites(source: string): string[] {
@@ -283,8 +293,9 @@ export function rawTextTableWrites(source: string): string[] {
     for (const m of source.matchAll(new RegExp(String.raw`\bUPDATE\s+${table}([^;\`]{0,400})`, 'gi'))) {
         // A version is never updated; a scene's UPDATE may set its rank or details, never its text. The column is
         // lowercase `text` with no @map, so `SET text = …` writes it as surely as `SET "text" = …` (audit A-98): either
-        // spelling counts, but not a cast (`::text[]`), a qualified reference (`v."text"`) or a longer name (`context`).
-        if (m[1] === 'SceneVersion' || SETS_TEXT.test(m[2])) out.push(`UPDATE ${m[1]}`);
+        // spelling counts, but not a cast (`::text[]`), a qualified reference (`v."text"`) or a longer name (`context`);
+        // so does a multi-column assignment naming it (`SET (text, "rank") = (…)`).
+        if (m[1] === 'SceneVersion' || setsText(m[2])) out.push(`UPDATE ${m[1]}`);
     }
     return out;
 }
@@ -624,6 +635,13 @@ describe('the checker sees what is planted (negative controls)', () => {
         expect(rawTextTableWrites('await db.$executeRaw`UPDATE "ManuscriptScene" SET text = ${draft} WHERE "id" = ${id}`')).toEqual(['UPDATE ManuscriptScene']);
         expect(rawTextTableWrites('await db.$executeRaw`UPDATE "ManuscriptScene" SET "rank" = 1,\n  TEXT=${draft}`')).toEqual(['UPDATE ManuscriptScene']);
         expect(rawTextTableWrites('db.$executeRaw`UPDATE "ManuscriptScene" SET "context" = 1, "textHash" = 2, "rank" = v."text" WHERE "x" != 1`')).toEqual([]);
+    });
+
+    it('a multi-column assignment naming the text column writes it too', () => {
+        expect(rawTextTableWrites('await db.$executeRaw`UPDATE "ManuscriptScene" SET (text, "rank") = (${a}, 1) WHERE "id" = ${id}`')).toEqual(['UPDATE ManuscriptScene']);
+        expect(rawTextTableWrites('await db.$executeRaw`UPDATE "ManuscriptScene" SET ( "rank", TEXT ) = ROW(1, ${a})`')).toEqual(['UPDATE ManuscriptScene']);
+        expect(rawTextTableWrites('await db.$executeRaw`UPDATE "ManuscriptScene" SET ("rank","text")=(SELECT 1, ${a})`')).toEqual(['UPDATE ManuscriptScene']);
+        expect(rawTextTableWrites('db.$executeRaw`UPDATE "ManuscriptScene" SET ("rank", "textHash") = (1, 2), "title" = ${t}`')).toEqual([]);
     });
 
     it('a text-writing usecase taken by a module that is not its route is seen', () => {

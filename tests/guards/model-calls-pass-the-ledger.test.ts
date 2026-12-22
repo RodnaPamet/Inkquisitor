@@ -29,7 +29,8 @@ const SOURCES = repoRelativeFiles().filter((rel) => /^(src|scripts)\/.*\.(ts|tsx
 /**
  * The core a specifier in `rel` names, as its alias, or the specifier itself. Resolved as the bundler resolves it —
  * the alias, `./call-structured` beside it, `../ai/call-structured`, `../../src/lib/ai/server-tool-loop` from a
- * script — so a relative path cannot spell a core past the check (audit A-99).
+ * script, a bare `src/lib/ai/call-structured` under tsconfig's baseUrl — so no spelling of a path can name a core past
+ * the check (audit A-99).
  */
 function specifierOf(rel: string, spec: string): string {
     const target = resolveSpecifier(spec, path.join(REPO_ROOT, rel));
@@ -114,6 +115,10 @@ it('the detector sees a value import, a dynamic import and a require, and lets a
     expect(valueImportsOfCores('src/lib/ai/guard/foo.ts', "import { runServerToolLoop } from '../server-tool-loop';")).toEqual(['@/lib/ai/server-tool-loop']);
     expect(valueImportsOfCores('scripts/foo.ts', "const m = await import('../src/lib/ai/call-structured');")).toEqual(['@/lib/ai/call-structured']);
     expect(valueImportsOfCores('src/app-layer/usecases/foo.ts', "export { callStructured } from '../../lib/ai/call-structured.ts';")).toEqual(['@/lib/ai/call-structured']);
+    // tsconfig's baseUrl is the root, so TypeScript, webpack and esbuild all resolve a bare `src/…` to the file
+    expect(valueImportsOfCores('src/lib/materials/foo.ts', "import { callStructured } from 'src/lib/ai/call-structured';")).toEqual(['@/lib/ai/call-structured']);
+    expect(valueImportsOfCores('scripts/foo.ts', "const m = require('src/lib/ai/server-tool-loop');")).toEqual(['@/lib/ai/server-tool-loop']);
+    expect(valueImportsOfCores('src/x.ts', "import { z } from 'zod'; import * as fs from 'node:fs';")).toEqual([]);
     expect(CORE_FILES.size).toBe(2);
     for (const file of CORE_FILES.keys()) expect(fs.existsSync(file)).toBe(true);
     expect(valueImportsOfCores('src/x.ts', "import { type StructuredCallInput } from '@/lib/ai/call-structured';")).toEqual([]);

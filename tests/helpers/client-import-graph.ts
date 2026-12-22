@@ -15,9 +15,10 @@
  * WHAT COUNTS AS AN EDGE. Value imports, re-exports, `import()` and `require()`
  * with a literal specifier — every one bundles the target. `import type` and
  * all-`type` specifier lists are erased at compile time and are not edges.
- * `@/` and `@inkquisitor/ui/` resolve to source; any other bare specifier is a
- * package and is not walked (it is reported in `unresolved` for the caller to
- * judge).
+ * `@/` and `@inkquisitor/ui/` resolve to source, and so does a bare specifier
+ * that names a file under tsconfig's `baseUrl` (the repository root:
+ * `src/lib/...`); any other bare specifier is a package and is not walked (it is
+ * reported in `unresolved` for the caller to judge).
  *
  * Lifted from inflect-compliance's `tests/helpers/client-import-graph.ts` (see
  * docs/carve-manifest.md); its walked-package support is not carried.
@@ -32,19 +33,31 @@ import { codeOf } from './source-blocks';
 
 export const EXTENSIONS = ['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs'];
 
-/** The source file a specifier names, or null for a package (not walked). */
-export function resolveSpecifier(spec: string, fromFile: string): string | null {
-    let base: string;
-    if (spec.startsWith('@/')) base = path.join(REPO_ROOT, 'src', spec.slice(2));
-    else if (spec.startsWith('@inkquisitor/ui/')) base = path.join(REPO_ROOT, 'packages/ui/src', spec.slice('@inkquisitor/ui/'.length));
-    else if (spec.startsWith('./') || spec.startsWith('../')) base = path.resolve(path.dirname(fromFile), spec);
-    else return null;
+/** The first file a module base names, as the bundler tries them (the base, its extensions, its index). */
+function fileAt(base: string): string | null {
     const candidates = [
         base,
         ...EXTENSIONS.map((e) => base + e),
         ...EXTENSIONS.map((e) => path.join(base, `index${e}`)),
     ];
     return candidates.find((c) => fs.existsSync(c) && fs.statSync(c).isFile()) ?? null;
+}
+
+/**
+ * The source file a specifier names, or null for a package (not walked). Resolved in tsconfig's order: its `paths`
+ * (`@/`, `@inkquisitor/ui/`), a relative path, then its `baseUrl` (the repository root), so a bare
+ * `src/lib/ai/call-structured` that TypeScript, webpack and esbuild all resolve to the file is the file here too; only
+ * a bare specifier that names no file under the root is a package.
+ */
+export function resolveSpecifier(spec: string, fromFile: string): string | null {
+    if (spec.startsWith('@/')) return fileAt(path.join(REPO_ROOT, 'src', spec.slice(2)));
+    if (spec.startsWith('@inkquisitor/ui/')) return fileAt(path.join(REPO_ROOT, 'packages/ui/src', spec.slice('@inkquisitor/ui/'.length)));
+    if (spec.startsWith('./') || spec.startsWith('../')) return fileAt(path.resolve(path.dirname(fromFile), spec));
+    if (spec === '' || spec.startsWith('node:') || path.isAbsolute(spec)) return null;
+    const base = path.resolve(REPO_ROOT, spec);
+    // a baseUrl path stays under the root (`a/../../x` is no module of the repository)
+    if (!base.startsWith(REPO_ROOT + path.sep)) return null;
+    return fileAt(base);
 }
 
 /** Every specifier a module bundles: value imports, re-exports, import(), require(). */

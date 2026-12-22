@@ -47,7 +47,7 @@ describe('the sub-processor list', () => {
 
     it('the model section names every other party whose own row says it receives words of a book (A-95)', () => {
         // The section says Anthropic is the only provider that PROCESSES the writing; a row that says another party
-        // receives some of it (Cloudflare in transit, the email provider's one element name) must be named beside that
+        // receives any of it (Cloudflare all of it in transit, the email provider one element name) must be named beside that
         // claim, or the page states an exclusivity its own table contradicts. A row that only says it receives none
         // ("No writing", "Never an author's writing") needs nothing. The hosting row is the operator itself, not a
         // provider, and Anthropic is the sentence's subject.
@@ -62,6 +62,15 @@ describe('the sub-processor list', () => {
         const model = (messages.legal.subProcessors.sections as unknown as Record<string, { p1: string }>).model.p1;
         expect(model).toMatch(/^Anthropic is the only provider that receives an author's writing to process it\./);
         for (const [id, words] of Object.entries(named)) expect([id, words.test(model)]).toEqual([id, true]);
+        // ...and never understates what a party carries: one whose own row says it carries EVERY request, the writing
+        // included, is said to carry all of it, never "some of it" or "part of it".
+        const carriesAll = Object.entries(parties).filter(([id, p]) => id in named && /^Every request\b[^.]*\bthe author's writing included\b/.test(p.receives)).map(([id]) => id);
+        expect(carriesAll).toEqual(['cloudflare']);
+        for (const id of carriesAll) {
+            const clause = new RegExp(`${named[id].source}[^.]*?(?=,\\s+and\\b|\\.|$)`).exec(model)?.[0] ?? '';
+            expect([id, /\ball of it\b/.test(clause)]).toEqual([id, true]);
+            expect(model).not.toMatch(new RegExp(`\\b(?:some|part) of it\\b[^.]*${named[id].source}`));
+        }
     });
 
     it('renders deterministically, and a cell never breaks the table', () => {
