@@ -989,7 +989,8 @@
             },
             "seriesFact": "Series fact",
             "seriesFactHint": "This fact comes from a series source: your answer confirms or rejects it for every book in the series that uses that source.",
-            "seriesFactWithheld": "A question about a fact from one of the workspace's series sources. The series library is not shared with you, so its wording is not shown."
+            "seriesFactWithheld": "A question about a fact from one of the workspace's series sources. The series library is not shared with you, so its wording is not shown.",
+            "seriesFactReserved": "Your answer here would decide this fact for every book in the series, so a full member of the workspace answers it. You can read it."
         },
         "panel": {
             "title": "Bible fields this round",
@@ -2082,6 +2083,7 @@
             "title": "Decide later",
             "from": "You chose to decide later · {element}",
             "fromPair": "You chose to decide later · {first} and {second}",
+            "seriesWithheld": "A question about a fact from one of the workspace's series sources. The series library is not shared with you, so its wording is not shown.",
             "contradictions": "{count, plural, one {# contradiction is still unresolved (above).} other {# contradictions are still unresolved (above).}}"
         },
         "stale": {

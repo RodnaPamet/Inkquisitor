@@ -407,6 +407,25 @@ it('a series source question withheld from a reader says so in place of its text
     expect(await axe(container)).toHaveNoViolations();
 });
 
+it('a series source question reserved to full members is read-only for a co-author, its own source question is not (D46 answer 12)', async () => {
+    mockFetch({});
+    const reserved = question({ origin: 'GENERATOR', generator: 'SOURCES', angle: 'SERIES', kind: 'EITHER_OR', options: ['Yes, it is canon', 'No, it is not'], storyFactId: 'f_1', text: 'Your series source “book-one.txt” says “Mara wants the sea.”. Is that canon for every book in the series?', seriesFactReserved: true });
+    const own = question({ origin: 'GENERATOR', generator: 'SOURCES', angle: null, kind: 'EITHER_OR', options: ['Yes, it is canon', 'No, it is not'], storyFactId: 'f_2', text: 'Your source “draft.txt” says “Mara keeps the lock.”. Is that canon?' });
+    const { container } = mount({ kind: 'existing', interview: interview({ questions: [reserved, own] }) });
+    const [first, second] = screen.getAllByTestId('question-card');
+    // The co-author reads the question as asked, and is told why it cannot answer it: no option, skip or decide later.
+    expect(within(first).getByText(/Your series source “book-one.txt”/)).toBeInTheDocument();
+    expect(within(first).getByTestId('series-fact-reserved')).toHaveTextContent('a full member of the workspace answers it');
+    expect(within(first).queryByRole('radio')).toBeNull();
+    expect(within(first).queryByTestId('skip')).toBeNull();
+    expect(within(first).queryByTestId('decide-later')).toBeNull();
+    // A question about the book's own source is still the co-author's to answer.
+    expect(within(second).queryByTestId('series-fact-reserved')).toBeNull();
+    expect(within(second).getByTestId('skip')).toBeInTheDocument();
+    expect(within(second).getAllByRole('radio')).toHaveLength(2);
+    expect(await axe(container)).toHaveNoViolations();
+});
+
 it('an AWAITING_DECISIONS pause says why and offers Continue (owner decision 2026-11-26, A)', () => {
     mockFetch({});
     mount({ kind: 'existing', interview: interview({ status: 'PAUSED', stopReason: 'AWAITING_DECISIONS', roundStatus: 'CLOSED' }) });

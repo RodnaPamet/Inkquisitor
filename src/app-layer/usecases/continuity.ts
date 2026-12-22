@@ -67,7 +67,7 @@ import { sanitiseThreadForStorage } from '@/lib/continuity/storage';
 import { explanationContentKey } from '@/lib/continuity/explanation-key';
 import { CONTINUITY_LIST_MAX, CONTINUITY_THREAD_LINKS_READ_MAX, EXPLANATION_DISMISSALS_PER_BOOK_MAX, SELECTION_PAIRS_PER_RUN_MAX, SELECTION_REASONS, threadStateAllowed, THREADS_PER_BOOK_MAX, type ContinuityOutcome, type SelectionReason, type ThreadKind } from '@/lib/continuity/vocabulary';
 import { requireBook } from './bible-common';
-import { storedTextOf } from './interview-state';
+import { isSeriesSourceQuestion, storedTextOf, withholdsSeriesSources } from './interview-state';
 import { views, type FactProposalView } from './fact-proposals';
 import { standingStaleFlags } from './stale-flags';
 import { DraftMismatchRepository, DraftReadRunRepository, SceneDraftReadRepository, scenesInOrder, ThreadSceneLinkRepository } from '@/app-layer/repositories/draft-facts.repository';
@@ -137,6 +137,12 @@ export interface DecideLaterView {
     pair: { elementId: string; elementName: string | null } | null;
     fieldKeys: string[];
     question: string;
+    /**
+     * Phase 7.3 (D46 answer 12): a series source question shown to a reader who reaches no series source (an editor
+     * collaborator, a beta reader): `question` is empty, the source's file name and words withheld, as in the
+     * interview (`questionView`). Absent otherwise.
+     */
+    seriesSourceWithheld?: true;
     answeredAt: string;
 }
 
@@ -343,18 +349,24 @@ export async function getContinuityPage(ctx: WorkspaceRequestContext, bookId: st
             if (q.pairElementId) return names.has(q.elementId) && names.has(q.pairElementId) && !related.has([q.elementId, q.pairElementId].sort().join('\u0000'));
             return q.targetsFieldKeys.some((k) => !stored.get(q.elementId)?.has(k));
         };
+        // D46 answer 12: the interview's rule for a series source question's words (its file name, its quote).
+        const withhold = withholdsSeriesSources(ctx);
         const decideLater: DecideLaterView[] = open
             .filter(stillOpen)
-            .map((r) => ({
-                answerId: r.id,
-                sessionId: r.sessionId,
-                elementId: r.question.elementId,
-                elementName: names.get(r.question.elementId) ?? null,
-                pair: r.question.pairElementId ? { elementId: r.question.pairElementId, elementName: names.get(r.question.pairElementId) ?? null } : null,
-                fieldKeys: r.question.pairElementId ? [] : r.question.targetsFieldKeys,
-                question: r.question.text,
-                answeredAt: r.createdAt.toISOString(),
-            }));
+            .map((r) => {
+                const withheld = withhold && isSeriesSourceQuestion(r.question);
+                return {
+                    answerId: r.id,
+                    sessionId: r.sessionId,
+                    elementId: r.question.elementId,
+                    elementName: names.get(r.question.elementId) ?? null,
+                    pair: r.question.pairElementId ? { elementId: r.question.pairElementId, elementName: names.get(r.question.pairElementId) ?? null } : null,
+                    fieldKeys: r.question.pairElementId ? [] : r.question.targetsFieldKeys,
+                    question: withheld ? '' : r.question.text,
+                    ...(withheld ? { seriesSourceWithheld: true as const } : {}),
+                    answeredAt: r.createdAt.toISOString(),
+                };
+            });
 
         // Phase 5.3: the threads' confirmed scene links (one read for the shown threads), in manuscript order.
         // One more than the bound, so a cut is known (5.H-b, issue #75 item 3): past it a thread's pay-off may not have

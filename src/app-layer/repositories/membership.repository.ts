@@ -86,6 +86,19 @@ export const MembershipRepository = {
         return (await db.workspaceMembership.findFirst({ where: { workspaceId, user: { email } }, select: { id: true } })) !== null;
     },
 
+    /**
+     * Phase 7.3 (D46 answer 12): these people's memberships as they stand (role and collaborator kind), for a decision
+     * that must be made on a named person's CURRENT authority, not the caller's (a series fact from an interview answer).
+     */
+    listForUsers(db: Db, workspaceId: string, userIds: readonly string[]) {
+        if (userIds.length === 0) return Promise.resolve([]);
+        return db.workspaceMembership.findMany({
+            where: { workspaceId, userId: { in: [...userIds] } },
+            take: userIds.length,
+            select: { userId: true, role: true, collaboratorKind: true },
+        });
+    },
+
     findForUser(db: Db, workspaceId: string, userId: string) {
         return db.workspaceMembership.findFirst({
             where: { workspaceId, userId },

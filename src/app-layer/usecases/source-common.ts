@@ -13,9 +13,11 @@
  * a CO-AUTHOR also READS the series library (`series.view`) — its sources, its
  * facts, and the series sources its books draw on — and never changes it: every
  * write to a series source asks `assertSeriesWritable` (`workspace.shared`, a
- * full member's), and a decision made in bulk or from an interview reaches only
- * the sources `decidableSourceIds` names. An editor collaborator and a beta
- * reader reach no series source at all (404).
+ * full member's): a decision made in bulk reaches only the sources
+ * `decidableSourceIds` names, an interview asks a caller only about those, and
+ * an interview answer decides a series fact only while its author is a full
+ * member (`decideFactsFromRound`). An editor collaborator and a beta reader
+ * reach no series source at all (404).
  */
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { BookRepository } from '@/app-layer/repositories/book.repository';
@@ -76,8 +78,8 @@ export function mayChangeSeries(ctx: WorkspaceRequestContext): boolean {
 }
 
 /**
- * The sources of a book's set whose facts this caller may DECIDE (confirm, reject; from the Facts page in bulk or from
- * an interview's source question): the book's own library's, and the series sources only for a full member (D46
+ * The sources of a book's set whose facts this caller may DECIDE (confirm, reject; from the Facts page in bulk, and the
+ * source questions an interview asks it): the book's own library's, and the series sources only for a full member (D46
  * answer 12). A co-author draws on the series sources and reads their facts, but a decision on one is the series
  * library's, made for every book that draws on it, so it is left out here rather than written.
  */

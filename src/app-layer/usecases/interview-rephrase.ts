@@ -54,7 +54,7 @@ import { encodeJson, decodeOptions, decodeScaleLabels, sanitiseQuestionForStorag
 import { isPersonaKey } from '@/lib/interview/vocabulary';
 import { logger } from '@/lib/observability/logger';
 import { packNamesFor, parsePackPins, pinMismatch, PacksNotMountableError } from '@/lib/interview/pack-mount';
-import { requireAnswerable } from './interview-answers';
+import { requireAnswerable, withSeriesFactRefusal } from './interview-answers';
 import { assertModelAvailable, generatorOf, storedSubject, type InterviewDeps } from './interview-rounds';
 import { loadInterviewState, questionView, SESSION_QUESTIONS_MAX, type QuestionView } from './interview-state';
 import { deploymentPackMounts } from './interview-packs';
@@ -98,8 +98,9 @@ export async function rephraseQuestion(
     const generator = generatorOf(ctx, deps);
     const packs = deps.packs ?? getPacks();
 
-    // 1. Check, and read what the call needs.
-    const prepared = await runInWorkspaceContext(ctx, async (db) => {
+    // 1. Check, and read what the call needs. (A series source question is code worded and never rephrased; asked of
+    // somebody who may not answer one, it is that refusal first, D46 answer 12.)
+    const prepared = await withSeriesFactRefusal(ctx, () => runInWorkspaceContext(ctx, async (db) => {
         const { session, question } = await requireAnswerable(db, ctx, bookId, sessionId, questionId);
         // Phase 4.4 (D30): a question code worded from the author's material (a source's quote, a follow-up, a pair, a
         // continuity item) is not re-worded: the rephrase prompt words the frontier's questions, and a source question's
@@ -124,7 +125,7 @@ export async function rephraseQuestion(
         // Rule 5: a field the bible answers now (the author filled it since the round opened) is not asked again.
         if (answeredInBible(question, element.storedText)) throw new ConflictError('The bible answers this now; it is not asked again.', { reason: 'ANSWERED_IN_BIBLE' });
         return { session, question, state, element };
-    });
+    }));
 
     const { session, question, state, element } = prepared;
     const personaKey = question.personaKey && isPersonaKey(question.personaKey) ? question.personaKey : null;

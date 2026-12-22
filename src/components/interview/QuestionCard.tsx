@@ -90,7 +90,8 @@ export const QuestionCard = forwardRef<QuestionCardHandle, QuestionCardProps>(fu
     const errorMessage = useInterviewErrorMessage();
     const cardRef = useRef<HTMLElement | null>(null);
     const firstControlRef = useRef<HTMLElement | null>(null);
-    const editable = canEdit && answerable;
+    // Phase 7.3 (D46 answer 12): a series source question is a full member's to answer; a co-author reads it.
+    const editable = canEdit && answerable && !q.seriesFactReserved;
 
     const [pick, setPick] = useState<string | number | null>(() => initialPick(q));
     const [text, setText] = useState<string>(() => (q.answer?.status === 'ANSWERED' ? (q.answer.text ?? '') : ''));
@@ -357,6 +358,11 @@ export const QuestionCard = forwardRef<QuestionCardHandle, QuestionCardProps>(fu
                 </p>
             )}
             {q.challengeQuote ? <p className="border-l-2 border-border-subtle pl-3 text-sm italic text-content-muted">“{q.challengeQuote}”</p> : null}
+            {q.seriesFactReserved && canEdit ? (
+                <p className="text-sm text-content-muted" data-testid="series-fact-reserved">
+                    {t('seriesFactReserved')}
+                </p>
+            ) : null}
 
             {editable ? (
                 <AnswerControl

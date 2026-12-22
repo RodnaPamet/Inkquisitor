@@ -642,6 +642,12 @@ export interface QuestionView {
      * its options and its answer stand. Absent otherwise.
      */
     seriesSourceWithheld?: true;
+    /**
+     * Phase 7.3 (D46 answer 12): a series source question shown to a reader who may not change the series library (a
+     * co-author). Its answer decides the fact for every book in the series, so only a full member answers it
+     * (`requireAnswerable` refuses anybody else); the card shows it read-only. Absent otherwise.
+     */
+    seriesFactReserved?: true;
     answer: {
         revision: number;
         status: AnswerStatus;
@@ -666,15 +672,33 @@ export function isSeriesSourceQuestion(q: Pick<QuestionRow, 'generator' | 'angle
     return q.generator === 'SOURCES' && q.angle === 'SERIES';
 }
 
+/**
+ * Phase 7.3 (D46 answer 12): whether a series source question is the reader's to answer. Its answer decides a series
+ * fact for every book that draws on the source, which only a full member may do (`workspace.shared`, the rule
+ * `assertSeriesWritable` asks on the Facts page).
+ */
+export function mayAnswerSeriesSourceQuestions(ctx: Pick<WorkspaceRequestContext, 'permissions'>): boolean {
+    return ctx.permissions.workspace.shared;
+}
+
 export interface QuestionViewOptions {
     /** `withholdsSeriesSources(ctx)` for the reader the view is for. */
     withholdSeriesSources?: boolean;
+    /** `!mayAnswerSeriesSourceQuestions(ctx)` for the reader the view is for. */
+    reserveSeriesFacts?: boolean;
+}
+
+/** The view options for one reader: what of a series source question it is shown, and whether it may answer one. */
+export function questionViewOptionsFor(ctx: Pick<WorkspaceRequestContext, 'permissions'>): QuestionViewOptions {
+    return { withholdSeriesSources: withholdsSeriesSources(ctx), reserveSeriesFacts: !mayAnswerSeriesSourceQuestions(ctx) };
 }
 
 export function questionView(q: QuestionRow, a: AnswerRow | undefined, opts: QuestionViewOptions = {}): QuestionView {
     const view = questionViewOf(q, a);
-    if (!opts.withholdSeriesSources || !isSeriesSourceQuestion(q)) return view;
-    return { ...view, text: '', rationale: null, challengeQuote: null, recommendedAnswer: null, storyFactId: null, seriesSourceWithheld: true };
+    if (!isSeriesSourceQuestion(q)) return view;
+    const reserved = opts.reserveSeriesFacts ? { seriesFactReserved: true as const } : {};
+    if (!opts.withholdSeriesSources) return { ...view, ...reserved };
+    return { ...view, ...reserved, text: '', rationale: null, challengeQuote: null, recommendedAnswer: null, storyFactId: null, seriesSourceWithheld: true };
 }
 
 function questionViewOf(q: QuestionRow, a: AnswerRow | undefined): QuestionView {
