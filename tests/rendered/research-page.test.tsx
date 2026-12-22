@@ -245,6 +245,33 @@ describe('the research page', () => {
         expect(await screen.findByRole('alert')).toHaveTextContent('Queries never carry your book’s text');
     });
 
+    it('a book past the index’s bound is worded as such, never as a quotation to rephrase: saving a brief, running one, and a run refused at its start', async () => {
+        const incomplete = { status: 400, json: { error: { code: 'VALIDATION_ERROR', message: 'x', details: { reason: 'BRIEF_QUOTES_BIBLE', part: 'question', check: 'INDEX_INCOMPLETE' } } } };
+        mockFetch({ [`POST ${API}/briefs`]: incomplete, [`POST ${API}/briefs/b1/runs`]: incomplete });
+        const { unmount } = renderPage({ briefs: [brief({ latestRun: null, status: 'READY' })], initialReview: null });
+        fireEvent.change(screen.getByLabelText(/^Question/), { target: { value: 'q' } });
+        fireEvent.change(screen.getByLabelText(/^What it is for/), { target: { value: 'p' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Save brief' }));
+        const alert = await screen.findByRole('alert');
+        expect(alert).toHaveTextContent('Your book holds more text than a brief can be checked against');
+        expect(alert).not.toHaveTextContent(/rephrase it in your own words/i);
+        // Running the brief is refused the same way (a toast beside the form's alert).
+        fireEvent.click(screen.getByRole('button', { name: 'Run research' }));
+        await waitFor(() => expect(screen.getAllByText(/no brief can be saved or run for it/)).toHaveLength(2));
+        expect(screen.queryByText(/Rephrase it in your own words/)).toBeNull();
+        unmount();
+        // A run refused at its start for the same reason (its check's code rides on the run as `errorCode`).
+        renderPage({ briefs: [brief({ status: 'REFUSED', latestRun: run({ status: 'REFUSED', outcome: 'BRIEF_QUOTES_BIBLE', metrics: { ...run().metrics, searches: 0, fetches: 0, sourcesRead: 0, findingsKept: 0, proposalsKept: 0, egressListed: 0, errorCode: 'INDEX_INCOMPLETE' } }) })], initialReview: null });
+        expect(screen.getByTestId('run-outcome')).toHaveTextContent('Your book holds more text than a brief can be checked against, so nothing was sent');
+        expect(screen.getByTestId('run-outcome')).not.toHaveTextContent(/Rephrase it in your own words/);
+    });
+
+    it('a run refused because its brief quotes the book still asks for a rephrasing', () => {
+        mockFetch({});
+        renderPage({ briefs: [brief({ status: 'REFUSED', latestRun: run({ status: 'REFUSED', outcome: 'BRIEF_QUOTES_BIBLE', metrics: { ...run().metrics, errorCode: 'QUOTES_BOOK_TEXT' } }) })], initialReview: null });
+        expect(screen.getByTestId('run-outcome')).toHaveTextContent('The brief repeats text from your book, so it was not sent. Rephrase it in your own words.');
+    });
+
     function attachFile(file: File) {
         const input = screen.getByTestId('attach-input-b1') as HTMLInputElement;
         Object.defineProperty(input, 'files', { configurable: true, value: [file] });

@@ -6,8 +6,10 @@
  * by the owner's decision 3 (2026-12-22), is one quoting an interview answer (a pick's note too) or a submission
  * material: a material's answer, an item of its newest version the author wrote, a query letter variant's personal
  * line, the workspace's author bio (its answers and its newest version). A brief in the author's own words still
- * passes, so the refusals are not the index refusing everything.
+ * passes, so the refusals are not the index refusing everything. The bio is held against a full member's brief only:
+ * a collaborator is never shown it, so a refusal must not tell them that one exists (A-76).
  */
+import { randomUUID } from 'node:crypto';
 import { prisma } from '@/lib/db';
 import { createBook } from '@/app-layer/usecases/books';
 import { createElement } from '@/app-layer/usecases/bible-elements';
@@ -19,17 +21,25 @@ import { saveStoryMap } from '@/app-layer/usecases/story-maps';
 import { createResearchBrief } from '@/app-layer/usecases/research-briefs';
 import { startInterview } from '@/app-layer/usecases/interviews';
 import { answerQuestion } from '@/app-layer/usecases/interview-answers';
-import { createQueryVariant, editAuthorBio, editMaterial } from '@/app-layer/usecases/materials';
+import { createQueryVariant, editAuthorBio, editMaterial, getAuthorBio } from '@/app-layer/usecases/materials';
+import { createInvite, redeemInvite } from '@/app-layer/usecases/invites';
+import { memberContext } from '@/app-layer/member-context';
 import { AppError } from '@/lib/errors/types';
 import { AnswerRepository } from '@/app-layer/repositories/interview.repository';
 import { BookRepository } from '@/app-layer/repositories/book.repository';
+import { runInWorkspaceContext } from '@/lib/db/rls-middleware';
+import { dispatchResearchRun } from '@/app-layer/usecases/research-briefs';
+import { executeResearchRun } from '@/app-layer/usecases/research-run';
+import { listResearchBriefs } from '@/app-layer/usecases/research-pages';
+import { setFakeApiKey } from '../helpers/fake-anthropic';
+import { MOUNTED_GATE } from '../helpers/research';
 import { BOOK_INDEX_ANSWERS_MAX } from '@/app-layer/usecases/research-common';
 import { INDEX_TEXT_MAX_CHARS } from '@/lib/research/query-egress';
 import { fakeGenerator, fakeQuestion } from '../helpers/fake-question-generator';
 import { stubQuestionEmbedder } from '../helpers/interview';
 import { seedMaterials } from '../helpers/materials';
 import { seedSourceLibrary } from '../helpers/sources';
-import { createAccount, workspaceCtx } from '../helpers/workspaces';
+import { createAccount, uniqueEmail, workspaceCtx } from '../helpers/workspaces';
 
 afterAll(async () => {
     await prisma.$disconnect();
@@ -188,5 +198,82 @@ it('reads the answers only after the bible and the manuscript, and only while th
         expect(n).toBe(BOOK_INDEX_ANSWERS_MAX);
     } finally {
         pages.mockRestore();
+    }
+});
+
+it('holds a full member’s brief to the author bio, and never a collaborator’s, who is not shown it (A-76)', async () => {
+    const owner = workspaceCtx(await createAccount());
+    const bookId = (await createBook(owner, { title: 'The Clock Towers' })).id;
+    await seedMaterials(owner, bookId, MATERIAL_MARK);
+    await editAuthorBio(owner, { baseVersion: 1, items: [{ text: BIO_ITEM }] });
+    await createQueryVariant(owner, bookId, { agentName: 'Agent Ines', personalLine: VARIANT_LINE });
+
+    const email = uniqueEmail('co-author');
+    const account = await createAccount({ email });
+    const { link } = await createInvite(owner, { email, kind: 'CO_AUTHOR', bookIds: [bookId] }, { send: async () => ({ delivered: true }) });
+    await redeemInvite({ requestId: randomUUID(), userId: account.userId }, link.split('#t=')[1]);
+    const membership = await prisma.workspaceMembership.findFirstOrThrow({
+        where: { workspaceId: owner.workspaceId, userId: account.userId },
+        select: { role: true, collaboratorKind: true, bookGrants: { select: { bookId: true } } },
+    });
+    const coAuthor = memberContext({ requestId: randomUUID(), userId: account.userId, workspaceId: owner.workspaceId, workspaceSlug: owner.workspaceSlug }, membership);
+    expect(coAuthor.permissions.workspace.shared).toBe(false);
+    expect(coAuthor.permissions.bible.edit).toBe(true);
+    // The co-author is not shown the bio.
+    await expect(getAuthorBio(coAuthor)).rejects.toMatchObject({ code: 'FORBIDDEN' });
+
+    const quoted = {
+        bioVersionItem: `${BIO_ITEM}`,
+        bioAnswer: `Maren ${MATERIAL_MARK} worked for twenty years as a river engineer: what did they do?`,
+    };
+    for (const question of Object.values(quoted)) {
+        // The OWNER's brief quoting the bio is refused, as before.
+        expect(await refusalOf(owner, bookId, question)).toBe('BRIEF_QUOTES_BIBLE');
+        // The co-author's identical brief is not: a refusal would tell them a bio exists and holds the phrase.
+        expect(await refusalOf(coAuthor, bookId, question)).toBeNull();
+    }
+    // The co-author's briefs are still held to the book's own words and materials, which they are shown.
+    expect(await refusalOf(coAuthor, bookId, `${VARIANT_LINE}`)).toBe('BRIEF_QUOTES_BIBLE');
+});
+
+it('reads only the answer rows that carry words: a pick given with no note adds nothing and counts toward no bound', async () => {
+    const ctx = workspaceCtx(await createAccount());
+    const bookId = (await createBook(ctx, { title: 'The Dye House' })).id;
+    const guild = await createElement(ctx, bookId, { kind: 'FACTION', name: 'The Dyers' });
+    const pick = await startInterview(ctx, bookId, { scope: 'ELEMENT', elementId: guild.id, depth: 2, detail: 3 }, {
+        generator: fakeGenerator({ mutate: (q) => fakeQuestion(q.elementId!, q.targetsFieldKeys[0], ['CHOICE']) }),
+        embedder: stubQuestionEmbedder,
+    });
+    const [bare, noted] = pick.round!.questions.filter((q) => q.kind === 'CHOICE');
+    expect(noted).toBeDefined();
+    await answerQuestion(ctx, bookId, pick.session.id, bare.id, { choice: bare.options![0] });
+    await answerQuestion(ctx, bookId, pick.session.id, noted.id, { choice: noted.options![0], text: PICK_NOTE });
+    const rows = await runInWorkspaceContext(ctx, (db) => AnswerRepository.pageTextsForIndex(db, ctx.workspaceId, bookId, null, 100));
+    expect(rows.map((r) => r.text)).toEqual([PICK_NOTE]);
+});
+
+it('a run refused at its start because the book is past the index’s bound records the check, so the page does not ask for a rephrasing', async () => {
+    const undo = setFakeApiKey();
+    try {
+        const ctx = workspaceCtx(await createAccount());
+        const bookId = (await createBook(ctx, { title: 'The Longest Book' })).id;
+        const brief = await createResearchBrief(ctx, bookId, { question: 'How were mill wages paid in the 1840s?', purpose: 'Research for the book.', depth: 'QUICK' });
+        const { runId } = await dispatchResearchRun(ctx, bookId, brief.id, { gate: MOUNTED_GATE, enqueue: async () => undefined });
+        // The book grows past the index's bound before the run starts (the run's own reads of the book only ask that it stands).
+        const realFind = BookRepository.find;
+        const longLogline = async (...args: Parameters<typeof realFind>) => {
+            const found = await realFind(...args);
+            return found ? { ...found, logline: 'spindle '.repeat(Math.ceil(INDEX_TEXT_MAX_CHARS / 8) + 1) } : found;
+        };
+        const find = jest.spyOn(BookRepository, 'find').mockImplementation(longLogline as unknown as typeof realFind);
+        try {
+            expect(await executeResearchRun({ workspaceId: ctx.workspaceId, runId }, { gate: MOUNTED_GATE })).toEqual({ ran: true, outcome: 'BRIEF_QUOTES_BIBLE' });
+        } finally {
+            find.mockRestore();
+        }
+        const { briefs } = await listResearchBriefs(ctx, bookId);
+        expect(briefs[0].latestRun).toMatchObject({ outcome: 'BRIEF_QUOTES_BIBLE', metrics: { errorCode: 'INDEX_INCOMPLETE' } });
+    } finally {
+        undo();
     }
 });

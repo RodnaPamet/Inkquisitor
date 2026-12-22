@@ -144,8 +144,9 @@ export type ComboboxProps<
         emptyState?: ReactNode;
         /**
          * A line below the results, outside the listbox (it is no option): what a list the caller cut says about
-         * itself, such as "more match: keep typing". Announced politely when it appears and when it changes: its
-         * status region is there, empty, whenever the list is open.
+         * itself, such as "more match: keep typing". Announced politely: its status region mounts EMPTY with the open
+         * list and takes the footer only `FOOTER_ANNOUNCE_DELAY_MS` later (a footer already set when the list opens
+         * included), then follows it as it appears, changes and goes.
          */
         footer?: ReactNode;
         createLabel?: (search: string) => ReactNode;
@@ -753,20 +754,7 @@ export function Combobox<
                                     )}
                                 </Command.List>
                             </ScrollContainer>
-                            {/* The live region is mounted with the open list and filled only when there is a
-                                footer, so a screen reader announces the footer's first appearance too: a status
-                                region that arrives together with its text is often not announced at all. */}
-                            <div
-                                className={
-                                    footer
-                                        ? 'border-border-subtle text-content-muted border-t px-3 py-2 text-xs'
-                                        : undefined
-                                }
-                                role="status"
-                                data-combobox-footer
-                            >
-                                {footer ?? null}
-                            </div>
+                            <ComboboxFooter footer={footer} />
                             {onCreate && !multiple && (
                                 <div className="border-border-subtle bg-bg-default rounded-b-lg border-t p-1">
                                     {createOptionItem}
@@ -914,3 +902,32 @@ const Empty = forwardRef<HTMLDivElement, HTMLProps<HTMLDivElement>>(
     },
 );
 Empty.displayName = "ComboboxEmpty";
+
+/**
+ * How long after the list opens the footer enters its status region. A status region that arrives together with its
+ * text is often not announced at all, and a screen reader needs a moment to start watching one that is new.
+ */
+const FOOTER_ANNOUNCE_DELAY_MS = 100;
+
+/**
+ * The footer's polite status region. It mounts with the open list EMPTY, and the footer enters it one moment later
+ * (`FOOTER_ANNOUNCE_DELAY_MS`), so a footer already set when the list opens is announced as one that appears later
+ * is. It unmounts with the list, so every opening starts empty again.
+ */
+function ComboboxFooter({ footer }: { footer?: ReactNode }) {
+    const [ready, setReady] = useState(false);
+    useEffect(() => {
+        const timer = setTimeout(() => setReady(true), FOOTER_ANNOUNCE_DELAY_MS);
+        return () => clearTimeout(timer);
+    }, []);
+    const shown = ready && footer ? footer : null;
+    return (
+        <div
+            className={shown ? 'border-border-subtle text-content-muted border-t px-3 py-2 text-xs' : undefined}
+            role="status"
+            data-combobox-footer
+        >
+            {shown}
+        </div>
+    );
+}

@@ -22,6 +22,15 @@
  * and newest version). Decrypted inside the workspace's context, held in
  * memory for the request or the run, and never stored or logged.
  *
+ * THE BIO IS READ ONLY FOR A FULL MEMBER (`workspace.shared`). It is the
+ * workspace's, not a book's, and a collaborator is shown neither the bio nor
+ * whether one exists (A-76, Phase 7.3's D46): if a co-author's brief were held
+ * to it, a refusal would tell them that a bio exists and holds the phrase. A
+ * collaborator cannot quote what the product never shows them, so their briefs
+ * are checked against the book's text and the book's materials alone. A run
+ * reads with its requester's context (`memberContext`), so the same holds when
+ * it runs.
+ *
  * THE BOUND is unchanged: past any read's bound (`BOOK_INDEX_ELEMENTS_MAX`
  * elements, `BOOK_INDEX_RELATIONS_MAX` relations, `MANUSCRIPT_INDEX_SCENES_MAX`
  * scenes, `BOOK_INDEX_ANSWERS_MAX` answers and the bounds below) or the
@@ -122,8 +131,9 @@ export const BOOK_INDEX_THREADS_MAX = 2 * THREADS_PER_BOOK_MAX;
 /** A book's overrides of series facts indexed at most. */
 export const BOOK_INDEX_OVERRIDES_MAX = 10_000;
 /**
- * A book's ANSWERED answer rows indexed at most (owner decision 3, 2026-12-22); past it the index is incomplete (fail
- * closed). Far past what the character bound lets through at any realistic answer length: the characters bind first.
+ * A book's ANSWERED answer rows that carry words (a text, or a pick's note) indexed at most (owner decision 3,
+ * 2026-12-22); past it the index is incomplete (fail closed). A pick or a scale given with no note is not read and does
+ * not count. Far past what the character bound lets through at any realistic answer length: the characters bind first.
  */
 export const BOOK_INDEX_ANSWERS_MAX = 50_000;
 /** Answer rows one statement reads (their text decrypted). */
@@ -255,8 +265,9 @@ async function readAuthorWords(db: PrismaTx, ctx: WorkspaceRequestContext, bookI
     const variants = await QueryLetterVariantRepository.list(db, ctx.workspaceId, bookId, BOOK_INDEX_VARIANTS_MAX + 1);
     for (const v of variants.slice(0, BOOK_INDEX_VARIANTS_MAX)) add(v.personalLine);
     if (variants.length > BOOK_INDEX_VARIANTS_MAX) return { cut: true };
-    if (full()) return { cut: false };
-    // The workspace's author bio, a submission material too: its latest answers and newest version.
+    // The workspace's author bio, a submission material too: its latest answers and newest version. Read only for a
+    // full member (`workspace.shared`): a collaborator is never shown the bio, nor told by a refusal that one exists.
+    if (full() || !ctx.permissions.workspace.shared) return { cut: false };
     for (const a of await AuthorBioAnswerRepository.latest(db, ctx.workspaceId)) add(a.text);
     const bio = await AuthorBioVersionRepository.latest(db, ctx.workspaceId);
     if (bio) for (const item of decodeMaterialContent('AUTHOR_BIO', bio.content)) add(item.text);
@@ -276,12 +287,22 @@ function storedValueText(def: FieldDef | undefined, value: FieldValue): string {
     return def ? valueAsText(def, value) : Array.isArray(value) ? value.join('\n') : String(value);
 }
 
-/** Refuse a brief whose question, purpose or a URL quotes the book's stored text (D9): 422 BRIEF_QUOTES_BIBLE, naming which part. */
+/**
+ * Refuse a brief whose question, purpose or a URL quotes the book's stored text (D9): 422 BRIEF_QUOTES_BIBLE, naming
+ * which part and the check (`check`). A book past the index's bound (`check: INDEX_INCOMPLETE`) refuses every brief,
+ * whatever it says, so its message says that rather than asking for a rephrasing that cannot help; the page words it
+ * from `check` too.
+ */
 export function assertBriefLeavesNoBookText(brief: { question: string; purpose: string; urls: readonly string[] }, index: BookTextIndex): void {
     const parts: Array<[string, string]> = [['question', brief.question], ['purpose', brief.purpose], ...brief.urls.map((u, i) => [`url.${i + 1}`, u] as [string, string])];
     for (const [part, text] of parts) {
         const refusal = outgoingTextRefusal(text, index);
-        if (refusal) throw new ValidationError('The brief repeats text from your book; research queries never carry it. Rephrase it in your own words.', { reason: 'BRIEF_QUOTES_BIBLE', part, check: refusal });
+        if (!refusal) continue;
+        const message =
+            refusal === 'INDEX_INCOMPLETE'
+                ? 'This book holds more text than a brief can be checked against, so no brief can be sent from it; rephrasing will not change that.'
+                : 'The brief repeats text from your book; research queries never carry it. Rephrase it in your own words.';
+        throw new ValidationError(message, { reason: 'BRIEF_QUOTES_BIBLE', part, check: refusal });
     }
 }
 

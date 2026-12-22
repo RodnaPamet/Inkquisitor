@@ -80,15 +80,31 @@ export interface ResearchPageProps {
 
 const live = (r: RunView | null) => r !== null && (r.status === 'QUEUED' || r.status === 'RUNNING');
 
+/**
+ * The egress check that refused a brief (`details.check`), when it was the index's bound: a book past it refuses EVERY
+ * brief (`INDEX_INCOMPLETE`), so it is worded on its own rather than as a quotation the author could rephrase.
+ */
+function briefRefusalKey(err: unknown): string | null {
+    if (!(err instanceof BibleApiError)) return null;
+    if (err.reason === 'BRIEF_QUOTES_BIBLE' && (err.details as { check?: unknown } | null)?.check === 'INDEX_INCOMPLETE') return 'BRIEF_INDEX_INCOMPLETE';
+    return err.reason;
+}
+
 function useErrorText() {
     const t = useTranslations('research.errors');
     return useCallback(
         (err: unknown) => {
-            const reason = err instanceof BibleApiError ? err.reason : null;
+            const reason = briefRefusalKey(err);
             return reason && t.has(reason) ? t(reason) : t('generic');
         },
         [t],
     );
+}
+
+/** A finished run's outcome as the page words it (7.H-a's declined model; a brief refused by the index's bound). */
+function runOutcomeKey(run: RunView): string | null {
+    if (run.outcome === 'BRIEF_QUOTES_BIBLE' && run.metrics.errorCode === 'INDEX_INCOMPLETE') return 'outcome.BRIEF_INDEX_INCOMPLETE';
+    return run.outcome ? `outcome.${run.outcome}` : null;
 }
 
 function statusVariant(status: string): 'info' | 'success' | 'neutral' | 'warning' {
@@ -302,7 +318,7 @@ function RunSummary({ run, progress }: { run: RunView; progress: RunView['progre
                 <>
                     <p className="text-sm text-content-default" data-testid="run-outcome">
                         {/* Phase 7.H-a: a run the model DECLINED says so plainly (its outcome alone reads as an outage). */}
-                        {run.outcome === 'PROVIDER_FAILURE' && isModelRefusal(run.metrics.errorCode) ? tAi('modelRefused') : run.outcome ? t(`outcome.${run.outcome}`) : t(`status.${run.status}`)}
+                        {run.outcome === 'PROVIDER_FAILURE' && isModelRefusal(run.metrics.errorCode) ? tAi('modelRefused') : t(runOutcomeKey(run) ?? `status.${run.status}`)}
                     </p>
                     <p className="text-xs text-content-muted">
                         {t('counts', { searches: run.metrics.searches, fetches: run.metrics.fetches, sources: run.metrics.sourcesRead, findings: run.metrics.findingsKept, proposals: run.metrics.proposalsKept })}

@@ -1297,7 +1297,7 @@
             "ALL_REFUSED": "Findings were drafted, but every one was refused because its quote could not be found in its source or a sentence was not supported. Nothing unverified is shown.",
             "BUDGET_SPENT": "The depth's budget was spent before anything could be read. Try a deeper run or a narrower question.",
             "GUARD_REFUSED": "The safety check refused to send or use the text. Nothing was kept.",
-            "QUERY_REFUSED": "A search query quoted text from your book, so the run stopped. Queries never carry bible text.",
+            "QUERY_REFUSED": "A search query quoted text from your book, so the run stopped. Queries never carry your book’s text.",
             "TIMEOUT": "The model took too long to answer. Run the brief again.",
             "ABORTED": "The run was cancelled.",
             "PROVIDER_FAILURE": "The model provider could not complete the research. Run the brief again.",
@@ -1310,6 +1310,7 @@
             "AI_UNAVAILABLE": "AI features are not available right now.",
             "RESEARCH_NOT_EVALUATED": "Research is not available in this deployment yet.",
             "BRIEF_QUOTES_BIBLE": "The brief repeats text from your book, so it was not sent. Rephrase it in your own words.",
+            "BRIEF_INDEX_INCOMPLETE": "Your book holds more text than a brief can be checked against, so nothing was sent. Rephrasing the brief will not change that: no brief can be run for this book.",
             "REQUESTER_NOT_PERMITTED": "The person who started this run may no longer edit the bible.",
             "BOOK_DELETED": "The book was deleted before this run started, so nothing was sent. Run the brief again once the book is restored."
         },
@@ -1364,6 +1365,7 @@
         "errors": {
             "generic": "That did not work. Try again.",
             "BRIEF_QUOTES_BIBLE": "The brief repeats text from your book. Queries never carry your book’s text: rephrase it in your own words.",
+            "BRIEF_INDEX_INCOMPLETE": "Your book holds more text than a brief can be checked against, so no brief can be saved or run for it. Rephrasing will not change that.",
             "BRIEF_EMPTY": "Write the question and what it is for in words.",
             "SCOPE_ELEMENT_NOT_IN_BOOK": "One of the chosen entries is no longer in this book.",
             "URL_INVALID": "Each URL must start with http:// or https://.",

@@ -12,6 +12,8 @@
  * submission materials (their answers and drafts, the query letter variants' personal lines, the workspace's author
  * bio) are indexed; other people's words (comments, a collaborator's question) and the source library's third-party
  * text are not. `DELIBERATELY_EXCLUDED` names those, so neither can drift into the index, or out of this file, unseen.
+ * The author bio is INDEXED for a full member only (`workspace.shared`): a collaborator is never shown the bio, so their
+ * brief is not held to it, or a refusal would tell them that one exists and what it says (A-76).
  */
 import { ENCRYPTED_FIELDS } from '@/lib/security/encrypted-fields';
 

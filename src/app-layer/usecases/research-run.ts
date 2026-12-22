@@ -227,8 +227,11 @@ export async function executeResearchRun(payload: { workspaceId: string; runId: 
     }
     const urls = decodeSourceUrls(read.brief.sourceUrls);
     for (const text of [read.brief.question, read.brief.purpose, ...urls]) {
-        if (outgoingTextRefusal(text, read.book.index)) {
-            await finish(ctx, ref, 'BRIEF_QUOTES_BIBLE', {});
+        const refusal = outgoingTextRefusal(text, read.book.index);
+        if (refusal) {
+            // The check's code rides on the run (`errorCode`): a book past the index's bound (INDEX_INCOMPLETE) refuses
+            // every brief, and the page says so rather than asking for a rephrasing that cannot help.
+            await finish(ctx, ref, 'BRIEF_QUOTES_BIBLE', { errorCode: refusal });
             return { ran: true, outcome: 'BRIEF_QUOTES_BIBLE' };
         }
     }
