@@ -33,6 +33,20 @@ describe('jest.config.js and .claude/ (#103)', () => {
 
     it('the source scans leave .claude/ out too: git ignores it, and they read their population from git', () => {
         const out = execFileSync('git', ['check-ignore', '--no-index', '-v', '.claude/worktrees/abc123/tests/unit/a.test.ts'], { cwd: ROOT, encoding: 'utf8' });
-        expect(out).toMatch(/^\.gitignore:\d+:\.claude\/\t/);
+        expect(out).toMatch(/^\.gitignore:\d+:\.claude\/\*\t/);
+    });
+
+    it('but the skills are source: git keeps .claude/skills/ while it ignores the rest of .claude/', () => {
+        const kept = (p: string) => {
+            try {
+                execFileSync('git', ['check-ignore', '--no-index', '-q', p], { cwd: ROOT });
+                return false;
+            } catch {
+                return true;
+            }
+        };
+        expect(kept('.claude/skills/steward/SKILL.md')).toBe(true);
+        expect(kept('.claude/worktrees/abc123/.claude/skills/steward/SKILL.md')).toBe(false);
+        expect(kept('.claude/settings.local.json')).toBe(false);
     });
 });
