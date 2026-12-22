@@ -32,13 +32,16 @@ import { seedMaterials } from '../helpers/materials';
 import { createShareLink, listShareLinks, openShareLink, revokeShareLink, shareTokenHash } from '@/app-layer/usecases/share-links';
 import { recordPresence } from '@/app-layer/usecases/presence';
 import { listMembers } from '@/app-layer/usecases/members';
-import { dispatchIngestion, listBookSources, listSeriesSources, removeSource, uploadSource } from '@/app-layer/usecases/source-library';
-import { decideFact, listSeriesFacts } from '@/app-layer/usecases/source-facts';
+import { dispatchIngestion, listBookSources, listSeriesSources, removeSource, setSeriesOptIn, uploadSource } from '@/app-layer/usecases/source-library';
+import { bulkConfirmFacts, decideFact, listBookFacts, listSeriesFacts } from '@/app-layer/usecases/source-facts';
+import { signViewToken } from '@/lib/sources/view-token';
+import { answerQuestion } from '@/app-layer/usecases/interview-answers';
+import { SOURCE_YES } from '@/lib/interview/generators/wording';
 import { getSource } from '@/app-layer/usecases/source-library';
 import { CLEAN_SCAN, ingestText } from '../helpers/sources';
 import { startWorkspaceExport } from '@/app-layer/usecases/workspace-export';
 import { getAuthorBio } from '@/app-layer/usecases/materials';
-import { closeRound, getInterview, nextRound, startInterview } from '@/app-layer/usecases/interviews';
+import { closeRound, getInterview, nextRound, startInterview, stopInterview } from '@/app-layer/usecases/interviews';
 import { createSampleBook } from '@/app-layer/usecases/onboarding';
 import { saveStoryMap } from '@/app-layer/usecases/story-maps';
 import { COLLABORATOR_ROLE, type CollaboratorKind } from '@/lib/collaboration/vocabulary';
@@ -310,6 +313,76 @@ describe('the series library (D46 answer 12)', () => {
             expect((await listBookSources(ctx, bookId)).series).toEqual([]);
         }
     });
+
+    it('a co-author never decides a series fact its book draws on: not in bulk, not from an interview it starts or closes', async () => {
+        const owner = workspaceCtx(await createAccount());
+        const bookId = (await createBook(owner, { title: 'Series decisions' })).id;
+        const mara = (await createElement(owner, bookId, { kind: 'CHARACTER', name: 'Mara' })).id;
+        const seriesSourceId = await ingestText(owner, { kind: 'series' }, 'Book one. Mara wants to leave the guild for good.', 'book-one.txt');
+        await setSeriesOptIn(owner, bookId, seriesSourceId, true);
+        const co = await inviteAndAccept(owner, 'CO_AUTHOR', [bookId]);
+        const statusOfFact = (id: string) => prisma.storyFact.findUniqueOrThrow({ where: { id }, select: { status: true, decidedById: true, decidedByAnswerId: true } });
+
+        // The co-author's view of the book reads the series fact, and neither offers it nor gives it the decision.
+        const page = await listBookFacts(co, bookId);
+        const fact = page.facts.find((f) => f.provenance.scope === 'SERIES' && f.predicate === 'WANT')!;
+        expect(fact).toMatchObject({ status: 'PENDING', decidable: false });
+        expect(page.offered.ids).not.toContain(fact.id);
+        expect((await listBookFacts(owner, bookId)).facts.find((f) => f.id === fact.id)).toMatchObject({ decidable: true });
+        // A bulk confirm naming it under a token that did offer it (issued before the view stopped offering it) confirms nothing.
+        const view = { kind: 'book' as const, bookId };
+        const issuedAt = Date.now();
+        const token = signViewToken({ workspaceId: co.workspaceId, userId: co.userId, view, offeredIds: [fact.id], issuedAt });
+        expect(await bulkConfirmFacts(co, { view, offeredIds: [fact.id], issuedAt, token, factIds: [fact.id] })).toEqual({ confirmed: 0, skipped: 1 });
+        expect(await statusOfFact(fact.id)).toEqual({ status: 'PENDING', decidedById: null, decidedByAnswerId: null });
+
+        const deps = { generator: fakeGenerator(), embedder: stubQuestionEmbedder };
+        // An interview the co-author starts asks it nothing about the series fact: its answer could decide nothing.
+        const coView = await startInterview(co, bookId, { scope: 'ELEMENT', elementId: mara, depth: 2, detail: 3 }, deps);
+        expect(coView.round!.questions.filter((q) => q.storyFactId === fact.id)).toEqual([]);
+        await stopInterview(co, bookId, coView.session.id);
+
+        // The owner's interview asks it; the owner answers yes and the co-author closes the round: the fact stays pending.
+        const ownerView = await startInterview(owner, bookId, { scope: 'ELEMENT', elementId: mara, depth: 2, detail: 3 }, deps);
+        const q = ownerView.round!.questions.find((x) => x.storyFactId === fact.id)!;
+        expect(q).toMatchObject({ generator: 'SOURCES', angle: 'SERIES' });
+        await answerQuestion(owner, bookId, ownerView.session.id, q.id, { choice: SOURCE_YES });
+        await closeRound(co, bookId, ownerView.session.id, String(ownerView.round!.number), { skipUnanswered: true });
+        expect(await statusOfFact(fact.id)).toEqual({ status: 'PENDING', decidedById: null, decidedByAnswerId: null });
+        expect(await prisma.auditLog.count({ where: { action: 'STORY_FACT_DECIDED', entityId: fact.id } })).toBe(0);
+    }, 60_000);
+
+    it('an interview\'s series source question keeps the source\'s words from an editor collaborator and a beta reader', async () => {
+        const owner = workspaceCtx(await createAccount());
+        const bookId = (await createBook(owner, { title: 'Series transcript' })).id;
+        const mara = (await createElement(owner, bookId, { kind: 'CHARACTER', name: 'Mara' })).id;
+        await ingestText(owner, { kind: 'book', bookId }, 'Mara never learned to swim in the bay.', 'draft-wqxz.txt');
+        const seriesSourceId = await ingestText(owner, { kind: 'series' }, 'Book one. Mara wants to leave the guild for good.', 'series-qvzk.txt');
+        await setSeriesOptIn(owner, bookId, seriesSourceId, true);
+        const started = await startInterview(owner, bookId, { scope: 'ELEMENT', elementId: mara, depth: 2, detail: 3 }, { generator: fakeGenerator(), embedder: stubQuestionEmbedder });
+        const series = started.round!.questions.find((q) => q.generator === 'SOURCES' && q.angle === 'SERIES')!;
+        const own = started.round!.questions.find((q) => q.generator === 'SOURCES' && q.angle !== 'SERIES')!;
+        expect(series.text).toContain('series-qvzk.txt');
+        expect(own.text).toContain('draft-wqxz.txt');
+        await answerQuestion(owner, bookId, started.session.id, series.id, { choice: SOURCE_YES });
+
+        for (const kind of ['EDITOR', 'BETA_READER'] as const) {
+            const ctx = await inviteAndAccept(owner, kind, [bookId]);
+            const view = await getInterview(ctx, bookId, started.session.id);
+            const shown = view.round!.questions.find((q) => q.id === series.id)!;
+            expect(shown).toMatchObject({ text: '', storyFactId: null, seriesSourceWithheld: true, generator: 'SOURCES', angle: 'SERIES', options: series.options });
+            expect(shown.answer).toMatchObject({ status: 'ANSWERED', choice: SOURCE_YES });
+            // The book's own source is the book's, and reads as it is.
+            expect(view.round!.questions.find((q) => q.id === own.id)).toMatchObject({ text: own.text });
+            const wire = JSON.stringify(view);
+            expect(wire).not.toContain('series-qvzk');
+            expect(wire).not.toContain('leave the guild');
+        }
+        // A co-author reads the series library, and the question as asked.
+        const co = await inviteAndAccept(owner, 'CO_AUTHOR', [bookId]);
+        expect((await getInterview(co, bookId, started.session.id)).round!.questions.find((q) => q.id === series.id)).toMatchObject({ text: series.text, storyFactId: series.storyFactId });
+        expect((await getInterview(owner, bookId, started.session.id)).round!.questions.find((q) => q.id === series.id)!.seriesSourceWithheld).toBeUndefined();
+    }, 60_000);
 });
 
 describe('the bible\'s bundle and PDF (D46 answer 11; review HIGH 1)', () => {

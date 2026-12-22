@@ -128,12 +128,13 @@ function FactCard({ fact, canEdit, inherited, onDecide, onOverride }: { fact: Fa
             ) : null}
             {canEdit ? (
                 <div className="flex flex-wrap gap-tight">
-                    {fact.status !== 'CONFIRMED' ? (
+                    {/* D46 answer 12: a series fact is decided by a full member only; a co-author reads it (and may override it for its book). */}
+                    {fact.decidable && fact.status !== 'CONFIRMED' ? (
                         <Button type="button" variant="primary" icon={<Check className="size-4" />} onClick={() => onDecide(fact, 'CONFIRM')} data-testid="fact-confirm">
                             {t('confirm')}
                         </Button>
                     ) : null}
-                    {fact.status !== 'REJECTED' ? (
+                    {fact.decidable && fact.status !== 'REJECTED' ? (
                         <Button type="button" variant="secondary" icon={<X className="size-4" />} onClick={() => onDecide(fact, 'REJECT')} data-testid="fact-reject">
                             {t('reject')}
                         </Button>

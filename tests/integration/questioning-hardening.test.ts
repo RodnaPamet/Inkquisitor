@@ -166,6 +166,31 @@ describe('a pair question answered "decide later" (#66 item 5)', () => {
     }, 60_000);
 });
 
+describe('a pair is one subject whatever the scope orders it by (A-18)', () => {
+    it('an angle answered in a KIND session (creation order) is not asked again in a SELECTION (name order)', async () => {
+        const { ctx, bookId } = await fresh('Two Orders');
+        // Created Wren then Ida: a KIND session reads them by creation, a SELECTION by name (Ida first).
+        const wren = (await createElement(ctx, bookId, { kind: 'CHARACTER', name: 'Wren Holt' })).id;
+        const ida = (await createElement(ctx, bookId, { kind: 'CHARACTER', name: 'Ida Marsh' })).id;
+        const deps = { generator: fakeGenerator(), embedder };
+        const pairsOnly = { generatorsOff: ['FRONTIER', 'LADDER', 'SOURCES', 'CONTINUITY'] as string[] };
+        const first = await startInterview(ctx, bookId, { scope: 'KIND', kind: 'CHARACTER', depth: 2, detail: 3, ...pairsOnly }, deps);
+        const collide = first.round!.questions.find((q) => q.generator === 'RELATIONS' && q.angle === 'COLLIDE')!;
+        expect(collide).toBeDefined();
+        await answerQuestion(ctx, bookId, first.session.id, collide.id, { text: 'They collide over the weir: Wren would open it, Ida would keep it shut.' });
+        await closeRound(ctx, bookId, first.session.id, String(first.round!.number), { skipUnanswered: true });
+
+        const second = await startInterview(ctx, bookId, { scope: 'SELECTION', elementIds: [ida, wren], relationIds: [], depth: 2, detail: 3, ...pairsOnly }, deps);
+        const asked = second.round?.questions ?? [];
+        expect(asked.filter((q) => q.angle === 'COLLIDE')).toEqual([]);
+        // Every pair question the book holds names the pair the same way round: its elements in id order.
+        const [low, high] = [wren, ida].sort();
+        const rows = await prisma.question.findMany({ where: { bookId, generator: 'RELATIONS' }, select: { elementId: true, pairElementId: true }, take: 20 });
+        expect(rows.length).toBeGreaterThan(1);
+        expect(rows.every((r) => r.elementId === low && r.pairElementId === high)).toBe(true);
+    }, 60_000);
+});
+
 describe('the ladder’s history read (#66 item 6)', () => {
     it('is paged, so an answered layer past the first page is still held; past its ceiling the cut is named and the ladder asks nothing', async () => {
         const { ctx, bookId } = await fresh('Deep');

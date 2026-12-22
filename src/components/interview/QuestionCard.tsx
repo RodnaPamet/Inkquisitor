@@ -342,7 +342,12 @@ export const QuestionCard = forwardRef<QuestionCardHandle, QuestionCardProps>(fu
                 <span className="ml-auto">{statusBadge}</span>
             </div>
             <p className="text-xs text-content-muted">{about}</p>
-            {q.kind === 'SCENARIO' ? (
+            {q.seriesSourceWithheld ? (
+                // Phase 7.3 (D46 answer 12): a reader who reaches no series source is not shown its words.
+                <p id={headingId} className="text-base italic text-content-muted" data-testid="series-source-withheld">
+                    {t('seriesFactWithheld')}
+                </p>
+            ) : q.kind === 'SCENARIO' ? (
                 <blockquote id={headingId} className="whitespace-pre-wrap border-l-2 border-border-default pl-3 text-base text-content-emphasis">
                     {q.text}
                 </blockquote>

@@ -101,6 +101,7 @@ import {
     SESSION_ROUNDS_READ,
     SCOPE_ELEMENTS_MAX,
     SCOPE_RELATIONS_MAX,
+    withholdsSeriesSources,
     type InterviewView,
     type SessionSummaryView,
 } from './interview-state';
@@ -121,7 +122,9 @@ function assertNotEnded(session: SessionRow): void {
 async function viewOf(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, sessionId: string): Promise<InterviewView> {
     const session = await requireSession(db, ctx, bookId, sessionId);
     const state = await loadInterviewState(db, ctx, session);
-    return interviewView(session, state);
+    // Phase 7.3 (D46 answer 12): an editor collaborator or a beta reader reads the book's interviews, never a series
+    // source's words in them.
+    return interviewView(session, state, { withholdSeriesSources: withholdsSeriesSources(ctx) });
 }
 
 /** A stale flag a grill session may start from: the book's, OPEN, not yet cleared by a save, about `elementId`. */

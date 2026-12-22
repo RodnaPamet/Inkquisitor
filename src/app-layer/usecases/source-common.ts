@@ -13,8 +13,9 @@
  * a CO-AUTHOR also READS the series library (`series.view`) — its sources, its
  * facts, and the series sources its books draw on — and never changes it: every
  * write to a series source asks `assertSeriesWritable` (`workspace.shared`, a
- * full member's). An editor collaborator and a beta reader reach no series
- * source at all (404).
+ * full member's), and a decision made in bulk or from an interview reaches only
+ * the sources `decidableSourceIds` names. An editor collaborator and a beta
+ * reader reach no series source at all (404).
  */
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { BookRepository } from '@/app-layer/repositories/book.repository';
@@ -64,6 +65,24 @@ export async function assertSourceWritable(db: PrismaTx, ctx: WorkspaceRequestCo
  */
 export async function assertSeriesWritable(ctx: WorkspaceRequestContext, source: Pick<SourceRow, 'library'>): Promise<void> {
     if (source.library.scope === 'SERIES') await assertPermission(ctx, 'workspace.shared');
+}
+
+/**
+ * The same rule as `assertSeriesWritable`, asked as a value where a refusal only leaves the series sources out of a set
+ * (no audit row): whether this caller may change the series library (`workspace.shared`, a full member's).
+ */
+export function mayChangeSeries(ctx: WorkspaceRequestContext): boolean {
+    return ctx.permissions.workspace.shared;
+}
+
+/**
+ * The sources of a book's set whose facts this caller may DECIDE (confirm, reject; from the Facts page in bulk or from
+ * an interview's source question): the book's own library's, and the series sources only for a full member (D46
+ * answer 12). A co-author draws on the series sources and reads their facts, but a decision on one is the series
+ * library's, made for every book that draws on it, so it is left out here rather than written.
+ */
+export function decidableSourceIds(ctx: WorkspaceRequestContext, set: BookSourceSet): string[] {
+    return mayChangeSeries(ctx) ? [...set.bookSourceIds, ...set.seriesSourceIds] : [...set.bookSourceIds];
 }
 
 export interface BookSourceSet {

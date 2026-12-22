@@ -636,6 +636,12 @@ export interface QuestionView {
     editorAsked: boolean;
     angle: string | null;
     storyFactId: string | null;
+    /**
+     * Phase 7.3 (D46 answer 12): a series source question shown to a reader who reaches no series source (an editor
+     * collaborator, a beta reader). Its text (the source's file name and words) and its fact are withheld; the question,
+     * its options and its answer stand. Absent otherwise.
+     */
+    seriesSourceWithheld?: true;
     answer: {
         revision: number;
         status: AnswerStatus;
@@ -646,7 +652,32 @@ export interface QuestionView {
     } | null;
 }
 
-export function questionView(q: QuestionRow, a: AnswerRow | undefined): QuestionView {
+/**
+ * Phase 7.3 (D46 answer 12): whether a reader is kept from a series source's words in an interview. A series SOURCES
+ * question quotes its series source verbatim and names its file; a collaborator without `series.view` reaches no
+ * series source anywhere else (`requireSource` and `bookSourceSet` answer it nothing), so it is not shown one here.
+ */
+export function withholdsSeriesSources(ctx: Pick<WorkspaceRequestContext, 'permissions'>): boolean {
+    return !ctx.permissions.series.view;
+}
+
+/** A question asked about a series source's fact (owner decision 2026-11-26, B): its text quotes that source. */
+export function isSeriesSourceQuestion(q: Pick<QuestionRow, 'generator' | 'angle'>): boolean {
+    return q.generator === 'SOURCES' && q.angle === 'SERIES';
+}
+
+export interface QuestionViewOptions {
+    /** `withholdsSeriesSources(ctx)` for the reader the view is for. */
+    withholdSeriesSources?: boolean;
+}
+
+export function questionView(q: QuestionRow, a: AnswerRow | undefined, opts: QuestionViewOptions = {}): QuestionView {
+    const view = questionViewOf(q, a);
+    if (!opts.withholdSeriesSources || !isSeriesSourceQuestion(q)) return view;
+    return { ...view, text: '', rationale: null, challengeQuote: null, recommendedAnswer: null, storyFactId: null, seriesSourceWithheld: true };
+}
+
+function questionViewOf(q: QuestionRow, a: AnswerRow | undefined): QuestionView {
     return {
         id: q.id,
         position: q.position,
@@ -788,7 +819,7 @@ export function askedInOrder(questions: readonly QuestionRow[]): QuestionRow[] {
         .map((x) => x.q);
 }
 
-export function interviewView(session: SessionRow, state: Pick<InterviewState, 'questions' | 'latest' | 'rounds' | 'scopeTruncated'>): InterviewView {
+export function interviewView(session: SessionRow, state: Pick<InterviewState, 'questions' | 'latest' | 'rounds' | 'scopeTruncated'>, opts: QuestionViewOptions = {}): InterviewView {
     const round = [...state.rounds].reverse().find((r) => r.status === 'OPEN' || r.status === 'CLOSED') ?? null;
     const generating = [...state.rounds].reverse().find((r) => r.status === 'GENERATING') ?? null;
     const asked = state.questions.filter((q) => q.supersededAt === null);
@@ -800,7 +831,7 @@ export function interviewView(session: SessionRow, state: Pick<InterviewState, '
                   id: round.id,
                   number: round.number,
                   status: round.status,
-                  questions: askedInOrder(state.questions.filter((q) => q.roundId === round.id)).map((q) => questionView(q, state.latest.get(q.id))),
+                  questions: askedInOrder(state.questions.filter((q) => q.roundId === round.id)).map((q) => questionView(q, state.latest.get(q.id), opts)),
               }
             : null,
         generatingRound: generating ? generating.number : null,

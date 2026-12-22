@@ -480,10 +480,21 @@ export const StoryFactRepository = {
      * The decided facts of a source (a re-upload's carry-over). A fact the author INVALIDATED (4.1: `supersededAt`, a
      * proposal decided) is not among them: its CONFIRMED status is the decision the author has since withdrawn, and
      * carrying it would bring the claim back live in the next version with nobody deciding (rule 1). The same claim
-     * in the new version is PENDING, for the author to decide again.
+     * in the new version is PENDING, for the author to decide again. A page at a time, in (chunk, position, id) order:
+     * `after` is the last row of the page before (A-46: the caller reads every one).
      */
-    async listDecidedForSource(db: Db, workspaceId: string, sourceId: string, take: number): Promise<StoryFactRow[]> {
-        return sourceFacts(await db.storyFact.findMany({ where: { workspaceId, sourceId, ...SOURCE_KIND, status: { in: ['CONFIRMED', 'REJECTED'] }, supersededAt: null }, orderBy: [{ chunkId: 'asc' }, { position: 'asc' }], take, select: FACT_SELECT }));
+    async listDecidedForSource(db: Db, workspaceId: string, sourceId: string, take: number, after?: { chunkId: string; position: number; id: string }): Promise<StoryFactRow[]> {
+        const page: Prisma.StoryFactWhereInput = after
+            ? { OR: [{ chunkId: { gt: after.chunkId } }, { chunkId: after.chunkId, position: { gt: after.position } }, { chunkId: after.chunkId, position: after.position, id: { gt: after.id } }] }
+            : {};
+        return sourceFacts(
+            await db.storyFact.findMany({
+                where: { workspaceId, sourceId, ...SOURCE_KIND, status: { in: ['CONFIRMED', 'REJECTED'] }, supersededAt: null, ...page },
+                orderBy: [{ chunkId: 'asc' }, { position: 'asc' }, { id: 'asc' }],
+                take,
+                select: FACT_SELECT,
+            }),
+        );
     },
     /** The confirmed facts of these sources (the frontier's check and the retriever). */
     async listConfirmed(db: Db, workspaceId: string, sourceIds: readonly string[], take: number): Promise<StoryFactRow[]> {

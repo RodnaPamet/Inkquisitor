@@ -56,6 +56,8 @@ export const SOURCE_OUTCOMES = [
     'NOT_EVALUATED',
     /** The person who started it may no longer edit the bible. */
     'REQUESTER_NOT_PERMITTED',
+    /** Its book was deleted (in the bin): nothing more is sent. Resumable once the book is restored. */
+    'BOOK_DELETED',
     /** A run claimed and never finished (the worker died): resumable. */
     'CLAIM_EXPIRED',
     /** Stopped from outside (the worker shut down). */

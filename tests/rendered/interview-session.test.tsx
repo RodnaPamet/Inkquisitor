@@ -395,6 +395,18 @@ it('a series source’s question is marked as a series fact, an own source’s i
     expect(await axe(container)).toHaveNoViolations();
 });
 
+it('a series source question withheld from a reader says so in place of its text (D46 answer 12)', async () => {
+    mockFetch({});
+    const withheld = answered(question({ origin: 'GENERATOR', generator: 'SOURCES', angle: 'SERIES', kind: 'EITHER_OR', options: ['Yes, it is canon', 'No, it is not'], storyFactId: null, text: '', seriesSourceWithheld: true }), { choice: 'Yes, it is canon' });
+    const { container } = mount({ kind: 'existing', interview: interview({ questions: [withheld] }) }, { canEdit: false });
+    const card = screen.getByTestId('question-card');
+    expect(within(card).getByTestId('series-source-withheld')).toHaveTextContent('The series library is not shared with you, so its wording is not shown.');
+    expect(within(card).getByTestId('series-fact')).toHaveTextContent('Series fact');
+    // The card is still named by its question line, now the withheld sentence.
+    expect(card.getAttribute('aria-labelledby')).toBe(within(card).getByTestId('series-source-withheld').id);
+    expect(await axe(container)).toHaveNoViolations();
+});
+
 it('an AWAITING_DECISIONS pause says why and offers Continue (owner decision 2026-11-26, A)', () => {
     mockFetch({});
     mount({ kind: 'existing', interview: interview({ status: 'PAUSED', stopReason: 'AWAITING_DECISIONS', roundStatus: 'CLOSED' }) });

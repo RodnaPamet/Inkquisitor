@@ -34,6 +34,12 @@
  *              is decided on the Facts page alone. A decision on the Facts page
  *              clears the answer's.
  *
+ *   series    Phase 7.3 (D46 answer 12): a series fact is decided only by a
+ *              full member (`workspace.shared`). A co-author's book view reads
+ *              the series facts its book draws on, offers none of them, marks
+ *              them not `decidable`, and neither its bulk confirm nor a round
+ *              it closes decides one (`decidableSourceIds`).
+ *
  * Nothing here writes the bible, and nothing calls a model.
  */
 import type { StoryFactStatus } from '@prisma/client';
@@ -53,7 +59,7 @@ import { FACT_STATUSES, FACTS_PER_VIEW_MAX, fieldAnsweredBy, type FactStatus } f
 import { OverrideInput } from '@/app-layer/schemas/sources';
 import { SOURCE_NO, SOURCE_YES } from '@/lib/interview/generators/wording';
 import { requireBook } from './bible-common';
-import { assertSeriesWritable, assertSourceWritable, bookSourceSet, LIBRARY_READ_MAX, requireSource } from './source-common';
+import { assertSeriesWritable, assertSourceWritable, bookSourceSet, decidableSourceIds, LIBRARY_READ_MAX, mayChangeSeries, requireSource } from './source-common';
 import { factCounts } from './source-library';
 import { assertBookWritable, requireWritableBook } from './book-writability';
 
@@ -78,6 +84,11 @@ export interface FactView {
     override: { text: string; updatedAt: string } | null;
     /** Book views only: the field this fact answers once confirmed (the predicate table), or null. */
     answers: { elementId: string; elementName: string; fieldKey: string } | null;
+    /**
+     * Whether this caller may decide it (D46 answer 12): a book library's fact, or a series fact for a full member. A
+     * co-author reads a series fact and never decides it, so it is neither offered nor given the decision buttons.
+     */
+    decidable: boolean;
 }
 
 export interface FactsPage {
@@ -142,6 +153,7 @@ async function readView(
     const overrides = view.kind === 'book' ? await StoryFactOverrideRepository.listForBook(db, ctx.workspaceId, view.bookId, page.filter((f) => sourceIds.series.includes(f.sourceId)).map((f) => f.id)) : [];
     const overrideBy = new Map(overrides.map((o) => [o.factId, o] as const));
     const answersOf = view.kind === 'book' ? await answerResolver(db, ctx, view.bookId) : () => null;
+    const decidable = (sourceId: string) => sourceById.get(sourceId)?.library.scope !== 'SERIES' || mayChangeSeries(ctx);
     const facts: FactView[] = page.map((f) => {
         const source = sourceById.get(f.sourceId);
         const chunk = chunkById.get(f.chunkId);
@@ -161,9 +173,12 @@ async function readView(
             provenance: { sourceId: f.sourceId, filename: source?.filename ?? '', version: source?.version ?? 1, scope: source?.library.scope ?? 'BOOK' },
             override: o ? { text: o.text, updatedAt: o.updatedAt.toISOString() } : null,
             answers: answersOf(f),
+            decidable: decidable(f.sourceId),
         };
     });
-    const offeredIds = page.filter((f) => f.status === 'PENDING' && f.flags.length === 0).map((f) => f.id);
+    // Only a fact this caller may decide is offered for a bulk confirm (D46 answer 12: a co-author's view holds the
+    // series facts its book draws on, and none of them).
+    const offeredIds = page.filter((f) => f.status === 'PENDING' && f.flags.length === 0 && decidable(f.sourceId)).map((f) => f.id);
     const issuedAt = Date.now();
     const last = page[page.length - 1];
     return {
@@ -285,7 +300,8 @@ export async function decideFact(ctx: WorkspaceRequestContext, factId: string, d
  * Phase 4.4 (D30, item 2): the decisions a closing round's SOURCE questions make, in the round's close transaction
  * (the caller holds the session's lock and has asked `bible.edit`): each one whose latest answer is ANSWERED with the
  * yes option confirms its fact, with the no option rejects it, naming that answer. Only a fact still pending,
- * unflagged and in the book's source set is decided; the rest are counted. Codes and counts only.
+ * unflagged and in the book's source set — a series source's only for a full member (D46 answer 12) — is decided; the
+ * rest are counted. Codes and counts only.
  *
  * The rows are written here, in fact-id order; their audit rows are NOT: the caller writes them with `audit()` after
  * every other row of its transaction (AUDIT LAST). No fact or bible lock is taken: a decision is one conditional
@@ -311,8 +327,9 @@ export async function decideFactsFromRound(
     });
     if (asked.length === 0) return { counts: out, audit };
     asked.sort((a, b) => (a.factId < b.factId ? -1 : a.factId > b.factId ? 1 : 0));
-    const set = await bookSourceSet(db, ctx, bookId);
-    const visible = new Set([...set.bookSourceIds, ...set.seriesSourceIds]);
+    // D46 answer 12: a series fact is decided only by a full member; asked of anybody else (a co-author closing the
+    // round), it stays pending and is counted, as a fact out of the book's set is.
+    const visible = new Set(decidableSourceIds(ctx, await bookSourceSet(db, ctx, bookId)));
     const facts = new Map((await StoryFactRepository.listByIds(db, ctx.workspaceId, [...new Set(asked.map((x) => x.factId))])).map((f) => [f.id, f] as const));
     for (const x of asked) {
         const fact = facts.get(x.factId);
@@ -352,8 +369,8 @@ export async function bulkConfirmFacts(ctx: WorkspaceRequestContext, input: Bulk
         let visible: Set<string>;
         if (input.view.kind === 'book') {
             await requireWritableBook(db, ctx, input.view.bookId);
-            const set = await bookSourceSet(db, ctx, input.view.bookId);
-            visible = new Set([...set.bookSourceIds, ...set.seriesSourceIds]);
+            // D46 answer 12: the series facts a co-author's book draws on are read in its view and never confirmed by it.
+            visible = new Set(decidableSourceIds(ctx, await bookSourceSet(db, ctx, input.view.bookId)));
         } else {
             const series = await SourceLibraryRepository.findSeries(db, ctx.workspaceId);
             visible = new Set(series ? (await SourceRepository.listForLibrary(db, ctx.workspaceId, series.id, LIBRARY_READ_MAX)).map((s) => s.id) : []);

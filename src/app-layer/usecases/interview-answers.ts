@@ -30,7 +30,7 @@ import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors/type
 import { plainBlock, plainLine } from '@/lib/bible/text';
 import { answerTextMax } from '@/lib/interview/dials';
 import { decodeOptions, decodeRecommendation } from '@/lib/interview/storage';
-import { questionView, requireSession, type QuestionView } from './interview-state';
+import { questionView, requireSession, withholdsSeriesSources, type QuestionView } from './interview-state';
 import { requireWritableBook } from './book-writability';
 import { notifyEditorQuestionAnsweredInTx, readBookReach, type BookReach } from './notifications';
 
@@ -164,7 +164,7 @@ async function record(
             if (!reach) throw new Error('An answer that can tell somebody needs the book reach read before its transaction.');
             await notifyEditorQuestionAnsweredInTx(db, ctx, reach, { sessionId, questionId });
         }
-        return questionView(question, answer);
+        return questionView(question, answer, { withholdSeriesSources: withholdsSeriesSources(ctx) });
     });
 }
 

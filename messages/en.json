@@ -988,7 +988,8 @@
                 "CONTINUITY": "Continuity"
             },
             "seriesFact": "Series fact",
-            "seriesFactHint": "This fact comes from a series source: your answer confirms or rejects it for every book in the series that uses that source."
+            "seriesFactHint": "This fact comes from a series source: your answer confirms or rejects it for every book in the series that uses that source.",
+            "seriesFactWithheld": "A question about a fact from one of the workspace's series sources. The series library is not shared with you, so its wording is not shown."
         },
         "panel": {
             "title": "Bible fields this round",
@@ -1759,6 +1760,7 @@
             "AI_UNAVAILABLE": "Stopped: the AI model cannot be reached from this deployment.",
             "NOT_EVALUATED": "Stopped: reading facts is not available in this deployment yet.",
             "REQUESTER_NOT_PERMITTED": "Stopped: the person who started it may no longer edit this workspace.",
+            "BOOK_DELETED": "Stopped: its book was deleted. Restore the book and resume to carry on.",
             "CLAIM_EXPIRED": "Stopped: the background worker did not finish. Resume to carry on.",
             "ABORTED": "Stopped before it finished. Resume to carry on.",
             "ENQUEUE_FAILED": "Could not be started. Try again.",
