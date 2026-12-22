@@ -195,14 +195,28 @@ export const ProseCheckRepository = {
     async styleElement(db: Db, workspaceId: string, bookId: string, elementId: string): Promise<{ id: string; scope: string | null } | null> {
         const row = await db.bibleElement.findFirst({ where: { workspaceId, bookId, id: elementId, kind: 'STYLE' }, select: { id: true, fields: { where: { key: 'style_scope' }, select: { value: true }, take: 1 } } });
         if (!row) return null;
-        let scope: string | null = null;
-        try {
-            const v = row.fields[0] ? decodeFieldValue(row.fields[0].value) : null;
-            scope = typeof v === 'string' ? v : null;
-        } catch {
-            scope = null;
-        }
-        return { id: row.id, scope };
+        return { id: row.id, scope: scopeOf(row.fields) };
+    },
+
+    /** Of these STYLE elements of the book, the ones still scoped to one part (`style_scope` one_part). */
+    async partScopedAmong(db: Db, workspaceId: string, bookId: string, elementIds: readonly string[]): Promise<Set<string>> {
+        if (elementIds.length === 0) return new Set();
+        const rows = await db.bibleElement.findMany({
+            where: { workspaceId, bookId, kind: 'STYLE', id: { in: [...elementIds] } },
+            select: { id: true, fields: { where: { key: 'style_scope' }, select: { value: true }, take: 1 } },
+            take: elementIds.length,
+        });
+        return new Set(rows.filter((r) => scopeOf(r.fields) === 'one_part').map((r) => r.id));
+    },
+
+    /**
+     * Release these parts from these elements' links (A-55): the links of sheets NO LONGER scoped to one part, which
+     * govern nothing (`partSheetElement` reads one-part sheets alone) yet hold each part's one slot. The caller holds
+     * the book's part-sheet lock and has checked every element named is not part-scoped. Returns how many went.
+     */
+    async releaseStyleParts(db: Db, workspaceId: string, bookId: string, styleElementIds: readonly string[], partIds: readonly string[]): Promise<number> {
+        if (styleElementIds.length === 0 || partIds.length === 0) return 0;
+        return (await db.styleSheetPart.deleteMany({ where: { workspaceId, bookId, styleElementId: { in: [...styleElementIds] }, partId: { in: [...partIds] } } })).count;
     },
 
     /** The book's STYLE elements with their fields (the style sheet's candidates), at most `take`. */
@@ -215,6 +229,16 @@ export const ProseCheckRepository = {
         });
     },
 };
+
+/** A STYLE element's stated span from its `style_scope` field row (none, or a value that does not read: null). */
+function scopeOf(fields: ReadonlyArray<{ value: string }>): string | null {
+    try {
+        const v = fields[0] ? decodeFieldValue(fields[0].value) : null;
+        return typeof v === 'string' ? v : null;
+    } catch {
+        return null;
+    }
+}
 
 /** A check's findings: the ONE write of `ProseFinding` (its `detail` sanitised by `sanitiseFindingDetail` first, then sealed). */
 export const ProseFindingRepository = {

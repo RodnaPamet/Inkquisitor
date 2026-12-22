@@ -34,7 +34,7 @@ import type { PrismaTx } from '@/lib/db/rls-middleware';
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors/types';
 import { compareRanks, placeRank, rankBetween, rebalancedRanks, RankExhaustedError, ORDER_RANK_MAX, type RankDecision } from '@/lib/bible/story-order';
 import { ManuscriptTextTooLongError } from '@/lib/manuscript/storage';
-import { CHAPTERS_PER_MANUSCRIPT_MAX, OUTLINE_READ_MAX, PARTS_PER_MANUSCRIPT_MAX } from '@/lib/manuscript/vocabulary';
+import { CHAPTERS_PER_MANUSCRIPT_MAX, OUTLINE_READ_MAX, PARTS_PER_MANUSCRIPT_MAX, SCENES_PER_MANUSCRIPT_MAX } from '@/lib/manuscript/vocabulary';
 import { sceneRestoreCutoff } from '@/lib/manuscript/scene-retention';
 import { requireBook } from './bible-common';
 
@@ -115,6 +115,9 @@ export function temporaryRanks(count: number, taken: ReadonlySet<string>): strin
     return out;
 }
 
+/** Rows deleted on their own a rebalance re-ranks at most (the most recently deleted first; the rest keep their ranks). */
+const DELETED_REBALANCED_MAX = SCENES_PER_MANUSCRIPT_MAX;
+
 /**
  * The rank a row takes at `placement` among the rows of ONE parent, under the
  * structure lock the CALLER holds — as `rankAmong`, but a gap spent past the
@@ -127,6 +130,14 @@ export function temporaryRanks(count: number, taken: ReadonlySet<string>): strin
  * long-lived manuscript reaches. A rebalance changes no row's place relative
  * to another and writes no version; its one audit row (`recordManuscriptRebalance`)
  * is the CALLER's to write, after its own row writes ("audit last").
+ *
+ * The parent's rows DELETED ON THEIR OWN (`parent`: the book and the parent's
+ * id; still in Recently deleted, keeping the rank they held) are re-ranked with
+ * the live rows, in one order (audit A-52): their place among the live rows
+ * survives the rebalance, and the new row is placed among them all, so it never
+ * takes a rank one of them holds. Left out, their old ranks meant nothing in
+ * the new order, and a restore put a scene in the middle of strangers while
+ * telling the author it went back to its place.
  */
 export async function placeAmong(
     db: PrismaTx,
@@ -135,12 +146,17 @@ export async function placeAmong(
     rows: ReadonlyArray<{ id: string; rank: string }>,
     selfId: string | null,
     placement: Placement,
+    parent: { bookId: string; parentId: string },
 ): Promise<{ rank: string; rebalanced: number }> {
     const others = (list: ReadonlyArray<{ id: string; rank: string }>) => list.filter((r) => r.id !== selfId);
     const first = placementDecision(others(rows), placement);
     if (first.ok) return { rank: first.rank, rebalanced: 0 };
     if (first.reason !== 'ORDER_RANK_EXHAUSTED') throw new ConflictError('The place you chose has changed; look again.', ORDER_STALE);
-    const sorted = byRank(rows);
+    const live = new Set(rows.map((r) => r.id));
+    const deleted = (await ManuscriptOrderRepository.deletedOnTheirOwn(db, ctx.workspaceId, level, parent.bookId, parent.parentId, DELETED_REBALANCED_MAX)).filter(
+        (r) => !live.has(r.id) && r.id !== selfId,
+    );
+    const sorted = byRank([...rows, ...deleted]);
     const fresh = rebalancedRanks(sorted.length);
     const temporary = temporaryRanks(sorted.length, new Set([...sorted.map((r) => r.rank), ...fresh]));
     await ManuscriptOrderRepository.rebalanceRanks(
@@ -151,6 +167,7 @@ export async function placeAmong(
         temporary,
         fresh,
     );
+    // Among every row the rebalance ranked, the deleted ones too: the new rank is strictly between two of them.
     const again = placementDecision(
         others(sorted.map((r, i) => ({ id: r.id, rank: fresh[i] }))),
         placement,

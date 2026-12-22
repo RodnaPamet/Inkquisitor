@@ -109,7 +109,7 @@ export async function createPart(ctx: WorkspaceRequestContext, bookId: string, i
         const manuscript = await ensureManuscript(db, ctx, bookId);
         const parts = await ManuscriptPartRepository.list(db, ctx.workspaceId, bookId, PARTS_PER_MANUSCRIPT_MAX + 1);
         if (parts.length >= PARTS_PER_MANUSCRIPT_MAX) full('TOO_MANY_PARTS');
-        const place = await placeAmong(db, ctx, 'part', parts, null, parsed);
+        const place = await placeAmong(db, ctx, 'part', parts, null, parsed, { bookId, parentId: bookId });
         const part = await ManuscriptPartRepository.create(db, ctx.workspaceId, { bookId, manuscriptId: manuscript.id, title: name, rank: place.rank });
         await logEvent(ctx, { action: 'MANUSCRIPT_PART_CREATED', entityType: 'ManuscriptPart', entityId: part.id, details: { bookId } }, { db });
         await recordManuscriptRebalance(db, ctx, bookId, 'part', manuscript.id, place.rebalanced);
@@ -139,7 +139,7 @@ export async function movePart(ctx: WorkspaceRequestContext, bookId: string, par
         await requireBook(db, ctx, bookId);
         await requirePart(db, ctx, bookId, id);
         const parts = await ManuscriptPartRepository.list(db, ctx.workspaceId, bookId, PARTS_PER_MANUSCRIPT_MAX + 1);
-        const place = await placeAmong(db, ctx, 'part', parts, id, parsed);
+        const place = await placeAmong(db, ctx, 'part', parts, id, parsed, { bookId, parentId: bookId });
         await ManuscriptPartRepository.setRank(db, ctx.workspaceId, id, place.rank);
         await recordManuscriptRebalance(db, ctx, bookId, 'part', parts.find((p) => p.id === id)?.manuscriptId ?? bookId, place.rebalanced);
         return outline(db, ctx, bookId);
@@ -200,7 +200,7 @@ export async function createChapter(ctx: WorkspaceRequestContext, bookId: string
             partId = parts.length > 0 ? parts[parts.length - 1].id : (await ManuscriptPartRepository.create(db, ctx.workspaceId, { bookId, manuscriptId: manuscript.id, title: null, rank: rankAmong([], {}) })).id;
         }
         const siblings = await ManuscriptChapterRepository.listForPart(db, ctx.workspaceId, partId, CHAPTERS_PER_MANUSCRIPT_MAX + 1);
-        const place = await placeAmong(db, ctx, 'chapter', siblings, null, parsed);
+        const place = await placeAmong(db, ctx, 'chapter', siblings, null, parsed, { bookId, parentId: partId });
         const chapter = await ManuscriptChapterRepository.create(db, ctx.workspaceId, { bookId, partId, title: name, rank: place.rank });
         await logEvent(ctx, { action: 'MANUSCRIPT_CHAPTER_CREATED', entityType: 'ManuscriptChapter', entityId: chapter.id, details: { bookId, partId } }, { db });
         await recordManuscriptRebalance(db, ctx, bookId, 'chapter', partId, place.rebalanced);
@@ -231,7 +231,7 @@ export async function moveChapter(ctx: WorkspaceRequestContext, bookId: string, 
         await requireChapter(db, ctx, bookId, id);
         await requirePart(db, ctx, bookId, parsed.partId);
         const siblings = await ManuscriptChapterRepository.listForPart(db, ctx.workspaceId, parsed.partId, CHAPTERS_PER_MANUSCRIPT_MAX + 1);
-        const place = await placeAmong(db, ctx, 'chapter', siblings, id, parsed);
+        const place = await placeAmong(db, ctx, 'chapter', siblings, id, parsed, { bookId, parentId: parsed.partId });
         await ManuscriptChapterRepository.move(db, ctx.workspaceId, id, { partId: parsed.partId, rank: place.rank });
         await recordManuscriptRebalance(db, ctx, bookId, 'chapter', parsed.partId, place.rebalanced);
         return outline(db, ctx, bookId);
@@ -274,7 +274,7 @@ export async function createScene(ctx: WorkspaceRequestContext, bookId: string, 
         await requireChapter(db, ctx, bookId, parsed.chapterId);
         if ((await ManuscriptSceneRepository.count(db, ctx.workspaceId, bookId)) >= SCENES_PER_MANUSCRIPT_MAX) full('TOO_MANY_SCENES');
         const siblings = await ManuscriptSceneRepository.listForChapter(db, ctx.workspaceId, parsed.chapterId, CHILDREN_READ_MAX);
-        const place = await placeAmong(db, ctx, 'scene', siblings, null, parsed);
+        const place = await placeAmong(db, ctx, 'scene', siblings, null, parsed, { bookId, parentId: parsed.chapterId });
         const scene = await ManuscriptSceneRepository.create(db, ctx.workspaceId, { bookId, chapterId: parsed.chapterId, title: name, rank: place.rank });
         await logEvent(ctx, { action: 'MANUSCRIPT_SCENE_CREATED', entityType: 'ManuscriptScene', entityId: scene.id, details: { bookId, chapterId: parsed.chapterId } }, { db });
         await recordManuscriptRebalance(db, ctx, bookId, 'scene', parsed.chapterId, place.rebalanced);
@@ -293,7 +293,7 @@ export async function moveScene(ctx: WorkspaceRequestContext, bookId: string, sc
         if (!(await ManuscriptSceneRepository.head(db, ctx.workspaceId, bookId, id))) throw new NotFoundError('Scene not found.');
         await requireChapter(db, ctx, bookId, parsed.chapterId);
         const siblings = await ManuscriptSceneRepository.listForChapter(db, ctx.workspaceId, parsed.chapterId, CHILDREN_READ_MAX);
-        const place = await placeAmong(db, ctx, 'scene', siblings, id, parsed);
+        const place = await placeAmong(db, ctx, 'scene', siblings, id, parsed, { bookId, parentId: parsed.chapterId });
         await ManuscriptSceneRepository.move(db, ctx.workspaceId, id, { chapterId: parsed.chapterId, rank: place.rank });
         await recordManuscriptRebalance(db, ctx, bookId, 'scene', parsed.chapterId, place.rebalanced);
         return outline(db, ctx, bookId);
@@ -401,11 +401,23 @@ async function assertRoomFor(db: PrismaTx, ctx: WorkspaceRequestContext, bookId:
     if (add.scenes > 0 && (await ManuscriptSceneRepository.count(db, ctx.workspaceId, bookId)) + add.scenes > SCENES_PER_MANUSCRIPT_MAX) full('TOO_MANY_SCENES');
 }
 
-/** Its place back among its live siblings: the rank it held when it is free, else after the last of them. */
-async function placeBack<T extends { id: string; rank: string }>(db: PrismaTx, ctx: WorkspaceRequestContext, level: 'part' | 'chapter' | 'scene', siblings: readonly T[], rank: string) {
+/**
+ * Its place back among its live siblings: the rank it held when it is free, else after the last of them. The rank
+ * still says where it stood: a rebalance of its parent re-ranks the rows deleted on their own with the live ones
+ * (`placeAmong`, A-52).
+ */
+async function placeBack<T extends { id: string; rank: string }>(
+    db: PrismaTx,
+    ctx: WorkspaceRequestContext,
+    level: 'part' | 'chapter' | 'scene',
+    siblings: readonly T[],
+    row: { id: string; rank: string },
+    parent: { bookId: string; parentId: string },
+) {
+    const rank = row.rank;
     if (!siblings.some((s) => s.rank === rank)) return { rank, rebalanced: 0, placement: 'ORIGINAL' as const };
     const last = byRank(siblings).at(-1);
-    const place = await placeAmong(db, ctx, level, siblings, null, last ? { after: last.id } : {});
+    const place = await placeAmong(db, ctx, level, siblings, row.id, last ? { after: last.id } : {}, parent);
     return { rank: place.rank, rebalanced: place.rebalanced, placement: 'AT_END' as const };
 }
 
@@ -436,7 +448,7 @@ export async function restoreScene(ctx: WorkspaceRequestContext, bookId: string,
         if (deleted.chapter.deletedAt !== null) parentDeleted('scene');
         await assertRoomFor(db, ctx, bookId, { parts: 0, chapters: 0, scenes: 1 });
         const siblings = await ManuscriptSceneRepository.listForChapter(db, ctx.workspaceId, deleted.chapterId, CHILDREN_READ_MAX);
-        const place = await placeBack(db, ctx, 'scene', siblings, deleted.rank);
+        const place = await placeBack(db, ctx, 'scene', siblings, { id, rank: deleted.rank }, { bookId, parentId: deleted.chapterId });
         if ((await ManuscriptSceneRepository.restore(db, ctx.workspaceId, bookId, id, since, place.rank)) === 0) throw new NotFoundError('Scene not found.');
         const placement = place.placement === 'ORIGINAL' ? 'ORIGINAL' : 'END_OF_CHAPTER';
         await logEvent(ctx, { action: 'MANUSCRIPT_SCENE_UNDELETED', entityType: 'ManuscriptScene', entityId: id, details: { bookId, chapterId: deleted.chapterId, wordCount: deleted.wordCount, placement } }, { db });
@@ -465,7 +477,7 @@ export async function restoreChapter(ctx: WorkspaceRequestContext, bookId: strin
         const hidden = (await ManuscriptSceneRepository.hiddenWith(db, ctx.workspaceId, bookId, [id], 'CHAPTER')).get(id) ?? { scenes: 0, words: 0 };
         await assertRoomFor(db, ctx, bookId, { parts: 0, chapters: 1, scenes: hidden.scenes });
         const siblings = await ManuscriptChapterRepository.listForPart(db, ctx.workspaceId, deleted.partId, CHAPTERS_PER_MANUSCRIPT_MAX + 1);
-        const place = await placeBack(db, ctx, 'chapter', siblings, deleted.rank);
+        const place = await placeBack(db, ctx, 'chapter', siblings, { id, rank: deleted.rank }, { bookId, parentId: deleted.partId });
         if ((await ManuscriptChapterRepository.restore(db, ctx.workspaceId, bookId, id, since, place.rank)) === 0) throw new NotFoundError('Chapter not found.');
         const sceneCount = await ManuscriptSceneRepository.restoreWith(db, ctx.workspaceId, bookId, [id], 'CHAPTER');
         await logEvent(ctx, { action: 'MANUSCRIPT_CHAPTER_UNDELETED', entityType: 'ManuscriptChapter', entityId: id, details: { bookId, partId: deleted.partId, sceneCount, placement: place.placement } }, { db });
@@ -494,7 +506,7 @@ export async function restorePart(ctx: WorkspaceRequestContext, bookId: string, 
         const hidden = [...(await ManuscriptSceneRepository.hiddenWith(db, ctx.workspaceId, bookId, chapterIds, 'PART')).values()].reduce((n, h) => n + h.scenes, 0);
         await assertRoomFor(db, ctx, bookId, { parts: 1, chapters: chapterIds.length, scenes: hidden });
         const siblings = await ManuscriptPartRepository.list(db, ctx.workspaceId, bookId, PARTS_PER_MANUSCRIPT_MAX + 1);
-        const place = await placeBack(db, ctx, 'part', siblings, deleted.rank);
+        const place = await placeBack(db, ctx, 'part', siblings, { id, rank: deleted.rank }, { bookId, parentId: bookId });
         if ((await ManuscriptPartRepository.restore(db, ctx.workspaceId, bookId, id, since, place.rank)) === 0) throw new NotFoundError('Part not found.');
         const chapterCount = await ManuscriptChapterRepository.restoreWithPart(db, ctx.workspaceId, bookId, id);
         const sceneCount = await ManuscriptSceneRepository.restoreWith(db, ctx.workspaceId, bookId, chapterIds, 'PART');

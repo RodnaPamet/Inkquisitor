@@ -12,6 +12,7 @@ import { blocksFromHtml, blocksFromMarkdown, blocksFromPlainText, HtmlBlockReade
 import { BLOCK_SLICE_CHARS, EPUB_PACKAGE_MAX_BYTES, parseSource, READER_BUSY_RETRY_AFTER_SECONDS, resolveZipPath, sniffFormat, SOURCE_BLOCKS_MAX, SOURCE_ZIP_LIMITS, SourceRefusal } from '@/lib/sources/parse';
 import { _parseWorkerSlots, PARSE_WAITING_MAX, PARSE_WORKERS_MAX } from '@/lib/sources/parse-worker';
 import { SOURCE_TEXT_MAX_CHARS } from '@/lib/sources/vocabulary';
+import { HTML_NESTING_MAX } from '@/lib/security/html-nesting';
 import { makeDocx, makeEpub, makePdf } from '../../helpers/source-files';
 
 const utf8 = (s: string) => new TextEncoder().encode(s);
@@ -247,6 +248,26 @@ describe('EPUB', () => {
         expect(resolveZipPath('OEBPS', 'https://evil.example/x')).toBeNull();
         const bomb = makeEpub([{ title: 'One', paras: ['x'] }], { 'OEBPS/text/ch0.xhtml': '<?xml version="1.0"?><!DOCTYPE html [<!ENTITY lol "lol">]><html><body><p>&lol;</p></body></html>' });
         expect(await refusal(parseSource(bomb, 'bomb.epub'))).toBe('SOURCE_XML_REFUSED');
+    });
+});
+
+describe('markup nested past the bound (audit A-113)', () => {
+    // htmlparser2's parse is quadratic in depth, and these parses run on the request's thread: refused before.
+    const deep = (n: number) => '<div>'.repeat(n) + 'x' + '</div>'.repeat(n);
+
+    it("refuses a DOCX whose HTML nests past the bound, and reads one within it", async () => {
+        const docx = makeDocx([{ para: 'Hello there.' }]);
+        const html = (n: number) => async () => ({ ok: true as const, html: `<p>${deep(n)}</p>` });
+        expect(await refusal(parseSource(docx, 'deep.docx', { readDocx: html(HTML_NESTING_MAX + 1) }))).toBe('SOURCE_PARSE_FAILED:NESTING_TOO_DEEP');
+        expect((await parseSource(docx, 'ok.docx', { readDocx: html(HTML_NESTING_MAX - 2) })).blocks).toEqual([{ kind: 'para', text: 'x' }]);
+    });
+
+    it("refuses an EPUB whose chapter, or whose package document, nests past the bound", async () => {
+        const chapter = makeEpub([{ title: 'One', paras: ['x'] }], { 'OEBPS/text/ch0.xhtml': `<html><body>${deep(HTML_NESTING_MAX + 1)}</body></html>` });
+        expect(await refusal(parseSource(chapter, 'deep.epub'))).toBe('SOURCE_PARSE_FAILED:NESTING_TOO_DEEP');
+        const opf = `<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf"><metadata>${'<x>'.repeat(HTML_NESTING_MAX + 1)}</metadata><manifest><item id="c0" href="text/ch0.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c0"/></spine></package>`;
+        const pkg = makeEpub([{ title: 'One', paras: ['x'] }], { 'OEBPS/content.opf': opf });
+        expect(await refusal(parseSource(pkg, 'deep-opf.epub'))).toBe('SOURCE_PARSE_FAILED:NESTING_TOO_DEEP');
     });
 });
 

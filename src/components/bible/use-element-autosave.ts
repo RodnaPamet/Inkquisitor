@@ -105,7 +105,7 @@ export function clearHeldEditsForTests(): void {
  * a modifier, on an `<a href>` that opens in this tab, to this origin, and
  * not to the page already shown.
  */
-function inAppLinkOf(e: MouseEvent): HTMLAnchorElement | null {
+export function inAppLinkOf(e: MouseEvent): HTMLAnchorElement | null {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return null;
     const anchor = e.target instanceof Element ? e.target.closest('a[href]') : null;
     if (!(anchor instanceof HTMLAnchorElement)) return null;

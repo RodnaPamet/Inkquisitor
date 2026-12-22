@@ -198,7 +198,22 @@ async function rebalanceRanks(db: Db, workspaceId: string, level: RankedLevel, i
     return written;
 }
 
-export const ManuscriptOrderRepository = { rebalanceRanks };
+/**
+ * A parent's rows deleted ON THEIR OWN, still waiting in Recently deleted with the rank they held (audit A-52): a
+ * rebalance of the parent re-ranks them beside its live rows, so a restore finds them where they were. A part's parent
+ * is the book (a part is always deleted on its own); a chapter's its part, a scene's its chapter (`deletedWith` NULL:
+ * a row hidden by its parent's deletion goes back with the parent, whose own rows are not rebalanced meanwhile). The
+ * most recently deleted first, at most `take`.
+ */
+async function deletedOnTheirOwn(db: Db, workspaceId: string, level: RankedLevel, bookId: string, parentId: string, take: number): Promise<Array<{ id: string; rank: string }>> {
+    const select = { id: true, rank: true } as const;
+    const orderBy = [{ deletedAt: 'desc' as const }, { id: 'asc' as const }];
+    if (level === 'part') return db.manuscriptPart.findMany({ where: { workspaceId, bookId, deletedAt: { not: null } }, select, orderBy, take });
+    if (level === 'chapter') return db.manuscriptChapter.findMany({ where: { workspaceId, bookId, partId: parentId, deletedAt: { not: null }, deletedWith: null }, select, orderBy, take });
+    return db.manuscriptScene.findMany({ where: { workspaceId, bookId, chapterId: parentId, deletedAt: { not: null }, deletedWith: null }, select, orderBy, take });
+}
+
+export const ManuscriptOrderRepository = { rebalanceRanks, deletedOnTheirOwn };
 
 export const ManuscriptPartRepository = {
     async list(db: Db, workspaceId: string, bookId: string, take: number): Promise<PartRow[]> {

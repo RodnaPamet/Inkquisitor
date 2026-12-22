@@ -51,7 +51,7 @@ import { ConflictError, ValidationError } from '@/lib/errors/types';
 import { RankExhaustedError } from '@/lib/bible/story-order';
 import { parseSource, SourceRefusal, type ParseDeps } from '@/lib/sources/parse';
 import type { DocBlock } from '@/lib/sources/document';
-import { defaultPlan, outlineOf, planProblems, splitManuscript, type ImportOutline, type ImportPlan, type SplitResult } from '@/lib/manuscript/import-split';
+import { defaultPlan, longHeadingsOf, outlineOf, planProblems, splitManuscript, type ImportOutline, type ImportPlan, type SplitResult } from '@/lib/manuscript/import-split';
 import { fileSha256, signImportToken, verifyImportToken } from '@/lib/manuscript/import-token';
 import { ManuscriptTextTooLongError, sanitiseManuscriptTitle } from '@/lib/manuscript/storage';
 import { CHAPTERS_PER_MANUSCRIPT_MAX, IMPORT_HEADINGS_MAX, IMPORT_PLAN_HEADER_MAX, PARTS_PER_MANUSCRIPT_MAX, SCENES_PER_MANUSCRIPT_MAX } from '@/lib/manuscript/vocabulary';
@@ -144,7 +144,7 @@ export async function previewManuscriptImport(
         format,
         outline,
         plan,
-        counts: splitManuscript(blocks, plan).counts,
+        counts: splitManuscript(blocks, plan, longHeadingsOf(outline)).counts,
         existing,
         token: signImportToken({ workspaceId: ctx.workspaceId, userId: ctx.userId, bookId, fileSha256: fileSha256(upload.bytes), issuedAt }),
         issuedAt,
@@ -213,7 +213,7 @@ export async function confirmManuscriptImport(
             ...(longHeadings.length > 0 ? { headings: longHeadings.slice(0, PROBLEM_HEADINGS_MAX), headingsCut: Math.max(0, longHeadings.length - PROBLEM_HEADINGS_MAX) } : {}),
         });
     }
-    const split = splitManuscript(blocks, plan);
+    const split = splitManuscript(blocks, plan, longHeadingsOf(outline));
     if (split.counts.scenes === 0) throw new ValidationError('The split holds no scene.', { reason: 'IMPORT_EMPTY' });
 
     return runInWorkspaceContext(

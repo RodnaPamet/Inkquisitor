@@ -53,7 +53,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { BibleApiError, bibleFetch, reasonOf } from '@/lib/bible/api-client';
 import { MANUSCRIPT_API, sendCheckpointOnLeave, type SceneTextResult } from '@/lib/manuscript/api-client';
 import { SCENE_IDLE_CHECKPOINT_MS } from '@/lib/manuscript/vocabulary';
-import { indexedDbDraftBuffer, type DraftBufferStore } from '@/lib/manuscript/draft-buffer';
+import { indexedDbDraftBuffer, sameSceneText, type DraftBufferStore } from '@/lib/manuscript/draft-buffer';
 
 export type SceneSaveState = 'idle' | 'pending' | 'saving' | 'saved' | 'error' | 'conflict';
 
@@ -90,14 +90,26 @@ export interface SceneAutosave {
     /** The revision the scene is at elsewhere, while a conflict is held. */
     conflictRevision: number | null;
     revision: number;
+    /**
+     * The revision the next save names, read when called (A-53): a closure's `revision` is the one its render saw, and
+     * a flush awaited inside that closure moves the real one past it.
+     */
+    currentRevision: () => number;
     edit: (html: string) => void;
-    /** Send what is unsaved now (Retry). */
-    flush: () => Promise<void>;
+    /**
+     * Send what is unsaved now (Retry). Resolves true only when nothing typed is left unsaved: no text waiting (a save
+     * that failed puts its text back), no conflict held. A caller about to replace the text (a restore) stops on false.
+     */
+    flush: () => Promise<boolean>;
     /** Re-base the held edit on the scene's current revision and save over it (the author chose to keep theirs). */
     keepMine: () => void;
     /** A restore or a reload set a new base (the editor now holds that revision's text). */
     rebase: (revision: number) => void;
-    /** Send what is unsaved, then let `work` save something else of the scene (its details) at the revision it returns. */
+    /**
+     * Send what is unsaved, then let `work` save something else of the scene (its details) at the revision it returns.
+     * The text loop is HELD while `work` runs (A-54): an edit typed meanwhile is saved after it, over the revision it
+     * produced, never beside it over the same one (which the second to land would lose as a conflict).
+     */
     alongside: <T extends { revision: number }>(work: (baseRevision: number) => Promise<T>) => Promise<T>;
     /**
      * 5.H-b (D37): put a buffered draft back as the author's unsaved text: typed over `baseRevision`, the scene now at
@@ -127,6 +139,8 @@ export function useSceneAutosave(opts: UseSceneAutosaveOptions): SceneAutosave {
     const conflict = useRef(false);
     const mounted = useRef(true);
     const debounce = useRef<ReturnType<typeof setTimeout> | null>(null);
+    /** While above zero a details save (`alongside`) is in flight: no text save is sent until it lands (A-54). */
+    const held = useRef(0);
     const idle = useRef<ReturnType<typeof setTimeout> | null>(null);
     /** The author paused (idle) or is leaving: the next save asks for a version. */
     const checkpointDue = useRef(false);
@@ -156,7 +170,8 @@ export function useSceneAutosave(opts: UseSceneAutosaveOptions): SceneAutosave {
                 await b.deleteOtherUsers(userId);
                 const d = await b.get(userId, sceneId);
                 if (!d) return;
-                if (d.html === initialText.current) {
+                // The editor's HTML against the sanitiser's: compared as content, not as bytes (A-56).
+                if (initialText.current !== undefined && sameSceneText(d.html, initialText.current)) {
                     await b.delete(userId, sceneId);
                     return;
                 }
@@ -184,6 +199,8 @@ export function useSceneAutosave(opts: UseSceneAutosaveOptions): SceneAutosave {
 
     const run = useCallback((): Promise<void> => {
         if (inFlight.current) return inFlight.current;
+        // A details save is in flight: it moves the revision, and `alongside` sends what waits once it lands.
+        if (held.current > 0) return Promise.resolve();
         const loop = async () => {
             while (pending.current !== null && !conflict.current) {
                 const html = pending.current;
@@ -270,7 +287,10 @@ export function useSceneAutosave(opts: UseSceneAutosaveOptions): SceneAutosave {
     const flush = useCallback(async () => {
         if (debounce.current) clearTimeout(debounce.current);
         await run();
+        return pending.current === null && !conflict.current;
     }, [run]);
+
+    const currentRevision = useCallback(() => revisionRef.current, []);
 
     const keepMine = useCallback(() => {
         if (!conflict.current) return;
@@ -318,11 +338,17 @@ export function useSceneAutosave(opts: UseSceneAutosaveOptions): SceneAutosave {
         async <T extends { revision: number }>(work: (baseRevision: number) => Promise<T>): Promise<T> => {
             if (debounce.current) clearTimeout(debounce.current);
             await run();
-            const result = await work(revisionRef.current);
-            // The details save moved the revision; text typed meanwhile is saved on top of it.
-            revisionRef.current = result.revision;
-            if (mounted.current) setRevision(result.revision);
-            return result;
+            held.current += 1;
+            try {
+                const result = await work(revisionRef.current);
+                // The details save moved the revision; text typed meanwhile is saved on top of it.
+                revisionRef.current = result.revision;
+                if (mounted.current) setRevision(result.revision);
+                return result;
+            } finally {
+                held.current -= 1;
+                if (held.current === 0 && pending.current !== null && !conflict.current) void run();
+            }
         },
         [run],
     );
@@ -357,5 +383,5 @@ export function useSceneAutosave(opts: UseSceneAutosaveOptions): SceneAutosave {
         };
     }, [checkpointNow]);
 
-    return { state, errorReason, conflictRevision, revision, edit, flush, keepMine, rebase, alongside, adopt, discardBuffered: forgetLocally, offered, clearOffer };
+    return { state, errorReason, conflictRevision, revision, currentRevision, edit, flush, keepMine, rebase, alongside, adopt, discardBuffered: forgetLocally, offered, clearOffer };
 }

@@ -16,6 +16,12 @@
  *                  of the section before); text before the first heading lands
  *                  in an untitled part, chapter and scene
  *
+ * A heading too long to be a title (`titleTooLong`) is TEXT unless the author
+ * overrode it (audit A-51): the plan names no override for it, so no plan
+ * needs more overrides than the author made, and every plan the preview can
+ * show fits the header the confirm reads it from. An override making such a
+ * heading a title is refused HEADING_TOO_LONG, never cut to fit.
+ *
  * ONE PASS over the blocks, and every heading's role is a map lookup: the work
  * is linear in the document (`work` counts it, and a test holds a 150,000-word
  * manuscript to it — 5.H times the whole import). Pure, and client-safe in
@@ -128,11 +134,13 @@ export function defaultPlan(outline: ImportOutline): ImportPlan {
               : l.length === 1
                 ? { part: null, chapter: l[0], scene: null }
                 : { part: null, chapter: null, scene: null };
-    // A heading too long to be a title is kept as text (its words a paragraph of the section before), never cut.
-    const plan: ImportPlan = { levels, sceneBreaks: outline.sceneBreaks > 0, overrides: [] };
-    const noOverrides = new Map<number, ImportRole>();
-    const overrides = outline.headings.filter((h) => h.titleTooLong && roleOf(plan, noOverrides, h.index, h.level) !== 'text').map((h) => [h.index, 'text'] as const);
-    return { ...plan, overrides };
+    // A heading too long to be a title is text by default (`headingRole`), so the proposed split overrides nothing.
+    return { levels, sceneBreaks: outline.sceneBreaks > 0, overrides: [] };
+}
+
+/** The headings of an outline too long to be titles, by index: text unless overridden (`headingRole`). */
+export function longHeadingsOf(outline: ImportOutline): ReadonlySet<number> {
+    return new Set(outline.headings.filter((h) => h.titleTooLong).map((h) => h.index));
 }
 
 /** What is wrong with a plan for this outline: EVERY problem, in a fixed order (none: an empty list). */
@@ -153,7 +161,7 @@ export function planProblems(plan: ImportPlan, outline: ImportOutline): { proble
     if (problems.size === 0) {
         // Only for a plan otherwise sound: a role is read through its overrides.
         const overrides = new Map<number, ImportRole>(plan.overrides.map(([i, r]) => [i, r] as const));
-        for (const h of outline.headings) if (h.titleTooLong && roleOf(plan, overrides, h.index, h.level) !== 'text') longHeadings.push(h.index);
+        for (const h of outline.headings) if (h.titleTooLong && headingRole(plan, overrides, h) !== 'text') longHeadings.push(h.index);
         if (longHeadings.length > 0) problems.add('HEADING_TOO_LONG');
     }
     return { problems: [...problems], longHeadings };
@@ -164,18 +172,29 @@ export function planProblem(plan: ImportPlan, outline: ImportOutline): PlanProbl
     return planProblems(plan, outline).problems[0] ?? null;
 }
 
-/** The role a heading of `level` at `index` takes under the plan. */
-export function roleOf(plan: ImportPlan, overrides: ReadonlyMap<number, ImportRole>, index: number, level: number): ImportRole {
-    const o = overrides.get(index);
-    if (o) return o;
+/** The role a heading's LEVEL gives it, overrides aside. */
+export function levelRole(plan: ImportPlan, level: number): ImportRole {
     if (level === plan.levels.part) return 'part';
     if (level === plan.levels.chapter) return 'chapter';
     if (level === plan.levels.scene) return 'scene';
     return 'text';
 }
 
-/** Apply a (checked) plan to the blocks: one pass. */
-export function splitManuscript(blocks: readonly DocBlock[], plan: ImportPlan): SplitResult {
+/** The role a heading takes with nothing overriding it: its level's, or text for one too long to be a title. */
+export function defaultHeadingRole(plan: ImportPlan, heading: { level: number; titleTooLong?: boolean }): ImportRole {
+    return heading.titleTooLong ? 'text' : levelRole(plan, heading.level);
+}
+
+/** The role a heading takes under the plan: the author's override, else `defaultHeadingRole` (A-51). */
+export function headingRole(plan: ImportPlan, overrides: ReadonlyMap<number, ImportRole>, heading: { index: number; level: number; titleTooLong?: boolean }): ImportRole {
+    return overrides.get(heading.index) ?? defaultHeadingRole(plan, heading);
+}
+
+/**
+ * Apply a (checked) plan to the blocks: one pass. `longHeadings` are the headings too long to be titles
+ * (`longHeadingsOf` of the checked outline): text unless the plan overrides them.
+ */
+export function splitManuscript(blocks: readonly DocBlock[], plan: ImportPlan, longHeadings: ReadonlySet<number> = new Set()): SplitResult {
     const overrides = new Map<number, ImportRole>(plan.overrides.map(([i, r]) => [i, r] as const));
     const parts: SplitPart[] = [];
     let part: SplitPart | null = null;
@@ -212,7 +231,7 @@ export function splitManuscript(blocks: readonly DocBlock[], plan: ImportPlan): 
     for (const b of blocks) {
         work += 1;
         if (b.kind === 'heading') {
-            const role = roleOf(plan, overrides, headingIndex, b.level);
+            const role = headingRole(plan, overrides, { index: headingIndex, level: b.level, titleTooLong: longHeadings.has(headingIndex) });
             headingIndex += 1;
             if (role === 'part') {
                 part = { title: b.text, chapters: [] };
@@ -290,7 +309,7 @@ export function planSummary(outline: ImportOutline, plan: ImportPlan): PlanSumma
     };
     if (outline.preambleWords > 0) openScene();
     for (const h of outline.headings) {
-        const role = roleOf(plan, overrides, h.index, h.level);
+        const role = headingRole(plan, overrides, h);
         if (role === 'part') {
             parts += 1;
             part = true;

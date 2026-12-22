@@ -32,6 +32,8 @@ export interface SceneCardPanelProps {
     bookId: string;
     sceneId: string;
     canEdit: boolean;
+    /** Told whenever the draft starts or stops differing from the stored card (the page asks before leaving, A-81). */
+    onDirtyChange?: (dirty: boolean) => void;
 }
 
 type Draft = Record<SceneCardFieldKey, string>;
@@ -39,7 +41,7 @@ type Draft = Record<SceneCardFieldKey, string>;
 const asDraft = (card: SceneCardValues): Draft => ({ goal: card.goal ?? '', conflict: card.conflict ?? '', outcome: card.outcome ?? '', change: card.change ?? '' });
 const asValues = (d: Draft): SceneCardValues => ({ goal: d.goal.trim() || null, conflict: d.conflict.trim() || null, outcome: d.outcome.trim() || null, change: d.change.trim() || null });
 
-export function SceneCardPanel({ workspaceSlug, bookId, sceneId, canEdit }: SceneCardPanelProps) {
+export function SceneCardPanel({ workspaceSlug, bookId, sceneId, canEdit, onDirtyChange }: SceneCardPanelProps) {
     const t = useTranslations('manuscript.card');
     const [card, setCard] = useState<SceneCardView | null>(null);
     const [draft, setDraft] = useState<Draft | null>(null);
@@ -77,6 +79,11 @@ export function SceneCardPanel({ workspaceSlug, bookId, sceneId, canEdit }: Scen
 
     const grill = APP_ROUTES.newInterview(workspaceSlug, bookId, interviewSetupQuery({ scope: 'SCENE', sceneId }, { ...CODE_SETUP_DEFAULTS, personaKeys: [] }));
     const dirty = card && draft ? SCENE_CARD_FIELD_KEYS.some((k) => (draft[k].trim() || null) !== card[k]) : false;
+    useEffect(() => {
+        onDirtyChange?.(canEdit && dirty);
+    }, [canEdit, dirty, onDirtyChange]);
+    // Leaving the page: nothing of this card is unsaved any more as far as the page is concerned.
+    useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
 
     return (
         <Card className="space-y-default p-4" data-testid="scene-card">

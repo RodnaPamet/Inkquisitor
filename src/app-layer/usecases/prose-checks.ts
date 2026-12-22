@@ -277,6 +277,8 @@ export async function saveProseCheckSettings(ctx: WorkspaceRequestContext, bookI
  * again). 404 for an element that is not one of the book's STYLE elements or a part that is not one of its live parts;
  * 409 STYLE_SHEET_NOT_PART_SCOPED for a sheet not scoped to one part; 409 STYLE_PART_TAKEN (with the parts, ids only)
  * for a part another sheet covers — a part has one part sheet at most, which the database's unique key holds too.
+ * A part held only by a sheet NO LONGER scoped to one part is not taken (A-55): that link governs nothing (a re-scoped
+ * sheet covers no part) and no page shows it, so it is released, in the same transaction, to the sheet that asks.
  * Under the book's part-sheet lock, so two saves never both claim a part. Audited with ids and counts.
  */
 export async function setStyleSheetParts(ctx: WorkspaceRequestContext, bookId: string, elementId: string, input: unknown): Promise<ProseCheckSettingsView> {
@@ -294,8 +296,13 @@ export async function setStyleSheetParts(ctx: WorkspaceRequestContext, bookId: s
         const live = new Set((await ManuscriptPartRepository.list(db, ctx.workspaceId, bookId, PARTS_PER_MANUSCRIPT_MAX)).map((p) => p.id));
         if (partIds.some((p) => !live.has(p))) throw new NotFoundError('Part not found.');
         const links = await ProseCheckRepository.stylePartLinks(db, ctx.workspaceId, bookId, PARTS_PER_MANUSCRIPT_MAX * 2);
-        const taken = partIds.filter((p) => links.some((l) => l.partId === p && l.styleElementId !== id));
+        const conflicting = links.filter((l) => l.styleElementId !== id && partIds.includes(l.partId));
+        const holders = [...new Set(conflicting.map((l) => l.styleElementId))];
+        const partScoped = await ProseCheckRepository.partScopedAmong(db, ctx.workspaceId, bookId, holders);
+        const taken = partIds.filter((p) => conflicting.some((l) => l.partId === p && partScoped.has(l.styleElementId)));
         if (taken.length > 0) throw new ConflictError('Another style sheet covers that part.', { reason: 'STYLE_PART_TAKEN', partIds: taken });
+        // Every part asked for is free but for links of sheets re-scoped since: those go first, so the unique key admits the new ones.
+        const released = await ProseCheckRepository.releaseStyleParts(db, ctx.workspaceId, bookId, holders, partIds);
         const mine = new Set(links.filter((l) => l.styleElementId === id).map((l) => l.partId));
         let changed: { added: number; removed: number };
         try {
@@ -305,8 +312,12 @@ export async function setStyleSheetParts(ctx: WorkspaceRequestContext, bookId: s
             if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') throw new ConflictError('Another style sheet covers that part.', { reason: 'STYLE_PART_TAKEN', partIds });
             throw err;
         }
-        if (changed.added > 0 || changed.removed > 0) {
-            await logEvent(ctx, { action: 'STYLE_SHEET_PARTS_CHANGED', entityType: 'BibleElement', entityId: id, details: { bookId, parts: partIds.length, added: changed.added, removed: changed.removed } }, { db });
+        if (changed.added > 0 || changed.removed > 0 || released > 0) {
+            await logEvent(
+                ctx,
+                { action: 'STYLE_SHEET_PARTS_CHANGED', entityType: 'BibleElement', entityId: id, details: { bookId, parts: partIds.length, added: changed.added, removed: changed.removed, released } },
+                { db },
+            );
         }
     });
     return getProseCheckSettings(ctx, bookId);

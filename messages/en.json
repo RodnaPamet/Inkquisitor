@@ -2468,6 +2468,8 @@
             "noteSaved": "Saved.",
             "noteFailed": "The note could not be saved.",
             "noteNone": "No note.",
+            "leaveUnsaved": "Your note or card has changes that are not saved. Leave without saving them?",
+            "restoreBlocked": "Your latest words are not saved yet, so this version was not restored. Save them (Retry), or reload, then restore.",
             "save": {
                 "idle": "All saved",
                 "pending": "Unsaved changes",

@@ -53,7 +53,8 @@
 import { Parser } from 'htmlparser2';
 import { readZip, writeZip, ZipRefusal, type ZipLimits } from '@/lib/archive/zip';
 import { RateLimitedError } from '@/lib/errors/types';
-import { HtmlBlockReader, normaliseLineBreaks, TextBlockReader, type DocBlock } from './document';
+import { htmlNestingWithin } from '@/lib/security/html-nesting';
+import { HtmlBlockReader, HtmlNestingTooDeep, normaliseLineBreaks, TextBlockReader, type DocBlock } from './document';
 import { DOCX_TEXT_LIMITS, readDocxHtml, type DocxHtmlResult } from './docx-text';
 import { ParseSlotRefusal, withParseSlot, type ParseSlot } from './parse-worker';
 import { PDF_TEXT_LIMITS, readPdfText, type PdfTextResult } from './pdf-text';
@@ -206,6 +207,13 @@ class Pacer {
     }
 }
 
+/**
+ * A document's markup nested past `HTML_NESTING_MAX` is refused (audit A-113): htmlparser2's parse is quadratic in
+ * depth, and these parses run on the request's thread. The HTML block reader stops at the bound itself
+ * (`HtmlNestingTooDeep`); an XML document is checked before it is parsed.
+ */
+const NESTING_TOO_DEEP = 'NESTING_TOO_DEEP';
+
 /** The blocks read so far, refused past `SOURCE_BLOCKS_MAX`. */
 function assertBlockBound(count: number): void {
     if (count > SOURCE_BLOCKS_MAX) throw new SourceRefusal('SOURCE_TOO_LONG');
@@ -213,19 +221,25 @@ function assertBlockBound(count: number): void {
 
 /**
  * An HTML document's blocks, read a `BLOCK_SLICE_CHARS` slice at a time under `pacer`, and refused past
- * `SOURCE_BLOCKS_MAX` (counting `before`, the blocks already read from earlier documents of the upload).
+ * `SOURCE_BLOCKS_MAX` (counting `before`, the blocks already read from earlier documents of the upload) and past
+ * `HTML_NESTING_MAX` open elements (`NESTING_TOO_DEEP`).
  */
 async function htmlBlocksInSlices(html: string, before: number, pacer: Pacer): Promise<DocBlock[]> {
     const reader = new HtmlBlockReader();
-    for (let at = 0; at < html.length; at += BLOCK_SLICE_CHARS) {
-        const slice = html.slice(at, at + BLOCK_SLICE_CHARS);
-        reader.write(slice);
-        assertBlockBound(before + reader.count);
-        await pacer.spent(slice.length);
+    try {
+        for (let at = 0; at < html.length; at += BLOCK_SLICE_CHARS) {
+            const slice = html.slice(at, at + BLOCK_SLICE_CHARS);
+            reader.write(slice);
+            assertBlockBound(before + reader.count);
+            await pacer.spent(slice.length);
+        }
+        const blocks = reader.end();
+        assertBlockBound(before + blocks.length);
+        return blocks;
+    } catch (err) {
+        if (err instanceof HtmlNestingTooDeep) throw new SourceRefusal('SOURCE_PARSE_FAILED', NESTING_TOO_DEEP);
+        throw err;
     }
-    const blocks = reader.end();
-    assertBlockBound(before + blocks.length);
-    return blocks;
 }
 
 /**
@@ -257,10 +271,14 @@ function readZipOrRefuse(bytes: Uint8Array): Map<string, Uint8Array> {
     }
 }
 
+
+const XML_ELEMENTS_PARSE = { xmlMode: true, decodeEntities: true } as const;
+
 /** An XML document's elements, read with htmlparser2 in XML mode: (name, attributes) in document order. */
 function xmlElements(xml: string): Array<{ name: string; attrs: Record<string, string> }> {
+    if (!htmlNestingWithin(xml, XML_ELEMENTS_PARSE)) throw new SourceRefusal('SOURCE_PARSE_FAILED', NESTING_TOO_DEEP);
     const out: Array<{ name: string; attrs: Record<string, string> }> = [];
-    const parser = new Parser({ onopentag: (name, attrs) => out.push({ name: name.toLowerCase(), attrs }) }, { xmlMode: true, decodeEntities: true });
+    const parser = new Parser({ onopentag: (name, attrs) => out.push({ name: name.toLowerCase(), attrs }) }, XML_ELEMENTS_PARSE);
     parser.parseComplete(xml);
     return out;
 }

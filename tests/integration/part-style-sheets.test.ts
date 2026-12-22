@@ -140,6 +140,26 @@ describe('what a save refuses', () => {
         expect((await setStyleSheetParts(ctx, b.bookId, second, { partIds: [b.partB] })).partSheets.find((p) => p.elementId === second)?.partIds).toEqual([b.partB]);
     });
 
+    it('a part held only by a sheet re-scoped since is free to another part sheet: the stale link is released (A-55)', async () => {
+        const b = await twoParts('Re-scoped');
+        await setStyleSheetParts(ctx, b.bookId, b.forA, { partIds: [b.partA, b.partB] });
+        // The sheet's span moved to the whole book: it covers nothing now, and no page lists it as covering a part.
+        await editSheet(b.bookId, b.forA, [{ key: 'style_scope', value: 'whole_book' }]);
+        expect((await getProseCheckSettings(ctx, b.bookId)).partSheets).toEqual([]);
+        const second = await sheet(b.bookId, 'The diary', 'one_part', [{ key: 'check_tense', value: 'present' }]);
+        const saved = await setStyleSheetParts(ctx, b.bookId, second, { partIds: [b.partA] });
+        expect(saved.partSheets.map((p) => [p.elementId, p.partIds])).toEqual([[second, [b.partA]]]);
+        // Only the part asked for was released: the re-scoped sheet keeps its other link, should it be scoped back.
+        const rows = await prisma.styleSheetPart.findMany({ where: { bookId: b.bookId }, select: { styleElementId: true, partId: true } });
+        expect(rows.map((r) => [r.styleElementId, r.partId]).sort()).toEqual([[b.forA, b.partB], [second, b.partA]].sort());
+        const audit = await prisma.auditLog.findFirst({ where: { workspaceId: ctx.workspaceId, action: 'STYLE_SHEET_PARTS_CHANGED', entityId: second }, select: { detailsJson: true } });
+        expect(audit?.detailsJson).toMatchObject({ added: 1, released: 1 });
+        // A sheet still scoped to one part keeps its parts: asking for one of them is refused as before.
+        await expect(setStyleSheetParts(ctx, b.bookId, b.forA, { partIds: [b.partA] })).rejects.toMatchObject({ status: 409, details: { reason: 'STYLE_SHEET_NOT_PART_SCOPED' } });
+        const third = await sheet(b.bookId, 'The log', 'one_part', []);
+        await expect(setStyleSheetParts(ctx, b.bookId, third, { partIds: [b.partA] })).rejects.toMatchObject({ status: 409, details: { reason: 'STYLE_PART_TAKEN', partIds: [b.partA] } });
+    });
+
     it('the database refuses a second sheet for a part, whoever writes', async () => {
         const b = await twoParts('Unique');
         const second = await sheet(b.bookId, 'The diary', 'one_part', []);

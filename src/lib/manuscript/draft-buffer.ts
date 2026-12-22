@@ -126,3 +126,24 @@ export function indexedDbDraftBuffer(factory: IDBFactory | undefined = typeof in
 export async function clearDraftBuffer(store: DraftBufferStore | null = indexedDbDraftBuffer()): Promise<void> {
     await store?.clearAll();
 }
+
+/**
+ * Do a buffered draft and the scene's stored text hold the same content (A-56)? The buffer holds the EDITOR's HTML and
+ * the server stores the SANITISER's, and the two spell the same text differently: the editor marks every mention with
+ * its own `class="scene-mention"` (which the sanitiser strips), and they write entities and void elements apart
+ * (`&nbsp;` and U+00A0, `<br>` and `<br />`). So a byte comparison never matched a scene with a mention, and a draft
+ * the server already held was offered back as unsaved. Both are read by this browser's HTML parser, the mentions'
+ * editor-only class removed, and compared as the parser writes them back: a real change (a word, a mark, a mention)
+ * still differs. Without a DOM (never in the editor), bytes alone.
+ */
+export function sameSceneText(a: string, b: string): boolean {
+    if (a === b) return true;
+    if (typeof DOMParser === 'undefined') return false;
+    return canonicalSceneHtml(a) === canonicalSceneHtml(b);
+}
+
+function canonicalSceneHtml(html: string): string {
+    const body = new DOMParser().parseFromString(html.trim(), 'text/html').body;
+    for (const mention of Array.from(body.querySelectorAll('span[data-mention]'))) mention.removeAttribute('class');
+    return body.innerHTML;
+}

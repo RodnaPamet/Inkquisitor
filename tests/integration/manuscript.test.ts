@@ -33,6 +33,7 @@ import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors/type
 import { getStoryMap, saveStoryMap } from '@/app-layer/usecases/story-maps';
 import { BOARD_SCENES_PER_BEAT } from '@/lib/canvas/limits';
 import { SCENE_VERSION_MAX_GAP_MS } from '@/lib/manuscript/vocabulary';
+import { HTML_NESTING_MAX } from '@/lib/security/html-nesting';
 import { ORDER_RANK_MAX, rebalancedRanks } from '@/lib/bible/story-order';
 import { createAccount, workspaceCtx } from '../helpers/workspaces';
 
@@ -149,6 +150,23 @@ describe('the text', () => {
         // The mention removed: its link goes (it was never explicit).
         await saveSceneText(ctx, bookId, sceneId, { html: '<p>Alone.</p>', baseRevision: 1 });
         expect((await getScene(ctx, bookId, sceneId)).links).toEqual([]);
+    });
+});
+
+describe('markup nested past the parser\'s bound (audit A-113)', () => {
+    it('is refused TOO_LONG before it is parsed, and nothing is written', async () => {
+        const { sceneId } = await newScene('Deep');
+        const saved = await saveSceneText(ctx, bookId, sceneId, { html: '<p>Kept.</p>', baseRevision: 0 });
+        // Far past the bound and well within the raw bound (which holds 400,000 levels, quadratic to parse).
+        const deep = `<p>${'<em>'.repeat(20_000)}x</p>`;
+        await expect(saveSceneText(ctx, bookId, sceneId, { html: deep, baseRevision: saved.revision })).rejects.toMatchObject({ details: { reason: 'TOO_LONG', field: 'text' } });
+        const scene = await getScene(ctx, bookId, sceneId);
+        expect(scene.text).toBe('<p>Kept.</p>');
+        expect(scene.revision).toBe(saved.revision);
+        // Markup within the bound is stored as it was written.
+        const within = `<p>${'<em>'.repeat(HTML_NESTING_MAX - 1)}x${'</em>'.repeat(HTML_NESTING_MAX - 1)}</p>`;
+        await saveSceneText(ctx, bookId, sceneId, { html: within, baseRevision: saved.revision });
+        expect((await getScene(ctx, bookId, sceneId)).text).toBe(within);
     });
 });
 

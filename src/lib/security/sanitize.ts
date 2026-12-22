@@ -24,6 +24,13 @@
  * Library: `sanitize-html`, which runs on Node without a DOM polyfill and
  * takes a declarative allowlist.
  *
+ * NESTING (audit A-113). The parser under it is quadratic in nesting depth, so
+ * no profile parses markup nested past `HTML_NESTING_MAX` (`html-nesting.ts`):
+ * the check reads the value as the parse would, linearly, and a deeper value is
+ * taken as text, its characters kept and no element formed (`asTextOnly`,
+ * `markupAsText`). A write path that should REFUSE such a value rather than
+ * store its characters asks `sanitizerNestingWithin` first.
+ *
  * Lifted from inflect-compliance's `src/lib/security/sanitize.ts` (see
  * docs/carve-manifest.md): both profiles verbatim; the URL helper and the
  * policy-content dispatcher (compliance domain) are not carried, and the
@@ -31,6 +38,37 @@
  */
 
 import sanitizeHtml from 'sanitize-html';
+import { htmlNestingWithin } from './html-nesting';
+
+// ─── Nesting depth (audit A-113) ────────────────────────────────────
+
+/**
+ * What sanitize-html's parser reads of `html`. Since 2.18 it spells `<![CDATA[` as `<!&#91;CDATA[` before parsing
+ * (GHSA-2rjc-9xvg-45j7: a bogus comment ending at the first `>`, as a browser reads it), so the depth check reads the
+ * same: htmlparser2 reads a CDATA section to `]]>`, and a check of the unspelt string would not see the markup a CDATA
+ * section hides from it but the sanitiser parses.
+ */
+function readBySanitizer(html: string): string {
+    return html.replaceAll('<![CDATA[', '<!&#91;CDATA[');
+}
+
+/**
+ * Would the rich-text or prose profile parse `html` within `HTML_NESTING_MAX` open elements? A write path that
+ * refuses rather than store a deep value asks this first (`normaliseFieldValue`, the scene text writer); the
+ * profiles themselves never hand a deeper value to the parser (`asTextOnly`).
+ */
+export function sanitizerNestingWithin(html: string): boolean {
+    return htmlNestingWithin(readBySanitizer(html), { decodeEntities: true });
+}
+
+/**
+ * `html` with every `<` as text, for a profile handed markup nested past the bound: htmlparser2's parse is quadratic
+ * in depth, so the value is parsed as text and stored as its characters, never as markup. Linear, and markup-free (no
+ * `<` is left to open an element); sanitising the result again gives the result.
+ */
+function asTextOnly(html: string): string {
+    return html.replace(/</g, '&lt;');
+}
 
 // ─── Rich-text profile ──────────────────────────────────────────────
 
@@ -97,7 +135,7 @@ const RICH_TEXT_ALLOWED_SCHEMES: string[] = ['http', 'https', 'mailto', 'tel'];
 export function sanitizeRichTextHtml(input: string | null | undefined): string {
     if (input == null) return '';
     if (typeof input !== 'string') return '';
-    const html = sanitizeHtml(input, {
+    const html = sanitizeHtml(sanitizerNestingWithin(input) ? input : asTextOnly(input), {
         allowedTags: [...RICH_TEXT_ALLOWED_TAGS, BLOCK_BREAK],
         allowedAttributes: RICH_TEXT_ALLOWED_ATTRS,
         allowedSchemes: RICH_TEXT_ALLOWED_SCHEMES,
@@ -207,7 +245,7 @@ const MENTION_ID = /^[a-z0-9]{1,64}$/;
  */
 export function sanitizeSceneHtml(input: string | null | undefined, keepMention: (elementId: string) => boolean = () => true): string {
     if (input == null || typeof input !== 'string') return '';
-    const html = sanitizeHtml(input, {
+    const html = sanitizeHtml(sanitizerNestingWithin(input) ? input : asTextOnly(input), {
         allowedTags: [...SCENE_ALLOWED_TAGS, BLOCK_BREAK],
         allowedAttributes: { span: ['data-mention'] },
         allowedSchemes: [],
@@ -301,6 +339,17 @@ function escapeUnclosedMarkup(s: string): string {
 }
 
 /**
+ * A plain value whose markup nests past `HTML_NESTING_MAX`, as entity-encoded
+ * text: `&`, `<` and `>` written as entities, the non-converged fallback's
+ * shape. It holds no `<`, so it forms no markup, and it is a fixed point: a
+ * second sanitise decodes it one layer, back to the same deep markup, which is
+ * encoded again. Linear; nothing parses the deep value.
+ */
+function markupAsText(s: string): string {
+    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+/**
  * Strip all HTML from a field that has NO formatting (title, label,
  * single-line description, comment body).
  *
@@ -342,10 +391,15 @@ export function sanitizePlainText(input: string | null | undefined): string {
      * decoder (the parser decodes nothing: `decodeEntities: false`), so an
      * encoded control character (`&#0;`) is the character, which the callers'
      * `stripControlChars` removes, not the parser's replacement character.
+     * Null when the markup nests past `HTML_NESTING_MAX` (A-113): such a value
+     * is never parsed (the parse is quadratic in depth), whether it arrived
+     * deep or a decoded layer made it so.
      */
-    const strip = (s: string) =>
-        closeBlockBreaks(
-            sanitizeHtml(escapeUnclosedMarkup(s), {
+    const strip = (s: string): string | null => {
+        const prepared = escapeUnclosedMarkup(s);
+        if (!htmlNestingWithin(readBySanitizer(prepared), { decodeEntities: false })) return null;
+        return closeBlockBreaks(
+            sanitizeHtml(prepared, {
                 allowedTags: [BLOCK_BREAK],
                 allowedAttributes: {},
                 // Every block element goes here, the prose ones too: `<p>a</p><p>b</p>` is `a b`, never `ab`.
@@ -354,20 +408,29 @@ export function sanitizePlainText(input: string | null | undefined): string {
             }),
             false,
         );
-    const pass = (s: string) => decodeHtmlEntities(strip(s));
+    };
+    const pass = (s: string): string | null => {
+        const stripped = strip(s);
+        return stripped === null ? null : decodeHtmlEntities(stripped);
+    };
 
-    let current = pass(input);
+    const first = pass(input);
+    // Nested past the bound: the value as entity-encoded text (see `markupAsText`).
+    if (first === null) return markupAsText(input);
+    let current = first;
     let next = pass(current);
     // Peel one encoding layer per pass until stable. The bound is a backstop
     // against a pathological input; a handful of layers resolves any real one.
-    for (let i = 0; next !== current && i < 8; i++) {
+    for (let i = 0; next !== null && next !== current && i < 8; i++) {
         current = next;
         next = pass(current);
     }
+    if (next === null) return markupAsText(current);
     if (next !== current) {
         // Did not converge — return the sanitiser's (entity-encoded, tag-free)
-        // form, which is always safe, over a possibly-unsafe decode.
-        return strip(current);
+        // form, which is always safe, over a possibly-unsafe decode. (`current`
+        // passed the nesting check in the pass that read it.)
+        return strip(current) ?? markupAsText(current);
     }
     // Fixed point: a parse of `current` leaves it as it is, so it forms no
     // markup, and it is the readable literal text.

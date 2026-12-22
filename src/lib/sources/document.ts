@@ -14,7 +14,8 @@
  *
  * Pure. Text is plain (never HTML) and tidied (`tidyPlainText`).
  */
-import { Parser } from 'htmlparser2';
+import { Parser, type ParserOptions } from 'htmlparser2';
+import { HTML_NESTING_MAX } from '@/lib/security/html-nesting';
 import { tidyPlainText } from '@/lib/search/plain-text';
 
 export type DocBlock =
@@ -29,22 +30,44 @@ const PARA_ELEMENTS: ReadonlySet<string> = new Set([
 ]);
 const NON_TEXT: ReadonlySet<string> = new Set(['script', 'style', 'template', 'noscript', 'textarea', 'iframe', 'object', 'embed', 'svg', 'math', 'head', 'title']);
 
+/** How the HTML block reader parses a document. */
+const HTML_BLOCKS_PARSE: ParserOptions = { decodeEntities: true, lowerCaseTags: true };
+
+/**
+ * Thrown by the HTML block reader at the first element past `HTML_NESTING_MAX` open at once (audit A-113):
+ * htmlparser2's parse is quadratic in nesting depth, so the reader stops there rather than read on. Counted by the
+ * reader's own parser, so it is exactly the parse it guards, and the parse never holds more than one element past the
+ * bound: linear in the input.
+ */
+export class HtmlNestingTooDeep extends Error {
+    constructor() {
+        super(`HTML nests past ${HTML_NESTING_MAX} elements`);
+        this.name = 'HtmlNestingTooDeep';
+    }
+}
+
 /**
  * The HTML block reader, fed a document in pieces (`write`), so a long one can be read a slice at a time with the
  * event loop turning between slices (`parse.ts`); `end` flushes and returns the blocks. A piece may end anywhere, a
  * tag or an entity included (htmlparser2's tokenizer carries its state across writes): the blocks are the same as for
- * the whole document at once. `count` is the blocks so far, for a caller that bounds them.
+ * the whole document at once. `count` is the blocks so far, for a caller that bounds them. A document nested past
+ * `HTML_NESTING_MAX` throws `HtmlNestingTooDeep` from `write` or `end`.
  */
 export class HtmlBlockReader {
     private readonly blocks: DocBlock[] = [];
     private parts: string[] = [];
     private heading: number | null = null;
     private skipping = 0;
+    private depth = 0;
     private readonly parser: Parser;
 
     constructor() {
         this.parser = new Parser(
             {
+                onopentagname: () => {
+                    this.depth += 1;
+                    if (this.depth > HTML_NESTING_MAX) throw new HtmlNestingTooDeep();
+                },
                 onopentag: (name) => {
                     if (NON_TEXT.has(name)) {
                         this.skipping++;
@@ -61,6 +84,7 @@ export class HtmlBlockReader {
                     }
                 },
                 onclosetag: (name) => {
+                    this.depth -= 1;
                     if (NON_TEXT.has(name)) {
                         this.skipping = Math.max(0, this.skipping - 1);
                         return;
@@ -74,7 +98,7 @@ export class HtmlBlockReader {
                     if (this.skipping === 0) this.parts.push(text);
                 },
             },
-            { decodeEntities: true, lowerCaseTags: true },
+            HTML_BLOCKS_PARSE,
         );
     }
 
@@ -100,7 +124,7 @@ export class HtmlBlockReader {
     }
 }
 
-/** Blocks from an HTML (or XHTML) document. */
+/** Blocks from an HTML (or XHTML) document; throws `HtmlNestingTooDeep` for one nested past the bound. */
 export function blocksFromHtml(html: string): DocBlock[] {
     const reader = new HtmlBlockReader();
     reader.write(html);

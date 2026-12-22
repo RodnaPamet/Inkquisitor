@@ -8,6 +8,10 @@
  *   choice     one option's `value`             must be one the template offers
  *   scale      a whole number 1..5              nothing else
  *
+ * Rich text whose markup nests past the sanitiser's bound (`HTML_NESTING_MAX`,
+ * audit A-113) is refused TOO_LONG before it is parsed: the parse is quadratic
+ * in depth. (A plain value that deep is kept as its characters, `sanitize.ts`.)
+ *
  * An empty value — `null`, a blank string, a list of blank items, rich text
  * with no text left once sanitised — CLEARS the field: the caller deletes its
  * row rather than storing an empty one, so "filled" always means "has a row".
@@ -21,7 +25,7 @@
  * Stored as JSON (`encodeFieldValue`), so the type survives the round trip
  * through the encrypted string column.
  */
-import { sanitizePlainText, sanitizeRichTextHtml } from '@/lib/security/sanitize';
+import { sanitizePlainText, sanitizeRichTextHtml, sanitizerNestingWithin } from '@/lib/security/sanitize';
 import type { FieldDef } from './template-schema';
 import { plainLine, stripControlChars } from './text';
 
@@ -91,6 +95,8 @@ export function normaliseFieldValue(field: FieldDef, input: unknown): FieldValue
         case 'richtext': {
             if (typeof input !== 'string') return refuse('NOT_A_STRING');
             if (input.length > RICHTEXT_MAX * RAW_INPUT_FACTOR) return refuse('TOO_LONG');
+            // Markup nested past the parser's bound is refused, never stored as its characters (A-113).
+            if (!sanitizerNestingWithin(input)) return refuse('TOO_LONG');
             const value = stripControlChars(sanitizeRichTextHtml(input)).trim();
             if (value.length > RICHTEXT_MAX) return refuse('TOO_LONG');
             return { ok: true, value: hasText(value) ? value : null };
