@@ -103,8 +103,15 @@ Prerequisites, installed by the owner once (the preflight refuses without them):
   container access" below): the preflight refuses to go on while it is on.
 - **Bash 4.4 or later**: `brew install bash`. macOS ships bash 3.2, which every script here refuses by name. The
   scripts use only BSD tools otherwise (`shasum`, `stat -f`, `df -P`), so no GNU coreutils are needed.
-- `git`, `curl`, `nc` (macOS has all three) and a clone of this repository. Optionally `age` (`brew install age`),
-  to encrypt the pre-migration dump (below).
+- `git`, `curl`, `nc` (macOS has all three) and a clone of this repository **outside the deploy root**: for example
+  `~/src/Inkquisitor`, never `~/Inkquisitor`. A plain `git clone` in the home directory makes `~/Inkquisitor`, which
+  macOS's case-insensitive disk treats as `~/inkquisitor`, the deploy root, and there the env files, the tunnel's
+  token and the dumps would be untracked files in a public repository's checkout. Every action refuses a deploy root
+  inside a git work tree. A host set up before that rule, with the checkout and the root in one directory, moves the
+  CHECKOUT out (clone afresh elsewhere, then remove `.git` and the tracked files from `~/inkquisitor`, keeping `env/`,
+  `releases/`, `production/`, `dumps/` and `log/`: the release links name absolute paths, so the root itself stays put).
+- `age` (`brew install age`) and your age public key in `~/inkquisitor/env/dump-recipients.txt`: the pre-migration
+  dump is always encrypted, and the preflight refuses an apply without either (below).
 - The Mac set to stay awake and to restart after a power failure (System Settings → Energy), and OrbStack to start at
   login, so a power cut ends with the service back.
 
@@ -112,10 +119,12 @@ Prerequisites, installed by the owner once (the preflight refuses without them):
 ~/inkquisitor/                            INKQ_ROOT (the owner's own user; Docker runs as them under OrbStack)
   env/production.env                      the app's env file (the owner's, mode 0600; never in git)
   env/cloudflared.env                     the tunnel's token alone (the owner's, mode 0600; never in git)
-  env/dump-recipients.txt                 optional: the age public key(s) the pre-migration dump is encrypted to
-  dumps/production/                       the newest three pre-migration dumps (mode 600; not backups)
+  env/dump-recipients.txt                 the age public key(s) every pre-migration dump is encrypted to (required)
+  dumps/production/                       the pre-migration dumps, encrypted (mode 600; not backups; "The pre-migration dump")
   releases/<commit>/                      a release: exactly deploy/deploy-set.txt from that commit, never edited
   production/current -> releases/<sha>    what runs; current-commit, previous, previous-commit
+  production/mounts/                      the files a container binds (Postgres's init script, the Caddyfile), copied
+                                          from the release at each apply to a path no release moves
   log/                                    each apply's full tool output
 ```
 
@@ -252,16 +261,21 @@ the privacy policy does not mention it.
 ### The pre-migration dump
 
 Before every migration on the Mac Mini (every apply but the first, which has no database yet), the apply takes a
-local `pg_dump` of the running database (owner decision, 2026-12-11): `~/inkquisitor/dumps/production/<time>-before-<commit>.dump`,
-the directory mode 0700 and each file mode 0600, the newest **three** kept. If `~/inkquisitor/env/dump-recipients.txt`
-exists, the dump is encrypted with `age` to the public key(s) in it (one a line; the owner's own key, kept off the Mac,
-is the one to use), and `age` must then be installed: a configured key never falls back to a plain dump. Without that
-file the dump is plain, protected only by its mode and the Mac's own disk encryption (FileVault), and the apply says
-so. **A failed or empty dump stops the apply**: nothing is migrated or rolled.
+local `pg_dump` of the running database (owner decisions, 2026-12-11 and 2026-12-22):
+`~/inkquisitor/dumps/production/<time>-before-<commit>.dump.age`, the directory mode 0700 and each file mode 0600.
+It is **always encrypted** with `age` to the public key(s) in `~/inkquisitor/env/dump-recipients.txt` (one a line;
+the owner's own key, kept off the Mac, is the one to use): the preflight refuses an apply with that file missing or
+empty, with `age` not installed, or with a key `age` refuses, so no dump is ever written plain. Each apply first
+deletes every dump older than **35 days**, then takes the new one, then keeps only the newest **three**; a plain dump
+an earlier release left goes once an encrypted one is kept. The pruning runs only when an apply runs, so a dump
+outlives 35 days until the next apply: the privacy policy states exactly that rule (`DUMPS_KEEP` and
+`DUMP_MAX_AGE_DAYS` in `deploy/vm-apply/remote.sh`, the figures in `src/lib/legal/backups.ts`, held equal by a test).
+**A failed or empty dump stops the apply**: nothing is migrated or rolled.
 
 It is **not a backup**: it sits on the same disk as the database it copies, so it is no help when that disk fails, and
-`BACKUPS_IN_SERVICE` stays false. What it is for is a migration that goes wrong: restore it into the stopped database
-(`pg_restore --clean --if-exists -d inkquisitor`, after `age -d -i <your identity>` when encrypted) and roll back.
+`BACKUPS_IN_SERVICE` stays false. What it is for is a migration that goes wrong: decrypt it where your identity is
+(`age -d -i <your identity>`), restore it into the stopped database (`pg_restore --clean --if-exists -d inkquisitor`)
+and roll back.
 
 ## The VM (later)
 
@@ -277,6 +291,8 @@ and 443 from anywhere, 443/udp for HTTP/3, and SSH only from where the operator 
   releases/<commit>/                     a release: exactly deploy/deploy-set.txt from that commit, never edited
   production/current -> releases/<sha>   what production runs; current-commit, previous, previous-commit
   staging/current    -> releases/<sha>
+  <env>/mounts/                          the files a container binds (Postgres's init script, the Caddyfile), copied
+                                         from the release at each apply; a changed Caddyfile is loaded by `caddy reload`
 /var/lib/inkquisitor/backups/<env>/      the newest local backups;  /var/lib/inkquisitor/state/  last-success stamps
 /var/log/inkquisitor/                    each apply's full tool output (root only)
 ```
@@ -362,17 +378,26 @@ In order, each step refusing rather than going on:
    variables are printed); on the Mac Mini, that no container answers from the Mac around the tunnel; what runs now
    and whether the compose files changed.
 3. **Pull** the images.
-4. **Back up** the environment (`deploy/backup/backup.sh`), on the VM only, unless it has never run. A failed backup
-   stops the apply: nothing is migrated. **On the Mac Mini there is no backup step**: it says so, and takes the local
-   pre-migration dump above instead (not a backup); a failed dump stops the apply.
-5. **Start the data services** (Postgres, PgBouncer, Redis) and wait for their health checks.
+4. **Back up** the environment (`deploy/backup/backup.sh`), on the VM only, unless it has never run. Only a backup that
+   ran counts: one that failed, or found the database not running (its exit 3, which the nightly timer reads as "a
+   stack not yet started"), stops the apply, and nothing is migrated; start a stopped database first. **On the Mac
+   Mini there is no backup step**: it says so, and takes the encrypted pre-migration dump above instead (not a
+   backup); a failed dump stops the apply.
+5. **Start the data services** (Postgres, PgBouncer, Redis) and wait for their health checks. The files a container
+   binds come from `<root>/<env>/mounts/`, copied from the release, so an apply never recreates Postgres (or, on the
+   VM, Caddy) just because the release directory moved.
 6. **Migrate**, forward-only: `prisma migrate deploy` in the one-off `migrate` service, BEFORE any new app container
    starts. The old containers keep serving while it runs, which is why every migration must be readable by the
    previous release (below).
-7. **Roll** every service with `up --wait` (health checks), removing orphans.
-8. **Verify** `/api/readyz` inside the web container, then from outside on the real hostname: through Caddy on the VM,
-   through Cloudflare and the tunnel on the Mac Mini, where the exposure check runs again on the running stack.
-9. **Record** the release (`current`, and the one it replaced as `previous`), install the backup timer on the VM, prune.
+7. **Record** the release (`current`, and the one it replaced as `previous`), BEFORE the roll: from here the new
+   release's containers may be running, so a failure from now on leaves `current` naming what runs and `previous` the
+   release before it, and `ACTION=rollback` returns to that one.
+8. **Roll** every service with `up --wait` (health checks), removing orphans. On the VM a changed Caddyfile is loaded by
+   a graceful `caddy reload`.
+9. **Verify** `/api/readyz` inside the web container, then from outside on the real hostname: through Caddy on the VM,
+   through Cloudflare and the tunnel on the Mac Mini, where the exposure check runs again on the running stack. Then
+   install the backup timer on the VM, and prune. A rollback records the release it went to only once it is up and
+   ready, so a rollback that fails part way is run again as a rollback.
 
 ## Releasing
 
@@ -497,8 +522,9 @@ The owner's actions, once:
 2. **The multi-architecture Postgres image** is published and pinned (2026-12-11); nothing to do. A later rebuild is
    moved into the compose file by a reviewed pull request (the digest is in the workflow run's summary).
 3. **Install OrbStack**, give it 12 GB (above), turn its container access off (above), set it to start at login; set
-   the Mac to restart after a power failure and never sleep. `brew install bash` (and `brew install age` for an
-   encrypted pre-migration dump, with your public key in `~/inkquisitor/env/dump-recipients.txt`).
+   the Mac to restart after a power failure and never sleep. `brew install bash` and `brew install age`, with your
+   public key in `~/inkquisitor/env/dump-recipients.txt` (the pre-migration dump is always encrypted; the preflight
+   refuses without it). Clone this repository OUTSIDE `~/inkquisitor` (above).
 4. **The tunnel** (above): create it, route `prosveta.club` to `http://web:3000`, put the token in
    `~/inkquisitor/env/cloudflared.env`; the `www` redirect rule; the Cloudflare settings that must stay off.
    Mail: the SMTP provider's SPF, DKIM and DMARC records for `prosveta.club`; `status.prosveta.club` as a CNAME to the

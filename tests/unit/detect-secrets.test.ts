@@ -229,6 +229,42 @@ describe('detect-secrets — secret classes', () => {
     });
 });
 
+// ─── The deployment's own credential formats (A-111) ────────────────
+
+// GITHUB_OPERATIONS_TOKEN (github_pat_), STRIPE_WEBHOOK_SECRET (whsec_),
+// GOOGLE_CLIENT_SECRET (GOCSPX-), the age keys, the tunnel's token, and any
+// credential-named line of a Compose env file (KEY=value, no quotes, which the
+// generic rule never sees). Each case is in tests/fixtures/secrets/, stored in
+// parts and joined here, beside a same-shape negative.
+interface CredentialCase { pattern?: string; why?: string; parts: string[] }
+const CREDENTIALS = JSON.parse(
+    fs.readFileSync(path.join(REPO_ROOT, 'tests/fixtures/secrets/deployment-credentials.json'), 'utf8'),
+) as { positives: CredentialCase[]; negatives: CredentialCase[] };
+
+describe('detect-secrets — the deployment\'s credential formats', () => {
+    it.each(CREDENTIALS.positives.map((c, i) => [c.pattern!, i, c.parts.join('')] as const))('flags %s (case %i)', (pattern, i, line) => {
+        const r = run(fixture(`credential-${i}.txt`, `${line}\n`));
+        expect(r.status).toBe(1);
+        expect(r.stdout).toContain(pattern);
+    });
+
+    it('passes every same-shape negative: placeholders, references, prose, short or escaped values', () => {
+        const negatives = CREDENTIALS.negatives.map((c) => c.parts.join(''));
+        expect(negatives.length).toBeGreaterThan(5);
+        const r = run(fixture('negatives.txt', `${negatives.join('\n')}\n`));
+        expect([r.status, r.stdout]).toEqual([0, '']);
+    });
+
+    it('refuses the deployment\'s env files by name (production.env, cloudflared.env, backup.env), never their templates', () => {
+        for (const name of ['production.env', 'cloudflared.env', 'backup.env', 'staging.env']) {
+            const r = run(fixture(name, 'NOTHING_SECRET=placeholder\n'));
+            expect([name, r.status]).toEqual([name, 1]);
+            expect(r.stdout).toMatch(/Refusing to commit env file/);
+        }
+        expect(run(fixture('production.env.example', 'AUTH_SECRET=\n')).status).toBe(0);
+    });
+});
+
 // ─── Lengths are characters, not bytes ──────────────────────────────
 
 // The CI guardrail (tests/guards/no-secrets.test.ts) reads the same

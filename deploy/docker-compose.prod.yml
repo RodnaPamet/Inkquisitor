@@ -25,8 +25,15 @@
 #   docker compose --project-name inkquisitor-<env> --env-file <root>/env/<env>.env \
 #                  --file docker-compose.prod.yml [--file docker-compose.mac.yml] …
 #
-# with DEPLOY_ENVIRONMENT, INKQUISITOR_IMAGE_TAG (the commit being deployed, `sha-<40 hex>`) and INKQUISITOR_ENV_FILE
-# (that same file's path) set in its own shell (<root> is /opt/inkquisitor on the VM, ~/inkquisitor on the Mac Mini).
+# with DEPLOY_ENVIRONMENT, INKQUISITOR_IMAGE_TAG (the commit being deployed, `sha-<40 hex>`), INKQUISITOR_ENV_FILE
+# (that same file's path) and INKQUISITOR_MOUNTS_DIR (<root>/<env>/mounts) set in its own shell (<root> is
+# /opt/inkquisitor on the VM, ~/inkquisitor on the Mac Mini).
+#
+# ── BIND MOUNTS COME FROM A PATH NO RELEASE CHANGES ─────────────────────────────────────────────────────────────────
+# Compose hashes a bind mount's source PATH into its service's configuration, so a source inside the release
+# directory (releases/<commit>/…) recreated its service on every apply: Postgres before the migration, Caddy for both
+# environments. Every file a container binds is therefore under ${INKQUISITOR_MOUNTS_DIR}, where apply.sh copies it
+# from the release (deploy/vm-apply/remote.sh, stage_mounts, whose list a test holds equal to these mounts).
 # The env file is read twice, both times by Compose's own dotenv reader: as `--env-file` it fills the `${VAR:?…}`
 # references below, and as `env_file:` it is the app services' runtime environment. `environment:` entries override
 # `env_file:` ones, so what this file sets (the service addresses, the embedding model, the derived URLs) cannot be
@@ -124,7 +131,7 @@ services:
         volumes:
             # The DIRECTORY, not the file: a single-file bind mount binds an inode, and an editor's rename leaves the
             # container on the old content (inflect-compliance's lesson).
-            - ./caddy:/etc/caddy:ro
+            - ${INKQUISITOR_MOUNTS_DIR:?INKQUISITOR_MOUNTS_DIR is required; deploy/apply.sh sets it to <root>/<env>/mounts}/deploy/caddy:/etc/caddy:ro
             - caddy-data:/data
             - caddy-config:/config
         networks:
@@ -298,7 +305,8 @@ services:
             POSTGRES_DB: inkquisitor
         volumes:
             - pgdata:/var/lib/postgresql/data
-            - ../prisma/init-roles.sh:/docker-entrypoint-initdb.d/01-init-roles.sh:ro
+            # Read only when the volume is new; its path is the same for every release, so an apply never recreates Postgres.
+            - ${INKQUISITOR_MOUNTS_DIR:?INKQUISITOR_MOUNTS_DIR is required; deploy/apply.sh sets it to <root>/<env>/mounts}/prisma/init-roles.sh:/docker-entrypoint-initdb.d/01-init-roles.sh:ro
         healthcheck:
             test: ['CMD-SHELL', 'pg_isready -U postgres -d inkquisitor']
             interval: 5s

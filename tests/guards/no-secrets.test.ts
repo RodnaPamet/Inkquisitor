@@ -353,7 +353,7 @@ describe('repository-wide secret-leak guard', () => {
 //     that don't trip any secret pattern (this filename guard)
 
 describe('no committed .env files (filename guard)', () => {
-    it('no `.env` or `.env.<name>` is in the git index (only .env.<>.example templates allowed)', () => {
+    it('no `.env`, `.env.<name>` or `<name>.env` is in the git index (only *.example templates allowed)', () => {
         // Use git ls-files to enumerate tracked files. Cheaper than
         // walking the tree, and matches what reviewers see on the PR.
         const tracked = listTrackedFiles();
@@ -364,8 +364,8 @@ describe('no committed .env files (filename guard)', () => {
             const base = file.split('/').pop() ?? file;
             // Allow templates first.
             if (base.endsWith('.example')) continue;
-            // Match `.env` or `.env.<anything>`.
-            if (base === '.env' || base.startsWith('.env.')) {
+            // Match `.env`, `.env.<anything>` or the deployment's `<name>.env` (production.env, cloudflared.env).
+            if (base === '.env' || base.startsWith('.env.') || base.endsWith('.env')) {
                 violations.push(file);
             }
         }

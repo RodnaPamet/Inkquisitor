@@ -9,12 +9,13 @@ it on every CI build and proves a workspace comes back intact.
 
 > **Production backups are OFF while the service is self-hosted on the Mac Mini** (D47, owner decisions of
 > 2026-12-11). No backup is taken, scheduled or kept, no heartbeat is sent; before each migration `deploy/apply.sh`
-> takes a local `pg_dump` on the same disk, the newest three kept (`docs/deployment.md`, "The pre-migration dump"),
+> takes a local `pg_dump` on the same disk, always encrypted, one older than 35 days deleted at the next apply and
+> the newest three kept (`docs/deployment.md`, "The pre-migration dump"),
 > which is not a backup: one disk failure can lose every author's data (`docs/deployment.md` says so at its top). The tooling below
 > stays in the repository, tested, for the VM: on the Mac Mini `backup-now` and `restore-drill` are refused by name, and
 > the `backups` check says they are off. `BACKUPS_IN_SERVICE` (`src/lib/legal/backups.ts`) is false, so the launch
-> checklist's `backup-restore` gate fails `BACKUPS_NOT_IN_SERVICE`, and the privacy page says no copy of the database is
-> kept anywhere else. Once backups are on, they are kept off-site for **35 days** (`BACKUP_RETENTION_DAYS`, the maximum
+> checklist's `backup-restore` gate fails `BACKUPS_NOT_IN_SERVICE`, and the privacy page says that none is kept and
+> states the dump rule instead. Once backups are on, they are kept off-site for **35 days** (`BACKUP_RETENTION_DAYS`, the maximum
 > `backup.sh` accepts, and the figure the privacy policy names).
 
 ## What a backup must keep, and what it needs beside it

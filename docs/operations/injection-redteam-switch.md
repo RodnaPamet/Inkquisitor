@@ -33,7 +33,7 @@ variable from inside the app, and chose who may: the **OWNERs of one named works
    R=~/inkquisitor; C=$(cat "$R/production/current-commit")
    cd "$R/production/current/deploy"
    DEPLOY_ENVIRONMENT=production INKQUISITOR_IMAGE_TAG="sha-$C" INKQUISITOR_ENV_FILE="$R/env/production.env" \
-     INKQUISITOR_TUNNEL_ENV_FILE="$R/env/cloudflared.env" \
+     INKQUISITOR_TUNNEL_ENV_FILE="$R/env/cloudflared.env" INKQUISITOR_MOUNTS_DIR="$R/production/mounts" \
      docker compose --project-name inkquisitor-production --project-directory . --env-file "$R/env/production.env" \
        --file docker-compose.prod.yml --file docker-compose.mac.yml \
        exec -T postgres psql -U postgres -d inkquisitor -tAc "SELECT id FROM \"Workspace\" WHERE slug = '<your-slug>'"

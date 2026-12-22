@@ -48,10 +48,13 @@ describe('.github/workflows/ci.yml', () => {
         expect(all.codeql).toMatch(/security-events: write/);
     });
 
-    it('pins every third-party action to at least a major version', () => {
-        const uses = [...ci.matchAll(/uses: ([^\s]+)/g)].map((m) => m[1]);
+    it('pins every third-party action to at least a major version, and trivy-action to its release\'s commit', () => {
+        const uses = [...ci.matchAll(/uses: ([^\n]+)/g)].map((m) => m[1].trim());
         expect(uses.length).toBeGreaterThan(0);
-        for (const u of uses) expect([u, /@v\d+(\.\d+){0,2}$/.test(u)]).toEqual([u, true]);
+        for (const u of uses) expect([u, /@v\d+(\.\d+){0,2}$/.test(u) || /@[0-9a-f]{40} # v\d+\.\d+\.\d+$/.test(u)]).toEqual([u, true]);
+        const trivy = uses.filter((u) => u.startsWith('aquasecurity/trivy-action@'));
+        expect(trivy.length).toBe(3);
+        for (const u of trivy) expect(u).toMatch(/^aquasecurity\/trivy-action@[0-9a-f]{40} # v\d+\.\d+\.\d+$/);
     });
 
     it('reads Docker Hub through a mirror: every buildx builder and every Redis (issue #23, item 4)', () => {

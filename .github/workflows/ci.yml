@@ -34,8 +34,10 @@
 # No job holds a secret. The build runs with SKIP_ENV_VALIDATION=1, the same
 # as the Docker builder: real values are provided at run time.
 #
-# Third-party actions are pinned to a major version (GitHub's own) or an
-# exact release (trivy-action, which publishes no major tag). Permissions are
+# Third-party actions are pinned to a major version (GitHub's own) or, for
+# trivy-action (which publishes no major tag, and whose release tags were once
+# moved to malicious commits upstream), to the commit of its exact release,
+# the one the publishing workflows run. Permissions are
 # read-only at the top; the one job that writes (CodeQL's SARIF upload) asks
 # for exactly that, on its own.
 
@@ -328,7 +330,7 @@ jobs:
       # version (nothing to upgrade to). Never narrow the severities to get a
       # PR through; fix the base image or the dependency.
       - name: 'Gate: Trivy (CRITICAL,HIGH, fixable)'
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: inkquisitor:ci-${{ github.sha }}
           format: table
@@ -359,7 +361,7 @@ jobs:
       - name: Smoke-test the inkquisitor-postgres image
         run: deploy/postgres/smoke.sh "inkquisitor-postgres:ci-${{ github.sha }}"
       - name: 'Gate: Trivy of the inkquisitor-postgres image (CRITICAL,HIGH, fixable)'
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: inkquisitor-postgres:ci-${{ github.sha }}
           format: table
@@ -382,7 +384,7 @@ jobs:
           cache-from: type=gha,scope=inkquisitor-exporter
           cache-to: type=gha,scope=inkquisitor-exporter,mode=max,ignore-error=true
       - name: 'Gate: Trivy of the inkquisitor-exporter image (CRITICAL,HIGH, fixable)'
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: inkquisitor-exporter:ci-${{ github.sha }}
           format: table

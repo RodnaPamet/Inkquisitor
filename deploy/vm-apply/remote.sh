@@ -6,7 +6,7 @@
 # already on the host), so the script that acts is the one reviewed with the release.
 #
 #   preflight     <env> <commit> <release-tar> <sha256>   what an apply would do, and whether it can (changes nothing that runs)
-#   apply         <env> <commit> <release-tar> <sha256>   backup → migrate → roll → verify readyz → record the release
+#   apply         <env> <commit> <release-tar> <sha256>   backup → migrate → record the release → roll → verify readyz
 #   rollback      <env>                                   the previous release again: no migration (forward-only)
 #   backup-now    <env>                                   deploy/backup/backup.sh, now (the VM only)
 #   restore-drill <env>                                   deploy/backup/restore-drill.sh, a scratch restore, verified (the VM only)
@@ -21,10 +21,11 @@
 #        `sha256sum` alone, no `df --output`, no `find -printf`, no `readlink -f`, no `sed -i`) and needs bash 4.4 or
 #        later (macOS ships 3.2: `brew install bash`). tests/unit/deploy/deploy-scripts.test.ts holds both.
 #
-# Layout (<root> is /opt/inkquisitor on the VM, ~/inkquisitor on the Mac Mini):
+# Layout (<root> is /opt/inkquisitor on the VM, ~/inkquisitor on the Mac Mini; never inside a git work tree):
 #   <root>/env/<env>.env              the environment's env file (mode 600, the host user's; never in the repository)
 #   <root>/releases/<commit>/         a release: exactly deploy/deploy-set.txt from that commit
 #   <root>/<env>/current -> release   what the environment runs; current-commit, previous, previous-commit
+#   <root>/<env>/mounts/              the files a container binds, copied from the running release (stage_mounts)
 #
 # APPLY_PUBLIC_LOG=1 (the VM apply workflow, whose logs are public): every tool's own output goes to a root-only log
 # under /var/log/inkquisitor/, and only step names, states and counts are printed.
@@ -44,6 +45,24 @@ case "$INKQ_HOST" in
     *) die "INKQ_HOST is vm or mac" ;;
 esac
 readonly INKQ_ROOT LOG_DIR
+
+# THE DEPLOY ROOT IS NEVER INSIDE A GIT WORK TREE. The Mac Mini's default, ~/inkquisitor, IS the checkout that
+# `git clone …/Inkquisitor` makes in the home directory on macOS's case-insensitive disk. There the env files, the
+# tunnel's token and the pre-migration dumps would be untracked, unignored files in a public repository's working tree,
+# one `git add -A` from being published and one `git clean -fdx` from being deleted. Refused before anything is
+# written. The walk needs no git: a `.git` entry (a directory, or a worktree's file) in the root or above it refuses.
+work_tree_holding() {
+    local dir="$1"
+    [[ "$dir" == /* ]] || dir="${PWD}/${dir}"
+    while :; do
+        if [[ -e "${dir}/.git" ]]; then printf '%s' "$dir"; return 0; fi
+        if [[ "$dir" == / || -z "$dir" ]]; then return 1; fi
+        dir="$(dirname "$dir")"
+    done
+}
+if work_tree="$(work_tree_holding "$INKQ_ROOT")"; then
+    die "the deploy root ${INKQ_ROOT} is inside the git work tree at ${work_tree}: its env files, tunnel token and dumps would sit in a checkout. Keep the checkout elsewhere (e.g. ~/src/Inkquisitor), or set INKQ_ROOT outside every checkout (docs/deployment.md, \"The Mac Mini\")"
+fi
 readonly EDGE_NETWORK=inkquisitor-edge
 readonly KEEP_RELEASES=5
 readonly READY_TIMEOUT_SECONDS=900
@@ -97,6 +116,45 @@ backups_on() { [[ "$INKQ_HOST" == vm ]]; }
 # The user the env file belongs to: root on the VM, whoever runs Docker on the Mac Mini.
 env_file_owner() { if [[ "$INKQ_HOST" == vm ]]; then printf root; else id -un; fi; }
 
+# THE FILES A CONTAINER BINDS, copied from the release to a path that is the same for every release. Compose hashes a
+# bind mount's SOURCE PATH into the service's configuration, so a source under releases/<commit>/ changed every apply's
+# hash: Postgres was recreated before the migration, under the old web tier, and on the VM Caddy was recreated,
+# cutting both environments' connections. Each file is copied only when it differs from the release's, and IN PLACE
+# (`cp -p` writes into an existing file, so a bound directory keeps its inode). tests/unit/deploy/deploy-scripts.test.ts
+# holds this list equal to the compose file's `${INKQUISITOR_MOUNTS_DIR}` mounts.
+readonly MOUNTED_FILES=(prisma/init-roles.sh deploy/caddy/Caddyfile)
+mounts_dir() { printf '%s/%s/mounts' "$INKQ_ROOT" "$1"; }
+MOUNTS_CHANGED=()
+# stage_mounts <env> <release> [missing]: copy every changed file (or, with `missing`, only the absent ones).
+stage_mounts() {
+    local env="$1" release="$2" only="${3:-}" dir rel
+    dir="$(mounts_dir "$env")"
+    MOUNTS_CHANGED=()
+    for rel in "${MOUNTED_FILES[@]}"; do
+        if [[ "$only" == missing && -e "${dir}/${rel}" ]]; then continue; fi
+        if ! cmp -s "${release}/${rel}" "${dir}/${rel}"; then
+            mkdir -p "${dir}/$(dirname "$rel")"
+            cp -p "${release}/${rel}" "${dir}/${rel}"
+            MOUNTS_CHANGED+=("$rel")
+        fi
+    done
+}
+# Caddy reads its Caddyfile at start, and a changed one no longer recreates it (its bind path stays put): it is loaded
+# by a graceful reload, which cuts no connection of either environment. The VM's production project only (Caddy runs
+# nowhere else); a Caddyfile Caddy refuses leaves it serving the one before.
+reload_caddy_if_changed() {
+    local env="$1" release="$2" commit="$3" rel
+    [[ "$INKQ_HOST" == vm && "$env" == production ]] || return 0
+    for rel in "${MOUNTS_CHANGED[@]}"; do
+        if [[ "$rel" == deploy/caddy/* ]]; then
+            run compose_in "$env" "$release" "$commit" exec -T caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile \
+                || die "Caddy refused the new Caddyfile (it keeps serving the one before)"
+            printf '    caddy: the changed Caddyfile reloaded\n'
+            return 0
+        fi
+    done
+}
+
 # docker compose for one environment, from one release directory.
 compose_in() {
     local env="$1" release="$2" commit="$3"; shift 3
@@ -105,7 +163,7 @@ compose_in() {
     if [[ "$INKQ_HOST" == mac ]]; then files+=(--file "${release}/deploy/docker-compose.mac.yml")
     elif [[ "$env" == production ]]; then profiles=(--profile edge); fi
     DEPLOY_ENVIRONMENT="$env" INKQUISITOR_IMAGE_TAG="sha-${commit}" INKQUISITOR_ENV_FILE="$(env_file "$env")" \
-        INKQUISITOR_TUNNEL_ENV_FILE="$(tunnel_env_file)" \
+        INKQUISITOR_TUNNEL_ENV_FILE="$(tunnel_env_file)" INKQUISITOR_MOUNTS_DIR="$(mounts_dir "$env")" \
         docker compose --project-name "inkquisitor-${env}" --project-directory "${release}/deploy" \
             --env-file "$(env_file "$env")" "${files[@]}" "${profiles[@]}" "$@"
 }
@@ -245,58 +303,95 @@ check_not_exposed() {
     else printf '    exposure: nothing running yet (checked again after the roll)\n'; fi
 }
 
-# THE MAC MINI'S PRE-MIGRATION DUMP (owner decision, 2026-12-11). Not a backup policy (BACKUPS_IN_SERVICE stays false):
-# a local `pg_dump` of the running database before each migration, kept under the deploy root, mode 600, the newest
-# three. Encrypted with age to the owner's key when <root>/env/dump-recipients.txt exists (age must then be
-# installed: a configured key never silently falls back to plain); otherwise plain, and said so. A failed dump stops
-# the apply before anything is migrated.
+# THE MAC MINI'S PRE-MIGRATION DUMP (owner decisions, 2026-12-11 and 2026-12-22). Not a backup policy
+# (BACKUPS_IN_SERVICE stays false): a local `pg_dump` of the running database before each migration, kept under the
+# deploy root, mode 600. ALWAYS encrypted with age to the key(s) in <root>/env/dump-recipients.txt: the preflight
+# refuses an apply on the Mac Mini without that file, or without age, so no dump is ever written in plain. Each apply
+# first deletes every dump older than DUMP_MAX_AGE_DAYS, then takes the new one, then keeps only the newest DUMPS_KEEP.
+# The privacy policy states exactly that rule (legal.privacy.sections.retention.i11 in messages/en.json, its figures
+# from src/lib/legal/backups.ts; tests/unit/launch/backups-in-service.test.ts holds them equal to these). A failed dump
+# stops the apply before anything is migrated.
 readonly DUMPS_KEEP=3
+readonly DUMP_MAX_AGE_DAYS=35
+dump_recipients() { printf '%s/env/dump-recipients.txt' "$INKQ_ROOT"; }
+check_dump_key() {
+    [[ "$INKQ_HOST" == mac ]] || return 0
+    local recipients
+    recipients="$(dump_recipients)"
+    [[ -s "$recipients" ]] || die "no ${recipients}: the pre-migration dump is always encrypted; put your age public key in it, one a line (docs/deployment.md, \"The pre-migration dump\")"
+    command -v age > /dev/null || die "age is not installed (brew install age): the pre-migration dump is always encrypted to ${recipients}"
+    age -R "$recipients" -o /dev/null < /dev/null > /dev/null 2>&1 || die "age refuses the key(s) in ${recipients}: each line must be an age public key (age1...)"
+    printf '    pre-migration dump: encrypted to the key(s) in %s\n' "$recipients"
+}
 pre_migration_dump() {
     local env="$1" release="$2" commit="$3"
-    local dir="${INKQ_ROOT}/dumps/${env}"
-    local recipients="${INKQ_ROOT}/env/dump-recipients.txt" stamp out tmp old
+    local dir="${INKQ_ROOT}/dumps/${env}" recipients stamp out tmp old
+    recipients="$(dump_recipients)"
     mkdir -p "$dir"; chmod 0700 "$dir"
+    # Our own names only (a stamp, the commit, .dump.age). `-mmin`, never `-mtime`: BSD's find rounds a day up where
+    # GNU's rounds it down, and the two agree on minutes. A partial file is a killed dump's (the lock is held).
+    find "$dir" -maxdepth 1 -type f -name '*-before-*.partial' -delete
+    find "$dir" -maxdepth 1 -type f \( -name '*-before-*.dump' -o -name '*-before-*.dump.age' \) -mmin "+$(( DUMP_MAX_AGE_DAYS * 1440 ))" -delete
     stamp="$(date -u +%Y%m%dT%H%M%SZ)"
-    out="${dir}/${stamp}-before-${commit:0:12}.dump"
-    if [[ -f "$recipients" ]]; then
-        command -v age > /dev/null || die "${recipients} names a key, but age is not installed (brew install age): nothing was migrated"
-        out="${out}.age"
-    fi
+    out="${dir}/${stamp}-before-${commit:0:12}.dump.age"
     tmp="${out}.partial"
     if ! (
         umask 077
-        if [[ -f "$recipients" ]]; then
-            compose_in "$env" "$release" "$commit" exec -T postgres pg_dump -U postgres --format=custom inkquisitor | age -R "$recipients" -o "$tmp"
-        else
-            compose_in "$env" "$release" "$commit" exec -T postgres pg_dump -U postgres --format=custom inkquisitor > "$tmp"
-        fi
+        compose_in "$env" "$release" "$commit" exec -T postgres pg_dump -U postgres --format=custom inkquisitor | age -R "$recipients" -o "$tmp"
     ); then
         rm -f "${tmp:?}"
         die "the pre-migration dump failed: nothing was migrated or rolled"
     fi
     [[ -s "$tmp" ]] || { rm -f "${tmp:?}"; die "the pre-migration dump is empty: nothing was migrated or rolled"; }
     mv "$tmp" "$out"; chmod 0600 "$out"
-    # Our own names only (a stamp, the commit, .dump or .dump.age): newest first, all but the newest DUMPS_KEEP go.
+    # A plain dump an earlier release left (before every dump was encrypted) goes once an encrypted one is kept.
+    find "$dir" -maxdepth 1 -type f -name '*-before-*.dump' -delete
+    # Newest first; all but the newest DUMPS_KEEP go.
     while read -r old; do
         rm -f "${old:?}"
-    done < <(ls -1t -- "$dir"/*.dump "$dir"/*.dump.age 2> /dev/null | tail -n "+$((DUMPS_KEEP + 1))")
-    if [[ -f "$recipients" ]]; then printf '    pre-migration dump: kept, encrypted to the key in %s (the newest %s are kept)\n' "$recipients" "$DUMPS_KEEP"
-    else printf '    pre-migration dump: kept, NOT encrypted by us (no %s; mode 600; the newest %s are kept)\n' "$recipients" "$DUMPS_KEEP"; fi
+    done < <(ls -1t -- "$dir"/*.dump.age 2> /dev/null | tail -n "+$((DUMPS_KEEP + 1))")
+    printf '    pre-migration dump: kept, encrypted (the newest %s are kept; one older than %s days goes at the next apply)\n' "$DUMPS_KEEP" "$DUMP_MAX_AGE_DAYS"
 }
 
-# ONE ACTION AT A TIME on a host (7.4 review): a directory made atomically (mkdir works on both userlands, where
-# flock is not on macOS). A lock whose process is gone is taken over; a live one refuses.
+# ONE ACTION AT A TIME on a host (7.4 review). The lock is a symbolic link whose target names its holder (`pid-<pid>`):
+# `ln -s` makes it atomically WITH its holder on both userlands (flock is not on macOS), so no lock is ever seen
+# without one; a directory lock with its pid written afterwards was, and a second action read the empty pid as a dead
+# holder and took the lock over. A live holder refuses. A dead holder's lock is taken over only under a second lock
+# (the takeover directory, made atomically) and only while the link still names that same dead holder, so two takers
+# can never remove each other's fresh lock. On exit a holder removes the lock only while it is still its own.
+readonly LOCK_PATH="${INKQ_ROOT}/.apply.lock"
+readonly TAKEOVER_PATH="${INKQ_ROOT}/.apply.lock.takeover"
+lock_holder() {
+    local target
+    target="$(readlink "$LOCK_PATH" 2> /dev/null)" || return 1
+    [[ "$target" =~ ^pid-([0-9]+)$ ]] || { printf 'unknown'; return 0; }
+    printf '%s' "${BASH_REMATCH[1]}"
+}
+release_lock() { if [[ "$(readlink "$LOCK_PATH" 2> /dev/null || true)" == "pid-$$" ]]; then rm -f "$LOCK_PATH"; fi; }
 take_lock() {
-    local lock="${INKQ_ROOT}/.apply.lock" holder
+    local holder now
     mkdir -p "$INKQ_ROOT"
-    if ! mkdir "$lock" 2> /dev/null; then
-        holder="$(cat "${lock}/pid" 2> /dev/null || true)"
-        if [[ -n "$holder" ]] && kill -0 "$holder" 2> /dev/null; then die "another action is running on this host (pid ${holder}): wait for it to finish"; fi
-        rm -rf "${lock:?}"
-        mkdir "$lock" 2> /dev/null || die "could not take the apply lock (${lock})"
+    if [[ -d "$LOCK_PATH" && ! -L "$LOCK_PATH" ]]; then
+        die "an apply lock left by an earlier release is in the way (${LOCK_PATH}/): if no action is running on this host, remove it and run again"
     fi
-    printf '%s\n' "$$" > "${lock}/pid"
-    trap 'rm -rf "${INKQ_ROOT:?}/.apply.lock"' EXIT
+    if ! ln -s "pid-$$" "$LOCK_PATH" 2> /dev/null; then
+        holder="$(lock_holder || true)"
+        [[ "$holder" != unknown ]] || die "${LOCK_PATH} names no holder: if no action is running on this host, remove it and run again"
+        if [[ -n "$holder" ]] && kill -0 "$holder" 2> /dev/null; then die "another action is running on this host (pid ${holder}): wait for it to finish"; fi
+        mkdir "$TAKEOVER_PATH" 2> /dev/null || die "another action is taking over a stale apply lock: try again in a moment (if none is, remove ${TAKEOVER_PATH})"
+        now="$(lock_holder || true)"
+        if [[ -n "$now" && ( "$now" != "$holder" || "$now" == unknown ) ]] || { [[ -n "$now" ]] && kill -0 "$now" 2> /dev/null; }; then
+            rmdir "$TAKEOVER_PATH"
+            die "another action is running on this host (pid ${now}): wait for it to finish"
+        fi
+        if [[ -n "$now" ]]; then rm -f "$LOCK_PATH"; fi
+        if ! ln -s "pid-$$" "$LOCK_PATH" 2> /dev/null; then
+            rmdir "$TAKEOVER_PATH"
+            die "another action took the apply lock: wait for it to finish"
+        fi
+        rmdir "$TAKEOVER_PATH"
+    fi
+    trap release_lock EXIT
 }
 
 wait_ready() {
@@ -378,6 +473,7 @@ preflight() {
     docker buildx version > /dev/null 2>&1 || die "the docker buildx plugin is not installed (the preflight reads the registry with it)"
     release="$(install_release "$commit" "$tarball" "$sha")"
     check_env_file "$env" "$release"
+    check_dump_key
     check_images "$env" "$release" "$commit"
     check_not_exposed "$env"
     local current="none"
@@ -404,10 +500,12 @@ apply() {
     step "pulling the images"
     run compose_in "$env" "$release" "$commit" pull --quiet
     if [[ -L "${INKQ_ROOT}/${env}/current" ]] && backups_on; then
+        # A release is deployed, so there is a database to lose: only a backup that ran counts. backup.sh's exit 3
+        # ("not running: nothing to back up", for the nightly timer before a stack exists) is a refusal here, never
+        # a skip: a stopped database is started and backed up, then migrated.
         step "backing up before the migration"
-        local code=0
-        run bash "${release}/deploy/backup/backup.sh" "$env" || code=$?
-        [[ "$code" == 0 || "$code" == 3 ]] || die "the backup failed: nothing was migrated or rolled"
+        run bash "${release}/deploy/backup/backup.sh" "$env" \
+            || die "the backup did not complete (exit $?; 3 is a database that is not running): nothing was migrated or rolled"
     elif ! backups_on; then
         step "no backup before the migration: backups are off on this host (D47)"
         if [[ -L "${INKQ_ROOT}/${env}/current" ]]; then
@@ -416,15 +514,22 @@ apply() {
         fi
     fi
     step "starting the data services"
+    # Postgres's init script must be on its path before Postgres is first created; the rest is staged with the roll.
+    stage_mounts "$env" "$release" missing
     run compose_in "$env" "$release" "$commit" up -d --wait --wait-timeout "$READY_TIMEOUT_SECONDS" postgres pgbouncer redis
     step "migrating (forward-only: prisma migrate deploy)"
     run compose_in "$env" "$release" "$commit" --profile tools run --rm --no-deps migrate
+    # RECORDED BEFORE THE ROLL: from here the new release's containers may be running, so a failure from now on (a
+    # service that never turns healthy, readiness, the exposure check) leaves current naming what runs and previous the
+    # release before it, and ACTION=rollback returns to that one, never two releases back.
+    record_release "$env" "$release" "$commit"
     step "rolling the services"
+    stage_mounts "$env" "$release"
     run compose_in "$env" "$release" "$commit" up -d --wait --wait-timeout "$READY_TIMEOUT_SECONDS" --remove-orphans
+    reload_caddy_if_changed "$env" "$release" "$commit"
     step "verifying"
     wait_ready "$env" "$release" "$commit"
     check_not_exposed "$env"
-    record_release "$env" "$release" "$commit"
     install_backups "$env" "$release"
     prune_releases
     step "applied: ${env} runs ${commit}"
@@ -441,12 +546,15 @@ rollback() {
     check_env_file "$env" "$release"
     if backups_on; then
         step "backing up first"
-        local code=0
-        run bash "${release}/deploy/backup/backup.sh" "$env" || code=$?
-        [[ "$code" == 0 || "$code" == 3 ]] || die "the backup failed: nothing was rolled back"
+        run bash "${release}/deploy/backup/backup.sh" "$env" \
+            || die "the backup did not complete (exit $?; 3 is a database that is not running): nothing was rolled back"
     fi
+    stage_mounts "$env" "$release"
     run compose_in "$env" "$release" "$commit" up -d --wait --wait-timeout "$READY_TIMEOUT_SECONDS" --remove-orphans
+    reload_caddy_if_changed "$env" "$release" "$commit"
     wait_ready "$env" "$release" "$commit"
+    # Recorded AFTER the roll, unlike an apply's: a rollback that fails part way leaves current naming the release it
+    # left and previous the one it went for, so ACTION=rollback run again goes for the same release, never back.
     record_release "$env" "$release" "$commit"
     step "rolled back: ${env} runs ${commit}"
 }

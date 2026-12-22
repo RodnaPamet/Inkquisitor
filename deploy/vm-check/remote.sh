@@ -13,7 +13,8 @@
 #   backups <env>        the newest local backup, the last successful backup and the last restore drill
 #   disk                 free space on / and the size of each volume
 #   versions             docker, compose, age, rclone, jq
-#   drift-manifest <env> SHA-256 of every file of the running release (deploy/check-drift.sh compares it to git)
+#   drift-manifest <env> SHA-256 of every file of the running release (deploy/check-drift.sh compares it to git), and
+#                        of each copy a container binds (<root>/<env>/mounts/) that differs from the release's own
 #   embeddings <env>     the embedding backfill's status: the revision, workspaces verified, vectors per revision
 #   embedding-calibration <env>   the embedding model's calibration report and query-latency gate (writes nothing)
 #
@@ -95,6 +96,14 @@ case "${1:-}" in
         dir="$(cd -P "${INKQ_ROOT}/$2/current" && pwd)"
         printf 'commit %s\n' "$(cat "${INKQ_ROOT}/$2/current-commit")"
         (cd "$dir" && find . -type f | sed 's#^\./##' | LC_ALL=C sort | while IFS= read -r f; do sha256_lines "$f"; done)
+        # The copies a container binds (deploy/vm-apply/remote.sh, stage_mounts) are the release's files at a path that
+        # never changes: one that differs from the release's own (or has none) is listed as `mounts/<path>`, which no
+        # commit holds, so check-drift.sh reports it. A hand edit there is drift like any other.
+        if [[ -d "${INKQ_ROOT}/$2/mounts" ]]; then
+            (cd "${INKQ_ROOT}/$2/mounts" && find . -type f | sed 's#^\./##' | LC_ALL=C sort | while IFS= read -r f; do
+                cmp -s "$f" "${dir}/${f}" || sha256_lines "$f" | sed 's#  #  mounts/#'
+            done)
+        fi
         ;;
     embeddings)
         env_arg "${2:-}"

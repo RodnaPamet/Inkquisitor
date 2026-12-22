@@ -13,10 +13,19 @@
  *   BACKUP_RETENTION_DAYS  how long an off-site backup is kept once backups are on (35 days). The privacy policy names
  *                          this figure in a sentence true whether backups are on or off, and deploy/backup/backup.sh
  *                          refuses a configured retention above it, so the page can never understate it
- *                          (tests/unit/legal/backups.test.ts holds the two equal).
+ *                          (tests/unit/launch/backups-in-service.test.ts holds the two equal).
+ *   PRE_MIGRATION_DUMPS_KEPT, PRE_MIGRATION_DUMP_MAX_AGE_DAYS
+ *                          the Mac Mini's pre-migration dumps, which are NOT backups (owner decision, 2026-12-22): before
+ *                          each software update a `pg_dump`, always age-encrypted (deploy/vm-apply/remote.sh refuses an
+ *                          apply without the key), on the same machine; each update first deletes every dump older than
+ *                          the age, then keeps the newest few. The privacy policy states that rule with these figures,
+ *                          and the same test holds them equal to the script's DUMPS_KEEP and DUMP_MAX_AGE_DAYS.
  *
  * Client-safe: no imports.
  */
 export const BACKUPS_IN_SERVICE: boolean = false;
 
 export const BACKUP_RETENTION_DAYS = 35;
+
+export const PRE_MIGRATION_DUMPS_KEPT = 3;
+export const PRE_MIGRATION_DUMP_MAX_AGE_DAYS = 35;

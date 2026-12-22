@@ -6,7 +6,7 @@
  * is exercised by the VM apply workflow's preflight (docs/deployment.md).
  */
 import { execFileSync, spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { parse } from 'yaml';
@@ -54,13 +54,24 @@ describe('the deploy set', () => {
 
     it('holds every file the compose file mounts, and every script a release runs', () => {
         const mounted: string[] = [];
+        const fromMountsDir: string[] = [];
         const services = ['deploy/docker-compose.prod.yml', 'deploy/docker-compose.mac.yml'].flatMap((f) => Object.values((parse(read(f), { merge: true }) as { services: Record<string, { volumes?: string[]; security_opt?: string[] }> }).services));
         for (const s of services) {
-            for (const v of s.volumes ?? []) if (v.startsWith('.')) mounted.push(path.posix.normalize(`deploy/${v.split(':')[0]}`));
+            for (const v of s.volumes ?? []) {
+                if (v.startsWith('.')) mounted.push(path.posix.normalize(`deploy/${v.split(':')[0]}`));
+                // A bind from the stable copies (remote.sh, stage_mounts): the path after the variable is the release's.
+                const m = /^\$\{INKQUISITOR_MOUNTS_DIR:\?[^}]*\}\/([^:]+):/.exec(v);
+                if (m) fromMountsDir.push(m[1]);
+            }
             for (const o of s.security_opt ?? []) if (o.startsWith('seccomp=.')) mounted.push(path.posix.normalize(`deploy/${o.slice('seccomp='.length)}`));
         }
-        expect(mounted.length).toBeGreaterThan(0);
-        for (const m of mounted) expect([m, DEPLOY_SET.some((p) => p === m || p.startsWith(`${m}/`))]).toEqual([m, true]);
+        expect(mounted.length + fromMountsDir.length).toBeGreaterThan(0);
+        for (const m of [...mounted, ...fromMountsDir]) expect([m, DEPLOY_SET.some((p) => p === m || p.startsWith(`${m}/`))]).toEqual([m, true]);
+        // What the host stages under <root>/<env>/mounts is exactly what those binds read: every file of each bound path.
+        const staged = /^readonly MOUNTED_FILES=\(([^)]*)\)$/m.exec(read('deploy/vm-apply/remote.sh'))![1].trim().split(/\s+/).sort();
+        const expected = DEPLOY_SET.filter((p) => fromMountsDir.some((m) => p === m || p.startsWith(`${m}/`))).sort();
+        expect(fromMountsDir.sort()).toEqual(['deploy/caddy', 'prisma/init-roles.sh']);
+        expect(staged).toEqual(expected);
         for (const rel of [...SCRIPTS.filter((s) => s !== 'deploy/apply.sh' && s !== 'deploy/check-drift.sh' && s !== 'deploy/vm-check/check.sh'), 'deploy/docker-compose.prod.yml', 'deploy/docker-compose.mac.yml']) expect(DEPLOY_SET).toContain(rel);
     });
 
@@ -79,13 +90,32 @@ describe('the apply order', () => {
         return i;
     };
 
-    it('preflight, pull, backup, data services, migrate, roll, verify, record: in that order', () => {
-        const order = ['preflight "$env"', 'pull --quiet', 'backup/backup.sh', 'up -d --wait --wait-timeout "$READY_TIMEOUT_SECONDS" postgres pgbouncer redis', 'run --rm --no-deps migrate', '--remove-orphans', 'wait_ready', 'record_release'].map(at);
+    it('preflight, pull, backup, data services, migrate, record, roll, verify: in that order', () => {
+        // Recorded BEFORE the roll: a failure from there on leaves `current` naming what runs (A-85).
+        const order = ['preflight "$env"', 'pull --quiet', 'backup/backup.sh', 'up -d --wait --wait-timeout "$READY_TIMEOUT_SECONDS" postgres pgbouncer redis', 'run --rm --no-deps migrate', 'record_release', '--remove-orphans', 'wait_ready'].map(at);
         expect(order).toEqual([...order].sort((a, b) => a - b));
     });
 
-    it('a failed backup stops the apply before any migration', () => {
-        expect(body).toMatch(/\[\[ "\$code" == 0 \|\| "\$code" == 3 \]\] \|\| die "the backup failed: nothing was migrated or rolled"/);
+    it('a backup that did not complete stops the apply and the rollback: exit 3 ("not running") is a refusal there, never a skip', () => {
+        const rollback = remote.slice(remote.indexOf('rollback() {'), remote.indexOf('backups_off_here() {'));
+        for (const [name, part, said] of [['apply', body, 'nothing was migrated or rolled'], ['rollback', rollback, 'nothing was rolled back']] as const) {
+            expect([name, /run bash "\$\{release\}\/deploy\/backup\/backup\.sh" "\$env" \\\n\s+\|\| die "the backup did not complete/.test(part)]).toEqual([name, true]);
+            expect([name, part.includes(said)]).toEqual([name, true]);
+            expect([name, /== 3|code=\$\?/.test(part)]).toEqual([name, false]);
+        }
+    });
+
+    it('stages the bound files before Postgres is created and before the roll, and reloads a changed Caddyfile after it', () => {
+        // Their path no release moves (A-88), so a changed Caddyfile no longer recreates Caddy: a graceful reload loads it.
+        const order = ['stage_mounts "$env" "$release" missing', 'postgres pgbouncer redis', 'stage_mounts "$env" "$release"\n', '--remove-orphans', 'reload_caddy_if_changed', 'wait_ready'].map(at);
+        expect(order).toEqual([...order].sort((a, b) => a - b));
+        const rollback = remote.slice(remote.indexOf('rollback() {'), remote.indexOf('backups_off_here() {'));
+        const r = ['stage_mounts "$env" "$release"', '--remove-orphans', 'reload_caddy_if_changed', 'wait_ready', 'record_release'].map((n) => rollback.indexOf(n));
+        expect(r.every((i) => i >= 0)).toBe(true);
+        expect(r).toEqual([...r].sort((a, b) => a - b));
+        const reload = remote.slice(remote.indexOf('reload_caddy_if_changed() {'), remote.indexOf('# docker compose for one environment'));
+        expect(reload).toContain('[[ "$INKQ_HOST" == vm && "$env" == production ]] || return 0');
+        expect(reload).toContain('exec -T caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile');
     });
 
     it('a rollback runs no migration (forward-only)', () => {
@@ -174,5 +204,102 @@ describe('deploy/check-drift.sh (against a manifest of the scratch repository)',
 
     it('a manifest naming no commit cannot be judged (exit 2)', () => {
         expect(drift('nothing\n').status).toBe(2);
+    });
+});
+
+/**
+ * backup.sh's exit 3 means one thing, "Compose read the stack and its database is not running" (the nightly timer before
+ * a stack exists). A Compose that cannot read the current release (an env file missing a variable it requires, a daemon
+ * out of reach) used to read as the same 3, and the apply, which takes 3 as "nothing to back up", migrated with no
+ * backup (A-84). Run against a fake Docker, with the script's own roots moved into a scratch directory.
+ */
+describe('deploy/backup/backup.sh: a Compose failure is a failure, not "nothing to back up"', () => {
+    const scratch = () => {
+        const dir = mkdtempSync(path.join(os.tmpdir(), 'backup-sh-'));
+        const root = path.join(dir, 'opt');
+        const bin = path.join(dir, 'bin');
+        const release = path.join(root, 'releases', 'c'.repeat(40));
+        for (const d of [path.join(root, 'env'), path.join(release, 'deploy'), path.join(root, 'production'), bin]) mkdirSync(d, { recursive: true });
+        writeFileSync(path.join(release, 'deploy/docker-compose.prod.yml'), 'services: {}\n');
+        symlinkSync(release, path.join(root, 'production', 'current'));
+        writeFileSync(path.join(root, 'production', 'current-commit'), `${'c'.repeat(40)}\n`);
+        writeFileSync(path.join(root, 'env', 'recipients.txt'), 'age1notarealkey\n');
+        writeFileSync(path.join(root, 'env', 'backup.env'), `BACKUP_AGE_RECIPIENTS_FILE=${path.join(root, 'env', 'recipients.txt')}\n`);
+        // docker: `compose … ps` fails under FAKE_PS_FAIL (Compose refusing the release), else lists FAKE_RUNNING.
+        writeFileSync(path.join(bin, 'docker'), `#!/usr/bin/env bash\nprintf '%s\\n' "$*" >> "${dir}/docker.log"\nif [[ "$*" == *" ps --status running --services"* ]]; then [[ -n "\${FAKE_PS_FAIL:-}" ]] && { echo 'required variable AUTH_SECRET is missing a value' >&2; exit 1; }; printf '%s\\n' \${FAKE_RUNNING:-}; exit 0; fi\nexit 0\n`);
+        writeFileSync(path.join(bin, 'age'), '#!/usr/bin/env bash\nexit 0\n');
+        for (const t of ['docker', 'age']) chmodSync(path.join(bin, t), 0o755);
+        const run = (env: Record<string, string>) =>
+            spawnSync('bash', [path.join(REPO_ROOT, 'deploy/backup/backup.sh'), 'production'], {
+                encoding: 'utf8',
+                env: { PATH: `${bin}:${process.env.PATH}`, HOME: dir, INKQ_ROOT: root, BACKUP_ROOT: path.join(dir, 'backups'), STATE_DIR: path.join(dir, 'state'), ...env } as unknown as NodeJS.ProcessEnv,
+            });
+        return { dir, run, log: () => readFileSync(path.join(dir, 'docker.log'), 'utf8') };
+    };
+
+    it('exits 3 only when Compose answered and Postgres is not among the running services', () => {
+        const s = scratch();
+        const r = s.run({ FAKE_RUNNING: 'redis web' });
+        expect(r.status).toBe(3);
+        expect(r.stdout).toContain('the production database is not running: nothing to back up');
+        // The stack it asked about is the current release's, with the stable mounts named.
+        expect(s.log()).toMatch(/--project-name inkquisitor-production .*\/production\/current\/deploy\/docker-compose\.prod\.yml ps --status running --services/);
+    });
+
+    it('fails (exit 1) when Compose cannot read the current release, and says so without its words', () => {
+        const s = scratch();
+        const r = s.run({ FAKE_PS_FAIL: '1' });
+        expect(r.status).toBe(1);
+        expect(r.stdout).toContain('Compose could not read the production stack');
+        expect(r.stdout).not.toContain('nothing to back up');
+        expect(`${r.stdout}${r.stderr}`).not.toContain('AUTH_SECRET');
+    });
+});
+
+/**
+ * A release is exactly the deploy set AS ITS OWN COMMIT LISTS IT (A-87). Both scripts used to read the checkout's
+ * deploy/deploy-set.txt and archive another commit with it: a file the set gained since is not in the older commit
+ * (git archive fails), and one it lost since is still in the older release (reported "extra on the host").
+ */
+describe('the deploy set is read from the commit, never from the checkout', () => {
+    const git = (dir: string, ...args: string[]) => execFileSync('git', args, { cwd: dir, encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.test', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.test' } }).trim();
+    const manifestOf = (dir: string, commit: string) => {
+        const set = execFileSync('git', ['show', `${commit}:deploy/deploy-set.txt`], { cwd: dir, encoding: 'utf8' }).split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#')).sort();
+        const sums = set.map((rel) => `${execFileSync('bash', ['-c', `git show "$1:$2" | sha256sum | cut -d' ' -f1`, 'sum', commit, rel], { cwd: dir, encoding: 'utf8' }).trim()}  ${rel}`).join('\n');
+        return `commit ${commit}\n${sums}\n`;
+    };
+    /** C1 (what the host runs), then C2 adding a file to the set, then C3 dropping one: the checkout is at C3. */
+    const history = () => {
+        const { dir, commit: c1 } = fixtureRepo();
+        writeFileSync(path.join(dir, 'deploy/added-later.txt'), 'new\n');
+        writeFileSync(path.join(dir, 'deploy/deploy-set.txt'), `${readFileSync(path.join(dir, 'deploy/deploy-set.txt'), 'utf8')}deploy/added-later.txt\n`);
+        git(dir, 'add', '-A');
+        git(dir, 'commit', '-q', '-m', 'add a file to the set', '--no-verify');
+        const set = readFileSync(path.join(dir, 'deploy/deploy-set.txt'), 'utf8');
+        writeFileSync(path.join(dir, 'deploy/deploy-set.txt'), set.replace('deploy/env/staging.env.example\n', ''));
+        git(dir, 'commit', '-q', '-am', 'drop a file from the set', '--no-verify');
+        git(dir, 'update-ref', 'refs/remotes/origin/main', git(dir, 'rev-parse', 'HEAD'));
+        return { dir, c1 };
+    };
+
+    it('check-drift: a host running an older commit exactly is no drift, whatever the set has become since', () => {
+        const { dir, c1 } = history();
+        const f = path.join(dir, '..', `manifest-${process.pid}-${Math.random()}.txt`);
+        writeFileSync(f, manifestOf(dir, c1));
+        const r = spawnSync('bash', ['deploy/check-drift.sh'], { cwd: dir, encoding: 'utf8', env: { PATH: process.env.PATH, HOME: process.env.HOME, ENVIRONMENT: 'production', DRIFT_MANIFEST_FILE: f } as unknown as NodeJS.ProcessEnv });
+        expect(r.stderr).toBe('');
+        expect(r.stdout).toContain("the host's release files are exactly");
+        expect(r.stdout).not.toContain('extra on the host');
+        expect(r.status).toBe(0);
+        // What main would deploy next includes the file the set gained.
+        expect(r.stdout).toContain('  deploy/added-later.txt');
+    });
+
+    it('apply: an older COMMIT ships its own set (its file count), with no file it never had', () => {
+        const { dir, c1 } = history();
+        const r = spawnSync('bash', ['deploy/apply.sh'], { cwd: dir, encoding: 'utf8', env: { PATH: process.env.PATH, HOME: process.env.HOME, DRY_RUN: '1', ENVIRONMENT: 'staging', COMMIT: c1 } as unknown as NodeJS.ProcessEnv });
+        expect(r.stderr).toBe('');
+        expect(r.status).toBe(0);
+        expect(r.stdout).toMatch(new RegExp(`would upload .* \\(${DEPLOY_SET.length} files, sha256 [0-9a-f]{64}\\)`));
     });
 });

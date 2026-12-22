@@ -57,6 +57,7 @@ compose() {
     DEPLOY_ENVIRONMENT="$env" \
     INKQUISITOR_IMAGE_TAG="sha-$(cat "${INKQ_ROOT}/${env}/current-commit")" \
     INKQUISITOR_ENV_FILE="${INKQ_ROOT}/env/${env}.env" \
+    INKQUISITOR_MOUNTS_DIR="${INKQ_ROOT}/${env}/mounts" \
         docker compose --project-name "inkquisitor-${env}" --project-directory "${release}/deploy" \
             --env-file "${INKQ_ROOT}/env/${env}.env" --file "${release}/deploy/docker-compose.prod.yml" "$@"
 }
@@ -126,7 +127,14 @@ main() {
     command -v age >/dev/null || die "age is not installed"
     if [[ -n "$remote" ]]; then command -v rclone >/dev/null || die "rclone is not installed"; [[ -f "$rclone_conf" ]] || die "no rclone config"; fi
 
-    if ! compose "$ENVIRONMENT" ps --status running --services 2>/dev/null | grep -qx postgres; then
+    # Exit 3 means ONE thing: Compose read the stack and its database is not running (a stack not yet started). A
+    # Compose that cannot read the current release (an env file missing a variable that release requires, a daemon out
+    # of reach) is a FAILURE, never "nothing to back up": the apply would otherwise migrate with no backup. Compose's
+    # own words are not printed (a public log: they can quote a line of the env file).
+    local running
+    running="$(compose "$ENVIRONMENT" ps --status running --services 2>/dev/null)" \
+        || die "Compose could not read the ${ENVIRONMENT} stack (its current release, with today's env file): nothing was backed up"
+    if ! grep -qx postgres <<< "$running"; then
         log "the ${ENVIRONMENT} database is not running: nothing to back up"
         exit 3
     fi
@@ -144,7 +152,7 @@ main() {
     log "database: $(size_of "${dir}/db.dump.age") bytes encrypted, $(($(wc -l < "${work}/counts.tsv") - 1)) tables counted"
 
     local storage_state=BACKED_UP
-    if compose "$ENVIRONMENT" ps --status running --services 2>/dev/null | grep -qx web; then
+    if grep -qx web <<< "$running"; then
         storage_tar | age -R "$recipients" -o "${dir}/storage.tar.age" || die "the storage archive failed"
         log "stored objects: $(size_of "${dir}/storage.tar.age") bytes encrypted"
     else

@@ -2,7 +2,8 @@
  * Backups and the launch checklist (D47, owner decisions of 2026-12-11): there are no backups while the service is
  * self-hosted on the Mac Mini, so while `BACKUPS_IN_SERVICE` is false AS COMMITTED the `backup-restore` gate fails
  * `BACKUPS_NOT_IN_SERVICE` whatever its record says; a switch the reader cannot read is "off" (fail closed). And the
- * retention the privacy policy names is the one the backup script enforces as its ceiling.
+ * retention the privacy policy names is the one the backup script enforces as its ceiling; the pre-migration dumps it
+ * describes while backups are off are the ones the host script keeps (owner decision, 2026-12-22).
  */
 import { readFileSync } from 'node:fs';
 import * as path from 'node:path';
@@ -11,7 +12,7 @@ import { fullRecord, passingEnv, passingRepo, TEST_OWNER, TODAY } from '../../he
 import { judgeGate, LAUNCH_GATES, type ChecklistInputs } from '@/lib/launch/checklist';
 import { parseLaunchRecord } from '@/lib/launch/record';
 import { BACKUPS_STATUS_PATH, backupsInServiceIn, repoPathCommittedAt } from '@/lib/launch/repo-facts';
-import { BACKUP_RETENTION_DAYS, BACKUPS_IN_SERVICE } from '@/lib/legal/backups';
+import { BACKUP_RETENTION_DAYS, BACKUPS_IN_SERVICE, PRE_MIGRATION_DUMP_MAX_AGE_DAYS, PRE_MIGRATION_DUMPS_KEPT } from '@/lib/legal/backups';
 import { legalValues } from '@/lib/legal/documents';
 
 function backupGate(inService: boolean) {
@@ -51,12 +52,25 @@ describe('the retention the privacy policy names', () => {
         expect(legalValues(400).backupRetentionDays).toBe(BACKUP_RETENTION_DAYS);
     });
 
-    it('the privacy policy\'s sentence holds whether backups are on or off, and names the figure only as a placeholder', () => {
+    it('the privacy policy\'s sentence holds whether backups are on or off, and names the figures only as placeholders', () => {
         const en = JSON.parse(readFileSync(path.join(REPO_ROOT, 'messages/en.json'), 'utf8'));
         const i11: string = en.legal.privacy.sections.retention.i11;
         expect(i11).toContain('{backupRetentionDays} days');
         expect(i11).toMatch(/if we keep them/);
-        expect(i11).toMatch(/While backups are off, no copy of the database is kept anywhere else/);
-        expect(i11).not.toMatch(/\b35\b/);
+        // While backups are off it states the dump rule, never that no copy exists: the Mac Mini keeps dumps.
+        expect(i11).not.toMatch(/no copy of the database/);
+        expect(i11).toMatch(/While backups are off, none is kept\. Instead, before each software update a dump of the database is taken on the same machine, always encrypted/);
+        expect(i11).toContain('at most the newest {dumpsKept} are kept, and each update first deletes every dump older than {dumpMaxAgeDays} days');
+        expect(i11).not.toMatch(/\b(35|3)\b/);
+    });
+
+    it('the dump rule the sentence states is the one the host script keeps: its count, its age, always encrypted', () => {
+        const script = readFileSync(path.join(REPO_ROOT, 'deploy/vm-apply/remote.sh'), 'utf8');
+        expect(/^readonly DUMPS_KEEP=(\d+)$/m.exec(script)?.[1]).toBe(String(PRE_MIGRATION_DUMPS_KEPT));
+        expect(/^readonly DUMP_MAX_AGE_DAYS=(\d+)$/m.exec(script)?.[1]).toBe(String(PRE_MIGRATION_DUMP_MAX_AGE_DAYS));
+        expect(legalValues(400)).toMatchObject({ dumpsKept: PRE_MIGRATION_DUMPS_KEPT, dumpMaxAgeDays: PRE_MIGRATION_DUMP_MAX_AGE_DAYS });
+        // The preflight refuses an apply without the key; no plain dump is written anywhere.
+        expect(script).toMatch(/^\s+check_dump_key$/m);
+        expect(script).not.toMatch(/pg_dump[^\n|]*> "\$tmp"/);
     });
 });

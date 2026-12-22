@@ -21,7 +21,12 @@ Every recipient named here is a row of the public sub-processor list (`src/lib/l
 `/sub-processors`). "Deleted with the workspace" means by the `workspace-purge` job after the
 `WORKSPACE_RESTORE_DAYS` (30) day restore window (`src/lib/workspace/workspace-retention.ts`). Backups: OFF on the
 current host (`BACKUPS_IN_SERVICE = false`, `src/lib/legal/backups.ts`); once on, every category below is also held in
-backups for at most `BACKUP_RETENTION_DAYS` (35) days.
+backups for at most `BACKUP_RETENTION_DAYS` (35) days. While they are off, every category below is also held in the
+pre-migration dumps on the same machine (owner decision 2026-12-22; `deploy/vm-apply/remote.sh`): one taken before
+each software update, always age-encrypted; each update first deletes every dump older than
+`PRE_MIGRATION_DUMP_MAX_AGE_DAYS` (35) days and then keeps only the newest `PRE_MIGRATION_DUMPS_KEPT` (3), so a dump
+outlives 35 days only until the next update (privacy policy, retention i11). **[COUNSEL]**: whether an age bound that
+is enforced only at the next update is enough, or the dumps need a schedule of their own.
 
 | # | Activity | Data subjects | Personal data | Purpose | Lawful basis (privacy policy) | Recipients | Retention (and its source) |
 | --- | --- | --- | --- | --- | --- | --- | --- |

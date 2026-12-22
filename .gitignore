@@ -8,9 +8,12 @@ next_error*.html
 
 # Environment files (secrets): every .env* file is ignored except the
 # committed template, the same pattern as .dockerignore. Enumerating names
-# left .env.development (which `next dev` loads) committable.
+# left .env.development (which `next dev` loads) committable. So is every
+# <name>.env, the deployment's own (production.env, cloudflared.env,
+# backup.env); their templates end .env.example and stay tracked.
 .env*
 !.env.example
+*.env
 
 # Build
 dist/

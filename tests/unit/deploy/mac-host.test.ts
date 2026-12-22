@@ -4,7 +4,7 @@
  *
  * macOS's userland is BSD's, not GNU's, so the scripts are run here on a PATH that IS a BSD userland as far as they can
  * tell: only the tools a Mac has, each GNU-only flag refused the way BSD refuses it (`stat -c`, `df --output`,
- * `find -printf`, `readlink -f`, `xargs -r`, `date -d`, `sed -i`, `mktemp -t`, `head -n -N`, `grep -P`), and no
+ * `find -printf`, `readlink -f`, `xargs -r`, `date -d`, `sed -i`, `mktemp -t` or with no template, `head -n -N`, `grep -P`), and no
  * `sha256sum` (only `shasum`). Docker and curl are fakes that record what they were asked. What is tested is what an
  * apply on the Mac Mini does: its preflight (the env file is the user's, the tunnel's token is set, every image has an
  * arm64 build), the Mac Mini's compose file added and Caddy left out, no backup taken or scheduled, readiness checked
@@ -12,7 +12,7 @@
  */
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { REPO_ROOT } from '../../helpers/repo-files';
@@ -32,7 +32,7 @@ const which = (tool: string) => {
 };
 
 /** Tools a Mac has, linked as they are: no GNU-only flag of theirs is used, or each would be refused below. */
-const PLAIN_TOOLS = ['bash', 'sh', 'git', 'tar', 'awk', 'cut', 'sort', 'tr', 'tail', 'cat', 'mkdir', 'rm', 'mv', 'ln', 'ls', 'chmod', 'cp', 'diff', 'join', 'wc', 'dirname', 'basename', 'env', 'sleep', 'uniq', 'touch', 'du', 'id', 'printf', 'cmp'];
+const PLAIN_TOOLS = ['bash', 'sh', 'git', 'tar', 'awk', 'cut', 'sort', 'tr', 'tail', 'cat', 'mkdir', 'rm', 'mv', 'ln', 'ls', 'chmod', 'cp', 'diff', 'join', 'wc', 'dirname', 'basename', 'env', 'sleep', 'uniq', 'touch', 'du', 'id', 'printf', 'cmp', 'rmdir'];
 
 /** Each shim refuses the GNU-only spellings BSD refuses, then runs the real tool. */
 function bsdShims(dir: string) {
@@ -48,7 +48,12 @@ function bsdShims(dir: string) {
     refuse('xargs', '-r|--no-run-if-empty');
     refuse('date', '-d|--date*|-I*|--iso*');
     refuse('sed', '-i*|-r|--*');
-    refuse('mktemp', '-t|--suffix*|-p|--tmpdir*');
+    // mktemp: BSD's own flags only, and a TEMPLATE every time (the scripts' rule for the Mac path: what a bare call
+    // does is the one thing GNU and BSD document differently).
+    shim(
+        'mktemp',
+        `t=""; for a in "$@"; do case "$a" in -t|--suffix*|-p|--tmpdir*) echo "mktemp: illegal option -- $a (BSD)" >&2; exit 64 ;; -*) ;; *) t="$a" ;; esac; done\n[[ -n "$t" ]] || { echo "mktemp: no template given (the Mac path names one every time)" >&2; exit 64; }\nexec ${which('mktemp')} "$@"`,
+    );
     refuse('grep', '-P|--perl-regexp');
     // BSD head takes no negative count.
     shim('head', `prev=""; for a in "$@"; do if [[ "$prev" == -n && "$a" == -* ]]; then echo "head: illegal line count -- $a (BSD)" >&2; exit 64; fi; prev="$a"; done\nexec ${which('head')} "$@"`);
@@ -76,6 +81,7 @@ function fakes(dir: string) {
         path.join(dir, 'docker'),
         `#!${which('bash')}
 printf 'docker %s\\n' "$*" >> "$FAKE_LOG"
+[[ "$1" == compose && "$2" != version ]] && printf '%s\\n' "\${INKQUISITOR_MOUNTS_DIR:-unset}" >> "$FAKE_LOG.mounts"
 case "$1" in
   version) echo "\${FAKE_ARCH:-arm64}"; exit 0 ;;
   network) exit 0 ;;
@@ -111,18 +117,25 @@ case "$1" in
     fi
     if [[ "$*" == *" run --rm --no-deps migrate"* && -n "\${FAKE_FAIL_MIGRATE:-}" ]]; then echo 'Error: P3009 migrate found failed migrations' >&2; exit 1; fi
     if [[ "$*" == *" up -d "* ]]; then : > "$FAKE_STATE"; fi
+    if [[ "$*" == *" up -d "*"--remove-orphans"* && -n "\${FAKE_FAIL_ROLL:-}" ]]; then echo 'container inkquisitor-production-web-1 is unhealthy' >&2; exit 1; fi
     exit 0 ;;
 esac
 exit 0
 `,
     );
     writeFileSync(path.join(dir, 'curl'), `#!${which('bash')}\nprintf 'curl %s\\n' "$*" >> "$FAKE_LOG"\nexit 0\n`);
+    // age -R <recipients> [-o <out>]: refuses an empty recipients file or one holding "invalid", else writes an age
+    // header and its input (to <out>, or stdout).
+    writeFileSync(
+        path.join(dir, 'age'),
+        `#!${which('bash')}\nr=""; o=""\nwhile (( $# )); do case "$1" in -R) r="$2"; shift 2 ;; -o) o="$2"; shift 2 ;; *) shift ;; esac; done\nif [[ ! -s "$r" ]] || grep -q invalid "$r"; then echo 'age: error: malformed recipient' >&2; exit 1; fi\nif [[ -n "$o" ]]; then { printf 'age-encryption.org/v1\\n'; cat; } > "$o"; else printf 'age-encryption.org/v1\\n'; cat; fi\n`,
+    );
     // nc -z -w 2 <target> <port>: closed unless FAKE_NC_OPEN names part of the target.
     writeFileSync(
         path.join(dir, 'nc'),
         `#!${which('bash')}\nprintf 'nc %s\\n' "$*" >> "$FAKE_LOG"\ntarget="\${@: -2:1}"\n[[ -n "\${FAKE_NC_OPEN:-}" && "$target" == *"$FAKE_NC_OPEN"* ]] && exit 0\nexit 1\n`,
     );
-    for (const t of ['docker', 'curl', 'nc']) chmodSync(path.join(dir, t), 0o755);
+    for (const t of ['docker', 'curl', 'nc', 'age']) chmodSync(path.join(dir, t), 0o755);
 }
 
 const GIT_ENV = { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.test', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.test' };
@@ -143,6 +156,8 @@ interface MacFixture {
     nextCommit: () => string;
     calls: () => string[];
     clearCalls: () => void;
+    /** The INKQUISITOR_MOUNTS_DIR each docker compose call ran with. */
+    mountsDirs: () => string[];
 }
 
 function macFixture(): MacFixture {
@@ -182,6 +197,8 @@ function macFixture(): MacFixture {
     const tunnelFile = path.join(root, 'env', 'cloudflared.env');
     writeFileSync(tunnelFile, 'TUNNEL_TOKEN=x\n');
     chmodSync(tunnelFile, 0o600);
+    // The owner's age public key: the pre-migration dump is always encrypted, so the preflight refuses without one.
+    writeFileSync(path.join(root, 'env', 'dump-recipients.txt'), 'age1examplepublickeyonly\n');
 
     const env = (extra: Record<string, string> = {}) =>
         ({
@@ -213,7 +230,8 @@ function macFixture(): MacFixture {
     };
     const calls = () => (existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean) : []);
     const clearCalls = () => writeFileSync(log, '');
-    return { base, repo, commit, root, log, env, run, host, release, nextCommit, calls, clearCalls };
+    const mountsDirs = () => (existsSync(`${log}.mounts`) ? readFileSync(`${log}.mounts`, 'utf8').split('\n').filter(Boolean) : []);
+    return { base, repo, commit, root, log, env, run, host, release, nextCommit, calls, clearCalls, mountsDirs };
 }
 
 describe('the Mac Mini scripts', () => {
@@ -384,36 +402,64 @@ describe('deploy/apply.sh on the Mac Mini (a BSD userland, fake Docker)', () => 
         expect(f.calls().some((c) => c.includes(`releases/${f.commit}/deploy/docker-compose.mac.yml`))).toBe(true);
     });
 
-    it('dumps the running database before a migration: mode 600, plain unless a key is set, the newest three kept', () => {
+    it('dumps the running database before a migration, always encrypted: older than 35 days goes first, then all but the newest three', () => {
         const f = macFixture();
         expect(f.run('deploy/apply.sh', { CONFIRM: '1' }).status).toBe(0);
         const dir = path.join(f.root, 'dumps', 'production');
         mkdirSync(dir, { recursive: true });
-        // Four older dumps, oldest first.
-        for (let i = 0; i < 4; i++) {
-            const old = path.join(dir, `2026010${i + 1}T000000Z-before-000000000000.dump`);
-            writeFileSync(old, 'old');
-            utimesSync(old, new Date(2026, 0, i + 1), new Date(2026, 0, i + 1));
-        }
+        const day = 24 * 60 * 60 * 1000;
+        const plant = (name: string, ageDays: number) => {
+            const p = path.join(dir, name);
+            writeFileSync(p, 'old');
+            const t = new Date(Date.now() - ageDays * day);
+            utimesSync(p, t, t);
+        };
+        // Four recent encrypted dumps, one older than the bound, a plain one an earlier release left, a killed dump's part.
+        for (let i = 1; i <= 4; i++) plant(`2026010${i}T000000Z-before-00000000000${i}.dump.age`, 5 - i);
+        plant('20251101T000000Z-before-000000000009.dump.age', 36);
+        plant('20261201T000000Z-before-000000000008.dump', 1);
+        plant('20261201T000000Z-before-000000000007.dump.age.partial', 1);
         f.clearCalls();
         const r = f.run('deploy/apply.sh', { CONFIRM: '1' });
         expect(r.stderr).toBe('');
-        expect(r.stdout).toContain('pre-migration dump: kept, NOT encrypted by us');
+        expect(r.stdout).toContain('pre-migration dump: kept, encrypted (the newest 3 are kept; one older than 35 days goes at the next apply)');
         const calls = f.calls();
         const dump = calls.findIndex((c) => / exec -T postgres pg_dump -U postgres --format=custom inkquisitor$/.test(c));
         const migrate = calls.findIndex((c) => / run --rm --no-deps migrate$/.test(c));
         expect(dump).toBeGreaterThan(0);
         expect(dump).toBeLessThan(migrate);
         const kept = readdirSync(dir).sort();
-        expect(kept).toHaveLength(3);
-        expect(kept).toEqual(['20260103T000000Z-before-000000000000.dump', '20260104T000000Z-before-000000000000.dump', expect.stringMatching(new RegExp(`-before-${f.commit.slice(0, 12)}\\.dump$`))]);
+        expect(kept).toEqual([
+            '20260103T000000Z-before-000000000003.dump.age',
+            '20260104T000000Z-before-000000000004.dump.age',
+            expect.stringMatching(new RegExp(`-before-${f.commit.slice(0, 12)}\\.dump\\.age$`)),
+        ]);
         const fresh = path.join(dir, kept[2]);
-        expect(readFileSync(fresh, 'utf8')).toBe('PGDMP-fake-dump');
+        // Encrypted to the key, never written plain: the age header, then what pg_dump wrote.
+        expect(readFileSync(fresh, 'utf8')).toBe('age-encryption.org/v1\nPGDMP-fake-dump');
         expect(statSync(fresh).mode & 0o777).toBe(0o600);
         expect(statSync(dir).mode & 0o777).toBe(0o700);
     });
 
-    it('a failed dump stops the apply before anything is migrated; a configured key with no age installed refuses', () => {
+    it('refuses to apply without the dump key: no file, an empty one, a key age refuses, or no age at all', () => {
+        const f = macFixture();
+        const recipients = path.join(f.root, 'env', 'dump-recipients.txt');
+        rmSync(recipients);
+        const none = f.run('deploy/apply.sh', { CONFIRM: '1' });
+        expect(none.status).toBe(1);
+        expect(none.stderr).toMatch(/no .+dump-recipients\.txt: the pre-migration dump is always encrypted/);
+        // Refused in the preflight: nothing was pulled, started or migrated.
+        expect(f.calls().some((c) => / (pull|up|run) /.test(c))).toBe(false);
+        writeFileSync(recipients, '');
+        expect(f.run('deploy/apply.sh').stderr).toMatch(/no .+dump-recipients\.txt/);
+        writeFileSync(recipients, 'invalid\n');
+        expect(f.run('deploy/apply.sh').stderr).toMatch(/age refuses the key\(s\) in .+dump-recipients\.txt/);
+        writeFileSync(recipients, 'age1examplepublickeyonly\n');
+        rmSync(path.join(f.base, 'bsd-shims', 'age'));
+        expect(f.run('deploy/apply.sh').stderr).toMatch(/age is not installed \(brew install age\)/);
+    });
+
+    it('a failed dump stops the apply before anything is migrated', () => {
         const f = macFixture();
         expect(f.run('deploy/apply.sh', { CONFIRM: '1' }).status).toBe(0);
         f.clearCalls();
@@ -422,13 +468,55 @@ describe('deploy/apply.sh on the Mac Mini (a BSD userland, fake Docker)', () => 
         expect(r.stderr).toMatch(/the pre-migration dump failed: nothing was migrated or rolled/);
         expect(f.calls().some((c) => / migrate$/.test(c) || / --remove-orphans$/.test(c))).toBe(false);
         expect(readdirSync(path.join(f.root, 'dumps', 'production'))).toEqual([]);
+    });
 
-        writeFileSync(path.join(f.root, 'env', 'dump-recipients.txt'), 'age1examplepublickeyonly\n');
-        f.clearCalls();
-        const keyed = f.run('deploy/apply.sh', { CONFIRM: '1' });
-        expect(keyed.status).toBe(1);
-        expect(keyed.stderr).toMatch(/dump-recipients\.txt names a key, but age is not installed/);
-        expect(f.calls().some((c) => / migrate$/.test(c))).toBe(false);
+    it('records the release before the roll: a roll that fails leaves current naming what runs, and a rollback returns one release (A-85)', () => {
+        const f = macFixture();
+        expect(f.run('deploy/apply.sh', { CONFIRM: '1' }).status).toBe(0);
+        const second = f.nextCommit();
+        const failed = f.run('deploy/apply.sh', { CONFIRM: '1', FAKE_FAIL_ROLL: '1' });
+        expect(failed.status).not.toBe(0);
+        const read = (name: string) => readFileSync(path.join(f.root, 'production', name), 'utf8').trim();
+        expect(read('current-commit')).toBe(second);
+        expect(read('previous-commit')).toBe(f.commit);
+        const back = f.run('deploy/apply.sh', { ACTION: 'rollback', CONFIRM: '1' });
+        expect(back.stderr).toBe('');
+        expect(back.stdout).toContain(`rolled back: production runs ${f.commit}`);
+    });
+
+    it('binds every container file from <root>/production/mounts, copied from the release in place (A-88)', () => {
+        const f = macFixture();
+        expect(f.run('deploy/apply.sh', { CONFIRM: '1' }).status).toBe(0);
+        const mounts = path.join(f.root, 'production', 'mounts');
+        expect(new Set(f.mountsDirs())).toEqual(new Set([mounts]));
+        const release = path.join(f.root, 'releases', f.commit);
+        for (const rel of ['prisma/init-roles.sh', 'deploy/caddy/Caddyfile']) expect(readFileSync(path.join(mounts, rel), 'utf8')).toBe(readFileSync(path.join(release, rel), 'utf8'));
+        const caddy = path.join(mounts, 'deploy/caddy/Caddyfile');
+        const inode = statSync(caddy).ino;
+        const second = f.nextCommit(); // changes the Caddyfile
+        expect(f.run('deploy/apply.sh', { CONFIRM: '1' }).status).toBe(0);
+        expect(readFileSync(caddy, 'utf8')).toBe(readFileSync(path.join(f.root, 'releases', second, 'deploy/caddy/Caddyfile'), 'utf8'));
+        // Written into the same file: a container bound to the directory sees it.
+        expect(statSync(caddy).ino).toBe(inode);
+        // The drift check reads the copies too: one edited by hand is drift.
+        expect(f.run('deploy/check-drift.sh').status).toBe(0);
+        writeFileSync(caddy, 'edited by hand\n');
+        const drift = f.run('deploy/check-drift.sh');
+        expect(drift.status).toBe(1);
+        expect(drift.stdout).toContain('mounts/deploy/caddy/Caddyfile: differs from the release (the copy a container binds)');
+    });
+
+    it('refuses a deploy root inside a git work tree, before writing anything (A-86)', () => {
+        const f = macFixture();
+        // ~/inkquisitor IS the checkout `git clone …/Inkquisitor` makes in ~ on macOS's case-insensitive disk.
+        for (const inside of [f.repo, path.join(f.repo, 'deploy-root')]) {
+            const before = existsSync(inside) ? readdirSync(inside).sort() : null;
+            const r = f.run('deploy/apply.sh', { CONFIRM: '1', INKQ_ROOT: inside });
+            expect([inside, r.status]).toEqual([inside, 1]);
+            expect(r.stderr).toContain(`the deploy root ${inside} is inside the git work tree at ${f.repo}`);
+            expect(existsSync(inside) ? readdirSync(inside).sort() : null).toEqual(before);
+        }
+        expect(f.calls().some((c) => c.startsWith('docker compose --project-name'))).toBe(false);
     });
 
     it('refuses to go on while a container answers from the Mac, by IP or as an .orb.local name (OrbStack\'s access left on)', () => {
@@ -439,12 +527,12 @@ describe('deploy/apply.sh on the Mac Mini (a BSD userland, fake Docker)', () => 
             expect([open, r.status]).toEqual([open, 1]);
             expect(r.stderr).toMatch(/the Mac reaches the stack around the tunnel: web:3000 .*Turn off OrbStack's container domains and IP access/);
         }
-        // After a roll, too: the apply stops before recording the release.
+        // After a roll, too: the apply stops, with the release it rolled recorded as what runs (A-85).
         const f = macFixture();
         const r = f.run('deploy/apply.sh', { CONFIRM: '1', FAKE_NC_OPEN: 'orb.local' });
         expect(r.status).toBe(1);
         expect(r.stderr).toMatch(/the Mac reaches the stack around the tunnel/);
-        expect(existsSync(path.join(f.root, 'production', 'current-commit'))).toBe(false);
+        expect(readFileSync(path.join(f.root, 'production', 'current-commit'), 'utf8').trim()).toBe(f.commit);
     });
 
     it('under the public log, a configuration Compose refuses is named by its variables only, never printed', () => {
@@ -475,16 +563,47 @@ describe('deploy/apply.sh on the Mac Mini (a BSD userland, fake Docker)', () => 
     it('runs one action at a time: a live holder refuses, a dead one is taken over, and the lock goes when the action ends', () => {
         const f = macFixture();
         const lock = path.join(f.root, '.apply.lock');
-        mkdirSync(lock);
-        writeFileSync(path.join(lock, 'pid'), `${process.pid}\n`);
+        const present = (p: string) => {
+            try {
+                lstatSync(p);
+                return true;
+            } catch {
+                return false;
+            }
+        };
+        symlinkSync(`pid-${process.pid}`, lock);
         const held = f.run('deploy/apply.sh');
         expect(held.status).toBe(1);
         expect(held.stderr).toContain(`another action is running on this host (pid ${process.pid})`);
         expect(f.calls().some((c) => c.startsWith('docker compose --project-name'))).toBe(false);
-        writeFileSync(path.join(lock, 'pid'), '2147483646\n');
+        rmSync(lock);
+        symlinkSync('pid-2147483646', lock);
         const taken = f.run('deploy/apply.sh');
         expect(taken.stderr).toBe('');
         expect(taken.status).toBe(0);
-        expect(existsSync(lock)).toBe(false);
+        expect(present(lock)).toBe(false);
+        expect(present(`${lock}.takeover`)).toBe(false);
+    });
+
+    it('a lock whose holder is still writing it is live, never stale; nor is one another taker is taking over (A-122)', () => {
+        const f = macFixture();
+        const lock = path.join(f.root, '.apply.lock');
+        // An earlier release's lock: a directory whose pid file is not written yet (taken a moment ago).
+        mkdirSync(lock);
+        writeFileSync(path.join(lock, 'marker'), '');
+        const r = f.run('deploy/apply.sh');
+        expect(r.status).toBe(1);
+        expect(r.stderr).toContain('an apply lock left by an earlier release is in the way');
+        expect(existsSync(path.join(lock, 'marker'))).toBe(true);
+        rmSync(lock, { recursive: true });
+        // A stale lock another action is already taking over: the second taker waits, removing neither.
+        symlinkSync('pid-2147483646', lock);
+        mkdirSync(`${lock}.takeover`);
+        const second = f.run('deploy/apply.sh');
+        expect(second.status).toBe(1);
+        expect(second.stderr).toContain('another action is taking over a stale apply lock');
+        expect(lstatSync(lock).isSymbolicLink()).toBe(true);
+        expect(existsSync(`${lock}.takeover`)).toBe(true);
+        expect(f.calls().some((c) => c.startsWith('docker compose --project-name'))).toBe(false);
     });
 });

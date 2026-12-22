@@ -6,7 +6,7 @@
  * so each is on a value. Where the Docker CLI is installed, Compose itself also reads the file with dummy values.
  */
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { parse } from 'yaml';
@@ -183,7 +183,7 @@ describe('the production compose file', () => {
         const run = (extra: Record<string, string>) =>
             spawnSync('docker', ['compose', '--env-file', envFile, '--file', FILE, '--profile', 'edge', '--profile', 'tools', 'config', '--quiet'], {
                 encoding: 'utf8',
-                env: { PATH: process.env.PATH, HOME: process.env.HOME, DEPLOY_ENVIRONMENT: 'production', INKQUISITOR_IMAGE_TAG: `sha-${'0'.repeat(40)}`, INKQUISITOR_ENV_FILE: envFile, ...extra } as unknown as NodeJS.ProcessEnv,
+                env: { PATH: process.env.PATH, HOME: process.env.HOME, DEPLOY_ENVIRONMENT: 'production', INKQUISITOR_IMAGE_TAG: `sha-${'0'.repeat(40)}`, INKQUISITOR_ENV_FILE: envFile, INKQUISITOR_MOUNTS_DIR: path.join(dir, 'mounts'), ...extra } as unknown as NodeJS.ProcessEnv,
             });
         expect(run({}).status).toBe(0);
         writeFileSync(envFile, `${vars.slice(1).join('\n')}\n`);
@@ -265,7 +265,7 @@ describe('the Mac Mini\'s compose file (deploy/docker-compose.mac.yml)', () => {
         const run = (withTunnel: boolean) =>
             spawnSync('docker', ['compose', '--env-file', envFile, '--file', FILE, '--file', path.join(REPO_ROOT, 'deploy/docker-compose.mac.yml'), 'config', '--images'], {
                 encoding: 'utf8',
-                env: { PATH: process.env.PATH, HOME: process.env.HOME, DEPLOY_ENVIRONMENT: 'production', INKQUISITOR_IMAGE_TAG: `sha-${'0'.repeat(40)}`, INKQUISITOR_ENV_FILE: envFile, ...(withTunnel ? { INKQUISITOR_TUNNEL_ENV_FILE: tunnelFile } : {}) } as unknown as NodeJS.ProcessEnv,
+                env: { PATH: process.env.PATH, HOME: process.env.HOME, DEPLOY_ENVIRONMENT: 'production', INKQUISITOR_IMAGE_TAG: `sha-${'0'.repeat(40)}`, INKQUISITOR_ENV_FILE: envFile, INKQUISITOR_MOUNTS_DIR: path.join(dir, 'mounts'), ...(withTunnel ? { INKQUISITOR_TUNNEL_ENV_FILE: tunnelFile } : {}) } as unknown as NodeJS.ProcessEnv,
             });
         writeFileSync(tunnelFile, 'TUNNEL_TOKEN=t0\n');
         writeFileSync(envFile, `${vars.join('\n')}\n`);
@@ -277,5 +277,68 @@ describe('the Mac Mini\'s compose file (deploy/docker-compose.mac.yml)', () => {
         const refused = run(false);
         expect(refused.status).not.toBe(0);
         expect(refused.stderr).toContain('INKQUISITOR_TUNNEL_ENV_FILE');
+    });
+});
+
+/**
+ * Compose hashes a bind mount's source PATH into its service's configuration, so a mount from inside the release
+ * directory (releases/<commit>/…) recreated its service on every apply of a new commit: Postgres before the migration,
+ * under the old web tier, and on the VM Caddy, cutting both environments. Every file a container binds now comes from
+ * ${INKQUISITOR_MOUNTS_DIR}, which no release moves.
+ */
+describe('an apply of another commit recreates no service whose image did not move', () => {
+    const files = ['deploy/docker-compose.prod.yml', 'deploy/docker-compose.mac.yml'];
+    const binds = files.flatMap((f) =>
+        Object.entries((parse(readFileSync(path.join(REPO_ROOT, f), 'utf8'), { merge: true }) as { services: Record<string, { volumes?: string[] }> }).services).flatMap(([name, s]) =>
+            // The source: everything before the first `:` outside a `${…}` (a `:?` message holds one).
+            (s.volumes ?? []).map((v) => [name, /^(?:\$\{[^}]*\}|[^:])*/.exec(v)![0]] as const),
+        ),
+    );
+
+    it('binds nothing from a path relative to the release: a named volume, or a file under INKQUISITOR_MOUNTS_DIR', () => {
+        const sources = binds.filter(([, src]) => src.startsWith('.') || src.startsWith('/') || src.startsWith('$'));
+        expect(sources.length).toBeGreaterThan(0);
+        for (const [name, src] of sources) expect([name, src]).toEqual([name, expect.stringMatching(/^\$\{INKQUISITOR_MOUNTS_DIR:\?[^}]*\}\//)]);
+    });
+
+    it('Compose gives every service the same configuration hash from two release directories (where the CLI is installed)', () => {
+        const probe = spawnSync('docker', ['compose', 'version'], { encoding: 'utf8' });
+        if (probe.error || probe.status !== 0) {
+            expect(process.env.CI).toBeFalsy();
+            return;
+        }
+        const root = mkdtempSync(path.join(os.tmpdir(), 'compose-releases-'));
+        const envFile = path.join(root, 'production.env');
+        writeFileSync(envFile, `POSTGRES_PASSWORD=p0\nREDIS_PASSWORD=r0\nDATA_ENCRYPTION_KEY=k0\nAUTH_SECRET=a0\nTEI_MODEL_REVISION=${'0'.repeat(40)}\n`);
+        writeFileSync(path.join(root, 'cloudflared.env'), 'TUNNEL_TOKEN=t0\n');
+        const set = readFileSync(path.join(REPO_ROOT, 'deploy/deploy-set.txt'), 'utf8').split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
+        const hashes = (commit: string, mac: boolean) => {
+            const release = path.join(root, 'releases', commit);
+            for (const rel of set) {
+                mkdirSync(path.dirname(path.join(release, rel)), { recursive: true });
+                cpSync(path.join(REPO_ROOT, rel), path.join(release, rel));
+            }
+            const fileArgs = ['--file', path.join(release, 'deploy/docker-compose.prod.yml'), ...(mac ? ['--file', path.join(release, 'deploy/docker-compose.mac.yml')] : ['--profile', 'edge'])];
+            const r = spawnSync('docker', ['compose', '--project-name', 'inkquisitor-production', '--project-directory', path.join(release, 'deploy'), '--env-file', envFile, ...fileArgs, '--profile', 'tools', 'config', '--hash', '*'], {
+                encoding: 'utf8',
+                env: {
+                    PATH: process.env.PATH,
+                    HOME: process.env.HOME,
+                    DEPLOY_ENVIRONMENT: 'production',
+                    INKQUISITOR_IMAGE_TAG: `sha-${'0'.repeat(40)}`,
+                    INKQUISITOR_ENV_FILE: envFile,
+                    INKQUISITOR_TUNNEL_ENV_FILE: path.join(root, 'cloudflared.env'),
+                    INKQUISITOR_MOUNTS_DIR: path.join(root, 'production', 'mounts'),
+                } as unknown as NodeJS.ProcessEnv,
+            });
+            expect([commit, r.status, r.stderr]).toEqual([commit, 0, '']);
+            return r.stdout.split('\n').filter(Boolean).sort();
+        };
+        for (const mac of [false, true]) {
+            const first = hashes(mac ? 'a'.repeat(40) : 'c'.repeat(40), mac);
+            expect(first.some((l) => l.startsWith('postgres '))).toBe(true);
+            if (!mac) expect(first.some((l) => l.startsWith('caddy '))).toBe(true);
+            expect(hashes(mac ? 'b'.repeat(40) : 'd'.repeat(40), mac)).toEqual(first);
+        }
     });
 });

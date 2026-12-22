@@ -72,8 +72,10 @@ What is built, each with its source:
   as files, each sealed under a key of its own (AES-256-GCM, the key in an encrypted column; `src/lib/export/file-seal.ts`)
   and virus-scanned before it is offered.
 - Every request is carried over an encrypted connection (Cloudflare's network on the current host; `docs/deployment.md`).
-- **Backups are OFF** on the current host (`BACKUPS_IN_SERVICE = false`, `src/lib/legal/backups.ts`; D47). The
-  database has no copy anywhere else while that is so.
+- **Backups are OFF** on the current host (`BACKUPS_IN_SERVICE = false`, `src/lib/legal/backups.ts`; D47). While
+  that is so, the database is copied into the pre-migration dumps on the same machine: always age-encrypted, the newest
+  `PRE_MIGRATION_DUMPS_KEPT` (3) kept, every one older than `PRE_MIGRATION_DUMP_MAX_AGE_DAYS` (35) days deleted at the
+  next update (`deploy/vm-apply/remote.sh`).
 
 **[COUNSEL]** Whether a list of measures belongs in the agreement or in an annex the operator may update; the
 external penetration test (7.H item 1) is not yet done.
@@ -119,7 +121,9 @@ processor) SCCs are needed, and the transfer impact assessment.
   purged on that date (`PurgedWorkspace`). A deleted book, scene, chapter or part is restorable for 30 days, then
   purged.
 - **Backups**: none while backups are off. Once on, each backup is kept at most `BACKUP_RETENTION_DAYS` (35) days
-  (`src/lib/legal/backups.ts`), so deleted content leaves every backup within 35 days.
+  (`src/lib/legal/backups.ts`), so deleted content leaves every backup within 35 days. While they are off, deleted
+  content leaves every pre-migration dump once three more updates have been made, or at the first update more than
+  35 days later, whichever comes first (`PRE_MIGRATION_DUMPS_KEPT`, `PRE_MIGRATION_DUMP_MAX_AGE_DAYS`).
 
 **[COUNSEL]** Whether the 30-day restore window is compatible with an instruction to delete "without undue delay", and
 whether the controller should be able to ask for an immediate purge.
