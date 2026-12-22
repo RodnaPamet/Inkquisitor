@@ -14,7 +14,9 @@
  *     being deleted is the 404 a missing thread gets, never a foreign-key 500;
  *   - the workspace OWNER deletes anyone's comment, audited as the OWNER's act with no word of it, and edits only its
  *     own; nobody else — a full EDITOR, a co-author, an editor — deletes somebody else's, and another workspace's
- *     OWNER reaches nothing; each comment says whether the viewer may delete it (owner decision 2026-12-22);
+ *     OWNER reaches nothing; each comment says whether the viewer may delete it; and the writer's edit waiting on a
+ *     comment the OWNER is deleting is a 404 once the deletion commits, with no COMMENT_EDITED row (owner decision
+ *     2026-12-22);
  *   - a book holds at most `COMMENT_THREADS_PER_BOOK_MAX` threads: a new one past it is refused 409 BOOK_THREADS_FULL
  *     and writes nothing, counted under the book's thread lock, so two threads racing for the last place give one
  *     (owner decision 2026-12-22).
@@ -437,6 +439,37 @@ describe('the workspace OWNER deletes any comment; edits stay the writer’s (ow
             await deleteComment(ctx, bookId, commentId);
             const row = await prisma.auditLog.findFirstOrThrow({ where: { workspaceId: owner.workspaceId, action: 'COMMENT_DELETED', entityId: commentId }, select: { detailsJson: true } });
             expect(row.detailsJson).toEqual({ bookId, threadId: thread.id, threadDeleted: true, deletedAs: 'WRITER' });
+        }
+    });
+
+    it('an edit waiting on a comment the OWNER is deleting is a 404 once the deletion commits, and records nothing', async () => {
+        // Both shapes: the comment goes alone (another stays in its thread), and the comment goes with its thread.
+        for (const threadGoesToo of [false, true]) {
+            const thread = await createThread(editor, bookId, { subject: { type: 'ELEMENT', id: elementId }, body: 'A remark to reword.' });
+            const commentId = thread.comments[0].id;
+            if (!threadGoesToo) await addComment(owner, bookId, thread.id, 'An answer that stays.');
+            const deleted = latch();
+            const gate = latch();
+            // The OWNER's deletion in flight, as deleteComment makes it: the thread's row, the comment, an emptied
+            // thread; not yet committed.
+            const deletion = runInWorkspaceContext(owner, async (db) => {
+                await CommentRepository.lockThreadForDelete(db, owner.workspaceId, thread.id);
+                await CommentRepository.deleteComment(db, owner.workspaceId, commentId);
+                await CommentRepository.deleteThreadIfEmpty(db, owner.workspaceId, thread.id);
+                deleted.open();
+                await gate.promise;
+            });
+            await deleted.promise;
+            // The writer's edit reads the comment (still committed) and waits on its row for the deletion.
+            const editing = statusOf(editComment(editor, bookId, commentId, 'Reworded, too late.'));
+            await untilSomebodyWaitsOnALock();
+            gate.open();
+            await deletion;
+
+            expect(await editing).toBe(404);
+            expect(await prisma.comment.count({ where: { id: commentId } })).toBe(0);
+            expect(await prisma.commentThread.count({ where: { id: thread.id } })).toBe(threadGoesToo ? 0 : 1);
+            expect(await prisma.auditLog.count({ where: { workspaceId: owner.workspaceId, action: 'COMMENT_EDITED', entityId: commentId } })).toBe(0);
         }
     });
 

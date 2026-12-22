@@ -302,7 +302,10 @@ export async function editComment(ctx: WorkspaceRequestContext, bookId: string, 
     return asCommentWriter(ctx, async (db) => {
         await requireWritableBook(db, ctx, bookId);
         const comment = await requireOwnComment(db, ctx, bookId, commentId);
-        await CommentRepository.updateComment(db, ctx.workspaceId, commentId, body, new Date());
+        // The comment was read before its row was locked: the OWNER's deletion committing while this update waited for
+        // that lock leaves nothing to change, and the edit is the 404 of a missing comment, rolled back before any audit
+        // row (an edit never records itself on a comment that is gone).
+        if ((await CommentRepository.updateComment(db, ctx.workspaceId, commentId, body, new Date())) === 0) throw new NotFoundError('Comment not found.');
         await logEvent(ctx, { action: 'COMMENT_EDITED', entityType: 'Comment', entityId: commentId, details: { bookId, threadId: comment.threadId } }, { db });
         return { id: commentId };
     });

@@ -2,7 +2,8 @@
  * Collaboration and sharing (Phase 7.3, D46), rendered: the shared page reads its token from the fragment, POSTs it
  * (never in a URL), draws author text as text (markup stays visible characters), and words a refusal from its reason;
  * the comments panel gives a reader the threads and nothing to press, lets a writer start a thread and reply, and
- * offers resolve only to a viewer who may; axe.
+ * offers resolve only to a viewer who may; the book's comments page hides a comment being deleted while its undo toast
+ * is open and shows it again on undo or a refusal; axe.
  */
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { axe } from 'jest-axe';
@@ -16,6 +17,7 @@ jest.mock('next/navigation', () => ({
 
 import { SharedBook } from '@/components/collaboration/SharedBook';
 import { CommentsPanel } from '@/components/collaboration/CommentsPanel';
+import { BookComments } from '@/components/collaboration/BookComments';
 import type { SharedView, ThreadView } from '@/lib/collaboration/api-client';
 import { COMMENTS_PER_THREAD_MAX } from '@/lib/collaboration/vocabulary';
 import { mockFetch } from '../helpers/bible-ui';
@@ -327,6 +329,105 @@ describe('the comments panel', () => {
         fireEvent.change(screen.getByRole('textbox', { name: 'Reply' }), { target: { value: 'One more.' } });
         fireEvent.click(screen.getByRole('button', { name: 'Reply' }));
         expect(await screen.findByText('This thread is full. Start a new thread to go on.')).toBeInTheDocument();
+    });
+});
+
+describe('the book’s comments page', () => {
+    const BOOK_COMMENTS_URL = '/api/w/ada/books/book_1/comments';
+    const owners = () =>
+        thread({
+            comments: [
+                { id: 'c1', body: 'Is she <older>?', authorName: 'Ed Itor', mine: false, canDelete: true, edited: false, createdAt: '2026-12-09T10:00:00.000Z' },
+                { id: 'c2', body: 'She is.', authorName: 'Ada', mine: true, canDelete: true, edited: true, createdAt: '2026-12-09T11:00:00.000Z' },
+            ],
+        });
+
+    it('the OWNER’s deletion hides the comment while the undo toast is open; Undo shows it again and sends nothing', async () => {
+        jest.useFakeTimers();
+        try {
+            const { requests } = mockFetch({});
+            render(
+                <>
+                    <BookComments workspaceSlug="ada" bookId="book_1" canWrite canResolve initial={{ threads: [owners()], truncated: false }} />
+                    <Toaster />
+                </>,
+            );
+            fireEvent.click(within(screen.getByTestId('comment-c1')).getByRole('button', { name: 'Delete comment' }));
+            expect(screen.queryByText('Is she <older>?')).toBeNull();
+            expect(screen.getByText('She is.')).toBeInTheDocument();
+            const undo = await screen.findByRole('button', { name: 'Undo' });
+            // The undo step runs on the next microtask.
+            await act(async () => {
+                fireEvent.click(undo);
+                await Promise.resolve();
+            });
+            expect(screen.getByText('Is she <older>?')).toBeInTheDocument();
+            await act(async () => {
+                jest.advanceTimersByTime(6_000);
+            });
+            expect(requests.filter((r) => r.method === 'DELETE')).toEqual([]);
+            expect(screen.getByText('Is she <older>?')).toBeInTheDocument();
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    it('a deletion left to lapse sends the DELETE, and the page reads the threads again; the last hidden comment hides its thread', async () => {
+        jest.useFakeTimers();
+        try {
+            const only = thread({ commentCount: 1, comments: [owners().comments[0]] });
+            const { requests } = mockFetch({
+                'DELETE /api/w/ada/books/book_1/comments/messages/c1': { json: { id: 'c1', threadDeleted: true } },
+                [`GET ${BOOK_COMMENTS_URL}`]: { json: { threads: [], truncated: false } },
+            });
+            render(
+                <>
+                    <BookComments workspaceSlug="ada" bookId="book_1" canWrite canResolve initial={{ threads: [only], truncated: false }} />
+                    <Toaster />
+                </>,
+            );
+            fireEvent.click(within(screen.getByTestId('comment-c1')).getByRole('button', { name: 'Delete comment' }));
+            expect(screen.queryByText('Is she <older>?')).toBeNull();
+            expect(screen.getByText('Nobody has commented on this book yet.')).toBeInTheDocument();
+            await act(async () => {
+                jest.advanceTimersByTime(6_000);
+            });
+            expect(requests.filter((r) => r.method === 'DELETE')).toEqual([{ method: 'DELETE', url: '/api/w/ada/books/book_1/comments/messages/c1', body: undefined }]);
+            await act(async () => {
+                await Promise.resolve();
+            });
+            expect(requests.filter((r) => r.method === 'GET' && r.url === BOOK_COMMENTS_URL)).toHaveLength(1);
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    it('a deletion the server refuses shows the comment again and words the refusal from its reason', async () => {
+        jest.useFakeTimers();
+        try {
+            mockFetch({
+                'DELETE /api/w/ada/books/book_1/comments/messages/c1': { status: 403, json: { error: { code: 'FORBIDDEN', message: 'server words', details: { reason: 'BOOK_READ_ONLY_ON_PLAN' } } } },
+            });
+            render(
+                <>
+                    <BookComments workspaceSlug="ada" bookId="book_1" canWrite canResolve initial={{ threads: [owners()], truncated: false }} />
+                    <Toaster />
+                </>,
+            );
+            fireEvent.click(within(screen.getByTestId('comment-c1')).getByRole('button', { name: 'Delete comment' }));
+            expect(screen.queryByText('Is she <older>?')).toBeNull();
+            await act(async () => {
+                jest.advanceTimersByTime(6_000);
+            });
+            await act(async () => {
+                jest.advanceTimersByTime(100);
+            });
+            expect(screen.getByText('Is she <older>?')).toBeInTheDocument();
+            expect(screen.getByText('This book is read-only on your plan.')).toBeInTheDocument();
+            expect(screen.queryByText('server words')).toBeNull();
+        } finally {
+            jest.useRealTimers();
+        }
     });
 });
 
