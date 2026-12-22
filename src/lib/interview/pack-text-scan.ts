@@ -92,13 +92,15 @@ export function scanPackText(text: string): PackTextScan {
     // the fold decodes JSON escapes, so a literal backslash before an f-word
     // (`\fеtch`, a homoglyph beside it) folds to `etch`, and only the
     // undecoded fold still reads `fetch`; beside a `\n` escape
-    // (`\nfetch \fexample.com`) only the middle view, the guard's fold before
-    // audit A-15 byte for byte (`\n`, `\r` and `\t` alone decoded, CR, vertical
-    // tab, form feed and the line and paragraph separators a space, NEL left as
-    // it is), reads both words; and across a `\r`, escaped or raw
-    // (`navigate\rto example.com`), only that view keeps the space the rule
-    // needs. The decode can then only ADD a match, against the undecoded text
-    // and the fold before A-15.
+    // (`\nfetch \fexample.com`) only the two views with `\n`, `\r` and `\t`
+    // alone decoded read both words: the guard's fold before audit A-15 byte for
+    // byte (CR, vertical tab, form feed and the line and paragraph separators a
+    // space, NEL left as it is) and the same decode folded with A-15's line
+    // terminators (every one a line break, as the round-2 guard read it); and
+    // across a `\r`, escaped or raw (`navigate\rto example.com`), only the fold
+    // before A-15 keeps the space the rule needs. The decode can then only ADD
+    // a match, against the undecoded text, the fold before A-15 and the round-2
+    // guard's views.
     const views = [text.toLowerCase(), ...scanViews(text)];
     const rules = new Set<PackTextRuleId>();
     const guardRules = new Set<string>();

@@ -52,16 +52,18 @@ export const PRODUCT_ACTIONS: ReadonlySet<string> = new Set(
 
 /**
  * The words of one sentence in each of the guard's views (`scanViews`): with
- * every JSON escape decoded, with only `\n`, `\r` and `\t` decoded (the
- * decode before audit A-15), and with none, each when its text differs.
- * A word rule over them fires when it fires on ANY view, so the decode can
- * only add a match, against the undecoded text and against the guard before
- * A-15 alike: `\fill every field` (a literal backslash before an f-word)
- * decodes to a form feed and `ill`, and `\remove` to a carriage return and
- * `emove`, while a model, and the author, read `fill` and `remove`; and
- * `\fill every \nfield` is read whole by the middle view alone. Each view is
- * a whole reading, so a rule that needs two words (an id and an action) finds
- * both in the same view.
+ * every JSON escape decoded; with only `\n`, `\r` and `\t` decoded (the
+ * decode before audit A-15), once folded as the guard folded it before A-15
+ * (every line terminator but LF and NEL a space) and once with A-15's line
+ * terminators (every one a line break); and with none, each when its text
+ * differs. A word rule over them fires when it fires on ANY view, so the
+ * decode can only add a match, against the undecoded text, the guard before
+ * A-15 and the round-2 guard alike: `\fill every field` (a literal backslash
+ * before an f-word) decodes to a form feed and `ill`, and `\remove` to a
+ * carriage return and `emove`, while a model, and the author, read `fill` and
+ * `remove`; and `\fill every \nfield` is read whole by the two views with
+ * only `\n`, `\r` and `\t` decoded. Each view is a whole reading, so a rule
+ * that needs two words (an id and an action) finds both in the same view.
  */
 export function sentenceWordViews(sentence: string): string[][] {
     return scanViews(sentence).map((view) => words(normaliseText(view)));

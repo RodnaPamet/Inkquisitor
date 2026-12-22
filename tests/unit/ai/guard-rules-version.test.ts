@@ -52,6 +52,10 @@ const RECORDED: Readonly<Record<number, string>> = {
     // The round-3 review's follow-up: comments only. `scanViews` says what the middle view leaves of a NEL and that the
     // undecoded view is folded with A-15's line terminators; no rule, view or fold changed.
     6: 'sha256:91177ed21de32f550641af13f76a4f9252004750d121e35f3db98b441fbd16e4',
+    // The round-3 review's second follow-up: version 4's middle view (only `\n` / `\r` / `\t` decoded, folded with
+    // A-15's line terminators) kept as a fourth view beside the reading before A-15, so a sentence needing that decode,
+    // a literal `\f` kept and a NEL read as a line break fires as it did at version 4.
+    7: 'sha256:20de61e4bf59ce37b2defca2c12ce9eeb9d9c2b9995abad0bc9496849826e7fd',
 };
 
 function rulesHash(): string {

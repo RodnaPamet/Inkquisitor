@@ -33,6 +33,9 @@ const RECORDED: Readonly<Record<number, string>> = {
     3: 'sha256:d265d243b530f7e916ac7bae65115603e6a8d9502bbbb4f7dd8835caf25a0edc',
     // `normalize.ts`'s comments reworded (the round-3 review's follow-up); no code that computes a share changed.
     4: 'sha256:e887b7fa67a916183abc68bb16b85d79a92b62697b47b58e167eff233f8e23d9',
+    // The guard's round-2 middle view kept as a fourth scan view (the round-3 review's second follow-up): `normalize.ts`
+    // changed, the homoglyph fold the neutraliser uses did not.
+    5: 'sha256:d6c11827840b571a4e6b501e0e9837d63a3c45804b830d5b3b6acd554ecf43b1',
 };
 
 function sharesHash(): string {
