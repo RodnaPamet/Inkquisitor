@@ -25,6 +25,7 @@ import type { SceneView } from '@/lib/manuscript/api-client';
 import { mockFetch } from '../helpers/bible-ui';
 
 const SCENE = '/api/w/ada/books/book_1/manuscript/scenes/sc1';
+const ELEMENT_PAGE = '/api/w/ada/books/book_1/elements/page';
 const BASE: SceneView = {
     id: 'sc1',
     bookId: 'book_1',
@@ -62,7 +63,7 @@ type Reply = { status?: number; json: unknown };
  * The server, as the routes the page reaches: a restore answered only when the test says so, a read-back that may fail,
  * and a text route that accepts a save only over the revision the server holds (and moves it), refusing any other.
  */
-function server({ readable }: { readable: boolean }) {
+function server({ readable, elements = [] }: { readable: boolean; elements?: Array<{ id: string; name: string; kind: string }> }) {
     let revision = 1;
     let answerRestore: () => void = () => {
         throw new Error('the restore was never asked for');
@@ -78,6 +79,8 @@ function server({ readable }: { readable: boolean }) {
                     resolve({ json: { revision: 3, wordCount: 2, versionNumber: 3, mentionsCut: 0, linksChanged: false } });
                 };
             }),
+        // The @-mention picker's search.
+        [`POST ${ELEMENT_PAGE}`]: { json: { elements, nextCursor: null } },
         [`GET ${SCENE}`]: (): Reply => (readable ? { json: { scene: RESTORED } } : { status: 503, json: { error: { code: 'UNAVAILABLE', message: 'x' } } }),
         [`PUT ${SCENE}/text`]: (_url: string, body: unknown): Reply => {
             const { baseRevision } = body as { baseRevision: number };
@@ -132,7 +135,24 @@ async function restoreVersionOne(mock: ReturnType<typeof server>) {
     await elapse(0);
 }
 
-const sent = (mock: ReturnType<typeof server>) => mock.requests.map((r) => `${r.method} ${r.url.slice(SCENE.length) || '/'}`);
+/** The scene's own requests, by method and path below the scene. */
+const sent = (mock: ReturnType<typeof server>) => mock.requests.filter((r) => r.url.startsWith(SCENE)).map((r) => `${r.method} ${r.url.slice(SCENE.length) || '/'}`);
+
+/**
+ * jsdom lays nothing out and has no `Range#getClientRects`, which ProseMirror's `coordsAtPos` reads to place the mention
+ * picker: a zero-sized rect stands in, for the one test that opens the picker.
+ */
+function withRangeRects() {
+    const zero = { x: 0, y: 0, top: 0, left: 0, bottom: 0, right: 0, width: 0, height: 0, toJSON: () => ({}) } as DOMRect;
+    const proto = Range.prototype as Partial<Pick<Range, 'getClientRects' | 'getBoundingClientRect'>>;
+    const saved = { getClientRects: proto.getClientRects, getBoundingClientRect: proto.getBoundingClientRect };
+    proto.getClientRects = () => Object.assign([zero], { item: (i: number) => (i === 0 ? zero : null) }) as unknown as DOMRectList;
+    proto.getBoundingClientRect = () => zero;
+    return () => {
+        proto.getClientRects = saved.getClientRects;
+        proto.getBoundingClientRect = saved.getBoundingClientRect;
+    };
+}
 
 describe('restoring a version, with the real editor', () => {
     it('opening the scene is no edit: nothing is saved until the author types', async () => {
@@ -150,7 +170,7 @@ describe('restoring a version, with the real editor', () => {
         const mock = server({ readable: true });
         await opened(mock);
         await restoreVersionOne(mock);
-        // Past the autosave's pause and idle checkpoint: still nothing to save.
+        // Past the autosave's pause: still nothing to save.
         await elapse(5_000);
         expect(sent(mock).filter((r) => !r.startsWith('GET /versions'))).toEqual(['POST /versions/1/restore', 'GET /']);
         expect(mock.requests.some((r) => r.method === 'PUT')).toBe(false);
@@ -158,6 +178,49 @@ describe('restoring a version, with the real editor', () => {
         expect(prose().getAttribute('contenteditable')).toBe('true');
         expect(screen.queryByTestId('scene-restore-error')).toBeNull();
         expect(screen.queryByTestId('scene-conflict')).toBeNull();
+    });
+
+    it('a mention picker open when Restore is pressed closes with typing: nothing can be picked into the held text', async () => {
+        const unstub = withRangeRects();
+        try {
+            const mock = server({ readable: true, elements: [{ id: 'el_mara', name: 'Mara Quell', kind: 'CHARACTER' }] });
+            await opened(mock);
+            // The author types `@Ma`: the picker opens and finds Mara. Their words are saved after the pause.
+            await act(async () => {
+                prose().editor.commands.insertContentAt(prose().editor.state.doc.content.size - 1, ' @Ma');
+            });
+            await elapse(1_100);
+            await elapse(0);
+            const option = screen.getByRole('option', { name: /Mara Quell/ });
+            expect(screen.getByTestId('mention-picker')).toBeInTheDocument();
+            expect(sent(mock)).toEqual(['PUT /text']);
+            mock.requests.length = 0;
+
+            // Restore, answered after the page rendered the editor read-only: the picker went with typing.
+            fireEvent.click(screen.getByRole('button', { name: 'Restore version 1' }));
+            await elapse(0);
+            await elapse(0);
+            expect(prose().getAttribute('contenteditable')).toBe('false');
+            expect(screen.queryByTestId('mention-picker')).toBeNull();
+            // A press on the option the author saw a moment ago picks nothing into the text the page holds still.
+            fireEvent.mouseDown(option);
+            await elapse(0);
+            expect(prose().textContent).toBe('Old words. @Ma');
+            await elapse(50);
+            await act(async () => mock.answerRestore());
+            await elapse(0);
+            await elapse(0);
+            await elapse(5_000);
+
+            expect(sent(mock).filter((r) => !r.startsWith('GET /versions'))).toEqual(['POST /versions/1/restore', 'GET /']);
+            expect(prose().textContent).toBe('Version one.');
+            expect(prose().getAttribute('contenteditable')).toBe('true');
+            expect(screen.queryByTestId('mention-picker')).toBeNull();
+            expect(screen.queryByTestId('scene-restore-error')).toBeNull();
+            expect(screen.queryByTestId('scene-conflict')).toBeNull();
+        } finally {
+            unstub();
+        }
     });
 
     it('a restore it could not read back raises no conflict until the author types', async () => {

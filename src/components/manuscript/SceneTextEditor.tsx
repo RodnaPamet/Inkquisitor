@@ -178,6 +178,15 @@ export function SceneTextEditor({
     const itemsRef = useRef<PickerItem[]>([]);
     const activeRef = useRef(0);
     const editorRef = useRef<Editor | null>(null);
+    // The picker goes with typing: a pick is an edit. It is closed in the very render that takes typing away (a restore
+    // under way, a buffered draft offered), so it is never left open over a read-only editor, and it does not come back
+    // with stale positions when typing is given back. Closed here, not by the editor: `setEditable` emits no `update`
+    // (below), which is what used to reach `readTrigger` and close it.
+    const [typing, setTyping] = useState(editable);
+    if (typing !== editable) {
+        setTyping(editable);
+        if (!editable) setPicker(null);
+    }
     const onChangeRef = useRef(onChange);
     useEffect(() => {
         onChangeRef.current = onChange;
@@ -192,6 +201,12 @@ export function SceneTextEditor({
         const ed = editorRef.current;
         const p = pickerRef.current;
         if (!ed || !p) return;
+        // TipTap's commands run whatever `editable` says: a pick on an editor that takes no typing would be an edit made
+        // while the page holds the text still, reported and saved over whatever the server holds by then.
+        if (!ed.isEditable) {
+            setPicker(null);
+            return;
+        }
         ed.chain()
             .focus()
             .deleteRange({ from: p.from, to: p.to })
@@ -204,7 +219,7 @@ export function SceneTextEditor({
     }, []);
 
     const readTrigger = useCallback((ed: Editor) => {
-        const found = editable ? triggerAt(ed) : null;
+        const found = editable && ed.isEditable ? triggerAt(ed) : null;
         if (!found) {
             setPicker(null);
             return;
@@ -226,10 +241,10 @@ export function SceneTextEditor({
         content: initialHtml,
         editorProps: {
             attributes: { 'aria-label': label, 'aria-multiline': 'true', role: 'textbox', class: 'scene-prose min-h-[60vh] outline-none' },
-            handleKeyDown: (_view, event) => {
+            handleKeyDown: (view, event) => {
                 const p = pickerRef.current;
                 const list = itemsRef.current;
-                if (!p) return false;
+                if (!p || !view.editable) return false;
                 if (event.key === 'Escape') {
                     setPicker(null);
                     return true;
@@ -262,7 +277,8 @@ export function SceneTextEditor({
     }, [editor]);
 
     // Taking typing away or giving it back is no edit: TipTap's `setEditable` emits `update` by default, which `onUpdate`
-    // would report as the unchanged text, to be saved over whatever the server holds now (a restore under way).
+    // would report as the unchanged text, to be saved over whatever the server holds now (a restore under way). The
+    // mention picker is closed with typing above, in render.
     useEffect(() => {
         editor?.setEditable(editable, false);
     }, [editor, editable]);
