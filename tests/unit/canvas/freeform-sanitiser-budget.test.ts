@@ -22,6 +22,7 @@ jest.mock('sanitize-html', () => {
 import sanitizeHtml from 'sanitize-html';
 import { plainTextSanitiseWork, sanitiseFreeformForStorage } from '@/lib/canvas/freeform';
 import {
+    FREEFORM_ESCAPE_UNITS,
     FREEFORM_MAX_BYTES,
     FREEFORM_MAX_SANITISE_WORK,
     FREEFORM_MAX_SANITISED_CHARS,
@@ -57,15 +58,23 @@ function layered(layers: number, inner = '<b>x'): string {
     return s;
 }
 
-/** The work the parser was actually handed, in the budget's units: each call's fixed cost, length and nesting. */
+/**
+ * The work the parser actually did, in the budget's units: each call's fixed cost, the larger of what it read and what
+ * it wrote (a `>` in text is written back as `&gt;`, and the pass's decode walks what was written), and its nesting.
+ */
 function parseWorkDone(): number {
     let work = 0;
-    for (const [html] of parser.mock.calls as Array<[string]>) {
+    const calls = parser.mock.calls as Array<[string]>;
+    calls.forEach(([html], i) => {
+        const written = String(parser.mock.results[i]?.value ?? '');
         const depth = (html.match(/</g) ?? []).length;
-        work += FREEFORM_PARSE_FIXED_UNITS + html.length + Math.floor((depth * depth) / FREEFORM_NESTING_UNITS_DIVISOR);
-    }
+        work += FREEFORM_PARSE_FIXED_UNITS + Math.max(html.length, written.length) + Math.floor((depth * depth) / FREEFORM_NESTING_UNITS_DIVISOR);
+    });
     return work;
 }
+
+/** The characters a leaf holds that the sanitiser writes back as entities (`limits.ts`, `FREEFORM_ESCAPE_UNITS`). */
+const escapesOf = (s: string) => (s.match(/[<>&]/g) ?? []).length;
 
 beforeEach(() => {
     sanitise.mockClear();
@@ -94,6 +103,24 @@ it('charges a leaf encoded in layers for every pass it takes: many of them cost 
     expect(parser.mock.calls.length).toBeLessThanOrEqual(PLAIN_TEXT_PASSES_MAX * parsed);
     expect(parser.mock.calls.length).toBeGreaterThan(2 * parsed);
     expect(parseWorkDone()).toBeLessThanOrEqual(FREEFORM_MAX_SANITISE_WORK);
+});
+
+it('charges what a pass writes as well as what it reads: leaves of `>` cost no more parse work than the budget', () => {
+    // Thirteen leaves nine layers deep and then 40,000 `>` (about 520 KB of JSON): every pass writes each `>` back as
+    // `&gt;`, four times what it read, so charged by their length alone they fit the budget twice over and cost four
+    // to five times it (audit A-114, third round).
+    const leaf = layered(9) + '>'.repeat(40_000);
+    const leaves = Array.from({ length: 13 }, () => leaf);
+    expect(Buffer.byteLength(JSON.stringify([record({ list: leaves })]), 'utf8')).toBeLessThan(FREEFORM_MAX_BYTES);
+    expect(leaves.join('').length).toBeLessThan(FREEFORM_MAX_SANITISED_CHARS);
+    expect(problemOf([record({ list: leaves })])).toBe('TOO_LARGE');
+    expect(sanitise.mock.calls.length).toBe(Math.floor(FREEFORM_MAX_SANITISE_WORK / plainTextSanitiseWork(leaf)));
+    // The parser wrote more than it read: the expansion is real, and counted.
+    const written = parser.mock.results.map((r) => String(r.value).length);
+    expect(Math.max(...written)).toBeGreaterThan(3 * leaf.length);
+    expect(parseWorkDone()).toBeLessThanOrEqual(FREEFORM_MAX_SANITISE_WORK);
+    // Its two-pass form is charged for the same writing: `&` and then `>` is parsed twice, each pass writing four times.
+    expect(plainTextSanitiseWork(`&${'>'.repeat(40_000)}`)).toBe(2 * (FREEFORM_PARSE_FIXED_UNITS + 40_001 + FREEFORM_ESCAPE_UNITS * 40_001));
 });
 
 it('refuses one deeply nested leaf without parsing it (the parse is quadratic in its depth)', () => {
@@ -129,7 +156,7 @@ it('never parses a value it charges for two passes more than twice: the two-pass
         if (!s.includes('<') && !/&[#A-Za-z]/.test(s)) sample.push(s);
     }
     for (const s of sample) {
-        expect(plainTextSanitiseWork(s)).toBe(2 * (FREEFORM_PARSE_FIXED_UNITS + s.length));
+        expect(plainTextSanitiseWork(s)).toBe(2 * (FREEFORM_PARSE_FIXED_UNITS + s.length + FREEFORM_ESCAPE_UNITS * escapesOf(s)));
         parser.mockClear();
         sanitizePlainText(s);
         expect(parser.mock.calls.length).toBeLessThanOrEqual(2);

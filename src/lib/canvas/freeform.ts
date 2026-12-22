@@ -11,8 +11,9 @@
  *   1. bounded: at most FREEFORM_MAX_RECORDS records and FREEFORM_MAX_BYTES of
  *      JSON, nested at most FREEFORM_MAX_DEPTH deep, and the sanitiser's work
  *      bounded before it is done (at most FREEFORM_MAX_SANITISE_WORK of parse
- *      work, each leaf charged for the passes it may take, its length and its
- *      nesting, and FREEFORM_MAX_SANITISED_CHARS characters across the leaves,
+ *      work, each leaf charged for the passes it may take, its length, what
+ *      each pass writes back as entities and its nesting, and
+ *      FREEFORM_MAX_SANITISED_CHARS characters across the leaves,
  *      audit A-114: the byte bound is measured on what would be stored, so it
  *      cannot stop the parses that precede it; `limits.ts` has the model);
  *   2. shaped: every record is an object with an id of tldraw's shape
@@ -46,6 +47,7 @@ import {
     FREEFORM_MAX_DEPTH,
     FREEFORM_MAX_RECORDS,
     FREEFORM_MAX_SANITISE_WORK,
+    FREEFORM_ESCAPE_UNITS,
     FREEFORM_MAX_SANITISED_CHARS,
     FREEFORM_NESTING_UNITS_DIVISOR,
     FREEFORM_PARSE_FIXED_UNITS,
@@ -91,15 +93,26 @@ const ENTITY_START = /&[#A-Za-z]/;
  * linear scan before anything is parsed. A value with no `<` and no `&` before an entity's name or number is parsed
  * exactly twice: its first pass forms no markup and decodes nothing, so its second finds it unchanged and the fixed
  * point is reached. Any other value may take every pass, and may nest as deep as its count of `<` and `&`.
+ *
+ * Every pass is also charged for what the sanitiser WRITES, not only what it reads (audit A-114, third round): each
+ * `>`, `<` and `&` the text holds is written back as an entity (`&gt;`, `&lt;`, `&amp;`) and walked again by the
+ * pass's decode, `FREEFORM_ESCAPE_UNITS` a character. A pass's input never holds more of them than the value does (a
+ * decoded entity turns one `&` into one of the three, and a stripped tag takes its `<` and `>` away), so the count is
+ * the value's own.
  */
 export function plainTextSanitiseWork(s: string): number {
-    if (!s.includes('<') && !ENTITY_START.test(s)) return 2 * (FREEFORM_PARSE_FIXED_UNITS + s.length);
     let markup = 0;
+    let escapes = 0;
     for (let i = 0; i < s.length; i++) {
         const c = s.charCodeAt(i);
-        if (c === 60 /* < */ || c === 38 /* & */) markup++;
+        if (c === 60 /* < */ || c === 38 /* & */) {
+            markup++;
+            escapes++;
+        } else if (c === 62 /* > */) escapes++;
     }
-    return PLAIN_TEXT_PASSES_MAX * (FREEFORM_PARSE_FIXED_UNITS + s.length + Math.floor((markup * markup) / FREEFORM_NESTING_UNITS_DIVISOR));
+    const pass = FREEFORM_PARSE_FIXED_UNITS + s.length + FREEFORM_ESCAPE_UNITS * escapes;
+    if (!s.includes('<') && !ENTITY_START.test(s)) return 2 * pass;
+    return PLAIN_TEXT_PASSES_MAX * (pass + Math.floor((markup * markup) / FREEFORM_NESTING_UNITS_DIVISOR));
 }
 
 /**

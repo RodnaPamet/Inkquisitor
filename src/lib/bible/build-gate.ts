@@ -18,6 +18,12 @@
  * is released exactly once (`release` is idempotent), and releasing hands the build to the first waiter.
  *
  * In-process, like the stream slots: it bounds ONE Node process's heap, which is what is being protected.
+ *
+ * ONLY A LARGE BIBLE TAKES IT (audit A-58, third round). The gate is first come, first served across workspaces, so
+ * one account looping downloads of a slow bible kept it held and every other workspace's downloads refused, a bible of
+ * a few entries the same as one of thousands. A bible within the ungated bounds (its stored bytes, its relations and,
+ * for the PDF, its pages: `src/app-layer/schemas/bible-transfer.ts`) holds a few megabytes at most, and is built under
+ * its export slot alone; one found past them part-way is built again under the gate (`src/app-layer/usecases/bible-export.ts`).
  */
 
 /** Bible builds this process runs at once. One: a build at the export bounds may take well over 100 MB of heap. */

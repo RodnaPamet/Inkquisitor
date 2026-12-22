@@ -19,13 +19,15 @@ jest.mock('@/lib/archive/zip', () => {
 });
 
 import { randomBytes } from 'node:crypto';
+import { getRelationType } from '@/lib/bible/templates';
+import { runInWorkspaceContext } from '@/lib/db/rls-middleware';
 import { prisma } from '@/lib/db';
 import { BibleElementRepository, BibleFieldRepository, BibleRelationRepository } from '@/app-layer/repositories/bible.repository';
 import { createElement } from '@/app-layer/usecases/bible-elements';
 import { addRelation } from '@/app-layer/usecases/bible-relations';
 import { createBook } from '@/app-layer/usecases/books';
 import { bibleBundleForWorkspaceExport, exportBibleBundle, exportBiblePdf } from '@/app-layer/usecases/bible-export';
-import { writeZipPaced } from '@/lib/archive/zip';
+import { readZip, writeZipPaced } from '@/lib/archive/zip';
 import { bibleBuildSnapshot, tryTakeBibleBuild } from '@/lib/bible/build-gate';
 import { __resetStreamCapacity, acquireStreamSlot, MAX_STREAMS_PER_WORKSPACE, streamCapacitySnapshot } from '@/lib/http/stream-capacity';
 import { AppError } from '@/lib/errors/types';
@@ -173,7 +175,20 @@ describe('the process’s export slots (audit A-58)', () => {
 
 describe('the PDF lays out a bounded number of characters (audit A-58, second round)', () => {
     const realLaidOut = limits.BIBLE_PDF_MAX_LAID_OUT_CHARS;
-    afterEach(() => Object.assign(limits, { BIBLE_PDF_MAX_LAID_OUT_CHARS: realLaidOut }));
+    const realPages = limits.BIBLE_PDF_MAX_PAGES;
+    afterEach(() => Object.assign(limits, { BIBLE_PDF_MAX_LAID_OUT_CHARS: realLaidOut, BIBLE_PDF_MAX_PAGES: realPages }));
+
+    it('refuses EXPORT_TOO_LARGE a PDF that would hold more pages (third round), however few characters they hold', async () => {
+        const ctx = workspaceCtx(await createAccount());
+        const book = await createBook(ctx, { title: 'Lines' });
+        // 400 one-character lines: 800 characters, about nine pages.
+        await createElement(ctx, book.id, { kind: 'CHARACTER', name: 'Lines', summary: 'a\n'.repeat(400).trimEnd() });
+        expect(await reasonOf(exportBiblePdf(ctx, book.id))).toBe('exported');
+        const audited = await exportAuditRows(ctx.workspaceId);
+        Object.assign(limits, { BIBLE_PDF_MAX_PAGES: 3 });
+        expect(await reasonOf(exportBiblePdf(ctx, book.id))).toMatchObject({ status: 400, reason: 'EXPORT_TOO_LARGE', what: 'pages', max: 3 });
+        expect(await exportAuditRows(ctx.workspaceId)).toBe(audited);
+    });
 
     it('refuses EXPORT_TOO_LARGE a PDF that would lay out more, records no export, and exports it within the bound', async () => {
         const ctx = workspaceCtx(await createAccount());
@@ -190,26 +205,112 @@ describe('the PDF lays out a bounded number of characters (audit A-58, second ro
 });
 
 describe('one bible build at a time in the process (audit A-58, A-115, second round)', () => {
-    afterEach(() => expect(bibleBuildSnapshot()).toEqual({ held: 0, waiting: 0 }));
+    const realUngated = {
+        bytes: transfer.BIBLE_BUILD_UNGATED_MAX_STORED_BYTES,
+        relations: transfer.BIBLE_BUILD_UNGATED_MAX_RELATIONS,
+        pages: transfer.BIBLE_PDF_UNGATED_MAX_PAGES,
+    };
+    afterEach(() => {
+        Object.assign(transfer, { BIBLE_BUILD_UNGATED_MAX_STORED_BYTES: realUngated.bytes, BIBLE_BUILD_UNGATED_MAX_RELATIONS: realUngated.relations, BIBLE_PDF_UNGATED_MAX_PAGES: realUngated.pages });
+        jest.restoreAllMocks();
+        expect(bibleBuildSnapshot()).toEqual({ held: 0, waiting: 0 });
+    });
 
-    it('refuses a second PDF 429 STREAM_CAPACITY while one is laying out, and the first completes', async () => {
+    it('refuses a second PDF of a large bible 429 STREAM_CAPACITY while one is laying out, and the first completes', async () => {
         const ctx = workspaceCtx(await createAccount());
         const book = await createBook(ctx, { title: 'Busy' });
-        const other = workspaceCtx(await createAccount());
-        const otherBook = await createBook(other, { title: 'Elsewhere' });
-        await createElement(other, otherBook.id, { kind: 'THEME', name: 'Theme' });
-        // A PDF of many slices, so the first is still under way while the others are asked for.
+        // A PDF of many slices, so the first is still under way while the second is asked for; large by its stored bytes.
         for (let i = 0; i < 20; i++) await createElement(ctx, book.id, { kind: 'CHARACTER', name: `Person ${i}`, summary: 'word '.repeat(1_000) });
+        Object.assign(transfer, { BIBLE_BUILD_UNGATED_MAX_STORED_BYTES: 10_000 });
         const first = reasonOf(exportBiblePdf(ctx, book.id));
         await turnsUntil(() => bibleBuildSnapshot().held === 1);
-        // Another workspace's downloads too: the bound is the process's heap, not a workspace's share.
-        const refused = await Promise.all([exportBiblePdf(ctx, book.id), exportBiblePdf(other, otherBook.id), exportBibleBundle(other, otherBook.id)].map(reasonOf));
-        for (const r of refused) expect(r).toMatchObject({ status: 429, reason: 'STREAM_CAPACITY', bound: 'BIBLE_BUILDS_AT_CAPACITY', retryAfterSeconds: expect.any(Number) });
+        expect(await reasonOf(exportBiblePdf(ctx, book.id))).toMatchObject({ status: 429, reason: 'STREAM_CAPACITY', bound: 'BIBLE_BUILDS_AT_CAPACITY', retryAfterSeconds: expect.any(Number) });
         expect(await first).toBe('exported');
-        expect(await reasonOf(exportBiblePdf(other, otherBook.id))).toBe('exported');
+    });
+
+    it('builds a small bible’s downloads while another workspace’s large build holds the gate (third round)', async () => {
+        const large = workspaceCtx(await createAccount());
+        const largeBook = await createBook(large, { title: 'Large' });
+        await createElement(large, largeBook.id, { kind: 'THEME', name: 'Weight', summary: 'word '.repeat(1_000) });
+        const small = workspaceCtx(await createAccount());
+        const smallBook = await createBook(small, { title: 'Small' });
+        await createElement(small, smallBook.id, { kind: 'THEME', name: 'Theme', summary: 'A few words.' });
+        Object.assign(transfer, { BIBLE_BUILD_UNGATED_MAX_STORED_BYTES: 1_000 });
+        // Another workspace's large build holds the gate.
+        const held = tryTakeBibleBuild()!;
+        try {
+            expect(await reasonOf(exportBiblePdf(large, largeBook.id))).toMatchObject({ status: 429, bound: 'BIBLE_BUILDS_AT_CAPACITY' });
+            expect(await reasonOf(exportBibleBundle(large, largeBook.id))).toMatchObject({ status: 429, bound: 'BIBLE_BUILDS_AT_CAPACITY' });
+            expect(await reasonOf(exportBiblePdf(small, smallBook.id))).toBe('exported');
+            expect(await reasonOf(exportBibleBundle(small, smallBook.id))).toBe('exported');
+            // The workspace export's bundle of a small bible does not wait for the gate either.
+            expect(await bibleBundleForWorkspaceExport(small, smallBook.id)).toMatchObject({ fileName: 'small-bible.zip' });
+            expect(bibleBuildSnapshot()).toEqual({ held: 1, waiting: 0 });
+        } finally {
+            held.release();
+        }
+        expect(await reasonOf(exportBiblePdf(large, largeBook.id))).toBe('exported');
+    });
+
+    it('builds a bible found large part-way under the gate: stored bytes grown since they were measured, or a PDF past the ungated pages', async () => {
+        const ctx = workspaceCtx(await createAccount());
+        const book = await createBook(ctx, { title: 'Grown' });
+        await createElement(ctx, book.id, { kind: 'CHARACTER', name: 'Lines', summary: 'a\n'.repeat(400).trimEnd() });
+        const held = tryTakeBibleBuild()!;
+        try {
+            // Measured small, read large: the read stops before anything is decrypted and asks for the gate.
+            Object.assign(transfer, { BIBLE_BUILD_UNGATED_MAX_STORED_BYTES: 100 });
+            jest.spyOn(BibleElementRepository, 'storedBytesOfBook').mockResolvedValueOnce(0);
+            const fields = jest.spyOn(BibleFieldRepository, 'listForElements');
+            expect(await reasonOf(exportBibleBundle(ctx, book.id))).toMatchObject({ status: 429, bound: 'BIBLE_BUILDS_AT_CAPACITY' });
+            expect(fields).not.toHaveBeenCalled();
+            jest.restoreAllMocks();
+            // Small by its stored bytes, but its PDF holds about nine pages: past five, laid out again under the gate.
+            Object.assign(transfer, { BIBLE_BUILD_UNGATED_MAX_STORED_BYTES: realUngated.bytes, BIBLE_PDF_UNGATED_MAX_PAGES: 5 });
+            expect(await reasonOf(exportBibleBundle(ctx, book.id))).toBe('exported');
+            expect(await reasonOf(exportBiblePdf(ctx, book.id))).toMatchObject({ status: 429, bound: 'BIBLE_BUILDS_AT_CAPACITY' });
+        } finally {
+            held.release();
+        }
+        expect(await reasonOf(exportBiblePdf(ctx, book.id))).toBe('exported');
+    });
+
+    it('takes the gate for a bible of many relations however few bytes it stores, and exports every relation of a 20,000-relation hub', async () => {
+        const ctx = workspaceCtx(await createAccount());
+        const book = await createBook(ctx, { title: 'Hub' });
+        // 2,000 characters, the first storing 20,000 relations (ten types to each other): seeded in the workspace's own
+        // context, sealed as the product seals them. No notes: a few hundred KiB stored, the gate's by its relations.
+        const ids = Array.from({ length: 2_000 }, (_, i) => `hub${String(i).padStart(4, '0')}${randomBytes(6).toString('hex')}`);
+        const types = ['related_to', 'mentor_of', 'parent_of', 'sibling_of', 'loves', 'allied_with', 'opposes', 'answers_to', 'member_of', 'takes_part_in', 'voiced_against'];
+        await runInWorkspaceContext(
+            ctx,
+            async (db) => {
+                await db.bibleElement.createMany({
+                    data: ids.map((id, i) => ({ id, workspaceId: ctx.workspaceId, bookId: book.id, kind: 'CHARACTER' as const, name: `Person ${i}`, slug: `person-${String(i).padStart(4, '0')}` })),
+                });
+                const symmetric = (type: string) => {
+                    const t = getRelationType('CHARACTER', type);
+                    return type === 'related_to' || (t !== undefined && t.label === t.inverseLabel);
+                };
+                const relations = Array.from({ length: 20_000 }, (_, i) => {
+                    const type = types[Math.floor(i / 1_999)];
+                    return { workspaceId: ctx.workspaceId, bookId: book.id, fromElementId: ids[0], toElementId: ids[1 + (i % 1_999)], type, symmetric: symmetric(type) };
+                });
+                for (let i = 0; i < relations.length; i += 2_000) await db.bibleRelation.createMany({ data: relations.slice(i, i + 2_000) });
+            },
+            { timeout: 120_000 },
+        );
+        expect(await prisma.$transaction((db) => BibleElementRepository.storedBytesOfBook(db, ctx.workspaceId, book.id))).toBeLessThan(transfer.BIBLE_BUILD_UNGATED_MAX_STORED_BYTES);
+        const exported = exportBibleBundle(ctx, book.id);
+        await turnsUntil(() => bibleBuildSnapshot().held === 1, 1_000_000);
+        const { bytes } = await exported;
+        const hub = new TextDecoder().decode(readZip(bytes, transfer.BUNDLE_ZIP_LIMITS).get('character/person-0000.md')!);
+        expect(hub.split('\n  - type: ').length - 1).toBe(20_000);
     });
 
     it('lets the workspace export’s bundle wait its turn, refuses a download while it waits, and builds the download’s bytes', async () => {
+        // Every bible takes the gate here, however small.
+        Object.assign(transfer, { BIBLE_BUILD_UNGATED_MAX_STORED_BYTES: -1 });
         const ctx = workspaceCtx(await createAccount());
         const book = await createBook(ctx, { title: 'Waiting' });
         await createElement(ctx, book.id, { kind: 'THEME', name: 'Theme', summary: 'A summary.' });
@@ -220,7 +321,9 @@ describe('one bible build at a time in the process (audit A-58, A-115, second ro
         // Given back, the build goes to the export that waited: a download asking at that moment does not overtake it.
         held.release();
         expect(bibleBuildSnapshot()).toEqual({ held: 1, waiting: 0 });
-        expect(await reasonOf(exportBibleBundle(ctx, book.id))).toMatchObject({ status: 429, bound: 'BIBLE_BUILDS_AT_CAPACITY' });
+        // Asked at that moment, the gate refuses (a download measures its bible first, so the export may be done by
+        // the time one asks: what matters is that none takes the build from the export that waited).
+        expect(tryTakeBibleBuild()).toBeNull();
         const bundle = await waiting;
         expect(bundle).not.toBe('TOO_LARGE');
         const download = await exportBibleBundle(ctx, book.id);

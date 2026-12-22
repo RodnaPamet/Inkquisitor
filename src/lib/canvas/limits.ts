@@ -36,8 +36,12 @@ export const FREEFORM_MAX_DEPTH = 24;
  * unparsed. The figures were measured on a loaded 4-core machine: a parse costs about 18 µs before its first character
  * and about 10 µs a KiB, so a unit is about 9 ns and the budget about 0.15 s; the costliest layers it admits (2,665 `&`
  * leaves, 473 leaves nine layers deep, leaves nested a thousand tags deep) took 0.13 to 0.27 s there, the higher figure
- * in a process not yet warm. The canvas never writes markup (its rich text is a document of text nodes), so a real
- * layer is far inside it.
+ * in a process not yet warm. A pass is also charged for what it WRITES (its third round): each `>`, `<` and `&` is
+ * written back as an entity and decoded again, `FREEFORM_ESCAPE_UNITS` more. Measured again on a 4-core machine with
+ * that charge (2026-12-22, warm): 2,658 `&` leaves 95 ms, 470 leaves nine layers deep 119 ms, and the costliest it now
+ * admits, four leaves nine layers deep each followed by 40,000 `>`, 136 ms, where charged by what it read alone the
+ * thirteen such leaves the character bound admits all ran, 307 ms there (310 to 445 ms under the review's load). The
+ * canvas never writes markup (its rich text is a document of text nodes), so a real layer is far inside it.
  */
 /** Parses `sanitizePlainText` makes of one value at most: two to its fixed point, eight more layers, the fallback's one. */
 export const PLAIN_TEXT_PASSES_MAX = 11;
@@ -49,6 +53,14 @@ export const FREEFORM_PARSE_FIXED_UNITS = 3_000;
  * Measured: 25,000 deep took 268 ms in one parse, about 0.43 ns a depth squared, charged at 16 a unit.
  */
 export const FREEFORM_NESTING_UNITS_DIVISOR = 16;
+/**
+ * What one `>`, `<` or `&` of a leaf costs a pass beyond its own character, in characters' worth (audit A-114, third
+ * round): the sanitiser writes it back as an entity (`&gt;`, three characters more) and the pass's closing and its
+ * eight-pattern decode walk the written string again. Measured: a `>` costs about 7.4 times a plain character a pass
+ * (54 ns against 7.3 ns, at 10,000, 40,000 and 160,000 of them), charged at 8 units more. Charged by the bytes read
+ * alone, a layer of leaves nine layers deep and mostly `>` cost four to five times its charge.
+ */
+export const FREEFORM_ESCAPE_UNITS = 8;
 /** The sanitiser's work on one layer at most, in characters' worth of parsing: about 0.15 s (see above). */
 export const FREEFORM_MAX_SANITISE_WORK = 16_000_000;
 /** Characters (UTF-16 units) handed to the sanitiser across one layer: the stored bound, which every stored layer's strings fit. */

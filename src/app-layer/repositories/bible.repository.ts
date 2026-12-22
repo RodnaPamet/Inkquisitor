@@ -639,6 +639,13 @@ export const BibleRelationRepository = {
         return rows.map((r) => ({ id: r.id, type: r.type, note: r.note, fromKind: r.from.kind }));
     },
 
+    /** How many relations the book holds, counted up to `upTo` and one more (a build's size, before anything is read). */
+    async countForBook(db: Db, workspaceId: string, bookId: string, upTo: number): Promise<number> {
+        const rows = await db.$queryRaw<Array<{ n: number }>>`
+            SELECT count(*)::int AS "n" FROM (SELECT 1 FROM "BibleRelation" WHERE "workspaceId" = ${workspaceId} AND "bookId" = ${bookId} LIMIT ${upTo + 1}) r`;
+        return Number(rows[0]?.n ?? 0);
+    },
+
     listForBook(db: Db, workspaceId: string, bookId: string, take: number) {
         return db.bibleRelation.findMany({
             where: { workspaceId, bookId },

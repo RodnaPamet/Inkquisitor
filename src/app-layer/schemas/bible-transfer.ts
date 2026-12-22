@@ -91,6 +91,30 @@ export const BIBLE_EXPORT_MAX_STORED_BYTES = BUNDLE_ZIP_LIMITS.maxTotalBytes;
  * refused though its PDF would fit; its bundle carries it.
  */
 export const BIBLE_PDF_MAX_STORED_BYTES = Math.ceil((BIBLE_PDF_MAX_LAID_OUT_CHARS * 4) / 3);
+/**
+ * The stored bytes of a bible a download builds WITHOUT the process's one bible build (audit A-58, third round;
+ * `src/lib/bible/build-gate.ts`): 256 KiB, about 40 elements with a full template each. The build gate bounds the heap
+ * a large build holds, and it is first come, first served across workspaces, so one account looping downloads of a
+ * slow bible kept every other workspace's downloads refused, a bible of a few entries the same as one of thousands. A
+ * bible at most this size holds a few megabytes as its bundle's files, so it is built under its export slot alone
+ * (`stream-capacity.ts`, which bounds how many run at once), measured before anything is decrypted and again in the
+ * read: one that grew past it in between waits for the build like any large one.
+ */
+export const BIBLE_BUILD_UNGATED_MAX_STORED_BYTES = 256 * 1024;
+/**
+ * The relations a bible built without the bible build holds at most (audit A-58, third round): a relation with no
+ * note or fields stores no bytes, yet each is a line at both ends and an entry in a frontmatter, so 2,000 elements and
+ * the 20,000 relations a bundle may carry are a few hundred KiB stored and a build of many megabytes. Counted beside the
+ * stored bytes, the same two times.
+ */
+export const BIBLE_BUILD_UNGATED_MAX_RELATIONS = 2_000;
+/**
+ * The pages a bible PDF built without the bible build holds at most (audit A-58, third round): one hundred, at most
+ * about 22 MB of heap (`BIBLE_PDF_MAX_PAGES` has the measure). A PDF's pages are not bounded by its stored bytes (a
+ * summary of one-character lines is a page every 47 lines), so a small bible whose PDF passes this is laid out again
+ * under the bible build, as a large one is.
+ */
+export const BIBLE_PDF_UNGATED_MAX_PAGES = 100;
 /** Refusals listed in one answer, at most; past it the report says it was cut. */
 export const BUNDLE_MAX_PROBLEMS = 100;
 

@@ -300,6 +300,12 @@ export function valueLines(kind: BibleKind, key: string, value: FieldValue): str
     return [String(value)];
 }
 
+/** One stored relation as its element's frontmatter writes it. */
+function frontmatterRelation(kind: BibleKind, r: BundleRelation): Record<string, unknown> {
+    const fields = relationFieldsFrontmatter(kind, r);
+    return { type: r.type, to: r.to, ...(r.note !== null ? { note: r.note } : {}), ...(Object.keys(fields).length > 0 ? { fields } : {}) };
+}
+
 /** The frontmatter object of an element file, keys in their fixed order. */
 export function elementFrontmatter(e: BundleElement): Record<string, unknown> {
     const fields: Record<string, FieldValue> = {};
@@ -316,14 +322,7 @@ export function elementFrontmatter(e: BundleElement): Record<string, unknown> {
         ...(e.orderRank !== null ? { order: e.orderRank } : {}),
         ...(e.summary !== null ? { summary: e.summary } : {}),
         ...(Object.keys(fields).length > 0 ? { fields } : {}),
-        ...(e.relations.length > 0
-            ? {
-                  relations: sortRelations(e.relations).map((r) => {
-                      const fields = relationFieldsFrontmatter(e.kind, r);
-                      return { type: r.type, to: r.to, ...(r.note !== null ? { note: r.note } : {}), ...(Object.keys(fields).length > 0 ? { fields } : {}) };
-                  }),
-              }
-            : {}),
+        ...(e.relations.length > 0 ? { relations: sortRelations(e.relations).map((r) => frontmatterRelation(e.kind, r)) } : {}),
     };
 }
 
@@ -335,7 +334,66 @@ export interface RelationLine {
     fields: Array<{ label: string; text: string }>;
 }
 
-function elementBody(e: BundleElement, relationLines: readonly RelationLine[]): string {
+/**
+ * A large bundle's build, between two of its parts (audit A-58 and A-115, third round): an element of thousands of
+ * relations is one file, so its YAML and its body are built a slice of `BUNDLE_RELATIONS_PER_STEP` relations at a
+ * time, and the build pauses between slices (`bundleBuildSteps`). A paced caller gives the event loop its turn there,
+ * and a bounded one refuses the file there once the bytes it holds already pass a bound: `fileBytes` never counts more
+ * than the finished file will hold. Between files, and while the relation lines are read, it is 0.
+ */
+export interface BundleBuildPause {
+    readonly pause: true;
+    readonly fileBytes: number;
+}
+/** A step of the bundle's build: a file, by path, or a pause between two parts of the build. */
+export type BundleBuildStep = readonly [string, string] | BundleBuildPause;
+
+export function isBuildPause(step: BundleBuildStep): step is BundleBuildPause {
+    return !Array.isArray(step);
+}
+
+/**
+ * Relations of one element file built between two pauses: about 20 ms of YAML (the YAML writer takes about 45 µs a
+ * relation), where the 20,000 relations an element may store took 0.9 s in one go.
+ */
+export const BUNDLE_RELATIONS_PER_STEP = 500;
+/** Relations read into relation lines between two pauses (a few ms). */
+const RELATION_LINES_PER_STEP = 2_000;
+/** The pause the relation lines' reading takes: no file is under way. */
+const BETWEEN_FILES: BundleBuildPause = { pause: true, fileBytes: 0 };
+/** The first line of a YAML document holding only the `relations` key, as the writer writes it. */
+const RELATIONS_KEY_LINE = 'relations:\n';
+
+const utf8Bytes = (s: string) => Buffer.byteLength(s, 'utf8');
+
+/**
+ * An element file, built a slice of its relations at a time with a pause between slices (`BundleBuildPause`): the same
+ * bytes as built at once. Its frontmatter's `relations` are the document's last key, so the YAML of the rest followed
+ * by the YAML of each slice's relations (the key's own line written once) is the YAML of the whole: every relation of
+ * a block sequence is written on its own lines, whatever is beside it. `perStep` is for tests.
+ */
+export function* elementFileSteps(e: BundleElement, relationLines: readonly RelationLine[], perStep = BUNDLE_RELATIONS_PER_STEP): Generator<BundleBuildPause, string, void> {
+    let bytes = utf8Bytes('---\n');
+    let front: string;
+    if (e.relations.length <= perStep) {
+        front = yaml(elementFrontmatter(e));
+        bytes += utf8Bytes(front);
+    } else {
+        const parts = [yaml(elementFrontmatter({ ...e, relations: [] }))];
+        bytes += utf8Bytes(parts[0]);
+        const sorted = sortRelations(e.relations);
+        for (let i = 0; i < sorted.length; i += perStep) {
+            const piece = yaml({ relations: sorted.slice(i, i + perStep).map((r) => frontmatterRelation(e.kind, r)) });
+            if (!piece.startsWith(RELATIONS_KEY_LINE)) throw new Error('The YAML writer wrote a relations slice in an unexpected shape.');
+            const part = i === 0 ? piece : piece.slice(RELATIONS_KEY_LINE.length);
+            parts.push(part);
+            bytes += utf8Bytes(part);
+            yield { pause: true, fileBytes: bytes };
+        }
+        front = parts.join('');
+    }
+    bytes += utf8Bytes('---\n\n');
+
     const md = markdownText;
     const out: string[] = [`# ${md(e.name)}`, ''];
     if (e.customLabel !== null) out.push(`Custom label: ${md(e.customLabel)}`, '');
@@ -348,13 +406,25 @@ function elementBody(e: BundleElement, relationLines: readonly RelationLine[]): 
     }
     if (relationLines.length > 0) {
         out.push('## Relations', '');
+        // Counted only for a file built in slices: the lines so far and the line feed after each, which the body keeps
+        // (relation lines follow them, so its trailing whitespace is never theirs).
+        const counting = relationLines.length > perStep;
+        if (counting) for (const line of out) bytes += utf8Bytes(line) + 1;
+        let sinceStep = 0;
         for (const r of relationLines) {
+            const from = out.length;
             out.push(`- ${md(r.label)} [${md(r.other.name)}](../${elementPath(r.other.kind, r.other.slug)})${r.note !== null ? `: ${md(r.note.replace(/\s+/g, ' '))}` : ''}`);
             for (const f of r.fields) out.push(`  - ${md(f.label)}: ${md(f.text)}`);
+            if (!counting) continue;
+            for (let i = from; i < out.length; i++) bytes += utf8Bytes(out[i]) + 1;
+            if (++sinceStep >= perStep) {
+                sinceStep = 0;
+                yield { pause: true, fileBytes: bytes };
+            }
         }
         out.push('');
     }
-    return out.join('\n');
+    return `---\n${front}---\n\n${out.join('\n').trimEnd()}\n`;
 }
 
 export function bookFrontmatter(book: BundleBook): Record<string, unknown> {
@@ -375,11 +445,40 @@ export function bookFrontmatter(book: BundleBook): Record<string, unknown> {
  * inverse label; each element's lines in a fixed order.
  */
 export function relationLinesBySlug(elements: readonly BundleElement[]): Map<string, RelationLine[]> {
+    const steps = relationLineSteps(elements);
+    for (;;) {
+        const step = steps.next();
+        if (step.done) return step.value;
+    }
+}
+
+/** `relationLinesBySlug`, giving the event loop its turn every `RELATION_LINES_PER_STEP` relations (the PDF's reading). */
+export async function relationLinesBySlugPaced(elements: readonly BundleElement[]): Promise<Map<string, RelationLine[]>> {
+    const steps = relationLineSteps(elements);
+    for (;;) {
+        const step = steps.next();
+        if (step.done) return step.value;
+        await new Promise<void>((resolve) => setImmediate(resolve));
+    }
+}
+
+/** The relation lines, read with a pause every `RELATION_LINES_PER_STEP` relations. */
+function* relationLineSteps(elements: readonly BundleElement[]): Generator<BundleBuildPause, Map<string, RelationLine[]>, void> {
     const bySlug = new Map(elements.map((e) => [e.slug, e] as const));
     const lines = new Map<string, RelationLine[]>();
-    const add = (slug: string, line: RelationLine) => lines.set(slug, [...(lines.get(slug) ?? []), line]);
+    // Pushed onto the slug's own list, never copied into a new one: a copy is quadratic in an element's relations.
+    const add = (slug: string, line: RelationLine) => {
+        const list = lines.get(slug);
+        if (list) list.push(line);
+        else lines.set(slug, [line]);
+    };
+    let sinceStep = 0;
     for (const e of elements) {
         for (const r of e.relations) {
+            if (++sinceStep >= RELATION_LINES_PER_STEP) {
+                sinceStep = 0;
+                yield BETWEEN_FILES;
+            }
             const other = bySlug.get(r.to);
             if (!other) continue;
             const type = getRelationType(e.kind, r.type);
@@ -418,11 +517,21 @@ export function sortedFiles(entries: Iterable<readonly [string, string]>): Map<s
  * bounds the bundle can stop at the file that passes the bound, before the rest is built (audit A-115).
  */
 export function* bundleFileEntries(bundle: BibleBundle): Generator<readonly [string, string]> {
+    for (const step of bundleBuildSteps(bundle)) if (!isBuildPause(step)) yield step;
+}
+
+/**
+ * The bundle's build as steps: its files one at a time, as `bundleFileEntries` gives them, with a pause wherever one
+ * part of the build is long (`BundleBuildPause`): while the relation lines are read, and between the slices of an
+ * element file of many relations. A paced caller gives the event loop its turn at each, and a bounded one refuses there
+ * a file whose bytes so far already pass a bound (audit A-58 and A-115, third round).
+ */
+export function* bundleBuildSteps(bundle: BibleBundle): Generator<BundleBuildStep, void, void> {
     const elements = sortElements(bundle.elements);
 
     yield [MANIFEST_FILE, `${JSON.stringify(bundleManifest(), null, 2)}\n`];
 
-    const lines = relationLinesBySlug(elements);
+    const lines = yield* relationLineSteps(elements);
 
     const contents: string[] = [];
     for (const kind of BIBLE_KINDS) {
@@ -432,10 +541,7 @@ export function* bundleFileEntries(bundle: BibleBundle): Generator<readonly [str
         contents.push(`- [${markdownText(template.label)}](${kindDirectory(kind)}/${INDEX_FILE}): ${ofKind.length === 1 ? '1 entry' : `${ofKind.length} entries`}`);
         const index = [`# ${markdownText(template.label)}`, '', markdownText(template.description), '', ...ofKind.map((e) => `- [${markdownText(e.name)}](${e.slug}.md): ${STATUS_WORDS[e.status]}`)];
         yield [`${kindDirectory(kind)}/${INDEX_FILE}`, `${index.join('\n')}\n`];
-        for (const e of ofKind) {
-            const relationLines = lines.get(e.slug) ?? [];
-            yield [elementPath(kind, e.slug), withFrontmatter(elementFrontmatter(e), elementBody(e, relationLines))];
-        }
+        for (const e of ofKind) yield [elementPath(kind, e.slug), yield* elementFileSteps(e, lines.get(e.slug) ?? [])];
     }
 
     const bookBody = [`# ${markdownText(bundle.book.title)}`, ''];
