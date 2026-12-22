@@ -37,12 +37,21 @@ const NOTIFICATION_READ = {
 
 export const NotificationRepository = {
     /**
-     * The members, among `userIds`, who reach `bookId`: a full member reaches every book, a collaborator only a book
-     * it was granted (`MembershipBookGrant`). Anyone without a membership here is not returned.
+     * The collaborators who hold a grant for `bookId` (`MembershipBookGrant`; only a collaborator's membership holds
+     * one), user ids only. Read outside row-level security, before the act's transaction opens (`readBookReach`).
      */
-    membersReachingBook(db: Db, workspaceId: string, bookId: string, userIds: readonly string[]) {
+    collaboratorsGrantedBook(db: Db, workspaceId: string, bookId: string, take: number) {
         return db.workspaceMembership.findMany({
-            where: { workspaceId, userId: { in: [...userIds] }, OR: [{ collaboratorKind: null }, { bookGrants: { some: { bookId } } }] },
+            where: { workspaceId, collaboratorKind: { not: null }, bookGrants: { some: { bookId } } },
+            select: { userId: true },
+            take,
+        });
+    },
+
+    /** The memberships here of `userIds` (role and kind); anyone without one here is not returned. */
+    memberships(db: Db, workspaceId: string, userIds: readonly string[]) {
+        return db.workspaceMembership.findMany({
+            where: { workspaceId, userId: { in: [...userIds] } },
             select: { userId: true, role: true, collaboratorKind: true },
             take: userIds.length,
         });
@@ -72,8 +81,10 @@ export const NotificationRepository = {
     },
 
     /**
-     * A background pass's notice (#122): one a person, book and UTC day. A later pass that day adds its count and marks
-     * it unread again, in ONE statement (`ON CONFLICT` on the unique key), so two passes at once never clash.
+     * A background pass's notice (#122): one a person, book and UTC day. A later pass that day adds its count, marks it
+     * unread again and moves its time to this raise (so the bell dates and lists it as new, the review's
+     * background-refusals/U-3; for app_user the database's clock, trigger `notification_created_at_is_a_raise`), in ONE
+     * statement (`ON CONFLICT` on the unique key), so two passes at once never clash.
      */
     async addBackgroundRefusals(db: Db, input: { workspaceId: string; bookId: string; period: string; count: number; userIds: readonly string[] }): Promise<number> {
         if (input.userIds.length === 0 || input.count < 1) return 0;
@@ -86,7 +97,8 @@ export const NotificationRepository = {
             VALUES ${Prisma.join(values)}
             ON CONFLICT ("workspaceId", "userId", "bookId", "period") DO UPDATE
                SET "refusedCount" = LEAST("Notification"."refusedCount" + EXCLUDED."refusedCount", ${BACKGROUND_REFUSED_COUNT_MAX}),
-                   "readAt" = NULL`;
+                   "readAt" = NULL,
+                   "createdAt" = EXCLUDED."createdAt"`;
     },
 
     /** A person's notifications, newest first (`take` is one more than shown, to say it was cut). */
