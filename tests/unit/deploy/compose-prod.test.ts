@@ -197,7 +197,7 @@ describe('the Mac Mini\'s compose file (deploy/docker-compose.mac.yml)', () => {
     const macText = readFileSync(path.join(REPO_ROOT, 'deploy/docker-compose.mac.yml'), 'utf8');
     const mac = (parse(macText, { merge: true }) as { services: Record<string, Service & Record<string, unknown>> }).services;
 
-    it('holds exactly its three differences: the tunnel, TEI\'s arm64 build of the same release, and the 16 GB budget', () => {
+    it('holds exactly its four differences: the tunnel, TEI\'s arm64 build of the same release, the 16 GB budget and ClamAV\'s reload', () => {
         expect(Object.keys(mac).sort()).toEqual(['clamav', 'cloudflared', 'postgres', 'tei', 'web', 'worker']);
         expect(Object.keys(mac.tei).sort()).toEqual(['command', 'image', 'mem_limit']);
         const version = (image: string) => /:(?:cpu-(?:arm64-)?)?([0-9.]+)@/.exec(image)?.[1];
@@ -206,11 +206,13 @@ describe('the Mac Mini\'s compose file (deploy/docker-compose.mac.yml)', () => {
         // The base file's command restated whole (Compose replaces it), with only the batch-token bound added.
         expect(mac.tei.command).toEqual([...services.tei.command!, '--max-batch-tokens', '8192']);
         for (const name of ['web', 'worker', 'postgres', 'clamav']) {
-            const allowed = name === 'web' || name === 'worker' ? ['environment', 'mem_limit'] : ['mem_limit'];
+            const allowed = name === 'web' || name === 'worker' ? ['environment', 'mem_limit'] : name === 'clamav' ? ['mem_limit', 'volumes'] : ['mem_limit'];
             expect([name, Object.keys(mac[name]).sort()]).toEqual([name, allowed]);
         }
         expect(mac.web.environment).toEqual({ NODE_OPTIONS: '--max-old-space-size=896' });
         expect(mac.worker.environment).toEqual({ NODE_OPTIONS: '--max-old-space-size=768' });
+        // ClamAV's one addition is its clamd.conf, bound read-only over the image's (tests/unit/deploy/clamd-conf.test.ts).
+        expect((mac.clamav as { volumes?: string[] }).volumes).toEqual([expect.stringMatching(/^\$\{INKQUISITOR_MOUNTS_DIR:\?[^}]*\}\/deploy\/clamav\/clamd\.conf:\/etc\/clamav\/clamd\.conf:ro$/)]);
     });
 
     it('fits a 16 GB Mac Mini: every limit on the Mac sums under the 12 GB OrbStack is given, with room for its own Linux', () => {

@@ -28,6 +28,14 @@ of its own when the tunnel has no connection; the monitor does not need to tell 
 (`docs/operations/incident-response.md`). There is **no staging** and **no backup**, so there are no staging monitors
 and no heartbeats: set up only the production pair and Sentry. A heartbeat is added when backups are switched on.
 
+**ClamAV's daily reload on the Mac Mini** is not a monitored signal: `readyz` does not ask ClamAV, and the reload is
+expected. Its signature reload is not concurrent there (owner decision 9; `docs/deployment.md`, "Memory"), so clamd
+scans nothing for about a minute each day while it loads the new signatures. An upload sent in that minute waits for
+its scan, and one whose scan gets no answer for 30 seconds is refused ("The virus scan is unavailable; try again
+shortly", a 503 `SCAN_UNAVAILABLE`, which Sentry receives as a 5xx); an export scanned in it fails `SCAN_UNAVAILABLE`.
+A few of those once a day are that minute. Many, or any outside it, mean ClamAV is down or restarting: look at
+`docker ps` (the clamav container's health) and its log.
+
 ## The uptime provider
 
 D47 names a hosted free tier: **Better Stack** (Uptime) or **UptimeRobot**. Either provides HTTP monitors, heartbeat

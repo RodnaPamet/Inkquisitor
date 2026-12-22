@@ -70,7 +70,7 @@ describe('the deploy set', () => {
         // What the host stages under <root>/<env>/mounts is exactly what those binds read: every file of each bound path.
         const staged = /^readonly MOUNTED_FILES=\(([^)]*)\)$/m.exec(read('deploy/vm-apply/remote.sh'))![1].trim().split(/\s+/).sort();
         const expected = DEPLOY_SET.filter((p) => fromMountsDir.some((m) => p === m || p.startsWith(`${m}/`))).sort();
-        expect(fromMountsDir.sort()).toEqual(['deploy/caddy', 'prisma/init-roles.sh']);
+        expect(fromMountsDir.sort()).toEqual(['deploy/caddy', 'deploy/clamav/clamd.conf', 'prisma/init-roles.sh']);
         expect(staged).toEqual(expected);
         for (const rel of [...SCRIPTS.filter((s) => s !== 'deploy/apply.sh' && s !== 'deploy/check-drift.sh' && s !== 'deploy/vm-check/check.sh'), 'deploy/docker-compose.prod.yml', 'deploy/docker-compose.mac.yml']) expect(DEPLOY_SET).toContain(rel);
     });
@@ -144,7 +144,7 @@ describe('the backup before a change is the running release\'s script', () => {
         return remote.slice(start + 1, remote.indexOf('\n}\n', start) + 3);
     };
     const helpers = /^running_backup_script\(\) \{[^\n]*\}$/m.exec(remote)?.[0] ?? '';
-    const STUBBED = ['preflight', 'check_env_arg', 'check_commit_arg', 'check_env_file', 'stage_mounts', 'reload_caddy_if_changed', 'wait_ready', 'check_not_exposed', 'install_backups', 'prune_releases', 'pre_migration_dump', 'docker'];
+    const STUBBED = ['preflight', 'check_env_arg', 'check_commit_arg', 'check_env_file', 'stage_mounts', 'reload_caddy_if_changed', 'clamav_container', 'recreate_clamav_if_conf_changed', 'wait_ready', 'check_not_exposed', 'install_backups', 'prune_releases', 'pre_migration_dump', 'docker'];
     const RUNNING = 'a'.repeat(40);
     const OTHER = 'b'.repeat(40);
 

@@ -116,7 +116,11 @@ case "$1" in
       printf 'PGDMP-fake-dump'; exit 0
     fi
     if [[ "$*" == *" run --rm --no-deps migrate"* && -n "\${FAKE_FAIL_MIGRATE:-}" ]]; then echo 'Error: P3009 migrate found failed migrations' >&2; exit 1; fi
-    if [[ "$*" == *" up -d "* ]]; then : > "$FAKE_STATE"; fi
+    if [[ "$*" == *" up -d "* ]]; then : > "$FAKE_STATE"; [[ -f "$FAKE_STATE.clamav" ]] || echo clamav-1 > "$FAKE_STATE.clamav"; fi
+    # The clamav container's id: kept by a roll unless FAKE_CLAMAV_ROLL_RECREATES (its configuration moved), new on a recreate.
+    if [[ "$*" == *" up -d "*"--remove-orphans"* && -n "\${FAKE_CLAMAV_ROLL_RECREATES:-}" ]]; then echo clamav-rolled > "$FAKE_STATE.clamav"; fi
+    if [[ "$*" == *" up -d "*"--force-recreate clamav" ]]; then echo clamav-recreated > "$FAKE_STATE.clamav"; fi
+    if [[ "$*" == *" ps -q clamav" ]]; then cat "$FAKE_STATE.clamav" 2> /dev/null || true; exit 0; fi
     if [[ "$*" == *" up -d "*"--remove-orphans"* && -n "\${FAKE_FAIL_ROLL:-}" ]]; then echo 'container inkquisitor-production-web-1 is unhealthy' >&2; exit 1; fi
     exit 0 ;;
 esac
@@ -152,8 +156,8 @@ interface MacFixture {
     host: (args: string[], extra?: Record<string, string>) => ReturnType<typeof spawnSync>;
     /** The release tarball apply.sh would make for a commit, and its SHA-256. */
     release: (commit: string) => { tarball: string; sha: string };
-    /** A second commit on main, pushed: a change to a release file. */
-    nextCommit: () => string;
+    /** A further commit on main, pushed: a change to a release file (the Caddyfile, unless another is named). */
+    nextCommit: (rel?: string) => string;
     calls: () => string[];
     clearCalls: () => void;
     /** The INKQUISITOR_MOUNTS_DIR each docker compose call ran with. */
@@ -221,9 +225,9 @@ function macFixture(): MacFixture {
         execFileSync('git', ['archive', '--format=tar', '-o', tarball, c, '--', ...set], { cwd: repo });
         return { tarball, sha: createHash('sha256').update(readFileSync(tarball)).digest('hex') };
     };
-    const nextCommit = () => {
-        const caddy = path.join(repo, 'deploy/caddy/Caddyfile');
-        writeFileSync(caddy, `${readFileSync(caddy, 'utf8')}# next\n`);
+    const nextCommit = (rel = 'deploy/caddy/Caddyfile') => {
+        const file = path.join(repo, rel);
+        writeFileSync(file, `${readFileSync(file, 'utf8')}# next\n`);
         git(repo, 'commit', '-q', '-am', 'next', '--no-verify');
         git(repo, 'push', '-q', 'origin', 'main');
         return git(repo, 'rev-parse', 'HEAD');
@@ -529,6 +533,38 @@ describe('deploy/apply.sh on the Mac Mini (a BSD userland, fake Docker)', () => 
         const drift = f.run('deploy/check-drift.sh');
         expect(drift.status).toBe(1);
         expect(drift.stdout).toContain('mounts/deploy/caddy/Caddyfile: differs from the release (the copy a container binds)');
+    });
+
+    it('recreates ClamAV after the roll when its clamd.conf changed and the roll kept it, and at no other time (owner decision 9)', () => {
+        const f = macFixture();
+        const recreations = () => f.calls().filter((c) => / up -d .*--force-recreate clamav$/.test(c));
+        expect(f.run('deploy/apply.sh', { CONFIRM: '1' }).status).toBe(0);
+        const conf = path.join(f.root, 'production', 'mounts', 'deploy/clamav/clamd.conf');
+        expect(readFileSync(conf, 'utf8')).toBe(readFileSync(path.join(f.root, 'releases', f.commit, 'deploy/clamav/clamd.conf'), 'utf8'));
+        const inode = statSync(conf).ino;
+        expect(recreations()).toEqual([]);
+        // A release that changes another file leaves ClamAV alone.
+        f.nextCommit();
+        expect(f.run('deploy/apply.sh', { CONFIRM: '1' }).status).toBe(0);
+        expect(recreations()).toEqual([]);
+        // One that changes clamd.conf: written into the same file, and ClamAV recreated once, after the roll.
+        const changed = f.nextCommit('deploy/clamav/clamd.conf');
+        f.clearCalls();
+        const applied = f.run('deploy/apply.sh', { CONFIRM: '1' });
+        expect([applied.status, applied.stderr]).toEqual([0, '']);
+        expect(applied.stdout).toContain('clamav: recreated with the changed clamd.conf');
+        expect(readFileSync(conf, 'utf8')).toBe(readFileSync(path.join(f.root, 'releases', changed, 'deploy/clamav/clamd.conf'), 'utf8'));
+        expect(statSync(conf).ino).toBe(inode);
+        const calls = f.calls();
+        const roll = calls.findIndex((c) => / up -d .*--remove-orphans$/.test(c));
+        expect(recreations()).toHaveLength(1);
+        expect(calls.indexOf(recreations()[0])).toBeGreaterThan(roll);
+        expect(roll).toBeGreaterThanOrEqual(0);
+        // When the roll already recreated it (its configuration moved), it is not recreated a second time.
+        f.nextCommit('deploy/clamav/clamd.conf');
+        f.clearCalls();
+        expect(f.run('deploy/apply.sh', { CONFIRM: '1', FAKE_CLAMAV_ROLL_RECREATES: '1' }).status).toBe(0);
+        expect(recreations()).toEqual([]);
     });
 
     it('refuses a deploy root inside a git work tree, before writing anything (A-86)', () => {

@@ -1,16 +1,32 @@
 /**
- * Admitting an upload before its route reads it (the A-40 review and its second round): one in flight a workspace,
- * `UPLOADS_IN_FLIGHT_MAX` a process and `UPLOAD_MEMORY_MAX_BYTES` charged in all (each upload at twice its declared size:
- * the body Next gathered before the route ran, and the buffer the route copies it into), each held to the end of its
- * read, so the web container's memory budget can count them and one account sending slow uploads cannot hold every
- * author's reader. Past any bound an upload is refused at once, its body unread by the route, with the reader's own 429.
+ * Admitting an upload before its route reads it (the A-40 review and its second and third rounds): one in flight a
+ * workspace, `UPLOADS_IN_FLIGHT_MAX` a process and `UPLOAD_MEMORY_MAX_BYTES` charged (each upload at twice its declared
+ * size: the body Next gathered before the route ran, and the buffer the route copies it into), and beside those a reserve
+ * of places and memory only a small upload (at most `SMALL_UPLOAD_MAX_BYTES` declared) is charged against, each held to
+ * the end of its read, so the web container's memory budget can count them and accounts sending slow uploads cannot hold
+ * every author's reader. Past every bound open to it an upload is refused at once, its body unread by the route, with the
+ * reader's own 429.
  */
 import { readFileSync } from 'node:fs';
 import * as path from 'node:path';
 import { RateLimitedError } from '@/lib/errors/types';
 import { parseSource } from '@/lib/sources/parse';
-import { _parseWorkerSlots, PARSE_WAITING_MAX, PARSE_WORKERS_MAX } from '@/lib/sources/parse-worker';
-import { _uploadBytesCharged, _uploadsInFlight, READER_BUSY_RETRY_AFTER_SECONDS, UPLOAD_COPIES, UPLOAD_MEMORY_MAX_BYTES, UPLOADS_IN_FLIGHT_MAX, UPLOADS_PER_WORKSPACE_MAX, withSourceUpload } from '@/lib/sources/upload-admission';
+import { _parseWorkerSlots, PARSE_WAITING_MAX, PARSE_WORKERS_MAX, TEXT_READS_MAX } from '@/lib/sources/parse-worker';
+import {
+    _uploadBytesCharged,
+    _uploadCharges,
+    _uploadsInFlight,
+    READER_BUSY_RETRY_AFTER_SECONDS,
+    SMALL_UPLOAD_MAX_BYTES,
+    SMALL_UPLOAD_RESERVE_BYTES,
+    SMALL_UPLOADS_RESERVED,
+    UPLOAD_COPIES,
+    UPLOAD_MEMORY_IN_ALL_BYTES,
+    UPLOAD_MEMORY_MAX_BYTES,
+    UPLOADS_IN_FLIGHT_MAX,
+    UPLOADS_PER_WORKSPACE_MAX,
+    withSourceUpload,
+} from '@/lib/sources/upload-admission';
 import { SOURCE_UPLOAD_MAX_BYTES } from '@/lib/sources/vocabulary';
 import { makeDocx } from '../../helpers/source-files';
 import { REPO_ROOT, repoRelativeFiles } from '../../helpers/repo-files';
@@ -89,13 +105,18 @@ describe('admitting an upload (the A-40 review)', () => {
 
     it('holds at most UPLOADS_IN_FLIGHT_MAX in the process, every workspace together; past it one is refused at once, unread', async () => {
         const held = gate();
-        const running = Array.from({ length: UPLOADS_IN_FLIGHT_MAX }, (_, i) => withSourceUpload(upload(new Uint8Array([i])).req, `ws-${i}`, () => held.wait));
+        // Uploads above the reserve's size take the main places only.
+        const mid = new Uint8Array(SMALL_UPLOAD_MAX_BYTES + 1);
+        const running = Array.from({ length: UPLOADS_IN_FLIGHT_MAX }, (_, i) => withSourceUpload(upload(mid).req, `ws-${i}`, () => held.wait));
         try {
             await tick();
-            expect(_uploadsInFlight()).toBe(UPLOADS_IN_FLIGHT_MAX);
-            const past = upload(new Uint8Array([9]));
+            expect(_uploadCharges().main.places).toBe(UPLOADS_IN_FLIGHT_MAX);
+            expect(_uploadCharges().main.bytes).toBeLessThan(UPLOAD_MEMORY_MAX_BYTES);
+            const past = upload(mid);
             expect(await refusalOf(withSourceUpload(past.req, 'ws-other', async () => 'read'))).toEqual(BUSY);
             expect(past.pulls()).toBe(0);
+            // A small one is not held back by the main places: the reserve's are its own.
+            expect(await withSourceUpload(upload(new TextEncoder().encode('# Notes')).req, 'ws-small', async (bytes) => bytes.byteLength)).toBe(7);
         } finally {
             held.open();
         }
@@ -111,37 +132,96 @@ describe('admitting an upload (the A-40 review)', () => {
         try {
             await tick();
             expect(_uploadsInFlight()).toBe(2);
-            expect(_uploadBytesCharged()).toBe(UPLOAD_MEMORY_MAX_BYTES);
-            // A third, however small, waits for memory, not for a place: refused, unread.
+            expect(_uploadCharges().main.bytes).toBe(UPLOAD_MEMORY_MAX_BYTES);
+            // A third above the reserve's size waits for memory, not for a place: refused, unread.
             expect(_uploadsInFlight()).toBeLessThan(UPLOADS_IN_FLIGHT_MAX);
-            const small = upload(new TextEncoder().encode('# Notes'));
-            expect(await refusalOf(withSourceUpload(small.req, 'ws-3', async () => 'read'))).toEqual(BUSY);
-            expect(small.pulls()).toBe(0);
+            const mid = upload(new Uint8Array(SMALL_UPLOAD_MAX_BYTES + 1));
+            expect(await refusalOf(withSourceUpload(mid.req, 'ws-3', async () => 'read'))).toEqual(BUSY);
+            expect(mid.pulls()).toBe(0);
         } finally {
             held.open();
         }
         await Promise.all(running);
-        // One that declares no length is charged at the bound: two of them fill it too.
+        // One that declares no length is charged at the bound, and never against the reserve: two of them fill it too.
         const undeclared = gate();
         const chunked = [withSourceUpload(upload(new Uint8Array([1]), null).req, 'ws-1', () => undeclared.wait), withSourceUpload(upload(new Uint8Array([2]), null).req, 'ws-2', () => undeclared.wait)];
         try {
             await tick();
-            expect(_uploadBytesCharged()).toBe(2 * UPLOAD_COPIES * SOURCE_UPLOAD_MAX_BYTES);
-            expect(await refusalOf(withSourceUpload(upload(new Uint8Array([3])).req, 'ws-3', async () => 'read'))).toEqual(BUSY);
+            expect(_uploadCharges().main.bytes).toBe(2 * UPLOAD_COPIES * SOURCE_UPLOAD_MAX_BYTES);
+            expect(await refusalOf(withSourceUpload(upload(new Uint8Array([3]), null).req, 'ws-3', async () => 'read'))).toEqual(BUSY);
+            expect(_uploadCharges().reserve).toEqual({ places: 0, bytes: 0 });
         } finally {
             undeclared.open();
         }
         await Promise.all(chunked);
-        // Small uploads leave room for one another, up to UPLOADS_IN_FLIGHT_MAX.
+        // Small uploads leave room for one another: the reserve's places first, then the main ones.
         const smalls = gate();
-        const many = Array.from({ length: UPLOADS_IN_FLIGHT_MAX }, (_, i) => withSourceUpload(upload(new Uint8Array(1024)).req, `ws-${i}`, () => smalls.wait));
+        const count = SMALL_UPLOADS_RESERVED + UPLOADS_IN_FLIGHT_MAX;
+        const many = Array.from({ length: count }, (_, i) => withSourceUpload(upload(new Uint8Array(1024)).req, `ws-${i}`, () => smalls.wait));
         try {
             await tick();
-            expect([_uploadsInFlight(), _uploadBytesCharged()]).toEqual([UPLOADS_IN_FLIGHT_MAX, UPLOADS_IN_FLIGHT_MAX * UPLOAD_COPIES * 1024]);
+            expect([_uploadsInFlight(), _uploadBytesCharged()]).toEqual([count, count * UPLOAD_COPIES * 1024]);
+            expect(_uploadCharges().reserve.places).toBe(SMALL_UPLOADS_RESERVED);
+            expect(await refusalOf(withSourceUpload(upload(new Uint8Array(1024)).req, 'ws-past', async () => 'read'))).toEqual(BUSY);
         } finally {
             smalls.open();
         }
         await Promise.all(many);
+    });
+
+    it('keeps a reserve two 20 MiB uploads cannot take: a third workspace’s small Markdown is read while they hold the main charge, and the reserve refuses past its own bound', async () => {
+        // The reserve holds as many small uploads as the text readers run, at the reserve's size, twice each.
+        expect(SMALL_UPLOADS_RESERVED).toBe(TEXT_READS_MAX);
+        expect(SMALL_UPLOAD_RESERVE_BYTES).toBe(SMALL_UPLOADS_RESERVED * UPLOAD_COPIES * SMALL_UPLOAD_MAX_BYTES);
+        expect(UPLOAD_MEMORY_IN_ALL_BYTES).toBe(UPLOAD_MEMORY_MAX_BYTES + SMALL_UPLOAD_RESERVE_BYTES);
+        const held = gate();
+        const big = new Uint8Array(SOURCE_UPLOAD_MAX_BYTES);
+        // Two accounts' slow uploads at the bound: the main charge is full.
+        const running = [withSourceUpload(upload(big).req, 'ws-1', () => held.wait), withSourceUpload(upload(big).req, 'ws-2', () => held.wait)];
+        const small = gate();
+        const smalls: Array<Promise<unknown>> = [];
+        try {
+            await tick();
+            expect(_uploadCharges().main).toEqual({ places: 2, bytes: UPLOAD_MEMORY_MAX_BYTES });
+            // A third workspace's ten-byte Markdown manuscript is read now, against the reserve.
+            const md = await withSourceUpload(upload(new TextEncoder().encode('# Book\n\nWren')).req, 'ws-3', (bytes) => parseSource(bytes, 'draft.md'));
+            expect(md.format).toBe('MARKDOWN');
+            expect(_uploadCharges().reserve).toEqual({ places: 0, bytes: 0 });
+            // Small uploads at the reserve's size fill it: the main charge never took one of them.
+            const atBound = new Uint8Array(SMALL_UPLOAD_MAX_BYTES);
+            for (let i = 0; i < SMALL_UPLOADS_RESERVED; i++) smalls.push(withSourceUpload(upload(atBound).req, `ws-small-${i}`, () => small.wait));
+            await tick();
+            expect(_uploadCharges()).toEqual({ main: { places: 2, bytes: UPLOAD_MEMORY_MAX_BYTES }, reserve: { places: SMALL_UPLOADS_RESERVED, bytes: SMALL_UPLOAD_RESERVE_BYTES } });
+            // Past its own bound the reserve refuses, at once and unread: the main charge has no room either.
+            const past = upload(new TextEncoder().encode('# More'));
+            expect(await refusalOf(withSourceUpload(past.req, 'ws-past', async () => 'read'))).toEqual(BUSY);
+            expect(past.pulls()).toBe(0);
+        } finally {
+            small.open();
+            held.open();
+        }
+        await Promise.all([...running, ...smalls]);
+        // A reserve's place is given back: a small upload is read again once one settles.
+        expect(await withSourceUpload(upload(new TextEncoder().encode('# Again')).req, 'ws-past', async (bytes) => bytes.byteLength)).toBe(7);
+    });
+
+    it('never charges the reserve with an upload above its size, however much room it has', async () => {
+        const held = gate();
+        const big = new Uint8Array(SOURCE_UPLOAD_MAX_BYTES);
+        const running = [withSourceUpload(upload(big).req, 'ws-1', () => held.wait), withSourceUpload(upload(big).req, 'ws-2', () => held.wait)];
+        try {
+            await tick();
+            // The reserve is empty and has the places and the bytes for it: one byte over its size, still refused.
+            expect(_uploadCharges().reserve).toEqual({ places: 0, bytes: 0 });
+            const justOver = upload(new Uint8Array(SMALL_UPLOAD_MAX_BYTES + 1));
+            expect(await refusalOf(withSourceUpload(justOver.req, 'ws-3', async () => 'read'))).toEqual(BUSY);
+            expect(justOver.pulls()).toBe(0);
+            // At exactly its size, it is read.
+            expect(await withSourceUpload(upload(new Uint8Array(SMALL_UPLOAD_MAX_BYTES)).req, 'ws-3', async (bytes) => bytes.byteLength)).toBe(SMALL_UPLOAD_MAX_BYTES);
+        } finally {
+            held.open();
+        }
+        await Promise.all(running);
     });
 
     it('reads no more than an upload declared, so it never holds more than it was charged: a body running past its length is a 413', async () => {

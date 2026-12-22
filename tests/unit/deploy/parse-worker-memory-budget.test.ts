@@ -22,7 +22,7 @@ import { NODE_NON_HEAP_HEADROOM_MB, parseMemoryWorstCase, webMemoryBudget, WebMe
 import { DOCX_TEXT_LIMITS } from '@/lib/sources/docx-text';
 import { SOURCE_ZIP_LIMITS } from '@/lib/sources/parse';
 import { PARSE_WAITING_MAX, PARSE_WORKERS_MAX } from '@/lib/sources/parse-worker';
-import { UPLOAD_COPIES, UPLOAD_MEMORY_MAX_BYTES, UPLOADS_IN_FLIGHT_MAX } from '@/lib/sources/upload-admission';
+import { SMALL_UPLOAD_RESERVE_BYTES, UPLOAD_COPIES, UPLOAD_MEMORY_IN_ALL_BYTES, UPLOAD_MEMORY_MAX_BYTES, UPLOADS_IN_FLIGHT_MAX } from '@/lib/sources/upload-admission';
 import { PDF_TEXT_LIMITS } from '@/lib/sources/pdf-text';
 import { SOURCE_UPLOAD_MAX_BYTES } from '@/lib/sources/vocabulary';
 import { passingRepo } from '../../helpers/launch';
@@ -41,9 +41,12 @@ describe('the source readers’ memory in the web container (A-40 and its review
         expect(parse.archiveMb).toBe(Math.ceil((SOURCE_ZIP_LIMITS.maxTotalBytes + SOURCE_ZIP_LIMITS.maxEntries) / MiB));
         expect(parse.uploadMb).toBe(Math.ceil(SOURCE_UPLOAD_MAX_BYTES / MiB));
         // What the uploads admitted may hold at once (scanned, waiting or being read): each charged at its size twice,
-        // the body Next gathered before the route ran and the buffer the route copies it into.
+        // the body Next gathered before the route ran and the buffer the route copies it into; the small-upload reserve
+        // beside the main charge is counted too.
         expect(UPLOAD_COPIES).toBe(2);
-        expect(parse.uploadsMb).toBe(Math.ceil(UPLOAD_MEMORY_MAX_BYTES / MiB));
+        expect(UPLOAD_MEMORY_IN_ALL_BYTES).toBe(UPLOAD_MEMORY_MAX_BYTES + SMALL_UPLOAD_RESERVE_BYTES);
+        expect(SMALL_UPLOAD_RESERVE_BYTES).toBeGreaterThan(0);
+        expect(parse.uploadsMb).toBe(Math.ceil(UPLOAD_MEMORY_IN_ALL_BYTES / MiB));
         // At least one upload at the bound is admitted beside another, both held twice.
         expect(UPLOAD_MEMORY_MAX_BYTES).toBeGreaterThanOrEqual(2 * UPLOAD_COPIES * SOURCE_UPLOAD_MAX_BYTES);
         expect(parse.runningMb).toBe(Math.max(parse.readers.pdf, parse.readers.docx, parse.archiveMb));

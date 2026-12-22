@@ -9,12 +9,13 @@
  *   the web process's stated V8 heap (--max-old-space-size)
  *   + Node's memory outside its heap (`NODE_NON_HEAP_HEADROOM_MB`: code, the bundle, Buffers, the native heap)
  *   + the source readers at their worst (`parseMemoryWorstCase`):
- *       the memory the uploads in flight may hold (`UPLOAD_MEMORY_MAX_BYTES`, `src/lib/sources/upload-admission.ts`):
+ *       the memory the uploads in flight may hold (`UPLOAD_MEMORY_IN_ALL_BYTES`, `src/lib/sources/upload-admission.ts`:
+ *       the main charge, `UPLOAD_MEMORY_MAX_BYTES`, and the small-upload reserve beside it, `SMALL_UPLOAD_RESERVE_BYTES`):
  *       each upload, from its admission to the end of its read (scanned, waiting for a reader, being read), is charged
  *       `UPLOAD_COPIES` (two) times its declared size, because Next has gathered the body before the route runs (the
  *       proxy's copy, next.config.mjs) and the route copies it into one buffer of its own, and only the collector frees
- *       the first; the admission refuses an upload whose charge would pass the sum (the review: uploads being scanned
- *       were counted nowhere, and then counted once while held twice)
+ *       the first; the admission refuses an upload whose charge would pass what is open to it (the review: uploads being
+ *       scanned were counted nowhere, and then counted once while held twice)
  *     + for each read that may run at once in the worker's pool (`PARSE_WORKERS_MAX`), the larger of its worker at
  *       its worst and an archive's inflated entries. A DOCX's entries are MOVED to its worker (`readZipPaced` gives
  *       each a buffer of its own, `docx-text.ts` transfers it), so the worker's bound counts them and the web thread
@@ -43,7 +44,7 @@ import { DOCX_TEXT_LIMITS } from '@/lib/sources/docx-text';
 import { SOURCE_ZIP_LIMITS } from '@/lib/sources/parse';
 import { PARSE_WORKERS_MAX } from '@/lib/sources/parse-worker';
 import { PDF_TEXT_LIMITS } from '@/lib/sources/pdf-text';
-import { UPLOAD_MEMORY_MAX_BYTES } from '@/lib/sources/upload-admission';
+import { UPLOAD_MEMORY_IN_ALL_BYTES } from '@/lib/sources/upload-admission';
 import { SOURCE_UPLOAD_MAX_BYTES } from '@/lib/sources/vocabulary';
 
 const MiB = 1024 * 1024;
@@ -71,7 +72,7 @@ export interface ParseMemory {
     archiveMb: number;
     /** One upload's bytes, as the request holds them. */
     uploadMb: number;
-    /** What every upload in flight may hold at once, each at `UPLOAD_COPIES` times its size (the admission's charge). */
+    /** What every upload in flight may hold at once, the reserve's included, each at `UPLOAD_COPIES` times its size (the admission's charges). */
     uploadsMb: number;
     /** One running read in the worker's pool at its worst, beyond its upload: the larger of its worker and its archive. */
     runningMb: number;
@@ -89,7 +90,7 @@ export function parseMemoryWorstCase(): ParseMemory {
     const workerMb = Math.max(pdf, docx);
     const archiveMb = Math.ceil((SOURCE_ZIP_LIMITS.maxTotalBytes + SOURCE_ZIP_LIMITS.maxEntries) / MiB);
     const uploadMb = Math.ceil(SOURCE_UPLOAD_MAX_BYTES / MiB);
-    const uploadsMb = Math.ceil(UPLOAD_MEMORY_MAX_BYTES / MiB);
+    const uploadsMb = Math.ceil(UPLOAD_MEMORY_IN_ALL_BYTES / MiB);
     const runningMb = Math.max(workerMb, archiveMb);
     return { readers: { pdf, docx }, workerMb, archiveMb, uploadMb, uploadsMb, runningMb, totalMb: uploadsMb + PARSE_WORKERS_MAX * runningMb };
 }

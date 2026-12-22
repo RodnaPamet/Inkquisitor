@@ -127,7 +127,7 @@ env_file_owner() { if [[ "$INKQ_HOST" == vm ]]; then printf root; else id -un; f
 # cutting both environments' connections. Each file is copied only when it differs from the release's, and IN PLACE
 # (`cp -p` writes into an existing file, so a bound directory keeps its inode). tests/unit/deploy/deploy-scripts.test.ts
 # holds this list equal to the compose file's `${INKQUISITOR_MOUNTS_DIR}` mounts.
-readonly MOUNTED_FILES=(prisma/init-roles.sh deploy/caddy/Caddyfile)
+readonly MOUNTED_FILES=(prisma/init-roles.sh deploy/caddy/Caddyfile deploy/clamav/clamd.conf)
 mounts_dir() { printf '%s/%s/mounts' "$INKQ_ROOT" "$1"; }
 MOUNTS_CHANGED=()
 # stage_mounts <env> <release> [missing]: copy every changed file (or, with `missing`, only the absent ones).
@@ -155,6 +155,25 @@ reload_caddy_if_changed() {
             run compose_in "$env" "$release" "$commit" exec -T caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile \
                 || die "Caddy refused the new Caddyfile (it keeps serving the one before)"
             printf '    caddy: the changed Caddyfile reloaded\n'
+            return 0
+        fi
+    done
+}
+
+# clamd reads its clamd.conf (the Mac Mini's, owner decision 9) only when it starts, and a changed one copied in place
+# moves no bind path, so Compose does not recreate ClamAV for it. The roll does it then, unless the roll already
+# recreated it (the container found before the roll is gone): ClamAV scans nothing while it loads its signatures.
+# `before` is the clamav container that ran before the roll (empty: none ran, and the roll started it).
+clamav_container() { compose_in "$1" "$2" "$3" ps -q clamav 2> /dev/null || true; }
+recreate_clamav_if_conf_changed() {
+    local env="$1" release="$2" commit="$3" before="$4" rel
+    [[ "$INKQ_HOST" == mac && -n "$before" ]] || return 0
+    for rel in "${MOUNTS_CHANGED[@]}"; do
+        if [[ "$rel" == deploy/clamav/clamd.conf ]]; then
+            [[ "$(clamav_container "$env" "$release" "$commit")" == "$before" ]] || return 0
+            run compose_in "$env" "$release" "$commit" up -d --wait --wait-timeout "$READY_TIMEOUT_SECONDS" --no-deps --force-recreate clamav \
+                || die "ClamAV did not come back with the changed clamd.conf"
+            printf '    clamav: recreated with the changed clamd.conf\n'
             return 0
         fi
     done
@@ -505,7 +524,7 @@ preflight() {
 running_backup_script() { printf '%s/%s/current/deploy/backup/backup.sh' "$INKQ_ROOT" "$1"; }
 
 apply() {
-    local env="$1" commit="$2" tarball="$3" sha="$4" release
+    local env="$1" commit="$2" tarball="$3" sha="$4" release clamav_before
     preflight "$env" "$commit" "$tarball" "$sha"
     release="${INKQ_ROOT}/releases/${commit}"
     step "apply: ${env} at ${commit}"
@@ -538,9 +557,11 @@ apply() {
     # release before it, and ACTION=rollback returns to that one, never two releases back.
     record_release "$env" "$release" "$commit"
     step "rolling the services"
+    clamav_before="$(clamav_container "$env" "$release" "$commit")"
     stage_mounts "$env" "$release"
     run compose_in "$env" "$release" "$commit" up -d --wait --wait-timeout "$READY_TIMEOUT_SECONDS" --remove-orphans
     reload_caddy_if_changed "$env" "$release" "$commit"
+    recreate_clamav_if_conf_changed "$env" "$release" "$commit" "$clamav_before"
     step "verifying"
     wait_ready "$env" "$release" "$commit"
     check_not_exposed "$env"
@@ -551,7 +572,7 @@ apply() {
 
 rollback() {
     local env="$1"
-    local dir="${INKQ_ROOT}/${env}" release commit
+    local dir="${INKQ_ROOT}/${env}" release commit clamav_before
     check_env_arg "$env"
     [[ -L "${dir}/previous" && -f "${dir}/previous-commit" ]] || die "${env} has no previous release to roll back to"
     release="$(readlink "${dir}/previous")"; commit="$(cat "${dir}/previous-commit")"
@@ -564,9 +585,11 @@ rollback() {
         run bash "$(running_backup_script "$env")" "$env" \
             || die "the backup did not complete (exit $?; 3 is a database that is not running): nothing was rolled back"
     fi
+    clamav_before="$(clamav_container "$env" "$release" "$commit")"
     stage_mounts "$env" "$release"
     run compose_in "$env" "$release" "$commit" up -d --wait --wait-timeout "$READY_TIMEOUT_SECONDS" --remove-orphans
     reload_caddy_if_changed "$env" "$release" "$commit"
+    recreate_clamav_if_conf_changed "$env" "$release" "$commit" "$clamav_before"
     wait_ready "$env" "$release" "$commit"
     # Recorded AFTER the roll, unlike an apply's: a rollback that fails part way leaves current naming the release it
     # left and previous the one it went for, so ACTION=rollback run again goes for the same release, never back.

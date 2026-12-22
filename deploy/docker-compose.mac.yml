@@ -2,7 +2,7 @@
 # THE MAC MINI'S DIFFERENCES (7.4, D47; owner decisions, 2026-12-11). deploy/apply.sh adds this file after
 # deploy/docker-compose.prod.yml when DEPLOY_TARGET=mac, and never on the VM. It holds what the Mac Mini needs and the
 # VM does not, and nothing the two share: the services, images, the app's environment and the exporter's sandbox are
-# the base file's. tests/unit/deploy/compose-prod.test.ts holds this file to exactly these three changes.
+# the base file's. tests/unit/deploy/compose-prod.test.ts holds this file to exactly these four changes.
 #
 #   1. `cloudflared`: the Cloudflare Tunnel. It DIALS OUT to Cloudflare, so the Mac Mini opens no router port; TLS ends
 #      at Cloudflare's edge. The tunnel is REMOTELY MANAGED: its one public hostname (prosveta.club) and its origin,
@@ -31,15 +31,15 @@
 #        postgres     2048m      1024m   one author's data; shared_buffers is the image's 128 MB
 #        pgbouncer    128m       128m    —
 #        redis        512m       512m    —
-#        clamav       3072m      2176m   room for steady state, not a concurrent signature reload (see below)
+#        clamav       3072m      2176m   one engine at a time: its signature reload is not concurrent (4)
 #        tei          3072m      2048m   --max-batch-tokens 8192 (TEI's default 16384, halved; the model's window)
 #        cloudflared  —          128m    —
 #
 #      The web container reads source uploads in its own process: its heap (896), Node's memory outside it (256) and
-#      the readers at their worst (944: the uploads in flight, at most two at 20 MB each held twice, and one DOCX
-#      worker at its bound) are 2,096 MB, which the launch checklist's web-memory gate holds under 2112m
-#      (src/lib/launch/web-memory-budget.ts). The 832 MB that took came off the worker (192) and ClamAV (384), and the
-#      256 MB of the cap that was spare.
+#      the readers at their worst (952: the uploads in flight, at most two at 20 MB each held twice and the 8 MB kept
+#      for small ones, and one DOCX worker at its bound) are 2,104 MB, which the launch checklist's web-memory gate
+#      holds under 2112m (src/lib/launch/web-memory-budget.ts). The 832 MB that took came off the worker (192) and
+#      ClamAV (384), and the 256 MB of the cap that was spare.
 #
 #      THIS IS MORE THAN OWNER DECISION 4 NAMED, AND THE OWNER HAS TO CONFIRM IT. The decision said about 1952m for
 #      the web, about 420 MB of it from the worker and ClamAV; it also said the Word reader keeps the 512 / 768 MB
@@ -54,18 +54,18 @@
 #      reload builds the new engine beside the old one and so takes upwards of 2.4 GiB for a short period each day,
 #      that freshclam's test load of new signatures adds to that, and recommends 3 to 4 GiB.
 #
-#      What was cut has a cost the owner should know. 2176m is BELOW that documented reload peak (and so was 2560m,
-#      once freshclam's test load is beside it): unless the concurrent reload is turned off (`ConcurrentDatabaseReload
-#      no` in a mounted clamd.conf, scanning then pausing for the reload), the kernel can kill clamd at each daily
-#      reload, the container restarts, and uploads are refused (strict scanning) for the minute it takes to load. The
-#      worker's heap is 768 MB: a job past it fails and is retried. TEI runs one input of up to 8192 tokens at a time;
-#      an element near that length may need more than 2 GB for attention, and TEI is then killed and restarted and the
-#      embedding is retried. The base file's figures are the VM's, which has the room.
-#
-#      THE OWNER ANSWERS CLAMAV'S BEFORE THE NEXT MAC MINI APPLY (docs/deployment.md, "Memory" and "Owner questions"):
-#      read clamd's real reload peak on the running Mac Mini first (`clamdscan --reload`, then the container's
-#      /sys/fs/cgroup/memory.peak), and turn the concurrent reload off, or take the cut from the worker instead, if it is
-#      near or past 2176m. This file applies neither.
+#      What was cut has a cost the owner should know. 2176m is BELOW that documented concurrent reload peak, which is
+#      why the reload is not concurrent here (4). The worker's heap is 768 MB: a job past it fails and is retried. TEI runs one
+#      input of up to 8192 tokens at a time; an element near that length may need more than 2 GB for attention, and TEI
+#      is then killed and restarted and the embedding is retried. The base file's figures are the VM's, which has the
+#      room.
+#   4. CLAMAV'S SIGNATURE RELOAD IS NOT CONCURRENT (owner decision 9, 2026-12-22). deploy/clamav/clamd.conf, bound
+#      read-only over the image's own (from the stable copy under <root>/<env>/mounts, as every bound file is), is the
+#      image's settings and `ConcurrentDatabaseReload no`: clamd frees its engine before it loads the new signatures, so
+#      the daily reload holds one engine (about 1.2 GiB) inside 2176m, and scanning pauses while it loads, about a
+#      minute. An upload sent in that minute waits, and is refused ("try again shortly") if its scan hears nothing for
+#      30 seconds. freshclam still test-loads what it downloads (TestDatabases, the image's default) while clamd holds
+#      its engine; docs/deployment.md, "Memory", says what that leaves open.
 #
 # No other image needs an override: each is a multi-platform index with an arm64 build (apply.sh's preflight checks
 # every one against the host's architecture, and refuses one whose architectures it cannot read).
@@ -121,6 +121,9 @@ services:
 
     clamav:
         mem_limit: 2176m
+        # (4): the image's clamd settings and a reload that is not concurrent, bound read-only over its own file.
+        volumes:
+            - ${INKQUISITOR_MOUNTS_DIR:?INKQUISITOR_MOUNTS_DIR is required; deploy/apply.sh sets it to <root>/<env>/mounts}/deploy/clamav/clamd.conf:/etc/clamav/clamd.conf:ro
 
     tei:
         mem_limit: 2048m
