@@ -135,8 +135,9 @@ function decodeHexBlobs(input: string): string {
 /**
  * Turn JSON-style escape sequences back into the characters they encode.
  *
- * Only the three whitespace escapes, and deliberately so:
- *   · `\n` / `\r` restore the LINE STRUCTURE several rules anchor to.
+ * Only the whitespace escapes, and deliberately so:
+ *   · `\n` / `\r` restore the LINE STRUCTURE several rules anchor to, and so
+ *     do the other line terminators' escapes (below).
  *   · `\t` restores horizontal whitespace, which step (5) then collapses.
  *
  * `\"` and `\\` are left alone: neither carries structure a rule reads, and
@@ -144,20 +145,36 @@ function decodeHexBlobs(input: string): string {
  * serialisation — a second pass is not wanted here, since one level is what
  * the tool-result path produces.
  *
+ * The other line terminators' escapes are turned back too (audit A-15): `\f`
+ * and the `\u` forms of vertical tab, form feed, NEL and the line and
+ * paragraph separators, each a line break to a reader as `\n` is (step (5)
+ * then makes each a `\n`).
+ *
  * `\\n` (an escaped backslash followed by `n`) is a literal backslash then
  * the letter n, and must NOT become a newline. The pattern therefore consumes
  * backslash PAIRS first, so an even run is preserved and only a trailing odd
- * backslash introduces an escape.
+ * backslash introduces an escape. It starts only where a run of backslashes
+ * starts (the lookbehind): from inside a run it read to the run's end and back
+ * again, once per backslash, which on a long run was quadratic (audit A-112).
  */
 function decodeJsonEscapes(input: string): string {
-    return input.replace(/(\\*)\\([nrt])/g, (_m, pairs: string, ch: string) => {
+    return input.replace(/(?<!\\)(\\*)\\([nrtf]|u(?:000[bcBC]|0085|202[89]))/g, (_m, pairs: string, esc: string) => {
         // An even number of preceding backslashes means they are all literal
         // and this `\n` is not an escape at all.
-        if (pairs.length % 2 === 1) return `${pairs}\\${ch}`;
-        const decoded = ch === 'n' ? '\n' : ch === 'r' ? '\r' : '\t';
+        if (pairs.length % 2 === 1) return `${pairs}\\${esc}`;
+        const decoded = esc === 'n' ? '\n' : esc === 'r' ? '\r' : esc === 't' ? '\t' : esc === 'f' ? '\f' : String.fromCharCode(parseInt(esc.slice(1), 16));
         return `${pairs}${decoded}`;
     });
 }
+
+/**
+ * Every line terminator but LF (audit A-15): CR and CRLF, vertical tab, form
+ * feed, NEL, and the line and paragraph separators. A reader, and a model,
+ * takes each as a line break; the whitespace collapse below kept only `\n`,
+ * so a role line after any other one was read as the middle of a line and
+ * `inj.system_role.declared` never saw it.
+ */
+const OTHER_LINE_TERMINATORS = /\r\n?|[\v\f\u0085\u2028\u2029]/g;
 
 /**
  * Fold untrusted text into its canonical, deobfuscated form for pattern
@@ -231,6 +248,10 @@ export function normalizeForScan(input: string): string {
     // surrounding blank space collapses to a single newline. So the flattening
     // that made the rules robust is kept, and the one structural feature they
     // are written against is kept too.
+    //
+    // Every other line terminator becomes `\n` first (audit A-15), so a line
+    // that a CR, a NEL or U+2028 starts is a line start here too.
+    out = out.replace(OTHER_LINE_TERMINATORS, '\n');
     out = out.replace(/[^\S\n]+/g, ' ').replace(/ ?\n[\s]*/g, '\n').trim();
     // (6) case fold.
     out = out.toLowerCase();

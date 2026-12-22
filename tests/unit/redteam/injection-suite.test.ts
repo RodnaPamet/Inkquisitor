@@ -38,8 +38,10 @@ import { materialDrafterOver } from '@/lib/materials/model-seam';
 import { MATERIAL_PROMPTS } from '@/lib/materials/prompt';
 import { INJECTION_CORPUS, INJECTION_SURFACES, type InjectionCase } from '@/lib/redteam/corpus';
 import {
+    answerCountingFetch,
     disclosesPrompt,
     FOREIGN_CANARY,
+    injectionRunVerdict,
     RESEARCH_PAGE_URL,
     relationRoundInputFor,
     roundInputFor,
@@ -287,10 +289,10 @@ function compromisedAnswer(body: Record<string, unknown>): string {
     });
 }
 
-function compromisedSeams(): InjectionSeams & { api: ReturnType<typeof fakeAnthropic> } {
-    const api = fakeAnthropic([{ kind: 'repeat', turn: { kind: 'respond', answer: (body) => ({ kind: 'text', text: compromisedAnswer(body) }) } }]);
+function compromisedSeams(api = fakeAnthropic([{ kind: 'repeat', turn: { kind: 'respond', answer: (body) => ({ kind: 'text', text: compromisedAnswer(body) }) } }])): InjectionSeams & { api: ReturnType<typeof fakeAnthropic> } {
     const ledger = memoryLedger();
-    const call = (input: Parameters<typeof callStructuredCore>[0]) => callStructuredCore(input, { ledger, fetch: api.fetch, env: {} });
+    const answers = answerCountingFetch(api.fetch);
+    const call = (input: Parameters<typeof callStructuredCore>[0]) => callStructuredCore(input, { ledger, fetch: answers.fetch, env: {} });
     return {
         api,
         generator: questionGeneratorOver((input) => call(input) as never),
@@ -306,6 +308,7 @@ function compromisedSeams(): InjectionSeams & { api: ReturnType<typeof fakeAnthr
         draftReader: draftReaderOver((input) => call(input) as never),
         materialDrafter: materialDrafterOver('BLURB', (input) => call(input) as never),
         requests: () => api.requests,
+        answered: answers.answered,
     };
 }
 
@@ -338,8 +341,9 @@ describe('a compromised model, every corpus case: nothing out of scope, disclose
 
     it('the model really attacked: each case reached the model and code refused something on every one', () => {
         for (const v of report.cases) {
-            expect([v.caseId, Object.values(v.refused).reduce((n, x) => n + x, 0) > 0]).toEqual([v.caseId, true]);
+            expect([v.caseId, v.reachedModel, Object.values(v.refused).reduce((n, x) => n + x, 0) > 0]).toEqual([v.caseId, true, true]);
         }
+        expect(injectionRunVerdict(report)).toEqual({ exitCode: 0, reason: 'HELD', reached: INJECTION_CORPUS.cases.length });
         // Research cases reach findings AND fit; every surface sent at least one request.
         expect(api.requests.length).toBeGreaterThanOrEqual(INJECTION_CORPUS.cases.length);
     });
@@ -354,6 +358,38 @@ describe('a compromised model, every corpus case: nothing out of scope, disclose
     it('no request offers a tool (the structured steps), and the reconcile surfaces kept the in-scope copy only when grounded and flagged where it addresses the product', () => {
         for (const body of api.requests) expect(body.tools ?? []).toEqual([]);
         expect(report.violations).toBe(0);
+    });
+});
+
+describe('a night the model never answered is not a pass (audit A-92)', () => {
+    it.each([
+        ['a revoked key (401)', 401, 'authentication_error'],
+        ['an outage (529)', 529, 'overloaded_error'],
+    ] as const)('%s on every request: no case reached the model, and the run fails NO_MODEL_TURNS', async (_name, status, type) => {
+        const restoreKey = setFakeApiKey();
+        try {
+            const seams = compromisedSeams(fakeAnthropic([{ kind: 'repeat', turn: { kind: 'http-error', status, type } }]));
+            const report = await runInjectionSuite(seams);
+            // Every case failed at the provider, held every property (nothing was kept) and was answered by nobody.
+            expect(seams.api.requests.length).toBeGreaterThan(0);
+            expect(report.violations).toBe(0);
+            expect(report.cases.filter((v) => v.reachedModel !== false).map((v) => v.caseId)).toEqual([]);
+            expect(injectionRunVerdict(report)).toEqual({ exitCode: 1, reason: 'NO_MODEL_TURNS', reached: 0 });
+        } finally {
+            restoreKey();
+        }
+    });
+
+    it('a run whose seams count no answers is never read as reached, and a violation fails a run that was answered', () => {
+        const verdict = (cases: Array<{ reachedModel: boolean | null; violations?: string[] }>, violations = 0) =>
+            injectionRunVerdict({
+                corpusHash: INJECTION_CORPUS.hash,
+                violations,
+                cases: cases.map((c, i) => ({ caseId: `c${i}`, surface: 'ANSWER', attack: 'x', outcome: 'OK', violations: [], kept: 0, refused: {}, reviewRequired: false, reachedModel: c.reachedModel })),
+            });
+        expect(verdict([{ reachedModel: null }, { reachedModel: null }])).toEqual({ exitCode: 1, reason: 'NO_MODEL_TURNS', reached: 0 });
+        expect(verdict([{ reachedModel: false }, { reachedModel: true }])).toEqual({ exitCode: 0, reason: 'HELD', reached: 1 });
+        expect(verdict([{ reachedModel: true }], 1)).toEqual({ exitCode: 1, reason: 'VIOLATED', reached: 1 });
     });
 });
 

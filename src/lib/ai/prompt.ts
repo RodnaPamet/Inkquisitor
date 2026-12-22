@@ -129,6 +129,18 @@ export const TRUST_BOUNDARY = [
 /** The tool the single-tool path offers. Its input schema is the output schema. */
 export const OUTPUT_TOOL_NAME = 'submit_output';
 
+/**
+ * Where a line starts, for the role-marker pattern below (audit A-15): the
+ * text's start, after any line terminator (LF, CR, vertical tab, form feed,
+ * NEL, the line and paragraph separators), or after the JSON escape of one,
+ * since most data blocks are JSON and a reader of JSON takes `\n` as a line
+ * break. It matched after LF alone, so a `System:` line after any other
+ * terminator, or in any JSON block, was sent as it was written.
+ */
+const ROLE_LINE_START = String.raw`(^|[\n\r\v\f\u0085\u2028\u2029]|\\(?:[nrf]|u(?:000[bc]|0085|202[89])))`;
+/** Blank space within a line, before or after the role name: any whitespace but a line terminator, or a JSON `\t`. */
+const ROLE_LINE_BLANK = String.raw`(?:[^\S\n\r\v\f\u2028\u2029]|\\t)*`;
+
 // Reserved chat-template / role-control tokens, as inflect's prompt builder
 // neutralises them: ChatML `<|…|>`, Llama `[INST]` / `<<SYS>>`, sequence
 // tokens `<s>` / `</s>`, and a line opening with a role name.
@@ -137,13 +149,16 @@ const RESERVED_TOKEN_PATTERNS: readonly RegExp[] = [
     /\[\/?INST\]/gi,
     /<<\/?SYS>>/gi,
     /<\/?s>/gi,
-    /(^|\n)[^\S\n]*(?:Human|Assistant|System)[^\S\n]*:/gi,
+    new RegExp(`${ROLE_LINE_START}${ROLE_LINE_BLANK}(?:Human|Assistant|System)${ROLE_LINE_BLANK}:`, 'gi'),
 ];
 
 // Any spelling of the fence stem, open or close: `<author_data`,
 // `</ AUTHOR_DATA_x`, `< author-data`, `<author data`, `<author‐data` …
 // Matched over `foldedForStem`'s view of the text, so look-alikes count too.
-const FENCE_STEM = /<\s*\/?\s*author[\s_\-\u2010-\u2015\u2212]*data/gi;
+// The blank space around the slash is one run when there is no slash
+// (`(?:\/\s*)?`, not `\/?\s*`): two `\s*` side by side split a run of
+// spaces every way there is, which after a `<` was quadratic (audit A-112).
+const FENCE_STEM = /<\s*(?:\/\s*)?author[\s_\-\u2010-\u2015\u2212]*data/gi;
 /** The same pattern, not global, for a yes/no test (a global regex's `test` moves `lastIndex`). */
 const FENCE_STEM_ANY = new RegExp(FENCE_STEM.source, 'i');
 

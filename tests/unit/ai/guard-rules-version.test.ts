@@ -37,6 +37,9 @@ const RECORDED: Readonly<Record<number, string>> = {
     1: 'sha256:ceffe18e7c27a2b2b1b128d86c4b05d433e7772d281a1fc82b28dfde219359db',
     // #43 item 7: a third party's determiner (these, those, its, their) counts only before a prompt-like noun.
     2: 'sha256:9224ddbcf848c5b7560cbe4af69dcaa2d02e85c35d61fdd84c51e32cc3dc9d07',
+    // Audit A-14, A-15, A-112: the seed-phrase egress rule dropped; every line terminator (and its JSON escape) a line
+    // start; the beacon, render_remote and the JSON-escape decode linear.
+    3: 'sha256:61393906df9078b8b8d2a2db151ad8c60021aba8a50e9d735b061eb9d86ed2ad',
 };
 
 function rulesHash(): string {
