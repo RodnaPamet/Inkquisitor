@@ -3,8 +3,9 @@
  *
  * Lifted from inflect-compliance's `src/lib/security/rate-limit-middleware.ts`
  * (its per-API-key budget is not carried: Inkquisitor has no API keys). The
- * key takes an optional userId so Phase 0.3 can give each signed-in author
- * their own budget by passing `getUserId`.
+ * key takes an optional userId: `withApiErrorHandling` passes the session's
+ * user (audit A-79), so each signed-in author has their own budget behind a
+ * shared address, and a route may name another actor with `getUserId`.
  *
  * Thin layer on top of `src/lib/security/rate-limit.ts`. Provides:
  *

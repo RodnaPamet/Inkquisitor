@@ -26,15 +26,20 @@ import { EMAIL_PATHS, emailBaseUrl } from '@/lib/email/links';
 
 const Body = z.object({ token: z.string().max(600) }).strict();
 
-export const POST = withApiErrorHandling(async (req: NextRequest) => {
-    const requestId = req.headers.get('x-request-id') ?? undefined;
-    const fromQuery = req.nextUrl.searchParams.get('t');
-    if (fromQuery !== null) {
-        return NextResponse.json(await unsubscribeByToken(fromQuery, requestId));
-    }
-    const body = Body.parse(await readJsonBody(req));
-    return NextResponse.json(await unsubscribeByToken(body.token, requestId));
-});
+export const POST = withApiErrorHandling(
+    async (req: NextRequest) => {
+        const requestId = req.headers.get('x-request-id') ?? undefined;
+        const fromQuery = req.nextUrl.searchParams.get('t');
+        if (fromQuery !== null) {
+            return NextResponse.json(await unsubscribeByToken(fromQuery, requestId));
+        }
+        const body = Body.parse(await readJsonBody(req));
+        return NextResponse.json(await unsubscribeByToken(body.token, requestId));
+    },
+    // RFC 8058: a mail client's one-click POST comes from wherever the mail is read. No session is read here: the
+    // signed token is the only authority, and it can only turn one category off.
+    { crossOrigin: 'allow' },
+);
 
 export const GET = withApiErrorHandling(async (req: NextRequest) => {
     const token = req.nextUrl.searchParams.get('t');

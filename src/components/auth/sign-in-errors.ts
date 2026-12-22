@@ -16,6 +16,7 @@ export function signInErrorKey(error: string | null | undefined): SignInErrorKey
         // The test sign-in refused what it was given.
         case 'CredentialsSignin':
             return 'invalid';
+        // Resolving the account failed (src/auth.ts, SIGN_IN_FAILED_SIGN_IN_ERROR): worded as any other failure.
         default:
             return 'generic';
     }

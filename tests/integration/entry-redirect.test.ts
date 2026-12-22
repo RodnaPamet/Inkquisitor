@@ -247,7 +247,20 @@ describe('the route', () => {
         const live = await signedInCookie(owner.userId, owner.email);
         const revoked = await signedInCookie(owner.userId, owner.email);
         await revokeSessionBySessionId(revoked.token.userSessionId!, 'user');
-        const crafted = ['//evil.example', 'https://evil.example/x', '/\\evil.example', '%2F%2Fevil.example', 'javascript:alert(1)', '/%5Cevil.example', '\\\\evil.example'];
+        const crafted = [
+            '//evil.example',
+            'https://evil.example/x',
+            '/\\evil.example',
+            '%2F%2Fevil.example',
+            'javascript:alert(1)',
+            '/%5Cevil.example',
+            '\\\\evil.example',
+            // Dot segments the URL parser resolves into a leading `//` (A-1): `Location: //evil.example/…` is another host.
+            '/.//evil.example/phish',
+            '/a/..//evil.example',
+            '/%2e%2e//evil.example',
+            '%2F.%2F%2Fevil.example',
+        ];
         for (const value of crafted) {
             const path = `/login?callbackUrl=${encodeURIComponent(value)}`;
             // Signed in: the sanitised callback, or the first workspace.

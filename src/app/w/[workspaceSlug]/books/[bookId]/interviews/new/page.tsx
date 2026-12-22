@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { InterviewSession } from '@/components/interview/InterviewSession';
@@ -24,6 +25,13 @@ export async function generateMetadata(): Promise<Metadata> {
  * and the address becomes the session's own as soon as it exists. A query
  * that names no interview, or a viewer who may not run one (`bible.edit`), is
  * sent to the book's interviews.
+ *
+ * The page STARTS the interview by itself only when it was reached from this
+ * site (`Sec-Fetch-Site: same-origin`: an in-app link, the setup sheet's
+ * navigation). Reached any other way — a link on another site or in an email,
+ * a typed or bookmarked address, a browser that names no fetch site — it shows
+ * a Start button: a GET must never start a session and spend the author's
+ * model budget and question allowance on somebody else's say (audit A-82).
  */
 export default async function NewInterviewPage({
     params,
@@ -38,6 +46,7 @@ export default async function NewInterviewPage({
     const parsed = setupFromQuery(await searchParams);
     if (!parsed || !canEdit) redirect(APP_ROUTES.interviews(ctx.workspaceSlug, bookId));
     const { book, elements } = await orNotFound(loadNewInterviewPage(ctx, bookId, parsed.target));
+    const autoStart = (await headers()).get('sec-fetch-site') === 'same-origin';
     return (
         <ClientMessages
             namespaces={[
@@ -63,7 +72,7 @@ export default async function NewInterviewPage({
                 elements={elements}
                 fieldLabels={fieldLabelsFor(elements.map((e) => e.kind))}
                 kindLabels={kindLabels()}
-                initial={{ kind: 'start', target: parsed.target, setup: parsed.setup }}
+                initial={{ kind: 'start', target: parsed.target, setup: parsed.setup, autoStart }}
             />
         </ClientMessages>
     );

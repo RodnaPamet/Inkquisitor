@@ -58,7 +58,10 @@ export function WelcomeForm({ workspaceSlug, view, canEdit }: WelcomeFormProps) 
     const [error, setError] = useState<ErrorKey | null>(null);
     const [sampleError, setSampleError] = useState<ErrorKey | null>(null);
 
-    const sessionHref = (bookId: string, premiseElementId: string) => APP_ROUTES.newInterview(workspaceSlug, bookId, premiseSessionQuery(premiseElementId));
+    // The premise session that exists, reopened; a new one only when there is none yet (A-83): the new-interview page
+    // starts a session, with a model call and a question reservation, every time it is opened.
+    const sessionHref = (bookId: string, premiseElementId: string, premiseSessionId: string | null | undefined) =>
+        premiseSessionId ? APP_ROUTES.interview(workspaceSlug, bookId, premiseSessionId) : APP_ROUTES.newInterview(workspaceSlug, bookId, premiseSessionQuery(premiseElementId));
 
     async function onSubmit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -70,12 +73,12 @@ export function WelcomeForm({ workspaceSlug, view, canEdit }: WelcomeFormProps) 
         setBusy('start');
         try {
             const started = await onboardingApi.start(workspaceSlug, { concept, ...(title.trim() ? { title: title.trim() } : {}), genre, audience });
-            router.push(sessionHref(started.bookId, started.premiseElementId));
+            router.push(sessionHref(started.bookId, started.premiseElementId, null));
         } catch (err) {
             if (err instanceof BibleApiError && err.reason === 'ALREADY_STARTED') {
-                const d = err.details as { bookId?: string; premiseElementId?: string } | null;
+                const d = err.details as { bookId?: string; premiseElementId?: string; premiseSessionId?: string | null } | null;
                 if (d?.bookId && d.premiseElementId) {
-                    router.push(sessionHref(d.bookId, d.premiseElementId));
+                    router.push(sessionHref(d.bookId, d.premiseElementId, d.premiseSessionId));
                     return;
                 }
             }
@@ -124,7 +127,7 @@ export function WelcomeForm({ workspaceSlug, view, canEdit }: WelcomeFormProps) 
             {view.bookId && view.premiseElementId ? (
                 <Card className="space-y-default p-6" data-testid="welcome-started">
                     <p className="text-sm text-content-muted">{t('welcome.started')}</p>
-                    <Link href={sessionHref(view.bookId, view.premiseElementId)} className={buttonVariants({ variant: 'primary' })} id="welcome-resume">
+                    <Link href={sessionHref(view.bookId, view.premiseElementId, view.premiseSessionId)} className={buttonVariants({ variant: 'primary' })} id="welcome-resume">
                         {t('welcome.resume')}
                     </Link>
                 </Card>

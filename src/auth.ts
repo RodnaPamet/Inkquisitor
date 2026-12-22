@@ -38,6 +38,7 @@ import GoogleProvider from 'next-auth/providers/google';
 import { env } from '@/env';
 import { currentAppleClientSecret } from '@/lib/auth/apple-client-secret';
 import { authSecret } from '@/lib/auth/auth-secret';
+import { NEXTAUTH_LOG_CODE_MAX } from '@/lib/auth/credential-post';
 import { passWritesSessionCookie } from '@/lib/auth/claims-refresh';
 import { applyMembershipClaims, refreshMembershipClaims } from '@/lib/auth/membership-claims';
 import { SessionRevokedError } from '@/lib/auth/session-revoked';
@@ -51,7 +52,7 @@ import {
 } from '@/lib/auth/social-providers';
 import { recordUserAuthEvent } from '@/lib/audit/user-auth-events';
 import { runWithoutRls } from '@/lib/db/rls-middleware';
-import { logger } from '@/lib/observability/logger';
+import { extractErrorMeta, logger } from '@/lib/observability/logger';
 import {
     SESSION_MAX_AGE_SECONDS,
     recordNewSession,
@@ -94,6 +95,13 @@ export function signInOptions(): SignInOptions {
 
 /** The error a sign-in reports when its provider did not vouch for the address. */
 export const UNVOUCHED_EMAIL_SIGN_IN_ERROR = 'EmailNotVerified';
+
+/**
+ * The error a sign-in reports when resolving the account failed for any other reason (a database outage, a bug). A
+ * fixed code, never the error's message: NextAuth would put a thrown message into the sign-in redirect's address, and a
+ * Prisma or driver message names the database host (audit A-3). The sign-in page words it generically.
+ */
+export const SIGN_IN_FAILED_SIGN_IN_ERROR = 'SignInFailed';
 
 function headerValue(headers: unknown, name: string): string | undefined {
     if (!headers || typeof headers !== 'object') return undefined;
@@ -211,12 +219,13 @@ export const authOptions: NextAuthOptions = {
             }
             logger.error('auth.nextauth_error', {
                 component: 'auth',
-                code: String(code),
+                // Capped: a code is NextAuth's own constant, and nothing a request writes may become a long line (A-2).
+                code: String(code).slice(0, NEXTAUTH_LOG_CODE_MAX),
                 errorName: metadata instanceof Error ? metadata.name : undefined,
             });
         },
         warn(code) {
-            logger.warn('auth.nextauth_warning', { component: 'auth', code: String(code) });
+            logger.warn('auth.nextauth_warning', { component: 'auth', code: String(code).slice(0, NEXTAUTH_LOG_CODE_MAX) });
         },
         debug() {
             // next-auth's debug output carries tokens and profiles; never forwarded.
@@ -242,7 +251,10 @@ export const authOptions: NextAuthOptions = {
                 if (err instanceof UnvouchedEmailError) return `/login?error=${UNVOUCHED_EMAIL_SIGN_IN_ERROR}`;
                 // 7.H-a: too many NEW accounts from this client address this hour (an existing account is never refused).
                 if (err instanceof SignUpThrottledError) return `/login?error=${SIGN_UP_THROTTLED_SIGN_IN_ERROR}`;
-                throw err;
+                // Anything else is logged by name and code only, and answered with a fixed code: a thrown message would
+                // reach the address bar, the browser history and every access log on the way (audit A-3).
+                logger.error('auth.sign_in_failed', { component: 'auth', provider: account.provider, error: extractErrorMeta(err) });
+                return `/login?error=${SIGN_IN_FAILED_SIGN_IN_ERROR}`;
             }
         },
 

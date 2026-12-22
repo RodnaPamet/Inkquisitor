@@ -218,6 +218,18 @@ export const InterviewSessionRepository = {
         return db.interviewSession.findFirst({ where: { id: sessionId, workspaceId, bookId, OR: [{ sceneId: null }, { scene: { deletedAt: null } }] }, select: SESSION_SELECT });
     },
 
+    /**
+     * The oldest ELEMENT session one person started about one element (the welcome page's premise session, audit
+     * A-83), or null. Read by `[bookId, targetElementId]`.
+     */
+    firstElementSessionBy(db: Db, workspaceId: string, bookId: string, elementId: string, createdById: string) {
+        return db.interviewSession.findFirst({
+            where: { workspaceId, bookId, scope: 'ELEMENT', targetElementId: elementId, createdById },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            select: { id: true },
+        });
+    },
+
     /** A book's sessions, newest first (`take` of them). */
     listForBook(db: Db, workspaceId: string, bookId: string, take: number) {
         return db.interviewSession.findMany({

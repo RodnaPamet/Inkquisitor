@@ -44,7 +44,7 @@ function mount(initial: InterviewSessionProps['initial'], over: Partial<Intervie
     );
 }
 
-const START = { kind: 'start' as const, target: { scope: 'ELEMENT' as const, elementId: 'el_1' }, setup: { depth: 2, detail: 3, personaKeys: [], offerRecommended: true, preferChoice: false, generatorsOff: [], length: { mode: 'ROUNDS' as const, rounds: 4 } } };
+const START = { kind: 'start' as const, target: { scope: 'ELEMENT' as const, elementId: 'el_1' }, setup: { depth: 2, detail: 3, personaKeys: [], offerRecommended: true, preferChoice: false, generatorsOff: [], length: { mode: 'ROUNDS' as const, rounds: 4 } }, autoStart: true };
 
 describe('a round streams in', () => {
     it('shows the planned fields, then drafts that cannot be answered, then the committed questions in their place', async () => {
@@ -129,6 +129,33 @@ describe('a round streams in', () => {
         expect(await screen.findByTestId('stream-error')).toHaveTextContent(
             `These question packs are not ready on this server, so the interview cannot go on: ${KIND_LABELS.CHARACTER} questions, the Socratic interviewer.`,
         );
+    });
+
+    it('reached from elsewhere (A-82), it starts nothing until the author clicks Start, and then starts once', async () => {
+        const stream = controlledStream();
+        const calls: string[] = [];
+        global.fetch = jest.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+            calls.push(`${init?.method ?? 'GET'} ${String(url)}`);
+            return stream.response as unknown as Response;
+        }) as unknown as typeof fetch;
+        const { container } = mount({ ...START, autoStart: false });
+        // Mounted, and given time: no request is made, and the page says why it waits.
+        await act(async () => new Promise((r) => setTimeout(r, 20)));
+        expect(calls).toEqual([]);
+        expect(screen.getByTestId('interview-start')).toHaveTextContent('This interview has not started');
+        expect(screen.getByTestId('session-progress')).toHaveTextContent('Not assessed');
+        expect(await axe(container)).toHaveNoViolations();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Start interview' }));
+        await waitFor(() => expect(calls).toEqual([`POST ${IAPI}/stream`]));
+        expect(screen.queryByTestId('interview-start')).toBeNull();
+        await act(async () => stream.push({ type: 'started', sessionId: 'sess_1' }));
+        expect(calls).toEqual([`POST ${IAPI}/stream`]);
+    });
+
+    it('a reader reached from elsewhere is offered no Start button', () => {
+        mount({ ...START, autoStart: false }, { canEdit: false });
+        expect(screen.queryByRole('button', { name: 'Start interview' })).toBeNull();
     });
 
     it('says the packs are not ready, unnamed, when the refusal lists none it knows', async () => {

@@ -22,5 +22,6 @@ export const POST = withApiErrorHandling(
         await handleStripeWebhook(payload, req.headers.get('stripe-signature'));
         return NextResponse.json({ received: true });
     },
-    { rateLimit: false },
+    // Stripe's servers are another site by definition; the signature, not the origin, is what authenticates it.
+    { rateLimit: false, crossOrigin: 'allow' },
 );

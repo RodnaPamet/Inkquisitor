@@ -188,18 +188,33 @@ export async function holdsAdmittedWorkspace(userId: string): Promise<boolean> {
     const rows = await runWithoutRls({ reason: 'workspace-discovery' }, (db) => MembershipRepository.listForUser(db, userId, MAX_JWT_MEMBERSHIPS));
     if (rows.some((r) => !r.collaboratorKind)) return true;
     for (const r of rows) {
-        try {
-            await assertCollaboratorPlan({ workspaceId: r.workspace.id, collaboratorKind: r.collaboratorKind });
-            return true;
-        } catch {
-            // Refused as the layout refuses it: not a workspace this person reaches.
-        }
+        if (await layoutAdmits(r)) return true;
     }
     return false;
 }
 
-/** The slug of the user's first workspace (oldest membership), or null when they have none. */
+/** Whether the workspace layout admits this membership: a full member always, a collaborator only on a plan with collaborators. */
+async function layoutAdmits(r: { workspace: { id: string }; collaboratorKind: ResolvedWorkspace['collaboratorKind'] }): Promise<boolean> {
+    try {
+        await assertCollaboratorPlan({ workspaceId: r.workspace.id, collaboratorKind: r.collaboratorKind });
+        return true;
+    } catch {
+        // Refused as the layout refuses it: not a workspace this person reaches.
+        return false;
+    }
+}
+
+/**
+ * The slug of the user's first workspace the layout ADMITS (oldest membership first, among their oldest
+ * `MAX_JWT_MEMBERSHIPS`), or null when it admits none. Home and the post-sign-in redirect go here, so it asks the
+ * layout's rule (`assertCollaboratorPlan`): the oldest membership alone could be a collaborator seat past a downgrade,
+ * which the layout refuses to /no-workspace, whose Home link came back here — a loop that never reached a workspace the
+ * person does hold (audit A-5).
+ */
 export async function firstWorkspaceSlug(userId: string): Promise<string | null> {
-    const rows = await runWithoutRls({ reason: 'workspace-discovery' }, (db) => MembershipRepository.listForUser(db, userId, 1));
-    return rows[0]?.workspace.slug ?? null;
+    const rows = await runWithoutRls({ reason: 'workspace-discovery' }, (db) => MembershipRepository.listForUser(db, userId, MAX_JWT_MEMBERSHIPS));
+    for (const r of rows) {
+        if (await layoutAdmits(r)) return r.workspace.slug;
+    }
+    return null;
 }
