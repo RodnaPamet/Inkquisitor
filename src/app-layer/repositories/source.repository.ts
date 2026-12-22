@@ -229,10 +229,38 @@ export const SourceChunkRepository = {
         if (ids.length === 0) return [];
         return db.sourceChunk.findMany({ where: { workspaceId, id: { in: [...ids] } }, take: ids.length, select: { id: true, headingPath: true } });
     },
-    async createMany(db: Db, workspaceId: string, sourceId: string, rows: ReadonlyArray<{ position: number; headingPath: string | null; text: string; startOffset: number; endOffset: number; tokenEstimate: number }>): Promise<void> {
+    async createMany(
+        db: Db,
+        workspaceId: string,
+        sourceId: string,
+        rows: ReadonlyArray<{ position: number; headingPath: string | null; text: string; startOffset: number; endOffset: number; tokenEstimate: number; requestBytes: number; requestChars: number }>,
+    ): Promise<void> {
         if (rows.length === 0) return;
         await db.sourceChunk.createMany({
-            data: rows.map((r) => ({ workspaceId, sourceId, position: r.position, headingPath: r.headingPath, text: r.text, startOffset: r.startOffset, endOffset: r.endOffset, tokenEstimate: r.tokenEstimate })),
+            data: rows.map((r) => ({
+                workspaceId,
+                sourceId,
+                position: r.position,
+                headingPath: r.headingPath,
+                text: r.text,
+                startOffset: r.startOffset,
+                endOffset: r.endOffset,
+                tokenEstimate: r.tokenEstimate,
+                requestBytes: r.requestBytes,
+                requestChars: r.requestChars,
+            })),
+        });
+    },
+    /**
+     * A page of the source's chunks not yet read, in order, with their stored request shares (A-43): no passage and no
+     * heading is selected, so nothing is decrypted. A share is NULL for a chunk stored before A-43.
+     */
+    async listPendingShares(db: Db, workspaceId: string, sourceId: string, afterPosition: number, take: number): Promise<Array<{ id: string; position: number; requestBytes: number | null; requestChars: number | null }>> {
+        return db.sourceChunk.findMany({
+            where: { workspaceId, sourceId, extractedAt: null, position: { gt: afterPosition } },
+            orderBy: { position: 'asc' },
+            take,
+            select: { id: true, position: true, requestBytes: true, requestChars: true },
         });
     },
     /** The next chunks whose facts are not yet extracted, in order. */

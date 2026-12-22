@@ -52,6 +52,25 @@ describe('the parse workers', () => {
         expect(_parseWorkerSlots()).toEqual({ running: 0, waiting: 0 });
     }, 60_000);
 
+    it('move an archive the caller gives away to the worker, and copy anything else, never taking the caller’s bytes (A-40)', async () => {
+        const docx = makeDocx([{ para: 'Wren never learned to swim.' }]);
+        const kept = new Uint8Array(docx);
+        expect((await readDocxHtml(kept)).ok).toBe(true);
+        expect(kept.byteLength).toBe(docx.byteLength);
+        // Given away: the web process holds no second copy while mammoth reads it.
+        const given = new Uint8Array(docx);
+        expect((await readDocxHtml(given, DOCX_TEXT_LIMITS, { transfer: true })).ok).toBe(true);
+        expect(given.byteLength).toBe(0);
+        // A view into a larger buffer is copied even when given away: never its neighbours.
+        const larger = Buffer.concat([Buffer.alloc(16, 1), Buffer.from(docx)]);
+        expect((await readDocxHtml(larger.subarray(16), DOCX_TEXT_LIMITS, { transfer: true })).ok).toBe(true);
+        expect(larger.byteLength).toBe(16 + docx.byteLength);
+        // A PDF's bytes stay the caller's (a Buffer's `slice` is a view: moving it would take them).
+        const pdf = Buffer.from(await makePdf(['Wren never learned to swim.']));
+        expect((await readPdfText(pdf)).ok).toBe(true);
+        expect(pdf.byteLength).toBeGreaterThan(0);
+    }, 60_000);
+
     it('are each copied into the image’s runner stage, at the fixed path the code reads them from', () => {
         const dockerfile = fs.readFileSync(path.join(REPO_ROOT, 'Dockerfile'), 'utf8');
         const runner = dockerfile.slice(dockerfile.indexOf('AS runner'));
@@ -71,6 +90,11 @@ describe('the memory watchdog of a worker held in a native call (4.H-a, #57 item
         dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ink-spike-'));
     });
     afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+    /** Blocks this thread for `ms`, as a busy event loop does: nothing queued on it runs meanwhile. */
+    function holdThisThread(ms: number): void {
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+    }
 
     /** Ends the child the fixture started (a terminated worker stays in its native call until the call ends). */
     function endChild(pidFile: string): void {
@@ -92,10 +116,24 @@ describe('the memory watchdog of a worker held in a native call (4.H-a, #57 item
         expect(outcome).toEqual({ kind: 'message', message: { ok: true, length: 1 } });
     }, 60_000);
 
-    it('is stopped by the process’s memory while its heap read cannot be answered, long before its deadline', async () => {
+    // The only test here whose worker is left in its native call (its memory is freed after it), so it runs last.
+    it('is stopped by its memory while its heap read cannot be answered, long before its deadline, whatever this thread does meanwhile (A-96)', async () => {
         const pidFile = path.join(dir, 'spike.pid');
-        // 384 MB collected inside one blocking spawn, then held there: the worker never answers a heap read.
-        const outcome = await runParseWorker(script, { bytes: 384 * 1024 * 1024, holdSeconds: 60, pidFile }, { timeoutMs: 45_000, heapMb: 64, memoryMb: 160 });
+        // This thread holds 256 MB of its own, touched.
+        const own = new ArrayBuffer(256 * 1024 * 1024);
+        new Uint8Array(own).fill(1);
+        // 256 MB collected inside one blocking spawn, then held there: the worker never answers a heap read.
+        const running = runParseWorker(script, { bytes: 256 * 1024 * 1024, holdSeconds: 60, pidFile }, { timeoutMs: 20_000, heapMb: 64, memoryMb: 64 });
+        // The worker is created in the microtasks above. Then, while it runs ahead on its own thread, this thread lets its
+        // own memory go (the process's resident memory falls by as much as the worker's spike adds, as when the web
+        // process collects its garbage) and is held for two seconds (a GC pause, another request's work) before it hears
+        // the worker come online. Measured from 'online', or as the whole process's resident memory, the worker's 256 MB
+        // were hidden and it ran to its deadline.
+        setImmediate(() => {
+            own.transfer(0);
+            holdThisThread(2_000);
+        });
+        const outcome = await running;
         endChild(pidFile);
         // Before 4.H-a the parent was blind until the deadline: TIMEOUT, never MEMORY.
         expect(outcome).toEqual({ kind: 'MEMORY' });

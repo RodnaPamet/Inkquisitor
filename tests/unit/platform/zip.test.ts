@@ -66,6 +66,17 @@ describe('writeZip', () => {
         expect(zip.byteLength).toBeLessThan(512 * 1024 + 1024);
     });
 
+    it('with `store`, stores every entry (no DEFLATE on the caller’s thread), deterministically, and readZip reads it back', () => {
+        const repetitive = new Map<string, string>([['big.md', 'a'.repeat(512 * 1024)], ['small.md', 'b'.repeat(1024)]]);
+        const zip = writeZip(repetitive, { store: true });
+        // Every byte of both entries is in the archive as it is: nothing was compressed.
+        expect(zip.byteLength).toBeGreaterThan(512 * 1024 + 1024);
+        expect(zip.byteLength).toBeLessThan(512 * 1024 + 1024 + 1024);
+        expect(Buffer.from(writeZip(repetitive, { store: true })).equals(Buffer.from(zip))).toBe(true);
+        const back = readZip(zip, LIMITS);
+        for (const [name, content] of repetitive) expect(new TextDecoder().decode(back.get(name)!)).toBe(content);
+    });
+
     it('writes entries in name order, and readZip reads every one back exactly', () => {
         const zip = writeZip(files());
         const back = readZip(zip, LIMITS);

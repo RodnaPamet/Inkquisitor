@@ -29,20 +29,21 @@
  * name — is refused when it declares an entity (`<!ENTITY`, a parameter entity
  * included: entity expansion is how a small XML file becomes a huge one), in
  * UTF-8 or UTF-16, `SOURCE_XML_REFUSED`; a DOCX entry whose DOCTYPE has an
- * internal subset or names an external DTD (no Word part has either) is
- * refused the same. Mammoth is handed a ZIP REBUILT from the entries `readZip`
+ * internal subset or names an external DTD (no Word part has either), or that
+ * holds a second DOCTYPE (well-formed XML holds one at most), is refused the
+ * same. Mammoth is handed a ZIP REBUILT from the entries `readZip`
  * accepted, so it reads nothing that was not checked, and it never inlines an
  * image (a photo is not text, and as a data URI it would count against the
  * text bound). Mammoth and the PDF reader each run in a bounded worker thread
  * (`parse-worker.ts`: a deadline, a heap limit, the worker's memory watched,
- * two at once), never on the request's thread; the other readers are bounded
+ * one at a time), never on the request's thread; the other readers are bounded
  * by their input, which these limits bound. A text past
  * `SOURCE_TEXT_MAX_CHARS` is refused `SOURCE_TOO_LONG`.
  */
 import { Parser } from 'htmlparser2';
 import { readZip, writeZip, ZipRefusal, type ZipLimits } from '@/lib/archive/zip';
 import { blocksFromHtml, blocksFromMarkdown, blocksFromPlainText, type DocBlock } from './document';
-import { readDocxHtml, type DocxHtmlResult } from './docx-text';
+import { DOCX_TEXT_LIMITS, readDocxHtml, type DocxHtmlResult } from './docx-text';
 import { readPdfText, type PdfTextResult } from './pdf-text';
 import { SOURCE_TEXT_MAX_CHARS, type SourceFormat, type SourceRefusalReason } from './vocabulary';
 
@@ -112,15 +113,21 @@ function textOfEntry(entries: ReadonlyMap<string, Uint8Array>, name: string): st
 /** How far past `<!DOCTYPE` its declaration is read for an internal subset or an external identifier. */
 const DOCTYPE_WINDOW = 1_024;
 
-/** A DOCTYPE with an internal subset (`[`) or an external DTD (`SYSTEM` / `PUBLIC`); `<!DOCTYPE html>` alone is neither. Scanned with indexOf, never a backtracking pattern. */
+/**
+ * A DOCTYPE with an internal subset (`[`) or an external DTD (`SYSTEM` / `PUBLIC`); `<!DOCTYPE html>` alone is neither.
+ * Scanned with indexOf, never a backtracking pattern. Only the FIRST declaration is read: well-formed XML holds at most
+ * one (and no Word part holds even one), so a second is refused rather than read. Reading each was a kilobyte of work
+ * per nine bytes of input, seconds of the request's thread for a small archive of entries that repeat it (A-41); this is
+ * two forward scans of the entry at most, whatever it holds.
+ */
 function declaresDtd(lower: string): boolean {
-    for (let at = lower.indexOf('<!doctype'); at >= 0; at = lower.indexOf('<!doctype', at + 1)) {
-        const window = lower.slice(at + 9, at + 9 + DOCTYPE_WINDOW);
-        const end = window.indexOf('>');
-        const decl = end >= 0 ? window.slice(0, end) : window;
-        if (decl.includes('[') || /\b(?:system|public)\b/.test(decl)) return true;
-    }
-    return false;
+    const at = lower.indexOf('<!doctype');
+    if (at < 0) return false;
+    if (lower.indexOf('<!doctype', at + 9) >= 0) return true;
+    const window = lower.slice(at + 9, at + 9 + DOCTYPE_WINDOW);
+    const end = window.indexOf('>');
+    const decl = end >= 0 ? window.slice(0, end) : window;
+    return decl.includes('[') || /\b(?:system|public)\b/.test(decl);
 }
 
 /**
@@ -186,7 +193,12 @@ function decodeURIComponentSafe(s: string): string | null {
 async function parseDocx(entries: Map<string, Uint8Array>, deps: ParseDeps): Promise<DocBlock[]> {
     assertNoEntityDeclarations(entries, { dtd: true });
     // Mammoth reads the ZIP rebuilt from what `readZip` accepted, in the bounded worker (`docx-text.ts`), never on this thread.
-    const result = await (deps.readDocx ?? readDocxHtml)(writeZip(entries));
+    // Rebuilt STORED: deflating it again was the request's thread held for seconds, for an archive nobody keeps (A-42).
+    const zip = writeZip(entries, { store: true });
+    // The entries are in the archive now: let them go before the worker runs, and hand the archive itself over rather
+    // than a copy of it, so the web process holds neither while mammoth reads (A-40).
+    entries.clear();
+    const result = await (deps.readDocx ? deps.readDocx(zip) : readDocxHtml(zip, DOCX_TEXT_LIMITS, { transfer: true }));
     if (!result.ok) throw new SourceRefusal(result.reason);
     assertTextBound(result.html);
     return blocksFromHtml(result.html);

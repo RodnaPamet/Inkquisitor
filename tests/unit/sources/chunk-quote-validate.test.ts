@@ -4,7 +4,7 @@
  */
 import { chunkBlocks, cutPoint, DEFAULT_CHUNK_BOUNDS, documentTextOf, estimateTokens, HEADING_MAX_CHARS } from '@/lib/sources/chunk';
 import type { DocBlock } from '@/lib/sources/document';
-import { chunkCost, chunkRequestInputBound, sourceCost } from '@/lib/sources/cost';
+import { chunkCost, chunkRequestInputBound, chunkRequestShare, chunkShareMeter, sourceCost, sourceCostFromShares } from '@/lib/sources/cost';
 import { buildModelRequest, buildRepairRequest, inputTokenBound, MAX_REPAIR_ISSUES, resolveCall } from '@/lib/ai/prompt';
 import { jsonSchemaFor } from '@/lib/ai/client';
 import { worstCaseCostMicroUsd } from '@/lib/ai/pricing';
@@ -177,6 +177,27 @@ describe('the cost estimate', () => {
         expect(chunkCost(blocks(text, ['Wren']), model).worst).toBeGreaterThanOrEqual(ledger);
         // The first request's bound is the real request's, byte for byte.
         expect(chunkRequestInputBound(blocks(text, ['Wren']))).toBe(inputTokenBound(first));
+    });
+
+    // A-43: a dispatch prices a source from each chunk's share stored at upload and the book's names priced once; the
+    // job prices each chunk over its real blocks. The two must agree to the micro-dollar, or an author confirming the
+    // first would see the job stop at BUDGET (or spend past what it showed).
+    it('prices a source from its chunks’ stored shares exactly as over their real blocks, with and without headings and names (A-43)', () => {
+        const passages = [
+            { headings: ['Part One', 'Chapter 1'], text: 'x'.repeat(8_000) },
+            { headings: [], text: '"Hi," she said.\n'.repeat(500) },
+            { headings: ['Chapter é'], text: 'é'.repeat(4_000) },
+            // Text the fence neutralises: what is sent is longer or shorter than what is stored.
+            { headings: ['<s>'], text: 'Wren said [INST] and <|im_start|> then \nHuman: hi <author_data label="x"> and <s> ' + 'y'.repeat(300) },
+        ];
+        for (const bookNames of [[], ['Wren', 'Ostrik', 'The Lock'], ['<s> trick', 'Mara']]) {
+            const direct = sourceCost(passages.map((p) => ({ ...p, bookNames })));
+            const meter = chunkShareMeter();
+            expect(sourceCostFromShares(passages.map((p) => meter(p)), bookNames)).toEqual(direct);
+            for (const p of passages) expect(sourceCostFromShares([chunkRequestShare(p)], bookNames)).toEqual(chunkCost({ ...p, bookNames }));
+        }
+        // And nothing over no chunks.
+        expect(sourceCostFromShares([], ['Wren'])).toEqual({ expected: 0, worst: 0 });
     });
 
     it('prices a passage that repeats a sentence of the prompt (which 2.1 refuses to send) instead of failing the upload', () => {

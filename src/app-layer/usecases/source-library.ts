@@ -57,7 +57,7 @@ import type { PackRecordMode } from '@/lib/interview/pack-records-config';
 import { logger } from '@/lib/observability/logger';
 import { workspaceSubkey } from '@/lib/security/encryption';
 import { chunkBlocks } from '@/lib/sources/chunk';
-import { chunkCost, sourceCost } from '@/lib/sources/cost';
+import { chunkShareMeter, sourceCostFromShares, type ChunkRequestShare } from '@/lib/sources/cost';
 import { blocksText } from '@/lib/sources/document';
 import { parseSource, SourceRefusal, type ParseDeps } from '@/lib/sources/parse';
 import { EXTRACT_PROMPT_VERSION } from '@/lib/sources/prompt';
@@ -109,6 +109,13 @@ export interface SourceView {
 export const BOOK_NAMES_MAX = 200;
 /** Chunks written per statement. */
 const CHUNK_INSERT_BATCH = 200;
+/**
+ * Chunks priced between two turns of the event loop (A-43): pricing neutralises each passage as its request would, about
+ * 7 ms a full one, so a long source priced in one go held the request's thread for ten seconds.
+ */
+export const PRICE_YIELD_EVERY = 8;
+/** Pending chunks' stored shares read per statement at a dispatch. */
+const SHARE_PAGE = 500;
 
 /** Phase 7.H-a: the source's passages the model declined, counted from its chunks (every run, a resume included). */
 function modelRefusedOf(row: SourceRow): number {
@@ -156,6 +163,35 @@ async function ensureLibrary(db: PrismaTx, ctx: WorkspaceRequestContext, target:
     return found ?? SourceLibraryRepository.create(db, ctx.workspaceId, { scope: target.kind === 'book' ? 'BOOK' : 'SERIES', bookId: target.kind === 'book' ? target.bookId : null });
 }
 
+/** The library a target uploads into, as it stands (no lock, nothing created): the cheap refusals' read. */
+function findLibrary(db: PrismaTx, ctx: WorkspaceRequestContext, target: SourceTarget): Promise<SourceLibraryRow | null> {
+    return target.kind === 'book' ? SourceLibraryRepository.findForBook(db, ctx.workspaceId, target.bookId) : SourceLibraryRepository.findSeries(db, ctx.workspaceId);
+}
+
+/** 409 LIBRARY_FULL when the library holds as many sources as it can; its sources otherwise. */
+async function assertLibraryHasRoom(db: PrismaTx, ctx: WorkspaceRequestContext, libraryId: string): Promise<SourceRow[]> {
+    const existing = await SourceRepository.listForLibrary(db, ctx.workspaceId, libraryId, LIBRARY_READ_MAX);
+    if (existing.length >= SOURCES_PER_LIBRARY_MAX) throw new ConflictError('This library holds as many files as it can.', { reason: 'LIBRARY_FULL' });
+    return existing;
+}
+
+/** 409 SOURCE_DUPLICATE when the library already holds this text. */
+async function assertTextNotHeld(db: PrismaTx, ctx: WorkspaceRequestContext, libraryId: string, contentHash: string): Promise<void> {
+    const duplicate = await SourceRepository.findByContent(db, ctx.workspaceId, libraryId, contentHash);
+    if (duplicate) throw new ConflictError('This library already holds that text.', { reason: 'SOURCE_DUPLICATE', sourceId: duplicate.id });
+}
+
+/** Each chunk's share of its request (`cost.ts`), priced OUTSIDE every transaction and yielding as it goes (A-43). */
+async function priceShares(chunks: ReadonlyArray<{ headingPath: string | null; text: string }>): Promise<ChunkRequestShare[]> {
+    const meter = chunkShareMeter();
+    const shares: ChunkRequestShare[] = [];
+    for (let i = 0; i < chunks.length; i++) {
+        if (i > 0 && i % PRICE_YIELD_EVERY === 0) await new Promise<void>((resolve) => setImmediate(resolve));
+        shares.push(meter({ headings: decodeHeadingPath(chunks[i].headingPath), text: chunks[i].text }));
+    }
+    return shares;
+}
+
 function refusalOf(err: SourceRefusal): AppError {
     const details = { reason: err.reason, ...(err.detail ? { detail: err.detail } : {}) };
     return new ValidationError('The file could not be read as a source.', details);
@@ -166,8 +202,13 @@ export async function uploadSource(ctx: WorkspaceRequestContext, target: SourceT
     await assertPermission(ctx, 'bible.edit');
     // Phase 7.3 (D46): the series library is the workspace's: a collaborator adds nothing to it.
     if (target.kind !== 'book') await assertPermission(ctx, 'workspace.shared');
-    // A missing or deleted book is a 404 before the file is scanned or read.
-    if (target.kind === 'book') await runInWorkspaceContext(ctx, (db) => requireWritableBook(db, ctx, target.bookId));
+    // A missing or deleted book is a 404 before the file is scanned or read; a full library is refused before it too
+    // (A-43: nothing is read or priced for a file there is no room for). The write asks again under the library's lock.
+    await runInWorkspaceContext(ctx, async (db) => {
+        if (target.kind === 'book') await requireWritableBook(db, ctx, target.bookId);
+        const library = await findLibrary(db, ctx, target);
+        if (library) await assertLibraryHasRoom(db, ctx, library.id);
+    });
     await assertUploadClean(ctx, upload.bytes, { scan: deps.scan }, 'source');
     let parsed: Awaited<ReturnType<typeof parseSource>>;
     try {
@@ -192,6 +233,16 @@ export async function uploadSource(ctx: WorkspaceRequestContext, target: SourceT
     const filename = sanitiseSourceNameForStorage(upload.filename || 'source');
     const contentHash = contentHashOf(ctx.workspaceId, blocksText(parsed.blocks));
 
+    // A-43: the same text again is refused before it is priced, and the book's names are read for the price, in a short
+    // read of its own; the pricing then runs outside every transaction (no lock, row or connection held while it runs).
+    const bookNames = await runInWorkspaceContext(ctx, async (db) => {
+        const library = await findLibrary(db, ctx, target);
+        if (library) await assertTextNotHeld(db, ctx, library.id, contentHash);
+        return target.kind === 'book' ? (await bookNamesOf(db, ctx, target.bookId)).map((n) => n.name) : [];
+    });
+    const shares = await priceShares(chunks);
+    const cost = sourceCostFromShares(shares, bookNames);
+
     const created = await runInWorkspaceContext(
         ctx,
         async (db) => {
@@ -199,13 +250,10 @@ export async function uploadSource(ctx: WorkspaceRequestContext, target: SourceT
             // 4.H-a (#57 item 4): the book is checked again IN THIS transaction, its row held to commit, so a book deleted
             // while the file was scanned and parsed never gains a library or a source.
             if (target.kind === 'book' && !(await BookRepository.findLiveForShare(db, ctx.workspaceId, target.bookId))) throw new NotFoundError('Book not found.');
-            const bookNames = target.kind === 'book' ? (await bookNamesOf(db, ctx, target.bookId)).map((n) => n.name) : [];
-            const cost = sourceCost(chunks.map((c) => ({ headings: decodeHeadingPath(c.headingPath), text: c.text, bookNames })));
             const library = await ensureLibrary(db, ctx, target);
-            const existing = await SourceRepository.listForLibrary(db, ctx.workspaceId, library.id, LIBRARY_READ_MAX);
-            if (existing.length >= SOURCES_PER_LIBRARY_MAX) throw new ConflictError('This library holds as many files as it can.', { reason: 'LIBRARY_FULL' });
-            const duplicate = await SourceRepository.findByContent(db, ctx.workspaceId, library.id, contentHash);
-            if (duplicate) throw new ConflictError('This library already holds that text.', { reason: 'SOURCE_DUPLICATE', sourceId: duplicate.id });
+            // Both refusals again, under the library's lock: the reads above were the cheap answer, these are the guarantee.
+            const existing = await assertLibraryHasRoom(db, ctx, library.id);
+            await assertTextNotHeld(db, ctx, library.id, contentHash);
             // A changed file under a name the library holds: the next version of the newest source of that name.
             const previous = existing.find((s) => s.filename === filename) ?? null;
             const row = await SourceRepository.create(db, ctx.workspaceId, {
@@ -222,7 +270,8 @@ export async function uploadSource(ctx: WorkspaceRequestContext, target: SourceT
                 requestedById: ctx.userId,
             });
             for (let i = 0; i < chunks.length; i += CHUNK_INSERT_BATCH) {
-                await SourceChunkRepository.createMany(db, ctx.workspaceId, row.id, chunks.slice(i, i + CHUNK_INSERT_BATCH));
+                const batch = chunks.slice(i, i + CHUNK_INSERT_BATCH).map((c, k) => ({ ...c, requestBytes: shares[i + k].bytes, requestChars: shares[i + k].chars }));
+                await SourceChunkRepository.createMany(db, ctx.workspaceId, row.id, batch);
             }
             await logEvent(
                 ctx,
@@ -313,26 +362,31 @@ export async function setSeriesOptIn(ctx: WorkspaceRequestContext, bookId: strin
     });
 }
 
-/** What the source's unextracted chunks will cost, expected and at most (µUSD). */
+/**
+ * What the source's unextracted chunks will cost, expected and at most (µUSD): from each chunk's share stored at upload
+ * and the book's names priced once (A-43), so no passage is decrypted or neutralised again; only a chunk stored before
+ * A-43, which has no share, is priced from its text.
+ */
 async function remainingCost(db: PrismaTx, ctx: WorkspaceRequestContext, source: SourceRow): Promise<{ expected: number; worst: number; pending: number }> {
     const bookNames = source.library.scope === 'BOOK' && source.library.bookId ? (await bookNamesOf(db, ctx, source.library.bookId)).map((n) => n.name) : [];
-    let expected = 0;
-    let worst = 0;
-    let pending = 0;
+    const shares: ChunkRequestShare[] = [];
+    let meter: ReturnType<typeof chunkShareMeter> | null = null;
     let after = -1;
     for (;;) {
-        const page = await SourceChunkRepository.listForSource(db, ctx.workspaceId, source.id, after, 100);
+        const page = await SourceChunkRepository.listPendingShares(db, ctx.workspaceId, source.id, after, SHARE_PAGE);
+        const unpriced: string[] = [];
         for (const c of page) {
             after = c.position;
-            if (c.extractedAt) continue;
-            const one = chunkCost({ headings: decodeHeadingPath(c.headingPath), text: c.text, bookNames });
-            expected += one.expected;
-            worst += one.worst;
-            pending++;
+            if (c.requestBytes !== null && c.requestChars !== null) shares.push({ bytes: c.requestBytes, chars: c.requestChars });
+            else unpriced.push(c.id);
         }
-        if (page.length < 100) break;
+        if (unpriced.length > 0) {
+            meter ??= chunkShareMeter();
+            for (const c of await SourceChunkRepository.listByIds(db, ctx.workspaceId, unpriced)) shares.push(meter({ headings: decodeHeadingPath(c.headingPath), text: c.text }));
+        }
+        if (page.length < SHARE_PAGE) break;
     }
-    return { expected, worst, pending };
+    return { ...sourceCostFromShares(shares, bookNames), pending: shares.length };
 }
 
 /** Start (or resume) a source's ingestion (`bible.edit`; the rules in the header). */

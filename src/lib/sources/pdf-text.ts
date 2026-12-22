@@ -3,7 +3,7 @@
  *
  * `scripts/pdf-text-worker.mjs` does the reading, through `parse-worker.ts`
  * (a deadline, a heap limit, the worker's heap and external memory watched,
- * at most two at once). It is handed a COPY of the bytes. Past the deadline:
+ * one at a time). It is handed a COPY of the bytes. Past the deadline:
  * `SOURCE_PARSE_TIMEOUT`; past the memory bound (a stream that inflates to
  * gigabytes): `SOURCE_TOO_LONG`; a crash: `SOURCE_PARSE_FAILED`. Nothing here
  * is rendered and no OCR is attempted (D26): a PDF whose pages hold no text is
@@ -16,7 +16,13 @@ export interface PdfTextLimits extends ParseWorkerLimits {
     maxChars: number;
 }
 
-export const PDF_TEXT_LIMITS: PdfTextLimits = { timeoutMs: 30_000, maxPages: 3_000, maxChars: 12_000_000, heapMb: 512, memoryMb: 768 };
+/**
+ * The PDF reader's bounds. Its memory is the web container's (A-40), so it is sized to fit there, not on its own: a
+ * 150,000-word novel's text layer peaked at about 61 MB of heap and external memory, and pdf.js grows a decode buffer
+ * by DOUBLING, so a worker stopped at its bound can hold up to about twice it (the budget counts it so). The heap's own
+ * cap is the same bound, so it never stands above what the parent watches.
+ */
+export const PDF_TEXT_LIMITS: PdfTextLimits = { timeoutMs: 30_000, maxPages: 3_000, maxChars: 12_000_000, heapMb: 128, memoryMb: 128 };
 
 export type PdfTextResult = { ok: true; pages: string[] } | { ok: false; reason: 'SOURCE_ENCRYPTED' | 'SOURCE_PARSE_FAILED' | 'SOURCE_PARSE_TIMEOUT' | 'SOURCE_TOO_LONG' };
 
@@ -26,7 +32,10 @@ export function pdfWorkerPath(cwd: string = process.cwd()): string {
 }
 
 export async function readPdfText(bytes: Uint8Array, limits: PdfTextLimits = PDF_TEXT_LIMITS): Promise<PdfTextResult> {
-    const outcome = await runParseWorker(pdfWorkerPath(), { bytes: bytes.slice(), maxPages: limits.maxPages, maxChars: limits.maxChars }, limits);
+    // One copy, MOVED to the worker (never copied a second time on its way there). A NEW buffer: a Buffer's `slice` is
+    // a view of its memory, and moving that would take the caller's bytes (and a pooled buffer's neighbours) with it.
+    const copy = new Uint8Array(bytes);
+    const outcome = await runParseWorker(pdfWorkerPath(), { bytes: copy, maxPages: limits.maxPages, maxChars: limits.maxChars }, limits, [copy.buffer]);
     if (outcome.kind === 'TIMEOUT') return { ok: false, reason: 'SOURCE_PARSE_TIMEOUT' };
     if (outcome.kind === 'MEMORY') return { ok: false, reason: 'SOURCE_TOO_LONG' };
     if (outcome.kind === 'FAILED') return { ok: false, reason: 'SOURCE_PARSE_FAILED' };

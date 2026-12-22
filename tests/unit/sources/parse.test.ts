@@ -122,6 +122,48 @@ describe('DOCX', () => {
         expect(await refusal(parseSource(external, 'dtd.docx'))).toBe('SOURCE_XML_REFUSED');
     });
 
+    it('reads one DOCTYPE an entry and refuses a second, so an entry repeating the marker costs two scans, not a kilobyte each (A-41)', async () => {
+        let readerCalls = 0;
+        const readDocx = async () => {
+            readerCalls++;
+            return { ok: true as const, html: '<p>Wren never learned to swim.</p>' };
+        };
+        // 64 KiB of the marker with no `>`, `[`, SYSTEM or PUBLIC: before A-41 each of its 7,281 occurrences was read
+        // through a kilobyte window, and the entry passed, so 1,400 of them held the request's thread for seconds.
+        const repeated = makeDocx([{ para: 'x' }], { 'word/junk.xml': '<!doctype'.repeat(7_281) });
+        expect(await refusal(parseSource(repeated, 'repeated.docx', { readDocx }))).toBe('SOURCE_XML_REFUSED');
+        // Two declarations, neither of them hostile on its own, are still two: well-formed XML holds one at most.
+        const two = makeDocx([{ para: 'x' }], { 'word/chunk.htm': '<!DOCTYPE html><html><body><!DOCTYPE html><p>x</p></body></html>' });
+        expect(await refusal(parseSource(two, 'two.docx', { readDocx }))).toBe('SOURCE_XML_REFUSED');
+        // In UTF-16 too (the NUL-stripped pass).
+        const utf16 = writeZip(new Map<string, Uint8Array | string>([...readZip(makeDocx([{ para: 'x' }]), SOURCE_ZIP_LIMITS), ['word/chunk.htm', new Uint8Array(Buffer.from('\ufeff<!DOCTYPE html><!DOCTYPE html>', 'utf16le'))]]));
+        expect(await refusal(parseSource(utf16, 'two-utf16.docx', { readDocx }))).toBe('SOURCE_XML_REFUSED');
+        expect(readerCalls).toBe(0);
+        // One plain DOCTYPE (an HTML chunk's) is still read, as before.
+        const one = makeDocx([{ para: 'x' }], { 'word/chunk.htm': '<!DOCTYPE html><html><body><p>x</p></body></html>' });
+        expect((await parseSource(one, 'one.docx', { readDocx })).blocks).toEqual([{ kind: 'para', text: 'Wren never learned to swim.' }]);
+        expect(readerCalls).toBe(1);
+    });
+
+    it('hands mammoth the archive rebuilt STORED, so the request’s thread never deflates it again (A-42)', async () => {
+        let handed: Uint8Array | null = null;
+        const readDocx = async (zip: Uint8Array) => {
+            handed = zip;
+            return { ok: true as const, html: '<p>Wren never learned to swim.</p>' };
+        };
+        // A megabyte of two letters at random: about an eighth of it deflated (under the ratio bound), so an archive
+        // smaller than the megabyte is one that was deflated again.
+        const padding = Array.from(randomBytes(1024 * 1024), (b) => (b & 1 ? 'a' : 'b')).join('');
+        const docx = makeDocx([{ para: 'x' }], { 'word/padding.xml': padding });
+        await parseSource(docx, 'padded.docx', { readDocx });
+        expect(handed!.byteLength).toBeGreaterThan(1024 * 1024);
+        // It is still exactly the entries readZip accepted.
+        const accepted = readZip(docx, SOURCE_ZIP_LIMITS);
+        const rebuilt = readZip(handed!, SOURCE_ZIP_LIMITS);
+        expect([...rebuilt.keys()]).toEqual([...accepted.keys()].sort());
+        for (const [name, data] of accepted) expect(Buffer.from(rebuilt.get(name)!).equals(Buffer.from(data))).toBe(true);
+    });
+
     it('never inlines an image: a photo-heavy draft is read for its words, not refused as too long', async () => {
         // 10 MB of photo (incompressible bytes): as a data URI it would pass the text bound alone.
         const photo = new Uint8Array(randomBytes(10 * 1024 * 1024));

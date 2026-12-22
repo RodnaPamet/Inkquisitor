@@ -77,6 +77,13 @@ export interface WriteZipOptions {
      * (OCF 3.3: the first entry, uncompressed, no extra field). The archive is still a function of the files.
      */
     firstStored?: string;
+    /**
+     * Every entry STORED (no compression). For an archive that never leaves the process, handed straight to a reader
+     * (the DOCX `parse.ts` rebuilds for mammoth): fflate's DEFLATE is pure JavaScript on the caller's thread, about 30
+     * seconds of it for the 96 MiB a source archive may hold (A-42), to save bytes nobody keeps. Still a function of
+     * the files.
+     */
+    store?: boolean;
 }
 
 /** The files as a zip archive: byte-identical for identical input. */
@@ -96,7 +103,7 @@ export function writeZip(files: ReadonlyMap<string, string | Uint8Array>, option
         const data = typeof content === 'string' ? encoder.encode(content) : content;
         // fflate's zipSync deflates each entry with deflateSync at the same
         // level, so this is the compressed size the archive would declare.
-        const store = options.maxRatio !== undefined && data.byteLength > RATIO_EXEMPT_BYTES && data.byteLength / deflateSync(data, { level: LEVEL }).byteLength > options.maxRatio;
+        const store = options.store === true || (options.maxRatio !== undefined && data.byteLength > RATIO_EXEMPT_BYTES && data.byteLength / deflateSync(data, { level: LEVEL }).byteLength > options.maxRatio);
         tree[name] = [data, { level: store ? 0 : LEVEL, mtime }];
     }
     return zipSync(tree);
