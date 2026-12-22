@@ -9,7 +9,7 @@ import * as zipModule from '@/lib/archive/zip';
 import { readZip, writeZip } from '@/lib/archive/zip';
 import { RateLimitedError } from '@/lib/errors/types';
 import { blocksFromHtml, blocksFromMarkdown, blocksFromPlainText, HtmlBlockReader, isBreakLine, isChapterLine } from '@/lib/sources/document';
-import { BLOCK_SLICE_CHARS, EPUB_PACKAGE_MAX_BYTES, parseSource, READER_BUSY_RETRY_AFTER_SECONDS, resolveZipPath, SCAN_SLICE_BYTES, sniffFormat, SOURCE_BLOCKS_MAX, SOURCE_ZIP_LIMITS, SourceRefusal } from '@/lib/sources/parse';
+import { _takeEntityScanWork, BLOCK_SLICE_CHARS, EPUB_PACKAGE_MAX_BYTES, parseSource, READER_BUSY_RETRY_AFTER_SECONDS, resolveZipPath, SCAN_SLICE_BYTES, sniffFormat, SOURCE_BLOCKS_MAX, SOURCE_ZIP_LIMITS, SourceRefusal } from '@/lib/sources/parse';
 import { _parseTextSlots, _parseWorkerSlots, PARSE_WAITING_MAX, PARSE_WORKERS_MAX } from '@/lib/sources/parse-worker';
 import { SOURCE_TEXT_MAX_CHARS } from '@/lib/sources/vocabulary';
 import { HTML_NESTING_MAX } from '@/lib/security/html-nesting';
@@ -227,7 +227,7 @@ describe('DOCX', () => {
 
 /**
  * The entity and DTD scan as it was written before the A-41 review's follow-up, over Latin-1 strings, kept here as the
- * reference: the byte scan that replaced it (no copy of an entry, the event loop turning between slices) must refuse
+ * reference: the sliced scan that replaced it (no copy of an entry beyond a slice, the event loop turning between slices) must refuse
  * exactly what this refused.
  */
 function referenceRefuses(entries: ReadonlyMap<string, Uint8Array>, dtd: boolean): boolean {
@@ -297,6 +297,55 @@ describe('the entity and DTD scan (the A-41 review)', () => {
         expect(refusedSome).toBeGreaterThan(100);
         expect(refusedSome).toBeLessThan(550);
     }, 120_000);
+
+    it('finds a marker, and judges a DOCTYPE’s window, wherever a slice of the scan cuts it, in both readings', async () => {
+        const readDocx = async () => ({ ok: true as const, html: '<p>Wren never learned to swim.</p>' });
+        const base = readZip(makeDocx([{ para: 'x' }]), SOURCE_ZIP_LIMITS);
+        const before = [...base.values()].reduce((sum, e) => sum + e.byteLength, 0);
+        const forms: Array<[string, Buffer]> = [
+            ['entity', Buffer.from('<!ENTITY a "b">', 'latin1')],
+            ['entity in UTF-16', Buffer.from('<!ENTITY a "b">', 'utf16le')],
+            ['an external DTD', Buffer.from('<!DOCTYPE d SYSTEM "u"><d/>', 'latin1')],
+            ['an external DTD in UTF-16', Buffer.from('<!DOCTYPE d SYSTEM "u"><d/>', 'utf16le')],
+            ['two DOCTYPEs', Buffer.from('<!DOCTYPE html><!DOCTYPE html>', 'latin1')],
+            ['one plain DOCTYPE', Buffer.from('<!DOCTYPE html><p>x</p>', 'latin1')],
+        ];
+        let refused = 0;
+        for (const [label, marker] of forms) {
+            // Cut the marker after each of its first twenty bytes: the padding before it moves the slice's end.
+            for (let k = 1; k <= 20; k++) {
+                const pad = SCAN_SLICE_BYTES - before - k;
+                // Named to sort after every entry of the base (the archive is written in name order, and scanned in it).
+                const entries = new Map<string, Uint8Array>([...base, ['word/y-padding.xml', new Uint8Array(pad).fill(0x78)], ['word/z-cut.xml', new Uint8Array(marker)]]);
+                const archive = writeZip(entries, { store: true });
+                expect([...readZip(archive, SOURCE_ZIP_LIMITS).keys()].slice(-2)).toEqual(['word/y-padding.xml', 'word/z-cut.xml']);
+                const got = (await refusal(parseSource(archive, 'cut.docx', { readDocx }))) === 'SOURCE_XML_REFUSED';
+                expect([label, k, got]).toEqual([label, k, referenceRefuses(entries, true)]);
+                if (got) refused++;
+            }
+        }
+        expect(refused).toBe(20 * 5);
+    }, 120_000);
+
+    it('does a few native passes a slice however dense the markup: two entries of `<a` cost the scan what two of `xx` cost (the second round)', async () => {
+        const readDocx = async () => ({ ok: true as const, html: '<p>x</p>' });
+        const size = 4 * SCAN_SLICE_BYTES;
+        const work = async (fill: string) => {
+            const entry = new Uint8Array(Buffer.from(fill.repeat(size / fill.length), 'latin1'));
+            const docx = writeZip(new Map<string, Uint8Array | string>([...readZip(makeDocx([{ para: 'x' }]), SOURCE_ZIP_LIMITS), ['word/a.xml', entry], ['word/b.xml', entry]]), { store: true });
+            _takeEntityScanWork();
+            expect((await parseSource(docx, 'dense.docx', { readDocx })).blocks).toEqual([{ kind: 'para', text: 'x' }]);
+            return _takeEntityScanWork();
+        };
+        // The review's shape: every other byte a `<` (a byte machine read each in JavaScript), and markup-free bytes.
+        const dense = await work('<a');
+        const plain = await work('xx');
+        expect(dense).toEqual(plain);
+        // Every byte converted once, a slice at a time, and a fixed few searches a slice: never one a `<`.
+        expect(dense.bytes).toBeGreaterThanOrEqual(2 * size);
+        expect(dense.slices).toBeLessThanOrEqual(Math.ceil(dense.bytes / SCAN_SLICE_BYTES) + 16);
+        expect(dense.searches).toBeLessThanOrEqual(3 * dense.slices);
+    }, 60_000);
 });
 
 describe('EPUB', () => {

@@ -40,7 +40,8 @@
  *              `TEXT_WAITING_MAX`), so it is never queued behind the slow ones
  *              (the A-40 review). Each upload is first admitted by
  *              `upload-admission.ts`: one a workspace, `UPLOADS_IN_FLIGHT_MAX`
- *              a process, from its first byte to the end of its read
+ *              a process and its bytes charged, from before its route reads
+ *              it to the end of its read
  *
  * A worker that crashes, runs out of heap or exits without answering is
  * `FAILED`. The script is a fixed file under `<cwd>/scripts` (the image copies

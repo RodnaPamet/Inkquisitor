@@ -12,8 +12,15 @@
  * body first, so one request could hold the process for as long as it took to
  * arrive. A route never calls them: it calls `readJsonBody` (JSON) or this
  * (anything else).
+ *
+ * A body that ends before its declared length is refused 400 (`BAD_REQUEST`,
+ * reason `BODY_INCOMPLETE`), never read as the shorter body it became: under
+ * `next start` the route reads the proxy's copy of the body, which Next cuts at
+ * `experimental.proxyClientMaxBodySize` (next.config.mjs), and Node never ends a
+ * body of a declared length early otherwise (a client that stops sending aborts
+ * the request).
  */
-import { DomainError } from '@/lib/errors/types';
+import { DomainError, ValidationError } from '@/lib/errors/types';
 
 export function bodyTooLarge(maxBytes: number): DomainError {
     return new DomainError('The request body is too large.', 'PAYLOAD_TOO_LARGE', 413, {
@@ -25,10 +32,17 @@ export function bodyTooLarge(maxBytes: number): DomainError {
 /**
  * The body's bytes, refusing (and cancelling the stream) once they pass `max`. A body that declares its length (a
  * browser's always does) is read straight into one buffer of that length, each chunk let go as it is copied, so an
- * upload holds its bytes once while it arrives, never its chunks and their concatenation side by side (the A-40
- * review's memory budget counts an upload in flight at its size). A body without one, or one that runs past what it
- * declared, is gathered and joined at the end.
+ * upload holds its bytes once while it arrives, never its chunks and their concatenation side by side. (Under
+ * `next start` the chunks were already gathered by the proxy's copy before the route ran, so the upload is held twice
+ * until the collector frees them: `UPLOAD_COPIES` in `src/lib/sources/upload-admission.ts`.) A body without one, or one
+ * that runs past what it declared, is gathered and joined at the end; one that falls short of it is refused
+ * `BODY_INCOMPLETE`.
  */
+/** The body ended before its declared length: cut short on its way (Next's proxy copy, past its limit). */
+export function bodyIncomplete(declaredBytes: number): ValidationError {
+    return new ValidationError('The request body was cut short.', { reason: 'BODY_INCOMPLETE', declaredBytes });
+}
+
 export async function readBoundedBytes(req: Request, max: number): Promise<Uint8Array> {
     const declared = req.headers.get('content-length');
     let length: number | null = null;
@@ -38,7 +52,10 @@ export async function readBoundedBytes(req: Request, max: number): Promise<Uint8
         if (Number.isInteger(n) && n >= 0) length = n;
     }
     const body = req.body;
-    if (!body) return new Uint8Array(0);
+    if (!body) {
+        if (length) throw bodyIncomplete(length);
+        return new Uint8Array(0);
+    }
     const reader = body.getReader();
     // The declared length's buffer, filled in place; past it (or with no length), the chunks to join.
     const filled = length !== null ? new Uint8Array(length) : null;
@@ -62,6 +79,7 @@ export async function readBoundedBytes(req: Request, max: number): Promise<Uint8
     } finally {
         reader.releaseLock();
     }
+    if (length !== null && total < length) throw bodyIncomplete(length);
     if (chunks.length === 0) return filled === null ? new Uint8Array(0) : inPlace === filled.byteLength ? filled : filled.subarray(0, inPlace);
     const bytes = new Uint8Array(total);
     let offset = 0;

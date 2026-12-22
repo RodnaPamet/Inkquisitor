@@ -16,7 +16,8 @@ change it proposes waits for you to accept it.
 - **URLs to read** (optional), one per line, and files you attach afterwards: plain text, Markdown, PDF, Word (DOCX)
   or EPUB. Only the file's text is kept, never the file. A PDF of scanned pages has no text to read and is refused,
   and a long file is read from its start: the page says when only the opening of a file will be read. A web page that
-  turns out to be a PDF is not read; download it and attach it instead.
+  turns out to be a PDF is not read; download it and attach it instead. A workspace reads one uploaded file at a time
+  (an attachment, a source or a manuscript import): send another once the first is done.
 - **Depth**: how many searches and pages a run may use.
 
 **Save brief** keeps it. **Run research** starts a run; **Run again** runs it later with the same brief. A workspace runs at most two long tasks at once: sources being read, research runs and stress tests, counted together across every book. Starting another while two are under way is refused; start it again when one finishes.

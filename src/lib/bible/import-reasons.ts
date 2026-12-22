@@ -13,6 +13,8 @@ export const IMPORT_REASONS = [
     'UPLOAD_INFECTED',
     'SCAN_UNAVAILABLE',
     'BODY_TOO_LARGE',
+    // A body that ended before its declared length (cut on its way: readBoundedBytes).
+    'BODY_INCOMPLETE',
     'BODY_REQUIRED',
     'NOT_A_ZIP_UPLOAD',
     'SLUG_TAKEN',

@@ -1,8 +1,9 @@
 /**
  * `readBoundedBytes` (src/lib/http/bounded-body.ts): a body's bytes to at most a cap, a 413 past it. A body that
  * declares its length is read straight into one buffer of that length, so an upload holds its bytes once while it
- * arrives (the A-40 review's memory budget counts an upload in flight at its size), and the same bytes come back
- * whatever the stream did: a declared length the body keeps, falls short of, runs past, or no length at all.
+ * arrives, and the same bytes come back whatever the stream did: a declared length the body keeps, runs past, or no
+ * length at all. A body that falls short of its declared length was cut on its way (Next's proxy copy cuts a body at
+ * `experimental.proxyClientMaxBodySize`, next.config.mjs) and is refused BODY_INCOMPLETE, never read as a shorter file.
  */
 import { readBoundedBytes } from '@/lib/http/bounded-body';
 
@@ -56,11 +57,20 @@ describe('readBoundedBytes', () => {
         expect([...(await readBoundedBytes(req, 100))]).toEqual([1, 2, 3, 4, 5]);
     });
 
-    it('gives back exactly what arrived when the body falls short of, or runs past, what it declared, or declares nothing', async () => {
-        expect([...(await readBoundedBytes(request([bytes(1, 2), bytes(3)], 10), 100))]).toEqual([1, 2, 3]);
+    it('gives back exactly what arrived when the body runs past what it declared, or declares nothing', async () => {
         expect([...(await readBoundedBytes(request([bytes(1, 2), bytes(3, 4), bytes(5)], 3), 100))]).toEqual([1, 2, 3, 4, 5]);
         expect([...(await readBoundedBytes(request([bytes(1), bytes(2, 3)]), 100))]).toEqual([1, 2, 3]);
         expect([...(await readBoundedBytes(request([], 0), 100))]).toEqual([]);
+    });
+
+    it('refuses a body that ends before its declared length (cut on its way), naming it BODY_INCOMPLETE: never the shorter file it became', async () => {
+        const cut = await readBoundedBytes(request([bytes(1, 2), bytes(3)], 10), 100).catch((e: unknown) => e);
+        expect(cut).toMatchObject({ status: 400, details: { reason: 'BODY_INCOMPLETE', declaredBytes: 10 } });
+        // Declared, and no body at all.
+        const none = { headers: new Headers({ 'content-length': '4' }), body: null } as unknown as Request;
+        await expect(readBoundedBytes(none, 100)).rejects.toMatchObject({ status: 400, details: { reason: 'BODY_INCOMPLETE' } });
+        // A body that keeps its declared length, an empty one included, is read.
+        expect([...(await readBoundedBytes(request([bytes(1, 2), bytes(3)], 3), 100))]).toEqual([1, 2, 3]);
     });
 
     it('refuses a declared length past the cap before reading, and a body that runs past the cap as it reads', async () => {

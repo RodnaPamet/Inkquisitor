@@ -15,6 +15,10 @@ with a text layer, up to 20 MB.
 - Uploading the same text twice is refused. Uploading a changed file under the same name makes a new version; facts
   that say the same thing as before keep the decision you made.
 - A book holds up to 50 sources.
+- A workspace reads one uploaded file at a time: sources, research attachments and manuscript imports together. If
+  someone in the workspace is uploading a file while you send one, yours is refused ("Another file is being read just
+  now"); send it again once theirs is done. The same refusal comes, rarely, when the service is reading several large
+  files at once: try again in a moment.
 
 Uploading sends nothing to the AI model yet. **Read facts** shows what reading the source would cost, as an estimate
 and an "at most" figure, and starts only when you confirm. Reading goes passage by passage; you can leave the page. If

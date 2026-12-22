@@ -4,8 +4,9 @@
  * Node's memory outside it; at the container's mem_limit the kernel's OOM killer takes the whole web tier.
  *
  * `src/lib/launch/web-memory-budget.ts` is the honest sum, every term a cap or a measured worst case: the stated heap,
- * Node outside it, every upload that may be in flight (admitted before its first byte, `upload-admission.ts`) and the
- * worker's pool at its worst (a DOCX's entries moved into its worker, so the worker's bound counts them). The launch
+ * Node outside it, what the uploads in flight may hold (each charged twice its size by its admission, because Next has
+ * gathered the body before the route copies it: `upload-admission.ts`, tests/unit/platform/proxy-body-clone.test.ts) and
+ * the worker's pool at its worst (a DOCX's entries moved into its worker, so the worker's bound counts them). The launch
  * checklist's `web-memory` gate judges it from the compose files as committed. Owner decision 4 (2026-12-22) made the
  * room in the deployment, the readers' bounds staying sized to read a 150,000-word Word manuscript
  * (tests/unit/sources/realistic-docx.test.ts): the gate PASSES on both hosts, and this test holds that.
@@ -21,7 +22,7 @@ import { NODE_NON_HEAP_HEADROOM_MB, parseMemoryWorstCase, webMemoryBudget, WebMe
 import { DOCX_TEXT_LIMITS } from '@/lib/sources/docx-text';
 import { SOURCE_ZIP_LIMITS } from '@/lib/sources/parse';
 import { PARSE_WAITING_MAX, PARSE_WORKERS_MAX } from '@/lib/sources/parse-worker';
-import { UPLOADS_IN_FLIGHT_MAX } from '@/lib/sources/upload-admission';
+import { UPLOAD_COPIES, UPLOAD_MEMORY_MAX_BYTES, UPLOADS_IN_FLIGHT_MAX } from '@/lib/sources/upload-admission';
 import { PDF_TEXT_LIMITS } from '@/lib/sources/pdf-text';
 import { SOURCE_UPLOAD_MAX_BYTES } from '@/lib/sources/vocabulary';
 import { passingRepo } from '../../helpers/launch';
@@ -39,8 +40,12 @@ describe('the source readers’ memory in the web container (A-40 and its review
         // An archive's entries, each in a buffer of its own with one spare byte (readZipPaced), and no archive rebuilt beside them.
         expect(parse.archiveMb).toBe(Math.ceil((SOURCE_ZIP_LIMITS.maxTotalBytes + SOURCE_ZIP_LIMITS.maxEntries) / MiB));
         expect(parse.uploadMb).toBe(Math.ceil(SOURCE_UPLOAD_MAX_BYTES / MiB));
-        // Every upload admitted, arriving, scanned, waiting or being read, at its size.
-        expect(parse.uploadsMb).toBe(UPLOADS_IN_FLIGHT_MAX * parse.uploadMb);
+        // What the uploads admitted may hold at once (scanned, waiting or being read): each charged at its size twice,
+        // the body Next gathered before the route ran and the buffer the route copies it into.
+        expect(UPLOAD_COPIES).toBe(2);
+        expect(parse.uploadsMb).toBe(Math.ceil(UPLOAD_MEMORY_MAX_BYTES / MiB));
+        // At least one upload at the bound is admitted beside another, both held twice.
+        expect(UPLOAD_MEMORY_MAX_BYTES).toBeGreaterThanOrEqual(2 * UPLOAD_COPIES * SOURCE_UPLOAD_MAX_BYTES);
         expect(parse.runningMb).toBe(Math.max(parse.readers.pdf, parse.readers.docx, parse.archiveMb));
         expect(parse.totalMb).toBe(parse.uploadsMb + PARSE_WORKERS_MAX * parse.runningMb);
         // The uploads in flight include every read the worker's pool holds (running and waiting), and leave a text read room.

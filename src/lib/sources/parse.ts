@@ -50,13 +50,14 @@
  * plain text or Markdown read takes a slot of its own small pool
  * (`TEXT_READS_MAX`), never one behind those (the A-40 review). An archive is
  * inflated off this thread or a slice at a time (`readZipPaced`), and scanned a
- * `SCAN_SLICE_BYTES` slice at a time, with no copy of an entry made for the scan
- * (the A-41 review: the scan's lower-cased copies and its NUL strip were 1.5 s
- * of one synchronous span). A document's blocks (an EPUB's XHTML, a text's
+ * `SCAN_SLICE_BYTES` slice at a time by native string searches, with no copy of
+ * an entry made for the scan beyond a slice (the A-41 review: the scan's
+ * lower-cased copies and its NUL strip were 1.5 s of one synchronous span). A
+ * document's blocks (an EPUB's XHTML, a text's
  * lines, the HTML mammoth hands back, a PDF's pages) are read in slices of
  * `BLOCK_SLICE_CHARS`, the event loop turning between them, and counted as they
- * are read. Each upload is admitted before its first byte is read
- * (`upload-admission.ts`: one a workspace, a few a process).
+ * are read. Each upload is admitted before its route reads it
+ * (`upload-admission.ts`: one a workspace, a few a process, its bytes charged).
  */
 import { Parser } from 'htmlparser2';
 import { readZipPaced, ZipRefusal, type ZipLimits } from '@/lib/archive/zip';
@@ -159,20 +160,68 @@ const DOCTYPE_WINDOW = 1_024;
 /** Bytes of an archive's entries scanned between two turns of the event loop. */
 export const SCAN_SLICE_BYTES = 1024 * 1024;
 
-const ENTITY_MARK = Uint8Array.from('<!entity', (c) => c.charCodeAt(0));
-const DOCTYPE_MARK = Uint8Array.from('<!doctype', (c) => c.charCodeAt(0));
-const LT = 0x3c;
+const ENTITY_MARK = '<!entity';
+const DOCTYPE_MARK = '<!doctype';
+/** What a reading keeps of a slice for the next: one character short of the longer marker, so no match is lost at a cut. */
+const SCAN_CARRY = DOCTYPE_MARK.length - 1;
 
 /**
  * A DOCTYPE with an internal subset (`[`) or an external DTD (`SYSTEM` / `PUBLIC`) in the window after the first
  * `<!DOCTYPE` (Latin-1, lower case); `<!DOCTYPE html>` alone is neither. Only the FIRST declaration is read: well-formed
  * XML holds at most one (and no Word part holds even one), so a second is refused rather than read (A-41).
  */
-function windowDeclaresDtd(window: readonly number[]): boolean {
-    const text = Buffer.from(window).toString('latin1').toLowerCase();
-    const end = text.indexOf('>');
-    const decl = end >= 0 ? text.slice(0, end) : text;
+function windowDeclaresDtd(window: string): boolean {
+    const end = window.indexOf('>');
+    const decl = end >= 0 ? window.slice(0, end) : window;
     return decl.includes('[') || /\b(?:system|public)\b/.test(decl);
+}
+
+/** The scan's work, counted (tests only): slices read, native searches made, bytes converted. */
+const scanWork = { slices: 0, searches: 0, bytes: 0 };
+
+/** @internal test-only: the entity scan's work since the last call, and reset. */
+export function _takeEntityScanWork(): { slices: number; searches: number; bytes: number } {
+    const work = { ...scanWork };
+    scanWork.slices = scanWork.searches = scanWork.bytes = 0;
+    return work;
+}
+
+/**
+ * One reading of an entry (as it is, or with its NULs skipped), fed a slice at a time: the markers are searched for in
+ * each slice's text with the last `SCAN_CARRY` characters of the reading before it, so a marker cut by a slice is found
+ * whole, and never twice (no marker fits in the carry).
+ */
+class ScanReading {
+    private carry = '';
+    private doctypes = 0;
+    private window: string | null = null;
+
+    constructor(
+        private readonly entities: boolean,
+        private readonly dtd: boolean,
+    ) {}
+
+    feed(text: string): void {
+        const seen = this.carry + text;
+        if (this.window !== null && this.window.length < DOCTYPE_WINDOW) this.window += text.slice(0, DOCTYPE_WINDOW - this.window.length);
+        if (this.entities) {
+            scanWork.searches++;
+            if (seen.includes(ENTITY_MARK)) throw new SourceRefusal('SOURCE_XML_REFUSED');
+        }
+        if (this.dtd) {
+            for (let at = seen.indexOf(DOCTYPE_MARK); at >= 0; at = seen.indexOf(DOCTYPE_MARK, at + DOCTYPE_MARK.length)) {
+                scanWork.searches++;
+                if (++this.doctypes > 1) throw new SourceRefusal('SOURCE_XML_REFUSED');
+                this.window = seen.slice(at + DOCTYPE_MARK.length, at + DOCTYPE_MARK.length + DOCTYPE_WINDOW);
+            }
+            scanWork.searches++;
+        }
+        this.carry = seen.length > SCAN_CARRY ? seen.slice(seen.length - SCAN_CARRY) : seen;
+    }
+
+    finish(): void {
+        if (this.doctypes === 1 && this.window !== null && windowDeclaresDtd(this.window)) throw new SourceRefusal('SOURCE_XML_REFUSED');
+    }
 }
 
 /**
@@ -181,88 +230,39 @@ function windowDeclaresDtd(window: readonly number[]): boolean {
  * relationships parses a part of any name as XML.
  *
  * The markers are found in the bytes themselves, read as Latin-1 would read them (so whatever the encoding claims),
- * case-folded as ASCII, both as they are and with their NULs skipped (a UTF-16 document's ASCII markup reads as ASCII
- * that way), by three small state machines over one pass: no copy of an entry is made, and the event loop turns after
- * every `SCAN_SLICE_BYTES` (the A-41 review: two 40 MiB entries' Latin-1 strings, their lower-cased copies and a regex
- * NUL strip held the request's thread for 1.5 s). An entity marker found with the NULs skipped is found in either
- * reading, so one machine answers both; the DOCTYPE rule is judged on each reading, from the `DOCTYPE_WINDOW` bytes of
- * that reading after its first match. Each marker starts with `<` and holds no second `<`, so a mismatch falls back to
- * the start (or, on a `<`, one byte in), and while no machine is part-way the scan jumps to the next `<` by the native
- * search.
+ * case-folded, both as they are and with their NULs skipped (a UTF-16 document's ASCII markup reads as ASCII that way):
+ * an entity marker found as the bytes are is found with the NULs skipped too, so that reading alone answers it, and the
+ * DOCTYPE rule is judged on each reading, from the `DOCTYPE_WINDOW` characters of that reading after its first match.
+ *
+ * A slice of at most `SCAN_SLICE_BYTES` at a time, the event loop turning between them (the A-41 review: two 40 MiB
+ * entries' whole Latin-1 strings, their lower-cased copies and a NUL strip held the request's thread for 1.5 s), and
+ * every step of a slice is native: its Latin-1 string, its lower case, its NULs dropped and a search for each marker
+ * (the second round: a byte-by-byte machine that read every `<` in JavaScript took seven seconds of this thread over
+ * two 40 MiB entries of `<a`, a 7.5 MB upload). So the work is a few passes over each byte however dense the markup,
+ * counted by `_takeEntityScanWork` (tests/unit/sources/parse.test.ts), and no copy of an entry larger than a slice is
+ * made.
  */
 async function assertNoEntityDeclarations(entries: ReadonlyMap<string, Uint8Array>, refuse: { dtd: boolean }, turn: () => Promise<void>): Promise<void> {
-    const entity = ENTITY_MARK;
-    const doctype = DOCTYPE_MARK;
     let untilTurn = SCAN_SLICE_BYTES;
     for (const entry of entries.values()) {
-        const data = Buffer.from(entry.buffer, entry.byteOffset, entry.byteLength);
-        const n = data.length;
-        // Each machine's progress through its marker: the entity with NULs skipped, the DOCTYPE as read and with NULs skipped.
-        let e = 0;
-        let dp = 0;
-        let ds = 0;
-        let plainCount = 0;
-        let strippedCount = 0;
-        const plainWindow: number[] = [];
-        const strippedWindow: number[] = [];
-        let plainOpen = false;
-        let strippedOpen = false;
-        let i = 0;
-        while (i < n) {
-            if (e === 0 && dp === 0 && ds === 0 && !plainOpen && !strippedOpen) {
-                // Nothing part-way: the next `<`, searched no further than this slice's end, so the native search is
-                // sliced like the rest.
-                const end = Math.min(n, i + untilTurn);
-                const found = data.subarray(i, end).indexOf(LT);
-                const to = found < 0 ? end : i + found;
-                untilTurn -= to - i;
-                i = to;
-                if (untilTurn <= 0) {
-                    untilTurn = SCAN_SLICE_BYTES;
-                    await turn();
-                }
-                if (found < 0) continue;
-            }
-            const byte = data[i];
-            if (plainOpen) {
-                plainWindow.push(byte);
-                plainOpen = plainWindow.length < DOCTYPE_WINDOW;
-            }
-            if (strippedOpen && byte !== 0) {
-                strippedWindow.push(byte);
-                strippedOpen = strippedWindow.length < DOCTYPE_WINDOW;
-            }
-            const b = byte >= 0x41 && byte <= 0x5a ? byte + 0x20 : byte;
-            if (byte !== 0) {
-                if (b === entity[e]) {
-                    if (++e === entity.length) throw new SourceRefusal('SOURCE_XML_REFUSED');
-                } else e = b === LT ? 1 : 0;
-            }
-            if (refuse.dtd) {
-                if (b === doctype[dp]) {
-                    if (++dp === doctype.length) {
-                        dp = 0;
-                        if (++plainCount > 1) throw new SourceRefusal('SOURCE_XML_REFUSED');
-                        plainOpen = true;
-                    }
-                } else dp = b === LT ? 1 : 0;
-                if (byte !== 0) {
-                    if (b === doctype[ds]) {
-                        if (++ds === doctype.length) {
-                            ds = 0;
-                            if (++strippedCount > 1) throw new SourceRefusal('SOURCE_XML_REFUSED');
-                            strippedOpen = true;
-                        }
-                    } else ds = b === LT ? 1 : 0;
-                }
-            }
-            i++;
-            if (--untilTurn <= 0) {
+        const asIs = new ScanReading(false, refuse.dtd);
+        const nulsSkipped = new ScanReading(true, refuse.dtd);
+        for (let at = 0; at < entry.byteLength; ) {
+            const take = Math.min(untilTurn, entry.byteLength - at);
+            const text = Buffer.from(entry.buffer, entry.byteOffset + at, take).toString('latin1').toLowerCase();
+            scanWork.slices++;
+            scanWork.bytes += take;
+            if (refuse.dtd) asIs.feed(text);
+            nulsSkipped.feed(text.includes('\u0000') ? text.replaceAll('\u0000', '') : text);
+            at += take;
+            untilTurn -= take;
+            if (untilTurn <= 0) {
                 untilTurn = SCAN_SLICE_BYTES;
                 await turn();
             }
         }
-        if ((plainCount === 1 && windowDeclaresDtd(plainWindow)) || (strippedCount === 1 && windowDeclaresDtd(strippedWindow))) throw new SourceRefusal('SOURCE_XML_REFUSED');
+        asIs.finish();
+        nulsSkipped.finish();
     }
 }
 

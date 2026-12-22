@@ -9,10 +9,12 @@
  *   the web process's stated V8 heap (--max-old-space-size)
  *   + Node's memory outside its heap (`NODE_NON_HEAP_HEADROOM_MB`: code, the bundle, Buffers, the native heap)
  *   + the source readers at their worst (`parseMemoryWorstCase`):
- *       every upload that may be in flight (`UPLOADS_IN_FLIGHT_MAX`, `src/lib/sources/upload-admission.ts`), at its
- *       size: arriving, being scanned, waiting for a reader or being read, each upload is admitted before its first
- *       byte and held until its read is done, so this counts the uploads the readers' own queues hold and those not
- *       yet at them (the review: uploads being received or scanned were counted nowhere)
+ *       the memory the uploads in flight may hold (`UPLOAD_MEMORY_MAX_BYTES`, `src/lib/sources/upload-admission.ts`):
+ *       each upload, from its admission to the end of its read (scanned, waiting for a reader, being read), is charged
+ *       `UPLOAD_COPIES` (two) times its declared size, because Next has gathered the body before the route runs (the
+ *       proxy's copy, next.config.mjs) and the route copies it into one buffer of its own, and only the collector frees
+ *       the first; the admission refuses an upload whose charge would pass the sum (the review: uploads being scanned
+ *       were counted nowhere, and then counted once while held twice)
  *     + for each read that may run at once in the worker's pool (`PARSE_WORKERS_MAX`), the larger of its worker at
  *       its worst and an archive's inflated entries. A DOCX's entries are MOVED to its worker (`readZipPaced` gives
  *       each a buffer of its own, `docx-text.ts` transfers it), so the worker's bound counts them and the web thread
@@ -25,6 +27,14 @@
  * fit that does not exist (the review's finding against the first version of this budget, which counted the workers
  * and the heap only).
  *
+ * WHAT IT DOES NOT COUNT, AND WHY IT CANNOT (the second round). Next 16 gathers the body of every non-GET request its
+ * proxy runs for before any of this code runs, up to `experimental.proxyClientMaxBodySize` (21 MiB, next.config.mjs),
+ * and holds it until the request ends: a body arriving, or one the admission refused, is in this container's memory
+ * whatever the application does, and how many may arrive at once is bounded only by the connections the edge passes
+ * (Caddy on the VM, Cloudflare's tunnel on the Mac Mini). The sum above is therefore what the READERS hold, at their
+ * worst; bounding the arrivals is a change to where uploads are routed (outside the proxy's matcher, so Next does not
+ * copy them) or to the edge, and is named in docs/deployment.md, "Memory", as the open question it is.
+ *
  * The launch checklist's `web-memory` gate judges it from the compose files AS COMMITTED (`repo-facts.ts`); the readers'
  * bounds are this code's. Pure but for the constants it imports.
  */
@@ -33,7 +43,7 @@ import { DOCX_TEXT_LIMITS } from '@/lib/sources/docx-text';
 import { SOURCE_ZIP_LIMITS } from '@/lib/sources/parse';
 import { PARSE_WORKERS_MAX } from '@/lib/sources/parse-worker';
 import { PDF_TEXT_LIMITS } from '@/lib/sources/pdf-text';
-import { UPLOADS_IN_FLIGHT_MAX } from '@/lib/sources/upload-admission';
+import { UPLOAD_MEMORY_MAX_BYTES } from '@/lib/sources/upload-admission';
 import { SOURCE_UPLOAD_MAX_BYTES } from '@/lib/sources/vocabulary';
 
 const MiB = 1024 * 1024;
@@ -61,7 +71,7 @@ export interface ParseMemory {
     archiveMb: number;
     /** One upload's bytes, as the request holds them. */
     uploadMb: number;
-    /** Every upload that may be in flight at once, at its size. */
+    /** What every upload in flight may hold at once, each at `UPLOAD_COPIES` times its size (the admission's charge). */
     uploadsMb: number;
     /** One running read in the worker's pool at its worst, beyond its upload: the larger of its worker and its archive. */
     runningMb: number;
@@ -79,7 +89,7 @@ export function parseMemoryWorstCase(): ParseMemory {
     const workerMb = Math.max(pdf, docx);
     const archiveMb = Math.ceil((SOURCE_ZIP_LIMITS.maxTotalBytes + SOURCE_ZIP_LIMITS.maxEntries) / MiB);
     const uploadMb = Math.ceil(SOURCE_UPLOAD_MAX_BYTES / MiB);
-    const uploadsMb = UPLOADS_IN_FLIGHT_MAX * uploadMb;
+    const uploadsMb = Math.ceil(UPLOAD_MEMORY_MAX_BYTES / MiB);
     const runningMb = Math.max(workerMb, archiveMb);
     return { readers: { pdf, docx }, workerMb, archiveMb, uploadMb, uploadsMb, runningMb, totalMb: uploadsMb + PARSE_WORKERS_MAX * runningMb };
 }

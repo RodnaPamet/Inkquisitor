@@ -7,6 +7,8 @@
 4. Check the summary of what it will make, and confirm.
 
 The scenes are added after what the manuscript already holds; nothing is replaced, and the file itself is not kept.
+A workspace reads one uploaded file at a time: if someone else in it is uploading a file just then, try again once
+theirs is done.
 To have the draft's facts read into your bible's facts as well, also upload it on the book's **Sources** page.
 
 More: [The manuscript](../manuscript.md), [Sources and facts](../sources-and-facts.md).

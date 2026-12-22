@@ -139,7 +139,12 @@ describe('the memory watchdog of a worker held in a native call (4.H-a, #57 item
         const own = new ArrayBuffer(256 * 1024 * 1024);
         new Uint8Array(own).fill(1);
         // 256 MB collected inside one blocking spawn, then held there: the worker never answers a heap read.
-        const running = runParseWorker(script, { bytes: 256 * 1024 * 1024, holdSeconds: 60, pidFile }, { timeoutMs: 20_000, heapMb: 64, memoryMb: 64 });
+        // The deadline is loose on purpose. This failed once in a full unit run on a loaded machine (a load average of
+        // about ten) and passed alone: a deadline reached before the worker's 256 MB are resident answers TIMEOUT, and a
+        // loaded machine can take long to produce them. The watchdog's answer does not depend on the deadline (it stops
+        // the worker within a poll of the memory being resident, however long that takes), so the deadline sits far past
+        // it, and the child sleeps past the deadline so the worker is still in its native call when it is measured.
+        const running = runParseWorker(script, { bytes: 256 * 1024 * 1024, holdSeconds: 120, pidFile }, { timeoutMs: 90_000, heapMb: 64, memoryMb: 64 });
         // The worker is created in the microtasks above. Then, while it runs ahead on its own thread, this thread lets its
         // own memory go (the process's resident memory falls by as much as the worker's spike adds, as when the web
         // process collects its garbage) and is held for two seconds (a GC pause, another request's work) before it hears
@@ -154,5 +159,5 @@ describe('the memory watchdog of a worker held in a native call (4.H-a, #57 item
         // Before 4.H-a the parent was blind until the deadline: TIMEOUT, never MEMORY.
         expect(outcome).toEqual({ kind: 'MEMORY' });
         expect(_parseWorkerSlots()).toEqual({ running: 0, waiting: 0 });
-    }, 60_000);
+    }, 120_000);
 });

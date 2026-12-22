@@ -41,7 +41,24 @@ import createNextIntlPlugin from 'next-intl/plugin';
  * keeps as the fallback) into a chunk the worker would `importScripts`; the
  * worker's chunk is therefore left out of that splitting, whole.
  * `scripts/check-build.js` fails a build where it is not.
+ *
+ * THE PROXY'S COPY OF A REQUEST BODY (the A-40 review's second round). Under `next start`, Next 16 clones the body of
+ * every request the proxy runs for that is not a GET or a HEAD (every path but the static assets), before the proxy runs
+ * and whether or not anything reads it, and holds the whole body until it has arrived: the route reads that copy. Past
+ * `experimental.proxyClientMaxBodySize` it drops the rest and the route gets a body CUT SHORT (Next's default is 10 MiB,
+ * which cut every source upload, research attachment and bundle import between 10 and 20 MiB). So the limit is the
+ * largest body any route accepts and a margin past it (`PROXY_CLIENT_MAX_BODY_BYTES`, at most Caddy's
+ * `request_body max_size`): a body past a route's own bound is still refused by that route, and a body cut short is
+ * refused by `readBoundedBytes` (BODY_INCOMPLETE), never read as a shorter file.
+ * tests/unit/platform/proxy-body-clone.test.ts holds both halves and runs Next's own clone over a real socket.
  */
+
+/**
+ * The most of a request body Next's proxy clone holds: the largest body a route accepts (20 MiB: a source upload, a
+ * research attachment, a manuscript import, a bible bundle) and one MiB past it, more than one socket read, so a body
+ * longer than a route's bound always reaches the route longer than that bound (a 413), never cut to within it.
+ */
+const PROXY_CLIENT_MAX_BODY_BYTES = 21 * 1024 * 1024;
 
 /** The static assets' headers; `headers()` below. */
 const STATIC_ASSET_HEADERS = [
@@ -65,6 +82,9 @@ const LAYOUT_WORKER_CHUNK = 'story-map-layout';
 /** @type {import('next').NextConfig} */
 const nextConfig = {
     poweredByHeader: false,
+    experimental: {
+        proxyClientMaxBodySize: PROXY_CLIENT_MAX_BODY_BYTES,
+    },
     webpack(config, { isServer }) {
         const split = config.optimization?.splitChunks;
         if (!isServer && split && typeof split === 'object') {

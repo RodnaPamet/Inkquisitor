@@ -304,6 +304,8 @@ export const BRIEF_REFUSALS = [
     'SOURCE_TOO_LONG',
     'SOURCE_TOO_LARGE',
     'BODY_TOO_LARGE',
+    // A body that ended before its declared length (cut on its way: readBoundedBytes).
+    'BODY_INCOMPLETE',
     'SOURCES_FULL',
     'UPLOAD_INFECTED',
     'SCAN_UNAVAILABLE',

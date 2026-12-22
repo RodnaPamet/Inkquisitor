@@ -113,6 +113,8 @@ export const MANUSCRIPT_REASONS = [
     'IMPORT_PREVIEW_EXPIRED',
     'IMPORT_FILE_CHANGED',
     'BODY_TOO_LARGE',
+    // A body that ended before its declared length (cut on its way: readBoundedBytes).
+    'BODY_INCOMPLETE',
     'UPLOAD_INFECTED',
     'SCAN_UNAVAILABLE',
     // The 4.0 reader's own refusals (DOCX and Markdown pass through it), answered as it names them.

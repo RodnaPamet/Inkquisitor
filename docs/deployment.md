@@ -203,32 +203,48 @@ do not; caps are not reservations):
 | postgres | 2048m | 1024m | room for one author's data; `shared_buffers` stays the image's 128 MB |
 | pgbouncer | 128m | 128m | — |
 | redis | 512m | 512m | — |
-| clamav | 3072m | 2176m | steady state and part of a signature reload |
+| clamav | 3072m | 2176m | steady state, not a concurrent signature reload (below) |
 | tei | 3072m | 2048m | `--max-batch-tokens 8192`, half TEI's default and the model's own window (TEI refuses lower) |
 | cloudflared | — | 128m | — |
 
-**What this costs, plainly.** ClamAV loads a second engine beside the first when its signatures reload; if that peak
-passes about 2.1 GB the kernel kills clamd, the container restarts, and while it reloads every upload is refused
-(scanning is strict). The worker's heap is 768 MB: a job that needs more fails and is retried. TEI handles one input of
-up to 8,192 tokens at a time, and a single bible entry near that length may need more than 2 GB for attention; TEI is
-then killed and restarted and that embedding is retried. If either happens more than rarely, the next things to drop
-are: stop the exporter while no export is running (exports then wait), turn ClamAV's concurrent reload off with a
-mounted `clamd.conf` (`ConcurrentDatabaseReload no`: half the peak, and scanning pauses for the reload), or move to a
-larger machine. The exporter's Chromium may use up to 3 GB inside its sandbox (`docs/exporter-sandbox.md`), which the
-container's 2 GB cap reaches first: a very large print interior fails as a killed render rather than a named memory
-cap, on both hosts.
+**What this costs, plainly.** ClamAV's own documentation ("Docker", "Memory (RAM) Requirements") puts its engine
+at upwards of 1.2 GiB and a signature reload, which builds the new engine beside the old one, at upwards of 2.4 GiB for
+a short period each day, with freshclam's test load of new signatures beside it; it recommends 3 to 4 GiB. The Mac
+Mini's 2176m is below that reload peak: unless the concurrent reload is turned off, the kernel can kill clamd at each
+daily reload, the container restarts, and while it reloads every upload is refused (scanning is strict). Turning it off
+is a mounted `clamd.conf` with `ConcurrentDatabaseReload no` (scanning then pauses for the reload instead); that is the
+owner's choice, open below. The worker's heap is 768 MB (a prose check of 120,000 characters, the most one job reads,
+was measured holding about 30 MB of heap while it ran): a job that needs more fails and is retried. TEI handles one
+input of up to 8,192 tokens at a time, and a single bible entry near that length may need more than 2 GB for
+attention; TEI is then killed and restarted and that embedding is retried. If either happens more than rarely, the
+next things to drop are: stop the exporter while no export is running (exports then wait), turn ClamAV's concurrent
+reload off as above, or move to a larger machine. The exporter's Chromium may use up to 3 GB inside its sandbox
+(`docs/exporter-sandbox.md`), which the container's 2 GB cap reaches first: a very large print interior fails as a
+killed render rather than a named memory cap, on both hosts.
 
 **The web container also reads source uploads, and is sized for them at their worst** (owner decision 4,
 2026-12-22). A source upload, a research attachment and a manuscript import are read in the web process: the PDF and
 Word readers are threads of it, so their memory is the web container's, beside its V8 heap and Node's memory outside
-it. Each upload is admitted before its first byte is read: one at a time a workspace and four in the process (a
-further one is refused at once, "another file is being read just now"). One PDF, Word or EPUB read runs at a time and
-two may wait; plain text and Markdown are read in a small pool of their own, so they never wait behind those. The
-readers' bounds are sized to read a 150,000-word Word manuscript. At their worst they take 944 MB (four uploads of
-20 MB, and one Word reader at its bound with the entries it was handed), which with the heap and Node's own memory is
-2,224 MB on the VM (2240m) and 2,096 MB on the Mac Mini (2112m). The launch checklist's `web-memory` gate computes this
-sum from the compose files and fails if either host stops fitting; the room on the Mac Mini came from the worker and
-ClamAV.
+it. Each upload is admitted before its route reads it: one at a time a workspace, and four in the process as long as
+their sizes, each counted twice, stay within 80 MB (a further one is refused at once, "another file is being read just
+now"). Twice, because Next has already gathered the upload before the route runs (below) and the route copies it into
+a buffer of its own. One PDF, Word or EPUB read runs at a time and two may wait; plain text and Markdown are read in a
+small pool of their own, so they never wait behind those. The readers' bounds are sized to read a 150,000-word Word
+manuscript. At their worst they take 944 MB (two uploads of 20 MB held twice, and one Word reader at its bound with
+the entries it was handed), which with the heap and Node's own memory is 2,224 MB on the VM (2240m) and 2,096 MB on the
+Mac Mini (2112m). The launch checklist's `web-memory` gate computes this sum from the compose files and fails if either
+host stops fitting; the room on the Mac Mini came from the worker and ClamAV. Owner decision 4 named about 2048m and
+1952m, and about 420 MB from the worker and ClamAV; keeping the Word reader's bound, as the same decision required,
+took 192 MB more, so the figures above are larger and the owner is asked to confirm them.
+
+**What the web container's budget cannot count.** Under `next start`, Next copies the body of every request the
+proxy runs for that is not a GET (every path but the static assets) before the proxy or the route runs, and holds all
+of it until it has arrived, up to `experimental.proxyClientMaxBodySize` in `next.config.mjs` (21 MiB: the largest body a
+route accepts, 20 MiB, and a margin; Caddy's own limit on the VM is 25 MB). So a body that is arriving, or one a route
+refused, sits in the web container's memory whatever the application does, and how many can arrive at once is bounded
+only by the connections the edge lets through. The admission above bounds what the readers hold, not the arrivals.
+Bounding those is a change to where uploads are routed (outside the proxy's matcher, so Next does not copy them) or a
+connection limit at the edge, and it is open below.
 
 ### Deploying on the Mac Mini
 
@@ -571,7 +587,10 @@ recommendation is what 7.4 would choose. Answered on 2026-12-11 and no longer li
 | Question | Options | Default now | Recommendation |
 | --- | --- | --- | --- |
 | DAST target | the Mac Mini's production; none until staging exists | none | none against production: a scan writes data; run it against a local stack until there is a staging |
-| VM size (later) | 8 vCPU / 32 GB (both stacks); 4 vCPU / 16 GB with staging stopped when idle | none | 8 vCPU, 32 GB, 160 GB SSD: two projects' limits add to about 28 GB |
+| VM size (later) | 8 vCPU / 32 GB (both stacks); 4 vCPU / 16 GB with staging stopped when idle | none | 8 vCPU, 32 GB, 160 GB SSD: two projects' limits (14,656 MB each) and Caddy's (256 MB) add to 29,568 MB, about 28.9 GB, leaving about 3 GB for the host |
+| The Mac Mini's web, worker and ClamAV caps (decision 4) | the figures decision 4 named (about 1952m for the web, 420 MB from the worker and ClamAV), which do not hold the Word reader's 512 / 768 MB bound; the applied ones | web 2112m, worker 1088m, ClamAV 2176m ("Memory") | confirm the applied figures: the decision's own Word-reader bound needs them |
+| ClamAV's concurrent signature reload on the Mac Mini | on (ClamAV's default; its documented reload peak, about 2.4 GiB, passes 2176m); off, through a mounted `clamd.conf` (`ConcurrentDatabaseReload no`: the reload needs about half, scanning pauses while it runs) | on | off, once the reload's peak has been read with `docker stats` on the Mac Mini and found past the cap |
+| Bounding the uploads that arrive at once | uploads routed outside the proxy's matcher, so Next does not copy their bodies and the admission comes before their first byte (a change to the security proxy and to where five routes live); a connection limit at the edge; neither | neither: each arriving body is bounded at 21 MiB, their number by connections only ("Memory") | route uploads outside the proxy, reviewed as the security change it is |
 | Backup retention (once on) | 14, 35, 90 days off-site | 35 days, which is also the maximum `backup.sh` accepts | 35 (decided, D47): the privacy policy names it |
 | Off-site storage (once on) | any S3-compatible provider in the EU | none named; `BACKUP_REMOTE` is the operator's | an EU provider different from the host's, with object lock or versioning on the bucket |
 | The query-embedding latency budget | `EMBED_QUERY_P95_BUDGET_MS` | 300 ms | keep, and revisit once the calibration report has a real p95 from the Mac Mini |

@@ -31,21 +31,36 @@
 #        postgres     2048m      1024m   one author's data; shared_buffers is the image's 128 MB
 #        pgbouncer    128m       128m    —
 #        redis        512m       512m    —
-#        clamav       3072m      2176m   room for steady state and part of a signature reload (see below)
+#        clamav       3072m      2176m   room for steady state, not a concurrent signature reload (see below)
 #        tei          3072m      2048m   --max-batch-tokens 8192 (TEI's default 16384, halved; the model's window)
 #        cloudflared  —          128m    —
 #
 #      The web container reads source uploads in its own process: its heap (896), Node's memory outside it (256) and
-#      the readers at their worst (944: four uploads in flight and one DOCX worker at its bound) are 2,096 MB, which
-#      the launch checklist's web-memory gate holds under 2112m (src/lib/launch/web-memory-budget.ts). The 832 MB that
-#      took came off the worker (192) and ClamAV (384), and the 256 MB of the cap that was spare (owner decision 4).
+#      the readers at their worst (944: the uploads in flight, at most two at 20 MB each held twice, and one DOCX
+#      worker at its bound) are 2,096 MB, which the launch checklist's web-memory gate holds under 2112m
+#      (src/lib/launch/web-memory-budget.ts). The 832 MB that took came off the worker (192) and ClamAV (384), and the
+#      256 MB of the cap that was spare.
 #
-#      What was cut has a cost the owner should know. ClamAV builds its new engine beside the old one when the
-#      signatures reload; if that peak passes 2176m the kernel kills clamd, the container restarts, and uploads are
-#      refused (strict scanning) for the minute it takes to load. The worker's heap is 768 MB: a job past it fails and
-#      is retried. TEI runs one input of up to 8192 tokens at a time; an element near that length may need more than
-#      2 GB for attention, and TEI is then killed and restarted and the embedding is retried. The base file's figures
-#      are the VM's, which has the room.
+#      THIS IS MORE THAN OWNER DECISION 4 NAMED, AND THE OWNER HAS TO CONFIRM IT. The decision said about 1952m for
+#      the web, about 420 MB of it from the worker and ClamAV; it also said the Word reader keeps the 512 / 768 MB
+#      bound a 150,000-word manuscript needs, and that bound is 192 MB more than the budget the 1952m was sized
+#      against. So the web is 2112m and the worker and ClamAV gave 576 MB, not 420.
+#
+#      What the cuts were checked against. THE WORKER: measured on 2026-12-22, a prose check of 120,000 characters (the
+#      most one job reads, PROSE_CHECK_TEXT_MAX_CHARS) held about 30 MB of heap while it ran and kept about 2 MB after,
+#      and it runs synchronously, so the worker's concurrent jobs never run two at once; the worker's own heap at rest
+#      was not measured. THE ANTIVIRUS: read, not measured (no clamd ran where this was written). ClamAV's own
+#      documentation ("Docker", "Memory (RAM) Requirements") says the engine takes upwards of 1.2 GiB, that a signature
+#      reload builds the new engine beside the old one and so takes upwards of 2.4 GiB for a short period each day,
+#      that freshclam's test load of new signatures adds to that, and recommends 3 to 4 GiB.
+#
+#      What was cut has a cost the owner should know. 2176m is BELOW that documented reload peak (and so was 2560m,
+#      once freshclam's test load is beside it): unless the concurrent reload is turned off (`ConcurrentDatabaseReload
+#      no` in a mounted clamd.conf, scanning then pausing for the reload), the kernel can kill clamd at each daily
+#      reload, the container restarts, and uploads are refused (strict scanning) for the minute it takes to load. The
+#      worker's heap is 768 MB: a job past it fails and is retried. TEI runs one input of up to 8192 tokens at a time;
+#      an element near that length may need more than 2 GB for attention, and TEI is then killed and restarted and the
+#      embedding is retried. The base file's figures are the VM's, which has the room.
 #
 # No other image needs an override: each is a multi-platform index with an arm64 build (apply.sh's preflight checks
 # every one against the host's architecture, and refuses one whose architectures it cannot read).

@@ -27,6 +27,10 @@ its headings.
 The imported scenes are added after what the manuscript already holds; nothing is replaced. A heading too long to be a
 title stays as text. The file itself is not kept: only the scenes it became.
 
+A workspace reads one uploaded file at a time (an import, a source or a research attachment). If another is being
+read when you choose **Read the file**, the import is refused ("Another file is being read just now"); try again once it
+is done.
+
 Importing a draft into the manuscript does not add it to the book's **Sources**; to have its facts read, upload it
 there too. See [Sources and facts](sources-and-facts.md).
 
