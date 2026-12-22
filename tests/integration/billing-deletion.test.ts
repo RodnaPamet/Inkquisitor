@@ -139,6 +139,59 @@ describe('a deletion request ends the subscription at its period’s close (#98)
     });
 });
 
+describe('A-12: the deletion’s cancellation asks whether the workspace is still deleted', () => {
+    it('a restore before the Stripe step: Stripe is not asked, nothing is marked, the subscription renews as before', async () => {
+        const fake = new FakeStripe();
+        const billing = { gateway: () => fake.gateway(), env: TEST_BILLING_ENV };
+        const s = await subscribed(fake);
+        let offered: boolean | null = null;
+        // The OWNER restores it from another tab while the request is still removing the workspace's jobs.
+        const removeJobs = async () => {
+            offered = (await restoreWorkspace(s.userCtx, s.owner.workspaceId, { billing })).offerToKeepSubscription;
+            return { removed: 0, active: 0, cut: false };
+        };
+        const view = await requestWorkspaceDeletion(s.ctx, { confirmName: s.name }, { removeJobs, billing });
+        expect(offered).toBe(false);
+        expect(view.subscription).toBe('NONE');
+        expect(subscriptionWrites(fake, s.subscription)).toEqual([]);
+        expect(fake.subscriptions.get(s.subscription)!.cancel_at_period_end).toBe(false);
+        expect(await account(s.owner.workspaceId)).toMatchObject({ cancelAtPeriodEnd: false, deletionCancel: null, stripeSubscriptionId: s.subscription });
+    });
+
+    it('a restore while Stripe is asked, its offer lost: the cancellation is forgotten, never left DONE on a live workspace', async () => {
+        const fake = new FakeStripe();
+        const base = fake.gateway();
+        const s = await subscribed(fake);
+        const billing = {
+            env: TEST_BILLING_ENV,
+            gateway: () => ({
+                ...base,
+                setCancelAtPeriodEnd: async (id: string, cancel: boolean) => {
+                    // Restored (its offer never ran) before Stripe's answer is written.
+                    await runWithoutRls({ reason: 'test' }, (db) => db.$executeRaw`UPDATE "Workspace" SET "deletedAt" = NULL, "deletedById" = NULL WHERE "id" = ${s.owner.workspaceId}`);
+                    return base.setCancelAtPeriodEnd(id, cancel);
+                },
+            }),
+        };
+        expect((await requestWorkspaceDeletion(s.ctx, { confirmName: s.name }, { ...noJobs, billing })).subscription).toBe('ENDS_AT_PERIOD_END');
+        // Stripe's answer is the subscription's state (the Billing page offers to keep it); the deletion's cancellation is gone.
+        expect(await account(s.owner.workspaceId)).toMatchObject({ cancelAtPeriodEnd: true, deletionCancel: null, deletionCancelAttempts: 0 });
+    });
+
+    it('a DONE beside a subscription renewed since is asked again by the next deletion', async () => {
+        const fake = new FakeStripe();
+        const billing = { gateway: () => fake.gateway(), env: TEST_BILLING_ENV };
+        const s = await subscribed(fake);
+        // Left by an earlier deletion whose restore did not clear it, then renewed in the portal.
+        await runWithoutRls({ reason: 'test' }, (db) => db.billingAccount.update({ where: { workspaceId: s.owner.workspaceId }, data: { deletionCancel: 'DONE', cancelAtPeriodEnd: false } }));
+        const view = await requestWorkspaceDeletion(s.ctx, { confirmName: s.name }, { ...noJobs, billing });
+        expect(view.subscription).toBe('ENDS_AT_PERIOD_END');
+        expect(subscriptionWrites(fake, s.subscription)).toEqual(['true']);
+        expect(await account(s.owner.workspaceId)).toMatchObject({ cancelAtPeriodEnd: true, deletionCancel: 'DONE' });
+        expect((await listRestorableWorkspaces(s.userCtx, { env: TEST_BILLING_ENV })).workspaces).toEqual([expect.objectContaining({ workspaceId: s.owner.workspaceId, subscription: 'ENDS_AT_PERIOD_END' })]);
+    });
+});
+
 describe('the purge deletes the Stripe customer (#98)', () => {
     it('after the purge commits; a failure keeps it recorded without blocking the purge, and the next purge deletes it', async () => {
         const failing = new FakeStripe();

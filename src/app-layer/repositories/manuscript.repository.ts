@@ -525,20 +525,29 @@ export const ManuscriptSceneRepository = {
 
     /**
      * Delete a live scene SOFTLY, on its own (`deletedWith` NULL): hidden from every read above, its rows (text, note,
-     * links, card, versions, research proposals) kept. `deletedAt` is the database's clock for app_user (trigger
-     * `manuscript_scene_deleted_at_is_now`; the value written here is replaced). 0 when it was not live.
+     * links, card, versions, research proposals) kept. `deletedAt` is the database's clock (trigger
+     * `manuscript_scene_deleted_at_is_now` for app_user). 0 when it was not live.
+     *
+     * A DELETION IS NOT WORK (the audit, A-10): raw SQL, so Prisma's `@updatedAt` does not stamp the row. A scene's
+     * `updatedAt` is the evidence of its last save that `BookRepository.mostRecentlyWorkedIds` ranks books by, and
+     * deleting part of a book (allowed in a plan-read-only book, #97) must not move it in that ranking either way.
      */
     async softDelete(db: Db, workspaceId: string, bookId: string, sceneId: string): Promise<number> {
-        return (await db.manuscriptScene.updateMany({ where: { workspaceId, bookId, id: sceneId, ...LIVE }, data: { deletedAt: new Date(), deletedWith: null } })).count;
+        return db.$executeRaw`
+            UPDATE "ManuscriptScene" SET "deletedAt" = (now() AT TIME ZONE 'UTC'), "deletedWith" = NULL
+             WHERE "workspaceId" = ${workspaceId} AND "bookId" = ${bookId} AND "id" = ${sceneId} AND "deletedAt" IS NULL`;
     },
 
     /**
      * Hide the LIVE scenes of these chapters with the deletion above them (the D36 addendum, decision D): `deletedWith`
-     * names it, so its restore brings back exactly these. A scene already deleted on its own is left as it is.
+     * names it, so its restore brings back exactly these. A scene already deleted on its own is left as it is. Raw SQL
+     * for the reason `softDelete` gives: the scenes' `updatedAt` is left as their last save.
      */
     async softDeleteWith(db: Db, workspaceId: string, bookId: string, chapterIds: readonly string[], by: 'CHAPTER' | 'PART'): Promise<number> {
         if (chapterIds.length === 0) return 0;
-        return (await db.manuscriptScene.updateMany({ where: { workspaceId, bookId, chapterId: { in: [...chapterIds] }, ...LIVE }, data: { deletedAt: new Date(), deletedWith: by } })).count;
+        return db.$executeRaw`
+            UPDATE "ManuscriptScene" SET "deletedAt" = (now() AT TIME ZONE 'UTC'), "deletedWith" = ${by}::"ManuscriptDeletedWith"
+             WHERE "workspaceId" = ${workspaceId} AND "bookId" = ${bookId} AND "chapterId" = ANY(${[...chapterIds]}::text[]) AND "deletedAt" IS NULL`;
     },
 
     /** The scenes a chapter's or part's deletion hid in these chapters: their count and words (what its restore brings back). */

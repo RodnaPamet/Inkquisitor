@@ -222,7 +222,7 @@ function notConfigured(): ConflictError {
 
 /**
  * A stored Checkout session is reused only while it has at least this long before Stripe expires it: a page opened in
- * its last minutes would expire under the payer.
+ * its last minutes would expire under the payer. One in its last minutes is expired, never left open beside a new one.
  */
 export const CHECKOUT_REUSE_MARGIN_MS = 5 * 60_000;
 
@@ -235,10 +235,11 @@ export const CHECKOUT_TX_TIMEOUT_MS = 90_000;
  * (409 SUBSCRIPTION_ACTIVE). ONE OPEN SESSION A WORKSPACE (the 7.1 review; owner decision
  * 2026-12-05): under the billing account's lock, a session the account stored that Stripe still holds open (not
  * completed, not expired) is returned again rather than a second one opened — two open sessions could each be paid,
- * and a workspace would hold two subscriptions. A stored session for ANOTHER plan is expired first, so one still stays
- * open. A session that has completed means the subscription is being set (the webhook): 409 SUBSCRIPTION_ACTIVE. The
- * new session's id, expiry and plan are stored on the account; the webhook clears them when it completes. Should a
- * second subscription arise all the same, the webhook ends the newer one (`stripe-webhook.ts`).
+ * and a workspace would hold two subscriptions. A stored session that is not returned (for ANOTHER plan, or in its
+ * last `CHECKOUT_REUSE_MARGIN_MS`) is expired first, so one still stays open. A session that has completed means the
+ * subscription is being set (the webhook): 409 SUBSCRIPTION_ACTIVE. The new session's id, expiry and plan are stored
+ * on the account; the webhook clears them when it completes. Should a second subscription arise all the same, the
+ * webhook ends the newer one (`stripe-webhook.ts`).
  */
 export async function startCheckout(ctx: WorkspaceRequestContext, input: { plan: PaidPlan; baseUrl: string }, deps: BillingDeps = {}): Promise<{ url: string; reused: boolean }> {
     await assertPermission(ctx, 'workspace.billing');
@@ -265,11 +266,14 @@ export async function startCheckout(ctx: WorkspaceRequestContext, input: { plan:
                 if (!locked?.stripeCustomerId) throw new ConflictError('This workspace has no billing account yet.', { reason: 'NO_BILLING_ACCOUNT' });
                 if (locked.stripeSubscriptionId) throw subscriptionActive();
                 const stored = locked.checkoutSession;
-                if (stored && stored.expiresAt.getTime() - Date.now() > CHECKOUT_REUSE_MARGIN_MS) {
+                // Every stored session Stripe may still hold open is read (the audit, A-11): one in its last minutes is
+                // not REUSED, but it is still payable, so it is expired like one for another plan before a new one is
+                // opened, and one that completed meanwhile refuses.
+                if (stored && stored.expiresAt.getTime() > Date.now()) {
                     const live = await gateway.retrieveCheckoutSession(stored.id);
                     if (live?.status === 'complete') throw subscriptionActive();
-                    if (live?.status === 'open' && live.url) {
-                        if (stored.plan === input.plan) return { url: live.url, reused: true };
+                    if (live?.status === 'open') {
+                        if (live.url && stored.plan === input.plan && stored.expiresAt.getTime() - Date.now() > CHECKOUT_REUSE_MARGIN_MS) return { url: live.url, reused: true };
                         const expired = await gateway.expireCheckoutSession(stored.id);
                         if (expired?.status === 'complete') throw subscriptionActive();
                     }

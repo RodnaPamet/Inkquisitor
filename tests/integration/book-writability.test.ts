@@ -299,6 +299,67 @@ describe('a read-only book may lose parts to make room (owner decision 2026-12-0
     });
 });
 
+describe('A-10: with no OWNER choice, deleting part of a book moves no book in the "most recently worked on" order', () => {
+    /** The writable books as Plan and billing lists them (a read: it adds no work to any book). */
+    async function writableNow(ctx: ReturnType<typeof workspaceCtx>): Promise<string[]> {
+        const page = await getBillingPage(ctx, { gateway: () => new FakeStripe().gateway() });
+        expect(page.writableBooks!.chosen).toBe(false);
+        return page.writableBooks!.books.filter((b) => b.writable).map((b) => b.id);
+    }
+
+    it('deleting a scene, a chapter or a part of the read-only book leaves it read-only and the book being written in writable', async () => {
+        const owner = await createAccount();
+        const ctx = workspaceCtx(owner);
+        await setPlan(ctx.workspaceId, 'PRO');
+        const setAside = await createBook(ctx, { title: 'Set aside' });
+        const old = await seedManuscript(ctx, setAside.id, 'a10o');
+        const chapter2 = await createChapter(ctx, setAside.id, { title: 'Second chapter' });
+        await createScene(ctx, setAside.id, { chapterId: chapter2.id, title: 'In the second chapter' });
+        const part2 = await createPart(ctx, setAside.id, { title: 'Second part' });
+        const chapter3 = await createChapter(ctx, setAside.id, { partId: part2.id, title: 'Third chapter' });
+        await createScene(ctx, setAside.id, { chapterId: chapter3.id, title: 'In the second part' });
+        // The book being written in: worked on last.
+        const writing = await createBook(ctx, { title: 'Being written' });
+        await seedManuscript(ctx, writing.id, 'a10w');
+        await setPlan(ctx.workspaceId, 'FREE');
+        expect(await writableNow(ctx)).toEqual([writing.id]);
+
+        // Each deletion is allowed in the read-only book, and none of them makes it the one most recently worked on.
+        await deleteScene(ctx, setAside.id, old.sceneId);
+        expect(await writableNow(ctx)).toEqual([writing.id]);
+        await deleteChapter(ctx, setAside.id, chapter2.id);
+        expect(await writableNow(ctx)).toEqual([writing.id]);
+        await deletePart(ctx, setAside.id, part2.id, 1);
+        expect(await writableNow(ctx)).toEqual([writing.id]);
+
+        // So the restore stays refused, and the book being written in still takes its writes.
+        const RO = { status: 403, details: { reason: 'BOOK_READ_ONLY_ON_PLAN' } };
+        expect(await refusal(restoreScene(ctx, setAside.id, old.sceneId))).toMatchObject(RO);
+        expect(await refusal(restoreChapter(ctx, setAside.id, chapter2.id))).toMatchObject(RO);
+        expect(await refusal(restorePart(ctx, setAside.id, part2.id))).toMatchObject(RO);
+        await createElement(ctx, writing.id, { kind: 'SETTING', name: 'Still the writable one' });
+    });
+
+    it('deleting the scene the writable book was last worked on in does not hand its place to the read-only book', async () => {
+        const owner = await createAccount();
+        const ctx = workspaceCtx(owner);
+        await setPlan(ctx.workspaceId, 'PRO');
+        const writing = await createBook(ctx, { title: 'Being written' });
+        const w = await seedManuscript(ctx, writing.id, 'a10x');
+        const setAside = await createBook(ctx, { title: 'Set aside' });
+        await createElement(ctx, setAside.id, { kind: 'CHARACTER', name: 'Saved after the other book' });
+        // The writable book's last work is one scene, saved after everything in the other book.
+        const last = await createScene(ctx, writing.id, { chapterId: w.chapterId, title: 'The newest scene' });
+        await setPlan(ctx.workspaceId, 'FREE');
+        expect(await writableNow(ctx)).toEqual([writing.id]);
+
+        // Deleting it is a write to the writable book, not a removal of the work it was: the order stands.
+        await deleteScene(ctx, writing.id, last.id);
+        expect(await writableNow(ctx)).toEqual([writing.id]);
+        expect(await refusal(createElement(ctx, setAside.id, { kind: 'SETTING', name: 'Still read-only' }))).toMatchObject({ status: 403, details: { reason: 'BOOK_READ_ONLY_ON_PLAN' } });
+    });
+});
+
 describe('a job a collaborator queued before a downgrade (D46, the 7.3 review)', () => {
     it('acts no more once the plan no longer includes collaborators: the ingestion stops REQUESTER_NOT_PERMITTED, nothing read', async () => {
         const owner = await createAccount();
