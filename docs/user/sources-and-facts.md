@@ -19,7 +19,7 @@ with a text layer, up to 20 MB.
 Uploading sends nothing to the AI model yet. **Read facts** shows what reading the source would cost, as an estimate
 and an "at most" figure, and starts only when you confirm. Reading goes passage by passage; you can leave the page. If
 it stops (the month's AI allowance is used up, or the service is busy), **Resume reading** goes on from where it
-stopped.
+stopped. A workspace runs at most two long tasks at once: sources being read, research runs and stress tests, counted together across every book. Starting another while two are under way is refused; start it again when one finishes.
 
 **Remove** takes a source and its facts away, with a few seconds to undo it.
 

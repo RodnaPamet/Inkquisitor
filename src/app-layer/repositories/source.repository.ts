@@ -221,30 +221,6 @@ export const SourceRepository = {
     async lock(db: Db, id: string) {
         await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'source:' + id}))`;
     },
-    /**
-     * Serialises a workspace's ingestion dispatches (A-67), so two at once cannot both find room under
-     * `SOURCE_INGESTS_IN_FLIGHT_MAX`. Taken before the source's own lock.
-     */
-    async lockWorkspaceIngests(db: Db, workspaceId: string) {
-        await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'source-ingests:' + workspaceId}))`;
-    },
-    /**
-     * The workspace's sources being read now, other than `exceptId`: QUEUED or RUNNING with a sign of life since
-     * `since` (`effectiveSourceState`'s rule: the heartbeat, else the claim, else the upload). Counted up to `cap`.
-     */
-    async countLiveIngests(db: Db, workspaceId: string, exceptId: string, since: Date, cap: number): Promise<number> {
-        const live = await db.source.findMany({
-            where: {
-                workspaceId,
-                id: { not: exceptId },
-                status: { in: ['QUEUED', 'RUNNING'] },
-                OR: [{ heartbeatAt: { gte: since } }, { heartbeatAt: null, startedAt: { gte: since } }, { heartbeatAt: null, startedAt: null, createdAt: { gte: since } }],
-            },
-            select: { id: true },
-            take: cap,
-        });
-        return live.length;
-    },
 };
 
 export const SourceChunkRepository = {

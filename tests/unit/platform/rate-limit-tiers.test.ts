@@ -12,8 +12,14 @@
 // These suites measure the rate-limit tiers, not the workspace gate (its own
 // suite is tests/unit/auth/proxy-workspace-gate.test.ts): every request
 // carries a session whose capped claim list defers any slug to the server.
+// The claim names the workspaces whose budgets they measure: only a claimed
+// slug keys a read budget of its own (A-78; read-tier-slug-keys.test.ts).
 jest.mock('next-auth/jwt', () => ({
-    getToken: jest.fn(async () => ({ userId: 'user_rl', memberships: [{ slug: '_', workspaceId: 'ws_', role: 'OWNER' }], membershipsTruncated: true })),
+    getToken: jest.fn(async () => ({
+        userId: 'user_rl',
+        memberships: ['a', 'b', 'acme', 'other'].map((slug, i) => ({ slug, workspaceId: `ws_${i}`, role: 'OWNER' })),
+        membershipsTruncated: true,
+    })),
 }));
 
 import { NextRequest } from 'next/server';

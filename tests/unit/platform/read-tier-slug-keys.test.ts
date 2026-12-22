@@ -1,5 +1,6 @@
 /**
- * The read tier keys a workspace only once the session's claim admits it (audit A-78). Before, the slug in the path,
+ * The read tier keys a workspace only once the session's claim itself names it (audit A-78), never by a capped claim's
+ * deferral. Before, the slug in the path,
  * whatever its length or shape, went into the key of a store with no size bound, ahead of the gate: an unauthenticated
  * caller varying it grew the web process's heap without limit, and got a fresh 120-request budget with every slug.
  */
@@ -63,6 +64,18 @@ describe('a slug the session does not claim is charged to the address’s one bu
         }
         expect((await proxy(req('/api/w/other-fresh/members'))).status).toBe(429);
         // Their own workspace keeps its whole budget.
+        expect((await proxy(req('/api/w/ada/members'))).status).toBe(200);
+    });
+
+    it('a session over the membership cap is admitted to any slug by the gate, but only a slug its claim names gets a budget of its own', async () => {
+        // A capped claim (membershipsTruncated) defers a slug it does not list to the server's check, so the gate
+        // admits every well-formed slug; varying it must not buy a fresh 120-a-minute budget each time.
+        tokenBox.token = { ...MEMBER, membershipsTruncated: true };
+        for (let i = 0; i < API_READ_LIMIT.maxAttempts; i++) {
+            expect((await proxy(req(`/api/w/unlisted-${i}/members`))).status).toBe(200);
+        }
+        expect((await proxy(req('/api/w/unlisted-fresh/members'))).status).toBe(429);
+        // The workspace the claim does name keeps its own budget.
         expect((await proxy(req('/api/w/ada/members'))).status).toBe(200);
     });
 });

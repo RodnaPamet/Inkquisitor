@@ -4,7 +4,8 @@
  *      with nothing in it reads "not assessed" (rule 6).
  * POST …/books/:bookId/stress-tests — start one (`bible.edit`). Body: `{ confirmWorstCaseMicroUsd }`, the "at most"
  *      the page showed. 503 AI_UNAVAILABLE / STRESS_TEST_NOT_EVALUATED (D11), 409 STRESS_TEST_IN_PROGRESS,
- *      NOTHING_TO_TEST, CALL_OVER_BUDGET and ESTIMATE_CHANGED before anything is written. 202; the test runs as a job.
+ *      NOTHING_TO_TEST, CALL_OVER_BUDGET, ESTIMATE_CHANGED and LONG_JOBS_IN_FLIGHT (the workspace's bound on long jobs
+ *      at once) before anything is written. 202; the test runs as a job.
  */
 import { NextResponse } from 'next/server';
 import { withApiErrorHandling } from '@/lib/errors/api';

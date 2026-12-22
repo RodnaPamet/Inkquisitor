@@ -15,8 +15,9 @@
  *      Charged BEFORE the gate, so a request the gate refuses has still spent
  *      its budget: probing slugs, or spelling a sign-in so that one of its
  *      spellings names a workspace, is counted like any other request. The
- *      read tier keys a workspace only when the session's claim admits it
- *      (audit A-78): any other request is charged to its address's
+ *      read tier keys a workspace only when the session's claim itself names
+ *      it (audit A-78; never a capped claim's deferral, which admits any
+ *      well-formed slug): any other request is charged to its address's
  *      no-workspace bucket, so a slug the caller chooses can neither grow the
  *      tier's store nor buy a fresh budget.
  *      Workspace PAGES are not charged: the read tier budgets API reads. The
@@ -127,6 +128,15 @@ function refuse(kind: 'page' | 'api', status: 401 | 403, req: NextRequest, s: Re
     return stamp(NextResponse.redirect(url), s);
 }
 
+/**
+ * Whether a session's membership claim itself names `slug` (A-78): the only slugs that key a read budget of their own,
+ * so the tier's keys are bounded by the claim (at most `MAX_JWT_MEMBERSHIPS` a session), whatever the path says.
+ */
+function claimsSlug(userId: string | null, memberships: readonly { slug: string }[] | null | undefined, slug: string | null): boolean {
+    if (!userId || slug === null || !Array.isArray(memberships)) return false;
+    return memberships.some((m) => m.slug === slug);
+}
+
 async function readToken(req: NextRequest) {
     try {
         return await getToken({ req, secret: authSecret() });
@@ -151,8 +161,10 @@ export async function proxy(req: NextRequest): Promise<NextResponse> {
 
     if (api) {
         const classified = classifyEdgeRequest(req.method, pathname);
-        // A-78: a workspace's own read budget only once the claim admits the slug; otherwise the address's `none`.
-        const tier = classified.kind === 'read' && access !== 'allow' ? { ...classified, workspaceSlug: null } : classified;
+        // A-78: a workspace's own read budget only for a slug the session's claim itself names; otherwise the
+        // address's `none`. Never by the gate's answer: a capped claim's deferral admits any well-formed slug to the
+        // gate (the server decides), and must not buy that slug a budget of its own.
+        const tier = classified.kind === 'read' && !claimsSlug(userId, token?.memberships, classified.workspaceSlug) ? { ...classified, workspaceSlug: null } : classified;
         const verdict = await enforceEdgeRateLimit(req, tier, { userId, requestId });
         if (!verdict.ok) return stamp(verdict.response, s);
     }

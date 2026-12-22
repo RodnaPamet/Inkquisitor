@@ -71,13 +71,6 @@ export type SourceOutcome = (typeof SOURCE_OUTCOMES)[number];
 /** A QUEUED or RUNNING source whose heartbeat is older than this reads STOPPED CLAIM_EXPIRED (its worker is gone). */
 export const STALE_INGEST_MS = 30 * 60 * 1000;
 
-/**
- * At most this many of a workspace's sources are being read at once (QUEUED or RUNNING, not stale), every library
- * counted (audit A-67, owner decision 2026-12-22): a further dispatch is 409 `INGESTS_IN_FLIGHT` until one finishes,
- * so one workspace cannot fill the long-job queue's slots (`LONG_JOB_CONCURRENCY` is more than this).
- */
-export const SOURCE_INGESTS_IN_FLIGHT_MAX = 2;
-
 /** What a fact may state (the closed list the extraction's output schema offers). */
 export const FACT_PREDICATES = [
     'ROLE',

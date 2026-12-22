@@ -19,7 +19,7 @@ change it proposes waits for you to accept it.
   turns out to be a PDF is not read; download it and attach it instead.
 - **Depth**: how many searches and pages a run may use.
 
-**Save brief** keeps it. **Run research** starts a run; **Run again** runs it later with the same brief.
+**Save brief** keeps it. **Run research** starts a run; **Run again** runs it later with the same brief. A workspace runs at most two long tasks at once: sources being read, research runs and stress tests, counted together across every book. Starting another while two are under way is refused; start it again when one finishes.
 
 ### What leaves your book
 

@@ -13,10 +13,12 @@
  *              this deployment accepts exists (503 STRESS_TEST_NOT_EVALUATED,
  *              D11), the book holds nothing (409 NOTHING_TO_TEST: rule 6), a
  *              test is already under way (409 STRESS_TEST_IN_PROGRESS), the call
- *              would pass its budget even cut down (409 CALL_OVER_BUDGET), or the
+ *              would pass its budget even cut down (409 CALL_OVER_BUDGET), the
  *              author confirmed less than the "at most" now (409
- *              ESTIMATE_CHANGED); then queues the row and the `stress-test` job
- *              (payload ids only).
+ *              ESTIMATE_CHANGED), or the workspace holds `LONG_JOBS_IN_FLIGHT_MAX`
+ *              long jobs (409 LONG_JOBS_IN_FLIGHT: sources being read, research
+ *              runs, stress tests; A-67, `assertLongJobRoom`); then queues the
+ *              row and the `stress-test` job (payload ids only).
  *   RUN        `executeStressTest` (the job): the requester's standing is read
  *              again (one who left or may no longer edit stops it NO_ACTOR); the
  *              canon is read and fitted again, and a worst case past what the
@@ -85,6 +87,7 @@ import { decodeHeadingPath } from '@/lib/sources/storage';
 import { defaultSleep, waitForModelRate } from './bible-facts';
 import { requireBook } from './bible-common';
 import { deploymentPackRecordMode } from './interview-packs';
+import { assertLongJobRoom } from './long-jobs';
 import { modelUnavailableReason } from './model-calls';
 import { bookSourceSet } from './source-common';
 import { assembleSourceContext } from './source-retrieval';
@@ -343,6 +346,8 @@ export async function startStressTest(ctx: WorkspaceRequestContext, bookId: stri
             if (!Number.isFinite(input.confirmWorstCaseMicroUsd) || input.confirmWorstCaseMicroUsd < fitted.worstMicroUsd) {
                 throw new ConflictError('The cost changed since it was shown; confirm the new amount.', { reason: 'ESTIMATE_CHANGED', worstCaseMicroUsd: fitted.worstMicroUsd });
             }
+            // A-67: the workspace's long jobs, every kind and every book counted, before the row is written.
+            await assertLongJobRoom(db, ctx, at);
             const row = await StressTestRepository.create(db, ctx.workspaceId, { bookId, confirmedWorstMicroUsd: input.confirmWorstCaseMicroUsd, requestedById: ctx.userId, coverage: fitted.coverage as unknown as Prisma.InputJsonValue });
             // AUDIT LAST.
             await logEvent(ctx, { action: 'STRESS_TEST_REQUESTED', entityType: 'StressTest', entityId: row.id, details: { bookId, worstCaseMicroUsd: fitted.worstMicroUsd, elementsShown: fitted.coverage.elements.shown, cut: fitted.coverage.cut } }, { db });

@@ -450,28 +450,48 @@ export const JOB_DEFAULTS: Record<JobName, JobDefaults> = {
     },
 };
 
-/** The queue every job travels on but the exporter's and the long model jobs (`LONG_JOBS`). */
+/** The queue every job travels on but the exporter's, the long model jobs (`LONG_JOBS`) and the nightly ones (`NIGHTLY_JOBS`). */
 export const QUEUE_NAME = 'inkquisitor-jobs';
 
 /**
- * The long model jobs' queue (audit A-67, owner decision 2026-12-22). A source ingestion reads every passage of a source
- * (up to 1,500 model calls) in one execution, a research run a whole gather, and a stress test one deep call; on the one
- * queue, five of them held every slot of the worker for as long as they ran, and every other workspace's short jobs
- * (the heartbeat, prose checks, the minutely dispatchers, emails, purges) waited behind them. They travel on a queue of
- * their own, consumed in the worker process by a second Worker of `LONG_JOB_CONCURRENCY`, so a short job never waits
- * behind one; `dispatchIngestion` also holds a workspace to `SOURCE_INGESTS_IN_FLIGHT_MAX` live ingestions.
+ * The long model jobs' queue (audit A-67). A source ingestion reads every passage of a source (up to 1,500 model calls)
+ * in one execution, a research run a whole gather, and a stress test one deep call; on the one queue, five of them held
+ * every slot of the worker for as long as they ran, and every other workspace's short jobs (the heartbeat, prose
+ * checks, the minutely dispatchers, emails, purges) waited behind them. They travel on a queue of their own, consumed
+ * in the worker process by a second Worker of `LONG_JOB_CONCURRENCY`, so a short job never waits behind one; each of
+ * the three dispatchers also holds a workspace to `LONG_JOBS_IN_FLIGHT_MAX` of them at once (`assertLongJobRoom`).
  */
 export const LONG_JOB_QUEUE_NAME = 'inkquisitor-long-jobs';
 
-/** The jobs on `LONG_JOB_QUEUE_NAME`, and the only ones the worker's second Worker runs. */
+/** The jobs on `LONG_JOB_QUEUE_NAME`, and the only ones the worker's long Worker runs. */
 export const LONG_JOBS: readonly JobName[] = Object.freeze(['source-ingest', 'research-run', 'stress-test']);
 
-/**
- * How many long jobs the worker runs at once. More than one workspace's in-flight ingestions
- * (`SOURCE_INGESTS_IN_FLIGHT_MAX`, 2), so a workspace at its bound still leaves a slot to another; the main Worker's five
- * stay the short jobs'.
- */
+/** How many long jobs the worker runs at once; the main Worker's five stay the short jobs'. */
 export const LONG_JOB_CONCURRENCY = 3;
+
+/**
+ * At most this many long jobs of one workspace are in flight at once, every kind and every book counted together (a
+ * source being read, a research run, a stress test; QUEUED or RUNNING and not stale by its own rule), whoever dispatched
+ * them: a further dispatch of any of the three is 409 `LONG_JOBS_IN_FLIGHT` until one finishes (A-67, second review).
+ * Fewer than `LONG_JOB_CONCURRENCY`, so one workspace never holds every long slot and another's long work always has
+ * one. Counted by `long_jobs_in_flight` (migration 20261223150000), outside the requester's book scope.
+ */
+export const LONG_JOBS_IN_FLIGHT_MAX = 2;
+
+/**
+ * The nightly per-book jobs' queue (A-67, second review). The continuity dispatcher (02:23 UTC) and the draft-reading
+ * dispatcher (03:07 UTC) each queue up to 500 of them a night, and each makes model calls; on the main queue they
+ * landed ahead of the minutely dispatchers and the heartbeat in one FIFO and held its slots for hours. They travel on a
+ * queue of their own, consumed by a third Worker of `NIGHTLY_JOB_CONCURRENCY`; the main Worker's slots stay the short
+ * jobs', and the dispatchers themselves (one short job each) stay on the main queue.
+ */
+export const NIGHTLY_JOB_QUEUE_NAME = 'inkquisitor-nightly-jobs';
+
+/** The jobs on `NIGHTLY_JOB_QUEUE_NAME`, and the only ones the worker's nightly Worker runs. */
+export const NIGHTLY_JOBS: readonly JobName[] = Object.freeze(['continuity-check', 'draft-read']);
+
+/** How many nightly per-book jobs the worker runs at once. */
+export const NIGHTLY_JOB_CONCURRENCY = 3;
 
 /**
  * The exporter's queue (Phase 6.2, D39). The exporter image carries a JRE and Chromium that the worker image does not,
@@ -484,11 +504,12 @@ export const EXPORT_QUEUE_NAME = 'inkquisitor-exports';
 export const EXPORTER_JOBS: readonly JobName[] = Object.freeze(['export-build']);
 
 /** Every queue a job of this deployment can be on. */
-export const ALL_QUEUE_NAMES: readonly string[] = Object.freeze([QUEUE_NAME, LONG_JOB_QUEUE_NAME, EXPORT_QUEUE_NAME]);
+export const ALL_QUEUE_NAMES: readonly string[] = Object.freeze([QUEUE_NAME, LONG_JOB_QUEUE_NAME, NIGHTLY_JOB_QUEUE_NAME, EXPORT_QUEUE_NAME]);
 
 /** The queue a job travels on. */
 export function queueOf(name: JobName): string {
     if (EXPORTER_JOBS.includes(name)) return EXPORT_QUEUE_NAME;
     if (LONG_JOBS.includes(name)) return LONG_JOB_QUEUE_NAME;
+    if (NIGHTLY_JOBS.includes(name)) return NIGHTLY_JOB_QUEUE_NAME;
     return QUEUE_NAME;
 }
