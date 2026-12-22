@@ -10,7 +10,8 @@
  * type's label, its note and fields, the answers it cites, and Accept /
  * Reject for an editor. A relation that joins a new entry waits for that
  * entry: Accept is offered only once both ends exist (the server holds the
- * same rule, 409 END_NOT_CREATED).
+ * same rule, 409 END_NOT_CREATED). An end that can no longer be created is
+ * named before one still to be accepted (the server answers END_GONE first).
  *
  * `SlotPlacement` says where a beat proposed for a slot goes, and when its slot
  * has CHANGED since (a neighbour deleted, unplaced or moved, or a beat now
@@ -140,8 +141,11 @@ export function NewRelationCard({
     const words = relationWords(p);
     const headingId = `proposal-${p.id}-title`;
     const Heading = headingLevel === 3 ? 'h3' : 'h4';
-    // The end that waits for its own acceptance (a new entry), if any.
-    const waiting = !p.from.exists ? p.from : !p.to.exists ? p.to : null;
+    // The end that stops the link, if any: an end that can no longer be created (rejected, or its element deleted) before
+    // one still to be accepted. A link between two new entries with one of them gone can never be accepted, so naming
+    // the pending one ("accept it first") would only lead the author to an END_GONE refusal.
+    const gone = [p.from, p.to].find((e) => !e.exists && e.proposalId === null) ?? null;
+    const waiting = gone ?? (!p.from.exists ? p.from : !p.to.exists ? p.to : null);
     const ready = waiting === null;
     return (
         <Card className="space-y-default p-5" id={`proposal-${p.id}`} data-testid="new-relation-proposal" data-status={p.status} aria-labelledby={headingId}>

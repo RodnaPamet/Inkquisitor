@@ -44,7 +44,7 @@ import { ZodError } from 'zod';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { fakeGenerator } from '../helpers/fake-question-generator';
 import { stubQuestionEmbedder } from '../helpers/interview';
-import { scripted, stubReconciler } from '../helpers/enrichment';
+import { scripted, seedReconciledRound, stubReconciler } from '../helpers/enrichment';
 import { createAccount, workspaceCtx } from '../helpers/workspaces';
 
 afterAll(() => prisma.$disconnect());
@@ -379,6 +379,46 @@ describe('BETWEEN: "What happens between these?"', () => {
         const otherBook = (await createBook(ctx, { title: 'Another' })).id;
         const foreign = await createElement(ctx, otherBook, { kind: 'PLOT_BEAT', name: 'Elsewhere' });
         expect((await refusal(start(first.id, foreign.id))).status).toBe(404);
+    });
+});
+
+describe('a link between two new entries, one of them rejected', () => {
+    it('is END_GONE whichever end is still to be accepted, and the end named first is the gone one', async () => {
+        const { ctx, bookId } = await book();
+        const brannoc = await createElement(ctx, bookId, { kind: 'CHARACTER', name: 'Brannoc Weir', fields: [{ key: 'role', value: 'A ferry keeper in a marsh town.' }] });
+        const words = 'Ilse Varga loves Oren Pell.';
+        const reconciler = scripted((f) => {
+            const a = f.answers.find((x) => x.status === 'ANSWERED')!;
+            return {
+                operations: [],
+                newElements: [
+                    { kind: 'CHARACTER', name: 'Ilse Varga', summary: null, fillsSlot: false, cites: [a.answerId] },
+                    { kind: 'CHARACTER', name: 'Oren Pell', summary: null, fillsSlot: false, cites: [a.answerId] },
+                ],
+                newRelations: [{ fromElementId: 'new.1', toElementId: 'new.2', type: 'loves', note: words, fields: [], cites: [a.answerId] }],
+            };
+        });
+        const { sessionId } = await seedReconciledRound(ctx, bookId, brannoc.id, { reconciler }, () => words);
+        const review = await getSessionReview(ctx, bookId, sessionId);
+        const ilse = review.newElements.find((e) => e.name === 'Ilse Varga')!;
+        const oren = review.newElements.find((e) => e.name === 'Oren Pell')!;
+        expect(review.newRelations).toHaveLength(1);
+        const linkId = review.newRelations[0].id;
+        // Both still to be accepted: the link waits for its first end.
+        expect((await refusal(acceptProposal(ctx, bookId, sessionId, linkId, {}))).details).toMatchObject({ reason: 'END_NOT_CREATED', proposalId: ilse.id });
+
+        // Its to-end rejected, its from-end still pending: the link can never be accepted, so it is END_GONE, not
+        // "accept Ilse first" (accepting Ilse would only meet END_GONE).
+        await rejectProposal(ctx, bookId, sessionId, oren.id);
+        const after = (await getSessionReview(ctx, bookId, sessionId)).newRelations[0];
+        expect(after.from).toMatchObject({ proposalId: ilse.id, exists: false });
+        expect(after.to).toMatchObject({ proposalId: null, exists: false });
+        expect((await refusal(acceptProposal(ctx, bookId, sessionId, linkId, {}))).details.reason).toBe('END_GONE');
+
+        // Ilse accepted: still END_GONE, and nothing was created for the link.
+        await acceptProposal(ctx, bookId, sessionId, ilse.id, {});
+        expect((await refusal(acceptProposal(ctx, bookId, sessionId, linkId, {}))).details.reason).toBe('END_GONE');
+        expect(await prisma.bibleRelation.count({ where: { bookId } })).toBe(0);
     });
 });
 

@@ -14,7 +14,9 @@
  * is one refused suggestion.
  *
  * A token that still holds `://` once the schemed URLs are read is an address
- * too (`unreadSchemedUrl`): prefixing a bogus scheme never hides one.
+ * too (`unreadSchemedUrl`), and so is a host behind a scheme with a single
+ * colon (`https:attacker.example`, `ftp:/host`, `https:\\host`, `x:host`):
+ * prefixing a bogus scheme never hides one.
  *
  * No regular expression here nests a quantifier: a token is split on
  * whitespace, trimmed character by character, and its host split on dots.
@@ -74,10 +76,35 @@ function unreadSchemedUrl(token: string): boolean {
     return last >= 0 && bareHost(t.slice(last + 3)) !== null;
 }
 
-/** The host a bare-domain token names (after any `user@`, before any path, port, query or fragment), or null. */
+/**
+ * A scheme and its single colon at the start of a token, with any slashes or backslashes after it (`https:`, `ftp:/`,
+ * `https:\\`, `x:`). A browser reads `https:attacker.example/collect`, `https:/…` and `https:\\…` as the host
+ * `attacker.example`; a person reads the host in `x:attacker.example` too. Bounded like `SCHEMED_URL`'s scheme, so the
+ * pattern nests no quantifier.
+ */
+const LEADING_SCHEME = /^[a-z][a-z0-9+.-]{0,31}:[/\\]*/i;
+
+/**
+ * The host a bare-domain token names (after any `user@`, before any path, port, query or fragment), or null. The token
+ * as written is judged first, so `attacker.example:8080/collect` keeps its port reading; only when it names no host is
+ * a leading scheme and colon taken off and the rest judged again (`LEADING_SCHEME`, as often as one leads), so a scheme
+ * written with one colon hides no host, while `10:30`, `5:30pm` and `Note:file.txt` stay no address.
+ */
 function bareHost(token: string): string | null {
     let t = trim(token);
     if (t === '' || t.includes('://')) return null;
+    for (;;) {
+        const host = hostOf(t);
+        if (host !== null) return host;
+        const scheme = LEADING_SCHEME.exec(t);
+        if (scheme === null) return null;
+        t = trim(t.slice(scheme[0].length));
+    }
+}
+
+/** The host a token names as written (after any `user@`, before any path, port, query or fragment), or null. */
+function hostOf(token: string): string | null {
+    let t = token;
     const at = t.lastIndexOf('@');
     if (at >= 0) t = t.slice(at + 1);
     let cut = t.length;

@@ -321,6 +321,21 @@ describe('relation proposals (Phase 3.3, D24)', () => {
         expect(requests.find((r) => r.method === 'POST')!.body).toEqual({ baseVersion: 0 });
     });
 
+    it('a link between two new entries, one rejected and one still pending, says it cannot be accepted, not which to accept first', () => {
+        mockFetch({});
+        // Its from-end still waits for its own acceptance; its to-end was rejected (no proposal to accept first).
+        const stuck = link({
+            from: { elementId: null, proposalId: 'p-new', name: 'Ilse', kind: 'CHARACTER', exists: false },
+            to: { elementId: null, proposalId: null, name: 'Oren', kind: 'CHARACTER', exists: false },
+        });
+        renderReview(review({ fields: [], newElements: [], newRelations: [stuck] }));
+        const proposed = screen.getByTestId('new-relation-proposal');
+        expect(within(proposed).getByTestId('relation-waits')).toHaveTextContent('An entry this link joins was not created, so it cannot be accepted. Reject it.');
+        expect(within(proposed).getByTestId('relation-waits')).not.toHaveTextContent('first');
+        expect(within(proposed).getByRole('button', { name: 'Accept the relation Ilse loves Oren' })).toBeDisabled();
+        expect(within(proposed).getByRole('button', { name: 'Reject the relation Ilse loves Oren' })).toBeEnabled();
+    });
+
     it('a link whose ends exist is accepted with no version (a new relation has none yet)', async () => {
         const ready = link({ to: { elementId: 'e3', proposalId: 'p-new', name: 'Ilse', kind: 'CHARACTER', exists: true } });
         const { requests } = mockFetch({

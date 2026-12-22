@@ -1036,8 +1036,9 @@ async function acceptSceneCardField(db: PrismaTx, ctx: WorkspaceRequestContext, 
  * Accept a NEW_RELATION proposal (Phase 3.3): each end resolved (an element of
  * the book; or a NEW_ELEMENT proposal of the session, which must have been
  * accepted first — 409 END_NOT_CREATED — and whose element must still be
- * there — 409 END_GONE), then the relation created through the one create path
- * with its note and fields, its first version INTERVIEW naming the answers.
+ * there — 409 END_GONE; an end gone refuses before one still to accept), then
+ * the relation created through the one create path with its note and
+ * fields, its first version INTERVIEW naming the answers.
  * Accepted as proposed: its fields are edited afterwards, like any relation's.
  */
 async function acceptNewRelation(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, sessionId: string, proposalId: string, input: AcceptProposalInput): Promise<DecisionResult> {
@@ -1047,16 +1048,22 @@ async function acceptNewRelation(db: PrismaTx, ctx: WorkspaceRequestContext, boo
         throw new ValidationError('A proposed relation is accepted as proposed; edit its fields afterwards.', { reason: 'EDIT_NOT_ALLOWED' });
     }
     const proposedEnds = await EnrichmentProposalRepository.listEnds(db, ctx.workspaceId, sessionId, [p.newFromProposalId, p.newToProposalId].filter((x): x is string => x !== null));
-    const endOf = async (elementId: string | null, endProposalId: string | null): Promise<string> => {
-        if (elementId) return elementId;
+    // Both ends are judged before either refuses, and an end that can no longer be created refuses first: a link between
+    // two new entries, one rejected and one still pending, is END_GONE whichever end it names first (accepting the
+    // pending one would still leave it unacceptable), never END_NOT_CREATED.
+    type EndState = { elementId: string } | { gone: string } | { waitsFor: string };
+    const stateOf = async (elementId: string | null, endProposalId: string | null): Promise<EndState> => {
+        if (elementId) return { elementId };
         const end = proposedEnds.find((e) => e.id === endProposalId);
-        if (!end || end.status === 'REJECTED' || end.status === 'SUPERSEDED') throw new ConflictError('An element this relation joins was not created.', { reason: 'END_GONE' });
-        if (end.status === 'PENDING' || !end.createdElementId) throw new ConflictError('Accept the new element this relation joins first.', { reason: 'END_NOT_CREATED', proposalId: end.id });
-        if (!(await BibleElementRepository.find(db, ctx.workspaceId, bookId, end.createdElementId))) throw new ConflictError('An element this relation joins has been deleted.', { reason: 'END_GONE' });
-        return end.createdElementId;
+        if (!end || end.status === 'REJECTED' || end.status === 'SUPERSEDED') return { gone: 'An element this relation joins was not created.' };
+        if (end.status === 'PENDING' || !end.createdElementId) return { waitsFor: end.id };
+        if (!(await BibleElementRepository.find(db, ctx.workspaceId, bookId, end.createdElementId))) return { gone: 'An element this relation joins has been deleted.' };
+        return { elementId: end.createdElementId };
     };
-    const from = await endOf(p.newFromElementId, p.newFromProposalId);
-    const to = await endOf(p.newToElementId, p.newToProposalId);
+    const ends = [await stateOf(p.newFromElementId, p.newFromProposalId), await stateOf(p.newToElementId, p.newToProposalId)];
+    for (const e of ends) if ('gone' in e) throw new ConflictError(e.gone, { reason: 'END_GONE' });
+    for (const e of ends) if ('waitsFor' in e) throw new ConflictError('Accept the new element this relation joins first.', { reason: 'END_NOT_CREATED', proposalId: e.waitsFor });
+    const [from, to] = ends.map((e) => (e as { elementId: string }).elementId);
     const decoded = decodeNewRelation(p.proposedValue);
     const answerIds = citationIds(p);
     // AUDIT LAST: the create's audit row waits until the proposal is decided. Written first, it held the audit lock

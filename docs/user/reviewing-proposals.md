@@ -19,7 +19,8 @@ Proposals come in four groups:
   one creates the entry. A new plot beat from **What happens between…** is placed between the two beats it was asked
   about; if the story order has changed since, you choose where it goes.
 - **Relation changes**: what a link between two entries holds.
-- **New relations**: links your answers state. A link to a new entry waits until you accept that entry.
+- **New relations**: links your answers state. A link to a new entry waits until you accept that entry. If an entry
+  it joins was rejected, or deleted since, the link can no longer be accepted, and says so: reject it.
 
 ## Deciding
 
@@ -27,8 +28,9 @@ Proposals come in four groups:
   shows it.
 - **Edit, then accept** lets you change the wording first; your version is what is saved.
 - **Reject** changes nothing.
-- **Accept all … additions to empty fields** accepts every addition to a field that is still empty, in one step. Updates,
-  removals, new entries and anything flagged are always decided one by one.
+- **Accept all … additions to empty fields** accepts every addition to a field that is still empty, in one step. When two
+  proposals add to the same field, decide them one by one: neither is part of the step. Updates, removals, new entries
+  and anything flagged are always decided one by one.
 
 If the entry changed after the proposal was made, Inkquisitor says so and shows its value now, so you can decide
 against what the entry says today.
@@ -45,7 +47,8 @@ Some proposals carry a flag:
 ## If a round was not reconciled
 
 A round whose proposals could not be made (the model took too long, the month's AI allowance was used up, or the
-service was unavailable) says so on the review page. **Try again** reconciles it again; your answers are kept.
+service was unavailable) says so on the review page. So does a round whose reconcile step did not start at all. **Try
+again** reconciles it again; your answers are kept.
 
 ## Who can decide
 
