@@ -62,9 +62,9 @@ counts.
   [Continuity](continuity.md).
 - **History**: the scene's saved versions. A version is kept when you pause or leave the scene, and at least every half
   hour while you write. **Restore** brings an old one back as a new version. While a restore is under way the editor
-  takes no typing, and a restore is refused while text you typed has not been saved. If the page cannot show the
-  restored version, it says so and offers **Show the restored text**: until you choose it, nothing you type is saved
-  over the restore.
+  takes no typing. What you typed is saved first; if it cannot be saved, the restore is refused until it is (**Retry**)
+  or you reload. If the page cannot show the restored version, it says so and offers **Show the restored text**: until
+  you choose it, nothing you type is saved over the restore.
 
 ## Prose notes
 

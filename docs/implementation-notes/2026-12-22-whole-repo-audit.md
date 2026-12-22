@@ -58,19 +58,27 @@ it in line with its own change when it lands (the special-scheme sentence, the c
 admission, the guard's views and `GUARD_RULES_VERSION`). The findings, the verifiers' notes and the owner's answers were working files of the
 session and are not committed; this note is their record.
 
-Three themes ran through most groups:
+Three themes ran through most groups, each fixed in more than one way:
 
-- **Work done before its bound.** Several paths decrypted, parsed, priced, rendered or matched the whole of what
-  they were given before checking its size: the bible export and share links, the freeform sanitiser, the DOCX and
-  PDF readers, source pricing, the guard's matchers, HTML nesting. The fix in each case was to measure first, in SQL
-  or by the stored size, and to refuse by name before the work.
+- **Work done before its bound.** Several paths decrypted, parsed, priced, rendered or matched the whole of what they
+  were given before checking its size. The fixes differ by case. The bible export is measured by stored size in SQL
+  and refused by name (`EXPORT_TOO_LARGE`, `BIBLE_TOO_LARGE`) before anything is decrypted; a share link measures the
+  stored bytes of the fields first, decrypts at most its bound and names the cut. The freeform sanitiser's parse work
+  and HTML nesting are counted first and refused by name. The DOCX and PDF readers are admitted and pooled within the
+  web container's memory (`SOURCE_READER_BUSY` past it), the DTD scan was made linear, and no archive is rebuilt for a
+  DOCX any more: mammoth reads the checked entries, moved to its worker. Source pricing moved out of the upload's
+  transaction: each chunk's share is priced once and stored, and a dispatch prices from the stored shares. The guard's
+  matchers were made linear and given no cap (owner decision 2).
 - **A pool, a slot or a lock held by one party.** One workspace could fill every worker slot, the export queue, a
-  connection pool through an authorization denial, or a process's parse workers. Each now has a per-workspace or
-  per-process bound, counted where a collaborator's narrowed view cannot under-count it (a SECURITY DEFINER function
-  for a workspace-wide count).
+  connection pool through an authorization denial, or a process's parse workers. The worker slots, the export queue
+  and the parse workers now each have a per-workspace or per-process bound, a workspace-wide one counted where a
+  collaborator's narrowed view cannot under-count it (a SECURITY DEFINER function). The pool needed no bound: the
+  denial is now recorded after the transaction rolls back, so it never waits for a second connection (A-120).
 - **A collaborator reaching the workspace's own data.** Series facts, the author bio in a stored export, and series
-  source questions reached people the spec says may not have them. Each now asks `workspace.shared` at the point of
-  use.
+  source questions reached people the spec says may not have them. A series fact is now decided only by a full member
+  (`workspace.shared`), from the Facts page or the member's own interview answer. A stored bible export never carries
+  the bio, and one built before is served without it to a viewer without `workspace.shared`. A series source
+  question's text is withheld from a reader without `series.view`, and answering one needs `workspace.shared`.
 
 ## Files
 
@@ -139,7 +147,8 @@ The main trade-offs:
   readers' memory is held to the container's limit by the admission, the pools and the gate instead.
 - **The guard reads three views.** A decode that could hide a match was replaced by matching over several views of
   the text, so decoding only adds matches. The cost is up to three passes per rule, each linear.
-- **Purges drain by cursor and time.** A fixed daily batch could leave deleted data past its promised window. A run
-  now sweeps every due row within a time budget and continues from its cursor, so the window holds at any volume.
+- **Purges drain by cursor and time.** A fixed daily batch could leave deleted data past its promised window. Each
+  daily run now drains due rows until its time budget is spent, and the next day's run continues from its cursor. A
+  backlog larger than one run's budget still takes as many days as it needs; nothing runs again sooner.
 - **The deploy records before it rolls.** A failure after the roll then leaves a record that names what runs, and a
   rollback goes one release back, not two. The rollback itself records only after its roll is up.

@@ -834,7 +834,7 @@ The whole-repository audit (2026-12-22; `docs/implementation-notes/2026-12-22-wh
 ```
 src/env-schema.ts            → serverEnvSchema (no side effects): what src/env.ts hands createEnv and the launch checklist judges with
 src/lib/security/same-origin.ts → the cross-origin check on every state-changing route (CROSS_ORIGIN_REFUSED)
-src/lib/security/html-nesting.ts → HTML_NESTING_MAX, counted with htmlparser2's own tokenizer before any HTML is parsed
+src/lib/security/html-nesting.ts → HTML_NESTING_MAX, counted with htmlparser2's own parser, stopped at the bound, before the guarded parse
 src/lib/ai/prompt-frame.ts   → promptFrameHash: the request frame every call carries, pinned beside the records' content hashes
 src/lib/sources/upload-admission.ts → withSourceUpload: the only way a route reads a file to be read (per workspace, per process, bytes)
 src/lib/sources/chunk-share-version.ts → CHUNK_SHARE_VERSION, the version a stored chunk share was priced under
@@ -3050,8 +3050,10 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   time, until nothing is due or its budget is spent (`SCENE_PURGE_LEVEL_BUDGET_MS`,
   10 minutes for each of scenes, chapters and parts;
   `WORKSPACE_PURGE_RUN_BUDGET_MS`, 30 minutes); a row that fails is tried once a
-  run and passed, a run cut short continues from its cursor, and `more` means the
-  budget ran out with rows still due (the batch constants are page sizes). The
+  run and passed, a run cut short is continued by the next DAILY run from its
+  cursor (nothing runs it again sooner, so a backlog past one run's budget takes
+  that many days), and `more` means the budget ran out with rows still due (the
+  batch constants are page sizes). The
   manuscript purge locks the export versions it deletes `FOR UPDATE` and asks
   their holds again, so a version a build re-holds meanwhile is kept and its
   files are not made due. THE WORKSPACE: an OWNER's `requestWorkspaceDeletion`
@@ -3582,10 +3584,11 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   never logged, NEVER SENT TO A MODEL (`tests/guards/comments-stay-off-the-model-path.test.ts`: no model module reaches
   the comments usecase, nothing a model module reaches reads a comment, and no model module names the editor queue; a
   Prisma `include` / `select` through a relation to a comment table counts, as a literal shape or a value the scanner
-  cannot see into outside a filter, a write or a Zod schema, as does the fluent `….comments()` inline or on a query a
-  declaration, an assignment or an alias stores, and a relation name two models share is judged by the query's model;
-  the guard reads exactly the forms its header lists, so a form it does not follow is a gap to close in the guard,
-  never a covered case);
+  cannot see into outside a filter, a write or a Zod schema, as does the fluent `….comments()` on a query called
+  inline or stored by a plain declaration, an assignment or an alias (a query chosen by a conditional or `??`, inline
+  or stored, is not yet followed: a gap to close in the guard), and a relation name two models share is judged by the
+  query's model; the guard reads exactly the forms its header lists, so a form it does not follow is a gap to close in
+  the guard, never a covered case);
   `comments.view` / `.write` / `.resolve` / `.moderate` (the last the workspace OWNER's alone, never an EDITOR or any
   collaborator kind). EDITS are the writer's alone, the OWNER's included; a comment is DELETED by its writer or by the
   workspace OWNER (owner decision 1, 2026-12-22), through the undo toast, the comment hidden while the toast is open on
