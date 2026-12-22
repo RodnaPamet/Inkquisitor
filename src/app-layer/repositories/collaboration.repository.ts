@@ -247,23 +247,24 @@ export const CommentRepository = {
     },
 
     /**
-     * Each thread's NEWEST `perThread` comments, returned oldest first (the caller asks one more than it shows, to say a
-     * thread was cut). Read PER THREAD — one probe of the (workspaceId, threadId, createdAt) index each, through
-     * `LATERAL` — so a long thread can never use up the other threads' share of one shared take (the audit's A-6 and
-     * A-7: one flooded thread left every other thread empty and was read whole), and the newest reply is always among
-     * those read. The ids are picked first (no encrypted column), then those rows are read for the encryption extension
-     * to decrypt.
+     * Each named thread's NEWEST `take` comments, returned oldest first (the caller asks one more than it shows, to say a
+     * thread was cut, and chooses each `take` from the listing's budget: `commentShares`). Read PER THREAD — one probe of
+     * the (workspaceId, threadId, createdAt) index each, through `LATERAL`, each with its own limit — so a long thread can
+     * never use up the other threads' share of one shared take (the audit's A-6), and no thread is read past what the
+     * listing gives it, whatever it holds (A-7). The ids are picked first (no encrypted column), then those rows are read
+     * for the encryption extension to decrypt.
      */
-    async listComments(db: Db, workspaceId: string, threadIds: readonly string[], perThread: number) {
-        if (threadIds.length === 0) return [];
+    async listComments(db: Db, workspaceId: string, reads: ReadonlyArray<{ threadId: string; take: number }>) {
+        const wanted = reads.filter((r) => r.take > 0);
+        if (wanted.length === 0) return [];
         const picked = await db.$queryRaw<Array<{ id: string }>>`
             SELECT c."id" AS "id"
-            FROM unnest(${[...threadIds]}::text[]) AS t("id")
+            FROM unnest(${wanted.map((r) => r.threadId)}::text[], ${wanted.map((r) => Math.floor(r.take))}::int[]) AS t("id", "take")
             CROSS JOIN LATERAL (
                 SELECT x."id" FROM "Comment" x
                 WHERE x."workspaceId" = ${workspaceId} AND x."threadId" = t."id"
                 ORDER BY x."createdAt" DESC, x."id" DESC
-                LIMIT ${perThread}
+                LIMIT t."take"
             ) c`;
         if (picked.length === 0) return [];
         return db.comment.findMany({

@@ -17,9 +17,12 @@
  * WRITABILITY (the 7.1 review, #97): every comment write runs through the book's writability seam, so a book
  * read-only on the plan and the read-only sample book take no comment (conservative; an owner question). Reads stay.
  *
- * Every list is bounded and says when it was cut (`truncated`): a thread shows its NEWEST `COMMENTS_PER_THREAD_MAX`
- * comments, read per thread (`CommentRepository.listComments`), so no thread's length takes another's comments away
- * and a reply just posted is always shown. Audit rows carry ids and codes only.
+ * Every list is bounded and says when it was cut (`truncated`): a thread shows its NEWEST comments, read per thread
+ * (`CommentRepository.listComments`), so no thread's length takes another's comments away and a reply just posted is
+ * always shown. A LISTING HAS ONE BUDGET (the audit's A-7): its threads share `COMMENTS_PER_LISTING_MAX` comments
+ * (`commentShares`), so a page of long threads reads and decrypts no more than a page of short ones, each thread cut to
+ * its newest saying so. A THREAD HOLDS AT MOST `COMMENTS_PER_THREAD_MAX`: a reply past it is refused (409 `THREAD_FULL`,
+ * counted under the thread's row lock), so a new thread is shown whole on its own. Audit rows carry ids and codes only.
  *
  * A REPLY AND A DELETION ARE SERIALISED ON THE THREAD'S ROW (the audit's A-8): `addComment` locks it before it writes
  * the reply and `deleteComment` before it deletes the comment, so the last comment's deletion never takes a reply
@@ -34,9 +37,17 @@ import { logEvent } from '@/app-layer/events/audit';
 import { assertPermission, denyPermission } from '@/app-layer/policies/permission.policy';
 import { CommentRepository, type CommentSubjectColumn } from '@/app-layer/repositories/collaboration.repository';
 import { commentBodyTooLong, sanitiseCommentBody } from '@/lib/collaboration/storage';
-import { COMMENT_BODY_MAX, COMMENTS_PER_THREAD_MAX, THREADS_PER_BOOK_LIST_MAX, THREADS_PER_SUBJECT_MAX, type CommentSubjectType } from '@/lib/collaboration/vocabulary';
+import { commentShares } from '@/lib/collaboration/comment-shares';
+import {
+    COMMENT_BODY_MAX,
+    COMMENTS_PER_LISTING_MAX,
+    COMMENTS_PER_THREAD_MAX,
+    THREADS_PER_BOOK_LIST_MAX,
+    THREADS_PER_SUBJECT_MAX,
+    type CommentSubjectType,
+} from '@/lib/collaboration/vocabulary';
 import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
-import { NotFoundError, ValidationError } from '@/lib/errors/types';
+import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors/types';
 import { requireBook } from './bible-common';
 import { requireWritableBook } from './book-writability';
 import { notifyCommentInTx } from './notification-comments';
@@ -71,7 +82,7 @@ export interface ThreadView {
     lastActivityAt: string;
     commentCount: number;
     comments: CommentView[];
-    /** The thread holds more comments than were read. */
+    /** The thread holds more comments than are shown; its oldest are left out. */
     truncated: boolean;
 }
 
@@ -90,13 +101,18 @@ function commentView(ctx: WorkspaceRequestContext, c: CommentRow): CommentView {
 }
 
 async function threadViews(db: PrismaTx, ctx: WorkspaceRequestContext, threads: readonly ThreadRow[]): Promise<ThreadView[]> {
-    // Each thread's newest COMMENTS_PER_THREAD_MAX + 1, read per thread, oldest first: one more than is shown says the
-    // thread was cut, and the one left out is its oldest ("Only the newest are shown").
+    // The listing's ONE budget shared over its threads by what each holds (A-7), then each thread's newest share + 1,
+    // read per thread, oldest first: one more than is shown says the thread was cut, and those left out are its oldest
+    // ("Only the newest are shown"). The counts only divide the budget; whether a thread was cut is what was read.
+    const shares = commentShares(
+        threads.map((t) => t._count.comments),
+        COMMENTS_PER_THREAD_MAX,
+        COMMENTS_PER_LISTING_MAX,
+    );
     const comments = await CommentRepository.listComments(
         db,
         ctx.workspaceId,
-        threads.map((t) => t.id),
-        COMMENTS_PER_THREAD_MAX + 1,
+        threads.map((t, i) => ({ threadId: t.id, take: shares[i] + 1 })),
     );
     const byThread = new Map<string, CommentRow[]>();
     for (const c of comments) {
@@ -104,9 +120,10 @@ async function threadViews(db: PrismaTx, ctx: WorkspaceRequestContext, threads: 
         if (list) list.push(c);
         else byThread.set(c.threadId, [c]);
     }
-    return threads.map((t) => {
+    return threads.map((t, i) => {
         const read = byThread.get(t.id) ?? [];
-        const cut = read.length > COMMENTS_PER_THREAD_MAX;
+        const share = shares[i];
+        const cut = read.length > share;
         return {
             id: t.id,
             subject: subjectOf(t),
@@ -114,7 +131,7 @@ async function threadViews(db: PrismaTx, ctx: WorkspaceRequestContext, threads: 
             createdAt: t.createdAt.toISOString(),
             lastActivityAt: t.lastActivityAt.toISOString(),
             commentCount: t._count.comments,
-            comments: (cut ? read.slice(read.length - COMMENTS_PER_THREAD_MAX) : read).map((c) => commentView(ctx, c)),
+            comments: (cut ? read.slice(read.length - share) : read).map((c) => commentView(ctx, c)),
             truncated: cut,
         };
     });
@@ -170,7 +187,7 @@ async function requireThread(db: PrismaTx, ctx: WorkspaceRequestContext, bookId:
     return thread;
 }
 
-/** Reply to a thread; a reply to a resolved thread reopens it. */
+/** Reply to a thread; a reply to a resolved thread reopens it, and a thread that is full refuses one (409 `THREAD_FULL`). */
 export async function addComment(ctx: WorkspaceRequestContext, bookId: string, threadId: string, rawBody: string): Promise<ThreadView> {
     await assertPermission(ctx, 'comments.write');
     const body = storedBody(rawBody);
@@ -181,6 +198,10 @@ export async function addComment(ctx: WorkspaceRequestContext, bookId: string, t
         // taken the thread (then this is the 404 below, never a foreign-key failure).
         if (!(await CommentRepository.lockThreadForReply(db, ctx.workspaceId, bookId, threadId))) throw new NotFoundError('Thread not found.');
         const thread = await requireThread(db, ctx, bookId, threadId);
+        // Counted after the lock, so every reply that held it before is in the count (A-7): a thread never passes its cap.
+        if (thread._count.comments >= COMMENTS_PER_THREAD_MAX) {
+            throw new ConflictError('This thread is full. Start a new thread to go on.', { reason: 'THREAD_FULL', max: COMMENTS_PER_THREAD_MAX });
+        }
         const comment = await CommentRepository.createComment(db, { workspaceId: ctx.workspaceId, bookId, threadId, authorId: ctx.userId, body });
         await CommentRepository.touchThread(db, ctx.workspaceId, threadId, new Date(), thread.resolvedAt !== null);
         await notifyCommentInTx(db, ctx, reach, { threadId, commentId: comment.id });

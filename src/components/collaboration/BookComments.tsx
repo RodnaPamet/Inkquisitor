@@ -11,7 +11,7 @@ import { toast } from 'sonner';
 import { Card } from '@/components/ui/card';
 import { useToastWithUndo } from '@/components/ui/hooks';
 import { StatusBadge } from '@/components/ui/status-badge';
-import { bibleFetch } from '@/lib/bible/api-client';
+import { bibleFetch, reasonOf } from '@/lib/bible/api-client';
 import { APP_ROUTES } from '@/lib/app-routes';
 import { COLLAB_API, type ThreadView } from '@/lib/collaboration/api-client';
 import { ThreadCard } from './CommentsPanel';
@@ -49,8 +49,8 @@ export function BookComments({ workspaceSlug, bookId, initial, canWrite, canReso
             await run();
             ok = true;
             await reload();
-        } catch {
-            if (!ok) toast.error(t('failed'));
+        } catch (err) {
+            if (!ok) toast.error(reasonOf(err) === 'THREAD_FULL' ? t('reasons.THREAD_FULL') : t('failed'));
         }
         setBusy(false);
         return ok;

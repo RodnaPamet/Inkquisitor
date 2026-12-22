@@ -89,9 +89,20 @@ export type CommentSubjectType = (typeof COMMENT_SUBJECT_TYPES)[number];
 export const COMMENT_BODY_MAX = 4000;
 /** Threads a subject's panel reads at once (newest activity first; one more read to say it was cut). */
 export const THREADS_PER_SUBJECT_MAX = 50;
+/**
+ * The comments a thread holds: a reply to a thread that holds this many is refused (409 `THREAD_FULL`, start a new
+ * thread; the audit's A-7), and a thread shows at most its newest this many (one written before the cap may hold more).
+ */
 export const COMMENTS_PER_THREAD_MAX = 200;
 /** Threads listed on the book's comments page. */
 export const THREADS_PER_BOOK_LIST_MAX = 100;
+/**
+ * The comments ONE listing reads and decrypts, across all its threads (a subject's panel, the book's comments page; the
+ * audit's A-7: a page of full threads was 20,100 rows, seconds of blocked event loop). Shared fairly
+ * (`commentShares`): every thread is shown whole while they fit, and past it the longest are cut to their newest, each
+ * saying so. One more a thread is read to say it was cut, so a listing reads at most this plus its thread count.
+ */
+export const COMMENTS_PER_LISTING_MAX = 1000;
 
 // ─── Editor questions ──────────────────────────────────────────────────────
 

@@ -17,6 +17,7 @@ jest.mock('next/navigation', () => ({
 import { SharedBook } from '@/components/collaboration/SharedBook';
 import { CommentsPanel } from '@/components/collaboration/CommentsPanel';
 import type { SharedView, ThreadView } from '@/lib/collaboration/api-client';
+import { COMMENTS_PER_THREAD_MAX } from '@/lib/collaboration/vocabulary';
 import { mockFetch } from '../helpers/bible-ui';
 
 const TOKEN = 'T'.repeat(43);
@@ -212,6 +213,45 @@ describe('the comments panel', () => {
         expect(screen.getByText('Resolved')).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Reopen' })).toBeInTheDocument();
         expect(screen.getByText('Only the newest are shown.')).toBeInTheDocument();
+    });
+
+    it('a cut thread says so above its comments, where the oldest left out would stand', () => {
+        render(<CommentsPanel workspaceSlug="ada" bookId="book_1" subject={SUBJECT} canWrite canResolve initial={{ threads: [thread({ truncated: true, commentCount: 40 })], truncated: false }} />);
+        const notice = screen.getByText('Only the newest are shown.');
+        const first = screen.getByText('Is she <older>?');
+        expect(notice.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it('a full thread offers no reply and says to start a new thread; one with room offers the reply box', () => {
+        const { unmount } = render(
+            <CommentsPanel workspaceSlug="ada" bookId="book_1" subject={SUBJECT} canWrite canResolve initial={{ threads: [thread({ commentCount: COMMENTS_PER_THREAD_MAX })], truncated: false }} />,
+        );
+        expect(screen.getByText('This thread is full. Start a new thread to go on.')).toBeInTheDocument();
+        expect(screen.queryByRole('textbox', { name: 'Reply' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Reply' })).toBeNull();
+        // Resolving stays offered: the cap is on replies only.
+        expect(screen.getByRole('button', { name: 'Resolve' })).toBeInTheDocument();
+        unmount();
+        render(
+            <CommentsPanel workspaceSlug="ada" bookId="book_1" subject={SUBJECT} canWrite canResolve initial={{ threads: [thread({ commentCount: COMMENTS_PER_THREAD_MAX - 1 })], truncated: false }} />,
+        );
+        expect(screen.getByRole('textbox', { name: 'Reply' })).toBeInTheDocument();
+        expect(screen.queryByText('This thread is full. Start a new thread to go on.')).toBeNull();
+    });
+
+    it('a reply refused because the thread filled meanwhile is worded from its reason', async () => {
+        mockFetch({
+            'POST /api/w/ada/books/book_1/comments/threads/th_1': { status: 409, json: { error: { code: 'CONFLICT', message: 'full', details: { reason: 'THREAD_FULL', max: COMMENTS_PER_THREAD_MAX } } } },
+        });
+        render(
+            <>
+                <CommentsPanel workspaceSlug="ada" bookId="book_1" subject={SUBJECT} canWrite canResolve={false} initial={{ threads: [thread()], truncated: false }} />
+                <Toaster />
+            </>,
+        );
+        fireEvent.change(screen.getByRole('textbox', { name: 'Reply' }), { target: { value: 'One more.' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Reply' }));
+        expect(await screen.findByText('This thread is full. Start a new thread to go on.')).toBeInTheDocument();
     });
 });
 

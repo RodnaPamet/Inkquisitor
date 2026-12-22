@@ -63,6 +63,9 @@ scene and its threads go too. They are in the workspace's full export.
 
 A book that is read-only (the sample book, or a book past your plan's book limit) takes no new comments.
 
+A thread holds up to 200 comments; when one is full, start a new thread to go on. A page with a great many comments
+shows each thread's newest and says "Only the newest are shown"; a short thread is always shown whole.
+
 ## Editor questions
 
 On an interview's page, an editor or a co-author can write their own question about one of the interview's entries and

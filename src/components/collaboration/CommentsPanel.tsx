@@ -17,9 +17,9 @@ import { useToastWithUndo } from '@/components/ui/hooks';
 import { formatDateTime } from '@inkquisitor/ui/lib/format-date';
 import { bibleFetch, reasonOf } from '@/lib/bible/api-client';
 import { COLLAB_API, type ThreadView } from '@/lib/collaboration/api-client';
-import { COMMENT_BODY_MAX, type CommentSubjectType } from '@/lib/collaboration/vocabulary';
+import { COMMENT_BODY_MAX, COMMENTS_PER_THREAD_MAX, type CommentSubjectType } from '@/lib/collaboration/vocabulary';
 
-const KNOWN_REASONS = ['COMMENT_EMPTY', 'COMMENT_TOO_LONG', 'BOOK_READ_ONLY_ON_PLAN', 'SAMPLE_BOOK_READ_ONLY'];
+const KNOWN_REASONS = ['COMMENT_EMPTY', 'COMMENT_TOO_LONG', 'THREAD_FULL', 'BOOK_READ_ONLY_ON_PLAN', 'SAMPLE_BOOK_READ_ONLY'];
 
 export interface CommentsPanelProps {
     workspaceSlug: string;
@@ -167,9 +167,13 @@ export function ThreadCard({ thread, canWrite, canResolve, busy, onReply, onReso
     const t = useTranslations('collaboration.comments');
     const [reply, setReply] = useState('');
     const [editing, setEditing] = useState<{ id: string; body: string } | null>(null);
+    // A thread at its cap takes no reply (the server refuses one, THREAD_FULL): say so in place of the reply box.
+    const full = thread.commentCount >= COMMENTS_PER_THREAD_MAX;
     return (
         <article className="space-y-tight rounded-md border border-border-subtle p-3" data-testid={`thread-${thread.id}`} data-resolved={thread.resolved ? 'true' : undefined}>
             {thread.resolved ? <StatusBadge variant="neutral">{t('resolved')}</StatusBadge> : null}
+            {/* The comments left out are the thread's oldest, so the notice stands where they would. */}
+            {thread.truncated ? <p className="text-xs text-content-muted">{t('truncated')}</p> : null}
             <ol className="space-y-tight">
                 {thread.comments.map((c) => (
                     <li key={c.id} className="space-y-tight" data-testid={`comment-${c.id}`}>
@@ -210,9 +214,9 @@ export function ThreadCard({ thread, canWrite, canResolve, busy, onReply, onReso
                     </li>
                 ))}
             </ol>
-            {thread.truncated ? <p className="text-xs text-content-muted">{t('truncated')}</p> : null}
             <div className="flex flex-wrap items-end gap-tight">
-                {canWrite ? (
+                {canWrite && full ? <p className="text-xs text-content-muted">{t('full')}</p> : null}
+                {canWrite && !full ? (
                     <>
                         <Textarea aria-label={t('reply')} value={reply} rows={2} maxLength={COMMENT_BODY_MAX} placeholder={t('placeholder')} onChange={(e) => setReply(e.target.value)} />
                         <Button size="sm" variant="secondary" disabled={busy || reply.trim() === ''} onClick={() => void onReply(reply).then((ok) => ok && setReply(''))}>

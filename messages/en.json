@@ -3789,6 +3789,7 @@
             "you": "You",
             "readOnly": "Comments are read only here.",
             "truncated": "Only the newest are shown.",
+            "full": "This thread is full. Start a new thread to go on.",
             "count": "{count, plural, one {# comment} other {# comments}}",
             "subject": {
                 "ELEMENT": "Bible entry",
@@ -3802,7 +3803,8 @@
                 "COMMENT_EMPTY": "Write a comment first.",
                 "COMMENT_TOO_LONG": "That comment is too long.",
                 "BOOK_READ_ONLY_ON_PLAN": "This book is read-only on your plan.",
-                "SAMPLE_BOOK_READ_ONLY": "The sample book is read-only."
+                "SAMPLE_BOOK_READ_ONLY": "The sample book is read-only.",
+                "THREAD_FULL": "This thread is full. Start a new thread to go on."
             }
         },
         "editorQuestions": {
