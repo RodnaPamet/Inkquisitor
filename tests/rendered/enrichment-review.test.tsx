@@ -182,6 +182,8 @@ describe('the review', () => {
         const card = document.getElementById('proposal-p-want')!;
         expect(within(card).getByTestId('proposal-flag')).toHaveTextContent('Possible instruction');
         expect(within(card).getByTestId('proposal-flag')).toHaveTextContent(/reads like an instruction to Inkquisitor/);
+        // The flag's second reason (issue #39 item 3): a proposal resting only on an answer written as a direction.
+        expect(within(card).getByTestId('proposal-flag')).toHaveTextContent(/rests only on an answer you wrote as a direction/);
         expect(within(document.getElementById('proposal-p-new')!).getByTestId('proposal-flag')).toHaveTextContent('Possible instruction');
         expect(screen.queryByRole('button', { name: /additions to empty fields/ })).toBeNull();
         expect(await axe(container)).toHaveNoViolations();

@@ -67,6 +67,8 @@ function rec(sourceId: string, chunkIndex: number, embedding: number[], text = `
 
 const DOC1 = [rec('q1', 0, [1, 0, 0, 0]), rec('q1', 1, [0.9, 0.1, 0, 0])];
 const DOC2 = [rec('q2', 0, [0, 1, 0, 0])];
+/** The population every rebuild here judges: the fixture records are questions. */
+const QUESTIONS = { sourceModels: ['Question'] } as const;
 
 async function refusal(p: Promise<unknown>): Promise<string> {
     try {
@@ -122,7 +124,7 @@ describe("a workspace never reaches another workspace's vectors", () => {
     });
 
     it("B rebuilding the revision deletes nothing of A's", async () => {
-        await repo.rebuildRevision(IN_WS, B, REV, batchesOf([rec('other', 0, [0, 0, 1, 0])]));
+        await repo.rebuildRevision(IN_WS, B, REV, batchesOf([rec('other', 0, [0, 0, 1, 0])]), QUESTIONS);
         expect(await repo.listKeys(DB, A, REV)).toHaveLength(3);
     });
 });
@@ -172,7 +174,8 @@ describe('registered source models only (#32 item 3)', () => {
         expect(await refusal(repo.deleteSource(DB, A, 'FixtureNote', 'n1'))).toBe('UNREGISTERED_SOURCE_MODEL');
         expect(await refusal(repo.listSourceKeys(DB, A, REV, 'FixtureNote', 'n1'))).toBe('UNREGISTERED_SOURCE_MODEL');
         expect(await refusal(repo.presentSources(DB, A, REV, 'FixtureNote', ['n1']))).toBe('UNREGISTERED_SOURCE_MODEL');
-        expect(await refusal(repo.rebuildRevision(IN_WS, A, REV, batchesOf([stray])))).toBe('UNREGISTERED_SOURCE_MODEL');
+        expect(await refusal(repo.rebuildRevision(IN_WS, A, REV, batchesOf([stray]), QUESTIONS))).toBe('UNREGISTERED_SOURCE_MODEL');
+        expect(await refusal(repo.rebuildRevision(IN_WS, A, REV, batchesOf([rec('q1', 0, [1, 0, 0, 0])]), { sourceModels: ['FixtureNote'] }))).toBe('UNREGISTERED_SOURCE_MODEL');
     });
 
     it('takes a model a test names in its own list, and only there', async () => {
@@ -317,20 +320,20 @@ describe('the store is rebuildable from the source rows', () => {
 
         const fresh = createVectorRepository(createInProcessVectorStore());
         const source = [DOC1[0], rec('q1', 1, [0.8, 0.2, 0, 0], 'edited'), DOC2[0]];
-        const outcome = await fresh.rebuildRevision(IN_WS, A, REV, batchesOf(source.slice(0, 2), source.slice(2)));
+        const outcome = await fresh.rebuildRevision(IN_WS, A, REV, batchesOf(source.slice(0, 2), source.slice(2)), QUESTIONS);
         expect(outcome).toMatchObject({ inserted: 3, deleted: 0, seen: 3 });
         expect(await fresh.listKeys(DB, A, REV)).toEqual(incremental);
     });
 
     it('re-running a rebuild is a no-op', async () => {
-        await repo.rebuildRevision(IN_WS, A, REV, batchesOf([...DOC1, ...DOC2]));
-        expect(await repo.rebuildRevision(IN_WS, A, REV, batchesOf([...DOC1, ...DOC2]))).toEqual({ inserted: 0, updated: 0, unchanged: 3, deleted: 0, seen: 3 });
+        await repo.rebuildRevision(IN_WS, A, REV, batchesOf([...DOC1, ...DOC2]), QUESTIONS);
+        expect(await repo.rebuildRevision(IN_WS, A, REV, batchesOf([...DOC1, ...DOC2]), QUESTIONS)).toEqual({ inserted: 0, updated: 0, unchanged: 3, deleted: 0, seen: 3 });
     });
 
     it("deletes the rows the source no longer yields, and only that revision's", async () => {
         await repo.upsert(DB, A, [...DOC1, ...DOC2]);
         await repo.upsert(DB, A, [{ ...DOC2[0], embeddingRevision: 'other@4' }]);
-        const outcome = await repo.rebuildRevision(IN_WS, A, REV, batchesOf(DOC1));
+        const outcome = await repo.rebuildRevision(IN_WS, A, REV, batchesOf(DOC1), QUESTIONS);
         expect(outcome.deleted).toBe(1);
         expect((await repo.listKeys(DB, A, REV)).map((k) => k.sourceId)).toEqual(['q1', 'q1']);
         expect(await repo.listKeys(DB, A, 'other@4')).toHaveLength(1);
@@ -342,20 +345,65 @@ describe('the store is rebuildable from the source rows', () => {
             yield [DOC1[0]];
             throw new Error('source read failed');
         }
-        await expect(repo.rebuildRevision(IN_WS, A, REV, failing)).rejects.toThrow('source read failed');
+        await expect(repo.rebuildRevision(IN_WS, A, REV, failing, QUESTIONS)).rejects.toThrow('source read failed');
         expect(await repo.listKeys(DB, A, REV)).toHaveLength(3);
     });
 
     it('an empty source is refused and erases nothing, unless the caller says there is nothing to embed', async () => {
         await repo.upsert(DB, A, DOC1);
-        expect(await refusal(repo.rebuildRevision(IN_WS, A, REV, batchesOf()))).toBe('EMPTY_REBUILD_SOURCE');
+        expect(await refusal(repo.rebuildRevision(IN_WS, A, REV, batchesOf(), QUESTIONS))).toBe('EMPTY_REBUILD_SOURCE');
         expect(await repo.listKeys(DB, A, REV)).toHaveLength(2);
-        expect((await repo.rebuildRevision(IN_WS, A, REV, batchesOf(), { allowEmpty: true })).deleted).toBe(2);
+        expect((await repo.rebuildRevision(IN_WS, A, REV, batchesOf(), { ...QUESTIONS, allowEmpty: true })).deleted).toBe(2);
         expect(await repo.listKeys(DB, A, REV)).toEqual([]);
     });
 
     it('refuses a rebuild batch of another revision', async () => {
-        expect(await refusal(repo.rebuildRevision(IN_WS, A, 'other@4', batchesOf(DOC1)))).toBe('MIXED_REVISIONS');
+        expect(await refusal(repo.rebuildRevision(IN_WS, A, 'other@4', batchesOf(DOC1), QUESTIONS))).toBe('MIXED_REVISIONS');
+    });
+});
+
+describe('a rebuild judges only the source models it names (every model files under the one revision)', () => {
+    const element = { ...rec('e1', 0, [0, 0, 1, 0]), sourceModel: 'BibleElement' };
+    const fact = { ...rec('f1', 0, [0, 0, 0, 1]), sourceModel: 'StoryFact' };
+    beforeEach(async () => {
+        await repo.upsert(DB, A, [...DOC1, ...DOC2, element, fact]);
+    });
+    const models = async () => (await repo.listKeys(DB, A, REV)).map((k) => `${k.sourceModel}:${k.sourceId}`);
+
+    it("a question rebuild deletes the questions its source no longer yields and no element's or fact's vector", async () => {
+        const outcome = await repo.rebuildRevision(IN_WS, A, REV, batchesOf(DOC1), QUESTIONS);
+        expect(outcome).toMatchObject({ unchanged: 2, deleted: 1, seen: 2 });
+        expect(await models()).toEqual(['BibleElement:e1', 'Question:q1', 'Question:q1', 'StoryFact:f1']);
+    });
+
+    it('an empty source the caller allows erases the named models only, never the whole revision', async () => {
+        const outcome = await repo.rebuildRevision(IN_WS, A, REV, batchesOf(), { ...QUESTIONS, allowEmpty: true });
+        expect(outcome.deleted).toBe(3);
+        expect(await models()).toEqual(['BibleElement:e1', 'StoryFact:f1']);
+    });
+
+    it('judges every model it names, and only those', async () => {
+        const outcome = await repo.rebuildRevision(IN_WS, A, REV, batchesOf(DOC2), { sourceModels: ['Question', 'BibleElement'] });
+        expect(outcome.deleted).toBe(3);
+        expect(await models()).toEqual(['Question:q2', 'StoryFact:f1']);
+    });
+
+    it('refuses a record of a model it does not name, and deletes nothing', async () => {
+        expect(await refusal(repo.rebuildRevision(IN_WS, A, REV, batchesOf([DOC1[0], element]), QUESTIONS))).toBe('SOURCE_MODEL_OUTSIDE_REBUILD');
+        expect(await models()).toHaveLength(5);
+    });
+
+    it('refuses a rebuild that names no population, before it reads its source', async () => {
+        let read = false;
+        const source: RebuildSource = async function* () {
+            read = true;
+            yield DOC1;
+        };
+        for (const options of [{ sourceModels: [] }, {}, undefined] as never[]) {
+            expect(await refusal(repo.rebuildRevision(IN_WS, A, REV, source, options))).toBe('INVALID_QUERY');
+        }
+        expect(read).toBe(false);
+        expect(await models()).toHaveLength(5);
     });
 });
 
@@ -367,7 +415,7 @@ describe('a rebuild never erases a write that landed while it ran', () => {
             await repo.upsert(DB, A, [ingested]);
             yield [DOC1[1]];
         }
-        const outcome = await repo.rebuildRevision(IN_WS, A, REV, source);
+        const outcome = await repo.rebuildRevision(IN_WS, A, REV, source, QUESTIONS);
         expect(outcome.deleted).toBe(0);
         expect((await repo.listKeys(DB, A, REV)).map((k) => k.sourceId)).toEqual(['q-new', 'q1', 'q1']);
     });
@@ -376,10 +424,10 @@ describe('a rebuild never erases a write that landed while it ran', () => {
         const later = rec('q-later', 0, [0, 0, 0, 1]);
         async function* outer(): AsyncGenerator<VectorRecord[]> {
             yield [DOC1[0]];
-            await repo.rebuildRevision(IN_WS, A, REV, batchesOf([DOC1[0], later]));
+            await repo.rebuildRevision(IN_WS, A, REV, batchesOf([DOC1[0], later]), QUESTIONS);
             yield [DOC1[1]];
         }
-        await repo.rebuildRevision(IN_WS, A, REV, outer);
+        await repo.rebuildRevision(IN_WS, A, REV, outer, QUESTIONS);
         expect((await repo.listKeys(DB, A, REV)).map((k) => k.sourceId)).toEqual(['q-later', 'q1', 'q1']);
     });
 
@@ -390,7 +438,7 @@ describe('a rebuild never erases a write that landed while it ran', () => {
             await repo.upsert(DB, A, [rec('q-new', 0, [0, 0, 1, 0])]);
             yield [DOC1[1]];
         }
-        const outcome = await repo.rebuildRevision(IN_WS, A, REV, source);
+        const outcome = await repo.rebuildRevision(IN_WS, A, REV, source, QUESTIONS);
         expect(outcome.deleted).toBe(1);
         expect((await repo.listKeys(DB, A, REV)).map((k) => k.sourceId)).not.toContain('q2');
     });
@@ -409,12 +457,18 @@ describe('a rebuild reads its source only after its start point (#32 item 4)', (
         };
         const seam = createVectorRepository(backend);
         // Calling the factory before the backend's start point would read the source rows too early.
-        const pending = seam.rebuildRevision(IN_WS, A, REV, () => {
-            order.push('source read');
-            return (async function* () {
-                yield DOC1;
-            })();
-        });
+        const pending = seam.rebuildRevision(
+            IN_WS,
+            A,
+            REV,
+            () => {
+                order.push('source read');
+                return (async function* () {
+                    yield DOC1;
+                })();
+            },
+            QUESTIONS,
+        );
         await pending;
         expect(order).toEqual(['start point', 'source read']);
     });

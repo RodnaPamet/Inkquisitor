@@ -9,21 +9,25 @@
  *     else; an unchanged value writes nothing and audits nothing; a GitHub failure is a 503 naming its code, with
  *     no row;
  *   - the answer is the variable READ AGAIN after the change, never the value asked for (and the written value when
- *     that re-read fails); a runs failure is `runsFailure` in the answer, never a 503 for a change that was made;
+ *     that re-read fails); a runs failure is `runsFailure` in the answer, never a 503 for a change that was made; nor
+ *     is an audit row that cannot be written after GitHub accepted the change (logged by code and ids, counted);
+ *   - a token that cannot reach the repository (GitHub answers it 404) is GITHUB_FORBIDDEN, never "absent, off";
  *   - two changes at once are serialised by the switch's lock: the second reads what the first wrote (both audited,
  *     the final state the second's); a change waiting past the lock is 409 SWITCH_BUSY and a failing lock store 503
  *     LOCK_UNAVAILABLE, neither writing anything; the Redis store takes and releases only its own token.
  */
 import { randomBytes } from 'node:crypto';
 import { prisma } from '@/lib/db';
-import { runWithoutRls } from '@/lib/db/rls-middleware';
+import { runWithoutRls, WORKSPACE_TX_OPTIONS } from '@/lib/db/rls-middleware';
 import Redis from 'ioredis';
 import { closeRedisClient } from '@/lib/redis';
 import { ConflictError, ForbiddenError, NotFoundError, ServiceUnavailableError } from '@/lib/errors/types';
 import { COLLABORATOR_KINDS, COLLABORATOR_ROLE } from '@/lib/collaboration/vocabulary';
 import { memberContext } from '@/app-layer/member-context';
-import { getInjectionRedteam, isOperatorContext, operationsFailureOf, setInjectionRedteam } from '@/app-layer/usecases/operations';
-import { GithubOperationsError, type GithubOperations, type VariableState } from '@/lib/operations/github-variables';
+import { getInjectionRedteam, isOperatorContext, OPERATIONS_AUDIT_FAILED, operationsFailureOf, setInjectionRedteam } from '@/app-layer/usecases/operations';
+import * as auditWriter from '@/lib/audit/audit-writer';
+import { logger } from '@/lib/observability/logger';
+import { createGithubOperations, GITHUB_TIMEOUT_MS, GithubOperationsError, type GithubOperations, type VariableState } from '@/lib/operations/github-variables';
 import { MemorySwitchLockStore, RedisSwitchLockStore, SWITCH_LOCK_KEY, SWITCH_LOCK_TTL_MS, type SwitchLockStore } from '@/lib/operations/switch-lock';
 import type { WorkflowRunView } from '@/lib/operations/view';
 import { addMember, createAccount, createBareUser, workspaceCtx } from '../helpers/workspaces';
@@ -195,6 +199,25 @@ describe('setting the switch', () => {
         expect(await rows(account.workspaceId, 'OPERATIONS_INJECTION_REDTEAM_SET')).toEqual([]);
     });
 
+    it('a switch-off through the real seam, whose token cannot reach the repository (every call 404), is GITHUB_FORBIDDEN, never a quiet Off', async () => {
+        const account = await createAccount();
+        process.env.OPERATOR_WORKSPACE_ID = account.workspaceId;
+        const sent: string[] = [];
+        const github = createGithubOperations('github_pat_TESTONLY0000000000000000000000', async (url, init) => {
+            sent.push(`${String(init.method)} ${url}`);
+            return new Response(null, { status: 404 });
+        });
+        for (const run of [() => getInjectionRedteam(workspaceCtx(account), { github }), () => setInjectionRedteam(workspaceCtx(account), { enabled: false }, { github, lock: lockOf() })]) {
+            const err = await run().catch((e: unknown) => e);
+            expect(err).toBeInstanceOf(ServiceUnavailableError);
+            expect(operationsFailureOf(err)).toBe('GITHUB_FORBIDDEN');
+        }
+        // Read, probe, (the GET's runs); nothing was written.
+        expect(sent.filter((s) => !s.startsWith('GET '))).toEqual([]);
+        expect(sent).toContain('GET https://api.github.com/repos/RodnaPamet/Inkquisitor/actions/variables?per_page=1');
+        expect(await rows(account.workspaceId, 'OPERATIONS_INJECTION_REDTEAM_SET')).toEqual([]);
+    });
+
     it('with no token configured, the real seam sends nothing and answers TOKEN_NOT_CONFIGURED', async () => {
         const account = await createAccount();
         process.env.OPERATOR_WORKSPACE_ID = account.workspaceId;
@@ -229,6 +252,39 @@ describe('the answer after a change', () => {
         const github = fakeGithub({ enabled: false, exists: true }, { laterReads: [new GithubOperationsError('GITHUB_UNAVAILABLE')] });
         await expect(setInjectionRedteam(workspaceCtx(account), { enabled: true }, { github, lock: lockOf() })).resolves.toEqual({ enabled: true, runs: [RUN], runsFailure: null });
         expect((await rows(account.workspaceId, 'OPERATIONS_INJECTION_REDTEAM_SET')).map((r) => r.detailsJson)).toEqual([{ enabled: true }]);
+    });
+
+    it('is the re-read value when the audit row cannot be written after GitHub accepted the change: logged by code and ids, never "could not be changed"', async () => {
+        const account = await createAccount();
+        process.env.OPERATOR_WORKSPACE_ID = account.workspaceId;
+        const ctx = workspaceCtx(account);
+        const github = fakeGithub({ enabled: false, exists: true });
+        // The writer as it was before the spy replaces it on the module (`requireActual` is that same, spied object).
+        const original = auditWriter.appendAuditEntry;
+        const append = jest.spyOn(auditWriter, 'appendAuditEntry');
+        append.mockImplementation(async (input) => {
+            if (input.action === 'OPERATIONS_INJECTION_REDTEAM_SET') throw new Error(`injected audit failure ${account.workspaceId} github_pat_TESTONLY`);
+            return original(input);
+        });
+        const errorLog = jest.spyOn(logger, 'error');
+        try {
+            await expect(setInjectionRedteam(ctx, { enabled: true }, { github, lock: lockOf() })).resolves.toEqual({ enabled: true, runs: [RUN], runsFailure: null });
+        } finally {
+            append.mockRestore();
+        }
+        try {
+            // The change was made, and the variable was read again after it.
+            expect(github.writes).toEqual([[true, true]]);
+            expect(github.log).toEqual(['read:false', 'write:true:start', 'write:true:end', 'read:true']);
+            expect(await rows(account.workspaceId, 'OPERATIONS_INJECTION_REDTEAM_SET')).toEqual([]);
+            const lines = errorLog.mock.calls.filter(([msg]) => msg === 'operations.injection_redteam_audit_failed');
+            expect(lines).toHaveLength(1);
+            expect(lines[0][1]).toEqual({ component: 'operations', code: OPERATIONS_AUDIT_FAILED, workspaceId: account.workspaceId, userId: ctx.userId, enabled: true, errorName: 'Error' });
+            // A code and ids: never the failure's message (or anything it carried).
+            expect(JSON.stringify(lines[0][1])).not.toMatch(/injected|github_pat/);
+        } finally {
+            errorLog.mockRestore();
+        }
     });
 
     it('a runs failure after a successful write is runsFailure in the answer, not a 503; the GET answers the same way', async () => {
@@ -276,6 +332,45 @@ describe('two changes at once', () => {
         const audited = (await rows(account.workspaceId, 'OPERATIONS_INJECTION_REDTEAM_SET')).map((r) => r.detailsJson);
         expect(audited).toHaveLength(2);
         expect(audited).toEqual(expect.arrayContaining([{ enabled: true }, { enabled: false }]));
+    });
+
+    it('the worst change holds the lock for no more than its TTL: six GitHub calls under it through the real seam, and the audit row', async () => {
+        const account = await createAccount();
+        process.env.OPERATOR_WORKSPACE_ID = account.workspaceId;
+        // Absent, created meanwhile by another hand (the POST loses, 409, and PATCHes), then deleted again before the
+        // re-read: every read answers 404 and is followed by its probe.
+        let held = false;
+        const inner = new MemorySwitchLockStore();
+        const store: SwitchLockStore = {
+            kind: 'memory',
+            acquire: async (key, token, ttl) => (held = await inner.acquire(key, token, ttl)),
+            release: async (key, token) => {
+                held = false;
+                await inner.release(key, token);
+            },
+        };
+        const underLock: string[] = [];
+        const github = createGithubOperations('github_pat_TESTONLY0000000000000000000000', async (url, init) => {
+            const method = String(init.method);
+            if (held) underLock.push(`${method} ${url.replace('https://api.github.com/repos/RodnaPamet/Inkquisitor/actions/', '')}`);
+            if (url.includes('/runs?')) return new Response(JSON.stringify({ workflow_runs: [] }), { status: 200 });
+            if (url.endsWith('/variables?per_page=1')) return new Response(JSON.stringify({ total_count: 0, variables: [] }), { status: 200 });
+            if (method === 'POST') return new Response(null, { status: 409 });
+            if (method === 'PATCH') return new Response(null, { status: 204 });
+            return new Response(null, { status: 404 });
+        });
+        await expect(setInjectionRedteam(workspaceCtx(account), { enabled: true }, { github, lock: lockOf(store) })).resolves.toEqual({ enabled: false, runs: [], runsFailure: null });
+        expect(underLock).toEqual([
+            'GET variables/INJECTION_REDTEAM_ENABLED',
+            'GET variables?per_page=1',
+            'POST variables',
+            'PATCH variables/INJECTION_REDTEAM_ENABLED',
+            'GET variables/INJECTION_REDTEAM_ENABLED',
+            'GET variables?per_page=1',
+        ]);
+        // The audit row was written under the lock too: its transaction's wait and timeout are part of the hold.
+        expect((await rows(account.workspaceId, 'OPERATIONS_INJECTION_REDTEAM_SET')).map((r) => r.detailsJson)).toEqual([{ enabled: true }]);
+        expect(SWITCH_LOCK_TTL_MS).toBeGreaterThan(underLock.length * GITHUB_TIMEOUT_MS + WORKSPACE_TX_OPTIONS.maxWait + WORKSPACE_TX_OPTIONS.timeout);
     });
 
     it('a change waiting past the lock is 409 SWITCH_BUSY; a failing lock store is 503 LOCK_UNAVAILABLE; neither writes', async () => {

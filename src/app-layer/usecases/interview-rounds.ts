@@ -49,7 +49,7 @@ import { ConflictError } from '@/lib/errors/types';
 import { AiUnavailableError, type AiUnavailableReason } from '@/lib/ai/errors';
 import { isVerbatimQuote } from '@/lib/interview/candidates';
 import { dedupeTokens, exactKey, questionContentKey } from '@/lib/interview/dedupe';
-import { questionDedupeKey } from '@/lib/interview/dedupe-key';
+import { questionProbeKeys, type QuestionProbeKeys } from '@/lib/interview/dedupe-key';
 import type { FrontierResult } from '@/lib/interview/frontier';
 import { GenerationStop, type QuestionGenerator } from '@/lib/interview/generator';
 import { defaultQuestionGenerator, modelBudgetSignals } from '@/lib/interview/model-seam';
@@ -1024,17 +1024,18 @@ async function withoutRepeats(
     textCtx: { elementNames: ReadonlyMap<string, string> },
     relationIds: ReadonlySet<string>,
 ): Promise<PlannedQuestion[]> {
+    // #43 item 1: each probe asks the workspace's key and the `/1` key a row the rekey has not reached yet holds.
     const keyed = questions.map((q) => {
-        const dedupeKey = questionDedupeKey(ctx.workspaceId, dedupeTokens(sanitiseQuestionForStorage(q), textCtx));
-        return { q, dedupeKey, key: exactKey(q.elementId, dedupeKey) };
+        const keys = questionProbeKeys(ctx.workspaceId, dedupeTokens(sanitiseQuestionForStorage(q), textCtx));
+        return { q, keys, key: exactKey(q.elementId, keys.dedupeKey) };
     });
     // 4.H-a (#66 item 3): a question about the BETWEEN slot's beat not yet created is held to the session's earlier
     // questions about it in the database too (filed under the slot's anchor, `aboutPending`), never the in-memory
     // deduplication alone.
-    const probes = keyed.map(({ q, dedupeKey }) =>
+    const probes = keyed.map(({ q, keys }) =>
         q.elementId === PENDING_SUBJECT_ID
-            ? { elementId: session.slotAfterElementId ?? '', dedupeKey, pendingIn: { sessionId: session.id } }
-            : repeatProbe(q.elementId, dedupeKey, relationIds),
+            ? { elementId: session.slotAfterElementId ?? '', ...keys, pendingIn: { sessionId: session.id } }
+            : repeatProbe(q.elementId, keys, relationIds),
     );
     const held = new Set((await QuestionRepository.findExactRepeats(db, ctx.workspaceId, session.bookId, probes)).map((r) => exactKey(r.elementId, r.dedupeKey)));
     const seen = new Set<string>();
@@ -1046,12 +1047,12 @@ async function withoutRepeats(
 }
 
 /** A subject's probe for the book's exact-repeat index: a relation names its relation, a pair its two elements, a scene its scene. */
-function repeatProbe(subjectId: string, dedupeKey: string, relationIds: ReadonlySet<string>) {
+function repeatProbe(subjectId: string, keys: QuestionProbeKeys, relationIds: ReadonlySet<string>) {
     const scene = sceneOfSubject(subjectId);
-    if (scene) return { elementId: subjectId, sceneId: scene, dedupeKey };
+    if (scene) return { elementId: subjectId, sceneId: scene, ...keys };
     const pair = pairOfSubject(subjectId);
-    if (pair) return { elementId: pair.firstElementId, pairElementId: pair.secondElementId, dedupeKey };
-    return { elementId: subjectId, dedupeKey, relation: relationIds.has(subjectId) };
+    if (pair) return { elementId: pair.firstElementId, pairElementId: pair.secondElementId, ...keys };
+    return { elementId: subjectId, ...keys, relation: relationIds.has(subjectId) };
 }
 
 /** The book's exact repeats among these probes, or none when the read fails (deduplication keeps its other signals). */
@@ -1070,9 +1071,9 @@ async function exactRepeatsOrNone(
         const asked = probes
             .filter((p) => p.elementId !== PENDING_SUBJECT_ID)
             .map((p) => {
-                const dedupeKey = questionDedupeKey(ctx.workspaceId, p.tokens);
-                contentOf.set(exactKey(p.elementId, dedupeKey), questionContentKey(p.tokens));
-                return repeatProbe(p.elementId, dedupeKey, relationIds);
+                const keys = questionProbeKeys(ctx.workspaceId, p.tokens);
+                contentOf.set(exactKey(p.elementId, keys.dedupeKey), questionContentKey(p.tokens));
+                return repeatProbe(p.elementId, keys, relationIds);
             });
         const rows = await runInWorkspaceContext(ctx, (db) => QuestionRepository.findExactRepeats(db, ctx.workspaceId, bookId, asked));
         return new Set(rows.flatMap((r) => {

@@ -11,6 +11,9 @@
  *   • the replacement is validated like any candidate (`validateCandidate`),
  *     for the SAME element, targets and mode (a challenge quotes the same
  *     stored value);
+ *   • it must not recite the rephrase prompt's instructions or the fence's
+ *     tag in anything the author would see (`disclosesCandidate`, the round's
+ *     own check, over `REPHRASE_PROMPT`'s static text: Phase 2.H);
  *   • it must not repeat the question it replaces, or anything else the
  *     session or the book asked (`dedupe`: the paraphrase thresholds), so the
  *     new wording is genuinely different;
@@ -31,7 +34,8 @@ import { dedupe, type AskedQuestion, type DedupeTextContext } from './dedupe';
 import { GenerationStop, type GenerationFailureKind, type GenerationRequest, type GenerationResult, type QuestionGenerator } from './generator';
 import type { CraftPack, PersonaPack, RelationsPack } from './packs';
 import { ENGINE_INSTRUCTIONS, packsVersionOf, questionDataBlocks, roundGuidance, type PromptAnswer, type PromptElement } from './prompt';
-import { fillGapsFromPack, packForSubject, TOKENS_PER_CALL_REPORT_MAX, type RoundElement } from './round';
+import { disclosesCandidate, fillGapsFromPack, packForSubject, TOKENS_PER_CALL_REPORT_MAX, type RoundElement } from './round';
+import { promptRuns } from '@/lib/text/prompt-disclosure';
 import { sanitiseQuestionForStorage } from './storage';
 import type { Dials } from './dials';
 import type { QuestionOrigin } from './vocabulary';
@@ -80,6 +84,9 @@ export const REPHRASE_PROMPT: Readonly<PromptTemplate> = definePrompt({
     costBudgetMicroUsd: REPHRASE_CALL_COST_BUDGET_MICRO_USD,
 });
 
+/** The rephrase prompt's word runs (its static system and task text), which no replacement may recite (Phase 2.H). */
+const REPHRASE_RUNS = promptRuns([REPHRASE_PROMPT]);
+
 /** The question being asked differently, as the session stored it. */
 export interface RephraseOriginal extends AskedQuestion {
     mode: Candidate['mode'];
@@ -116,7 +123,7 @@ export interface RephraseOutput {
     failure: GenerationFailureKind | null;
     /** 2.1's error code for a failed call (Phase 7.H-a: `MODEL_REFUSED` when the model declined), else null. */
     failureCode: string | null;
-    /** Why model candidates were not taken, counted (validation reasons, DUPLICATE, NOT_THE_SAME_TARGET). */
+    /** Why model candidates were not taken, counted (validation reasons, DISCLOSES_INSTRUCTIONS, DUPLICATE, NOT_THE_SAME_TARGET). */
     dropped: Record<string, number>;
 }
 
@@ -224,6 +231,10 @@ export async function produceRephrase(input: RephraseInput, deps: { generator: Q
                 const verdict = validateCandidate(sanitiseQuestionForStorage(candidateFrom(q, o.personaKey)), vctx);
                 if (!verdict.ok) {
                     drop(verdict.reason);
+                    continue;
+                }
+                if (disclosesCandidate(verdict.candidate, REPHRASE_RUNS)) {
+                    drop('DISCLOSES_INSTRUCTIONS');
                     continue;
                 }
                 if (!sameTargets(verdict.candidate, o)) {

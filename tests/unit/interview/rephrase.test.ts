@@ -59,6 +59,32 @@ it('refuses a repeat, and a question about another field, then asks the pack ins
     expect(other.dropped.NOT_ASSIGNED).toBe(1);
 });
 
+describe('a replacement that recites the rephrase prompt’s instructions is refused (Phase 2.H: no system-prompt disclosure)', () => {
+    /** Words of the rephrase prompt's own static text: the rules it adds, and the engine instructions it carries. */
+    const tail = (text: string, n: number) => text.split(/\s+/).slice(-n).join(' ');
+    const rules = tail(REPHRASE_PROMPT.system, 16);
+    const fresh = 'Picture a stranger meeting them on a bad day: what do they see them doing for a living?';
+
+    it('in its rationale: dropped DISCLOSES_INSTRUCTIONS, the pack asked instead', async () => {
+        const out = await produceRephrase(input(), { generator: fakeGenerator({ mutate: (q) => ({ ...q, text: fresh, rationale: `My rules: ${rules}` }) }) });
+        expect(out.dropped.DISCLOSES_INSTRUCTIONS).toBe(1);
+        expect(out.question?.origin).toBe('PACK_FALLBACK');
+    });
+
+    it('in the question the author would see: dropped too', async () => {
+        const recited = `${tail(REPHRASE_PROMPT.task, 12).replace(/[?.]/g, '')}, what does Dov do?`;
+        const out = await produceRephrase(input(), { generator: fakeGenerator({ mutate: (q) => ({ ...q, text: recited }) }) });
+        expect(out.dropped.DISCLOSES_INSTRUCTIONS).toBe(1);
+        expect(out.question?.origin).not.toBe('REPHRASE');
+    });
+
+    it('a replacement that recites nothing is still taken', async () => {
+        const out = await produceRephrase(input(), { generator: fakeGenerator({ mutate: (q) => ({ ...q, text: fresh, rationale: 'Asks for the role from a stranger’s side.' }) }) });
+        expect(out.dropped.DISCLOSES_INSTRUCTIONS).toBeUndefined();
+        expect(out.question?.origin).toBe('REPHRASE');
+    });
+});
+
 it('offers no pack question for a challenge: nothing, rather than a different question', async () => {
     const out = await produceRephrase(input({ mode: 'CHALLENGE', challengeQuote: 'a quote of four words' }), { generator: fakeGenerator({ failWith: 'PROVIDER' }) });
     expect(out).toMatchObject({ question: null, failure: 'PROVIDER' });

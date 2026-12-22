@@ -7,6 +7,7 @@
  * column of it (dates as ISO strings, money in micro-US-dollars as a decimal string, a version's snapshot as JSON).
  */
 import type { BookExportTable } from '@/app-layer/repositories/export.repository';
+import { SOURCE_TEXT_MAX_CHARS } from '@/lib/research/sources';
 
 export const EXPORT_FORMAT = 'inkquisitor-export';
 export const EXPORT_FORMAT_VERSION = 1;
@@ -36,8 +37,14 @@ export const BOOK_TABLE_FILES: readonly BookTableFile[] = [
     { table: 'factProposals', path: 'decisions/fact-proposals.jsonl', page: 200, describe: 'Every contradiction, stale fact and draft-against-bible mismatch raised, and how you decided it.' },
     { table: 'threads', path: 'decisions/threads.jsonl', page: 200, describe: 'The book’s promises, clues and open questions, their states, and why one was dropped on purpose.' },
     { table: 'threadSceneLinks', path: 'decisions/thread-scene-links.jsonl', page: 200, describe: 'The scenes proposed as planting or paying off a thread, and your decision on each.' },
-    { table: 'researchBriefs', path: 'research/briefs.jsonl', page: 200, describe: 'Your research briefs: question, purpose, scope and depth.' },
-    { table: 'researchSources', path: 'research/sources.jsonl', page: 100, describe: 'The URLs and files you attached to a brief (a file’s text as you uploaded it).' },
+    { table: 'researchBriefs', path: 'research/briefs.jsonl', page: 200, describe: 'Your research briefs: question, purpose, scope, the URLs to read and depth.' },
+    {
+        table: 'researchSources',
+        path: 'research/sources.jsonl',
+        page: 100,
+        // What the attach stores (`sanitiseSourceForStorage`): never the file, only the text read from it, cut at the bound.
+        describe: `The files you attached to a brief: each file’s name, type and size, and the text Inkquisitor read from it (for a PDF, Word or EPUB file, the text extracted from it; for a long file, only its opening, up to ${SOURCE_TEXT_MAX_CHARS.toLocaleString('en-GB')} characters). The file itself is never stored.`,
+    },
     { table: 'researchFindings', path: 'research/findings.jsonl', page: 200, describe: 'Every finding a research run made, with the quoted span it rests on.' },
     { table: 'researchProposals', path: 'decisions/research-proposals.jsonl', page: 200, describe: 'Every change research proposed (to the bible or a scene’s note), and your decision on it.' },
     { table: 'sources', path: 'sources/sources.jsonl', page: 200, describe: 'The files in the book’s source library: name, format, version and when you uploaded them (a file is kept only as the text chunks below).' },

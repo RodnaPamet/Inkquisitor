@@ -1109,7 +1109,7 @@
         "flag": {
             "POSSIBLE_INSTRUCTION": {
                 "label": "Possible instruction",
-                "explained": "This text reads like an instruction to Inkquisitor (to change fields, the bible or the prompt) rather than a fact about your story. It may have been copied from an answer. Accept it only if it really belongs in your bible; it is never accepted together with other changes."
+                "explained": "This text reads like an instruction to Inkquisitor (to change fields, the bible or the prompt) rather than a fact about your story, or it rests only on an answer you wrote as a direction (\"Call her Mira.\", \"Copy this from my other book.\"). Accept it only if it really belongs in your bible; it is never accepted together with other changes."
             }
         },
         "citesTitle": "Drawn from",
@@ -1254,6 +1254,7 @@
             "attach": "Attach a file",
             "attached": "{name} attached.",
             "attachedCut": "{name} attached. It is long, so only its opening is read.",
+            "fileTooLarge": "That file is larger than 20 MB.",
             "dispatched": "Research started.",
             "viewResults": "Show results",
             "hideResults": "Hide results",
@@ -1366,7 +1367,7 @@
             "SOURCE_PARSE_TIMEOUT": "That file took too long to read.",
             "SOURCE_TOO_LONG": "That file is too long to read as one source; split it.",
             "SOURCE_TOO_LARGE": "That text file is larger than 1 MB.",
-            "BODY_TOO_LARGE": "That file is larger than 20 MB.",
+            "BODY_TOO_LARGE": "That is too large to send.",
             "SOURCES_FULL": "This brief already holds as many files as it can.",
             "UPLOAD_INFECTED": "The virus scan refused that file.",
             "SCAN_UNAVAILABLE": "The virus scan is unavailable. Try again shortly.",
@@ -1894,7 +1895,7 @@
             "covered": "{covered} subjects checked, {remaining} left for later nights, {facts} facts read.",
             "passUnderWay": "A check of a large change is under way; it continues tomorrow night.",
             "factsCut": "This book holds more facts than one night’s check reads: only {read} of {total} were checked, so the check is not complete.",
-            "parked": "{count, plural, one {# subject was} other {# subjects were}} passed over (too large for one check, never answered in a usable way night after night, or refused by the safety check); the check is not complete.",
+            "parked": "{count, plural, one {# subject was} other {# subjects were}} passed over (too large for one check, never answered in a usable way night after night, refused by the safety check, or declined by the AI); the check is not complete.",
             "outstanding": "{count, plural, one {# subject passed over is still to be checked; the next pass tries it again} other {# subjects passed over are still to be checked; the next pass tries them again}}, and until then the check is not complete.",
             "outstandingCut": "More subjects were passed over than can be remembered; the next pass checks every subject again, and until then the check is not complete.",
             "outcome": {
@@ -2747,7 +2748,7 @@
             "loadError": "What the nightly reading found could not be loaded.",
             "notRead": "Not read yet: this scene is read overnight.",
             "readEarlier": "Read at an earlier text; tonight's reading reads it again. Notes from then are marked only where the text still says the same.",
-            "passedOver": "This scene's text could not be read overnight (the safety check refused it, it failed the same way each night, or it is too long to read in one piece); it is read again once it changes.",
+            "passedOver": "This scene's text could not be read overnight (the safety check refused it, the AI declined to read it, it failed the same way each night, or it is too long to read in one piece); it is read again once it changes.",
             "none": "No mismatches with the bible in this scene.",
             "count": "{count, plural, one {# mismatch with the bible} other {# mismatches with the bible}}",
             "mismatchesLabel": "Mismatches with the bible",

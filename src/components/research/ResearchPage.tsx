@@ -751,7 +751,8 @@ function BriefCard({ brief, ids, canEdit, kindLabels, onChanged, initialReview, 
             toast.success(t(source.truncated ? 'attachedCut' : 'attached', { name: file.name }));
             await onChanged();
         } catch (err) {
-            toast.error(errorText(err));
+            // Only here is a too-large body a FILE: every other research request is JSON, refused at its own bound.
+            toast.error(err instanceof BibleApiError && err.reason === 'BODY_TOO_LARGE' ? t('fileTooLarge') : errorText(err));
         } finally {
             setBusy(false);
             if (fileRef.current) fileRef.current.value = '';

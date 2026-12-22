@@ -60,6 +60,8 @@ const repoPath = `/repos/${OPERATIONS_REPOSITORY.owner}/${OPERATIONS_REPOSITORY.
 const URLS = {
     variable: `${GITHUB_API_ORIGIN}${repoPath}/actions/variables/${INJECTION_REDTEAM_VARIABLE}`,
     variables: `${GITHUB_API_ORIGIN}${repoPath}/actions/variables`,
+    /** The repository's variables, one at most: answered only to a token that can read them (`readVariable`). */
+    variablesProbe: `${GITHUB_API_ORIGIN}${repoPath}/actions/variables?per_page=1`,
     runs: `${GITHUB_API_ORIGIN}${repoPath}/actions/workflows/${INJECTION_REDTEAM_WORKFLOW}/runs?per_page=${RUNS_SHOWN}`,
 } as const;
 
@@ -202,6 +204,12 @@ export function createGithubOperations(token: string | undefined, fetchImpl: Fet
             const res = await send(URLS.variable, 'GET');
             if (res.status === 404) {
                 await discard(res);
+                // A 404 is ALSO how GitHub answers a token that cannot reach the repository (`failureOf`), so it is
+                // read as "absent, off" only once the repository's variables answer this token. Anything else is
+                // that failure: never an Off that is not true, or a switch-off that "succeeds" writing nothing.
+                const probe = await send(URLS.variablesProbe, 'GET');
+                await discard(probe);
+                if (!probe.ok) throw failureOf(probe);
                 return { enabled: false, exists: false };
             }
             if (!res.ok) {

@@ -12,6 +12,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { prisma } from '@/lib/db';
+import { runInWorkspaceContext } from '@/lib/db/rls-middleware';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { memberContext } from '@/app-layer/member-context';
 import { createBook, deleteBook } from '@/app-layer/usecases/books';
@@ -190,6 +191,44 @@ describe('a background pass skipped what the model declined (#122)', () => {
         expect((await listNotifications(owner)).notifications.filter((n) => n.kind === 'BACKGROUND_REFUSED')).toHaveLength(2);
         // Nothing skipped is nothing told.
         expect(await notifyBackgroundRefused(owner, { bookId, count: 0, at })).toBe(0);
+    });
+
+    it('a later pass the same day raises the notice again: unread, dated by its latest raise and listed above what came since', async () => {
+        const owner = workspaceCtx(await createAccount());
+        const bookId = (await createBook(owner, { title: 'Raised' })).id;
+        const elementId = (await createElement(owner, bookId, { kind: 'CHARACTER', name: 'Oda' })).id;
+        const editor = await inviteAndAccept(owner, 'EDITOR', [bookId]);
+        const at = new Date();
+        expect(await notifyBackgroundRefused(owner, { bookId, count: 1, at })).toBe(1);
+        // The first pass was hours ago; a comment arrived after it (both dated by the owning role, as a clock would).
+        await prisma.notification.updateMany({ where: { workspaceId: owner.workspaceId, userId: owner.userId, kind: 'BACKGROUND_REFUSED' }, data: { createdAt: new Date(Date.now() - 2 * 3_600_000) } });
+        await createThread(editor, bookId, { subject: { type: 'ELEMENT', id: elementId }, body: 'Since then.' });
+        await prisma.notification.updateMany({ where: { workspaceId: owner.workspaceId, userId: owner.userId, kind: 'COMMENT' }, data: { createdAt: new Date(Date.now() - 3_600_000) } });
+        await markNotificationsRead(owner, { all: true });
+
+        expect(await notifyBackgroundRefused(owner, { bookId, count: 2, at })).toBe(1);
+        const listed = (await listNotifications(owner)).notifications.filter((n) => n.kind !== 'INVITE_ACCEPTED');
+        expect(listed.map((n) => n.kind)).toEqual(['BACKGROUND_REFUSED', 'COMMENT']);
+        expect(listed[0]).toMatchObject({ count: 3, read: false });
+        expect(Date.parse(listed[0].createdAt)).toBeGreaterThan(Date.parse(listed[1].createdAt));
+        expect(Math.abs(Date.parse(listed[0].createdAt) - Date.now())).toBeLessThan(60_000);
+    });
+
+    it('only a background notice raised again moves its time, and then to the database’s clock', async () => {
+        const owner = workspaceCtx(await createAccount());
+        const bookId = (await createBook(owner, { title: 'Clock' })).id;
+        const elementId = (await createElement(owner, bookId, { kind: 'CHARACTER', name: 'Oda' })).id;
+        const editor = await inviteAndAccept(owner, 'EDITOR', [bookId]);
+        await createThread(editor, bookId, { subject: { type: 'ELEMENT', id: elementId }, body: 'A note.' });
+        await notifyBackgroundRefused(owner, { bookId, count: 1, at: new Date() });
+        const [comment, notice] = await Promise.all(
+            (['COMMENT', 'BACKGROUND_REFUSED'] as const).map((kind) => prisma.notification.findFirstOrThrow({ where: { workspaceId: owner.workspaceId, userId: owner.userId, kind }, select: { id: true } })),
+        );
+        const past = new Date('2020-01-01T00:00:00Z');
+        await expect(runInWorkspaceContext(owner, (db) => db.notification.update({ where: { id: comment.id }, data: { createdAt: past } }))).rejects.toThrow(/NOTIFICATION_CREATED_AT_FIXED/);
+        await runInWorkspaceContext(owner, (db) => db.notification.update({ where: { id: notice.id }, data: { createdAt: past } }));
+        const moved = await prisma.notification.findUniqueOrThrow({ where: { id: notice.id }, select: { createdAt: true } });
+        expect(Math.abs(moved.createdAt.getTime() - Date.now())).toBeLessThan(60_000);
     });
 
     it('an OWNER who turned the kind off is not told, and a deleted book’s notice opens nothing', async () => {

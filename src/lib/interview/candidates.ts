@@ -18,7 +18,8 @@
  *   kind         one the detail dial allows (content formats 1.6)
  *   options      CHOICE 3..5, EITHER_OR exactly 2, none on OPEN / SCENARIO /
  *                SCALE, no repeats, no catch-all ("Other", "None of these")
- *   scale        SCALE carries both anchors, nothing else does
+ *   scale        SCALE carries both anchors, each non-empty; on any other kind
+ *                the pair is dropped and the question kept
  *   text         non-empty, at most 280 characters, ends with `?` and holds
  *                exactly one `?`
  *   challenge    the quote is a verbatim run of at least four words of the
@@ -297,6 +298,8 @@ export type OptionsProblem =
     | 'OPTIONS_ON_THIS_KIND'
     | 'SCALE_LABELS_MISSING'
     | 'SCALE_LABELS_ON_THIS_KIND'
+    /** A SCALE anchor with no text (a blank, or markup the sanitiser removed): a scale with no meaning for 1 or 5. */
+    | 'SCALE_LABEL_EMPTY'
     | 'OPTION_EMPTY'
     | 'OPTION_TOO_LONG'
     | 'CATCH_ALL_OPTION'
@@ -311,6 +314,7 @@ export function optionsProblemOf(c: Pick<Candidate, 'kind' | 'options' | 'scaleL
     if ((c.kind === 'OPEN' || c.kind === 'SCENARIO' || c.kind === 'SCALE') && c.options !== null) return 'OPTIONS_ON_THIS_KIND';
     if (c.kind === 'SCALE' && c.scaleLabels === null) return 'SCALE_LABELS_MISSING';
     if (c.kind !== 'SCALE' && c.scaleLabels !== null) return 'SCALE_LABELS_ON_THIS_KIND';
+    if (c.scaleLabels && (c.scaleLabels.low.trim().length === 0 || c.scaleLabels.high.trim().length === 0)) return 'SCALE_LABEL_EMPTY';
     if (options.some((o) => o.trim().length === 0)) return 'OPTION_EMPTY';
     if (options.some((o) => o.length > OPTION_MAX)) return 'OPTION_TOO_LONG';
     if (options.some((o) => isCatchAllOption(o))) return 'CATCH_ALL_OPTION';
@@ -433,9 +437,12 @@ function recommendationProblem(c: Candidate, ctx: ValidationContext): Recommenda
     }
 }
 
-/** Hold one candidate to the rules (module header). Pure. */
-export function validateCandidate(candidate: Candidate, ctx: ValidationContext): Verdict {
-    const c: Candidate = {
+/**
+ * The candidate as `validateCandidate` judges it: the text trimmed, a basis kept only beside a recommendation, an
+ * over-long rationale dropped and scale labels kept on a SCALE alone. Every rule reads this form, never the raw one.
+ */
+function judgedForm(candidate: Candidate): Candidate {
+    return {
         ...candidate,
         text: candidate.text.trim(),
         // A basis exists only for a recommendation, and is checked with it: a
@@ -448,6 +455,20 @@ export function validateCandidate(candidate: Candidate, ctx: ValidationContext):
         // never shown or stored, so it is dropped and the question kept (2026-12-18 pack runs).
         scaleLabels: candidate.kind === 'SCALE' ? candidate.scaleLabels : null,
     };
+}
+
+/**
+ * The option rule `validateCandidate` found broken when it dropped `candidate` MALFORMED_OPTIONS, asked of the same
+ * judged form, so a round's metrics name the rule that dropped it (never a pair of scale labels the validation had
+ * already set aside).
+ */
+export function judgedOptionsProblem(candidate: Candidate): OptionsProblem | null {
+    return optionsProblemOf(judgedForm(candidate));
+}
+
+/** Hold one candidate to the rules (module header). Pure. */
+export function validateCandidate(candidate: Candidate, ctx: ValidationContext): Verdict {
+    const c = judgedForm(candidate);
     const target = targetsProblem(c, ctx);
     if (target) return { ok: false, reason: target };
     if (!kindsAllowed(ctx.detail).includes(c.kind)) return { ok: false, reason: 'KIND_NOT_ALLOWED' };

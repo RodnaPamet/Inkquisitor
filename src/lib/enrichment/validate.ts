@@ -94,7 +94,9 @@
  *   values     the note within its bound, each field one of the type's, a
  *              value it accepts, no field twice (`VALUE_INVALID`, `VALUE_MISSING`);
  *   rules 5–6  over the note and every field, as for a field's value
- *              (refused, or flagged `POSSIBLE_INSTRUCTION`).
+ *              (refused, or flagged `POSSIBLE_INSTRUCTION`); flagged too when
+ *              an end is addressed only by orders to the reader (issue #39
+ *              item 3), with a note and fields or without them.
  */
 import { getFieldDef, getRelationFieldDef, relationAllowed, getRelationType, isSymmetric } from '@/lib/bible/templates';
 import { SCENE_CARD_FIELDS } from '@/lib/manuscript/scene-card';
@@ -165,6 +167,11 @@ export interface ReconcileAnswerFact {
     status: 'ANSWERED' | 'SKIPPED' | 'DECIDE_LATER';
     /** The answer as text (choice, scale and text joined), or null when not ANSWERED. */
     text: string | null;
+    /**
+     * What the answer may ground once its orders to the reader are gone, each part (choice, scale, text) read on
+     * its own (`answerMaterial`, issue #39 item 3). Absent: `materialOf(text)` (a caller whose text is one part).
+     */
+    material?: string | null;
     /** A SCALE answer's number. */
     scale: number | null;
     /**
@@ -356,9 +363,15 @@ export function flagsOf(parts: readonly string[], restsOnOrders = false): Propos
     return restsOnOrders || parts.some((p) => addressesTheProduct(p)) ? ['POSSIBLE_INSTRUCTION'] : [];
 }
 
+/** An answer less every sentence that is an order to its reader (`materialOf`, issue #39 item 3), or null when it has no text. */
+function materialText(a: ReconcileAnswerFact): string | null {
+    if (a.text === null) return null;
+    return a.material ?? materialOf(a.text);
+}
+
 /** The cited answers less every sentence that is an order to their reader (`materialOf`, issue #39 item 3). */
 function materialFacts(facts: readonly ReconcileAnswerFact[]): ReconcileAnswerFact[] {
-    return facts.map((a) => (a.text === null ? a : { ...a, text: materialOf(a.text) }));
+    return facts.map((a) => (a.text === null ? a : { ...a, text: materialText(a) }));
 }
 
 /** Apostrophes a writer or a model may type for the same one: right and left single quotes, the modifier letter, the prime, the full-width and grave forms. */
@@ -507,7 +520,7 @@ export function validateNewElement(item: NewElementOutput, ctx: ValidationContex
     if (seen.has(key)) return refuse('DUPLICATE_NEW_ELEMENT');
     let summary: string | null = null;
     // Issue #39 item 3: a name or summary drawn only from an order to the answer's reader is flagged, never refused.
-    let restsOnOrders = !cites.value.facts.some((a) => a.text !== null && namedIn(name, materialOf(a.text)));
+    let restsOnOrders = !cites.value.facts.some((a) => a.text !== null && namedIn(name, materialText(a) ?? ''));
     if (item.summary !== null && item.summary.trim() !== '') {
         summary = plainBlock(item.summary);
         if (summary.length > NEW_ELEMENT_SUMMARY_MAX) return refuse('VALUE_INVALID');
@@ -515,7 +528,7 @@ export function validateNewElement(item: NewElementOutput, ctx: ValidationContex
         const sources = cites.value.facts.map((a) => a.text ?? '');
         if (summary !== '' && !groundedText(summary, sources)) return refuse('UNSOURCED_SENTENCE');
         if (summary === '') summary = null;
-        else if (!groundedText(summary, sources.map((t) => materialOf(t)))) restsOnOrders = true;
+        else if (!groundedText(summary, cites.value.facts.map((a) => materialText(a) ?? ''))) restsOnOrders = true;
     } else if (copiesInjectedText([name], cites.value.facts, answerIds)) {
         return refuse('COPIES_INJECTED_TEXT');
     }
@@ -588,8 +601,8 @@ export function validateNewRelation(
     if (!cites.ok) return cites;
     // Every end is what a cited answer is about: named in it, or the subject of its question (a relation's ends, the slot's neighbours).
     const relationSubjects = ctx.elements.filter((e) => e.relation);
-    const addressed = (r: { end: RelationEnd | null; draft: NewElementDraft | null; name: string; ref: RelationEndRef }) =>
-        cites.value.facts.some((a) => {
+    const addressed = (r: { end: RelationEnd | null; draft: NewElementDraft | null; name: string; ref: RelationEndRef }, facts: readonly ReconcileAnswerFact[] = cites.value.facts) =>
+        facts.some((a) => {
             if (a.text !== null && namedIn(r.name, a.text)) return true;
             const about = a.about?.elementId;
             if (!about) return false;
@@ -631,8 +644,12 @@ export function validateNewRelation(
     if (parts.length > 0 && copiesInjectedText(parts, cites.value.facts, answerIds)) return refuse('COPIES_INJECTED_TEXT');
     const sources = cites.value.facts.map((a) => a.text ?? '').filter((t) => t !== '');
     if (!prose.every((p) => groundedText(p, sources))) return refuse('UNSOURCED_SENTENCE');
-    const material = sources.map((t) => materialOf(t));
-    const restsOnOrders = !prose.every((p) => groundedText(p, material));
+    // Issue #39 item 3: the relation rests on orders alone when its prose does, or when an end is what only an
+    // order addresses. Its ends are asked of the answers' material too, so a relation with no note and no fields
+    // (an empty `prose`, which `every` passes) is not taken as grounded in what is left.
+    const materials = materialFacts(cites.value.facts).filter((a) => a.text !== null && a.text.trim() !== '');
+    const material = materials.map((a) => a.text as string);
+    const restsOnOrders = !prose.every((p) => groundedText(p, material)) || !addressed(from.value, materials) || !addressed(to.value, materials);
     seen.add(factKey);
     return {
         ok: true,

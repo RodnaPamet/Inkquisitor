@@ -117,7 +117,9 @@ export function NotificationBell({ workspaceSlug }: { workspaceSlug: string }) {
 
     const count = unread?.count ?? 0;
     const badge = unread && count > 0 ? (unread.capped || count > UNREAD_COUNT_CAP ? `${UNREAD_COUNT_CAP}+` : String(count)) : null;
-    const anyUnread = list.status === 'ready' && list.items.some((n) => !n.read);
+    // The server's count covers every notification, the list only the newest: an unread one past the list is cleared
+    // only by "Mark all read", so the count offers it too.
+    const anyUnread = count > 0 || (list.status === 'ready' && list.items.some((n) => !n.read));
 
     return (
         <Popover

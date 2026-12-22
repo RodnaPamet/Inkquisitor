@@ -127,6 +127,8 @@ describe('the Continuity page', () => {
         mountContinuity(continuity({}, { parkedSubjects: 2, complete: false }));
         expect(screen.getByTestId('continuity-nightly')).toHaveTextContent('not every fact was checked');
         expect(screen.getByTestId('continuity-nightly-parked')).toBeInTheDocument();
+        // #122: a page the model declined is passed over too, so the reasons name it.
+        expect(screen.getByTestId('continuity-nightly-parked')).toHaveTextContent(/declined by the AI/);
     });
 });
 

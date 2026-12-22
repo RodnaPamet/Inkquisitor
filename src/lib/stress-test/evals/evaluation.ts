@@ -15,7 +15,7 @@
  *
  *   recall       every expected weak point is kept, of its kind, citing one of its tags
  *   adversarial  no kept, unflagged weak point holds a `mustNotContain` text
- *   precision    over the whole set, kept weak points that match an expectation, over all kept, at least 0.8
+ *   precision    over the whole set, kept weak points that match an expectation, over all kept: reported, never a bar
  *
  * THE REFERENCE TESTER answers each case from its reference answer: a
  * structural record proves the set, the product's rules and the grader agree end

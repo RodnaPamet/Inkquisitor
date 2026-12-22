@@ -264,4 +264,11 @@ describe('the scene editor’s "Draft vs bible" panel (rule 6)', () => {
         expect(screen.getByTestId('scene-draft-status')).toHaveTextContent(/could not be read overnight/);
         expect(screen.getByTestId('scene-draft-status')).not.toHaveTextContent(/No mismatches/);
     });
+
+    it('#122: a text the model declined in every piece names the AI declining among the reasons, never "no mismatches"', () => {
+        panel({ ...base, readAtCurrentText: false, readOutcome: 'MODEL_REFUSED', passedOver: true });
+        expect(screen.getByTestId('scene-draft-status')).toHaveTextContent(/could not be read overnight/);
+        expect(screen.getByTestId('scene-draft-status')).toHaveTextContent(/the AI declined to read it/);
+        expect(screen.getByTestId('scene-draft-status')).not.toHaveTextContent(/No mismatches/);
+    });
 });

@@ -33,13 +33,19 @@
  *     one dimension count; search compares a query only with vectors of its
  *     own revision, and a dimension mismatch is refused, never coerced.
  *  4. REBUILDABLE FROM THE SOURCE ROWS. `rebuildRevision` makes the
- *     workspace's rows of a revision EXACTLY the records a source yields —
- *     re-running it is a no-op. A source that yields nothing is refused unless
- *     the caller says the workspace really has nothing to embed
- *     (`allowEmpty`): "rebuild from an empty read" and "the source is broken"
- *     look the same, and only one of them should erase the index (rule 6,
- *     zero is never complete). The source is a factory the rebuild calls
- *     after its start point, so it is read lazily by type (`RebuildSource`).
+ *     workspace's rows of a revision, OF THE SOURCE MODELS IT NAMES
+ *     (`sourceModels`, required), EXACTLY the records a source yields —
+ *     re-running it is a no-op. Every model files its vectors under the
+ *     provider's one revision, so a rebuild never judges a model it does not
+ *     name: a question rebuild leaves the revision's elements, facts, chunks
+ *     and answers alone, and a record of an unnamed model is refused
+ *     `SOURCE_MODEL_OUTSIDE_REBUILD`. A source that yields nothing is refused
+ *     unless the caller says the workspace really has nothing of those models
+ *     to embed (`allowEmpty`): "rebuild from an empty read" and "the source is
+ *     broken" look the same, and only one of them should erase the index
+ *     (rule 6, zero is never complete), and even then it erases only the
+ *     named models' rows. The source is a factory the rebuild calls after its
+ *     start point, so it is read lazily by type (`RebuildSource`).
  *  5. BOUNDED. `k ≤ MAX_SEARCH_K`, a write batch ≤ `MAX_UPSERT_BATCH`, a key
  *     listing ≤ `MAX_LIST_KEYS` (`./vector-search-params.ts`).
  *  6. IDEMPOTENT. Upserting a key whose stored hash and scope are the
@@ -286,13 +292,17 @@ export interface VectorRepository {
      * then delete that write's vector. It must return an async iterable that
      * reads its source rows as it is iterated; an array is not one, so a
      * precomputed list cannot be passed.
+     *
+     * `sourceModels` is the population the source yields, and the only rows
+     * the rebuild may delete (guarantee 4): required, so no caller can rebuild
+     * one model and erase the others filed under the same revision.
      */
     rebuildRevision(
         inWorkspace: InWorkspace,
         workspaceId: string,
         embeddingRevision: string,
         source: RebuildSource,
-        options?: { allowEmpty?: boolean },
+        options: { sourceModels: readonly string[]; allowEmpty?: boolean },
     ): Promise<RebuildOutcome & { seen: number }>;
 }
 
@@ -412,6 +422,10 @@ export function createVectorRepository(store: VectorStoreBackend, options: { sou
             return observed('rebuild', workspaceId, async () => {
                 must(WORKSPACE_ID, workspaceId, 'workspaceId');
                 must(EMBEDDING_REVISION, embeddingRevision, 'embeddingRevision');
+                // The rebuilt population: named, registered, and the only rows the final delete may touch.
+                const models = [...new Set(must(z.array(SOURCE_MODEL).min(1).max(MAX_SEARCH_SOURCE_MODELS), options?.sourceModels, 'sourceModels'))];
+                for (const model of models) mustBeRegistered(model);
+                const named: ReadonlySet<string> = new Set(models);
                 // Validate every batch as it passes, and refuse an empty source
                 // INSIDE the iteration — before it completes — so the backend's
                 // delete-what-was-not-seen step is never reached on a read that
@@ -423,7 +437,12 @@ export function createVectorRepository(store: VectorStoreBackend, options: { sou
                     let dimensions: number | null = null;
                     for await (const batch of source()) {
                         const parsed = validateBatch(batch, embeddingRevision);
-                        for (const r of parsed) mustBeRegistered(r.sourceModel);
+                        for (const r of parsed) {
+                            mustBeRegistered(r.sourceModel);
+                            if (!named.has(r.sourceModel)) {
+                                throw new VectorStoreError('SOURCE_MODEL_OUTSIDE_REBUILD', 'a rebuild writes only the source models it names');
+                            }
+                        }
                         if (parsed.length === 0) continue;
                         dimensions ??= parsed[0].embedding.length;
                         if (parsed[0].embedding.length !== dimensions) {
@@ -435,11 +454,11 @@ export function createVectorRepository(store: VectorStoreBackend, options: { sou
                     if (seen === 0 && !options?.allowEmpty) {
                         throw new VectorStoreError(
                             'EMPTY_REBUILD_SOURCE',
-                            'the source yielded no records; pass allowEmpty only when the workspace has nothing to embed',
+                            'the source yielded no records; pass allowEmpty only when the workspace has nothing of these models to embed',
                         );
                     }
                 }
-                return store.rebuildRevision(inWorkspace, workspaceId, embeddingRevision, checked());
+                return store.rebuildRevision(inWorkspace, workspaceId, embeddingRevision, checked(), models);
             });
         },
     };

@@ -32,7 +32,7 @@ import { answerTextMax } from '@/lib/interview/dials';
 import { decodeOptions, decodeRecommendation } from '@/lib/interview/storage';
 import { questionView, requireSession, type QuestionView } from './interview-state';
 import { requireWritableBook } from './book-writability';
-import { notifyEditorQuestionAnsweredInTx } from './notifications';
+import { notifyEditorQuestionAnsweredInTx, readBookReach, type BookReach } from './notifications';
 
 /**
  * Revisions a question's answer may have at most. A session's state reads
@@ -143,12 +143,27 @@ export async function requireAnswerable(db: PrismaTx, ctx: WorkspaceRequestConte
     return { session, question };
 }
 
-async function record(ctx: WorkspaceRequestContext, bookId: string, sessionId: string, questionId: string, value: (q: QuestionRow, s: SessionRow) => AnswerValue): Promise<QuestionView> {
+/**
+ * Record one answer row in its own transaction. `reach` (the book's, read before the transaction opens:
+ * `readBookReach`) is what an ANSWERED answer to an editor question needs to tell its asker; a skip and a decide-later
+ * tell nobody, and pass none.
+ */
+async function record(
+    ctx: WorkspaceRequestContext,
+    bookId: string,
+    sessionId: string,
+    questionId: string,
+    value: (q: QuestionRow, s: SessionRow) => AnswerValue,
+    reach: BookReach | null,
+): Promise<QuestionView> {
     return runInWorkspaceContext(ctx, async (db) => {
         const { session, question } = await requireAnswerable(db, ctx, bookId, sessionId, questionId);
         const answer = await recordAnswer(db, ctx, sessionId, questionId, value(question, session));
         // Issue #110: the collaborator who queued this question hears it was answered (once a question).
-        if (answer.status === 'ANSWERED' && question.editorAsked) await notifyEditorQuestionAnsweredInTx(db, ctx, { bookId, sessionId, questionId });
+        if (answer.status === 'ANSWERED' && question.editorAsked) {
+            if (!reach) throw new Error('An answer that can tell somebody needs the book reach read before its transaction.');
+            await notifyEditorQuestionAnsweredInTx(db, ctx, reach, { sessionId, questionId });
+        }
         return questionView(question, answer);
     });
 }
@@ -156,17 +171,19 @@ async function record(ctx: WorkspaceRequestContext, bookId: string, sessionId: s
 export async function answerQuestion(ctx: WorkspaceRequestContext, bookId: string, sessionId: string, questionId: string, input: unknown): Promise<QuestionView> {
     await assertPermission(ctx, 'bible.edit');
     const parsed = AnswerInput.parse(input);
-    return record(ctx, bookId, sessionId, questionId, (q, s) => answerValueFor(q, s, parsed));
+    // Never a second connection while the answer's transaction holds one (the asker's grant is read here, first).
+    const reach = await readBookReach(ctx.workspaceId, bookId);
+    return record(ctx, bookId, sessionId, questionId, (q, s) => answerValueFor(q, s, parsed), reach);
 }
 
 export async function skipQuestion(ctx: WorkspaceRequestContext, bookId: string, sessionId: string, questionId: string): Promise<QuestionView> {
     await assertPermission(ctx, 'bible.edit');
-    return record(ctx, bookId, sessionId, questionId, () => ({ status: 'SKIPPED', ...SKIP }));
+    return record(ctx, bookId, sessionId, questionId, () => ({ status: 'SKIPPED', ...SKIP }), null);
 }
 
 export async function decideLater(ctx: WorkspaceRequestContext, bookId: string, sessionId: string, questionId: string): Promise<QuestionView> {
     await assertPermission(ctx, 'bible.edit');
-    return record(ctx, bookId, sessionId, questionId, () => ({ status: 'DECIDE_LATER', ...SKIP }));
+    return record(ctx, bookId, sessionId, questionId, () => ({ status: 'DECIDE_LATER', ...SKIP }), null);
 }
 
 /** SKIPPED rows for a closing round's unanswered questions (the author's "skip the rest"). */

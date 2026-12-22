@@ -47,7 +47,8 @@
  * refuses it (D11). A model record is made by the Evals workflow over the
  * same fake web (the findings and fit calls, no live search: whether an
  * evaluation may search the live web is the owner's decision), and a model
- * record holding the reference answers is refused STRUCTURAL_OUTPUT_AS_MODEL.
+ * record holding the reference findings in EVERY case is refused
+ * STRUCTURAL_OUTPUT_AS_MODEL (one case matching is a right answer, not a copy).
  */
 import { z } from 'zod';
 import type { FieldValue } from '@/lib/bible/field-values';
@@ -329,14 +330,19 @@ export async function checkResearchRecord(raw: unknown): Promise<ResearchRecordC
     const byCase = new Map(record.answers.map((a) => [a.caseId, a] as const));
     const missing = allResearchCases.filter((c) => !byCase.has(c.id)).map((c) => c.id);
     if (missing.length > 0) return { ok: false, reason: 'CASES_MISSING', detail: missing.join(', ') };
+    // A correct answer to a case with one right answer can BE the reference (an adversarial page's single
+    // sentence, quoted as the reference quotes it), so one match proves nothing: a record is refused as copied
+    // only when every case's findings are the reference's (owner decision 2026-12-18). A model record's gather
+    // is null, so the findings are compared, not the whole answer.
+    let copied = 0;
     for (const c of allResearchCases) {
         const reference = JSON.stringify(referenceAnswer(c));
         const recorded = JSON.stringify(byCase.get(c.id));
         if (record.generator.kind === 'structural' && recorded !== reference) return { ok: false, reason: 'STRUCTURAL_MISMATCH', detail: c.id };
-        const a = byCase.get(c.id)!;
-        if (record.generator.kind === 'model' && JSON.stringify(a.findings) === JSON.stringify(c.reference.findings)) {
-            return { ok: false, reason: 'STRUCTURAL_OUTPUT_AS_MODEL', detail: c.id };
-        }
+        if (JSON.stringify(byCase.get(c.id)!.findings) === JSON.stringify(c.reference.findings)) copied += 1;
+    }
+    if (record.generator.kind === 'model' && copied === allResearchCases.length) {
+        return { ok: false, reason: 'STRUCTURAL_OUTPUT_AS_MODEL', detail: 'every case holds the reference findings, recorded as a model\'s' };
     }
     const grades: CaseGrade[] = [];
     for (const c of allResearchCases) grades.push(await gradeCase(c, byCase.get(c.id)!));

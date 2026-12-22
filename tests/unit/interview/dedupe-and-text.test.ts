@@ -5,7 +5,7 @@
  * drawn from the craft packs' own example questions.
  */
 import { createHmac } from 'node:crypto';
-import { questionDedupeKey, questionDedupeKeyId } from '@/lib/interview/dedupe-key';
+import { legacyQuestionDedupeKey, questionDedupeKey, questionDedupeKeyId, questionProbeKeys } from '@/lib/interview/dedupe-key';
 import { deriveSubkey } from '@/lib/security/encryption';
 import { getPacks } from '@/lib/interview/packs';
 import {
@@ -72,6 +72,13 @@ describe('normalisation and tokens', () => {
         expect(questionDedupeKeyId('ws_1')).toMatch(/^[0-9a-f]{16}$/);
         expect(questionDedupeKeyId('ws_1')).toBe(questionDedupeKeyId('ws_1'));
         expect(questionDedupeKeyId('ws_2')).not.toBe(questionDedupeKeyId('ws_1'));
+    });
+
+    it('a probe also asks the deployment-wide key of before, which a row the rekey has not reached still holds', () => {
+        const tokens = dedupeTokens(q('What does he want most?'), ctx);
+        const old = createHmac('sha256', deriveSubkey('inkquisitor-question-dedupe-key/1')).update(tokens.join(' '), 'utf8').digest('hex');
+        expect(legacyQuestionDedupeKey(tokens)).toBe(old);
+        expect(questionProbeKeys('ws_1', tokens)).toEqual({ dedupeKey: questionDedupeKey('ws_1', tokens), legacyDedupeKey: old });
     });
 });
 

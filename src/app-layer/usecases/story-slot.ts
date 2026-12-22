@@ -18,7 +18,9 @@
  *   slotBeat             the beat the session's slot holds, if any (#53 item
  *                        1: one beat per slot, across rounds), and what it
  *                        already holds (the session goes on with it, D25);
- *   slotTakenBy          whether it holds one.
+ *   slotTakenBy          whether it holds one;
+ *   slotSubjectNameNow   what its beat not yet created is named now (the
+ *                        question dedupe rekey's name, #43 item 1).
  */
 import type { BibleElementKind } from '@prisma/client';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
@@ -30,6 +32,7 @@ import type { BibleKind } from '@/lib/bible/kinds';
 import { compareRanks } from '@/lib/bible/story-order';
 import { decodeFieldValue, type FieldValue } from '@/lib/bible/field-values';
 import { decodeNewElementFields } from '@/lib/enrichment/storage';
+import { pendingSubjectName } from '@/lib/interview/subjects';
 import { logger } from '@/lib/observability/logger';
 import { actsOf, readPlacedOrder } from './bible-order';
 
@@ -196,15 +199,27 @@ const BEAT_FIELDS_MAX = 50;
 /** Citations read for the proposals that put a cleared field on the beat (a proposal cites a round's answers at most). */
 const BEAT_CITATIONS_MAX = 2_000;
 
-export async function slotBeat(db: PrismaTx, ctx: WorkspaceRequestContext, session: { id: string; bookId: string }): Promise<SlotBeat | null> {
-    const holders = await EnrichmentProposalRepository.slotHolders(db, ctx.workspaceId, session.id, 20);
+/** The proposal holding the session's slot (accepted with its element still there, else pending) and that element. */
+async function slotHolder(db: PrismaTx, workspaceId: string, session: { id: string; bookId: string }) {
+    const holders = await EnrichmentProposalRepository.slotHolders(db, workspaceId, session.id, 20);
     const pending = holders.find((h) => h.status === 'PENDING');
     const created = holders.flatMap((h) => (h.createdElementId ? [h.createdElementId] : []));
-    const live = created.length > 0 ? await BibleElementRepository.listByIds(db, ctx.workspaceId, session.bookId, created) : [];
+    const live = created.length > 0 ? await BibleElementRepository.listByIds(db, workspaceId, session.bookId, created) : [];
     const accepted = holders.find((h) => h.createdElementId !== null && live.some((e) => e.id === h.createdElementId));
     const holder = accepted ?? pending;
     if (!holder) return null;
-    const element = accepted ? live.find((e) => e.id === accepted.createdElementId)! : null;
+    return { holder, element: accepted ? live.find((e) => e.id === accepted.createdElementId)! : null };
+}
+
+/** The beat's name: the element's once created, the proposal's before. */
+function beatNameOf(found: NonNullable<Awaited<ReturnType<typeof slotHolder>>>): string {
+    return found.element?.name ?? found.holder.newName ?? '';
+}
+
+export async function slotBeat(db: PrismaTx, ctx: WorkspaceRequestContext, session: { id: string; bookId: string }): Promise<SlotBeat | null> {
+    const found = await slotHolder(db, ctx.workspaceId, session);
+    if (!found) return null;
+    const { holder, element } = found;
     // Before acceptance the proposal's first fields are what the beat holds. Once its element exists, the element AS
     // IT STANDS is (issue #55 item 4): a field the author has cleared on it since is open again, so it is asked again,
     // rather than kept answered by the proposal the element was made from.
@@ -239,10 +254,30 @@ export async function slotBeat(db: PrismaTx, ctx: WorkspaceRequestContext, sessi
         proposalId: holder.id,
         status: holder.status as SlotBeat['status'],
         createdElementId: element?.id ?? null,
-        name: element?.name ?? holder.newName ?? '',
+        name: beatNameOf(found),
         fields,
         cleared,
     };
+}
+
+/**
+ * The name a BETWEEN session's beat not yet created goes by NOW, as its interview names the subject
+ * (`pendingSubject` in interview-state.ts, through `pendingSubjectName`); null when the session has no slot left to ask
+ * about (not a BETWEEN session, or a neighbour gone). What the question dedupe rekey drops from a question about it
+ * (#43 item 1), so the key it writes is the key a round probes by.
+ */
+export async function slotSubjectNameNow(
+    db: PrismaTx,
+    workspaceId: string,
+    session: { id: string; bookId: string; scope: string; slotKind: string | null; slotAfterElementId: string | null; slotBeforeElementId: string | null },
+): Promise<string | null> {
+    if (session.scope !== 'BETWEEN' || !session.slotKind || !session.slotAfterElementId || !session.slotBeforeElementId) return null;
+    const ends = await BibleElementRepository.listByIds(db, workspaceId, session.bookId, [session.slotAfterElementId, session.slotBeforeElementId]);
+    const after = ends.find((e) => e.id === session.slotAfterElementId);
+    const before = ends.find((e) => e.id === session.slotBeforeElementId);
+    if (!after || !before) return null;
+    const found = await slotHolder(db, workspaceId, session);
+    return pendingSubjectName(found ? beatNameOf(found) : null, after.name, before.name);
 }
 
 /** Whether a BETWEEN session's slot already holds its beat (`slotBeat`). */

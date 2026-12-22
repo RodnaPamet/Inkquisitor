@@ -15,8 +15,10 @@
  *   set    `{ enabled }`, UNDER THE SWITCH'S LOCK (`src/lib/operations/switch-lock.ts`, one fixed key): read;
  *          unchanged, nothing is written or audited; changed, the variable is set and then
  *          OPERATIONS_INJECTION_REDTEAM_SET is audited with `{ enabled }` alone; then the variable is READ AGAIN and
- *          that is the answer, never the value asked for. A change waiting past the lock's wait is 409 SWITCH_BUSY;
- *          a lock store that fails is 503 LOCK_UNAVAILABLE (fail closed).
+ *          that is the answer, never the value asked for. An audit row that cannot be written after GitHub accepted
+ *          the change is logged (`OPERATIONS_AUDIT_FAILED`, ids and the value) and counted, and the re-read still
+ *          answers: a change that was made is never reported as one that was not. A change waiting past the lock's
+ *          wait is 409 SWITCH_BUSY; a lock store that fails is 503 LOCK_UNAVAILABLE (fail closed).
  *
  * The runs are listed after the variable, outside the lock, and a failure there never fails the answer: the view
  * carries `runs: []` and `runsFailure` naming the code (a write that succeeded is never reported as a 503).
@@ -25,12 +27,14 @@
  * there). A failure is a 503 naming its code (`TOKEN_NOT_CONFIGURED`, `GITHUB_UNAUTHORIZED`, `GITHUB_FORBIDDEN`,
  * `GITHUB_UNAVAILABLE`); the token is never logged, audited, returned or quoted.
  */
+import { metrics, type Counter } from '@opentelemetry/api';
 import { z } from 'zod';
 import { env } from '@/env';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { logEvent } from '@/app-layer/events/audit';
 import { assertPermission } from '@/app-layer/policies/permission.policy';
 import { ConflictError, NotFoundError, ServiceUnavailableError } from '@/lib/errors/types';
+import { logger } from '@/lib/observability/logger';
 import { createGithubOperations, GithubOperationsError, type GithubOperations } from '@/lib/operations/github-variables';
 import { SwitchBusyError, SwitchLockUnavailableError, withSwitchLock, type SwitchLockOptions } from '@/lib/operations/switch-lock';
 import { isOperationsFailure, type InjectionRedteamView, type OperationsFailure } from '@/lib/operations/view';
@@ -102,6 +106,35 @@ export async function getInjectionRedteam(ctx: WorkspaceRequestContext, deps: Op
 
 const SetInput = z.object({ enabled: z.boolean() }).strict();
 
+/** The code of an audit row that could not be written after GitHub accepted the change (log line and counter). */
+export const OPERATIONS_AUDIT_FAILED = 'OPERATIONS_AUDIT_FAILED';
+let auditFailures: Counter | null = null;
+
+/**
+ * The change's audit row. GitHub has already accepted the change when this runs, so a failure here (a database blip,
+ * the chain's append) must not answer "could not be changed" for a change that was made: it is logged with ids and a
+ * code (who, where, the new value: what the row would have said), counted, and the set goes on to its re-read.
+ */
+async function auditTheChange(ctx: WorkspaceRequestContext, enabled: boolean): Promise<void> {
+    try {
+        await logEvent(ctx, { action: 'OPERATIONS_INJECTION_REDTEAM_SET', entityType: 'Operations', entityId: null, details: { enabled } });
+    } catch (err) {
+        auditFailures ??= metrics.getMeter('inkquisitor').createCounter('operations.injection_redteam.audit_failed', {
+            description: 'Red-team switch changes GitHub accepted whose audit row could not be written',
+            unit: '1',
+        });
+        auditFailures.add(1);
+        logger.error('operations.injection_redteam_audit_failed', {
+            component: 'operations',
+            code: OPERATIONS_AUDIT_FAILED,
+            workspaceId: ctx.workspaceId,
+            userId: ctx.userId,
+            enabled,
+            errorName: err instanceof Error ? err.name : 'unknown',
+        });
+    }
+}
+
 export async function setInjectionRedteam(ctx: WorkspaceRequestContext, input: unknown, deps: OperationsDeps = {}): Promise<InjectionRedteamView> {
     await assertOperator(ctx);
     const { enabled } = SetInput.parse(input);
@@ -114,7 +147,7 @@ export async function setInjectionRedteam(ctx: WorkspaceRequestContext, input: u
             if (current.enabled === enabled) return current.enabled;
             await viaGithub(() => github.writeVariable(enabled, current.exists));
             // After the write succeeded: the switch's new value and nothing else (no token, no URL, no person).
-            await logEvent(ctx, { action: 'OPERATIONS_INJECTION_REDTEAM_SET', entityType: 'Operations', entityId: null, details: { enabled } });
+            await auditTheChange(ctx, enabled);
             // The answer is what GitHub holds now. A re-read that fails after a write GitHub accepted answers the
             // written value rather than a 503 for a change that was made (a reload shows the truth).
             try {

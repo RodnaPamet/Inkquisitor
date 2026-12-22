@@ -163,6 +163,44 @@ describe('the research page', () => {
         expect(await screen.findByRole('alert')).toHaveTextContent('Queries never carry bible text');
     });
 
+    function attachFile(file: File) {
+        const input = screen.getByTestId('attach-input-b1') as HTMLInputElement;
+        Object.defineProperty(input, 'files', { configurable: true, value: [file] });
+        fireEvent.change(input);
+    }
+
+    it('attaches a file with its name in a header, percent-encoded, and never in the URL (a file name is author text)', async () => {
+        const name = 'Mira poisons the king.docx';
+        const { fn } = mockFetch({
+            [`POST ${API}/briefs/b1/sources`]: { status: 201, json: { source: { id: 's2', filename: name, byteLength: 1, truncated: false } } },
+            [`GET ${API}/briefs`]: { json: { briefs: [brief()], truncated: false } },
+        });
+        renderPage({ briefs: [brief({ latestRun: null, status: 'READY' })], initialReview: null });
+        attachFile(new File(['x'], name, { type: '' }));
+        expect(await screen.findByText(`${name} attached.`)).toBeInTheDocument();
+        const [url, init] = fn.mock.calls.find(([, i]) => i?.method === 'POST') as [string, RequestInit];
+        expect(url).toBe(`${API}/briefs/b1/sources`);
+        expect(url).not.toContain('Mira');
+        const headers = init.headers as Record<string, string>;
+        expect(headers['x-source-filename']).toBe('Mira%20poisons%20the%20king.docx');
+        expect(headers['content-type']).toBe('application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+    });
+
+    it('a file past the upload bound is worded as a file; any other too-large request is not', async () => {
+        const tooLarge = { status: 413, json: { error: { code: 'PAYLOAD_TOO_LARGE', message: 'x', details: { reason: 'BODY_TOO_LARGE', maxBytes: 2 * 1024 * 1024 } } } };
+        mockFetch({ [`POST ${API}/briefs/b1/sources`]: tooLarge, [`POST ${API}/briefs`]: tooLarge });
+        renderPage({ briefs: [brief({ latestRun: null, status: 'READY' })], initialReview: null });
+        attachFile(new File(['x'], 'big.pdf', { type: 'application/pdf' }));
+        expect(await screen.findByText('That file is larger than 20 MB.')).toBeInTheDocument();
+        // A brief is JSON, refused at its own bound: no file and no 20 MB in its sentence.
+        fireEvent.change(screen.getByLabelText(/^Question/), { target: { value: 'q' } });
+        fireEvent.change(screen.getByLabelText(/^What it is for/), { target: { value: 'p' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Save brief' }));
+        const alert = await screen.findByRole('alert');
+        expect(alert).toHaveTextContent('That is too large to send.');
+        expect(alert).not.toHaveTextContent(/file|20 MB/);
+    });
+
     it('runs a brief, and a live run shows its progress', async () => {
         const { requests } = mockFetch({ [`POST ${API}/briefs/b1/runs`]: { status: 202, json: { runId: 'r2' } }, [`GET ${API}/briefs`]: { json: { briefs: [brief({ status: 'QUEUED', latestRun: run({ id: 'r2', status: 'QUEUED', outcome: null }) })], truncated: false } } });
         renderPage({ briefs: [brief({ latestRun: null, status: 'READY' })], initialReview: null });

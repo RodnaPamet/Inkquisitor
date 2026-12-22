@@ -155,7 +155,7 @@ export interface SceneDraftNotesView {
     /** It was read at some text before (its notes may be from an older text: placed only where their quote still stands). */
     everRead: boolean;
     readOutcome: string | null;
-    /** Its current text was PASSED OVER (it failed every night, no call over it fits the per-call budget, or the guard refused every piece): not read until it changes. */
+    /** Its current text was PASSED OVER (it failed every night, no call over it fits the per-call budget, or the guard refused or the model declined every piece): not read until it changes. */
     passedOver: boolean;
     mismatches: DraftMismatchView[];
     /** Placed by the editor only when the quote was read from the text as it stands. */
@@ -186,8 +186,9 @@ export async function getSceneDraftNotes(ctx: WorkspaceRequestContext, bookId: s
         const links = await threadLinkViews(db, ctx, bookId, linkRows.slice(0, DRAFT_LIST_MAX));
         return {
             // Read at this text: the cursor names it AND records a read of it (a text that failed, or was passed over or
-            // over the per-call budget, was not read — its notes, if any, are from an earlier text).
-            readAtCurrentText: !!read && read.textKey === textKey && cursorReadItsText(read) && read.outcome !== 'GUARD_REFUSED',
+            // over the per-call budget, or whose every piece the guard refused or the model declined, was not read — its
+            // notes, if any, are from an earlier text).
+            readAtCurrentText: !!read && read.textKey === textKey && cursorReadItsText(read) && read.outcome !== 'GUARD_REFUSED' && read.outcome !== 'MODEL_REFUSED',
             everRead: !!read && read.revision >= 0,
             readOutcome: read?.outcome ?? null,
             passedOver: !!read && read.textKey === textKey && (read.outcome === 'PASSED_OVER' || read.outcome === 'CALL_OVER_BUDGET' || read.outcome === 'GUARD_REFUSED' || read.outcome === 'MODEL_REFUSED'),

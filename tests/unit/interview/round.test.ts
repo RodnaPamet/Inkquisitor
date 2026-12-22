@@ -65,6 +65,27 @@ it('reads a malformed or unreadable output without failing the round', async () 
     expect(unreadable.metrics.unreadableOutputs).toBe(1);
 });
 
+it('names the option rule a MALFORMED_OPTIONS drop broke, as validation judged it: scale labels on a CHOICE are set aside first', async () => {
+    const input = setup('THEME', 1, 3);
+    // A catch-all option is the fault; the labels a CHOICE carries are dropped before any rule is asked.
+    const gen = fakeGenerator({ mutate: (q) => ({ ...q, kind: 'CHOICE', options: ['towards rank', 'towards safety', 'Other'], scaleLabels: { low: 'a', high: 'b' } }) });
+    const out = await produceRound(input, { generator: gen });
+    const n = input.plan.targets.length;
+    expect(out.metrics.dropped).toMatchObject({ MALFORMED_OPTIONS: n });
+    expect(out.metrics.optionsProblems).toEqual({ CATCH_ALL_OPTION: n });
+});
+
+it('a SCALE whose anchor sanitises to nothing is dropped and the pack asked instead: a scale is never shown with a blank 1 or 5', async () => {
+    const input = setup('THEME', 1, 1);
+    const gen = fakeGenerator({ mutate: (q) => ({ ...q, kind: 'SCALE', options: undefined, text: 'How strongly does the book press it?', scaleLabels: { low: ' ', high: '<i></i>' } }) });
+    const out = await produceRound(input, { generator: gen });
+    const n = input.plan.targets.length;
+    expect(out.metrics.dropped).toMatchObject({ MALFORMED_OPTIONS: n });
+    expect(out.metrics.optionsProblems).toEqual({ SCALE_LABEL_EMPTY: n });
+    expect(out.questions.some((q) => q.origin === 'MODEL')).toBe(false);
+    for (const q of out.questions) if (q.scaleLabels) expect(q.scaleLabels.low.trim() !== '' && q.scaleLabels.high.trim() !== '').toBe(true);
+});
+
 it('sanitises every candidate before judging it', async () => {
     const input = setup('THEME', 1, 3);
     const gen = fakeGenerator({ mutate: (q) => ({ ...q, text: `<b>${q.text}</b><script>steal()</script>`, rationale: '<i>why</i>' }) });
