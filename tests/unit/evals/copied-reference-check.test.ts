@@ -29,7 +29,13 @@ const graders: Array<[string, () => unknown, (raw: unknown) => { ok: boolean; re
     ['draft read', structuralDraftReadRecord, checkDraftReadRecord],
 ];
 
-/** Every answer but the first replaced by an empty object (what it answers is beside the point). */
+/**
+ * Every answer but the first replaced by an empty object. Each grader above takes its answer's payload as
+ * `z.unknown()`, so `{}` is parsed, passes the copied-reference decision (one case matches) and is graded, and
+ * fails the bar: BELOW_BAR is the only verdict after that decision. A grader whose answer schema refused `{}`
+ * would answer MALFORMED before the decision and prove nothing; build its case from its committed real-model
+ * record instead, as research's is below.
+ */
 function oneMatch(record: AnyRecord): AnyRecord {
     return {
         ...record,
@@ -45,8 +51,8 @@ describe.each(graders)('%s', (_name, structural, check) => {
     });
 
     it('does not call a record copied because one case matches the reference', () => {
-        const result = check(oneMatch(structural() as AnyRecord));
-        expect(result.reason).not.toBe('STRUCTURAL_OUTPUT_AS_MODEL');
+        // BELOW_BAR, not merely "not copied": the record reached the copied-reference decision and got past it.
+        expect(check(oneMatch(structural() as AnyRecord))).toMatchObject({ ok: false, reason: 'BELOW_BAR' });
     });
 });
 
