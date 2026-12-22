@@ -776,10 +776,15 @@ function destructuredRelationReads(holder: ts.VariableDeclaration | ts.Parameter
     return hits;
 }
 
+/** The assignments whose value is their right operand when they assign at all: `f ??= x`, `f ||= x`, `f &&= x`. */
+const LOGICAL_ASSIGNMENTS: ReadonlySet<ts.SyntaxKind> = new Set([ts.SyntaxKind.QuestionQuestionEqualsToken, ts.SyntaxKind.BarBarEqualsToken, ts.SyntaxKind.AmpersandAmpersandEqualsToken]);
+const assignsRight = (kind: ts.SyntaxKind): boolean => kind === ts.SyntaxKind.EqualsToken || LOGICAL_ASSIGNMENTS.has(kind);
+
 /**
  * Every name a relation member is taken into, by its text, with the receiver it was taken off (`null`: a parameter's
  * argument, a `for … of` element, a value the scanner cannot name): `const f = q.comments`, `f = q.comments`,
- * `const f = q.comments.bind(q)`, `const f = c ? q.comments : noop` (each branch the value may take),
+ * `f ??= q.comments` (and `||=`, `&&=`), `const f = q.comments.bind(q)`, `const f = c ? q.comments : noop` (each branch
+ * the value may take), a binding's default (`const { x: f = q.comments } = o`, `const [f = q.comments] = a`),
  * `const { comments } = q`, `({ comments: f } = q)`. A call of such a name (`f()`, `comments()`) is a fluent read
  * judged by its receiver as the call written inline is (review of round 6): no row's relation data is a function, so a
  * name holding one that is called holds a query's method.
@@ -794,13 +799,15 @@ function relationsTakenIntoNames(sf: ts.SourceFile, names: Names, scope: FileSco
     /**
      * `q.comments`, `q.comments.bind(q)` and the like, in every branch the value may take (a conditional's two, a
      * `??` / `||` / `&&`'s operands, a comma's last, as `storedQueries` reads a value; review of round 7:
-     * `const f = p.comments ?? noop; f()` was no read): each receiver and field.
+     * `const f = p.comments ?? noop; f()` was no read), and an assignment's right operand (`const f = (g = p.comments)`,
+     * and `??=`, `||=`, `&&=`; review of round 8): each receiver and field.
      */
     const members = (value: ts.Expression): Array<{ receiver: ts.Expression; field: string }> => {
         let v = unwrap(value);
         if (ts.isConditionalExpression(v)) return [...members(v.whenTrue), ...members(v.whenFalse)];
         if (ts.isBinaryExpression(v) && LOGICAL_OPERATORS.has(v.operatorToken.kind)) return [...members(v.left), ...members(v.right)];
         if (ts.isBinaryExpression(v) && v.operatorToken.kind === ts.SyntaxKind.CommaToken) return members(v.right);
+        if (ts.isBinaryExpression(v) && assignsRight(v.operatorToken.kind)) return members(v.right);
         if (ts.isCallExpression(v) && ts.isPropertyAccessExpression(v.expression) && v.expression.name.text === 'bind') v = unwrap(v.expression.expression);
         if (!(ts.isPropertyAccessExpression(v) || ts.isElementAccessExpression(v))) return [];
         const field = memberName(v, scope);
@@ -824,10 +831,12 @@ function relationsTakenIntoNames(sf: ts.SourceFile, names: Names, scope: FileSco
         if ((ts.isVariableDeclaration(node) || ts.isParameter(node)) && ts.isObjectBindingPattern(node.name)) {
             pattern(node.name, !node.initializer ? [null] : ts.isParameter(node) ? [node.initializer, null] : [node.initializer]);
         }
-        if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
+        // a binding's default, in an object or an array pattern at any depth (review of round 8)
+        if (ts.isBindingElement(node) && ts.isIdentifier(node.name) && node.initializer) for (const m of members(node.initializer)) take(node.name.text, m.receiver, m.field);
+        if (ts.isBinaryExpression(node) && assignsRight(node.operatorToken.kind)) {
             const target = unwrap(node.left);
             if (ts.isIdentifier(target)) for (const m of members(node.right)) take(target.text, m.receiver, m.field);
-            if (ts.isObjectLiteralExpression(target)) {
+            if (ts.isObjectLiteralExpression(target) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
                 for (const p of target.properties) {
                     const key = ts.isShorthandPropertyAssignment(p) ? p.name.text : ts.isPropertyAssignment(p) ? keyIn(p.name, scope) : null;
                     const into = ts.isShorthandPropertyAssignment(p) ? p.name : ts.isPropertyAssignment(p) ? unwrap(p.initializer) : null;
@@ -1205,9 +1214,20 @@ describe('the scanner sees what it should (planted sources)', () => {
         expect(namesIn('export {}; function g(p, c) { let f; f = c ? p.comments : (d ? noop : p.commentThreads); return f(); }', COMMENT_NAMES)).toEqual(['.comments()']);
         expect(namesIn('export {}; function g(p, c, f = c ? p.comments : noop) { return f(); }', COMMENT_NAMES)).toEqual(['.comments()']);
         expect(namesIn('export {}; const q = db.book.findUnique({ where: { id } }); const f = q.comments ?? noop; await f();', COMMENT_NAMES)).toEqual(['.comments', '.comments()']);
+        // ...through a logical assignment, an assignment's value, and a binding's default (review of round 8)
+        expect(namesIn('export {}; function g(p) { let f; f ??= p.comments; return f(); }', COMMENT_NAMES)).toEqual(['.comments()']);
+        expect(namesIn('export {}; function g(p) { let f; f ||= p.comments; return f(); }', COMMENT_NAMES)).toEqual(['.comments()']);
+        expect(namesIn('export {}; function g(p) { let f = noop; f &&= p.comments.bind(p); return f(); }', COMMENT_NAMES)).toEqual(['.comments.bind()', '.comments()']);
+        expect(namesIn('export {}; function g(p) { let h; const f = (h = p.comments); return f(); }', COMMENT_NAMES)).toEqual(['.comments()']);
+        expect(namesIn('export {}; function g(p) { const { x: f = p.comments } = {}; return f(); }', COMMENT_NAMES)).toEqual(['.comments()']);
+        expect(namesIn('export {}; function g(p, c) { const [f = c ? p.comments : noop] = []; return f(); }', COMMENT_NAMES)).toEqual(['.comments()']);
+        expect(namesIn('export {}; function g(p, { a: { f = p.commentThreads } } = o) { return f(); }', COMMENT_NAMES)).toEqual(['.commentThreads()']);
+        expect(namesIn('export {}; const q = db.book.findUnique({ where: { id } }); let f; f ??= q.comments; await f();', COMMENT_NAMES)).toEqual(['.comments', '.comments()']);
         // ...and a branch's member that is a row's data, or a StoryThread query's own `thread`, is still no read
         expect(namesIn('export {}; const row = await db.book.findUnique({ where: { id } }); const f = row.comments ?? noop; f();', COMMENT_NAMES)).toEqual([]);
         expect(namesIn(`export {}; const q = ${STP}; const f = c ? q.thread : noop; await f();`, COMMENT_NAMES)).toEqual([]);
+        expect(namesIn('export {}; const row = await db.book.findUnique({ where: { id } }); let f; f ??= row.comments; const { x: g = row.comments } = {}; f(); g();', COMMENT_NAMES)).toEqual([]);
+        expect(namesIn(`export {}; const q = ${STP}; let f; f ||= q.thread; await f();`, COMMENT_NAMES)).toEqual([]);
         expect(namesIn('export {}; function g({ comments }) { return comments(); }', COMMENT_NAMES)).toEqual(['.comments()']);
         expect(namesIn('export {}; for (const { comments } of queries) await comments();', COMMENT_NAMES)).toEqual(['.comments()']);
         expect(namesIn('export {}; function g(p) { return p.comments.call(p); }', COMMENT_NAMES)).toEqual(['.comments.call()']);

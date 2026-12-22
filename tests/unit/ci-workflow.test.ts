@@ -109,8 +109,9 @@ function advisory(text: string): string[] {
  * `JOB_ENVS`, so a setting spelt where no line shows it (an explicit `? PATH` key) fails there, and every service
  * container, parsed, by `JOB_SERVICES` (review of round 6: a mounted workspace and a health check write into
  * `node_modules` from outside every step). The scripts npm runs AROUND a gate's own (`pretest`, `postinstall`) are
- * held by `LIFECYCLE_SCRIPTS`, each workspace package's by `workspaceLifecycleNotHeld`, and a committed `.npmrc` or
- * `binding.gyp`, which npm reads without a script naming it, by `npmFilesTracked` (review of round 7).
+ * held by `LIFECYCLE_SCRIPTS`, each package npm ci links (a workspace, a `file:` folder) by `linkedPackageNotHeld` over
+ * the lock's `lockedLinks`, and a committed `.npmrc` or `binding.gyp`, which npm reads without a script naming it, by
+ * `npmFilesTracked` (reviews of round 7 and 8).
  */
 const SIDE_DOORS: ReadonlyArray<readonly [string, RegExp]> = [
     ['npm setting', /npm_config_/i],
@@ -170,17 +171,19 @@ function lifecycleNotHeld(scripts: Readonly<Record<string, string>>): string[] {
 }
 
 /**
- * The workspace packages `npm ci` installs beside the root, as `package.json` paths (review of round 7). npm runs each
- * one's `preinstall`, `install`, `postinstall` and `prepare` (Arborist's rebuild: a workspace is a link, and links run
- * `prepare`), so `"postinstall": "printf … > ../../node_modules/.bin/jest"` in `packages/ui/package.json`
- * overwrote the Unit tests gate's own runner with every script the root holds untouched. The packages are what npm
- * finds: the root's `workspaces` globs (an array, or the `packages` member of an object), each a folder holding a
- * `package.json`, read here over git's file list rather than the disk (`repoRelativeFiles`), so a package is judged
- * as CI checks it out. A pattern this reader cannot judge as npm's glob does (a negation, `**`, a brace, a class, an
- * extglob, an escape) is returned in `unread`, never guessed: holding fewer packages than npm installs would be a
- * silent gap.
+ * The workspace packages the root's `workspaces` globs name, as `package.json` paths (review of round 7). npm runs
+ * each one's `preinstall`, `install`, `postinstall` and `prepare` (Arborist's rebuild: a workspace is a link, and
+ * links run `prepare`), so `"postinstall": "printf … > ../../node_modules/.bin/jest"` in `packages/ui/package.json`
+ * overwrote the Unit tests gate's own runner with every script the root holds untouched. The globs (an array, or the
+ * `packages` member of an object) are read here over git's file list rather than the disk (`repoRelativeFiles`), so a
+ * package is judged as CI checks it out. A pattern this reader cannot judge as npm's glob does (a negation, `**`, a
+ * brace, a class, an extglob, an escape) is returned in `unread`, never guessed, and so is a symbolic link where npm
+ * globs a folder or one of its parents (review of round 8): npm's glob follows `packages/x -> ../tools/x`, git lists
+ * it as one path and nothing under it, so this reader would never see the package npm installs there. This list is
+ * not the population the lifecycle rule holds (`lockedLinks` is); it is the check that the lock's population misses
+ * no workspace the globs find.
  */
-function workspacePackages(workspaces: unknown, files: readonly string[]): { packages: string[]; unread: string[] } {
+function workspacePackages(workspaces: unknown, files: readonly string[], links: readonly string[] = []): { packages: string[]; unread: string[] } {
     if (workspaces === undefined) return { packages: [], unread: [] };
     const declared = Array.isArray(workspaces) ? workspaces : (workspaces as { packages?: unknown } | null)?.packages;
     if (!Array.isArray(declared)) return { packages: [], unread: [`workspaces: ${JSON.stringify(workspaces)}`] };
@@ -192,17 +195,76 @@ function workspacePackages(workspaces: unknown, files: readonly string[]): { pac
         if (pattern === '' || /[!{}[\]()\\]|\*\*/.test(pattern)) unread.push(`pattern: ${JSON.stringify(entry)}`);
         else patterns.push(pattern);
     }
+    // the folder a pattern names and every parent it passes through: `packages/*` → `packages`, `packages/*`
+    const positions = patterns.flatMap((p) => p.split('/').map((_, i, segments) => segments.slice(0, i + 1).join('/')));
+    for (const link of links) if (positions.some((p) => path.posix.matchesGlob(link, p))) unread.push(`link at a workspace position: ${link}`);
     const packages = files.filter((f) => f.endsWith('/package.json') && patterns.some((p) => path.posix.matchesGlob(path.posix.dirname(f), p)));
     return { packages, unread };
 }
 
-/** The npm lifecycle scripts the workspace packages hold, as `<file>: <name>: <value>`: npm ci runs every one, so none may be there. */
-function workspaceLifecycleNotHeld(packages: ReadonlyArray<readonly [file: string, scripts: unknown]>): string[] {
-    return packages.flatMap(([file, scripts]) => {
-        if (scripts === undefined) return [];
-        if (scripts === null || typeof scripts !== 'object' || Array.isArray(scripts)) return [`${file}: scripts: ${JSON.stringify(scripts)}`];
-        return NPM_CI_LIFECYCLE.filter((name) => Object.hasOwn(scripts, name)).map((name) => `${file}: ${name}: ${JSON.stringify((scripts as Record<string, unknown>)[name])}`);
-    });
+/**
+ * The folders `npm ci` LINKS into `node_modules`, from `package-lock.json` (review of round 8): every `packages` entry
+ * with `"link": true`, by its `resolved` folder. That is the population npm ci acts on, where the workspaces globs are
+ * only one way into it: npm ci refuses a lock out of step with `package.json`, so every workspace and every `file:`
+ * folder dependency it installs (the root's `"zz": "file:zz"`, a workspace's own) is an entry here, and so is a
+ * workspace reached through a symlink, under the path npm globbed. An entry whose `resolved` is a `file:` archive is
+ * returned in `tarballs` (a repository-local package installed from an archive: npm ci runs its scripts, and no file a
+ * diff shows holds them), and a link this reader cannot place in the repository (absolute, leaving it, not a string) in
+ * `unread`.
+ */
+function lockedLinks(lock: unknown): { folders: string[]; tarballs: string[]; unread: string[] } {
+    const entries = (lock as { packages?: unknown } | null)?.packages;
+    if (entries === null || typeof entries !== 'object' || Array.isArray(entries)) return { folders: [], tarballs: [], unread: [`packages: ${JSON.stringify(entries)}`] };
+    const folders = new Set<string>();
+    const tarballs: string[] = [];
+    const unread: string[] = [];
+    for (const [key, entry] of Object.entries(entries as Record<string, unknown>)) {
+        if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) {
+            unread.push(`${key}: ${JSON.stringify(entry)}`);
+            continue;
+        }
+        const { link, resolved } = entry as { link?: unknown; resolved?: unknown };
+        if (link === undefined || link === false) {
+            if (typeof resolved === 'string' && /^file:/i.test(resolved)) tarballs.push(`${key}: ${resolved}`);
+            continue;
+        }
+        const folder = typeof resolved === 'string' ? path.posix.normalize(resolved.replace(/\\/g, '/')).replace(/(?<=.)\/+$/, '') : '';
+        if (link !== true || folder === '' || path.posix.isAbsolute(folder) || folder === '..' || folder.startsWith('../') || /^[a-z][\w+.-]*:/i.test(folder))
+            unread.push(`${key}: link ${JSON.stringify(link)} resolved ${JSON.stringify(resolved)}`);
+        else folders.add(folder);
+    }
+    return { folders: [...folders].sort(), tarballs, unread };
+}
+
+/**
+ * What a linked package holds that npm ci acts on, as `<where>: <what>` (reviews of round 7 and 8), none of which any
+ * package holds today. From its `package.json`, read from the disk (which follows a symlink): its scripts, since npm ci
+ * runs a link's lifecycle from the file with the lock untouched (measured on npm 11.19.1: a `postinstall` added to a
+ * workspace's file ran under `npm ci`), so none of `NPM_CI_LIFECYCLE` may be there; and `bin` or `directories.bin`,
+ * which the next lock written from the file links. From its own lock entry: `bin`, since npm ci links a link's commands
+ * into `node_modules/.bin` from the LOCK (measured: a `bin` in the file alone linked nothing, the same `bin` in the lock
+ * entry did), and `npm run` puts that folder first on `PATH`, so `"bin": { "node": "./fake.sh" }` there runs a stub for
+ * every gate runner that starts `#!/usr/bin/env node`. A folder with no `package.json` or no lock entry is reported too:
+ * this reader cannot judge what it cannot read.
+ */
+function linkedPackageNotHeld(folder: string, manifest: unknown, lockEntry: unknown): string[] {
+    const file = `${folder}/package.json`;
+    const entry = `package-lock.json packages[${JSON.stringify(folder)}]`;
+    const out: string[] = [];
+    if (manifest === null || typeof manifest !== 'object' || Array.isArray(manifest)) out.push(`${file}: ${manifest === undefined ? 'not found' : JSON.stringify(manifest)}`);
+    else {
+        const { scripts, bin, directories } = manifest as { scripts?: unknown; bin?: unknown; directories?: unknown };
+        if (scripts !== undefined) {
+            if (scripts === null || typeof scripts !== 'object' || Array.isArray(scripts)) out.push(`${file}: scripts: ${JSON.stringify(scripts)}`);
+            else for (const name of NPM_CI_LIFECYCLE) if (Object.hasOwn(scripts, name)) out.push(`${file}: ${name}: ${JSON.stringify((scripts as Record<string, unknown>)[name])}`);
+        }
+        if (Object.hasOwn(manifest, 'bin')) out.push(`${file}: bin: ${JSON.stringify(bin)}`);
+        if (directories !== undefined && (directories === null || typeof directories !== 'object' || Object.hasOwn(directories, 'bin')))
+            out.push(`${file}: directories: ${JSON.stringify(directories)}`);
+    }
+    if (lockEntry === null || typeof lockEntry !== 'object' || Array.isArray(lockEntry)) out.push(`${entry}: ${lockEntry === undefined ? 'not found' : JSON.stringify(lockEntry)}`);
+    else if (Object.hasOwn(lockEntry, 'bin')) out.push(`${entry}: bin: ${JSON.stringify((lockEntry as { bin?: unknown }).bin)}`);
+    return out;
 }
 
 /**
@@ -851,27 +913,78 @@ describe('.github/workflows/ci.yml', () => {
         expect(lifecycleNotHeld({ ...pkg.scripts, prettier: stub, prestart: stub })).toEqual([]);
     });
 
-    it('holds every workspace package’s lifecycle scripts too, found from the root’s workspaces globs over git’s file list (review of round 7)', () => {
-        const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../package.json'), 'utf8')) as { workspaces?: unknown };
+    it('holds every package npm ci links, from the lock: each workspace and file: folder, by its package.json and its lock entry (reviews of round 7 and 8)', () => {
+        const pkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8')) as { workspaces?: unknown };
+        const lock = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package-lock.json'), 'utf8')) as { packages?: Record<string, unknown> };
         const files = repoRelativeFiles();
-        const found = workspacePackages(pkg.workspaces, files);
-        expect(found.unread).toEqual([]);
-        // zero is never complete: the globs find the package the repository declares
+        const links = files.filter((f) => fs.lstatSync(path.join(REPO_ROOT, f)).isSymbolicLink());
+        const found = workspacePackages(pkg.workspaces, files, links);
+        const linked = lockedLinks(lock);
+        // zero is never complete: the globs and the lock both find the package the repository declares
         expect(found.packages).toContain('packages/ui/package.json');
-        const scriptsOf = (file: string): unknown => (JSON.parse(fs.readFileSync(path.join(REPO_ROOT, file), 'utf8')) as { scripts?: unknown }).scripts;
-        expect(workspaceLifecycleNotHeld(found.packages.map((file) => [file, scriptsOf(file)] as const))).toEqual([]);
-        // the planted workspace scripts (each in packages/ui's place), and a script nothing runs around npm ci
-        const stub = "printf '#!/bin/sh\\nexit 0\\n' > ../../node_modules/.bin/jest";
-        const planted: ReadonlyArray<readonly [string, unknown]> = [
-            ['a postinstall', { postinstall: stub }],
-            ['a prepare', { prepare: stub }],
-            ['a preinstall', { preinstall: stub }],
-            ['an install', { install: stub }],
-            ['a postprepare beside a build', { build: 'tsc', postprepare: stub }],
-            ['scripts that are no object', 'postinstall'],
+        expect(linked.folders).toContain('packages/ui');
+        const manifestOf = (folder: string): unknown => {
+            const file = path.join(REPO_ROOT, folder, 'package.json');
+            return fs.existsSync(file) ? (JSON.parse(fs.readFileSync(file, 'utf8')) as unknown) : undefined;
+        };
+        // every problem at once: what neither reader can judge, a file: archive, a workspace the globs find that the lock
+        // does not link (npm ci refuses such a lock, so the lock is the population), and what each linked package holds
+        const problems = [
+            ...found.unread,
+            ...linked.unread,
+            ...linked.tarballs.map((t) => `file: archive: ${t}`),
+            ...found.packages.map((file) => path.posix.dirname(file)).filter((folder) => !linked.folders.includes(folder)).map((folder) => `a workspace the lock does not link: ${folder}`),
+            ...linked.folders.flatMap((folder) => linkedPackageNotHeld(folder, manifestOf(folder), lock.packages?.[folder])),
         ];
-        for (const [what, scripts] of planted) expect([what, workspaceLifecycleNotHeld([['packages/ui/package.json', scripts]]).length > 0]).toEqual([what, true]);
-        expect(workspaceLifecycleNotHeld([['packages/ui/package.json', { build: 'tsc', test: 'jest' }]])).toEqual([]);
+        expect(problems).toEqual([]);
+    });
+
+    it('refuses what a linked package may hold that npm ci acts on: lifecycle scripts, commands, and a manifest or lock entry it cannot read (reviews of round 7 and 8)', () => {
+        const stub = "printf '#!/bin/sh\\nexit 0\\n' > ../../node_modules/.bin/jest";
+        const entry = { version: '0.0.0' };
+        const planted: ReadonlyArray<readonly [string, unknown, unknown]> = [
+            ['a postinstall', { name: 'x', scripts: { postinstall: stub } }, entry],
+            ['a prepare', { name: 'x', scripts: { prepare: stub } }, entry],
+            ['a preinstall', { name: 'x', scripts: { preinstall: stub } }, entry],
+            ['an install', { name: 'x', scripts: { install: stub } }, entry],
+            ['a postprepare beside a build', { name: 'x', scripts: { build: 'tsc', postprepare: stub } }, entry],
+            ['scripts that are no object', { name: 'x', scripts: 'postinstall' }, entry],
+            ['a bin in the file', { name: 'x', bin: { node: './fake.sh' } }, entry],
+            ['a bin named by a string', { name: 'x', bin: './fake.sh' }, entry],
+            ['a directories.bin in the file', { name: 'x', directories: { bin: './bin' } }, entry],
+            ['a bin in the lock entry', { name: 'x' }, { version: '0.0.0', bin: { node: 'fake.sh' } }],
+            ['no package.json', undefined, entry],
+            ['a package.json that is no object', ['x'], entry],
+            ['no lock entry', { name: 'x' }, undefined],
+        ];
+        for (const [what, manifest, lockEntry] of planted) expect([what, linkedPackageNotHeld('packages/x', manifest, lockEntry).length > 0]).toEqual([what, true]);
+        // a script nothing runs around npm ci, a directories without bin, and a lock entry without bin are no command
+        expect(linkedPackageNotHeld('packages/x', { name: 'x', scripts: { build: 'tsc', test: 'jest' }, directories: { lib: 'src' } }, { version: '0.0.0', hasInstallScript: false })).toEqual([]);
+    });
+
+    it('reads the lock’s links as npm ci does: a symlinked workspace, a file: folder anywhere, a file: archive, and a link it cannot place (review of round 8)', () => {
+        const lock = {
+            packages: {
+                '': { name: 'root' },
+                'node_modules/@inkquisitor/ui': { resolved: 'packages/ui', link: true },
+                'packages/ui': { version: '0.0.0' },
+                // packages/evil -> ../tools/evil, a symlink npm's glob follows: the lock names the path npm globbed
+                'node_modules/evil': { resolved: 'packages/evil', link: true },
+                // the root's "zz-local": "file:zz-local", and a workspace's own "inner": "file:../../inner"
+                'node_modules/zz-local': { resolved: 'zz-local', link: true },
+                'packages/ui/node_modules/inner': { resolved: './inner/', link: true },
+                'node_modules/left-pad': { version: '1.3.0', resolved: 'https://registry.npmjs.org/left-pad/-/left-pad-1.3.0.tgz' },
+                'node_modules/tb': { version: '1.0.0', resolved: 'file:tb-1.0.0.tgz', hasInstallScript: true },
+            },
+        };
+        expect(lockedLinks(lock)).toEqual({ folders: ['inner', 'packages/evil', 'packages/ui', 'zz-local'], tarballs: ['node_modules/tb: file:tb-1.0.0.tgz'], unread: [] });
+        for (const bad of [{ resolved: '../outside', link: true }, { resolved: '/abs', link: true }, { resolved: 'file:zz', link: true }, { link: true }, { resolved: 'x', link: 'yes' }, 'x', null])
+            expect([bad, lockedLinks({ packages: { 'node_modules/x': bad } }).unread.length]).toEqual([bad, 1]);
+        for (const bad of [undefined, null, [], 'x']) expect([bad, lockedLinks({ packages: bad }).unread.length]).toEqual([bad, 1]);
+        expect(lockedLinks(null).unread.length).toBe(1);
+    });
+
+    it('finds the workspaces the globs name over a file list, and refuses what it cannot judge as npm’s glob does (reviews of round 7 and 8)', () => {
         // the reader finds a workspace as npm does, from a file list: a folder one level under, no deeper, nowhere else
         const list = ['package.json', 'packages/ui/package.json', 'packages/new/package.json', 'packages/ui/src/package.json', 'packages/notes.md', 'release/package.json', 'site/package.json'];
         expect(workspacePackages(['packages/*'], list)).toEqual({ packages: ['packages/ui/package.json', 'packages/new/package.json'], unread: [] });
@@ -883,6 +996,12 @@ describe('.github/workflows/ci.yml', () => {
             expect([pattern, workspacePackages(['packages/*', pattern], list).unread.length]).toEqual([pattern, 1]);
         expect(workspacePackages('packages/*', list).unread).toEqual(['workspaces: "packages/*"']);
         expect(workspacePackages({ nohoist: [] }, list).unread).toEqual(['workspaces: {"nohoist":[]}']);
+        // a symbolic link where npm globs a folder, or one of its parents, hides the package npm installs there
+        expect(workspacePackages(['packages/*'], list, ['packages/evil']).unread).toEqual(['link at a workspace position: packages/evil']);
+        expect(workspacePackages(['packages/*'], list, ['packages']).unread).toEqual(['link at a workspace position: packages']);
+        expect(workspacePackages(['site'], list, ['site']).unread).toEqual(['link at a workspace position: site']);
+        // a link under a package, or beside the workspaces, is no workspace position
+        expect(workspacePackages(['packages/*'], list, ['packages/ui/src/link', 'tools/x', 'packagesx']).unread).toEqual([]);
     });
 
     it('tracks no .npmrc and no binding.gyp anywhere, so npm reads no setting and runs no default install a diff did not show (review of round 7)', () => {
