@@ -1895,7 +1895,7 @@
             "covered": "{covered} subjects checked, {remaining} left for later nights, {facts} facts read.",
             "passUnderWay": "A check of a large change is under way; it continues tomorrow night.",
             "factsCut": "This book holds more facts than one night’s check reads: only {read} of {total} were checked, so the check is not complete.",
-            "parked": "{count, plural, one {# subject was} other {# subjects were}} passed over (too large for one check, never answered in a usable way night after night, or refused by the safety check); the check is not complete.",
+            "parked": "{count, plural, one {# subject was} other {# subjects were}} passed over (too large for one check, never answered in a usable way night after night, refused by the safety check, or declined by the AI); the check is not complete.",
             "outstanding": "{count, plural, one {# subject passed over is still to be checked; the next pass tries it again} other {# subjects passed over are still to be checked; the next pass tries them again}}, and until then the check is not complete.",
             "outstandingCut": "More subjects were passed over than can be remembered; the next pass checks every subject again, and until then the check is not complete.",
             "outcome": {
@@ -2748,7 +2748,7 @@
             "loadError": "What the nightly reading found could not be loaded.",
             "notRead": "Not read yet: this scene is read overnight.",
             "readEarlier": "Read at an earlier text; tonight's reading reads it again. Notes from then are marked only where the text still says the same.",
-            "passedOver": "This scene's text could not be read overnight (the safety check refused it, it failed the same way each night, or it is too long to read in one piece); it is read again once it changes.",
+            "passedOver": "This scene's text could not be read overnight (the safety check refused it, the AI declined to read it, it failed the same way each night, or it is too long to read in one piece); it is read again once it changes.",
             "none": "No mismatches with the bible in this scene.",
             "count": "{count, plural, one {# mismatch with the bible} other {# mismatches with the bible}}",
             "mismatchesLabel": "Mismatches with the bible",

@@ -181,6 +181,11 @@ describe('a refused piece (#60 item 2)', () => {
 
 describe('a piece the model declined (#122)', () => {
     it('yields nothing, is not sent again, ends DONE MODEL_REFUSED, and tells the OWNER once a day with the entries summed', async () => {
+        // The job's clock is the test's: it runs from noon of one UTC day, so "the same day" never rests on the wall
+        // clock staying inside one (CLAUDE.md, Testing).
+        const t0 = Date.now();
+        const noon = Date.UTC(2026, 5, 1, 12);
+        const now = () => new Date(noon + (Date.now() - t0));
         const ctx = workspaceCtx(await createAccount());
         const bookId = (await createBook(ctx, { title: 'Declined' })).id;
         const sent: string[] = [];
@@ -193,22 +198,22 @@ describe('a piece the model declined (#122)', () => {
             },
         });
         const el = await createElement(ctx, bookId, { kind: 'CHARACTER', name: 'Wren', summary: 'Wren keeps the lock at Harrow Weir.', fields: [{ key: 'want', value: 'To speak the XQZ phrase to the river.' }] });
-        expect(await extractPending(ctx, bookId, extractor)).toEqual(['MODEL_REFUSED']);
+        expect(await extractPending(ctx, bookId, extractor, { now })).toEqual(['MODEL_REFUSED']);
         const first = await runWithoutRls({ reason: 'test' }, (db) => db.bibleFactExtraction.findFirstOrThrow({ where: { bookId }, select: { status: true } }));
         // Not left for a resume (it would be declined again, and charged): the version is the entry's baseline.
         expect(first.status).toBe('DONE');
         const notice = () => runWithoutRls({ reason: 'test' }, (db) => db.notification.findMany({ where: { workspaceId: ctx.workspaceId, kind: 'BACKGROUND_REFUSED' }, select: { userId: true, bookId: true, refusedCount: true, readAt: true, period: true, actorId: true } }));
         const once = await notice();
-        expect(once).toEqual([{ userId: ctx.userId, bookId, refusedCount: 1, readAt: null, period: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), actorId: null }]);
+        expect(once).toEqual([{ userId: ctx.userId, bookId, refusedCount: 1, readAt: null, period: '2026-06-01', actorId: null }]);
         // Read, then another entry declined the same day: the one notice counts both and is unread again.
         await runWithoutRls({ reason: 'test' }, (db) => db.notification.updateMany({ where: { workspaceId: ctx.workspaceId }, data: { readAt: new Date() } }));
         await createElement(ctx, bookId, { kind: 'CHARACTER', name: 'Ines', summary: 'Ines guards the gate.', fields: [{ key: 'want', value: 'To hear the XQZ phrase.' }] });
-        expect(await extractPending(ctx, bookId, extractor)).toEqual(['MODEL_REFUSED']);
-        expect(await notice()).toEqual([expect.objectContaining({ refusedCount: 2, readAt: null })]);
+        expect(await extractPending(ctx, bookId, extractor, { now })).toEqual(['MODEL_REFUSED']);
+        expect(await notice()).toEqual([expect.objectContaining({ refusedCount: 2, readAt: null, period: '2026-06-01' })]);
         // A change of the entry sends only what changed; the declined text is not sent again.
         await updateElement(ctx, bookId, el.id, { summary: 'Wren is 12 years old. Wren keeps the lock at Harrow Weir.', baseVersion: 1 });
         const before = sent.length;
-        expect(await extractPending(ctx, bookId, extractor)).toEqual(['OK']);
+        expect(await extractPending(ctx, bookId, extractor, { now })).toEqual(['OK']);
         expect(sent.slice(before).some((t) => t.includes('XQZ'))).toBe(false);
     });
 });
