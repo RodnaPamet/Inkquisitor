@@ -1221,9 +1221,11 @@
             "purpose": "What it is for",
             "purposeHelp": "A character's profession, a setting's period, a world rule's plausibility, a historical event.",
             "scope": "Bible entries it is about",
-            "scopeHelp": "Findings are fitted to these entries and the entries related to them.",
+            "scopeHelp": "Findings are fitted to these entries and the entries related to them. Choose up to {max}; type to search every entry.",
             "scopePlaceholder": "Choose entries",
             "scopeSearch": "Search entries…",
+            "scopeNone": "No entry matches.",
+            "scopeSearchFailed": "Entries could not be searched. Try again.",
             "urls": "URLs to read",
             "urlsHelp": "Optional: one address per line.",
             "depth": "Depth",
@@ -1304,7 +1306,8 @@
             "AI_UNAVAILABLE": "AI features are not available right now.",
             "RESEARCH_NOT_EVALUATED": "Research is not available in this deployment yet.",
             "BRIEF_QUOTES_BIBLE": "The brief repeats text from your book, so it was not sent. Rephrase it in your own words.",
-            "REQUESTER_NOT_PERMITTED": "The person who started this run may no longer edit the bible."
+            "REQUESTER_NOT_PERMITTED": "The person who started this run may no longer edit the bible.",
+            "BOOK_DELETED": "The book was deleted before this run started, so nothing was sent. Run the brief again once the book is restored."
         },
         "guardFlag": "A source carried text that reads like an instruction to the model. It was treated as data; read these findings with care.",
         "egress": {

@@ -6,6 +6,7 @@
  * refusals worded from their reason; no axe violation.
  */
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { axe } from 'jest-axe';
 import { Toaster } from 'sonner';
 
@@ -152,6 +153,40 @@ describe('the research page', () => {
             urls: ['https://regency.example.net/cards', 'https://regency.example.net/balls'],
         });
         expect(await screen.findByText('Brief saved.')).toBeInTheDocument();
+    });
+
+    it('the scope picker searches every entry on the server as the author types, not only the first page (A-32)', async () => {
+        const elementsApi = `GET /api/w/${SLUG}/books/${BOOK.id}/elements?`;
+        const { requests } = mockFetch({
+            [elementsApi]: { json: { elements: [{ id: 'e140', name: 'Zara Venn', kind: 'CHARACTER' }], nextCursor: null } },
+            [`POST ${API}/briefs`]: { status: 201, json: { brief: { id: 'b2' } } },
+            [`GET ${API}/briefs`]: { json: { briefs: [], truncated: false } },
+        });
+        renderPage({ briefs: [], initialReview: null });
+        const user = userEvent.setup();
+        await user.click(screen.getByRole('combobox', { name: 'Choose entries' }));
+        // The page's first entries, with nothing typed; no request yet.
+        expect(await screen.findByRole('option', { name: /Wren/ })).toBeInTheDocument();
+        await user.type(screen.getByPlaceholderText('Search entries…'), 'Zara');
+        await user.click(await screen.findByRole('option', { name: /Zara Venn/ }));
+        const search = requests.find((r) => r.url.includes('/elements?'));
+        expect(search && new URL(search.url, 'http://x').searchParams.get('q')).toBe('Zara');
+        fireEvent.change(screen.getByLabelText(/^Question/), { target: { value: 'Q' } });
+        fireEvent.change(screen.getByLabelText(/^What it is for/), { target: { value: 'P' } });
+        fireEvent.submit(document.getElementById('new-brief-form')!);
+        await waitFor(() => expect(requests.some((r) => r.method === 'POST')).toBe(true));
+        expect(requests.find((r) => r.method === 'POST')!.body).toMatchObject({ scopeElementIds: ['e140'] });
+    });
+
+    it('the scope picker stops at the twelve entries a brief may name, and says so (A-37)', async () => {
+        mockFetch({});
+        const many = Array.from({ length: 13 }, (_, i) => ({ id: `e${i + 1}`, name: `Entry ${String(i + 1).padStart(2, '0')}`, kind: 'CHARACTER' as const }));
+        renderPage({ briefs: [], initialReview: null, elements: many });
+        expect(screen.getByText(/Choose up to 12/)).toBeInTheDocument();
+        const user = userEvent.setup();
+        await user.click(screen.getByRole('combobox', { name: 'Choose entries' }));
+        for (const e of many.slice(0, 12)) await user.click(await screen.findByRole('option', { name: new RegExp(e.name) }));
+        expect(await screen.findByRole('option', { name: /Entry 13/ })).toHaveAttribute('aria-disabled', 'true');
     });
 
     it('words a refusal from its reason: a brief that repeats the book', async () => {

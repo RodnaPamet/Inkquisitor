@@ -205,6 +205,11 @@ export const ManuscriptPartRepository = {
         return db.manuscriptPart.findMany({ where: { workspaceId, bookId, ...LIVE_PART }, select: PART_SELECT, take });
     },
 
+    /** Every part's title, a deleted part's too until its purge (the research egress index, D9), at most `take`. */
+    async listTitlesForIndex(db: Db, workspaceId: string, bookId: string, take: number): Promise<Array<{ title: string | null }>> {
+        return db.manuscriptPart.findMany({ where: { workspaceId, bookId }, select: { title: true }, take });
+    },
+
     async find(db: Db, workspaceId: string, bookId: string, partId: string): Promise<PartRow | null> {
         return db.manuscriptPart.findFirst({ where: { workspaceId, bookId, id: partId, ...LIVE_PART }, select: PART_SELECT });
     },
@@ -275,6 +280,11 @@ export const ManuscriptPartRepository = {
 export const ManuscriptChapterRepository = {
     async list(db: Db, workspaceId: string, bookId: string, take: number): Promise<ChapterRow[]> {
         return db.manuscriptChapter.findMany({ where: { workspaceId, bookId, ...LIVE_CHAPTER }, select: CHAPTER_SELECT, take });
+    },
+
+    /** Every chapter's title, a deleted chapter's too until its purge (the research egress index, D9), at most `take`. */
+    async listTitlesForIndex(db: Db, workspaceId: string, bookId: string, take: number): Promise<Array<{ title: string | null }>> {
+        return db.manuscriptChapter.findMany({ where: { workspaceId, bookId }, select: { title: true }, take });
     },
 
     async listForPart(db: Db, workspaceId: string, partId: string, take: number): Promise<ChapterRow[]> {

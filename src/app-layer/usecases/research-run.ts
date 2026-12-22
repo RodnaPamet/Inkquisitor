@@ -4,7 +4,9 @@
  * Redis.
  *
  *   1. CLAIM    read the run in its workspace; anything but QUEUED is left
- *               alone (a duplicate job, a run already ended). The person who
+ *               alone (a duplicate job, a run already ended). A run whose book
+ *               was deleted after dispatch ends REFUSED `BOOK_DELETED`, nothing
+ *               sent, never left QUEUED until it reads stale (A-38). The person who
  *               dispatched it is read again from their CURRENT membership: one
  *               who left the workspace or may no longer edit the bible ends the
  *               run REFUSED `REQUESTER_NOT_PERMITTED`, nothing sent. So does a
@@ -45,6 +47,7 @@ import type { BibleElementKind, Prisma } from '@prisma/client';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { logEvent } from '@/app-layer/events/audit';
 import { BibleVersionRepository } from '@/app-layer/repositories/bible.repository';
+import { BookRepository } from '@/app-layer/repositories/book.repository';
 import { MembershipRepository } from '@/app-layer/repositories/membership.repository';
 import { WorkspaceRepository } from '@/app-layer/repositories/workspace.repository';
 import {
@@ -149,6 +152,7 @@ export async function executeResearchRun(payload: { workspaceId: string; runId: 
     const claimed = await runInWorkspaceContext(scope, async (db) => {
         const run = await ResearchRunRepository.find(db, payload.workspaceId, payload.runId);
         if (!run || run.status !== 'QUEUED') return { run: null, ctx: null };
+        if (!(await BookRepository.find(db, payload.workspaceId, run.bookId))) return { run, ctx: null, bookGone: true };
         const slug = await WorkspaceRepository.findSlug(db, payload.workspaceId);
         const membership = run.requestedById ? await MembershipRepository.findForUser(db, payload.workspaceId, run.requestedById) : null;
         if (!slug || !membership || !run.requestedById) return { run, ctx: null };
@@ -162,6 +166,10 @@ export async function executeResearchRun(payload: { workspaceId: string; runId: 
     const run = claimed.run;
     if (!run) return { ran: false, outcome: null };
     const ref = { id: run.id, briefId: run.briefId, bookId: run.bookId };
+    if ('bookGone' in claimed) {
+        await finish(scope, ref, 'BOOK_DELETED', emptyMetrics());
+        return { ran: true, outcome: 'BOOK_DELETED' };
+    }
     // A job that waited past the stale bound finds a run the page already reads as
     // FAILED CLAIM_EXPIRED (and the author may have dispatched again): it is ended
     // as it reads, never started late.
@@ -189,6 +197,8 @@ export async function executeResearchRun(payload: { workspaceId: string; runId: 
     const read = await runInWorkspaceContext(
         ctx,
         async (db) => {
+            // The book is asked again here, before the claim: deleted since step 1, the run ends BOOK_DELETED below.
+            if (!(await BookRepository.find(db, ctx.workspaceId, run.bookId))) return 'BOOK_DELETED' as const;
             const won = await ResearchRunRepository.claim(db, ctx.workspaceId, run.id, new Date());
             if (won.count !== 1) return null;
             await ResearchBriefRepository.setStatus(db, ctx.workspaceId, run.briefId, 'RUNNING');
@@ -203,6 +213,10 @@ export async function executeResearchRun(payload: { workspaceId: string; runId: 
         { timeout: 30_000 },
     );
     if (!read) return { ran: false, outcome: null };
+    if (read === 'BOOK_DELETED') {
+        await finish(ctx, ref, 'BOOK_DELETED', emptyMetrics());
+        return { ran: true, outcome: 'BOOK_DELETED' };
+    }
     const urls = decodeSourceUrls(read.brief.sourceUrls);
     for (const text of [read.brief.question, read.brief.purpose, ...urls]) {
         if (outgoingTextRefusal(text, read.book.index)) {

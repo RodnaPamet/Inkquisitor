@@ -708,6 +708,19 @@ export const BibleRelationFieldRepository = {
         });
     },
 
+    /**
+     * The stored field values of the relations asked for, for the research egress index (D9): every row, at most
+     * `take` (the caller asks one past its bound, so a cut read is a fact it holds, never a silent one).
+     */
+    listValuesForRelations(db: Db, workspaceId: string, relationIds: readonly string[], take: number) {
+        if (relationIds.length === 0) return Promise.resolve([]);
+        return db.bibleRelationField.findMany({
+            where: { workspaceId, relationId: { in: [...relationIds] } },
+            select: { relationId: true, key: true, value: true },
+            take,
+        });
+    },
+
     /** The stored fields of every relation asked for. Bounded by the relations asked for times `perRelation`. */
     listForRelations(db: Db, workspaceId: string, relationIds: readonly string[], perRelation: number) {
         if (relationIds.length === 0) return Promise.resolve([]);

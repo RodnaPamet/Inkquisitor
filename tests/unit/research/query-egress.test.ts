@@ -64,6 +64,31 @@ describe('outgoingTextRefusal', () => {
     });
 });
 
+describe('scripts written without spaces (A-34)', () => {
+    const ZH = '丽莎在磨坊里藏了一封写给她哥哥的信，信里说出了谁放的火。';
+    const JA = 'リサは水車小屋に兄への手紙を隠した。';
+    const TH = 'ลิซ่าซ่อนจดหมายไว้ในโรงสีของพี่ชาย';
+    const INDEX = buildBookTextIndex([ZH, JA, TH]);
+
+    it.each([
+        ['Chinese', `作者问：${ZH}这合理吗？`],
+        ['Chinese, part of the sentence', '藏了一封写给她哥哥的信'],
+        ['Japanese', `${JA}これは本当にあり得ますか`],
+        ['Thai', `${TH} เป็นไปได้ไหม`],
+    ])('refuses a quotation in %s', (_label, text) => {
+        expect(outgoingTextRefusal(text, INDEX)).toBe('QUOTES_BOOK_TEXT');
+        expect(toolUseRefusal({ tool: 'web_search', input: { query: text } }, INDEX)).toBe('QUOTES_BOOK_TEXT');
+    });
+
+    it.each([
+        ['a name and a topic', '丽莎 磨坊 历史'],
+        ['a question in its own words', '中世纪的磨坊是怎样运作的'],
+        ['a Japanese topic', '水車小屋の歴史'],
+    ])('lets %s leave', (_label, text) => {
+        expect(outgoingTextRefusal(text, INDEX)).toBeNull();
+    });
+});
+
 describe('what a text spells in disguise (issue #41 item 2)', () => {
     const ZOE = buildBookTextIndex(['Zoë keeps the gyrfalcons in the old stone mews.']);
     const b64 = (t: string) => Buffer.from(t, 'utf8').toString('base64');

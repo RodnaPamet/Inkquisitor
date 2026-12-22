@@ -37,7 +37,7 @@ import { logEvent } from '@/app-layer/events/audit';
 import { enqueue } from '@/app-layer/jobs/queue';
 import { chargeModelCalls } from '@/lib/security/model-call-rate-limit';
 import { assertPermission } from '@/app-layer/policies/permission.policy';
-import { ResearchBriefRepository, ResearchRunRepository, ResearchSourceRepository, type ResearchRunRow } from '@/app-layer/repositories/research.repository';
+import { ResearchBriefRepository, ResearchEgressRepository, ResearchRunRepository, ResearchSourceRepository, type ResearchRunRow } from '@/app-layer/repositories/research.repository';
 import { CreateBriefInput, ResearchIdParam, SOURCES_PER_BRIEF_MAX } from '@/app-layer/schemas/research';
 import { runInWorkspaceContext } from '@/lib/db/rls-middleware';
 import { AppError, ConflictError, ServiceUnavailableError, ValidationError } from '@/lib/errors/types';
@@ -227,11 +227,14 @@ export async function dispatchResearchRun(ctx: WorkspaceRequestContext, bookId: 
                 // A stale claim (it reads FAILED CLAIM_EXPIRED) is ended in the database before
                 // another run starts, so its job, if it is still queued or still running, can
                 // neither claim it nor save over it: two runs of one brief never spend at once.
+                // What it sent is in its egress rows (D15), never in metrics its worker did not live to write.
                 const now = new Date();
+                const sent = (await ResearchEgressRepository.countForRuns(db, ctx.workspaceId, [latest.id])).get(latest.id) ?? 0;
+                const stored = (latest.metrics ?? {}) as Record<string, unknown>;
                 await ResearchRunRepository.finish(db, ctx.workspaceId, latest.id, {
                     status: 'FAILED',
                     outcome: 'CLAIM_EXPIRED',
-                    metrics: { ...((latest.metrics ?? {}) as Record<string, unknown>), errorCode: 'CLAIM_EXPIRED' } as Prisma.InputJsonValue,
+                    metrics: { ...stored, egressListed: Math.max(typeof stored.egressListed === 'number' ? stored.egressListed : 0, sent), errorCode: 'CLAIM_EXPIRED' } as Prisma.InputJsonValue,
                     spentMicroUsd: Number(latest.spentMicroUsd),
                     progress: { ...EMPTY_PROGRESS, ...((latest.progress ?? {}) as Record<string, unknown>), phase: 'finished' } as Prisma.InputJsonValue,
                     finishedAt: now,

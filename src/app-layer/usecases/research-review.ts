@@ -230,7 +230,14 @@ export async function acceptResearchProposal(ctx: WorkspaceRequestContext, bookI
         return p && p.bookId === bookId ? p.operation : null;
     });
     if (op === null) throw new NotFoundError('Proposal not found.');
-    if (op === 'NEW_ELEMENT') return withSlugRetry(ctx, (db) => acceptNewElement(db, ctx, bookId, proposalId, parsed));
+    // The write asks the seam again as its own first statement (A-35): a plan change or the OWNER's writable choice
+    // that commits after the read above is ordered against the write by the shared book lock, never slipped past.
+    if (op === 'NEW_ELEMENT') {
+        return withSlugRetry(ctx, async (db) => {
+            await requireWritableBook(db, ctx, bookId);
+            return acceptNewElement(db, ctx, bookId, proposalId, parsed);
+        });
+    }
     if (op === 'SCENE_NOTE') return runInWritableBook(ctx, bookId, (db) => acceptSceneNote(db, ctx, bookId, proposalId, parsed));
     return runInWritableBook(ctx, bookId, (db) => acceptField(db, ctx, bookId, proposalId, parsed));
 }

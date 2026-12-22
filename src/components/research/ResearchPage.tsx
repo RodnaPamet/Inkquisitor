@@ -21,7 +21,7 @@
  * `details.reason` (`research.errors`). Every text renders as text: quotes and
  * values are never HTML (a rich-text value goes through the diff's own strip).
  */
-import { useCallback, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { isModelRefusal } from '@/lib/model-refusal';
@@ -41,7 +41,8 @@ import { VersionDiff } from '@/components/ui/VersionDiff';
 import { FieldEditor } from '@/components/bible/FieldEditor';
 import { valueAsDiffHtml } from '@/components/enrichment/SessionReview';
 import { APP_ROUTES } from '@/lib/app-routes';
-import { BibleApiError } from '@/lib/bible/api-client';
+import { BIBLE_API, BibleApiError, bibleFetch, type ElementPageView } from '@/lib/bible/api-client';
+import { pickerQuery } from '@/lib/bible/picker-query';
 import type { FieldValue } from '@/lib/bible/field-values';
 import type { BibleKind } from '@/lib/bible/kinds';
 import {
@@ -56,7 +57,7 @@ import {
     type RunReviewView,
     type RunView,
 } from '@/lib/research/api-client';
-import { RESEARCH_DEPTHS, runHasResults, type ResearchDepth } from '@/lib/research/vocabulary';
+import { RESEARCH_DEPTHS, runHasResults, SCOPE_CHAPTERS_MAX, SCOPE_ELEMENTS_MAX, type ResearchDepth } from '@/lib/research/vocabulary';
 import { SOURCE_FILE_ACCEPT } from '@/lib/research/file-text';
 import { useResearchStream } from './use-research-stream';
 
@@ -65,7 +66,7 @@ export interface ResearchPageProps {
     book: { id: string; title: string };
     briefs: BriefView[];
     truncated: boolean;
-    /** The book's elements a brief may be scoped to (names and kinds). */
+    /** The first page of the book's elements a brief may be scoped to (names and kinds); typing searches them all. */
     elements: Array<{ id: string; name: string; kind: BibleKind }>;
     /** Phase 5.1: the manuscript chapters a brief may be scoped to (titles; null is untitled). */
     chapters?: Array<{ id: string; title: string | null; partTitle: string | null }>;
@@ -97,6 +98,43 @@ function statusVariant(status: string): 'info' | 'success' | 'neutral' | 'warnin
 
 // ─── The brief form ────────────────────────────────────────────────
 
+/** Elements one search of the scope picker shows. */
+const SCOPE_SEARCH_PAGE = 50;
+const SCOPE_SEARCH_DEBOUNCE_MS = 200;
+
+/**
+ * The scope picker's options: the page's first elements while nothing is typed, and the book's element list searched
+ * on the server as the author types (the relation picker's clamped `q`), so every element of a book of any size can be
+ * chosen, not only the first page by name.
+ */
+function useScopeOptions(ids: ResearchIds, initial: ResearchPageProps['elements'], kindLabels: ResearchPageProps['kindLabels']) {
+    const [query, setQuery] = useState('');
+    // What the server answered, and for which search: a stale answer (or none, with nothing typed) is never shown.
+    const [found, setFound] = useState<{ q: string; elements: ResearchPageProps['elements'] | null } | null>(null);
+    const seq = useRef(0);
+    const q = pickerQuery(query);
+    useEffect(() => {
+        const mine = ++seq.current;
+        if (q === undefined) return;
+        const timer = setTimeout(() => {
+            bibleFetch<ElementPageView>(BIBLE_API.elements(ids.slug, ids.bookId, { q, take: SCOPE_SEARCH_PAGE }))
+                .then((page) => {
+                    if (mine === seq.current) setFound({ q, elements: page.elements.map((e) => ({ id: e.id, name: e.name, kind: e.kind as BibleKind })) });
+                })
+                .catch(() => {
+                    if (mine === seq.current) setFound({ q, elements: null });
+                });
+        }, SCOPE_SEARCH_DEBOUNCE_MS);
+        return () => clearTimeout(timer);
+    }, [q, ids]);
+    const answered = q !== undefined && found?.q === q ? found : null;
+    const options: ComboboxOption[] = useMemo(
+        () => (q === undefined ? initial : (answered?.elements ?? [])).map((e) => ({ value: e.id, label: `${e.name} (${kindLabels[e.kind] ?? e.kind})` })),
+        [q, initial, answered, kindLabels],
+    );
+    return { options, setQuery, loading: q !== undefined && answered === null, failed: answered !== null && answered.elements === null };
+}
+
 function NewBriefForm({
     ids,
     elements,
@@ -120,7 +158,7 @@ function NewBriefForm({
     const [depth, setDepth] = useState<ResearchDepth>('QUICK');
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    const options: ComboboxOption[] = useMemo(() => elements.map((e) => ({ value: e.id, label: `${e.name} (${kindLabels[e.kind] ?? e.kind})` })), [elements, kindLabels]);
+    const scopeSearch = useScopeOptions(ids, elements, kindLabels);
     const chapterOptions: ComboboxOption[] = useMemo(
         () => chapters.map((c, i) => ({ value: c.id, label: [c.partTitle, c.title ?? t('untitledChapter', { n: i + 1 })].filter(Boolean).join(' · ') })),
         [chapters, t],
@@ -168,12 +206,17 @@ function NewBriefForm({
                 <FormField label={t('purpose')} description={t('purposeHelp')} required>
                     <Textarea id="brief-purpose" value={purpose} onChange={(e) => setPurpose(e.target.value)} rows={2} />
                 </FormField>
-                <FormField label={t('scope')} description={t('scopeHelp')}>
+                <FormField label={t('scope')} description={t('scopeHelp', { max: SCOPE_ELEMENTS_MAX })}>
                     <Combobox
                         multiple
-                        options={options}
+                        options={scopeSearch.options}
                         selected={scope}
                         setSelected={setScope}
+                        maxSelected={SCOPE_ELEMENTS_MAX}
+                        onSearchChange={scopeSearch.setQuery}
+                        shouldFilter={false}
+                        loading={scopeSearch.loading}
+                        emptyState={scopeSearch.failed ? t('scopeSearchFailed') : t('scopeNone')}
                         placeholder={t('scopePlaceholder')}
                         searchPlaceholder={t('scopeSearch')}
                         matchTriggerWidth
@@ -187,7 +230,7 @@ function NewBriefForm({
                             options={chapterOptions}
                             selected={chapterScope}
                             setSelected={setChapterScope}
-                            maxSelected={8}
+                            maxSelected={SCOPE_CHAPTERS_MAX}
                             placeholder={t('chaptersPlaceholder')}
                             searchPlaceholder={t('scopeSearch')}
                             matchTriggerWidth

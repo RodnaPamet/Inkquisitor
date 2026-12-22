@@ -246,6 +246,16 @@ export const ResearchEgressRepository = {
         return db.researchEgress.createMany({ data: rows.map((r) => ({ workspaceId, ...r })), skipDuplicates: true });
     },
 
+    /**
+     * How many queries and URLs each of these runs wrote (D15): the rows are written as the stream delivers them,
+     * before the run's metrics exist, so a run whose worker died, or that was ended stale, still says it sent some.
+     */
+    async countForRuns(db: Db, workspaceId: string, runIds: readonly string[]): Promise<Map<string, number>> {
+        if (runIds.length === 0) return new Map();
+        const rows = await db.researchEgress.groupBy({ by: ['runId'], where: { workspaceId, runId: { in: [...runIds] } }, _count: { _all: true } });
+        return new Map(rows.map((r) => [r.runId, r._count._all] as const));
+    },
+
     /** A run's egress in order. */
     listForRun(db: Db, workspaceId: string, runId: string, take: number) {
         return db.researchEgress.findMany({

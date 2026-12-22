@@ -724,6 +724,10 @@ export const StoryFactOverrideRepository = {
         if (factIds.length === 0) return [];
         return db.storyFactOverride.findMany({ where: { workspaceId, bookId, factId: { in: [...factIds] } }, take: factIds.length, select: { factId: true, text: true, updatedAt: true } });
     },
+    /** Every override's text the book holds (the research egress index, D9), at most `take`. */
+    async listTextsForIndex(db: Db, workspaceId: string, bookId: string, take: number): Promise<Array<{ text: string }>> {
+        return db.storyFactOverride.findMany({ where: { workspaceId, bookId }, select: { text: true }, take });
+    },
     async upsert(db: Db, workspaceId: string, data: { bookId: string; factId: string; text: string; createdById: string }): Promise<{ id: string }> {
         return db.storyFactOverride.upsert({
             where: { workspaceId_bookId_factId: { workspaceId, bookId: data.bookId, factId: data.factId } },

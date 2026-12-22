@@ -165,17 +165,21 @@ model ResearchFinding {
   confidence    ResearchConfidence
   /// Why it fits nothing in scope, when the fit step said so (encrypted).
   noFitReason   String?
-  /// The research note an author kept this finding as (set once).
+  /// The research note an author kept this finding as (set once; cleared, by the key, when that note is deleted).
   keptElementId String?
   createdAt     DateTime           @default(now())
 
-  run       ResearchRun               @relation(fields: [workspaceId, runId], references: [workspaceId, id], onDelete: Cascade)
-  citations ResearchCitation[]
-  proposals ResearchProposalFinding[]
+  run         ResearchRun               @relation(fields: [workspaceId, runId], references: [workspaceId, id], onDelete: Cascade)
+  /// `ON DELETE SET NULL ("keptElementId")` in the migration (only the id column), which Prisma cannot spell, so NoAction here.
+  keptElement BibleElement?             @relation("ResearchFindingKeptElement", fields: [workspaceId, keptElementId], references: [workspaceId, id], onDelete: NoAction)
+  citations   ResearchCitation[]
+  proposals   ResearchProposalFinding[]
 
   @@unique([workspaceId, runId, id])
   /// A run's findings in order.
   @@index([workspaceId, runId, position])
+  /// The findings kept as a note (the key's reverse lookup, and its SET NULL).
+  @@index([workspaceId, keptElementId])
 }
 
 /// Where a finding's claim comes from: a quoted span of a fetched page or an attached file.

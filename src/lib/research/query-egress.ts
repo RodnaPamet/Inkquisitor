@@ -5,8 +5,9 @@
  * A research run sends text OUT of the product in two ways: the search queries
  * and the page URLs the model hands Anthropic's server-side web tools (which
  * pass them to the search provider and to the page's own site). This module
- * judges one such text against the book's STORED text (every element's name,
- * summary and field values, decrypted for the run and never kept):
+ * judges one such text against the book's STORED text (the bible and the
+ * manuscript as `readBookText` in `usecases/research-common.ts` reads them,
+ * decrypted for the run and never kept):
  *
  *   QUOTES_BOOK_TEXT   the text shares a run of `SHINGLE_WORDS` consecutive
  *                      words, at least `SHINGLE_CONTENT_WORDS` of them content
@@ -29,6 +30,13 @@
  *      provider runs a server tool itself, so the query may already have left
  *      by the time it is read here: this is a TRIPWIRE that records and stops,
  *      not a gate (see `src/lib/ai/server-tool-loop.ts`).
+ *
+ * WORDS IN SCRIPTS WRITTEN WITHOUT SPACES (A-34). `words()` splits only between
+ * letter runs, so a whole Chinese, Japanese or Thai clause is one token and
+ * yields no shingle at all. Such a run is cut into words by `Intl.Segmenter`
+ * (the runtime's word dictionaries; the same cut on the index's side and the
+ * outgoing side), and one of its words is a content word at two characters,
+ * since most words in those scripts are shorter than three.
  *
  * The tripwire also reads what a text spells in disguise (`revealedForm`,
  * issue #41 item 2): a punycode host label (`xn--…`) decoded, camel-case runs
@@ -58,7 +66,21 @@ export interface BookTextIndex {
     readonly incomplete: boolean;
 }
 
-const isContent = (w: string): boolean => w.length >= 3 && !STOP_WORDS.has(w);
+/** A letter of a script written without spaces between words (CJK, Thai, Lao, Khmer, Myanmar). */
+const NO_SPACE_SCRIPT = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
+
+const isContent = (w: string): boolean => (NO_SPACE_SCRIPT.test(w) ? [...w].length >= 2 : w.length >= 3) && !STOP_WORDS.has(w);
+
+let wordSegmenter: Intl.Segmenter | undefined;
+
+/** A token as words: itself, unless it holds a script written without spaces, which is cut at its word boundaries. */
+function segmentedWords(token: string): string[] {
+    if (!NO_SPACE_SCRIPT.test(token)) return [token];
+    wordSegmenter ??= new Intl.Segmenter('und', { granularity: 'word' });
+    const out: string[] = [];
+    for (const s of wordSegmenter.segment(token)) if (s.isWordLike) out.push(s.segment);
+    return out;
+}
 
 /** Percent-decoding rounds at most (a double-encoded `%2520` takes two). */
 export const PERCENT_DECODE_ROUNDS = 4;
@@ -91,7 +113,7 @@ export function percentDecoded(text: string): string {
 export function egressWords(text: string): string[] {
     const decoded = percentDecoded(text);
     // Apostrophes made one and a possessive read as its name (2.5's grounding form), so a curly quote cannot hide a quotation.
-    return words(groundingForm(normaliseText(decoded.replace(/[_\-./?=&#:%@]+/g, ' '))));
+    return words(groundingForm(normaliseText(decoded.replace(/[_\-./?=&#:%@]+/g, ' ')))).flatMap(segmentedWords);
 }
 
 function shinglesOf(ws: readonly string[], into: Set<string>): void {

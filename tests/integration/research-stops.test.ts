@@ -10,9 +10,11 @@ import { createBook } from '@/app-layer/usecases/books';
 import { createElement } from '@/app-layer/usecases/bible-elements';
 import { createResearchBrief, dispatchResearchRun } from '@/app-layer/usecases/research-briefs';
 import { executeResearchRun } from '@/app-layer/usecases/research-run';
-import { getResearchRunReview } from '@/app-layer/usecases/research-pages';
+import { getResearchRun, getResearchRunReview, listResearchBriefs, loadResearchPage } from '@/app-layer/usecases/research-pages';
+import { ResearchEgressRepository } from '@/app-layer/repositories/research.repository';
+import { runInWorkspaceContext } from '@/lib/db/rls-middleware';
 import { defaultResearcher } from '@/lib/research/model-seam';
-import { DEPTH_BUDGETS } from '@/lib/research/vocabulary';
+import { DEPTH_BUDGETS, runHasResults, STALE_RUN_MS } from '@/lib/research/vocabulary';
 import { fakeAnthropic, setFakeApiKey, type FakeTurn } from '../helpers/fake-anthropic';
 import { gatherEvents, MOUNTED_GATE } from '../helpers/research';
 import { createAccount, workspaceCtx } from '../helpers/workspaces';
@@ -92,4 +94,35 @@ it('on the kill switch thrown after dispatch: nothing is sent and the run says K
     const review = await getResearchRunReview(ctx, bookId, runId);
     expect(['KILL_SWITCH', 'AI_UNAVAILABLE']).toContain(review.run.outcome);
     expect(review.run.status).not.toBe('RUNNING');
+});
+
+it('a run whose worker died still lists what it sent (D15): stale, and once a new run ends it', async () => {
+    const { ctx, bookId, briefId } = await briefFor();
+    const { runId } = await dispatchResearchRun(ctx, bookId, briefId, { gate: MOUNTED_GATE, enqueue: async () => undefined });
+    // The worker claimed it, sent a query and a fetch (each written as the stream delivered it), then died: no metrics.
+    await prisma.researchRun.update({ where: { id: runId }, data: { status: 'RUNNING', startedAt: new Date(Date.now() - STALE_RUN_MS - 60_000) } });
+    await runInWorkspaceContext(ctx, (db) =>
+        ResearchEgressRepository.createMany(db, ctx.workspaceId, [
+            { bookId, runId, position: 0, tool: 'web_search', text: 'lighthouse keeper night routine', refusal: null },
+            { bookId, runId, position: 1, tool: 'web_fetch', text: PAGE.url, refusal: null },
+        ]),
+    );
+    expect((await prisma.researchRun.findUniqueOrThrow({ where: { id: runId } })).metrics).toBeNull();
+
+    const stale = (await listResearchBriefs(ctx, bookId)).briefs.find((b) => b.id === briefId)!.latestRun!;
+    expect(stale).toMatchObject({ id: runId, status: 'FAILED', outcome: 'CLAIM_EXPIRED' });
+    expect(stale.metrics.egressListed).toBe(2);
+    expect(runHasResults(stale.metrics)).toBe(true);
+    expect((await getResearchRun(ctx, bookId, runId)).metrics.egressListed).toBe(2);
+    const page = await loadResearchPage(ctx, bookId);
+    expect(page.initialReview?.egress.items.map((e) => e.text)).toEqual(['lighthouse keeper night routine', PAGE.url]);
+
+    // Running the brief again ends the stale run in the database, with what it sent recorded.
+    await dispatchResearchRun(ctx, bookId, briefId, { gate: MOUNTED_GATE, enqueue: async () => undefined });
+    const ended = await prisma.researchRun.findUniqueOrThrow({ where: { id: runId } });
+    expect(ended).toMatchObject({ status: 'FAILED', outcome: 'CLAIM_EXPIRED' });
+    expect(ended.metrics).toMatchObject({ egressListed: 2, errorCode: 'CLAIM_EXPIRED' });
+    const review = await getResearchRunReview(ctx, bookId, runId);
+    expect(runHasResults(review.run.metrics)).toBe(true);
+    expect(review.egress.items).toHaveLength(2);
 });

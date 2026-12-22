@@ -51,6 +51,12 @@ export const DEPTH_BUDGETS: Readonly<Record<ResearchDepth, DepthBudget>> = {
  */
 export const RESEARCH_EGRESS_PER_RUN_MAX = 100;
 
+/** Scope elements a brief names at most (the CHECK `ResearchBrief_scope_bounded`); the brief form's picker stops there too. */
+export const SCOPE_ELEMENTS_MAX = 12;
+/** Manuscript chapters and scenes a brief names at most (Phase 5.1; the CHECK `ResearchBrief_manuscript_scope_bounded`). */
+export const SCOPE_CHAPTERS_MAX = 8;
+export const SCOPE_SCENES_MAX = 12;
+
 /** A finished run has something to show: findings, proposals, or (D15) the queries and URLs it sent. */
 export function runHasResults(m: { findingsKept: number; proposalsKept: number; egressListed: number; egressUnlisted: number }): boolean {
     return m.findingsKept > 0 || m.proposalsKept > 0 || m.egressListed > 0 || m.egressUnlisted > 0;
@@ -92,6 +98,7 @@ export type ResearchRunStatus = (typeof RUN_STATUSES)[number];
  *   RESEARCH_NOT_EVALUATED   REFUSED: the research prompts have no evaluation record this deployment accepts (D11)
  *   BRIEF_QUOTES_BIBLE       REFUSED: the brief's question, purpose or a URL quotes the book's stored text (D9)
  *   REQUESTER_NOT_PERMITTED  REFUSED: the person who dispatched it may no longer edit the bible
+ *   BOOK_DELETED             REFUSED: the book was deleted after the run was dispatched (A-38)
  *
  * Every FAILED and REFUSED run may be run again (a new run of the brief).
  */
@@ -116,13 +123,14 @@ export const RESEARCH_OUTCOMES = [
     'RESEARCH_NOT_EVALUATED',
     'BRIEF_QUOTES_BIBLE',
     'REQUESTER_NOT_PERMITTED',
+    'BOOK_DELETED',
 ] as const;
 export type ResearchOutcome = (typeof RESEARCH_OUTCOMES)[number];
 
 /** The outcomes that end a run DONE: it ran to the end; zero findings is a named reason, never "complete" (rule 6). */
 export const DONE_OUTCOMES: readonly ResearchOutcome[] = ['OK', 'NO_SOURCES', 'NO_FINDINGS', 'ALL_REFUSED', 'BUDGET_SPENT'];
 /** The outcomes that end a run REFUSED: nothing was sent. */
-export const REFUSED_OUTCOMES: readonly ResearchOutcome[] = ['AI_UNAVAILABLE', 'RESEARCH_NOT_EVALUATED', 'BRIEF_QUOTES_BIBLE', 'REQUESTER_NOT_PERMITTED'];
+export const REFUSED_OUTCOMES: readonly ResearchOutcome[] = ['AI_UNAVAILABLE', 'RESEARCH_NOT_EVALUATED', 'BRIEF_QUOTES_BIBLE', 'REQUESTER_NOT_PERMITTED', 'BOOK_DELETED'];
 
 export function statusOfOutcome(outcome: ResearchOutcome): Exclude<ResearchRunStatus, 'QUEUED' | 'RUNNING'> {
     if (DONE_OUTCOMES.includes(outcome)) return 'DONE';
