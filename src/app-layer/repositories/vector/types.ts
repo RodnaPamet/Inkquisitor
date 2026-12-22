@@ -135,7 +135,7 @@ export interface UpsertOutcome {
 }
 
 export interface RebuildOutcome extends UpsertOutcome {
-    /** Rows of the revision that the source no longer produces. */
+    /** Rows of the revision, of the rebuilt source models, that the source no longer produces. */
     deleted: number;
 }
 
@@ -175,16 +175,20 @@ export interface VectorStoreBackend {
      */
     deleteRevision(db: VectorDb, workspaceId: string, embeddingRevision: string, keep: string): Promise<RevisionRetirement>;
     /**
-     * Make the workspace's rows for `embeddingRevision` exactly the records the
-     * batches yield, one transaction per batch through `inWorkspace`. Rows the
-     * batches do not yield are deleted only after the LAST batch was written:
-     * a source that throws part-way leaves a superset and deletes nothing.
+     * Make the workspace's rows for `embeddingRevision` OF `sourceModels`
+     * exactly the records the batches yield, one transaction per batch through
+     * `inWorkspace`. Rows the batches do not yield are deleted only after the
+     * LAST batch was written, and only rows of the named models: every source
+     * model files its vectors under the provider's one revision, so a rebuild
+     * of one model's population must never judge another's. A source that
+     * throws part-way leaves a superset and deletes nothing.
      */
     rebuildRevision(
         inWorkspace: InWorkspace,
         workspaceId: string,
         embeddingRevision: string,
         batches: AsyncIterable<readonly VectorRecord[]>,
+        sourceModels: readonly string[],
     ): Promise<RebuildOutcome & { seen: number }>;
 }
 
@@ -217,6 +221,8 @@ export type VectorStoreRefusal =
     | 'INVALID_QUERY'
     | 'MIXED_REVISIONS'
     | 'EMPTY_REBUILD_SOURCE'
+    /** A rebuild record of a source model the rebuild does not name: its population is not this rebuild's to judge. */
+    | 'SOURCE_MODEL_OUTSIDE_REBUILD'
     /** #32 item 3: a source model not in the registry (`VECTOR_SOURCE_MODELS`), so no table guards its vectors. */
     | 'UNREGISTERED_SOURCE_MODEL'
     /** A write in a transaction whose isolation is not READ COMMITTED (issue #23, item 3). */

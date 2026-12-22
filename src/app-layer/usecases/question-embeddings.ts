@@ -123,7 +123,9 @@ const REBUILD_PAGE = 64;
 /**
  * Re-embed every question of the workspace under the provider's current
  * revision (a model change), making that revision's question vectors exactly
- * the questions that exist. `bible.edit`; an operator's act, not an author's.
+ * the questions that exist and leaving its other models' vectors (chunks,
+ * elements, facts, answers) as they are. `bible.edit`; an operator's act, not
+ * an author's.
  */
 export async function rebuildQuestionEmbeddings(ctx: WorkspaceRequestContext, deps: { embedder?: QuestionEmbedder | null } = {}) {
     await assertPermission(ctx, 'bible.edit');
@@ -148,9 +150,12 @@ export async function rebuildQuestionEmbeddings(ctx: WorkspaceRequestContext, de
         }
     }
 
-    // Rule 6: an empty source erases the index only when the workspace really has no question.
+    // The revision is the provider's, shared with every other source model (chunks, elements, facts, answers), so the
+    // rebuild names its one population: questions. Rule 6: an empty source erases the QUESTION vectors only when the
+    // workspace really has no question, and never another model's.
     const none = (await runInWorkspaceContext(ctx, (db) => QuestionRepository.pageForEmbedding(db, ctx.workspaceId, null, 1))).length === 0;
     const outcome = await getVectorRepository().rebuildRevision((fn) => runInWorkspaceContext(ctx, fn), ctx.workspaceId, embedder.revision, source, {
+        sourceModels: [QUESTION_SOURCE_MODEL],
         allowEmpty: none,
     });
     return { rebuilt: true as const, ...outcome };
