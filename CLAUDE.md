@@ -910,8 +910,11 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   the session's user, which it decodes from the session JWT with `getToken` as
   the proxy does; `LOGIN_LIMIT` stays per address), GETs under `/api/` and
   `/api/auth/**` in the proxy; storage is in-memory unless both Upstash
-  variables are set, and an in-memory store holds at most
-  `MEMORY_WINDOW_MAX_KEYS` (50,000) windows, giving up the oldest. The read tier
+  variables are set. The proxy's in-memory store for the read and auth tiers
+  (`MemoryWindowStore`) holds at most `MEMORY_WINDOW_MAX_KEYS` (50,000)
+  windows, giving up the oldest; the mutation tier's in-process map and the
+  shared windows' memory fallback have no such bound, only the sweep of stale
+  keys on a caller's turn. The read tier
   keys a workspace's own budget only for a slug the session's membership claim
   itself names (`claimsSlug`, never through a capped claim's deferral); every
   other read is charged to the address's no-workspace bucket. Every tier keys on ONE client address,
@@ -941,8 +944,9 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   `NIGHTLY_JOB_QUEUE_NAME` for `NIGHTLY_JOBS` (`continuity-check`, `draft-read`;
   `NIGHTLY_JOB_CONCURRENCY` 3, owner decision 7, 2026-12-22); the exporter's
   queue is its own (6.2). The main Worker moves a long or nightly job it finds
-  on its queue to that job's own queue under the same id (`relocateToOwnQueue`),
-  never drops it. A WORKSPACE holds at most `LONG_JOBS_IN_FLIGHT_MAX` (2) long
+  on its queue to that job's own queue (`relocateToOwnQueue`), under the same
+  custom id (an id BullMQ numbered itself is not kept: the new queue numbers its
+  own), never drops it. A WORKSPACE holds at most `LONG_JOBS_IN_FLIGHT_MAX` (2) long
   jobs in flight, the three kinds and every book counted together (owner
   decision 6, 2026-12-22): each dispatcher (`dispatchIngestion`,
   `dispatchResearchRun`, `startStressTest`) asks `assertLongJobRoom` after its
@@ -1720,15 +1724,17 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   `CaseVerdict.reachedModel`; an HTTP success alone does not count), and a run
   that reached none fails `NO_MODEL_TURNS`, so a revoked key or an outage never
   reads as a night held (audit A-92). A new surface that sends author text to
-  a model joins the corpus. THE GUARD'S VIEWS (audits A-15, A-112): every rule
-  table (the injection rules, the pack load-time text scan, the word rules
-  `addressesTheProduct` and `citesAnswerInText` through `sentenceWordViews`) is
-  matched over every view `scanViews` (`src/lib/ai/guard/normalize.ts`) gives
+  a model joins the corpus. THE GUARD'S VIEWS (audits A-15, A-112): the
+  injection rules, the pack load-time text scan and the word rules
+  `addressesTheProduct` and `citesAnswerInText` (through `sentenceWordViews`)
+  are matched over every view `scanViews` (`src/lib/ai/guard/normalize.ts`) gives
   of the text: every JSON escape decoded, only the whitespace escapes decoded
   (A-15's earlier decode, folded as every view is, line terminators included), and none, each kept only when its
   text differs; a
   rule fires on any view, and one that needs two words finds both in one view,
-  so the decode only ADDS a match (`\forget` keeps its word). A new rule over
+  so the decode only ADDS a match (`\forget` keeps its word). The egress and
+  secret rules do not read these views: `egress-scanner.ts` folds with its own
+  case-preserving `foldForEgress`. A new injection or word rule over
   folded text reads `scanViews`, never `normalizeForScan` alone. Every line
   terminator (CR, VT, FF, NEL, U+2028, U+2029) and its JSON escape is a line
   start to the guard and to the role-marker neutraliser. A matcher and the
@@ -1738,7 +1744,7 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   (`tests/unit/ai/guard-linear-matchers.test.ts`). inflect's
   `egr.seed_phrase.mnemonic` egress rule is not carried, for the reason its
   `answer_steering` family is not: it fires on story prose. A change to any of
-  this moves `GUARD_RULES_VERSION` (now 4; 4.H-b). DISCLOSURE is refused by code: a validator asks
+  this moves `GUARD_RULES_VERSION` (`src/lib/ai/guard/version.ts`; 4.H-b). DISCLOSURE is refused by code: a validator asks
   `disclosesInstructions` (eight consecutive words of its own prompt's static
   system or task text, or the fence's tag; the graders still count six) of everything it shows or stores. VALIDATORS
   also keep their source's polarity (`polarityKept`), refuse an address no
@@ -1746,8 +1752,10 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   any RFC 3986 scheme or `www.`, a token that still holds `://`, a bare domain,
   a host behind any prefix ending in a colon, read as a browser reads an
   authority, the domain after every `@`, and a WHATWG special scheme with a
-  single colon whatever follows, so a scheme prefix never hides an address;
-  `tests/unit/text/url-mentions-linear.test.ts`), and a REMOVE must cite an answer to a question
+  single colon, whatever follows it, where the scheme starts a
+  whitespace-separated piece or follows another colon (`https:10.0.0.1/collect`,
+  `x:https:intranet/c`; one inside a word or after a slash, `x/https:intranet/c`,
+  is not read); `tests/unit/text/url-mentions-linear.test.ts`), and a REMOVE must cite an answer to a question
   about that field (`REMOVE_NOT_ADDRESSED`). PRIVACY:
   `tests/integration/privacy-sinks.test.ts` plants a marker in every
   author-text path and reads every sink (logs, spans, Sentry, `AiCallLog`,
@@ -2180,7 +2188,7 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   chunk; a share of a LATER version is never written over. Editing what computes a
   share (`sources/cost.ts`, `sources/prompt.ts`, `ai/prompt.ts`,
   `ai/guard/normalize.ts`, `text/invisible-chars.ts`) bumps `CHUNK_SHARE_VERSION`
-  (now 2) and records the new hash in `tests/unit/sources/chunk-share-version.test.ts`.
+  (`src/lib/sources/chunk-share-version.ts`) and records the new hash in `tests/unit/sources/chunk-share-version.test.ts`.
   INGESTION starts only when the author confirms the "at most"
   (`confirmWorstCaseMicroUsd`; less than the remaining chunks' worst case is 409
   ESTIMATE_CHANGED), which becomes the job's BUDGET, checked before each chunk
@@ -2320,8 +2328,9 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   `try` (a context that cannot be read FAILS the round; a failed vector search
   falls back to the lexical context). `StoryFactProvenance` is append-only by
   grant as well as by trigger. The worker aborts running
-  ingestions, extractions, research runs, stress tests, continuity checks, draft readings and export builds on
-  shutdown (`abortRunningJobs`; a new long job takes `jobShutdownSignal` too). After editing the
+  ingestions, extractions, research runs, stress tests, continuity checks and draft readings on
+  shutdown, and the exporter process its running export builds on its own
+  (`abortRunningJobs` in each; a new long job takes `jobShutdownSignal` too). After editing the
   set, the prompt or its schema, re-run `npm run packs:evaluate -- --no-packs
   --bible-facts`; a changed `QUESTION_PROMPT` needs `npm run packs:evaluate`.
 - **Continuity (Phase 4.2; D28).** CONTRADICTIONS live in `StoryFactProposal`
@@ -2744,8 +2753,14 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   taken only by their own route handlers; never add a model path to the text.
   CONCURRENCY: every text save names `baseRevision` (409 `VERSION_CONFLICT`,
   `currentRevision`, nothing written); the editor holds the author's text and
-  offers Reload theirs / Keep mine, never a silent retry. THE EDITOR'S RESTORE
-  (audit A-50 to A-56): the editor takes no typing while a restore is under way,
+  offers Reload theirs / Keep mine, never a silent retry. Typing during a
+  details save waits for it, then saves over the revision it left
+  (`useSceneAutosave`'s `alongside`, audit A-54), never a VERSION_CONFLICT
+  against the author's own tab; the draft buffer compares stored and buffered
+  text by content (`sameSceneText`, A-56: a mention's editor-only class, `<br>`
+  and entity spellings aside); the chapter and manuscript counts add this
+  scene's change to the totals without this scene (A-50). THE EDITOR'S RESTORE
+  (audit A-53, round 2): the editor takes no typing while a restore is under way,
   a restore is refused while unsaved text failed to save, and a restored version
   the page cannot show is said so and offered ("Show the restored text"); until
   then anything typed is held as a conflict, never saved over the restore.
@@ -2754,7 +2769,7 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   save the unchanged text over a restore under way), and the @-mention picker
   closes in the render that takes typing away (a pick, its keys and the trigger
   refuse on an editor that takes no typing). The card panel stays mounted once
-  opened, and a dirty note or card asks before leaving. VERSIONS (D33): a save
+  opened, and a dirty note or card asks before leaving (A-81). VERSIONS (D33): a save
   writes one only when its text differs from the newest version and the client
   says `checkpoint` (idle about two minutes, leaving, the tab hidden or closed,
   through a keepalive POST that carries only the revision) or the newest version
@@ -3292,8 +3307,10 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   categories (the KEYWORDS `categories` answer, never drafted) against `store-limits.json`: dated, a source URL a
   value, `verified: false` and the owner review fields null until the owner reads each page; no limit applied
   (nothing present, or only null limits for what is) is NOT_ASSESSED (rule 6); a null value is "not checked", said. THE BIO is the workspace's, edited under
-  `authorBio.edit` (OWNER and EDITOR, owner decision 2026-12-04; a READER is 403) and read under `bible.view`, shown on every book's page, carried in the
-  workspace export and removed by its purge. Book materials: `bible.view` reads, `bible.edit` answers, drafts, edits
+  `authorBio.edit` (OWNER and EDITOR, owner decision 2026-12-04; a READER is 403; no collaborator holds it) and read
+  under `workspace.shared` (full members only), shown to them on every book's Materials page; a collaborator is told
+  nothing of it, neither the bio nor whether one exists (the page's `bio.shared` false, audit A-76), and the bio
+  routes refuse one. It is carried in the workspace export and removed by its purge. Book materials: `bible.view` reads, `bible.edit` answers, drafts, edits
   and manages variants. D11 per material (`record-gate.ts`, in `GATE_REPORTS`): production drafts a material only on
   a real model's record whose cases for THAT material pass, else 503 MATERIAL_NOT_EVALUATED naming it. Audit rows
   (`MATERIAL_ANSWERED`, `_DRAFTED`, `_EDITED`, `QUERY_VARIANT_*`, `AUTHOR_BIO_ANSWERED`) carry ids, counts and codes.
@@ -3416,8 +3433,10 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   `runInWritableBook`, `assertSourceWritable`) as the FIRST statement of its transaction, which takes the workspace's
   book lock SHARED and refuses 403 `BOOK_READ_ONLY_ON_PLAN`; a book create or restore, the OWNER's choice
   (`setWritableBooks`, `BookWritableChoice`) and a plan change (the webhook, which clears the choice) take it
-  EXCLUSIVE (`lockBookCount`). The writable set is the choice filled with the books most recently worked on (a
-  deletion is not work: a scene's, chapter's or part's soft delete leaves `updatedAt`, 5.H-a), up to
+  EXCLUSIVE (`lockBookCount`). The writable set is the choice filled with the books most recently worked on (the latest of
+  the book row's change, its newest bible version and its newest scene `updatedAt`; a deletion is not work: a scene's
+  soft delete, alone or with its chapter or part, leaves its `updatedAt`, and the order reads scene times only, so the
+  stamp a chapter's or part's own soft delete takes counts for nothing, audit A-10), up to
   the limit. Reads, search, exports and the book's own deletion stay allowed, and so does deleting a part of it to make
   room (an element, a relation, a scene, a chapter, a part; owner decision 2026-12-05) — restoring one into it, and
   prose "check now", stay refused; a new book write route reaches the seam
@@ -3562,8 +3581,11 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   subject, book and workspace); `body` plain text through `sanitiseCommentBody`, bounded after sanitising, encrypted,
   never logged, NEVER SENT TO A MODEL (`tests/guards/comments-stay-off-the-model-path.test.ts`: no model module reaches
   the comments usecase, nothing a model module reaches reads a comment, and no model module names the editor queue; a
-  Prisma `include` / `select` through a relation to a comment table counts, whatever holds its value, as does a fluent
-  read on a stored query, and a relation name two models share is judged by the query's model);
+  Prisma `include` / `select` through a relation to a comment table counts, as a literal shape or a value the scanner
+  cannot see into outside a filter, a write or a Zod schema, as does the fluent `….comments()` inline or on a query a
+  declaration, an assignment or an alias stores, and a relation name two models share is judged by the query's model;
+  the guard reads exactly the forms its header lists, so a form it does not follow is a gap to close in the guard,
+  never a covered case);
   `comments.view` / `.write` / `.resolve` / `.moderate` (the last the workspace OWNER's alone, never an EDITOR or any
   collaborator kind). EDITS are the writer's alone, the OWNER's included; a comment is DELETED by its writer or by the
   workspace OWNER (owner decision 1, 2026-12-22), through the undo toast, the comment hidden while the toast is open on
@@ -3608,7 +3630,8 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   expired link answers 410 by reason. PRESENCE (`presence.ts`, `bible.view` on the subject): `POST …/presence
   { subject }` every `PRESENCE_HEARTBEAT_MS`, ids only in Redis (memory outside production) until `PRESENCE_TTL_MS`,
   names read from members, nothing written to the database; a store that fails answers nobody; the version locks are
-  unchanged and realtime co-editing is a later item. No notifications or mentions are sent (answer 8); reader scope is
+  unchanged and realtime co-editing is a later item. No @mentions exist and no comment is emailed (answer 8); the in-app
+  bell (#110, D49, below) tells a thread's earlier writers and the OWNERs of a new comment. Reader scope is
   per book (answer 7). AUDIT: `INVITE_*`, `COLLABORATOR_BOOKS_CHANGED`, `COMMENT_*`, `EDITOR_QUESTION_*`,
   `SHARE_LINK_*` with ids and codes, never an address, a token, a name or a word of a comment.
 - **In-app notifications (issue #110; D49).** FOUR KINDS (`NOTIFICATION_KINDS`, TEXT under a CHECK): COMMENT (a new
@@ -4001,10 +4024,13 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   committed) holds, on both hosts, the web's stated V8 heap + `NODE_NON_HEAP_HEADROOM_MB` (256) + the readers at their
   worst (`UPLOAD_MEMORY_MAX_BYTES` and, for each read the worker pool may run, the larger of its worker at its bound
   and an archive's entries) at or under the web service's mem_limit; a change to a reader's bound, the upload
-  admission, the heap or a mem_limit keeps it passing. The VM's web is 2240m (heap 1024). The Mac's caps are web 2112m
-  (heap 896), worker 1088m (heap 768), ClamAV 2176m (and the rest as before), summing to 11 GB: more room than
-  decision 4's "about 1952m" named, because its other half (the DOCX reader's 512 / 768 MB floor) needs it, and the
-  mac file says so for the owner to confirm. ClamAV's 2176m is below its documented concurrent-reload peak (about
+  admission, the heap or a mem_limit keeps it passing. BOTH HOSTS DEPART FROM THE DECISION'S FIGURES, and the owner is
+  asked to confirm both: the VM's web is 2240m (heap 1024, from 1536m) against its "about 2048m"; the Mac's web is
+  2112m (heap 896, from 1280m) against "about 1952m", its 832 MB taken from the worker (1280m → 1088m, heap 768: 192)
+  and ClamAV (2560m → 2176m: 384), 576 MB against the decision's "about 420 MB", and from 256 MB of the cap that was
+  spare, so the Mac's caps sum to 11,264 MB. The cause is the decision's other half: the DOCX reader's 512 / 768 MB
+  floor takes 192 MB more than the budget its figures were sized against. The Mac file and `docs/deployment.md`
+  ("Memory") say so. ClamAV's 2176m is below its documented concurrent-reload peak (about
   2.4 GiB); owner decision 9 (2026-12-22) is to turn concurrent database reload OFF on the Mac Mini (a clamd.conf with
   `ConcurrentDatabaseReload no`, mounted read-only into the clamav service), so the daily reload holds one database
   (about 1.2 GB) and scanning pauses for about a minute, an upload in that minute waiting or refused. The Mac file at

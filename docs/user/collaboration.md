@@ -57,8 +57,10 @@ Anyone who may comment (every role, beta readers included) can start a thread on
 change from an interview, and reply to one. You edit only your own comments, and delete your own; the workspace's
 owner may also delete anyone's comment (the deletion is recorded, without its words), and nobody else may. Deleting a
 comment gives you a few seconds to undo it. The author, a co-author and other members who may edit resolve a thread; a
-beta reader does not; a reply reopens it. Nobody is notified of a comment: it is there the next time someone opens the
-page. **Comments** on a book's page lists every thread on the book, newest first.
+beta reader does not; a reply reopens it. A new comment rings the bell, in the app, for the people who wrote earlier
+in its thread and for the workspace's owners, unless they turned comment notifications off (see
+[Notifications](notifications.md)); nothing is sent by email. **Comments** on a book's page lists every thread on the
+book, newest first.
 
 Comments are kept encrypted, are never sent to an AI model, and go with what they are about: delete a bible entry or a
 scene and its threads go too. They are in the workspace's full export.

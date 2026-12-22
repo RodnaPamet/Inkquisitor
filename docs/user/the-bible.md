@@ -66,8 +66,8 @@ again exactly. **Export PDF** downloads a readable PDF of the whole bible. Expor
 
 A very large bible can be too large for one PDF: the page says the bible is too large to export as one file. The
 Markdown bundle holds more, so **Export Markdown** still takes the whole bible away. When the page says too many
-downloads are running, another large bible download or a workspace export is being built at that moment: try again
-shortly.
+downloads are running, too many downloads, exports or live sessions are running at that moment, in this workspace or
+across the service (a large bible being built elsewhere, or a workspace export, counts too): try again shortly.
 
 ### Deleting a book
 

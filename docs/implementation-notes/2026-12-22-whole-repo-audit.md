@@ -1,7 +1,8 @@
 # 2026-12-22 — The whole-repository audit and its fixes
 
 **Commits:** the 55 `fix(…)` and `feat(…)` commits from `8fa3d71d` to `eb434e03`, on top of `c693dacb`, then the
-docs commit that adds this note and brings `CLAUDE.md` and the help pages in line with them.
+docs commits that add this note and bring `CLAUDE.md` and the help pages in line with them. Four round-3 fixes land
+in separate commits after these and are not described here (see the end of "Design").
 
 ## Design
 
@@ -37,11 +38,25 @@ re-graded on verification: 3 high, 41 medium and 75 low. They fell into 18 fix g
 
 The fixes went through three rounds. In each round a group's fixer wrote the fix and regression tests that were
 shown to fail without it. A verifier then read the fix adversarially, as an attacker of the fix rather than a
-reviewer of the diff, and its residual problems became the next round's work. Round 1 fixed the findings, round 2
-closed what its verifiers found, and round 3 closed what was still open. The groups whose round-2 work raised new
-questions to the owner (comments, the egress index, covers, memory) were re-cut as their own groups. The findings,
-the verifiers' notes and the owner's answers were working files of the session and are not committed; this note is
-their record.
+reviewer of the diff, and its residual problems became the next round's work. Round 1 fixed the findings and round 2
+closed what its verifiers found. The groups whose round-2 work raised new questions to the owner (comments, the egress
+index, covers, memory) were re-cut as their own groups, and a group whose verifier still found something was repaired
+again before the next round. Round 3 ran only for the groups whose verifiers still found something after that. Four
+round-3 fixes are NOT in the commits above and land in commits of their own:
+
+- **enrichment**: a special scheme with a single colon after punctuation inside a word (`letters—https:10.0.0.1/c`,
+  `x/https:intranet/c`) still names no address at `eb434e03`;
+- **the guards' reach**: queries the comments guard does not follow (a conditional or `??` initialiser, a name bound
+  again in another scope), and gaps in the CI workflow guard;
+- **the source readers' memory**: two slow 20 MiB uploads still take the whole admission charge, so a small text
+  upload is refused behind them;
+- **the model layer**: the guard's middle view folds the line terminators to a newline where the reading before A-15
+  saw a space, so a rule with a space in it can miss an escaped CR between its words.
+
+`CLAUDE.md`, as the docs commits leave it, describes the code at `eb434e03`; each of those four fixes has to bring
+it in line with its own change when it lands (the special-scheme sentence, the comments guard's forms, the upload
+admission, the guard's views and `GUARD_RULES_VERSION`). The findings, the verifiers' notes and the owner's answers were working files of the
+session and are not committed; this note is their record.
 
 Three themes ran through most groups:
 
@@ -89,8 +104,12 @@ The owner's decisions, all of 2026-12-22:
    (third-party text) stay out, each with its reason in `tests/guards/research-egress-index-coverage.test.ts`.
 4. **Web memory.** The web container's limit is raised so the readers fit, and the launch checklist's `web-memory`
    gate must pass on the committed compose files. The DOCX bound stays at least 512 MB heap and 768 MB memory, enough
-   for a 150,000-word Word manuscript. The decision named about 1952m on the Mac Mini; the committed web limit there is
-   2112m, because the DOCX floor needs it, and the compose file asks the owner to confirm it.
+   for a 150,000-word Word manuscript. The committed figures depart from the decision's on both hosts, because the
+   DOCX floor takes 192 MB more than the budget the decision's figures were sized against, and the owner is asked to
+   confirm both: the VM's web is 2240m (heap 1024) against about 2048m; the Mac Mini's is 2112m (heap 896) against
+   about 1952m, its raise of 832 MB taken from the worker (192 MB, to 1088m) and ClamAV (384 MB, to 2176m), 576 MB
+   against the decision's about 420 MB, and from 256 MB of the cap that was spare. The Mac compose file and
+   `docs/deployment.md` record both.
 5. **Covers.** A removed cover is deleted once no export naming it can still be rebuilt, and a book keeps at most 20
    stored covers. Past that the oldest removed cover goes, and a rebuild of an export naming it fails `COVER_GONE`.
 6. **Long jobs.** `LONG_JOBS_IN_FLIGHT_MAX` is 2 across a workspace's ingestions, research runs and stress tests,
