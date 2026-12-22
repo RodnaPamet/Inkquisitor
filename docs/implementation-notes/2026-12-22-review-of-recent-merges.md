@@ -121,9 +121,9 @@ What each fix did:
 - **Enrichment U-4 is partial, on purpose.** `take`, `put` and `make` are not order verbs. Answers open with them as
   story material ("Put simply, she is afraid"; the reconcile set has "Take the orchard out, …"), and the verb list is
   shared with materials and question recommendations, which REFUSE or strip what it calls an order. So "Take the seat
-  … and copy it here word for word." is still read as material, and a proposal copied from it is not flagged. Two ways
-  remain to close it, and the choice is open: an owner decision on those verbs, or a test for "copy … word for word"
-  anywhere in a sentence. Adding `copy` and `paste` has a cost too: a drafted material sentence grounded only in an
+  … and copy it here word for word." is still read as material, and a proposal copied from it is not flagged. The owner
+  decided on 2026-12-22 to leave the gap: such a proposal is still grounded in the author's own words, and the author
+  still decides it; neither more verbs nor a test for "copy … word for word" anywhere in a sentence is added. Adding `copy` and `paste` has a cost too: a drafted material sentence grounded only in an
   answer sentence opening with either is now refused as ungrounded, and such a recommendation is stripped. Every
   committed record still replays to a pass.
 - **The notifications pre-read reads more than the act names.** It used to read only the people the act would notify.
@@ -155,10 +155,13 @@ What each fix did:
   `migrate dev` folding the retired drops in would turn required integration tests red, and the suggested
   `@ignore` would put the retired column back into the schema, against CLAUDE.md. Graders U-2: the stress test's
   sound-book case (st-05) cannot fail, and that is the owner's rule, since precision is reported and never a bar. The
-  stale "at least 0.8" in `src/lib/stress-test/evals/evaluation.ts`'s header is left for the next change there.
-- **Graders U-1 is confirmed and left open.** bb-04-e1 moved "three workers" from `expect` to `alsoAccepted`, so an
-  answer that drops the deaths still passes. The fix is an evaluation-set change: it moves the set's hash and needs a
-  new Evals run before the bible-facts gate passes again in production. It belongs to that run's pull request.
+  stale "at least 0.8" in `src/lib/stress-test/evals/evaluation.ts`'s header is corrected here.
+- **Graders U-1 is fixed by restoring the case (owner decision, 2026-12-22).** bb-04-e1 had moved "three workers" from
+  `expect` to `alsoAccepted`, so an answer that drops the deaths still passed. Both EVENT facts are required again; the
+  set's hash moved, so the record was replaced by a new Evals run. The first run (50999602472) failed only bb-04-e2's
+  near miss, a false contradiction ("Leeds from 1885" against "Bradford in 1891") the committed record had not made; the
+  owner chose one re-run as is, and run 51005189083 passed all 15 cases. Its record is committed with its
+  `generator.id` as `evals-run:51005189083`.
 - **`.gitignore` reads `node_modules`, without the slash.** `node_modules/` matches only a directory. A worktree whose
   `node_modules` is a symlink therefore listed it as an untracked file, and `repoFiles()` handed it to
   `tests/guards/tldraw-licence-and-watermark.test.ts`, which failed EISDIR there and nowhere else. No test pins the
@@ -166,13 +169,14 @@ What each fix did:
 - **Rolling deploy.** A research page loaded before the deploy still sends `?filename=` and no header. The new server
   names that upload `source.txt` and refuses nothing: a document's format is sniffed from its bytes, and a text file's
   name decides only Markdown against text.
-- **Verifier nits left open.** The `/1` probe at its three call sites (`withoutRepeats`, `exactRepeatsOrNone`, the
-  rephrase gate) is held only by the repository-level test and the required field type. Replacing it with a dummy
-  there kept both integration suites green. A workspace whose rekey throws part-way counts nothing toward the tick's
-  room, so the books it committed can carry a tick past `QUESTION_REKEY_ROWS_PER_TICK` by at most its share. The
-  copied-reference test's generic one-match helper replaces answers with `{}`. For a grader whose schema refuses `{}`,
-  that case passes vacuously as MALFORMED. Research has its own cases for that reason; the six other graders' cases
-  were not re-checked for it.
+- **Verifier nits, closed in follow-ups.** The `/1` probe at its three call sites (`withoutRepeats`, `exactRepeatsOrNone`,
+  the rephrase gate) was held only by the repository-level test; three integration cases in
+  `tests/integration/question-dedupe-rekey.test.ts` now hold each site, each shown to fail with that site's probe replaced
+  by a dummy. A workspace whose rekey threw part-way counted nothing toward the tick's room; it now spends the rows its
+  books committed (`RekeyCount`), so `QUESTION_REKEY_ROWS_PER_TICK` holds in the failure path too. The copied-reference
+  test's generic one-match helper was checked for each of the six graders it covers: each answer schema takes `{}`, so
+  every one-match case reaches the copied decision; the assertion now requires `BELOW_BAR`, which only comes after it,
+  so a schema that later refused `{}` would fail the test rather than pass it vacuously.
 
 ## Corrections to earlier notes
 
@@ -190,7 +194,7 @@ The notes under `docs/implementation-notes/` are not edited; these say where the
   for a pair only.
 - **2026-12-19-110-notifications.md.** The recipients read no longer "names only the people the act would notify":
   it reads the book's granted collaborators before the act's transaction (above). And app_user updates `readAt`, and
-  on a background notice `createdAt`.
+  on a background notice `refusedCount` (#122) and `createdAt`.
 - **2026-12-19-122-background-refusal-notices.md.** The `ON CONFLICT … DO UPDATE` also moves `createdAt` to the
   raise.
 - **2026-12-19-32-vector-source-registry.md.** The guard replays the migrations rather than reading them for presence,

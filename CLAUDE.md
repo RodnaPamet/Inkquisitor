@@ -1124,8 +1124,8 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   item 3: Question, SourceChunk, BibleElement, StoryFact, Answer), each a table
   with both the delete-with-source trigger and the require-source guard
   (`tests/guards/vector-source-registry.test.ts` REPLAYS the migrations in
-  order: a later DROP TRIGGER, DROP TABLE, rename, DISABLE TRIGGER or DROP
-  FUNCTION takes a trigger away, and a vector trigger changed in SQL the replay
+  order: a later DROP TRIGGER, DROP TABLE, rename of its table, DISABLE TRIGGER or
+  DROP FUNCTION takes a trigger away, and a vector trigger changed in SQL the replay
   cannot read (a DO block, dynamic SQL) fails it, so write such a change as a
   plain statement; `tests/integration/vector-store.test.ts` holds the same live,
   from `pg_trigger` and a VECTOR_SOURCE_MISSING per registered model); any
@@ -1402,8 +1402,9 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   (`pinMismatch`), its version naming them (`packsVersionOf`), and the round's
   disclosure check (`disclosesCandidate` over `REPHRASE_PROMPT`'s static text:
   a replacement that recites it, or the fence's tag, is dropped
-  DISCLOSES_INSTRUCTIONS and the pack asked; the injection corpus's `REPHRASE`
-  surface). Never change `QUESTION_PROMPT`'s text or
+  DISCLOSES_INSTRUCTIONS; the pack's example then stands in only for a FRONTIER
+  question on one field, otherwise 409 NO_REPHRASE and the original stands; the
+  injection corpus's `REPHRASE` surface). Never change `QUESTION_PROMPT`'s text or
   version for UI work (2.3's evaluation records pin it). The setup sheet reads
   and sends the dials ONLY through `src/lib/interview/setup.ts`. A card saves
   each answer as it is given (a pick at once; text on save, Ctrl/⌘+Enter, or
@@ -1565,9 +1566,9 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   session gives it now (`slotSubjectNameNow`, which shares `pendingSubjectName`
   and the slot-holder read with `pendingSubject`). `QUESTION_REKEY_ROWS_PER_TICK`
   bounds questions and editor questions TOGETHER, a workspace's share going to its
-  QUEUED editor questions first, then questions, then settled editor questions (a
-  workspace that throws part-way counts nothing, so the books it committed can carry
-  a tick past the bound by at most that share).
+  QUEUED editor questions first, then questions, then settled editor questions; a
+  workspace that throws part-way still spends the rows its books committed, so the
+  bound holds in the failure path too.
   Until the rekey reaches a row, every repetition probe (the round's gate, the
   rephrase gate, the editor round, the queue's duplicate check) also asks the
   deployment-wide `/1` key, of rows with `dedupeKeyId` NULL only
@@ -1575,8 +1576,9 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   workspace key, `findQueuedByKey` matches either); a row under a workspace key
   a master-key rotation replaced cannot be probed until it is re-keyed. A
   rollback past #43 probes `/1` alone, so while it lasts its exact-repeat index
-  misses every re-keyed row (nothing is lost; on roll-forward the rows it wrote
-  are found by the `/1` probe and re-keyed).
+  misses every row under a `/2` key, re-keyed or written by the forward release,
+  and so does its queue duplicate check (nothing is lost; on roll-forward the rows
+  it wrote are found by the `/1` probe and re-keyed).
 - **Hardening Phase 2 (2.H: robustness, cost, evaluation records).** BUDGETS:
   every model feature stops at its session's or run's budget and at the month
   before it sends anything — a round (TOKEN_BUDGET, and it opens only if the
