@@ -473,8 +473,16 @@ export const LONG_JOB_CONCURRENCY = 3;
  * At most this many long jobs of one workspace are in flight at once, every kind and every book counted together (a
  * source being read, a research run, a stress test; QUEUED or RUNNING and not stale by its own rule), whoever dispatched
  * them: a further dispatch of any of the three is 409 `LONG_JOBS_IN_FLIGHT` until one finishes (A-67, second review).
- * Fewer than `LONG_JOB_CONCURRENCY`, so one workspace never holds every long slot and another's long work always has
- * one. Counted by `long_jobs_in_flight` (migration 20261223150000), outside the requester's book scope.
+ * Counted by `long_jobs_in_flight` (migration 20261223150000), outside the requester's book scope. The value, and that
+ * it counts the three kinds together, is the owner's (decision 6 of round 2 of the audit, 2026-12-22).
+ *
+ * What it holds, exactly: being fewer than `LONG_JOB_CONCURRENCY`, it keeps any ONE workspace from holding every long
+ * slot (a job that waited in the queue past its own stale bound is no longer counted, so its job ends it CLAIM_EXPIRED
+ * when reached rather than running it: `executeSourceIngest`, `executeResearchRun`, `executeStressTest`). It does not
+ * keep a slot free for every other workspace: two busy workspaces can fill the long queue between them (2 + 1), and a
+ * third's long job waiting past its stale bound behind them ends CLAIM_EXPIRED unrun, which its author starts again (a
+ * source resumes where it stopped; a research run or a stress test runs again). There is no per-workspace fairness
+ * inside the long queue.
  */
 export const LONG_JOBS_IN_FLIGHT_MAX = 2;
 
@@ -490,7 +498,7 @@ export const NIGHTLY_JOB_QUEUE_NAME = 'inkquisitor-nightly-jobs';
 /** The jobs on `NIGHTLY_JOB_QUEUE_NAME`, and the only ones the worker's nightly Worker runs. */
 export const NIGHTLY_JOBS: readonly JobName[] = Object.freeze(['continuity-check', 'draft-read']);
 
-/** How many nightly per-book jobs the worker runs at once. */
+/** How many nightly per-book jobs the worker runs at once: the owner's (decision 7 of round 2 of the audit, 2026-12-22). */
 export const NIGHTLY_JOB_CONCURRENCY = 3;
 
 /**

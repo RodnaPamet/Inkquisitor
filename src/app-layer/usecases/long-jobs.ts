@@ -5,7 +5,11 @@
  * writing transaction, after its own checks and before it writes or audits: the workspace's long-job lock, then the
  * count of its long jobs in flight, every kind and every book together, outside the requester's book scope; at
  * `LONG_JOBS_IN_FLIGHT_MAX` the dispatch is 409 `LONG_JOBS_IN_FLIGHT` (`max` in the details) and nothing is written.
- * The bound is below the slots, so no one workspace can hold every long slot, whoever in it dispatches.
+ * The bound is below the slots, so no ONE workspace can hold every long slot, whoever in it dispatches: a job that
+ * waited past its stale bound is no longer counted here, and its job ends it CLAIM_EXPIRED when reached instead of
+ * running it. It is not fairness between workspaces: two busy workspaces can fill the long queue between them, and a
+ * third's long job waiting behind them past its stale bound ends CLAIM_EXPIRED unrun, for its author to start again
+ * (`LONG_JOBS_IN_FLIGHT_MAX`'s docblock).
  */
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { LONG_JOBS_IN_FLIGHT_MAX } from '@/app-layer/jobs/types';

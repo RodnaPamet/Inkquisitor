@@ -197,7 +197,6 @@ export interface VectorStoreBackend {
     ): Promise<RebuildOutcome & { seen: number }>;
 }
 
-/** What a retirement did in one workspace: the covered rows deleted, and the uncovered rows of the revision left. */
 /** A row's id and the content hash its chunk 0 was embedded from. */
 export interface SourceHash {
     sourceId: string;
@@ -213,6 +212,7 @@ export interface RebuiltElsewhere {
     bookIds: readonly string[];
 }
 
+/** What a retirement did in one workspace: the covered rows deleted, and the uncovered rows of the revision left. */
 export interface RevisionRetirement {
     deleted: number;
     remaining: number;

@@ -280,12 +280,15 @@ export const RESEARCH_DECISION_REFUSALS = [
 
 /** Why writing or running a brief was refused, as `details.reason`. */
 export const BRIEF_REFUSALS = [
+    'BRIEF_EMPTY',
     'BRIEF_QUOTES_BIBLE',
     'SCOPE_ELEMENT_NOT_IN_BOOK',
     'SCOPE_CHAPTER_NOT_IN_BOOK',
     'SCOPE_SCENE_NOT_IN_BOOK',
     'URL_INVALID',
     'RUN_IN_PROGRESS',
+    // The workspace's long-job bound (A-67: `assertLongJobRoom`), which a run's dispatch asks too.
+    'LONG_JOBS_IN_FLIGHT',
     'SOURCE_TYPE',
     'SOURCE_NOT_TEXT',
     'SOURCE_EMPTY',

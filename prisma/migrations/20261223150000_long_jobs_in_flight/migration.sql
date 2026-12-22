@@ -3,7 +3,8 @@
 --
 -- The worker runs the long jobs (a source ingestion, a research run, a stress test) on a queue of their own, at
 -- LONG_JOB_CONCURRENCY slots. A workspace may hold at most LONG_JOBS_IN_FLIGHT_MAX of them at once, fewer than the
--- slots, so one workspace never fills them and another's long work always has a slot. Each dispatcher counts them
+-- slots, so no ONE workspace fills them (two busy workspaces can, and a third's job waiting past its stale bound behind
+-- them is ended CLAIM_EXPIRED unrun: jobs/types.ts says what the bound holds). Each dispatcher counts them
 -- under the workspace's long-job lock in the requester's own transaction. That transaction is app_user's, and all
 -- three tables carry the RESTRICTIVE `book_scope` policy (20261219120000_book_scope_backstop): a co-author's count
 -- saw only its granted books' rows, so with the OWNER at the bound in one book, a co-author granted another book

@@ -5,6 +5,8 @@
  *   a workspace holds at most `LONG_JOBS_IN_FLIGHT_MAX` long jobs at once — sources being read (every library),
  *   research runs and stress tests counted together: a further dispatch of any of the three is 409
  *   LONG_JOBS_IN_FLIGHT, nothing written; a stale or finished one does not count, nor does another workspace's;
+ *   a stress test left QUEUED past its stale bound (so no longer counted) is ended CLAIM_EXPIRED when its job is
+ *   reached, never run, so tests queued while the long queue was busy cannot all run at once later;
  *   the count is the workspace's, not the requester's book scope: a co-author granted another book is held to it too;
  *   two dispatches at once cannot both take the last room (the workspace's long-job lock), shown deterministically;
  *   the main Worker never runs a long or nightly job: one an older release put on its queue is moved to its own queue
@@ -26,7 +28,7 @@ import { createBook } from '@/app-layer/usecases/books';
 import { createElement } from '@/app-layer/usecases/bible-elements';
 import { dispatchIngestion, uploadSource } from '@/app-layer/usecases/source-library';
 import { createResearchBrief, dispatchResearchRun } from '@/app-layer/usecases/research-briefs';
-import { startStressTest } from '@/app-layer/usecases/stress-tests';
+import { executeStressTest, startStressTest } from '@/app-layer/usecases/stress-tests';
 import { createInvite, redeemInvite } from '@/app-layer/usecases/invites';
 import { memberContext } from '@/app-layer/member-context';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
@@ -124,6 +126,7 @@ async function collaborator(ctx: WorkspaceRequestContext, bookIds: string[]): Pr
 
 describe('a workspace holds at most LONG_JOBS_IN_FLIGHT_MAX long jobs at once', () => {
     it('is fewer than the long slots, so no workspace fills them', () => {
+        // The owner's value (decision 6 of the audit's round 2, 2026-12-22).
         expect(LONG_JOBS_IN_FLIGHT_MAX).toBe(2);
         expect(LONG_JOB_CONCURRENCY).toBeGreaterThan(LONG_JOBS_IN_FLIGHT_MAX);
     });
@@ -195,6 +198,49 @@ describe('a workspace holds at most LONG_JOBS_IN_FLIGHT_MAX long jobs at once', 
         await prisma.stressTest.updateMany({ where: { workspaceId: ctx.workspaceId, bookId: first.bookId }, data: { status: 'RUNNING', heartbeatAt: new Date(Date.now() - STALE_STRESS_TEST_MS - 60_000) } });
         await r3.run();
         expect(await prisma.researchRun.count({ where: { briefId: r3.briefId, status: 'QUEUED' } })).toBe(1);
+    }, 120_000);
+
+    it('a stress test that waited in the queue past its stale bound is ended CLAIM_EXPIRED when its job is reached, never run', async () => {
+        const ctx = workspaceCtx(await createAccount());
+        const books = [await stressable(ctx, 'The Weir'), await stressable(ctx, 'The Mill'), await stressable(ctx, 'The Ford'), await stressable(ctx, 'The Lock')];
+
+        // Two tests queued while the long queue was busy, and still waiting past STALE_STRESS_TEST_MS: the bound no
+        // longer counts them, so two more are accepted …
+        await books[0].start();
+        await books[1].start();
+        await prisma.stressTest.updateMany({ where: { workspaceId: ctx.workspaceId }, data: { heartbeatAt: new Date(Date.now() - STALE_STRESS_TEST_MS - 60_000) } });
+        await books[2].start();
+        await books[3].start();
+        expect(await refusal(research(ctx, books[0].bookId).then((r) => r.run()))).toEqual(FULL);
+        const tests = await prisma.stressTest.findMany({ where: { workspaceId: ctx.workspaceId }, select: { id: true, bookId: true } });
+        const testOf = (i: number) => tests.find((t) => t.bookId === books[i].bookId)!.id;
+
+        // … and when the slots free up, the stale ones' jobs end them as they read, calling nothing: only the two the
+        // bound admitted can run, so the workspace never holds more than LONG_JOBS_IN_FLIGHT_MAX long slots.
+        let calls = 0;
+        const tester = () => ({
+            async extract() {
+                calls++;
+                return { ok: true as const, output: { weakPoints: [] }, tokensUsed: 10, costMicroUsd: 1_000, callIds: [] };
+            },
+        });
+        const run = (i: number) => executeStressTest({ workspaceId: ctx.workspaceId, stressTestId: testOf(i) }, { gate: MOUNTED, charge: () => undefined, tester: tester as never });
+        expect(await run(0)).toEqual({ ran: true, outcome: 'CLAIM_EXPIRED' });
+        expect(await run(1)).toEqual({ ran: true, outcome: 'CLAIM_EXPIRED' });
+        expect(calls).toBe(0);
+        const stale = await prisma.stressTest.findMany({ where: { id: { in: [testOf(0), testOf(1)] } }, select: { status: true, outcome: true, startedAt: true } });
+        expect(stale).toEqual([
+            { status: 'STOPPED', outcome: 'CLAIM_EXPIRED', startedAt: null },
+            { status: 'STOPPED', outcome: 'CLAIM_EXPIRED', startedAt: null },
+        ]);
+        // A job reached again for an ended test does nothing.
+        expect(await run(0)).toEqual({ ran: false, outcome: null });
+
+        // The admitted ones run, and an ended one is its author's to start again once there is room.
+        expect((await run(2)).ran).toBe(true);
+        expect(calls).toBe(1);
+        await books[0].start();
+        expect(await prisma.stressTest.count({ where: { workspaceId: ctx.workspaceId, bookId: books[0].bookId, status: 'QUEUED' } })).toBe(1);
     }, 120_000);
 
     it('a co-author granted another book is held to the workspace’s bound, not its own books’ (the count is outside book scope)', async () => {

@@ -19,7 +19,9 @@
  *              long jobs (409 LONG_JOBS_IN_FLIGHT: sources being read, research
  *              runs, stress tests; A-67, `assertLongJobRoom`); then queues the
  *              row and the `stress-test` job (payload ids only).
- *   RUN        `executeStressTest` (the job): the requester's standing is read
+ *   RUN        `executeStressTest` (the job): a test that waited past
+ *              `STALE_STRESS_TEST_MS` in the queue is ended STOPPED CLAIM_EXPIRED,
+ *              as it reads, and never claimed; the requester's standing is read
  *              again (one who left or may no longer edit stops it NO_ACTOR); the
  *              canon is read and fitted again, and a worst case past what the
  *              author confirmed stops it ESTIMATE_CHANGED (nothing sent); the
@@ -408,6 +410,11 @@ export async function executeStressTest(payload: { workspaceId: string; stressTe
     const looked = await runInWorkspaceContext(scope, async (db) => {
         const test = await StressTestRepository.find(db, payload.workspaceId, payload.stressTestId);
         if (!test || test.status !== 'QUEUED') return null;
+        // A job that waited past the stale bound finds a test the page already reads as STOPPED CLAIM_EXPIRED, and
+        // that the workspace's long-job bound no longer counts (`long_jobs_in_flight`): it is ended as it reads, never
+        // started late, as research runs and source ingestions are. Started late, every test a workspace queued while
+        // the long queue was busy would run once slots freed, past `LONG_JOBS_IN_FLIGHT_MAX`.
+        if (effectiveTestState(test, now()).outcome === 'CLAIM_EXPIRED') return { test, ctx: null, skip: 'CLAIM_EXPIRED' as const };
         if (!(await BookRepository.find(db, payload.workspaceId, test.bookId))) return { test, ctx: null, skip: 'BOOK_DELETED' as const };
         // Phase 7.1 (#99, owner decision 2026-12-05): the plan is asked again when the job runs. A plan that no longer
         // includes the stress test (a downgrade since the author confirmed it) stops it here: nothing is sent, nothing
