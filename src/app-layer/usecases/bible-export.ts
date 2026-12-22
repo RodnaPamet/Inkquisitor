@@ -28,18 +28,28 @@
  * is a fact the usecase holds, and an export never silently leaves anything
  * out. So is a bundle whose bytes the import would refuse (past the upload
  * bound, or a file or the whole past the zip reader's inflated bounds): an
- * export is only ever an archive the import takes back. And so, FIRST, is a
- * bible whose stored bytes pass `BIBLE_EXPORT_MAX_STORED_BYTES` (audit
- * A-115): measured in the database before one value is decrypted, so a book
- * too large to export costs a sum, never its whole text in memory.
+ * export is only ever an archive the import takes back. The files are charged
+ * against the reader's inflated bounds AS THEY ARE BUILT, and the export is
+ * refused at the file that passes one, before the rest is built or anything is
+ * zipped (audit A-115). And so, FIRST, is a bible whose stored bytes pass
+ * `BIBLE_EXPORT_MAX_STORED_BYTES` (the PDF: the smaller
+ * `BIBLE_PDF_MAX_STORED_BYTES`): measured in the database before one value is
+ * decrypted, so a book too large to export costs a sum, never its whole text
+ * in memory. The PDF lays out at most `BIBLE_PDF_MAX_LAID_OUT_CHARS`
+ * characters (`BiblePdfTooLarge`), which is what bounds its heap.
  *
- * ONE PROCESS, SHARED (audit A-58). Both downloads are built in the web
- * process, so each takes one of the process's export slots
- * (`acquireStreamSlot(…, 'export')`, the workspace export's) for its build,
- * refusing 429 `STREAM_CAPACITY` with `Retry-After` when none is free, and
- * the PDF is laid out in slices that give the event loop back
- * (`renderBiblePdf`): one member's large bible never holds every other
- * workspace's requests behind it.
+ * ONE PROCESS, SHARED (audit A-58, A-115). Both downloads are built in the web
+ * process, so each takes ONE BIBLE BUILD (`src/lib/bible/build-gate.ts`: one
+ * at a time in the process, so two large bibles are never held in memory at
+ * once) and one of the process's export slots (`acquireStreamSlot(…,
+ * 'export')`, the workspace export's), refusing 429 `STREAM_CAPACITY` with
+ * `Retry-After` when either is taken; and every step of the build gives the
+ * event loop back as it goes (the files built one at a time, zipped by
+ * `writeZipPaced`, the PDF laid out in slices): one member's large bible never
+ * holds every other workspace's requests behind it. The workspace export's
+ * bundle waits its turn for the build rather than being refused
+ * (`bibleBundleForWorkspaceExport`). The audit row is written once the file
+ * is built, so a refused export records nothing.
  *
  * Nothing is stored: the files are built in memory and handed to the
  * response. The bundle's bytes are a function of the bible alone (no time,
@@ -50,12 +60,20 @@ import { logEvent } from '@/app-layer/events/audit';
 import { assertPermission } from '@/app-layer/policies/permission.policy';
 import { BibleElementRepository, BibleFieldRepository, BibleRelationFieldRepository, BibleRelationRepository } from '@/app-layer/repositories/bible.repository';
 import { WorkspaceRepository } from '@/app-layer/repositories/workspace.repository';
-import { BIBLE_EXPORT_MAX_STORED_BYTES, BUNDLE_MAX_ELEMENTS, BUNDLE_MAX_RELATIONS, BUNDLE_UPLOAD_MAX_BYTES, BUNDLE_ZIP_LIMITS } from '@/app-layer/schemas/bible-transfer';
-import { readZip, writeZip, ZipRefusal } from '@/lib/archive/zip';
-import { renderBiblePdf } from '@/lib/bible/bible-pdf';
+import {
+    BIBLE_EXPORT_MAX_STORED_BYTES,
+    BIBLE_PDF_MAX_STORED_BYTES,
+    BUNDLE_MAX_ELEMENTS,
+    BUNDLE_MAX_RELATIONS,
+    BUNDLE_UPLOAD_MAX_BYTES,
+    BUNDLE_ZIP_LIMITS,
+} from '@/app-layer/schemas/bible-transfer';
+import { readZip, writeZip, writeZipPaced, ZipRefusal } from '@/lib/archive/zip';
+import { BiblePdfTooLarge, renderBiblePdf } from '@/lib/bible/bible-pdf';
+import { takeBibleBuild, tryTakeBibleBuild, type BibleBuildLease } from '@/lib/bible/build-gate';
 import { bylineFor } from '@/lib/export/book-model';
 import { ExportReadRepository } from '@/app-layer/repositories/export-file.repository';
-import { bundleFiles, materialPath, type BibleBundle, type BundleElement, type BundleMaterial, type BundleRelation } from '@/lib/bible/bundle-format';
+import { bundleFileEntries, materialPath, sortedFiles, type BibleBundle, type BundleElement, type BundleMaterial, type BundleRelation } from '@/lib/bible/bundle-format';
 import { AuthorBioVersionRepository, MaterialVersionRepository } from '@/app-layer/repositories/materials.repository';
 import { BOOK_MATERIAL_KINDS, type MaterialKind } from '@/lib/materials/vocabulary';
 import { decodeMaterialContent } from '@/lib/materials/storage';
@@ -75,24 +93,41 @@ const FIELDS_PER_ELEMENT = 200;
 /** Elements whose fields are read in one query. */
 const FIELD_READ_BATCH = 200;
 
-function tooLarge(what: 'elements' | 'relations' | 'bytes', max: number): ValidationError {
+/** Characters of the bundle's files built between two returns to the event loop (a few ms of YAML). */
+const BUNDLE_YIELD_CHARS = 200_000;
+
+function tooLarge(what: 'elements' | 'relations' | 'bytes' | 'characters', max: number): ValidationError {
     return new ValidationError('This bible is too large to export in one file.', { reason: 'EXPORT_TOO_LARGE', what, max });
+}
+
+/** Is this the refusal `tooLarge` throws? */
+export function isExportTooLarge(err: unknown): boolean {
+    return err instanceof ValidationError && (err.details as { reason?: string } | undefined)?.reason === 'EXPORT_TOO_LARGE';
+}
+
+/** The event loop's turn: every callback already waiting runs before the build goes on. */
+function nextTurn(): Promise<void> {
+    return new Promise((resolve) => setImmediate(resolve));
 }
 
 /**
  * How a bundle is read. `authorBio: false` leaves the workspace's author bio out whoever reads (a STORED export's
  * reading: its file and recorded version are any `books.export` holder's of the book to download and rebuild, a
  * co-author's included, and the bio is a full member's alone; the A-57 audit). Omitted, the bio goes to a full member.
+ * `maxStoredBytes` bounds the stored bible read (the bundle's `BIBLE_EXPORT_MAX_STORED_BYTES`, the default; the PDF's
+ * `BIBLE_PDF_MAX_STORED_BYTES`).
  */
 export interface BibleBundleRead {
     authorBio?: boolean;
+    maxStoredBytes?: number;
 }
 
-/** The whole bible of a book, as the bundle's data. The caller has asked `bible.view`. */
+/** The whole bible of a book, as the bundle's data. The caller has asked `bible.view`. Refused past `maxStoredBytes`. */
 export async function readBibleBundle(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, read: BibleBundleRead = {}): Promise<BibleBundle> {
+    const maxStoredBytes = read.maxStoredBytes ?? BIBLE_EXPORT_MAX_STORED_BYTES;
     const book = await requireBook(db, ctx, bookId);
     // Before anything is decrypted (audit A-115): a sum in the database, never the bible read to be measured.
-    if ((await BibleElementRepository.storedBytesOfBook(db, ctx.workspaceId, bookId)) > BIBLE_EXPORT_MAX_STORED_BYTES) throw tooLarge('bytes', BIBLE_EXPORT_MAX_STORED_BYTES);
+    if ((await BibleElementRepository.storedBytesOfBook(db, ctx.workspaceId, bookId)) > maxStoredBytes) throw tooLarge('bytes', maxStoredBytes);
     const rows = await BibleElementRepository.listForExport(db, ctx.workspaceId, bookId, BUNDLE_MAX_ELEMENTS + 1);
     if (rows.length > BUNDLE_MAX_ELEMENTS) throw tooLarge('elements', BUNDLE_MAX_ELEMENTS);
 
@@ -183,70 +218,75 @@ function fileNameFor(title: string, ext: string): string {
     return `${slugify(title) || 'book'}-bible.${ext}`;
 }
 
+/** A download refused because the process is busy: 429 `STREAM_CAPACITY`, the workspace export's refusal. */
+function busy(bound: string): RateLimitedError {
+    return new RateLimitedError('Too many downloads are running.', { reason: 'STREAM_CAPACITY', bound, retryAfterSeconds: STREAM_RETRY_AFTER_SECONDS });
+}
+
 /**
- * One of the process's export slots for a download built here (audit A-58), or 429 `STREAM_CAPACITY` with
- * `Retry-After`: the same slots, and the same refusal, as the workspace export's.
+ * A download built here, holding one bible build (`build-gate.ts`) and one of the process's export slots for its whole
+ * build (audit A-58, A-115), or refused 429 `STREAM_CAPACITY` with `Retry-After` when either is taken.
  */
-function takeExportSlot(ctx: WorkspaceRequestContext): { release(): void } {
+async function asDownload<T>(ctx: WorkspaceRequestContext, work: () => Promise<T>): Promise<T> {
+    const build = tryTakeBibleBuild();
+    if (!build) throw busy('BIBLE_BUILDS_AT_CAPACITY');
     const lease = acquireStreamSlot(ctx.workspaceId, 'export');
-    if (typeof lease === 'string') throw new RateLimitedError('Too many downloads are running.', { reason: 'STREAM_CAPACITY', bound: lease, retryAfterSeconds: STREAM_RETRY_AFTER_SECONDS });
-    return lease;
+    if (typeof lease === 'string') {
+        build.release();
+        throw busy(lease);
+    }
+    try {
+        return await work();
+    } finally {
+        lease.release();
+        build.release();
+    }
+}
+
+/** The download's audit row: written once its file is built, so a refusal records nothing. */
+function auditExport(ctx: WorkspaceRequestContext, bookId: string, format: 'markdown-bundle' | 'pdf', data: BibleBundle): Promise<void> {
+    return logEvent(ctx, {
+        action: 'BIBLE_EXPORTED',
+        entityType: 'Book',
+        entityId: bookId,
+        details: { format, elementCount: data.elements.length, relationCount: data.elements.reduce((n, e) => n + e.relations.length, 0) },
+    });
 }
 
 export async function exportBibleBundle(ctx: WorkspaceRequestContext, bookId: string): Promise<BibleExport> {
     await assertPermission(ctx, 'bible.export');
-    const lease = takeExportSlot(ctx);
-    try {
-        return await buildBibleBundle(ctx, bookId);
-    } finally {
-        lease.release();
-    }
-}
-
-async function buildBibleBundle(ctx: WorkspaceRequestContext, bookId: string): Promise<BibleExport> {
-    const bundle = await runInWorkspaceContext(ctx, async (db) => {
-        const data = await readBibleBundle(db, ctx, bookId);
-        await logEvent(
-            ctx,
-            {
-                action: 'BIBLE_EXPORTED',
-                entityType: 'Book',
-                entityId: bookId,
-                details: { format: 'markdown-bundle', elementCount: data.elements.length, relationCount: data.elements.reduce((n, e) => n + e.relations.length, 0) },
-            },
-            { db },
-        );
-        return data;
+    return asDownload(ctx, async () => {
+        const bundle = await runInWorkspaceContext(ctx, (db) => readBibleBundle(db, ctx, bookId));
+        const bytes = await bibleBundleZipPaced(bundle);
+        await auditExport(ctx, bookId, 'markdown-bundle', bundle);
+        return { fileName: fileNameFor(bundle.book.title, 'zip'), contentType: 'application/zip', bytes };
     });
-    return { fileName: fileNameFor(bundle.book.title, 'zip'), contentType: 'application/zip', bytes: importableZip(bundleFiles(bundle)) };
 }
 
 /**
- * The book's bundle, exactly as `exportBibleBundle` writes it (the same bytes: Phase 5.H-a's full export carries it
- * unchanged), in the caller's transaction, with no permission check and no audit row of its own: the caller (the full
- * export, `workspace.export`) asks and audits. `TOO_LARGE` when the import's bounds would refuse it (the full export
- * says so in its README rather than failing: the book's whole history is in the archive beside it).
+ * The book's bundle for the full workspace export, exactly as `exportBibleBundle` writes it (the same bytes: Phase
+ * 5.H-a's full export carries it unchanged), with no permission check and no audit row of its own: the caller (the
+ * full export, `workspace.export`) asks and audits. It WAITS its turn for the bible build (`takeBibleBuild`), never
+ * refused for it: the archive is already streaming. Read in a transaction of its own and built after it, so no
+ * transaction is open while the build waits or works. `TOO_LARGE` when the import's bounds would refuse it (the full
+ * export says so in its README rather than failing: the book's whole history is in the archive beside it).
  */
-export async function bibleBundleBytesInTx(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string): Promise<{ fileName: string; bytes: Uint8Array } | 'TOO_LARGE'> {
+export async function bibleBundleForWorkspaceExport(ctx: WorkspaceRequestContext, bookId: string): Promise<{ fileName: string; bytes: Uint8Array } | 'TOO_LARGE'> {
+    const build: BibleBuildLease = await takeBibleBuild();
     try {
-        const bundle = await readBibleBundle(db, ctx, bookId);
-        return { fileName: fileNameFor(bundle.book.title, 'zip'), bytes: importableZip(bundleFiles(bundle)) };
+        const bundle = await runInWorkspaceContext(ctx, (db) => readBibleBundle(db, ctx, bookId));
+        return { fileName: fileNameFor(bundle.book.title, 'zip'), bytes: await bibleBundleZipPaced(bundle) };
     } catch (err) {
-        if (err instanceof ValidationError && (err.details as { reason?: string } | undefined)?.reason === 'EXPORT_TOO_LARGE') return 'TOO_LARGE';
+        if (isExportTooLarge(err)) return 'TOO_LARGE';
         throw err;
+    } finally {
+        build.release();
     }
 }
 
-/**
- * The bundle's files zipped, refused (`EXPORT_TOO_LARGE`, `what: 'bytes'`)
- * unless the import would take the archive: within the upload bound, and
- * read by `readZip` under the import's own limits (each file's and the total
- * inflated size; an entry that would deflate past the ratio is stored by the
- * writer instead). The reader is the oracle, so the two cannot drift apart.
- */
-/** A read bundle as the importable zip (the 6.2 exporter builds it from a recorded version, D39). */
-export function bibleBundleZip(bundle: BibleBundle): Uint8Array {
-    return importableZip(bundleFiles(bundle));
+/** The running size of the files built so far, against the zip reader's inflated bounds. */
+interface FilesBudget {
+    total: number;
 }
 
 /**
@@ -272,8 +312,62 @@ export function bundleZipWithoutAuthorBio(bytes: Uint8Array): Uint8Array {
     return writeZip(files, { maxRatio: BUNDLE_ZIP_LIMITS.maxRatio });
 }
 
-function importableZip(files: ReadonlyMap<string, string>): Uint8Array {
-    const bytes = writeZip(files, { maxRatio: BUNDLE_ZIP_LIMITS.maxRatio });
+/**
+ * One built file charged to the bundle, refused (`EXPORT_TOO_LARGE`, `what: 'bytes'`) when it passes a bound the zip
+ * reader holds the import to: the file alone past `maxEntryBytes`, or the files so far past `maxTotalBytes`. Charged
+ * as each file is built, so a bible too large for the bundle stops at the file that passes, before the rest is built
+ * or anything is zipped (audit A-115).
+ */
+function chargeFile(budget: FilesBudget, content: string): void {
+    const limits = BUNDLE_ZIP_LIMITS;
+    const bytes = Buffer.byteLength(content, 'utf8');
+    if (bytes > limits.maxEntryBytes) throw tooLarge('bytes', limits.maxEntryBytes);
+    budget.total += bytes;
+    if (budget.total > limits.maxTotalBytes) throw tooLarge('bytes', limits.maxTotalBytes);
+}
+
+/**
+ * A read bundle as the importable zip, at once (the built-in sample book, `onboarding.ts`). Bounded as
+ * `bibleBundleZipPaced` is, and the same bytes; a download uses that one.
+ */
+export function bibleBundleZip(bundle: BibleBundle): Uint8Array {
+    const budget: FilesBudget = { total: 0 };
+    const built: Array<readonly [string, string]> = [];
+    for (const entry of bundleFileEntries(bundle)) {
+        chargeFile(budget, entry[1]);
+        built.push(entry);
+    }
+    return importable(writeZip(sortedFiles(built), { maxRatio: BUNDLE_ZIP_LIMITS.maxRatio }));
+}
+
+/**
+ * A read bundle as the importable zip, built in slices that give the event loop back (audit A-58, A-115): the files
+ * one at a time (a turn after every `BUNDLE_YIELD_CHARS` characters), each charged to the zip reader's bounds as it is
+ * built, then zipped by `writeZipPaced` (the bytes `writeZip` writes). Every download and the exporter's bundle use it.
+ */
+export async function bibleBundleZipPaced(bundle: BibleBundle): Promise<Uint8Array> {
+    const budget: FilesBudget = { total: 0 };
+    const built: Array<readonly [string, string]> = [];
+    let sinceTurn = 0;
+    for (const entry of bundleFileEntries(bundle)) {
+        chargeFile(budget, entry[1]);
+        built.push(entry);
+        sinceTurn += entry[1].length;
+        if (sinceTurn >= BUNDLE_YIELD_CHARS) {
+            sinceTurn = 0;
+            await nextTurn();
+        }
+    }
+    return importable(await writeZipPaced(sortedFiles(built), { maxRatio: BUNDLE_ZIP_LIMITS.maxRatio }));
+}
+
+/**
+ * The zip, refused (`EXPORT_TOO_LARGE`, `what: 'bytes'`) unless the import would take the archive: within the upload
+ * bound, and read by `readZip` under the import's own limits (each file's and the total inflated size, the entry
+ * count; an entry that would deflate past the ratio is stored by the writer instead). The reader is the oracle, so the
+ * two cannot drift apart; the files' bounds were charged as they were built, so what reaches it is within them.
+ */
+function importable(bytes: Uint8Array): Uint8Array {
     if (bytes.byteLength > BUNDLE_UPLOAD_MAX_BYTES) throw tooLarge('bytes', BUNDLE_UPLOAD_MAX_BYTES);
     try {
         readZip(bytes, BUNDLE_ZIP_LIMITS);
@@ -286,34 +380,24 @@ function importableZip(files: ReadonlyMap<string, string>): Uint8Array {
 
 export async function exportBiblePdf(ctx: WorkspaceRequestContext, bookId: string, now: Date = new Date()): Promise<BibleExport> {
     await assertPermission(ctx, 'bible.export');
-    const lease = takeExportSlot(ctx);
-    try {
-        return await buildBiblePdf(ctx, bookId, now);
-    } finally {
-        lease.release();
-    }
-}
-
-async function buildBiblePdf(ctx: WorkspaceRequestContext, bookId: string, now: Date): Promise<BibleExport> {
-    const { bundle, workspaceName, byline } = await runInWorkspaceContext(ctx, async (db) => {
-        // Phase 7.1 (D43): the bible as a PDF is a paid plan's export; its Markdown bundle is every plan's.
-        await assertFeature(db, ctx, 'EXPORTS_ALL');
-        const data = await readBibleBundle(db, ctx, bookId);
-        const name = (await WorkspaceRepository.findName(db, ctx.workspaceId)) ?? ctx.workspaceSlug;
-        await logEvent(
-            ctx,
-            {
-                action: 'BIBLE_EXPORTED',
-                entityType: 'Book',
-                entityId: bookId,
-                details: { format: 'pdf', elementCount: data.elements.length, relationCount: data.elements.reduce((n, e) => n + e.relations.length, 0) },
-            },
-            { db },
-        );
-        // The byline (6.2, owner decision 2026-12-04): the pen name, else the workspace OWNER's account name.
-        const byline = bylineFor(data.book.penName, await ExportReadRepository.ownerName(db, ctx.workspaceId));
-        return { bundle: data, workspaceName: name, byline };
+    return asDownload(ctx, async () => {
+        const { bundle, workspaceName, byline } = await runInWorkspaceContext(ctx, async (db) => {
+            // Phase 7.1 (D43): the bible as a PDF is a paid plan's export; its Markdown bundle is every plan's.
+            await assertFeature(db, ctx, 'EXPORTS_ALL');
+            const data = await readBibleBundle(db, ctx, bookId, { maxStoredBytes: BIBLE_PDF_MAX_STORED_BYTES });
+            const name = (await WorkspaceRepository.findName(db, ctx.workspaceId)) ?? ctx.workspaceSlug;
+            // The byline (6.2, owner decision 2026-12-04): the pen name, else the workspace OWNER's account name.
+            const byline = bylineFor(data.book.penName, await ExportReadRepository.ownerName(db, ctx.workspaceId));
+            return { bundle: data, workspaceName: name, byline };
+        });
+        let bytes: Buffer;
+        try {
+            bytes = await renderBiblePdf(bundle, { workspaceName, byline, generatedAt: now.toISOString() });
+        } catch (err) {
+            if (err instanceof BiblePdfTooLarge) throw tooLarge('characters', err.max);
+            throw err;
+        }
+        await auditExport(ctx, bookId, 'pdf', bundle);
+        return { fileName: fileNameFor(bundle.book.title, 'pdf'), contentType: 'application/pdf', bytes: new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength) };
     });
-    const bytes = await renderBiblePdf(bundle, { workspaceName, byline, generatedAt: now.toISOString() });
-    return { fileName: fileNameFor(bundle.book.title, 'pdf'), contentType: 'application/pdf', bytes: new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength) };
 }

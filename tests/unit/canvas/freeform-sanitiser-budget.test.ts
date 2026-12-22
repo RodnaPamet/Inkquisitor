@@ -1,20 +1,39 @@
 /**
- * The freeform layer's sanitiser work is bounded BEFORE it is done (audit A-114). The byte bound is measured on what
- * would be stored, after every leaf holding `<` or `&` has been through a full HTML parse, so a body of many such
- * leaves (or one long one) cost seconds of CPU before it was refused, or was stored after costing them. The work is
- * COUNTED here (calls of the sanitiser, characters handed to it), never timed.
+ * The freeform layer's sanitiser work is bounded BEFORE it is done (audit A-114, and its second round). The byte bound
+ * is measured on what would be stored, after every leaf holding `<` or `&` has been through `sanitizePlainText`, which
+ * is up to eleven full HTML parses (one encoding layer peeled a pass), each quadratic in its nesting depth. So a body
+ * of many such leaves, of leaves encoded in layers, or of one deeply nested leaf cost seconds of CPU before it was
+ * refused, or was stored after costing them. The work is COUNTED here (calls of the sanitiser, and the parser's own
+ * calls with what each was handed), never timed.
  */
 jest.mock('@/lib/security/sanitize', () => {
     const actual = jest.requireActual('@/lib/security/sanitize');
     return { ...actual, sanitizePlainText: jest.fn(actual.sanitizePlainText) };
 });
+// The HTML parser itself, counted: every parse `sanitizePlainText` makes is one call, with the string it parses.
+jest.mock('sanitize-html', () => {
+    const actual = jest.requireActual('sanitize-html');
+    return Object.assign(
+        jest.fn((...args: unknown[]) => actual(...args)),
+        actual,
+    );
+});
 
-import { sanitiseFreeformForStorage } from '@/lib/canvas/freeform';
-import { FREEFORM_MAX_BYTES, FREEFORM_MAX_SANITISED_CHARS, FREEFORM_MAX_SANITISED_STRINGS } from '@/lib/canvas/limits';
+import sanitizeHtml from 'sanitize-html';
+import { plainTextSanitiseWork, sanitiseFreeformForStorage } from '@/lib/canvas/freeform';
+import {
+    FREEFORM_MAX_BYTES,
+    FREEFORM_MAX_SANITISE_WORK,
+    FREEFORM_MAX_SANITISED_CHARS,
+    FREEFORM_NESTING_UNITS_DIVISOR,
+    FREEFORM_PARSE_FIXED_UNITS,
+    PLAIN_TEXT_PASSES_MAX,
+} from '@/lib/canvas/limits';
 import { ValidationError } from '@/lib/errors/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
 const sanitise = sanitizePlainText as jest.MockedFunction<typeof sanitizePlainText>;
+const parser = sanitizeHtml as unknown as jest.Mock;
 
 // The verdicts are counts and refusals; the timeout only has to outlast a loaded machine doing the work.
 jest.setTimeout(120_000);
@@ -31,14 +50,59 @@ function problemOf(input: unknown): string | undefined {
     }
 }
 
-beforeEach(() => sanitise.mockClear());
+/** `<b>x` encoded `layers` times over: each pass of the sanitiser decodes one layer and parses what it made. */
+function layered(layers: number, inner = '<b>x'): string {
+    let s = inner;
+    for (let i = 0; i < layers; i++) s = s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    return s;
+}
 
-it('refuses a layer of more leaves needing a parse than the budget, after exactly the budget of parses', () => {
+/** The work the parser was actually handed, in the budget's units: each call's fixed cost, length and nesting. */
+function parseWorkDone(): number {
+    let work = 0;
+    for (const [html] of parser.mock.calls as Array<[string]>) {
+        const depth = (html.match(/</g) ?? []).length;
+        work += FREEFORM_PARSE_FIXED_UNITS + html.length + Math.floor((depth * depth) / FREEFORM_NESTING_UNITS_DIVISOR);
+    }
+    return work;
+}
+
+beforeEach(() => {
+    sanitise.mockClear();
+    parser.mockClear();
+});
+
+it('refuses a layer of more leaves needing a parse than the budget, after exactly the leaves it can afford', async () => {
     // 20,000 one-character `&` leaves: 80 KB of JSON, well inside the stored bound, so only the budget refuses it.
     const leaves = Array.from({ length: 20_000 }, () => '&');
     expect(Buffer.byteLength(JSON.stringify([record({ list: leaves })]), 'utf8')).toBeLessThan(FREEFORM_MAX_BYTES);
     expect(problemOf([record({ list: leaves })])).toBe('TOO_LARGE');
-    expect(sanitise.mock.calls.length).toBe(FREEFORM_MAX_SANITISED_STRINGS);
+    expect(sanitise.mock.calls.length).toBe(Math.floor(FREEFORM_MAX_SANITISE_WORK / plainTextSanitiseWork('&')));
+    // A plain `&` is parsed twice: its first pass changes nothing, so the second finds the fixed point.
+    expect(parser.mock.calls.length).toBe(2 * sanitise.mock.calls.length);
+});
+
+it('charges a leaf encoded in layers for every pass it takes: many of them cost no more parse work than the budget', async () => {
+    // 5,000 leaves nine layers deep (about 200 KB of JSON): each pass peels one layer, eleven parses a leaf.
+    const leaves = Array.from({ length: 5_000 }, () => layered(9));
+    expect(Buffer.byteLength(JSON.stringify([record({ list: leaves })]), 'utf8')).toBeLessThan(FREEFORM_MAX_BYTES);
+    expect(problemOf([record({ list: leaves })])).toBe('TOO_LARGE');
+    const parsed = sanitise.mock.calls.length;
+    expect(parsed).toBe(Math.floor(FREEFORM_MAX_SANITISE_WORK / plainTextSanitiseWork(layered(9))));
+    expect(parsed).toBeLessThan(leaves.length / 5);
+    // The parser's own calls: never more passes than charged, and never more work than the budget allows.
+    expect(parser.mock.calls.length).toBeLessThanOrEqual(PLAIN_TEXT_PASSES_MAX * parsed);
+    expect(parser.mock.calls.length).toBeGreaterThan(2 * parsed);
+    expect(parseWorkDone()).toBeLessThanOrEqual(FREEFORM_MAX_SANITISE_WORK);
+});
+
+it('refuses one deeply nested leaf without parsing it (the parse is quadratic in its depth)', () => {
+    // 174,000 nested tags: 522,000 characters, inside the character budget, about six seconds of one parse.
+    const deep = '<b>'.repeat(174_000);
+    expect(deep.length).toBeLessThan(FREEFORM_MAX_SANITISED_CHARS);
+    expect(problemOf([record({ text: deep })])).toBe('TOO_LARGE');
+    expect(sanitise).not.toHaveBeenCalled();
+    expect(parser).not.toHaveBeenCalled();
 });
 
 it('refuses one leaf longer than the character budget without parsing it', () => {
@@ -50,7 +114,28 @@ it('refuses one leaf longer than the character budget without parsing it', () =>
 it('charges the budget across records, not per record', () => {
     const records = Array.from({ length: 100 }, (_, i) => ({ id: `shape:r${i}`, typeName: 'shape', type: 'note', props: { list: Array.from({ length: 60 }, () => '<i>') } }));
     expect(problemOf(records)).toBe('TOO_LARGE');
-    expect(sanitise.mock.calls.length).toBe(FREEFORM_MAX_SANITISED_STRINGS);
+    expect(sanitise.mock.calls.length).toBe(Math.floor(FREEFORM_MAX_SANITISE_WORK / plainTextSanitiseWork('<i>')));
+    expect(parseWorkDone()).toBeLessThanOrEqual(FREEFORM_MAX_SANITISE_WORK);
+});
+
+it('never parses a value it charges for two passes more than twice: the two-pass rule is the sanitiser’s own', () => {
+    // A seeded sample of values with `&`, `>`, `;`, `#`, digits and quotes but no `<` and no `&` before a name or number.
+    let seed = 7;
+    const random = () => ((seed = (seed * 1_103_515_245 + 12_345) % 2 ** 31) / 2 ** 31);
+    const alphabet = ['&', '&', ' ', ';', '#', '1', 'a', 'Z', '>', '"', "'", '=', '?', '/', 'é', '\n'];
+    const sample: string[] = ['&', '& ', '&&&&', 'Tom & Jerry', 'a & b > c', '&;', '&1', 'R & D "quoted"', 'https://example.com/?a=1&=2'];
+    while (sample.length < 400) {
+        const s = Array.from({ length: 1 + Math.floor(random() * 30) }, () => alphabet[Math.floor(random() * alphabet.length)]).join('');
+        if (!s.includes('<') && !/&[#A-Za-z]/.test(s)) sample.push(s);
+    }
+    for (const s of sample) {
+        expect(plainTextSanitiseWork(s)).toBe(2 * (FREEFORM_PARSE_FIXED_UNITS + s.length));
+        parser.mockClear();
+        sanitizePlainText(s);
+        expect(parser.mock.calls.length).toBeLessThanOrEqual(2);
+    }
+    // And a value that may form markup is charged every pass the sanitiser can make.
+    for (const s of ['<b>x', 'R&D', layered(3), '&amp;lt;i&amp;gt;']) expect(plainTextSanitiseWork(s)).toBeGreaterThanOrEqual(PLAIN_TEXT_PASSES_MAX * (FREEFORM_PARSE_FIXED_UNITS + s.length));
 });
 
 it('a real layer is untouched by the budget: plain leaves are never parsed, and leaves within it are cleaned', () => {
@@ -60,4 +145,7 @@ it('a real layer is untouched by the budget: plain leaves are never parsed, and 
     const stored = sanitiseFreeformForStorage([record({ list: ['Tom & Jerry', 'a <b>bold</b> word'] })]);
     expect(JSON.parse(stored!)[0].props.list).toEqual(['Tom & Jerry', 'a bold word']);
     expect(sanitise.mock.calls.length).toBe(2);
+    // Two hundred notes of a canvas, each with a link and an ampersand, are far inside it.
+    const notes = Array.from({ length: 200 }, (_, i) => record({ text: `Call R&D at 3 <-> 4, see https://example.com/?a=${i}&b=2` }));
+    expect(problemOf(notes.map((r, i) => ({ ...r, id: `shape:n${i}` })))).toBeUndefined();
 });

@@ -47,7 +47,7 @@ import { sceneBlocks } from '@/lib/manuscript/scene-blocks';
 import { MENTION_LINKS_MAX, SCENE_BEATS_MAX, SCENE_LINKS_MAX } from '@/lib/manuscript/vocabulary';
 import { logger } from '@/lib/observability/logger';
 import { safeErrorMeta } from '@/lib/observability/safe-error';
-import { bibleBundleBytesInTx } from './bible-export';
+import { bibleBundleForWorkspaceExport } from './bible-export';
 import { readOutlineRows, byRank } from './manuscript-common';
 
 /** Books one archive holds at most; past it the export is refused (a workspace that large is exported by support). */
@@ -147,7 +147,8 @@ async function writeArchive(ctx: WorkspaceRequestContext, zip: EncryptedZip, hea
         await zip.addText(folder + BOOK_FILES.book.path, `${JSON.stringify(toExportJson(book), null, 2)}\n`);
         counts[folder + BOOK_FILES.book.path] = 1;
 
-        const bundle = await inTx((db) => bibleBundleBytesInTx(db, ctx, book.id));
+        // Waits its turn for the process's one bible build (audit A-58, A-115), outside any transaction.
+        const bundle = await bibleBundleForWorkspaceExport(ctx, book.id);
         if (bundle === 'TOO_LARGE') notes.push(`${folder}${BOOK_FILES.bundle.path} is not included: the bible is larger than the bundle format holds. Its whole state is in ${folder}${BOOK_TABLE_FILES[0].path} (each entry’s newest version).`);
         else {
             // Stored, not deflated again: the bundle is a zip already, and its bytes are the bible export's own.

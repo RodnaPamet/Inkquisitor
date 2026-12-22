@@ -39,10 +39,10 @@ import { ManuscriptSceneRepository } from '@/app-layer/repositories/manuscript.r
 import { MembershipRepository } from '@/app-layer/repositories/membership.repository';
 import { WorkspaceRepository } from '@/app-layer/repositories/workspace.repository';
 import { ExportCoverRepository, ExportFileRepository, ExportReadRepository, ExportSnapshotRepository, type ExportRow } from '@/app-layer/repositories/export-file.repository';
-import { renderBiblePdf } from '@/lib/bible/bible-pdf';
+import { BiblePdfTooLarge, renderBiblePdf } from '@/lib/bible/bible-pdf';
 import { runInWorkspaceContext, jobScope, type WorkspaceScope } from '@/lib/db/rls-middleware';
 import { scopeReachesBook } from '@/lib/db/book-scope';
-import { ValidationError } from '@/lib/errors/types';
+import { BIBLE_EXPORT_MAX_STORED_BYTES, BIBLE_PDF_MAX_STORED_BYTES } from '@/app-layer/schemas/bible-transfer';
 import { bylineFor, type ManuscriptPayload } from '@/lib/export/book-model';
 import { manuscriptDocxSmf } from '@/lib/export/manuscript-docx';
 import { manuscriptMarkdown } from '@/lib/export/manuscript-files';
@@ -77,7 +77,7 @@ import { memberMayStillAct } from './entitlements';
 import { assertWorkspaceKey, getStorageProvider } from '@/lib/storage';
 import { scanBuffer, scanMode, type ScanResult } from '@/lib/storage/av-scan';
 import type { StorageProvider } from '@/lib/storage/types';
-import { bibleBundleZip, bundleWithoutAuthorBio, readBibleBundle } from './bible-export';
+import { bibleBundleZipPaced, bundleWithoutAuthorBio, isExportTooLarge, readBibleBundle } from './bible-export';
 import { byRank, readOutlineRows } from './manuscript-common';
 
 /** Scenes whose text is read in one transaction while a manuscript is recorded. */
@@ -176,19 +176,19 @@ async function readManuscriptPayload(ctx: WorkspaceRequestContext, bookId: strin
     return { payload, sceneIds, structureIds };
 }
 
-async function readBiblePayload(ctx: WorkspaceRequestContext, bookId: string, book: BookIdentity): Promise<BiblePayload> {
+async function readBiblePayload(ctx: WorkspaceRequestContext, bookId: string, book: BookIdentity, maxStoredBytes: number): Promise<BiblePayload> {
     return runInWorkspaceContext(
         ctx,
         async (db) => {
             try {
                 // Never the workspace's author bio (A-57): the recorded version and its file are every `books.export`
                 // holder's of the book to download and rebuild, a co-author's included, and the bio is a full member's.
-                const bundle = await readBibleBundle(db, ctx, bookId, { authorBio: false });
+                const bundle = await readBibleBundle(db, ctx, bookId, { authorBio: false, maxStoredBytes });
                 const workspaceName = (await WorkspaceRepository.findName(db, ctx.workspaceId)) ?? ctx.workspaceSlug;
                 const byline = bylineFor(book.penName, await ExportReadRepository.ownerName(db, ctx.workspaceId));
                 return { v: 1 as const, workspaceName, byline, bundle };
             } catch (err) {
-                if (err instanceof ValidationError && (err.details as { reason?: string } | undefined)?.reason === 'EXPORT_TOO_LARGE') throw new BuildFailure('BIBLE_TOO_LARGE');
+                if (isExportTooLarge(err)) throw new BuildFailure('BIBLE_TOO_LARGE');
                 throw err;
             }
         },
@@ -210,7 +210,8 @@ async function recordVersion(ctx: WorkspaceRequestContext, row: ExportRow, book:
         const snap = await storeSnapshot(ctx, row, 'MANUSCRIPT', serialised, { sceneIds, structureIds }, payload.words);
         return { kind: 'MANUSCRIPT', payload, id: snap.id, at: snap.createdAt };
     }
-    const payload = await readBiblePayload(ctx, row.bookId, book);
+    // The PDF reads a smaller bible than the bundle (audit A-58, second round): its heap grows with what it prints.
+    const payload = await readBiblePayload(ctx, row.bookId, book, row.kind === 'BIBLE_PDF' ? BIBLE_PDF_MAX_STORED_BYTES : BIBLE_EXPORT_MAX_STORED_BYTES);
     if (payload.bundle.elements.length === 0) throw new BuildFailure('EMPTY_BIBLE');
     const serialised = serialiseBiblePayload(payload);
     const snap = await storeSnapshot(ctx, row, 'BIBLE', serialised, { sceneIds: [], structureIds: [] }, payload.bundle.elements.length);
@@ -298,10 +299,18 @@ function validationOf(r: EpubcheckResult): { validation: Prisma.InputJsonValue; 
 async function build(ctx: WorkspaceRequestContext, row: ExportRow, options: ExportOptions, version: RecordedVersion, deps: ExportBuildDeps, storage: StorageProvider): Promise<Built> {
     const plain = { pages: null, validation: null, validationSentences: null, storeReady: false, storeReadyReasons: [] as StoreReadyReason[], warnings: [] as ExportWarning[], uncoveredGlyphs: null };
     if (version.kind === 'BIBLE') {
-        // A version recorded before A-57 may hold the bio: stripped, so a rebuild of it never writes it again.
-        if (row.kind === 'BIBLE_MARKDOWN') return { ...plain, bytes: bibleBundleZip(bundleWithoutAuthorBio(version.payload.bundle)) };
-        const pdf = await renderBiblePdf(version.payload.bundle, { workspaceName: version.payload.workspaceName, byline: version.payload.byline, generatedAt: version.at.toISOString() });
-        return { ...plain, bytes: new Uint8Array(pdf.buffer, pdf.byteOffset, pdf.byteLength) };
+        // Refused by its size as a named failure, never an internal error: the bundle past the import's bounds, the PDF
+        // past what it lays out (a rebuild's recorded version was read under the bounds of its day, so both are asked
+        // here again).
+        try {
+            // A version recorded before A-57 may hold the bio: stripped, so a rebuild of it never writes it again.
+            if (row.kind === 'BIBLE_MARKDOWN') return { ...plain, bytes: await bibleBundleZipPaced(bundleWithoutAuthorBio(version.payload.bundle)) };
+            const pdf = await renderBiblePdf(version.payload.bundle, { workspaceName: version.payload.workspaceName, byline: version.payload.byline, generatedAt: version.at.toISOString() });
+            return { ...plain, bytes: new Uint8Array(pdf.buffer, pdf.byteOffset, pdf.byteLength) };
+        } catch (err) {
+            if (err instanceof BiblePdfTooLarge || isExportTooLarge(err)) throw new BuildFailure('BIBLE_TOO_LARGE');
+            throw err;
+        }
     }
     const m = version.payload;
     if (row.kind === 'MANUSCRIPT_DOCX') return { ...plain, bytes: await manuscriptDocxSmf(m, { font: options.docxFont ?? 'TIMES_NEW_ROMAN', at: version.at }) };

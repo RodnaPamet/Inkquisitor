@@ -18,14 +18,27 @@
  * after every `BIBLE_PDF_YIELD_CHARS` characters it lays out: a slice is a
  * count of characters, never a time, and the bytes are the same either way
  * (what PDFKit writes does not depend on when it is asked to).
+ *
+ * BOUNDED IN HEAP (audit A-58, second round). PDFKit buffers every page until
+ * the document ends (`bufferPages`), so a render holds about 21 bytes of live
+ * heap for every character it lays out (measured: 85 MB at four million, 171
+ * MB at eight), and more in garbage on the way. So a render lays out at most
+ * `BIBLE_PDF_MAX_LAID_OUT_CHARS` characters and is refused
+ * (`BiblePdfTooLarge`) past it: before it starts, when what it would print
+ * without its fields (names, summaries, relation lines) already passes the
+ * bound, and otherwise at the character that passes it. The caller asks the
+ * stored bytes first (`BIBLE_PDF_MAX_STORED_BYTES`), which bounds the fields;
+ * this bound is what holds whatever the bible is made of (a relation line
+ * prints the other element's name, which its stored bytes count once).
  */
 import { createPdfDocument, CONTENT_WIDTH, MARGINS, PALETTE } from '@/lib/pdf/pdfKitFactory';
 import { addCoverPage, applyHeadersAndFooters, SAFE_BOTTOM_Y } from '@/lib/pdf/layout';
 import type { ReportMeta } from '@/lib/pdf/types';
 import { drawableText, PDF_FONT } from '@/lib/pdf/fonts';
+import { BIBLE_PDF_MAX_LAID_OUT_CHARS } from './transfer-limits';
 import { BIBLE_KINDS } from './kinds';
 import { getTemplate } from './templates';
-import { readingOrder, relationLinesBySlug, sortElements, STATUS_WORDS, valueLines, type BibleBundle } from './bundle-format';
+import { readingOrder, relationLinesBySlug, sortElements, STATUS_WORDS, valueLines, type BibleBundle, type BundleElement } from './bundle-format';
 
 const STAGE_WORDS: Readonly<Record<string, string>> = {
     CONCEPT: 'Concept',
@@ -51,6 +64,42 @@ export const BIBLE_PDF_YIELD_CHARS = 20_000;
 /** The event loop's turn: every callback already waiting runs before the layout goes on. */
 function nextTurn(): Promise<void> {
     return new Promise((resolve) => setImmediate(resolve));
+}
+
+/** A bible whose PDF would lay out more than `BIBLE_PDF_MAX_LAID_OUT_CHARS` characters (see the header). */
+export class BiblePdfTooLarge extends Error {
+    constructor(readonly max: number) {
+        super('This bible is too large for one PDF.');
+        this.name = 'BiblePdfTooLarge';
+    }
+}
+
+type RelationLines = ReturnType<typeof relationLinesBySlug>;
+type RelationLineOf = NonNullable<ReturnType<RelationLines['get']>>[number];
+
+/** An element's heading, as laid out. */
+function headingOf(e: BundleElement): string {
+    return e.customLabel !== null ? `${e.name} (${e.customLabel})` : e.name;
+}
+
+/** One relation line, as laid out. */
+function relationText(r: RelationLineOf): string {
+    return `${r.label} ${r.other.name}${r.note !== null ? `: ${r.note.replace(/\s+/g, ' ')}` : ''}`;
+}
+
+/**
+ * Characters the render lays out at least: every element's heading, status and summary and every relation line,
+ * written exactly as the render writes them (the fields, whose printed text needs their markup read, are left out).
+ * Stops counting once past `max`: the answer is then only "more than `max`".
+ */
+function laidOutAtLeast(elements: readonly BundleElement[], lines: RelationLines, max: number): number {
+    let n = 0;
+    for (const e of elements) {
+        n += headingOf(e).length + STATUS_WORDS[e.status].length + (e.summary?.length ?? 0);
+        for (const r of lines.get(e.slug) ?? []) n += relationText(r).length;
+        if (n > max) return n;
+    }
+    return n;
 }
 
 /** Keep `needed` points of room below the cursor, or start a new page. */
@@ -108,6 +157,13 @@ export async function renderBiblePdf(bundle: BibleBundle, meta: BiblePdfMeta): P
         reportSubtitle: 'Book bible',
         generatedAt: meta.generatedAt,
     };
+    // Read at call time, so a test may lower it.
+    const max = BIBLE_PDF_MAX_LAID_OUT_CHARS;
+    const elements = sortElements(bundle.elements);
+    const lines = relationLinesBySlug(elements);
+    // Refused before anything is laid out when its headings, summaries and relation lines alone pass the bound.
+    if (laidOutAtLeast(elements, lines, max) > max) throw new BiblePdfTooLarge(max);
+
     const doc = createPdfDocument(report);
     const chunks: Buffer[] = [];
     const done = new Promise<Buffer>((resolve, reject) => {
@@ -116,9 +172,13 @@ export async function renderBiblePdf(bundle: BibleBundle, meta: BiblePdfMeta): P
         doc.on('error', reject);
     });
 
-    // Characters laid out since the event loop last had its turn (the header, IN SLICES).
+    // Characters laid out since the event loop last had its turn (the header, IN SLICES), and in all (BOUNDED IN HEAP).
     let laidOut = 0;
+    let total = 0;
     const write = (value: string, options?: PDFKit.Mixins.TextOptions) => {
+        total += value.length;
+        // Refused before the string that passes the bound is laid out; the document is dropped unfinished.
+        if (total > max) throw new BiblePdfTooLarge(max);
         text(doc, value, options);
         laidOut += value.length;
     };
@@ -129,7 +189,6 @@ export async function renderBiblePdf(bundle: BibleBundle, meta: BiblePdfMeta): P
     };
 
     addCoverPage(doc, report);
-    const elements = sortElements(bundle.elements);
     const { book } = bundle;
     doc.font(PDF_FONT.regular).fontSize(11).fillColor(PALETTE.text);
     if (meta.byline) write(`By ${meta.byline}`, { lineGap: 2 });
@@ -143,7 +202,6 @@ export async function renderBiblePdf(bundle: BibleBundle, meta: BiblePdfMeta): P
     doc.fontSize(9).fillColor(PALETTE.muted);
     for (const d of details) write(d);
 
-    const lines = relationLinesBySlug(elements);
     for (const kind of BIBLE_KINDS) {
         // Plot beats and timeline events in their story order (Phase 3.2).
         const ofKind = readingOrder(elements.filter((e) => e.kind === kind));
@@ -159,7 +217,7 @@ export async function renderBiblePdf(bundle: BibleBundle, meta: BiblePdfMeta): P
         for (const e of ofKind) {
             room(doc, 80);
             doc.font(PDF_FONT.bold).fontSize(14).fillColor(PALETTE.emphasis);
-            write(e.customLabel !== null ? `${e.name} (${e.customLabel})` : e.name);
+            write(headingOf(e));
             doc.font(PDF_FONT.regular).fontSize(8).fillColor(PALETTE.subtle);
             write(STATUS_WORDS[e.status]);
             doc.moveDown(0.4);
@@ -189,7 +247,7 @@ export async function renderBiblePdf(bundle: BibleBundle, meta: BiblePdfMeta): P
                 write('Relations');
                 doc.font(PDF_FONT.regular).fontSize(10).fillColor(PALETTE.text);
                 for (const r of relationLines) {
-                    write(`${r.label} ${r.other.name}${r.note !== null ? `: ${r.note.replace(/\s+/g, ' ')}` : ''}`);
+                    write(relationText(r));
                     await pace();
                 }
             }

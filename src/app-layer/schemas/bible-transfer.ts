@@ -16,7 +16,7 @@ import { RELATION_FIELDS_MAX } from '@/lib/bible/template-schema';
 import { BIBLE_ELEMENT_STATUSES, BIBLE_KINDS, BOOK_STAGES, IDENTIFIER_MAX, IDENTIFIER_PATTERN } from '@/lib/bible/kinds';
 import { SLUG_MAX, SLUG_PATTERN } from '@/lib/bible/slug';
 import { BUNDLE_FORMAT, EXPORT_ONLY_DIRECTORIES } from '@/lib/bible/bundle-format';
-import { BUNDLE_UPLOAD_MAX_BYTES, CONCEPT_NOTE_MAX } from '@/lib/bible/transfer-limits';
+import { BIBLE_PDF_MAX_LAID_OUT_CHARS, BUNDLE_UPLOAD_MAX_BYTES, CONCEPT_NOTE_MAX } from '@/lib/bible/transfer-limits';
 import { LIST_ITEMS_MAX, RAW_INPUT_FACTOR, rawListItemMax, rawStringMax } from '@/lib/bible/field-values';
 import {
     BOOK_LABEL_MAX,
@@ -37,7 +37,7 @@ const slug = z.string().max(SLUG_MAX).regex(SLUG_PATTERN);
 
 // ─── Bounds ─────────────────────────────────────────────────────────
 
-export { BUNDLE_UPLOAD_MAX_BYTES, CONCEPT_NOTE_MAX };
+export { BIBLE_PDF_MAX_LAID_OUT_CHARS, BUNDLE_UPLOAD_MAX_BYTES, CONCEPT_NOTE_MAX };
 
 /** The most elements a bundle may carry, and an export may hold. */
 export const BUNDLE_MAX_ELEMENTS = 2_000;
@@ -72,12 +72,25 @@ export const BUNDLE_ZIP_LIMITS = {
 /**
  * The stored bytes of a book's bible an export reads at most (audit A-115), measured before one value is decrypted
  * (`BibleElementRepository.storedBytesOfBook`): every element's name, label, summary and fields, every relation's
- * note and fields. The bundle's own bound is `BUNDLE_ZIP_LIMITS.maxTotalBytes` of files, checked only once the files
- * are built; a stored value is a base64 ciphertext, a third larger than its text, and the bundle writes every value
- * at least once (in its frontmatter) and most twice (the body read by people), so a bible past this would not fit
- * the bundle's total. It bounds the PDF too, which has no file bound of its own, and the decrypted bible in memory.
+ * note and fields. It bounds what an export holds decrypted in memory; it is NOT the bundle's size. The bundle's own
+ * bound is `BUNDLE_ZIP_LIMITS.maxTotalBytes` of files, checked file by file as the files are built (and refused at the
+ * file that passes it, before anything is zipped): a stored value is a base64 ciphertext, 4/3 of its text and an
+ * envelope more, and the bundle writes prose twice (the frontmatter, and the body people read) and rich text once with
+ * its markup and once without, so how many files a stored byte makes depends on what the bible is made of. A bible of
+ * prose past about two thirds of this is refused by the files' own bound; one dense with markup between this bound
+ * and about 4/3 of it would have made a bundle the import takes, and is refused here all the same: accepted, as the
+ * price of a bound that holds before anything is read (the full export then says the bundle is not included, and
+ * carries the whole bible as its tables).
  */
 export const BIBLE_EXPORT_MAX_STORED_BYTES = BUNDLE_ZIP_LIMITS.maxTotalBytes;
+/**
+ * The stored bytes of a bible whose PDF is built at most (audit A-58, second round): 4/3 of the characters the PDF lays
+ * out at most (`BIBLE_PDF_MAX_LAID_OUT_CHARS`), since a stored value's ciphertext is 4/3 of its text and more. A bible
+ * past it holds more text than its PDF may print, and is refused before one value is decrypted, on the web tier and
+ * in the exporter (`BIBLE_TOO_LARGE`). One whose stored bytes are mostly markup, which the PDF does not print, is
+ * refused though its PDF would fit; its bundle carries it.
+ */
+export const BIBLE_PDF_MAX_STORED_BYTES = Math.ceil((BIBLE_PDF_MAX_LAID_OUT_CHARS * 4) / 3);
 /** Refusals listed in one answer, at most; past it the report says it was cut. */
 export const BUNDLE_MAX_PROBLEMS = 100;
 

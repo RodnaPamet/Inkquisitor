@@ -10,10 +10,11 @@
  *
  *   1. bounded: at most FREEFORM_MAX_RECORDS records and FREEFORM_MAX_BYTES of
  *      JSON, nested at most FREEFORM_MAX_DEPTH deep, and the sanitiser's work
- *      bounded before it is done (at most FREEFORM_MAX_SANITISED_STRINGS
- *      parsed leaves and FREEFORM_MAX_SANITISED_CHARS characters across them,
+ *      bounded before it is done (at most FREEFORM_MAX_SANITISE_WORK of parse
+ *      work, each leaf charged for the passes it may take, its length and its
+ *      nesting, and FREEFORM_MAX_SANITISED_CHARS characters across the leaves,
  *      audit A-114: the byte bound is measured on what would be stored, so it
- *      cannot stop the parses that precede it);
+ *      cannot stop the parses that precede it; `limits.ts` has the model);
  *   2. shaped: every record is an object with an id of tldraw's shape
  *      (`shape:…` / `binding:…`) and a typeName of `shape` or `binding`; a
  *      record of the canvas's own types (a node, an edge, an edge line) is
@@ -40,7 +41,16 @@
 import { stripControlChars } from '@/lib/bible/text';
 import { ValidationError } from '@/lib/errors/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
-import { FREEFORM_MAX_BYTES, FREEFORM_MAX_DEPTH, FREEFORM_MAX_RECORDS, FREEFORM_MAX_SANITISED_CHARS, FREEFORM_MAX_SANITISED_STRINGS } from './limits';
+import {
+    FREEFORM_MAX_BYTES,
+    FREEFORM_MAX_DEPTH,
+    FREEFORM_MAX_RECORDS,
+    FREEFORM_MAX_SANITISE_WORK,
+    FREEFORM_MAX_SANITISED_CHARS,
+    FREEFORM_NESTING_UNITS_DIVISOR,
+    FREEFORM_PARSE_FIXED_UNITS,
+    PLAIN_TEXT_PASSES_MAX,
+} from './limits';
 import { STRUCTURED_RECORD_TYPES } from './shape-types';
 
 export type FreeformProblem =
@@ -67,22 +77,43 @@ function refuse(problem: FreeformProblem, index?: number): never {
     });
 }
 
-/** The sanitiser's work spent on one layer so far (see the header, 1). */
+/** The sanitiser's work spent on one layer so far, in characters' worth of parsing, and its characters (see the header, 1). */
 interface SanitiseBudget {
-    strings: number;
+    work: number;
     chars: number;
+}
+
+/** An `&` written before an entity's name or number: where a decode may change the text. */
+const ENTITY_START = /&[#A-Za-z]/;
+
+/**
+ * The parse work `sanitizePlainText` may spend on `s`, in characters' worth of parsing (`limits.ts`), worked out in one
+ * linear scan before anything is parsed. A value with no `<` and no `&` before an entity's name or number is parsed
+ * exactly twice: its first pass forms no markup and decodes nothing, so its second finds it unchanged and the fixed
+ * point is reached. Any other value may take every pass, and may nest as deep as its count of `<` and `&`.
+ */
+export function plainTextSanitiseWork(s: string): number {
+    if (!s.includes('<') && !ENTITY_START.test(s)) return 2 * (FREEFORM_PARSE_FIXED_UNITS + s.length);
+    let markup = 0;
+    for (let i = 0; i < s.length; i++) {
+        const c = s.charCodeAt(i);
+        if (c === 60 /* < */ || c === 38 /* & */) markup++;
+    }
+    return PLAIN_TEXT_PASSES_MAX * (FREEFORM_PARSE_FIXED_UNITS + s.length + Math.floor((markup * markup) / FREEFORM_NESTING_UNITS_DIVISOR));
 }
 
 /**
  * A string leaf, as stored: no control characters, no markup. Cheap when it holds neither `<` nor `&`; otherwise it
- * is charged to the layer's budget BEFORE it is parsed, and past the budget the layer is refused unparsed.
+ * is charged to the layer's budget BEFORE it is parsed, for the work its parses may take, and past the budget the
+ * layer is refused unparsed.
  */
 function cleanString(s: string, budget: SanitiseBudget, index: number): string {
     const stripped = stripControlChars(s);
     if (!stripped.includes('<') && !stripped.includes('&')) return stripped;
-    budget.strings += 1;
     budget.chars += stripped.length;
-    if (budget.strings > FREEFORM_MAX_SANITISED_STRINGS || budget.chars > FREEFORM_MAX_SANITISED_CHARS) refuse('TOO_LARGE', index);
+    if (budget.chars > FREEFORM_MAX_SANITISED_CHARS) refuse('TOO_LARGE', index);
+    budget.work += plainTextSanitiseWork(stripped);
+    if (budget.work > FREEFORM_MAX_SANITISE_WORK) refuse('TOO_LARGE', index);
     return stripControlChars(sanitizePlainText(stripped));
 }
 
@@ -108,7 +139,7 @@ export function sanitiseFreeformRecords(input: unknown): Record<string, unknown>
     if (!Array.isArray(input)) refuse('NOT_A_LIST');
     if (input.length > FREEFORM_MAX_RECORDS) refuse('TOO_MANY_RECORDS');
     const seen = new Set<string>();
-    const budget: SanitiseBudget = { strings: 0, chars: 0 };
+    const budget: SanitiseBudget = { work: 0, chars: 0 };
     return input.map((record, index) => {
         if (typeof record !== 'object' || record === null || Array.isArray(record)) refuse('NOT_A_RECORD', index);
         const r = record as Record<string, unknown>;

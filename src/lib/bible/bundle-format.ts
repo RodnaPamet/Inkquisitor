@@ -404,10 +404,23 @@ export function relationLinesBySlug(elements: readonly BundleElement[]): Map<str
  * map, in the same order, with the same bytes.
  */
 export function bundleFiles(bundle: BibleBundle): Map<string, string> {
-    const elements = sortElements(bundle.elements);
-    const files = new Map<string, string>();
+    return sortedFiles(bundleFileEntries(bundle));
+}
 
-    files.set(MANIFEST_FILE, `${JSON.stringify(bundleManifest(), null, 2)}\n`);
+/** The files, in name order (the order every reader of the bundle sees). */
+export function sortedFiles(entries: Iterable<readonly [string, string]>): Map<string, string> {
+    return new Map([...entries].sort(([a], [b]) => compare(a, b)));
+}
+
+/**
+ * The bundle's files one at a time, in the order they are built (`bundleFiles` sorts them): so a caller that must not
+ * hold the event loop for a whole bible (the web export, audit A-58) can give it back between files, and one that
+ * bounds the bundle can stop at the file that passes the bound, before the rest is built (audit A-115).
+ */
+export function* bundleFileEntries(bundle: BibleBundle): Generator<readonly [string, string]> {
+    const elements = sortElements(bundle.elements);
+
+    yield [MANIFEST_FILE, `${JSON.stringify(bundleManifest(), null, 2)}\n`];
 
     const lines = relationLinesBySlug(elements);
 
@@ -418,10 +431,10 @@ export function bundleFiles(bundle: BibleBundle): Map<string, string> {
         const template = getTemplate(kind);
         contents.push(`- [${markdownText(template.label)}](${kindDirectory(kind)}/${INDEX_FILE}): ${ofKind.length === 1 ? '1 entry' : `${ofKind.length} entries`}`);
         const index = [`# ${markdownText(template.label)}`, '', markdownText(template.description), '', ...ofKind.map((e) => `- [${markdownText(e.name)}](${e.slug}.md): ${STATUS_WORDS[e.status]}`)];
-        files.set(`${kindDirectory(kind)}/${INDEX_FILE}`, `${index.join('\n')}\n`);
+        yield [`${kindDirectory(kind)}/${INDEX_FILE}`, `${index.join('\n')}\n`];
         for (const e of ofKind) {
             const relationLines = lines.get(e.slug) ?? [];
-            files.set(elementPath(kind, e.slug), withFrontmatter(elementFrontmatter(e), elementBody(e, relationLines)));
+            yield [elementPath(kind, e.slug), withFrontmatter(elementFrontmatter(e), elementBody(e, relationLines))];
         }
     }
 
@@ -429,10 +442,8 @@ export function bundleFiles(bundle: BibleBundle): Map<string, string> {
     if (bundle.book.penName != null) bookBody.push(`By ${markdownText(bundle.book.penName)}`, '');
     if (bundle.book.logline !== null) bookBody.push(markdownText(bundle.book.logline), '');
     bookBody.push('## Contents', '', ...(contents.length > 0 ? contents : ['No entries yet.']), '');
-    files.set(BOOK_FILE, withFrontmatter(bookFrontmatter(bundle.book), bookBody.join('\n')));
-    for (const m of bundle.materials ?? []) files.set(materialPath(m.kind), materialMarkdown(m));
-
-    return new Map([...files.entries()].sort(([a], [b]) => compare(a, b)));
+    yield [BOOK_FILE, withFrontmatter(bookFrontmatter(bundle.book), bookBody.join('\n'))];
+    for (const m of bundle.materials ?? []) yield [materialPath(m.kind), materialMarkdown(m)];
 }
 
 // ─── Reading ────────────────────────────────────────────────────────

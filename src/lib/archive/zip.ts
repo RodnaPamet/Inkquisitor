@@ -109,6 +109,76 @@ export function writeZip(files: ReadonlyMap<string, string | Uint8Array>, option
     return zipSync(tree);
 }
 
+/** Inflated bytes deflated between two returns to the event loop in `writeZipPaced` (a few tens of ms of DEFLATE). */
+export const ZIP_YIELD_BYTES = 512 * 1024;
+
+const LOCAL_HEADER_SIZE = 30;
+const CENTRAL_HEADER_SIZE = 46;
+const END_OF_DIRECTORY_SIZE = 22;
+/** Where a central directory record holds its entry's local header offset. */
+const CENTRAL_LOCAL_OFFSET = 42;
+
+/**
+ * `writeZip`'s archive, BYTE FOR BYTE, built in slices that give the event loop back (audit A-58, A-115): the web
+ * process zips a bible's bundle in a request, and DEFLATE over megabytes is synchronous, so in one go it held every
+ * workspace's requests behind it. Each entry is zipped on its own by fflate's `zipSync` (so its local header, its
+ * DEFLATE stream and its directory record are fflate's own), the event loop has its turn after every
+ * `ZIP_YIELD_BYTES` inflated bytes, and the entries are joined as `zipSync` joins them: the local parts in its order,
+ * then the directory records with each one's local offset, then the end record. A single entry's record says offset
+ * 0 (fflate writes nothing for it), so the offset is the one field set here. The same entries are stored or deflated
+ * by the same rule as `writeZip` (its ratio check reads the DEFLATE size this entry's own zip declares, which is the
+ * one `writeZip` measures), so `tests/unit/platform/zip-paced.test.ts` holds the two equal.
+ */
+export async function writeZipPaced(files: ReadonlyMap<string, string | Uint8Array>, options: WriteZipOptions = {}): Promise<Uint8Array> {
+    const encoder = new TextEncoder();
+    const mtime = fixedZipTime();
+    const first = options.firstStored;
+    if (first !== undefined && !files.has(first)) throw new Error('writeZip: the entry to write first is not among the files');
+    // The order zipSync walks its tree in: an object's keys, as `writeZip` inserts them.
+    const order: Record<string, true> = {};
+    if (first !== undefined) order[first] = true;
+    for (const name of [...files.keys()].sort(byName)) if (name !== first) order[name] = true;
+
+    const locals: Buffer[] = [];
+    const centrals: Buffer[] = [];
+    let offset = 0;
+    let sinceTurn = 0;
+    for (const name in order) {
+        const content = files.get(name)!;
+        const data = typeof content === 'string' ? encoder.encode(content) : content;
+        const zipOf = (level: 0 | typeof LEVEL) => zipSync({ [name]: [data, { level, mtime }] });
+        let one = zipOf(name === first ? 0 : LEVEL);
+        if (name !== first && options.maxRatio !== undefined && data.byteLength > RATIO_EXEMPT_BYTES) {
+            const deflated = Buffer.from(one.buffer, one.byteOffset, one.byteLength).readUInt32LE(18);
+            if (data.byteLength / deflated > options.maxRatio) one = zipOf(0);
+        }
+        const view = Buffer.from(one.buffer, one.byteOffset, one.byteLength);
+        const localLength = LOCAL_HEADER_SIZE + view.readUInt16LE(26) + view.readUInt16LE(28) + view.readUInt32LE(18);
+        const central = Buffer.from(view.subarray(localLength, view.length - END_OF_DIRECTORY_SIZE));
+        if (central.length < CENTRAL_HEADER_SIZE) throw new Error('writeZipPaced: an entry zipped to an unexpected shape');
+        central.writeUInt32LE(offset, CENTRAL_LOCAL_OFFSET);
+        locals.push(view.subarray(0, localLength));
+        centrals.push(central);
+        offset += localLength;
+        sinceTurn += data.byteLength;
+        if (sinceTurn >= ZIP_YIELD_BYTES) {
+            sinceTurn = 0;
+            await new Promise<void>((resolve) => setImmediate(resolve));
+        }
+    }
+    if (centrals.length > 0xffff) throw new Error('writeZipPaced: too many entries for a zip without ZIP64');
+    const directoryLength = centrals.reduce((n, c) => n + c.length, 0);
+    const out = Buffer.alloc(offset + directoryLength + END_OF_DIRECTORY_SIZE);
+    let at = 0;
+    for (const part of [...locals, ...centrals]) at += part.copy(out, at);
+    out.writeUInt32LE(SIG_EOCD, at);
+    out.writeUInt16LE(centrals.length, at + 8);
+    out.writeUInt16LE(centrals.length, at + 10);
+    out.writeUInt32LE(directoryLength, at + 12);
+    out.writeUInt32LE(offset, at + 16);
+    return new Uint8Array(out.buffer, out.byteOffset, out.byteLength);
+}
+
 // ─── Reading ────────────────────────────────────────────────────────
 
 export interface ZipLimits {

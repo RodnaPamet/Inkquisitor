@@ -17,6 +17,10 @@ import { sampleBundle } from '../../helpers/bible-bundle-fixture';
 import { pdfFonts, pdfText, pdfTextRuns } from '../../helpers/pdf-text';
 import { REPO_ROOT } from '../../helpers/repo-files';
 
+// Every verdict here is about bytes, text or a ratio of medians, never a wall clock: the timeout only has to outlast a
+// loaded machine laying out several PDFs of 100,000 characters (the sliced renderer is a little slower per render).
+jest.setTimeout(120_000);
+
 const META = { workspaceName: 'Mara’s desk', generatedAt: '2026-11-19T10:00:00.000Z' };
 
 describe('renderBiblePdf', () => {
