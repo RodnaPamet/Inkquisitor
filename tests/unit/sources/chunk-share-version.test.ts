@@ -28,6 +28,9 @@ const RECORDED: Readonly<Record<number, string>> = {
     // The guard's fold changed (a plain-text backslash keeps its word, every view read) on a branch beside the one that
     // recorded 1.
     2: 'sha256:6789cc9dd83cd5282b41f1271332acc7cc82204d61dbe0e94ca4d13af7d09de7',
+    // The guard's middle view folded as it was before audit A-15 (the round-3 review): `normalize.ts` changed, the
+    // homoglyph fold the neutraliser uses did not.
+    3: 'sha256:d265d243b530f7e916ac7bae65115603e6a8d9502bbbb4f7dd8835caf25a0edc',
 };
 
 function sharesHash(): string {

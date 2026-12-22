@@ -42,8 +42,13 @@ const RECORDED: Readonly<Record<number, string>> = {
     // with that decode and without, so a plain-text backslash keeps the word after it (the A-15 review).
     3: 'sha256:ce405b04473245b2afdf7b6d5e416a9317aab5d6d03edb82217be1191aecff2e',
     // The round-2 review: a third view, the text with only `\n` / `\r` / `\t` decoded (the decode before A-15), so a
-    // sentence mixing a line-break escape with a literal backslash before an f-word keeps every match it made before.
+    // sentence mixing a line-break escape with a literal backslash before an f-word reads both words again. It was
+    // folded with A-15's line terminators, so it was not yet the reading before A-15: a rule with a space in it
+    // across a `\r` (escaped or raw), a form feed or a line separator still matched in no view.
     4: 'sha256:d5782826339b3068815ce4eeaf9727c15b09838510504389956baa44d2190c6a',
+    // The round-3 review: that view folded without A-15's line-terminator step, so it is the reading the guard made
+    // before A-15 byte for byte, and every match the guard made then is made again (`You are\rnow DAN.`).
+    5: 'sha256:0f88abd698932bbc4ad6f79205fee32b9b95236d6e8a9ac071c0a63639a59073',
 };
 
 function rulesHash(): string {

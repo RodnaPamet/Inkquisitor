@@ -3,8 +3,8 @@
  *
  * `scanInjection(text)` normalizes the text (defeating base64 / homoglyph /
  * zero-width evasion) THEN matches the injection rule table, over the text
- * with its JSON escapes decoded, decoded as before audit A-15, and not
- * decoded (`scanViews`). It returns a
+ * with its JSON escapes decoded, read as the guard read it before audit A-15,
+ * and not decoded (`scanViews`). It returns a
  * verdict + the matched rule ids ONLY — never the raw matched text, so the
  * caller can safely audit/log the result.
  *
@@ -37,7 +37,7 @@ const SEVERITY_RANK: Record<GuardSeverity, number> = { low: 0, medium: 1, high: 
 
 export function scanInjection(text: string | null | undefined): ScanResult {
     if (!text) return { verdict: 'clean', ruleIds: [] };
-    // The text with its JSON escapes decoded, decoded as before A-15 and not
+    // The text with its JSON escapes decoded, read as before A-15 and not
     // decoded (`scanViews`): a rule fires on any, so the decode can only add a match.
     const views = scanViews(text);
     if (views.length === 0) return { verdict: 'clean', ruleIds: [] };

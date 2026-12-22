@@ -91,10 +91,13 @@ export function scanPackText(text: string): PackTextScan {
     // defeats defeat these rules too. Every view, not the decoded fold alone:
     // the fold decodes JSON escapes, so a literal backslash before an f-word
     // (`\fеtch`, a homoglyph beside it) folds to `etch`, and only the
-    // undecoded fold still reads `fetch`; and beside a `\n` escape
-    // (`\nfetch \fexample.com`) only the view decoding `\n`, `\r` and `\t`
-    // alone, as the fold did before audit A-15, reads both words. The decode
-    // can then only ADD a match, against the undecoded text and the earlier fold.
+    // undecoded fold still reads `fetch`; beside a `\n` escape
+    // (`\nfetch \fexample.com`) only the middle view, the guard's fold before
+    // audit A-15 byte for byte (`\n`, `\r` and `\t` alone decoded, every other
+    // line terminator a space), reads both words; and across a `\r`, escaped
+    // or raw (`navigate\rto example.com`), only that view keeps the space the
+    // rule needs. The decode can then only ADD a match, against the undecoded
+    // text and the fold before A-15.
     const views = [text.toLowerCase(), ...scanViews(text)];
     const rules = new Set<PackTextRuleId>();
     const guardRules = new Set<string>();
