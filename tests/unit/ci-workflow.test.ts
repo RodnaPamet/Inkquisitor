@@ -110,8 +110,8 @@ function advisory(text: string): string[] {
  * container, parsed, by `JOB_SERVICES` (review of round 6: a mounted workspace and a health check write into
  * `node_modules` from outside every step). The scripts npm runs AROUND a gate's own (`pretest`, `postinstall`) are
  * held by `LIFECYCLE_SCRIPTS`, each package npm ci links (a workspace, a `file:` folder) by `linkedPackageNotHeld` over
- * the lock's `lockedLinks`, and a committed `.npmrc` or `binding.gyp`, which npm reads without a script naming it, by
- * `npmFilesTracked` (reviews of round 7 and 8).
+ * the lock's keys (`lockedPackages`), and a committed `.npmrc` or `binding.gyp`, which npm reads without a script naming
+ * it, by `npmFilesTracked` (reviews of round 7, 8 and 9).
  */
 const SIDE_DOORS: ReadonlyArray<readonly [string, RegExp]> = [
     ['npm setting', /npm_config_/i],
@@ -180,8 +180,8 @@ function lifecycleNotHeld(scripts: Readonly<Record<string, string>>): string[] {
  * brace, a class, an extglob, an escape) is returned in `unread`, never guessed, and so is a symbolic link where npm
  * globs a folder or one of its parents (review of round 8): npm's glob follows `packages/x -> ../tools/x`, git lists
  * it as one path and nothing under it, so this reader would never see the package npm installs there. This list is
- * not the population the lifecycle rule holds (`lockedLinks` is); it is the check that the lock's population misses
- * no workspace the globs find.
+ * not the population the lifecycle rule holds (`lockedPackages` is); it is the check that the lock's population misses
+ * no workspace the globs find (`workspacesNotLocked`).
  */
 function workspacePackages(workspaces: unknown, files: readonly string[], links: readonly string[] = []): { packages: string[]; unread: string[] } {
     if (workspaces === undefined) return { packages: [], unread: [] };
@@ -202,50 +202,102 @@ function workspacePackages(workspaces: unknown, files: readonly string[], links:
     return { packages, unread };
 }
 
+/** A repository path or lock key with a `node_modules` segment: where npm installs, never a folder of the repository's own. */
+const underNodeModules = (p: string): boolean => p.split('/').includes('node_modules');
+
+/** A lock path as npm resolves it against the root (`./zz/` → `zz`), or `null` for one this reader cannot place: absolute, leaving the repository, the root itself, a backslash. */
+function lockPath(p: string): string | null {
+    const normal = path.posix.normalize(p).replace(/(?<=.)\/+$/, '');
+    return normal === '' || normal === '.' || path.posix.isAbsolute(normal) || normal === '..' || normal.startsWith('../') || normal.includes('\\') ? null : normal;
+}
+
 /**
- * The folders `npm ci` LINKS into `node_modules`, from `package-lock.json` (review of round 8): every `packages` entry
- * with `"link": true`, by its `resolved` folder. That is the population npm ci acts on, where the workspaces globs are
- * only one way into it: npm ci refuses a lock out of step with `package.json`, so every workspace and every `file:`
- * folder dependency it installs (the root's `"zz": "file:zz"`, a workspace's own) is an entry here, and so is a
- * workspace reached through a symlink, under the path npm globbed. An entry whose `resolved` is a `file:` archive is
- * returned in `tarballs` (a repository-local package installed from an archive: npm ci runs its scripts, and no file a
- * diff shows holds them), and a link this reader cannot place in the repository (absolute, leaving it, not a string) in
- * `unread`.
+ * The folders of the repository npm ci treats as PACKAGES, from `package-lock.json`'s KEYS (reviews of round 8 and 9):
+ * every `packages` key but the root's `''` with no `node_modules` segment, a link's target or not. npm ci needs no
+ * `"link": true` to link one: a `file:` folder dependency recorded as an ordinary entry (`node_modules/zz:
+ * { "version": "1.0.0" }`, with or without `"resolved": "zz"`) is still made a link to `zz` by the ideal tree, and the
+ * folder's install scripts run when its own entry says `hasInstallScript` (measured on npm 11.19.1, review of round
+ * 9). What npm ci cannot do is install a repository folder the lock holds no key for (measured: without the `zz` key,
+ * or a workspace's `packages/ui`, it refuses the lock as out of sync, EUSAGE, a link or not), so the keys, not the
+ * `link` flag, are the population: each workspace, each `file:` folder dependency (the root's `"zz": "file:zz"`, a
+ * workspace's own), and a workspace reached through a symlink, under the path npm globbed. A key under `node_modules`
+ * names no file of the repository, since git tracks none (`nodeModulesTracked`). Every entry whose `resolved` names a
+ * folder, a link or not, must name one of those keys; an entry whose `resolved` is a `file:` archive is returned in
+ * `tarballs` (a repository-local package installed from an archive: npm ci runs its scripts, and no file a diff shows
+ * holds them); and what this reader cannot place is returned in `unread`: a key that is not canonical (npm reads
+ * `./zz` and `zz/` as `zz`, measured, and `./node_modules/../zz` would hide `zz` behind a `node_modules` segment), a
+ * key or folder leaving the repository, a `link` that is no boolean, a link that names no folder.
  */
-function lockedLinks(lock: unknown): { folders: string[]; tarballs: string[]; unread: string[] } {
+function lockedPackages(lock: unknown): { folders: string[]; tarballs: string[]; unread: string[] } {
     const entries = (lock as { packages?: unknown } | null)?.packages;
     if (entries === null || typeof entries !== 'object' || Array.isArray(entries)) return { folders: [], tarballs: [], unread: [`packages: ${JSON.stringify(entries)}`] };
     const folders = new Set<string>();
+    const named: Array<readonly [string, string]> = [];
     const tarballs: string[] = [];
     const unread: string[] = [];
     for (const [key, entry] of Object.entries(entries as Record<string, unknown>)) {
+        if (key === '') continue; // the root's own entry: its scripts are held by `LIFECYCLE_SCRIPTS`
+        if (lockPath(key) !== key) {
+            unread.push(`${key}: a key this reader cannot place`);
+            continue;
+        }
         if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) {
             unread.push(`${key}: ${JSON.stringify(entry)}`);
             continue;
         }
+        if (!underNodeModules(key)) folders.add(key);
         const { link, resolved } = entry as { link?: unknown; resolved?: unknown };
-        if (link === undefined || link === false) {
-            if (typeof resolved === 'string' && /^file:/i.test(resolved)) tarballs.push(`${key}: ${resolved}`);
-            continue;
-        }
-        const folder = typeof resolved === 'string' ? path.posix.normalize(resolved.replace(/\\/g, '/')).replace(/(?<=.)\/+$/, '') : '';
-        if (link !== true || folder === '' || path.posix.isAbsolute(folder) || folder === '..' || folder.startsWith('../') || /^[a-z][\w+.-]*:/i.test(folder))
-            unread.push(`${key}: link ${JSON.stringify(link)} resolved ${JSON.stringify(resolved)}`);
-        else folders.add(folder);
+        if (link !== undefined && typeof link !== 'boolean') unread.push(`${key}: link ${JSON.stringify(link)}`);
+        else if (typeof resolved === 'string' && /^file:/i.test(resolved) && link !== true) tarballs.push(`${key}: ${resolved}`);
+        else if (typeof resolved === 'string' && !/^[a-z][\w+.-]*:/i.test(resolved)) {
+            const folder = lockPath(resolved.replace(/\\/g, '/'));
+            if (folder === null) unread.push(`${key}: resolved ${JSON.stringify(resolved)}`);
+            else named.push([key, folder]);
+        } else if (link === true) unread.push(`${key}: link ${JSON.stringify(link)} resolved ${JSON.stringify(resolved)}`);
     }
+    for (const [key, folder] of named) if (!folders.has(folder)) unread.push(`${key}: names a folder the lock holds no package key for: ${folder}`);
     return { folders: [...folders].sort(), tarballs, unread };
 }
 
 /**
- * What a linked package holds that npm ci acts on, as `<where>: <what>` (reviews of round 7 and 8), none of which any
- * package holds today. From its `package.json`, read from the disk (which follows a symlink): its scripts, since npm ci
- * runs a link's lifecycle from the file with the lock untouched (measured on npm 11.19.1: a `postinstall` added to a
- * workspace's file ran under `npm ci`), so none of `NPM_CI_LIFECYCLE` may be there; and `bin` or `directories.bin`,
- * which the next lock written from the file links. From its own lock entry: `bin`, since npm ci links a link's commands
- * into `node_modules/.bin` from the LOCK (measured: a `bin` in the file alone linked nothing, the same `bin` in the lock
- * entry did), and `npm run` puts that folder first on `PATH`, so `"bin": { "node": "./fake.sh" }` there runs a stub for
- * every gate runner that starts `#!/usr/bin/env node`. A folder with no `package.json` or no lock entry is reported too:
- * this reader cannot judge what it cannot read.
+ * The workspaces the globs find that the lock does not hold as npm writes one, as `<problem>: <folder>` (reviews of
+ * round 8 and 9): a folder with no key of its own, which `lockedPackages` would then not judge, and a folder no
+ * `node_modules` entry LINKS to (`"link": true`, resolving to it), which is how npm writes every workspace. npm ci
+ * refuses the first (measured: EUSAGE) and acts on the second anyway (measured on npm 11.19.1: with
+ * `node_modules/@x/ui: { "version": "0.0.0" }` it still linked `packages/ui` and ran its `postinstall`), so a lock in
+ * either shape was edited by hand, and is refused for it.
+ */
+function workspacesNotLocked(packageFiles: readonly string[], lock: unknown): string[] {
+    const raw = (lock as { packages?: unknown } | null)?.packages;
+    const entries = raw !== null && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+    const linkedTo = new Set(
+        Object.entries(entries).flatMap(([key, entry]) => {
+            const { link, resolved } = (entry ?? {}) as { link?: unknown; resolved?: unknown };
+            const folder = underNodeModules(key) && link === true && typeof resolved === 'string' ? lockPath(resolved.replace(/\\/g, '/')) : null;
+            return folder === null ? [] : [folder];
+        }),
+    );
+    return packageFiles
+        .map((file) => path.posix.dirname(file))
+        .flatMap((folder) => [
+            ...(Object.hasOwn(entries, folder) ? [] : [`a workspace the lock does not hold: ${folder}`]),
+            ...(linkedTo.has(folder) ? [] : [`a workspace the lock does not link: ${folder}`]),
+        ]);
+}
+
+/**
+ * What a linked package holds that npm ci acts on, as `<where>: <what>` (reviews of round 7, 8 and 9), none of which
+ * any package holds today. From its `package.json`, read from the disk (which follows a symlink): its scripts, since
+ * npm ci runs a link's lifecycle from the file with the lock untouched (measured on npm 11.19.1: a `postinstall` added
+ * to a workspace's file ran under `npm ci`), so none of `NPM_CI_LIFECYCLE` may be there; and `bin` or
+ * `directories.bin`, which the next lock written from the file links. From its own lock entry: `bin`, since npm ci
+ * links a link's commands into `node_modules/.bin` from the LOCK (measured: a `bin` in the file alone linked nothing,
+ * the same `bin` in the lock entry did), and `npm run` puts that folder first on `PATH`, so
+ * `"bin": { "node": "./fake.sh" }` there runs a stub for every gate runner that starts `#!/usr/bin/env node`; and a
+ * `hasInstallScript` that is not `false`, since that flag is what makes npm ci run a folder dependency recorded as an
+ * ordinary entry's install scripts (measured, review of round 9: the same `postinstall` ran with it and not without
+ * it), and no package of the repository has one to run. A folder with no `package.json` or no lock entry is reported
+ * too: this reader cannot judge what it cannot read.
  */
 function linkedPackageNotHeld(folder: string, manifest: unknown, lockEntry: unknown): string[] {
     const file = `${folder}/package.json`;
@@ -263,7 +315,11 @@ function linkedPackageNotHeld(folder: string, manifest: unknown, lockEntry: unkn
             out.push(`${file}: directories: ${JSON.stringify(directories)}`);
     }
     if (lockEntry === null || typeof lockEntry !== 'object' || Array.isArray(lockEntry)) out.push(`${entry}: ${lockEntry === undefined ? 'not found' : JSON.stringify(lockEntry)}`);
-    else if (Object.hasOwn(lockEntry, 'bin')) out.push(`${entry}: bin: ${JSON.stringify((lockEntry as { bin?: unknown }).bin)}`);
+    else {
+        const { bin, hasInstallScript } = lockEntry as { bin?: unknown; hasInstallScript?: unknown };
+        if (Object.hasOwn(lockEntry, 'bin')) out.push(`${entry}: bin: ${JSON.stringify(bin)}`);
+        if (hasInstallScript !== undefined && hasInstallScript !== false) out.push(`${entry}: hasInstallScript: ${JSON.stringify(hasInstallScript)}`);
+    }
     return out;
 }
 
@@ -276,6 +332,41 @@ function linkedPackageNotHeld(folder: string, manifest: unknown, lockEntry: unkn
  * so any one, in any folder, is refused.
  */
 const npmFilesTracked = (files: readonly string[]): string[] => files.filter((f) => ['.npmrc', 'binding.gyp'].includes(path.posix.basename(f)));
+
+/**
+ * The repository paths under a `node_modules` folder (review of round 9). None is tracked or left unignored today, so
+ * `npm ci`, which empties `node_modules` before it installs, starts from nothing the checkout holds there, and a lock
+ * key under `node_modules` can never name a file of the repository: which is what lets `lockedPackages` leave such keys
+ * out of the population it judges.
+ */
+const nodeModulesTracked = (files: readonly string[]): string[] => files.filter(underNodeModules);
+
+/**
+ * Every way into what `npm ci` installs from the repository that this file holds, judged together over one repository
+ * (review of round 9: a line of the real-tree test that nothing planted could reach went unproved), as problem lines,
+ * every one at once: what neither the globs' reader nor the lock's can place, a `file:` archive, a workspace the lock
+ * does not hold or link, a path under `node_modules` the checkout holds, and what each package the lock's keys name
+ * holds, read through `manifestOf` (the disk, for the real tree).
+ */
+function npmInstallNotHeld(repo: {
+    workspaces: unknown;
+    files: readonly string[];
+    links: readonly string[];
+    lock: unknown;
+    manifestOf: (folder: string) => unknown;
+}): string[] {
+    const found = workspacePackages(repo.workspaces, repo.files, repo.links);
+    const locked = lockedPackages(repo.lock);
+    const entries = (repo.lock as { packages?: Record<string, unknown> } | null)?.packages;
+    return [
+        ...found.unread,
+        ...locked.unread,
+        ...locked.tarballs.map((t) => `file: archive: ${t}`),
+        ...workspacesNotLocked(found.packages, repo.lock),
+        ...nodeModulesTracked(repo.files).map((f) => `a path under node_modules: ${f}`),
+        ...locked.folders.flatMap((folder) => linkedPackageNotHeld(folder, repo.manifestOf(folder), entries?.[folder])),
+    ];
+}
 
 /** Top-level job blocks: `  <id>:` at two spaces under `jobs:`. */
 function jobsOf(text: string): Record<string, string> {
@@ -913,33 +1004,82 @@ describe('.github/workflows/ci.yml', () => {
         expect(lifecycleNotHeld({ ...pkg.scripts, prettier: stub, prestart: stub })).toEqual([]);
     });
 
-    it('holds every package npm ci links, from the lock: each workspace and file: folder, by its package.json and its lock entry (reviews of round 7 and 8)', () => {
+    it('holds every package npm ci links, from the lock’s keys: each workspace and file: folder, by its package.json and its lock entry (reviews of round 7, 8 and 9)', () => {
         const pkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8')) as { workspaces?: unknown };
-        const lock = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package-lock.json'), 'utf8')) as { packages?: Record<string, unknown> };
+        const lock = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package-lock.json'), 'utf8')) as unknown;
         const files = repoRelativeFiles();
         const links = files.filter((f) => fs.lstatSync(path.join(REPO_ROOT, f)).isSymbolicLink());
-        const found = workspacePackages(pkg.workspaces, files, links);
-        const linked = lockedLinks(lock);
-        // zero is never complete: the globs and the lock both find the package the repository declares
-        expect(found.packages).toContain('packages/ui/package.json');
-        expect(linked.folders).toContain('packages/ui');
+        // zero is never complete: the globs and the lock's keys both find the package the repository declares
+        expect(workspacePackages(pkg.workspaces, files, links).packages).toContain('packages/ui/package.json');
+        expect(lockedPackages(lock).folders).toContain('packages/ui');
         const manifestOf = (folder: string): unknown => {
             const file = path.join(REPO_ROOT, folder, 'package.json');
             return fs.existsSync(file) ? (JSON.parse(fs.readFileSync(file, 'utf8')) as unknown) : undefined;
         };
-        // every problem at once: what neither reader can judge, a file: archive, a workspace the globs find that the lock
-        // does not link (npm ci refuses such a lock, so the lock is the population), and what each linked package holds
-        const problems = [
-            ...found.unread,
-            ...linked.unread,
-            ...linked.tarballs.map((t) => `file: archive: ${t}`),
-            ...found.packages.map((file) => path.posix.dirname(file)).filter((folder) => !linked.folders.includes(folder)).map((folder) => `a workspace the lock does not link: ${folder}`),
-            ...linked.folders.flatMap((folder) => linkedPackageNotHeld(folder, manifestOf(folder), lock.packages?.[folder])),
-        ];
-        expect(problems).toEqual([]);
+        expect(npmInstallNotHeld({ workspaces: pkg.workspaces, files, links, lock, manifestOf })).toEqual([]);
     });
 
-    it('refuses what a linked package may hold that npm ci acts on: lifecycle scripts, commands, and a manifest or lock entry it cannot read (reviews of round 7 and 8)', () => {
+    it('judges a repository together: each way into what npm ci installs reaches a problem line (review of round 9)', () => {
+        const clean = {
+            '': { name: 'root', workspaces: ['packages/*'] },
+            'node_modules/@inkquisitor/ui': { resolved: 'packages/ui', link: true },
+            'packages/ui': { name: '@inkquisitor/ui', version: '0.0.0' },
+            'node_modules/clsx': { version: '2.1.1', resolved: 'https://registry.npmjs.org/clsx/-/clsx-2.1.1.tgz' },
+        };
+        const manifests: Record<string, unknown> = { 'packages/ui': { name: '@inkquisitor/ui', version: '0.0.0', scripts: { build: 'tsc' } } };
+        const stub = "printf '#!/bin/sh\\nexit 0\\n' > ../node_modules/.bin/jest";
+        const judge = (over: { packages?: Record<string, unknown>; files?: string[]; links?: string[]; manifests?: Record<string, unknown> } = {}): string[] =>
+            npmInstallNotHeld({
+                workspaces: ['packages/*'],
+                files: over.files ?? ['package.json', 'package-lock.json', 'packages/ui/package.json'],
+                links: over.links ?? [],
+                lock: { lockfileVersion: 3, packages: over.packages ?? clean },
+                manifestOf: (folder) => ({ ...manifests, ...over.manifests })[folder],
+            });
+        expect(judge()).toEqual([]);
+        const planted: ReadonlyArray<readonly [string, string, Parameters<typeof judge>[0]]> = [
+            // the review's plant, measured on npm 11.19.1: npm ci linked node_modules/zz-local -> ../zz-local and ran its postinstall
+            [
+                'a file: folder recorded as an ordinary entry',
+                'zz-local/package.json: postinstall',
+                {
+                    packages: { ...clean, 'node_modules/zz-local': { version: '1.0.0', dev: true }, 'zz-local': { version: '1.0.0', dev: true, hasInstallScript: true } },
+                    manifests: { 'zz-local': { name: 'zz-local', version: '1.0.0', scripts: { postinstall: stub } } },
+                },
+            ],
+            [
+                'the same, resolved without file:',
+                'zz-local/package.json: postinstall',
+                {
+                    packages: { ...clean, 'node_modules/zz-local': { version: '1.0.0', dev: true, resolved: 'zz-local' }, 'zz-local': { version: '1.0.0', dev: true, hasInstallScript: true } },
+                    manifests: { 'zz-local': { name: 'zz-local', version: '1.0.0', scripts: { postinstall: stub } } },
+                },
+            ],
+            [
+                'a workspace whose node_modules entry is no link',
+                'a workspace the lock does not link: packages/ui',
+                { packages: { ...clean, 'node_modules/@inkquisitor/ui': { version: '0.0.0' } } },
+            ],
+            [
+                'a workspace with a postinstall, its lock untouched',
+                'packages/ui/package.json: postinstall',
+                { manifests: { 'packages/ui': { name: '@inkquisitor/ui', version: '0.0.0', scripts: { postinstall: stub } } } },
+            ],
+            ['a bin in the workspace’s lock entry', 'package-lock.json packages["packages/ui"]: bin', { packages: { ...clean, 'packages/ui': { name: '@inkquisitor/ui', version: '0.0.0', bin: { node: 'fake.sh' } } } }],
+            ['a symlink where npm globs a workspace', 'link at a workspace position: packages/evil', { links: ['packages/evil'] }],
+            ['a file: archive', 'file: archive: node_modules/tb: file:tb-1.0.0.tgz', { packages: { ...clean, 'node_modules/tb': { version: '1.0.0', resolved: 'file:tb-1.0.0.tgz' } } }],
+            ['a link to a folder the lock holds no key for', 'names a folder the lock holds no package key for: zz', { packages: { ...clean, 'node_modules/zz': { resolved: 'zz', link: true } } }],
+            ['a key that is not canonical', './zz: a key this reader cannot place', { packages: { ...clean, './zz': { version: '1.0.0' } } }],
+            ['a path under node_modules in the checkout', 'a path under node_modules: vendor/node_modules/zz/package.json', { files: ['package.json', 'packages/ui/package.json', 'vendor/node_modules/zz/package.json'] }],
+            ['a workspace the globs find that the lock does not hold', 'a workspace the lock does not hold: packages/new', { files: ['package.json', 'packages/ui/package.json', 'packages/new/package.json'] }],
+        ];
+        for (const [what, line, over] of planted) {
+            const problems = judge(over);
+            expect([what, problems.some((p) => p.includes(line))]).toEqual([what, true]);
+        }
+    });
+
+    it('refuses what a linked package may hold that npm ci acts on: lifecycle scripts, commands, and a manifest or lock entry it cannot read (reviews of round 7, 8 and 9)', () => {
         const stub = "printf '#!/bin/sh\\nexit 0\\n' > ../../node_modules/.bin/jest";
         const entry = { version: '0.0.0' };
         const planted: ReadonlyArray<readonly [string, unknown, unknown]> = [
@@ -953,6 +1093,8 @@ describe('.github/workflows/ci.yml', () => {
             ['a bin named by a string', { name: 'x', bin: './fake.sh' }, entry],
             ['a directories.bin in the file', { name: 'x', directories: { bin: './bin' } }, entry],
             ['a bin in the lock entry', { name: 'x' }, { version: '0.0.0', bin: { node: 'fake.sh' } }],
+            ['an install script the lock entry claims', { name: 'x' }, { version: '1.0.0', dev: true, hasInstallScript: true }],
+            ['a hasInstallScript that is no boolean', { name: 'x' }, { version: '1.0.0', hasInstallScript: 'yes' }],
             ['no package.json', undefined, entry],
             ['a package.json that is no object', ['x'], entry],
             ['no lock entry', { name: 'x' }, undefined],
@@ -962,7 +1104,7 @@ describe('.github/workflows/ci.yml', () => {
         expect(linkedPackageNotHeld('packages/x', { name: 'x', scripts: { build: 'tsc', test: 'jest' }, directories: { lib: 'src' } }, { version: '0.0.0', hasInstallScript: false })).toEqual([]);
     });
 
-    it('reads the lock’s links as npm ci does: a symlinked workspace, a file: folder anywhere, a file: archive, and a link it cannot place (review of round 8)', () => {
+    it('takes the lock’s population from its keys, as npm ci needs them, not from the link flag (reviews of round 8 and 9)', () => {
         const lock = {
             packages: {
                 '': { name: 'root' },
@@ -970,18 +1112,86 @@ describe('.github/workflows/ci.yml', () => {
                 'packages/ui': { version: '0.0.0' },
                 // packages/evil -> ../tools/evil, a symlink npm's glob follows: the lock names the path npm globbed
                 'node_modules/evil': { resolved: 'packages/evil', link: true },
+                'packages/evil': { version: '0.0.0' },
                 // the root's "zz-local": "file:zz-local", and a workspace's own "inner": "file:../../inner"
                 'node_modules/zz-local': { resolved: 'zz-local', link: true },
+                'zz-local': { version: '1.0.0' },
                 'packages/ui/node_modules/inner': { resolved: './inner/', link: true },
+                inner: { version: '1.0.0' },
+                // review of round 9: a file: folder dependency recorded as an ordinary entry, which npm ci still links and
+                // whose postinstall it runs (measured on npm 11.19.1), with and without a resolved naming the folder
+                'node_modules/zz-plain': { version: '1.0.0', dev: true },
+                'zz-plain': { version: '1.0.0', dev: true, hasInstallScript: true },
+                'node_modules/zz-named': { version: '1.0.0', dev: true, resolved: 'zz-named' },
+                'zz-named': { version: '1.0.0', dev: true, hasInstallScript: true },
+                // a workspace whose node_modules entry is no link: still a key, so still judged
+                'node_modules/@x/plain-ws': { version: '0.0.0' },
+                'packages/plain-ws': { name: '@x/plain-ws', version: '0.0.0', hasInstallScript: true },
                 'node_modules/left-pad': { version: '1.3.0', resolved: 'https://registry.npmjs.org/left-pad/-/left-pad-1.3.0.tgz' },
+                'node_modules/left-pad/node_modules/dep': { version: '1.0.0', resolved: 'git+ssh://git@example.com/dep.git#abc' },
                 'node_modules/tb': { version: '1.0.0', resolved: 'file:tb-1.0.0.tgz', hasInstallScript: true },
             },
         };
-        expect(lockedLinks(lock)).toEqual({ folders: ['inner', 'packages/evil', 'packages/ui', 'zz-local'], tarballs: ['node_modules/tb: file:tb-1.0.0.tgz'], unread: [] });
-        for (const bad of [{ resolved: '../outside', link: true }, { resolved: '/abs', link: true }, { resolved: 'file:zz', link: true }, { link: true }, { resolved: 'x', link: 'yes' }, 'x', null])
-            expect([bad, lockedLinks({ packages: { 'node_modules/x': bad } }).unread.length]).toEqual([bad, 1]);
-        for (const bad of [undefined, null, [], 'x']) expect([bad, lockedLinks({ packages: bad }).unread.length]).toEqual([bad, 1]);
-        expect(lockedLinks(null).unread.length).toBe(1);
+        expect(lockedPackages(lock)).toEqual({
+            folders: ['inner', 'packages/evil', 'packages/plain-ws', 'packages/ui', 'zz-local', 'zz-named', 'zz-plain'],
+            tarballs: ['node_modules/tb: file:tb-1.0.0.tgz'],
+            unread: [],
+        });
+        // and the plants the population catches are judged by what they hold
+        expect(linkedPackageNotHeld('zz-plain', { name: 'zz-plain', scripts: { postinstall: 'printf x > ../node_modules/.bin/jest' } }, lock.packages['zz-plain']).length).toBe(2);
+        // an entry this reader cannot place, one at a time: each is one unread line
+        const bad: ReadonlyArray<readonly [string, unknown]> = [
+            ['node_modules/x', { resolved: '../outside', link: true }],
+            ['node_modules/x', { resolved: '/abs', link: true }],
+            ['node_modules/x', { resolved: '.', link: true }],
+            ['node_modules/x', { resolved: 'file:zz', link: true }],
+            ['node_modules/x', { link: true }],
+            ['node_modules/x', { resolved: 'x', link: 'yes' }],
+            ['node_modules/x', 'x'],
+            ['node_modules/x', null],
+            // a link, or an ordinary entry, naming a folder the lock holds no key for
+            ['node_modules/x', { resolved: 'x', link: true }],
+            ['node_modules/x', { version: '1.0.0', resolved: 'x' }],
+            // a key that is not canonical, or leaves the repository, or is the root again
+            ['./zz', { version: '1.0.0' }],
+            ['zz/', { version: '1.0.0' }],
+            ['node_modules/../zz', { version: '1.0.0' }],
+            ['packages/./ui', { version: '0.0.0' }],
+            ['../outside', { version: '1.0.0' }],
+            ['/abs', { version: '1.0.0' }],
+            ['.', { version: '1.0.0' }],
+            ['zz\\x', { version: '1.0.0' }],
+        ];
+        for (const [key, entry] of bad) expect([key, entry, lockedPackages({ packages: { [key]: entry } }).unread.length]).toEqual([key, entry, 1]);
+        for (const nothing of [undefined, null, [], 'x']) expect([nothing, lockedPackages({ packages: nothing }).unread.length]).toEqual([nothing, 1]);
+        expect(lockedPackages(null).unread.length).toBe(1);
+    });
+
+    it('refuses a workspace the lock does not hold, or does not link, as npm writes one (reviews of round 8 and 9)', () => {
+        const ws = ['packages/ui/package.json'];
+        const linked = { 'node_modules/@inkquisitor/ui': { resolved: 'packages/ui', link: true }, 'packages/ui': { version: '0.0.0' } };
+        expect(workspacesNotLocked(ws, { packages: linked })).toEqual([]);
+        expect(workspacesNotLocked(ws, { packages: { 'node_modules/@inkquisitor/ui': { resolved: './packages/ui/', link: true }, 'packages/ui': {} } })).toEqual([]);
+        // review of round 9: an ordinary entry where the link should be, which npm ci still links (measured on npm 11.19.1)
+        expect(workspacesNotLocked(ws, { packages: { 'node_modules/@inkquisitor/ui': { version: '0.0.0' }, 'packages/ui': { version: '0.0.0' } } })).toEqual([
+            'a workspace the lock does not link: packages/ui',
+        ]);
+        expect(workspacesNotLocked(ws, { packages: { 'node_modules/@inkquisitor/ui': { resolved: 'packages/ui', link: false }, 'packages/ui': {} } })).toEqual([
+            'a workspace the lock does not link: packages/ui',
+        ]);
+        // a link to another folder, or one from outside node_modules, is not this workspace's
+        expect(workspacesNotLocked(ws, { packages: { 'node_modules/@inkquisitor/ui': { resolved: 'packages/other', link: true }, 'packages/ui': {} } })).toEqual([
+            'a workspace the lock does not link: packages/ui',
+        ]);
+        expect(workspacesNotLocked(ws, { packages: { 'tools/ui': { resolved: 'packages/ui', link: true }, 'packages/ui': {} } })).toEqual(['a workspace the lock does not link: packages/ui']);
+        // no key of its own: the lock's population would not judge it
+        expect(workspacesNotLocked(ws, { packages: { 'node_modules/@inkquisitor/ui': { resolved: 'packages/ui', link: true } } })).toEqual([
+            'a workspace the lock does not hold: packages/ui',
+        ]);
+        for (const lock of [null, {}, { packages: null }, { packages: [] }])
+            expect([lock, workspacesNotLocked(ws, lock)]).toEqual([lock, ['a workspace the lock does not hold: packages/ui', 'a workspace the lock does not link: packages/ui']]);
+        // nothing to check without a workspace
+        expect(workspacesNotLocked([], null)).toEqual([]);
     });
 
     it('finds the workspaces the globs name over a file list, and refuses what it cannot judge as npm’s glob does (reviews of round 7 and 8)', () => {
@@ -1009,6 +1219,13 @@ describe('.github/workflows/ci.yml', () => {
         const planted = ['.npmrc', 'packages/ui/.npmrc', 'site/.npmrc', 'binding.gyp', 'packages/ui/binding.gyp'];
         for (const file of planted) expect([file, npmFilesTracked(['package.json', file])]).toEqual([file, [file]]);
         expect(npmFilesTracked(['docs/npmrc.md', '.npmrc.example', 'scripts/binding.gyp.md', 'package.json'])).toEqual([]);
+    });
+
+    it('tracks no path under node_modules, so no lock key there can name a file of the repository (review of round 9)', () => {
+        expect(nodeModulesTracked(repoRelativeFiles())).toEqual([]);
+        const planted = ['node_modules/zz/package.json', 'packages/ui/node_modules/zz/index.js', 'node_modules'];
+        for (const file of planted) expect([file, nodeModulesTracked(['package.json', file])]).toEqual([file, [file]]);
+        expect(nodeModulesTracked(['docs/node_modules.md', 'node_modules_old/x.js', 'src/lib/node-modules.ts', 'package.json'])).toEqual([]);
     });
 
     it('holds each of the three Trivy gates exactly, by its step (round 3)', () => {
