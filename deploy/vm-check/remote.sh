@@ -97,10 +97,13 @@ case "${1:-}" in
         printf 'commit %s\n' "$(cat "${INKQ_ROOT}/$2/current-commit")"
         (cd "$dir" && find . -type f | sed 's#^\./##' | LC_ALL=C sort | while IFS= read -r f; do sha256_lines "$f"; done)
         # The copies a container binds (deploy/vm-apply/remote.sh, stage_mounts) are the release's files at a path that
-        # never changes: one that differs from the release's own (or has none) is listed as `mounts/<path>`, which no
-        # commit holds, so check-drift.sh reports it. A hand edit there is drift like any other.
+        # never changes: one that differs from the release's own is listed as `mounts/<path>`, which no commit holds,
+        # so check-drift.sh reports it. A hand edit there is drift like any other. A copy the running release ships no
+        # file for is skipped: it is left by a newer release after a rollback to one before that file (stage_mounts),
+        # and nothing the running release's compose files bind reads it.
         if [[ -d "${INKQ_ROOT}/$2/mounts" ]]; then
             (cd "${INKQ_ROOT}/$2/mounts" && find . -type f | sed 's#^\./##' | LC_ALL=C sort | while IFS= read -r f; do
+                [[ -e "${dir}/${f}" ]] || continue
                 cmp -s "$f" "${dir}/${f}" || sha256_lines "$f" | sed 's#  #  mounts/#'
             done)
         fi

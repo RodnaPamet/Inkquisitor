@@ -127,6 +127,12 @@ env_file_owner() { if [[ "$INKQ_HOST" == vm ]]; then printf root; else id -un; f
 # cutting both environments' connections. Each file is copied only when it differs from the release's, and IN PLACE
 # (`cp -p` writes into an existing file, so a bound directory keeps its inode). tests/unit/deploy/deploy-scripts.test.ts
 # holds this list equal to the compose file's `${INKQUISITOR_MOUNTS_DIR}` mounts.
+#
+# A RELEASE THAT SHIPS NO COPY OF A LISTED FILE is skipped for it. ACTION=rollback pipes the checkout's own remote.sh
+# with the PREVIOUS release, which may predate a file this list gained (clamd.conf, owner decision 9): that release's
+# compose files bind nothing of it, so the copy already under mounts is left as it is, never deleted. A rollback that
+# fails part way leaves the newer containers running, still binding it; and Docker would make a missing bind source a
+# directory. The next release that ships the file copies it again (vm-check's drift manifest skips such a copy too).
 readonly MOUNTED_FILES=(prisma/init-roles.sh deploy/caddy/Caddyfile deploy/clamav/clamd.conf)
 mounts_dir() { printf '%s/%s/mounts' "$INKQ_ROOT" "$1"; }
 MOUNTS_CHANGED=()
@@ -136,6 +142,7 @@ stage_mounts() {
     dir="$(mounts_dir "$env")"
     MOUNTS_CHANGED=()
     for rel in "${MOUNTED_FILES[@]}"; do
+        [[ -e "${release}/${rel}" ]] || continue
         if [[ "$only" == missing && -e "${dir}/${rel}" ]]; then continue; fi
         if ! cmp -s "${release}/${rel}" "${dir}/${rel}"; then
             mkdir -p "${dir}/$(dirname "$rel")"

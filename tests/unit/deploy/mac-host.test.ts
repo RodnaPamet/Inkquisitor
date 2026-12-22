@@ -567,6 +567,68 @@ describe('deploy/apply.sh on the Mac Mini (a BSD userland, fake Docker)', () => 
         expect(recreations()).toEqual([]);
     });
 
+    it('rolls back to a release that ships no copy of a file a newer one binds: the newer copy is left in place, and no drift (round 3 review)', () => {
+        // ACTION=rollback pipes the checkout's own remote.sh, whose bound-file list may name a file the older release
+        // never shipped (clamd.conf, owner decision 9, rolled back to a release before it): that one is skipped.
+        const f = macFixture();
+        const git = (...args: string[]) => execFileSync('git', args, { cwd: f.repo, encoding: 'utf8', env: { ...process.env, ...GIT_ENV } }).trim();
+        const conf = 'deploy/clamav/clamd.conf';
+        const file = (rel: string) => path.join(f.repo, rel);
+        const newer = {
+            set: readFileSync(file('deploy/deploy-set.txt'), 'utf8'),
+            mac: readFileSync(file('deploy/docker-compose.mac.yml'), 'utf8'),
+            remote: readFileSync(file('deploy/vm-apply/remote.sh'), 'utf8'),
+            conf: readFileSync(file(conf), 'utf8'),
+        };
+        // The older release: clamd.conf in neither its deploy set, its Mac Mini compose file nor its bound-file list.
+        const olderMac = newer.mac.replace(/\n {8}# \(4\):[^\n]*\n {8}volumes:\n {12}- [^\n]*clamd\.conf:\/etc\/clamav\/clamd\.conf:ro/, '');
+        const olderRemote = newer.remote.replace(' deploy/clamav/clamd.conf)', ')');
+        expect(olderMac).not.toContain('clamd.conf:/etc/clamav/clamd.conf');
+        expect(olderRemote).toContain('readonly MOUNTED_FILES=(prisma/init-roles.sh deploy/caddy/Caddyfile)');
+        writeFileSync(file('deploy/deploy-set.txt'), newer.set.split('\n').filter((l) => l.trim() !== conf).join('\n'));
+        writeFileSync(file('deploy/docker-compose.mac.yml'), olderMac);
+        writeFileSync(file('deploy/vm-apply/remote.sh'), olderRemote);
+        git('rm', '-q', conf);
+        git('commit', '-q', '-am', 'older', '--no-verify');
+        git('push', '-q', 'origin', 'main');
+        const older = git('rev-parse', 'HEAD');
+        const first = f.run('deploy/apply.sh', { CONFIRM: '1' });
+        expect([first.status, first.stderr]).toEqual([0, '']);
+        expect(existsSync(path.join(f.root, 'releases', older, conf))).toBe(false);
+        // The newer release: the file shipped and bound again.
+        writeFileSync(file('deploy/deploy-set.txt'), newer.set);
+        writeFileSync(file('deploy/docker-compose.mac.yml'), newer.mac);
+        writeFileSync(file('deploy/vm-apply/remote.sh'), newer.remote);
+        mkdirSync(path.dirname(file(conf)), { recursive: true });
+        writeFileSync(file(conf), newer.conf);
+        git('add', '-A');
+        git('commit', '-q', '-m', 'newer', '--no-verify');
+        git('push', '-q', 'origin', 'main');
+        const second = git('rev-parse', 'HEAD');
+        const applied = f.run('deploy/apply.sh', { CONFIRM: '1' });
+        expect([applied.status, applied.stderr]).toEqual([0, '']);
+        const copy = path.join(f.root, 'production', 'mounts', conf);
+        expect(readFileSync(copy, 'utf8')).toBe(newer.conf);
+        // Back to the older release, with the newer checkout's remote.sh.
+        f.clearCalls();
+        const back = f.run('deploy/apply.sh', { ACTION: 'rollback', CONFIRM: '1' });
+        expect([back.status, back.stderr]).toEqual([0, '']);
+        expect(back.stdout).toContain(`rolled back: production runs ${older}`);
+        expect(readFileSync(path.join(f.root, 'production', 'current-commit'), 'utf8').trim()).toBe(older);
+        expect(readFileSync(path.join(f.root, 'production', 'previous-commit'), 'utf8').trim()).toBe(second);
+        expect(f.calls().some((c) => c.includes(`releases/${older}/deploy/docker-compose.mac.yml`) && / up -d .*--remove-orphans$/.test(c))).toBe(true);
+        // The copy stays as it was (nothing in the older release binds it; a rollback that failed part way would
+        // leave the newer containers binding it), and it is not drift: the running release ships no such file.
+        expect(readFileSync(copy, 'utf8')).toBe(newer.conf);
+        const drift = f.run('deploy/check-drift.sh');
+        expect([drift.status, drift.stdout]).toEqual([0, expect.not.stringContaining('mounts/deploy/clamav')]);
+        // Rolled forward again, it is the release's copy once more.
+        f.clearCalls();
+        const forward = f.run('deploy/apply.sh', { CONFIRM: '1' });
+        expect([forward.status, forward.stderr]).toEqual([0, '']);
+        expect(readFileSync(copy, 'utf8')).toBe(newer.conf);
+    });
+
     it('refuses a deploy root inside a git work tree, before writing anything (A-86)', () => {
         const f = macFixture();
         // A root that is a link INTO a checkout is inside it: the walk reads the path as the filesystem has it.

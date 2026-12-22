@@ -261,7 +261,8 @@ heap and Node's own memory is 2,232 MB on the VM (2240m) and 2,104 MB on the Mac
 `web-memory` gate computes this sum from the compose files and fails if either host stops fitting; the room on the Mac
 Mini came from the worker and ClamAV. Owner decision 4 named about 2048m and 1952m, and about 420 MB from the worker and
 ClamAV; keeping the Word reader's bound, as the same decision required, took 192 MB more, so the figures above are
-larger and the owner is asked to confirm them.
+larger and the owner is asked to confirm the web's and the worker's. ClamAV's 2176m needs no confirming: owner decision
+9 accepted it, with the reload that fits inside it.
 
 **What the web container's budget cannot count.** Under `next start`, Next copies the body of every request the proxy
 runs for that is not a GET (every path but the static assets) before the proxy or the route runs, and holds all of it
@@ -474,7 +475,10 @@ The rules every release follows (the launch checklist's `release-procedure` gate
   deploy/apply.sh` (with `DEPLOY_TARGET=mac` on the Mac Mini; the VM apply workflow's `rollback` on the VM, which backs
   up first, with the release it leaves). It is safe exactly when the rules above were kept; otherwise the fix is
   forward. On the Mac Mini there is no backup to fall back on: a migration that destroys data cannot be undone, so
-  **read every migration in a release before applying it**.
+  **read every migration in a release before applying it**. The rollback is run by the checkout's own host script,
+  and a file it binds that the previous release does not ship (`clamd.conf`, rolling back past owner decision 9) is
+  skipped: its copy under `mounts/` is left as it was, the previous release's compose files bind none of it, and the
+  drift check does not report it. The next release that ships it copies it again.
 - **A release is a commit on `main`** with its images published. With no staging, it is checked in CI and on the
   owner's development machine before it is applied.
 
@@ -618,7 +622,7 @@ Mac Mini (off, through a mounted `clamd.conf`; owner decision 9, "Memory").
 | --- | --- | --- | --- |
 | DAST target | the Mac Mini's production; none until staging exists | none | none against production: a scan writes data; run it against a local stack until there is a staging |
 | VM size (later) | 8 vCPU / 32 GB (both stacks); 4 vCPU / 16 GB with staging stopped when idle | none | 8 vCPU, 32 GB, 160 GB SSD: two projects' limits (14,656 MB each) and Caddy's (256 MB) add to 29,568 MB, about 28.9 GB, leaving about 3 GB for the host |
-| The Mac Mini's web, worker and ClamAV caps (decision 4) | the figures decision 4 named (about 1952m for the web, 420 MB from the worker and ClamAV), which do not hold the Word reader's 512 / 768 MB bound; the applied ones | web 2112m, worker 1088m, ClamAV 2176m ("Memory") | confirm the applied figures: the decision's own Word-reader bound needs them |
+| The Mac Mini's web and worker caps (decision 4; ClamAV's 2176m was accepted with decision 9) | the figures decision 4 named (about 1952m for the web, and about 420 MB from the worker and ClamAV together), which do not hold the Word reader's 512 / 768 MB bound; the applied ones | web 2112m, worker 1088m ("Memory") | confirm the applied web and worker figures: the decision's own Word-reader bound needs them |
 | freshclam's test load beside clamd's engine on the Mac Mini | `TestDatabases` on (the image's default: each downloaded database is loaded once in freshclam's own process, in the clamav container, while clamd holds its engine); off, through `FRESHCLAM_CONF_TestDatabases=no` or a mounted `freshclam.conf` (a database that loads badly then reaches clamd untested) | on | read the day's real `memory.peak` after a signature update on the Mac Mini ("Memory"); if it nears 2176m, turn the test load off there |
 | Bounding the uploads that arrive at once | uploads routed outside the proxy's matcher, so Next does not copy their bodies and the admission comes before their first byte (a change to the security proxy and to where five routes live); a connection limit at the edge; neither | neither: each arriving body is bounded at 21 MiB, their number by connections only ("Memory") | route uploads outside the proxy, reviewed as the security change it is |
 | Backup retention (once on) | 14, 35, 90 days off-site | 35 days, which is also the maximum `backup.sh` accepts | 35 (decided, D47): the privacy policy names it |
