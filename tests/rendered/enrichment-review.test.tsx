@@ -441,7 +441,10 @@ describe('a field of a slot’s beat (Phase 3.H, D25 as amended)', () => {
 
         const gone = { ...waiting, slotBeat: { ...waiting.slotBeat!, state: 'GONE' as const } };
         renderReview(review({ fields: [gone], newElements: [] }));
-        expect(within(document.getElementById('proposal-p-cause')!).getByTestId('proposal-waits')).toHaveTextContent('was not created');
+        // GONE is a beat rejected, or accepted and its entry deleted since: the sentence is true of both.
+        expect(within(document.getElementById('proposal-p-cause')!).getByTestId('proposal-waits')).toHaveTextContent(
+            'The new entry this field belongs to was rejected or deleted, so it cannot be accepted. Reject it.',
+        );
         expect(within(document.getElementById('proposal-p-cause')!).getByRole('button', { name: /^Reject/ })).toBeInTheDocument();
     });
 

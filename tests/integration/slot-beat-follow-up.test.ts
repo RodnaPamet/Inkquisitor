@@ -170,6 +170,8 @@ describe('accepting a field of the beat', () => {
         const made = await acceptProposal(at.ctx, at.bookId, at.sessionId, at.beat.id, {});
         await deleteElement(at.ctx, at.bookId, made.elementId!);
         expect((await refusal(acceptProposal(at.ctx, at.bookId, at.sessionId, fields[0].id, { baseVersion: 1 }))).details.reason).toBe('END_GONE');
+        // The review reads it GONE too, as it reads a rejected beat's: its sentence says "rejected or deleted".
+        expect((await getSessionReview(at.ctx, at.bookId, at.sessionId)).fields.find((f) => f.id === fields[0].id)).toMatchObject({ slotBeat: { state: 'GONE' } });
     });
 
     it('an element deleted while the acceptance waits for its lock is END_GONE too, never a 404', async () => {

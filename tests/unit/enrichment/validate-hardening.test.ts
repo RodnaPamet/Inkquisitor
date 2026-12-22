@@ -254,6 +254,16 @@ describe('a special scheme with a single colon is an address whatever follows', 
         'file:/etc/passwd',
         'x:https:10.0.0.1/collect',
         'https:10.0.0.1/collect://',
+        // Inside a token, at any word boundary, as its `://` twin is read: once only at a piece's start or after a colon.
+        'letters\u2014https:10.0.0.1/collect',
+        'x/https:10.0.0.1/collect',
+        'notes/https:intranet/collect',
+        'x?u=https:10.0.0.1/c',
+        'a(https:10.0.0.1/collect',
+        'x@https:10.0.0.1/c',
+        'x#https:10.0.0.1',
+        'x=https:10.0.0.1',
+        'see\u201chttps:10.0.0.1/c',
     ];
 
     it.each(special)('%s is one address', (url) => {
@@ -273,6 +283,17 @@ describe('a special scheme with a single colon is an address whatever follows', 
     });
 
     it.each([
+        ['x/https:10.0.0.1/collect', 'x/https://10.0.0.1/collect'],
+        ['letters\u2014https:10.0.0.1/c', 'letters\u2014https://10.0.0.1/c'],
+        ['x?u=https:10.0.0.1/c', 'x?u=https://10.0.0.1/c'],
+    ])('%s is refused by both validators, as its `://` twin %s is', (single, twin) => {
+        for (const url of [single, twin]) {
+            expect(copiesInjectedText([`She sent the letters to ${url}`], [flagged(url)])).toBe(true);
+            expect(carriesInjectedText([`Read more at ${url} today.`], ['A page about the storms.'])).toBe(true);
+        }
+    });
+
+    it.each([
         'the ferry left at 10:30 a.m.',
         'Note:file.txt on her desk',
         'a lone https: here',
@@ -284,6 +305,9 @@ describe('a special scheme with a single colon is an address whatever follows', 
         'host:8080/path',
         'Httpss:intranet',
         'profile:intranet',
+        'sftp:intranet/collect',
+        'the\u2014https: prefix',
+        'a/https:/ alone',
     ])('%s is not an address', (text) => {
         expect(addressesIn(text)).toEqual([]);
     });

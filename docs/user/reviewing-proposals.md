@@ -12,16 +12,20 @@ Every proposal names the entry and the field it would change, and whether it wou
 Under **Drawn from**, each proposal lists the answers it came from. A proposal must be drawn from your answers: a
 sentence your answers do not support is never proposed, so a proposal never invents.
 
-Proposals come in four groups:
+Proposals come in five groups:
 
 - **Field changes**: values for an entry's fields.
 - **New entries**: characters, places and other things your answers named that the bible does not have yet. Accepting
   one creates the entry. A new plot beat from **What happens between…** is placed between the two beats it was asked
-  about; if the story order has changed since, you choose where it goes.
+  about; if the story order has changed since, you choose where it goes. Further values for such a beat are listed
+  under **Field changes** and wait until you accept the beat; if the beat was rejected, or deleted after you accepted
+  it, they can no longer be accepted, and say so: reject them.
 - **Relation changes**: what a link between two entries holds.
 - **New relations**: links your answers state. A link to a new entry waits until you accept that entry. If a new entry
   it joins was rejected, or deleted after you accepted it, the link can no longer be accepted, and says so: reject it. A
   proposed link to an entry that was already in the bible goes with that entry when you delete it.
+- **Scene cards**: a scene's goal, conflict, outcome and what changed, from **Grill me on this scene**. The scene's own
+  words are never changed.
 
 ## Deciding
 
@@ -29,9 +33,10 @@ Proposals come in four groups:
   shows it.
 - **Edit, then accept** lets you change the wording first; your version is what is saved.
 - **Reject** changes nothing.
-- **Accept all … additions to empty fields** accepts every addition to a field that is still empty, in one step. When two
-  additions that could be accepted together add to the same field, decide them one by one: neither is part of the
-  step. Updates, removals, new entries and anything flagged are always decided one by one.
+- **Accept all … additions to empty fields** accepts every addition to an empty field of an entry already in the bible,
+  in one step. When two additions that could be accepted together add to the same field, decide them one by one:
+  neither is part of the step. Updates, removals, new entries, a new entry's own fields, relation changes, new
+  relations, scene cards and anything flagged are always decided one by one.
 
 If the entry changed after the proposal was made, Inkquisitor says so and shows its value now, so you can decide
 against what the entry says today.

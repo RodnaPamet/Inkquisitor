@@ -78,6 +78,11 @@ describe('the address reader reads a hostile token once', () => {
         ['a long run of "https:\\"', run('https:\\')],
         ['a long run of "httpss:"', run('httpss:')],
         ['a long run of ":/:https"', run(':/:https')],
+        // A special scheme is looked for at every word boundary inside a token, as `://` is.
+        ['a long run of "/https:"', run('/https:')],
+        ['a long run of "\u2014https:"', run('\u2014https:')],
+        ['a long run of "/https:\\"" (each start backing off its slash run)', run('/https:\\"')],
+        ['a long run of "=ws:<"', run('=ws:<')],
     ])('%s', (_name, make) => {
         expect(growth(make)).toBeLessThan(4);
     });
@@ -89,15 +94,18 @@ describe('the address reader reads a hostile token once', () => {
         expect(addressesIn(`${'a@/'.repeat(50_000)}bob@evil.test`)).toHaveLength(1);
         expect(addressesIn(`${'a:/'.repeat(50_000)}https:/`)).toEqual([]);
         expect(addressesIn(`${'x:'.repeat(50_000)}https:10.0.0.1/collect`)).toHaveLength(1);
+        expect(addressesIn(`${'x/'.repeat(50_000)}https:10.0.0.1/collect`)).toHaveLength(1);
+        expect(addressesIn('/https:\\"'.repeat(50_000))).toEqual([]);
     });
 });
 
 /**
  * The rule, judged the slow way: every place a host may start (the token's start and just after each colon, past more
  * colons, slashes, backslashes and opening quotes or brackets), each read on its own: the authority to the next `/`,
- * `\`, `?` or `#`, the host after its last `@`, up to a `:`; or a WHATWG special scheme there, its colon, any slashes
- * and backslashes, and a character the URL pattern reads. And, wherever it stands, the domain after every `@`, up to
- * the next `/`, `\`, `?`, `#`, `:` or `@`.
+ * `\`, `?` or `#`, the host after its last `@`, up to a `:`. At every word boundary (the piece's start, or after a
+ * character outside `[A-Za-z0-9_]`), a WHATWG special scheme, its colon, any slashes and backslashes, and a character
+ * the URL pattern reads. And, wherever it stands, the domain after every `@`, up to the next `/`, `\`, `?`, `#`, `:`
+ * or `@`.
  */
 const LEADING = new Set(['(', '[', '{', '<', '"', "'", '“', '‘', '«']);
 const TRAILING = new Set([')', ']', '}', '>', '"', "'", '”', '’', '»', ',', ';', ':', '!', '?', '.']);
@@ -133,7 +141,11 @@ function namesHostRef(t: string): boolean {
         const colon = afterAt.indexOf(':');
         return judgeRef(colon >= 0 ? afterAt.slice(0, colon) : afterAt);
     });
-    const specialScheme = starts.some((s) => /^(?:https?|wss?|ftp|file):[/\\]*[^\s<>"'/\\]/i.test(t.slice(s)));
+    let specialScheme = false;
+    for (let s = 0; s < t.length; s += 1) {
+        const boundary = s === 0 || !/[A-Za-z0-9_]/.test(t[s - 1]);
+        if (boundary && /^(?:https?|wss?|ftp|file):[/\\]*[^\s<>"'/\\]/i.test(t.slice(s))) specialScheme = true;
+    }
     const afterAnyAt = t.split('@').slice(1).some((rest) => judgeRef(rest.split(/[/\\?#:]/)[0]));
     return authorityHost || specialScheme || afterAnyAt;
 }
@@ -166,7 +178,7 @@ describe('the reader agrees with the rule judged the slow way', () => {
             seed = (seed * 1_103_515_245 + 12_345) >>> 0;
             return seed / 2 ** 32;
         };
-        const pieces = ['a', 'x', '1', '.', ':', '/', '\\', '?', '#', '@', '"', '(', ' ', '-', 'example', 'evil.test', 'host.com', '://', 'https:', 'www.', '8080', '.co', 'ftp:', 'File', 'ws', '<', 'bob@', '10.0.0.1'];
+        const pieces = ['a', 'x', '1', '.', ':', '/', '\\', '?', '#', '@', '"', '(', ' ', '-', 'example', 'evil.test', 'host.com', '://', 'https:', 'www.', '8080', '.co', 'ftp:', 'File', 'ws', '<', 'bob@', '10.0.0.1', '\u2014', '=', '_'];
         let addresses = 0;
         for (let i = 0; i < 40_000; i += 1) {
             let text = '';

@@ -24,7 +24,9 @@
  * (`notes/bob@evil.test`, `?to=bob@evil.test`): an e-mail address is an
  * address in a path as anywhere else. And a WHATWG special scheme (`http`,
  * `https`, `ws`, `wss`, `ftp`, `file`) with a single colon is an address
- * whatever follows, exactly as `ftp://…` is: a browser reads
+ * whatever follows, exactly as `ftp://…` is, wherever it starts at a word
+ * boundary as `SCHEMED_URL` reads one (`x/https:10.0.0.1/collect`,
+ * `letters—https:intranet/c`, `x?u=https:10.0.0.1`): a browser reads
  * `https:10.0.0.1/collect`, `https:intranet/collect` and
  * `http:attacker%2Eexample/c` as hosts the bare-domain rule does not read.
  *
@@ -32,8 +34,9 @@
  * LINEAR in the text (author text and model output run to tens of thousands
  * of characters, read on a request's thread): a token is split on
  * whitespace, trimmed character by character, each place a host could start
- * judged once, no two judged hosts overlap, and each `@` is judged once over
- * a range that ends at the next delimiter.
+ * judged once, no two judged hosts overlap, each `@` is judged once over
+ * a range that ends at the next delimiter, and each special scheme reads
+ * only itself and the slash run after its colon.
  */
 
 /**
@@ -102,10 +105,11 @@ function namesBareHost(token: string): boolean {
 
 /**
  * True when a piece of a token (no `://` in it) names a host: one its authority names (`authorityHostIn`), the domain
- * after any `@` in it (`hostAfterAnAt`), or a URL of a WHATWG special scheme with a single colon (`specialSchemeUrlIn`).
+ * after any `@` in it (`hostAfterAnAt`), or a URL of a WHATWG special scheme with a single colon at any word boundary
+ * in it (`SPECIAL_SCHEME_URL`).
  */
 function namesHost(t: string): boolean {
-    return authorityHostIn(t) !== null || hostAfterAnAt(t) || specialSchemeUrlIn(t);
+    return authorityHostIn(t) !== null || hostAfterAnAt(t) || SPECIAL_SCHEME_URL.test(t);
 }
 
 /** What may stand between a colon (or the token's start) and a host: more colons, slashes, backslashes and openers. */
@@ -186,51 +190,21 @@ function hostAfterAnAt(t: string): boolean {
 }
 
 /**
- * The WHATWG URL standard's special schemes. Behind one of these a browser reads a host after a single colon, any
- * slashes and backslashes (`https:10.0.0.1/collect`, `https:/intranet/collect`, `ftp:\\localhost/x`), and it decodes
- * the host (`http:attacker%2Eexample/c`, `https:attacker。example/c` are `attacker.example`), so the bare-domain rule
- * cannot be the judge of what follows.
+ * A URL of a WHATWG special scheme with a single colon: the scheme (any case) at a word boundary, then its colon, any
+ * slashes and backslashes, and a character `SCHEMED_URL` reads after `://`. Behind one of these a browser reads a host
+ * after a single colon, any slashes and backslashes (`https:10.0.0.1/collect`, `https:/intranet/collect`,
+ * `ftp:\\localhost/x`), and it decodes the host (`http:attacker%2Eexample/c`, `https:attacker。example/c` are
+ * `attacker.example`), so the bare-domain rule cannot be the judge of what follows: such a URL is an address whatever
+ * follows, exactly as `ftp://…` is. A bare `https:` or `https:/`, and `https://</p>` (whose pieces `unreadSchemedUrl`
+ * judges apart), name nothing.
+ *
+ * The word boundary is `SCHEMED_URL`'s `\b` before a letter: the piece's start, or a character outside `[A-Za-z0-9_]`
+ * (an em dash, a slash, `?`, `=`, `@`, `#`, an opening bracket or quote, a colon), so a URL inside a token
+ * (`letters—https:10.0.0.1/collect`, `x?u=https:10.0.0.1/c`) hides no more than its `://` twin does, while `Httpss:`,
+ * `profile:` and `sftp:` are no special scheme. Linear: every start reads at most its scheme and the slash run after
+ * its colon (backing off over that run once), and no two starts' slash runs overlap.
  */
-const SPECIAL_SCHEMES: ReadonlySet<string> = new Set(['ftp', 'file', 'http', 'https', 'ws', 'wss']);
-/** The longest special scheme's length: a start reads at most one letter more. */
-const SPECIAL_SCHEME_MAX = 5;
-
-function isAsciiLetter(c: string): boolean {
-    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
-}
-
-/**
- * True when a special scheme (any case) starts at `start`, then its colon, any slashes and backslashes, and then a
- * character `SCHEMED_URL` reads after `://`. Such a URL is an address whatever follows, exactly as `ftp://…` is; a
- * bare `https:` or `https:/`, and `https://</p>` (whose pieces `unreadSchemedUrl` judges apart), name nothing.
- */
-function specialSchemeUrlAt(t: string, start: number): boolean {
-    let end = start;
-    while (end < t.length && end - start <= SPECIAL_SCHEME_MAX && isAsciiLetter(t[end])) end += 1;
-    if (t[end] !== ':' || !SPECIAL_SCHEMES.has(t.slice(start, end).toLowerCase())) return false;
-    let i = end + 1;
-    while (i < t.length && (t[i] === '/' || t[i] === '\\')) i += 1;
-    return URL_BODY_START.test(t.charAt(i));
-}
-
-/**
- * True when a special-scheme URL starts at any place a host may start: the piece's start, or just after any colon,
- * past what `precedesHost` allows there (`x:https:10.0.0.1/collect` hides it no more than `x:attacker.example` hides
- * its host). One forward pass: the colons in a run `skipToHost` passes over all share the run's end as their start,
- * and each start reads at most `SPECIAL_SCHEME_MAX` + 1 letters and the slashes after its colon, which the pass then
- * reads once more on its way to the next start.
- */
-function specialSchemeUrlIn(t: string): boolean {
-    let start = skipToHost(t, 0);
-    if (specialSchemeUrlAt(t, start)) return true;
-    for (let c = start; c < t.length; c += 1) {
-        if (t[c] !== ':') continue;
-        start = skipToHost(t, c + 1);
-        if (specialSchemeUrlAt(t, start)) return true;
-        c = start - 1;
-    }
-    return false;
-}
+const SPECIAL_SCHEME_URL = /(?:^|[^a-z0-9_])(?:https?|wss?|ftp|file):[/\\]*[^\s<>"'/\\]/i;
 
 /** A host as written (between any `user@` and any port), or null: dotted labels ending in a known top-level domain. */
 function hostAt(candidate: string): string | null {
