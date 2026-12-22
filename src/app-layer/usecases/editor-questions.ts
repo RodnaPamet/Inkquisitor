@@ -195,22 +195,37 @@ export async function queueEditorQuestion(ctx: WorkspaceRequestContext, bookId: 
     });
 }
 
+/** Somebody else's question, found inside the transaction: thrown out of it, and recorded and refused after it. */
+class NotOwnEditorQuestion extends Error {
+    constructor() {
+        super('not own editor question');
+        this.name = 'NotOwnEditorQuestion';
+    }
+}
+
 export async function withdrawEditorQuestion(ctx: WorkspaceRequestContext, bookId: string, sessionId: string, id: string): Promise<{ id: string; status: string }> {
     await assertPermission(ctx, 'bible.view');
     await mayReadQueue(ctx);
-    return runInWorkspaceContext(ctx, async (db) => {
-        await requireWritableBook(db, ctx, bookId);
-        await InterviewSessionRepository.lock(db, sessionId);
-        const session = await requireSession(db, ctx, bookId, sessionId);
-        const row = await EditorQuestionRepository.find(db, ctx.workspaceId, sessionId, id);
-        if (!row) throw new NotFoundError('Question not found.');
-        // Its writer withdraws it; so may the interview's author. Another collaborator may not, even one who edits.
-        if (row.askedById !== ctx.userId && !isSessionAuthor(ctx, session)) return denyPermission(ctx, 'bible.edit', {}, { site: 'editor-question-withdraw' });
-        if (row.status !== 'QUEUED') throw new ConflictError('That question is no longer queued.', { reason: 'EDITOR_QUESTION_NOT_QUEUED', status: row.status });
-        await EditorQuestionRepository.settle(db, ctx.workspaceId, id, 'WITHDRAWN', new Date());
-        await logEvent(ctx, { action: 'EDITOR_QUESTION_WITHDRAWN', entityType: 'EditorQuestion', entityId: id, details: { sessionId } }, { db });
-        return { id, status: 'WITHDRAWN' };
-    });
+    try {
+        return await runInWorkspaceContext(ctx, async (db) => {
+            await requireWritableBook(db, ctx, bookId);
+            await InterviewSessionRepository.lock(db, sessionId);
+            const session = await requireSession(db, ctx, bookId, sessionId);
+            const row = await EditorQuestionRepository.find(db, ctx.workspaceId, sessionId, id);
+            if (!row) throw new NotFoundError('Question not found.');
+            // Its writer withdraws it; so may the interview's author. Another collaborator may not, even one who edits.
+            if (row.askedById !== ctx.userId && !isSessionAuthor(ctx, session)) throw new NotOwnEditorQuestion();
+            if (row.status !== 'QUEUED') throw new ConflictError('That question is no longer queued.', { reason: 'EDITOR_QUESTION_NOT_QUEUED', status: row.status });
+            await EditorQuestionRepository.settle(db, ctx.workspaceId, id, 'WITHDRAWN', new Date());
+            await logEvent(ctx, { action: 'EDITOR_QUESTION_WITHDRAWN', entityType: 'EditorQuestion', entityId: id, details: { sessionId } }, { db });
+            return { id, status: 'WITHDRAWN' };
+        });
+    } catch (err) {
+        // The audit's A-120: the refusal is recorded once the transaction has rolled back (and let the session's lock
+        // go). The AUTHZ_DENIED row's own transaction must never wait for a second connection while this one is held.
+        if (err instanceof NotOwnEditorQuestion) return denyPermission(ctx, 'bible.edit', {}, { site: 'editor-question-withdraw' });
+        throw err;
+    }
 }
 
 /**

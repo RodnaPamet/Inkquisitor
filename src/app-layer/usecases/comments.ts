@@ -17,7 +17,17 @@
  * WRITABILITY (the 7.1 review, #97): every comment write runs through the book's writability seam, so a book
  * read-only on the plan and the read-only sample book take no comment (conservative; an owner question). Reads stay.
  *
- * Every list is bounded and says when it was cut (`truncated`). Audit rows carry ids and codes only.
+ * Every list is bounded and says when it was cut (`truncated`): a thread shows its NEWEST `COMMENTS_PER_THREAD_MAX`
+ * comments, read per thread (`CommentRepository.listComments`), so no thread's length takes another's comments away
+ * and a reply just posted is always shown. Audit rows carry ids and codes only.
+ *
+ * A REPLY AND A DELETION ARE SERIALISED ON THE THREAD'S ROW (the audit's A-8): `addComment` locks it before it writes
+ * the reply and `deleteComment` before it deletes the comment, so the last comment's deletion never takes a reply
+ * committed at the same moment with the thread, and a reply to a thread just deleted is a 404, never a 500.
+ *
+ * A DENIAL IS RECORDED AFTER THE TRANSACTION (A-120): the AUTHZ_DENIED row is written in a transaction of its own,
+ * which would wait for a second pooled connection while the usecase's held the first. So a refusal found inside the
+ * transaction is thrown out of it (`NotOwnComment`) and recorded once it has rolled back, as `members.ts` does.
  */
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { logEvent } from '@/app-layer/events/audit';
@@ -80,16 +90,23 @@ function commentView(ctx: WorkspaceRequestContext, c: CommentRow): CommentView {
 }
 
 async function threadViews(db: PrismaTx, ctx: WorkspaceRequestContext, threads: readonly ThreadRow[]): Promise<ThreadView[]> {
+    // Each thread's newest COMMENTS_PER_THREAD_MAX + 1, read per thread, oldest first: one more than is shown says the
+    // thread was cut, and the one left out is its oldest ("Only the newest are shown").
     const comments = await CommentRepository.listComments(
         db,
         ctx.workspaceId,
         threads.map((t) => t.id),
-        threads.length * (COMMENTS_PER_THREAD_MAX + 1),
+        COMMENTS_PER_THREAD_MAX + 1,
     );
     const byThread = new Map<string, CommentRow[]>();
-    for (const c of comments) byThread.set(c.threadId, [...(byThread.get(c.threadId) ?? []), c]);
+    for (const c of comments) {
+        const list = byThread.get(c.threadId);
+        if (list) list.push(c);
+        else byThread.set(c.threadId, [c]);
+    }
     return threads.map((t) => {
-        const all = byThread.get(t.id) ?? [];
+        const read = byThread.get(t.id) ?? [];
+        const cut = read.length > COMMENTS_PER_THREAD_MAX;
         return {
             id: t.id,
             subject: subjectOf(t),
@@ -97,8 +114,8 @@ async function threadViews(db: PrismaTx, ctx: WorkspaceRequestContext, threads: 
             createdAt: t.createdAt.toISOString(),
             lastActivityAt: t.lastActivityAt.toISOString(),
             commentCount: t._count.comments,
-            comments: all.slice(0, COMMENTS_PER_THREAD_MAX).map((c) => commentView(ctx, c)),
-            truncated: t._count.comments > COMMENTS_PER_THREAD_MAX,
+            comments: (cut ? read.slice(read.length - COMMENTS_PER_THREAD_MAX) : read).map((c) => commentView(ctx, c)),
+            truncated: cut,
         };
     });
 }
@@ -160,6 +177,9 @@ export async function addComment(ctx: WorkspaceRequestContext, bookId: string, t
     const reach = await readBookReach(ctx.workspaceId, bookId);
     return runInWorkspaceContext(ctx, async (db) => {
         await requireWritableBook(db, ctx, bookId);
+        // A-8: the thread's row first, so a concurrent deletion of its last comment either sees this reply or has already
+        // taken the thread (then this is the 404 below, never a foreign-key failure).
+        if (!(await CommentRepository.lockThreadForReply(db, ctx.workspaceId, bookId, threadId))) throw new NotFoundError('Thread not found.');
         const thread = await requireThread(db, ctx, bookId, threadId);
         const comment = await CommentRepository.createComment(db, { workspaceId: ctx.workspaceId, bookId, threadId, authorId: ctx.userId, body });
         await CommentRepository.touchThread(db, ctx.workspaceId, threadId, new Date(), thread.resolvedAt !== null);
@@ -169,19 +189,41 @@ export async function addComment(ctx: WorkspaceRequestContext, bookId: string, t
     });
 }
 
+/** Someone else's comment, found inside the transaction: thrown out of it, and recorded and refused after it (A-120). */
+class NotOwnComment extends Error {
+    constructor() {
+        super('not own comment');
+        this.name = 'NotOwnComment';
+    }
+}
+
 async function requireOwnComment(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, commentId: string) {
     const comment = await CommentRepository.findComment(db, ctx.workspaceId, bookId, commentId);
     if (!comment) throw new NotFoundError('Comment not found.');
     await requireThread(db, ctx, bookId, comment.threadId);
     // Only its writer edits or deletes a comment; a resolve is how anyone else closes a thread.
-    if (comment.authorId !== ctx.userId) return denyPermission(ctx, 'comments.write', {}, { site: 'own-comment' });
+    if (comment.authorId !== ctx.userId) throw new NotOwnComment();
     return comment;
+}
+
+/**
+ * A write to one's own comment, in a workspace transaction. A comment that is someone else's rolls the transaction back
+ * and is THEN recorded and refused (the audited 403): the AUTHZ_DENIED row's own transaction must never wait for a
+ * second connection while this one holds the first (A-120).
+ */
+async function asCommentWriter<T>(ctx: WorkspaceRequestContext, fn: (db: PrismaTx) => Promise<T>): Promise<T> {
+    try {
+        return await runInWorkspaceContext(ctx, fn);
+    } catch (err) {
+        if (err instanceof NotOwnComment) return denyPermission(ctx, 'comments.write', {}, { site: 'own-comment' });
+        throw err;
+    }
 }
 
 export async function editComment(ctx: WorkspaceRequestContext, bookId: string, commentId: string, rawBody: string): Promise<{ id: string }> {
     await assertPermission(ctx, 'comments.write');
     const body = storedBody(rawBody);
-    return runInWorkspaceContext(ctx, async (db) => {
+    return asCommentWriter(ctx, async (db) => {
         await requireWritableBook(db, ctx, bookId);
         const comment = await requireOwnComment(db, ctx, bookId, commentId);
         await CommentRepository.updateComment(db, ctx.workspaceId, commentId, body, new Date());
@@ -193,9 +235,12 @@ export async function editComment(ctx: WorkspaceRequestContext, bookId: string, 
 /** Delete one's own comment; a thread left with none goes with it. */
 export async function deleteComment(ctx: WorkspaceRequestContext, bookId: string, commentId: string): Promise<{ id: string; threadDeleted: boolean }> {
     await assertPermission(ctx, 'comments.write');
-    return runInWorkspaceContext(ctx, async (db) => {
+    return asCommentWriter(ctx, async (db) => {
         await requireWritableBook(db, ctx, bookId);
         const comment = await requireOwnComment(db, ctx, bookId, commentId);
+        // A-8: the thread's row before the comment's (a reply locks it first too, and a subject's cascade takes the
+        // thread before its comments), so a reply being written commits before the emptiness count below, which sees it.
+        if (!(await CommentRepository.lockThreadForDelete(db, ctx.workspaceId, comment.threadId))) throw new NotFoundError('Comment not found.');
         await CommentRepository.deleteComment(db, ctx.workspaceId, commentId);
         const threadDeleted = await CommentRepository.deleteThreadIfEmpty(db, ctx.workspaceId, comment.threadId);
         await logEvent(ctx, { action: 'COMMENT_DELETED', entityType: 'Comment', entityId: commentId, details: { bookId, threadId: comment.threadId, threadDeleted } }, { db });
