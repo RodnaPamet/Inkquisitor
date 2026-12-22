@@ -14,7 +14,11 @@
  *      See src/lib/rate-limit/edge-tier.ts for why every spelling is judged.
  *      Charged BEFORE the gate, so a request the gate refuses has still spent
  *      its budget: probing slugs, or spelling a sign-in so that one of its
- *      spellings names a workspace, is counted like any other request.
+ *      spellings names a workspace, is counted like any other request. The
+ *      read tier keys a workspace only when the session's claim admits it
+ *      (audit A-78): any other request is charged to its address's
+ *      no-workspace bucket, so a slug the caller chooses can neither grow the
+ *      tier's store nor buy a fresh budget.
  *      Workspace PAGES are not charged: the read tier budgets API reads. The
  *      client address every tier keys on is the X-Forwarded-For entry
  *      `TRUSTED_PROXY_HOPS` from the right (src/lib/http/client-ip.ts).
@@ -143,16 +147,19 @@ export async function proxy(req: NextRequest): Promise<NextResponse> {
     const token = gate || api || entry ? await readToken(req) : null;
     const userId = typeof token?.userId === 'string' ? token.userId : null;
 
+    const access = gate && userId ? checkWorkspaceAccess(gate.slugs, token?.memberships, token?.membershipsTruncated === true) : null;
+
     if (api) {
-        const tier = classifyEdgeRequest(req.method, pathname);
+        const classified = classifyEdgeRequest(req.method, pathname);
+        // A-78: a workspace's own read budget only once the claim admits the slug; otherwise the address's `none`.
+        const tier = classified.kind === 'read' && access !== 'allow' ? { ...classified, workspaceSlug: null } : classified;
         const verdict = await enforceEdgeRateLimit(req, tier, { userId, requestId });
         if (!verdict.ok) return stamp(verdict.response, s);
     }
 
     if (gate) {
         if (!userId) return refuse(gate.kind, 401, req, s);
-        const verdict = checkWorkspaceAccess(gate.slugs, token?.memberships, token?.membershipsTruncated === true);
-        if (verdict !== 'allow') return refuse(gate.kind, 403, req, s);
+        if (access !== 'allow') return refuse(gate.kind, 403, req, s);
     }
 
     const headers = new Headers(req.headers);

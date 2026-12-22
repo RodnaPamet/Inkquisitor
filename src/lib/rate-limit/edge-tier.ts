@@ -174,15 +174,24 @@ export function isCanonicalProbe(rawPathname: string, probe: string): boolean {
 }
 
 /**
+ * The shape every stored workspace slug has (`slugify` in the sign-up usecase: lower-case ASCII letters, digits and
+ * hyphens, at most 40). A segment of any other shape names no workspace (audit A-78): unbounded, it made each request
+ * a new, arbitrarily long key in the read tier's store.
+ */
+export const WORKSPACE_SLUG_SHAPE = /^[a-z0-9-]{1,40}$/;
+
+/**
  * The workspace slug of an `/api/w/<slug>/…` request, read the way a
  * `/api/w/[slug]` route reads its param: from the decoded RAW segments, so a
  * `%2F..%2F` inside a later segment cannot move it. Lowercased, so
- * `/api/w/A/…` and `/api/w/%61/…` spend workspace `a`'s budget.
+ * `/api/w/A/…` and `/api/w/%61/…` spend workspace `a`'s budget. Null when the
+ * segment cannot be a slug (`WORKSPACE_SLUG_SHAPE`).
  */
 export function workspaceSlugOf(segments: readonly string[]): string | null {
     const [api, w, slug] = segments;
     if (api?.toLowerCase() !== 'api' || w?.toLowerCase() !== 'w' || !slug) return null;
-    return slug.toLowerCase();
+    const lowered = slug.toLowerCase();
+    return WORKSPACE_SLUG_SHAPE.test(lowered) ? lowered : null;
 }
 
 /** The tier a request is charged to. Total: every method and path has one. */

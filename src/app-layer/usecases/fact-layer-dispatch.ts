@@ -177,8 +177,16 @@ function valueText(value: FieldValue): string {
     return typeof value === 'number' ? '' : plainBlock(value);
 }
 
-function clip(text: string): string {
-    return text.length > EMBED_TEXT_MAX_CHARS ? text.slice(0, EMBED_TEXT_MAX_CHARS) : text;
+/**
+ * A row's text as it is embedded and hashed: at most `EMBED_TEXT_MAX_CHARS` code units, never ending in half a
+ * surrogate pair (audit A-70: a cut through an emoji left a lone high surrogate, which TEI's JSON parser refuses, and
+ * the refusal failed every task sharing the batch). The embedding backfill hashes the same text (A-68).
+ */
+export function clipEmbedText(text: string): string {
+    if (text.length <= EMBED_TEXT_MAX_CHARS) return text;
+    const cut = text.slice(0, EMBED_TEXT_MAX_CHARS);
+    const last = cut.charCodeAt(cut.length - 1);
+    return last >= 0xd800 && last <= 0xdbff ? cut.slice(0, -1) : cut;
 }
 
 /**
@@ -227,7 +235,7 @@ export async function embedWorkspaceTasks(workspaceId: string, provider: Embeddi
         return { seen: tasks.length, embedded: 0, dropped: gone.length, failed: 0 };
     }
     if (!provider) return failedOut('NO_PROVIDER');
-    const texts = live.map((t) => clip(items.get(`${t.sourceModel}:${t.sourceId}`)!.text));
+    const texts = live.map((t) => clipEmbedText(items.get(`${t.sourceModel}:${t.sourceId}`)!.text));
     const embedded = await provider.embed(texts, { inputType: 'passage' });
     if (!embedded.ok) {
         logger.warn('facts.embedding_failed', { component: 'facts', workspaceId, reason: embedded.reason, count: texts.length });

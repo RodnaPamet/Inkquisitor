@@ -30,6 +30,7 @@ import {
     VectorStoreError,
     type RebuildOutcome,
     type RevisionCount,
+    type SourceHash,
     type StoredVectorKey,
     type UpsertOutcome,
     type VectorMatch,
@@ -173,6 +174,15 @@ export function createInProcessVectorStore(): VectorStoreBackend {
             return [...new Set([...rows.values()].filter((r) => r.embeddingRevision === embeddingRevision && r.sourceModel === sourceModel && wanted.has(r.sourceId)).map((r) => r.sourceId))];
         },
 
+        async presentSourceHashes(_db, workspaceId, embeddingRevision, sourceModel, sourceIds): Promise<SourceHash[]> {
+            const rows = workspaces.get(workspaceId);
+            if (!rows) return [];
+            const wanted = new Set(sourceIds);
+            return [...rows.values()]
+                .filter((r) => r.embeddingRevision === embeddingRevision && r.sourceModel === sourceModel && r.chunkIndex === 0 && wanted.has(r.sourceId))
+                .map((r) => ({ sourceId: r.sourceId, contentHash: r.contentHash }));
+        },
+
         async listSourceKeys(_db, workspaceId, embeddingRevision, sourceModel, sourceId, limit): Promise<StoredVectorKey[]> {
             const rows = workspaces.get(workspaceId);
             if (!rows) return [];
@@ -207,16 +217,18 @@ export function createInProcessVectorStore(): VectorStoreBackend {
             return [...counts.values()].sort((a, b) => (a.embeddingRevision < b.embeddingRevision ? -1 : a.embeddingRevision > b.embeddingRevision ? 1 : a.sourceModel < b.sourceModel ? -1 : a.sourceModel > b.sourceModel ? 1 : 0));
         },
 
-        async deleteRevision(_db, workspaceId, embeddingRevision, keep) {
+        async deleteRevision(_db, workspaceId, embeddingRevision, keep, rebuiltElsewhere) {
             const rows = workspaces.get(workspaceId);
             if (!rows) return { deleted: 0, remaining: 0 };
             const kept = new Set<string>();
             for (const row of rows.values()) if (row.embeddingRevision === keep) kept.add(`${row.sourceModel}\u0000${row.sourceId}\u0000${row.chunkIndex}`);
+            const elsewhere = new Set(rebuiltElsewhere?.bookIds ?? []);
             let deleted = 0;
             let remaining = 0;
             for (const [key, row] of rows) {
                 if (row.embeddingRevision !== embeddingRevision) continue;
-                if (kept.has(`${row.sourceModel}\u0000${row.sourceId}\u0000${row.chunkIndex}`)) {
+                const rebuilt = rebuiltElsewhere !== undefined && row.sourceModel === rebuiltElsewhere.sourceModel && row.bookId !== null && elsewhere.has(row.bookId);
+                if (rebuilt || kept.has(`${row.sourceModel}\u0000${row.sourceId}\u0000${row.chunkIndex}`)) {
                     rows.delete(key);
                     deleted++;
                 } else {

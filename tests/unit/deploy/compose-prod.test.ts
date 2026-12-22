@@ -12,6 +12,7 @@ import * as path from 'node:path';
 import { parse } from 'yaml';
 import { EXPORT_MAX_BYTES } from '@/lib/export/options';
 import { PRODUCTION_EMBEDDING } from '@/lib/launch/checklist';
+import { SHUTDOWN_HTTP_DRAIN_MS, SHUTDOWN_TOTAL_CEILING_MS } from '@/lib/observability/shutdown-budget';
 import { REPO_ROOT } from '../../helpers/repo-files';
 
 const FILE = path.join(REPO_ROOT, 'deploy/docker-compose.prod.yml');
@@ -33,6 +34,7 @@ interface Service {
     logging?: { driver: string; options: Record<string, string> };
     mem_limit?: string;
     networks?: unknown;
+    stop_grace_period?: string;
 }
 const doc = parse(text, { merge: true }) as { name: string; services: Record<string, Service>; networks: Record<string, unknown>; volumes: Record<string, unknown> };
 const services = doc.services;
@@ -45,6 +47,20 @@ describe('the production compose file', () => {
         expect(doc.name).toBe('inkquisitor-${DEPLOY_ENVIRONMENT:?DEPLOY_ENVIRONMENT is required (production or staging); deploy/apply.sh sets it}');
         expect(Object.keys(services).sort()).toEqual(['caddy', 'clamav', 'exporter', 'migrate', 'pgbouncer', 'postgres', 'redis', 'tei', 'web', 'worker']);
         expect(code).not.toMatch(/watchtower|ouroboros|diun/i);
+    });
+
+    it('the app containers get a stop grace their shutdown fits in, not Docker’s 10 s (audit A-80)', () => {
+        const seconds = (v: string | undefined) => {
+            const m = /^(\d+)s$/.exec(v ?? '');
+            if (!m) throw new Error(`a stop_grace_period in seconds: ${v}`);
+            return Number(m[1]);
+        };
+        // The web tier: Next's HTTP drain, then every shutdown stage, with two seconds to spare.
+        expect(seconds(services.web.stop_grace_period)).toBeGreaterThanOrEqual((SHUTDOWN_HTTP_DRAIN_MS + SHUTDOWN_TOTAL_CEILING_MS) / 1000 + 2);
+        // The worker and the exporter wait for the job in hand to reach its next step after the abort.
+        for (const name of ['worker', 'exporter']) expect([name, seconds(services[name].stop_grace_period)]).toEqual([name, expect.any(Number)]);
+        expect(seconds(services.worker.stop_grace_period)).toBeGreaterThanOrEqual(seconds(services.web.stop_grace_period));
+        expect(seconds(services.exporter.stop_grace_period)).toBeGreaterThanOrEqual(seconds(services.web.stop_grace_period));
     });
 
     it('every secret is a `:?` reference: never inlined, never defaulted', () => {

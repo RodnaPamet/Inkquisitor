@@ -158,6 +158,58 @@ describe('bounds are refused before anything is sent', () => {
 
 });
 
+describe('a batch whose body passes the cap is sent in parts (audit A-66)', () => {
+    /** Answer each POST with one vector per input, the vector naming the input's position in the whole call. */
+    function answerEachPart() {
+        let offset = 0;
+        mockFetch.mockImplementation(async (_url, init) => {
+            const input = (JSON.parse(String(init?.body)) as { input: string[] }).input;
+            const data = input.map((_, index) => ({ index, embedding: [offset + index, 0, 0] }));
+            offset += input.length;
+            return json(embeddings(data));
+        });
+    }
+
+    it('64 passages of 8,000 Japanese characters embed through several requests, each under the cap, in input order', async () => {
+        answerEachPart();
+        const texts = Array.from({ length: 64 }, (_, i) => `${i}`.padEnd(8_000, '物'));
+        const out = await embedder().embed(texts, { inputType: 'passage' });
+        expect(out.ok).toBe(true);
+        const posts = mockFetch.mock.calls.filter(([, init]) => init?.method === 'POST');
+        expect(posts.length).toBeGreaterThan(1);
+        for (const [, init] of posts) expect(Buffer.byteLength(String(init?.body), 'utf8')).toBeLessThanOrEqual(1024 * 1024);
+        const sent = posts.flatMap((_, i) => sentBody(i).input as string[]);
+        expect(sent).toEqual(texts.map((t) => `passage: ${t}`));
+        if (out.ok) expect(out.vectors.map((v) => v[0])).toEqual(texts.map((_, i) => i));
+        // One call is one request on the metric, whatever its parts.
+        expect(mockRecord).toHaveBeenCalledTimes(1);
+    });
+
+    it('a part that fails fails the call whole: no vectors, the part’s reason', async () => {
+        let calls = 0;
+        mockFetch.mockImplementation(async (_url, init) => {
+            calls++;
+            if (calls === 2) return new Response('busy', { status: 503 });
+            const input = (JSON.parse(String(init?.body)) as { input: string[] }).input;
+            return json(embeddings(input.map((_, index) => ({ index, embedding: [1, 0, 0] }))));
+        });
+        const out = await embedder().embed(Array.from({ length: 64 }, () => '語'.repeat(8_000)), { inputType: 'passage' });
+        expect(out).toEqual({ ok: false, reason: 'HTTP_STATUS', status: 503 });
+    });
+
+    it('a lone surrogate (a cut through an emoji, A-70) is sent well-formed, so it cannot fail its batch', async () => {
+        answerEachPart();
+        const cut = `${'a'.repeat(7_999)}😀`.slice(0, 8_000);
+        expect(cut.isWellFormed()).toBe(false);
+        const out = await embedder().embed([cut, 'beside it'], { inputType: 'passage' });
+        expect(out.ok).toBe(true);
+        const body = String(mockFetch.mock.calls[0][1]?.body);
+        expect(body.isWellFormed()).toBe(true);
+        expect(body).not.toMatch(/\\ud83d/i);
+        expect((sentBody().input as string[])[0]).toBe(`passage: ${'a'.repeat(7_999)}\uFFFD`);
+    });
+});
+
 describe('transport failures degrade to a named reason, never a throw', () => {
     it('a non-2xx status carries the status', async () => {
         mockFetch.mockResolvedValue(new Response('busy', { status: 503 }));

@@ -320,7 +320,9 @@ function registerDefaultExecutors(): void {
         const startMs = performance.now();
         return runJob('research-run', async () => {
             const { executeResearchRun } = await import('@/app-layer/usecases/research-run');
-            const r = await executeResearchRun(payload);
+            const { jobShutdownSignal } = await import('./shutdown-signal');
+            // A-33: the worker's shutdown aborts the run's in-flight request, which settles its cost (FAILED ABORTED).
+            const r = await executeResearchRun(payload, { signal: jobShutdownSignal() });
             return {
                 ...emptyResult('research-run', startedAt, startMs),
                 itemsScanned: 1,

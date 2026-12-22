@@ -91,7 +91,14 @@ export interface SmtpConfig {
  * verification stays on. The one exception is a LOOPBACK host outside
  * production — a local mail catcher, which speaks plain SMTP and never leaves
  * the machine.
+ *
+ * Every wait has a deadline (audit A-110): nodemailer's own are two minutes to connect and ten of socket silence, and a
+ * send is awaited inside an OWNER's invitation request and on a worker slot, so a mail server that drops the port or
+ * stalls mid-message held them that long. A timeout rejects the send like any failure (the invitation answers
+ * `emailed: false`, a lifecycle email settles FAILED).
  */
+export const SMTP_DEADLINES = Object.freeze({ connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 30_000, dnsTimeout: 10_000 });
+
 export function smtpTransportOptions(config: SmtpConfig, nodeEnv: string = env.NODE_ENV) {
     const implicitTls = config.port === 465;
     const localCatcher = nodeEnv !== 'production' && LOOPBACK_HOSTS.has(config.host.toLowerCase());
@@ -101,6 +108,7 @@ export function smtpTransportOptions(config: SmtpConfig, nodeEnv: string = env.N
         secure: implicitTls,
         requireTLS: !implicitTls && !localCatcher,
         tls: { rejectUnauthorized: true, minVersion: 'TLSv1.2' as const },
+        ...SMTP_DEADLINES,
         ...(config.user && config.pass ? { auth: { user: config.user, pass: config.pass } } : {}),
     };
 }

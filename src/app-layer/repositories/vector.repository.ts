@@ -88,7 +88,9 @@ import {
     type InWorkspace,
     type RebuildOutcome,
     type RevisionCount,
+    type RebuiltElsewhere,
     type RevisionRetirement,
+    type SourceHash,
     type StoredVectorKey,
     type UpsertOutcome,
     type VectorDb,
@@ -102,8 +104,10 @@ export { MAX_LIST_KEYS, MAX_SEARCH_K, MAX_UPSERT_BATCH, VectorStoreError };
 export type {
     InWorkspace,
     RebuildOutcome,
+    RebuiltElsewhere,
     RevisionCount,
     RevisionRetirement,
+    SourceHash,
     StoredVectorKey,
     UpsertOutcome,
     VectorDb,
@@ -272,6 +276,8 @@ export interface VectorRepository {
     ): Promise<StoredVectorKey[]>;
     /** Which of `sourceIds` (of one model) hold a vector of this revision. */
     presentSources(db: VectorDb, workspaceId: string, embeddingRevision: string, sourceModel: string, sourceIds: readonly string[]): Promise<string[]>;
+    /** The content hash chunk 0 of each of `sourceIds` holding one was embedded from (A-68: is the vector of the text as it stands?). */
+    presentSourceHashes(db: VectorDb, workspaceId: string, embeddingRevision: string, sourceModel: string, sourceIds: readonly string[]): Promise<SourceHash[]>;
     /** Every vector of one source row, every revision: call it in the transaction that deletes the row. */
     deleteSource(db: VectorDb, workspaceId: string, sourceModel: string, sourceId: string): Promise<number>;
     /** The workspace's vectors counted by revision and source model (7.4: a model switch's coverage). */
@@ -279,9 +285,10 @@ export interface VectorRepository {
     /**
      * Delete the vectors of one revision that the kept revision COVERS (7.4: an old model RETIRED): a row goes only
      * when its key (source model, source id, chunk) holds a row under `keep`; the rest remain and are counted. Never the
-     * provider's current revision: asking to delete `keep` itself is refused `REVISION_IN_USE`.
+     * provider's current revision: asking to delete `keep` itself is refused `REVISION_IN_USE`. `rebuiltElsewhere`
+     * names rows that go covered or not, because they are rebuilt another way when needed (A-69).
      */
-    deleteRevision(db: VectorDb, workspaceId: string, embeddingRevision: string, options: { keep: string }): Promise<RevisionRetirement>;
+    deleteRevision(db: VectorDb, workspaceId: string, embeddingRevision: string, options: { keep: string; rebuiltElsewhere?: RebuiltElsewhere }): Promise<RevisionRetirement>;
     /**
      * Re-embed a whole revision: `inWorkspace` opens each transaction
      * (`(fn) => runInWorkspaceContext(ctx, fn)`).
@@ -372,6 +379,17 @@ export function createVectorRepository(store: VectorStoreBackend, options: { sou
             });
         },
 
+        presentSourceHashes(db, workspaceId, embeddingRevision, sourceModel, sourceIds) {
+            return observed('list_source_keys', workspaceId, async () => {
+                must(WORKSPACE_ID, workspaceId, 'workspaceId');
+                must(EMBEDDING_REVISION, embeddingRevision, 'embeddingRevision');
+                must(SOURCE_MODEL, sourceModel, 'sourceModel');
+                mustBeRegistered(sourceModel);
+                const ids = must(z.array(ROW_ID).max(MAX_PRESENT_IDS), [...sourceIds], 'sourceIds');
+                return store.presentSourceHashes(db, workspaceId, embeddingRevision, sourceModel, ids);
+            });
+        },
+
         listKeys(db, workspaceId, embeddingRevision, options) {
             return observed('list_keys', workspaceId, async () => {
                 must(WORKSPACE_ID, workspaceId, 'workspaceId');
@@ -414,7 +432,13 @@ export function createVectorRepository(store: VectorStoreBackend, options: { sou
                 must(EMBEDDING_REVISION, embeddingRevision, 'embeddingRevision');
                 must(EMBEDDING_REVISION, options.keep, 'keep');
                 if (embeddingRevision === options.keep) throw new VectorStoreError('REVISION_IN_USE', 'the revision in use is never deleted');
-                return store.deleteRevision(db, workspaceId, embeddingRevision, options.keep);
+                const elsewhere = options.rebuiltElsewhere;
+                if (elsewhere) {
+                    must(SOURCE_MODEL, elsewhere.sourceModel, 'rebuiltElsewhere.sourceModel');
+                    mustBeRegistered(elsewhere.sourceModel);
+                    must(z.array(ROW_ID).max(MAX_PRESENT_IDS), [...elsewhere.bookIds], 'rebuiltElsewhere.bookIds');
+                }
+                return store.deleteRevision(db, workspaceId, embeddingRevision, options.keep, elsewhere);
             });
         },
 

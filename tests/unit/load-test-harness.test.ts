@@ -188,7 +188,7 @@ describe('the report and its verdict', () => {
 
 describe('the recorded run\'s stack (scripts/load-test/docker-compose.load-test.yml)', () => {
     const REPO = path.resolve(__dirname, '../..');
-    type Svc = { image?: string; mem_limit?: string; ports?: string[]; env_file?: unknown; environment?: Record<string, string>; networks?: unknown };
+    type Svc = { image?: string; mem_limit?: string; ports?: string[]; env_file?: unknown; environment?: Record<string, string>; networks?: unknown; stop_grace_period?: string };
     const load = (rel: string) => parse(fs.readFileSync(path.join(REPO, rel), 'utf8')) as { name?: string; services: Record<string, Svc>; networks?: unknown };
     const stack = load('scripts/load-test/docker-compose.load-test.yml');
     const prod = load('deploy/docker-compose.prod.yml').services;
@@ -223,6 +223,7 @@ describe('the recorded run\'s stack (scripts/load-test/docker-compose.load-test.
         expect(stack.services.web.image!.split(':$')[0]).toBe(prod.web.image!.split(':$')[0]);
         expect(stack.services.web.image).toMatch(/^ghcr\.io\/rodnapamet\/inkquisitor:\$\{INKQUISITOR_IMAGE_TAG:\?/);
         expect(stack.services.web.mem_limit).toBe(mac.web.mem_limit);
+        expect(stack.services.web.stop_grace_period).toBe(prod.web.stop_grace_period);
         expect(stack.services.web.environment!.NODE_OPTIONS).toBe((mac.web.environment as Record<string, string>).NODE_OPTIONS);
         expect(stack.services.web.environment!.DATABASE_URL).toMatch(/@pgbouncer:5432\/inkquisitor_loadtest\?/);
         expect(stack.services.web.environment!.DIRECT_DATABASE_URL).toMatch(/@postgres:5432\/inkquisitor_loadtest\?/);

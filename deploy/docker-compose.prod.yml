@@ -140,6 +140,9 @@ services:
         logging: *default-logging
         mem_limit: 1536m
         cpus: 1.5
+        # Next's HTTP drain (10 s) and then the shutdown stages (8 s at most) must finish before Docker's SIGKILL
+        # (src/lib/observability/shutdown-budget.ts); Docker's default of 10 s killed them at the drain's end.
+        stop_grace_period: 20s
         image: ghcr.io/rodnapamet/inkquisitor:${INKQUISITOR_IMAGE_TAG:?INKQUISITOR_IMAGE_TAG is required; deploy/apply.sh sets it to sha-<commit>}
         restart: unless-stopped
         env_file: *app-env-file
@@ -179,6 +182,8 @@ services:
         mem_limit: 1536m
         cpus: 1.0
         cpu_shares: 512
+        # SIGTERM aborts the running jobs at their next step, then the Workers wait for them (scripts/worker.ts).
+        stop_grace_period: 30s
         image: ghcr.io/rodnapamet/inkquisitor:${INKQUISITOR_IMAGE_TAG:?INKQUISITOR_IMAGE_TAG is required; deploy/apply.sh sets it to sha-<commit>}
         restart: unless-stopped
         entrypoint: ['node', 'dist/worker.mjs']
@@ -208,6 +213,8 @@ services:
         logging: *default-logging
         # Chromium renders the print PDF; EPUBCheck runs on a JVM.
         mem_limit: 2048m
+        # SIGTERM aborts the build in hand at its next step, then the Worker waits for it (scripts/exporter.ts).
+        stop_grace_period: 30s
         cpus: 1.0
         cpu_shares: 512
         image: ghcr.io/rodnapamet/inkquisitor-exporter:${INKQUISITOR_IMAGE_TAG:?INKQUISITOR_IMAGE_TAG is required; deploy/apply.sh sets it to sha-<commit>}

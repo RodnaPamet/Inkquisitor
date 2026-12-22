@@ -9,7 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { prisma } from '@/lib/db';
 import { runWithoutRls } from '@/lib/db/rls-middleware';
 import { createBook, deleteBook, restoreBook } from '@/app-layer/usecases/books';
-import { createElement } from '@/app-layer/usecases/bible-elements';
+import { createElement, updateElement } from '@/app-layer/usecases/bible-elements';
 import { answerQuestion } from '@/app-layer/usecases/interview-answers';
 import { startInterview } from '@/app-layer/usecases/interviews';
 import { executeFactLayerDispatch } from '@/app-layer/usecases/fact-layer-dispatch';
@@ -68,15 +68,23 @@ async function seededWorkspace() {
     return ctx;
 }
 
-/** Ticks of the backfill and the minutely dispatcher under NEW, until the workspace is verified (bounded). */
-async function backfillUntilDone(workspaceIds: string[], cursorName: string, bounds: { scanRows?: number; textsPerWorkspace?: number } = {}) {
+/** Ticks of the backfill and the minutely dispatcher under `provider` (NEW), until the workspace is verified (bounded). */
+async function backfillUntilDone(workspaceIds: string[], cursorName: string, bounds: { scanRows?: number; textsPerWorkspace?: number } = {}, provider: StubEmbeddingProvider = NEW) {
     let ticks = 0;
     for (; ticks < 40; ticks++) {
-        const r = await executeEmbeddingBackfill({ provider: () => NEW, workspaceIds, cursorName, ...bounds });
-        await executeFactLayerDispatch({ enqueue: async () => undefined, extractionOpen: () => false, embedder: () => NEW, workspaceIds });
+        const r = await executeEmbeddingBackfill({ provider: () => provider, workspaceIds, cursorName, ...bounds });
+        await executeFactLayerDispatch({ enqueue: async () => undefined, extractionOpen: () => false, embedder: () => provider, workspaceIds });
         if (r.alreadyDone === workspaceIds.length) return ticks;
     }
     throw new Error('the backfill never verified the workspace');
+}
+
+/** The content hash each revision's vector of one element was embedded from. */
+async function elementHashes(workspaceId: string, elementId: string): Promise<Record<string, string>> {
+    const rows = await runWithoutRls({ reason: 'test' }, (db) =>
+        db.$queryRaw<Array<{ embeddingRevision: string; contentHash: string }>>`SELECT "embeddingRevision", "contentHash" FROM "VectorEmbedding" WHERE "workspaceId" = ${workspaceId} AND "sourceModel" = 'BibleElement' AND "sourceId" = ${elementId}`,
+    );
+    return Object.fromEntries(rows.map((r) => [r.embeddingRevision, r.contentHash]));
 }
 
 describe('switching the embedding model (7.4, D41)', () => {
@@ -171,14 +179,42 @@ describe('switching the embedding model (7.4, D41)', () => {
         // The backfill verifies without it (a deleted book's elements are outside its population)...
         await backfillUntilDone(ws, cursorName);
         expect(await missingUnder(ctx.workspaceId, NEW.revision)).toEqual([`BibleElement:${el.id}`]);
-        // ...so the retirement keeps its old vector rather than leave it with none.
+        // ...and the retirement deletes its old vector too (A-69): nothing but the restore would rebuild it, so keeping
+        // it left the retirement unfinished, restarting a backfill that could never cover it, until the book's purge.
         const retired = await retireEmbeddingRevision(OLD.revision, NEW.revision, { workspaceIds: ws });
-        expect(retired).toMatchObject({ remaining: 1 });
+        expect(retired).toMatchObject({ remaining: 0, restarted: 0 });
+        expect(await vectorCount(ctx.workspaceId, OLD.revision)).toBe(0);
+        expect((await embeddingCoverage(NEW.revision, { workspaceIds: ws })).pending).toEqual([]);
 
         // Restoring hands its elements to the dispatcher, which embeds them under the current revision.
         await restoreBook(ctx, bookId);
         await executeFactLayerDispatch({ enqueue: async () => undefined, extractionOpen: () => false, embedder: () => NEW, workspaceIds: ws });
         expect(await missingUnder(ctx.workspaceId, NEW.revision)).toEqual([]);
+    }, 180_000);
+
+    it('an element edited under the new model, then the switch rolled back: its stale old vector is embedded again before the rollback verifies (A-68)', async () => {
+        const ctx = await seededWorkspace();
+        const ws = [ctx.workspaceId];
+        const bookId = (await createBook(ctx, { title: 'Rollback' })).id;
+        const el = await createElement(ctx, bookId, { kind: 'CHARACTER', name: 'Maud', summary: 'Maud keeps the ferry at Harrow Weir.' });
+        await executeFactLayerDispatch({ enqueue: async () => undefined, extractionOpen: () => false, embedder: () => OLD, workspaceIds: ws });
+        await backfillUntilDone(ws, `embedding-backfill:test-${randomUUID().slice(0, 8)}`);
+
+        // Edited while NEW serves: only NEW's vector follows the edit; OLD's still describes the old text.
+        await updateElement(ctx, bookId, el.id, { summary: 'Maud sold the ferry and keeps bees above the weir.', baseVersion: 1 });
+        await executeFactLayerDispatch({ enqueue: async () => undefined, extractionOpen: () => false, embedder: () => NEW, workspaceIds: ws });
+        const edited = await elementHashes(ctx.workspaceId, el.id);
+        expect(edited[OLD.revision]).toBeDefined();
+        expect(edited[OLD.revision]).not.toBe(edited[NEW.revision]);
+
+        // Rolled back to OLD: a pass that found Maud's vector merely PRESENT would verify the stale one.
+        await backfillUntilDone(ws, `embedding-backfill:test-${randomUUID().slice(0, 8)}`, {}, OLD);
+        const rolledBack = await elementHashes(ctx.workspaceId, el.id);
+        expect(rolledBack[OLD.revision]).toBe(edited[NEW.revision]);
+
+        // So retiring NEW leaves Maud a vector of the text she holds now.
+        await retireEmbeddingRevision(NEW.revision, OLD.revision, { workspaceIds: ws });
+        expect(await elementHashes(ctx.workspaceId, el.id)).toEqual({ [OLD.revision]: edited[NEW.revision] });
     }, 180_000);
 
     it('an empty workspace is verified by a pass that read every population, never by counting nothing', async () => {

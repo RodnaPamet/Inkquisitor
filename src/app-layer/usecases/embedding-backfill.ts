@@ -36,7 +36,7 @@ import { logEvent } from '@/app-layer/events/audit';
 import { getEmbeddingProvider, MAX_EMBED_BATCH, vectorContentHash, type EmbeddingProvider } from '@/lib/ai/embeddings';
 import { runInWorkspaceContext, runWithoutRls, jobScope, type WorkspaceScope } from '@/lib/db/rls-middleware';
 import { logger } from '@/lib/observability/logger';
-import { readEmbeddingItems } from './fact-layer-dispatch';
+import { clipEmbedText, readEmbeddingItems } from './fact-layer-dispatch';
 import { questionRecord } from './question-embeddings';
 
 /** Workspaces a tick looks at. */
@@ -142,6 +142,24 @@ async function embedDirect(scope: WorkspaceScope, provider: EmbeddingProvider, m
     return done;
 }
 
+/**
+ * The elements of `ids` with no vector of `revision`, or with one embedded from text they no longer hold (audit A-68):
+ * an element is the one vector source whose text changes in place, so presence alone would verify a vector of an
+ * older text (a model switch rolled back, an edit whose task was dropped). Its stored hash is compared with the hash
+ * of the text the dispatcher would embed now (`readEmbeddingItems`, `clipEmbedText`). An element whose text is now
+ * empty is not stale: nothing would embed it.
+ */
+async function missingOrStaleElements(db: Parameters<typeof readEmbeddingItems>[0], workspaceId: string, revision: string, ids: readonly string[]): Promise<string[]> {
+    const stored = new Map((await getVectorRepository().presentSourceHashes(db, workspaceId, revision, 'BibleElement', ids)).map((h) => [h.sourceId, h.contentHash]));
+    const items = await readEmbeddingItems(db, workspaceId, { elements: ids.filter((id) => stored.has(id)), facts: [], answers: [] });
+    return ids.filter((id) => {
+        const hash = stored.get(id);
+        if (hash === undefined) return true;
+        const text = items.get(`BibleElement:${id}`)?.text ?? '';
+        return text.trim() !== '' && hash !== vectorContentHash(workspaceId, clipEmbedText(text));
+    });
+}
+
 /** One workspace's share of a tick. Returns what it did and the state it leaves. */
 async function serveWorkspace(
     workspaceId: string,
@@ -159,7 +177,9 @@ async function serveWorkspace(
         const name = BACKFILL_SOURCE_MODELS[model];
         const read = await runInWorkspaceContext(scope, async (db) => {
             const ids = await EmbeddingBackfillRepository.pageIds(db, workspaceId, name, afterId, Math.min(PAGE, bounds.scanRows - scanned));
-            const present = new Set(ids.length === 0 ? [] : await getVectorRepository().presentSources(db, workspaceId, provider.revision, name, ids));
+            if (ids.length === 0) return { ids, missing: [] };
+            if (name === 'BibleElement') return { ids, missing: await missingOrStaleElements(db, workspaceId, provider.revision, ids) };
+            const present = new Set(await getVectorRepository().presentSources(db, workspaceId, provider.revision, name, ids));
             return { ids, missing: ids.filter((id) => !present.has(id)) };
         });
         scanned += read.ids.length;
@@ -298,6 +318,12 @@ export async function embeddingCoverage(revision: string, options: { max?: numbe
     return { revision, workspaces: workspaces.length, workspaceIds: workspaces.map((w) => w.id), done: workspaces.length - pending.length, pending, vectorsByRevision, uncounted };
 }
 
+/**
+ * A workspace's books outside the element population read at most, per retirement (A-69). Past it the rest keep
+ * their old vectors as uncovered rows, counted in `remaining`, and go once their books are purged.
+ */
+export const RETIRE_ELSEWHERE_BOOKS_MAX = 500;
+
 export class EmbeddingRetirementRefused extends Error {
     constructor(readonly reason: 'SAME_REVISION' | 'BACKFILL_NOT_VERIFIED' | 'NO_WORKSPACES', readonly pending = 0) {
         super(reason);
@@ -314,7 +340,9 @@ export class EmbeddingRetirementRefused extends Error {
  * Coverage is also proved row by row (7.4 review): the store deletes an old vector only when the same key holds a
  * vector under `currentRevision` (`deleteRevision`). An old vector that is not covered — a row written under the old
  * revision after the workspace was verified, or one the backfill could not read — is KEPT and counted (`remaining`),
- * and that workspace's backfill is started over, so the next passes rebuild it and a later retirement deletes it.
+ * and that workspace's backfill is started over, so the next passes rebuild it and a later retirement deletes it. The
+ * one exception (A-69): an element of a deleted book (or the sample book) is outside the backfill's population, so
+ * nothing would ever rebuild it there; its old vector is deleted covered or not, and its book's restore re-queues it.
  */
 export async function retireEmbeddingRevision(
     oldRevision: string,
@@ -333,7 +361,13 @@ export async function retireEmbeddingRevision(
         const ctx = jobScope(workspaceId);
         const n = await servedWorkspace('embedding-retire', { workspaceId }, () =>
             runInWorkspaceContext(ctx, async (db) => {
-                const r = await getVectorRepository().deleteRevision(db, workspaceId, oldRevision, { keep: currentRevision });
+                // A-69: a deleted (or the sample) book's elements are outside the backfill's population, so their old
+                // vectors are never covered; a restore re-queues them under the current revision, so they go too.
+                const elsewhere = await EmbeddingBackfillRepository.booksOutsideElementPopulation(db, workspaceId, RETIRE_ELSEWHERE_BOOKS_MAX);
+                const r = await getVectorRepository().deleteRevision(db, workspaceId, oldRevision, {
+                    keep: currentRevision,
+                    ...(elsewhere.length > 0 ? { rebuiltElsewhere: { sourceModel: 'BibleElement', bookIds: elsewhere } } : {}),
+                });
                 await logEvent(
                     ctx,
                     { action: 'EMBEDDING_REVISION_RETIRED', entityType: 'Workspace', entityId: workspaceId, details: { retired: revisionTag(oldRevision), kept: revisionTag(currentRevision), deleted: r.deleted, remaining: r.remaining } },

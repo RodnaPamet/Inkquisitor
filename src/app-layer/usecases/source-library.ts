@@ -22,7 +22,10 @@
  *             call can be made (503 AI_UNAVAILABLE) or the extraction prompt
  *             has no evaluation record this deployment accepts (503
  *             SOURCE_FACTS_NOT_EVALUATED, D11); 409 INGEST_IN_PROGRESS while it
- *             runs; 409 NOTHING_TO_INGEST when every chunk is done. The author
+ *             runs; 409 INGESTS_IN_FLIGHT while `SOURCE_INGESTS_IN_FLIGHT_MAX`
+ *             other sources of the workspace are being read (A-67, under the
+ *             workspace's dispatch lock); 409 NOTHING_TO_INGEST when every
+ *             chunk is done. The author
  *             names the "at most" they saw (`confirmWorstCaseMicroUsd`): when
  *             the remaining chunks' worst case is more, 409 ESTIMATE_CHANGED
  *             with the figures, nothing queued — so a job never spends more than
@@ -64,7 +67,17 @@ import { parseSource, SourceRefusal, type ParseDeps } from '@/lib/sources/parse'
 import { EXTRACT_PROMPT_VERSION } from '@/lib/sources/prompt';
 import { extractionGate, type ExtractionGateVerdict } from '@/lib/sources/record-gate';
 import { decodeHeadingPath, sanitiseChunkForStorage, sanitiseSourceNameForStorage, SourceTextNotStorableError } from '@/lib/sources/storage';
-import { awaitsEmbedding, CHUNKS_PER_SOURCE_MAX, effectiveSourceState, isLiveStatus, SOURCES_PER_LIBRARY_MAX, type SourceFormat, type SourceStatus } from '@/lib/sources/vocabulary';
+import {
+    awaitsEmbedding,
+    CHUNKS_PER_SOURCE_MAX,
+    effectiveSourceState,
+    isLiveStatus,
+    SOURCE_INGESTS_IN_FLIGHT_MAX,
+    SOURCES_PER_LIBRARY_MAX,
+    STALE_INGEST_MS,
+    type SourceFormat,
+    type SourceStatus,
+} from '@/lib/sources/vocabulary';
 import { assertUploadClean } from './bible-import';
 import { requireBook } from './bible-common';
 import { deploymentPackRecordMode } from './interview-packs';
@@ -407,10 +420,17 @@ export async function dispatchIngestion(ctx: WorkspaceRequestContext, sourceId: 
         ctx,
         async (db) => {
             await assertSourceWritable(db, ctx, sourceId);
+            // A-67: the workspace's dispatches one at a time, then the source's own lock.
+            await SourceRepository.lockWorkspaceIngests(db, ctx.workspaceId);
             await SourceRepository.lock(db, sourceId);
             const source = await requireSource(db, ctx, sourceId);
-            const state = effectiveSourceState(source);
+            const now = new Date();
+            const state = effectiveSourceState(source, now);
             if (isLiveStatus(state.status)) throw new ConflictError('This source is already being read.', { reason: 'INGEST_IN_PROGRESS' });
+            const live = await SourceRepository.countLiveIngests(db, ctx.workspaceId, sourceId, new Date(now.getTime() - STALE_INGEST_MS), SOURCE_INGESTS_IN_FLIGHT_MAX);
+            if (live >= SOURCE_INGESTS_IN_FLIGHT_MAX) {
+                throw new ConflictError('Other sources in this workspace are being read; wait for one to finish.', { reason: 'INGESTS_IN_FLIGHT', max: SOURCE_INGESTS_IN_FLIGHT_MAX });
+            }
             const cost = await remainingCost(db, ctx, source);
             // 4.H-a (#60 item 6): with every passage read, only a source whose embedding failed may run again (it re-embeds).
             if (cost.pending === 0 && !awaitsEmbedding(source)) throw new ConflictError('Every passage of this source has been read.', { reason: 'NOTHING_TO_INGEST' });

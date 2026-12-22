@@ -96,6 +96,16 @@ export const EmbeddingBackfillRepository = {
             ON CONFLICT ("workspaceId", "sourceModel", "sourceId") DO UPDATE SET "generation" = "EmbeddingTask"."generation" + 1`;
     },
 
+    /**
+     * The workspace's books whose elements are outside the BibleElement population (deleted, or the sample book), at
+     * most `take` ids (audit A-69). Their elements' vectors of a retired revision are rebuilt at a restore
+     * (`queueRestoredBookElements`), never by the backfill, so a retirement may delete them.
+     */
+    async booksOutsideElementPopulation(db: Db, workspaceId: string, take: number): Promise<string[]> {
+        const rows = await db.book.findMany({ where: { workspaceId, OR: [{ deletedAt: { not: null } }, { sample: true }] }, orderBy: { id: 'asc' }, select: { id: true }, take });
+        return rows.map((r) => r.id);
+    },
+
     /** Give each row an embedding task (one already waiting is left as it is). Returns how many were added. */
     async queueTasks(db: Db, workspaceId: string, model: BackfillSourceModel, ids: readonly string[]): Promise<number> {
         if (ids.length === 0 || !TASK_EMBEDDED_MODELS.has(model)) return 0;

@@ -450,8 +450,28 @@ export const JOB_DEFAULTS: Record<JobName, JobDefaults> = {
     },
 };
 
-/** The queue every job but the exporter's travels on. */
+/** The queue every job travels on but the exporter's and the long model jobs (`LONG_JOBS`). */
 export const QUEUE_NAME = 'inkquisitor-jobs';
+
+/**
+ * The long model jobs' queue (audit A-67, owner decision 2026-12-22). A source ingestion reads every passage of a source
+ * (up to 1,500 model calls) in one execution, a research run a whole gather, and a stress test one deep call; on the one
+ * queue, five of them held every slot of the worker for as long as they ran, and every other workspace's short jobs
+ * (the heartbeat, prose checks, the minutely dispatchers, emails, purges) waited behind them. They travel on a queue of
+ * their own, consumed in the worker process by a second Worker of `LONG_JOB_CONCURRENCY`, so a short job never waits
+ * behind one; `dispatchIngestion` also holds a workspace to `SOURCE_INGESTS_IN_FLIGHT_MAX` live ingestions.
+ */
+export const LONG_JOB_QUEUE_NAME = 'inkquisitor-long-jobs';
+
+/** The jobs on `LONG_JOB_QUEUE_NAME`, and the only ones the worker's second Worker runs. */
+export const LONG_JOBS: readonly JobName[] = Object.freeze(['source-ingest', 'research-run', 'stress-test']);
+
+/**
+ * How many long jobs the worker runs at once. More than one workspace's in-flight ingestions
+ * (`SOURCE_INGESTS_IN_FLIGHT_MAX`, 2), so a workspace at its bound still leaves a slot to another; the main Worker's five
+ * stay the short jobs'.
+ */
+export const LONG_JOB_CONCURRENCY = 3;
 
 /**
  * The exporter's queue (Phase 6.2, D39). The exporter image carries a JRE and Chromium that the worker image does not,
@@ -464,9 +484,11 @@ export const EXPORT_QUEUE_NAME = 'inkquisitor-exports';
 export const EXPORTER_JOBS: readonly JobName[] = Object.freeze(['export-build']);
 
 /** Every queue a job of this deployment can be on. */
-export const ALL_QUEUE_NAMES: readonly string[] = Object.freeze([QUEUE_NAME, EXPORT_QUEUE_NAME]);
+export const ALL_QUEUE_NAMES: readonly string[] = Object.freeze([QUEUE_NAME, LONG_JOB_QUEUE_NAME, EXPORT_QUEUE_NAME]);
 
 /** The queue a job travels on. */
 export function queueOf(name: JobName): string {
-    return EXPORTER_JOBS.includes(name) ? EXPORT_QUEUE_NAME : QUEUE_NAME;
+    if (EXPORTER_JOBS.includes(name)) return EXPORT_QUEUE_NAME;
+    if (LONG_JOBS.includes(name)) return LONG_JOB_QUEUE_NAME;
+    return QUEUE_NAME;
 }

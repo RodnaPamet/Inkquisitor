@@ -59,21 +59,34 @@ export function usesUpstash(): boolean {
 
 const SWEEP_INTERVAL_MS = 60 * 1000;
 
+/**
+ * The most windows one store holds (audit A-78). A new key past it gives up the window made longest ago (the map's
+ * first: a window made again moves to the end), in constant time, so no stream of new keys can grow the process's
+ * heap without bound. Real callers are far fewer: a key is a (client address, user, admitted workspace) once the
+ * proxy keys the read tier only on a claimed slug.
+ */
+export const MEMORY_WINDOW_MAX_KEYS = 50_000;
+
 export class MemoryWindowStore {
     private readonly windows = new Map<string, { count: number; resetAt: number }>();
     private lastSweepAt = 0;
 
-    constructor(private readonly now: () => number = Date.now) {}
+    constructor(
+        private readonly now: () => number = Date.now,
+        private readonly maxKeys: number = MEMORY_WINDOW_MAX_KEYS,
+    ) {}
 
     check(key: string, policy: WindowPolicy): WindowCheck {
         const now = this.now();
         this.sweep(now);
         let record = this.windows.get(key);
         if (!record || now >= record.resetAt) {
+            if (record) this.windows.delete(key);
+            else if (this.windows.size >= this.maxKeys) this.dropOldest();
             record = { count: 0, resetAt: now + policy.windowMs };
+            this.windows.set(key, record);
         }
         record.count++;
-        this.windows.set(key, record);
         const ok = record.count <= policy.limit;
         return {
             ok,
@@ -100,6 +113,12 @@ export class MemoryWindowStore {
         for (const [key, record] of this.windows) {
             if (now >= record.resetAt) this.windows.delete(key);
         }
+    }
+
+    /** At the bound: the window made longest ago goes. */
+    private dropOldest(): void {
+        const oldest = this.windows.keys().next();
+        if (!oldest.done) this.windows.delete(oldest.value);
     }
 }
 

@@ -1805,6 +1805,7 @@
             "SCAN_UNAVAILABLE": "The virus scan is unavailable; try again shortly.",
             "BODY_TOO_LARGE": "That file is larger than 20 MB.",
             "INGEST_IN_PROGRESS": "This source is already being read.",
+            "INGESTS_IN_FLIGHT": "Two sources in this workspace are already being read. Wait for one to finish, then read this one.",
             "NOTHING_TO_INGEST": "Every passage of this source has been read.",
             "ESTIMATE_CHANGED": "The cost changed since it was shown. Check the new amount and confirm again.",
             "SOURCE_FACTS_NOT_EVALUATED": "Reading facts is not available in this deployment yet.",

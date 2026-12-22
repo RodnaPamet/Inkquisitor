@@ -1,0 +1,88 @@
+/**
+ * The read tier keys a workspace only once the session's claim admits it (audit A-78). Before, the slug in the path,
+ * whatever its length or shape, went into the key of a store with no size bound, ahead of the gate: an unauthenticated
+ * caller varying it grew the web process's heap without limit, and got a fresh 120-request budget with every slug.
+ */
+const tokenBox: { token: Record<string, unknown> | null } = { token: null };
+jest.mock('next-auth/jwt', () => ({ getToken: jest.fn(async () => tokenBox.token) }));
+
+import { NextRequest } from 'next/server';
+import { proxy } from '@/proxy';
+import { _clearApiReadRateLimitMemory } from '@/lib/rate-limit/apiReadRateLimit';
+import { classifyEdgeRequest, WORKSPACE_SLUG_SHAPE, workspaceSlugOf } from '@/lib/rate-limit/edge-tier';
+import { MemoryWindowStore } from '@/lib/rate-limit/window-store';
+import { API_READ_LIMIT } from '@/lib/security/rate-limit';
+import { slugify } from '@/app-layer/usecases/sign-up';
+
+const MEMBER = { userId: 'user_1', memberships: [{ slug: 'ada', workspaceId: 'ws_1', role: 'OWNER' }], membershipsTruncated: false };
+
+function req(path: string) {
+    return new NextRequest(`http://localhost${path}`, { method: 'GET', headers: { 'x-forwarded-for': '203.0.113.60', 'user-agent': 'jest' } });
+}
+
+beforeEach(() => {
+    process.env.RATE_LIMIT_ENABLED = '1';
+    tokenBox.token = null;
+    _clearApiReadRateLimitMemory();
+});
+afterEach(() => {
+    delete process.env.RATE_LIMIT_ENABLED;
+});
+
+describe('a slug is a workspace only in a workspace slug’s shape', () => {
+    it('a 40-character slug is one; a longer one, or one of another shape, names no workspace', () => {
+        const forty = 'a'.repeat(40);
+        expect(workspaceSlugOf(['api', 'w', forty])).toBe(forty);
+        expect(workspaceSlugOf(['api', 'w', 'a'.repeat(41)])).toBeNull();
+        expect(workspaceSlugOf(['api', 'w', 'x'.repeat(15_000)])).toBeNull();
+        expect(workspaceSlugOf(['api', 'w', 'has space'])).toBeNull();
+        expect(workspaceSlugOf(['api', 'w', 'wren%00'])).toBeNull();
+        expect(classifyEdgeRequest('GET', `/api/w/${'z'.repeat(9_000)}/x`)).toMatchObject({ kind: 'read', workspaceSlug: null });
+    });
+
+    it('every slug sign-up can make has that shape', () => {
+        for (const text of ['Ada Lovelace', 'x'.repeat(120), 'Ünïcödé – Name', '!!', 'Les Misérables, Volume 1'.repeat(3)]) {
+            expect(WORKSPACE_SLUG_SHAPE.test(slugify(text))).toBe(true);
+            expect(WORKSPACE_SLUG_SHAPE.test(`${slugify(text).slice(0, 33)}-0a1b2c`)).toBe(true);
+        }
+    });
+});
+
+describe('a slug the session does not claim is charged to the address’s one bucket', () => {
+    it('with no session, varying the slug buys no fresh budget: the address is limited all the same', async () => {
+        for (let i = 0; i < API_READ_LIMIT.maxAttempts; i++) {
+            expect((await proxy(req(`/api/w/probe-${i}/members`))).status).toBe(401);
+        }
+        expect((await proxy(req('/api/w/probe-fresh/members'))).status).toBe(429);
+    });
+
+    it('a member probing other workspaces spends the no-workspace budget, never their own workspace’s', async () => {
+        tokenBox.token = MEMBER;
+        for (let i = 0; i < API_READ_LIMIT.maxAttempts; i++) {
+            expect((await proxy(req(`/api/w/other-${i}/members`))).status).toBe(403);
+        }
+        expect((await proxy(req('/api/w/other-fresh/members'))).status).toBe(429);
+        // Their own workspace keeps its whole budget.
+        expect((await proxy(req('/api/w/ada/members'))).status).toBe(200);
+    });
+});
+
+describe('the memory store holds at most its bound of windows', () => {
+    it('a new key past the bound gives up the window made longest ago, and a window made again moves to the end', () => {
+        let now = 0;
+        const store = new MemoryWindowStore(() => now, 3);
+        const policy = { limit: 1, windowMs: 1_000 };
+        store.check('a', policy);
+        store.check('b', policy);
+        store.check('c', policy);
+        expect(store.check('a', policy).ok).toBe(false); // a is still in its window
+        now = 1_500; // every window has ended, but the sweep interval has not passed
+        expect(store.check('a', policy).ok).toBe(true); // a's window made again: now the newest
+        store.check('d', policy);
+        expect(store.size).toBe(3);
+        // b was the oldest window, so it went; a was kept.
+        expect(store.check('a', policy).ok).toBe(false);
+        for (let i = 0; i < 1_000; i++) store.check(`flood-${i}`, policy);
+        expect(store.size).toBe(3);
+    });
+});

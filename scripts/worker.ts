@@ -18,8 +18,13 @@
  *      transaction (fail-soft: WARN lines, never a refusal to start);
  *   3. register the repeatable schedules (idempotent), so a running worker
  *      always implies its schedules exist;
- *   4. start the Worker (src/app-layer/jobs/worker.ts).
- * SIGTERM / SIGINT close the Worker (which waits for the active job), quit
+ *   4. start the Workers (src/app-layer/jobs/worker.ts): the main one on
+ *      `QUEUE_NAME`, and the long one on `LONG_JOB_QUEUE_NAME` at
+ *      `LONG_JOB_CONCURRENCY` for `LONG_JOBS` (audit A-67), so a short job never
+ *      waits behind a source ingestion, a research run or a stress test. Only
+ *      the main Worker refreshes the heartbeat: its two-minute `heartbeat` job
+ *      is what proves the short queue drains.
+ * SIGTERM / SIGINT close the Workers (which wait for their active jobs), quit
  * the connections and drain OTel and Sentry, then exit.
  *
  * Adapted from inflect-compliance's `scripts/worker.ts`.
@@ -37,10 +42,10 @@ import { closeRedisClient, createRedisClient, redactRedisUrl, resolveRedisUrl } 
 import { abortRunningJobs } from '../src/app-layer/jobs/shutdown-signal';
 import { closeProseCheckBudget } from '../src/lib/security/prose-check-rate-limit';
 import { registerSchedules } from '../src/app-layer/jobs/register-schedules';
-import { createJobWorker } from '../src/app-layer/jobs/worker';
+import { createJobWorker, relocateLongJobs } from '../src/app-layer/jobs/worker';
 import { defaultWarmupDeps, warmEvaluationRecords } from '../src/app-layer/jobs/worker-warmup';
 import { executorRegistry } from '../src/app-layer/jobs/executor-registry';
-import { QUEUE_NAME } from '../src/app-layer/jobs/types';
+import { LONG_JOB_CONCURRENCY, LONG_JOB_QUEUE_NAME, LONG_JOBS, QUEUE_NAME } from '../src/app-layer/jobs/types';
 
 enforceProductionConfig(process.env);
 try {
@@ -53,6 +58,8 @@ try {
 const log = createProcessLogger('worker');
 let connection: Redis | undefined;
 let worker: Worker | undefined;
+let longConnection: Redis | undefined;
+let longWorker: Worker | undefined;
 
 async function bootstrap(): Promise<void> {
     await initTelemetry();
@@ -85,8 +92,21 @@ async function bootstrap(): Promise<void> {
     }
 
     connection = createRedisClient(url, 'inkquisitor-worker');
-    worker = createJobWorker({ connection, log });
+    worker = createJobWorker({ connection, log, relocateTo: relocateLongJobs });
     worker.on('ready', () => log.info({ queueName: QUEUE_NAME }, 'worker ready — listening for jobs'));
+
+    // A-67: the long model jobs on a queue and a connection of their own. Its completions do not beat: the heartbeat
+    // says the short queue drains, which is what a long job must never be able to hide.
+    longConnection = createRedisClient(url, 'inkquisitor-long-worker');
+    longWorker = createJobWorker({
+        connection: longConnection,
+        log,
+        queueName: LONG_JOB_QUEUE_NAME,
+        concurrency: LONG_JOB_CONCURRENCY,
+        jobs: LONG_JOBS,
+        onCompleted: async () => undefined,
+    });
+    longWorker.on('ready', () => log.info({ queueName: LONG_JOB_QUEUE_NAME, concurrency: LONG_JOB_CONCURRENCY }, 'long-job worker ready'));
 }
 
 async function shutdown(signal: string): Promise<void> {
@@ -94,8 +114,9 @@ async function shutdown(signal: string): Promise<void> {
     try {
         // #57 item 6: a running ingestion or extraction stops at its next step (ABORTED, resumable) rather than holding its claim until it goes stale.
         abortRunningJobs();
-        await worker?.close();
+        await Promise.all([worker?.close(), longWorker?.close()]);
         if (connection) await closeRedisClient(connection);
+        if (longConnection) await closeRedisClient(longConnection);
         await closeProseCheckBudget();
         await shutdownTelemetry();
         await shutdownSentry();

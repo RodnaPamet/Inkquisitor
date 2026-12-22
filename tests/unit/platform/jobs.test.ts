@@ -8,7 +8,8 @@ import { SCHEDULED_JOBS } from '@/app-layer/jobs/schedules';
 import { cronMatchesNow, scheduler } from '@/app-layer/jobs/scheduler';
 import { registerSchedules } from '@/app-layer/jobs/register-schedules';
 import { isValidBullMqJobId } from '@/app-layer/jobs/queue';
-import { JOB_DEFAULTS, QUEUE_NAME } from '@/app-layer/jobs/types';
+import { ALL_QUEUE_NAMES, EXPORT_QUEUE_NAME, JOB_DEFAULTS, LONG_JOB_CONCURRENCY, LONG_JOB_QUEUE_NAME, LONG_JOBS, QUEUE_NAME, queueOf, type JobName } from '@/app-layer/jobs/types';
+import { SOURCE_INGESTS_IN_FLIGHT_MAX } from '@/lib/sources/vocabulary';
 import {
     beat,
     isWorkerHealthy,
@@ -97,6 +98,29 @@ describe('schedules', () => {
 
     it('the queue has a product-specific name', () => {
         expect(QUEUE_NAME).toBe('inkquisitor-jobs');
+    });
+
+    it('the long model jobs travel on a queue of their own (A-67); every other job but the export stays on the main one', () => {
+        expect(LONG_JOB_QUEUE_NAME).not.toBe(QUEUE_NAME);
+        expect(ALL_QUEUE_NAMES).toEqual([QUEUE_NAME, LONG_JOB_QUEUE_NAME, EXPORT_QUEUE_NAME]);
+        for (const name of Object.keys(JOB_DEFAULTS) as JobName[]) {
+            const expected = name === 'export-build' ? EXPORT_QUEUE_NAME : LONG_JOBS.includes(name) ? LONG_JOB_QUEUE_NAME : QUEUE_NAME;
+            expect([name, queueOf(name)]).toEqual([name, expected]);
+        }
+        expect([...LONG_JOBS].sort()).toEqual(['research-run', 'source-ingest', 'stress-test']);
+        // One workspace at its ingestion bound still leaves another a long slot.
+        expect(LONG_JOB_CONCURRENCY).toBeGreaterThan(SOURCE_INGESTS_IN_FLIGHT_MAX);
+    });
+
+    it('the worker process consumes the long queue with LONG_JOBS alone, and closes it on shutdown', () => {
+        const fs = jest.requireActual('node:fs') as typeof import('node:fs');
+        const src = fs.readFileSync('scripts/worker.ts', 'utf8');
+        const boot = src.slice(src.indexOf('async function bootstrap'), src.indexOf('async function shutdown'));
+        const long = boot.slice(boot.indexOf('longWorker = createJobWorker('));
+        expect(long).toMatch(/^longWorker = createJobWorker\(\{[^}]*queueName: LONG_JOB_QUEUE_NAME,[^}]*concurrency: LONG_JOB_CONCURRENCY,[^}]*jobs: LONG_JOBS,/);
+        expect(boot).toMatch(/worker = createJobWorker\(\{ connection, log, relocateTo: relocateLongJobs \}\)/);
+        const shutdown = src.slice(src.indexOf('async function shutdown'));
+        expect(shutdown).toMatch(/longWorker\?\.close\(\)/);
     });
 });
 

@@ -66,6 +66,18 @@ describe('SMTP transport options', () => {
         });
     });
 
+    it('every wait has a deadline far below nodemailer’s own (A-110): a stalled server fails a send within seconds', () => {
+        for (const config of [{ host: 'smtp.example.com', port: 587 }, { host: 'smtp.example.com', port: 465 }, { host: 'localhost', port: 1025 }]) {
+            const options = smtpTransportOptions(config, 'production') as Record<string, unknown>;
+            for (const key of ['connectionTimeout', 'greetingTimeout', 'socketTimeout', 'dnsTimeout']) {
+                const ms = options[key];
+                expect([key, typeof ms]).toEqual([key, 'number']);
+                // nodemailer's defaults: 2 minutes to connect, 30 s for the greeting and DNS, 10 minutes of silence.
+                expect([key, (ms as number) > 0 && (ms as number) <= 30_000]).toEqual([key, true]);
+            }
+        }
+    });
+
     it('only a loopback mail catcher outside production may speak plain SMTP', () => {
         expect(smtpTransportOptions({ host: 'localhost', port: 1025 }, 'development').requireTLS).toBe(false);
         expect(smtpTransportOptions({ host: '127.0.0.1', port: 1025 }, 'test').requireTLS).toBe(false);
