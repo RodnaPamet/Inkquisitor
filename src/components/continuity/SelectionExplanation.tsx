@@ -6,25 +6,81 @@
  * pairs (a fact new to the check beside an older fact it could contradict) as the facts stand NOW. I4.H: an editor
  * (`canEdit`, `bible.edit`, passed down) may dismiss a subject's explanation — it stays hidden while later nights explain
  * the same pairs — and show the dismissed ones again; a reader sees the explanation and the count, and no control.
- * Every text renders as React text; reasons are worded from their codes; a fact no longer in the book says so.
+ * Every text renders as React text; reasons are worded from their codes; a fact no longer in the book says so. Each
+ * fact says where it comes from (I4.H: the entry, relation, source file, scene or the author's resolution), linked.
  */
+import Link from 'next/link';
+import type { ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { formatDateTime } from '@inkquisitor/ui/lib/format-date';
+import { APP_ROUTES } from '@/lib/app-routes';
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/status-badge';
 import type { ContinuityPage, SelectionFactView, SelectionSubjectView } from '@/lib/continuity/api-client';
 
-function PairFact({ fact, label }: { fact: SelectionFactView | null; label: string }) {
-    const t = useTranslations('continuity.selection');
+/** Where a pair's book is: the links of a fact's source are built from it (APP_ROUTES, never a literal). */
+interface BookRef {
+    workspaceSlug: string;
+    bookId: string;
+}
+
+/**
+ * I4.H: where the fact comes from — the bible entry or the relation it was read from, the source file, the manuscript
+ * scene, or the author's own resolution of a contradiction — linked where the page exists. Names render as React text.
+ */
+function FactSource({ source, book }: { source: SelectionFactView['source']; book: BookRef }) {
+    const t = useTranslations('continuity.selection.source');
+    const linked = (prefix: string, href: string, text: string) => (
+        <>
+            {prefix}{' '}
+            <Link href={href} className="underline">
+                {text}
+            </Link>
+        </>
+    );
+    let body: ReactNode;
+    switch (source.kind) {
+        case 'ELEMENT':
+            body = linked(t('element'), APP_ROUTES.bibleElement(book.workspaceSlug, book.bookId, source.elementId), source.name);
+            break;
+        case 'RELATION':
+            body = linked(t('element'), APP_ROUTES.bibleElement(book.workspaceSlug, book.bookId, source.elementId), t('relationLink', { from: source.fromName, to: source.toName }));
+            break;
+        case 'SOURCE':
+            body = linked(source.series ? t('seriesFile') : t('file'), APP_ROUTES.bookSources(book.workspaceSlug, book.bookId), source.filename);
+            break;
+        case 'SCENE': {
+            const title = source.title ?? t('untitledScene');
+            body = source.sceneId ? linked(t('scene'), APP_ROUTES.scene(book.workspaceSlug, book.bookId, source.sceneId), title) : `${t('deletedScene')} ${title}`;
+            break;
+        }
+        case 'RESOLUTION':
+            body = t('resolution');
+            break;
+        default:
+            body = t('unknown');
+    }
     return (
-        <p className="min-w-0 break-words text-sm text-content-default">
-            <span className="font-medium text-content-emphasis">{label}: </span>
-            {fact ? fact.statement : <span className="italic text-content-muted">{t('unavailable')}</span>}
+        <p className="min-w-0 break-words text-sm text-content-muted" data-testid="selection-fact-source">
+            {body}
         </p>
     );
 }
 
-function SubjectExplanation({ subject, onDismiss }: { subject: SelectionSubjectView; onDismiss: ((s: SelectionSubjectView) => void) | null }) {
+function PairFact({ fact, label, book }: { fact: SelectionFactView | null; label: string; book: BookRef }) {
+    const t = useTranslations('continuity.selection');
+    return (
+        <div className="min-w-0 space-y-tight">
+            <p className="min-w-0 break-words text-sm text-content-default">
+                <span className="font-medium text-content-emphasis">{label}: </span>
+                {fact ? fact.statement : <span className="italic text-content-muted">{t('unavailable')}</span>}
+            </p>
+            {fact ? <FactSource source={fact.source} book={book} /> : null}
+        </div>
+    );
+}
+
+function SubjectExplanation({ subject, book, onDismiss }: { subject: SelectionSubjectView; book: BookRef; onDismiss: ((s: SelectionSubjectView) => void) | null }) {
     const t = useTranslations('continuity.selection');
     const name = subject.elementName ?? t('subjectGone');
     return (
@@ -48,8 +104,8 @@ function SubjectExplanation({ subject, onDismiss }: { subject: SelectionSubjectV
                 <ul className="space-y-tight" aria-label={t('pairsLabel', { subject: subject.elementName ?? t('subjectGone') })}>
                     {subject.pairs.map((p, i) => (
                         <li key={`${p.newFact?.id ?? 'gone'}-${p.oldFact?.id ?? 'gone'}-${i}`} className="space-y-tight border-l-2 border-border-subtle pl-compact" data-testid="selection-pair">
-                            <PairFact fact={p.newFact} label={t('newFact')} />
-                            <PairFact fact={p.oldFact} label={t('oldFact')} />
+                            <PairFact fact={p.newFact} label={t('newFact')} book={book} />
+                            <PairFact fact={p.oldFact} label={t('oldFact')} book={book} />
                             <StatusBadge variant={p.shown ? 'success' : 'warning'} data-testid="selection-pair-status">
                                 {p.shown ? t('shown') : t('cut')}
                             </StatusBadge>
@@ -64,11 +120,15 @@ function SubjectExplanation({ subject, onDismiss }: { subject: SelectionSubjectV
 
 export function SelectionExplanation({
     selection,
+    workspaceSlug,
+    bookId,
     canEdit = false,
     onDismiss = () => undefined,
     onShowDismissed = () => undefined,
 }: {
     selection: ContinuityPage['selection'];
+    workspaceSlug: string;
+    bookId: string;
     canEdit?: boolean;
     onDismiss?: (s: SelectionSubjectView) => void;
     onShowDismissed?: () => void;
@@ -85,7 +145,7 @@ export function SelectionExplanation({
             {selection.subjects.length > 0 ? (
             <ul className="space-y-tight">
                 {selection.subjects.map((s) => (
-                    <SubjectExplanation key={s.subjectKey} subject={s} onDismiss={canEdit ? onDismiss : null} />
+                    <SubjectExplanation key={s.subjectKey} subject={s} book={{ workspaceSlug, bookId }} onDismiss={canEdit ? onDismiss : null} />
                 ))}
             </ul>
             ) : null}

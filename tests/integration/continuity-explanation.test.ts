@@ -75,7 +75,14 @@ describe('the run keeps why an oversized subject\'s facts were checked together'
                 elementName: 'Ada',
                 newFacts: 1,
                 pairsShown: 1,
-                pairs: [{ newFact: { id: await factId(bookId, `${THROWS}.`), statement: `${THROWS}.` }, oldFact: { id: await factId(bookId, `${HIDES}.`), statement: `${HIDES}.` }, shown: true }],
+                pairs: [
+                    {
+                        // I4.H: each fact names its source — here the bible entry both were read from.
+                        newFact: { id: await factId(bookId, `${THROWS}.`), statement: `${THROWS}.`, source: { kind: 'ELEMENT', elementId: adaId, name: 'Ada' } },
+                        oldFact: { id: await factId(bookId, `${HIDES}.`), statement: `${HIDES}.`, source: { kind: 'ELEMENT', elementId: adaId, name: 'Ada' } },
+                        shown: true,
+                    },
+                ],
             }),
         ]);
         const reader = await createBareUser();

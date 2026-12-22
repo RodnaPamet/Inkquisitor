@@ -52,6 +52,7 @@ import {
     ContinuitySelectionRepository,
     ContinuitySettingsRepository,
     decideLaterAnswersOf,
+    type ExplanationFactSource,
     StaleFlagRepository,
     StoryThreadProposalRepository,
     StoryThreadRepository,
@@ -155,6 +156,8 @@ export interface StaleFlagView {
 export interface SelectionFactView {
     id: string;
     statement: string;
+    /** I4.H: where the fact comes from (the bible entry, relation, source file, scene, or the author's resolution). */
+    source: ExplanationFactSource;
 }
 
 /** Reasoning roadmap I4: an oversized subject's call, explained — counts, reasons as codes, and its witness pairs. */
@@ -374,11 +377,12 @@ export async function getContinuityPage(ctx: WorkspaceRequestContext, bookId: st
                 unpaidSetup: !linksCut && isUnpaidSetup(thread, mine),
             };
         };
-        // Reasoning roadmap I4: each pair's two facts as they stand now (one read; a gone or superseded fact reads null).
+        // Reasoning roadmap I4: each pair's two facts as they stand now, with their sources (I4.H; one read with its
+        // relations; a gone or superseded fact reads null).
         const selectionStatements = await ContinuityFactRepository.liveStatements(db, ctx.workspaceId, [...new Set(selectionPairs.flatMap((p) => [p.newFactId, p.oldFactId]))]);
         const selectionFact = (id: string): SelectionFactView | null => {
-            const statement = selectionStatements.get(id);
-            return statement === undefined ? null : { id, statement };
+            const fact = selectionStatements.get(id);
+            return fact === undefined ? null : { id, statement: fact.statement, source: fact.source };
         };
         const known = new Set<string>(SELECTION_REASONS);
         // I4.H: a subject the author dismissed stays hidden while its explanation keys as it did (same pairs, same

@@ -528,6 +528,8 @@ export function ContinuityPage({ workspaceSlug, book, initial, canEdit }: Contin
                     ) : null}
                     <SelectionExplanation
                         selection={page.selection}
+                        workspaceSlug={workspaceSlug}
+                        bookId={book.id}
                         canEdit={canEdit}
                         onDismiss={(sub) => void run(() => continuityApi.dismissExplanation(workspaceSlug, book.id, sub.subjectKey), t('selection.dismissed'))}
                         onShowDismissed={() => void run(() => continuityApi.clearExplanationDismissals(workspaceSlug, book.id), t('selection.shownAgain'))}

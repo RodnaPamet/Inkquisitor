@@ -348,6 +348,49 @@ const CHECK_DRAFT_FACT_SELECT = { ...CHECK_FACT_SELECT, sceneId: true, dedupeKey
 /** D35 addendum A: a live DRAFT fact as the deep check reads it — its scene and its claim key beside the fact. */
 export type CheckDraftFactRow = Prisma.StoryFactGetPayload<{ select: typeof CHECK_DRAFT_FACT_SELECT }>;
 
+/**
+ * Where an explained fact comes from (reasoning roadmap I4.H): the bible entry, the relation (named by its two ends,
+ * linked through the end that declares it), the source file, the manuscript scene, or the author's own resolution of a
+ * contradiction. A source whose row is gone reads UNKNOWN, never a guess.
+ */
+export type ExplanationFactSource =
+    | { kind: 'ELEMENT'; elementId: string; name: string }
+    | { kind: 'RELATION'; elementId: string; fromName: string; toName: string }
+    | { kind: 'SOURCE'; filename: string; series: boolean }
+    | { kind: 'SCENE'; sceneId: string | null; title: string | null }
+    | { kind: 'RESOLUTION' }
+    | { kind: 'UNKNOWN' };
+
+export interface LiveExplanationFact {
+    statement: string;
+    source: ExplanationFactSource;
+}
+
+/** One fact row's source, from the relations its read selected (pure; exported for its unit test). */
+export function explanationSourceOf(r: {
+    sourceKind: string;
+    element: { id: string; name: string } | null;
+    relation: { fromElementId: string; from: { name: string }; to: { name: string } } | null;
+    source: { filename: string; library: { scope: string } } | null;
+    scene: { id: string; title: string | null; deletedAt: Date | null } | null;
+}): ExplanationFactSource {
+    switch (r.sourceKind) {
+        case 'BIBLE_VERSION':
+            return r.element ? { kind: 'ELEMENT', elementId: r.element.id, name: r.element.name } : { kind: 'UNKNOWN' };
+        case 'RELATION_VERSION':
+            return r.relation ? { kind: 'RELATION', elementId: r.relation.fromElementId, fromName: r.relation.from.name, toName: r.relation.to.name } : { kind: 'UNKNOWN' };
+        case 'SOURCE_CHUNK':
+            return r.source ? { kind: 'SOURCE', filename: r.source.filename, series: r.source.library.scope === 'SERIES' } : { kind: 'UNKNOWN' };
+        case 'SCENE_TEXT':
+            // A scene in Recently deleted keeps its facts for its restore: named, but not linked (its editor is a 404).
+            return r.scene ? { kind: 'SCENE', sceneId: r.scene.deletedAt ? null : r.scene.id, title: r.scene.title } : { kind: 'UNKNOWN' };
+        case 'AUTHOR_RESOLUTION':
+            return { kind: 'RESOLUTION' };
+        default:
+            return { kind: 'UNKNOWN' };
+    }
+}
+
 export const ContinuityFactRepository = {
     /**
      * A book's LIVE facts the continuity checks read: its bible facts, the author's explanations, and the confirmed
@@ -402,13 +445,27 @@ export const ContinuityFactRepository = {
         return new Set(rows.map((r) => r.id));
     },
     /**
-     * Reasoning roadmap I4: the statements of these facts that are still live (a superseded or deleted fact is absent, so
-     * the page says it is no longer available). One read, bounded by the ids asked.
+     * Reasoning roadmap I4 / I4.H: the explanation's facts as they stand now, each with where it comes from — the bible
+     * entry or relation it was read from, the source file, the scene, or the author's own resolution. One read with its
+     * relations (a fixed number of statements whatever the population), bounded by the ids asked; a superseded or gone
+     * fact is absent. Names and titles only: no field value, quote or note.
      */
-    async liveStatements(db: Db, workspaceId: string, ids: readonly string[]): Promise<Map<string, string>> {
+    async liveStatements(db: Db, workspaceId: string, ids: readonly string[]): Promise<Map<string, LiveExplanationFact>> {
         if (ids.length === 0) return new Map();
-        const rows = await db.storyFact.findMany({ where: { workspaceId, id: { in: [...ids] }, supersededAt: null }, take: ids.length, select: { id: true, statement: true } });
-        return new Map(rows.map((r) => [r.id, r.statement] as const));
+        const rows = await db.storyFact.findMany({
+            where: { workspaceId, id: { in: [...ids] }, supersededAt: null },
+            take: ids.length,
+            select: {
+                id: true,
+                statement: true,
+                sourceKind: true,
+                element: { select: { id: true, name: true } },
+                relation: { select: { fromElementId: true, from: { select: { name: true } }, to: { select: { name: true } } } },
+                source: { select: { filename: true, library: { select: { scope: true } } } },
+                scene: { select: { id: true, title: true, deletedAt: true } },
+            },
+        });
+        return new Map(rows.map((r) => [r.id, { statement: r.statement, source: explanationSourceOf(r) }] as const));
     },
     /** A proposal's explanation (the fact the author wrote resolving it). */
     async explanationsFor(db: Db, workspaceId: string, proposalIds: readonly string[]): Promise<Map<string, { id: string; statement: string }>> {
