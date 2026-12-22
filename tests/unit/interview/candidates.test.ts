@@ -10,6 +10,7 @@ import {
     OPTION_MAX,
     optionsProblemOf,
     isVerbatimQuote,
+    judgedOptionsProblem,
     parseGeneratedQuestions,
     validateCandidate,
     type Candidate,
@@ -72,6 +73,15 @@ it('scale labels on a question that is not a SCALE are dropped and the question 
     expect(validateCandidate(scale, ctx())).toMatchObject({ ok: true, candidate: { scaleLabels: { low: 'barely', high: 'utterly' } } });
 });
 
+it('the option rule a MALFORMED_OPTIONS drop names is the one validation broke, on the form it judged', () => {
+    // A CHOICE carrying labels and a catch-all: validation sets the labels aside, so the catch-all is the fault.
+    const labelled = { ...choice, options: ['towards rank', 'towards safety', 'Other'], scaleLabels: { low: 'a', high: 'b' } } as Candidate;
+    expect(validateCandidate(labelled, ctx())).toEqual({ ok: false, reason: 'MALFORMED_OPTIONS' });
+    expect(judgedOptionsProblem(labelled)).toBe('CATCH_ALL_OPTION');
+    // A labelled CHOICE that breaks nothing else breaks no rule once judged.
+    expect(judgedOptionsProblem({ ...choice, scaleLabels: { low: 'a', high: 'b' } })).toBeNull();
+});
+
 describe('targets', () => {
     it.each([
         ['another element', { elementId: 'el-2' }, 'UNKNOWN_ELEMENT'],
@@ -114,6 +124,8 @@ describe('kinds, options and text', () => {
         ['an EITHER_OR with three', { ...choice, kind: 'EITHER_OR' }, 'OPTION_COUNT'],
         ['options on an OPEN question', { ...good, options: ['a', 'b', 'c'] }, 'OPTIONS_ON_THIS_KIND'],
         ['a SCALE without anchors', { ...good, kind: 'SCALE' }, 'SCALE_LABELS_MISSING'],
+        ['a SCALE with a blank low anchor', { ...good, kind: 'SCALE', scaleLabels: { low: ' ', high: 'utterly' } }, 'SCALE_LABEL_EMPTY'],
+        ['a SCALE with an empty high anchor', { ...good, kind: 'SCALE', scaleLabels: { low: 'barely', high: '' } }, 'SCALE_LABEL_EMPTY'],
         ['a blank option', { ...choice, options: ['towards rank', ' ', 'towards safety'] }, 'OPTION_EMPTY'],
         ['an over-long option', { ...choice, options: ['towards rank', 'x'.repeat(OPTION_MAX + 1), 'towards safety'] }, 'OPTION_TOO_LONG'],
         ['a catch-all option', { ...choice, options: ['towards rank', 'towards safety', 'Other'] }, 'CATCH_ALL_OPTION'],
