@@ -127,7 +127,22 @@ export function sameFileCarriers(source: string, fns: readonly string[], fileNam
     const declared = new Map<string, Set<string>>();
     for (const st of sf.statements) {
         if ((ts.isFunctionDeclaration(st) || ts.isClassDeclaration(st)) && st.name) declared.set(st.name.text, names(st));
-        else if (ts.isExportDeclaration(st)) continue; // `export { job }` names, it runs nothing: its importers are judged by name
+        else if (ts.isExportDeclaration(st)) {
+            // `export { job }` names, it runs nothing: its importers are judged by name. But an ALIAS is a new name for
+            // it (`export { job as startNow }`, round 2), which an importer spells and the job's name never appears in:
+            // the exported name carries whatever its local one does. A default (`export { job as default }`) is named
+            // by its importers as they like, so it counts as the module's top level, as `export default job` does.
+            if (st.moduleSpecifier || !st.exportClause || !ts.isNamedExports(st.exportClause)) continue;
+            for (const spec of st.exportClause.elements) {
+                const local = (spec.propertyName ?? spec.name).text;
+                const exported = spec.name.text;
+                if (exported === local) continue;
+                const holder = exported === 'default' ? MODULE_TOP_LEVEL : exported;
+                const refs = declared.get(holder) ?? new Set<string>();
+                refs.add(local);
+                declared.set(holder, refs);
+            }
+        }
         else if (ts.isVariableStatement(st)) {
             for (const d of st.declarationList.declarations) if (ts.isIdentifier(d.name)) declared.set(d.name.text, d.initializer ? names(d.initializer) : new Set());
         } else if (!ts.isImportDeclaration(st) && !ts.isTypeAliasDeclaration(st) && !ts.isInterfaceDeclaration(st)) {
@@ -184,4 +199,16 @@ it('a request-side caller in the job\'s own file, and an unlisted entry point, a
     ].join('\n');
     expect(sameFileCarriers(lifecycle, ['dispatchWorkspace'])).toEqual(['dispatchWorkspace', 'entry', 'runLifecycleEmailDispatch']);
     expect(sameFileCarriers('export function job() { return jobScope("w"); }\nvoid job();', ['job'])).toEqual([MODULE_TOP_LEVEL, 'job'].sort());
+});
+
+it('an export alias carries the job function it renames, and a plain or unrelated export does not (planted sources, round 2)', () => {
+    const job = 'function executeStressTest(p) { return runInWorkspaceContext(jobScope(p.workspaceId), () => 1); }\nfunction other() { return 2; }';
+    expect(sameFileCarriers(`${job}\nexport { executeStressTest as startNow };`, ['executeStressTest'])).toEqual(['executeStressTest', 'startNow']);
+    // ...a carrier's alias too, and never an unrelated one's
+    const via = `${job}\nconst kick = (p) => executeStressTest(p);\nexport { kick as go, other as fine };`;
+    expect(sameFileCarriers(via, ['executeStressTest'])).toEqual(['executeStressTest', 'go', 'kick']);
+    // a default export is named by its importers as they like: the module's top level
+    expect(sameFileCarriers(`${job}\nexport { executeStressTest as default };`, ['executeStressTest'])).toEqual([MODULE_TOP_LEVEL, 'executeStressTest'].sort());
+    // `export { executeStressTest }` and a re-export from elsewhere add no name
+    expect(sameFileCarriers(`${job}\nexport { executeStressTest, other };\nexport { x as y } from './z';`, ['executeStressTest'])).toEqual(['executeStressTest']);
 });

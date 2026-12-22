@@ -46,7 +46,7 @@ describe('the sub-processor list', () => {
     });
 
     it('the model section names every other party whose own row says it receives words of a book (A-95)', () => {
-        // The section says Anthropic is the only provider that PROCESSES the writing; a row that says another party
+        // The section says Anthropic is the only provider that receives the writing TO WORK ON IT; a row that says another party
         // receives any of it (Cloudflare all of it in transit, the email provider one element name) must be named beside that
         // claim, or the page states an exclusivity its own table contradicts. A row that only says it receives none
         // ("No writing", "Never an author's writing") needs nothing. The hosting row is the operator itself, not a
@@ -71,6 +71,23 @@ describe('the sub-processor list', () => {
             expect([id, /\ball of it\b/.test(clause)]).toEqual([id, true]);
             expect(model).not.toMatch(new RegExp(`\\b(?:some|part) of it\\b[^.]*${named[id].source}`));
         }
+    });
+
+    it('never says a provider receives or carries data without processing it: carrying it IS processing (round 2)', () => {
+        // The list's own first paragraph says each provider below processes personal data on our behalf, and under the
+        // GDPR transmitting data is processing (Cloudflare decrypts every request at its edge). A sentence saying a
+        // party carries the writing "without processing it" contradicts the page it is on. The model section draws the
+        // line by PURPOSE instead: Anthropic receives the writing to work on it, the others to deliver it.
+        const sections = messages.legal.subProcessors.sections as unknown as Record<string, Record<string, unknown>>;
+        expect(sections.list.p1).toMatch(/^Each provider below processes personal data on our behalf\b/);
+        const strings: string[] = [];
+        const walk = (v: unknown): void => {
+            if (typeof v === 'string') strings.push(v);
+            else if (v && typeof v === 'object') Object.values(v).forEach(walk);
+        };
+        walk(messages.legal);
+        expect(strings.filter((s) => /\bwithout\s+(?:\w+\s+){0,2}process/i.test(s))).toEqual([]);
+        expect(sections.model.p1).toMatch(/\bto deliver it rather than to work on it\b/);
     });
 
     it('renders deterministically, and a cell never breaks the table', () => {

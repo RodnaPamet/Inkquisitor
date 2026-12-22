@@ -14,16 +14,71 @@ import * as path from 'node:path';
 
 const ci = fs.readFileSync(path.resolve(__dirname, '../../.github/workflows/ci.yml'), 'utf8');
 
+/** The file as the shell and the runner read it: comment lines dropped, every `${{ … }}` expression emptied (its `||` is GitHub's). */
+const shellOf = (text: string): string =>
+    text
+        .split('\n')
+        .filter((l) => !/^\s*#/.test(l))
+        .join('\n')
+        .replace(/\$\{\{[\s\S]*?\}\}/g, '${{}}');
+
 /**
- * A shell command whose failure is made not to count (audit A-100): `|| true`, `|| :` (the no-op, however it ends),
- * `|| exit 0`, `|| echo …`, or errexit turned off. `|| exit` alone keeps the failing status and is no swallow; a
- * longer word (`|| truer`, `|| echoed`) is no match.
+ * A shell command whose failure is made not to count (audit A-100; round 2), read over `shellOf`: any `||` but one into
+ * a failing `exit` (`|| true`, `|| :`, `|| echo …`, `|| printf …`, `|| exit 0`, `|| truer`), a status inverted with `!`,
+ * errexit or pipefail turned off (`set +e`, `set +o errexit`, `set +o pipefail`, `set +eo pipefail`), or a command sent to
+ * the background with a lone `&`, whose step then ends with whatever follows it. `|| exit` and `|| exit 1` keep the failing
+ * status, and `&&`, `2>&1`, `&>` and `|&` send nothing to the background.
  */
-const SWALLOWED_EXIT = /\|\|\s*(?:true(?![\w-])|:(?![\w:-])|exit\s+0(?![\w-])|echo(?![\w-]))|\bset\s+\+(?:[a-z]*e[a-z]*\b|o\s+errexit\b)/;
+const SWALLOWED_EXIT = /\|\|(?!\s*exit(?:\s+[1-9]\d*)?\s*(?:$|[;#)&]))|\bset\s+\+[a-z]*[eo][a-z]*\b|(?:^|[;&|(]|\brun:)\s*!\s|(?<![&>|])&(?![&>\d])/m;
+const swallows = (text: string): string | null => SWALLOWED_EXIT.exec(shellOf(text))?.[0] ?? null;
+
+/** The `if:` conditions the file may hold, by the step they sit on: each gates nothing. */
+const ALLOWED_CONDITIONS = [
+    "name: Fetch EPUBCheck (pinned, checksum verified) :: steps.epubcheck-cache.outputs.cache-hit != 'true'",
+    "name: Fetch EPUBCheck (pinned, checksum verified) :: steps.epubcheck-cache.outputs.cache-hit != 'true'",
+    'name: Keep the SARIF :: always()',
+    'name: Keep the report on failure :: failure()',
+].sort();
+
+/** Every `if:` condition, the key quoted or not, by the step it belongs to: the nearest `- ` above it, by its name, uses or run. */
+function conditionsOf(text: string): string[] {
+    const lines = text.split('\n');
+    return lines
+        .flatMap((line, i) => {
+            const m = /^\s*(?:- )?["']?if["']?\s*:\s*(.+)$/.exec(line);
+            if (!m) return [];
+            let j = i;
+            while (j >= 0 && !/^\s*- /.test(lines[j])) j--;
+            const head = j >= 0 ? lines.slice(j, i + 1).find((l) => /^\s*(?:- )?(?:name|uses|run):/.test(l))?.trim().replace(/^- /, '') : undefined;
+            return [`${head ?? '(not a step)'} :: ${m[1].trim()}`];
+        })
+        .sort();
+}
+
+/**
+ * Every way the file makes a gate advisory without deleting it: `continue-on-error`, a swallowed exit, an `if:` beyond
+ * the four that gate nothing, a `shell:` or `defaults:` key (a `shell: bash {0}` drops the `-e` the runner's default
+ * bash runs with; none is needed today), and a flow-style mapping (`- { name: x, if: false, run: … }`), which hides its
+ * keys from every line-anchored read here.
+ */
+function advisory(text: string): string[] {
+    const out: string[] = [];
+    if (/continue-on-error/.test(text)) out.push('continue-on-error');
+    const swallowed = swallows(text);
+    if (swallowed !== null) out.push(`swallowed exit: ${swallowed.trim()}`);
+    const conditions = conditionsOf(text);
+    if (JSON.stringify(conditions) !== JSON.stringify(ALLOWED_CONDITIONS)) out.push(`conditions: ${conditions.join(' | ')}`);
+    const code = shellOf(text).split('\n');
+    for (const line of code) {
+        if (/^\s*(?:- )?["']?(?:shell|defaults)["']?\s*:/.test(line)) out.push(`key: ${line.trim()}`);
+        if (/(?:^\s*-|:)\s*\{/.test(line)) out.push(`flow mapping: ${line.trim()}`);
+    }
+    return out;
+}
 
 /** Top-level job blocks: `  <id>:` at two spaces under `jobs:`. */
-function jobs(): Record<string, string> {
-    const body = ci.slice(ci.indexOf('\njobs:\n') + '\njobs:\n'.length);
+function jobsOf(text: string): Record<string, string> {
+    const body = text.slice(text.indexOf('\njobs:\n') + '\njobs:\n'.length);
     const out: Record<string, string> = {};
     const parts = body.split(/^ {2}(?=[a-z][\w-]*:\s*$)/m).filter((p) => p.trim());
     for (const part of parts) {
@@ -33,8 +88,55 @@ function jobs(): Record<string, string> {
     return out;
 }
 
+/** A job's steps: each its `- ` line and every line below it indented further (a block scalar's included), comments dropped. */
+function stepsOf(job: string): string[][] {
+    const out: string[][] = [];
+    let open = false;
+    for (const line of job.split('\n')) {
+        if (/^ {6}- /.test(line)) {
+            out.push([line]);
+            open = true;
+        } else if (open && (/^ {8}/.test(line) || line.trim() === '')) {
+            if (line.trim() && !/^\s*#/.test(line)) out[out.length - 1].push(line);
+        } else open = false;
+    }
+    return out;
+}
+
+/**
+ * Each job's gate commands, held EXACTLY (round 2): the step is its `run:` line and, at most, a `name:` — no `shell:`,
+ * `if:`, `env:` or other key beside it, no block scalar, and the command byte for byte to the end of its line, so no
+ * `&`, `| tee`, `!`, `|| …` or `set +o pipefail` can ride on it. Trivy's steps are `uses:` and are held below by their inputs.
+ */
+const GATES: Record<string, readonly string[]> = {
+    lint: ['npm run lint', 'npm run lint:shell'],
+    typecheck: ['npm run typecheck'],
+    test: ['npm test -- --ci', 'npm run migrate:deploy', 'npm run test:integration -- --ci'],
+    build: ['npm run build:check', 'npm run build:worker'],
+    security: ['npm audit --omit=dev --audit-level=moderate', 'bash scripts/detect-secrets.sh --all'],
+    codeql: ['node scripts/sarif-gate.js codeql-results'],
+    docker: ['deploy/postgres/smoke.sh "inkquisitor-postgres:ci-${{ github.sha }}"'],
+    e2e: ['npm run migrate:deploy', 'npm run build', 'npm run test:e2e'],
+};
+
+/** The gates a workflow text does not hold exactly once, as `<job>: <command>`. */
+function gatesNotHeld(text: string): string[] {
+    const jobs = jobsOf(text);
+    const out: string[] = [];
+    for (const [id, commands] of Object.entries(GATES)) {
+        const keys = stepsOf(jobs[id] ?? '').map((step) =>
+            step
+                .map((l, i) => (i === 0 ? l.replace(/^ {6}- /, ' '.repeat(8)) : l))
+                .filter((l) => !/^ {8}name: /.test(l))
+                .join('\n'),
+        );
+        for (const command of commands) if (keys.filter((k) => k === `        run: ${command}`).length !== 1) out.push(`${id}: ${command}`);
+    }
+    return out;
+}
+
 describe('.github/workflows/ci.yml', () => {
-    const all = jobs();
+    const all = jobsOf(ci);
 
     it('has exactly the jobs Lint, Typecheck, Test, Build, Security, CodeQL, Docker and E2E', () => {
         const names = Object.values(all).map((b) => /^ {4}name: (.+)$/m.exec(b)?.[1]);
@@ -82,40 +184,71 @@ describe('.github/workflows/ci.yml', () => {
     /*
         A gate is lowered as surely by making its failure not count as by deleting it (audit A-100): one
         `continue-on-error: true` on a gate step, or on its job, leaves every command below in place and the check green
-        whatever it found; an `if:` skips the step; `|| true` swallows the command's exit. None is allowed anywhere in
-        the file: the four `if:` lines it holds (three steps, the EPUBCheck fetch in two jobs) are listed by their step,
-        each a step that gates nothing.
+        whatever it found; an `if:` skips the step; `|| true` swallows the command's exit; a `&` backgrounds it; a
+        `shell: bash {0}` drops `-e`. Two layers hold it (round 2): every gate's step is held exactly, and the spellings
+        that make ANY step advisory are refused anywhere in the file, the four `if:` lines it holds (three steps, the
+        EPUBCheck fetch in two jobs) listed by their step, each a step that gates nothing.
     */
     it('sees every spelling of a swallowed exit, and not a command that keeps its status', () => {
-        for (const swallowed of ['npm test || true', 'npm test || :', 'npm test ||:', 'npm test || : # tolerated', 'npm test || :;', 'npm test || exit 0', 'npm test || echo "ignored"', 'set +e', 'set +ex', 'set +o errexit']) {
-            expect([swallowed, SWALLOWED_EXIT.test(swallowed)]).toEqual([swallowed, true]);
+        for (const swallowed of [
+            'npm test || true',
+            'npm test || :',
+            'npm test ||:',
+            'npm test || : # tolerated',
+            'npm test || :;',
+            'npm test || exit 0',
+            'npm test || echo "ignored"',
+            'npm test || printf x',
+            'a || truer',
+            'set +e',
+            'set +ex',
+            'set +o errexit',
+            'set +o pipefail; npm test | tee t.log',
+            'set +eo pipefail',
+            'run: ! npm test',
+            'cd x && ! npm test',
+            'run: npm test -- --ci &',
+            'npm test & wait',
+        ]) {
+            expect([swallowed, swallows(swallowed) !== null]).toEqual([swallowed, true]);
         }
-        for (const kept of ['npm test || exit', 'npm test || exit 1', 'a || truer', "${{ a && 'always' || 'never' }}", 'npm test && true', 'set -e', 'set +x', 'url: http://x']) {
-            expect([kept, SWALLOWED_EXIT.test(kept)]).toEqual([kept, false]);
+        for (const kept of ['npm test || exit', 'npm test || exit 1', "${{ a && 'always' || 'never' }}", 'npm test && true', 'set -e', 'set +x', 'url: http://x', 'npm test 2>&1 | grep -q ok', 'a &> log', "if [ -e /proc/x ]; then b; fi", "if: steps.x.outputs.cache-hit != 'true'"]) {
+            expect([kept, swallows(kept)]).toEqual([kept, null]);
         }
     });
 
-    it('no gate can be made advisory: no continue-on-error, no swallowed exit, and no `if:` beyond the four that gate nothing', () => {
-        expect(ci.match(/continue-on-error/g)).toBeNull();
-        expect(SWALLOWED_EXIT.exec(ci)?.[0] ?? null).toBeNull();
-        const lines = ci.split('\n');
-        const conditions = lines.flatMap((line, i) => {
-            const m = /^(\s*)(?:- )?if:\s*(.+)$/.exec(line);
-            if (!m) return [];
-            // the step it belongs to: the nearest `- ` above it, by its name, uses or run
-            let j = i;
-            while (j >= 0 && !/^\s*- /.test(lines[j])) j--;
-            const head = j >= 0 ? lines.slice(j, i + 1).find((l) => /^\s*(?:- )?(?:name|uses|run):/.test(l))?.trim().replace(/^- /, '') : undefined;
-            return [`${head ?? '(not a step)'} :: ${m[2].trim()}`];
-        });
-        expect(conditions.sort()).toEqual(
-            [
-                "name: Fetch EPUBCheck (pinned, checksum verified) :: steps.epubcheck-cache.outputs.cache-hit != 'true'",
-                "name: Fetch EPUBCheck (pinned, checksum verified) :: steps.epubcheck-cache.outputs.cache-hit != 'true'",
-                'name: Keep the SARIF :: always()',
-                'name: Keep the report on failure :: failure()',
-            ].sort(),
-        );
+    it('no gate can be made advisory: no continue-on-error, no swallowed exit, no shell or defaults, no flow step, and no `if:` beyond the four that gate nothing', () => {
+        expect(conditionsOf(ci)).toEqual(ALLOWED_CONDITIONS);
+        expect(advisory(ci)).toEqual([]);
+    });
+
+    it('holds every gate step exactly: its run line to the end, and no key beside it but its name (round 2)', () => {
+        expect(Object.keys(GATES).sort()).toEqual(Object.keys(all).sort());
+        expect(gatesNotHeld(ci)).toEqual([]);
+    });
+
+    it('catches each one-line edit that would make a gate advisory, in a copy of the real file (round 2)', () => {
+        const unit = '      - name: Unit tests\n        run: npm test -- --ci\n';
+        expect(ci).toContain(unit);
+        const planted: ReadonlyArray<readonly [string, string, { gate: boolean; advisory: boolean }]> = [
+            ['backgrounded', ci.replace(unit, '      - name: Unit tests\n        run: npm test -- --ci &\n'), { gate: true, advisory: true }],
+            ['pipefail off and piped', ci.replace(unit, '      - name: Unit tests\n        run: set +o pipefail; npm test -- --ci | tee t.log\n'), { gate: true, advisory: true }],
+            ['inverted', ci.replace(unit, '      - name: Unit tests\n        run: ! npm test -- --ci\n'), { gate: true, advisory: true }],
+            ['|| printf', ci.replace(unit, '      - name: Unit tests\n        run: npm test -- --ci || printf x\n'), { gate: true, advisory: true }],
+            ['piped alone', ci.replace(unit, '      - name: Unit tests\n        run: npm test -- --ci | tee t.log\n'), { gate: true, advisory: false }],
+            ['a block scalar', ci.replace(unit, '      - name: Unit tests\n        run: |\n          npm test -- --ci\n          true\n'), { gate: true, advisory: false }],
+            ['a step shell', ci.replace(unit, `${unit}        shell: bash {0}\n`), { gate: true, advisory: true }],
+            ['a step env', ci.replace(unit, `${unit}        env:\n          JEST_SILENT: '1'\n`), { gate: true, advisory: false }],
+            ['a job default shell', ci.replace('\n    timeout-minutes: 15\n    steps:\n', '\n    timeout-minutes: 15\n    defaults:\n      run:\n        shell: bash {0}\n    steps:\n'), { gate: false, advisory: true }],
+            ['a double-quoted if', ci.replace(unit, `${unit}        "if": false\n`), { gate: true, advisory: true }],
+            ['a single-quoted if', ci.replace(unit, `${unit}        'if': false\n`), { gate: true, advisory: true }],
+            ['a flow-style step', ci.replace(unit, '      - { name: Unit tests, if: false, run: npm test -- --ci }\n'), { gate: true, advisory: true }],
+            ['a swallow on a non-gate step', ci.replace('run: bash scripts/fetch-bubblewrap.sh .tools/bubblewrap\n', 'run: bash scripts/fetch-bubblewrap.sh .tools/bubblewrap || true\n'), { gate: false, advisory: true }],
+        ];
+        for (const [what, text, caught] of planted) {
+            expect([what, text === ci]).toEqual([what, false]);
+            expect([what, gatesNotHeld(text).length > 0, advisory(text).length > 0]).toEqual([what, caught.gate, caught.advisory]);
+        }
     });
 
     it('Security gates npm audit at moderate on production deps and runs the secret scan', () => {

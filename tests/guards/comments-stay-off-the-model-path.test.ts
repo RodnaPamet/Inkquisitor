@@ -9,9 +9,11 @@
  *   2. no module any model module reaches — other than the collaboration repository that defines it — names
  *      `CommentRepository`, the Prisma delegates `comment` / `commentThread`, the tables in raw SQL, or a relation
  *      field to them in a read shape (`include` / `select`: `{ commentThreads: { include: { comments: true } } }`, a
- *      nested read's arguments `{ comments: { orderBy, take } }`, a computed key, or the fluent
- *      `db.book.findUnique(…).comments()`; the relation fields derived from the schema, so a new one is covered by
- *      being declared; audit A-97);
+ *      nested read's arguments `{ comments: { orderBy, take } }`, a value the scanner cannot see into — a constant, a
+ *      call, a conditional, a spread — a computed key, or the fluent `db.book.findUnique(…).comments()`, inline or on a
+ *      stored query; the relation fields derived from the schema, so a new one is covered by being declared; a field
+ *      whose name another model also uses for something else (`thread`, also StoryThread's) is judged by the query's
+ *      model where the scanner can name it; audit A-97);
  *   3. no model module itself names the editor queue (`EditorQuestionRepository`, the `editorQuestion` delegate, the
  *      table in SQL, a relation field to it in a read shape): an editor's question reaches a model ONLY as an asked `Question` — written by the editor round,
  *      which makes no model call — shown beside its answer to the round's reconcile and to the rounds summary, as
@@ -46,22 +48,51 @@ function modelModules(): string[] {
 interface Names {
     readonly identifiers: readonly string[];
     readonly delegates: readonly string[];
+    /** The tables, which are also the Prisma models a relation field must name for a nested read to read them. */
     readonly tables: readonly string[];
     /** The Prisma relation fields whose type is one of the tables: a nested read through one reads that table. */
     readonly relations: readonly string[];
 }
 
-/** The relation fields whose type is one of `models`, read from the schema (as the D3 guard reads its nested writes). */
-function relationFieldsTo(models: readonly string[]): string[] {
-    const re = new RegExp(`^\\s+(\\w+)\\s+(?:${models.join('|')})(?:\\[\\]|\\?)?(?:\\s|$)`);
-    const out = new Set<string>();
+/** Every model's fields and their declared types (`Comment`, `String`, …), read from the schema's `model` blocks. */
+function schemaFields(): Map<string, Map<string, string>> {
+    const out = new Map<string, Map<string, string>>();
     for (const f of repoFiles({ under: 'prisma/schema', extensions: ['.prisma'] })) {
+        let fields: Map<string, string> | null = null;
         for (const line of fs.readFileSync(f, 'utf8').split('\n')) {
-            const m = re.exec(line);
-            if (m) out.add(m[1]);
+            const open = /^model\s+(\w+)\s*\{/.exec(line);
+            if (open) {
+                fields = new Map();
+                out.set(open[1], fields);
+                continue;
+            }
+            if (/^\}/.test(line)) fields = null;
+            const field = fields ? /^\s+(\w+)\s+(\w+)(?:\[\]|\?)?(?:\s|$)/.exec(line) : null;
+            if (fields && field) fields.set(field[1], field[2]);
         }
     }
+    return out;
+}
+const SCHEMA = schemaFields();
+/** A Prisma delegate's name (`storyThreadProposal`) → its model (`StoryThreadProposal`). */
+const DELEGATE_MODEL = new Map([...SCHEMA.keys()].map((m) => [m[0].toLowerCase() + m.slice(1), m]));
+const fieldType = (model: string, field: string): string | undefined => SCHEMA.get(model)?.get(field);
+
+/** The relation fields whose type is one of `models`, read from the schema (as the D3 guard reads its nested writes). */
+function relationFieldsTo(models: readonly string[]): string[] {
+    const out = new Set<string>();
+    for (const fields of SCHEMA.values()) for (const [field, type] of fields) if (models.includes(type)) out.add(field);
     return [...out].sort();
+}
+
+/** The other fields of the same name, on any model, whose type is NOT one of the tables (`StoryThreadProposal.thread`). */
+function homonymsOf(field: string, names: Names): string[] {
+    const out: string[] = [];
+    for (const [model, fields] of SCHEMA) {
+        const type = fields.get(field);
+        if (type !== undefined && !names.tables.includes(type)) out.push(`${model}.${field}`);
+    }
+    return out.sort();
 }
 
 const COMMENT_NAMES: Names = { identifiers: ['CommentRepository'], delegates: ['comment', 'commentThread'], tables: ['Comment', 'CommentThread'], relations: relationFieldsTo(['Comment', 'CommentThread']) };
@@ -71,11 +102,15 @@ const QUEUE_NAMES: Names = { identifiers: ['EditorQuestionRepository'], delegate
 const READ_SHAPE_KEYS = new Set(['include', 'select']);
 /**
  * The arguments Prisma takes for a nested relation READ (`{ comments: { orderBy: …, take: 50 } }`): a relation field
- * whose value carries any of them reads it, however the shape was built.
+ * whose value is an object literal carrying any of them reads it.
  */
 const RELATION_READ_ARGS = new Set(['select', 'include', 'omit', 'where', 'orderBy', 'take', 'skip', 'cursor', 'distinct']);
 /** The keys under which a relation field is a FILTER or a write, never a read (`where: { comments: { some: {} } }`). */
 const NOT_A_READ_KEYS = new Set(['where', 'some', 'every', 'none', 'is', 'isNot', 'AND', 'OR', 'NOT', 'orderBy', 'data', 'create', 'update', 'upsert', 'connect', 'connectOrCreate']);
+/** A delegate's methods: an object passed to anything else (`z.object({ thread: z.number() })`) is no Prisma shape. */
+const PRISMA_METHODS = new Set(['findFirst', 'findFirstOrThrow', 'findUnique', 'findUniqueOrThrow', 'findMany', 'create', 'createMany', 'createManyAndReturn', 'update', 'updateMany', 'updateManyAndReturn', 'upsert', 'delete', 'deleteMany', 'count', 'aggregate', 'groupBy']);
+/** The delegate methods that return a query a fluent relation read can be called on (`q.comments()`). */
+const FLUENT_METHODS = new Set(['findFirst', 'findFirstOrThrow', 'findUnique', 'findUniqueOrThrow', 'create', 'update', 'upsert', 'delete']);
 
 /** A property's key as text: an identifier, a quoted key, or a computed key that is a literal (`['comments']`). */
 function keyOf(name: ts.PropertyName | undefined): string | null {
@@ -90,6 +125,12 @@ function outerOf(e: ts.Node): ts.Node {
     let up = e.parent;
     while (up && (ts.isAsExpression(up) || ts.isSatisfiesExpression(up) || ts.isParenthesizedExpression(up))) up = up.parent;
     return up;
+}
+/** A call's method name: `db.book.findFirst(…)` → `findFirst`, `z.object(…)` → `object`, `build(…)` → `build`. */
+function calleeName(call: ts.CallExpression | ts.NewExpression): string | null {
+    const callee = unwrap(call.expression);
+    if (ts.isPropertyAccessExpression(callee)) return callee.name.text;
+    return ts.isIdentifier(callee) ? callee.text : null;
 }
 
 /** The key of the property whose value is the object literal holding `node`, or null when it is not a property's value. */
@@ -110,28 +151,118 @@ function insideFilterOrWrite(node: ts.ObjectLiteralElementLike): boolean {
     return false;
 }
 
+/** Whether a property's object is passed straight to a call that is not a delegate's method (a Zod schema, a helper). */
+function argumentOfOtherCall(node: ts.ObjectLiteralElementLike): boolean {
+    const holder = outerOf(node.parent);
+    if (!holder || !(ts.isCallExpression(holder) || ts.isNewExpression(holder))) return false;
+    return (holder.arguments ?? []).some((a) => unwrap(a) === node.parent) && !PRISMA_METHODS.has(calleeName(holder) ?? '');
+}
+
 /**
- * Whether a property names a relation field in a READ SHAPE: its object is the value of an `include` / `select`, or
- * its own value reads it — `true`, `{}`, or an object carrying a nested-read argument (`select`, `include`, `orderBy`,
- * `take`, …) — so a shape held in a constant (`const READ = { comments: { orderBy: { createdAt: 'asc' }, take: 50 } }`)
- * counts as one written inline. A permission bag (`comments: { view: true }`), a schema key (`thread: z.number()`) or a
- * relation filter (`where: { comments: { some: {} } }`) is no read.
+ * Whether a property names a relation field in a READ SHAPE. Its object is the value of an `include` / `select`; or its
+ * own value reads it — `true`, `{}`, an object literal carrying a nested-read argument (`select`, `include`,
+ * `orderBy`, `take`, …) or a spread — so a shape held in a constant counts as one written inline; or its value is one
+ * the scanner cannot see into (a constant `commentThreads: T`, a call `threadRead(50)`, a conditional
+ * `cond ? { take: 5 } : false`, a shorthand `{ comments }`), which counts unless it sits in a filter or a write, or in an
+ * object handed to a call that is no delegate method. Only `false` and a plain object literal of other keys are
+ * certainly no read: a permission bag (`comments: { view: true }`), a schema key (`thread: z.number()`) or a relation
+ * filter (`where: { comments: { some: {} } }`) is none.
  */
 function readsRelation(node: ts.PropertyAssignment | ts.ShorthandPropertyAssignment): boolean {
     if (READ_SHAPE_KEYS.has(holderKey(node) ?? '')) return true;
-    if (!ts.isPropertyAssignment(node)) return false;
+    const opaque = () => !insideFilterOrWrite(node) && !argumentOfOtherCall(node);
+    if (ts.isShorthandPropertyAssignment(node)) return opaque();
     const value = unwrap(node.initializer);
+    if (value.kind === ts.SyntaxKind.FalseKeyword) return false;
     if (value.kind === ts.SyntaxKind.TrueKeyword) return true;
-    if (!ts.isObjectLiteralExpression(value)) return false;
+    if (!ts.isObjectLiteralExpression(value)) return opaque();
     if (value.properties.length === 0) return !insideFilterOrWrite(node);
-    return value.properties.some((p) => RELATION_READ_ARGS.has(keyOf(p.name) ?? ''));
+    return value.properties.some((p) => (ts.isSpreadAssignment(p) ? !insideFilterOrWrite(node) : RELATION_READ_ARGS.has(keyOf(p.name) ?? '')));
 }
 
-/** Prisma's fluent relation read: `db.book.findUnique({ … }).comments()`, a relation called on a query's result. */
-function fluentRelationRead(node: ts.CallExpression, relations: readonly string[]): string | null {
+/** The model a Prisma type names (`Prisma.StoryThreadProposalInclude`, `…FindManyArgs`), or null. */
+function modelOfTypeName(type: ts.TypeNode): string | null {
+    if (!ts.isTypeReferenceNode(type)) return null;
+    const name = ts.isQualifiedName(type.typeName) ? type.typeName.right.text : type.typeName.text;
+    const m = /^([A-Z]\w*?)(?:Include|Select|Omit|DefaultArgs|(?:FindMany|FindFirst(?:OrThrow)?|FindUnique(?:OrThrow)?|Create|Update|Upsert|Delete)Args)$/.exec(name);
+    return m && SCHEMA.has(m[1]) ? m[1] : null;
+}
+
+/** The model a query reads: `db.storyThreadProposal.findMany(…)`, or a fluent read on one (`….commentThreads(…)`). */
+function modelOfQuery(call: ts.CallExpression): string | null {
+    const callee = unwrap(call.expression);
+    if (!ts.isPropertyAccessExpression(callee)) return null;
+    const on = unwrap(callee.expression);
+    if (ts.isPropertyAccessExpression(on) && PRISMA_METHODS.has(callee.name.text)) return DELEGATE_MODEL.get(on.name.text) ?? null;
+    if (ts.isCallExpression(on)) {
+        const outer = modelOfQuery(on);
+        const type = outer ? fieldType(outer, callee.name.text) : undefined;
+        return type !== undefined && SCHEMA.has(type) ? type : null;
+    }
+    return null;
+}
+
+/**
+ * The model whose fields an object literal's keys name (or whose query's arguments it is), when the scanner can say:
+ * the query it is passed to, the relation it is nested under, or a Prisma type it is checked against
+ * (`satisfies Prisma.StoryThreadProposalInclude`). A shape held in an untyped constant has none.
+ */
+function modelOfShape(obj: ts.Expression): string | null {
+    for (let up: ts.Node = obj.parent; up && (ts.isAsExpression(up) || ts.isSatisfiesExpression(up) || ts.isParenthesizedExpression(up)); up = up.parent) {
+        const named = ts.isParenthesizedExpression(up) ? null : modelOfTypeName(up.type);
+        if (named) return named;
+    }
+    const holder = outerOf(obj);
+    if (!holder) return null;
+    if (ts.isPropertyAssignment(holder) && ts.isObjectLiteralExpression(holder.parent)) {
+        const key = keyOf(holder.name) ?? '';
+        const parent = modelOfShape(holder.parent);
+        if (!parent || READ_SHAPE_KEYS.has(key) || key === 'omit') return parent;
+        const type = fieldType(parent, key);
+        return type !== undefined && SCHEMA.has(type) ? type : null;
+    }
+    if (ts.isCallExpression(holder) && holder.arguments.some((a) => unwrap(a) === obj)) return modelOfQuery(holder);
+    return null;
+}
+
+/**
+ * A read of relation field `field` reads one of the tables: on a model the scanner can name, when that model's field is
+ * one of them (or the model has no such field: no query Prisma accepts, so it fails closed); on none, always — and a
+ * field another model uses for something else says so, so the hit explains itself.
+ */
+function relationHit(model: string | null, field: string, names: Names, shown: string): string | null {
+    if (model) {
+        const type = fieldType(model, field);
+        return type === undefined || names.tables.includes(type) ? shown : null;
+    }
+    const homonyms = homonymsOf(field, names);
+    return homonyms.length === 0 ? shown : `${shown} (ambiguous: also ${homonyms.join(', ')})`;
+}
+
+/** The queries a file stores before reading them: `const q = db.book.findUnique(…)`, by name. */
+function storedQueries(sf: ts.SourceFile): Map<string, ts.CallExpression> {
+    const out = new Map<string, ts.CallExpression>();
+    const visit = (node: ts.Node) => {
+        if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
+            const init = unwrap(node.initializer);
+            if (ts.isCallExpression(init) && FLUENT_METHODS.has(calleeName(init) ?? '')) out.set(node.name.text, init);
+        }
+        ts.forEachChild(node, visit);
+    };
+    visit(sf);
+    return out;
+}
+
+/**
+ * Prisma's fluent relation read: a relation called on a query's result, inline (`db.book.findUnique({ … }).comments()`)
+ * or on a query stored first (`const q = db.book.findUnique(…); await q.comments()`).
+ */
+function fluentRelationRead(node: ts.CallExpression, names: Names, stored: ReadonlyMap<string, ts.CallExpression>): string | null {
     const callee = node.expression;
-    if (!ts.isPropertyAccessExpression(callee) || !relations.includes(callee.name.text)) return null;
-    return ts.isCallExpression(unwrap(callee.expression)) ? callee.name.text : null;
+    if (!ts.isPropertyAccessExpression(callee) || !names.relations.includes(callee.name.text)) return null;
+    const on = unwrap(callee.expression);
+    const query = ts.isCallExpression(on) ? on : ts.isIdentifier(on) ? stored.get(on.text) : undefined;
+    return query ? relationHit(modelOfQuery(query), callee.name.text, names, `.${callee.name.text}()`) : null;
 }
 
 /**
@@ -142,14 +273,17 @@ export function namesIn(source: string, names: Names, fileName = 'x.ts'): string
     const sf = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, fileName.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
     const hits: string[] = [];
     const tableRe = new RegExp(`"(${names.tables.join('|')})"`);
+    const stored = storedQueries(sf);
     const visit = (node: ts.Node) => {
         if (ts.isIdentifier(node) && names.identifiers.includes(node.text)) hits.push(node.text);
         if ((ts.isPropertyAssignment(node) || ts.isShorthandPropertyAssignment(node)) && names.relations.includes(keyOf(node.name) ?? '') && readsRelation(node)) {
-            hits.push(`{${keyOf(node.name)}}`);
+            const field = keyOf(node.name) ?? '';
+            const hit = relationHit(ts.isObjectLiteralExpression(node.parent) ? modelOfShape(node.parent) : null, field, names, `{${field}}`);
+            if (hit) hits.push(hit);
         }
         if (ts.isCallExpression(node)) {
-            const fluent = fluentRelationRead(node, names.relations);
-            if (fluent) hits.push(`.${fluent}()`);
+            const fluent = fluentRelationRead(node, names, stored);
+            if (fluent) hits.push(fluent);
         }
         if (ts.isPropertyAccessExpression(node) && names.delegates.includes(node.name.text)) {
             // `db.comment.findMany(…)`: a delegate is a property read whose own property is then read.
@@ -186,17 +320,20 @@ describe('comments never reach a model, and no model module reads the editor que
         const reach = reachFrom(models.map(abs));
         const hits = [...reach.reached.keys()]
             .filter((f) => repoRelative(f) !== COLLABORATION_REPOSITORY && /\.tsx?$/.test(f))
-            .filter((f) => namesIn(fs.readFileSync(f, 'utf8'), COMMENT_NAMES, f).length > 0);
-        expect(hits.map((h) => reach.via(h))).toEqual([]);
+            .map((f) => ({ f, names: namesIn(fs.readFileSync(f, 'utf8'), COMMENT_NAMES, f) }))
+            .filter(({ names }) => names.length > 0);
+        expect(hits.map(({ f, names }) => `${reach.via(f)}: ${names.join(', ')}`)).toEqual([]);
     });
 
     it('no model module names the editor queue', () => {
-        const hits = models.filter((m) => namesIn(fs.readFileSync(abs(m), 'utf8'), QUEUE_NAMES, m).length > 0);
-        expect(hits).toEqual([]);
+        const hits = models.map((m) => ({ m, names: namesIn(fs.readFileSync(abs(m), 'utf8'), QUEUE_NAMES, m) })).filter(({ names }) => names.length > 0);
+        expect(hits.map(({ m, names }) => `${m}: ${names.join(', ')}`)).toEqual([]);
     });
 });
 
 describe('the scanner sees what it should (planted sources)', () => {
+    const THREAD_IN_A_CONSTANT = '{thread} (ambiguous: also StoryThreadProposal.thread, StoryThreadSceneLink.thread)';
+
     it('finds the repository, a delegate read and a raw table, and nothing in a comment', () => {
         expect(namesIn('import { CommentRepository } from "x"; CommentRepository.list(db);', COMMENT_NAMES)).toEqual(['CommentRepository', 'CommentRepository']);
         expect(namesIn('await db.commentThread.findMany({});', COMMENT_NAMES)).toEqual(['.commentThread']);
@@ -222,7 +359,7 @@ describe('the scanner sees what it should (planted sources)', () => {
         expect(namesIn("const READ = { comments: { orderBy: { createdAt: 'asc' }, take: 50 } }; await db.book.findFirst({ include: READ });", COMMENT_NAMES)).toEqual(['{comments}']);
         expect(namesIn('const READ = { commentThreads: { where: { resolvedAt: null }, skip: 1 } };', COMMENT_NAMES)).toEqual(['{commentThreads}']);
         expect(namesIn('const READ = { comments: {} } satisfies object;', COMMENT_NAMES)).toEqual(['{comments}']);
-        expect(namesIn("const READ = { ['comments']: true, [`thread`]: { distinct: ['id'] } };", COMMENT_NAMES)).toEqual(['{comments}', '{thread}']);
+        expect(namesIn("const READ = { ['comments']: true, [`thread`]: { distinct: ['id'] } };", COMMENT_NAMES)).toEqual(['{comments}', THREAD_IN_A_CONSTANT]);
         expect(namesIn('const rows = await db.book.findUnique({ where: { id } }).comments();', COMMENT_NAMES)).toEqual(['.comments()']);
         expect(namesIn('const rows = await (db.book.findUnique({ where: { id } })).commentThreads({ take: 5 });', COMMENT_NAMES)).toEqual(['.commentThreads()']);
         expect(namesIn('const q = await db.interviewQuestion.findUnique({ where: { id } })?.editorQuestion();', QUEUE_NAMES)).toEqual(['.editorQuestion()']);
@@ -231,5 +368,46 @@ describe('the scanner sees what it should (planted sources)', () => {
         expect(namesIn('await db.book.update({ data: { comments: { deleteMany: { where: {} } }, thread: {} } });', COMMENT_NAMES)).toEqual([]);
         expect(namesIn("await db.book.findMany({ orderBy: { comments: { _count: 'desc' } } });", COMMENT_NAMES)).toEqual([]);
         expect(namesIn('const n = list.comments(); const m = view().comments;', COMMENT_NAMES)).toEqual([]);
+    });
+
+    it('finds a nested read whose value it cannot see into: a constant, a call, a conditional, a spread, a shorthand (round 2)', () => {
+        expect(namesIn("const T = { orderBy: { createdAt: 'asc' }, take: 50 } as const; const READ = { id: true, commentThreads: T }; await db.book.findFirst({ include: READ });", COMMENT_NAMES)).toEqual(['{commentThreads}']);
+        expect(namesIn('const READ = { commentThreads: threadRead(50) };', COMMENT_NAMES)).toEqual(['{commentThreads}']);
+        expect(namesIn('const READ = { comments: cond ? { take: 5 } : false };', COMMENT_NAMES)).toEqual(['{comments}']);
+        expect(namesIn('const READ = { comments: { ...BOUNDED } };', COMMENT_NAMES)).toEqual(['{comments}']);
+        expect(namesIn('const comments = { take: 5 }; const READ = { comments };', COMMENT_NAMES)).toEqual(['{comments}']);
+        expect(namesIn('const READ = { editorQuestions: shapes[0] };', QUEUE_NAMES)).toEqual(['{editorQuestions}']);
+        // `false`, a permission bag, a Zod schema key, and the same opaque values in a filter, a write or an order are no read
+        expect(namesIn('const READ = { comments: false, commentThreads: { view: canView } };', COMMENT_NAMES)).toEqual([]);
+        expect(namesIn('const S = z.object({ thread: z.number().int(), comments: z.array(Line) }).extend({ commentThreads: X });', COMMENT_NAMES)).toEqual([]);
+        expect(namesIn('await db.book.findMany({ where: { comments: FILTER, thread: cond ? a : b }, orderBy: { comments: ORDER } });', COMMENT_NAMES)).toEqual([]);
+        expect(namesIn('await db.book.update({ data: { comments: nested(), commentThreads: { ...WRITE } } });', COMMENT_NAMES)).toEqual([]);
+    });
+
+    it('finds the fluent read on a stored query, and none on a stored value that is no query (round 2)', () => {
+        expect(namesIn('const q = db.book.findUnique({ where: { id } }); await q.comments();', COMMENT_NAMES)).toEqual(['.comments()']);
+        expect(namesIn('const q = (tx.bibleElement.findFirst({ where: { id } }) as Q); const t = await q.commentThreads({ take: 5 });', COMMENT_NAMES)).toEqual(['.commentThreads()']);
+        expect(namesIn('const q = db.question.findUniqueOrThrow({ where: { id } }); await q?.editorQuestion();', QUEUE_NAMES)).toEqual(['.editorQuestion()']);
+        // an awaited row, a list method's result and an unknown value are no query
+        expect(namesIn('const row = await db.book.findUnique({ where: { id } }); row.comments(); const xs = items.filter(f); xs.comments(); other.comments();', COMMENT_NAMES)).toEqual([]);
+    });
+
+    it('judges `thread` by the query\'s model where it can name one, and says so where it cannot (round 2)', () => {
+        // `thread` is Comment's and Notification's relation to CommentThread, and also StoryThreadProposal's and
+        // StoryThreadSceneLink's to StoryThread: a continuity read of the latter is no comment read.
+        expect(COMMENT_NAMES.relations).toContain('thread');
+        expect(namesIn('await db.storyThreadProposal.findMany({ include: { thread: true } });', COMMENT_NAMES)).toEqual([]);
+        expect(namesIn('await tx.storyThreadSceneLink.findMany({ select: { id: true, thread: { select: { kind: true } } } });', COMMENT_NAMES)).toEqual([]);
+        expect(namesIn('const READ = { thread: { select: { kind: true } } } satisfies Prisma.StoryThreadSceneLinkInclude;', COMMENT_NAMES)).toEqual([]);
+        expect(namesIn('const q = db.storyThreadProposal.findUnique({ where: { id } }); await q.thread();', COMMENT_NAMES)).toEqual([]);
+        // ...while the comment models' `thread` is a comment read, inline, nested, typed or fluent
+        expect(namesIn('await db.notification.findMany({ include: { thread: true } });', COMMENT_NAMES)).toEqual(['{thread}']);
+        expect(namesIn('await db.book.findFirst({ include: { comments: { include: { thread: true } } } });', COMMENT_NAMES)).toEqual(['{comments}', '{thread}']);
+        expect(namesIn('const READ = { thread: true } satisfies Prisma.CommentInclude;', COMMENT_NAMES)).toEqual(['{thread}']);
+        expect(namesIn('await db.notification.findUnique({ where: { id } }).thread();', COMMENT_NAMES)).toEqual(['.thread()']);
+        // ...and an untyped constant names the homonyms, so the hit explains itself
+        expect(namesIn('const READ = { thread: true };', COMMENT_NAMES)).toEqual([THREAD_IN_A_CONSTANT]);
+        // a field the query's model does not have fails closed
+        expect(namesIn('await db.book.findMany({ include: { thread: true } });', COMMENT_NAMES)).toEqual(['{thread}']);
     });
 });

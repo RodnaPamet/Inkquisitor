@@ -7,6 +7,7 @@ import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import * as ts from 'typescript';
 import { committedRegularFiles, DEPLOYMENT_TOOLING, deploymentFacts, gatherRepoFacts, LAUNCH_RECORD_MODE, readAtHead, RECORD_GATE_INPUT_PATHS, repoPathCommittedAt, TRADEMARK_REVIEWED_PATHS, trademarkCommitStanding, uncommittedUnder } from '@/lib/launch/repo-facts';
 import { realGit, type GitRunner } from '@/lib/launch/git';
 import { judgeGate, LAUNCH_GATES, type ChecklistInputs } from '@/lib/launch/checklist';
@@ -16,7 +17,7 @@ import { questionOrderGateVerdict } from '@/lib/interview/question-order/record-
 import { structuralQuestionOrderRecord } from '@/lib/interview/question-order/evals/evaluation';
 import type { PackRecordMode } from '@/lib/interview/pack-records-config';
 import { DONE_TRADEMARK_REVIEW, fullRecord, passingEnv, TEST_OWNER, TODAY } from '../../helpers/launch';
-import { REPO_ROOT } from '../../helpers/repo-files';
+import { REPO_ROOT, repoFiles, repoRelative } from '../../helpers/repo-files';
 import { reachFrom } from '../../helpers/client-import-graph';
 import { PACKS_DIR } from '@/lib/interview/packs';
 
@@ -179,7 +180,30 @@ describe('what git says (read from HEAD, never the working tree)', () => {
         expect(trademarkCommitStanding(REPO_ROOT, 'abc1234', changed)).toEqual({ standing: 'REVIEWED_PATHS_CHANGED', changed: ['messages/en.json', 'docs/user/readiness.md'] });
         const diff = seen.find((a) => a[0] === 'diff')!;
         expect(diff.slice(diff.indexOf('--') + 1)).toEqual([...TRADEMARK_REVIEWED_PATHS]);
-        for (const p of ['tests/helpers/banned-framework-terms.ts', 'tests/unit/framework-names.test.ts', 'src/lib/interview/generators', 'messages', 'docs/user']) expect(TRADEMARK_REVIEWED_PATHS).toContain(p);
+        for (const p of ['tests/helpers/banned-framework-terms.ts', 'tests/unit/framework-names.test.ts', 'src/lib/interview/generators/wording.ts', 'messages', 'docs/user']) expect(TRADEMARK_REVIEWED_PATHS).toContain(p);
+    });
+
+    it('names the generators\' wording alone, and every generators file that holds a sentence is named (round 2)', () => {
+        // Scoring and selection code (index, select, value, ladder-depth) holds no wording, so changing its arithmetic
+        // must not mark counsel's sign-off as no longer covering what ships; a file there that gains a sentence must.
+        const covered = (file: string) => TRADEMARK_REVIEWED_PATHS.some((p) => file === p || file.startsWith(`${p}/`));
+        expect(TRADEMARK_REVIEWED_PATHS).not.toContain('src/lib/interview/generators');
+        const sentenceIn = (file: string): boolean => {
+            const sf = ts.createSourceFile(file, fs.readFileSync(path.join(REPO_ROOT, file), 'utf8'), ts.ScriptTarget.Latest, true);
+            let found = false;
+            const visit = (n: ts.Node) => {
+                const text = ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isTemplateHead(n) || ts.isTemplateMiddle(n) || ts.isTemplateTail(n) ? n.text : null;
+                if (text !== null && /\p{L}{2,}\s+\p{L}{2,}/u.test(text)) found = true;
+                ts.forEachChild(n, visit);
+            };
+            visit(sf);
+            return found;
+        };
+        const files = repoFiles({ under: 'src/lib/interview/generators', extensions: ['.ts'] }).map(repoRelative);
+        expect(files).toEqual(expect.arrayContaining(['src/lib/interview/generators/index.ts', 'src/lib/interview/generators/select.ts', 'src/lib/interview/generators/wording.ts']));
+        const worded = files.filter(sentenceIn);
+        expect(worded).toEqual(['src/lib/interview/generators/wording.ts']);
+        expect(worded.filter((f) => !covered(f))).toEqual([]);
     });
 
     it('evidence counts only as a regular file committed at HEAD: not a directory, an untracked file or a symlink', () => {

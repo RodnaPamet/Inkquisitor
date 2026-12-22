@@ -274,8 +274,11 @@ export function nestedTextTableWrites(source: string, file: string, fields: Read
 
 /** The scene's text column assigned, quoted or not (`"text" =`, `text =`), never `==`, a cast, a qualified name or a longer name. */
 const SETS_TEXT = /(?<![:\w".])(?:"text"|text)\s*=(?!=)/i;
-/** A multi-column assignment's column list: `SET (text, "rank") = (…)` / `= ROW(…)` / `= (SELECT …)`. */
-const SET_COLUMN_LIST = /\bSET\s*\(([^()]*)\)\s*=(?!=)/gi;
+/**
+ * A multi-column assignment's column list: `SET (text, "rank") = (…)` / `= ROW(…)` / `= (SELECT …)`, first in the SET or
+ * after a comma (`SET "rank" = 1, (text, "title") = (…)`), which PostgreSQL allows as surely.
+ */
+const SET_COLUMN_LIST = /(?:\bSET|,)\s*\(([^()]*)\)\s*=(?!=)/gi;
 const TEXT_COLUMN = /^(?:"text"|text)$/i;
 
 /** Whether an UPDATE's tail assigns the text column, one column at a time or in a parenthesised column list. */
@@ -289,8 +292,9 @@ function setsText(tail: string): boolean {
 export function rawTextTableWrites(source: string): string[] {
     const out: string[] = [];
     const table = String.raw`(?:"?public"?\s*\.\s*)?"(ManuscriptScene|SceneVersion)"`;
-    for (const m of source.matchAll(new RegExp(String.raw`\b(INSERT\s+INTO|MERGE\s+INTO|COPY)\s+${table}`, 'gi'))) out.push(`${m[1]} ${m[2]}`);
-    for (const m of source.matchAll(new RegExp(String.raw`\bUPDATE\s+${table}([^;\`]{0,400})`, 'gi'))) {
+    // `ONLY` (no descendant tables) may stand before the table of an UPDATE and a MERGE; it writes the same rows.
+    for (const m of source.matchAll(new RegExp(String.raw`\b(INSERT\s+INTO|MERGE\s+INTO|COPY)\s+(?:ONLY\s+)?${table}`, 'gi'))) out.push(`${m[1].replace(/\s+/g, ' ').toUpperCase()} ${m[2]}`);
+    for (const m of source.matchAll(new RegExp(String.raw`\bUPDATE\s+(?:ONLY\s+)?${table}([^;\`]{0,400})`, 'gi'))) {
         // A version is never updated; a scene's UPDATE may set its rank or details, never its text. The column is
         // lowercase `text` with no @map, so `SET text = …` writes it as surely as `SET "text" = …` (audit A-98): either
         // spelling counts, but not a cast (`::text[]`), a qualified reference (`v."text"`) or a longer name (`context`);
@@ -642,6 +646,16 @@ describe('the checker sees what is planted (negative controls)', () => {
         expect(rawTextTableWrites('await db.$executeRaw`UPDATE "ManuscriptScene" SET ( "rank", TEXT ) = ROW(1, ${a})`')).toEqual(['UPDATE ManuscriptScene']);
         expect(rawTextTableWrites('await db.$executeRaw`UPDATE "ManuscriptScene" SET ("rank","text")=(SELECT 1, ${a})`')).toEqual(['UPDATE ManuscriptScene']);
         expect(rawTextTableWrites('db.$executeRaw`UPDATE "ManuscriptScene" SET ("rank", "textHash") = (1, 2), "title" = ${t}`')).toEqual([]);
+    });
+
+    it('a column list after a comma, and an UPDATE or MERGE of ONLY the table, write it too (round 2)', () => {
+        expect(rawTextTableWrites('await db.$executeRaw`UPDATE "ManuscriptScene" SET "rank" = 1, (text, "title") = (${a}, ${b})`')).toEqual(['UPDATE ManuscriptScene']);
+        expect(rawTextTableWrites('await db.$executeRaw`UPDATE "ManuscriptScene" SET ("rank") = (1),\n ( "title", TEXT ) = ROW(${b}, ${a})`')).toEqual(['UPDATE ManuscriptScene']);
+        expect(rawTextTableWrites('await db.$executeRaw`UPDATE ONLY "ManuscriptScene" SET text = ${a} WHERE "id" = ${id}`')).toEqual(['UPDATE ManuscriptScene']);
+        expect(rawTextTableWrites('await db.$executeRaw`update only public."SceneVersion" set "wordCount" = 1`')).toEqual(['UPDATE SceneVersion']);
+        expect(rawTextTableWrites('db.$executeRaw`merge into only "ManuscriptScene" AS s USING x ON true`')).toEqual(['MERGE INTO ManuscriptScene']);
+        // ...and a column list after a comma that names no text column, or ONLY on a rank update, is still no text write
+        expect(rawTextTableWrites('db.$executeRaw`UPDATE ONLY "ManuscriptScene" SET "rank" = 1, ("title", "textHash") = (${t}, 2)`')).toEqual([]);
     });
 
     it('a text-writing usecase taken by a module that is not its route is seen', () => {

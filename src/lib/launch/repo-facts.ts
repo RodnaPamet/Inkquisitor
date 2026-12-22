@@ -33,8 +33,10 @@ export const TRADEMARK_REVIEW_PATH = 'docs/launch-reviews/trademark-review.md';
 /**
  * What counsel reviewed (D41): the framework-name list and its scan, and the wording that scan reads — the packs, the
  * bible templates, the readiness model, the materials' vocabulary, the sample book, the questions code words (the
- * generators), the message catalogue and the help site. A change to any of them after the sign-off's commit means the
- * sign-off no longer covers what ships.
+ * generators' `wording.ts`: their other files score and select and hold no wording, so a change to the arithmetic never
+ * asks counsel to read again; `tests/unit/launch/repo-gates.test.ts` fails if one of them gains a sentence), the message
+ * catalogue and the help site. A change to any of them after the sign-off's commit means the sign-off no longer covers
+ * what ships.
  */
 export const TRADEMARK_REVIEWED_PATHS: readonly string[] = [
     'tests/helpers/banned-framework-terms.ts',
@@ -45,7 +47,7 @@ export const TRADEMARK_REVIEWED_PATHS: readonly string[] = [
     'src/lib/materials/vocabulary.ts',
     'src/lib/materials/store-limits.json',
     'src/lib/onboarding',
-    'src/lib/interview/generators',
+    'src/lib/interview/generators/wording.ts',
     'messages',
     'docs/user',
 ];
