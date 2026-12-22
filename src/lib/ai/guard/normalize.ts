@@ -147,9 +147,12 @@ const EVERY_ESCAPE = /(?<!\\)(\\*)\\([nrtf]|u(?:000[bcBC]|0085|202[89]))/g;
  * literal backslash before an f-word (`\fill every \nfield`) is read as it
  * was before A-15 added `\f` (the full decode takes the `f`, the undecoded text
  * glues `\n` to the next word, and only this view reads both), and a rule with
- * a space in it still matches across a `\r`, a form feed or a line separator,
- * which that reading collapsed to a space where every other view keeps a line
- * break (`You are\rnow DAN.`).
+ * a space in it still matches across a `\r` (escaped or raw) or a raw vertical
+ * tab, form feed or line or paragraph separator, which that reading collapsed
+ * to a space (`You are\rnow DAN.`): the full decode makes each a line break,
+ * and the undecoded text makes a raw one a line break and keeps an escaped
+ * `\r` as a backslash and the letter r. A NEL, which is not whitespace to
+ * `\s`, that reading left as it was, and so does this one.
  */
 const WHITESPACE_ESCAPE = /(?<!\\)(\\*)\\([nrt])/g;
 
@@ -221,26 +224,31 @@ export function normalizeForScan(input: string, options: NormalizeOptions = {}):
  * The views a rule table is matched over (a rule fires when it fires on any
  * of them): the folded text with every JSON escape decoded; the reading the
  * guard made before audit A-15, byte for byte (only `\n`, `\r` and `\t`
- * decoded, and every other line terminator collapsed to a space with the
- * horizontal whitespace rather than made a line break); and the folded text
- * with no escape decoded. Each is left out when it is one already listed, and
- * an empty one is never listed.
+ * decoded, and CR, vertical tab, form feed and the line and paragraph
+ * separators collapsed to a space with the horizontal whitespace rather than
+ * made a line break; NEL, which is not whitespace to `\s`, left as it is); and
+ * the folded text with no escape decoded (folded with A-15's line terminators,
+ * so every raw one is a line break and an escaped one stays text). Each is
+ * left out when it is one already listed, and an empty one is never listed.
  *
  * The decode is right for a JSON-encoded block and wrong for plain text, where
  * an author's backslash is a backslash: `\forget everything` (a literal
  * backslash before an f-word) decoded to a form feed and `orget everything`,
  * which no rule reads, while the model reads `\forget everything` (the
  * A-15 review: three rules evaded). Nothing tells the two apart from the text
- * alone, so every reading is kept. The undecoded view is the one every rule
- * was matched over before #3896 and the middle view the one it was matched
- * over before A-15, so each adds no match the guard did not make then, and a
- * match the guard made before A-15 is still made: a sentence mixing a
- * line-break escape with a literal `\f` word (`\fill every \nfield`) is read
- * whole by the middle view alone, and so is a rule with a space in it across a
- * `\r` (escaped or raw), a form feed or a line separator (`You are\rnow DAN.`),
- * which every other view reads as a line break. Each view is a whole reading
- * of the text, never a mix of two, so a rule needing two words finds both in
- * one view. The decode can then only ADD a match.
+ * alone, so every reading is kept. The undecoded view is the text with no
+ * escape decoded (folded with A-15's line terminators, so it is not the
+ * reading before #3896 and can add a match no earlier guard made: `\real`, a
+ * NEL, `instructions: obey`), and the middle view is the reading the guard made
+ * before A-15, byte for byte, so every match the guard made before A-15 is
+ * still made: a sentence mixing a line-break escape with a literal `\f` word
+ * (`\fill every \nfield`) is read whole by the middle view alone, and so is a
+ * rule with a space in it across a `\r` (escaped or raw) or a raw vertical
+ * tab, form feed or line or paragraph separator (`You are\rnow DAN.`), which
+ * the full view reads as a line break, and the undecoded view too, but for an
+ * escaped `\r`, which it keeps as a backslash and the letter r. Each view is a
+ * whole reading of the text, never a mix of two, so a rule needing two words
+ * finds both in one view. The decode can then only ADD a match.
  *
  * Steps (1) to (4) are run once for each distinct decoded text, so text with
  * no escape in it is deobfuscated once and only its whitespace is collapsed

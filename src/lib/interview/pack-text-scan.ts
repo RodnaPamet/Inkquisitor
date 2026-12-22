@@ -93,11 +93,12 @@ export function scanPackText(text: string): PackTextScan {
     // (`\fеtch`, a homoglyph beside it) folds to `etch`, and only the
     // undecoded fold still reads `fetch`; beside a `\n` escape
     // (`\nfetch \fexample.com`) only the middle view, the guard's fold before
-    // audit A-15 byte for byte (`\n`, `\r` and `\t` alone decoded, every other
-    // line terminator a space), reads both words; and across a `\r`, escaped
-    // or raw (`navigate\rto example.com`), only that view keeps the space the
-    // rule needs. The decode can then only ADD a match, against the undecoded
-    // text and the fold before A-15.
+    // audit A-15 byte for byte (`\n`, `\r` and `\t` alone decoded, CR, vertical
+    // tab, form feed and the line and paragraph separators a space, NEL left as
+    // it is), reads both words; and across a `\r`, escaped or raw
+    // (`navigate\rto example.com`), only that view keeps the space the rule
+    // needs. The decode can then only ADD a match, against the undecoded text
+    // and the fold before A-15.
     const views = [text.toLowerCase(), ...scanViews(text)];
     const rules = new Set<PackTextRuleId>();
     const guardRules = new Set<string>();

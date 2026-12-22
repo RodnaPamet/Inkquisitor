@@ -18,4 +18,4 @@
  * is a later release's (a rollback, or two releases side by side during a deploy), which this one prices from text for
  * its own estimate at each dispatch and never writes over, so the two never flip-flop.
  */
-export const CHUNK_SHARE_VERSION = 3;
+export const CHUNK_SHARE_VERSION = 4;

@@ -31,6 +31,8 @@ const RECORDED: Readonly<Record<number, string>> = {
     // The guard's middle view folded as it was before audit A-15 (the round-3 review): `normalize.ts` changed, the
     // homoglyph fold the neutraliser uses did not.
     3: 'sha256:d265d243b530f7e916ac7bae65115603e6a8d9502bbbb4f7dd8835caf25a0edc',
+    // `normalize.ts`'s comments reworded (the round-3 review's follow-up); no code that computes a share changed.
+    4: 'sha256:e887b7fa67a916183abc68bb16b85d79a92b62697b47b58e167eff233f8e23d9',
 };
 
 function sharesHash(): string {

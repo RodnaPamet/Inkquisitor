@@ -49,6 +49,9 @@ const RECORDED: Readonly<Record<number, string>> = {
     // The round-3 review: that view folded without A-15's line-terminator step, so it is the reading the guard made
     // before A-15 byte for byte, and every match the guard made then is made again (`You are\rnow DAN.`).
     5: 'sha256:0f88abd698932bbc4ad6f79205fee32b9b95236d6e8a9ac071c0a63639a59073',
+    // The round-3 review's follow-up: comments only. `scanViews` says what the middle view leaves of a NEL and that the
+    // undecoded view is folded with A-15's line terminators; no rule, view or fold changed.
+    6: 'sha256:91177ed21de32f550641af13f76a4f9252004750d121e35f3db98b441fbd16e4',
 };
 
 function rulesHash(): string {
