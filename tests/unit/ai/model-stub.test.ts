@@ -258,7 +258,7 @@ describe('the stub\'s latency (Phase 7.H-b: the load test holds streams as long 
     });
 
     it('the env module leaves the value\'s form to the one parser (no second rule that could disagree)', () => {
-        const envSource = fs.readFileSync(path.join(__dirname, '../../../src/env.ts'), 'utf8');
+        const envSource = fs.readFileSync(path.join(__dirname, '../../../src/env-schema.ts'), 'utf8');
         expect(envSource).toMatch(/^\s*AI_MODEL_STUB_LATENCY_MS: z\.string\(\)\.optional\(\),$/m);
         expect(parseStubLatencyMs(undefined)).toBeUndefined();
         expect(parseStubLatencyMs('')).toBeUndefined();

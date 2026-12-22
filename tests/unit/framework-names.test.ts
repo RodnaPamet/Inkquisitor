@@ -6,9 +6,10 @@
  *
  * THE POPULATION, from git (never a hand-written list of files): every interview and craft pack file (PACK.md,
  * evals.json, situations.json), every bible template, the readiness model (its vocabulary, checklist and the genre
- * ranges' sources and notes), the materials' questions, the whole message catalogue (every page's wording, the
- * readiness items' and the materials' included) and the published help site (`docs/user/`). A new pack, template or
- * catalogue key is scanned the day it lands.
+ * ranges' sources and notes), the materials' questions, the questions code words itself (4.4's generators: the
+ * ladder, pair, source and continuity templates an author is asked; audit A-103), the whole message catalogue (every
+ * page's wording, the readiness items' and the materials' included) and the published help site (`docs/user/`). A new
+ * pack, template, generator or catalogue key is scanned the day it lands.
  */
 import * as fs from 'node:fs';
 import { repoFiles, repoRelative } from '../helpers/repo-files';
@@ -24,6 +25,7 @@ const POPULATION: ReadonlyArray<{ area: string; files: string[] }> = [
     { area: 'the readiness model', files: repoFiles({ under: 'src/lib/readiness' }).filter((f) => TEXT.test(f)) },
     { area: 'the materials vocabulary', files: repoFiles({ under: 'src/lib/materials' }).filter((f) => /vocabulary\.ts$|store-limits\.json$/.test(f)) },
     { area: 'onboarding (the sample book)', files: repoFiles({ under: 'src/lib/onboarding' }).filter((f) => TEXT.test(f)) },
+    { area: 'the code-worded questions (the generators)', files: repoFiles({ under: 'src/lib/interview/generators' }).filter((f) => TEXT.test(f)) },
     { area: 'the message catalogue', files: repoFiles({ under: 'messages' }).filter((f) => f.endsWith('.json')) },
     { area: 'the help site', files: repoFiles({ under: 'docs/user' }).filter((f) => TEXT.test(f)) },
 ];
@@ -34,6 +36,9 @@ describe('no craft-framework name in the product’s wording (6.H-a, D41)', () =
         // The packs are many files: a population of one would mean the walk lost its way.
         expect(POPULATION[0].files.length).toBeGreaterThanOrEqual(10);
         expect(POPULATION[1].files.length).toBeGreaterThanOrEqual(8);
+        // The templates an author is asked by code live in wording.ts: a population without it scans none of them.
+        const generators = POPULATION.find((p) => p.area.startsWith('the code-worded questions'))!.files.map(repoRelative);
+        expect(generators).toContain('src/lib/interview/generators/wording.ts');
     });
 
     it.each(POPULATION.map((p) => [p.area, p.files] as const))('%s name none', (_area, files) => {

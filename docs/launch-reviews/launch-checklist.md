@@ -57,7 +57,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **What you do.** Nothing by hand: once the Evals run's records are committed, this judges every interview pack and every model feature's D11 gate with the very function production calls, in production's mode.
 
-**Evidence.** The committed evaluation records themselves; this gate reads them.
+**Evidence.** The committed evaluation records themselves; this gate reads them, and only from a working tree that matches HEAD where they live.
 
 ### 3. Embeddings switched to nomic-embed-text-v1.5, vectors rebuilt, thresholds re-tuned
 
@@ -437,8 +437,8 @@ runs exactly that; it is not a required check and holds no secret.
 
 ### 44. The production start-up checks accept the environment
 
-`production-starts` · CONFIG · src/lib/startup-checks.ts
+`production-starts` · CONFIG · src/lib/startup-checks.ts; src/env-schema.ts (the schema src/env.ts validates at load)
 
-**What you do.** Fix whatever the web tier and the worker would refuse to start with (judged as NODE_ENV=production, the images' own setting).
+**What you do.** Fix whatever the web tier, the worker and the exporter would refuse to start with: the start-up checks, and the schema every process validates its environment against when it loads (judged as NODE_ENV=production, the images' own setting).
 
 **Evidence.** The production env file.

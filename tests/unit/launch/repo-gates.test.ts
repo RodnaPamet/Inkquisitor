@@ -3,7 +3,11 @@
  * `gatherRepoFacts`, with FIXTURE records (a structural one, a missing one), never the committed records; and the
  * trademark brief's Sign-off table.
  */
-import { committedRegularFiles, DEPLOYMENT_TOOLING, deploymentFacts, gatherRepoFacts, LAUNCH_RECORD_MODE, readAtHead, repoPathCommittedAt, TRADEMARK_REVIEWED_PATHS, trademarkCommitStanding } from '@/lib/launch/repo-facts';
+import { execFileSync } from 'node:child_process';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { committedRegularFiles, DEPLOYMENT_TOOLING, deploymentFacts, gatherRepoFacts, LAUNCH_RECORD_MODE, readAtHead, RECORD_GATE_INPUT_PATHS, repoPathCommittedAt, TRADEMARK_REVIEWED_PATHS, trademarkCommitStanding, uncommittedUnder } from '@/lib/launch/repo-facts';
 import { realGit, type GitRunner } from '@/lib/launch/git';
 import { judgeGate, LAUNCH_GATES, type ChecklistInputs } from '@/lib/launch/checklist';
 import { parseLaunchRecord } from '@/lib/launch/record';
@@ -13,6 +17,11 @@ import { structuralQuestionOrderRecord } from '@/lib/interview/question-order/ev
 import type { PackRecordMode } from '@/lib/interview/pack-records-config';
 import { DONE_TRADEMARK_REVIEW, fullRecord, passingEnv, TEST_OWNER, TODAY } from '../../helpers/launch';
 import { REPO_ROOT } from '../../helpers/repo-files';
+import { reachFrom } from '../../helpers/client-import-graph';
+import { PACKS_DIR } from '@/lib/interview/packs';
+
+/** Real git, but a working tree that matches HEAD: these tests judge fixtures, whatever this checkout holds uncommitted. */
+const cleanTree: GitRunner = (args, cwd) => (args[0] === 'status' ? { code: 0, stdout: '' } : realGit(args, cwd));
 
 /** A gate report built on the real tie-break gate's verdict over a FIXTURE record, as `questionOrderGateReport` builds its own. */
 const reportOver = (record: unknown) => (mode: PackRecordMode) => {
@@ -23,6 +32,7 @@ const reportOver = (record: unknown) => (mode: PackRecordMode) => {
 async function judgeRealModelRecords(gateReports: Record<string, (mode: PackRecordMode) => string | null | Promise<string | null>>, refusedPacks: string[] = []) {
     const repo = await gatherRepoFacts({
         repoRoot: REPO_ROOT,
+        git: cleanTree,
         gateReports,
         packVerdicts: async (mode) => {
             expect(mode).toBe('model');
@@ -67,6 +77,60 @@ describe('the real-model-records gate', () => {
 
     it('accepted records pass it', async () => {
         expect((await judgeRealModelRecords({ a: () => null, b: async () => null })).status).toBe('PASS');
+    });
+});
+
+describe('the real-model-records gate reads the packs and records as committed (A-94)', () => {
+    it('fails while the working tree differs from HEAD where they live, naming the paths, and when git cannot say', async () => {
+        const dirty: GitRunner = (args, cwd) =>
+            args[0] === 'status' ? { code: 0, stdout: ' M src/lib/enrichment/evals/evaluation-record.json\0?? src/lib/interview/packs/x/evaluation-record.json\0' } : realGit(args, cwd);
+        const repo = await gatherRepoFacts({ repoRoot: REPO_ROOT, git: dirty, gateReports: { ok: () => null }, packVerdicts: async () => [{ name: 'p', ok: true }] });
+        expect(repo.recordInputsUncommitted).toEqual(['src/lib/enrichment/evals/evaluation-record.json', 'src/lib/interview/packs/x/evaluation-record.json']);
+        const inputs: ChecklistInputs = { today: TODAY, env: passingEnv(), repo, record: parseLaunchRecord(fullRecord(), TODAY, TEST_OWNER), repoPathCommitted: () => true };
+        const gate = LAUNCH_GATES.find((g) => g.id === 'real-model-records')!;
+        expect(judgeGate(gate, inputs).reasons).toEqual([{ code: 'RECORDS_NOT_AS_COMMITTED', detail: expect.stringContaining('2 path(s) differ from HEAD: src/lib/enrichment/evals/evaluation-record.json') }]);
+        expect(judgeGate(gate, { ...inputs, repo: { ...repo, recordInputsUncommitted: null } }).status).toBe('FAIL');
+        expect(judgeGate(gate, { ...inputs, repo: { ...repo, recordInputsUncommitted: [] } }).status).toBe('PASS');
+    });
+
+    it('asks real git: a changed, a staged and an untracked file under the paths count; an ignored one and one elsewhere do not', () => {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'launch-records-'));
+        try {
+            const run = (...args: string[]) => execFileSync('git', args, { cwd: root, stdio: 'ignore' });
+            run('init', '-q');
+            run('config', 'user.email', 'launch-test@example.invalid');
+            run('config', 'user.name', 'Launch test');
+            fs.mkdirSync(path.join(root, 'src/lib/x'), { recursive: true });
+            fs.writeFileSync(path.join(root, 'src/lib/x/evaluation-record.json'), '{}\n');
+            fs.writeFileSync(path.join(root, 'src/lib/x/staged.json'), '{}\n');
+            fs.writeFileSync(path.join(root, '.gitignore'), 'src/lib/x/ignored.json\n');
+            run('add', '.');
+            run('-c', 'commit.gpgsign=false', 'commit', '-q', '--no-verify', '-m', 'records');
+            expect(uncommittedUnder(root, RECORD_GATE_INPUT_PATHS)).toEqual([]);
+            fs.writeFileSync(path.join(root, 'src/lib/x/evaluation-record.json'), '{"changed":true}\n');
+            fs.writeFileSync(path.join(root, 'src/lib/x/staged.json'), '{"staged":true}\n');
+            run('add', 'src/lib/x/staged.json');
+            fs.writeFileSync(path.join(root, 'src/lib/x/new-record.json'), '{}\n');
+            fs.writeFileSync(path.join(root, 'src/lib/x/ignored.json'), '{}\n');
+            fs.writeFileSync(path.join(root, 'elsewhere.json'), '{}\n');
+            expect(uncommittedUnder(root, RECORD_GATE_INPUT_PATHS)!.sort()).toEqual(['src/lib/x/evaluation-record.json', 'src/lib/x/new-record.json', 'src/lib/x/staged.json']);
+            expect(uncommittedUnder(path.join(root, 'no-such-dir'), RECORD_GATE_INPUT_PATHS)).toBeNull();
+        } finally {
+            fs.rmSync(root, { recursive: true, force: true });
+        }
+    });
+
+    it('the paths hold everything the pack and record judges read: their whole import closure and the packs', () => {
+        const roots = ['src/lib/evals/record-gate-reports.ts', 'src/lib/interview/packs.ts', 'src/lib/interview/pack-mount.ts'].map((p) => path.join(REPO_ROOT, p));
+        const { reached } = reachFrom(roots);
+        expect(reached.size).toBeGreaterThan(50);
+        const inside = (abs: string) => {
+            const rel = path.relative(REPO_ROOT, abs).split(path.sep).join('/');
+            return RECORD_GATE_INPUT_PATHS.some((p) => rel === p || rel.startsWith(`${p}/`));
+        };
+        expect([...reached.keys()].filter((f) => !inside(f)).map((f) => path.relative(REPO_ROOT, f))).toEqual([]);
+        expect(inside(PACKS_DIR)).toBe(true);
+        expect([...reached.keys()].some((f) => f.endsWith('evaluation-record.json'))).toBe(true);
     });
 });
 
@@ -115,7 +179,7 @@ describe('what git says (read from HEAD, never the working tree)', () => {
         expect(trademarkCommitStanding(REPO_ROOT, 'abc1234', changed)).toEqual({ standing: 'REVIEWED_PATHS_CHANGED', changed: ['messages/en.json', 'docs/user/readiness.md'] });
         const diff = seen.find((a) => a[0] === 'diff')!;
         expect(diff.slice(diff.indexOf('--') + 1)).toEqual([...TRADEMARK_REVIEWED_PATHS]);
-        for (const p of ['tests/helpers/banned-framework-terms.ts', 'tests/unit/framework-names.test.ts', 'messages', 'docs/user']) expect(TRADEMARK_REVIEWED_PATHS).toContain(p);
+        for (const p of ['tests/helpers/banned-framework-terms.ts', 'tests/unit/framework-names.test.ts', 'src/lib/interview/generators', 'messages', 'docs/user']) expect(TRADEMARK_REVIEWED_PATHS).toContain(p);
     });
 
     it('evidence counts only as a regular file committed at HEAD: not a directory, an untracked file or a symlink', () => {

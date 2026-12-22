@@ -10,6 +10,16 @@
  * fails when they change without the version: bump `PROSE_RULES_VERSION` by one
  * and add the new hash under it in `RECORDED` (the old entries stay: they are
  * the history).
+ *
+ * The rules' DATA is not in those packages but in what they depend on through
+ * caret ranges, fixed only by package-lock.json: write-good's wordy, cliché and
+ * weasel lists (too-wordy, no-cliches, weasel-words), retext-profanities' cuss,
+ * the sentence splitter (parse-english), and the scene reader's HTML parser
+ * (htmlparser2). So every package a rule file imports is followed through the
+ * lockfile, as Node resolves it, and the whole closure's resolved versions and
+ * integrities are recorded per version in `RECORDED_CLOSURE` (audit A-101): a
+ * lockfile-only move (`npm update`, Dependabot) fails here until the version is
+ * bumped and both hashes are recorded under it.
  */
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
@@ -20,6 +30,22 @@ const ROOT = path.join(__dirname, '../../..');
 const ENTRY_POINTS = ['src/lib/prose-checks/engine.ts', 'src/lib/prose-checks/baseline.ts'];
 /** The packages whose code runs a rule: their pinned versions are part of the hash. */
 const RULE_PACKAGES = ['retext', 'retext-english', 'retext-equality', 'retext-profanities', 'retext-repeated-words', 'write-good'];
+
+/**
+ * The packages a rule file imports that decide no finding, each with why: everything else a rule file imports is part
+ * of the closure.
+ */
+const NOT_RULE_PACKAGES: Readonly<Record<string, string>> = {
+    zod: 'validates stored rows and wire shapes; no finding is computed by it',
+};
+
+/**
+ * Each version and the hash of the package closure it runs on (`closureHash`). Recorded from version 4, whose
+ * closure in the lockfile of the commit that recorded it (4ae54ebe) is exactly this one, versions and integrities.
+ */
+const RECORDED_CLOSURE: Readonly<Record<number, string>> = {
+    4: 'sha256:8921529bad54babae51f07ada3605611e8658a461acfa7799d61d6664d97effb',
+};
 
 /** Each version and the hash it records. */
 const RECORDED: Readonly<Record<number, string>> = {
@@ -59,6 +85,70 @@ export function ruleFiles(): string[] {
     return [...seen].sort();
 }
 
+/** The bare packages the rule files import (never a Node built-in), less those that decide no finding. */
+export function rulePackageRoots(): string[] {
+    const roots = new Set<string>();
+    for (const f of ruleFiles()) {
+        const src = readFileSync(path.join(ROOT, f), 'utf8');
+        for (const m of src.matchAll(/^(?:import|export)\s+(?!type\b)[^'";]*?from\s+'([^'.@][^']*|@[^/']+\/[^']+)'/gm)) {
+            const spec = m[1];
+            if (spec.startsWith('node:') || spec.startsWith('@/')) continue;
+            const name = spec.startsWith('@') ? spec.split('/').slice(0, 2).join('/') : spec.split('/')[0];
+            if (!(name in NOT_RULE_PACKAGES)) roots.add(name);
+        }
+    }
+    return [...roots].sort();
+}
+
+interface LockPackage {
+    version?: string;
+    integrity?: string;
+    dependencies?: Record<string, string>;
+    optionalDependencies?: Record<string, string>;
+}
+
+/**
+ * Every package the roots reach in package-lock.json, as Node resolves a dependency (the nearest `node_modules` up the
+ * tree), by its lock key, with its resolved version and integrity. A dependency the lock does not hold fails: the walk
+ * must not stop short silently.
+ */
+export function ruleClosure(roots: readonly string[] = rulePackageRoots()): Map<string, string> {
+    const lock = JSON.parse(readFileSync(path.join(ROOT, 'package-lock.json'), 'utf8')) as { packages: Record<string, LockPackage> };
+    const resolve = (from: string, name: string): string | null => {
+        for (let base = from; ; ) {
+            const key = `${base ? `${base}/` : ''}node_modules/${name}`;
+            if (lock.packages[key]) return key;
+            if (!base) return null;
+            const i = base.lastIndexOf('/node_modules/');
+            base = i < 0 ? '' : base.slice(0, i);
+        }
+    };
+    const seen = new Map<string, string>();
+    const queue = roots.map((r) => {
+        const key = resolve('', r);
+        if (!key) throw new Error(`package-lock.json holds no ${r}`);
+        return key;
+    });
+    while (queue.length > 0) {
+        const key = queue.pop()!;
+        if (seen.has(key)) continue;
+        const entry = lock.packages[key];
+        seen.set(key, `${entry.version}\0${entry.integrity}`);
+        for (const [name, optional] of [...Object.keys(entry.dependencies ?? {}).map((n) => [n, false] as const), ...Object.keys(entry.optionalDependencies ?? {}).map((n) => [n, true] as const)]) {
+            const dep = resolve(key, name);
+            if (dep) queue.push(dep);
+            else if (!optional) throw new Error(`package-lock.json cannot resolve ${name} for ${key}`);
+        }
+    }
+    return seen;
+}
+
+function closureHash(): string {
+    const h = createHash('sha256');
+    for (const [key, pin] of [...ruleClosure()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) h.update(`${key}\0${pin}\0`);
+    return `sha256:${h.digest('hex')}`;
+}
+
 function rulesHash(): string {
     const pkg = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8')) as { dependencies: Record<string, string> };
     const h = createHash('sha256');
@@ -89,4 +179,15 @@ it('the rule files hash to what the current version records (else bump PROSE_RUL
 it('versions only move forward: every recorded version up to the current one, and none past it', () => {
     const versions = Object.keys(RECORDED).map(Number).sort((a, b) => a - b);
     expect(versions).toEqual(Array.from({ length: PROSE_RULES_VERSION }, (_, i) => i + 1));
+    const closures = Object.keys(RECORDED_CLOSURE).map(Number).sort((a, b) => a - b);
+    expect(closures).toEqual(Array.from({ length: PROSE_RULES_VERSION - 3 }, (_, i) => i + 4));
+});
+
+it('the packages the rules run on resolve, in the lockfile, to what the current version records (A-101)', () => {
+    // The closure holds the rule packages, and the data and parsers they lean on (a walk that stopped short would hold less).
+    const roots = rulePackageRoots();
+    expect(roots).toEqual(expect.arrayContaining(['htmlparser2', 'retext', 'retext-english', 'retext-profanities', 'write-good']));
+    const names = new Set([...ruleClosure().keys()].map((k) => k.slice(k.lastIndexOf('node_modules/') + 'node_modules/'.length)));
+    for (const data of ['too-wordy', 'no-cliches', 'weasel-words', 'cuss', 'parse-english']) expect([data, names.has(data)]).toEqual([data, true]);
+    expect({ version: PROSE_RULES_VERSION, closure: closureHash() }).toEqual({ version: PROSE_RULES_VERSION, closure: RECORDED_CLOSURE[PROSE_RULES_VERSION] });
 });

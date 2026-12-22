@@ -12,9 +12,13 @@
  *   - `systemBookScope(` is called only where a context acts for no person, each with its one reason;
  *   - `jobScope(` (every book, NO person: a '*' the database trusts) is called only by the listed job modules, and
  *     none of them is reachable from a route or page (`src/app/**`), so no request can bind one (the review of #111,
- *     SF2). A job acting FOR a person builds `memberContext` instead.
+ *     SF2). A job acting FOR a person builds `memberContext` instead. "None of them" means each listed function AND
+ *     every function of its file that leads to one (its same-file callers, to a fixed point: the unlisted entry points,
+ *     and any request-side function that would run a job inline), so neither a caller in the job's own file nor an
+ *     unlisted entry point that a route reaches goes unseen (audit A-105).
  */
 import fs from 'node:fs';
+import * as ts from 'typescript';
 import { repoFiles, repoRelative } from '../helpers/repo-files';
 import { codeOf, functionBodyOf } from '../helpers/source-blocks';
 import { reachFrom } from '../helpers/client-import-graph';
@@ -101,18 +105,83 @@ it('a job scope (every book, no person) is built only by the listed job function
     }
 });
 
+/** The module's own name for code outside every top-level declaration (it runs when the module is imported). */
+const MODULE_TOP_LEVEL = '<module top level>';
+
+/**
+ * The top-level declarations of a module that lead to one of `fns`: the listed functions, and every top-level function
+ * or `const` of the same file that names one of them (a call, or the function handed on as a value), to a fixed point.
+ * Code at the module's top level that names one counts as `MODULE_TOP_LEVEL` (it would run on import).
+ */
+export function sameFileCarriers(source: string, fns: readonly string[], fileName = 'x.ts'): string[] {
+    const sf = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, fileName.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+    const names = (node: ts.Node): Set<string> => {
+        const out = new Set<string>();
+        const visit = (n: ts.Node) => {
+            if (ts.isIdentifier(n)) out.add(n.text);
+            ts.forEachChild(n, visit);
+        };
+        visit(node);
+        return out;
+    };
+    const declared = new Map<string, Set<string>>();
+    for (const st of sf.statements) {
+        if ((ts.isFunctionDeclaration(st) || ts.isClassDeclaration(st)) && st.name) declared.set(st.name.text, names(st));
+        else if (ts.isExportDeclaration(st)) continue; // `export { job }` names, it runs nothing: its importers are judged by name
+        else if (ts.isVariableStatement(st)) {
+            for (const d of st.declarationList.declarations) if (ts.isIdentifier(d.name)) declared.set(d.name.text, d.initializer ? names(d.initializer) : new Set());
+        } else if (!ts.isImportDeclaration(st) && !ts.isTypeAliasDeclaration(st) && !ts.isInterfaceDeclaration(st)) {
+            const top = declared.get(MODULE_TOP_LEVEL) ?? new Set<string>();
+            for (const n of names(st)) top.add(n);
+            declared.set(MODULE_TOP_LEVEL, top);
+        }
+    }
+    const carriers = new Set(fns);
+    for (let grew = true; grew; ) {
+        grew = false;
+        for (const [name, refs] of declared) {
+            if (carriers.has(name)) continue;
+            if ([...carriers].some((c) => refs.has(c))) {
+                carriers.add(name);
+                grew = true;
+            }
+        }
+    }
+    return [...carriers].sort();
+}
+
 it('no route or page reaches a job function that builds a job scope', () => {
     // A job module may share a file with request-side code (stress-tests.ts, bible-facts.ts); what no request may reach
-    // is the job FUNCTION. So no module reachable from `src/app/**`, other than the job's own file, names one.
+    // is the job FUNCTION, nor a function of its own file that leads to it. So no module reachable from `src/app/**`
+    // names one, the job's own file included (where only the carriers themselves may name each other).
     const reach = reachFrom(repoFiles({ under: 'src/app', extensions: ['.ts', '.tsx'] }));
     const reached = [...reach.reached.keys()].map((k) => ({ key: k, file: repoRelative(k) }));
     expect(reached.some(({ file }) => file === 'src/app-layer/usecases/bible-elements.ts')).toBe(true); // the walk is real
     const named: string[] = [];
     for (const [file, fns] of Object.entries(JOB_SCOPE_CALLERS)) {
-        for (const fn of fns) {
+        const carriers = sameFileCarriers(fs.readFileSync(file, 'utf8'), fns, file);
+        // Its own file, when a request reaches it: nothing at its top level may run a job function on import.
+        if (carriers.includes(MODULE_TOP_LEVEL) && reached.some((r) => r.file === file)) named.push(`${MODULE_TOP_LEVEL} of ${file}`);
+        for (const fn of carriers.filter((c) => c !== MODULE_TOP_LEVEL)) {
             const re = new RegExp(`\\b${fn}\\b`);
-            for (const r of reached) if (r.file !== file && re.test(codeOf(fs.readFileSync(r.key, 'utf8')))) named.push(`${fn}: ${reach.via(r.key)}`);
+            for (const r of reached) if (r.file !== file && re.test(codeOf(fs.readFileSync(r.key, 'utf8')))) named.push(`${fn} (${file}): ${reach.via(r.key)}`);
         }
     }
     expect(named).toEqual([]);
+});
+
+it('a request-side caller in the job\'s own file, and an unlisted entry point, are carriers (planted sources, A-105)', () => {
+    const stress = [
+        'export async function executeStressTest(p) { return runInWorkspaceContext(jobScope(p.workspaceId), () => 1); }',
+        'export async function startStressTest(ctx, input) { if (queueDown) return executeStressTest(input); return enqueue(input); }',
+        'export function unrelated() { return 2; }',
+    ].join('\n');
+    expect(sameFileCarriers(stress, ['executeStressTest'])).toEqual(['executeStressTest', 'startStressTest']);
+    const lifecycle = [
+        'export async function dispatchWorkspace(id) { return jobScope(id); }',
+        'export const runLifecycleEmailDispatch = async () => servedWorkspace("x", {}, () => dispatchWorkspace("w"));',
+        'export const entry = (d) => runLifecycleEmailDispatch(d);',
+    ].join('\n');
+    expect(sameFileCarriers(lifecycle, ['dispatchWorkspace'])).toEqual(['dispatchWorkspace', 'entry', 'runLifecycleEmailDispatch']);
+    expect(sameFileCarriers('export function job() { return jobScope("w"); }\nvoid job();', ['job'])).toEqual([MODULE_TOP_LEVEL, 'job'].sort());
 });

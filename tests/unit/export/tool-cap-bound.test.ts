@@ -10,6 +10,10 @@
  *
  * Both are reproduced here without the real tools (the sandbox off, a stand-in process in the tool's place), so the
  * bound is held in every Test run, not only where EXPORT_TOOLS=1.
+ *
+ * Held by process state, never by an elapsed time (audit A-106): each stand-in would run for a minute, the test's own
+ * timeout is a third of that, and when the run settles the stand-in is already gone, so the run ended because the
+ * cap's kill ended its tool, not because the tool finished.
  */
 import * as fs from 'node:fs';
 import * as os from 'node:os';
@@ -66,12 +70,12 @@ function script(file: string, body: string): string {
 
 it('a render whose browser is killed at a cap while playwright waits on it ends by the cap’s name, promptly', async () => {
     const browser = script(path.join(root, 'browser', 'fake-browser'), 'sleep 60; exit 0');
-    const started = Date.now();
     // Any process is over a one-byte cap at the watchdog's first look.
     await expect(renderPrintPdf('<p>x</p>', { executablePath: browser, limits: { ...RENDER_LIMITS, memoryBytes: 1 } })).rejects.toEqual(new RenderError('memory'));
-    expect(Date.now() - started).toBeLessThan(10_000);
     expect(spawned.length).toBe(1);
+    // Settled with its minute-long browser already dead: the cap ended the run, not the tool.
     expect(alive(spawned[0].pid!)).toBe(false);
+    expect(spawned[0].exitCode === 0).toBe(false);
 }, 20_000);
 
 it('a validation stopped at a cap ends at once, though a process outside the killed tree holds its output open', async () => {
@@ -81,10 +85,13 @@ it('a validation stopped at a cap ends at once, though a process outside the kil
     const jar = path.join(root, 'epubcheck', 'epubcheck.jar');
     fs.mkdirSync(path.dirname(jar), { recursive: true });
     fs.writeFileSync(jar, '');
-    const started = Date.now();
     await expect(runEpubcheck(new Uint8Array([1, 2, 3]), { java, jar, limits: { ...EPUBCHECK_LIMITS, memoryBytes: 1 } })).rejects.toEqual(new SandboxLimitError('memory'));
-    expect(Date.now() - started).toBeLessThan(10_000);
-    // Nothing naming a run's directory is left: the escaped process went with the tree.
-    await new Promise((r) => setTimeout(r, 300));
-    expect(liveToolProcessesNaming('inkquisitor-epubcheck-')).toEqual([]);
+    // Nothing naming a run's directory is left: the escaped process went with the tree. A killed process may take a
+    // moment to be reaped, so the state is read until it holds, within the test's own timeout.
+    let left = liveToolProcessesNaming('inkquisitor-epubcheck-');
+    while (left.length > 0) {
+        await new Promise((r) => setTimeout(r, 100));
+        left = liveToolProcessesNaming('inkquisitor-epubcheck-');
+    }
+    expect(left).toEqual([]);
 }, 20_000);

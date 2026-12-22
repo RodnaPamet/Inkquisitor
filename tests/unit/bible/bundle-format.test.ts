@@ -4,6 +4,27 @@
  * that each element file's frontmatter reads back as exactly what was
  * written, and that the YAML reader refuses what it must.
  */
+/**
+ * The YAML library, passed through but watched (audit A-106: count the work, never time it): the options the reader
+ * hands the parser, and whether the reader is inside its own visit (where its duplicate-key check runs).
+ */
+jest.mock('yaml', () => {
+    const actual = jest.requireActual<typeof import('yaml')>('yaml');
+    const watch = { inVisit: 0 };
+    const visit = Object.assign(
+        jest.fn((...args: Parameters<typeof actual.visit>) => {
+            watch.inVisit += 1;
+            try {
+                return actual.visit(...args);
+            } finally {
+                watch.inVisit -= 1;
+            }
+        }),
+        actual.visit,
+    );
+    return { ...actual, parseDocument: jest.fn((...args: Parameters<typeof actual.parseDocument>) => actual.parseDocument(...args)), visit, __watch: watch };
+});
+import { Document, parseDocument } from 'yaml';
 import {
     bundleFiles,
     decodeUtf8,
@@ -204,9 +225,14 @@ describe('reading frontmatter', () => {
             const next = String.fromCharCode(97 + i);
             laughs.push(`${next}: &${next} [${Array(9).fill(`*${prev}`).join(',')}]`);
         }
-        const started = Date.now();
-        expect(refusal(() => parseYamlFrontmatter(laughs.join('\n')))).toBe('YAML_ALIAS');
-        expect(Date.now() - started).toBeLessThan(1_000);
+        // Counted, never timed (A-106): the document is never turned into values, so no alias is ever expanded.
+        const toJS = jest.spyOn(Document.prototype, 'toJS');
+        try {
+            expect(refusal(() => parseYamlFrontmatter(laughs.join('\n')))).toBe('YAML_ALIAS');
+            expect(toJS).not.toHaveBeenCalled();
+        } finally {
+            toJS.mockRestore();
+        }
     });
 
     it.each([['a: !!binary aGk=\n'], ['a: !custom x\n'], ['a: !!str 3\n'], ['a: !!js/function "x"\n']])('refuses an explicit tag: %s', (yaml) => {
@@ -231,31 +257,30 @@ describe('reading frontmatter', () => {
         expect(Object.keys(parseYamlFrontmatter(keys.join('\n')) as object)).toHaveLength(20_000);
         expect(refusal(() => parseYamlFrontmatter([...keys, 'k7: again'].join('\n')))).toBe('YAML_INVALID');
 
-        // Growth, not a wall-clock bound: eight times the keys must cost far less
-        // than the sixty-four times a quadratic check (the library's `uniqueKeys`,
-        // ~4.9 s at 20,000 keys) would. The two sizes are timed INTERLEAVED, so
-        // a burst of load on a shared CI runner falls on both, and the FASTEST
-        // run of each is compared: noise only ever adds time, so the minimum is
-        // the run closest to the work itself (a median of five, timed in two
-        // separate blocks, once read 8.05 on CI against a healthy 4.1-4.8
-        // at four times the keys; at eight times a linear read measures about
-        // 8-10 and the quadratic one well past 16).
-        const timeMs = (text: string): number => {
-            const started = process.hrtime.bigint();
-            parseYamlFrontmatter(text);
-            return Number(process.hrtime.bigint() - started) / 1e6;
+        // Counted, never timed (A-106; it once rested on a ratio of timings, which read 8.05 on a loaded CI runner).
+        // The library's own duplicate check compares every key with every other (`uniqueKeys`, ~4.9 s at 20,000
+        // keys): it is handed `false`. The reader's check makes one set lookup per key — each mapping's keys, the
+        // outer one's and the inner `{x: 1}`'s — so eight times the keys is exactly eight times the lookups.
+        const watch = jest.requireMock<{ __watch: { inVisit: number } }>('yaml').__watch;
+        const realHas = Set.prototype.has;
+        const lookups = (text: string): number => {
+            let n = 0;
+            const has = jest.spyOn(Set.prototype, 'has').mockImplementation(function (this: Set<unknown>, value: unknown) {
+                if (watch.inVisit > 0) n += 1;
+                return realHas.call(this, value);
+            });
+            try {
+                parseYamlFrontmatter(text);
+            } finally {
+                has.mockRestore();
+            }
+            return n;
         };
-        const small = mapping(2_500).join('\n');
-        const large = mapping(20_000).join('\n');
-        timeMs(small); // warm the parser and the JIT before measuring
-        timeMs(large);
-        let fastestSmall = Infinity;
-        let fastestLarge = Infinity;
-        for (let i = 0; i < 7; i += 1) {
-            fastestSmall = Math.min(fastestSmall, timeMs(small));
-            fastestLarge = Math.min(fastestLarge, timeMs(large));
-        }
-        expect(fastestLarge / fastestSmall).toBeLessThan(16);
+        const small = lookups(mapping(2_500).join('\n'));
+        const large = lookups(mapping(20_000).join('\n'));
+        expect(small).toBe(2 * 2_500);
+        expect(large).toBe(8 * small);
+        expect(jest.mocked(parseDocument).mock.calls.at(-1)?.[1]).toMatchObject({ uniqueKeys: false });
     });
 
     it('reads plain values with the core schema: no YAML 1.1 surprises', () => {

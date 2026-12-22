@@ -1,5 +1,6 @@
 /**
- * A module a client component can reach does not import `src/env.ts`
+ * A module a client component can reach does not import `src/env.ts`, nor
+ * the server schema it is built from (`src/env-schema.ts`)
  * (Phase 0.H, brief item 3; it replaces the one-hop
  * `client-modules-import-no-server-env` guard of Phase 0.1).
  *
@@ -25,11 +26,13 @@
  */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { bundledSpecifiers, clientRoots, isClientModule, reachFrom } from '../helpers/client-import-graph';
+import { bundledSpecifiers, clientRoots, isClientModule, reachFrom, specifiersOf } from '../helpers/client-import-graph';
 import { REPO_ROOT, repoRelative } from '../helpers/repo-files';
 import { codeOf } from '../helpers/source-blocks';
 
 const SERVER_ENV = path.join(REPO_ROOT, 'src/env.ts');
+/** The server schema itself, which `src/env.ts` hands to createEnv (audit A-93): reaching it bundles every key name. */
+const SERVER_ENV_SCHEMA = path.join(REPO_ROOT, 'src/env-schema.ts');
 const CLIENT_ENV = path.join(REPO_ROOT, 'src/env-client.ts');
 
 describe('a module a client component can reach imports no server env', () => {
@@ -39,6 +42,11 @@ describe('a module a client component can reach imports no server env', () => {
     it('src/env.ts is not reachable from any `use client` file', () => {
         const reachable = reached.has(SERVER_ENV);
         expect({ reachable, path: reachable ? via(SERVER_ENV) : 'none' }).toEqual({ reachable: false, path: 'none' });
+    });
+
+    it('nor is the server schema src/env.ts is built from', () => {
+        const reachable = reached.has(SERVER_ENV_SCHEMA);
+        expect({ reachable, path: reachable ? via(SERVER_ENV_SCHEMA) : 'none' }).toEqual({ reachable: false, path: 'none' });
     });
 
     /*
@@ -80,7 +88,7 @@ describe('a module a client component can reach imports no server env', () => {
     });
 
     it('the server env module declares no client variable (an empty `client: {}` only) and no NEXT_PUBLIC_ one', () => {
-        const src = codeOf(fs.readFileSync(SERVER_ENV, 'utf8'));
+        const src = codeOf(fs.readFileSync(SERVER_ENV, 'utf8') + fs.readFileSync(SERVER_ENV_SCHEMA, 'utf8'));
         expect({
             nonEmptyClientBlocks: [...src.matchAll(/^\s*client:\s*\{(?!\s*\})/gm)].length,
             nextPublic: [...new Set([...src.matchAll(/NEXT_PUBLIC_[A-Z0-9_]*/g)].map((m) => m[0]))],
@@ -90,6 +98,8 @@ describe('a module a client component can reach imports no server env', () => {
     it('names the files it is about, so a rename cannot make it vacuous', () => {
         expect(repoRelative(SERVER_ENV)).toBe('src/env.ts');
         expect(fs.existsSync(SERVER_ENV)).toBe(true);
+        expect(fs.existsSync(SERVER_ENV_SCHEMA)).toBe(true);
+        expect(specifiersOf(SERVER_ENV)).toContain('@/env-schema');
         expect(fs.existsSync(CLIENT_ENV)).toBe(true);
     });
 });

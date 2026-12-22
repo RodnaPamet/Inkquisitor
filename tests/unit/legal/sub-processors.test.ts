@@ -45,6 +45,25 @@ describe('the sub-processor list', () => {
         expect(research.external.anthropicTerms.url).toMatch(/^https:\/\/www\.anthropic\.com\/legal\//);
     });
 
+    it('the model section names every other party whose own row says it receives words of a book (A-95)', () => {
+        // The section says Anthropic is the only provider that PROCESSES the writing; a row that says another party
+        // receives some of it (Cloudflare in transit, the email provider's one element name) must be named beside that
+        // claim, or the page states an exclusivity its own table contradicts. A row that only says it receives none
+        // ("No writing", "Never an author's writing") needs nothing. The hosting row is the operator itself, not a
+        // provider, and Anthropic is the sentence's subject.
+        const parties = messages.legal.subProcessors.parties as Record<string, { receives: string }>;
+        const named: Record<string, RegExp> = { cloudflare: /\bCloudflare\b/, email: /\bemail delivery provider\b[^.]*\bbible entry\b/ };
+        const receivesWriting = Object.entries(parties)
+            .filter(([id]) => id !== 'anthropic' && id !== 'hosting')
+            .filter(([, p]) => /writing|words of a book|bible entry/i.test(p.receives) && !/\bNo writing\b|\bNever an author's writing\b/.test(p.receives))
+            .map(([id]) => id)
+            .sort();
+        expect(receivesWriting).toEqual(Object.keys(named).sort());
+        const model = (messages.legal.subProcessors.sections as unknown as Record<string, { p1: string }>).model.p1;
+        expect(model).toMatch(/^Anthropic is the only provider that receives an author's writing to process it\./);
+        for (const [id, words] of Object.entries(named)) expect([id, words.test(model)]).toEqual([id, true]);
+    });
+
     it('renders deterministically, and a cell never breaks the table', () => {
         const odd: MessageLookup = (k) => (k.endsWith('.name') ? 'A | B\nC' : lookup(k));
         const block = renderSubProcessorsMarkdown(odd);

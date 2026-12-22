@@ -13,19 +13,27 @@
  * two cores and its own file. A type-only import is fine (every model seam types its deps through them).
  */
 import * as fs from 'node:fs';
+import * as path from 'node:path';
 import * as ts from 'typescript';
-import { repoRelativeFiles } from '../helpers/repo-files';
+import { resolveSpecifier } from '../helpers/client-import-graph';
+import { REPO_ROOT, repoRelativeFiles } from '../helpers/repo-files';
 
 const CORES = ['@/lib/ai/call-structured', '@/lib/ai/server-tool-loop'];
-const CORE_FILES: Record<string, string> = { './call-structured': '@/lib/ai/call-structured', './server-tool-loop': '@/lib/ai/server-tool-loop' };
+/** Each core's FILE, by the alias it is reported under: a specifier counts by what it resolves to, however it is spelt. */
+const CORE_FILES = new Map(CORES.map((alias) => [path.join(REPO_ROOT, 'src', `${alias.slice(2)}.ts`), alias]));
 const VALUE_IMPORTERS_ALLOWED = new Set(['src/app-layer/usecases/model-calls.ts', 'src/lib/ai/server-tool-loop.ts']);
 const CLIENT_FOR_RUN_ALLOWED = new Set(['src/lib/ai/client.ts', 'src/lib/ai/call-structured.ts', 'src/lib/ai/server-tool-loop.ts']);
 
 const SOURCES = repoRelativeFiles().filter((rel) => /^(src|scripts)\/.*\.(ts|tsx|mts|js|mjs)$/.test(rel));
 
+/**
+ * The core a specifier in `rel` names, as its alias, or the specifier itself. Resolved as the bundler resolves it —
+ * the alias, `./call-structured` beside it, `../ai/call-structured`, `../../src/lib/ai/server-tool-loop` from a
+ * script — so a relative path cannot spell a core past the check (audit A-99).
+ */
 function specifierOf(rel: string, spec: string): string {
-    if (rel.startsWith('src/lib/ai/') && CORE_FILES[spec]) return CORE_FILES[spec];
-    return spec;
+    const target = resolveSpecifier(spec, path.join(REPO_ROOT, rel));
+    return (target !== null && CORE_FILES.get(target)) || spec;
 }
 
 /** The core modules `rel` imports as a VALUE (an import that is not type-only, an `import()`, a `require`). */
@@ -101,5 +109,12 @@ it('the detector sees a value import, a dynamic import and a require, and lets a
     expect(valueImportsOfCores('src/lib/ai/y.ts', "import { callStructured } from './call-structured';")).toEqual(['@/lib/ai/call-structured']);
     expect(valueImportsOfCores('src/x.ts', "export { callStructured } from '@/lib/ai/call-structured';")).toEqual(['@/lib/ai/call-structured']);
     expect(valueImportsOfCores('src/x.ts', "import type { StructuredCallInput } from '@/lib/ai/call-structured';")).toEqual([]);
+    // a relative path names the same file (A-99): from a feature module, from a folder under src/lib/ai, from a script
+    expect(valueImportsOfCores('src/lib/materials/foo.ts', "import { callStructured } from '../ai/call-structured';")).toEqual(['@/lib/ai/call-structured']);
+    expect(valueImportsOfCores('src/lib/ai/guard/foo.ts', "import { runServerToolLoop } from '../server-tool-loop';")).toEqual(['@/lib/ai/server-tool-loop']);
+    expect(valueImportsOfCores('scripts/foo.ts', "const m = await import('../src/lib/ai/call-structured');")).toEqual(['@/lib/ai/call-structured']);
+    expect(valueImportsOfCores('src/app-layer/usecases/foo.ts', "export { callStructured } from '../../lib/ai/call-structured.ts';")).toEqual(['@/lib/ai/call-structured']);
+    expect(CORE_FILES.size).toBe(2);
+    for (const file of CORE_FILES.keys()) expect(fs.existsSync(file)).toBe(true);
     expect(valueImportsOfCores('src/x.ts', "import { type StructuredCallInput } from '@/lib/ai/call-structured';")).toEqual([]);
 });

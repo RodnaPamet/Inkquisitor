@@ -72,6 +72,35 @@ describe('.github/workflows/ci.yml', () => {
         for (const r of [...images, ...redis.map((prefix) => `${prefix}redis`)]) expect([r, r.startsWith('mirror.gcr.io/')]).toEqual([r, true]);
     });
 
+    /*
+        A gate is lowered as surely by making its failure not count as by deleting it (audit A-100): one
+        `continue-on-error: true` on a gate step, or on its job, leaves every command below in place and the check green
+        whatever it found; an `if:` skips the step; `|| true` swallows the command's exit. None is allowed anywhere in
+        the file: the three `if:` lines it holds are listed by their step, each a step that gates nothing.
+    */
+    it('no gate can be made advisory: no continue-on-error, no swallowed exit, and no `if:` beyond three that gate nothing', () => {
+        expect(ci.match(/continue-on-error/g)).toBeNull();
+        expect(ci.match(/\|\|\s*(?:true|:|exit 0)\b|\bset \+e\b/g)).toBeNull();
+        const lines = ci.split('\n');
+        const conditions = lines.flatMap((line, i) => {
+            const m = /^(\s*)(?:- )?if:\s*(.+)$/.exec(line);
+            if (!m) return [];
+            // the step it belongs to: the nearest `- ` above it, by its name, uses or run
+            let j = i;
+            while (j >= 0 && !/^\s*- /.test(lines[j])) j--;
+            const head = j >= 0 ? lines.slice(j, i + 1).find((l) => /^\s*(?:- )?(?:name|uses|run):/.test(l))?.trim().replace(/^- /, '') : undefined;
+            return [`${head ?? '(not a step)'} :: ${m[2].trim()}`];
+        });
+        expect(conditions.sort()).toEqual(
+            [
+                "name: Fetch EPUBCheck (pinned, checksum verified) :: steps.epubcheck-cache.outputs.cache-hit != 'true'",
+                "name: Fetch EPUBCheck (pinned, checksum verified) :: steps.epubcheck-cache.outputs.cache-hit != 'true'",
+                'name: Keep the SARIF :: always()',
+                'name: Keep the report on failure :: failure()',
+            ].sort(),
+        );
+    });
+
     it('Security gates npm audit at moderate on production deps and runs the secret scan', () => {
         expect(all.security).toMatch(/run: npm audit --omit=dev --audit-level=moderate$/m);
         expect(all.security).toMatch(/run: bash scripts\/detect-secrets\.sh --all$/m);

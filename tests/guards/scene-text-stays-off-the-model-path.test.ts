@@ -272,14 +272,19 @@ export function nestedTextTableWrites(source: string, file: string, fields: Read
     return out;
 }
 
+/** The scene's text column assigned, quoted or not (`"text" =`, `text =`), never `==`, a cast, a qualified name or a longer name. */
+const SETS_TEXT = /(?<![:\w".])(?:"text"|text)\s*=(?!=)/i;
+
 /** Raw SQL that inserts a scene or a version, writes a version, or sets a scene's text (`MERGE`, `COPY` and a schema prefix included). */
 export function rawTextTableWrites(source: string): string[] {
     const out: string[] = [];
     const table = String.raw`(?:"?public"?\s*\.\s*)?"(ManuscriptScene|SceneVersion)"`;
     for (const m of source.matchAll(new RegExp(String.raw`\b(INSERT\s+INTO|MERGE\s+INTO|COPY)\s+${table}`, 'gi'))) out.push(`${m[1]} ${m[2]}`);
     for (const m of source.matchAll(new RegExp(String.raw`\bUPDATE\s+${table}([^;\`]{0,400})`, 'gi'))) {
-        // A version is never updated; a scene's UPDATE may set its rank or details, never its text.
-        if (m[1] === 'SceneVersion' || /"text"\s*=/i.test(m[2])) out.push(`UPDATE ${m[1]}`);
+        // A version is never updated; a scene's UPDATE may set its rank or details, never its text. The column is
+        // lowercase `text` with no @map, so `SET text = …` writes it as surely as `SET "text" = …` (audit A-98): either
+        // spelling counts, but not a cast (`::text[]`), a qualified reference (`v."text"`) or a longer name (`context`).
+        if (m[1] === 'SceneVersion' || SETS_TEXT.test(m[2])) out.push(`UPDATE ${m[1]}`);
     }
     return out;
 }
@@ -613,6 +618,12 @@ describe('the checker sees what is planted (negative controls)', () => {
         expect(rawTextTableWrites('db.$executeRaw`update "SceneVersion" set "wordCount" = 1`')).toEqual(['UPDATE SceneVersion']);
         expect(rawTextTableWrites('db.$executeRaw`MERGE INTO "SceneVersion" AS v USING x ON true`')).toEqual(['MERGE INTO SceneVersion']);
         expect(rawTextTableWrites('db.$executeRaw`UPDATE "ManuscriptScene" AS t SET "rank" = v."rank" FROM unnest(${a}::text[]) AS v("id")`')).toEqual([]);
+    });
+
+    it('an unquoted `SET text = …` writes the column as surely as the quoted one (A-98)', () => {
+        expect(rawTextTableWrites('await db.$executeRaw`UPDATE "ManuscriptScene" SET text = ${draft} WHERE "id" = ${id}`')).toEqual(['UPDATE ManuscriptScene']);
+        expect(rawTextTableWrites('await db.$executeRaw`UPDATE "ManuscriptScene" SET "rank" = 1,\n  TEXT=${draft}`')).toEqual(['UPDATE ManuscriptScene']);
+        expect(rawTextTableWrites('db.$executeRaw`UPDATE "ManuscriptScene" SET "context" = 1, "textHash" = 2, "rank" = v."text" WHERE "x" != 1`')).toEqual([]);
     });
 
     it('a text-writing usecase taken by a module that is not its route is seen', () => {

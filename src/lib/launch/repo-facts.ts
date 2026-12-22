@@ -9,6 +9,11 @@
  * untracked, ignored, a directory or a symlink). A record or sign-off is therefore judged as it was reviewed and
  * merged; an edit not yet committed is not read, and the report says so when there is one.
  *
+ * The packs and the D11 records are the exception that cannot be read at HEAD: the very functions production calls
+ * import them from the working tree. So the real-model-records gate is judged only on a working tree that matches HEAD
+ * where they and everything that judges them live (`RECORD_GATE_INPUT_PATHS`, audit A-94): an uncommitted record, pack
+ * or prompt fails it by name, and git that cannot say fails it too.
+ *
  * The gates, the pack judge and git are parameters so the tests hand in fixtures; the script passes the real ones.
  */
 import type { GateReport } from '@/lib/evals/record-gate-reports';
@@ -27,8 +32,9 @@ export const TRADEMARK_REVIEW_PATH = 'docs/launch-reviews/trademark-review.md';
 
 /**
  * What counsel reviewed (D41): the framework-name list and its scan, and the wording that scan reads — the packs, the
- * bible templates, the readiness model, the materials' vocabulary, the sample book, the message catalogue and the help
- * site. A change to any of them after the sign-off's commit means the sign-off no longer covers what ships.
+ * bible templates, the readiness model, the materials' vocabulary, the sample book, the questions code words (the
+ * generators), the message catalogue and the help site. A change to any of them after the sign-off's commit means the
+ * sign-off no longer covers what ships.
  */
 export const TRADEMARK_REVIEWED_PATHS: readonly string[] = [
     'tests/helpers/banned-framework-terms.ts',
@@ -39,6 +45,7 @@ export const TRADEMARK_REVIEWED_PATHS: readonly string[] = [
     'src/lib/materials/vocabulary.ts',
     'src/lib/materials/store-limits.json',
     'src/lib/onboarding',
+    'src/lib/interview/generators',
     'messages',
     'docs/user',
 ];
@@ -98,6 +105,22 @@ export function deploymentFacts(root: string, git: GitRunner = realGit): RepoFac
         }
     }
     return { missing, composeProblem };
+}
+
+/**
+ * Where the interview packs, the D11 evaluation records and every module that judges them live: the import closure of
+ * `GATE_REPORTS`, `getPacks` and `packMounts` (a test walks it and holds it inside these paths), with the packs' files.
+ */
+export const RECORD_GATE_INPUT_PATHS: readonly string[] = ['src/lib', 'src/env.ts', 'src/env-schema.ts'];
+
+/**
+ * The paths under `paths` whose working copy differs from HEAD — modified, staged, deleted, or untracked and not
+ * ignored — or null when git cannot say (fail closed). Names only.
+ */
+export function uncommittedUnder(root: string, paths: readonly string[], git: GitRunner = realGit): string[] | null {
+    const r = git(['status', '--porcelain=v1', '-z', '--untracked-files=all', '--no-renames', '--', ...paths], root);
+    if (r.code !== 0) return null;
+    return r.stdout.split('\0').filter((e) => e.length > 3).map((e) => e.slice(3));
 }
 
 export interface RepoFactSources {
@@ -181,6 +204,7 @@ export async function gatherRepoFacts(src: RepoFactSources): Promise<RepoFacts> 
         trademarkReview,
         trademarkCommit: sha === null ? null : trademarkCommitStanding(src.repoRoot, sha, git),
         deployment: deploymentFacts(src.repoRoot, git),
+        recordInputsUncommitted: uncommittedUnder(src.repoRoot, RECORD_GATE_INPUT_PATHS, git),
         legalPagesDraft,
         backupsInService,
         webMemory: webMemoryFacts(src.repoRoot, git),

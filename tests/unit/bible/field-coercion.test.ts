@@ -42,11 +42,16 @@ describe('coerceImportedFieldValue', () => {
     });
 
     it('reads a value of many tag openings and no closing bracket in linear time (a bundle file is up to 2 MiB)', () => {
-        // With the old `[^>]*` this took tens of seconds (quadratic); it must take milliseconds.
+        // Linear by construction, and held by what the reader matches, never by a clock (audit A-106): a tag's
+        // attributes stop at the next `<`, so each attempt reads only up to the next tag opening and the whole value is
+        // read about once. The old `[^>]*` ran every attempt to the end (tens of seconds here). Its tell is a "tag" whose
+        // attributes swallow the next one: `<p <x>` is no tag (`<x>` is not in the allowlist), and must not read as one.
+        expect(coerceImportedFieldValue(def('text'), 'a <p <x> b')).toEqual({ ok: true, value: 'a <p <x> b', coerced: false });
+        expect(coerceImportedFieldValue(def('list'), 'a <em <x> b')).toEqual({ ok: true, value: ['a <em <x> b'], coerced: true });
+        // …while a real tag after a stray opening is still seen.
+        expect(coerceImportedFieldValue(def('text'), 'a <p <em>b</em>')).toEqual({ ok: false, reason: 'FIELD_TYPE_CHANGED' });
         const hostile = '<p '.repeat(100_000);
-        const t0 = performance.now();
         expect(coerceImportedFieldValue(def('text'), hostile)).toEqual({ ok: true, value: hostile, coerced: false });
         expect(coerceImportedFieldValue(def('richtext'), hostile).ok).toBe(true);
-        expect(performance.now() - t0).toBeLessThan(1_000);
     });
 });
