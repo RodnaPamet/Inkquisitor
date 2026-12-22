@@ -62,7 +62,7 @@ import { NO_ORDER, storyClock, type StoryClock } from '@/lib/continuity/story-cl
 import { CLOCK_ELEMENTS_MAX } from '@/lib/continuity/vocabulary';
 import { compareDraftWithBible, sceneBeat, type CompareFact } from '@/lib/draft-facts/compare';
 import { draftReadCallWorstCase } from '@/lib/draft-facts/cost';
-import { draftClaimKey, draftTextKey } from '@/lib/draft-facts/keys';
+import { draftClaimAsSaid, draftClaimKey, draftTextKey } from '@/lib/draft-facts/keys';
 import { defaultDraftReader, DRAFT_NIGHTLY_SHARE_REFUSED, type DraftReader } from '@/lib/draft-facts/model-seam';
 import { planDraftCalls } from '@/lib/draft-facts/pieces';
 import { DRAFT_READ_CALL_COST_BUDGET_MICRO_USD, DRAFT_READ_PROMPT_VERSION } from '@/lib/draft-facts/prompt';
@@ -301,7 +301,7 @@ export async function executeDraftRead(payload: { workspaceId: string; runId: st
                 return true;
             }
             const live = await DraftFactRepository.liveForScene(db, ctx.workspaceId, bookId, dueScene.sceneId);
-            let liveAfter: DraftFactRow[] | Array<Pick<DraftFactRow, 'id' | 'dedupeKey' | 'predicate' | 'subjectElementId' | 'objectLiteral' | 'statement' | 'storyTimeFrom' | 'storyTimeTo'>> = live;
+            let liveAfter: DraftFactRow[] | Array<Pick<DraftFactRow, 'id' | 'dedupeKey' | 'subjectName' | 'predicate' | 'subjectElementId' | 'objectLiteral' | 'statement' | 'storyTimeFrom' | 'storyTimeTo'>> = live;
             let kept = 0;
             if (read.empty) {
                 await StoryFactRepository.supersedeDraftFacts(db, ctx.workspaceId, live.map((f) => f.id), at);
@@ -359,7 +359,7 @@ export async function executeDraftRead(payload: { workspaceId: string; runId: st
                 const byId = new Map(fresh.map((r, i) => [inserted[i].id, r] as const));
                 liveAfter = [
                     ...live.filter((f) => keep.has(f.id)),
-                    ...[...byId].map(([id, r]) => ({ id, dedupeKey: r.dedupeKey, predicate: r.predicate, subjectElementId: r.subjectElementId, objectLiteral: r.objectLiteral, statement: r.statement, storyTimeFrom: r.storyTimeFrom, storyTimeTo: r.storyTimeTo })),
+                    ...[...byId].map(([id, r]) => ({ id, dedupeKey: r.dedupeKey, subjectName: r.subjectName, predicate: r.predicate, subjectElementId: r.subjectElementId, objectLiteral: r.objectLiteral, statement: r.statement, storyTimeFrom: r.storyTimeFrom, storyTimeTo: r.storyTimeTo })),
                 ];
             }
             // Mismatches: the live draft facts against the bible's, at the scene's place in story time.
@@ -373,14 +373,22 @@ export async function executeDraftRead(payload: { workspaceId: string; runId: st
             // One the DEEP check found (D35 addendum A: it names a continuity run) is a judgement no rule repeats, so the
             // rules not finding it says nothing: it settles only once the scene no longer makes its claim at all.
             const claimsLive = new Set(liveAfter.map((f) => f.dedupeKey ?? ''));
-            // A claim's key names its linked subject, so while the names were cut (A-47) a claim this read re-linked keys
-            // differently when its subject fell past the cut, and would read as gone: a fresh read settles nothing FIXED
-            // then (an empty scene, and a re-compare of the stored claims, still do).
-            const gone = metrics.namesCut && read.result !== null
-                ? []
-                : open
-                      .filter((m) => bibleRead.has(m.factId) && (m.checkRunId ? !claimsLive.has(m.draftClaimKey ?? '') : !standing.has(`${m.factId}|${m.draftClaimKey}`)))
-                      .map((m) => m.id);
+            // A claim's key names the element its subject's name LINKED to (A-47), so a claim the scene still makes keys
+            // differently once that link is lost: the book past the names a night links, two elements sharing the name,
+            // and — on every later re-compare, until the text changes — the draft facts such a read stored unlinked. A
+            // mismatch whose claim the scene still SAYS under another link (`draftClaimAsSaid`, against the draft fact
+            // it was raised on) is not gone: a lost link is never a fixed draft. Otherwise as before — gone when the
+            // scene no longer makes the claim, or (a rule's) when the claim stands and the pair no longer does.
+            const anchorIds = [...new Set(open.map((m) => m.newerFactId).filter((x): x is string => !!x))];
+            const anchors = new Map((await DraftFactRepository.byIds(db, ctx.workspaceId, anchorIds)).map((a) => [a.id, a] as const));
+            const saidLive = new Set(liveAfter.map((f) => draftClaimAsSaid(dueScene.sceneId, f)));
+            const linkMovedOnly = (m: (typeof open)[number]): boolean => {
+                const anchor = m.newerFactId ? anchors.get(m.newerFactId) : undefined;
+                return anchor !== undefined && !claimsLive.has(m.draftClaimKey ?? '') && saidLive.has(draftClaimAsSaid(dueScene.sceneId, anchor));
+            };
+            const gone = open
+                .filter((m) => bibleRead.has(m.factId) && !linkMovedOnly(m) && (m.checkRunId ? !claimsLive.has(m.draftClaimKey ?? '') : !standing.has(`${m.factId}|${m.draftClaimKey}`)))
+                .map((m) => m.id);
             counts.mismatchesFixed += await DraftMismatchRepository.settleFixed(db, ctx.workspaceId, gone, at);
             // An open mismatch whose bible fact no longer stands (set aside, or retracted with its relation) has nothing
             // left to decide — known only when every live bible fact was read: PENDING is settled INVALIDATED, a fix the

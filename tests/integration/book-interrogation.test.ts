@@ -440,6 +440,22 @@ describe('the gap hunt', () => {
         expect(page.sessions.some((s) => s.target.scope === 'ELEMENT' && s.target.elementId === book.premiseId)).toBe(false);
     });
 
+    it('A-77: a book holding relations with no version (saved before 3.3) still runs its hunt, its mark below zero, and the next change still reads as one', async () => {
+        const ctx = workspaceCtx(await createAccount());
+        const bookId = (await createBook(ctx, { title: 'Old links' })).id;
+        const ids: string[] = [];
+        for (const name of ['Ines', 'Tomas', 'Vera']) ids.push((await createElement(ctx, bookId, { kind: 'CHARACTER', name })).id);
+        // Four relations as 3.2 wrote them: rows with no BibleRelationVersion. Three versions, seven rows: the mark is -1.
+        const pairs = [[0, 1], [1, 2], [0, 2], [1, 0]] as const;
+        await runWithoutRls({ reason: 'test' }, (db) => db.bibleRelation.createMany({ data: pairs.map(([a, b]) => ({ workspaceId: ctx.workspaceId, bookId, fromElementId: ids[a], toElementId: ids[b], type: 'mentor_of' })) }));
+        const hunt = await runGapHunt(ctx, bookId, {});
+        expect(hunt.id).not.toBeNull();
+        expect(await runWithoutRls({ reason: 'test' }, (db) => db.gapHunt.findUniqueOrThrow({ where: { id: hunt.id! }, select: { bookMark: true } }))).toEqual({ bookMark: -1 });
+        expect((await getGapHuntPage(ctx, bookId)).hunt).toMatchObject({ id: hunt.id, changedSince: false });
+        await createElement(ctx, bookId, { kind: 'CHARACTER', name: 'Oskar' });
+        expect((await getGapHuntPage(ctx, bookId)).hunt).toMatchObject({ id: hunt.id, changedSince: true });
+    });
+
     it('a run answers with the hunt IT stored, never whatever row is newest (a concurrent run, a skewed clock)', async () => {
         const ctx = workspaceCtx(await createAccount());
         const book = await gappyBook(ctx);

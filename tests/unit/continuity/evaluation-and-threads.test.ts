@@ -11,6 +11,7 @@ import committed from '@/lib/continuity/evals/evaluation-record.json';
 import { continuityGateVerdict } from '@/lib/continuity/record-gate';
 import { validateContinuityPairs } from '@/lib/continuity/validate';
 import { validateBibleThreads } from '@/lib/facts/validate';
+import { ContinuityTextNotStorableError, sanitiseThreadForStorage, sanitiseThreadProposalForStorage } from '@/lib/continuity/storage';
 import { CHALLENGES_PER_SESSION, planRound } from '@/lib/interview/plan';
 
 describe('the deep check’s pairs', () => {
@@ -113,6 +114,17 @@ describe('a bible fact call’s threads', () => {
         ]);
         expect(v.refusals).toMatchObject({ THREAD_QUOTE_NOT_FOUND: 1, THREAD_NOT_GROUNDED: 1, THREAD_COPIES_INJECTED: 1, THREAD_UNKNOWN: 1, THREAD_DUPLICATE: 1 });
         expect(v.threads).toHaveLength(1);
+    });
+
+    it('A-49: a title no reader can see (zero-width characters, a word joiner) is refused as empty, here and where proposals are stored', () => {
+        const v = run([{ kind: 'CLUE', title: '\u200b\u2060', quote: 'Pell keeps an ink-stained ledger', paysOff: 0 }]);
+        expect(v.threads).toEqual([]);
+        expect(v.refusals).toEqual({ THREAD_TITLE_EMPTY: 1 });
+        expect(() => sanitiseThreadProposalForStorage({ title: '\u200b', quote: 'Pell keeps an ink-stained ledger' })).toThrow(ContinuityTextNotStorableError);
+        expect(() => sanitiseThreadForStorage({ title: '\u2060', note: null })).toThrow(ContinuityTextNotStorableError);
+        // A pay-off carries no title, and a visible one is kept as it was.
+        expect(sanitiseThreadProposalForStorage({ title: null, quote: 'Pell keeps an ink-stained ledger' }).title).toBeNull();
+        expect(sanitiseThreadForStorage({ title: '— ★', note: null }).title).toBe('— ★');
     });
 
     it('a pay-off names an open thread shown, of its own kind; a title addressing the product is flagged, never refused (D14)', () => {

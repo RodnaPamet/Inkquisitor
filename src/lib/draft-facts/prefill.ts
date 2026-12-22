@@ -29,21 +29,24 @@ export interface PrefillResult {
 }
 
 /**
- * Lower case that keeps every UTF-16 offset (A-108), so an index found in the fold is an index into the original:
- * `toLowerCase` lengthens İ (U+0130 becomes i + U+0307), which slid every swap after one a unit early. İ folds to i,
- * and any code point whose lower case would change its length is kept as it is.
+ * Lower case that keeps every UTF-16 offset (A-108), so an index found in the fold is an index into the original.
+ * The WHOLE string is lowercased (so Unicode's context rules, Greek's final sigma, still apply), after İ (U+0130), the
+ * one code point whose default lower case is longer (i + U+0307: it slid every swap after one a unit early), is made
+ * i. Should a later Unicode version lengthen another, the fold falls back to one code point at a time, keeping any
+ * whose lower case changes its length. Then final sigma (ς) reads as σ, so ΟΔΥΣΣΕΑΣ, οδυσσεας and οδυσσεασ all match
+ * whichever form the bible stored; both are one UTF-16 unit.
  */
 function foldKeepingOffsets(text: string): string {
-    let out = '';
-    for (const ch of text) {
-        if (ch === '\u0130') {
-            out += 'i';
-            continue;
+    const whole = text.replace(/\u0130/g, 'i').toLowerCase();
+    let folded = whole;
+    if (whole.length !== text.length) {
+        folded = '';
+        for (const ch of text) {
+            const lower = ch === '\u0130' ? 'i' : ch.toLowerCase();
+            folded += lower.length === ch.length ? lower : ch;
         }
-        const lower = ch.toLowerCase();
-        out += lower.length === ch.length ? lower : ch;
     }
-    return out;
+    return folded.replace(/\u03c2/g, '\u03c3');
 }
 
 /** The first occurrence of `needle` in `hay`, case-insensitively, at or after `from`; -1 when none. */

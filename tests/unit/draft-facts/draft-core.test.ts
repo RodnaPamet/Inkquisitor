@@ -7,7 +7,7 @@ import { draftPrefill, swapInHtml, swapInText } from '@/lib/draft-facts/prefill'
 import { piecesOf, planDraftCalls } from '@/lib/draft-facts/pieces';
 import { validateDraftRead } from '@/lib/draft-facts/validate';
 import { compareSceneOrder, isUnpaidSetup } from '@/lib/draft-facts/threads';
-import { draftClaimKey, draftTextKey } from '@/lib/draft-facts/keys';
+import { draftClaimAsSaid, draftClaimKey, draftTextKey } from '@/lib/draft-facts/keys';
 import { sceneOfSubject, sceneSubjectId, subjectIdOf } from '@/lib/interview/subjects';
 import { unpaidSetupQuestion } from '@/lib/interview/generators/wording';
 import { CONTINUITY_VALUE } from '@/lib/interview/generators/value';
@@ -98,6 +98,16 @@ describe('"update the bible" prefills the field and saves nothing (D35 item 3)',
         expect(draftPrefill({ fieldType: 'list', current: ['İzmir and Leeds'], bibleQuote: '', bibleObject: 'Leeds', draftObject: 'Bradford', draftQuote: '' })).toEqual({ value: ['İzmir and Bradford'], basis: 'REPLACED' });
         // İ matches i, and its own swap keeps the text after it.
         expect(swapInText('From İzmir, by sea.', 'x', 'izmir', 'Smyrna')).toBe('From Smyrna, by sea.');
+    });
+
+    it('A-108: Greek in another case still matches (final sigma is read in context, and ς reads as σ), at its own offsets', () => {
+        expect(swapInText('Ο ΟΔΥΣΣΕΑΣ ήρθε.', 'x', 'οδυσσεας', 'Αχιλλέας')).toBe('Ο Αχιλλέας ήρθε.');
+        expect(swapInText('Ο δρόμος.', 'x', 'ΔΡΌΜΟΣ', 'ποταμός')).toBe('Ο ποταμός.');
+        expect(swapInText('ΣΤΟ ΔΡΌΜΟΣ', 'x', 'δρόμος', 'ποταμός')).toBe('ΣΤΟ ποταμός');
+        expect(swapInText('Ο Οδυσσεασ.', 'x', 'οδυσσεας', 'Αχιλλέας')).toBe('Ο Αχιλλέας.');
+        // İ still keeps the offsets beside Greek.
+        expect(swapInText('İzmir, ΟΔΥΣΣΕΑΣ.', 'x', 'οδυσσεας', 'Αχιλλέας')).toBe('İzmir, Αχιλλέας.');
+        expect(swapInHtml('<p>Ο ΟΔΥΣΣΕΑΣ &amp; η Πηνελόπη</p>', 'οδυσσεας', 'Αχιλλέας')).toBe('<p>Ο Αχιλλέας &amp; η Πηνελόπη</p>');
     });
 
     it('A-109: a rich-text value holding a straight quote is found as the sanitiser stores it (raw), and replaced', () => {
@@ -209,6 +219,18 @@ describe('keys and the scene subject', () => {
         const claim = { predicate: 'APPEARANCE', subjectElementId: 'mara', objectLiteral: 'blue eyes', statement: 'Mara has blue eyes.' };
         expect(draftClaimKey('w1', 's1', claim)).not.toBe(draftClaimKey('w1', 's2', claim));
         expect(draftClaimKey('w1', 's1', claim)).toBe(draftClaimKey('w1', 's1', { ...claim }));
+    });
+
+    it('A-47: a claim as the scene says it ignores the subject’s link, never its name or its words', () => {
+        const said = { predicate: 'APPEARANCE', subjectName: 'Mara', subjectElementId: 'mara', objectLiteral: 'blue eyes', statement: 'Mara has blue eyes.' };
+        // The link lost (past the names a night links, or a name two elements share): another claim key, the same claim.
+        expect(draftClaimKey('w1', 's1', { ...said, subjectElementId: null })).not.toBe(draftClaimKey('w1', 's1', said));
+        expect(draftClaimAsSaid('s1', { ...said, subjectElementId: null })).toBe(draftClaimAsSaid('s1', said));
+        expect(draftClaimAsSaid('s1', { ...said, subjectName: 'MARA' })).toBe(draftClaimAsSaid('s1', said));
+        // Another subject, another value, another scene: another claim.
+        expect(draftClaimAsSaid('s1', { ...said, subjectName: 'Oskar' })).not.toBe(draftClaimAsSaid('s1', said));
+        expect(draftClaimAsSaid('s1', { ...said, objectLiteral: 'green eyes', statement: 'Mara has green eyes.' })).not.toBe(draftClaimAsSaid('s1', said));
+        expect(draftClaimAsSaid('s2', said)).not.toBe(draftClaimAsSaid('s1', said));
     });
 
     it('a scene question’s subject is the scene, whatever element it is filed under', () => {

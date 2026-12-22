@@ -260,13 +260,16 @@ describe('the registries: proposed and accepted, and by hand', () => {
         expect((await refusal(createThread(reader, bookId, { kind: 'PROMISE', title: 'No' }))).status).toBe(403);
     });
 
-    it('A-49: a title that sanitises to nothing is a 400 TITLE_EMPTY, on create and on edit; nothing is written', async () => {
+    it('A-49: a title that sanitises to nothing a reader can see is a 400 TITLE_EMPTY, on create and on edit; nothing is written', async () => {
         const ctx = workspaceCtx(await createAccount());
         const bookId = (await createBook(ctx, { title: 'Untitled threads' })).id;
-        for (const title of ['   ', '<b></b>', '<script>x</script>']) expect(await refusal(createThread(ctx, bookId, { kind: 'PROMISE', title }))).toEqual({ status: 400, reason: 'TITLE_EMPTY' });
+        // Whitespace, markup alone, and invisible characters alone (a zero-width space, a word joiner, a bidi override).
+        for (const title of ['   ', '<b></b>', '<script>x</script>', '\u200b', '\u2060', '\u200b \u2060\u202e', '\u0301']) {
+            expect(await refusal(createThread(ctx, bookId, { kind: 'PROMISE', title }))).toEqual({ status: 400, reason: 'TITLE_EMPTY' });
+        }
         expect((await getContinuityPage(ctx, bookId)).threads.items).toEqual([]);
         const t = await createThread(ctx, bookId, { kind: 'PROMISE', title: 'The ferryman’s debt' });
-        expect(await refusal(updateThread(ctx, bookId, t.id, { baseVersion: 1, title: '<i> </i>' }))).toEqual({ status: 400, reason: 'TITLE_EMPTY' });
+        for (const title of ['<i> </i>', '\u200b']) expect(await refusal(updateThread(ctx, bookId, t.id, { baseVersion: 1, title }))).toEqual({ status: 400, reason: 'TITLE_EMPTY' });
         expect((await getContinuityPage(ctx, bookId)).threads.items).toMatchObject([{ id: t.id, title: 'The ferryman’s debt', version: 1 }]);
     });
 

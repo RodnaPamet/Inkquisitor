@@ -550,7 +550,7 @@ async function requireSubject(db: PrismaTx, ctx: WorkspaceRequestContext, bookId
     return e.id;
 }
 
-/** A thread's text as stored; a title that holds no words once sanitised is the author's 400, never a 500 (A-49). */
+/** A thread's text as stored; a title with nothing a reader sees once sanitised is the author's 400, never a 500 (A-49). */
 function storableThread(input: Parameters<typeof sanitiseThreadForStorage>[0]): ReturnType<typeof sanitiseThreadForStorage> {
     try {
         return sanitiseThreadForStorage(input);
@@ -641,7 +641,8 @@ export async function decideThreadProposal(ctx: WorkspaceRequestContext, bookId:
             await StoryThreadProposalRepository.decide(db, ctx.workspaceId, p.id, { status: 'REJECTED', decidedById: ctx.userId, at });
         } else if (p.op === 'NEW_THREAD') {
             if ((await StoryThreadRepository.count(db, ctx.workspaceId, bookId)) >= THREADS_PER_BOOK_MAX) throw new ConflictError('This book holds as many threads as it can.', { reason: 'THREADS_FULL', max: THREADS_PER_BOOK_MAX });
-            const clean = sanitiseThreadForStorage({ title: p.title ?? '', note: null });
+            // A proposal stored before its title was held to a visible character (A-49) is the author's 400, never a 500.
+            const clean = storableThread({ title: p.title ?? '', note: null });
             const row = await StoryThreadRepository.create(db, ctx.workspaceId, { bookId, kind: p.kind, title: clean.title, note: null, state: 'OPEN', dropReason: null, subjectElementId: p.subjectElementId, createdById: ctx.userId });
             threadId = row.id;
             await StoryThreadProposalRepository.decide(db, ctx.workspaceId, p.id, { status: 'ACCEPTED', decidedById: ctx.userId, at, threadId: row.id });

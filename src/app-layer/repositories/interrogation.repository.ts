@@ -221,7 +221,9 @@ export async function existingRefs(db: Db, workspaceId: string, bookId: string, 
  * relation, so two different states of the bible never share one (A-77). Twice the versions (element and relation)
  * less the live elements and relations: a save adds a version (+2), a create a version and a row (+1), a deletion
  * takes a row and leaves its history with the book (+1). A count of versions alone never moved on a deletion, so a hunt
- * kept reading as current while it proposed sessions on an element that was gone.
+ * kept reading as current while it proposed sessions on an element that was gone. A FINGERPRINT, not an amount: a book
+ * holding rows with no version (relations saved before 3.3) has a mark below zero, which the hunt's CHECK admits
+ * (migration `20261223120000_gap_hunt_mark_any_sign`); never clamp it, which would make two states share one mark.
  */
 export async function bookVersionMark(db: Db, workspaceId: string, bookId: string): Promise<number> {
     const [entryVersions, relationVersions, elements, relations] = await Promise.all([
