@@ -82,7 +82,7 @@ export const EXPORT_FAILURE_REASONS = [
     'BIBLE_TOO_LARGE',
     /** The recorded version is gone (a purge took a scene it held): the export cannot be rebuilt. */
     'VERSION_GONE',
-    /** The cover the export named was removed. */
+    /** The cover the export named was deleted (a book keeps its newest covers; owner decision 2026-12-22). */
     'COVER_GONE',
     /** The virus scan found a threat in the built file. */
     'SCAN_INFECTED',
@@ -167,6 +167,14 @@ export const EXPORT_RETENTION_DAYS = 30;
  * running, or ready with its file kept) names. An export whose version is gone can no longer be rebuilt exactly.
  */
 export const EXPORT_SNAPSHOT_RETENTION_DAYS = 365;
+
+/**
+ * Covers a book keeps at most, its current one included (owner decision 2026-12-22). Adding one past it deletes the
+ * oldest REMOVED covers (never the current one, never one a live build names), and an export that carried a deleted
+ * cover can no longer be rebuilt: the rebuild fails `COVER_GONE`. Besides, the daily retention deletes a removed cover
+ * once no export naming it can still be rebuilt (each one's version gone or past `EXPORT_SNAPSHOT_RETENTION_DAYS`).
+ */
+export const COVERS_KEPT_PER_BOOK_MAX = 20;
 
 /** When a version last used at `lastUsedAt` is deleted at the earliest. */
 export function snapshotKeptUntil(lastUsedAt: Date): Date {

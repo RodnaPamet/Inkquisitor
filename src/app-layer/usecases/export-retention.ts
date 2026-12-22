@@ -26,11 +26,21 @@
  *      key cleared by the foreign key: they read "cannot be rebuilt exactly". Runs after the expiry above, so a file
  *      that expired today no longer holds its year-old version.
  *
+ *   5. REMOVED COVERS (owner decision 2026-12-22): a cover the author removed is kept only while an export naming it
+ *      can still be rebuilt. Once every export naming it is settled (none queued or running, none ready with its file
+ *      kept) and its version is gone or past `EXPORT_SNAPSHOT_RETENTION_DAYS` from its last use, the cover is deleted,
+ *      each in ONE transaction: under the book's request lock its row is locked and the rule asked again
+ *      (`lockIfDue`), its OBJECT deleted from storage (missing is fine), THEN its row, the exports naming it told
+ *      first (`coverGone`, their key NULL: a rebuild fails COVER_GONE), then an `EXPORT_COVER_DELETED` audit row (ids
+ *      and the reason). A delete that throws rolls it all back; the cover is due again tomorrow. Runs after the
+ *      versions above, so the versions it waits on are already gone. Never the book's current cover. (A book's
+ *      covers are also capped at `COVERS_KEPT_PER_BOOK_MAX` when one is added: `uploadExportCover`.)
+ *
  * A run that finds more than it takes says so (`more`); the next run takes the rest.
  */
 import { randomUUID } from 'node:crypto';
 import { logEvent } from '@/app-layer/events/audit';
-import { ExportFileRepository, ExportSnapshotRepository } from '@/app-layer/repositories/export-file.repository';
+import { ExportCoverRepository, ExportFileRepository, ExportSnapshotRepository } from '@/app-layer/repositories/export-file.repository';
 import { EXPORT_SNAPSHOT_RETENTION_DAYS } from '@/lib/export/options';
 import { servedWorkspace } from '@/app-layer/jobs/workspace-isolation';
 import { runInWorkspaceContext, runWithoutRls, jobScope } from '@/lib/db/rls-middleware';
@@ -51,6 +61,8 @@ export interface ExportRetentionResult {
     interrupted: number;
     /** Recorded versions past their year deleted. */
     snapshotsExpired: number;
+    /** Removed covers deleted, none of their exports rebuildable any more (owner decision 2026-12-22). */
+    coversDeleted: number;
     failedWorkspaces: number;
     more: boolean;
 }
@@ -59,7 +71,7 @@ export async function runExportRetention(deps: { storage?: StorageProvider; now?
     const storage = deps.storage ?? getStorageProvider();
     const now = (deps.now ?? (() => new Date()))();
     const workspaceIds = await runWithoutRls({ reason: 'export-retention-discovery' }, (db) => ExportFileRepository.listExpiredWorkspaces(db, now, EXPORT_RETENTION_WORKSPACES_MAX + 1));
-    const result: ExportRetentionResult = { workspaces: 0, expired: 0, skipped: 0, interrupted: 0, snapshotsExpired: 0, failedWorkspaces: 0, more: workspaceIds.length > EXPORT_RETENTION_WORKSPACES_MAX };
+    const result: ExportRetentionResult = { workspaces: 0, expired: 0, skipped: 0, interrupted: 0, snapshotsExpired: 0, coversDeleted: 0, failedWorkspaces: 0, more: workspaceIds.length > EXPORT_RETENTION_WORKSPACES_MAX };
     for (const workspaceId of workspaceIds.slice(0, EXPORT_RETENTION_WORKSPACES_MAX)) {
         const scope = jobScope(workspaceId);
         const served = await servedWorkspace('export-retention', { workspaceId }, async () => {
@@ -130,6 +142,37 @@ export async function runExportRetention(deps: { storage?: StorageProvider; now?
         });
         if (served === null) result.failedWorkspaces++;
         else result.snapshotsExpired += served;
+    }
+    const coversIn = await runWithoutRls({ reason: 'export-retention-discovery' }, (db) => ExportCoverRepository.listDueWorkspaces(db, cutoff, now, EXPORT_RETENTION_WORKSPACES_MAX + 1));
+    if (coversIn.length > EXPORT_RETENTION_WORKSPACES_MAX) result.more = true;
+    for (const workspaceId of coversIn.slice(0, EXPORT_RETENTION_WORKSPACES_MAX)) {
+        const scope = jobScope(workspaceId);
+        const served = await servedWorkspace('export-retention', { workspaceId }, async () => {
+            const due = await runInWorkspaceContext(scope, (db) => ExportCoverRepository.listDue(db, workspaceId, cutoff, now, EXPORT_RETENTION_BATCH + 1));
+            if (due.length > EXPORT_RETENTION_BATCH) result.more = true;
+            let deleted = 0;
+            for (const cover of due.slice(0, EXPORT_RETENTION_BATCH)) {
+                const done = await runInWorkspaceContext(scope, async (db) => {
+                    const claimed = await ExportCoverRepository.lockIfDue(db, workspaceId, cover, cutoff, now);
+                    if (!claimed) return false;
+                    // The object first, then the row: a storage failure keeps the row (and this cover due tomorrow).
+                    assertWorkspaceKey(claimed.objectKey, workspaceId);
+                    await storage.delete(claimed.objectKey);
+                    const gone = await ExportCoverRepository.deleteRemoved(db, workspaceId, [cover.id]);
+                    if (gone.deleted !== 1) throw new Error('export retention: a claimed cover was not deleted');
+                    await logEvent(
+                        scope,
+                        { action: 'EXPORT_COVER_DELETED', entityType: 'ExportCover', entityId: cover.id, details: { bookId: cover.bookId, reason: 'RETENTION', exportsNamingIt: gone.exportsMarked } },
+                        { db, actorType: 'SYSTEM' },
+                    );
+                    return true;
+                });
+                if (done) deleted++;
+            }
+            return deleted;
+        });
+        if (served === null) result.failedWorkspaces++;
+        else result.coversDeleted += served;
     }
     logger.info('export.retention_done', { component: 'export-retention', ...result });
     return result;

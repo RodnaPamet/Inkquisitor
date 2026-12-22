@@ -82,6 +82,16 @@ typeset title page. Choose **Validation** on an EPUB to read what EPUBCheck repo
 A cover you replace or remove stays with the EPUBs already requested with it: rebuilding one of them uses the cover it
 was built with. A cover no EPUB was requested with is deleted when you replace or remove it.
 
+Removed covers are not kept for ever:
+
+- A book keeps at most **20 covers**, the current one included. When you upload a 21st, the oldest cover you removed
+  is deleted (never the current cover, and never one an EPUB being built right now uses).
+- A removed cover is also deleted once none of the EPUBs that carried it can be rebuilt any more, that is, once each
+  one's recorded version is gone (see below).
+
+An EPUB whose cover was deleted keeps its row, and its file while the file is kept, but it can no longer be rebuilt
+exactly: the page says so, and a rebuild of it is marked **Failed** with that reason. Build a new EPUB instead.
+
 ## How long files are kept
 
 - The **newest** ready file of each kind for a book is kept for **30 days**.

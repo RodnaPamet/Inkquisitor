@@ -28,7 +28,7 @@ import { formatDate, formatDateTime } from '@inkquisitor/ui/lib/format-date';
 import { APP_ROUTES } from '@/lib/app-routes';
 import { reasonOf } from '@/lib/bible/api-client';
 import { exportsApi, type ExportsPageView, type ExportView } from '@/lib/export/api-client';
-import { BOOK_FONTS, DOCX_FONTS, EXPORT_KINDS, EXPORT_FAILURE_REASONS, EXPORT_WARNINGS, STORE_READY_REASONS, type BookFont, type DocxFont, type ExportKindCode, type ExportRequest } from '@/lib/export/options';
+import { BOOK_FONTS, COVERS_KEPT_PER_BOOK_MAX, DOCX_FONTS, EXPORT_KINDS, EXPORT_FAILURE_REASONS, EXPORT_WARNINGS, STORE_READY_REASONS, type BookFont, type DocxFont, type ExportKindCode, type ExportRequest } from '@/lib/export/options';
 import { DEFAULT_TRIM_SIZE, TRIM_SIZE_IDS, type TrimSizeId } from '@/lib/export/trim-sizes';
 import { usePlanRefusalText } from '@/components/billing/plan-refusal-message';
 import { AiUseRecordCard } from './AiUseRecordCard';
@@ -90,7 +90,7 @@ function ExportsWorkbench({
 
     // Phase 7.1 (D43): an export the plan does not include is worded with the plan that unlocks it.
     const plan = usePlanRefusalText();
-    const say = useCallback((reason: string | null) => ((WORDED_REFUSALS as readonly string[]).includes(reason ?? '') ? t(`reasons.${reason}`) : t('reasons.generic')), [t]);
+    const say = useCallback((reason: string | null) => ((WORDED_REFUSALS as readonly string[]).includes(reason ?? '') ? t(`reasons.${reason}`, { max: COVERS_KEPT_PER_BOOK_MAX }) : t('reasons.generic')), [t]);
 
     const reload = useCallback(async () => {
         try {
@@ -163,7 +163,7 @@ function ExportsWorkbench({
                                         {t('validation.open')}
                                     </Button>
                                 ) : null}
-                                {e.rebuildable && !inFlight(e) ? (
+                                {e.rebuildable && !e.coverGone && !inFlight(e) ? (
                                     <Button variant="secondary" icon={<RotateCcw className="size-4" aria-hidden="true" />} disabled={busy === e.id} onClick={() => void rebuild(e)} id={`export-rebuild-${e.id}`}>
                                         {t('rebuild')}
                                     </Button>
@@ -306,6 +306,11 @@ function ExportStatus({ e, say }: { e: ExportView; say: (reason: string | null) 
                       ))
                 : null}
             {e.status === 'READY' && e.versionGone ? <p className="text-xs text-content-muted">{t('readyVersionGone')}</p> : null}
+            {e.coverGone && e.failureReason !== 'COVER_GONE' ? (
+                <p className="text-xs text-content-muted" data-testid={`export-cover-gone-${e.id}`}>
+                    {t('coverGone', { max: COVERS_KEPT_PER_BOOK_MAX })}
+                </p>
+            ) : null}
             {(e.status === 'READY' || e.status === 'EXPIRED') && e.versionKeptUntil ? (
                 <p className="text-xs text-content-muted" data-testid={`export-version-kept-${e.id}`}>
                     {t('versionKeptUntil', { date: formatDate(e.versionKeptUntil) })}

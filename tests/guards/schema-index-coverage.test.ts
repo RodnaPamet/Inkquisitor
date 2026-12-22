@@ -195,7 +195,7 @@ const LIST_MODELS_INDEX_SUFFICIENT: Readonly<Record<string, string>> = {
     ExportSnapshot:
         'the scene purge’s snapshots holding a purged scene (6.2, D39): `[workspaceId, bookId, kind, contentHash]` (unique), led by the workspace and the book, bounds the read to one book’s recorded versions — one per distinct content, a few hundred at most — and the array test runs over those',
     ExportCover:
-        'a book’s current covers at a replacement or removal (A-60): `[workspaceId, bookId, createdAt]`, led by the workspace and the book, bounds the read to one book’s covers (one current, a few at most), and the ids read back after the delete are those few',
+        'a book’s current covers at a replacement or removal (A-60), and its oldest removed covers past the cap when one is added (owner decision 2026-12-22): `[workspaceId, bookId, createdAt]`, led by the workspace and the book, bounds the read to one book’s covers (at most `COVERS_KEPT_PER_BOOK_MAX` + 1), and the ids read back after the delete are those few; the retention’s due removed covers of one workspace go through `[workspaceId, removedAt]`, at most 200 a run',
     AuditLog: 'the full export’s pages of one workspace’s trail in id order (5.H-a): `[workspaceId, createdAt]`, led by the workspace, bounds the read to that workspace; a page is 500 rows, read once a download',
     SceneNoteVersion: 'the full export’s pages of one book’s note versions in id order (5.H-a): `[workspaceId, bookId]` bounds the read to the book; read once a download',
     ResearchCitation:

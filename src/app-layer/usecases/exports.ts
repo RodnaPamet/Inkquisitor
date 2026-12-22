@@ -15,7 +15,9 @@
  *               The row is written QUEUED and audited (`EXPORT_REQUESTED`: ids and codes), then one `export-build`
  *               job names it by id; a job that cannot be queued ends the row FAILED `QUEUE_UNAVAILABLE` at once.
  *   REBUILD     a new row of the same kind and options naming the SAME recorded version (`snapshotId`) and cover, so
- *               it builds the same file; refused (409 `NOT_REBUILDABLE`) for an export that recorded no version.
+ *               it builds the same file; refused (409 `NOT_REBUILDABLE`) for an export that recorded no version. One
+ *               whose cover was deleted since (`coverGone`, owner decision 2026-12-22) cannot be built as it was: the
+ *               rebuild's row is written FAILED `COVER_GONE` at once, audited, and no job is queued.
  *   DOWNLOAD    two steps. POST issues a URL (`publicBaseUrl()`, never the request's host) signed for the caller
  *               and five minutes (`download-token.ts`); GET serves it — after the session, the membership and
  *               `books.export` again, the signature for THIS caller, the row READY with its file kept and its scan
@@ -27,7 +29,11 @@
  *               magic bytes and measured (`cover-image.ts`), stored sealed; the page shows which store minimums it
  *               meets (`store-cover-minimums.ts`). Replacing or removing it keeps the row and the file while an export
  *               names it (that export rebuilds with it), and deletes both when none does (A-60, under the book's request
- *               lock, the object after commit); the book purge deletes the rest.
+ *               lock, the object after commit). A book keeps at most `COVERS_KEPT_PER_BOOK_MAX` covers (owner decision
+ *               2026-12-22): adding one past it deletes the oldest removed covers in the same transaction (never the
+ *               current one, never one a live build names; objects after commit), and the exports that carried them read
+ *               `coverGone`. The daily retention deletes a removed cover once no export naming it can still be rebuilt
+ *               (`export-retention.ts`); the book purge deletes the rest.
  */
 import { createHash, randomUUID } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
@@ -43,6 +49,7 @@ import { sniffCover } from '@/lib/export/cover-image';
 import { DOWNLOAD_URL_TTL_SECONDS, signDownload, verifyDownload } from '@/lib/export/download-token';
 import { newFileKey, openFile, sealFile } from '@/lib/export/file-seal';
 import {
+    COVERS_KEPT_PER_BOOK_MAX,
     effectiveExportState,
     EXPORTS_IN_FLIGHT_MAX,
     EXPORTS_IN_FLIGHT_WORKSPACE_MAX,
@@ -102,6 +109,8 @@ export interface ExportView {
     /** With GLYPHS_NOT_COVERED: how many distinct characters no embedded font draws. */
     uncoveredGlyphs: number | null;
     hasCover: boolean;
+    /** The cover it carried was deleted since (owner decision 2026-12-22): a rebuild of it fails COVER_GONE. */
+    coverGone: boolean;
     /** The file is kept and may be downloaded now. */
     downloadable: boolean;
     /** It recorded a version, so it can be built again. */
@@ -180,7 +189,8 @@ export function exportView(row: ExportRow, sentences: string[], now: number = Da
         pages: row.pages,
         warnings: row.warnings,
         uncoveredGlyphs: row.uncoveredGlyphs,
-        hasCover: row.coverId !== null,
+        hasCover: row.coverId !== null || row.coverGone,
+        coverGone: row.coverGone,
         downloadable: state.status === 'READY' && row.objectKey !== null && isDownloadAllowed(row.scanStatus),
         rebuildable: row.snapshotId !== null && (state.status === 'READY' || state.status === 'EXPIRED' || state.status === 'FAILED'),
         rebuildOfId: row.rebuildOfId,
@@ -300,7 +310,7 @@ export async function requestExport(ctx: WorkspaceRequestContext, bookId: string
 /** Build an export again from its recorded version (`books.export`). */
 export async function rebuildExport(ctx: WorkspaceRequestContext, bookId: string, exportId: string, deps: ExportRequestDeps = {}): Promise<ExportView> {
     await assertPermission(ctx, 'books.export');
-    const row = await runInWorkspaceContext(ctx, async (db) => {
+    const made = await runInWorkspaceContext(ctx, async (db): Promise<{ row: ExportRow; queue: boolean }> => {
         await requireBook(db, ctx, bookId);
         // The book's request lock BEFORE the original is read: the retention job deletes a year-old version under the
         // same lock, so the version read here is still there when the new row names it (its key is cleared otherwise,
@@ -314,6 +324,10 @@ export async function rebuildExport(ctx: WorkspaceRequestContext, bookId: string
         if (!original.snapshotId || state.status === 'QUEUED' || state.status === 'RUNNING') {
             throw new ConflictError('This export recorded no version to build again.', { reason: 'NOT_REBUILDABLE' });
         }
+        // Owner decision 2026-12-22: the cover it carried is deleted (the book's cover cap, or the retention once its
+        // version was), so the same file cannot be made again. A named build failure, at once: no job, no place held,
+        // no year renewed for a version this row will never build from.
+        if (original.coverGone) return { row: await rebuildWithCoverGone(db, ctx, bookId, original), queue: false };
         await assertRoomInFlight(db, ctx, bookId);
         // #88: a rebuild uses the version again, so its year starts again, under its content lock (taken after the
         // request lock, the retention's order).
@@ -331,10 +345,33 @@ export async function rebuildExport(ctx: WorkspaceRequestContext, bookId: string
             rebuildOfId: original.id,
         });
         await logEvent(ctx, { action: 'EXPORT_REQUESTED', entityType: 'Export', entityId: created.id, details: { bookId, kind: original.kind, rebuildOfId: original.id, snapshotId: original.snapshotId } }, { db });
-        return created;
+        return { row: created, queue: true };
     });
-    await queueBuild(ctx, row, deps);
-    return exportView(row, []);
+    if (made.queue) await queueBuild(ctx, made.row, deps);
+    return exportView(made.row, []);
+}
+
+/**
+ * A rebuild of an export whose cover is gone: the row (its kind and options, no version, `coverGone`) written and ended
+ * FAILED `COVER_GONE` in the request's transaction, audited as a request and its failure (ids and codes).
+ */
+async function rebuildWithCoverGone(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, original: ExportRow): Promise<ExportRow> {
+    const created = await ExportFileRepository.create(db, ctx.workspaceId, {
+        bookId,
+        kind: original.kind,
+        options: storedOptions(original.kind, original.options) as Prisma.InputJsonValue,
+        requestedById: ctx.userId,
+        coverId: null,
+        coverGone: true,
+        snapshotId: null,
+        rebuildOfId: original.id,
+    });
+    await ExportFileRepository.markFailed(db, ctx.workspaceId, created.id, 'COVER_GONE', new Date(), null);
+    await logEvent(ctx, { action: 'EXPORT_REQUESTED', entityType: 'Export', entityId: created.id, details: { bookId, kind: original.kind, rebuildOfId: original.id, snapshotId: original.snapshotId } }, { db });
+    await logEvent(ctx, { action: 'EXPORT_FAILED', entityType: 'Export', entityId: created.id, details: { bookId, kind: original.kind, reason: 'COVER_GONE' } }, { db });
+    const failed = await ExportFileRepository.find(db, ctx.workspaceId, bookId, created.id);
+    if (!failed) throw new Error('rebuildWithCoverGone: the row it wrote is not readable');
+    return failed;
 }
 
 // ─── Downloads ──────────────────────────────────────────────────────
@@ -436,7 +473,8 @@ export async function uploadExportCover(ctx: WorkspaceRequestContext, bookId: st
             await requireBook(db, ctx, bookId);
             // A-60: the cover it replaces is deleted when no export names it (under the book's request lock).
             await ExportFileRepository.lockRequests(db, bookId);
-            const retired = await ExportCoverRepository.retireCurrent(db, ctx.workspaceId, bookId, new Date());
+            const now = new Date();
+            const retired = await ExportCoverRepository.retireCurrent(db, ctx.workspaceId, bookId, now);
             const created = await ExportCoverRepository.create(db, ctx.workspaceId, {
                 id,
                 bookId,
@@ -450,12 +488,23 @@ export async function uploadExportCover(ctx: WorkspaceRequestContext, bookId: st
                 fileKey,
                 uploadedById: ctx.userId,
             });
+            // Owner decision 2026-12-22: the book keeps at most COVERS_KEPT_PER_BOOK_MAX covers, the new one counted; the
+            // oldest removed ones past it go (their exports read coverGone), under the same lock.
+            const trimmed = await ExportCoverRepository.trimToCap(db, ctx.workspaceId, bookId, now);
             await logEvent(
                 ctx,
-                { action: 'EXPORT_COVER_UPLOADED', entityType: 'ExportCover', entityId: id, details: { bookId, mediaType: sniff.mediaType, width: sniff.width, height: sniff.height, sizeBytes: bytes.byteLength, replacedDeleted: retired.deletedObjectKeys.length } },
+                {
+                    action: 'EXPORT_COVER_UPLOADED',
+                    entityType: 'ExportCover',
+                    entityId: id,
+                    details: { bookId, mediaType: sniff.mediaType, width: sniff.width, height: sniff.height, sizeBytes: bytes.byteLength, replacedDeleted: retired.deletedObjectKeys.length, capDeleted: trimmed.deleted.length },
+                },
                 { db },
             );
-            return { row: created, deletedObjectKeys: retired.deletedObjectKeys };
+            for (const gone of trimmed.deleted) {
+                await logEvent(ctx, { action: 'EXPORT_COVER_DELETED', entityType: 'ExportCover', entityId: gone.id, details: { bookId, reason: 'CAP', max: COVERS_KEPT_PER_BOOK_MAX } }, { db });
+            }
+            return { row: created, deletedObjectKeys: [...retired.deletedObjectKeys, ...trimmed.deleted.map((c) => c.objectKey)] };
         });
     } catch (err) {
         await storage.delete(objectKey).catch(() => undefined);

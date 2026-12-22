@@ -327,7 +327,9 @@ async function build(ctx: WorkspaceRequestContext, row: ExportRow, options: Expo
             throw new BuildFailure(err instanceof RenderError ? RENDER_FAILURES[err.stage] : 'RENDER_FAILED');
         }
     }
-    // EPUB.
+    // EPUB. A row whose cover was deleted (owner decision 2026-12-22: the request path writes such a rebuild FAILED, so
+    // this is the backstop) never builds without it.
+    if (row.coverGone) throw new BuildFailure('COVER_GONE');
     const cover = row.coverId ? await readCover(ctx, row.coverId, storage) : null;
     const { bytes, fonts } = await buildManuscriptEpub(m, { font: options.bookFont ?? 'EB_GARAMOND', at: version.at, identifier: epubIdentifier(version.id), cover: cover ?? null });
     // Too large to hand out is said before it is validated: the validator's copy goes in the exporter's sized /tmp

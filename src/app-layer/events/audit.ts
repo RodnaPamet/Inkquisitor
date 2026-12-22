@@ -181,6 +181,7 @@ export type AuditAction =
     | 'EXPORT_SNAPSHOT_EXPIRED'
     | 'EXPORT_COVER_UPLOADED'
     | 'EXPORT_COVER_REMOVED'
+    | 'EXPORT_COVER_DELETED'
     // Phase 6.3 (D40): materials — answers saved, a draft made, an edit saved, a per-agent query letter created,
     // edited or deleted, the author bio's answers saved. Ids, kinds, counts and codes only: never a sentence or a name.
     | 'MATERIAL_ANSWERED'
