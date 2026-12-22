@@ -156,8 +156,13 @@ facts).
   rows, which the next answered run replaces: it names the subject and a keyed hash (HMAC under the workspace's
   subkey) of the subject's witness pairs and reason codes. It holds while later nights explain the same pairs and stops
   holding when they change; the page counts the dismissed ones, and "Show them again" clears the book's dismissals.
-  Ids and a hash only, at most 2,000 a book. Still open for I4.H: the sources of each fact on a pair. See
-  `docs/implementation-notes/2026-12-18-I4H-explanation-dismissal.md`.
+  Ids and a hash only, at most 2,000 a book. See `docs/implementation-notes/2026-12-18-I4H-explanation-dismissal.md`.
+- **I4.H each fact's source — built (2026-12-22).** Each fact on a pair says where it comes from: the bible entry or
+  the link between two entries it was read from, the source file (the book's or the series'), the manuscript scene (a
+  scene in Recently deleted is named but not linked), or the author's own resolution; a source whose row is gone reads
+  as such. It is the same read as the statements (`ContinuityFactRepository.liveStatements`, its relations selected),
+  so the page's statement count does not grow with the book; names only, no field value, quote or note. See
+  `docs/implementation-notes/2026-12-22-I4H-fact-sources.md`.
 - **I5 pilot** — as in the original plan, with every gate counted (facts sent, calls, proposals) and timing reported
   only.
 

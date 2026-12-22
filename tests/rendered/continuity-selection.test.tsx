@@ -19,7 +19,7 @@ jest.mock('next/navigation', () => ({
 
 import { ContinuityPage } from '@/components/continuity/ContinuityPage';
 import { KeyboardShortcutProvider } from '@/lib/hooks/use-keyboard-shortcut';
-import type { ContinuityPage as PageData, SelectionSubjectView } from '@/lib/continuity/api-client';
+import type { ContinuityPage as PageData, SelectionFactView, SelectionSubjectView } from '@/lib/continuity/api-client';
 
 const BOOK = { id: 'book_1', title: 'The Salt Roads' };
 
@@ -71,8 +71,12 @@ const SUBJECT: SelectionSubjectView = {
     reasons: ['NEW_FACTS_CUT'],
     pairsCut: true,
     pairs: [
-        { newFact: { id: 'f_new', statement: 'Ada throws the brass key into the sea.' }, oldFact: { id: 'f_old', statement: 'Ada hides the brass key in the well.' }, shown: true },
-        { newFact: { id: 'f_new2', statement: 'Ada <script>sails</script> north.' }, oldFact: null, shown: false },
+        {
+            newFact: { id: 'f_new', statement: 'Ada throws the brass key into the sea.', source: { kind: 'ELEMENT', elementId: 'el_ada', name: 'Ada Locke' } },
+            oldFact: { id: 'f_old', statement: 'Ada hides the brass key in the well.', source: { kind: 'SOURCE', filename: 'book-one<i>.docx</i>', series: false } },
+            shown: true,
+        },
+        { newFact: { id: 'f_new2', statement: 'Ada <script>sails</script> north.', source: { kind: 'RESOLUTION' } }, oldFact: null, shown: false },
     ],
 };
 
@@ -107,6 +111,50 @@ it('explains each subject: counts, reasons in words, pairs side by side or cut, 
     expect(subject.textContent).toContain('Only the first pairs of this night are listed here.');
     expect(screen.getByTestId('continuity-selection-truncated')).toBeInTheDocument();
     expect(await axe(container)).toHaveNoViolations();
+});
+
+it('says where each fact comes from, linked to its page, and a gone source says so (I4.H)', async () => {
+    const sources: SelectionFactView['source'][] = [
+        { kind: 'ELEMENT', elementId: 'el_ada', name: 'Ada Locke' },
+        { kind: 'RELATION', elementId: 'el_ada', fromName: 'Ada Locke', toName: 'Bram' },
+        { kind: 'SOURCE', filename: 'book-one.docx', series: false },
+        { kind: 'SOURCE', filename: 'series-notes.md', series: true },
+        { kind: 'SCENE', sceneId: 'sc_1', title: 'The well' },
+        { kind: 'SCENE', sceneId: null, title: null },
+        { kind: 'RESOLUTION' },
+        { kind: 'UNKNOWN' },
+    ];
+    const pairs = sources.map((source, i) => ({ newFact: { id: `f_${i}`, statement: `Fact ${i}.`, source }, oldFact: null, shown: true }));
+    const { container } = mount(page({ checkedAt: null, subjects: [{ ...SUBJECT, pairsCut: false, pairs }], truncated: false, dismissed: 0 }));
+    const lines = screen.getAllByTestId('selection-fact-source');
+    expect(lines.map((l) => l.textContent)).toEqual([
+        'From the bible: Ada Locke',
+        'From the bible: the link between Ada Locke and Bram',
+        'From the source file: book-one.docx',
+        'From the series source file: series-notes.md',
+        'From the manuscript: The well',
+        'From a scene in Recently deleted: an untitled scene',
+        'From your explanation of a contradiction you resolved.',
+        'Where this fact came from is no longer in the book.',
+    ]);
+    const href = (i: number) => within(lines[i]).queryByRole('link')?.getAttribute('href') ?? null;
+    expect(href(0)).toBe('/w/ada/books/book_1/elements/el_ada');
+    expect(href(1)).toBe('/w/ada/books/book_1/elements/el_ada');
+    expect(href(2)).toBe('/w/ada/books/book_1/sources');
+    expect(href(3)).toBe('/w/ada/books/book_1/sources');
+    expect(href(4)).toBe('/w/ada/books/book_1/manuscript/scenes/sc_1');
+    // A deleted scene, a resolution and a gone source are named, never linked.
+    expect([href(5), href(6), href(7)]).toEqual([null, null, null]);
+    expect(await axe(container)).toHaveNoViolations();
+});
+
+it('renders a source name as text, never markup', () => {
+    mount(page({ checkedAt: null, subjects: [SUBJECT], truncated: false, dismissed: 0 }));
+    const lines = screen.getAllByTestId('selection-fact-source');
+    expect(lines[1]).toHaveTextContent('From the source file: book-one<i>.docx</i>');
+    expect(lines[1].querySelector('i')).toBeNull();
+    // A fact gone has no source line of its own.
+    expect(within(screen.getAllByTestId('selection-pair')[1]).getAllByTestId('selection-fact-source')).toHaveLength(1);
 });
 
 it('names an entry gone from the bible, and a reader sees the same explanation (no control to act on)', () => {

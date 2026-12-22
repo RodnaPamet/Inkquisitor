@@ -76,7 +76,10 @@ facts it could contradict (the two share a topic), then the newest of the rest. 
 together** the card shows, for each such entry from the latest night that made a deep check: how many facts were new,
 how many were checked and how many were left out, and each pair of a new fact and an older one, marked **Checked side by
 side** or **Cut for length** when the check had to be shortened. Each fact reads as it stands now; a fact that has since
-been replaced or removed says it is no longer in the book. Every member who can open the page sees it.
+been replaced or removed says it is no longer in the book. Under each fact a line says where it came from, with a link
+where there is a page to open: the bible entry it was read from, the link between two entries, the source file (yours or
+the series'), the manuscript scene, or your own explanation of a contradiction you resolved. Every member who can open
+the page sees it.
 
 If you have read an entry's explanation and do not need it again, choose **Dismiss** beside it. It stays hidden while
 later nights check the same pairs of facts together, and comes back by itself when a night checks other pairs for that

@@ -1946,7 +1946,18 @@
             "dismissed": "Explanation dismissed. It shows again when a later night checks other facts together.",
             "dismissedCount": "{count, plural, one {# explanation dismissed: it shows again when a later night checks other facts together.} other {# explanations dismissed: each shows again when a later night checks other facts together.}}",
             "showDismissed": "Show them again",
-            "shownAgain": "Dismissed explanations are shown again."
+            "shownAgain": "Dismissed explanations are shown again.",
+            "source": {
+                "element": "From the bible:",
+                "relationLink": "the link between {from} and {to}",
+                "file": "From the source file:",
+                "seriesFile": "From the series source file:",
+                "scene": "From the manuscript:",
+                "deletedScene": "From a scene in Recently deleted:",
+                "untitledScene": "an untitled scene",
+                "resolution": "From your explanation of a contradiction you resolved.",
+                "unknown": "Where this fact came from is no longer in the book."
+            }
         },
         "facts": {
             "when": "when: {from} {to}",
