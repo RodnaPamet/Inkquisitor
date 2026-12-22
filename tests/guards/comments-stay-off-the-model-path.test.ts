@@ -13,7 +13,9 @@
  *      call, a conditional, a spread — anywhere but a filter, a write or a Zod schema the file imports, a shape
  *      passed through `Object.freeze` or `Prisma.validator`, a computed key that is a literal or a `const` string of
  *      the file, a field written into a shape after it was built (`READ.comments = true`), or the fluent
- *      `db.book.findUnique(…).comments()`, inline or on a query stored by a declaration, an assignment or an alias;
+ *      `db.book.findUnique(…).comments()`, inline or on a query stored by a declaration, an assignment, a branch of a
+ *      conditional, `??`, `||` or `&&`, or an alias, judged by every value the name may hold (any other value, and a
+ *      name bound elsewhere in the file, is an unknown that exempts nothing);
  *      the relation fields derived from the schema, so a new one is covered by being declared; a field whose name
  *      another model also uses for something else (`thread`, also StoryThread's) is no read only where EVERY place the
  *      shape is handed is a query whose model's field is the other one — a Prisma type on the way (`satisfies`, `as`,
@@ -447,31 +449,114 @@ function relationHit(j: Judgement, field: string, names: Names, shown: string): 
 }
 
 /**
- * The queries a file stores before reading them, by the name they are stored under: a declaration
- * (`const q = db.book.findUnique(…)`), an assignment (`q = db.book.findUnique(…)`), and an alias of either
- * (`const r = q`, `r = q`), to a fixed point.
+ * The names an assignment's target writes: `q`, `(q)`, `q!`, `(q as T)`, and every name a destructuring pattern
+ * (`[q] = …`, `({ q, r: s = d } = …)`) writes. A property or element write (`row.q = …`) writes no name.
  */
-function storedQueries(sf: ts.SourceFile): Map<string, ts.CallExpression[]> {
-    const direct = new Map<string, ts.CallExpression[]>();
+function targetNames(target: ts.Expression): string[] {
+    if (ts.isParenthesizedExpression(target) || ts.isAsExpression(target) || ts.isSatisfiesExpression(target) || ts.isNonNullExpression(target) || ts.isTypeAssertionExpression(target)) return targetNames(target.expression);
+    if (ts.isIdentifier(target)) return [target.text];
+    if (ts.isBinaryExpression(target) && target.operatorToken.kind === ts.SyntaxKind.EqualsToken) return targetNames(target.left);
+    if (ts.isArrayLiteralExpression(target)) return target.elements.flatMap((e) => (ts.isOmittedExpression(e) ? [] : targetNames(ts.isSpreadElement(e) ? e.expression : e)));
+    if (ts.isObjectLiteralExpression(target)) {
+        return target.properties.flatMap((p) => {
+            if (ts.isPropertyAssignment(p)) return targetNames(p.initializer);
+            if (ts.isShorthandPropertyAssignment(p)) return [p.name.text];
+            return ts.isSpreadAssignment(p) ? targetNames(p.expression) : [];
+        });
+    }
+    return [];
+}
+
+/** Whether a declaration is ambient: under a `declare` (its own statement's, or a `declare namespace` / `declare global` around it). */
+function isAmbient(node: ts.Node): boolean {
+    for (let at: ts.Node | undefined = node; at; at = at.parent) {
+        if (ts.canHaveModifiers(at) && (ts.getModifiers(at) ?? []).some((m) => m.kind === ts.SyntaxKind.DeclareKeyword)) return true;
+    }
+    return node.getSourceFile().isDeclarationFile;
+}
+
+/** The operators whose value is one of their two operands: `a ?? b`, `a || b`, `a && b`. */
+const LOGICAL_OPERATORS: ReadonlySet<ts.SyntaxKind> = new Set([ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.AmpersandAmpersandToken]);
+
+/** A stored value: a call that returns a query a fluent read can be called on, or `null`, a value the scanner cannot name. */
+type StoredValue = ts.CallExpression | null;
+
+/**
+ * Every value a file may hold under each name, for the fluent read on a stored query (round 4 of the review: no
+ * exemption on partial knowledge). Recorded: a query (`db.book.findUnique(…)`, a fluent method) from a declaration or an
+ * assignment (`q = …`, `(q) = …`), from each operand of a conditional, a `??`, a `||` or an `&&` and the last of a comma
+ * (`cond ? db.book.findUnique(…) : other`), through parentheses and the wrappers `unwrap` sees through, and an alias of
+ * another name (`const r = q`, `r = q`), to a fixed point. Every OTHER value is `null`: a call that is no query
+ * (`loadNotificationQuery(id)`), an `await`, an object; a compound assignment (`q ??= …`, `q ||= …`); a name a
+ * destructuring assignment or a `for … of` / `for … in` target writes; and a name bound anywhere in the file as a
+ * parameter, a destructured or catch binding, a `for` or ambient declaration, an import, a function, a class or an
+ * enum, declared twice, or not declared in the file at all. A literal (`null`, a number, a string, the global
+ * `undefined`) holds no query and records nothing. Names are keyed by their text, with no scope: the `null`s are what
+ * make that sound, since a fluent read of a homonym is exempt only when every value its name may hold is a query whose
+ * model's field is the other one.
+ */
+function storedQueries(sf: ts.SourceFile): Map<string, StoredValue[]> {
+    const direct = new Map<string, StoredValue[]>();
     const aliases: Array<readonly [string, string]> = [];
-    const store = (name: string, value: ts.Expression) => {
+    const declarations = new Map<string, number>();
+    const add = (name: string, value: StoredValue) => {
+        const list = direct.get(name);
+        if (!list) direct.set(name, [value]);
+        else if (!list.includes(value)) list.push(value);
+    };
+    const bind = (name: string, unknown: boolean) => {
+        declarations.set(name, (declarations.get(name) ?? 0) + 1);
+        if (unknown) add(name, null);
+    };
+    const store = (name: string, value: ts.Expression): void => {
         const v = unwrap(value);
-        if (ts.isCallExpression(v) && FLUENT_METHODS.has(calleeName(v) ?? '')) direct.set(name, [...(direct.get(name) ?? []), v]);
+        if (ts.isConditionalExpression(v)) {
+            store(name, v.whenTrue);
+            store(name, v.whenFalse);
+        } else if (ts.isBinaryExpression(v) && LOGICAL_OPERATORS.has(v.operatorToken.kind)) {
+            store(name, v.left);
+            store(name, v.right);
+        } else if (ts.isBinaryExpression(v) && v.operatorToken.kind === ts.SyntaxKind.CommaToken) store(name, v.right);
+        else if (ts.isCallExpression(v) && FLUENT_METHODS.has(calleeName(v) ?? '')) add(name, v);
         else if (ts.isIdentifier(v)) aliases.push([name, v.text]);
+        else if (!isNoReadLiteral(v) && v.kind !== ts.SyntaxKind.TrueKeyword) add(name, null);
     };
     const visit = (node: ts.Node) => {
-        if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) store(node.name.text, node.initializer);
-        if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isIdentifier(node.left)) store(node.left.text, node.right);
+        if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name)) {
+            // `let q;` holds nothing until it is assigned; a `for … of` / `for … in`, `catch` or ambient (`declare let q`)
+            // declaration holds a value the scanner cannot name.
+            const plain = ts.isVariableDeclarationList(node.parent) && ts.isVariableStatement(node.parent.parent) && !isAmbient(node);
+            bind(node.name.text, !node.initializer && !plain);
+            if (node.initializer) store(node.name.text, node.initializer);
+        }
+        // A parameter of a function TYPE (`(q: Q) => void`, a method signature) binds no value.
+        const typeSignature = ts.isParameter(node) && (ts.isFunctionTypeNode(node.parent) || ts.isConstructorTypeNode(node.parent) || ts.isMethodSignature(node.parent) || ts.isCallSignatureDeclaration(node.parent) || ts.isConstructSignatureDeclaration(node.parent) || ts.isIndexSignatureDeclaration(node.parent));
+        if ((ts.isParameter(node) || ts.isBindingElement(node)) && ts.isIdentifier(node.name) && !typeSignature) bind(node.name.text, true);
+        if ((ts.isImportClause(node) || ts.isNamespaceImport(node) || ts.isImportSpecifier(node) || ts.isImportEqualsDeclaration(node)) && node.name) bind(node.name.text, true);
+        if ((ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node) || ts.isClassDeclaration(node) || ts.isClassExpression(node) || ts.isEnumDeclaration(node)) && node.name) bind(node.name.text, true);
+        if (ts.isBinaryExpression(node)) {
+            const op = node.operatorToken.kind;
+            const target = unwrap(node.left);
+            if (op === ts.SyntaxKind.EqualsToken && ts.isIdentifier(target)) store(target.text, node.right);
+            else if (op >= ts.SyntaxKind.FirstAssignment && op <= ts.SyntaxKind.LastAssignment) for (const name of targetNames(node.left)) add(name, null);
+        }
+        if ((ts.isForOfStatement(node) || ts.isForInStatement(node)) && !ts.isVariableDeclarationList(node.initializer)) for (const name of targetNames(node.initializer)) add(name, null);
         ts.forEachChild(node, visit);
     };
     visit(sf);
+    // A name declared twice, or not in this file (another module's, or a global), may hold a value written elsewhere;
+    // the global `undefined` holds none.
+    for (const name of new Set([...direct.keys(), ...aliases.flat()])) {
+        const declared = declarations.get(name) ?? 0;
+        if (declared !== 1 && !(name === 'undefined' && declared === 0)) add(name, null);
+    }
     for (let grew = true; grew; ) {
         grew = false;
         for (const [to, from] of aliases) {
             const have = direct.get(to) ?? [];
-            const add = (direct.get(from) ?? []).filter((q) => !have.includes(q));
-            if (add.length > 0) {
-                direct.set(to, [...have, ...add]);
+            const more = (direct.get(from) ?? []).filter((q) => !have.includes(q));
+            if (more.length > 0) {
+                direct.set(to, [...have, ...more]);
                 grew = true;
             }
         }
@@ -490,15 +575,19 @@ function memberName(e: ts.Expression, scope: FileScope): string | null {
 
 /**
  * Prisma's fluent relation read: a relation called on a query's result, inline (`db.book.findUnique({ … }).comments()`)
- * or on a query stored first (`const q = db.book.findUnique(…); await q.comments()`, by assignment or through an alias).
+ * or on a query stored first (`const q = db.book.findUnique(…); await q.comments()`, by assignment, a branch or an
+ * alias). A name that may hold a query is judged by EVERY value it may hold, an unknown one (`null`) included, so a
+ * homonym is exempt only when each is a query whose model's field is the other one; a name that holds no query at all
+ * (`const row = await …; row.comments()`) is no stored query.
  */
-function fluentRelationRead(node: ts.CallExpression, names: Names, stored: ReadonlyMap<string, readonly ts.CallExpression[]>, scope: FileScope): string | null {
+function fluentRelationRead(node: ts.CallExpression, names: Names, stored: ReadonlyMap<string, readonly StoredValue[]>, scope: FileScope): string | null {
     const callee = node.expression;
     const field = memberName(callee, scope);
     if (field === null || !names.relations.includes(field) || !(ts.isPropertyAccessExpression(callee) || ts.isElementAccessExpression(callee))) return null;
     const on = unwrap(callee.expression);
-    const queries = ts.isCallExpression(on) ? [on] : ts.isIdentifier(on) ? stored.get(on.text) ?? [] : [];
-    return queries.length > 0 ? relationHit({ consumers: queries.map(modelOfQuery), claims: [] }, field, names, `.${field}()`) : null;
+    const values: readonly StoredValue[] = ts.isCallExpression(on) ? [on] : ts.isIdentifier(on) ? stored.get(on.text) ?? [] : [];
+    if (!values.some((v) => v !== null)) return null;
+    return relationHit({ consumers: values.map((v) => (v === null ? null : modelOfQuery(v))), claims: [] }, field, names, `.${field}()`);
 }
 
 /**
@@ -729,6 +818,50 @@ describe('the scanner sees what it should (planted sources)', () => {
         // a stored query of a model whose `thread` is StoryThread is no comment read, unless the name is also given another
         expect(namesIn('const q = db.storyThreadProposal.findUnique({ where: { id } }); const r = q; await r.thread();', COMMENT_NAMES)).toEqual([]);
         expect(namesIn('let q = db.storyThreadProposal.findUnique({ where: { id } }); q = db.notification.findUnique({ where: { id } }); await q.thread();', COMMENT_NAMES)).toEqual(['.thread()']);
+    });
+
+    it('never exempts a stored query\'s homonym on partial knowledge: every value the name may hold counts (round 4 of the review)', () => {
+        const STP = 'db.storyThreadProposal.findUnique({ where: { id } })';
+        const NOTIFICATION = 'db.notification.findUnique({ where: { id } })';
+        const THREAD_ON_AN_UNKNOWN = '.thread() (ambiguous: also StoryThreadProposal.thread, StoryThreadSceneLink.thread)';
+        // a value that is no query the scanner can name, given to the name another way
+        expect(namesIn(`let q = ${STP}; q = loadNotificationQuery(id); await q.thread();`, COMMENT_NAMES)).toEqual([THREAD_ON_AN_UNKNOWN]);
+        expect(namesIn(`let q = ${STP}; q = await pick(); await q.thread();`, COMMENT_NAMES)).toEqual([THREAD_ON_AN_UNKNOWN]);
+        expect(namesIn(`let q = ${STP}; q ??= loadNotificationQuery(id); await q.thread();`, COMMENT_NAMES)).toEqual([THREAD_ON_AN_UNKNOWN]);
+        expect(namesIn(`let q = ${STP}; q ||= ${NOTIFICATION}; await q.thread();`, COMMENT_NAMES)).toEqual([THREAD_ON_AN_UNKNOWN]);
+        expect(namesIn(`let q = ${STP}; [q] = [loadNotificationQuery(id)]; await q.thread();`, COMMENT_NAMES)).toEqual([THREAD_ON_AN_UNKNOWN]);
+        expect(namesIn(`let q = ${STP}; ({ query: q } = loaded); await q.thread();`, COMMENT_NAMES)).toEqual([THREAD_ON_AN_UNKNOWN]);
+        expect(namesIn(`let q = ${STP}; for (q of loaded) await q.thread();`, COMMENT_NAMES)).toEqual([THREAD_ON_AN_UNKNOWN]);
+        // every branch of a conditional, a `??`, a `||` or an `&&`, inside parentheses or not, and a comma's last operand
+        expect(namesIn(`let q = ${STP}; q = cond ? ${NOTIFICATION} : q; await q.thread();`, COMMENT_NAMES)).toEqual(['.thread()']);
+        expect(namesIn(`const q = ${STP} || ${NOTIFICATION}; await q.thread();`, COMMENT_NAMES)).toEqual(['.thread()']);
+        expect(namesIn(`const q = ok && ${NOTIFICATION}; await q.thread();`, COMMENT_NAMES)).toEqual(['.thread()']);
+        expect(namesIn(`const q = (cond ? (${STP} as Q) : ((other ?? ${NOTIFICATION}))); await q.thread();`, COMMENT_NAMES)).toEqual(['.thread()']);
+        expect(namesIn(`const q = (log(), ${NOTIFICATION}); await q.thread();`, COMMENT_NAMES)).toEqual(['.thread()']);
+        expect(namesIn('const q = cond ? db.book.findUnique({ where: { id } }) : db.book.findFirst({}); await q.comments();', COMMENT_NAMES)).toEqual(['.comments()']);
+        expect(namesIn('const q = db.book.findUnique({ where: { id } }) ?? other; await q.comments();', COMMENT_NAMES)).toEqual(['.comments()']);
+        expect(namesIn('const q = (cond ? (db.book.findUnique({ where: { id } })) : (db.book.findFirst({}))); await q.comments();', COMMENT_NAMES)).toEqual(['.comments()']);
+        // the same name bound anywhere else in the file: a parameter, a destructuring, a catch, a `for`, an import, a second
+        // declaration, an ambient one, none at all, or a shadowed `undefined`
+        expect(namesIn(`const q = ${STP}; const h = (q) => q.thread(); h(${NOTIFICATION});`, COMMENT_NAMES)).toEqual([THREAD_ON_AN_UNKNOWN]);
+        expect(namesIn(`const q = ${STP}; function f({ q }: Args) { return q.thread(); }`, COMMENT_NAMES)).toEqual([THREAD_ON_AN_UNKNOWN]);
+        expect(namesIn(`const q = ${STP}; { const [q] = loaded; await q.thread(); }`, COMMENT_NAMES)).toEqual([THREAD_ON_AN_UNKNOWN]);
+        expect(namesIn(`let q = ${STP}; try { await run(); } catch (q) { await q.thread(); }`, COMMENT_NAMES)).toEqual([THREAD_ON_AN_UNKNOWN]);
+        expect(namesIn(`const q = ${STP}; for (const q of loaded) await q.thread();`, COMMENT_NAMES)).toEqual([THREAD_ON_AN_UNKNOWN]);
+        expect(namesIn(`import { q } from './queries';\nasync function f() { const q = ${STP}; }\nawait q.thread();`, COMMENT_NAMES)).toEqual([THREAD_ON_AN_UNKNOWN]);
+        expect(namesIn(`const q = ${STP}; function f() { let q; return q?.thread(); }`, COMMENT_NAMES)).toEqual([THREAD_ON_AN_UNKNOWN]);
+        expect(namesIn(`declare let q: Q; q = ${STP}; await q.thread();`, COMMENT_NAMES)).toEqual([THREAD_ON_AN_UNKNOWN]);
+        expect(namesIn(`declare global { let q: Q; }\nq = ${STP}; await q.thread();`, COMMENT_NAMES)).toEqual([THREAD_ON_AN_UNKNOWN]);
+        expect(namesIn(`q = ${STP}; await q.thread();`, COMMENT_NAMES)).toEqual([THREAD_ON_AN_UNKNOWN]);
+        expect(namesIn(`function f() { const undefined = loadNotificationQuery(id); let q = ${STP}; q = undefined; return q.thread(); }`, COMMENT_NAMES)).toEqual([THREAD_ON_AN_UNKNOWN]);
+        // ...while what the name holds is known and every value is StoryThread's, it stays no comment read
+        expect(namesIn(`const q = ${STP}; const r = q; await r.thread();`, COMMENT_NAMES)).toEqual([]);
+        expect(namesIn(`const q = cond ? ${STP} : null; await q?.thread();`, COMMENT_NAMES)).toEqual([]);
+        expect(namesIn(`let q = ${STP} ?? db.storyThreadProposal.findFirst({}); q = cond ? q : undefined; await q?.thread();`, COMMENT_NAMES)).toEqual([]);
+        expect(namesIn(`const ok = true; const q = ok && ${STP}; await q.thread();`, COMMENT_NAMES)).toEqual([]);
+        expect(namesIn(`type Load = (q: Q) => void; interface I { m(q: Q): void } const q = ${STP}; await q.thread();`, COMMENT_NAMES)).toEqual([]);
+        // ...and a name that holds no query at all is no stored query
+        expect(namesIn('const row = await db.book.findUnique({ where: { id } }); row.comments(); function f(xs) { return xs.comments(); }', COMMENT_NAMES)).toEqual([]);
     });
 
     it('finds a field written into a shape after it was built, and a computed key a const names (round 3 of the review)', () => {

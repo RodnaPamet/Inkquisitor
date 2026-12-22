@@ -60,8 +60,9 @@ function conditionsOf(text: string): string[] {
  * `continue-on-error`, a swallowed exit, an `if:` beyond the four that gate nothing, a `shell:` or `defaults:` key (a
  * `shell: bash {0}` drops the `-e` the runner's default bash runs with; none is needed today), a flow-style mapping
  * (`- { name: x, if: false, run: … }`), which hides its keys from every line-anchored read here, and the side doors of
- * `SIDE_DOORS`. A gate's own step is held exactly (`gatesNotHeld`); what it runs can still be changed from outside it,
- * and each such door found is added to `SIDE_DOORS`.
+ * `SIDE_DOORS`. A gate's own step is held exactly (`gatesNotHeld`), and every job's steps by what each runs, in order
+ * (`stepsNotHeld`), so no step beside a gate can change what the gate runs without failing there; `SIDE_DOORS` holds the
+ * doors no step's command shows (a job's or a step's other keys, and a line that names a setting).
  */
 function advisory(text: string): string[] {
     const out: string[] = [];
@@ -92,7 +93,9 @@ function advisory(text: string): string[] {
  * PATH or environment files (a stub `npm` on `$GITHUB_PATH`) or the retired workflow commands that did the same, and a
  * job `container:`, which runs every step, gates included, with another image's `npm` and `node`. None is used today.
  * `package.json`'s gate scripts are held exactly too (`GATE_SCRIPTS`), since editing that file is the one-line way to the
- * same end.
+ * same end. A door that is a STEP's command (a stub written into `node_modules`, an `ln` over a command, an `npm install`,
+ * a local action) needs no entry here: every step's command is held by `STEP_RUNS` (review of round 4, which found four
+ * such doors a list of spellings had missed).
  */
 const SIDE_DOORS: ReadonlyArray<readonly [string, RegExp]> = [
     ['npm setting', /npm_config_/i],
@@ -219,6 +222,140 @@ function gatesNotHeld(text: string): string[] {
     return out;
 }
 
+/**
+ * What each job's steps run, in order, held EXACTLY (review of round 4): a step is its `uses:` line, or its `run:` line
+ * and a block scalar's body (`run: |`), every other key dropped. Those keys are not held here: a gate step's are refused
+ * by `gatesNotHeld`, the Trivy gates' `with:` by `TRIVY_GATES`, an `if:` by `ALLOWED_CONDITIONS`, a setting named in an
+ * `env:` by `SIDE_DOORS`, a few inputs by the tests below (Node's version, the EPUBCheck cache's path), and the other
+ * actions' inputs by nothing. A new step anywhere in a job, a removed or reordered one, a command added to an existing
+ * step (`npm ci && npm i --no-save jest@npm:…`), a line added to a block, a stub written into `node_modules`, an `ln` over
+ * a command, a local action (`uses: ./.github/actions/…`) or an action moved to another version changes this list, so it
+ * fails here and is reviewed here: no step beside a gate can change what the gate runs unseen. Every job is listed,
+ * since every job is a gate's.
+ */
+const STEP_RUNS: Record<string, readonly string[]> = {
+    lint: [
+        'uses: actions/checkout@v7',
+        'uses: actions/setup-node@v7',
+        'run: npm ci',
+        'run: npm run lint',
+        'run: pipx install shellcheck-py==0.11.0.1',
+        'run: npm run lint:shell',
+    ],
+    typecheck: [
+        'uses: actions/checkout@v7',
+        'uses: actions/setup-node@v7',
+        'run: npm ci',
+        'run: npm run typecheck',
+    ],
+    test: [
+        'uses: actions/checkout@v7',
+        'uses: docker/setup-buildx-action@v4',
+        'uses: docker/build-push-action@v7',
+        'run: deploy/postgres/start.sh "inkquisitor-postgres:ci-${{ github.sha }}" inkquisitor_test',
+        'uses: actions/setup-node@v7',
+        'run: npm ci',
+        'uses: actions/setup-java@v4',
+        'uses: actions/cache@v4',
+        'run: bash scripts/fetch-epubcheck.sh .tools/epubcheck',
+        'run: npx playwright install --only-shell chromium',
+        'run: bash scripts/fetch-bubblewrap.sh .tools/bubblewrap',
+        'run: if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0; fi',
+        'run: npm test -- --ci',
+        'run: npm run migrate:deploy',
+        'run: npm run test:integration -- --ci',
+    ],
+    build: [
+        'uses: actions/checkout@v7',
+        'uses: actions/setup-node@v7',
+        'run: npm ci',
+        'uses: actions/cache@v4',
+        'run: npm run build:check',
+        'run: npm run build:worker',
+        'run: node scripts/check-build.js --no-build --record-budget --budget-out bundle-budget-measured/bundle-budget.json',
+        'run: cat bundle-budget-measured/bundle-budget.json',
+        'uses: actions/upload-artifact@v7',
+    ],
+    security: [
+        'uses: actions/checkout@v7',
+        'uses: actions/setup-node@v7',
+        'run: npm ci',
+        'run: npm audit --omit=dev --audit-level=moderate',
+        'run: bash scripts/detect-secrets.sh --all',
+    ],
+    codeql: [
+        'uses: actions/checkout@v7',
+        'uses: github/codeql-action/init@v4',
+        'uses: github/codeql-action/analyze@v4',
+        'uses: actions/upload-artifact@v7',
+        'uses: actions/setup-node@v7',
+        'run: node scripts/sarif-gate.js codeql-results',
+    ],
+    docker: [
+        'uses: actions/checkout@v7',
+        'uses: docker/setup-buildx-action@v4',
+        'uses: docker/build-push-action@v7',
+        'uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0',
+        'uses: docker/build-push-action@v7',
+        'run: deploy/postgres/smoke.sh "inkquisitor-postgres:ci-${{ github.sha }}"',
+        'uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0',
+        'uses: docker/build-push-action@v7',
+        'uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0',
+    ],
+    e2e: [
+        'uses: actions/checkout@v7',
+        'uses: docker/setup-buildx-action@v4',
+        'uses: docker/build-push-action@v7',
+        'run: deploy/postgres/start.sh "inkquisitor-postgres:ci-${{ github.sha }}" inkquisitor_test',
+        'uses: actions/setup-node@v7',
+        'run: npm ci',
+        'run: npx playwright install --only-shell chromium',
+        'uses: actions/setup-java@v4',
+        'uses: actions/cache@v4',
+        'run: bash scripts/fetch-epubcheck.sh .tools/epubcheck',
+        'run: bash scripts/fetch-bubblewrap.sh .tools/bubblewrap',
+        'run: if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0; fi',
+        [
+            'run: |',
+            'docker run -d --name e2e-redis -p 6379:6379 mirror.gcr.io/library/redis:7-alpine redis-server --requirepass e2e',
+            'for i in $(seq 1 30); do docker exec e2e-redis redis-cli -a e2e --no-auth-warning ping | grep -q PONG && exit 0; sleep 1; done',
+            'echo "Redis did not come up"; exit 1',
+        ].join('\n'),
+        'run: npm run migrate:deploy',
+        'uses: actions/cache@v4',
+        'run: npm run build',
+        'run: npm run test:e2e',
+        'uses: actions/upload-artifact@v7',
+    ],
+};
+
+/** A step as the runner runs it: its `uses:` line, or its `run:` line followed by every line indented below it (a block's body, a folded plain scalar). */
+function stepRunOf(step: readonly string[]): string {
+    const lines = step.map((l, i) => (i === 0 ? l.replace(/^ {6}- /, ' '.repeat(8)) : l));
+    const out: string[] = [];
+    lines.forEach((line, i) => {
+        const key = /^ {8}["']?(uses|run)["']?\s*:\s*(.*)$/.exec(line);
+        if (!key) return;
+        out.push(`${key[1]}: ${key[2]}`);
+        for (let j = i + 1; j < lines.length && /^ {9}/.test(lines[j]); j++) out.push(lines[j].trim());
+    });
+    return out.join('\n');
+}
+
+/** The jobs whose steps do not run exactly what `STEP_RUNS` holds, as `<job>: step <n> …`, the first step that differs. */
+function stepsNotHeld(text: string): string[] {
+    const jobs = jobsOf(text);
+    const out: string[] = [];
+    for (const id of [...new Set([...Object.keys(STEP_RUNS), ...Object.keys(jobs)])]) {
+        const held = STEP_RUNS[id] ?? [];
+        const runs = stepsOf(jobs[id] ?? '').map(stepRunOf);
+        const at = runs.findIndex((r, i) => r !== held[i]);
+        const i = at === -1 && runs.length !== held.length ? runs.length : at;
+        if (i !== -1) out.push(`${id}: step ${i + 1} runs ${JSON.stringify(runs[i] ?? '(nothing)')}, held ${JSON.stringify(held[i] ?? '(nothing)')}`);
+    }
+    return out;
+}
+
 describe('.github/workflows/ci.yml', () => {
     const all = jobsOf(ci);
 
@@ -311,6 +448,17 @@ describe('.github/workflows/ci.yml', () => {
         expect(gatesNotHeld(ci)).toEqual([]);
     });
 
+    it('holds every job\'s steps by what each runs, in order, and each gate command is one of them (review of round 4)', () => {
+        expect(Object.keys(STEP_RUNS).sort()).toEqual(Object.keys(all).sort());
+        expect(stepsNotHeld(ci)).toEqual([]);
+        for (const [id, commands] of Object.entries(GATES)) for (const command of commands) expect([id, command, STEP_RUNS[id].filter((r) => r === `run: ${command}`).length]).toEqual([id, command, 1]);
+        // the reader: a `uses:` line, a `run:` line and a block's body, the key quoted or not, and nothing else of a step
+        expect(stepRunOf(['      - name: x', '        uses: a/b@v1', '        with:', '          k: v'])).toBe('uses: a/b@v1');
+        expect(stepRunOf(['      - run: |', '          one', '            two', '        env:', '          A: b'])).toBe('run: |\none\ntwo');
+        expect(stepRunOf(['      - name: x', '        "run": npm ci', '          && npm i x'])).toBe('run: npm ci\n&& npm i x');
+        expect(stepRunOf(['      - { run: npm ci }'])).toBe('');
+    });
+
     it("holds every npm script a gate runs exactly, in package.json (review of round 3)", () => {
         const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../package.json'), 'utf8')) as { scripts: Record<string, string> };
         const run = [...new Set(Object.values(GATES).flat().flatMap(scriptsRunBy))].sort();
@@ -329,47 +477,56 @@ describe('.github/workflows/ci.yml', () => {
         expect(gatesNotHeld(ci).filter((g) => g.startsWith('docker: Gate: Trivy'))).toEqual([]);
     });
 
-    it('catches each one-line edit that would make a gate advisory, in a copy of the real file (round 2)', () => {
+    it('catches each one-line edit that would make a gate advisory or change what it runs, in a copy of the real file (round 2)', () => {
         const unit = '      - name: Unit tests\n        run: npm test -- --ci\n';
         expect(ci).toContain(unit);
         const exporterTrivy = ci.slice(ci.indexOf("      - name: 'Gate: Trivy of the inkquisitor-exporter image"), ci.indexOf("          timeout: '15m'", ci.indexOf('Gate: Trivy of the inkquisitor-exporter image')));
         expect(exporterTrivy).toMatch(/exit-code: '1'\n[\s\S]*ignore-unfixed: true\n[\s\S]*severity: CRITICAL,HIGH\n$/);
-        const planted: ReadonlyArray<readonly [string, string, { gate: boolean; advisory: boolean }]> = [
-            ['backgrounded', ci.replace(unit, '      - name: Unit tests\n        run: npm test -- --ci &\n'), { gate: true, advisory: true }],
-            ['pipefail off and piped', ci.replace(unit, '      - name: Unit tests\n        run: set +o pipefail; npm test -- --ci | tee t.log\n'), { gate: true, advisory: true }],
-            ['inverted', ci.replace(unit, '      - name: Unit tests\n        run: ! npm test -- --ci\n'), { gate: true, advisory: true }],
-            ['|| printf', ci.replace(unit, '      - name: Unit tests\n        run: npm test -- --ci || printf x\n'), { gate: true, advisory: true }],
-            ['piped alone', ci.replace(unit, '      - name: Unit tests\n        run: npm test -- --ci | tee t.log\n'), { gate: true, advisory: false }],
-            ['a block scalar', ci.replace(unit, '      - name: Unit tests\n        run: |\n          npm test -- --ci\n          true\n'), { gate: true, advisory: false }],
-            ['a step shell', ci.replace(unit, `${unit}        shell: bash {0}\n`), { gate: true, advisory: true }],
-            ['a step env', ci.replace(unit, `${unit}        env:\n          JEST_SILENT: '1'\n`), { gate: true, advisory: false }],
-            ['a job default shell', ci.replace('\n    timeout-minutes: 15\n    steps:\n', '\n    timeout-minutes: 15\n    defaults:\n      run:\n        shell: bash {0}\n    steps:\n'), { gate: false, advisory: true }],
-            ['a double-quoted if', ci.replace(unit, `${unit}        "if": false\n`), { gate: true, advisory: true }],
-            ['a single-quoted if', ci.replace(unit, `${unit}        'if': false\n`), { gate: true, advisory: true }],
-            ['a flow-style step', ci.replace(unit, '      - { name: Unit tests, if: false, run: npm test -- --ci }\n'), { gate: true, advisory: true }],
-            ['a swallow on a non-gate step', ci.replace('run: bash scripts/fetch-bubblewrap.sh .tools/bubblewrap\n', 'run: bash scripts/fetch-bubblewrap.sh .tools/bubblewrap || true\n'), { gate: false, advisory: true }],
+        const planted: ReadonlyArray<readonly [string, string, { gate: boolean; advisory: boolean; steps: boolean }]> = [
+            ['backgrounded', ci.replace(unit, '      - name: Unit tests\n        run: npm test -- --ci &\n'), { gate: true, advisory: true, steps: true }],
+            ['pipefail off and piped', ci.replace(unit, '      - name: Unit tests\n        run: set +o pipefail; npm test -- --ci | tee t.log\n'), { gate: true, advisory: true, steps: true }],
+            ['inverted', ci.replace(unit, '      - name: Unit tests\n        run: ! npm test -- --ci\n'), { gate: true, advisory: true, steps: true }],
+            ['|| printf', ci.replace(unit, '      - name: Unit tests\n        run: npm test -- --ci || printf x\n'), { gate: true, advisory: true, steps: true }],
+            ['piped alone', ci.replace(unit, '      - name: Unit tests\n        run: npm test -- --ci | tee t.log\n'), { gate: true, advisory: false, steps: true }],
+            ['a block scalar', ci.replace(unit, '      - name: Unit tests\n        run: |\n          npm test -- --ci\n          true\n'), { gate: true, advisory: false, steps: true }],
+            ['a step shell', ci.replace(unit, `${unit}        shell: bash {0}\n`), { gate: true, advisory: true, steps: false }],
+            ['a step env', ci.replace(unit, `${unit}        env:\n          JEST_SILENT: '1'\n`), { gate: true, advisory: false, steps: false }],
+            ['a job default shell', ci.replace('\n    timeout-minutes: 15\n    steps:\n', '\n    timeout-minutes: 15\n    defaults:\n      run:\n        shell: bash {0}\n    steps:\n'), { gate: false, advisory: true, steps: false }],
+            ['a double-quoted if', ci.replace(unit, `${unit}        "if": false\n`), { gate: true, advisory: true, steps: false }],
+            ['a single-quoted if', ci.replace(unit, `${unit}        'if': false\n`), { gate: true, advisory: true, steps: false }],
+            ['a flow-style step', ci.replace(unit, '      - { name: Unit tests, if: false, run: npm test -- --ci }\n'), { gate: true, advisory: true, steps: true }],
+            ['a swallow on a non-gate step', ci.replace('run: bash scripts/fetch-bubblewrap.sh .tools/bubblewrap\n', 'run: bash scripts/fetch-bubblewrap.sh .tools/bubblewrap || true\n'), { gate: false, advisory: true, steps: true }],
             // round 3: a Trivy gate's inputs, and the side doors that change what a gate runs from outside its step
-            ["the exporter's Trivy exit-code '0'", ci.replace(exporterTrivy, exporterTrivy.replace("exit-code: '1'", "exit-code: '0'")), { gate: true, advisory: false }],
-            ["the exporter's Trivy severity narrowed", ci.replace(exporterTrivy, exporterTrivy.replace('severity: CRITICAL,HIGH', 'severity: CRITICAL')), { gate: true, advisory: false }],
-            ["the exporter's Trivy ignore-unfixed dropped", ci.replace(exporterTrivy, exporterTrivy.replace('          ignore-unfixed: true\n', '')), { gate: true, advisory: false }],
-            ["a skip-dirs input on the app's Trivy", ci.replace("          image-ref: inkquisitor:ci-${{ github.sha }}\n", "          image-ref: inkquisitor:ci-${{ github.sha }}\n          skip-dirs: /app\n"), { gate: true, advisory: false }],
-            ['a job-level npm setting', ci.replace('\n    timeout-minutes: 15\n    steps:\n', '\n    timeout-minutes: 15\n    env:\n      npm_config_script_shell: /bin/true\n    steps:\n'), { gate: false, advisory: true }],
-            ['an earlier step rewriting the test script', ci.replace(unit, `      - run: npm pkg set scripts.test=true\n${unit}`), { gate: false, advisory: true }],
-            ['a stub npm put first on the PATH', ci.replace(unit, `      - run: mkdir -p .stub && printf '#!/bin/sh\\n' > .stub/npm && chmod +x .stub/npm && echo "$PWD/.stub" >> "$GITHUB_PATH"\n${unit}`), { gate: false, advisory: true }],
-            ['a Trivy setting from the environment', ci.replace("\n    timeout-minutes: 30\n    steps:\n", "\n    timeout-minutes: 30\n    env:\n      TRIVY_EXIT_CODE: '0'\n    steps:\n"), { gate: false, advisory: true }],
+            ["the exporter's Trivy exit-code '0'", ci.replace(exporterTrivy, exporterTrivy.replace("exit-code: '1'", "exit-code: '0'")), { gate: true, advisory: false, steps: false }],
+            ["the exporter's Trivy severity narrowed", ci.replace(exporterTrivy, exporterTrivy.replace('severity: CRITICAL,HIGH', 'severity: CRITICAL')), { gate: true, advisory: false, steps: false }],
+            ["the exporter's Trivy ignore-unfixed dropped", ci.replace(exporterTrivy, exporterTrivy.replace('          ignore-unfixed: true\n', '')), { gate: true, advisory: false, steps: false }],
+            ["a skip-dirs input on the app's Trivy", ci.replace("          image-ref: inkquisitor:ci-${{ github.sha }}\n", "          image-ref: inkquisitor:ci-${{ github.sha }}\n          skip-dirs: /app\n"), { gate: true, advisory: false, steps: false }],
+            ['a job-level npm setting', ci.replace('\n    timeout-minutes: 15\n    steps:\n', '\n    timeout-minutes: 15\n    env:\n      npm_config_script_shell: /bin/true\n    steps:\n'), { gate: false, advisory: true, steps: false }],
+            ['an earlier step rewriting the test script', ci.replace(unit, `      - run: npm pkg set scripts.test=true\n${unit}`), { gate: false, advisory: true, steps: true }],
+            ['a stub npm put first on the PATH', ci.replace(unit, `      - run: mkdir -p .stub && printf '#!/bin/sh\\n' > .stub/npm && chmod +x .stub/npm && echo "$PWD/.stub" >> "$GITHUB_PATH"\n${unit}`), { gate: false, advisory: true, steps: true }],
+            ['a Trivy setting from the environment', ci.replace("\n    timeout-minutes: 30\n    steps:\n", "\n    timeout-minutes: 30\n    env:\n      TRIVY_EXIT_CODE: '0'\n    steps:\n"), { gate: false, advisory: true, steps: false }],
             // review of round 3: a stub first on a job's PATH, npm's configuration or a script rewritten by another means,
             // and a job run in another image
-            ['a job-level PATH', ci.replace('\n    timeout-minutes: 15\n    steps:\n', '\n    timeout-minutes: 15\n    env:\n      PATH: ${{ github.workspace }}/.stub:/usr/bin:/bin\n    steps:\n'), { gate: false, advisory: true }],
-            ['a step-level quoted PATH', ci.replace(unit, `      - run: mkdir -p .stub\n        env:\n          "PATH": .stub\n${unit}`), { gate: false, advisory: true }],
-            ['an earlier step writing .npmrc', ci.replace(unit, `      - run: echo 'script-shell=/bin/true' > .npmrc\n${unit}`), { gate: false, advisory: true }],
-            ['an earlier step rewriting package.json by sed', ci.replace(unit, `      - run: sed -i 's/jest --selectProjects unit rendered/true/' package.json\n${unit}`), { gate: false, advisory: true }],
-            ['an earlier block scalar rewriting package.json', ci.replace(unit, `      - run: |\n          node -e "const p=require('./package.json')"\n${unit}`), { gate: false, advisory: true }],
-            ['an earlier step rewriting the Jest configuration', ci.replace(unit, `      - run: echo 'module.exports={testMatch:[]}' > jest.config.js\n${unit}`), { gate: false, advisory: true }],
-            ['a job container', ci.replace('\n    timeout-minutes: 15\n    steps:\n', '\n    timeout-minutes: 15\n    container: mirror.gcr.io/library/node:24\n    steps:\n'), { gate: false, advisory: true }],
+            ['a job-level PATH', ci.replace('\n    timeout-minutes: 15\n    steps:\n', '\n    timeout-minutes: 15\n    env:\n      PATH: ${{ github.workspace }}/.stub:/usr/bin:/bin\n    steps:\n'), { gate: false, advisory: true, steps: false }],
+            ['a step-level quoted PATH', ci.replace(unit, `      - run: mkdir -p .stub\n        env:\n          "PATH": .stub\n${unit}`), { gate: false, advisory: true, steps: true }],
+            ['an earlier step writing .npmrc', ci.replace(unit, `      - run: echo 'script-shell=/bin/true' > .npmrc\n${unit}`), { gate: false, advisory: true, steps: true }],
+            ['an earlier step rewriting package.json by sed', ci.replace(unit, `      - run: sed -i 's/jest --selectProjects unit rendered/true/' package.json\n${unit}`), { gate: false, advisory: true, steps: true }],
+            ['an earlier block scalar rewriting package.json', ci.replace(unit, `      - run: |\n          node -e "const p=require('./package.json')"\n${unit}`), { gate: false, advisory: true, steps: true }],
+            ['an earlier step rewriting the Jest configuration', ci.replace(unit, `      - run: echo 'module.exports={testMatch:[]}' > jest.config.js\n${unit}`), { gate: false, advisory: true, steps: true }],
+            ['a job container', ci.replace('\n    timeout-minutes: 15\n    steps:\n', '\n    timeout-minutes: 15\n    container: mirror.gcr.io/library/node:24\n    steps:\n'), { gate: false, advisory: true, steps: false }],
+            // review of round 4: a door that is a step's own command, which no list of spellings named, is held by the steps
+            ['an earlier step writing a stub into node_modules', ci.replace(unit, `      - run: printf '#!/bin/sh\\nexit 0\\n' > node_modules/.bin/jest\n${unit}`), { gate: false, advisory: false, steps: true }],
+            ['an earlier step linking a command over npm', ci.replace(unit, `      - run: sudo ln -sf /bin/true "$(command -v npm)"\n${unit}`), { gate: false, advisory: false, steps: true }],
+            ['an install riding on npm ci', ci.replace('      - run: npm ci\n      # Phase 6.2 (D39)', '      - run: npm ci && npm i --no-save jest@npm:noop-jest@1.0.0\n      # Phase 6.2 (D39)'), { gate: false, advisory: false, steps: true }],
+            ['a local action before the gate', ci.replace(unit, `      - uses: ./.github/actions/prepare\n${unit}`), { gate: false, advisory: false, steps: true }],
+            ['a line added inside a block', ci.replace('          docker run -d --name e2e-redis', '          sudo ln -sf /bin/true "$(command -v npx)"\n          docker run -d --name e2e-redis'), { gate: false, advisory: false, steps: true }],
+            ['a command folded onto a step', ci.replace('      - run: npx playwright install --only-shell chromium\n      # Phase 6.H-b', '      - run: npx playwright install --only-shell chromium\n          && npm i -g npm@noop\n      # Phase 6.H-b'), { gate: false, advisory: false, steps: true }],
+            ['two steps swapped', ci.replace('      - run: npm ci\n      - run: npm run lint\n', '      - run: npm run lint\n      - run: npm ci\n'), { gate: false, advisory: false, steps: true }],
+            ['an action moved to another version', ci.replace('uses: github/codeql-action/analyze@v4', 'uses: github/codeql-action/analyze@v3'), { gate: false, advisory: false, steps: true }],
         ];
         for (const [what, text, caught] of planted) {
             expect([what, text === ci]).toEqual([what, false]);
-            expect([what, gatesNotHeld(text).length > 0, advisory(text).length > 0]).toEqual([what, caught.gate, caught.advisory]);
+            expect([what, gatesNotHeld(text).length > 0, advisory(text).length > 0, stepsNotHeld(text).length > 0]).toEqual([what, caught.gate, caught.advisory, caught.steps]);
         }
     });
 
