@@ -132,9 +132,29 @@ facts).
 
 ### Later (unchanged in intent, corrected in detail)
 
-- **I2 semantic ranking.** Fact vectors already exist when an embedder is configured (Phase 4.1); the question is
-  calibration per revision, not existence. Similarity ranks only among permitted candidates and never establishes
-  truth, identity or chronology.
+- **I2 semantic ranking — measured as a benchmark arm (owner decisions 2026-12-22); production unchanged.** Fact
+  vectors already exist when an embedder is configured (Phase 4.1); the question is calibration per revision, not
+  existence. Similarity ranks only among permitted candidates and never establishes truth, identity or chronology.
+  The arm (`src/lib/continuity/evals/selection/semantic.ts`) keeps every fact the typed selector places for a new
+  fact or a witness, and orders the rest of the call by each older fact's highest cosine similarity to the pass's new
+  facts instead of newest first. The similarities are a pinned fixture
+  (`tests/fixtures/selection-semantic/scores.json`): the production model (nomic-embed-text-v1.5, the passage
+  prefix) run once in a scratch TEI, naming its revision and image, refused when the cases or statements change.
+
+  | Split | Arm | Seeded pairs shown | In-window kept | Paraphrases | Target facts displaced |
+  |---|---|---|---|---|---|
+  | Development | TYPED | 22 / 30 | 15 / 15 | 2 / 5 | 84 |
+  | Development | SEMANTIC | 30 / 30 | 15 / 15 | 5 / 5 | 2,665 |
+  | Holdout (one run) | TYPED | 44 / 60 | 30 / 30 | 2 / 10 | 141 |
+  | Holdout (one run) | SEMANTIC | 60 / 60 | 30 / 30 | 10 / 10 | 5,026 |
+  | Holdout | control (similarities shuffled, 20 seeds) | 51–56 / 60 | 25–29 / 30 | 4–9 / 10 | 5,044–5,177 |
+
+  Leaving newest-first recovers most of the gain on its own; similarity adds the rest and is the only order that
+  keeps every in-window pair. The cost is older context: the arm displaces far more of the facts newest-first would
+  have sent, which this benchmark does not grade. The cases are synthetic, so a seeded witness may be closer to its new
+  fact than real prose would be. No model call was made. Making it the live order would need the gate's production
+  scenarios first (opposite negation, a changed embedding revision, missing vectors, a provider outage) and an owner
+  decision. See `docs/implementation-notes/2026-12-22-I2-semantic-arm.md`.
 - **I3 shadow mode — superseded: the selector is LIVE (owner decision 2026-12-18).** The shadow switch
   (`CONTINUITY_SELECTOR_SHADOW`, `shadow-plan.ts`, `metrics.shadow`) is removed. The nightly check passes
   `selectHistory` to `planNight` as `selectOversized`, so an oversized subject's call holds the pass's new facts, the
