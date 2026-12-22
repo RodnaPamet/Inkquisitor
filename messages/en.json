@@ -1132,7 +1132,7 @@
         "reject": "Reject",
         "rejectAria": "Reject the change to {field} of {element}",
         "bulkAccept": "Accept all {count} additions to empty fields",
-        "bulkHelp": "Only additions to fields that are still empty, and not marked as a possible instruction, can be accepted together; when two such additions add to the same field, decide them one by one. Review every other change on its own.",
+        "bulkHelp": "Only additions to empty fields of entries already in the bible, not marked as a possible instruction, can be accepted together; when two such additions add to the same field, decide them one by one. Review every other change on its own.",
         "accepted": "Accepted. The bible has a new version.",
         "acceptedNew": "Accepted. {name} is now in the bible.",
         "acceptedUnplaced": "Accepted. {name} is now in the bible, not placed in the story order yet.",
