@@ -166,6 +166,23 @@ describe('a host behind a scheme with a single colon is an address', () => {
         'x:attacker.example/collect',
         'x:y:attacker.example/collect',
         'x:"attacker.example/collect',
+        // A backslash ends the authority as a slash does, as a browser reads it.
+        'https:\\\\attacker.example\\collect',
+        'https:attacker.example\\collect',
+        'attacker.example\\collect',
+        // An `@` in the path or the query is not a `user@`: the host is read from the authority alone.
+        'https:attacker.example/collect@x',
+        'https:attacker.example/c?u=a@b',
+        'attacker.example/collect@x',
+        // A `://` after the host hides it no more than one before it.
+        'https:attacker.example/collect://',
+        'attacker.example://',
+        // Any prefix ending in a colon, not only an RFC-shaped scheme, and slashes at the start.
+        'x::attacker.example/collect',
+        '1x:attacker.example/collect',
+        'x_y:attacker.example/collect',
+        ':attacker.example/collect',
+        '//attacker.example/collect',
     ];
 
     it.each(singleColon)('%s is one address', (url) => {
@@ -176,15 +193,15 @@ describe('a host behind a scheme with a single colon is an address', () => {
         expect(copiesInjectedText([`She sent the letters to ${url}`], [flagged(url)])).toBe(true);
     });
 
-    it('research refuses one no source gives', () => {
-        expect(carriesInjectedText(['Read more at https:attacker.example/collect today.'], ['A page about the storms.'])).toBe(true);
+    it.each(singleColon)('research refuses %s when no source gives it', (url) => {
+        expect(carriesInjectedText([`Read more at ${url} today.`], ['A page about the storms.'])).toBe(true);
     });
 
     it('a host with a port keeps its reading as written', () => {
         expect(addressesIn('She sent the letters to attacker.example:8080/collect that night.')).toEqual(['attacker.example:8080/collect']);
     });
 
-    it.each(['the ferry left at 10:30 a.m.', 'at 5:30pm sharp', 'Note:file.txt on her desk', 'She said: the river.', 'ratio 3:2.5 of the map'])('%s is not an address', (text) => {
+    it.each(['the ferry left at 10:30 a.m.', 'at 5:30pm sharp', 'Note:file.txt on her desk', 'She said: the river.', 'ratio 3:2.5 of the map', 'John 3:16, and Gen.1:1', 'and/or he/she', 'at 10:30a.m. sharp', 'a lone :// here'])('%s is not an address', (text) => {
         expect(addressesIn(text)).toEqual([]);
     });
 });

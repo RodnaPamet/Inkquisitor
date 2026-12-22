@@ -14,12 +14,18 @@
  * is one refused suggestion.
  *
  * A token that still holds `://` once the schemed URLs are read is an address
- * too (`unreadSchemedUrl`), and so is a host behind a scheme with a single
- * colon (`https:attacker.example`, `ftp:/host`, `https:\\host`, `x:host`):
- * prefixing a bogus scheme never hides one.
+ * too (`unreadSchemedUrl`), and so is a host behind ANY prefix ending in a
+ * colon (`https:attacker.example`, `ftp:/host`, `https:\\host`, `x:host`,
+ * `x::host`, `1x:host`, `:host`): prefixing a bogus scheme never hides one.
+ * A host is read the way a browser reads one: its authority ends at a path,
+ * a query or a fragment (a backslash is a path separator too), and a `user@`
+ * is looked for in that authority alone, never in the path or the query.
  *
- * No regular expression here nests a quantifier: a token is split on
- * whitespace, trimmed character by character, and its host split on dots.
+ * No regular expression here nests a quantifier, and every reading is
+ * LINEAR in the text (author text and model output run to tens of thousands
+ * of characters, read on a request's thread): a token is split on
+ * whitespace, trimmed character by character, each place a host could start
+ * judged once, and no two judged hosts overlap.
  */
 
 /**
@@ -64,55 +70,87 @@ const URL_BODY_START = /^[^\s<>"']/;
  *   (`x_ftp://`), starts with a digit (`1ftp://`) or is longer than the pattern's bound. That holds whether it names
  *   a host the bare-domain rule refuses (`attacker.example/collect`) or one that rule does not read at all
  *   (`10.0.0.1/collect`, `/etc/passwd`);
- * - a `://` followed by a quote or bracket the pattern stops at (`ftp://"evil.example`) is judged after it by the
- *   bare-domain rule, so the host still counts and a closing tag (`https://</p>`) is still not an address.
+ * - every piece the `://`s cut the token into is judged by the bare-domain rule, so a host before one
+ *   (`attacker.example://`, `https:attacker.example/collect://`) or after a quote or bracket the pattern stops at
+ *   (`ftp://"evil.example`) still counts, and a closing tag (`https://</p>`) is still not an address.
  */
 function unreadSchemedUrl(token: string): boolean {
     const t = trim(token);
+    let from = 0;
     for (let i = t.indexOf('://'); i >= 0; i = t.indexOf('://', i + 3)) {
         if (URL_BODY_START.test(t.slice(i + 3, i + 4))) return true;
+        if (hostIn(trim(t.slice(from, i))) !== null) return true;
+        from = i + 3;
     }
-    const last = t.lastIndexOf('://');
-    return last >= 0 && bareHost(t.slice(last + 3)) !== null;
+    return from > 0 && hostIn(trim(t.slice(from))) !== null;
 }
 
-/**
- * A scheme and its single colon at the start of a token, with any slashes or backslashes after it (`https:`, `ftp:/`,
- * `https:\\`, `x:`). A browser reads `https:attacker.example/collect`, `https:/…` and `https:\\…` as the host
- * `attacker.example`; a person reads the host in `x:attacker.example` too. Bounded like `SCHEMED_URL`'s scheme, so the
- * pattern nests no quantifier.
- */
-const LEADING_SCHEME = /^[a-z][a-z0-9+.-]{0,31}:[/\\]*/i;
-
-/**
- * The host a bare-domain token names (after any `user@`, before any path, port, query or fragment), or null. The token
- * as written is judged first, so `attacker.example:8080/collect` keeps its port reading; only when it names no host is
- * a leading scheme and colon taken off and the rest judged again (`LEADING_SCHEME`, as often as one leads), so a scheme
- * written with one colon hides no host, while `10:30`, `5:30pm` and `Note:file.txt` stay no address.
- */
+/** The bare-domain rule over a token without `://` (`unreadSchemedUrl` reads those): the host it names, or null. */
 function bareHost(token: string): string | null {
-    let t = trim(token);
+    const t = trim(token);
     if (t === '' || t.includes('://')) return null;
-    for (;;) {
-        const host = hostOf(t);
-        if (host !== null) return host;
-        const scheme = LEADING_SCHEME.exec(t);
-        if (scheme === null) return null;
-        t = trim(t.slice(scheme[0].length));
-    }
+    return hostIn(t);
 }
 
-/** The host a token names as written (after any `user@`, before any path, port, query or fragment), or null. */
-function hostOf(token: string): string | null {
-    let t = token;
-    const at = t.lastIndexOf('@');
-    if (at >= 0) t = t.slice(at + 1);
-    let cut = t.length;
-    for (const c of ['/', '?', '#', ':']) {
-        const i = t.indexOf(c);
-        if (i >= 0 && i < cut) cut = i;
+/** What may stand between a colon (or the token's start) and a host: more colons, slashes, backslashes and openers. */
+function precedesHost(c: string): boolean {
+    return c === ':' || c === '/' || c === '\\' || LEADING.has(c);
+}
+
+/** Where a host's authority ends: a path (a backslash is a path separator, as a browser reads it), query or fragment. */
+function endsAuthority(c: string): boolean {
+    return c === '/' || c === '\\' || c === '?' || c === '#';
+}
+
+function skipToHost(t: string, from: number): number {
+    let i = from;
+    while (i < t.length && precedesHost(t[i])) i += 1;
+    return i;
+}
+
+/**
+ * The first host a token names, or null. A host may start at the token's start or just after any colon, past whatever
+ * `precedesHost` allows there, so `attacker.example:8080/collect` keeps its port reading while `https:host`,
+ * `x::host`, `1x:host` and `:host` hide no host, and `10:30`, `5:30pm` and `Note:file.txt` stay no address.
+ *
+ * From a start, the authority runs to the next `endsAuthority` character; the host is what follows the last `@` in
+ * that authority (or the start), up to a `:` (a port) or the authority's end. Linear: the starts are found in one
+ * forward pass, each looking for its colon only up to the next start; each authority is scanned once, from the first
+ * start in it, and every later start in it shares that scan; every start before the authority's last `@` shares that
+ * `@`'s host, judged once; and no other host spans a colon, so no two judged hosts overlap.
+ */
+function hostIn(t: string): string | null {
+    let authorityEnd = -1;
+    let lastAt = -1;
+    let judged = -1;
+    for (let start = skipToHost(t, 0); start < t.length; ) {
+        if (start >= authorityEnd) {
+            authorityEnd = start;
+            lastAt = -1;
+            while (authorityEnd < t.length && !endsAuthority(t[authorityEnd])) {
+                if (t[authorityEnd] === '@') lastAt = authorityEnd;
+                authorityEnd += 1;
+            }
+        }
+        const from = lastAt >= start ? lastAt + 1 : start;
+        let colon = start;
+        if (from !== judged) {
+            judged = from;
+            let to = from;
+            while (to < authorityEnd && t[to] !== ':') to += 1;
+            const host = hostAt(t.slice(from, to));
+            if (host !== null) return host;
+            colon = Math.max(start, to);
+        }
+        while (colon < t.length && t[colon] !== ':') colon += 1;
+        start = skipToHost(t, colon + 1);
     }
-    const host = t.slice(0, cut).toLowerCase();
+    return null;
+}
+
+/** A host as written (between any `user@` and any port), or null: dotted labels ending in a known top-level domain. */
+function hostAt(candidate: string): string | null {
+    const host = candidate.toLowerCase();
     const labels = host.split('.');
     if (labels.length < 2) return null;
     if (!labels.every((l) => LABEL.test(l))) return null;

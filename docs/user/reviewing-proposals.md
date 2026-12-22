@@ -29,8 +29,8 @@ Proposals come in four groups:
 - **Edit, then accept** lets you change the wording first; your version is what is saved.
 - **Reject** changes nothing.
 - **Accept all … additions to empty fields** accepts every addition to a field that is still empty, in one step. When two
-  proposals add to the same field, decide them one by one: neither is part of the step. Updates, removals, new entries
-  and anything flagged are always decided one by one.
+  additions that could be accepted together add to the same field, decide them one by one: neither is part of the
+  step. Updates, removals, new entries and anything flagged are always decided one by one.
 
 If the entry changed after the proposal was made, Inkquisitor says so and shows its value now, so you can decide
 against what the entry says today.
