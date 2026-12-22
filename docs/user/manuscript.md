@@ -56,10 +56,15 @@ counts.
 - **Note**: your own note on the scene. Research you accept is added here.
 - **Card**: what the scene is for, in four fields (goal, conflict, outcome, what changed), kept apart from the text. **Grill me on this
   scene** starts an interview about the card; its answers are proposed to the card, never to the text.
+  Changes to the note or the card are kept while you move between tabs; leaving the scene with any not yet saved
+  asks first.
 - **Draft vs bible**: what the nightly reading found where the draft disagrees with the bible. See
   [Continuity](continuity.md).
 - **History**: the scene's saved versions. A version is kept when you pause or leave the scene, and at least every half
-  hour while you write. **Restore** brings an old one back as a new version.
+  hour while you write. **Restore** brings an old one back as a new version. While a restore is under way the editor
+  takes no typing, and a restore is refused while text you typed has not been saved. If the page cannot show the
+  restored version, it says so and offers **Show the restored text**: until you choose it, nothing you type is saved
+  over the restore.
 
 ## Prose notes
 

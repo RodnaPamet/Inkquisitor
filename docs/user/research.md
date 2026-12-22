@@ -11,6 +11,8 @@ change it proposes waits for you to accept it.
 - **Question**: the real-world topic or question to research.
 - **What it is for**: a character's profession, a setting's period, a world rule's plausibility, a historical event.
 - **Bible entries it is about** (optional): findings are fitted to these entries and the ones related to them.
+  Choose up to twelve. Typing searches every entry of the book; when more match than the list shows, it asks you to
+  keep typing.
 - **Manuscript chapters** (optional): the scenes of these chapters may get a note from a finding. Research never
   writes or changes your prose.
 - **URLs to read** (optional), one per line, and files you attach afterwards: plain text, Markdown, PDF, Word (DOCX)

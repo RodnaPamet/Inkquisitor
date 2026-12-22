@@ -39,6 +39,9 @@ Your concept is sent to the AI model as data, to word the questions. Inkquisitor
 
 You can also choose **Skip for now** and start from an empty books list.
 
+If you come back to the welcome page after starting, it says you have already started a book and offers **Go to my
+first session**, which opens that same premise session again rather than starting another.
+
 ## The tour
 
 The first time you open your book's page, a short tour sits above it. It has three steps:

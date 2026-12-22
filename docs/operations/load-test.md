@@ -138,4 +138,9 @@ workspace's 4. The ninth export at once gets a 429 `STREAM_CAPACITY` naming the 
 the same `Retry-After`; the dialog asks the author to try again in a moment. At eight, the read beside them stayed
 under 0.3 s at p95.
 
+Since the whole-repository audit (2026-12-22), every bible download (the Markdown bundle and the PDF) takes one of the
+same eight slots too, before it reads anything, and a large bible's download also takes the process's one bible build
+(`src/lib/bible/build-gate.ts`): a download that finds it taken gets the same 429 naming `BIBLE_BUILDS_AT_CAPACITY`,
+and a workspace export waits its turn. Neither was measured in these runs.
+
 The research progress stream was not measured. Like a round, it holds its slot while it waits on the model.
