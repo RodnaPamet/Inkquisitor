@@ -63,6 +63,7 @@ import { runInWorkspaceContext, type PrismaTx, jobScope, type WorkspaceScope } f
 import { scopeReachesBook } from '@/lib/db/book-scope';
 import { sameFieldValue, type FieldValue } from '@/lib/bible/field-values';
 import type { PackRecordMode } from '@/lib/interview/pack-records-config';
+import { NotFoundError } from '@/lib/errors/types';
 import { logger } from '@/lib/observability/logger';
 import { memberContext } from '@/app-layer/member-context';
 import { memberMayStillAct } from './entitlements';
@@ -211,7 +212,14 @@ export async function executeResearchRun(payload: { workspaceId: string; runId: 
             return { brief, book, uploads, elements, scenes };
         },
         { timeout: 30_000 },
-    );
+    ).catch(async (err: unknown) => {
+        // The check above and `readBookText`'s own read of the book are two statements under READ COMMITTED, so a
+        // book soft-deleted between them throws here. The throw rolled the claim back with the transaction, so the run
+        // is still QUEUED, and it ends as the check would have ended it, never left to read stale (A-38). Anything
+        // else, the book still standing, is the error it was.
+        if (err instanceof NotFoundError && !(await runInWorkspaceContext(ctx, (db) => BookRepository.find(db, ctx.workspaceId, run.bookId)))) return 'BOOK_DELETED' as const;
+        throw err;
+    });
     if (!read) return { ran: false, outcome: null };
     if (read === 'BOOK_DELETED') {
         await finish(ctx, ref, 'BOOK_DELETED', emptyMetrics());

@@ -156,9 +156,9 @@ describe('the research page', () => {
     });
 
     it('the scope picker searches every entry on the server as the author types, not only the first page (A-32)', async () => {
-        const elementsApi = `GET /api/w/${SLUG}/books/${BOOK.id}/elements?`;
+        const pageApi = `POST /api/w/${SLUG}/books/${BOOK.id}/elements/page`;
         const { requests } = mockFetch({
-            [elementsApi]: { json: { elements: [{ id: 'e140', name: 'Zara Venn', kind: 'CHARACTER' }], nextCursor: null } },
+            [pageApi]: { json: { elements: [{ id: 'e140', name: 'Zara Venn', kind: 'CHARACTER' }], nextCursor: null } },
             [`POST ${API}/briefs`]: { status: 201, json: { brief: { id: 'b2' } } },
             [`GET ${API}/briefs`]: { json: { briefs: [], truncated: false } },
         });
@@ -169,13 +169,41 @@ describe('the research page', () => {
         expect(await screen.findByRole('option', { name: /Wren/ })).toBeInTheDocument();
         await user.type(screen.getByPlaceholderText('Search entries…'), 'Zara');
         await user.click(await screen.findByRole('option', { name: /Zara Venn/ }));
-        const search = requests.find((r) => r.url.includes('/elements?'));
-        expect(search && new URL(search.url, 'http://x').searchParams.get('q')).toBe('Zara');
+        // What the author typed went in the body of the list's POST page request, never in an address (A-117).
+        const searches = requests.filter((r) => r.url === `/api/w/${SLUG}/books/${BOOK.id}/elements/page`);
+        expect(searches.length).toBeGreaterThan(0);
+        for (const r of searches) expect(r.method).toBe('POST');
+        expect(searches.at(-1)!.body).toMatchObject({ q: 'Zara' });
+        for (const r of requests) expect(r.url).not.toMatch(/[?&]q=/);
+        expect(requests.some((r) => r.url.includes('Zara'))).toBe(false);
         fireEvent.change(screen.getByLabelText(/^Question/), { target: { value: 'Q' } });
         fireEvent.change(screen.getByLabelText(/^What it is for/), { target: { value: 'P' } });
         fireEvent.submit(document.getElementById('new-brief-form')!);
-        await waitFor(() => expect(requests.some((r) => r.method === 'POST')).toBe(true));
-        expect(requests.find((r) => r.method === 'POST')!.body).toMatchObject({ scopeElementIds: ['e140'] });
+        await waitFor(() => expect(requests.some((r) => r.method === 'POST' && r.url.endsWith('/briefs'))).toBe(true));
+        expect(requests.find((r) => r.method === 'POST' && r.url.endsWith('/briefs'))!.body).toMatchObject({ scopeElementIds: ['e140'] });
+    });
+
+    it('a scope search with more matches than it shows says so, never a silent cut', async () => {
+        const many = Array.from({ length: 51 }, (_, i) => ({ id: `z${i + 1}`, name: `Zed ${String(i + 1).padStart(2, '0')}`, kind: 'CHARACTER' as const }));
+        // The first search finds more than a page; a narrower one, by then, finds three.
+        let asked = 0;
+        const { requests } = mockFetch({
+            [`POST /api/w/${SLUG}/books/${BOOK.id}/elements/page`]: () => ({ json: (asked += 1) === 1 ? { elements: many, nextCursor: 'more' } : { elements: many.slice(0, 3), nextCursor: null } }),
+        });
+        renderPage({ briefs: [], initialReview: null });
+        const user = userEvent.setup();
+        await user.click(screen.getByRole('combobox', { name: 'Choose entries' }));
+        await user.type(screen.getByPlaceholderText('Search entries…'), 'Zed');
+        expect(await screen.findByText('More entries match than the first 50 shown. Keep typing to narrow the list.')).toBeInTheDocument();
+        // One past the page was asked for, and only the page is offered.
+        expect(requests.at(-1)!.body).toMatchObject({ q: 'Zed', take: 51 });
+        await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(50));
+        expect(screen.queryByRole('option', { name: /Zed 51/ })).toBeNull();
+        // A search that is not cut says nothing of the kind.
+        await user.type(screen.getByPlaceholderText('Search entries…'), ' 0');
+        await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(3));
+        expect(requests.at(-1)!.body).toMatchObject({ q: 'Zed 0' });
+        expect(screen.queryByText(/More entries match/)).toBeNull();
     });
 
     it('the scope picker stops at the twelve entries a brief may name, and says so (A-37)', async () => {

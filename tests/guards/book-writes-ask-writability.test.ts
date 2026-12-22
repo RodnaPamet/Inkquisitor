@@ -31,6 +31,7 @@ const W = 'src/app/api/w/[workspaceSlug]/';
 const EXEMPT: Readonly<Record<string, string>> = {
     [`DELETE ${W}books/[bookId]/route.ts`]: 'Deleting the book itself stays allowed (owner decision 2026-12-05): a read-only book can be deleted to make room.',
     [`POST ${W}books/[bookId]/search/route.ts`]: 'Word search is a read (a POST so the query never sits in a URL); it stores nothing.',
+    [`POST ${W}books/[bookId]/elements/page/route.ts`]: 'A page of the element list is a read (a POST so the pickers’ name search never sits in a URL, audit A-117); it stores nothing.',
     [`POST ${W}books/[bookId]/exports/route.ts`]: 'Exports stay allowed (owner decision 2026-12-05): an export reads the book and writes only its own file.',
     [`POST ${W}books/[bookId]/exports/[exportId]/rebuild/route.ts`]: 'Rebuilding an export: an export, which stays allowed.',
     [`POST ${W}books/[bookId]/exports/[exportId]/download/route.ts`]: 'Issuing an export’s download link: a read of a built file.',

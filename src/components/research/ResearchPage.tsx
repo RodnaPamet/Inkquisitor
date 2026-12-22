@@ -98,31 +98,38 @@ function statusVariant(status: string): 'info' | 'success' | 'neutral' | 'warnin
 
 // ─── The brief form ────────────────────────────────────────────────
 
-/** Elements one search of the scope picker shows. */
+/** Elements one search of the scope picker shows; it asks for one more, so a cut list says it was cut. */
 const SCOPE_SEARCH_PAGE = 50;
 const SCOPE_SEARCH_DEBOUNCE_MS = 200;
 
 /**
  * The scope picker's options: the page's first elements while nothing is typed, and the book's element list searched
- * on the server as the author types (the relation picker's clamped `q`), so every element of a book of any size can be
- * chosen, not only the first page by name.
+ * on the server as the author types (the pickers' clamped name search), so every element of a book of any size can be
+ * chosen, not only the first page by name. What the author types is author text, so it goes in the BODY of the list's
+ * POST page request, never in a URL (audit A-117). The search reads one past the page: more than a page matching is
+ * said (`more`), never a silent cut.
  */
 function useScopeOptions(ids: ResearchIds, initial: ResearchPageProps['elements'], kindLabels: ResearchPageProps['kindLabels']) {
     const [query, setQuery] = useState('');
     // What the server answered, and for which search: a stale answer (or none, with nothing typed) is never shown.
-    const [found, setFound] = useState<{ q: string; elements: ResearchPageProps['elements'] | null } | null>(null);
+    const [found, setFound] = useState<{ q: string; elements: ResearchPageProps['elements'] | null; more: boolean } | null>(null);
     const seq = useRef(0);
     const q = pickerQuery(query);
     useEffect(() => {
         const mine = ++seq.current;
         if (q === undefined) return;
         const timer = setTimeout(() => {
-            bibleFetch<ElementPageView>(BIBLE_API.elements(ids.slug, ids.bookId, { q, take: SCOPE_SEARCH_PAGE }))
+            bibleFetch<ElementPageView>(BIBLE_API.elementPage(ids.slug, ids.bookId), { method: 'POST', body: { q, take: SCOPE_SEARCH_PAGE + 1 } })
                 .then((page) => {
-                    if (mine === seq.current) setFound({ q, elements: page.elements.map((e) => ({ id: e.id, name: e.name, kind: e.kind as BibleKind })) });
+                    if (mine !== seq.current) return;
+                    setFound({
+                        q,
+                        elements: page.elements.slice(0, SCOPE_SEARCH_PAGE).map((e) => ({ id: e.id, name: e.name, kind: e.kind as BibleKind })),
+                        more: page.elements.length > SCOPE_SEARCH_PAGE,
+                    });
                 })
                 .catch(() => {
-                    if (mine === seq.current) setFound({ q, elements: null });
+                    if (mine === seq.current) setFound({ q, elements: null, more: false });
                 });
         }, SCOPE_SEARCH_DEBOUNCE_MS);
         return () => clearTimeout(timer);
@@ -132,7 +139,13 @@ function useScopeOptions(ids: ResearchIds, initial: ResearchPageProps['elements'
         () => (q === undefined ? initial : (answered?.elements ?? [])).map((e) => ({ value: e.id, label: `${e.name} (${kindLabels[e.kind] ?? e.kind})` })),
         [q, initial, answered, kindLabels],
     );
-    return { options, setQuery, loading: q !== undefined && answered === null, failed: answered !== null && answered.elements === null };
+    return {
+        options,
+        setQuery,
+        loading: q !== undefined && answered === null,
+        failed: answered !== null && answered.elements === null,
+        more: answered?.more === true,
+    };
 }
 
 function NewBriefForm({
@@ -217,6 +230,7 @@ function NewBriefForm({
                         shouldFilter={false}
                         loading={scopeSearch.loading}
                         emptyState={scopeSearch.failed ? t('scopeSearchFailed') : t('scopeNone')}
+                        footer={scopeSearch.more ? t('scopeMore', { shown: SCOPE_SEARCH_PAGE }) : undefined}
                         placeholder={t('scopePlaceholder')}
                         searchPlaceholder={t('scopeSearch')}
                         matchTriggerWidth

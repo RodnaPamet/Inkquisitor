@@ -56,6 +56,8 @@ export const BIBLE_API = {
         const qs = params.toString();
         return `/api/w/${enc(slug)}/books/${enc(bookId)}/elements${qs ? `?${qs}` : ''}`;
     },
+    /** One page of the element list, POSTed with the list's query in the body (`{ kind?, kinds?, q?, after?, take? }`): the pickers' name search. */
+    elementPage: (slug: string, bookId: string) => `/api/w/${enc(slug)}/books/${enc(bookId)}/elements/page`,
     element: (slug: string, bookId: string, elementId: string) => `/api/w/${enc(slug)}/books/${enc(bookId)}/elements/${enc(elementId)}`,
     fields: (slug: string, bookId: string, elementId: string) => `${BIBLE_API.element(slug, bookId, elementId)}/fields`,
     /** Move a plot beat or a timeline event in its story order (Phase 3.2). */

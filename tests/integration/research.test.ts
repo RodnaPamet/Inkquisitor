@@ -20,6 +20,7 @@ import { createHash } from 'node:crypto';
 import { prisma } from '@/lib/db';
 import { runInWorkspaceContext, runWithoutRls } from '@/lib/db/rls-middleware';
 import { createBook } from '@/app-layer/usecases/books';
+import { BookRepository } from '@/app-layer/repositories/book.repository';
 import { patchBook } from '../helpers/books';
 import { addRelation } from '@/app-layer/usecases/bible-relations';
 import { createElement, deleteElement, updateElementFields } from '@/app-layer/usecases/bible-elements';
@@ -471,6 +472,35 @@ describe('isolation, retention and refusals', () => {
         await restoreBook(ctx, bookId);
         // Not a run in progress: the brief is dispatchable again at once, never 409 RUN_IN_PROGRESS for half an hour.
         await expect(dispatchResearchRun(ctx, bookId, brief.id, { gate: MOUNTED_GATE, enqueue: async () => undefined })).resolves.toMatchObject({ runId: expect.any(String) });
+    });
+
+    it('a book deleted between the claim’s check and the read of its text ends the run REFUSED BOOK_DELETED, never a throw (A-38)', async () => {
+        const { ctx, bookId, elementId } = await setup();
+        const brief = await createResearchBrief(ctx, bookId, { question: 'How did medieval falconers train their hawks?', purpose: 'Methods.', scopeElementIds: [elementId], depth: 'QUICK' });
+        const { runId } = await dispatchResearchRun(ctx, bookId, brief.id, { gate: MOUNTED_GATE, enqueue: async () => undefined });
+        // The run reads the book three times before its text: step 1's check, step 1b's check, then readBookText's own
+        // read. The deletion commits (on another connection) right after the second, so only the third sees it.
+        const realFind = BookRepository.find;
+        let reads = 0;
+        const deleteAfterSecondRead = async (...args: Parameters<typeof realFind>) => {
+            const found = await realFind(...args);
+            reads += 1;
+            if (reads === 2) await prisma.book.update({ where: { id: bookId }, data: { deletedAt: new Date() } });
+            return found;
+        };
+        const spy = jest.spyOn(BookRepository, 'find').mockImplementation(deleteAfterSecondRead as unknown as typeof realFind);
+        const fake = fakeAnthropic([]);
+        try {
+            const r = await executeResearchRun({ workspaceId: ctx.workspaceId, runId }, { gate: MOUNTED_GATE, researcher: (c) => defaultResearcher(c, { fetch: fake.fetch }) });
+            expect(r).toEqual({ ran: true, outcome: 'BOOK_DELETED' });
+        } finally {
+            spy.mockRestore();
+        }
+        expect(reads).toBeGreaterThanOrEqual(3);
+        expect(fake.requests).toHaveLength(0);
+        // The claim rolled back with the read, so the run ended from QUEUED: never left RUNNING to read stale.
+        expect(await prisma.researchRun.findUniqueOrThrow({ where: { id: runId } })).toMatchObject({ status: 'REFUSED', outcome: 'BOOK_DELETED', startedAt: null });
+        expect(await prisma.researchBrief.findUniqueOrThrow({ where: { id: brief.id } })).toMatchObject({ status: 'REFUSED' });
     });
 
     it('a stale run is ended in the database before another starts, and a stale queued job never starts late', async () => {

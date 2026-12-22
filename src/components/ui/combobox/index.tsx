@@ -142,6 +142,11 @@ export type ComboboxProps<
         placeholder?: ReactNode;
         searchPlaceholder?: string;
         emptyState?: ReactNode;
+        /**
+         * A line below the results, outside the listbox (it is no option): what a list the caller cut says about
+         * itself, such as "more match: keep typing". Announced politely when it changes.
+         */
+        footer?: ReactNode;
         createLabel?: (search: string) => ReactNode;
         createIcon?: Icon;
         onCreate?: (search: string) => Promise<boolean>;
@@ -192,6 +197,7 @@ export function Combobox<
     placeholder: placeholderProp,
     searchPlaceholder: searchPlaceholderProp,
     emptyState,
+    footer,
     createLabel,
     createIcon: CreateIcon = Plus,
     onCreate,
@@ -746,6 +752,15 @@ export function Combobox<
                                     )}
                                 </Command.List>
                             </ScrollContainer>
+                            {footer ? (
+                                <div
+                                    className="border-border-subtle text-content-muted border-t px-3 py-2 text-xs"
+                                    role="status"
+                                    data-combobox-footer
+                                >
+                                    {footer}
+                                </div>
+                            ) : null}
                             {onCreate && !multiple && (
                                 <div className="border-border-subtle bg-bg-default rounded-b-lg border-t p-1">
                                     {createOptionItem}

@@ -1226,6 +1226,7 @@
             "scopeSearch": "Search entries…",
             "scopeNone": "No entry matches.",
             "scopeSearchFailed": "Entries could not be searched. Try again.",
+            "scopeMore": "More entries match than the first {shown} shown. Keep typing to narrow the list.",
             "urls": "URLs to read",
             "urlsHelp": "Optional: one address per line.",
             "depth": "Depth",
