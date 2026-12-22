@@ -39,7 +39,11 @@ export type AuditAction =
     | 'ONBOARDING_STARTED'
     | 'ONBOARDING_SKIPPED'
     | 'SAMPLE_BOOK_CREATED'
+    // A lifecycle email: its send started (the ledger row settled SENT, before the provider is called), then the
+    // outcome — SENT once the provider took it, NOT_DELIVERED (with the ledger's reason) when it reached nobody.
+    | 'LIFECYCLE_EMAIL_SEND_STARTED'
     | 'LIFECYCLE_EMAIL_SENT'
+    | 'LIFECYCLE_EMAIL_NOT_DELIVERED'
     // Phase 7.3 (D46): collaborators, comments, editor questions and share links. Ids, codes and counts only.
     | 'INVITE_CREATED'
     | 'INVITE_REVOKED'

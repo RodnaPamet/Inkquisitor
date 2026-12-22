@@ -304,7 +304,10 @@ describe('the author activity a lifecycle email reads stands on author-led index
     });
     it('the activity reads name exactly these tables (a new kind of save joins the list with its index)', () => {
         const repo = fs.readFileSync(path.join(REPO_ROOT, 'src/app-layer/repositories/lifecycle-email.repository.ts'), 'utf8');
-        const sqlTables = new Set([...repo.matchAll(/FROM "([A-Za-z]+)" [a-z]\b/g)].map((m) => m[1]).filter((t) => t !== 'Book'));
+        // Not activity: a row's own book (the sample book left out) and its question's book (a collaborator's scope), each
+        // looked up by primary key from the activity row the index found.
+        const byPrimaryKey = new Set(['Book', 'Question']);
+        const sqlTables = new Set([...repo.matchAll(/FROM "([A-Za-z]+)" [a-z]\b/g)].map((m) => m[1]).filter((t) => !byPrimaryKey.has(t)));
         const counted = new Set([...repo.matchAll(/\bdb\.([a-z][A-Za-z]+)\.count\(/g)].map((m) => m[1][0].toUpperCase() + m[1].slice(1)).filter((t) => t !== 'Workspace'));
         expect([...new Set([...sqlTables, ...counted])].sort()).toEqual([...new Set(AUTHOR_ACTIVITY_INDEXES.map((i) => i.model))].sort());
     });
