@@ -89,6 +89,25 @@ describe('"update the bible" prefills the field and saves nothing (D35 item 3)',
         expect(draftPrefill({ fieldType: 'choice', current: 'tall', bibleQuote: '', bibleObject: 'tall', draftObject: 'short', draftQuote: 'She was short.' })).toEqual({ value: 'tall', basis: 'UNCHANGED' });
     });
 
+    it('A-108: a character whose lower case is longer (İ) before the value never slides the swap', () => {
+        expect(draftPrefill({ fieldType: 'text', current: 'Born in İzmir, she lives in Leeds.', bibleQuote: 'she lives in Leeds', bibleObject: 'Leeds', draftObject: 'Bradford', draftQuote: '' })).toEqual({ value: 'Born in İzmir, she lives in Bradford.', basis: 'REPLACED' });
+        expect(draftPrefill({ fieldType: 'richtext', current: '<p>Born in İzmir and İstanbul, she lives in Leeds &amp; York.</p>', bibleQuote: '', bibleObject: 'Leeds', draftObject: 'Bradford', draftQuote: '' })).toEqual({
+            value: '<p>Born in İzmir and İstanbul, she lives in Bradford &amp; York.</p>',
+            basis: 'REPLACED',
+        });
+        expect(draftPrefill({ fieldType: 'list', current: ['İzmir and Leeds'], bibleQuote: '', bibleObject: 'Leeds', draftObject: 'Bradford', draftQuote: '' })).toEqual({ value: ['İzmir and Bradford'], basis: 'REPLACED' });
+        // İ matches i, and its own swap keeps the text after it.
+        expect(swapInText('From İzmir, by sea.', 'x', 'izmir', 'Smyrna')).toBe('From Smyrna, by sea.');
+    });
+
+    it('A-109: a rich-text value holding a straight quote is found as the sanitiser stores it (raw), and replaced', () => {
+        const stored = '<p>She lives in the "Black Tower" &amp; more</p>';
+        expect(draftPrefill({ fieldType: 'richtext', current: stored, bibleQuote: '', bibleObject: 'the "Black Tower"', draftObject: 'the "White Tower"', draftQuote: 'She lives in the White Tower.' })).toEqual({
+            value: '<p>She lives in the "White Tower" &amp; more</p>',
+            basis: 'REPLACED',
+        });
+    });
+
     it('swapInText finds the value case-insensitively and returns null when it is absent', () => {
         expect(swapInText('GREEN EYES', 'x', 'green eyes', 'blue eyes')).toBe('blue eyes');
         expect(swapInText('Brown hair.', 'x', 'green eyes', 'blue eyes')).toBeNull();

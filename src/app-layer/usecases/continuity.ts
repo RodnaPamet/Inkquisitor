@@ -63,7 +63,7 @@ import { ContinuityExplanationDismissInput, ContinuitySettingsInput, ContinuityT
 import { VersionNumberParam } from '@/app-layer/schemas/bible';
 import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors/types';
-import { sanitiseThreadForStorage } from '@/lib/continuity/storage';
+import { ContinuityTextNotStorableError, sanitiseThreadForStorage } from '@/lib/continuity/storage';
 import { explanationContentKey } from '@/lib/continuity/explanation-key';
 import { CONTINUITY_LIST_MAX, CONTINUITY_THREAD_LINKS_READ_MAX, EXPLANATION_DISMISSALS_PER_BOOK_MAX, SELECTION_PAIRS_PER_RUN_MAX, SELECTION_REASONS, threadStateAllowed, THREADS_PER_BOOK_MAX, type ContinuityOutcome, type SelectionReason, type ThreadKind } from '@/lib/continuity/vocabulary';
 import { requireBook } from './bible-common';
@@ -550,6 +550,16 @@ async function requireSubject(db: PrismaTx, ctx: WorkspaceRequestContext, bookId
     return e.id;
 }
 
+/** A thread's text as stored; a title that holds no words once sanitised is the author's 400, never a 500 (A-49). */
+function storableThread(input: Parameters<typeof sanitiseThreadForStorage>[0]): ReturnType<typeof sanitiseThreadForStorage> {
+    try {
+        return sanitiseThreadForStorage(input);
+    } catch (err) {
+        if (err instanceof ContinuityTextNotStorableError) throw new ValidationError('Give the thread a title in words.', { reason: 'TITLE_EMPTY' });
+        throw err;
+    }
+}
+
 /** A thread added by hand (the header). */
 export async function createThread(ctx: WorkspaceRequestContext, bookId: string, input: unknown): Promise<ThreadView> {
     await assertPermission(ctx, 'bible.edit');
@@ -558,7 +568,7 @@ export async function createThread(ctx: WorkspaceRequestContext, bookId: string,
         const parsed = ContinuityThreadInput.parse(input);
         const state = parsed.state ?? 'OPEN';
         if (!threadStateAllowed(parsed.kind, state)) throw new ValidationError('That state does not fit this kind of thread.', { reason: 'STATE_NOT_ALLOWED' });
-        const clean = sanitiseThreadForStorage({ title: parsed.title, note: parsed.note ?? null, dropReason: parsed.dropReason ?? null });
+        const clean = storableThread({ title: parsed.title, note: parsed.note ?? null, dropReason: parsed.dropReason ?? null });
         const dropReason = dropReasonFor(state, { previousState: null, previousReason: null, given: parsed.dropReason, sanitised: clean.dropReason });
         await lockThreads(db, bookId);
         const subject = await requireSubject(db, ctx, bookId, parsed.subjectElementId);
@@ -581,7 +591,7 @@ export async function updateThread(ctx: WorkspaceRequestContext, bookId: string,
         if (current.version !== parsed.baseVersion) throw new ConflictError('This thread changed since you opened it.', { reason: 'VERSION_CONFLICT', currentVersion: current.version });
         const state = parsed.state ?? current.state;
         if (!threadStateAllowed(current.kind, state)) throw new ValidationError('That state does not fit this kind of thread.', { reason: 'STATE_NOT_ALLOWED' });
-        const clean = sanitiseThreadForStorage({
+        const clean = storableThread({
             title: parsed.title ?? current.title,
             note: parsed.note === undefined ? current.note : parsed.note,
             dropReason: parsed.dropReason === undefined ? current.dropReason : parsed.dropReason,

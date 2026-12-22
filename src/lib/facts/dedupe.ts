@@ -36,7 +36,7 @@
  */
 import { nameKey } from '@/lib/enrichment/validate';
 import { contentTokens } from '@/lib/interview/text';
-import { locateQuote } from '@/lib/sources/quote';
+import { quoteMatcher } from '@/lib/sources/quote';
 import { negated } from '@/lib/text/negation';
 import { ruleContradiction, type RuleFact } from '@/lib/continuity/rules';
 import { NO_ORDER, textTimesOverlap, type StoryClock } from '@/lib/continuity/story-clock';
@@ -186,10 +186,12 @@ export function resolveFacts(input: { fresh: readonly NewFact[]; shown: readonly
         const fact = input.fresh[r.newIndex];
         for (const older of input.live) if (older.id !== r.factId && (ruleContradicts(fact, older, clock) || fact.contradicts.some((n) => input.shown[n]?.id === older.id))) contradicted.add(older.id);
     }
+    // The entry is folded once for every older fact (A-44), never once a fact.
+    const stillStated = quoteMatcher(input.entry);
     for (const older of input.live) {
         // A fact this version contradicts is already proposed, with the fact that replaces it.
         if (!older.sameOwner || restatedIds.has(older.id) || contradicted.has(older.id)) continue;
-        if (!locateQuote(older.quote, input.entry)) plan.noLongerStated.push(older.id);
+        if (!stillStated(older.quote)) plan.noLongerStated.push(older.id);
     }
     return plan;
 }

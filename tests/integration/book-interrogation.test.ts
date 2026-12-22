@@ -19,6 +19,7 @@ import { prisma } from '@/lib/db';
 import { runWithoutRls } from '@/lib/db/rls-middleware';
 import { createBook } from '@/app-layer/usecases/books';
 import { createElement, deleteElement } from '@/app-layer/usecases/bible-elements';
+import { addRelation, removeRelation } from '@/app-layer/usecases/bible-relations';
 import { createThread } from '@/app-layer/usecases/continuity';
 import { executeStressTest, getStressTest, getStressTestPage, startStressTest } from '@/app-layer/usecases/stress-tests';
 import { getGapHuntPage, runGapHunt } from '@/app-layer/usecases/gap-hunts';
@@ -416,6 +417,27 @@ describe('the gap hunt', () => {
         } finally {
             undo();
         }
+    });
+
+    it('A-77: deleting an element or a relation is a change since the hunt; a session on an element gone is no longer offered', async () => {
+        const ctx = workspaceCtx(await createAccount());
+        const book = await gappyBook(ctx);
+        const ines = (await runWithoutRls({ reason: 'test' }, (db) => db.bibleElement.findFirstOrThrow({ where: { bookId: book.bookId, name: 'Ines' }, select: { id: true } }))).id;
+        const tomas = (await runWithoutRls({ reason: 'test' }, (db) => db.bibleElement.findFirstOrThrow({ where: { bookId: book.bookId, name: 'Tomas' }, select: { id: true } }))).id;
+        const relation = await addRelation(ctx, book.bookId, { fromElementId: ines, toElementId: tomas, type: 'related_to' });
+        const hunt = await runGapHunt(ctx, book.bookId, {});
+        expect(hunt.sessions.some((s) => s.target.scope === 'ELEMENT' && s.target.elementId === book.premiseId)).toBe(true);
+        expect((await getGapHuntPage(ctx, book.bookId)).hunt).toMatchObject({ id: hunt.id, changedSince: false });
+        // A relation's removal writes no version, yet it changes what the hunt counted.
+        await removeRelation(ctx, book.bookId, relation.id);
+        expect((await getGapHuntPage(ctx, book.bookId)).hunt).toMatchObject({ id: hunt.id, changedSince: true });
+        // A fresh hunt; then the element one of its sessions is on is deleted.
+        const again = await runGapHunt(ctx, book.bookId, {});
+        expect(again.sessions.some((s) => s.target.scope === 'ELEMENT' && s.target.elementId === book.premiseId)).toBe(true);
+        await deleteElement(ctx, book.bookId, book.premiseId);
+        const page = (await getGapHuntPage(ctx, book.bookId)).hunt;
+        expect(page).toMatchObject({ id: again.id, changedSince: true });
+        expect(page.sessions.some((s) => s.target.scope === 'ELEMENT' && s.target.elementId === book.premiseId)).toBe(false);
     });
 
     it('a run answers with the hunt IT stored, never whatever row is newest (a concurrent run, a skewed clock)', async () => {

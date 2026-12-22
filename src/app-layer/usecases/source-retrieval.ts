@@ -50,7 +50,7 @@ import { createAnalyzer } from '@/lib/search/analyse';
 import { parseQuery } from '@/lib/search/query';
 import { rankDocuments, type SearchDocument } from '@/lib/search/rank';
 import { decodeHeadingPath } from '@/lib/sources/storage';
-import { locateQuote } from '@/lib/sources/quote';
+import { quoteMatcher } from '@/lib/sources/quote';
 import { entryText, renderElementEntry, renderRelationEntry } from '@/lib/facts/entry-text';
 import { parseSnapshot } from '@/lib/bible/snapshot';
 import { parseRelationSnapshot } from '@/lib/bible/relation-snapshot';
@@ -156,10 +156,16 @@ async function resolvedBibleFacts(db: PrismaTx, ctx: WorkspaceRequestContext, bo
     }
     if (candidates.length === 0) return [];
     const texts = await currentEntryTexts(db, ctx, bookId, candidates.map((c) => c.fact));
+    // Each entry is folded once, however many facts it holds (A-44): never once a fact.
+    const matchers = new Map<string, (quote: string) => boolean>();
     const out: ResolvedFact[] = [];
     for (const { fact, resolved } of candidates) {
-        const text = texts.get(fact.elementId ? `e:${fact.elementId}` : `r:${fact.relationId}`);
-        if (text !== undefined && locateQuote(fact.quote, text)) out.push(resolved);
+        const key = fact.elementId ? `e:${fact.elementId}` : `r:${fact.relationId}`;
+        const text = texts.get(key);
+        if (text === undefined) continue;
+        let stated = matchers.get(key);
+        if (!stated) matchers.set(key, (stated = quoteMatcher(text)));
+        if (stated(fact.quote)) out.push(resolved);
     }
     return out;
 }

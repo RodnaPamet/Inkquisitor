@@ -527,6 +527,8 @@ export async function executeContinuityCheck(payload: { workspaceId: string; run
         return subjectKeys[subjectKeys.length - 1];
     };
 
+    // The cursor of the last page answered and saved (or passed over): every stop, a throw included, keeps it (A-48).
+    let cursor = keep.passCursor;
     try {
         // Rule 6: a book with no live fact has nothing checked; it is never reported clean.
         // Its coverage still moves: the book was due for facts this run cannot check (an unlinked subject), and a
@@ -716,7 +718,6 @@ export async function executeContinuityCheck(payload: { workspaceId: string; run
         // and (addendum B) the check takes at most half of it while the reading still has work tonight.
         const share: NightlyShare = nightShareFor(ctx, 'continuity', { claim, nightKey: run.nightKey ?? continuityNightKey(claim), capMicroUsd: deps.nightlyCapMicroUsd });
         const checker = (deps.checker ?? ((c: WorkspaceRequestContext) => defaultContinuityChecker(c, {}, share)))(ctx);
-        let cursor = keep.passCursor;
         let deepCounted = false;
         for (const call of plan.calls) {
             if (deps.signal?.aborted) return await finish('ABORTED', claim, { passTarget, passCursor: cursor });
@@ -801,6 +802,8 @@ export async function executeContinuityCheck(payload: { workspaceId: string; run
                 await ContinuityCheckRepository.save(db, ctx.workspaceId, run.bookId, { ...page, passTarget, passCursor: callCursor, lastRunAt: now(), lastOutcome: 'PAGED' });
                 return n;
             });
+            // Saved: from here on every stop keeps the page done.
+            cursor = callCursor;
             counts.deepProposals += raised;
             // Reasoning roadmap I4: the call was answered — explain an oversized subject's selection (always alone in its call).
             selection.answered = true;
@@ -809,7 +812,6 @@ export async function executeContinuityCheck(payload: { workspaceId: string; run
             counts.subjectsCovered += call.subjectKeys.length;
             // What a stop later in the night leaves: the pass's subjects less those its calls have covered.
             counts.subjectsRemaining -= call.subjectKeys.length;
-            cursor = callCursor;
         }
         if (plan.remaining > 0 || plan.overBudget) {
             return await finish(plan.overBudget && plan.calls.length === 0 ? 'CALL_OVER_BUDGET' : 'PAGED', claim, { passTarget, passCursor: cursor });
@@ -821,6 +823,6 @@ export async function executeContinuityCheck(payload: { workspaceId: string; run
     } catch (err) {
         logger.error('continuity.check_failed', { component: 'continuity', runId: run.id, error: err instanceof Error ? err.name : 'unknown' });
         metrics.errorCode = 'INTERNAL';
-        return finish('INTERNAL', claim, { passTarget, passCursor: keep.passCursor });
+        return finish('INTERNAL', claim, { passTarget, passCursor: cursor });
     }
 }

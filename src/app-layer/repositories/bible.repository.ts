@@ -307,6 +307,19 @@ export const BibleElementRepository = {
         });
     },
 
+    /**
+     * The book's element ids and names in `listForInterview`'s order, and nothing encrypted: what a fact's subject or
+     * object is linked to by name (the draft reading, audit A-47). `take` bounds it; ask one more to know it was cut.
+     */
+    listNamesForLinking(db: Db, workspaceId: string, bookId: string, take: number) {
+        return db.bibleElement.findMany({
+            where: { workspaceId, bookId },
+            orderBy: [{ kind: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
+            take,
+            select: { id: true, name: true },
+        });
+    },
+
     /** Some elements of the book with their summaries (an interview's related elements, Phase 2.2). */
     listByIds(db: Db, workspaceId: string, bookId: string, ids: readonly string[]) {
         if (ids.length === 0) return Promise.resolve([]);

@@ -30,7 +30,7 @@ import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { logEvent } from '@/app-layer/events/audit';
 import { assertPermission } from '@/app-layer/policies/permission.policy';
 import { BibleElementRepository } from '@/app-layer/repositories/bible.repository';
-import { bookVersionMark, gapSignals, GapHuntRepository, type GapHuntRow } from '@/app-layer/repositories/interrogation.repository';
+import { bookVersionMark, existingRefs, gapSignals, GapHuntRepository, type GapHuntRow } from '@/app-layer/repositories/interrogation.repository';
 import type { AuthorDataBlock } from '@/lib/ai/prompt';
 import type { BibleKind } from '@/lib/bible/kinds';
 import { getTemplate } from '@/lib/bible/templates';
@@ -158,11 +158,18 @@ function namesFor(sessions: readonly ProposedSession[], input: GapInput): Record
     return out;
 }
 
-function viewOfRow(row: GapHuntRow, input: GapInput): GapHuntView {
+/**
+ * A stored hunt as the page shows it. Its proposed sessions are rebuilt from its stored candidates, so one on an element
+ * deleted since is left out (A-77): the elements are asked by id, never from the capped list the input read.
+ */
+async function viewOfRow(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, row: GapHuntRow, input: GapInput): Promise<GapHuntView> {
     const mark = input.mark;
     const candidates = (Array.isArray(row.candidates) ? row.candidates : []) as unknown as GapCandidate[];
     const picks = decodeGapPicks(row.picks);
-    const sessions = proposedSessions(picks, candidates, CODE_DEFAULT_DIALS.depth);
+    const proposed = proposedSessions(picks, candidates, CODE_DEFAULT_DIALS.depth);
+    const onElements = proposed.flatMap((s) => (s.target.scope === 'ELEMENT' ? [{ type: 'ELEMENT', id: s.target.elementId }] : []));
+    const live = onElements.length > 0 ? await existingRefs(db, ctx.workspaceId, bookId, onElements, []) : new Set<string>();
+    const sessions = proposed.filter((s) => s.target.scope !== 'ELEMENT' || live.has(`ELEMENT:${s.target.elementId}`));
     return {
         elementNames: namesFor(sessions, input),
         id: row.id,
@@ -194,7 +201,7 @@ export async function getGapHuntPage(ctx: WorkspaceRequestContext, bookId: strin
         const fitted = reason ? null : fittedBlocks(input, deps.worstCase ?? ((b) => gapRankWorstCase(b)));
         return {
             assessed: input.elementCount > 0,
-            hunt: latest ? viewOfRow(latest, input) : previewOf(input, reason ?? 'NO_VALID_PICK'),
+            hunt: latest ? await viewOfRow(db, ctx, bookId, latest, input) : previewOf(input, reason ?? 'NO_VALID_PICK'),
             ranking: reason ? { available: false, reason } : fitted ? { available: true, worstMicroUsd: fitted.worstMicroUsd } : { available: false, reason: 'CALL_OVER_BUDGET' },
             canEdit: ctx.permissions.bible.edit,
         };
@@ -277,6 +284,6 @@ export async function runGapHunt(ctx: WorkspaceRequestContext, bookId: string, i
         await logEvent(ctx, { action: 'GAP_HUNT_RUN', entityType: 'GapHunt', entityId: row.id, details: { bookId, ranked: reason === null, unrankedReason: reason, candidates: read.candidates.length, picks: picks.length } }, { db });
         // The hunt THIS request stored (never "the newest", which a concurrent run may have written since).
         const stored = await GapHuntRepository.find(db, ctx.workspaceId, bookId, row.id);
-        return viewOfRow(stored!, read);
+        return viewOfRow(db, ctx, bookId, stored!, read);
     });
 }

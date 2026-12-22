@@ -147,4 +147,17 @@ describe('resolving a version', () => {
         const plan = resolveFacts({ fresh: [], shown: [], live: [scar, kept, foreign], entry });
         expect(plan.noLongerStated).toEqual(['scar']);
     });
+
+    it('reads the entry once for every earlier fact, never once a fact (A-44: counted work)', () => {
+        const long = `${entry} ${'She walks the towpath at dusk. '.repeat(600)}`;
+        const older = Array.from({ length: 120 }, (_, i) => live(`f-${i}`, { key: `k-${i}`, sameOwner: true, quote: i % 2 === 0 ? 'has never learned to swim' : `a quote that is nowhere, ${i}` }));
+        const normalize = jest.spyOn(String.prototype, 'normalize');
+        try {
+            const plan = resolveFacts({ fresh: [], shown: [], live: older, entry: long });
+            expect(plan.noLongerStated).toEqual(older.filter((_, i) => i % 2 === 1).map((f) => f.id));
+            expect(normalize.mock.calls.length).toBeLessThan(long.length * 2);
+        } finally {
+            normalize.mockRestore();
+        }
+    });
 });

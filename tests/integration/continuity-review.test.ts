@@ -190,6 +190,40 @@ describe('the nightly check: coverage and fairness', () => {
         const run = await runWithoutRls({ reason: 'test' }, (db) => db.continuityRun.findFirstOrThrow({ where: { bookId }, select: { subjectsCovered: true, subjectsRemaining: true } }));
         expect(run).toEqual({ subjectsCovered: 1, subjectsRemaining: 2 });
     });
+
+    it('A-48: a throw after a page was answered and saved keeps the cursor past that page: the next night never sends it again', async () => {
+        const ctx = workspaceCtx(await createAccount());
+        const bookId = (await createBook(ctx, { title: 'Interrupted' })).id;
+        for (const name of ['Ada', 'Bo', 'Cass']) {
+            await createElement(ctx, bookId, { kind: 'CHARACTER', name, summary: `${name} is 30 years old.` });
+            await extractPending(ctx, bookId, ageExtractor(name));
+        }
+        const shown: string[] = [];
+        let n = 0;
+        const firstThenThrow = () => ({
+            extract: async (request: { data: ReadonlyArray<{ label: string; text: string }> }) => {
+                shown.push(request.data.map((b) => b.text).join('\n'));
+                if (++n === 1) return { ok: true as const, output: { contradictions: [] }, tokensUsed: 1, costMicroUsd: 1, callIds: [] as string[] };
+                throw new Error('the connection dropped');
+            },
+        });
+        expect(await runNight(ctx, { checker: firstThenThrow, callsPerNight: 2, factsPerCall: 1 })).toEqual(['INTERNAL']);
+        const state = await runWithoutRls({ reason: 'test' }, (db) => db.continuityCheck.findFirstOrThrow({ where: { bookId }, select: { passCursor: true, passTarget: true } }));
+        expect(state.passCursor).not.toBeNull();
+        expect(state.passTarget).not.toBeNull();
+        // The next night starts past the page answered and saved: its subject is never sent to the model again.
+        const first = shown[0];
+        const later: string[] = [];
+        const recording = () => ({
+            extract: async (request: { data: ReadonlyArray<{ label: string; text: string }> }) => {
+                later.push(request.data.map((b) => b.text).join('\n'));
+                return { ok: true as const, output: { contradictions: [] }, tokensUsed: 1, costMicroUsd: 1, callIds: [] as string[] };
+            },
+        });
+        expect(await runNight(ctx, { checker: recording, callsPerNight: 3, factsPerCall: 1 })).toEqual(['OK']);
+        expect(later).toHaveLength(2);
+        expect(later).not.toContain(first);
+    });
 });
 
 describe('the nightly check: a page the guard refuses', () => {

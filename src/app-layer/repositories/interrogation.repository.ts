@@ -216,10 +216,21 @@ export async function existingRefs(db: Db, workspaceId: string, bookId: string, 
     return out;
 }
 
-/** A book's bible versions, counted (element and relation versions): a gap hunt's "the book changed since" mark. */
+/**
+ * A gap hunt's "the book changed since" mark: a number that RISES with every create, save and delete of an element or a
+ * relation, so two different states of the bible never share one (A-77). Twice the versions (element and relation)
+ * less the live elements and relations: a save adds a version (+2), a create a version and a row (+1), a deletion
+ * takes a row and leaves its history with the book (+1). A count of versions alone never moved on a deletion, so a hunt
+ * kept reading as current while it proposed sessions on an element that was gone.
+ */
 export async function bookVersionMark(db: Db, workspaceId: string, bookId: string): Promise<number> {
-    const [elements, relations] = await Promise.all([db.bibleEntryVersion.count({ where: { workspaceId, bookId } }), db.bibleRelationVersion.count({ where: { workspaceId, bookId } })]);
-    return elements + relations;
+    const [entryVersions, relationVersions, elements, relations] = await Promise.all([
+        db.bibleEntryVersion.count({ where: { workspaceId, bookId } }),
+        db.bibleRelationVersion.count({ where: { workspaceId, bookId } }),
+        db.bibleElement.count({ where: { workspaceId, bookId } }),
+        db.bibleRelation.count({ where: { workspaceId, bookId } }),
+    ]);
+    return 2 * (entryVersions + relationVersions) - (elements + relations);
 }
 
 /**

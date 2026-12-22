@@ -2114,6 +2114,7 @@
             "NO_NEWER_FACT": "There is no newer fact to set aside.",
             "VERSION_CONFLICT": "This thread changed since you opened it. Reload to see it.",
             "STATE_NOT_ALLOWED": "That state does not fit this kind of thread.",
+            "TITLE_EMPTY": "Give the thread a title in words.",
             "THREADS_FULL": "This book holds as many threads as it can.",
             "THREAD_NOT_OPEN": "That thread is no longer open.",
             "FLAG_NOT_OPEN": "That flag is no longer open.",

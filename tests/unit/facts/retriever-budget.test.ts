@@ -35,7 +35,7 @@ jest.mock('@/app-layer/repositories/vector.repository', () => ({
 }));
 jest.mock('@/app-layer/usecases/source-common', () => ({ bookSourceSet: async () => ({ bookSourceIds: ['src-book'], seriesSourceIds: ['src-series'] }) }));
 
-import { assembleSourceContext, FACTS_TOP_K } from '@/app-layer/usecases/source-retrieval';
+import { assembleSourceContext, bibleFactRefs, FACTS_TOP_K } from '@/app-layer/usecases/source-retrieval';
 
 const ctx = { workspaceId: 'ws', requestId: 'r', userId: 'u', workspaceSlug: 'w', role: 'OWNER', permissions: {} } as never;
 const db = {} as never;
@@ -104,4 +104,24 @@ it('a bible fact whose quote is gone from its entry as it stands is not shown (t
     entrySummary = 'Wren keeps the lock.';
     const out = await assembleSourceContext(db, ctx, 'book-1', scope, null, 3_000, null);
     expect(out.facts.map((f) => f.statement)).toEqual(['Wren keeps the lock.']);
+});
+
+it('folds each entry once however many of its facts it holds (A-44: the work is not facts × entry length)', async () => {
+    const rows = Array.from({ length: 120 }, (_, i) => fact(`f-${i}`, `Wren wants thing number ${i} badly.`));
+    serve(rows);
+    // A long entry: the facts' quotes, then filler the check must read past.
+    entrySummary = `${entrySummary} ${'Wren walks the towpath at dusk. '.repeat(600)}`;
+    const entryChars = entrySummary.length;
+    // Counted work, never timed: the fold normalises the text a character at a time, so the characters normalised
+    // are the characters folded.
+    const normalize = jest.spyOn(String.prototype, 'normalize');
+    try {
+        const refs = await bibleFactRefs(db, ctx, 'book-1', scope);
+        // Every fact is still stated (so every one was looked for)…
+        expect(refs).toHaveLength(rows.length);
+        // …at the cost of one entry fold plus each short quote, never one entry fold a fact.
+        expect(normalize.mock.calls.length).toBeLessThan(entryChars * 2);
+    } finally {
+        normalize.mockRestore();
+    }
 });

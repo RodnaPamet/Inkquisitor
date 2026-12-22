@@ -138,6 +138,9 @@ const STATUS_OF: Readonly<Record<DraftReadOutcome, DraftReadRunStatus>> = {
     BOOK_READ_ONLY: 'SKIPPED',
 };
 
+/** The book's element names the prompt is shown at most (its `book-names` block; every name read is still linked). */
+const DRAFT_BOOK_NAMES_SHOWN = 200;
+
 /** A call's failures the TEXT causes, so it fails the same way every night: counted on the scene, passed over after `DRAFT_SCENE_FAILURES_MAX`. */
 const TEXT_OWN_FAILURES: ReadonlySet<string> = new Set(['INVALID_OUTPUT', 'PROMPT_INVALID']);
 /** Failures that mean nothing reached the provider unless the call reports tokens or cost. */
@@ -148,6 +151,8 @@ interface Metrics {
     callIds: string[];
     bibleFactsCut: boolean;
     clockKnown: boolean;
+    /** A-47: the book holds more elements than are linked by name, so a fact's subject may have gone unlinked. */
+    namesCut?: boolean;
     pairsCompared: number;
     scenesDiscarded: number;
     scenesPassedOver: number;
@@ -234,7 +239,9 @@ export async function executeDraftRead(payload: { workspaceId: string; runId: st
         const due = await SceneDraftReadRepository.dueScenes(db, ctx.workspaceId, bookId, scenesPerNight + 1);
         const bible = await BibleFactRepository.listLiveForBook(db, ctx.workspaceId, bookId, DRAFT_BIBLE_FACTS_READ_MAX + 1);
         const placed = await placedElementsOf(db, ctx.workspaceId, bookId, CLOCK_ELEMENTS_MAX + 1);
-        const names = await BibleElementRepository.listForInterview(db, ctx.workspaceId, bookId, { take: 200 });
+        // Every element a fact may be linked to by name, up to the clock's bound and one more to know it was cut (A-47):
+        // a subject past a smaller cap would be stored unlinked and never compared, with nothing said.
+        const names = await BibleElementRepository.listNamesForLinking(db, ctx.workspaceId, bookId, CLOCK_ELEMENTS_MAX + 1);
         const threads = await StoryThreadRepository.listOpen(db, ctx.workspaceId, bookId, DRAFT_THREADS_SHOWN_MAX);
         return { claim: at, due, bible, placed, names, threads };
     });
@@ -258,13 +265,16 @@ export async function executeDraftRead(payload: { workspaceId: string; runId: st
     const bibleRead = new Set(bible.map((b) => b.id));
     metrics.clockKnown = claimed.placed.length <= CLOCK_ELEMENTS_MAX;
     const clock: StoryClock = metrics.clockKnown ? storyClock(claimed.placed.map((e) => ({ id: e.id, kind: e.kind, name: e.name, orderRank: e.orderRank! }))) : NO_ORDER;
+    metrics.namesCut = claimed.names.length > CLOCK_ELEMENTS_MAX;
+    const linkable = claimed.names.slice(0, CLOCK_ELEMENTS_MAX);
     const byNameKey = new Map<string, string | null>();
-    for (const n of claimed.names) {
+    for (const n of linkable) {
         const key = nameKey(n.name);
         byNameKey.set(key, byNameKey.has(key) ? null : n.id);
     }
     const linkOf = (name: string | null): string | null => (name ? (byNameKey.get(nameKey(name)) ?? null) : null);
-    const bookNames = claimed.names.map((n) => n.name);
+    // The prompt is shown the first `DRAFT_BOOK_NAMES_SHOWN` names, as before; every one read is linkable.
+    const bookNames = linkable.slice(0, DRAFT_BOOK_NAMES_SHOWN).map((n) => n.name);
     const threadsShown = claimed.threads.map((t) => ({ id: t.id, kind: t.kind, title: t.title }));
 
     // The night's one share with the continuity check (D35 item 2), and the reading's half of it while the check still
@@ -363,9 +373,14 @@ export async function executeDraftRead(payload: { workspaceId: string; runId: st
             // One the DEEP check found (D35 addendum A: it names a continuity run) is a judgement no rule repeats, so the
             // rules not finding it says nothing: it settles only once the scene no longer makes its claim at all.
             const claimsLive = new Set(liveAfter.map((f) => f.dedupeKey ?? ''));
-            const gone = open
-                .filter((m) => bibleRead.has(m.factId) && (m.checkRunId ? !claimsLive.has(m.draftClaimKey ?? '') : !standing.has(`${m.factId}|${m.draftClaimKey}`)))
-                .map((m) => m.id);
+            // A claim's key names its linked subject, so while the names were cut (A-47) a claim this read re-linked keys
+            // differently when its subject fell past the cut, and would read as gone: a fresh read settles nothing FIXED
+            // then (an empty scene, and a re-compare of the stored claims, still do).
+            const gone = metrics.namesCut && read.result !== null
+                ? []
+                : open
+                      .filter((m) => bibleRead.has(m.factId) && (m.checkRunId ? !claimsLive.has(m.draftClaimKey ?? '') : !standing.has(`${m.factId}|${m.draftClaimKey}`)))
+                      .map((m) => m.id);
             counts.mismatchesFixed += await DraftMismatchRepository.settleFixed(db, ctx.workspaceId, gone, at);
             // An open mismatch whose bible fact no longer stands (set aside, or retracted with its relation) has nothing
             // left to decide — known only when every live bible fact was read: PENDING is settled INVALIDATED, a fix the

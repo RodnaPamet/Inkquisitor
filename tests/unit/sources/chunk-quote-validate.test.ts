@@ -10,7 +10,7 @@ import { jsonSchemaFor } from '@/lib/ai/client';
 import { worstCaseCostMicroUsd } from '@/lib/ai/pricing';
 import { EXTRACT_PROMPT, extractBlocks } from '@/lib/sources/prompt';
 import { FactsOutputSchema } from '@/lib/sources/schema';
-import { locateQuote } from '@/lib/sources/quote';
+import { FACT_QUOTE_MAX_CHARS, locateQuote, quoteMatcher } from '@/lib/sources/quote';
 import { validateFacts } from '@/lib/sources/validate';
 import { signViewToken, verifyViewToken } from '@/lib/sources/view-token';
 import { effectiveSourceState, fieldAnsweredBy, PREDICATE_FIELDS, SOURCE_REFUSALS } from '@/lib/sources/vocabulary';
@@ -94,6 +94,13 @@ describe('the span check', () => {
         expect(chunk.slice(span!.start, span!.end)).toBe('dared her — “jump!” — every summer');
         expect(locateQuote('Wren Hollis learned to swim.', chunk)).toBeNull();
         expect(locateQuote('Wren', chunk)).toBeNull();
+    });
+
+    it('the many-quote matcher answers exactly as the span check, over one fold of the text (A-44)', () => {
+        const stated = quoteMatcher(chunk);
+        for (const q of ['wren hollis never  learned to swim.', 'dared her - "jump!" - every summer', 'Wren Hollis learned to swim.', 'Wren', '   ', 'x'.repeat(FACT_QUOTE_MAX_CHARS * 2 + 1), 'every summer.']) {
+            expect(stated(q)).toBe(locateQuote(q, chunk) !== null);
+        }
     });
 });
 
