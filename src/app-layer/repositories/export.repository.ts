@@ -38,30 +38,52 @@ export const BookExportReaders = {
         db.question.findMany({ where: { workspaceId, bookId, ...after(a) }, orderBy: ID_ORDER, take }),
     answers: (db: Db, workspaceId: string, bookId: string, a: string | null, take: number) =>
         db.answer.findMany({ where: { workspaceId, question: { bookId }, ...after(a) }, orderBy: ID_ORDER, take }),
+    /** A-64: each with the answers it cites (`EnrichmentCitation`, at most `CITES_MAX` a proposal, bounded at write). */
     enrichmentProposals: (db: Db, workspaceId: string, bookId: string, a: string | null, take: number) =>
-        db.enrichmentProposal.findMany({ where: { workspaceId, bookId, ...after(a) }, orderBy: ID_ORDER, take }),
+        db.enrichmentProposal.findMany({ where: { workspaceId, bookId, ...after(a) }, orderBy: ID_ORDER, take, include: { citations: { select: { answerId: true }, orderBy: { answerId: 'asc' } } } }),
     facts: (db: Db, workspaceId: string, bookId: string, a: string | null, take: number) =>
         db.storyFact.findMany({ where: { workspaceId, OR: [{ bookId }, { source: { library: { bookId } } }], ...after(a) }, orderBy: ID_ORDER, take }),
     factProposals: (db: Db, workspaceId: string, bookId: string, a: string | null, take: number) =>
         db.storyFactProposal.findMany({ where: { workspaceId, bookId, ...after(a) }, orderBy: ID_ORDER, take }),
+    /** A-64: the book's own answer where it overrides an inherited series fact (the author's text). */
+    factOverrides: (db: Db, workspaceId: string, bookId: string, a: string | null, take: number) =>
+        db.storyFactOverride.findMany({ where: { workspaceId, bookId, ...after(a) }, orderBy: ID_ORDER, take }),
     threads: (db: Db, workspaceId: string, bookId: string, a: string | null, take: number) =>
         db.storyThread.findMany({ where: { workspaceId, bookId, ...after(a) }, orderBy: ID_ORDER, take }),
+    /** A-64: the threads the product proposed from the bible, and the author's decision on each. */
+    threadProposals: (db: Db, workspaceId: string, bookId: string, a: string | null, take: number) =>
+        db.storyThreadProposal.findMany({ where: { workspaceId, bookId, ...after(a) }, orderBy: ID_ORDER, take }),
     threadSceneLinks: (db: Db, workspaceId: string, bookId: string, a: string | null, take: number) =>
         db.storyThreadSceneLink.findMany({ where: { workspaceId, bookId, ...after(a) }, orderBy: ID_ORDER, take }),
     researchBriefs: (db: Db, workspaceId: string, bookId: string, a: string | null, take: number) =>
         db.researchBrief.findMany({ where: { workspaceId, bookId, ...after(a) }, orderBy: ID_ORDER, take }),
     researchSources: (db: Db, workspaceId: string, bookId: string, a: string | null, take: number) =>
         db.researchSource.findMany({ where: { workspaceId, bookId, ...after(a) }, orderBy: ID_ORDER, take }),
+    /** A-64: every run of the book's briefs (the findings, citations, queries and proposals below name it). */
+    researchRuns: (db: Db, workspaceId: string, bookId: string, a: string | null, take: number) =>
+        db.researchRun.findMany({ where: { workspaceId, bookId, ...after(a) }, orderBy: ID_ORDER, take }),
+    /** A-64 (decision D15): every search query and fetch address a run sent, as its result page lists them. */
+    researchQueries: (db: Db, workspaceId: string, bookId: string, a: string | null, take: number) =>
+        db.researchEgress.findMany({ where: { workspaceId, bookId, ...after(a) }, orderBy: ID_ORDER, take }),
     researchFindings: (db: Db, workspaceId: string, bookId: string, a: string | null, take: number) =>
         db.researchFinding.findMany({ where: { workspaceId, bookId, ...after(a) }, orderBy: ID_ORDER, take }),
+    /** A-64: what each finding rests on — the page or file, and the span quoted from it word for word. */
+    researchCitations: (db: Db, workspaceId: string, bookId: string, a: string | null, take: number) =>
+        db.researchCitation.findMany({ where: { workspaceId, finding: { bookId }, ...after(a) }, orderBy: ID_ORDER, take }),
+    /** A-64: each with the findings it cites (`ResearchProposalFinding`, at most `FIT_CITES_MAX` a proposal, bounded at write). */
     researchProposals: (db: Db, workspaceId: string, bookId: string, a: string | null, take: number) =>
-        db.researchProposal.findMany({ where: { workspaceId, bookId, ...after(a) }, orderBy: ID_ORDER, take }),
+        db.researchProposal.findMany({ where: { workspaceId, bookId, ...after(a) }, orderBy: ID_ORDER, take, include: { findings: { select: { findingId: true }, orderBy: { findingId: 'asc' } } } }),
     sources: (db: Db, workspaceId: string, bookId: string, a: string | null, take: number) =>
         db.source.findMany({ where: { workspaceId, library: { bookId }, ...after(a) }, orderBy: ID_ORDER, take }),
     sourceChunks: (db: Db, workspaceId: string, bookId: string, a: string | null, take: number) =>
         db.sourceChunk.findMany({ where: { workspaceId, source: { library: { bookId } }, ...after(a) }, orderBy: ID_ORDER, take }),
     stressTests: (db: Db, workspaceId: string, bookId: string, a: string | null, take: number) =>
         db.stressTest.findMany({ where: { workspaceId, bookId, ...after(a) }, orderBy: ID_ORDER, take }),
+    /** A-64: every weak point a stress test found: its label, its questions and what it cites. */
+    stressWeakPoints: (db: Db, workspaceId: string, bookId: string, a: string | null, take: number) =>
+        db.stressWeakPoint.findMany({ where: { workspaceId, stressTest: { bookId }, ...after(a) }, orderBy: ID_ORDER, take }),
+    /** A-64: the book's gap hunts (the newest a book keeps): the candidates and the reasons given for the picks. */
+    gapHunts: (db: Db, workspaceId: string, bookId: string, a: string | null, take: number) => db.gapHunt.findMany({ where: { workspaceId, bookId, ...after(a) }, orderBy: ID_ORDER, take }),
     materialAnswers: (db: Db, workspaceId: string, bookId: string, a: string | null, take: number) =>
         db.materialAnswer.findMany({ where: { workspaceId, bookId, ...after(a) }, orderBy: ID_ORDER, take }),
     materialVersions: (db: Db, workspaceId: string, bookId: string, a: string | null, take: number) =>
@@ -96,7 +118,13 @@ export const AuthorBioExportReaders = {
 export const ExportRepository = {
     /** The workspace's LIVE books, oldest first (a book in Recently deleted is not exported: restore it first), at most `take`. */
     async books(db: Db, workspaceId: string, take: number) {
-        return db.book.findMany({ where: { workspaceId, deletedAt: null }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take });
+        // A-64: with the series sources it draws on (the author's opt-in, `BookSeriesSource`; at most a library's sources).
+        return db.book.findMany({
+            where: { workspaceId, deletedAt: null },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            take,
+            include: { seriesSources: { select: { sourceId: true, createdAt: true }, orderBy: { sourceId: 'asc' } } },
+        });
     },
 
     /** The workspace's name and when it was made (its key and its deletion state are never exported). */

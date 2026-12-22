@@ -5,10 +5,13 @@
  * WHAT. Per live book: its details, its bible as the bundle (byte for byte what the bible export writes), its
  * manuscript as DOCX and Markdown with its outline, and every history and decision as JSON Lines — bible and relation
  * versions, scene, note and card versions, map snapshots, interview sessions, questions and answers, enrichment and
- * research proposals and their decisions, facts and their proposals, threads and their scene links, research briefs,
- * sources and findings, the source library's kept text. Workspace-wide: its series library, its members' roles and
- * names, its audit trail. A README describes every file (`src/lib/export/archive-layout.ts`, one table for the writer
- * and the README) and a manifest counts them.
+ * research proposals and their decisions with what each cites, facts, their proposals and the book's own overrides of
+ * series facts, threads, the threads proposed and their scene links, research briefs, runs, the queries each run sent,
+ * sources, findings and their citations, stress tests and their weak points, gap hunts, the source library's kept text.
+ * Workspace-wide: its series library, its members' roles and names, the author bio, its audit trail. A README describes
+ * every file (`src/lib/export/archive-layout.ts`, one table for the writer and the README) and a manifest counts them.
+ * Every model of the schema is classified against that table — exported, or left out with the README's sentence — by
+ * `tests/unit/export/archive-coverage.test.ts` (A-64). A book's folder is its number alone (A-63, `bookFolder`).
  *
  * THE PASSPHRASE travels in the POST body only and is judged by `passphraseRefusal` (at least 12 characters; 400
  * with its reason otherwise). It is handed to the archive writer and to nothing else: never stored, logged, traced,
@@ -119,6 +122,11 @@ export async function startWorkspaceExport(ctx: WorkspaceRequestContext, input: 
     }
 }
 
+/** A book's folder in the archive: `books/<NNN>/`, its place in the export alone, never a word of the book (A-63). */
+export function bookFolder(index: number): string {
+    return `books/${String(index + 1).padStart(3, '0')}/`;
+}
+
 type Head = { workspace: Awaited<ReturnType<typeof ExportRepository.workspace>>; books: Awaited<ReturnType<typeof ExportRepository.books>> };
 
 async function writeArchive(ctx: WorkspaceRequestContext, zip: EncryptedZip, head: Head, now: Date): Promise<void> {
@@ -132,7 +140,10 @@ async function writeArchive(ctx: WorkspaceRequestContext, zip: EncryptedZip, hea
     counts[ROOT_FILES.workspace.path] = 1;
 
     for (const [i, book] of head.books.entries()) {
-        const folder = `books/${String(i + 1).padStart(3, '0')}-${slugify(book.title) || 'book'}/`;
+        // A-63: by its number ALONE. AE-2 encrypts an entry's data, never its name: every name is in clear in the
+        // archive's headers, listable without the passphrase, so a title here would be readable to anyone holding the
+        // file. The title is in the encrypted manifest.json and README beside its folder.
+        const folder = bookFolder(i);
         await zip.addText(folder + BOOK_FILES.book.path, `${JSON.stringify(toExportJson(book), null, 2)}\n`);
         counts[folder + BOOK_FILES.book.path] = 1;
 
@@ -273,7 +284,7 @@ function readme(workspaceName: string, now: Date, folders: ReadonlyArray<{ folde
         `Workspace: ${workspaceName.replace(/[\r\n]+/g, ' ')}`,
         `Made: ${now.toISOString()} (format ${EXPORT_FORMAT} version ${EXPORT_FORMAT_VERSION})`,
         '',
-        'This archive is everything your workspace holds: each book’s bible, manuscript, interviews and every version and decision, your sources and research, and the workspace’s audit trail. It is encrypted with AES-256 and the passphrase you chose; Inkquisitor does not keep the passphrase and cannot recover it. Any zip tool that reads AES-encrypted archives opens it (7-Zip, WinZip, Keka or The Unarchiver on a Mac, `bsdtar`).',
+        'This archive is everything your workspace holds: each book’s bible, manuscript, interviews and every version and decision, your sources and research, and the workspace’s audit trail. It is encrypted with AES-256 and the passphrase you chose; Inkquisitor does not keep the passphrase and cannot recover it. The format encrypts what each file holds but not its name, so the names say nothing about your books: each book’s folder is named by its number alone, and the list below says which book it holds. Any zip tool that reads AES-encrypted archives opens it (7-Zip, WinZip, Keka or The Unarchiver on a Mac, `bsdtar`).',
         '',
         'JSON Lines files (`.jsonl`) hold one record a line, every column of it. Dates are in UTC, as ISO strings. Ids join the files: an answer names its question, a version names the answers it came from.',
         '',

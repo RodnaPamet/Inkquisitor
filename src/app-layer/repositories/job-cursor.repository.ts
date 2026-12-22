@@ -84,3 +84,57 @@ export function roundRobin<T>(lists: readonly (readonly T[])[], take: number): T
     }
     return out;
 }
+
+/** A bound on a ring sweep's read: ids past `after`, and on the wrap at or before `upTo` too. */
+export interface RingBound {
+    after: string;
+    upTo?: string;
+}
+
+/**
+ * A purge's SWEEP of what is due, round a ring of ids from its persisted cursor (A-65): rows in id order from just past
+ * `cursor`, a page at a time, wrapping once to the start, so every due row is reached at most once a run and a run
+ * goes on while rows are due and `inBudget()` holds. The cursor is saved after each page at the last row the run
+ * REACHED, so a run its budget cut short is continued by the next one where it stopped. A row that fails is tried once
+ * a run and passed (the next page starts after it), never holding the slots of the rows behind it; `handle` owns each
+ * row's failure (a throw from it stops the sweep). `more` says whether anything due was left unreached.
+ */
+export async function sweepRing<T extends { id: string }>(sweep: {
+    cursor: string;
+    page: number;
+    read: (bound: RingBound, take: number) => Promise<T[]>;
+    handle: (row: T) => Promise<void>;
+    save: (cursor: string) => Promise<void>;
+    inBudget: () => boolean;
+}): Promise<{ reached: number; more: boolean }> {
+    let reached = 0;
+    let wrapped = sweep.cursor === '';
+    let from = sweep.cursor;
+    const boundOf = (): RingBound => (wrapped && sweep.cursor !== '' ? { after: from, upTo: sweep.cursor } : { after: from });
+    const leftUnreached = async (): Promise<boolean> => {
+        if ((await sweep.read(boundOf(), 1)).length > 0) return true;
+        return !wrapped && (await sweep.read({ after: '', upTo: sweep.cursor }, 1)).length > 0;
+    };
+    for (;;) {
+        if (!sweep.inBudget()) return { reached, more: await leftUnreached() };
+        const rows = await sweep.read(boundOf(), sweep.page + 1);
+        const taken = rows.slice(0, sweep.page);
+        let last: string | null = null;
+        for (const row of taken) {
+            if (!sweep.inBudget()) break;
+            await sweep.handle(row);
+            reached++;
+            last = row.id;
+        }
+        if (last !== null) {
+            from = last;
+            await sweep.save(last);
+        }
+        // The budget ran out part-way through the page: the rest of it is still due.
+        if (taken.length > 0 && last !== taken[taken.length - 1].id) return { reached, more: true };
+        if (rows.length > sweep.page) continue;
+        if (wrapped) return { reached, more: false };
+        wrapped = true;
+        from = '';
+    }
+}

@@ -68,9 +68,18 @@ export const WorkspaceDeletionRepository = {
         return (await db.workspace.findFirst({ where: { id: workspaceId }, select: { slug: true } }))?.slug ?? null;
     },
 
-    /** Workspaces deleted at or before `cutoff`, oldest deletion first, at most `take` (the purge's discovery). Ids only. */
-    async listPurgeDue(db: Db, cutoff: Date, take: number): Promise<Array<{ id: string }>> {
-        return db.workspace.findMany({ where: { deletedAt: { lte: cutoff } }, orderBy: [{ deletedAt: 'asc' }, { id: 'asc' }], select: { id: true }, take });
+    /**
+     * Workspaces deleted at or before `cutoff`, in id order past `after` (and at or before `upTo`, on the sweep's wrap),
+     * at most `take` (the purge's discovery, A-65: `sweepRing`). Ids only. `workspaceIds` narrows it (tests).
+     */
+    async listPurgeDue(db: Db, cutoff: Date, bound: { after: string; upTo?: string; workspaceIds?: readonly string[] }, take: number): Promise<Array<{ id: string }>> {
+        const range = bound.upTo !== undefined ? { gt: bound.after, lte: bound.upTo } : { gt: bound.after };
+        return db.workspace.findMany({
+            where: { deletedAt: { lte: cutoff }, id: bound.workspaceIds ? { ...range, in: [...bound.workspaceIds] } : range },
+            orderBy: { id: 'asc' },
+            select: { id: true },
+            take,
+        });
     },
 
     /** Lock a workspace still due for purge to commit; what the purge needs of it, or null (restored, or gone). */

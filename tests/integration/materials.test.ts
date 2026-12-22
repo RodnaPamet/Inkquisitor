@@ -489,11 +489,11 @@ describe('the author’s data', () => {
         }
         const files = readAe2Zip(Buffer.concat(chunks), passphrase);
         const lines = (path: string) => files.get(path)!.toString('utf8').split('\n').filter((l) => l !== '');
-        expect(lines('books/001-the-weir/materials/answers.jsonl')).toHaveLength(before.answers);
-        const versions = lines('books/001-the-weir/materials/versions.jsonl').map((l) => JSON.parse(l));
+        expect(lines('books/001/materials/answers.jsonl')).toHaveLength(before.answers);
+        const versions = lines('books/001/materials/versions.jsonl').map((l) => JSON.parse(l));
         expect(versions).toHaveLength(before.versions);
         expect(versions[0].content.items[0].text).toBe('Wren must choose between her village and her brother.');
-        expect(lines('books/001-the-weir/materials/query-letter-variants.jsonl')[0]).toContain('Ada Lark');
+        expect(lines('books/001/materials/query-letter-variants.jsonl')[0]).toContain('Ada Lark');
         expect(lines(ROOT_FILES.authorBioAnswers.path)).toHaveLength(before.bioAnswers);
         expect(lines(ROOT_FILES.authorBioVersions.path)[0]).toContain('Maren Ilves maps rivers.');
 

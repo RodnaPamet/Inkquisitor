@@ -34,6 +34,19 @@ export const OF_LIVE_SCENE = { scene: LIVE } as const;
 const LIVE_PART = { deletedAt: null } as const satisfies Prisma.ManuscriptPartWhereInput;
 const LIVE_CHAPTER = { deletedAt: null } as const satisfies Prisma.ManuscriptChapterWhereInput;
 
+/** The manuscript purge's sweep bound (A-65, `sweepRing`): ids past `after`, at or before `upTo` on the wrap; `workspaceIds` narrows it (tests). */
+export interface PurgeBound {
+    after: string;
+    upTo?: string;
+    workspaceIds?: readonly string[];
+}
+function purgeBoundWhere(bound: PurgeBound) {
+    return {
+        id: bound.upTo !== undefined ? { gt: bound.after, lte: bound.upTo } : { gt: bound.after },
+        ...(bound.workspaceIds ? { workspaceId: { in: [...bound.workspaceIds] } } : {}),
+    };
+}
+
 const PART_SELECT = { id: true, manuscriptId: true, title: true, rank: true, updatedAt: true } as const satisfies Prisma.ManuscriptPartSelect;
 const CHAPTER_SELECT = { id: true, partId: true, title: true, rank: true, updatedAt: true } as const satisfies Prisma.ManuscriptChapterSelect;
 /** A scene as the outline shows it: no text, no note. */
@@ -244,9 +257,9 @@ export const ManuscriptPartRepository = {
         return (await db.manuscriptPart.updateMany({ where: { workspaceId, bookId, id: partId, deletedAt: { gt: since } }, data: { deletedAt: null, rank } })).count;
     },
 
-    /** Parts of EVERY workspace deleted at or before `cutoff` (the purge's discovery), oldest first, at most `take`. Ids only. */
-    async listPurgeDue(db: PrismaClient, cutoff: Date, take: number): Promise<Array<{ id: string; workspaceId: string; bookId: string }>> {
-        return db.manuscriptPart.findMany({ where: { deletedAt: { lte: cutoff } }, orderBy: [{ deletedAt: 'asc' }, { id: 'asc' }], select: { id: true, workspaceId: true, bookId: true }, take });
+    /** Parts of EVERY workspace deleted at or before `cutoff` (the purge's discovery), in id order past the bound (A-65: `sweepRing`), at most `take`. Ids only. */
+    async listPurgeDue(db: PrismaClient, cutoff: Date, bound: PurgeBound, take: number): Promise<Array<{ id: string; workspaceId: string; bookId: string }>> {
+        return db.manuscriptPart.findMany({ where: { deletedAt: { lte: cutoff }, ...purgeBoundWhere(bound) }, orderBy: { id: 'asc' }, select: { id: true, workspaceId: true, bookId: true }, take });
     },
 
     /** Delete, for good, a part deleted at or before `cutoff`, locked first: its chapters and scenes go by cascade. */
@@ -352,9 +365,9 @@ export const ManuscriptChapterRepository = {
         return (await db.manuscriptChapter.updateMany({ where: { workspaceId, bookId, id: chapterId, deletedAt: { gt: since }, deletedWith: null }, data: { deletedAt: null, rank } })).count;
     },
 
-    /** Chapters of EVERY workspace deleted ON THEIR OWN at or before `cutoff` (the purge's discovery), oldest first. Ids only. */
-    async listPurgeDue(db: PrismaClient, cutoff: Date, take: number): Promise<Array<{ id: string; workspaceId: string; bookId: string }>> {
-        return db.manuscriptChapter.findMany({ where: { deletedAt: { lte: cutoff }, deletedWith: null }, orderBy: [{ deletedAt: 'asc' }, { id: 'asc' }], select: { id: true, workspaceId: true, bookId: true }, take });
+    /** Chapters of EVERY workspace deleted ON THEIR OWN at or before `cutoff` (the purge's discovery), in id order past the bound (A-65). Ids only. */
+    async listPurgeDue(db: PrismaClient, cutoff: Date, bound: PurgeBound, take: number): Promise<Array<{ id: string; workspaceId: string; bookId: string }>> {
+        return db.manuscriptChapter.findMany({ where: { deletedAt: { lte: cutoff }, deletedWith: null, ...purgeBoundWhere(bound) }, orderBy: { id: 'asc' }, select: { id: true, workspaceId: true, bookId: true }, take });
     },
 
     /** Every chapter of a part, in any state (a purge's history sweep), at most `take`. Ids only. */
@@ -573,13 +586,13 @@ export const ManuscriptSceneRepository = {
 
     /**
      * Scenes of EVERY workspace deleted ON THEIR OWN at or before `cutoff` (the purge's discovery, outside row-level
-     * security under `scene-purge-discovery`), oldest deletion first, at most `take`. Ids only. A scene hidden by a
-     * chapter's or part's deletion goes with that chapter's or part's purge.
+     * security under `scene-purge-discovery`), in id order past the bound (A-65: `sweepRing`), at most `take`. Ids
+     * only. A scene hidden by a chapter's or part's deletion goes with that chapter's or part's purge.
      */
-    async listPurgeDue(db: PrismaClient, cutoff: Date, take: number): Promise<Array<{ id: string; workspaceId: string; bookId: string }>> {
+    async listPurgeDue(db: PrismaClient, cutoff: Date, bound: PurgeBound, take: number): Promise<Array<{ id: string; workspaceId: string; bookId: string }>> {
         return db.manuscriptScene.findMany({
-            where: { deletedAt: { lte: cutoff }, deletedWith: null },
-            orderBy: [{ deletedAt: 'asc' }, { id: 'asc' }],
+            where: { deletedAt: { lte: cutoff }, deletedWith: null, ...purgeBoundWhere(bound) },
+            orderBy: { id: 'asc' },
             select: { id: true, workspaceId: true, bookId: true },
             take,
         });

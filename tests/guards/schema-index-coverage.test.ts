@@ -198,6 +198,8 @@ const LIST_MODELS_INDEX_SUFFICIENT: Readonly<Record<string, string>> = {
         'a book’s current covers at a replacement or removal (A-60): `[workspaceId, bookId, createdAt]`, led by the workspace and the book, bounds the read to one book’s covers (one current, a few at most), and the ids read back after the delete are those few',
     AuditLog: 'the full export’s pages of one workspace’s trail in id order (5.H-a): `[workspaceId, createdAt]`, led by the workspace, bounds the read to that workspace; a page is 500 rows, read once a download',
     SceneNoteVersion: 'the full export’s pages of one book’s note versions in id order (5.H-a): `[workspaceId, bookId]` bounds the read to the book; read once a download',
+    ResearchCitation:
+        'the full export’s pages of one book’s citations in id order (A-64): led by the workspace, each joined to its finding through the finding’s unique `[workspaceId, runId, id]` (the citation’s own `[workspaceId, runId, findingId]`) to keep the book’s; at most four a finding, read once a download',
 };
 
 // ─── The checks (pure, so the negative controls can drive them) ─────

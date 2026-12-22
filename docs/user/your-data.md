@@ -60,6 +60,8 @@ Markdown), interviews, sources, research, and every version and decision you mad
 The archive is encrypted with AES-256 under a passphrase you choose when you download it. Choose one you will
 remember, at least 12 characters long: Inkquisitor never keeps it and cannot recover it. Any zip tool that reads
 AES-encrypted archives opens it, such as 7-Zip, WinZip, Keka or The Unarchiver. Inside, a README describes every file.
+The format encrypts what each file holds but not its name, so the names say nothing about your books: each book's
+folder is named by its number alone, and the README says which book it holds.
 
 ## Deleting your workspace
 
