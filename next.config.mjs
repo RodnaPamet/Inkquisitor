@@ -95,7 +95,9 @@ const UPLOAD_ROUTE_HEADERS = [
 
 /**
  * One dynamic segment of an upload route's path: a workspace slug or a record id. Letters, digits and hyphens only, so
- * a path matched here has one spelling: no `%`, `.`, `_` or `\` (src/proxy.ts excludes exactly the same paths).
+ * a path matched here has one spelling: no `%`, `.`, `_` or `\` (src/proxy.ts excludes exactly the same paths). The
+ * literal segments match only in their own case (`experimental.caseSensitiveRoutes` below), as the proxy's matcher
+ * and App Router's routes do: a case variant is the proxy's.
  */
 const UPLOAD_SEGMENT = '[0-9A-Za-z-]+';
 
@@ -123,6 +125,12 @@ const nextConfig = {
     poweredByHeader: false,
     experimental: {
         proxyClientMaxBodySize: PROXY_CLIENT_MAX_BODY_BYTES,
+        // `headers()` sources match with regard to case, as the proxy's matcher and the app's routes do (the review of
+        // owner decision 10). Without it every source matches any case, so an upload path's exclusion had to skip
+        // every case variant too, and `…/exports/Cover`, which App Router serves by the GET of `exports/[exportId]`,
+        // ran outside the proxy's read tier and gate. Next reads it only for custom routes (headers, redirects and
+        // rewrites); this file declares headers alone, so nothing else moves.
+        caseSensitiveRoutes: true,
     },
     webpack(config, { isServer }) {
         const split = config.optimization?.splitChunks;

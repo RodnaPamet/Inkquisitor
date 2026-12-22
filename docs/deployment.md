@@ -274,14 +274,26 @@ larger and the owner is asked to confirm the web's and the worker's. ClamAV's 21
 `next start`, Next copies the body of every request the proxy runs for that is not a GET, before the proxy or the route
 runs, and holds all of it until it has arrived. The routes that read a large body (a source upload, a research
 attachment, a manuscript import and its preview, a bible bundle or concept-note import, an export cover) are outside
-the proxy, so Next copies nothing of theirs: the route admits an upload, or refuses it, as soon as the request's head
-has arrived, before its first byte is read, and a refused upload's body is never gathered. Each of those routes keeps
-its own checks (the session and the membership in the database, of which the proxy's workspace gate was only a
-pre-filter; the permission; the cross-origin check; the mutation rate limit, which was always the route's) and
-supplies its own request id, and `next.config.mjs` gives its answers the security headers with a fixed policy. Every other route reads at most a 2 MiB JSON body, so Next's copy is
-now limited to 3 MiB (`experimental.proxyClientMaxBodySize`, where it was 21 MiB); what still sits outside the sum
-above is that copy, 3 MiB at most per request arriving at a path the proxy runs for, as many as the edge lets
-connect at once.
+the proxy, so Next copies nothing of theirs: each route checks the session, the membership and the permission as soon
+as the request's head has arrived, before its first byte is read, and a refused request's body is never gathered.
+Each of those routes keeps its own checks (the session and the membership in the database, of which the proxy's
+workspace gate was only a pre-filter; the permission; the cross-origin check; the mutation rate limit, which was
+always the route's) and supplies its own request id, and `next.config.mjs` gives its answers the security headers with
+a fixed policy, on exactly those paths in exactly their own case (`experimental.caseSensitiveRoutes`): a path spelt in
+another case is the proxy's, as `…/exports/Cover` must be, since the app serves it by the read of `exports/[exportId]`.
+Every other route reads at most a 2 MiB JSON body, so Next's copy is now limited to 3 MiB
+(`experimental.proxyClientMaxBodySize`, where it was 21 MiB).
+
+Three things still sit outside the sum above. The source uploads, the research attachments and the manuscript import
+are admitted (`withSourceUpload`) and counted in it; these are not:
+
+- Next's copy, 3 MiB at most per request arriving at a path the proxy runs for, as many as the edge lets connect at
+  once.
+- The bible bundle import (a body of up to 20 MiB read whole, then unpacked to at most 24 MiB of files) and the export
+  cover (a body of up to 10 MiB), which have no admission. Each is read only for a signed-in member holding the key
+  (`bible.edit`, `books.export`), after the database's membership check; how many at once is bounded only by the
+  memberships, the mutation tier (60 a minute per address and signed-in person) and the connections the edge passes.
+- The concept-note import, a JSON body of at most 2 MiB, read the same way.
 
 ### Deploying on the Mac Mini
 
@@ -632,7 +644,7 @@ recommendation is what 7.4 would choose. Answered on 2026-12-11 and no longer li
 `www` (a Cloudflare redirect rule; "The tunnel"). Answered on 2026-12-22: ClamAV's concurrent signature reload on the
 Mac Mini (off, through a mounted `clamd.conf`; owner decision 9, "Memory"), and bounding the uploads that arrive at
 once (the upload routes are outside the proxy, so Next no longer copies their bodies, and every other body it copies is
-held to 3 MiB; owner decision 10, "Memory").
+held to 3 MiB; owner decision 10, "Memory", which also names the bundle and cover imports, read without an admission).
 
 | Question | Options | Default now | Recommendation |
 | --- | --- | --- | --- |

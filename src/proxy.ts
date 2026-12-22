@@ -212,18 +212,23 @@ export async function proxy(req: NextRequest): Promise<NextResponse> {
  *   api/w/S/books/S/research/briefs/S/sources     api/w/S/books/S/import/bundle
  *   api/w/S/books/S/import/concept-note           api/w/S/books/S/exports/cover
  *
- * written below with each letter as `[xX]`: Next matches next.config.mjs's header sources without regard to case and
- * this matcher with regard to it, so a case-sensitive exclusion would leave `/API/w/…` stamped by both. A path is
- * skipped only when the raw path matches, which holds no `%` (Next runs the proxy when the raw OR the decoded path
- * matches the matcher, so every encoded, dot-segment or trailing-slash spelling still runs it), and Next sends `//` and
- * `\` to a redirect before either. What the proxy did for these paths, each route does for itself: the database's
- * membership check and the permission (`requirePermission` → `getWorkspaceCtx`: the gate here is only a pre-filter),
- * the upload's admission (`withSourceUpload`), the cross-origin check and the mutation tier (`withApiErrorHandling`,
- * which also supplies the `x-request-id`). Neither rate-limit tier the proxy charges applies to them: the auth tier is
+ * written below in exact lower case. This matcher is case-sensitive, and so are next.config.mjs's header sources since
+ * `experimental.caseSensitiveRoutes` (they used to match without regard to case, so this exclusion was once spelt with
+ * each letter as `[xX]`): a case variant of an upload path (`…/exports/Cover`) RUNS the proxy, which stamps it and
+ * charges its tiers. That matters because the app's routes are case-sensitive too: `…/exports/Cover` is not the cover
+ * route but its dynamic sibling, `exports/[exportId]`, a GET, which must keep the read tier and this gate (the review
+ * of owner decision 10 found the case-insensitive exclusion sending it there with neither). A path is skipped only
+ * when the raw path matches, which holds no `%` (Next runs the proxy when the raw OR the decoded path matches the
+ * matcher, so every encoded, dot-segment or trailing-slash spelling still runs it), and Next sends `//` and `\` to a
+ * redirect before either. What the proxy did for these paths, each route does for itself: the database's membership
+ * check and the permission (`requirePermission` → `getWorkspaceCtx`: the gate here is only a pre-filter), the upload's
+ * admission (`withSourceUpload`), the cross-origin check and the mutation tier (`withApiErrorHandling`, which also
+ * supplies the `x-request-id`). Neither rate-limit tier the proxy charges applies to them: the auth tier is
  * `/api/auth` only, and each holds only POST (and the cover's DELETE), the mutation tier, which the route charges; a
  * GET or HEAD there is Next's own 405. tests/unit/platform/proxy-matcher.test.ts finds the routes by what they call and
- * holds the partition, spellings included.
+ * holds the partition, spellings included, and that every path the proxy skips is served by its upload route or by no
+ * route at all (Next's own route matching, static before dynamic).
  */
 export const config = {
-    matcher: ['/((?!_next/static/.|_next/image$|[aA][pP][iI]/[wW]/[0-9A-Za-z-]+/(?:[sS][eE][rR][iI][eE][sS]/[sS][oO][uU][rR][cC][eE][sS]/[uU][pP][lL][oO][aA][dD]|[bB][oO][oO][kK][sS]/[0-9A-Za-z-]+/(?:[sS][oO][uU][rR][cC][eE][sS]/[uU][pP][lL][oO][aA][dD]|[mM][aA][nN][uU][sS][cC][rR][iI][pP][tT]/[iI][mM][pP][oO][rR][tT](?:/[pP][rR][eE][vV][iI][eE][wW])?|[rR][eE][sS][eE][aA][rR][cC][hH]/[bB][rR][iI][eE][fF][sS]/[0-9A-Za-z-]+/[sS][oO][uU][rR][cC][eE][sS]|[iI][mM][pP][oO][rR][tT]/(?:[bB][uU][nN][dD][lL][eE]|[cC][oO][nN][cC][eE][pP][tT]-[nN][oO][tT][eE])|[eE][xX][pP][oO][rR][tT][sS]/[cC][oO][vV][eE][rR]))$).*)'],
+    matcher: ['/((?!_next/static/.|_next/image$|api/w/[0-9A-Za-z-]+/(?:series/sources/upload|books/[0-9A-Za-z-]+/(?:sources/upload|manuscript/import(?:/preview)?|research/briefs/[0-9A-Za-z-]+/sources|import/(?:bundle|concept-note)|exports/cover))$).*)'],
 };

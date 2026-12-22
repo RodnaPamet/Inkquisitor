@@ -6,9 +6,9 @@
  * Both are read with Next's OWN code — the proxy's matcher through `getMiddlewareMatchers` +
  * `getMiddlewareRouteMatcher` (what the build writes to the middleware manifest and the server runs, against the
  * pathname OR its decoded form, as resolve-routes.js asks), the headers through the server's own `buildCustomRoute`,
- * which matches without regard to case, over next.config.mjs as Next loads it (`headers()` is called) — so what is
- * tested is what Next does with the strings, not a reading of them. tests/e2e/security-headers.spec.ts asks the same
- * paths of the production server.
+ * with the configuration's `caseSensitiveRoutes`, over next.config.mjs as Next loads it (`headers()` is called) — so
+ * what is tested is what Next does with the strings, not a reading of them. tests/e2e/security-headers.spec.ts asks
+ * the same paths of the production server.
  *
  * The matcher used to be `/((?!_next/static|_next/image).*)`, a bare prefix: `/_next/imagefoo`, `/_next/image_`,
  * `/_next/static-x` and `/_next/staticx/a` skipped the proxy and matched no header source, so the 404 page answered
@@ -18,6 +18,11 @@
  * bodies before they run. They are FOUND by what they call (tests/helpers/upload-routes.ts), never listed here: a new
  * route that reads a large body fails this suite until the matcher and the header sources both name it, and a path
  * they name that serves anything but such a route fails it too.
+ *
+ * WHICH ROUTE a skipped path reaches is held as well (the review of owner decision 10). The exclusion once skipped
+ * every case variant of an upload path, and App Router, whose segments match only in their own case, served
+ * `…/exports/Cover` by the GET of `exports/[exportId]`: a read outside the proxy's read tier and gate. So every path
+ * the proxy skips must be served, by Next's own route matching, by its upload route or by nothing.
  */
 jest.mock('next-auth/jwt', () => ({ getToken: jest.fn(async () => null) }));
 
@@ -30,6 +35,8 @@ import { REPO_ROOT } from '../../helpers/repo-files';
 import { UPLOAD_ROUTE_TEMPLATES } from '../../e2e/upload-paths';
 import {
     appRouteBodyReads,
+    appRouteResolver,
+    appTemplates,
     BODY_BOUNDS,
     headerSourcesFor,
     OWNER_NAMED_UPLOAD_ROUTES,
@@ -38,18 +45,22 @@ import {
     readsLargeBody,
     redirectedBeforeEither,
     samplePathOf,
+    sharedPathOf,
     uploadRouteFiles,
     urlTemplateOf,
 } from '../../helpers/upload-routes';
 
 const proxyRuns = proxyRunsFor(config.matcher);
 const configured = readNextConfig();
-const headerSources = headerSourcesFor(configured.headers);
+const headerSources = headerSourcesFor(configured);
+const templates = appTemplates();
+const routeOf = appRouteResolver(templates);
 const headersApply = (p: string) => headerSources(p).length > 0;
 
 const STATIC_SOURCES = ['/_next/static/:path+', '/_next/image'];
 const uploads = uploadRouteFiles();
-const uploadSamples = uploads.map((f) => samplePathOf(urlTemplateOf(f)));
+const uploadTemplates = uploads.map(urlTemplateOf);
+const uploadSamples = uploadTemplates.map(samplePathOf);
 
 /** The paths the review found (they reached neither), the assets, and their near neighbours. */
 const DOCUMENT_PATHS = [
@@ -70,14 +81,18 @@ const DOCUMENT_PATHS = [
 ];
 const STATIC_PATHS = ['/_next/static/chunks/main.js', '/_next/static/css/a.css', '/_next/static/x', '/_next/image'];
 
+/** A static asset's path in another case: neither the assets' nor the optimiser's (both case-sensitive), so the proxy's. */
+const STATIC_CASE_VARIANTS = ['/_NEXT/static/x', '/_next/STATIC/x', '/_next/Static/chunks/main.js', '/_next/IMAGE', '/_Next/image'];
+
 /** Answered by Next's own redirect before either runs (a 308 with neither's headers), for every path alike. */
 const REDIRECTED_PATHS = ['/_next/', '/login/', '//login', '/api/w/a/members/', '/\\login'];
 
 type Expected = 'skips the proxy' | 'runs the proxy' | 'is redirected first';
 
 /**
- * Spellings of an upload path a client could send, and what Next must do with each: only the canonical spelling, in
- * any case and with its dot segments resolved, skips the proxy.
+ * Spellings of an upload path a client could send, and what Next must do with each: only the canonical spelling, with
+ * its dot segments resolved, skips the proxy. A case variant runs it (the matcher, the header sources and the app's
+ * routes are all case-sensitive): App Router may serve it by another route (`…/exports/Cover` is `exports/[exportId]`).
  */
 function spellingsOf(sample: string): Array<[string, Expected]> {
     const segments = sample.split('/').filter(Boolean);
@@ -88,9 +103,9 @@ function spellingsOf(sample: string): Array<[string, Expected]> {
     const encodeFirstLetter = (s: string) => `%${s.charCodeAt(0).toString(16).toUpperCase()}${s.slice(1)}`;
     return [
         [sample, 'skips the proxy'],
-        [sample.toUpperCase(), 'skips the proxy'],
-        ...literalIndexes.map((i): [string, Expected] => [withSegment(i, segments[i].toUpperCase()), 'skips the proxy']),
-        ...literalIndexes.map((i): [string, Expected] => [withSegment(i, segments[i][0].toUpperCase() + segments[i].slice(1)), 'skips the proxy']),
+        [sample.toUpperCase(), 'runs the proxy'],
+        ...literalIndexes.map((i): [string, Expected] => [withSegment(i, segments[i].toUpperCase()), 'runs the proxy']),
+        ...literalIndexes.map((i): [string, Expected] => [withSegment(i, segments[i][0].toUpperCase() + segments[i].slice(1)), 'runs the proxy']),
         // Dot segments are resolved before matching: these ARE the canonical path.
         [`${parent}/x/../${segments[last]}`, 'skips the proxy'],
         [`${parent}/./${segments[last]}`, 'skips the proxy'],
@@ -130,6 +145,14 @@ describe('the proxy’s matcher and next.config.mjs’s headers partition every 
         expect([pathname, proxyRuns(pathname), headersApply(pathname)]).toEqual([pathname, false, true]);
     });
 
+    it('reads next.config.mjs’s header sources case-sensitively, as the matcher and the app’s routes are', () => {
+        expect(configured.caseSensitiveRoutes).toBe(true);
+    });
+
+    it.each(STATIC_CASE_VARIANTS)('%s, a static asset’s path in another case, is the proxy’s alone', (pathname) => {
+        expect([pathname, proxyRuns(pathname), headersApply(pathname)]).toEqual([pathname, true, false]);
+    });
+
     it('every route but the upload routes is the proxy’s, and no header source claims it', () => {
         const others = routeHandlerFiles().filter((f) => /^src\/app\/.*\/route\.ts$/.test(f) && !uploads.includes(f));
         expect(others.length).toBeGreaterThan(50);
@@ -155,9 +178,69 @@ describe('the proxy’s matcher and next.config.mjs’s headers partition every 
     });
 
     it('every probed path that is not redirected is stamped by exactly one of the two', () => {
-        const probed = [...DOCUMENT_PATHS, ...STATIC_PATHS, ...uploadSamples.flatMap((s) => spellingsOf(s).map(([p]) => p))].filter((p) => !redirectedBeforeEither(p));
+        const probed = [...DOCUMENT_PATHS, ...STATIC_PATHS, ...STATIC_CASE_VARIANTS, ...uploadSamples.flatMap((s) => spellingsOf(s).map(([p]) => p))].filter((p) => !redirectedBeforeEither(p));
         expect(probed.length).toBeGreaterThan(200);
         expect(probed.filter((p) => proxyRuns(p) === headersApply(p))).toEqual([]);
+    });
+});
+
+describe('every path the proxy skips is served by its upload route or by no route (the review of owner decision 10)', () => {
+    const exportsCover = samplePathOf('/api/w/[workspaceSlug]/books/[bookId]/exports/cover');
+
+    it('resolves like next start: an upload route’s own path is that route, and a case variant of the cover’s is the GET of exports/[exportId]', () => {
+        for (const [template, sample] of uploadTemplates.map((t, i) => [t, uploadSamples[i]] as const)) expect([sample, routeOf(sample)]).toEqual([sample, template]);
+        // The static segment wins over its dynamic sibling, in its own case only (`getSortedRoutes`, case-sensitive regexes).
+        expect(routeOf(exportsCover)).toBe('/api/w/[workspaceSlug]/books/[bookId]/exports/cover');
+        for (const variant of ['Cover', 'COVER', 'cOVER']) {
+            const p = exportsCover.replace(/cover$/, variant);
+            expect([p, routeOf(p)]).toEqual([p, '/api/w/[workspaceSlug]/books/[bookId]/exports/[exportId]']);
+        }
+        expect(templates).toContain('/api/w/[workspaceSlug]/books/[bookId]/exports/[exportId]');
+    });
+
+    it('sends GET …/exports/Cover through the proxy (its read tier and workspace gate), stamped by the proxy alone', () => {
+        for (const variant of ['Cover', 'COVER', 'cOVER', 'coveR']) {
+            const p = exportsCover.replace(/cover$/, variant);
+            expect([p, proxyRuns(p), headersApply(p)]).toEqual([p, true, false]);
+        }
+    });
+
+    it('serves every spelling of an upload path that skips the proxy by that upload route, or by no route', () => {
+        const wrong: Array<[string, string | null]> = [];
+        for (const [template, sample] of uploadTemplates.map((t, i) => [t, uploadSamples[i]] as const)) {
+            for (const [spelling] of spellingsOf(sample)) {
+                if (redirectedBeforeEither(spelling) || proxyRuns(spelling)) continue;
+                const served = routeOf(spelling);
+                if (served !== template && served !== null) wrong.push([spelling, served]);
+            }
+        }
+        expect(wrong).toEqual([]);
+    });
+
+    it('serves every path the proxy skips that another route could also match by the upload route itself (Next’s order: static before dynamic)', () => {
+        // For each upload route and each other template, a path in both sets if there is one: whichever Next prefers
+        // for that path is the winner for every path the two share, so the witness decides.
+        const wrong: Array<[string, string, string | null]> = [];
+        const shared: string[] = [];
+        for (const upload of uploadTemplates) {
+            for (const other of templates) {
+                if (other === upload) continue;
+                const witness = sharedPathOf(upload, other);
+                if (witness === null) continue;
+                shared.push(`${upload} ~ ${other}`);
+                if (proxyRuns(witness)) continue;
+                const served = routeOf(witness);
+                if (served !== upload) wrong.push([upload, witness, served]);
+            }
+        }
+        // The cover and its dynamic sibling share `…/exports/cover`; App Router serves it by the cover route.
+        expect(shared).toContain('/api/w/[workspaceSlug]/books/[bookId]/exports/cover ~ /api/w/[workspaceSlug]/books/[bookId]/exports/[exportId]');
+        expect(wrong).toEqual([]);
+    });
+
+    it('skips the proxy for no route or page but the upload routes', () => {
+        const wrong = templates.filter((t) => !uploadTemplates.includes(t)).map(samplePathOf).filter((p) => !proxyRuns(p));
+        expect(wrong).toEqual([]);
     });
 });
 

@@ -28,12 +28,20 @@
  * fit that does not exist (the review's finding against the first version of this budget, which counted the workers
  * and the heap only).
  *
- * WHAT IT DOES NOT COUNT (the second round; owner decision 10). Next 16 gathers the body of every non-GET request its
- * proxy runs for before any of this code runs, and holds it until the request ends. The upload routes are outside the
- * proxy's matcher (src/proxy.ts), so no upload is held before its admission, and a refused one is never read. Every
- * other path's body is still gathered, at most `experimental.proxyClientMaxBodySize` (3 MiB, next.config.mjs: every
- * such route reads at most 2 MiB) each, whatever the application does, and how many may arrive at once is bounded only
- * by the connections the edge passes (Caddy on the VM, Cloudflare's tunnel on the Mac Mini): that is outside the sum,
+ * WHAT IT DOES NOT COUNT (the second round; owner decision 10, and its review). Next 16 gathers the body of every
+ * non-GET request its proxy runs for before any of this code runs, and holds it until the request ends. The upload
+ * routes are outside the proxy's matcher (src/proxy.ts), so no source upload (`withSourceUpload`: a source, a research
+ * attachment, a manuscript import) is held before its admission, and a refused one is never read. Outside the sum:
+ *
+ *   - every other path's body, still gathered, at most `experimental.proxyClientMaxBodySize` (3 MiB, next.config.mjs:
+ *     every such route reads at most 2 MiB) each, whatever the application does, as many at once as the connections
+ *     the edge passes (Caddy on the VM, Cloudflare's tunnel on the Mac Mini);
+ *   - the upload routes with no admission: the bible bundle import (up to `BUNDLE_UPLOAD_MAX_BYTES`, 20 MiB, read
+ *     whole and then unpacked to at most 24 MiB of files), the export cover (up to `COVER_MAX_BYTES`, 10 MiB) and the
+ *     concept-note import (a 2 MiB JSON body). Each is read only for a signed-in member holding its key, after the
+ *     database's membership check, so how many arrive at once is bounded by the memberships, the mutation tier and
+ *     the connections, never by this sum;
+ *
  * as docs/deployment.md, "Memory", says.
  *
  * The launch checklist's `web-memory` gate judges it from the compose files AS COMMITTED (`repo-facts.ts`); the readers'

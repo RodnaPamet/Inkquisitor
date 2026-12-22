@@ -25,8 +25,19 @@ import { config as proxyConfig } from '@/proxy';
 import { readBoundedBytes } from '@/lib/http/bounded-body';
 import { JSON_BODY_MAX_BYTES } from '@/lib/http/json-body';
 import { SOURCE_UPLOAD_MAX_BYTES } from '@/lib/sources/vocabulary';
-import { REPO_ROOT, repoRelativeFiles } from '../../helpers/repo-files';
-import { appRouteBodyReads, BODY_BOUNDS, proxyRunsFor, readNextConfig, readsLargeBody, samplePathOf, urlTemplateOf } from '../../helpers/upload-routes';
+import { REPO_ROOT } from '../../helpers/repo-files';
+import {
+    appRouteBodyReads,
+    BODY_BOUNDS,
+    bodyReaderSites,
+    largeBodyReadProblems,
+    proxyRunsFor,
+    readNextConfig,
+    readsLargeBody,
+    samplePathOf,
+    urlTemplateOf,
+    type BodyReaderSite,
+} from '../../helpers/upload-routes';
 
 // Next's own clone, as `runMiddleware` uses it (CommonJS, from the installed build).
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -162,17 +173,12 @@ describe('the proxy’s copy of a request body (the A-40 review’s second round
     it('is configured past every bound a route the proxy runs for reads, by more than a socket read, and within the edge’s limit; every larger bound is an upload route’s, outside the proxy', () => {
         expect(typeof configuredLimit).toBe('number');
         const limit = configuredLimit as number;
-        // Every bound handed to readBoundedBytes anywhere is weighed (tests/helpers/upload-routes.ts names it).
-        const named = new Set<string>();
-        for (const file of repoRelativeFiles().filter((f) => f.startsWith('src/') && f.endsWith('.ts'))) {
-            const src = readFileSync(path.join(REPO_ROOT, file), 'utf8');
-            for (const m of src.matchAll(/\breadBoundedBytes\(\s*req\s*,\s*([^)]*)\)/g)) {
-                const constants = m[1].match(/\b[A-Z][A-Z0-9_]+\b/g) ?? [];
-                expect([file, m[1], constants.length > 0]).toEqual([file, m[1], true]);
-                for (const c of constants) named.add(c);
-            }
-        }
-        expect([...named].filter((c) => !(c in BODY_BOUNDS))).toEqual([]);
+        // Every bound handed to readBoundedBytes anywhere is weighed (tests/helpers/upload-routes.ts names it), and a
+        // bound past a JSON body's is read only by an upload route or the upload admission (the review of owner
+        // decision 10: a helper reading an upload for a route behind the proxy would have its body copied and cut).
+        const sites = bodyReaderSites();
+        expect(sites.filter((s) => s.kind === 'call' && s.reader === 'readBoundedBytes').length).toBeGreaterThanOrEqual(6);
+        expect(largeBodyReadProblems(sites)).toEqual([]);
 
         const reads = appRouteBodyReads();
         const proxied = reads.filter((r) => proxyRuns(samplePathOf(urlTemplateOf(r.file))));
@@ -185,6 +191,40 @@ describe('the proxy’s copy of a request body (the A-40 review’s second round
         expect(limit).toBeLessThanOrEqual(caddyMaxBytes());
         // Below every upload's bound: had an upload route stayed behind the proxy, its uploads would be cut.
         expect(limit).toBeLessThan(SOURCE_UPLOAD_MAX_BYTES);
+    });
+
+    it('refuses a large-body read anywhere but an upload route or the upload admission, and a use it cannot follow', () => {
+        const site = (file: string, reader: string, kind: BodyReaderSite['kind'], bounds: string[] = []): BodyReaderSite => ({ file, line: 1, reader, kind, bounds });
+        const route = 'src/app/api/w/[workspaceSlug]/books/[bookId]/archive/route.ts';
+        const upload = 'src/app/api/w/[workspaceSlug]/books/[bookId]/import/bundle/route.ts';
+        // A helper reading an upload for a route that calls only the helper (the reviewer's `readArchive(req)`).
+        expect(largeBodyReadProblems([site('src/lib/bible/read-archive.ts', 'readBoundedBytes', 'call', ['SOURCE_UPLOAD_MAX_BYTES'])], [upload])).toEqual([
+            "src/lib/bible/read-archive.ts:1 readBoundedBytes: a bound past a JSON body's outside an upload route and the upload admission",
+        ]);
+        // The admission called from a helper, so the route calling the helper is not found as an upload route.
+        expect(largeBodyReadProblems([site('src/lib/bible/read-archive.ts', 'withSourceUpload', 'call')], [upload])).toEqual(['src/lib/bible/read-archive.ts:1 withSourceUpload: called outside a route file']);
+        // An alias, a re-export or the reader handed on as a value.
+        expect(largeBodyReadProblems([site(route, 'readBoundedBytes', 'other')], [upload])).toEqual([`${route}:1 readBoundedBytes: a use the scan cannot follow (alias, re-export or value)`]);
+        // A bound no constant names, or one nobody weighed.
+        expect(largeBodyReadProblems([site(upload, 'readBoundedBytes', 'call', [])], [upload])).toEqual([`${upload}:1 readBoundedBytes: a bound no constant names`]);
+        expect(largeBodyReadProblems([site(route, 'readBoundedBytes', 'call', ['ARCHIVE_MAX_BYTES'])], [upload])).toEqual([
+            `${route}:1 readBoundedBytes: ARCHIVE_MAX_BYTES is not weighed in BODY_BOUNDS`,
+            // Unweighed is read as unbounded: past a JSON body's, so a route behind the proxy may not read it.
+            `${route}:1 readBoundedBytes: a bound past a JSON body's outside an upload route and the upload admission`,
+        ]);
+        // What is allowed: an upload route's own large read, the admission's, a JSON read anywhere, a route's admission call.
+        expect(
+            largeBodyReadProblems(
+                [
+                    site(upload, 'readBoundedBytes', 'call', ['BUNDLE_UPLOAD_MAX_BYTES']),
+                    site('src/lib/sources/upload-admission.ts', 'readBoundedBytes', 'call', ['SOURCE_UPLOAD_MAX_BYTES']),
+                    site('src/lib/http/json-body.ts', 'readBoundedBytes', 'call', ['JSON_BODY_MAX_BYTES']),
+                    site('src/app/api/w/[workspaceSlug]/series/sources/upload/route.ts', 'withSourceUpload', 'call'),
+                    site(route, 'readBoundedBytes', 'import'),
+                ],
+                [upload],
+            ),
+        ).toEqual([]);
     });
 
     it('does not copy an upload route’s body: the route runs, and can refuse, before the body has arrived', async () => {

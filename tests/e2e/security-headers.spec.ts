@@ -103,13 +103,27 @@ test('every upload route answers with the headers and its own policy, though the
         const read = await request.get(path, { maxRedirects: 0 });
         expect([path, read.status()]).toEqual([path, 405]);
         expectHeaders(read, 'upload', `${path} (GET)`);
-        // Spelt in another case it is still no route of the proxy's (and no route at all): the same headers.
+        // Spelt in another case it is the proxy's, as every path but the canonical one is (the matcher, the header
+        // sources and the app's routes are all case-sensitive): its policy, with a nonce.
         const shouted = await request.post(path.toUpperCase(), { data: Buffer.from('x') });
-        expectHeaders(shouted, 'upload', `${path.toUpperCase()} (POST)`);
+        expectHeaders(shouted, 'document', `${path.toUpperCase()} (POST)`);
     }
     // A spelling the matcher does not skip (an encoded letter) is the proxy's: its policy, with a nonce.
     const encoded = uploadPathOf(UPLOAD_ROUTE_TEMPLATES[0], { workspaceSlug: 'somebody' }).replace(/cover$/, '%63over');
     expectHeaders(await request.post(encoded, { data: Buffer.from('x') }), 'document', `${encoded} (POST)`);
+});
+
+test('a case variant of the cover’s path is the GET of exports/[exportId], and the proxy runs for it (the review of owner decision 10)', async ({ request }) => {
+    // App Router serves `…/exports/Cover` by its dynamic sibling, a read: it must keep the proxy's read tier and its
+    // workspace gate. Signed out, the proxy's gate answers it (401, the proxy's policy); outside the proxy it was the
+    // route's own 401 under the upload routes' policy.
+    const cover = uploadPathOf('/api/w/[workspaceSlug]/books/[bookId]/exports/cover', { workspaceSlug: 'somebody' });
+    for (const variant of ['Cover', 'COVER', 'cOVER']) {
+        const p = cover.replace(/cover$/, variant);
+        const res = await request.get(p, { maxRedirects: 0 });
+        expect([p, res.status()]).toEqual([p, 401]);
+        expectHeaders(res, 'document', `${p} (GET, signed out)`);
+    }
 });
 
 test('the neighbours of the static paths are the proxy’s: the 404 page with a policy, never with none', async ({ request }) => {

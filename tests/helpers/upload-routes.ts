@@ -15,6 +15,7 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import * as path from 'node:path';
+import * as ts from 'typescript';
 import { APPLE_RELAY_BODY_MAX_BYTES } from '@/lib/auth/apple-form-post-relay';
 import { AUTH_POST_BODY_MAX_BYTES } from '@/lib/auth/credential-post';
 import { BUNDLE_UPLOAD_MAX_BYTES } from '@/lib/bible/transfer-limits';
@@ -23,7 +24,7 @@ import { JSON_BODY_MAX_BYTES } from '@/lib/http/json-body';
 import { SOURCE_UPLOAD_MAX_BYTES } from '@/lib/sources/vocabulary';
 import { STRIPE_WEBHOOK_MAX_BYTES } from '@/app-layer/usecases/stripe-webhook';
 import { routeHandlerFiles } from './api-routes';
-import { REPO_ROOT } from './repo-files';
+import { REPO_ROOT, repoRelativeFiles } from './repo-files';
 
 /** Every bound a route reads a body to, by the constant it is handed under (the upload admission's is the bound). */
 export const BODY_BOUNDS: Readonly<Record<string, number>> = {
@@ -87,10 +88,23 @@ export function uploadRouteFiles(): string[] {
     return appRouteBodyReads().filter(readsLargeBody).map((r) => r.file);
 }
 
-/** `src/app/api/w/[workspaceSlug]/x/route.ts` → `/api/w/[workspaceSlug]/x` (route groups dropped). */
+/**
+ * `src/app/api/w/[workspaceSlug]/x/route.ts` → `/api/w/[workspaceSlug]/x`, and a page's file likewise (route groups
+ * dropped; the root page is `/`).
+ */
 export function urlTemplateOf(file: string): string {
-    const segments = file.replace(/^src\/app\//, '').replace(/\/route\.ts$/, '').split('/');
-    return '/' + segments.filter((s) => !/^\(.*\)$/.test(s)).join('/');
+    const segments = file
+        .replace(/^src\/app\/?/, '')
+        .replace(/(?:^|\/)(?:route\.ts|page\.tsx)$/, '')
+        .split('/')
+        .filter((s) => s !== '' && !/^\(.*\)$/.test(s));
+    return '/' + segments.join('/');
+}
+
+/** Every App Router template a request can be routed to: each route handler's and each page's. */
+export function appTemplates(): string[] {
+    const files = repoRelativeFiles().filter((f) => /^src\/app\/(?:.*\/)?(?:route\.ts|page\.tsx)$/.test(f));
+    return [...new Set(files.map(urlTemplateOf))].sort();
 }
 
 /** A realistic path for a template: a provisioned workspace slug, cuid-shaped ids, a two-segment catch-all. */
@@ -104,6 +118,82 @@ export function samplePathOf(template: string): string {
             return s;
         })
         .join('/');
+}
+
+// ─── Where a large body may be read ──────────────────────────────────────────
+
+/**
+ * The one file besides an upload route that may read a body past a JSON body's bound: the upload admission, whose
+ * callers are found by `withSourceUpload` (and so are upload routes, outside the proxy).
+ */
+export const UPLOAD_ADMISSION_FILE = 'src/lib/sources/upload-admission.ts';
+
+/** The body readers whose callers decide whether a route is an upload route, each in the file that defines it. */
+const BODY_READERS: Readonly<Record<string, string>> = {
+    readBoundedBytes: 'src/lib/http/bounded-body.ts',
+    withSourceUpload: UPLOAD_ADMISSION_FILE,
+};
+
+export interface BodyReaderSite {
+    file: string;
+    line: number;
+    reader: string;
+    /** What the site is: an import, the definition, a call, or anything else (a use the scan cannot follow). */
+    kind: 'import' | 'definition' | 'call' | 'other';
+    /** For a `readBoundedBytes` call: the bound constants its second argument names. */
+    bounds: string[];
+}
+
+/** Every reference to a body reader in a source file under src/, read from the syntax tree (comments are not code). */
+export function bodyReaderSites(): BodyReaderSite[] {
+    const sites: BodyReaderSite[] = [];
+    for (const file of repoRelativeFiles().filter((f) => f.startsWith('src/') && /\.(?:ts|tsx|mts|cts)$/.test(f))) {
+        const text = readFileSync(path.join(REPO_ROOT, file), 'utf8');
+        if (!Object.keys(BODY_READERS).some((r) => text.includes(r))) continue;
+        const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, file.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+        const visit = (node: ts.Node): void => {
+            if (ts.isIdentifier(node) && node.text in BODY_READERS) {
+                const reader = node.text;
+                const parent = node.parent;
+                const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
+                let kind: BodyReaderSite['kind'] = 'other';
+                let bounds: string[] = [];
+                if (ts.isImportSpecifier(parent) && parent.propertyName === undefined && parent.name === node && !parent.isTypeOnly) kind = 'import';
+                else if (ts.isFunctionDeclaration(parent) && parent.name === node && file === BODY_READERS[reader]) kind = 'definition';
+                else if (ts.isCallExpression(parent) && parent.expression === node) {
+                    kind = 'call';
+                    if (reader === 'readBoundedBytes') bounds = parent.arguments[1] ? [...new Set(parent.arguments[1].getText(sf).match(/\b[A-Z][A-Z0-9_]+\b/g) ?? [])] : [];
+                }
+                sites.push({ file, line, reader, kind, bounds });
+            }
+            ts.forEachChild(node, visit);
+        };
+        visit(sf);
+    }
+    return sites;
+}
+
+/**
+ * The body-reader sites that would read a large body behind the proxy, or that the scan cannot follow, each named: a
+ * `readBoundedBytes` call to a bound past a JSON body's anywhere but an upload route or the upload admission, a
+ * `withSourceUpload` call anywhere but a route file (which it makes an upload route), a bound no constant names or
+ * that `BODY_BOUNDS` does not weigh, and any use that is not an import, the definition or a direct call (an alias, a
+ * re-export, the reader passed as a value: a helper reading for a route the scan would not see).
+ */
+export function largeBodyReadProblems(sites: readonly BodyReaderSite[] = bodyReaderSites(), uploadFiles: readonly string[] = uploadRouteFiles()): string[] {
+    const problems: string[] = [];
+    for (const site of sites) {
+        const at = `${site.file}:${site.line} ${site.reader}`;
+        if (site.kind === 'other') problems.push(`${at}: a use the scan cannot follow (alias, re-export or value)`);
+        if (site.kind !== 'call') continue;
+        if (site.reader === 'withSourceUpload' && !/^src\/app\/(?:.*\/)?route\.ts$/.test(site.file)) problems.push(`${at}: called outside a route file`);
+        if (site.reader !== 'readBoundedBytes') continue;
+        if (site.bounds.length === 0) problems.push(`${at}: a bound no constant names`);
+        for (const b of site.bounds.filter((x) => !(x in BODY_BOUNDS))) problems.push(`${at}: ${b} is not weighed in BODY_BOUNDS`);
+        const large = site.bounds.some((b) => (BODY_BOUNDS[b] ?? Infinity) > JSON_BODY_MAX_BYTES);
+        if (large && site.file !== UPLOAD_ADMISSION_FILE && !uploadFiles.includes(site.file)) problems.push(`${at}: a bound past a JSON body's outside an upload route and the upload admission`);
+    }
+    return problems;
 }
 
 // ─── Next's own reading ──────────────────────────────────────────────────────
@@ -121,6 +211,100 @@ const { getMiddlewareRouteMatcher } = require('next/dist/shared/lib/router/utils
 const { buildCustomRoute } = require('next/dist/server/lib/router-utils/filesystem') as {
     buildCustomRoute: (type: 'header', item: { source: string; headers: unknown[] }, basePath: string, caseSensitive?: boolean) => { match: (pathname: string) => unknown };
 };
+
+// App Router's own route ordering and matching (filesystem.js: `sortDynamicRoutes`, `buildFilesystemDynamicRoute`).
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { getSortedRoutes, isDynamicRoute } = require('next/dist/shared/lib/router/utils') as {
+    getSortedRoutes: (routes: string[]) => string[];
+    isDynamicRoute: (route: string) => boolean;
+};
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { getNamedRouteRegex } = require('next/dist/shared/lib/router/utils/route-regex') as {
+    getNamedRouteRegex: (route: string, options: { prefixRouteKeys: boolean; includePrefix: boolean; includeSuffix: boolean }) => unknown;
+};
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { getRouteMatcher } = require('next/dist/shared/lib/router/utils/route-matcher') as {
+    getRouteMatcher: (regex: unknown) => (pathname: string) => false | Record<string, unknown>;
+};
+
+/**
+ * The template App Router serves `rawPath` by, or null for none, as `next start` resolves it (resolve-routes.js's
+ * `checkTrue`): a template equal to the pathname (or its decoded form) first, then the dynamic templates in Next's own
+ * order (static segments before dynamic ones, `getSortedRoutes`), the first whose regex matches. Every segment matches
+ * only in its own case.
+ */
+export function appRouteResolver(templates: readonly string[]): (rawPath: string) => string | null {
+    const exact = new Set(templates);
+    const dynamic = getSortedRoutes(templates.filter((t) => isDynamicRoute(t))).map((page) => ({
+        page,
+        match: getRouteMatcher(getNamedRouteRegex(page, { prefixRouteKeys: true, includePrefix: true, includeSuffix: true })),
+    }));
+    return (rawPath) => {
+        const pathname = nextPathname(rawPath);
+        let decoded = pathname;
+        try {
+            decoded = decodeURIComponent(pathname);
+        } catch {
+            /* matched undecoded alone */
+        }
+        if (exact.has(pathname)) return pathname;
+        if (exact.has(decoded)) return decoded;
+        for (const route of dynamic) if (route.match(pathname) !== false) return route.page;
+        return null;
+    };
+}
+
+/** One dynamic segment of a path the proxy skips: the matcher's (and next.config.mjs's) `[0-9A-Za-z-]+`. */
+export const SKIPPED_SEGMENT = /^[0-9A-Za-z-]+$/;
+
+type TemplateSegment = { kind: 'literal'; value: string } | { kind: 'dynamic' } | { kind: 'catch-all'; optional: boolean };
+
+function segmentsOf(template: string): TemplateSegment[] {
+    return template
+        .split('/')
+        .filter(Boolean)
+        .map((s): TemplateSegment => {
+            if (/^\[\[\.\.\..+\]\]$/.test(s)) return { kind: 'catch-all', optional: true };
+            if (/^\[\.\.\..+\]$/.test(s)) return { kind: 'catch-all', optional: false };
+            if (/^\[.+\]$/.test(s)) return { kind: 'dynamic' };
+            return { kind: 'literal', value: s };
+        });
+}
+
+/**
+ * A path the proxy skips for `upload` (an upload route's template: each literal segment as written, each dynamic one
+ * `[0-9A-Za-z-]+`) that `other` (any template) also matches, or null when no path matches both. Every path in the
+ * upload route's set matches its own regex, so one that App Router serves by another template is served by a template
+ * whose set meets the upload route's; this is that meeting's witness, and resolving it says which of the two wins.
+ */
+export function sharedPathOf(upload: string, other: string): string | null {
+    const u = segmentsOf(upload);
+    const o = segmentsOf(other);
+    if (u.some((s) => s.kind === 'catch-all')) throw new Error(`an upload route is a catch-all: ${upload}`);
+    const sample = 'cm4zq0k3t0000x8y2v7w1abcd';
+    const witness: string[] = [];
+    for (let i = 0; i < u.length; i++) {
+        const os = o[i];
+        const us = u[i];
+        if (os === undefined) return null;
+        if (os.kind === 'catch-all') {
+            // The rest of the upload route's path is the catch-all's: its own literals, a sample for each dynamic one.
+            for (const rest of u.slice(i)) witness.push(rest.kind === 'literal' ? rest.value : sample);
+            return '/' + witness.join('/');
+        }
+        if (us.kind === 'literal' && os.kind === 'literal') {
+            if (us.value !== os.value) return null;
+            witness.push(us.value);
+        } else if (us.kind === 'literal') witness.push(us.value);
+        else if (os.kind === 'literal') {
+            if (!SKIPPED_SEGMENT.test(os.value)) return null;
+            witness.push(os.value);
+        } else witness.push(sample);
+    }
+    // The other template is longer: only an optional catch-all right after the shared part matches the same path.
+    if (o.length > u.length && !(o.length === u.length + 1 && o[u.length].kind === 'catch-all' && (o[u.length] as { optional: boolean }).optional)) return null;
+    return '/' + witness.join('/');
+}
 
 /**
  * The pathname Next matches a request by: the request target parsed as a URL (`parseUrl`, which resolves `.` and `..`
@@ -165,20 +349,25 @@ export interface ConfiguredHeaders {
 export interface NextConfigReading {
     headers: ConfiguredHeaders[];
     proxyClientMaxBodySize: number | undefined;
+    /** `experimental.caseSensitiveRoutes`: whether the header sources match only in their own case. */
+    caseSensitiveRoutes: boolean;
 }
 
-/** next.config.mjs as Next loads it (an ESM file Jest cannot import): its `headers()` and its body limit. */
+/** next.config.mjs as Next loads it (an ESM file Jest cannot import): its `headers()`, its body limit and its case rule. */
 export function readNextConfig(nodeEnv: 'production' | 'test' = 'test'): NextConfigReading {
     const script =
-        "const c = (await import('./next.config.mjs')).default; process.stdout.write(JSON.stringify({ headers: await c.headers(), proxyClientMaxBodySize: c.experimental?.proxyClientMaxBodySize }));";
+        "const c = (await import('./next.config.mjs')).default; process.stdout.write(JSON.stringify({ headers: await c.headers(), proxyClientMaxBodySize: c.experimental?.proxyClientMaxBodySize, caseSensitiveRoutes: c.experimental?.caseSensitiveRoutes === true }));";
     const run = spawnSync(process.execPath, ['--input-type=module', '-e', script], { cwd: REPO_ROOT, env: { ...process.env, NODE_ENV: nodeEnv }, encoding: 'utf8' });
     if (run.status !== 0) throw new Error(`next.config.mjs did not load: ${run.stderr}`);
     return JSON.parse(run.stdout) as NextConfigReading;
 }
 
-/** Which header sources apply to `rawPath`, as Next's server matches them (against the parsed pathname, any case). */
-export function headerSourcesFor(headers: readonly ConfiguredHeaders[]): (rawPath: string) => string[] {
-    const routes = headers.map((h) => ({ source: h.source, match: buildCustomRoute('header', { source: h.source, headers: [] }, '', undefined).match }));
+/**
+ * Which header sources apply to `rawPath`, as Next's server matches them: against the parsed pathname, in any case
+ * unless the configuration's `caseSensitiveRoutes` says otherwise (`filesystem.js` passes it to `buildCustomRoute`).
+ */
+export function headerSourcesFor(configured: Pick<NextConfigReading, 'headers' | 'caseSensitiveRoutes'>): (rawPath: string) => string[] {
+    const routes = configured.headers.map((h) => ({ source: h.source, match: buildCustomRoute('header', { source: h.source, headers: [] }, '', configured.caseSensitiveRoutes).match }));
     return (rawPath) => {
         if (redirectedBeforeEither(rawPath)) return [];
         const pathname = nextPathname(rawPath);
