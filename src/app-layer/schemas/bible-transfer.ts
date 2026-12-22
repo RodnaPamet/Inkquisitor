@@ -96,9 +96,10 @@ export const BIBLE_PDF_MAX_STORED_BYTES = Math.ceil((BIBLE_PDF_MAX_LAID_OUT_CHAR
  * `src/lib/bible/build-gate.ts`): 256 KiB, about 40 elements with a full template each. The build gate bounds the heap
  * a large build holds, and it is first come, first served across workspaces, so one account looping downloads of a
  * slow bible kept every other workspace's downloads refused, a bible of a few entries the same as one of thousands. A
- * bible at most this size holds a few megabytes as its bundle's files, so it is built under its export slot alone
- * (`stream-capacity.ts`, which bounds how many run at once), measured before anything is decrypted and again in the
- * read: one that grew past it in between waits for the build like any large one.
+ * bible within this and `BIBLE_BUILD_UNGATED_MAX_RELATIONS` holds at most about 3 MB of heap as its bundle is built
+ * (measured live, after a collection at every slice, 2026-12-22: 1 to 3 MB for 40 elements of 6,000 characters or
+ * 2,000 elements, each with 2,000 relations), so it is built under its export slot alone (`stream-capacity.ts`, which
+ * bounds how many run at once), measured by its read before anything is decrypted; one past it waits for the build.
  */
 export const BIBLE_BUILD_UNGATED_MAX_STORED_BYTES = 256 * 1024;
 /**
@@ -109,12 +110,17 @@ export const BIBLE_BUILD_UNGATED_MAX_STORED_BYTES = 256 * 1024;
  */
 export const BIBLE_BUILD_UNGATED_MAX_RELATIONS = 2_000;
 /**
- * The pages a bible PDF built without the bible build holds at most (audit A-58, third round): one hundred, at most
- * about 22 MB of heap (`BIBLE_PDF_MAX_PAGES` has the measure). A PDF's pages are not bounded by its stored bytes (a
- * summary of one-character lines is a page every 47 lines), so a small bible whose PDF passes this is laid out again
- * under the bible build, as a large one is.
+ * The pages a bible PDF built without the bible build holds at most (audit A-58, third round): twenty. Measured live,
+ * after a collection at every page (2026-12-22, warm): a render holds about 6.7 MB before its first page of text (the
+ * document and its two embedded fonts) and 7 to 9 MB at twenty pages, short lines, dense prose or bare entries alike
+ * (10 to 12 MB at about 110 pages); the heap reads 20 to 55 MB higher between collections, garbage the next one frees.
+ * Up to `MAX_EXPORT_STREAMS_GLOBAL` (eight) such builds run at once beside the one bible build, so about 70 MB. A PDF's
+ * pages are not bounded by its stored bytes (a summary of one-character lines is a page every 47 lines, an entry with
+ * nothing but a name about a thirteenth of one), so the render counts the pages its lines need before its layout and
+ * sends a bible past this to the bible build unread (`laidOutAtLeast`); one whose wrapped prose passes it only in the
+ * layout is laid out again under the bible build, at most these twenty pages laid out twice.
  */
-export const BIBLE_PDF_UNGATED_MAX_PAGES = 100;
+export const BIBLE_PDF_UNGATED_MAX_PAGES = 20;
 /** Refusals listed in one answer, at most; past it the report says it was cut. */
 export const BUNDLE_MAX_PROBLEMS = 100;
 

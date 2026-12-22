@@ -18,7 +18,10 @@
  * after every `BIBLE_PDF_YIELD_CHARS` characters it lays out, or every
  * `BIBLE_PDF_YIELD_PAGES` pages (a page of short lines holds few characters):
  * a slice is a count, never a time, and the bytes are the same either way
- * (what PDFKit writes does not depend on when it is asked to).
+ * (what PDFKit writes does not depend on when it is asked to). The end of a
+ * render is one step, not sliced: the running headers and footers stamped on
+ * every page and PDFKit's flush of the pages it held, bounded by the page
+ * bound below (measured at 0.2 to 0.35 s for 500 to 950 pages).
  *
  * BOUNDED IN HEAP (audit A-58, second and third rounds). PDFKit buffers every
  * page until the document ends (`bufferPages`), and what a render holds follows
@@ -27,15 +30,16 @@
  * holds at most `BIBLE_PDF_MAX_PAGES` pages, counted as PDFKit adds them
  * (`pageAdded`), and lays out at most `BIBLE_PDF_MAX_LAID_OUT_CHARS`
  * characters; past either it is refused (`BiblePdfTooLarge`, naming which).
- * Before it starts, when what it would print without its fields (headings,
- * statuses, summaries, relation lines) already passes the character bound, or
- * holds more lines than that many pages can (every line feed is a line, and a
- * page holds at most `BIBLE_PDF_LINES_PER_PAGE_MAX` lines at the smallest size
- * the render prints); otherwise at the character, or the page, that passes it.
- * The caller asks the stored bytes first (`BIBLE_PDF_MAX_STORED_BYTES`), which
- * bounds the fields; these bounds are what hold whatever the bible is made of
- * (a relation line prints the other element's name, which its stored bytes
- * count once; a summary of one-character lines is a page about every 47 of them).
+ * Before it starts, when what it would print without its fields (each kind's
+ * title, its entries' headings, statuses, summaries and relation lines) already
+ * passes the character bound, or the pages those lines need at least
+ * (`laidOutAtLeast`: every line at its own size, each kind on pages of its own);
+ * otherwise at the character, or the page, that passes it. The caller asks the
+ * stored bytes first (`BIBLE_PDF_MAX_STORED_BYTES`), which bounds the fields;
+ * these bounds are what hold whatever the bible is made of (a relation line
+ * prints the other element's name, which its stored bytes count once; a summary
+ * of one-character lines is a page about every 47 of them, and 1,400 entries
+ * with nothing but a name are some 110 pages).
  */
 import { createPdfDocument, CONTENT_WIDTH, MARGINS, PALETTE } from '@/lib/pdf/pdfKitFactory';
 import { addCoverPage, applyHeadersAndFooters, SAFE_BOTTOM_Y } from '@/lib/pdf/layout';
@@ -70,12 +74,25 @@ export const BIBLE_PDF_YIELD_CHARS = 20_000;
 export const BIBLE_PDF_YIELD_PAGES = 20;
 
 /**
- * Lines a page holds at most at the smallest size the render prints (8 points: Noto Sans's line is 10.9 points, and a
- * page's text runs from its top margin to its bottom one, 732 points; `tests/unit/pdf/bible-pdf-slices.test.ts` holds
- * it to the font). Lines laid out over this is fewer pages than the render will make, so the precheck's page count is
- * one the render cannot come in under.
+ * A line's height over its type size, at least, in both weights of the PDF's font (Noto Sans: 1.362, ascender to
+ * descender with its line gap; `tests/unit/pdf/bible-pdf-slices.test.ts` holds it to the font). A line laid out at
+ * `size` points takes at least `size` times this of its page.
  */
-export const BIBLE_PDF_LINES_PER_PAGE_MAX = 68;
+export const BIBLE_PDF_LINE_HEIGHT_EM = 1.36;
+/**
+ * The height of a page's text at most, in points: from its top margin to its bottom one (731.9 on A4; held to the
+ * document by the same test). PDFKit sets a line on a page only where the whole line fits above the bottom margin, so
+ * the lines on one page, and the space moved down between them, take at most this much of it.
+ */
+export const BIBLE_PDF_PAGE_TEXT_HEIGHT = 732;
+/** The smallest size the render prints, and so the size a space moved down is counted at, at least. */
+const SMALLEST_SIZE = 8;
+/**
+ * The space moved down after an entry's last line, counted at the smallest size (0.4, 0.6 and 0.8 of a line). It is
+ * the most such space that runs between two lines, so the most a page break can leave past the bottom margin, where it
+ * takes none of the page: a page holds this much more of what is counted than its text's height.
+ */
+const GAP_RUN_MAX_LINES = 1.8;
 
 /** The event loop's turn: every callback already waiting runs before the layout goes on. */
 function nextTurn(): Promise<void> {
@@ -106,33 +123,67 @@ function relationText(r: RelationLineOf): string {
     return `${r.label} ${r.other.name}${r.note !== null ? `: ${r.note.replace(/\s+/g, ' ')}` : ''}`;
 }
 
-/** Lines `value` takes at least once written: one, and one more for every line feed (a blank line is a line too). */
+/**
+ * Lines `value` takes at least once written: one, and one more for every line feed but a last one (PDFKit ends a line
+ * at a line feed, and makes none of what follows the last; a blank line between two is a line). A line that wraps, and
+ * a line break that is not a line feed, make more.
+ */
 function linesOf(value: string): number {
     if (value === '') return 0;
     let n = 1;
-    for (let i = value.indexOf('\n'); i !== -1; i = value.indexOf('\n', i + 1)) n++;
+    for (let i = value.indexOf('\n'); i !== -1 && i < value.length - 1; i = value.indexOf('\n', i + 1)) n++;
     return n;
 }
 
 /**
- * Characters and lines the render lays out at least: every element's heading, status and summary and every relation
- * line, written exactly as the render writes them (the fields, whose printed text needs their markup read, are left
- * out). Stops counting once either passes its bound: the answer is then only "more than it".
+ * Characters and pages the render lays out at least: each kind's title and description, every element's heading,
+ * status and summary and every relation line, written exactly as the render writes them (the fields, whose printed
+ * text needs their markup read, are left out). Pages: the first (the cover and the book's details), then each kind on
+ * pages of its own (the render starts every kind on a new page), as many as it needs at least: each line at
+ * `BIBLE_PDF_LINE_HEIGHT_EM` of its size, the space the render moves down around an entry at the smallest size, and a
+ * page holding `BIBLE_PDF_PAGE_TEXT_HEIGHT` of that and the most a page break can leave past its bottom. The lines
+ * that wrap, the fields and the room kept before an entry are left out, so the render never makes fewer.
+ * Stops counting once either passes its bound: the answer is then only "more than it".
  */
-function laidOutAtLeast(elements: readonly BundleElement[], lines: RelationLines, max: { chars: number; lines: number }): { chars: number; lines: number } {
-    const n = { chars: 0, lines: 0 };
-    const count = (value: string) => {
-        n.chars += value.length;
-        n.lines += linesOf(value);
-    };
-    for (const e of elements) {
-        count(headingOf(e));
-        count(STATUS_WORDS[e.status]);
-        if (e.summary !== null) count(e.summary);
-        for (const r of lines.get(e.slug) ?? []) count(relationText(r));
-        if (n.chars > max.chars || n.lines > max.lines) return n;
+export function laidOutAtLeast(elements: readonly BundleElement[], lines: RelationLines, max: { chars: number; pages: number }): { chars: number; pages: number } {
+    const smallestLine = SMALLEST_SIZE * BIBLE_PDF_LINE_HEIGHT_EM;
+    const perPage = BIBLE_PDF_PAGE_TEXT_HEIGHT + GAP_RUN_MAX_LINES * smallestLine;
+    let chars = 0;
+    let pages = 1;
+    for (const kind of BIBLE_KINDS) {
+        const ofKind = elements.filter((e) => e.kind === kind);
+        if (ofKind.length === 0) continue;
+        const template = getTemplate(kind);
+        let points = 0;
+        const count = (value: string, size: number) => {
+            chars += value.length;
+            points += linesOf(value) * size * BIBLE_PDF_LINE_HEIGHT_EM;
+        };
+        // The render's `moveDown`s, in lines of the smallest size.
+        const gap = (linesDown: number) => {
+            points += linesDown * smallestLine;
+        };
+        const kindPages = () => Math.max(1, Math.ceil(points / perPage));
+        count(template.label, 18);
+        count(template.description, 9);
+        gap(1);
+        for (const e of ofKind) {
+            count(headingOf(e), 14);
+            count(STATUS_WORDS[e.status], 8);
+            gap(0.4);
+            if (e.summary !== null) {
+                count(e.summary, 10);
+                gap(0.4);
+            }
+            const relationLines = lines.get(e.slug) ?? [];
+            if (relationLines.length > 0) count('Relations', 8);
+            for (const r of relationLines) count(relationText(r), 10);
+            gap(0.6 + 0.8);
+            if (chars > max.chars || pages + kindPages() > max.pages) return { chars, pages: pages + kindPages() };
+        }
+        pages += kindPages();
     }
-    return n;
+    return { chars, pages };
 }
 
 /** Keep `needed` points of room below the cursor, or start a new page. */
@@ -202,9 +253,9 @@ export async function renderBiblePdf(bundle: BibleBundle, meta: BiblePdfMeta, bo
     // Read giving the event loop its turn (audit A-58, third round): an element may hold 20,000 relations.
     const lines = await relationLinesBySlugPaced(elements);
     // Refused before anything is laid out when its headings, summaries and relation lines alone pass a bound.
-    const atLeast = laidOutAtLeast(elements, lines, { chars: max, lines: maxPages * BIBLE_PDF_LINES_PER_PAGE_MAX });
+    const atLeast = laidOutAtLeast(elements, lines, { chars: max, pages: maxPages });
     if (atLeast.chars > max) throw new BiblePdfTooLarge(max);
-    if (atLeast.lines > maxPages * BIBLE_PDF_LINES_PER_PAGE_MAX) throw new BiblePdfTooLarge(maxPages, 'pages');
+    if (atLeast.pages > maxPages) throw new BiblePdfTooLarge(maxPages, 'pages');
 
     const doc = createPdfDocument(report);
     // Pages held (BOUNDED IN HEAP), from the first, which the document opens with; refused at the page that passes the

@@ -17,12 +17,17 @@ jest.mock('@/lib/archive/zip', () => {
     const actual = jest.requireActual('@/lib/archive/zip');
     return { ...actual, writeZipPaced: jest.fn(actual.writeZipPaced) };
 });
+// The PDF's document, counted: a bible its pages send to the bible build is laid out once, under it.
+jest.mock('@/lib/pdf/pdfKitFactory', () => {
+    const actual = jest.requireActual('@/lib/pdf/pdfKitFactory');
+    return { ...actual, createPdfDocument: jest.fn(actual.createPdfDocument) };
+});
 
 import { randomBytes } from 'node:crypto';
 import { getRelationType } from '@/lib/bible/templates';
 import { runInWorkspaceContext } from '@/lib/db/rls-middleware';
 import { prisma } from '@/lib/db';
-import { BibleElementRepository, BibleFieldRepository, BibleRelationRepository } from '@/app-layer/repositories/bible.repository';
+import { BibleElementRepository, BibleFieldRepository, BibleRelationFieldRepository, BibleRelationRepository } from '@/app-layer/repositories/bible.repository';
 import { createElement } from '@/app-layer/usecases/bible-elements';
 import { addRelation } from '@/app-layer/usecases/bible-relations';
 import { createBook } from '@/app-layer/usecases/books';
@@ -31,6 +36,7 @@ import { readZip, writeZipPaced } from '@/lib/archive/zip';
 import { bibleBuildSnapshot, tryTakeBibleBuild } from '@/lib/bible/build-gate';
 import { __resetStreamCapacity, acquireStreamSlot, MAX_STREAMS_PER_WORKSPACE, streamCapacitySnapshot } from '@/lib/http/stream-capacity';
 import { AppError } from '@/lib/errors/types';
+import { createPdfDocument } from '@/lib/pdf/pdfKitFactory';
 import { createAccount, workspaceCtx } from '../helpers/workspaces';
 
 afterAll(() => prisma.$disconnect());
@@ -40,6 +46,7 @@ const transfer = jest.requireMock<Transfer>('@/app-layer/schemas/bible-transfer'
 type Limits = typeof import('@/lib/bible/transfer-limits');
 const limits = jest.requireMock<Limits>('@/lib/bible/transfer-limits');
 const zipped = writeZipPaced as jest.MockedFunction<typeof writeZipPaced>;
+const opened = createPdfDocument as jest.MockedFunction<typeof createPdfDocument>;
 
 // The verdicts are refusals, counts and bytes; the timeout only has to outlast a loaded machine building a PDF.
 jest.setTimeout(120_000);
@@ -48,6 +55,32 @@ jest.setTimeout(120_000);
 async function turnsUntil(ready: () => boolean, max = 10_000): Promise<void> {
     for (let i = 0; i < max && !ready(); i++) await new Promise<void>((resolve) => setImmediate(resolve));
     expect(ready()).toBe(true);
+}
+
+/**
+ * Run `work`, counting every time a Map's list of a bible's relations (a `BundleRelation`, by element id) or relation
+ * lines (a `RelationLine`, by slug) was REPLACED by another list under the same key: what a grouping that copies an
+ * element's list to append to it does once a relation, quadratic in the relations at one element (audit A-58, third
+ * round), and a grouping that pushes onto it never does. Lists of anything else are not this export's.
+ */
+async function relationListReplacements<T>(work: () => Promise<T>): Promise<{ result: T; replaced: number }> {
+    const set = Map.prototype.set;
+    const get = Map.prototype.get;
+    const ofRelations = (list: unknown[]) => {
+        const first = list[0] as Record<string, unknown> | undefined;
+        return first !== undefined && first !== null && typeof first === 'object' && (('to' in first && 'fields' in first) || ('label' in first && 'other' in first));
+    };
+    let replaced = 0;
+    const spy = jest.spyOn(Map.prototype, 'set').mockImplementation(function (this: Map<unknown, unknown>, key: unknown, value: unknown) {
+        const before = get.call(this, key);
+        if (Array.isArray(before) && Array.isArray(value) && before !== value && ofRelations(value)) replaced++;
+        return set.call(this, key, value);
+    });
+    try {
+        return { result: await work(), replaced };
+    } finally {
+        spy.mockRestore();
+    }
 }
 
 async function exportAuditRows(workspaceId: string): Promise<number> {
@@ -154,16 +187,22 @@ describe('the stored-byte bound, measured before anything is decrypted (audit A-
 });
 
 describe('the process’s export slots (audit A-58)', () => {
-    afterEach(() => __resetStreamCapacity());
+    afterEach(() => {
+        __resetStreamCapacity();
+        jest.restoreAllMocks();
+    });
 
     it('refuses both downloads 429 STREAM_CAPACITY while the workspace holds every slot, and frees its own slot however it ends', async () => {
         const ctx = workspaceCtx(await createAccount());
         const book = await createBook(ctx, { title: 'Slots' });
         await createElement(ctx, book.id, { kind: 'THEME', name: 'Theme' });
         const held = Array.from({ length: MAX_STREAMS_PER_WORKSPACE }, () => acquireStreamSlot(ctx.workspaceId, 'export'));
+        // The slot is asked before anything else: a refused download runs no query, the bible's measure included.
+        const measured = jest.spyOn(BibleElementRepository, 'storedBytesOfBook');
         for (const exported of [() => exportBibleBundle(ctx, book.id), () => exportBiblePdf(ctx, book.id)]) {
             expect(await reasonOf(exported())).toMatchObject({ status: 429, reason: 'STREAM_CAPACITY', bound: 'WORKSPACE_AT_CAPACITY', retryAfterSeconds: expect.any(Number) });
         }
+        expect(measured).not.toHaveBeenCalled();
         for (const lease of held) if (typeof lease !== 'string') lease.release();
         expect(await reasonOf(exportBibleBundle(ctx, book.id))).toBe('exported');
         expect(await reasonOf(exportBiblePdf(ctx, book.id))).toBe('exported');
@@ -252,27 +291,80 @@ describe('one bible build at a time in the process (audit A-58, A-115, second ro
         expect(await reasonOf(exportBiblePdf(large, largeBook.id))).toBe('exported');
     });
 
-    it('builds a bible found large part-way under the gate: stored bytes grown since they were measured, or a PDF past the ungated pages', async () => {
+    it('finds a bible large in its read, before anything is decrypted, and builds it under the gate: by its stored bytes, its relations or its PDF’s pages', async () => {
         const ctx = workspaceCtx(await createAccount());
         const book = await createBook(ctx, { title: 'Grown' });
-        await createElement(ctx, book.id, { kind: 'CHARACTER', name: 'Lines', summary: 'a\n'.repeat(400).trimEnd() });
+        const lines = await createElement(ctx, book.id, { kind: 'CHARACTER', name: 'Lines', summary: 'a\n'.repeat(400).trimEnd() });
+        const other = await createElement(ctx, book.id, { kind: 'CHARACTER', name: 'Other' });
+        for (const type of ['related_to', 'mentor_of']) await addRelation(ctx, book.id, { fromElementId: lines.id, toElementId: other.id, type });
         const held = tryTakeBibleBuild()!;
         try {
-            // Measured small, read large: the read stops before anything is decrypted and asks for the gate.
+            const elements = jest.spyOn(BibleElementRepository, 'listForExport');
+            // Large by its stored bytes: the read stops at their sum and asks for the gate, which is held.
             Object.assign(transfer, { BIBLE_BUILD_UNGATED_MAX_STORED_BYTES: 100 });
-            jest.spyOn(BibleElementRepository, 'storedBytesOfBook').mockResolvedValueOnce(0);
-            const fields = jest.spyOn(BibleFieldRepository, 'listForElements');
             expect(await reasonOf(exportBibleBundle(ctx, book.id))).toMatchObject({ status: 429, bound: 'BIBLE_BUILDS_AT_CAPACITY' });
-            expect(fields).not.toHaveBeenCalled();
+            expect(elements).not.toHaveBeenCalled();
+            // Large by its relations, however few bytes it stores: counted before one is read.
+            Object.assign(transfer, { BIBLE_BUILD_UNGATED_MAX_STORED_BYTES: realUngated.bytes, BIBLE_BUILD_UNGATED_MAX_RELATIONS: 1 });
+            expect(await reasonOf(exportBibleBundle(ctx, book.id))).toMatchObject({ status: 429, bound: 'BIBLE_BUILDS_AT_CAPACITY' });
+            expect(elements).not.toHaveBeenCalled();
+            // A relation added between the count and the read is found by the read, before a relation's field is read.
+            jest.spyOn(BibleRelationRepository, 'countForBook').mockResolvedValueOnce(0);
+            const relationFields = jest.spyOn(BibleRelationFieldRepository, 'listForRelations');
+            expect(await reasonOf(exportBibleBundle(ctx, book.id))).toMatchObject({ status: 429, bound: 'BIBLE_BUILDS_AT_CAPACITY' });
+            expect(relationFields).not.toHaveBeenCalled();
             jest.restoreAllMocks();
-            // Small by its stored bytes, but its PDF holds about nine pages: past five, laid out again under the gate.
-            Object.assign(transfer, { BIBLE_BUILD_UNGATED_MAX_STORED_BYTES: realUngated.bytes, BIBLE_PDF_UNGATED_MAX_PAGES: 5 });
+            // Small by both, but its PDF needs about nine pages: past five, counted before its layout, so it is sent to
+            // the gate without being laid out.
+            Object.assign(transfer, { BIBLE_BUILD_UNGATED_MAX_RELATIONS: realUngated.relations, BIBLE_PDF_UNGATED_MAX_PAGES: 5 });
             expect(await reasonOf(exportBibleBundle(ctx, book.id))).toBe('exported');
+            opened.mockClear();
             expect(await reasonOf(exportBiblePdf(ctx, book.id))).toMatchObject({ status: 429, bound: 'BIBLE_BUILDS_AT_CAPACITY' });
+            expect(opened).not.toHaveBeenCalled();
         } finally {
             held.release();
         }
+        opened.mockClear();
         expect(await reasonOf(exportBiblePdf(ctx, book.id))).toBe('exported');
+        // Laid out once, under the gate.
+        expect(opened).toHaveBeenCalledTimes(1);
+    });
+
+    it('sends a PDF of many bare entries to the gate before laying it out: each line counted at its size, each kind on pages of its own', async () => {
+        const ctx = workspaceCtx(await createAccount());
+        const book = await createBook(ctx, { title: 'Bare' });
+        // Ninety entries with a name and nothing else: some eight pages, where counted as lines at the smallest size they
+        // were 180 lines, under five pages of 68, and laid out to the fifth page before being laid out again.
+        await runInWorkspaceContext(ctx, (db) =>
+            db.bibleElement.createMany({
+                data: Array.from({ length: 90 }, (_, i) => ({ workspaceId: ctx.workspaceId, bookId: book.id, kind: 'CHARACTER' as const, name: `Person ${i}`, slug: `person-${String(i).padStart(2, '0')}` })),
+            }),
+        );
+        Object.assign(transfer, { BIBLE_PDF_UNGATED_MAX_PAGES: 5 });
+        const held = tryTakeBibleBuild()!;
+        try {
+            opened.mockClear();
+            expect(await reasonOf(exportBiblePdf(ctx, book.id))).toMatchObject({ status: 429, bound: 'BIBLE_BUILDS_AT_CAPACITY' });
+            expect(opened).not.toHaveBeenCalled();
+        } finally {
+            held.release();
+        }
+        opened.mockClear();
+        expect(await reasonOf(exportBiblePdf(ctx, book.id))).toBe('exported');
+        expect(opened).toHaveBeenCalledTimes(1);
+    });
+
+    it('lays a PDF out again under the gate when its wrapped prose passes the ungated pages only in its layout', async () => {
+        const ctx = workspaceCtx(await createAccount());
+        const book = await createBook(ctx, { title: 'Prose' });
+        // Eight summaries of a thousand words, each on one line: a line each to the count before the layout, more than a
+        // page each in it.
+        for (let i = 0; i < 8; i++) await createElement(ctx, book.id, { kind: 'CHARACTER', name: `Prose ${i}`, summary: 'word '.repeat(990).trimEnd() });
+        Object.assign(transfer, { BIBLE_PDF_UNGATED_MAX_PAGES: 5 });
+        opened.mockClear();
+        expect(await reasonOf(exportBiblePdf(ctx, book.id))).toBe('exported');
+        // Laid out to the ungated pages without the gate, then whole under it: twice, the first cut short.
+        expect(opened).toHaveBeenCalledTimes(2);
     });
 
     it('takes the gate for a bible of many relations however few bytes it stores, and exports every relation of a 20,000-relation hub', async () => {
@@ -301,11 +393,16 @@ describe('one bible build at a time in the process (audit A-58, A-115, second ro
             { timeout: 120_000 },
         );
         expect(await prisma.$transaction((db) => BibleElementRepository.storedBytesOfBook(db, ctx.workspaceId, book.id))).toBeLessThan(transfer.BIBLE_BUILD_UNGATED_MAX_STORED_BYTES);
-        const exported = exportBibleBundle(ctx, book.id);
-        await turnsUntil(() => bibleBuildSnapshot().held === 1, 1_000_000);
-        const { bytes } = await exported;
+        const { result: bytes, replaced } = await relationListReplacements(async () => {
+            const exported = exportBibleBundle(ctx, book.id);
+            await turnsUntil(() => bibleBuildSnapshot().held === 1, 1_000_000);
+            return (await exported).bytes;
+        });
         const hub = new TextDecoder().decode(readZip(bytes, transfer.BUNDLE_ZIP_LIMITS).get('character/person-0000.md')!);
         expect(hub.split('\n  - type: ').length - 1).toBe(20_000);
+        // The 20,000 relations were grouped by element as they were read, and into lines, onto one list each, never
+        // copied to append (a copy was 2.3 s of one turn of the event loop at this hub).
+        expect(replaced).toBe(0);
     });
 
     it('lets the workspace export’s bundle wait its turn, refuses a download while it waits, and builds the download’s bytes', async () => {

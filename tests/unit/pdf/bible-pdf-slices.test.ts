@@ -13,7 +13,8 @@ jest.mock('@/lib/pdf/pdfKitFactory', () => {
 });
 
 import { createHash } from 'node:crypto';
-import { BIBLE_PDF_LINES_PER_PAGE_MAX, BIBLE_PDF_YIELD_CHARS, BIBLE_PDF_YIELD_PAGES, BiblePdfTooLarge, renderBiblePdf } from '@/lib/bible/bible-pdf';
+import { BIBLE_PDF_LINE_HEIGHT_EM, BIBLE_PDF_PAGE_TEXT_HEIGHT, BIBLE_PDF_YIELD_CHARS, BIBLE_PDF_YIELD_PAGES, BiblePdfTooLarge, laidOutAtLeast, renderBiblePdf } from '@/lib/bible/bible-pdf';
+import { relationLinesBySlug, sortElements, type BibleBundle } from '@/lib/bible/bundle-format';
 import { PDF_FONT } from '@/lib/pdf/fonts';
 import { createPdfDocument } from '@/lib/pdf/pdfKitFactory';
 import { sampleBundle } from '../../helpers/bible-bundle-fixture';
@@ -43,6 +44,12 @@ function shortLinesBundle(count: number, lines: number) {
 /** The pages a PDFKit file holds (each page object's dictionary, as PDFKit writes it). */
 function pagesOf(pdf: Buffer): number {
     return pdf.toString('latin1').match(/\/Type \/Page\n/g)?.length ?? 0;
+}
+
+/** The pages the precheck counts for `bundle` before anything is laid out (no bound to stop it short). */
+function pagesAtLeastOf(bundle: BibleBundle): number {
+    const elements = sortElements(bundle.elements);
+    return laidOutAtLeast(elements, relationLinesBySlug(elements), { chars: Number.POSITIVE_INFINITY, pages: Number.POSITIVE_INFINITY }).pages;
 }
 
 /** Run `work`, counting the event loop's turns that ran before it settled. */
@@ -171,15 +178,71 @@ describe('a bounded number of pages held (audit A-58, third round): the heap fol
     });
 
     it('refuses at the page that passes the bound when the layout takes it there, and renders a bible within it', async () => {
-        // 2,800 short lines: under the precheck's 50 pages of 68 lines, but some 60 pages at the summary's size.
-        Object.assign(limits, { BIBLE_PDF_MAX_PAGES: 50 });
+        // 2,800 short lines: the precheck counts each at its height alone, the layout spaces them two points apart, so
+        // the pages they make are more than the precheck's and a bound between the two is passed in the layout.
         const bundle = shortLinesBundle(2, 1_400);
+        const pages = pagesOf(await renderBiblePdf(bundle, META));
+        const atLeast = pagesAtLeastOf(bundle);
+        expect(atLeast).toBeLessThan(pages - 1);
+        opened.mockClear();
+        Object.assign(limits, { BIBLE_PDF_MAX_PAGES: pages - 1 });
         const err = await refusal(renderBiblePdf(bundle, META));
         expect(err).toBeInstanceOf(BiblePdfTooLarge);
-        expect(err).toMatchObject({ what: 'pages', max: 50 });
+        expect(err).toMatchObject({ what: 'pages', max: pages - 1 });
         expect(opened).toHaveBeenCalledTimes(1);
-        Object.assign(limits, { BIBLE_PDF_MAX_PAGES: 100 });
+        Object.assign(limits, { BIBLE_PDF_MAX_PAGES: pages });
         expect(await refusal(renderBiblePdf(bundle, META))).toBe('rendered');
+    });
+
+    it('refuses before opening a document a bible of many short entries: every line counted at its own size, each kind on pages of its own', async () => {
+        // 1,400 entries holding a name and nothing else: some 110 pages, which counted as 68 lines a page at the
+        // smallest size (two lines an entry) were 42, so the precheck let them through to a layout it would refuse.
+        const bundle = largeBundle(1_400, 0, '');
+        for (const e of bundle.elements) Object.assign(e, { summary: null });
+        const atLeast = pagesAtLeastOf(bundle);
+        expect(atLeast).toBeGreaterThan(Math.ceil((2 * bundle.elements.length) / 68));
+        Object.assign(limits, { BIBLE_PDF_MAX_PAGES: atLeast - 1 });
+        const err = await refusal(renderBiblePdf(bundle, META));
+        expect(err).toMatchObject({ what: 'pages', max: atLeast - 1 });
+        expect(opened).not.toHaveBeenCalled();
+        // And the pages counted are pages the render makes: it is laid out within them, never refused.
+        Object.assign(limits, { BIBLE_PDF_MAX_PAGES: atLeast });
+        expect(await refusal(renderBiblePdf(bundle, META))).toMatchObject({ what: 'pages', max: atLeast });
+        expect(opened).toHaveBeenCalledTimes(1);
+    });
+
+    it('never counts more pages before the layout than the layout makes, whatever the lines are made of', async () => {
+        const base = sampleBundle();
+        const kinds: Array<BibleBundle['elements'][number]['kind']> = ['CHARACTER', 'SETTING', 'THEME', 'FACTION', 'CUSTOM'];
+        const mixed = (count: number, summary: (i: number) => string | null) => ({
+            ...base,
+            elements: Array.from({ length: count }, (_, i) => ({
+                ...base.elements[0],
+                kind: kinds[i % kinds.length],
+                customLabel: kinds[i % kinds.length] === 'CUSTOM' ? 'Thing' : null,
+                name: `Entry ${i}${i % 7 === 0 ? ' with a name long enough to wrap onto a second line of the page, and then some more words to be sure' : ''}`,
+                slug: `entry-${i}`,
+                summary: summary(i),
+                fields: new Map(),
+                relations: i % 3 === 0 && i + 1 < count ? [{ type: 'related_to', to: `entry-${i + 1}`, note: i % 2 === 0 ? 'Old\nfriends.' : null, fields: new Map() }] : [],
+            })),
+        });
+        const shapes = [
+            shortLinesBundle(3, 400),
+            largeBundle(3, 0, 'a\n\n'.repeat(300).trimEnd()),
+            largeBundle(2, 0, 'a\n'.repeat(500)),
+            largeBundle(2, 0, '\n'.repeat(300) + 'a'),
+            largeBundle(4, 9_000),
+            largeBundle(300, 0, ''),
+            mixed(400, (i) => (i % 4 === 0 ? null : i % 4 === 1 ? 'One line.' : i % 4 === 2 ? 'a\n'.repeat(30).trimEnd() : 'word '.repeat(200))),
+            mixed(120, (i) => 'x\n'.repeat(i % 50) + 'end'),
+            { ...base, elements: [...base.elements, ...shortLinesBundle(2, 300).elements] },
+        ];
+        for (const bundle of shapes) {
+            const pages = pagesOf(await renderBiblePdf(bundle, META));
+            const atLeast = pagesAtLeastOf(bundle);
+            expect(atLeast).toBeLessThanOrEqual(pages);
+        }
     });
 
     it('never refuses a bible its bound holds: rendered at exactly its own pages, refused one page under them', async () => {
@@ -201,12 +264,15 @@ describe('a bounded number of pages held (audit A-58, third round): the heap fol
         }
     });
 
-    it('counts a page’s lines at the smallest size the render prints, so the precheck never counts too few pages', () => {
+    it('counts a line at no more than its height in the font and a page at no less than its text’s height, so the precheck never counts too many pages', () => {
         const doc = createPdfDocument({ workspaceName: 'Desk', reportTitle: 'T', reportSubtitle: 'S', generatedAt: META.generatedAt });
-        doc.font(PDF_FONT.regular).fontSize(8);
-        const top = doc.page.margins.top;
-        const bottom = doc.page.height - doc.page.margins.bottom;
-        expect(Math.floor((bottom - top) / doc.currentLineHeight(true)) + 1).toBeLessThanOrEqual(BIBLE_PDF_LINES_PER_PAGE_MAX);
+        for (const font of [PDF_FONT.regular, PDF_FONT.bold]) {
+            for (const size of [8, 9, 10, 14, 18]) {
+                doc.font(font).fontSize(size);
+                expect(doc.currentLineHeight(true)).toBeGreaterThanOrEqual(size * BIBLE_PDF_LINE_HEIGHT_EM);
+            }
+        }
+        expect(doc.page.maxY() - doc.page.margins.top).toBeLessThanOrEqual(BIBLE_PDF_PAGE_TEXT_HEIGHT);
     });
 
     it('gives the event loop a turn for every slice of pages, however few characters they hold', async () => {

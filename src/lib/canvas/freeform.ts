@@ -48,6 +48,7 @@ import {
     FREEFORM_MAX_RECORDS,
     FREEFORM_MAX_SANITISE_WORK,
     FREEFORM_ESCAPE_UNITS,
+    FREEFORM_MIXED_ESCAPE_UNITS,
     FREEFORM_MAX_SANITISED_CHARS,
     FREEFORM_NESTING_UNITS_DIVISOR,
     FREEFORM_PARSE_FIXED_UNITS,
@@ -96,7 +97,8 @@ const ENTITY_START = /&[#A-Za-z]/;
  *
  * Every pass is also charged for what the sanitiser WRITES, not only what it reads (audit A-114, third round): each
  * `>`, `<` and `&` the text holds is written back as an entity (`&gt;`, `&lt;`, `&amp;`) and walked again by the
- * pass's decode, `FREEFORM_ESCAPE_UNITS` a character. A pass's input never holds more of them than the value does (a
+ * pass's decode, `FREEFORM_ESCAPE_UNITS` a character (`FREEFORM_MIXED_ESCAPE_UNITS` in a value parsed twice that
+ * holds both `&` and `>`, two rewrites of it a pass). A pass's input never holds more of them than the value does (a
  * decoded entity turns one `&` into one of the three, and a stripped tag takes its `<` and `>` away), so the count is
  * the value's own.
  */
@@ -110,8 +112,12 @@ export function plainTextSanitiseWork(s: string): number {
             escapes++;
         } else if (c === 62 /* > */) escapes++;
     }
+    if (!s.includes('<') && !ENTITY_START.test(s)) {
+        // Parsed twice, so it holds no `<`: its `&` are `markup`, its `>` the rest of `escapes`. Both: two rewrites a pass.
+        const perEscape = markup > 0 && escapes > markup ? FREEFORM_MIXED_ESCAPE_UNITS : FREEFORM_ESCAPE_UNITS;
+        return 2 * (FREEFORM_PARSE_FIXED_UNITS + s.length + perEscape * escapes);
+    }
     const pass = FREEFORM_PARSE_FIXED_UNITS + s.length + FREEFORM_ESCAPE_UNITS * escapes;
-    if (!s.includes('<') && !ENTITY_START.test(s)) return 2 * pass;
     return PLAIN_TEXT_PASSES_MAX * (pass + Math.floor((markup * markup) / FREEFORM_NESTING_UNITS_DIVISOR));
 }
 

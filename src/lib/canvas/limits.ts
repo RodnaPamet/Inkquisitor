@@ -37,11 +37,14 @@ export const FREEFORM_MAX_DEPTH = 24;
  * and about 10 µs a KiB, so a unit is about 9 ns and the budget about 0.15 s; the costliest layers it admits (2,665 `&`
  * leaves, 473 leaves nine layers deep, leaves nested a thousand tags deep) took 0.13 to 0.27 s there, the higher figure
  * in a process not yet warm. A pass is also charged for what it WRITES (its third round): each `>`, `<` and `&` is
- * written back as an entity and decoded again, `FREEFORM_ESCAPE_UNITS` more. Measured again on a 4-core machine with
- * that charge (2026-12-22, warm): 2,658 `&` leaves 95 ms, 470 leaves nine layers deep 119 ms, and the costliest it now
- * admits, four leaves nine layers deep each followed by 40,000 `>`, 136 ms, where charged by what it read alone the
- * thirteen such leaves the character bound admits all ran, 307 ms there (310 to 445 ms under the review's load). The
- * canvas never writes markup (its rich text is a document of text nodes), so a real layer is far inside it.
+ * written back as an entity and decoded again, `FREEFORM_ESCAPE_UNITS` more (`FREEFORM_MIXED_ESCAPE_UNITS` for a value
+ * parsed twice that holds both `&` and `>`). Measured again on a 4-core machine with those charges (2026-12-22, warm,
+ * the median of seven, the slowest in brackets): 2,658 `&` leaves 66 ms (173), 470 leaves nine layers deep 91 ms
+ * (174), eleven leaves of 20,000 `&>` 93 ms (129), and the costliest it admits, four leaves nine layers deep each
+ * followed by 40,000 `>`, 125 ms (159). Charged by what it read alone, the thirteen of those the character bound admits
+ * all ran, 307 ms there (310 to 445 ms under the review's load); and the thirteen `&>` leaves it admits, charged one
+ * rewrite a pass, were stored at 114 to 120 ms under that load, twice the cost a unit of any other layer. The canvas
+ * never writes markup (its rich text is a document of text nodes), so a real layer is far inside it.
  */
 /** Parses `sanitizePlainText` makes of one value at most: two to its fixed point, eight more layers, the fallback's one. */
 export const PLAIN_TEXT_PASSES_MAX = 11;
@@ -61,6 +64,16 @@ export const FREEFORM_NESTING_UNITS_DIVISOR = 16;
  * alone, a layer of leaves nine layers deep and mostly `>` cost four to five times its charge.
  */
 export const FREEFORM_ESCAPE_UNITS = 8;
+/**
+ * What one `>`, `<` or `&` costs a pass beyond its own character in a value parsed twice (no `<`, no `&` before an
+ * entity's name or number) that holds both `&` and `>`: twice `FREEFORM_ESCAPE_UNITS`. Each kind written back is its
+ * own rewrite of the value and its own decode, and the two interleaved (`&>&>`…) cost about 1.6 times either alone a
+ * pass (measured 2026-12-22, best of fifteen: 40,000 of them 6.3 ms a value against 3.7 to 4.0 ms for 40,000 `&` or
+ * 40,000 `>`), so charged at 8 they were the costliest units the budget admitted, about twice the others. In a value
+ * that may take every pass, each `&` and `<` is charged its nesting as well (the square of their count), so few of them
+ * are ever admitted beside its `>`, and the plain rate holds.
+ */
+export const FREEFORM_MIXED_ESCAPE_UNITS = 2 * FREEFORM_ESCAPE_UNITS;
 /** The sanitiser's work on one layer at most, in characters' worth of parsing: about 0.15 s (see above). */
 export const FREEFORM_MAX_SANITISE_WORK = 16_000_000;
 /** Characters (UTF-16 units) handed to the sanitiser across one layer: the stored bound, which every stored layer's strings fit. */

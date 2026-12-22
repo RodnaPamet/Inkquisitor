@@ -41,23 +41,36 @@
  * which it passed).
  *
  * ONE PROCESS, SHARED (audit A-58, A-115). Both downloads are built in the web
- * process, so each takes one of the process's export slots
- * (`acquireStreamSlot(…, 'export')`, the workspace export's) and, for a LARGE
- * bible, ONE BIBLE BUILD (`src/lib/bible/build-gate.ts`: one at a time in the
- * process, so two large bibles are never held in memory at once), refusing 429
- * `STREAM_CAPACITY` with `Retry-After` when either is taken. A bible is large
- * when its stored bytes pass `BIBLE_BUILD_UNGATED_MAX_STORED_BYTES` (measured
- * before anything is decrypted, and again in the read) or, for the PDF, when
- * it lays out more than `BIBLE_PDF_UNGATED_MAX_PAGES` pages; a small one runs
- * under its slot alone, so it is never refused behind another workspace's
- * large build (audit A-58, third round), and one found large part-way is built
- * again under the bible build. Every step of the build gives the event loop
- * back as it goes (the files built one at a time, a file of many relations a
- * slice at a time, zipped by `writeZipPaced`, the PDF laid out in slices): one
- * member's large bible never holds every other workspace's requests behind it.
- * The workspace export's bundle waits its turn for the build rather than being
- * refused (`bibleBundleForWorkspaceExport`). The audit row is written once the
- * file is built, so a refused export records nothing.
+ * process, so each takes one of the process's export slots FIRST
+ * (`acquireStreamSlot(…, 'export')`, the workspace export's; in memory, so a
+ * download refused for one runs no query) and, for a LARGE bible, ONE BIBLE
+ * BUILD (`src/lib/bible/build-gate.ts`: one at a time in the process, so two
+ * large bibles are never held in memory at once), refusing 429
+ * `STREAM_CAPACITY` with `Retry-After` when either is taken. Every build starts
+ * without the bible build, and its read finds a bible large before anything is
+ * decrypted: its stored bytes past `BIBLE_BUILD_UNGATED_MAX_STORED_BYTES`, or
+ * more than `BIBLE_BUILD_UNGATED_MAX_RELATIONS` relations; the PDF's, also when
+ * it needs more than `BIBLE_PDF_UNGATED_MAX_PAGES` pages (counted before its
+ * layout, `laidOutAtLeast`, or found in it). A large one is built again under
+ * the bible build (`NeedsBibleBuild`); a small one under its slot alone, so it
+ * is never refused behind another workspace's large build (audit A-58, third
+ * round). The workspace export's bundle waits its turn for the build rather
+ * than being refused (`bibleBundleForWorkspaceExport`). The audit row is
+ * written once the file is built, so a refused export records nothing.
+ *
+ * IN SLICES (audit A-58, A-115). The build gives the event loop back as it
+ * goes: the bible read with a turn every few thousand relations, the files
+ * built one at a time and a file of many relations a slice at a time, zipped by
+ * `writeZipPaced` a file at a time, the PDF laid out in slices. Three steps
+ * still run whole, each bounded by the export's own bounds rather than sliced:
+ * one file's DEFLATE (a file is at most `BUNDLE_ZIP_LIMITS.maxEntryBytes`, a
+ * few hundred milliseconds at worst), the check that the import takes the
+ * finished zip (`importable`: one `readZip` of the archive, about 0.2 s at the
+ * largest bundle measured, a 20,000-relation hub), and the PDF's last flush
+ * with its running headers and footers (one pass over the pages it holds,
+ * about 0.2 to 0.35 s at 500 to 950 pages; a bible built without the bible
+ * build holds at most `BIBLE_PDF_UNGATED_MAX_PAGES`). So no request waits
+ * behind one member's bible for more than about one of those.
  *
  * Nothing is stored: the files are built in memory and handed to the
  * response. The bundle's bytes are a function of the bible alone (no time,
@@ -115,9 +128,10 @@ function tooLarge(what: 'elements' | 'relations' | 'bytes' | 'characters' | 'pag
 }
 
 /**
- * A build begun without the bible build that turned out large (audit A-58, third round): its stored bytes grew past
- * `BIBLE_BUILD_UNGATED_MAX_STORED_BYTES` since they were measured, or its PDF passed `BIBLE_PDF_UNGATED_MAX_PAGES`.
- * Caught by the caller, which builds it again under the bible build; never answered to a request.
+ * A build begun without the bible build that turned out large (audit A-58, third round): its stored bytes past
+ * `BIBLE_BUILD_UNGATED_MAX_STORED_BYTES`, its relations past `BIBLE_BUILD_UNGATED_MAX_RELATIONS` (both found by the read
+ * before anything is decrypted), or its PDF past `BIBLE_PDF_UNGATED_MAX_PAGES`. Caught by the caller, which builds it
+ * again under the bible build; never answered to a request.
  */
 class NeedsBibleBuild extends Error {
     constructor() {
@@ -142,8 +156,8 @@ function nextTurn(): Promise<void> {
  * co-author's included, and the bio is a full member's alone; the A-57 audit). Omitted, the bio goes to a full member.
  * `maxStoredBytes` bounds the stored bible read (the bundle's `BIBLE_EXPORT_MAX_STORED_BYTES`, the default; the PDF's
  * `BIBLE_PDF_MAX_STORED_BYTES`). `ungated` is a read for a build without the bible build: past
- * `BIBLE_BUILD_UNGATED_MAX_STORED_BYTES` it stops before anything is decrypted, and past
- * `BIBLE_BUILD_UNGATED_MAX_RELATIONS` before a relation's fields are read (`NeedsBibleBuild`).
+ * `BIBLE_BUILD_UNGATED_MAX_STORED_BYTES` stored bytes or `BIBLE_BUILD_UNGATED_MAX_RELATIONS` relations it stops before
+ * anything is decrypted (`NeedsBibleBuild`).
  */
 export interface BibleBundleRead {
     authorBio?: boolean;
@@ -158,7 +172,11 @@ export async function readBibleBundle(db: PrismaTx, ctx: WorkspaceRequestContext
     // Before anything is decrypted (audit A-115): a sum in the database, never the bible read to be measured.
     const storedBytes = await BibleElementRepository.storedBytesOfBook(db, ctx.workspaceId, bookId);
     if (storedBytes > maxStoredBytes) throw tooLarge('bytes', maxStoredBytes);
-    if (read.ungated && storedBytes > BIBLE_BUILD_UNGATED_MAX_STORED_BYTES) throw new NeedsBibleBuild();
+    if (read.ungated) {
+        // A bible of many relations stores few bytes and still builds many megabytes: counted before one is read.
+        if (storedBytes > BIBLE_BUILD_UNGATED_MAX_STORED_BYTES) throw new NeedsBibleBuild();
+        if ((await BibleRelationRepository.countForBook(db, ctx.workspaceId, bookId, BIBLE_BUILD_UNGATED_MAX_RELATIONS)) > BIBLE_BUILD_UNGATED_MAX_RELATIONS) throw new NeedsBibleBuild();
+    }
     const rows = await BibleElementRepository.listForExport(db, ctx.workspaceId, bookId, BUNDLE_MAX_ELEMENTS + 1);
     if (rows.length > BUNDLE_MAX_ELEMENTS) throw tooLarge('elements', BUNDLE_MAX_ELEMENTS);
 
@@ -174,6 +192,7 @@ export async function readBibleBundle(db: PrismaTx, ctx: WorkspaceRequestContext
 
     const relations = await BibleRelationRepository.listForBook(db, ctx.workspaceId, bookId, BUNDLE_MAX_RELATIONS + 1);
     if (relations.length > BUNDLE_MAX_RELATIONS) throw tooLarge('relations', BUNDLE_MAX_RELATIONS);
+    // Counted above; read again, since a relation may have been added in between.
     if (read.ungated && relations.length > BIBLE_BUILD_UNGATED_MAX_RELATIONS) throw new NeedsBibleBuild();
     // Phase 3.3 (D24): each relation's fields, read in batches like the elements' (a key its template no longer has is left out).
     const relationFields = new Map<string, Map<string, FieldValue>>(relations.map((r) => [r.id, new Map()]));
@@ -263,44 +282,26 @@ function busy(bound: string): RateLimitedError {
 }
 
 /**
- * Is this book's bible small enough to build without the bible build: its stored bytes and its relations within the
- * ungated bounds? Measured before anything is decrypted; the read measures again.
- */
-async function isSmallBible(ctx: WorkspaceRequestContext, bookId: string): Promise<boolean> {
-    return runInWorkspaceContext(ctx, async (db) => {
-        await requireBook(db, ctx, bookId);
-        if ((await BibleElementRepository.storedBytesOfBook(db, ctx.workspaceId, bookId)) > BIBLE_BUILD_UNGATED_MAX_STORED_BYTES) return false;
-        return (await BibleRelationRepository.countForBook(db, ctx.workspaceId, bookId, BIBLE_BUILD_UNGATED_MAX_RELATIONS)) <= BIBLE_BUILD_UNGATED_MAX_RELATIONS;
-    });
-}
-
-/**
  * A download built here, holding one of the process's export slots for its whole build and, for a large bible, one
  * bible build (`build-gate.ts`; audit A-58, A-115), or refused 429 `STREAM_CAPACITY` with `Retry-After` when either is
- * taken. A small bible is built under its slot alone (`ungated`); one found large part-way (`NeedsBibleBuild`) is
- * built again under the bible build, or refused when it is taken.
+ * taken. The slot is taken first, before any query, so a download refused for it costs nothing and the reads of the
+ * bibles being measured are bounded by the slots. Every build starts without the bible build (`ungated`); one whose
+ * read finds it large (`NeedsBibleBuild`, before anything is decrypted, or before the PDF's layout when its pages are
+ * counted past the bound) is built again under the bible build, or refused when it is taken.
  */
-async function asDownload<T>(ctx: WorkspaceRequestContext, bookId: string, work: (ungated: boolean) => Promise<T>): Promise<T> {
-    let build: BibleBuildLease | null = null;
-    if (!(await isSmallBible(ctx, bookId))) {
-        build = tryTakeBibleBuild();
-        if (!build) throw busy('BIBLE_BUILDS_AT_CAPACITY');
-    }
+async function asDownload<T>(ctx: WorkspaceRequestContext, work: (ungated: boolean) => Promise<T>): Promise<T> {
     const lease = acquireStreamSlot(ctx.workspaceId, 'export');
-    if (typeof lease === 'string') {
-        build?.release();
-        throw busy(lease);
-    }
+    if (typeof lease === 'string') throw busy(lease);
+    let build: BibleBuildLease | null = null;
     try {
-        if (build) return await work(false);
         try {
             return await work(true);
         } catch (err) {
             if (!(err instanceof NeedsBibleBuild)) throw err;
-            build = tryTakeBibleBuild();
-            if (!build) throw busy('BIBLE_BUILDS_AT_CAPACITY');
-            return await work(false);
         }
+        build = tryTakeBibleBuild();
+        if (!build) throw busy('BIBLE_BUILDS_AT_CAPACITY');
+        return await work(false);
     } finally {
         lease.release();
         build?.release();
@@ -319,7 +320,7 @@ function auditExport(ctx: WorkspaceRequestContext, bookId: string, format: 'mark
 
 export async function exportBibleBundle(ctx: WorkspaceRequestContext, bookId: string): Promise<BibleExport> {
     await assertPermission(ctx, 'bible.export');
-    return asDownload(ctx, bookId, async (ungated) => {
+    return asDownload(ctx, async (ungated) => {
         const bundle = await runInWorkspaceContext(ctx, (db) => readBibleBundle(db, ctx, bookId, { ungated }));
         const bytes = await bibleBundleZipPaced(bundle);
         await auditExport(ctx, bookId, 'markdown-bundle', bundle);
@@ -336,21 +337,21 @@ export async function exportBibleBundle(ctx: WorkspaceRequestContext, bookId: st
  * export says so in its README rather than failing: the book's whole history is in the archive beside it).
  */
 export async function bibleBundleForWorkspaceExport(ctx: WorkspaceRequestContext, bookId: string): Promise<{ fileName: string; bytes: Uint8Array } | 'TOO_LARGE'> {
-    // A small bible is built under the archive's own export slot alone, as a download is (audit A-58, third round).
-    let build: BibleBuildLease | null = (await isSmallBible(ctx, bookId)) ? null : await takeBibleBuild();
+    // A small bible is built under the archive's own export slot alone, as a download is (audit A-58, third round); a
+    // large one, found by the read before anything is decrypted, waits its turn for the bible build.
+    let build: BibleBuildLease | null = null;
     const built = async (ungated: boolean) => {
         const bundle = await runInWorkspaceContext(ctx, (db) => readBibleBundle(db, ctx, bookId, { ungated }));
         return { fileName: fileNameFor(bundle.book.title, 'zip'), bytes: await bibleBundleZipPaced(bundle) };
     };
     try {
-        if (build) return await built(false);
         try {
             return await built(true);
         } catch (err) {
             if (!(err instanceof NeedsBibleBuild)) throw err;
-            build = await takeBibleBuild();
-            return await built(false);
         }
+        build = await takeBibleBuild();
+        return await built(false);
     } catch (err) {
         if (isExportTooLarge(err)) return 'TOO_LARGE';
         throw err;
@@ -478,7 +479,7 @@ function importable(bytes: Uint8Array): Uint8Array {
 
 export async function exportBiblePdf(ctx: WorkspaceRequestContext, bookId: string, now: Date = new Date()): Promise<BibleExport> {
     await assertPermission(ctx, 'bible.export');
-    return asDownload(ctx, bookId, async (ungated) => {
+    return asDownload(ctx, async (ungated) => {
         const { bundle, workspaceName, byline } = await runInWorkspaceContext(ctx, async (db) => {
             // Phase 7.1 (D43): the bible as a PDF is a paid plan's export; its Markdown bundle is every plan's.
             await assertFeature(db, ctx, 'EXPORTS_ALL');
@@ -489,7 +490,8 @@ export async function exportBiblePdf(ctx: WorkspaceRequestContext, bookId: strin
             return { bundle: data, workspaceName: name, byline };
         });
         let bytes: Buffer;
-        // Without the bible build, the pages a small bible's PDF may hold (read at call time, so a test may lower them).
+        // Without the bible build, the pages a small bible's PDF may hold (read at call time, so a test may lower them):
+        // counted before the layout, so a bible of many entries goes to the bible build without being laid out twice.
         const maxPages = ungated ? Math.min(BIBLE_PDF_UNGATED_MAX_PAGES, BIBLE_PDF_MAX_PAGES) : undefined;
         try {
             bytes = await renderBiblePdf(bundle, { workspaceName, byline, generatedAt: now.toISOString() }, { maxPages });

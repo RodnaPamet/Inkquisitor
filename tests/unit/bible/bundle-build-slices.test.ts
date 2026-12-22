@@ -81,9 +81,45 @@ async function buildTurns(work: () => Promise<unknown>): Promise<number> {
     return atZip!;
 }
 
+/**
+ * Run `work`, counting every time a Map's list was REPLACED by another list under the same key: what a grouping that
+ * copies an element's list to append to it does once a relation, and a grouping that pushes onto it never does.
+ */
+async function listReplacements(work: () => unknown): Promise<number> {
+    const set = Map.prototype.set;
+    const get = Map.prototype.get;
+    let replaced = 0;
+    const spy = jest.spyOn(Map.prototype, 'set').mockImplementation(function (this: Map<unknown, unknown>, key: unknown, value: unknown) {
+        const before = get.call(this, key);
+        if (Array.isArray(before) && Array.isArray(value) && before !== value) replaced++;
+        return set.call(this, key, value);
+    });
+    try {
+        await work();
+    } finally {
+        spy.mockRestore();
+    }
+    return replaced;
+}
+
 beforeEach(() => {
     yamlWriter.mockClear();
     zipped.mockClear();
+});
+
+it('groups a hub’s relation lines onto one list an element, never copying it to append (linear, not quadratic)', async () => {
+    // 20,000 relations at one element, from it and to it: copied on every append, the hub's list was copied 20,000
+    // times, its last copy 20,000 long (2.3 s of one turn of the event loop, audit A-58, third round).
+    for (const storing of [true, false]) {
+        const bundle = hubBundle(20_000, () => null, storing);
+        const elements = sortElements(bundle.elements);
+        let lines: Map<string, unknown[]> | undefined;
+        expect(await listReplacements(() => (lines = relationLinesBySlug(elements)))).toBe(0);
+        // Every relation is a line at both its ends: nothing was dropped by not copying.
+        expect([...lines!.values()].reduce((n, l) => n + l.length, 0)).toBe(40_000);
+        // The bundle's own build groups them the same way.
+        expect(await listReplacements(() => bibleBundleZipPaced(bundle))).toBe(0);
+    }
 });
 
 it('gives the event loop a turn for every slice of a hub’s relations, the element storing them or the one they point at', async () => {

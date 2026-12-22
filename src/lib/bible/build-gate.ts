@@ -3,13 +3,13 @@
  *
  * The web process builds a book's bible as a download (its Markdown bundle, its PDF) and, inside a full workspace
  * export, as that archive's bundle. Each build holds the whole bible decrypted, and then what it makes of it: the
- * bundle's files, their DEFLATE, the PDF's buffered pages (PDFKit keeps every page until the end, about 30 bytes of
- * heap for every character it lays out). Built synchronously, such builds came one after another by themselves, and
- * held the event loop while they ran; built in slices that give the event loop back (`writeZipPaced`, the PDF's
- * `pace`), they would run interleaved, each holding its whole bible at once, and a few large ones together pass the
- * web tier's heap (896 MB on the Mac Mini), which aborts the process and every workspace with it. So the slices are
- * kept and the builds are bounded here: `BIBLE_BUILDS_PER_PROCESS` at once, a separate count beside the export slots
- * (`stream-capacity.ts`), which bound connections and the pool rather than memory.
+ * bundle's files, their DEFLATE, the PDF's buffered pages (PDFKit keeps every page until the end, so what it holds
+ * follows its pages: `BIBLE_PDF_MAX_PAGES` has the measure). Built synchronously, such builds came one after another
+ * by themselves, and held the event loop while they ran; built in slices that give the event loop back
+ * (`writeZipPaced`, the PDF's `pace`), they would run interleaved, each holding its whole bible at once, and a few
+ * large ones together pass the web tier's heap (896 MB on the Mac Mini), which aborts the process and every workspace
+ * with it. So the slices are kept and the builds are bounded here: `BIBLE_BUILDS_PER_PROCESS` at once, a separate
+ * count beside the export slots (`stream-capacity.ts`), which bound connections and the pool rather than memory.
  *
  * A download that finds every build held is refused (`tryTakeBibleBuild` answers null, the usecase answers 429
  * `STREAM_CAPACITY` with `Retry-After`): it has not started, and the author's next click is the retry. A full
@@ -22,8 +22,11 @@
  * ONLY A LARGE BIBLE TAKES IT (audit A-58, third round). The gate is first come, first served across workspaces, so
  * one account looping downloads of a slow bible kept it held and every other workspace's downloads refused, a bible of
  * a few entries the same as one of thousands. A bible within the ungated bounds (its stored bytes, its relations and,
- * for the PDF, its pages: `src/app-layer/schemas/bible-transfer.ts`) holds a few megabytes at most, and is built under
- * its export slot alone; one found past them part-way is built again under the gate (`src/app-layer/usecases/bible-export.ts`).
+ * for the PDF, its pages: `src/app-layer/schemas/bible-transfer.ts`, which has the measures) holds about 3 MB of heap
+ * as its bundle and 7 to 9 MB as its PDF of at most twenty pages, and is built under its export slot alone: the export
+ * slots let eight run at once, about 70 MB beside the one gated build. One found past them is built again under the
+ * gate (`src/app-layer/usecases/bible-export.ts`), found before anything is decrypted or before its PDF is laid out
+ * (or, for prose that wraps past the pages, at the page that passes them).
  */
 
 /** Bible builds this process runs at once. One: a build at the export bounds may take well over 100 MB of heap. */

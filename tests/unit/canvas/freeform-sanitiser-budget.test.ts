@@ -23,6 +23,7 @@ import sanitizeHtml from 'sanitize-html';
 import { plainTextSanitiseWork, sanitiseFreeformForStorage } from '@/lib/canvas/freeform';
 import {
     FREEFORM_ESCAPE_UNITS,
+    FREEFORM_MIXED_ESCAPE_UNITS,
     FREEFORM_MAX_BYTES,
     FREEFORM_MAX_SANITISE_WORK,
     FREEFORM_MAX_SANITISED_CHARS,
@@ -75,6 +76,8 @@ function parseWorkDone(): number {
 
 /** The characters a leaf holds that the sanitiser writes back as entities (`limits.ts`, `FREEFORM_ESCAPE_UNITS`). */
 const escapesOf = (s: string) => (s.match(/[<>&]/g) ?? []).length;
+/** What each of them is charged a pass in a leaf parsed twice: more when it holds both `&` and `>`. */
+const twoPassEscapeUnits = (s: string) => (s.includes('&') && s.includes('>') ? FREEFORM_MIXED_ESCAPE_UNITS : FREEFORM_ESCAPE_UNITS);
 
 beforeEach(() => {
     sanitise.mockClear();
@@ -119,8 +122,28 @@ it('charges what a pass writes as well as what it reads: leaves of `>` cost no m
     const written = parser.mock.results.map((r) => String(r.value).length);
     expect(Math.max(...written)).toBeGreaterThan(3 * leaf.length);
     expect(parseWorkDone()).toBeLessThanOrEqual(FREEFORM_MAX_SANITISE_WORK);
-    // Its two-pass form is charged for the same writing: `&` and then `>` is parsed twice, each pass writing four times.
-    expect(plainTextSanitiseWork(`&${'>'.repeat(40_000)}`)).toBe(2 * (FREEFORM_PARSE_FIXED_UNITS + 40_001 + FREEFORM_ESCAPE_UNITS * 40_001));
+    // Its two-pass form is charged for the same writing: `>` alone is parsed twice, each pass writing four times.
+    expect(plainTextSanitiseWork(`a${'>'.repeat(40_000)}`)).toBe(2 * (FREEFORM_PARSE_FIXED_UNITS + 40_001 + FREEFORM_ESCAPE_UNITS * 40_000));
+});
+
+it('charges a leaf parsed twice that holds both `&` and `>` for both rewrites: interleaved, they cost no more than the budget', () => {
+    // Thirteen leaves of 20,000 `&>` (about 520 KB of JSON, the character bound's worth): each is parsed twice, and
+    // each pass writes every `&` and every `>` back, two rewrites of the value. Charged as one, they were stored at
+    // twice the cost a unit of any other layer (audit A-114, third round's review): the budget refuses them now.
+    const leaf = '&>'.repeat(20_000);
+    const leaves = Array.from({ length: 13 }, () => leaf);
+    expect(Buffer.byteLength(JSON.stringify([record({ list: leaves })]), 'utf8')).toBeLessThan(FREEFORM_MAX_BYTES);
+    expect(leaves.join('').length).toBeLessThan(FREEFORM_MAX_SANITISED_CHARS);
+    expect(plainTextSanitiseWork(leaf)).toBe(2 * (FREEFORM_PARSE_FIXED_UNITS + leaf.length + FREEFORM_MIXED_ESCAPE_UNITS * leaf.length));
+    expect(problemOf([record({ list: leaves })])).toBe('TOO_LARGE');
+    expect(sanitise.mock.calls.length).toBe(Math.floor(FREEFORM_MAX_SANITISE_WORK / plainTextSanitiseWork(leaf)));
+    expect(sanitise.mock.calls.length).toBeLessThan(leaves.length);
+    // Parsed twice each, as charged.
+    expect(parser.mock.calls.length).toBe(2 * sanitise.mock.calls.length);
+    // `&` alone or `>` alone is one rewrite a pass, and charged as one.
+    for (const single of ['&'.repeat(40_000), `a${'>'.repeat(40_000)}`]) {
+        expect(plainTextSanitiseWork(single)).toBe(2 * (FREEFORM_PARSE_FIXED_UNITS + single.length + FREEFORM_ESCAPE_UNITS * escapesOf(single)));
+    }
 });
 
 it('refuses one deeply nested leaf without parsing it (the parse is quadratic in its depth)', () => {
@@ -156,7 +179,7 @@ it('never parses a value it charges for two passes more than twice: the two-pass
         if (!s.includes('<') && !/&[#A-Za-z]/.test(s)) sample.push(s);
     }
     for (const s of sample) {
-        expect(plainTextSanitiseWork(s)).toBe(2 * (FREEFORM_PARSE_FIXED_UNITS + s.length + FREEFORM_ESCAPE_UNITS * escapesOf(s)));
+        expect(plainTextSanitiseWork(s)).toBe(2 * (FREEFORM_PARSE_FIXED_UNITS + s.length + twoPassEscapeUnits(s) * escapesOf(s)));
         parser.mockClear();
         sanitizePlainText(s);
         expect(parser.mock.calls.length).toBeLessThanOrEqual(2);
