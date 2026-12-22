@@ -46,6 +46,7 @@ export default async function BookResearchPage({ params }: { params: Promise<{ w
                 briefs={data.briefs}
                 truncated={data.truncated}
                 elements={data.elements}
+                elementsTruncated={data.elementsTruncated}
                 chapters={data.chapters}
                 kindLabels={kindLabels()}
                 canEdit={canEdit}

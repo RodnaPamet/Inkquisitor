@@ -1217,7 +1217,7 @@
         "readOnly": "You can read this book's research. Only an editor can start research or accept a change.",
         "newBrief": {
             "title": "New research brief",
-            "privacy": "Searches are written from your question and its purpose only. Nothing from your bible or manuscript is put in a query.",
+            "privacy": "Searches are written from your question and its purpose only. Nothing from your bible, manuscript, interview answers or submission materials is put in a query.",
             "question": "Question",
             "questionHelp": "The real-world topic or question to research.",
             "purpose": "What it is for",
@@ -1229,6 +1229,7 @@
             "scopeNone": "No entry matches.",
             "scopeSearchFailed": "Entries could not be searched. Try again.",
             "scopeMore": "More entries match than the first {shown} shown. Keep typing to narrow the list.",
+            "scopeFirstPage": "The book holds more entries than the first {shown} shown. Type to search them all.",
             "urls": "URLs to read",
             "urlsHelp": "Optional: one address per line.",
             "depth": "Depth",
@@ -1362,7 +1363,7 @@
         },
         "errors": {
             "generic": "That did not work. Try again.",
-            "BRIEF_QUOTES_BIBLE": "The brief repeats text from your book. Queries never carry bible text: rephrase it in your own words.",
+            "BRIEF_QUOTES_BIBLE": "The brief repeats text from your book. Queries never carry your book’s text: rephrase it in your own words.",
             "BRIEF_EMPTY": "Write the question and what it is for in words.",
             "SCOPE_ELEMENT_NOT_IN_BOOK": "One of the chosen entries is no longer in this book.",
             "URL_INVALID": "Each URL must start with http:// or https://.",

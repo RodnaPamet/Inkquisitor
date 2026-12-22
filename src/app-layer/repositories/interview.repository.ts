@@ -586,4 +586,18 @@ export const AnswerRepository = {
     listForSession(db: Db, workspaceId: string, sessionId: string, take: number) {
         return db.answer.findMany({ where: { workspaceId, sessionId }, orderBy: [{ questionId: 'asc' }, { revision: 'asc' }], take, select: ANSWER_SELECT });
     },
+
+    /**
+     * One page of a book's ANSWERED answer rows (every revision), by id after `afterId`, with their text decrypted: the
+     * research egress index's read (owner decision 3, 2026-12-22). A pick's note is `text` too; the pick itself is not
+     * read (its words are the question's options).
+     */
+    pageTextsForIndex(db: Db, workspaceId: string, bookId: string, afterId: string | null, take: number) {
+        return db.answer.findMany({
+            where: { workspaceId, status: 'ANSWERED', question: { bookId }, ...(afterId ? { id: { gt: afterId } } : {}) },
+            orderBy: { id: 'asc' },
+            take,
+            select: { id: true, text: true },
+        });
+    },
 };

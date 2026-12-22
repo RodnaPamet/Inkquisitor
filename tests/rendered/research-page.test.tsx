@@ -206,6 +206,25 @@ describe('the research page', () => {
         expect(screen.queryByText(/More entries match/)).toBeNull();
     });
 
+    it('with nothing typed, the scope picker says when the book holds more entries than its first page, and only then', async () => {
+        const first = Array.from({ length: 100 }, (_, i) => ({ id: `p${i + 1}`, name: `Entry ${String(i + 1).padStart(3, '0')}`, kind: 'CHARACTER' as const }));
+        mockFetch({ [`POST /api/w/${SLUG}/books/${BOOK.id}/elements/page`]: { json: { elements: [first[0]], nextCursor: null } } });
+        const { unmount } = renderPage({ briefs: [], initialReview: null, elements: first, elementsTruncated: true });
+        const user = userEvent.setup();
+        await user.click(screen.getByRole('combobox', { name: 'Choose entries' }));
+        expect(await screen.findByText('The book holds more entries than the first 100 shown. Type to search them all.')).toBeInTheDocument();
+        // Typing searches every entry on the server; that answer is not cut, so the first page's notice goes.
+        await user.type(screen.getByPlaceholderText('Search entries…'), 'Entry 001');
+        await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(1));
+        expect(screen.queryByText(/The book holds more entries/)).toBeNull();
+        unmount();
+        // A book whose entries all fit says nothing of the kind.
+        renderPage({ briefs: [], initialReview: null, elements: first.slice(0, 3) });
+        await user.click(screen.getByRole('combobox', { name: 'Choose entries' }));
+        expect(await screen.findByRole('option', { name: /Entry 001/ })).toBeInTheDocument();
+        expect(screen.queryByText(/The book holds more entries/)).toBeNull();
+    });
+
     it('the scope picker stops at the twelve entries a brief may name, and says so (A-37)', async () => {
         mockFetch({});
         const many = Array.from({ length: 13 }, (_, i) => ({ id: `e${i + 1}`, name: `Entry ${String(i + 1).padStart(2, '0')}`, kind: 'CHARACTER' as const }));
@@ -223,7 +242,7 @@ describe('the research page', () => {
         fireEvent.change(screen.getByLabelText(/^Question/), { target: { value: 'q' } });
         fireEvent.change(screen.getByLabelText(/^What it is for/), { target: { value: 'p' } });
         fireEvent.click(screen.getByRole('button', { name: 'Save brief' }));
-        expect(await screen.findByRole('alert')).toHaveTextContent('Queries never carry bible text');
+        expect(await screen.findByRole('alert')).toHaveTextContent('Queries never carry your book’s text');
     });
 
     function attachFile(file: File) {

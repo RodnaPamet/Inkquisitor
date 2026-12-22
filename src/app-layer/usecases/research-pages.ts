@@ -346,7 +346,7 @@ export async function getResearchRunReview(ctx: WorkspaceRequestContext, bookId:
     });
 }
 
-/** The scope picker's elements while nothing is typed: the first page by name. Typing searches the element list on the server, so every element can be chosen. */
+/** The scope picker's elements while nothing is typed: the first page by name, and whether more were left out. Typing searches the element list on the server, so every element can be chosen. */
 const SCOPE_PICKER_ELEMENTS = 100;
 
 /** Everything the Research page's server component hands its client component (`bible.view`). */
@@ -361,5 +361,13 @@ export async function loadResearchPage(ctx: WorkspaceRequestContext, bookId: str
     const initialReview = latest && latest.status !== 'QUEUED' && latest.status !== 'RUNNING' && runHasResults(latest.metrics) ? await getResearchRunReview(ctx, bookId, latest.id) : null;
     // Phase 5.1: the chapters a brief may be scoped to (titles only; the outline carries no text).
     const chapters = outline.parts.flatMap((p) => p.chapters.map((c) => ({ id: c.id, title: c.title, partTitle: outline.singleDefaultPart ? null : p.title })));
-    return { book, ...list, elements: elements.elements.map((e) => ({ id: e.id, name: e.name, kind: e.kind })), chapters, initialReview };
+    return {
+        book,
+        ...list,
+        elements: elements.elements.map((e) => ({ id: e.id, name: e.name, kind: e.kind })),
+        // The first page is cut (more entries than it holds): the picker says so while nothing is typed (1.H).
+        elementsTruncated: elements.nextCursor !== null,
+        chapters,
+        initialReview,
+    };
 }

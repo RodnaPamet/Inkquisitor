@@ -119,3 +119,43 @@ describe('Combobox — message defaults', () => {
         );
     });
 });
+
+// ─── The footer's live region ──────────────────────────────────
+
+describe('Combobox — footer status region', () => {
+    function FooterHarness({ footer }: { footer?: string }) {
+        const [selected, setSelected] = React.useState<ComboboxOption | null>(null);
+        return (
+            <Combobox
+                id="footer-picker"
+                options={COLOURS}
+                selected={selected}
+                setSelected={setSelected}
+                placeholder="Pick a colour"
+                footer={footer}
+            />
+        );
+    }
+
+    it('the status region is in the open list before its first footer, so the footer’s first appearance is announced', async () => {
+        const user = userEvent.setup();
+        const { rerender } = render(<FooterHarness />);
+        await user.click(screen.getByRole('combobox'));
+        await screen.findByRole('listbox');
+        // Open, with no footer: the polite region is already mounted, and empty.
+        const region = screen.getByRole('status');
+        expect(region).toHaveTextContent('');
+        // The footer appears INTO that same region (the node a screen reader is already watching), not with a new one.
+        rerender(<FooterHarness footer="More colours match: keep typing." />);
+        expect(screen.getByRole('status')).toBe(region);
+        expect(region).toHaveTextContent('More colours match: keep typing.');
+        rerender(<FooterHarness />);
+        expect(screen.getByRole('status')).toBe(region);
+        expect(region).toHaveTextContent('');
+    });
+
+    it('a closed list carries no status region', () => {
+        render(<FooterHarness footer="More colours match: keep typing." />);
+        expect(screen.queryByRole('status')).toBeNull();
+    });
+});

@@ -24,8 +24,11 @@ change it proposes waits for you to accept it.
 ### What leaves your book
 
 Searches are written from your question and what it is for, and nothing else: no text of your bible or manuscript is
-sent to the search. A brief that quotes your bible is refused, so it does not leak by accident. After each run,
-**What this run sent out** lists every search and page address it sent, exactly as written.
+sent to the search. A brief that quotes your own words about the book is refused, so they do not leak by accident:
+the bible, the manuscript, your story maps' notes and labels, your interview answers, and your submission materials
+(their answers, their drafts, a query letter's personal line to an agent, and your author bio). Comments from
+collaborators and the files in your source library are not checked this way: they are other people's words. After
+each run, **What this run sent out** lists every search and page address it sent, exactly as written.
 
 Searches and page reads are made by the AI provider's web search and fetch tools; the **Sub-processors** page, linked
 at the foot of the sign-in page, names who handles them.

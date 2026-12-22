@@ -5,9 +5,11 @@
  * A research run sends text OUT of the product in two ways: the search queries
  * and the page URLs the model hands Anthropic's server-side web tools (which
  * pass them to the search provider and to the page's own site). This module
- * judges one such text against the book's STORED text (the bible and the
- * manuscript as `readBookText` in `usecases/research-common.ts` reads them,
- * decrypted for the run and never kept):
+ * judges one such text against the book's STORED text (the bible, the
+ * manuscript and, by the owner's decision 3 of 2026-12-22, the interview
+ * answers and the submission materials, as `readBookText` in
+ * `usecases/research-common.ts` reads them, decrypted for the run and never
+ * kept):
  *
  *   QUOTES_BOOK_TEXT   the text shares a run of `SHINGLE_WORDS` consecutive
  *                      words, at least `SHINGLE_CONTENT_WORDS` of them content

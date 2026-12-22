@@ -144,7 +144,8 @@ export type ComboboxProps<
         emptyState?: ReactNode;
         /**
          * A line below the results, outside the listbox (it is no option): what a list the caller cut says about
-         * itself, such as "more match: keep typing". Announced politely when it changes.
+         * itself, such as "more match: keep typing". Announced politely when it appears and when it changes: its
+         * status region is there, empty, whenever the list is open.
          */
         footer?: ReactNode;
         createLabel?: (search: string) => ReactNode;
@@ -752,15 +753,20 @@ export function Combobox<
                                     )}
                                 </Command.List>
                             </ScrollContainer>
-                            {footer ? (
-                                <div
-                                    className="border-border-subtle text-content-muted border-t px-3 py-2 text-xs"
-                                    role="status"
-                                    data-combobox-footer
-                                >
-                                    {footer}
-                                </div>
-                            ) : null}
+                            {/* The live region is mounted with the open list and filled only when there is a
+                                footer, so a screen reader announces the footer's first appearance too: a status
+                                region that arrives together with its text is often not announced at all. */}
+                            <div
+                                className={
+                                    footer
+                                        ? 'border-border-subtle text-content-muted border-t px-3 py-2 text-xs'
+                                        : undefined
+                                }
+                                role="status"
+                                data-combobox-footer
+                            >
+                                {footer ?? null}
+                            </div>
                             {onCreate && !multiple && (
                                 <div className="border-border-subtle bg-bg-default rounded-b-lg border-t p-1">
                                     {createOptionItem}

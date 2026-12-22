@@ -68,6 +68,8 @@ export interface ResearchPageProps {
     truncated: boolean;
     /** The first page of the book's elements a brief may be scoped to (names and kinds); typing searches them all. */
     elements: Array<{ id: string; name: string; kind: BibleKind }>;
+    /** The book holds more elements than `elements`: the picker says so while nothing is typed, never a silent cut. */
+    elementsTruncated?: boolean;
     /** Phase 5.1: the manuscript chapters a brief may be scoped to (titles; null is untitled). */
     chapters?: Array<{ id: string; title: string | null; partTitle: string | null }>;
     kindLabels: Record<BibleKind, string>;
@@ -107,9 +109,9 @@ const SCOPE_SEARCH_DEBOUNCE_MS = 200;
  * on the server as the author types (the pickers' clamped name search), so every element of a book of any size can be
  * chosen, not only the first page by name. What the author types is author text, so it goes in the BODY of the list's
  * POST page request, never in a URL (audit A-117). The search reads one past the page: more than a page matching is
- * said (`more`), never a silent cut.
+ * said (`more`), never a silent cut; and so is a first page the book holds more entries than (`firstPageCut`).
  */
-function useScopeOptions(ids: ResearchIds, initial: ResearchPageProps['elements'], kindLabels: ResearchPageProps['kindLabels']) {
+function useScopeOptions(ids: ResearchIds, initial: ResearchPageProps['elements'], initialTruncated: boolean, kindLabels: ResearchPageProps['kindLabels']) {
     const [query, setQuery] = useState('');
     // What the server answered, and for which search: a stale answer (or none, with nothing typed) is never shown.
     const [found, setFound] = useState<{ q: string; elements: ResearchPageProps['elements'] | null; more: boolean } | null>(null);
@@ -145,18 +147,22 @@ function useScopeOptions(ids: ResearchIds, initial: ResearchPageProps['elements'
         loading: q !== undefined && answered === null,
         failed: answered !== null && answered.elements === null,
         more: answered?.more === true,
+        // Nothing typed, and the page's first entries are not all of them.
+        firstPageCut: q === undefined && initialTruncated,
     };
 }
 
 function NewBriefForm({
     ids,
     elements,
+    elementsTruncated,
     chapters,
     kindLabels,
     onCreated,
 }: {
     ids: ResearchIds;
     elements: ResearchPageProps['elements'];
+    elementsTruncated: boolean;
     chapters: NonNullable<ResearchPageProps['chapters']>;
     kindLabels: ResearchPageProps['kindLabels'];
     onCreated: () => Promise<void>;
@@ -171,7 +177,7 @@ function NewBriefForm({
     const [depth, setDepth] = useState<ResearchDepth>('QUICK');
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    const scopeSearch = useScopeOptions(ids, elements, kindLabels);
+    const scopeSearch = useScopeOptions(ids, elements, elementsTruncated, kindLabels);
     const chapterOptions: ComboboxOption[] = useMemo(
         () => chapters.map((c, i) => ({ value: c.id, label: [c.partTitle, c.title ?? t('untitledChapter', { n: i + 1 })].filter(Boolean).join(' · ') })),
         [chapters, t],
@@ -230,7 +236,7 @@ function NewBriefForm({
                         shouldFilter={false}
                         loading={scopeSearch.loading}
                         emptyState={scopeSearch.failed ? t('scopeSearchFailed') : t('scopeNone')}
-                        footer={scopeSearch.more ? t('scopeMore', { shown: SCOPE_SEARCH_PAGE }) : undefined}
+                        footer={scopeSearch.more ? t('scopeMore', { shown: SCOPE_SEARCH_PAGE }) : scopeSearch.firstPageCut ? t('scopeFirstPage', { shown: elements.length }) : undefined}
                         placeholder={t('scopePlaceholder')}
                         searchPlaceholder={t('scopeSearch')}
                         matchTriggerWidth
@@ -867,7 +873,7 @@ function BriefCard({ brief, ids, canEdit, kindLabels, onChanged, initialReview, 
     );
 }
 
-export function ResearchPage({ workspaceSlug, book, briefs: initial, truncated, elements, chapters = [], kindLabels, canEdit, initialReview = null }: ResearchPageProps) {
+export function ResearchPage({ workspaceSlug, book, briefs: initial, truncated, elements, elementsTruncated = false, chapters = [], kindLabels, canEdit, initialReview = null }: ResearchPageProps) {
     const t = useTranslations('research');
     const [briefs, setBriefs] = useState(initial);
     const ids: ResearchIds = useMemo(() => ({ slug: workspaceSlug, bookId: book.id }), [workspaceSlug, book.id]);
@@ -887,7 +893,7 @@ export function ResearchPage({ workspaceSlug, book, briefs: initial, truncated, 
         >
             <div className="space-y-section">
                 {!canEdit ? <p className="text-sm text-content-muted">{t('readOnly')}</p> : null}
-                {canEdit ? <NewBriefForm ids={ids} elements={elements} chapters={chapters} kindLabels={kindLabels} onCreated={reload} /> : null}
+                {canEdit ? <NewBriefForm ids={ids} elements={elements} elementsTruncated={elementsTruncated} chapters={chapters} kindLabels={kindLabels} onCreated={reload} /> : null}
                 <section aria-labelledby="briefs-title" className="space-y-default">
                     <h2 id="briefs-title" className="text-base font-semibold text-content-emphasis">
                         {t('briefs.title')}
