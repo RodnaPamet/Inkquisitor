@@ -324,7 +324,11 @@ export async function deleteComment(ctx: WorkspaceRequestContext, bookId: string
         // A-8: the thread's row before the comment's (a reply locks it first too, and a subject's cascade takes the
         // thread before its comments), so a reply being written commits before the emptiness count below, which sees it.
         if (!(await CommentRepository.lockThreadForDelete(db, ctx.workspaceId, comment.threadId))) throw new NotFoundError('Comment not found.');
-        await CommentRepository.deleteComment(db, ctx.workspaceId, commentId);
+        // The comment was read before the thread's row was locked: two deletions of one comment (its writer's and the
+        // OWNER's) can both pass that read, and the one that waited for the lock finds the comment already gone in a
+        // thread that keeps others. That deletion is the 404 of a missing comment, rolled back before any audit row, so
+        // the hash-chained trail never records a deletion nobody made.
+        if ((await CommentRepository.deleteComment(db, ctx.workspaceId, commentId)) === 0) throw new NotFoundError('Comment not found.');
         const threadDeleted = await CommentRepository.deleteThreadIfEmpty(db, ctx.workspaceId, comment.threadId);
         await logEvent(
             ctx,

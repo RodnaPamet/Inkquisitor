@@ -473,6 +473,43 @@ describe('the workspace OWNER deletes any comment; edits stay the writer’s (ow
         }
     });
 
+    it('a deletion waiting on a comment another is deleting is a 404 once that commits, records nothing, and keeps the thread', async () => {
+        // Both ways round: the OWNER's deletion in flight with the writer's waiting, and the writer's with the OWNER's
+        // (whose row would have named the writer). The thread keeps another comment, so the waiter finds its thread and
+        // not its comment.
+        for (const [first, waiter] of [
+            [owner, editor],
+            [editor, owner],
+        ] as const) {
+            const thread = await createThread(editor, bookId, { subject: { type: 'ELEMENT', id: elementId }, body: 'A remark both want gone.' });
+            const commentId = thread.comments[0].id;
+            await addComment(owner, bookId, thread.id, 'An answer that stays.');
+            const deleted = latch();
+            const gate = latch();
+            // The first deletion in flight, as deleteComment makes it: the thread's row, the comment, the emptiness
+            // check (the thread stays); not yet committed.
+            const deletion = runInWorkspaceContext(first, async (db) => {
+                await CommentRepository.lockThreadForDelete(db, first.workspaceId, thread.id);
+                await CommentRepository.deleteComment(db, first.workspaceId, commentId);
+                await CommentRepository.deleteThreadIfEmpty(db, first.workspaceId, thread.id);
+                deleted.open();
+                await gate.promise;
+            });
+            await deleted.promise;
+            // The waiter reads the comment (still committed) and waits on the thread's row for the first deletion.
+            const deleting = statusOf(deleteComment(waiter, bookId, commentId));
+            await untilSomebodyWaitsOnALock();
+            gate.open();
+            await deletion;
+
+            expect(await deleting).toBe(404);
+            expect(await prisma.comment.count({ where: { id: commentId } })).toBe(0);
+            expect(await prisma.commentThread.count({ where: { id: thread.id } })).toBe(1);
+            expect(await prisma.comment.count({ where: { threadId: thread.id } })).toBe(1);
+            expect(await prisma.auditLog.count({ where: { workspaceId: owner.workspaceId, action: 'COMMENT_DELETED', entityId: commentId, actorUserId: waiter.userId } })).toBe(0);
+        }
+    });
+
     it('another workspace’s OWNER reaches no comment of this one', async () => {
         const stranger = workspaceCtx(await createAccount());
         const theirBook = (await createBook(stranger, { title: 'Elsewhere' })).id;
