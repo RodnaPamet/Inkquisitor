@@ -511,7 +511,12 @@ export const EXPORT_QUEUE_NAME = 'inkquisitor-exports';
 /** The jobs the exporter runs, and the only ones on `EXPORT_QUEUE_NAME`. */
 export const EXPORTER_JOBS: readonly JobName[] = Object.freeze(['export-build']);
 
-/** Every queue a job of this deployment can be on. */
+/**
+ * Every queue a job of this deployment can be on. A new queue, or a job moved to another one, ships in two deploys:
+ * first a Worker on the queue that runs the job and the queue named here, then the routing in `queueOf`; a rollback
+ * to a release that does not consume a queue strands every job waiting on it (docs/deployment.md, "Releasing", which
+ * names every queue and every job routed off `QUEUE_NAME`).
+ */
 export const ALL_QUEUE_NAMES: readonly string[] = Object.freeze([QUEUE_NAME, LONG_JOB_QUEUE_NAME, NIGHTLY_JOB_QUEUE_NAME, EXPORT_QUEUE_NAME]);
 
 /** The queue a job travels on. */

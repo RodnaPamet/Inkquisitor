@@ -496,6 +496,24 @@ The rules every release follows (the launch checklist's `release-procedure` gate
   `DROP POLICY book_scope ON` every table that has one, the membership and invitation write policies, and the three
   `app_book_scope*` functions) ships in a release of its own, applied and serving, BEFORE `ACTION=rollback` takes the
   release before deploy 1; otherwise that release sees no book at all.
+- **A new job queue ships in two deploys** too, and so does moving a job to another queue: first the code that
+  CONSUMES it (a Worker on the queue that runs the job, and the queue in `ALL_QUEUE_NAMES`, which a workspace's
+  deletion clears of its jobs), then the code that ROUTES the job there (`queueOf`). A worker that does not consume a
+  queue leaves every job on it waiting, and the long and nightly Workers skip, and so drop, a job outside their own
+  list; a rollback runs exactly such a worker. **The long and nightly queues broke this rule** (audit A-67): they were
+  added in the same release that routes jobs to them, `inkquisitor-long-jobs` (`source-ingest`, `research-run`,
+  `stress-test`) and `inkquisitor-nightly-jobs` (`continuity-check`, `draft-read`), so a release from before it
+  consumes neither: its worker reads `inkquisitor-jobs` and its exporter `inkquisitor-exports` (`export-build`), the
+  only two queues it knows. **Rolling back past that release strands what waits on the two queues**: nothing runs it,
+  and a workspace deleted meanwhile leaves its jobs there (ids only), until a release that consumes the queues serves
+  again. Nothing is corrupted; each row ends on its own clock, as when a worker dies. A source, a research run or a
+  stress test reads queued and then CLAIM_EXPIRED (half an hour for a source or a research run, twenty minutes for a
+  stress test), and its author starts it again (a source resumes where it stopped); a night's continuity check or
+  draft reading is ended by a later night's dispatch, which queues the book again. Rolling forward again is safe: the
+  worker takes the jobs still waiting (one whose row has since passed its stale bound ends it CLAIM_EXPIRED rather than
+  running it, and one whose work was started again finds nothing to do), and its main Worker moves a long or nightly
+  job the older release queued on `inkquisitor-jobs` to its own queue. A rollback to that release or a later one
+  strands nothing on them.
 - **A rollback is the previous release's images and files, with no migration**: `ACTION=rollback CONFIRM=1
   deploy/apply.sh` (with `DEPLOY_TARGET=mac` on the Mac Mini; the VM apply workflow's `rollback` on the VM, which backs
   up first, with the release it leaves). It is safe exactly when the rules above were kept; otherwise the fix is

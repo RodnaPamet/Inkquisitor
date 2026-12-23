@@ -154,6 +154,23 @@ describe('schedules', () => {
         const shutdown = src.slice(src.indexOf('async function shutdown'));
         expect(shutdown).toContain('await Promise.all([worker?.close(), longWorker?.close(), nightlyWorker?.close()]);');
     });
+
+    it('the release rules name every queue and every job routed off the main one: a rollback to a release that does not consume a queue strands what waits on it', () => {
+        // A release from before A-67 consumes only the main and the exporter queues, so a rollback past it leaves every
+        // long and nightly job unrun; the operator reads what that does, and what a later queue must do instead, in
+        // docs/deployment.md, "Releasing". A queue added, or a job moved off the main one, names itself there too.
+        const fs = jest.requireActual('node:fs') as typeof import('node:fs');
+        const doc = fs.readFileSync('docs/deployment.md', 'utf8');
+        const from = doc.indexOf('\n## Releasing\n');
+        expect(from).toBeGreaterThanOrEqual(0);
+        const end = doc.indexOf('\n## ', from + 1);
+        const releasing = doc.slice(from, end === -1 ? undefined : end);
+        expect(releasing).toContain('**A new job queue ships in two deploys**');
+        expect(releasing).toContain('**Rolling back past that release strands what waits on the two queues**');
+        const routedOff = (Object.keys(JOB_DEFAULTS) as JobName[]).filter((name) => queueOf(name) !== QUEUE_NAME);
+        expect(routedOff.length).toBeGreaterThan(0);
+        for (const name of [...ALL_QUEUE_NAMES, ...routedOff]) expect([name, releasing.includes(`\`${name}\``)]).toEqual([name, true]);
+    });
 });
 
 describe('cron matcher and tick', () => {
