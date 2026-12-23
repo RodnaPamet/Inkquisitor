@@ -50,3 +50,48 @@ it('the fitted input halves its budget until the worst case fits, and refuses CA
     expect(never).toMatchObject({ ok: false, reason: 'CALL_OVER_BUDGET' });
     expect(STRESS_INPUT_CHAR_BUDGET_MIN).toBeGreaterThan(0);
 });
+
+it('says which shown rows came from the series library, and keeps their text apart from the rest (D46 answer 12)', () => {
+    const src: StressInputSources = {
+        book: { title: 'Mixed', logline: 'A clerk and a road.' },
+        elements: [{ id: 'el-0', kind: 'CHARACTER', name: 'Mara', summary: 'A guild clerk.' }],
+        facts: [
+            { id: 'f-own', subject: 'Mara', statement: 'Mara wants the salt road reopened.' },
+            { id: 'f-series', subject: 'Mara', statement: 'Mara wants to leave the guild for good.', series: true },
+        ],
+        threads: [{ id: 't-1', kind: 'PROMISE', title: 'The road opens' }],
+        passages: [
+            { id: 'c-own', headings: 'Chapter Ownedq', text: 'The road waits.' },
+            { id: 'c-series', headings: 'Chapter Zqxv', text: 'She signs the guild ledger.', series: true },
+        ],
+        orders: [],
+        totals: { elements: 1, facts: 2, threads: 1, passages: 2 },
+    };
+    const input = buildStressInput(src, STRESS_INPUT_CHAR_BUDGET);
+    expect([...input.seriesRefs].sort()).toEqual(['FACT:f-series', 'PASSAGE:c-series']);
+    expect(input.seriesText).toContain('leave the guild for good');
+    expect(input.seriesText).toContain('Chapter Zqxv');
+    expect(input.seriesText).not.toContain('salt road');
+    // Everything else the call was shown, and nothing of the series rows.
+    for (const own of ['Title: Mixed', 'A guild clerk.', 'salt road', 'The road opens', 'Chapter Ownedq', 'The road waits.']) expect(input.ownText).toContain(own);
+    for (const series of ['leave the guild', 'Zqxv', 'ledger']) expect(input.ownText).not.toContain(series);
+    // A canon with no series row shows none, and the own text is every block.
+    const plain = buildStressInput({ ...src, facts: [src.facts[0]], passages: [src.passages[0]], totals: { ...src.totals, facts: 1, passages: 1 } }, STRESS_INPUT_CHAR_BUDGET);
+    expect(plain.seriesRefs.size).toBe(0);
+    expect(plain.seriesText).toBe('');
+    expect(plain.ownText).toBe(plain.blocks.map((b) => b.text).join('\n'));
+});
+
+it('a series row cut by the budget is not shown, so it is not counted as shown from the series library', () => {
+    const src: StressInputSources = {
+        ...canon(3),
+        passages: [
+            { id: 'c-1', headings: 'One', text: 'p'.repeat(3_000) },
+            { id: 'c-series', headings: 'Two', text: 'q'.repeat(60_000), series: true },
+        ],
+    };
+    const input = buildStressInput(src, STRESS_INPUT_CHAR_BUDGET);
+    expect(input.shown.get('P1')).toEqual({ type: 'PASSAGE', id: 'c-1' });
+    expect(input.seriesRefs.has('PASSAGE:c-series')).toBe(false);
+    expect(input.seriesText).toBe('');
+});

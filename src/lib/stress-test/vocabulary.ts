@@ -22,6 +22,18 @@ export type CitationType = (typeof CITATION_TYPES)[number];
 /** The tag letter each type is shown under (`E3`, `F12`, `T2`, `P1`). */
 export const CITATION_TAG: Readonly<Record<CitationType, string>> = { ELEMENT: 'E', FACT: 'F', THREAD: 'T', PASSAGE: 'P' };
 
+/**
+ * A weak point's flags (the CHECK `StressWeakPoint_flags_known` holds the same list, migration
+ * `20261224050000_stress_weak_point_series_text_flag`):
+ *
+ *   POSSIBLE_INSTRUCTION  D14: its label or a question addresses the product itself; shown as such
+ *   SERIES_TEXT           D46 answer 12: its words draw on the series rows the call was shown (`drawsOnSeriesText`),
+ *                         so its label and questions are withheld from a reader kept from the series library; never
+ *                         shown as a flag
+ */
+export const WEAK_POINT_FLAGS = ['POSSIBLE_INSTRUCTION', 'SERIES_TEXT'] as const;
+export type WeakPointFlag = (typeof WEAK_POINT_FLAGS)[number];
+
 export const STRESS_TEST_STATUSES = ['QUEUED', 'RUNNING', 'DONE', 'STOPPED', 'FAILED'] as const;
 export type StressTestStatus = (typeof STRESS_TEST_STATUSES)[number];
 

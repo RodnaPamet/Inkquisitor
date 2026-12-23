@@ -95,7 +95,8 @@ export interface ScopeElement {
 export interface SourceContext {
     /** BIBLE: drawn from an accepted version (counts at once); BOOK / SERIES / OVERRIDE: a confirmed source fact. */
     readonly facts: ReadonlyArray<{ subject: string; statement: string; from: 'BIBLE' | 'BOOK' | 'SERIES' | 'OVERRIDE' }>;
-    readonly passages: ReadonlyArray<{ headings: string; text: string }>;
+    /** BOOK: a chunk of one of the book's own sources; SERIES: of a series source the book draws on (D46 answer 12). */
+    readonly passages: ReadonlyArray<{ headings: string; text: string; from: 'BOOK' | 'SERIES' }>;
     /** The related elements' summaries that fit (in the order given); absent when none were given. */
     readonly related?: ReadonlyArray<RelatedSummary>;
     /** Something relevant did not fit the budget, or the scan was cut. */
@@ -327,6 +328,7 @@ export async function assembleSourceContext(
     const passageIds: string[] = [];
     if (allowed.length > 0) {
         const allowedSet = new Set(allowed);
+        const seriesSet = new Set(set.seriesSourceIds);
         const ranks = new Map<string, number>();
         const fuse = (id: string, rank: number) => ranks.set(id, (ranks.get(id) ?? 0) + 1 / (60 + rank));
         if (query) {
@@ -362,7 +364,7 @@ export async function assembleSourceContext(
                 break;
             }
             used += text.length + headings.length;
-            passages.push({ headings, text });
+            passages.push({ headings, text, from: seriesSet.has(c.sourceId) ? 'SERIES' : 'BOOK' });
             passageIds.push(c.id);
         }
     }

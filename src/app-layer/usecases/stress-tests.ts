@@ -28,8 +28,12 @@
  *              kill switch, D11 and the model-call minute (waited out, never an
  *              uncharged call) are asked; ONE deep call; its weak points are
  *              validated (`validateWeakPoints`) and every citation checked again
- *              against the book as it stands (a gone row is dropped; a weak point
- *              left citing nothing is refused CITATION_GONE); written once.
+ *              against the book as it stands (a gone row is dropped, but one the
+ *              canon showed as the series library's is kept, marked, D46 answer
+ *              12; a weak point left citing nothing that stands is refused
+ *              CITATION_GONE); written once, each FACT and PASSAGE citation marked
+ *              with whether it came from the series library and each weak point
+ *              whose words draw on a series row flagged SERIES_TEXT.
  *              The ceiling, the kill switch and every failure end it with a named
  *              outcome and nothing claimed. AUDIT LAST.
  *   SESSION    the weak points' elements (`stressSessionElements`) are what an
@@ -73,7 +77,7 @@ import { defaultStressTester, type StressTester } from '@/lib/stress-test/model-
 import { STRESS_TEST_CALL_COST_BUDGET_MICRO_USD, STRESS_TEST_PROMPT_VERSION } from '@/lib/stress-test/prompt';
 import { stressTestGate, type StressTestGateVerdict } from '@/lib/stress-test/record-gate';
 import { decodeWeakPointQuestions, sanitiseWeakPointForStorage } from '@/lib/stress-test/storage';
-import { citationForStorage, outsideTheBooksLibrary, seriesWithholdingOf, storedCitationsOf, type SeriesWithholding, type StoredCitation } from '@/lib/stress-test/citation-series';
+import { citationsForStorage, outsideTheBooksLibrary, seriesWithholdingOf, storedCitationsOf, type SeriesWithholding, type StoredCitation } from '@/lib/stress-test/citation-series';
 import { validateWeakPoints } from '@/lib/stress-test/validate';
 import {
     STALE_STRESS_TEST_MS,
@@ -85,6 +89,7 @@ import {
     type CitationType,
     type StressTestOutcome,
     type StressTestStatus,
+    type WeakPointFlag,
     type WeakPointKind,
 } from '@/lib/stress-test/vocabulary';
 import { decodeHeadingPath } from '@/lib/sources/storage';
@@ -152,9 +157,13 @@ export async function readStressCanon(db: PrismaTx, ctx: WorkspaceRequestContext
         sources: {
             book: { title: book.title, logline: book.logline ?? null },
             elements: elements.map((e) => ({ id: e.id, kind: e.kind, name: e.name, summary: e.summary, place: positions.get(e.id) ?? null })),
-            facts: context.facts.map((f, i) => ({ id: factIds[i], subject: f.subject, statement: f.statement })).filter((f) => f.id !== undefined),
+            // Where each fact and passage came from, as the retriever read it (D46 answer 12): a series source's fact, the
+            // book's override of one, or a series source's chunk is not the book's own library. The stress test stores
+            // it on each citation from THIS reading, the canon the model is shown (`seriesRefs`), never only from the row
+            // at persist, which a series source removed while the call runs takes with it.
+            facts: context.facts.map((f, i) => ({ id: factIds[i], subject: f.subject, statement: f.statement, series: f.from === 'SERIES' || f.from === 'OVERRIDE' })).filter((f) => f.id !== undefined),
             threads: threads.map((t) => ({ id: t.id, kind: t.kind, title: t.title })),
-            passages: context.passages.map((p, i) => ({ id: passageIds[i], headings: p.headings, text: p.text })).filter((p) => p.id !== undefined),
+            passages: context.passages.map((p, i) => ({ id: passageIds[i], headings: p.headings, text: p.text, series: p.from === 'SERIES' })).filter((p) => p.id !== undefined),
             orders: [...orders].map(([order, elementIds]) => ({ order, elementIds })),
             totals: { elements: totals.elements, facts: totals.facts, threads: totals.threads, passages: totals.passages },
         },
@@ -176,14 +185,18 @@ export interface WeakPointView {
      * library, which the reader does not reach (D46 answer 12), so its words are not shown (the label is null).
      */
     citations: Array<{ type: CitationType; id: string; label: string | null; seriesSourceWithheld?: true }>;
-    /** D14's flags, or none when `seriesSourceWithheld` (they describe the text not shown). */
+    /**
+     * D14's flags (POSSIBLE_INSTRUCTION; never SERIES_TEXT, which only decides the withholding), or none when
+     * `seriesSourceWithheld` (they describe the text not shown).
+     */
     flags: string[];
     /**
      * D46 answer 12: the weak point cites a fact or passage of the series library and the reader does not reach it. Its
      * label and questions are the model's, written from a canon that held that fact or passage, so they may restate its
      * words: `title` is '', `questions` and `flags` empty. The kind and the other citations read as they are. Decided
      * from the marker stored on the citation when the weak point was written, so it holds after the series source is
-     * removed (`citation-series.ts`). Absent otherwise.
+     * removed (`citation-series.ts`), or from its stored flag SERIES_TEXT: its words draw on a series row it does not
+     * cite. Absent otherwise.
      */
     seriesSourceWithheld?: true;
     /**
@@ -270,16 +283,20 @@ function citationView(c: StoredCitation, rows: ReadonlyMap<string, CitedRow>, wi
  * canon, never to what they cite: so a weak point citing a series fact or passage may restate it. For a reader kept
  * from the series library (D46 answer 12), such a weak point is shown to exist and to rest on that library, never its
  * words (`seriesSourceWithheld`), as the Continuity page shows a series source question (`DecideLaterView`). Which
- * citations came from the series library is STORED on the weak point (`citationForStorage`), so the withholding holds
- * after the series source, and with it the cited fact or passage, is removed.
+ * citations came from the series library is STORED on the weak point (`citationsForStorage`, from the canon the model
+ * was shown), so the withholding holds after the series source, and with it the cited fact or passage, is removed,
+ * also while the call ran; and whether its words draw on a series row it does not cite is stored as its flag
+ * SERIES_TEXT (`drawsOnSeriesText`).
  */
 function weakPointView(p: WeakPointRow, rows: ReadonlyMap<string, CitedRow>, withholdSeries: boolean): WeakPointView {
     const judged = storedCitationsOf(p.citations).map((c) => citationView(c, rows, withholdSeries));
     const shown = { id: p.id, position: p.position, kind: p.kind as WeakPointKind, citations: judged.map((j) => j.view) };
     const withheld = { ...shown, title: '', questions: [], flags: [], seriesSourceWithheld: true as const };
     if (judged.some((j) => j.withholding === 'SERIES')) return withheld;
+    // Its words draw on a series row the call was shown, whatever it cites (`drawsOnSeriesText`, stored at write).
+    if (withholdSeries && p.flags.includes('SERIES_TEXT')) return withheld;
     if (judged.some((j) => j.withholding === 'POSSIBLY_SERIES')) return { ...withheld, seriesSourceUnrecorded: true };
-    return { ...shown, title: p.title, questions: decodeWeakPointQuestions(p.questions), flags: p.flags };
+    return { ...shown, title: p.title, questions: decodeWeakPointQuestions(p.questions), flags: p.flags.filter((f) => f !== 'SERIES_TEXT') };
 }
 
 /**
@@ -562,23 +579,28 @@ export async function executeStressTest(payload: { workspaceId: string; stressTe
         }
 
         // 5. VALIDATE, then check every citation against the book as it stands, and write once.
-        const v = validateWeakPoints(result.output, { shown: fitted.shown, text: shownText(fitted) });
+        // `own` / `series`: the shown text without the series rows and theirs alone, so a weak point whose words draw on
+        // the series rows is marked even when it cites none of them (`seriesText`, stored as SERIES_TEXT).
+        const v = validateWeakPoints(result.output, { shown: fitted.shown, text: shownText(fitted), own: fitted.ownText, series: fitted.seriesText });
         metrics.drafted = v.drafted;
         for (const [code, n] of Object.entries(v.refusals)) metrics.refusals[code] = (metrics.refusals[code] ?? 0) + (n ?? 0);
         const kept = await runInWorkspaceContext(ctx, async (db) => {
-            // Each standing row with its source's library, in the same read: a FACT or PASSAGE citation stores whether it
-            // came from the series library, so the weak point stays withheld from a reader kept from it (D46 answer 12)
-            // after the series source is removed.
+            // Each standing row with its source's library, in the same read. A FACT or PASSAGE citation stores whether it
+            // came from the series library, decided first from the canon the model was SHOWN (`fitted.seriesRefs`), then
+            // from the row as it stands: so the weak point stays withheld from a reader kept from it (D46 answer 12) after
+            // the series source is removed, also when it was removed (or its fact rejected) while the call ran, which
+            // leaves no row to read here. Such a series citation is kept, marked, reading as gone (`citationsForStorage`).
             const standing = await standingRefs(db, ctx.workspaceId, test.bookId, v.weakPoints.flatMap((w) => w.citations), canon.sourceIds);
             const rows: Array<{ position: number; kind: string; title: string; questions: string; citations: Prisma.InputJsonValue; flags: string[] }> = [];
             for (const w of v.weakPoints) {
-                const citations = w.citations.filter((c) => standing.has(`${c.type}:${c.id}`));
-                if (citations.length === 0) {
+                const citations = citationsForStorage(w.citations, standing, fitted.seriesRefs, test.bookId);
+                if (citations === null) {
                     metrics.refusals.CITATION_GONE = (metrics.refusals.CITATION_GONE ?? 0) + 1;
                     continue;
                 }
                 const stored = sanitiseWeakPointForStorage({ title: w.title, questions: w.questions });
-                rows.push({ position: rows.length + 1, kind: w.kind, title: stored.title, questions: stored.questions, citations: citations.map((c) => citationForStorage(c, standing.get(`${c.type}:${c.id}`), test.bookId)), flags: [...w.flags] });
+                const flags: WeakPointFlag[] = [...(w.flags as WeakPointFlag[]), ...(w.seriesText ? (['SERIES_TEXT'] as const) : [])];
+                rows.push({ position: rows.length + 1, kind: w.kind, title: stored.title, questions: stored.questions, citations, flags });
             }
             return StressWeakPointRepository.createMany(db, ctx.workspaceId, test.id, rows);
         });

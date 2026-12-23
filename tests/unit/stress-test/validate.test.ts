@@ -127,3 +127,85 @@ describe('copied instructions and bounds', () => {
         expect(run(['not an item', 7]).refusals).toEqual({ INVALID_ITEM: 2 });
     });
 });
+
+describe('words that draw on the series library the call was shown (D46 answer 12)', () => {
+    // A member's canon: the book's own element and fact, and a series fact and passage the book draws on.
+    const mixed: StressInputSources = {
+        book: { title: 'Salt', logline: null },
+        elements: [{ id: 'el-mara', kind: 'CHARACTER', name: 'Mara', summary: 'A guild clerk.' }],
+        facts: [
+            { id: 'f-own', subject: 'Mara', statement: 'Mara wants the salt road reopened before winter.' },
+            { id: 'f-series', subject: 'Mara', statement: 'Mara wants to leave the guild for good. Ostrik keeps her ledger.', series: true },
+        ],
+        threads: [],
+        passages: [{ id: 'c-series', headings: 'Chapter Zqxv', text: 'She signs "the last page of the guild ledger tonight" and goes.', series: true }],
+        orders: [],
+        totals: { elements: 1, facts: 2, threads: 0, passages: 1 },
+    };
+    const shown = buildStressInput(mixed, STRESS_INPUT_CHAR_BUDGET);
+    const judge = (title: string, questions: string[], cites = ['E1']) =>
+        validateWeakPoints({ weakPoints: [{ kind: 'OTHER', title, questions, cites }] }, { shown: shown.shown, text: shownText(shown), own: shown.ownText, series: shown.seriesText }).weakPoints[0];
+
+    it('marks a weak point citing only the element whose words restate the series fact', () => {
+        const w = judge('Mara would leave the guild for good', ['Why does Mara want to leave the guild for good?']);
+        expect(w).toMatchObject({ citations: [{ type: 'ELEMENT', id: 'el-mara' }], seriesText: true });
+    });
+
+    it('marks a name, and a quoted run, that only the series rows hold', () => {
+        expect(judge('Mara and her keeper', ['Who is Ostrik to Mara?']).seriesText).toBe(true);
+        expect(judge('Mara signs', ['Why does Mara sign "the last page of the guild ledger tonight" at all?']).seriesText).toBe(true);
+    });
+
+    it('marks a quoted run only the series rows hold, though the rest of the canon holds each of its words', () => {
+        const run: StressInputSources = {
+            ...mixed,
+            elements: [{ id: 'el-mara', kind: 'CHARACTER', name: 'Mara', summary: 'The road waits; dawn comes for her.' }],
+            facts: [{ id: 'f-series', subject: 'Mara', statement: 'The road waits for her at dawn.', series: true }],
+            passages: [],
+            totals: { ...mixed.totals, facts: 1, passages: 0 },
+        };
+        const input = buildStressInput(run, STRESS_INPUT_CHAR_BUDGET);
+        const raw = { weakPoints: [{ kind: 'OTHER', title: 'Mara and the road', questions: ['Why does "the road waits for her at dawn" matter to Mara?'], cites: ['E1'] }] };
+        expect(validateWeakPoints(raw, { shown: input.shown, text: shownText(input), own: input.ownText, series: input.seriesText }).weakPoints[0].seriesText).toBe(true);
+    });
+
+    it('marks a name only the series rows hold, whichever apostrophe it is written with', () => {
+        const named: StressInputSources = {
+            ...mixed,
+            facts: [
+                { id: 'f-own', subject: 'Mara', statement: 'Mara owes the guild.' },
+                { id: 'f-series', subject: 'Mara', statement: 'Mara owes O’Brien.', series: true },
+            ],
+            passages: [],
+            totals: { ...mixed.totals, passages: 0 },
+        };
+        const input = buildStressInput(named, STRESS_INPUT_CHAR_BUDGET);
+        const raw = { weakPoints: [{ kind: 'OTHER', title: 'Mara\'s debt', questions: ["Why does Mara owe O'Brien?"], cites: ['E1'] }] };
+        expect(validateWeakPoints(raw, { shown: input.shown, text: shownText(input), own: input.ownText, series: input.seriesText }).weakPoints[0].seriesText).toBe(true);
+    });
+
+    it('a possessive of a series-only word is the word', () => {
+        expect(judge('Mara at work', ['Is the ledger\'s owner Mara?']).seriesText).toBe(true);
+        expect(judge('Mara at work', ['Is the ledger’s owner Mara?']).seriesText).toBe(true);
+    });
+
+    it('does not mark words the book\'s own canon holds, or words the canon does not hold at all', () => {
+        expect(judge('The road', ['Why must the road open before winter?']).seriesText).toBe(false);
+        expect(judge('Mara and the guild', ['What does the guild ask of Mara?']).seriesText).toBe(false);
+    });
+
+    it('marks nothing when no series row was shown, or when the caller gives neither text', () => {
+        const plain = buildStressInput({ ...mixed, facts: [mixed.facts[0]], passages: [], totals: { ...mixed.totals, facts: 1, passages: 0 } }, STRESS_INPUT_CHAR_BUDGET);
+        const raw = { weakPoints: [{ kind: 'OTHER', title: 'Mara and the road', questions: ['Why does Mara want the road reopened?'], cites: ['E1'] }] };
+        expect(validateWeakPoints(raw, { shown: plain.shown, text: shownText(plain), own: plain.ownText, series: plain.seriesText }).weakPoints[0].seriesText).toBe(false);
+        const leave = { weakPoints: [{ kind: 'OTHER', title: 'Mara would leave the guild for good', questions: ['Why does Mara want to leave the guild for good?'], cites: ['E1'] }] };
+        expect(validateWeakPoints(leave, { shown: shown.shown, text: shownText(shown) }).weakPoints[0].seriesText).toBe(false);
+    });
+
+    it('is a mark, never a refusal: the weak point is kept for a member', () => {
+        const v = validateWeakPoints({ weakPoints: [{ kind: 'OTHER', title: 'Mara would leave the guild for good', questions: ['Why does Mara want to leave the guild for good?'], cites: ['E1'] }] }, { shown: shown.shown, text: shownText(shown), own: shown.ownText, series: shown.seriesText });
+        expect(v.weakPoints).toHaveLength(1);
+        expect(v.refusals).toEqual({});
+        expect(v.weakPoints[0].flags).toEqual([]);
+    });
+});

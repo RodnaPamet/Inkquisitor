@@ -22,12 +22,16 @@ A collaborator's role is fixed when they accept. To change it, remove them and i
 A co-author reads an interview question about a series fact (marked **Series fact**) but does not answer it: its answer
 would decide that fact for every book in the series, so you or another member of your workspace answers it. When a co-author finishes the round first, that question is left unanswered rather than skipped, and the fact waits on the **Facts** page for you or another member to decide. An editor
 or a beta reader sees that such a question was asked, without its wording. In the same way, where a stress test's weak
-point cites a fact or a passage from your series library, an editor or a beta reader sees that the weak point exists and
-rests on the series library, and what else it cites, but not its title, its questions or the cited words. This stays so
-after that series source is removed. Some weak points were found before Inkquisitor recorded where the facts and
-passages they cite came from: for those, the cited facts and passages tell while they are in the book, and once one of
-them is gone, an editor or a beta reader sees the weak point withheld in the same way, because where it came from can no
-longer be told.
+point rests on your series library, an editor or a beta reader sees that the weak point exists and rests on the series
+library, and what else it cites, but not its title, its questions or the cited words. A weak point rests on the series
+library when it cites a fact or a passage from it, or when its wording uses words that, of everything the stress test
+read, only your series sources hold (a name only they give, for example): a weak point can restate a series fact while
+citing only a character. This stays so after that series source is removed, also when it is removed, or its fact
+rejected, while the stress test is running. A weak point that restates a series fact without those words (in other
+words, or only in words your book's own bible and sources also use) is not recognised, and is shown. Some weak points were found before Inkquisitor recorded
+where the facts and passages they cite came from: for those, the cited facts and passages tell while they are in the
+book, and once one of them is gone, an editor or a beta reader sees the weak point withheld in the same way, because
+where it came from can no longer be told. One found then that cites nothing from your series library is shown as it is.
 
 ## Inviting someone
 

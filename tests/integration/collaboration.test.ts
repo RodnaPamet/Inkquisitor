@@ -607,15 +607,15 @@ describe('the series library (D46 answer 12)', () => {
     it('a weak point written before its citations recorded their library is read from its cited rows while they stand, and withheld once one is gone', async () => {
         const { owner, bookId, ownSourceId, seriesSourceId, citationsOf } = await seriesStressTest('Series stress before');
         const { testId } = await citationsOf(owner);
-        // As every weak point written before the marker: its citations carry type and id alone (the owning role may
-        // rewrite a row app_user cannot).
+        // As every weak point written before the markers: its citations carry type and id alone, and no flag says its
+        // words drew on the series library (the owning role may rewrite a row app_user cannot).
         const stripped = await prisma.$executeRawUnsafe(
-            `UPDATE "StressWeakPoint" SET "citations" = (SELECT jsonb_agg(c - 'series' ORDER BY n) FROM jsonb_array_elements("citations") WITH ORDINALITY AS a(c, n)) WHERE "stressTestId" = $1`,
+            `UPDATE "StressWeakPoint" SET "citations" = (SELECT jsonb_agg(c - 'series' ORDER BY n) FROM jsonb_array_elements("citations") WITH ORDINALITY AS a(c, n)), "flags" = array_remove("flags", 'SERIES_TEXT') WHERE "stressTestId" = $1`,
             testId,
         );
         expect(stripped).toBe(2);
-        const rows = await prisma.stressWeakPoint.findMany({ where: { stressTestId: testId }, select: { citations: true } });
-        expect(JSON.stringify(rows)).not.toContain('series');
+        const rows = await prisma.stressWeakPoint.findMany({ where: { stressTestId: testId }, select: { citations: true, flags: true } });
+        expect(JSON.stringify(rows)).not.toMatch(/series/i);
         const readers = new Map<string, WorkspaceRequestContext>();
         for (const kind of ['EDITOR', 'BETA_READER'] as const) readers.set(kind, await inviteAndAccept(owner, kind, [bookId]));
 
@@ -641,6 +641,146 @@ describe('the series library (D46 answer 12)', () => {
         for (const [kind, ctx] of readers) expect({ kind, points: (await citationsOf(ctx)).points }).toEqual({ kind, points: [UNRECORDED_POINT, UNRECORDED_POINT] });
         // A member reads both in full.
         expect((await citationsOf(owner)).points).toEqual([SERIES_POINT, ROAD_POINT]);
+    }, 90_000);
+
+    /**
+     * A stress test whose tester does `during` INSIDE the call, after the canon was read and before it answers (the
+     * window in which a member may remove a series source or reject a series fact), then answers three weak points: one
+     * whose words restate the series fact and that cites it and Mara; one in words of its own ("next step") that cites
+     * the series fact and Mara; and one citing the book's own fact.
+     */
+    async function stressTestDuring(title: string, during: (ids: { owner: WorkspaceRequestContext; seriesSourceId: string; seriesFactId: string }) => Promise<unknown>) {
+        const owner = workspaceCtx(await createAccount());
+        const bookId = (await createBook(owner, { title })).id;
+        await createElement(owner, bookId, { kind: 'CHARACTER', name: 'Mara', summary: 'A guild clerk.' });
+        await ingestText(owner, { kind: 'book', bookId }, '# Chapter Ownedq\n\nMara wants the salt road reopened before winter.', 'draft-wqxz.md');
+        const seriesSourceId = await ingestText(owner, { kind: 'series' }, '# Chapter Zqxv\n\nMara wants to leave the guild for good.', 'series-qvzk.md');
+        await setSeriesOptIn(owner, bookId, seriesSourceId, true);
+        const facts = (await listBookFacts(owner, bookId)).facts;
+        for (const f of facts) await decideFact(owner, f.id, 'CONFIRM');
+        const seriesFactId = facts.find((f) => f.statement.includes('leave the guild'))!.id;
+        const tags: Record<string, string | undefined> = {};
+        const tester = () => ({
+            async extract(request: { data: ReadonlyArray<{ label: string; text: string }> }) {
+                const blocks = request.data;
+                const factTag = (marker: string) => /^(F\d+)\./.exec(blocks.find((b) => b.label === 'facts')?.text.split('\n').find((l) => l.includes(marker)) ?? '')?.[1];
+                tags.seriesFact = factTag('leave the guild');
+                tags.ownFact = factTag('salt road');
+                const maraTag = /^(E\d+)\./m.exec(blocks.find((b) => b.label === 'elements')!.text)![1];
+                await during({ owner, seriesSourceId, seriesFactId });
+                const output = {
+                    weakPoints: [
+                        { kind: 'OTHER', title: 'Mara would leave the guild for good', questions: ['Why does Mara want to leave the guild for good?'], cites: [tags.seriesFact, maraTag] },
+                        { kind: 'OTHER', title: 'Mara\'s next step', questions: ['What is the next step for Mara?'], cites: [tags.seriesFact, maraTag] },
+                        { kind: 'OTHER', title: 'The road', questions: ['Why must the road open before winter?'], cites: [tags.ownFact] },
+                    ],
+                };
+                return { ok: true as const, output, tokensUsed: 10, costMicroUsd: 1_000, callIds: [] };
+            },
+        });
+        expect((await runStressTest(owner, bookId, { tester })).outcome).toBe('OK');
+        expect(tags).toEqual({ seriesFact: expect.stringMatching(/^F\d+$/), ownFact: expect.stringMatching(/^F\d+$/) });
+        const view = async (ctx: WorkspaceRequestContext) => {
+            const page = await getStressTestPage(ctx, bookId, { gate: () => ({ mounted: true as const, recordKind: 'structural' as const }) });
+            const test = page.tests[0];
+            return {
+                testId: test.id,
+                wire: JSON.stringify(page),
+                cites: test.weakPoints.map((w) => w.citations.map((c) => [c.type, c.label, c.seriesSourceWithheld])),
+                points: test.weakPoints.map((w) => ({ title: w.title, questions: w.questions, seriesSourceWithheld: w.seriesSourceWithheld })),
+            };
+        };
+        const readers = new Map<string, WorkspaceRequestContext>();
+        for (const kind of ['EDITOR', 'BETA_READER'] as const) readers.set(kind, await inviteAndAccept(owner, kind, [bookId]));
+        return { owner, bookId, seriesFactId, readers, view };
+    }
+
+    const LEAVE = { title: 'Mara would leave the guild for good', questions: ['Why does Mara want to leave the guild for good?'], seriesSourceWithheld: undefined };
+    const NEXT = { title: 'Mara\'s next step', questions: ['What is the next step for Mara?'], seriesSourceWithheld: undefined };
+    const ROAD = { title: 'The road', questions: ['Why must the road open before winter?'], seriesSourceWithheld: undefined };
+    const HIDDEN = { title: '', questions: [], seriesSourceWithheld: true };
+    const expectNothingOfTheSeries = (wire: string) => {
+        expectNoSeriesWords(wire);
+        expect(wire).not.toContain('next step');
+    };
+
+    it('a series source removed while the stress test runs still keeps the weak points resting on it from an editor collaborator and a beta reader', async () => {
+        const { owner, readers, view } = await stressTestDuring('Removed mid-run', ({ owner: o, seriesSourceId }) => removeSource(o, seriesSourceId));
+        const { testId } = await view(owner);
+        // The series fact was gone when the weak points were written; its citation is KEPT, marked series, from the canon
+        // the model was shown (it reads as gone), never dropped so that the weak point reads as citing only Mara.
+        const stored = await prisma.stressWeakPoint.findMany({ where: { stressTestId: testId }, orderBy: { position: 'asc' }, select: { citations: true } });
+        expect(stored.map((r) => (r.citations as Array<{ type: string; series?: boolean }>).map((c) => [c.type, c.series]))).toEqual([
+            [['FACT', true], ['ELEMENT', undefined]],
+            [['FACT', true], ['ELEMENT', undefined]],
+            [['FACT', false]],
+        ]);
+        for (const [kind, ctx] of readers) {
+            const { wire, cites, points } = await view(ctx);
+            expect({ kind, points }).toEqual({ kind, points: [HIDDEN, HIDDEN, ROAD] });
+            expect({ kind, cites: cites.slice(0, 2) }).toEqual({ kind, cites: [[['FACT', null, true], ['ELEMENT', 'Mara', undefined]], [['FACT', null, true], ['ELEMENT', 'Mara', undefined]]] });
+            expectNothingOfTheSeries(wire);
+        }
+        // A member reads them in full, the series fact as gone.
+        const mine = await view(owner);
+        expect(mine.points).toEqual([LEAVE, NEXT, ROAD]);
+        expect(mine.cites[1]).toEqual([['FACT', null, undefined], ['ELEMENT', 'Mara', undefined]]);
+    }, 90_000);
+
+    it('a series fact rejected while the stress test runs still keeps the weak points resting on it from an editor collaborator and a beta reader', async () => {
+        const r = await stressTestDuring('Rejected mid-run', ({ owner: o, seriesFactId }) => decideFact(o, seriesFactId, 'REJECT'));
+        expect((await prisma.storyFact.findUniqueOrThrow({ where: { id: r.seriesFactId }, select: { status: true } })).status).toBe('REJECTED');
+        for (const [kind, ctx] of r.readers) {
+            const { wire, cites, points } = await r.view(ctx);
+            expect({ kind, points }).toEqual({ kind, points: [HIDDEN, HIDDEN, ROAD] });
+            expect({ kind, cites: cites[1] }).toEqual({ kind, cites: [['FACT', null, true], ['ELEMENT', 'Mara', undefined]] });
+            expectNothingOfTheSeries(wire);
+        }
+        expect((await r.view(r.owner)).points).toEqual([LEAVE, NEXT, ROAD]);
+    }, 90_000);
+
+    it('a weak point whose words restate a series fact it does not cite is kept from an editor collaborator and a beta reader; one in words of its own is not', async () => {
+        const owner = workspaceCtx(await createAccount());
+        const bookId = (await createBook(owner, { title: 'Series canon only' })).id;
+        await createElement(owner, bookId, { kind: 'CHARACTER', name: 'Mara', summary: 'A guild clerk.' });
+        const seriesSourceId = await ingestText(owner, { kind: 'series' }, 'Book one. Mara wants to leave the guild for good.', 'series-qvzk.txt');
+        await setSeriesOptIn(owner, bookId, seriesSourceId, true);
+        for (const f of (await listBookFacts(owner, bookId)).facts) await decideFact(owner, f.id, 'CONFIRM');
+        const tester = scriptedTester((blocks: ReadonlyArray<{ label: string; text: string }>) => {
+            const maraTag = /^(E\d+)\./m.exec(blocks.find((b) => b.label === 'elements')!.text)![1];
+            expect(blocks.find((b) => b.label === 'facts')?.text).toContain('leave the guild');
+            return {
+                weakPoints: [
+                    // Cites only the element; its words are the series fact's.
+                    { kind: 'OTHER', title: 'Mara would leave the guild for good', questions: ['Why does Mara want to leave the guild for good?'], cites: [maraTag] },
+                    { kind: 'OTHER', title: 'Mara\'s next step', questions: ['What is the next step for Mara?'], cites: [maraTag] },
+                ],
+            };
+        });
+        expect((await runStressTest(owner, bookId, { tester })).outcome).toBe('OK');
+        const page = async (ctx: WorkspaceRequestContext) => {
+            const p = await getStressTestPage(ctx, bookId, { gate: () => ({ mounted: true as const, recordKind: 'structural' as const }) });
+            return { p, wire: JSON.stringify(p), points: p.tests[0].weakPoints.map((w) => ({ title: w.title, questions: w.questions, seriesSourceWithheld: w.seriesSourceWithheld, flags: w.flags })) };
+        };
+        // The judgement is stored on the weak point (its words drew on a series row the call was shown).
+        const testId = (await page(owner)).p.tests[0].id;
+        const stored = await prisma.stressWeakPoint.findMany({ where: { stressTestId: testId }, orderBy: { position: 'asc' }, select: { flags: true, citations: true } });
+        expect(stored).toEqual([
+            { flags: ['SERIES_TEXT'], citations: [{ type: 'ELEMENT', id: expect.any(String) }] },
+            { flags: [], citations: [{ type: 'ELEMENT', id: expect.any(String) }] },
+        ]);
+        for (const kind of ['EDITOR', 'BETA_READER'] as const) {
+            const ctx = await inviteAndAccept(owner, kind, [bookId]);
+            const { wire, points, p } = await page(ctx);
+            expect({ kind, points }).toEqual({ kind, points: [{ ...HIDDEN, flags: [] }, { ...NEXT, flags: [] }] });
+            expect({ kind, cites: p.tests[0].weakPoints[0].citations.map((c) => [c.type, c.label]) }).toEqual({ kind, cites: [['ELEMENT', 'Mara']] });
+            expect(wire).not.toContain('leave the guild');
+            expect(wire).not.toContain('for good');
+        }
+        // A member, and a co-author, read both in full; the mark is never shown as a flag.
+        for (const ctx of [owner, await inviteAndAccept(owner, 'CO_AUTHOR', [bookId])]) {
+            expect((await page(ctx)).points).toEqual([{ ...LEAVE, flags: [] }, { ...NEXT, flags: [] }]);
+        }
     }, 90_000);
 });
 
