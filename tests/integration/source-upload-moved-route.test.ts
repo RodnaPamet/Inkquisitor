@@ -18,7 +18,7 @@ jest.mock('@/lib/storage/av-scan', () => ({
 
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/db';
-import { createBook } from '@/app-layer/usecases/books';
+import { createBook, deleteBook } from '@/app-layer/usecases/books';
 import { listBookSources, listSeriesSources } from '@/app-layer/usecases/source-library';
 import { POST as oldBookPost } from '@/app/api/w/[workspaceSlug]/books/[bookId]/sources/route';
 import { POST as oldSeriesPost } from '@/app/api/w/[workspaceSlug]/series/sources/route';
@@ -105,5 +105,18 @@ describe('an upload sent where uploads went before owner decision 10', () => {
         session.userId = owner.userId;
         const crossSite = await oldBookPost(oldUpload(url, { 'sec-fetch-site': 'cross-site' }).req, params);
         expect([crossSite.status, crossSite.headers.get('location')]).toEqual([403, null]);
+    });
+
+    it('sends on only for a live book: a deleted book, or one the workspace does not hold, is the 404 every route under it answers, the body unread', async () => {
+        const owner = await createAccount();
+        const ctx = workspaceCtx(owner);
+        const bookId = (await createBook(ctx, { title: 'The Lock Keeper' })).id;
+        await deleteBook(ctx, bookId);
+        session.userId = owner.userId;
+        for (const id of [bookId, 'cl0000000000000000000000x']) {
+            const sent = oldUpload(`/api/w/${owner.workspaceSlug}/books/${id}/sources`);
+            const res = await oldBookPost(sent.req, { params: Promise.resolve({ workspaceSlug: owner.workspaceSlug, bookId: id }) });
+            expect([res.status, res.headers.get('location'), sent.pulls()]).toEqual([404, null, 0]);
+        }
     });
 });

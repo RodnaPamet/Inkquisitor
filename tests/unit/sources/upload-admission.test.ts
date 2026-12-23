@@ -8,6 +8,7 @@
  * reader's own 429.
  */
 import { readFileSync } from 'node:fs';
+import http from 'node:http';
 import * as path from 'node:path';
 import { RateLimitedError } from '@/lib/errors/types';
 import { parseSource } from '@/lib/sources/parse';
@@ -27,7 +28,10 @@ import {
     UPLOAD_MIN_BYTES_PER_SECOND,
     UPLOAD_READ_GRACE_AFTER_SLOW_MS,
     UPLOAD_READ_GRACE_MS,
+    UPLOAD_READ_MAX_MS,
+    UPLOAD_SLOW_COOLDOWN_MS,
     UPLOAD_SLOW_MEMORY_MS,
+    uploadReadPace,
     UPLOADS_IN_FLIGHT_MAX,
     UPLOADS_PER_WORKSPACE_MAX,
     withSourceUpload,
@@ -306,11 +310,12 @@ describe('admitting an upload (the A-40 review)', () => {
     });
 });
 
-describe('how long an admitted upload may hold its admission while its body arrives (the final review)', () => {
+describe('how long an admitted upload may hold its admission while its body arrives (the final review and its repair)', () => {
+    const MiB = 1024 * 1024;
     beforeEach(() => jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick', 'queueMicrotask'] }));
     afterEach(async () => {
-        // Whatever a failed case left trickling is refused before the counts are read.
-        await jest.advanceTimersByTimeAsync(UPLOAD_READ_GRACE_MS + 60_000);
+        // Whatever a failed case left sending is refused, by the ceiling at the latest, before the counts are read.
+        await jest.advanceTimersByTimeAsync(UPLOAD_READ_MAX_MS + 1_000);
         jest.useRealTimers();
         _forgetSlowUploads();
         expect(_uploadsInFlight()).toBe(0);
@@ -327,6 +332,14 @@ describe('how long an admitted upload may hold its admission while its body arri
         return new Request('http://inkquisitor.test/upload', { method: 'POST', body, duplex: 'half', headers: { 'content-length': String(declared) } } as RequestInit);
     }
 
+    /** An upload declaring `declared` bytes whose sender the test feeds by hand. */
+    function fed(declared: number): { req: Request; send: (bytes: Uint8Array) => void; end: () => void } {
+        let controller!: ReadableStreamDefaultController<Uint8Array>;
+        const body = new ReadableStream<Uint8Array>({ start: (c) => void (controller = c) });
+        const req = new Request('http://inkquisitor.test/upload', { method: 'POST', body, duplex: 'half', headers: { 'content-length': String(declared) } } as RequestInit);
+        return { req, send: (bytes) => controller.enqueue(bytes), end: () => controller.close() };
+    }
+
     async function refusalReason(p: Promise<unknown>): Promise<unknown> {
         try {
             await p;
@@ -337,7 +350,6 @@ describe('how long an admitted upload may hold its admission while its body arri
     }
 
     it('gives two trickling 20 MiB uploads their admission back once their grace is spent, refused UPLOAD_TOO_SLOW, and a third workspace is read', async () => {
-        const MiB = 1024 * 1024;
         const a = refusalReason(withSourceUpload(trickle(20 * MiB), 'ws-trickle-1', async () => 'read'));
         const b = refusalReason(withSourceUpload(trickle(20 * MiB), 'ws-trickle-2', async () => 'read'));
         await tick();
@@ -352,32 +364,146 @@ describe('how long an admitted upload may hold its admission while its body arri
         expect(await withSourceUpload(upload(new Uint8Array(3 * MiB)).req, 'ws-victim', async (bytes) => bytes.byteLength)).toBe(3 * MiB);
     });
 
-    it('gives a workspace refused too slow only the short grace on its next upload, so sending again does not buy the grace back', async () => {
-        const first = refusalReason(withSourceUpload(trickle(1024 * 1024), 'ws-renew', async () => 'read'));
+    it('has a large upload in by UPLOAD_READ_MAX_MS, well under Node’s request timeout, raising its pace above the floor to do so, and never lowering one below it', () => {
+        // Node's own default, which nothing in the deployment lowers: the ceiling must cut a held admission long before it.
+        const nodeRequestTimeoutMs = new http.Server().requestTimeout;
+        expect(UPLOAD_READ_MAX_MS).toBeLessThanOrEqual(nodeRequestTimeoutMs / 2);
+        for (const [size, grace] of [
+            [SOURCE_UPLOAD_MAX_BYTES, UPLOAD_READ_GRACE_MS],
+            [SOURCE_UPLOAD_MAX_BYTES, UPLOAD_READ_GRACE_AFTER_SLOW_MS],
+            [3 * MiB + 1, UPLOAD_READ_GRACE_MS],
+            [MiB, UPLOAD_READ_GRACE_MS],
+            [1, UPLOAD_READ_GRACE_MS],
+        ] as const) {
+            const pace = uploadReadPace(size, grace);
+            expect([pace.graceMs, pace.maxMs, pace.minBytesPerSecond >= UPLOAD_MIN_BYTES_PER_SECOND]).toEqual([grace, UPLOAD_READ_MAX_MS, true]);
+            // Kept from the grace on, the pace has the whole declared size in by the ceiling.
+            expect(grace + (size * 1000) / pace.minBytesPerSecond).toBeLessThanOrEqual(UPLOAD_READ_MAX_MS);
+        }
+        // A 150,000-word Word manuscript (about a megabyte) still needs only the floor; a 20 MiB file about 1.5 megabits.
+        expect(uploadReadPace(MiB).minBytesPerSecond).toBe(UPLOAD_MIN_BYTES_PER_SECOND);
+        expect(uploadReadPace(SOURCE_UPLOAD_MAX_BYTES).minBytesPerSecond).toBe(Math.ceil((SOURCE_UPLOAD_MAX_BYTES * 1000) / (UPLOAD_READ_MAX_MS - UPLOAD_READ_GRACE_MS)));
+    });
+
+    it('refuses the repair review’s two senders keeping the floor pace with a declared 20 MiB within seconds of their grace, not after Node’s five minutes, and a third workspace is read', async () => {
+        // The review's probe: nothing for nine seconds, then 5% above the floor, a slice every 100 ms. At the floor alone
+        // a declared 20 MiB would take longer than Node's request timeout to arrive, so it was never refused.
+        const senders = ['ws-pace-1', 'ws-pace-2'].map((ws) => {
+            const body = fed(20 * MiB);
+            return { body, sent: 0, outcome: refusalReason(withSourceUpload(body.req, ws, async () => 'read')) };
+        });
+        await tick();
+        expect(_uploadCharges().main).toEqual({ places: 2, bytes: UPLOAD_MEMORY_MAX_BYTES });
+        for (let t = 100; t <= UPLOAD_READ_GRACE_MS + 2_000; t += 100) {
+            await jest.advanceTimersByTimeAsync(100);
+            const due = Math.max(0, ((t - 9_000) / 1000) * UPLOAD_MIN_BYTES_PER_SECOND * 1.05);
+            for (const s of senders) {
+                if (due > s.sent) {
+                    const n = Math.ceil(due - s.sent);
+                    s.body.send(new Uint8Array(n));
+                    s.sent += n;
+                }
+            }
+        }
+        expect(_uploadCharges().main).toEqual({ places: 0, bytes: 0 });
+        expect(await Promise.all(senders.map((s) => s.outcome))).toEqual(['UPLOAD_TOO_SLOW', 'UPLOAD_TOO_SLOW']);
+        expect(await withSourceUpload(upload(new Uint8Array(3 * MiB)).req, 'ws-victim', async (bytes) => bytes.byteLength)).toBe(3 * MiB);
+    });
+
+    it('gives back by UPLOAD_READ_MAX_MS the charge of two senders keeping exactly the pace of a 20 MiB upload: one that never sends its last byte is refused there, one that sends it all is read before it', async () => {
+        const size = 20 * MiB;
+        const rate = uploadReadPace(size).minBytesPerSecond;
+        const slice = new Uint8Array(rate);
+        const withheld = { body: fed(size), sent: 0 };
+        const whole = { body: fed(size), sent: 0 };
+        const startedAt = Date.now();
+        const refused = refusalReason(withSourceUpload(withheld.body.req, 'ws-exact-1', async () => 'read'));
+        const read = withSourceUpload(whole.body.req, 'ws-exact-2', async (bytes) => bytes.byteLength);
+        // A second of the pace every second, half a second before each is due: exactly the pace, never behind it.
+        await jest.advanceTimersByTimeAsync(UPLOAD_READ_GRACE_MS - 500);
+        for (let t = UPLOAD_READ_GRACE_MS - 500; whole.sent < size; t += 1_000) {
+            withheld.body.send(slice.subarray(0, Math.min(rate, size - 1 - withheld.sent)));
+            withheld.sent = Math.min(size - 1, withheld.sent + rate);
+            whole.body.send(slice.subarray(0, Math.min(rate, size - whole.sent)));
+            whole.sent = Math.min(size, whole.sent + rate);
+            if (whole.sent === size) whole.body.end();
+            // Both held all the way: each keeps the pace.
+            if (t === UPLOAD_READ_GRACE_MS + 49_500) expect(_uploadCharges().main).toEqual({ places: 2, bytes: UPLOAD_MEMORY_MAX_BYTES });
+            await jest.advanceTimersByTimeAsync(1_000);
+        }
+        expect(await read).toBe(size);
+        expect(_uploadCharges().main).toEqual({ places: 1, bytes: UPLOAD_MEMORY_MAX_BYTES / 2 });
+        // The one that never ends is refused by the ceiling, its charge given back: never held until Node cuts it.
+        await jest.advanceTimersByTimeAsync(UPLOAD_READ_MAX_MS - Date.now() + startedAt + 100);
+        expect(_uploadCharges().main).toEqual({ places: 0, bytes: 0 });
+        expect(await refused).toBe('UPLOAD_TOO_SLOW');
+    });
+
+    it('refuses a workspace’s next upload at once, unread, for UPLOAD_SLOW_COOLDOWN_MS after one arrived too slowly, and then gives it only the short grace, so sending again does not buy the grace back', async () => {
+        const first = refusalReason(withSourceUpload(trickle(MiB), 'ws-renew', async () => 'read'));
         await jest.advanceTimersByTimeAsync(UPLOAD_READ_GRACE_MS + 1_000);
         expect(await first).toBe('UPLOAD_TOO_SLOW');
-        // Sent again at once: refused after the short grace, not the whole one.
-        const again = refusalReason(withSourceUpload(trickle(1024 * 1024), 'ws-renew', async () => 'read'));
+        // Sent again at once: refused before it is admitted, its body unread, with the wait left as Retry-After.
+        const atOnce = upload(new Uint8Array(MiB));
+        expect(await refusalOf(withSourceUpload(atOnce.req, 'ws-renew', async () => 'read'))).toEqual({ reason: 'UPLOAD_TOO_SLOW', retryAfterSeconds: (UPLOAD_SLOW_COOLDOWN_MS - 1_000) / 1000 });
+        expect([atOnce.pulls(), _uploadsInFlight('ws-renew'), _uploadBytesCharged()]).toEqual([0, 0, 0]);
+        // A refused one does not move the wait on: it ends where the first refusal set it.
+        await jest.advanceTimersByTimeAsync(UPLOAD_SLOW_COOLDOWN_MS - 1_000 - 500);
+        expect(await refusalOf(withSourceUpload(upload(new Uint8Array(1)).req, 'ws-renew', async () => 'read'))).toEqual({ reason: 'UPLOAD_TOO_SLOW', retryAfterSeconds: 1 });
+        await jest.advanceTimersByTimeAsync(500);
+        // Past it, admitted, with the short grace: refused after it, not the whole one.
+        const again = refusalReason(withSourceUpload(trickle(MiB), 'ws-renew', async () => 'read'));
         await jest.advanceTimersByTimeAsync(UPLOAD_READ_GRACE_AFTER_SLOW_MS + 100);
         expect(_uploadsInFlight('ws-renew')).toBe(0);
         expect(await again).toBe('UPLOAD_TOO_SLOW');
-        // Another workspace still has the whole grace.
-        const other = refusalReason(withSourceUpload(trickle(1024 * 1024), 'ws-other', async () => 'read'));
+        // Another workspace still has the whole grace, and no wait.
+        const other = refusalReason(withSourceUpload(trickle(MiB), 'ws-other', async () => 'read'));
         await jest.advanceTimersByTimeAsync(UPLOAD_READ_GRACE_AFTER_SLOW_MS + 100);
         expect(_uploadsInFlight('ws-other')).toBe(1);
         await jest.advanceTimersByTimeAsync(UPLOAD_READ_GRACE_MS);
         expect(await other).toBe('UPLOAD_TOO_SLOW');
+        // A workspace that waited out its wait sends a file that arrives, and it is read.
+        await jest.advanceTimersByTimeAsync(UPLOAD_SLOW_COOLDOWN_MS);
+        expect(await withSourceUpload(upload(new Uint8Array(1024)).req, 'ws-renew', async (bytes) => bytes.byteLength)).toBe(1024);
         // Once the memory of it has passed, the slow workspace has the whole grace again.
         await jest.advanceTimersByTimeAsync(UPLOAD_SLOW_MEMORY_MS);
-        const later = refusalReason(withSourceUpload(trickle(1024 * 1024), 'ws-renew', async () => 'read'));
+        const later = refusalReason(withSourceUpload(trickle(MiB), 'ws-renew', async () => 'read'));
         await jest.advanceTimersByTimeAsync(UPLOAD_READ_GRACE_AFTER_SLOW_MS + 100);
         expect(_uploadsInFlight('ws-renew')).toBe(1);
         await jest.advanceTimersByTimeAsync(UPLOAD_READ_GRACE_MS);
         expect(await later).toBe('UPLOAD_TOO_SLOW');
     });
 
+    it('holds a sender that sends nothing and sends again at once to about one second of admission in every UPLOAD_SLOW_COOLDOWN_MS: re-sending does not keep the charge', async () => {
+        // The repair review's renewal: before the cool-down, a trickle re-sent the moment it was refused held its place
+        // nearly all the time, at a request a second, inside the mutation tier.
+        const step = 100;
+        const span = 5 * 60_000;
+        let held = 0;
+        let sampled = 0;
+        let inFlight = false;
+        const outcomes: Array<Promise<unknown>> = [];
+        for (let t = 0; t < span; t += step) {
+            if (!inFlight) {
+                const attempt = withSourceUpload(trickle(20 * MiB), 'ws-greedy', async () => 'read');
+                inFlight = true;
+                outcomes.push(attempt.catch(() => undefined).finally(() => (inFlight = false)));
+            }
+            await jest.advanceTimersByTimeAsync(step);
+            // After its first (whole) grace and wait, the share of the time it holds an admission.
+            if (t >= UPLOAD_READ_GRACE_MS + UPLOAD_SLOW_COOLDOWN_MS) {
+                sampled++;
+                if (_uploadsInFlight('ws-greedy') > 0) held++;
+            }
+        }
+        await Promise.all(outcomes);
+        const share = held / sampled;
+        expect(share).toBeGreaterThan(0);
+        expect(share).toBeLessThan((2 * UPLOAD_READ_GRACE_AFTER_SLOW_MS) / (UPLOAD_SLOW_COOLDOWN_MS + UPLOAD_READ_GRACE_AFTER_SLOW_MS));
+    });
+
     it('reads a slow upload that keeps the pace, past its grace: a 1 MiB file at the slowest pace admitted', async () => {
-        const size = 1024 * 1024;
+        const size = MiB;
         let controller!: ReadableStreamDefaultController<Uint8Array>;
         const body = new ReadableStream<Uint8Array>({ start: (c) => void (controller = c) });
         const req = new Request('http://inkquisitor.test/upload', { method: 'POST', body, duplex: 'half', headers: { 'content-length': String(size) } } as RequestInit);
@@ -392,9 +518,10 @@ describe('how long an admitted upload may hold its admission while its body arri
         expect(await reading).toBe(size);
     });
 
-    it('words the refusal on every page an upload is sent from', () => {
+    it('words the refusal on every page an upload is sent from, and the wait before sending again', () => {
         const en = messages as unknown as Record<string, Record<string, Record<string, string>>>;
-        expect([en.sources.reasons.UPLOAD_TOO_SLOW, en.research.errors.UPLOAD_TOO_SLOW, en.manuscript.reasons.UPLOAD_TOO_SLOW].every((t) => typeof t === 'string' && t.length > 0)).toBe(true);
+        const words = [en.sources.reasons.UPLOAD_TOO_SLOW, en.research.errors.UPLOAD_TOO_SLOW, en.manuscript.reasons.UPLOAD_TOO_SLOW];
+        expect(words.every((t) => typeof t === 'string' && /\bwait\b/i.test(t))).toBe(true);
         expect([(BRIEF_REFUSALS as readonly string[]).includes('UPLOAD_TOO_SLOW'), (MANUSCRIPT_REASONS as readonly string[]).includes('UPLOAD_TOO_SLOW')]).toEqual([true, true]);
     });
 });

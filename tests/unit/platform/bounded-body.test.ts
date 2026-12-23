@@ -146,6 +146,27 @@ describe('readBoundedBytes with a pace (the final review: an admitted upload mus
         expect(jest.getTimerCount()).toBe(0);
     });
 
+    it('refuses a body still arriving at its maxMs however far ahead of the line it is, UPLOAD_TOO_SLOW (the repair: a ceiling under Node’s request timeout)', async () => {
+        const body = fed(2_000);
+        const reading = readBoundedBytes(body.req, 10_000, { pace: { ...PACE, maxMs: 3_000 } });
+        // A thousand bytes at once: ten seconds of credit on the line, past the ceiling.
+        body.send(1_000);
+        await jest.advanceTimersByTimeAsync(2_990);
+        expect(await settled(reading)).toBe('PENDING');
+        await jest.advanceTimersByTimeAsync(20);
+        expect(await settled(reading)).toMatchObject({ error: { status: 400, details: { reason: 'UPLOAD_TOO_SLOW' } } });
+        expect([body.stream.locked, body.cancelled(), jest.getTimerCount()]).toEqual([false, false, 0]);
+        // One that ends before it, keeping the line, is read whole.
+        const quick = fed(200);
+        const read = readBoundedBytes(quick.req, 1_000, { pace: { ...PACE, maxMs: 3_000 } });
+        await jest.advanceTimersByTimeAsync(900);
+        quick.send(100);
+        await jest.advanceTimersByTimeAsync(1_000);
+        quick.send(100);
+        quick.end();
+        expect(((await settled(read)) as { value?: Uint8Array }).value?.byteLength).toBe(200);
+    });
+
     it('without a pace waits on the body as long as it takes (the JSON and import reads are not admitted)', async () => {
         const body = fed(10);
         const reading = readBoundedBytes(body.req, 100);

@@ -260,10 +260,15 @@ because the route copies the upload into a buffer of its own as it arrives, and 
 when the runtime next collects them. Beside those, two small uploads (2 MB or less, such as a Markdown manuscript or a research note) have places and 8
 MB of their own that no larger upload can take, so slow large uploads from other accounts never refuse a small one; a
 small upload uses the main places only once its own are full. An admitted upload must keep arriving: after 10 seconds
-its bytes must keep up with 64 KiB a second, or it is refused ("the file arrived too slowly") and its place given back
-at once, so a sender trickling a byte every few seconds holds a place for seconds, never for Node's five-minute request
-timeout; a workspace refused that way has a one-second grace for ten minutes, so sending again does not buy the place
-back. One PDF, Word or EPUB read runs at a time and two may
+its bytes must keep up with 64 KiB a second, and it must be in whole within two minutes of being admitted (a large one
+therefore faster: a 20 MB file needs about 186 KiB a second, 1.5 megabits), or it is refused ("the file arrived too
+slowly") and its place given back at once. So a sender trickling a byte every few seconds holds a place for seconds,
+and one keeping the pace for at most two minutes, never for Node's five-minute request timeout, and holding a large
+upload's place for long takes sending it: two accounts sending 20 MB files one after another at that pace (about 3
+megabits a second between them) still fill the main bounds while their files arrive, which is the capacity itself. A
+workspace whose upload was refused as too slow cannot send another upload for 10 seconds, and for ten minutes its
+uploads have a one-second grace, so sending again at once does not buy the place back: a sender that sends nothing
+holds a place about one second in eleven. One PDF, Word or EPUB read runs at a time and two may
 wait; plain text and Markdown are read in a small pool of their own, so they never wait behind those. The readers'
 bounds are sized to read a 150,000-word Word manuscript. At their worst they take 952 MB (two uploads of 20 MB held
 twice, the 8 MB kept for small ones, and one Word reader at its bound with the entries it was handed), which with the

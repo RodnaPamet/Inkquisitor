@@ -23,9 +23,10 @@
  *
  * A caller that holds something shared while the body arrives (an upload's
  * admission, `src/lib/sources/upload-admission.ts`) names a `pace`: a body that
- * falls behind it is refused 400 `UPLOAD_TOO_SLOW` there, the rest left unread,
- * so a sender trickling a byte every few seconds holds it for the grace, never
- * for Node's five-minute request timeout.
+ * falls behind it, or has not ended by its `maxMs`, is refused 400
+ * `UPLOAD_TOO_SLOW` there, the rest left unread, so a sender trickling a byte
+ * every few seconds holds it for the grace, and one keeping the pace for at most
+ * `maxMs`, never for Node's five-minute request timeout.
  */
 import { DomainError, ValidationError } from '@/lib/errors/types';
 
@@ -54,11 +55,13 @@ export function bodyIncomplete(declaredBytes: number): ValidationError {
 /**
  * The pace a body must arrive at (`readBoundedBytes`'s `pace`): after `graceMs`, the bytes read must keep up with
  * `minBytesPerSecond`, counted from when the read began, so `received ≥ minBytesPerSecond × (elapsed − graceMs)` at
- * every moment. Bytes sent early are credit for a later stall; a body that falls behind the line is refused there.
+ * every moment. Bytes sent early are credit for a later stall; a body that falls behind the line is refused there. And
+ * with `maxMs`, the body must have ended by then however far ahead of the line it is: the longest it may be read for.
  */
 export interface BodyPace {
     readonly graceMs: number;
     readonly minBytesPerSecond: number;
+    readonly maxMs?: number;
 }
 
 /**
@@ -105,10 +108,12 @@ export async function readBoundedBytes(req: Request, max: number, opts: { pace?:
     let total = 0;
     const pace = opts.pace;
     const began = Date.now();
+    const ends = pace?.maxMs === undefined ? Infinity : began + pace.maxMs;
     try {
         for (;;) {
-            // With a pace, the next byte is due when the bytes so far stop covering the time since the read began.
-            const next = pace ? await readBy(reader, began + pace.graceMs + (total * 1000) / pace.minBytesPerSecond) : await reader.read();
+            // With a pace, the next byte is due when the bytes so far stop covering the time since the read began, and the
+            // body's end by `maxMs` at the latest.
+            const next = pace ? await readBy(reader, Math.min(ends, began + pace.graceMs + (total * 1000) / pace.minBytesPerSecond)) : await reader.read();
             // Left unread rather than cancelled: the read still waiting on it is let go with the lock (below), and the
             // refusal is answered on the connection as it stands. Cancelling a request's body that has a read waiting
             // waits on the socket itself, so it held the refusal (and the caller's admission) as long as the sender did.

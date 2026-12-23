@@ -306,7 +306,7 @@ export const BRIEF_REFUSALS = [
     'BODY_TOO_LARGE',
     // A body that ended before its declared length (cut on its way: readBoundedBytes).
     'BODY_INCOMPLETE',
-    // An admitted upload whose body fell behind its pace (`UPLOAD_READ_PACE`, upload-admission.ts).
+    // An admitted upload whose body fell behind its pace (`uploadReadPace`, upload-admission.ts).
     'UPLOAD_TOO_SLOW',
     'SOURCES_FULL',
     'UPLOAD_INFECTED',
