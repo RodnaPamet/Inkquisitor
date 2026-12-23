@@ -15,7 +15,7 @@ describe('the import graph resolves a specifier to the file the bundlers name', 
     it('reads an output extension as its TypeScript source, by every spelling of the path', () => {
         const from = at('src/app-layer/usecases/continuity-check.ts');
         const core = at('src/lib/ai/call-structured.ts');
-        for (const spec of ['@/lib/ai/call-structured', '@/lib/ai/call-structured.js', '../../lib/ai/call-structured.js', 'src/lib/ai/call-structured.js', '@/lib/ai/call-structured.ts'])
+        for (const spec of ['@/lib/ai/call-structured', '@/lib/ai/call-structured.js', '../../lib/ai/call-structured.js', 'src/lib/ai/call-structured.js', '@/lib/ai/call-structured.ts', '@/lib/ai/call-structured.jsx', '../../lib/ai/call-structured.jsx'])
             expect([spec, resolveSpecifier(spec, from)]).toEqual([spec, core]);
         // a .tsx source behind .js and .jsx, and an index behind a folder, as before
         expect(resolveSpecifier('@/components/ui/button.js', from)).toBe(resolveSpecifier('@/components/ui/button', from));
@@ -25,6 +25,7 @@ describe('the import graph resolves a specifier to the file the bundlers name', 
         expect(resolveSpecifier('@/lib/ai/no-such-module.js', from)).toBeNull();
         expect(resolveSpecifier('zod', from)).toBeNull();
         expect(typeScriptSourcesOf('a/x.js')).toEqual(['a/x.ts', 'a/x.tsx']);
+        expect(typeScriptSourcesOf('a/x.jsx')).toEqual(['a/x.ts', 'a/x.tsx']);
         expect(typeScriptSourcesOf('a/x.mjs')).toEqual(['a/x.mts']);
         expect(typeScriptSourcesOf('a/x.cjs')).toEqual(['a/x.cts']);
         expect(typeScriptSourcesOf('a/x.ts')).toEqual([]);
@@ -38,5 +39,7 @@ describe('the import graph resolves a specifier to the file the bundlers name', 
     it('holds no output file beside its source, so no two bundlers name different files for one specifier', () => {
         expect(ambiguousModuleFiles(repoRelativeFiles())).toEqual([]);
         expect(ambiguousModuleFiles(['src/lib/a.ts', 'src/lib/a.js', 'src/lib/b.tsx', 'src/lib/b.jsx', 'src/lib/c.mts', 'src/lib/c.mjs', 'src/lib/d.js'])).toEqual(['src/lib/a.js', 'src/lib/b.jsx', 'src/lib/c.mjs']);
+        // `.jsx` names a `.ts` source too, and a `.ts` beside a `.tsx` of one name is read differently by tsc and esbuild
+        expect(ambiguousModuleFiles(['src/lib/e.ts', 'src/lib/e.jsx', 'src/lib/f.ts', 'src/lib/f.tsx'])).toEqual(['src/lib/e.jsx', 'src/lib/f.tsx']);
     });
 });

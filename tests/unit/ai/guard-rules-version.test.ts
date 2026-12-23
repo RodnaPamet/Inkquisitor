@@ -10,8 +10,9 @@
  * history).
  */
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { resolveSpecifier } from '../../helpers/client-import-graph';
 import { GUARD_RULES_VERSION } from '@/lib/ai/guard';
 
 /**
@@ -86,11 +87,9 @@ function importsOf(file: string): string[] {
     const src = readFileSync(path.join(ROOT, file), 'utf8');
     const out: string[] = [];
     for (const m of src.matchAll(/^(?:import|export)\s+(?!type\b)[^'";]*?from\s+'([^']+)'/gm)) {
-        const spec = m[1];
-        const base = spec.startsWith('@/') ? path.join('src', spec.slice(2)) : spec.startsWith('.') ? path.join(path.dirname(file), spec) : null;
-        if (!base) continue;
-        const found = [`${base}.ts`, `${base}.tsx`, path.join(base, 'index.ts')].find((c) => existsSync(path.join(ROOT, c)));
-        if (found) out.push(found.split(path.sep).join('/'));
+        // the import graph's one resolution, so `./x.js` and a bare baseUrl path name their module here too (final review, tests-2)
+        const found = resolveSpecifier(m[1], path.join(ROOT, file));
+        if (found) out.push(path.relative(ROOT, found).split(path.sep).join('/'));
     }
     return out;
 }

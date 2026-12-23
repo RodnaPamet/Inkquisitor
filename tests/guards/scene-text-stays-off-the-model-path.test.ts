@@ -335,11 +335,9 @@ export function takesAWriter(source: string, file: string, isSeam: (spec: string
     return found;
 }
 
+/** Does a specifier name `target`? By the import graph's one resolution, so every spelling the bundlers read (`./manuscript-text.js`, `.jsx`, a bare `src/…`) is the module (final review, tests-2). */
 function resolvesTo(target: string) {
-    return (spec: string, from: string): boolean => {
-        const base = spec.startsWith('@/') ? path.join(REPO_ROOT, 'src', spec.slice(2)) : spec.startsWith('.') ? path.resolve(path.dirname(from), spec) : null;
-        return base !== null && [base, `${base}.ts`, path.join(base, 'index.ts')].includes(abs(target));
-    };
+    return (spec: string, from: string): boolean => resolveSpecifier(spec, from) === abs(target);
 }
 const resolvesToSeam = resolvesTo(SEAM);
 const resolvesToRepository = resolvesTo(REPOSITORY);
@@ -576,6 +574,10 @@ describe('the checker sees what is planted (negative controls)', () => {
             ["import * as text from './manuscript-text';", true],
             ["export { createImportedScenes } from './manuscript-text';", true],
             ["export const x = () => import('./manuscript-text');", true],
+            // an output extension names the TypeScript source (tsc, esbuild and tsx all read it so), and so does a bare baseUrl path
+            ["import { writeSceneText } from './manuscript-text.js';", true],
+            ["import { writeSceneText } from '@/app-layer/usecases/manuscript-text.jsx';", true],
+            ["import { restoreSceneText } from 'src/app-layer/usecases/manuscript-text';", true],
             ["import type { SceneTextResult } from './manuscript-text';", false],
             ["import { MENTION_LINKS_MAX } from './manuscript-text';", false],
         ];
@@ -606,6 +608,8 @@ describe('the checker sees what is planted (negative controls)', () => {
             ["export * from '@/app-layer/repositories/manuscript.repository';", true],
             ["const m = await import('@/app-layer/repositories/manuscript.repository');", true],
             ["import { ManuscriptPartRepository } from '@/app-layer/repositories/manuscript.repository';\nawait ManuscriptPartRepository.create(db, w, d);", false],
+            // an output extension names the TypeScript source (final review, tests-2)
+            ["import { ManuscriptSceneRepository } from '../repositories/manuscript.repository.js';\nawait ManuscriptSceneRepository.setText(db, w, id, d);", true],
         ];
         for (const [src, want] of cases) expect([src, repositoryObjectMisuses(src, beside, isRepo).length > 0]).toEqual([src, want]);
     });
@@ -664,6 +668,8 @@ describe('the checker sees what is planted (negative controls)', () => {
         expect(takesAWriter("import { saveSceneText } from './manuscript-scenes';", beside, isScenes, names)).toBe(true);
         expect(takesAWriter("import { restoreSceneVersion as r } from '@/app-layer/usecases/manuscript-scenes';", beside, isScenes, names)).toBe(true);
         expect(takesAWriter("import * as scenes from './manuscript-scenes';", beside, isScenes, names)).toBe(true);
+        expect(takesAWriter("import { saveSceneText } from './manuscript-scenes.js';", beside, isScenes, names)).toBe(true);
+        expect(takesAWriter("import { checkpointScene } from '../usecases/manuscript-scenes.jsx';", beside, isScenes, names)).toBe(true);
         expect(takesAWriter("import { getScene, beatScenesInTx } from './manuscript-scenes';", beside, isScenes, names)).toBe(false);
     });
 

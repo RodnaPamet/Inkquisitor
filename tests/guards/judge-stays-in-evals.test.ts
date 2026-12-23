@@ -55,6 +55,8 @@ it('reads an import of a judge however it is spelt (final review, tests-2)', () 
         "const m = await import('@/lib/evals/judge.ts');",
         "const m = require('../../lib/evals/judge.js');",
         "export { judge } from '@/lib/evals/judge.js';",
+        "import { judge } from '@/lib/evals/judge.jsx';",
+        "import { judge } from '../../lib/evals/judge.jsx';",
     ];
     for (const source of spellings) expect([source, imports('src/app-layer/usecases/planted.ts', source, 'src/lib/evals/judge.ts')]).toEqual([source, true]);
     expect(imports('src/app-layer/usecases/planted.ts', "import { score } from '@/lib/evals/prose-judge.js';", 'src/lib/evals/prose-judge.ts')).toBe(true);

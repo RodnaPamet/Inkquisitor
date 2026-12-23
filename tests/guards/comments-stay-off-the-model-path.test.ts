@@ -902,6 +902,34 @@ function memberAssignmentRead(node: ts.BinaryExpression, names: Names, scope: Fi
 }
 
 /**
+ * A Prisma delegate reached at `node`, however it is spelt (final review, tests-5): `db.comment`, `db?.comment`,
+ * `db['comment']`, `db[KEY]` (a `const` of the file), each past parentheses, `as`, `satisfies` and `!`; or destructured,
+ * `const { comment } = db`, `({ commentThread: t }: Db) => …`. A member of that name that is CALLED
+ * (`COLLAB_API.comment(slug, …)`, a URL builder) or written to is no delegate; any other use of it is one, read,
+ * stored or passed on, since that is how a delegate reaches the call that reads it. `null` for no delegate.
+ */
+function delegateAccess(node: ts.Node, names: Names, scope: FileScope): string | null {
+    if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) {
+        const name = memberName(node, scope);
+        if (name === null || !names.delegates.includes(name)) return null;
+        let at: ts.Node = node;
+        let up = node.parent;
+        while (up && (ts.isParenthesizedExpression(up) || ts.isAsExpression(up) || ts.isSatisfiesExpression(up) || ts.isNonNullExpression(up) || ts.isTypeAssertionExpression(up))) {
+            at = up;
+            up = up.parent;
+        }
+        if (up && ts.isCallExpression(up) && up.expression === at) return null;
+        if (up && ts.isBinaryExpression(up) && up.left === at && up.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && up.operatorToken.kind <= ts.SyntaxKind.LastAssignment) return null;
+        return `.${name}`;
+    }
+    if (ts.isBindingElement(node) && ts.isObjectBindingPattern(node.parent) && !node.dotDotDotToken) {
+        const key = node.propertyName ? keyIn(node.propertyName, scope) : ts.isIdentifier(node.name) ? node.name.text : null;
+        return key !== null && names.delegates.includes(key) ? `.${key}` : null;
+    }
+    return null;
+}
+
+/**
  * Where a source names any of `names` in code (never in a comment): an identifier, a delegate access, a quoted table in
  * a literal, a relation field in a read shape.
  */
@@ -933,10 +961,8 @@ export function namesIn(source: string, names: Names, fileName = 'x.ts'): string
             if (detached) hits.push(detached);
         }
         if (ts.isVariableDeclaration(node) || ts.isParameter(node) || ts.isBindingElement(node)) hits.push(...destructuredRelationReads(node, names, stored, scope));
-        if (ts.isPropertyAccessExpression(node) && names.delegates.includes(node.name.text)) {
-            // `db.comment.findMany(…)`: a delegate is a property read whose own property is then read.
-            if (ts.isPropertyAccessExpression(node.parent) && node.parent.expression === node) hits.push(`.${node.name.text}`);
-        }
+        const delegate = delegateAccess(node, names, scope);
+        if (delegate) hits.push(delegate);
         if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) {
             const m = tableRe.exec(node.text);
             if (m) hits.push(`"${m[1]}"`);
@@ -949,18 +975,20 @@ export function namesIn(source: string, names: Names, fileName = 'x.ts'): string
 
 /**
  * Whether code in `source` names a comment table by the names only a reader of it uses (rule 4): the repository's
- * identifier, a delegate access (`db.comment.findMany`), a quoted table in a literal. These are the modules whose
+ * identifier, a delegate access (`db.comment.findMany`, `db['comment']`, `const { comment } = db`: `delegateAccess`), a
+ * quoted table in a literal. These are the modules whose
  * importers rule 4 follows; a relation read through another model (`include: { commentThreads: … }`) is caught by the
  * census of `namesIn` hits instead.
  */
 function namesCommentTablesIn(source: string, names: Names, fileName: string): boolean {
     const sf = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, /\.[jt]sx$/.test(fileName) ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
     const tableRe = new RegExp(`"(${names.tables.join('|')})"`);
+    const scope = fileScopeOf(sf);
     let named = false;
     const visit = (node: ts.Node) => {
         if (named) return;
         if (ts.isIdentifier(node) && names.identifiers.includes(node.text)) named = true;
-        else if (ts.isPropertyAccessExpression(node) && names.delegates.includes(node.name.text) && ts.isPropertyAccessExpression(node.parent) && node.parent.expression === node) named = true;
+        else if (delegateAccess(node, names, scope) !== null) named = true;
         else if ((ts.isStringLiteralLike(node) || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) && tableRe.test(node.text)) named = true;
         else ts.forEachChild(node, visit);
     };
@@ -1117,6 +1145,28 @@ describe('the scanner sees what it should (planted sources)', () => {
         expect(namesIn('await db.$queryRaw`SELECT body FROM "Comment" WHERE 1`;', COMMENT_NAMES)).toEqual(['"Comment"']);
         expect(namesIn('// CommentRepository, db.comment.findMany, "Comment"\nconst x = 1;', COMMENT_NAMES)).toEqual([]);
         expect(namesIn('const comment = 1; obj.comment = 2;', COMMENT_NAMES)).toEqual([]);
+        // a delegate however it is reached: a literal or a file const key, an optional chain, a wrapper, a destructuring,
+        // a store (final review, tests-5); a member of that name that is called (a URL builder) or written is none
+        const delegateSpellings: ReadonlyArray<readonly [string, string]> = [
+            ["await db['comment'].findMany({ take: 5, select: { body: true } });", '.comment'],
+            ["const KEY = 'commentThread'; await db[KEY].findMany({});", '.commentThread'],
+            ['await db?.comment?.findMany({});', '.comment'],
+            ['await (db.comment as Delegate).findMany({});', '.comment'],
+            ['await db.comment!.findMany({});', '.comment'],
+            ["await db.comment['findMany']({});", '.comment'],
+            ['const { comment } = db; await comment.findMany({});', '.comment'],
+            ['const { commentThread: t } = tx; await t.findMany({});', '.commentThread'],
+            ['export const f = ({ comment }: Db) => comment.count();', '.comment'],
+            ['const c = db.comment; await c.findMany({});', '.comment'],
+            ['export const f = (db: Db) => read(db.commentThread);', '.commentThread'],
+        ];
+        for (const [source, hit] of delegateSpellings) expect([source, namesIn(source, COMMENT_NAMES)]).toEqual([source, [hit]]);
+        expect(namesIn("obj['comment'] = 2; obj.commentThread = 3;", COMMENT_NAMES)).toEqual([]);
+        // the delegate rule alone (no relation of the name), so a called member is judged by it and nothing else
+        const delegateOnly: Names = { identifiers: [], delegates: ['comment'], tables: [], relations: [] };
+        expect(namesIn("const url = API.comment(slug, id); const u2 = API['comment'](slug, id); const u3 = (API.comment as F)(id);", delegateOnly)).toEqual([]);
+        expect(namesIn('await db.comment.findMany({});', delegateOnly)).toEqual(['.comment']);
+        expect(namesIn("await tx['editorQuestion'].findMany({});", QUEUE_NAMES)).toEqual(['.editorQuestion']);
         expect(namesIn('await tx.editorQuestion.findFirst({});', QUEUE_NAMES)).toEqual(['.editorQuestion']);
     });
 
@@ -1417,6 +1467,11 @@ describe('rule 4 holds the upstream side (final review, tests-5: planted sources
             ['the comments usecase, in the reconciler', RECONCILE, "import { listThreads as plantedThreads } from '@/app-layer/usecases/comments';\nexport const plantedRead = plantedThreads;", 'src/app-layer/usecases/enrichment-reconcile.ts: reaches a comment reader'],
             ['a relation read through another model', ROUNDS, 'export const plantedRead = (db: Db, id: string) => db.bibleElement.findFirst({ where: { id }, include: { commentThreads: { include: { comments: true } } } });', 'src/app-layer/usecases/interview-rounds.ts: names a comment'],
             ['a delegate read', RECONCILE, 'export const plantedRead = (db: Db) => db.comment.findMany({ take: 5 });', 'src/app-layer/usecases/enrichment-reconcile.ts: names a comment'],
+            // the review of the repair: a delegate by a bracket, destructured, or stored before it is read
+            ['the comments usecase by an output extension', RECONCILE, "import { listThreads as plantedThreads } from './comments.jsx';\nexport const plantedRead = plantedThreads;", 'src/app-layer/usecases/enrichment-reconcile.ts: reaches a comment reader'],
+            ['a delegate by a bracket', ROUNDS, "export const plantedRead = (db: Db) => db['comment'].findMany({ take: 5, select: { body: true } });", 'src/app-layer/usecases/interview-rounds.ts: names a comment'],
+            ['a destructured delegate', RECONCILE, 'export const plantedRead = ({ commentThread }: Db) => commentThread.findMany({ take: 5 });', 'src/app-layer/usecases/enrichment-reconcile.ts: names a comment'],
+            ['a stored delegate', ROUNDS, 'export const plantedRead = (db: Db) => { const c = db.comment; return c.findMany({ take: 5 }); };', 'src/app-layer/usecases/interview-rounds.ts: names a comment'],
             ['the table in SQL', ROUNDS, 'export const plantedRead = (db: Db) => db.$queryRaw`SELECT body FROM "Comment"`;', 'src/app-layer/usecases/interview-rounds.ts: names a comment'],
             ['the export’s readers', RECONCILE, "import { ExportRepository as PlantedExport } from '@/app-layer/repositories/export.repository';\nexport const plantedRead = PlantedExport;", 'src/app-layer/usecases/enrichment-reconcile.ts: reaches a comment reader'],
         ];

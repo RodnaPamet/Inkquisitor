@@ -27,9 +27,12 @@
  * member is declared by no library. So a member is a read when the request type is ASSIGNABLE to the receiver's type
  * (`Request` would type-check where the receiver is) and the member could be the request's own: callable, for the
  * methods; for `body`, a type that takes the request's body and not a string, which is what tells it from
- * `RequestInit.body`, an argument's field. A JavaScript file (`allowJs`) is scanned too, and there, where a parameter
- * is `any` by default, a Body member on a receiver whose type is `any` or `unknown` is reported as one the scan cannot
- * judge, since a request may be any of them.
+ * `RequestInit.body`, an argument's field. A type parameter is judged by its constraint
+ * (`<R extends { arrayBuffer(): Promise<ArrayBuffer> }>(r: R)`). A JavaScript file (`allowJs`) is scanned too, and
+ * there, where a parameter is `any` by default, a Body member on a receiver whose type is `any` or `unknown`, or does
+ * not declare the member (a JSDoc `@param {object} r`, `(r = {})`), is reported as one the scan cannot judge, since a
+ * request may be any of them; a Response, Blob or File declares it, and is judged as above. In TypeScript a member its
+ * receiver does not declare (a suppressed type error) is reported the same way.
  *
  * It refuses to answer (exit 1) when the global `Request` or `Response` type cannot be resolved: a scan that could not
  * see the type would find nothing and report the tree clean.
@@ -126,11 +129,18 @@ const reads = [];
 const record = (sf, node, member, form) =>
     reads.push({ file: relOf(sf.fileName), line: sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1, member, form, text: node.getText(sf).replace(/\s+/g, ' ').slice(0, 100) });
 
+/**
+ * The type a receiver is judged by: its non-nullable apparent type, so a type parameter is judged by its constraint
+ * (`<R extends { arrayBuffer(): … }>(r: R)` is read as that constraint; an unconstrained one as `{}`), and a primitive
+ * by its wrapper.
+ */
+const judgedType = (type) => checker.getApparentType(checker.getNonNullableType(type));
+
 /** Whether `type` is the code's own type that a request could be passed as: `Request` is assignable to it (not `any`, `unknown` or `never`). */
 function couldBeRequest(type) {
     const t = checker.getNonNullableType(type);
     if (t.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown | ts.TypeFlags.Never)) return false;
-    return checker.isTypeAssignableTo(requestType, t);
+    return checker.isTypeAssignableTo(requestType, judgedType(t));
 }
 
 /**
@@ -140,7 +150,7 @@ function couldBeRequest(type) {
  */
 function structuralMember(type, name) {
     if (!couldBeRequest(type)) return false;
-    const property = checker.getPropertyOfType(checker.getApparentType(checker.getNonNullableType(type)), name);
+    const property = checker.getPropertyOfType(judgedType(type), name);
     if (!property) return false;
     const memberType = checker.getTypeOfSymbol(property);
     if (name === 'body') return checker.isTypeAssignableTo(requestBodyType, memberType) && !checker.isTypeAssignableTo(checker.getStringType(), memberType);
@@ -151,13 +161,21 @@ function structuralMember(type, name) {
 const untyped = (type) => (checker.getNonNullableType(type).flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)) !== 0;
 
 /**
+ * Whether the receiver's type declares no such member, so the checker cannot say what it is: a JavaScript receiver
+ * typed by a JSDoc `@param {object} r` or defaulted `(r = {})`, or TypeScript under a suppressed error. A request can be
+ * passed as any of them, and a Response, a Blob or a File would declare the member.
+ */
+const undeclared = (type, name) => !checker.getPropertyOfType(judgedType(type), name);
+
+/**
  * A named member of `receiverType` read at `node`: a read when the receiver is a request, the mixin's on a
- * non-response, or the code's own type a request could be passed as; in a JavaScript file, one on an untyped receiver.
+ * non-response, or the code's own type a request could be passed as; one the scan cannot judge when the receiver's
+ * type does not declare it (any file) or, in a JavaScript file, is untyped.
  */
 function namedMember(sf, node, receiverType, name, form) {
     if (!BODY_MEMBERS.has(name)) return;
     if (holds(receiverType, requestType) || (isMixinMember(receiverType, name) && !onlyResponses(receiverType)) || structuralMember(receiverType, name)) record(sf, node, name, form);
-    else if (isJavaScript(sf.fileName) && untyped(receiverType)) record(sf, node, name, 'untyped');
+    else if (isJavaScript(sf.fileName) ? untyped(receiverType) || undeclared(receiverType, name) : !untyped(receiverType) && undeclared(receiverType, name)) record(sf, node, name, 'untyped');
 }
 
 const literalName = (node) => (node && (ts.isStringLiteralLike(node) || ts.isNumericLiteral(node)) ? node.text : undefined);

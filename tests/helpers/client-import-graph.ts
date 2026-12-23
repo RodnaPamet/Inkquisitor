@@ -40,10 +40,12 @@ export const EXTENSIONS = ['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs'];
  * written absent, tsc (`moduleResolution: bundler`), esbuild (the worker's and the exporter's bundles) and tsx (the
  * scripts) all read `./call-structured.js` as `call-structured.ts`, so a walk that tried only the name as written found
  * no file and handed the specifier back as a package, and every guard asking what it names was blind to it (Next's
- * webpack sets no such alias, so the app's own graph refuses the spelling at build). A tracked output file beside its
- * source would make the bundlers disagree about which one an edge names; `ambiguousModuleFiles` finds none.
+ * webpack sets no such alias, so the app's own graph refuses the spelling at build). `.jsx` names a `.ts` source as
+ * well as a `.tsx` one (esbuild's order; tsc tries `.tsx` first), so `call-structured.jsx` is the core too. A tracked
+ * output file beside its source, or a `.ts` and a `.tsx` of one name, would make the bundlers disagree about which one
+ * an edge names; `ambiguousModuleFiles` finds none.
  */
-export const TS_SOURCES_FOR: Readonly<Record<string, readonly string[]>> = { '.js': ['.ts', '.tsx'], '.jsx': ['.tsx'], '.mjs': ['.mts'], '.cjs': ['.cts'] };
+export const TS_SOURCES_FOR: Readonly<Record<string, readonly string[]>> = { '.js': ['.ts', '.tsx'], '.jsx': ['.ts', '.tsx'], '.mjs': ['.mts'], '.cjs': ['.cts'] };
 
 /** The TypeScript sources `TS_SOURCES_FOR` reads a path with an output extension as (`x.js` → `x.ts`, `x.tsx`), none for any other. */
 export function typeScriptSourcesOf(file: string): string[] {
@@ -51,38 +53,50 @@ export function typeScriptSourcesOf(file: string): string[] {
     return (TS_SOURCES_FOR[ext] ?? []).map((source) => file.slice(0, -ext.length) + source);
 }
 
-/** The files of `files` that sit beside a TypeScript source an output-extension specifier would also name (`x.js` beside `x.ts`). */
+/**
+ * The files of `files` one specifier could name differently by bundler: an output file beside a TypeScript source an
+ * output-extension specifier would also name (`x.js` beside `x.ts`), and a `.tsx` beside a `.ts` of one name (tsc reads
+ * `./x` and `./x.js` as `x.ts` but `./x.jsx` as `x.tsx`; esbuild reads `./x` as `x.tsx` but `./x.jsx` as `x.ts`).
+ */
 export function ambiguousModuleFiles(files: readonly string[]): string[] {
     const tracked = new Set(files);
-    return files.filter((f) => typeScriptSourcesOf(f).some((source) => tracked.has(source))).sort();
+    return files.filter((f) => typeScriptSourcesOf(f).some((source) => tracked.has(source))
+        || (f.endsWith('.tsx') && tracked.has(f.slice(0, -'.tsx'.length) + '.ts'))).sort();
+}
+
+/** Whether a path is a file on disk: the default existence test of `resolveSpecifier`. */
+export function isFileOnDisk(candidate: string): boolean {
+    return fs.existsSync(candidate) && fs.statSync(candidate).isFile();
 }
 
 /** The first file a module base names, as the bundler tries them (the base, the TypeScript source of an output extension, its extensions, its index). */
-function fileAt(base: string): string | null {
+function fileAt(base: string, exists: (candidate: string) => boolean): string | null {
     const candidates = [
         base,
         ...typeScriptSourcesOf(base),
         ...EXTENSIONS.map((e) => base + e),
         ...EXTENSIONS.map((e) => path.join(base, `index${e}`)),
     ];
-    return candidates.find((c) => fs.existsSync(c) && fs.statSync(c).isFile()) ?? null;
+    return candidates.find(exists) ?? null;
 }
 
 /**
  * The source file a specifier names, or null for a package (not walked). Resolved in tsconfig's order: its `paths`
  * (`@/`, `@inkquisitor/ui/`), a relative path, then its `baseUrl` (the repository root), so a bare
  * `src/lib/ai/call-structured` that TypeScript, webpack and esbuild all resolve to the file is the file here too; only
- * a bare specifier that names no file under the root is a package.
+ * a bare specifier that names no file under the root is a package. Every guard that asks what a specifier names asks
+ * this (the D3 and dials guards included), so none tries fewer spellings than the bundlers do. `exists` is the file
+ * test; a guard's negative controls pass one that also knows the modules they hold in memory.
  */
-export function resolveSpecifier(spec: string, fromFile: string): string | null {
-    if (spec.startsWith('@/')) return fileAt(path.join(REPO_ROOT, 'src', spec.slice(2)));
-    if (spec.startsWith('@inkquisitor/ui/')) return fileAt(path.join(REPO_ROOT, 'packages/ui/src', spec.slice('@inkquisitor/ui/'.length)));
-    if (spec.startsWith('./') || spec.startsWith('../')) return fileAt(path.resolve(path.dirname(fromFile), spec));
+export function resolveSpecifier(spec: string, fromFile: string, exists: (candidate: string) => boolean = isFileOnDisk): string | null {
+    if (spec.startsWith('@/')) return fileAt(path.join(REPO_ROOT, 'src', spec.slice(2)), exists);
+    if (spec.startsWith('@inkquisitor/ui/')) return fileAt(path.join(REPO_ROOT, 'packages/ui/src', spec.slice('@inkquisitor/ui/'.length)), exists);
+    if (spec.startsWith('./') || spec.startsWith('../')) return fileAt(path.resolve(path.dirname(fromFile), spec), exists);
     if (spec === '' || spec.startsWith('node:') || path.isAbsolute(spec)) return null;
     const base = path.resolve(REPO_ROOT, spec);
     // a baseUrl path stays under the root (`a/../../x` is no module of the repository)
     if (!base.startsWith(REPO_ROOT + path.sep)) return null;
-    return fileAt(base);
+    return fileAt(base, exists);
 }
 
 /** Every specifier a module bundles: value imports, re-exports, import(), require(). */

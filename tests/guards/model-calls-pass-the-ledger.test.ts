@@ -124,6 +124,9 @@ it('the detector sees a value import, a dynamic import and a require, and lets a
     expect(valueImportsOfCores('src/app-layer/usecases/continuity-check.ts', "import { callStructured } from '../../lib/ai/call-structured.js';")).toEqual(['@/lib/ai/call-structured']);
     expect(valueImportsOfCores('src/lib/ai/guard/foo.ts', "import { runServerToolLoop } from '../server-tool-loop.js';")).toEqual(['@/lib/ai/server-tool-loop']);
     expect(valueImportsOfCores('scripts/foo.mjs', "const m = await import('../src/lib/ai/call-structured.js');")).toEqual(['@/lib/ai/call-structured']);
+    // `.jsx` names a `.ts` source too (esbuild, tsc and tsx all read it so)
+    expect(valueImportsOfCores('src/app-layer/usecases/continuity-check.ts', "import { callStructured } from '@/lib/ai/call-structured.jsx';")).toEqual(['@/lib/ai/call-structured']);
+    expect(valueImportsOfCores('src/app-layer/usecases/continuity-check.ts', "import { callStructured } from '../../lib/ai/call-structured.jsx';")).toEqual(['@/lib/ai/call-structured']);
     expect(valueImportsOfCores('src/x.ts', "import { z } from 'zod'; import * as fs from 'node:fs';")).toEqual([]);
     expect(CORE_FILES.size).toBe(2);
     for (const file of CORE_FILES.keys()) expect(fs.existsSync(file)).toBe(true);

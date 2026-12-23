@@ -10,8 +10,9 @@
  * parameter, is read like a route's own `req`. There is no allowlist: the one read outside the reader is a failure.
  *
  * The planted cases are the review's own (a helper reading multipart for a route that calls only the helper, and a
- * route whose request is `r`; and, in the final review, a helper taking the request through a type of its own, and a
- * JavaScript helper), and the other ways to reach a request's body; they are compiled in the same program as the tree,
+ * route whose request is `r`; and, in the final review, a helper taking the request through a type of its own or a
+ * type parameter bounded by one, and a JavaScript helper, untyped, typed `object` or defaulted to `{}`), and the other
+ * ways to reach a request's body; they are compiled in the same program as the tree,
  * so what the scan makes of them is what it would make of them committed.
  */
 import { BODY_READER_FILE, incomingBodyReadProblems, incomingBodyReads, type IncomingBodyScan } from '../helpers/incoming-body-reads';
@@ -107,11 +108,19 @@ type FormSource = { formData(): Promise<FormData> };
 export const readForm = (r: FormSource) => r.formData();
 export const readBody = (r: { body: ReadableStream<Uint8Array> | null }) => r.body;
 export const readPickedForm = ({ formData }: FormSource) => formData;
+// a receiver behind a type parameter is judged by its constraint
+export async function readUploadGeneric<R extends { arrayBuffer(): Promise<ArrayBuffer> }>(r: R): Promise<Uint8Array> {
+    return new Uint8Array(await r.arrayBuffer()); // generic
+}
+export const readFormGeneric = <T extends { formData(): Promise<FormData> }>(r: T) => r.formData(); // generic
+export const passesARequest = (req: Request) => [readUploadGeneric(req), readFormGeneric(req)];
 
 // what a request could not be passed as, or a member it could not be: an argument's field, a string, a non-method
 export const initBody = (init: RequestInit) => init.body;
 export const named = (r: { text: string; json: number }) => [r.text, r.json];
 export const wrongMethod = (r: { text(): number }) => r.text();
+export const responseGeneric = <T extends Response>(r: T) => r.json();
+export const wrongMethodGeneric = <T extends { text(): number }>(r: T) => r.text();
 `,
     [STRUCTURAL_ROUTE]: `${ROUTE_HEAD}import { readUpload } from '@/lib/bible/planted-read-structural';
 
@@ -129,6 +138,14 @@ export const POST = withApiErrorHandling(
 }
 export const readForm = (r) => r.formData();
 export const notABody = (r) => r.headers;
+/** @param {object} r */
+export async function readObject(r) {
+    return new Uint8Array(await r.arrayBuffer()); // object
+}
+export const readDefaulted = (r = {}) => r.formData(); // defaulted
+// what declares the member is judged by its type: a fetch's answer and a Blob are not a request
+export const fetchedJson = async (u) => (await fetch(u)).json();
+export const blobText = () => new Blob(['x']).text();
 `,
 };
 
@@ -197,13 +214,17 @@ describe('a request’s body is read by readBoundedBytes alone (the review of ow
             [at(STRUCTURAL, 'r.formData()'), 'formData', 'member'],
             [at(STRUCTURAL, 'r.body'), 'body', 'member'],
             [at(STRUCTURAL, '({ formData }: FormSource)'), 'formData', 'destructured'],
+            [at(STRUCTURAL, 'r.arrayBuffer()); // generic'), 'arrayBuffer', 'member'],
+            [at(STRUCTURAL, 'r.formData(); // generic'), 'formData', 'member'],
         ]);
         // the route calls only the helper, which is where the read is
         expect(planted(STRUCTURAL_ROUTE)).toEqual([]);
         expect(planted(JS_HELPER).map((r) => [r.line, r.member, r.form])).toEqual([
             [at(JS_HELPER, 'r.arrayBuffer()'), 'arrayBuffer', 'untyped'],
             [at(JS_HELPER, 'r.formData()'), 'formData', 'untyped'],
+            [at(JS_HELPER, 'r.arrayBuffer()); // object'), 'arrayBuffer', 'untyped'],
+            [at(JS_HELPER, 'r.formData(); // defaulted'), 'formData', 'untyped'],
         ]);
-        expect(incomingBodyReadProblems([...planted(STRUCTURAL), ...planted(JS_HELPER)])).toHaveLength(6);
+        expect(incomingBodyReadProblems([...planted(STRUCTURAL), ...planted(JS_HELPER)])).toHaveLength(10);
     });
 });
