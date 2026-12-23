@@ -49,11 +49,13 @@ normal save. It is cleared at sign-out, and when a different account opens the e
 account's entries are deleted first.
 
 Reopening a scene that has buffered text offers it back — the editor waits, read-only, until the author restores or
-discards it. Until then nothing edits the text or deletes what is kept: a margin suggestion cannot be accepted, and a
-version restored from the scene's history is shown while the offer, and the buffer entry behind it, stay. Text typed
-over the revision the server holds is saved like any edit; text typed over an OLDER revision (the scene was saved
-elsewhere since) comes back as 5.1's conflict, for the author to reload the saved text or keep theirs: the server's
-text is never overwritten silently.
+discards it. Until then the draft on offer stays on this device whatever else the page does: a margin suggestion cannot
+be accepted; a version restored from the scene's history is shown while the offer, and the buffer entry behind it,
+stay; and text typed in the moment before the offer appeared (the editor is never held on the browser's storage) is
+saved to the server without being kept over the draft, nor does its save delete it. A restored draft typed over the
+revision the server holds is saved like any edit; one typed over an OLDER revision (the scene was saved elsewhere
+since) comes back as 5.1's conflict, for the author to reload the saved text or keep theirs: the server's text is
+never overwritten silently.
 
 **The buffer is readable by anyone with access to this device's browser profile**, as everything a browser stores
 is: on a shared computer, sign out when you leave (which clears it). The database's own encryption at rest does not

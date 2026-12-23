@@ -50,7 +50,12 @@
  * visit left (`offered`) is read before any edit of this visit is kept, so a
  * keystroke typed while IndexedDB opens is never read back as an unsaved draft
  * (which froze a brand-new scene behind a restore offer) and never overwrites
- * the older draft before it is offered (D37: never silently).
+ * the older draft before it is offered (D37: never silently). Nor after: while
+ * that draft is on offer the buffer keeps nothing of this visit and a confirmed
+ * save deletes nothing (`offerOpen`, read inside the queue), so a keystroke
+ * typed before the read answered is saved to the server and the draft stays
+ * on this device until the author restores or discards it. The editor is never
+ * held on the buffer: a browser whose IndexedDB never answers still types.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BibleApiError, bibleFetch, reasonOf } from '@/lib/bible/api-client';
@@ -205,12 +210,24 @@ export function useSceneAutosave(opts: UseSceneAutosaveOptions): SceneAutosave {
         if (!b || !userId) return;
         bufferChain.current = bufferChain.current.then(() => work(b, userId)).catch(() => undefined);
     }, [userId]);
+    /**
+     * Keep this visit's text, unless an earlier visit's draft is on offer when the queue reaches it: that draft holds the
+     * one entry until the author answers for it. Text typed before the open read answered (the editor never waits on the
+     * buffer) is still saved; it is never kept over the draft the read then offers.
+     */
     const keepLocally = useCallback(
-        (html: string, baseRevision: number) => bufferOp((b, user) => b.put({ userId: user, sceneId, html, baseRevision, savedAt: Date.now() })),
+        (html: string, baseRevision: number) =>
+            bufferOp(async (b, user) => {
+                if (!offerOpen.current) await b.put({ userId: user, sceneId, html, baseRevision, savedAt: Date.now() });
+            }),
         [bufferOp, sceneId],
     );
+    /** Delete the entry whatever it holds: the author discarded the draft on offer. */
     const forgetLocally = useCallback(() => bufferOp((b, user) => b.delete(user, sceneId)), [bufferOp, sceneId]);
-    /** As `forgetLocally`, but a draft still on offer when the queue reaches it is kept: the author has not answered for it. */
+    /**
+     * As `forgetLocally`, but a draft still on offer when the queue reaches it is kept: the author has not answered for
+     * it. A confirmed save and a new base (a reload, a restored version) delete only through this.
+     */
     const forgetUnlessOffered = useCallback(
         () =>
             bufferOp(async (b, user) => {
@@ -237,8 +254,9 @@ export function useSceneAutosave(opts: UseSceneAutosaveOptions): SceneAutosave {
                     const result = await bibleFetch<SceneTextResult>(textUrl, { method: 'PUT', body: { html, baseRevision: revisionRef.current, checkpoint } });
                     revisionRef.current = result.revision;
                     savedSinceCheckpoint.current = !checkpoint;
-                    // D37: the server holds this text. Newer text waiting is kept over the new revision; none, and the buffer goes.
-                    if (pending.current === null) forgetLocally();
+                    // D37: the server holds this text. Newer text waiting is kept over the new revision; none, and the buffer goes
+                    // (an earlier visit's draft on offer stays: this save never carried it).
+                    if (pending.current === null) forgetUnlessOffered();
                     else keepLocally(pending.current, result.revision);
                     if (mounted.current) {
                         setRevision(result.revision);
@@ -270,7 +288,7 @@ export function useSceneAutosave(opts: UseSceneAutosaveOptions): SceneAutosave {
         });
         inFlight.current = p;
         return p;
-    }, [textUrl, forgetLocally, keepLocally]);
+    }, [textUrl, forgetUnlessOffered, keepLocally]);
 
     /** The author paused, or is leaving: version what is unsaved, or (nothing unsaved) what was saved. */
     const checkpointNow = useCallback(

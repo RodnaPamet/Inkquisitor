@@ -5,10 +5,13 @@
  *   key        `<userId>:<sceneId>` — one entry a person and a scene; a person never reads another's
  *   holds      the scene's HTML as the editor last had it, the revision it was typed over, and when (this device's
  *              clock: shown to the author, never compared with the server's)
- *   written    on every edit while text is unsaved (one write at a time, the newest text wins)
+ *   written    on every edit while text is unsaved (one write at a time, the newest text wins), except while an earlier
+ *              visit's draft is on offer: that draft holds the entry until the author restores or discards it
  *   deleted    when a save the server confirmed carried the newest text; when the author takes the server's text
- *              instead (reload, a restored version, Discard); at sign-out every entry (`clearDraftBuffer`); and an
- *              entry of ANOTHER account is deleted the moment the editor opens for this one
+ *              instead (reload, a restored version, Discard), except that neither a save nor a reload or restored
+ *              version deletes an earlier visit's draft while it is still on offer (it waits for the author to restore
+ *              or discard it); at sign-out every entry (`clearDraftBuffer`); and an entry of ANOTHER account is deleted
+ *              the moment the editor opens for this one
  *
  * NOTHING HERE SENDS TEXT ANYWHERE: the only way the buffered text leaves the browser is the editor's normal save.
  * It is readable by anyone with access to this device's browser profile, as everything a browser keeps is

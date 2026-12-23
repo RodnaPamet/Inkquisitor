@@ -1,7 +1,8 @@
 /**
  * The local draft buffer in the scene autosave (Phase 5.H-b, roadmap 5.H item 1, D37): every edit is kept locally
  * until a save the server confirmed carried it, then deleted; a save landing while newer text waits keeps that text
- * over the new revision; taking the server's text deletes it; a buffered draft put back saves like an edit over the
+ * over the new revision; taking the server's text deletes it; an earlier visit's draft on offer is neither kept over nor
+ * deleted until the author answers for it; a buffered draft put back saves like an edit over the
  * server's revision and is HELD as a conflict over an older one (5.1's flow), never sent unasked. The store is an
  * in-memory stand-in (jsdom has no IndexedDB; the browser's own is driven by tests/e2e/draft-buffer.spec.ts).
  */
@@ -319,4 +320,36 @@ it('a rebase made while the open read is still in flight never deletes the draft
     await flush();
     expect(result.current.offered).toMatchObject({ html: '<p>left behind</p>' });
     expect(rows.get('u1:s')).toMatchObject({ html: '<p>left behind</p>' });
+});
+
+it('text typed before the open read answered is saved, never kept over the earlier visit’s draft it then offers', async () => {
+    // The editor takes typing until the buffer answers (it is never held on IndexedDB). A keystroke in that moment is
+    // queued behind the open read; the read then offers the earlier draft, and neither that keystroke's keep nor its
+    // confirmed save may replace or delete the draft on offer: the offer would stand over nothing kept.
+    const { store, rows } = memoryBuffer();
+    await store.put({ userId: 'u1', sceneId: 's', html: '<p>left behind</p>', baseRevision: 1, savedAt: 1 });
+    const slow = slowReads(store);
+    const s = server();
+    const { result } = openHook(slow.store);
+    await flush();
+    act(() => result.current.edit('<p>new words</p>'));
+    await flush();
+    slow.release();
+    await flush(150);
+    await flush();
+    expect(s.puts).toEqual([expect.objectContaining({ html: '<p>new words</p>', baseRevision: 1 })]);
+    expect(result.current.state).toBe('saved');
+    expect(result.current.offered).toMatchObject({ html: '<p>left behind</p>', baseRevision: 1 });
+    expect(rows.get('u1:s')).toMatchObject({ html: '<p>left behind</p>', baseRevision: 1 });
+    // The author answered: putting the draft back over the revision that save made is the conflict to choose, and the
+    // draft is still kept while they choose.
+    act(() => result.current.adopt('<p>left behind</p>', 1, result.current.revision));
+    act(() => result.current.clearOffer());
+    await flush();
+    expect(result.current.state).toBe('conflict');
+    expect(rows.get('u1:s')).toMatchObject({ html: '<p>left behind</p>', baseRevision: 1 });
+    // Taking the server's text now deletes it (the offer was answered).
+    act(() => result.current.rebase(2));
+    await flush();
+    expect(rows.has('u1:s')).toBe(false);
 });
