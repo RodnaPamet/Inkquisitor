@@ -36,7 +36,10 @@
  * whitespace, trimmed character by character, each place a host could start
  * judged once, no two judged hosts overlap, each `@` is judged once over
  * a range that ends at the next delimiter, and each special scheme reads
- * only itself and the slash run after its colon.
+ * only itself and the slash run after its colon. A character is read with
+ * `charAt`, never by element access (`t[i]`): the test that holds this
+ * reader linear counts every `charAt`, and refuses an element access on a
+ * string in this module, which it could not count.
  */
 
 /**
@@ -64,8 +67,8 @@ const LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 function trim(token: string): string {
     let start = 0;
     let end = token.length;
-    while (start < end && LEADING.has(token[start])) start++;
-    while (end > start && TRAILING.has(token[end - 1])) end--;
+    while (start < end && LEADING.has(token.charAt(start))) start++;
+    while (end > start && TRAILING.has(token.charAt(end - 1))) end--;
     return token.slice(start, end);
 }
 
@@ -124,7 +127,7 @@ function endsAuthority(c: string): boolean {
 
 function skipToHost(t: string, from: number): number {
     let i = from;
-    while (i < t.length && precedesHost(t[i])) i += 1;
+    while (i < t.length && precedesHost(t.charAt(i))) i += 1;
     return i;
 }
 
@@ -147,8 +150,8 @@ function authorityHostIn(t: string): string | null {
         if (start >= authorityEnd) {
             authorityEnd = start;
             lastAt = -1;
-            while (authorityEnd < t.length && !endsAuthority(t[authorityEnd])) {
-                if (t[authorityEnd] === '@') lastAt = authorityEnd;
+            while (authorityEnd < t.length && !endsAuthority(t.charAt(authorityEnd))) {
+                if (t.charAt(authorityEnd) === '@') lastAt = authorityEnd;
                 authorityEnd += 1;
             }
         }
@@ -157,12 +160,12 @@ function authorityHostIn(t: string): string | null {
         if (from !== judged) {
             judged = from;
             let to = from;
-            while (to < authorityEnd && t[to] !== ':') to += 1;
+            while (to < authorityEnd && t.charAt(to) !== ':') to += 1;
             const host = hostAt(t.slice(from, to));
             if (host !== null) return host;
             colon = Math.max(start, to);
         }
-        while (colon < t.length && t[colon] !== ':') colon += 1;
+        while (colon < t.length && t.charAt(colon) !== ':') colon += 1;
         start = skipToHost(t, colon + 1);
     }
     return null;
@@ -182,7 +185,7 @@ function endsDomainAfterAt(c: string): boolean {
 function hostAfterAnAt(t: string): boolean {
     for (let at = t.indexOf('@'); at >= 0; ) {
         let end = at + 1;
-        while (end < t.length && !endsDomainAfterAt(t[end])) end += 1;
+        while (end < t.length && !endsDomainAfterAt(t.charAt(end))) end += 1;
         if (hostAt(t.slice(at + 1, end)) !== null) return true;
         at = t.indexOf('@', end);
     }

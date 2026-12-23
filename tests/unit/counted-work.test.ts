@@ -43,6 +43,36 @@ describe('counted work', () => {
         expect(again).toBeGreaterThan(400 * once);
     });
 
+    it('charges each character read through a call, and each one a string yields, and sees no element access', () => {
+        const text = 'x'.repeat(1_000);
+        const calls = [(t: string, i: number) => t.charAt(i), (t: string, i: number) => t.charCodeAt(i), (t: string, i: number) => t.codePointAt(i), (t: string, i: number) => t.at(i)];
+        for (const read of calls) {
+            expect(
+                countWork(() => {
+                    for (let i = 0; i < text.length; i += 1) void read(text, i);
+                }),
+            ).toBe(1_000);
+        }
+        expect(
+            countWork(() => {
+                for (const ch of text) void ch;
+            }),
+        ).toBe(1_000);
+        expect(countWork(() => void [...text])).toBe(1_000);
+        expect(countWork(() => void Array.from(text))).toBe(1_000);
+        // A reread from every start is counted as the square it is when it reads through a call...
+        const reread = countWork(() => {
+            for (let s = 0; s < text.length; s += 1) for (let i = s; i < text.length; i += 1) void text.charAt(i);
+        });
+        expect(reread).toBe((1_000 * 1_001) / 2);
+        // ...and not at all by element access, which is why a reader's modules are held to none (string-element-reads.ts).
+        expect(
+            countWork(() => {
+                for (let s = 0; s < text.length; s += 1) for (let i = s; i < text.length; i += 1) void text[i];
+            }),
+        ).toBe(0);
+    });
+
     it('agrees with V8 on every search it counts (it throws if not), over a seeded corpus', () => {
         const patterns = [
             /a*?b/,

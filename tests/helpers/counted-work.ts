@@ -12,13 +12,18 @@
  *     answer is held to V8's (where it matched, and how far): a disagreement throws, so the count is the count of the
  *     search that was made;
  *   - every call of the string built-ins a reader slices, searches and folds with (`slice`, `indexOf`, `includes`,
- *     `toLowerCase`, `normalize`, `split`, `replace`, …) is charged the characters it handles, and every `Set.has` one
- *     step, so a reader that re-slices or re-searches what it has read is counted too.
+ *     `toLowerCase`, `normalize`, `split`, `replace`, …) is charged the characters it handles, every read of one
+ *     character through a call (`charAt`, `charCodeAt`, `codePointAt`, `at`) one step, every character a string's own
+ *     iterator yields (a `for…of`, a spread, `Array.from`, a destructuring) one step, and every `Set.has` one step, so
+ *     a reader that re-slices, re-searches or rereads what it has read is counted too.
  *
- * A loop that reads `text[i]` and calls nothing is not seen; the readers these counts hold read through the calls
- * above. The engine knows the syntax the readers' patterns use and refuses any other (a back-reference, a modifier
- * group, the `v` flag, a lookbehind under `u` or of no fixed length) by name, so a new pattern it cannot count fails
- * its test rather than going uncounted.
+ * What goes through none of those is NOT seen: above all a read by element access (`text[i]`), which calls nothing,
+ * so a loop that rereads its text that way would be counted as free however often it ran. A test that holds a reader
+ * to these counts therefore also requires `stringElementReads` (string-element-reads.ts, the TypeScript checker) to
+ * find no such read in the modules the reader runs; the address reader's and the guard matchers' tests both do. The
+ * engine knows the syntax the readers' patterns use and refuses any other (a back-reference, a modifier group, the `v`
+ * flag, a lookbehind under `u` or of no fixed length) by name, so a new pattern it cannot count fails its test rather
+ * than going uncounted.
  *
  * Past `budget` steps the count stops with `WorkBudgetExceeded`, so a reader made quadratic fails its test at once
  * instead of running for minutes.
@@ -426,7 +431,7 @@ function search(re: RegExp, s: string, meter: Meter): { index: number; end: numb
     return null;
 }
 
-type Patched = { target: object; key: string; original: unknown };
+type Patched = { target: object; key: PropertyKey; original: unknown };
 
 /** The characters each string built-in handles, given its receiver, its arguments and its result. */
 const STRING_CHARGES: Record<string, (s: string, args: unknown[], result: unknown) => number> = {
@@ -441,6 +446,10 @@ const STRING_CHARGES: Record<string, (s: string, args: unknown[], result: unknow
     includes: (s, a) => Math.max(0, s.length - (Math.max(0, Number(a[1]) || 0))),
     startsWith: (_s, a) => String(a[0]).length,
     endsWith: (_s, a) => String(a[0]).length,
+    charAt: () => 1,
+    charCodeAt: () => 1,
+    codePointAt: () => 1,
+    at: () => 1,
     toLowerCase: (s) => s.length,
     toUpperCase: (s) => s.length,
     normalize: (s) => s.length,
@@ -457,8 +466,8 @@ export function countWork(fn: () => void, budget = 40_000_000): number {
     const meter: Meter = { steps: 0, budget };
     let inEngine = false;
     const patched: Patched[] = [];
-    const patch = (target: object, key: string, wrap: (original: (...args: unknown[]) => unknown) => (...args: unknown[]) => unknown) => {
-        const original = (target as Record<string, unknown>)[key] as (...args: unknown[]) => unknown;
+    const patch = (target: object, key: PropertyKey, wrap: (original: (...args: unknown[]) => unknown) => (...args: unknown[]) => unknown) => {
+        const original = (target as Record<PropertyKey, unknown>)[key] as (...args: unknown[]) => unknown;
         patched.push({ target, key, original });
         Object.defineProperty(target, key, { value: wrap(original), writable: true, configurable: true, enumerable: false });
     };
@@ -491,6 +500,26 @@ export function countWork(fn: () => void, budget = 40_000_000): number {
             },
         );
     }
+    patch(String.prototype, Symbol.iterator, (original) =>
+        function (this: string) {
+            const characters = original.call(this) as Iterator<string>;
+            if (inEngine) return characters;
+            const counted: IterableIterator<string> = {
+                next() {
+                    const step = characters.next();
+                    if (!step.done && !inEngine) {
+                        meter.steps += 1;
+                        if (meter.steps > meter.budget) throw new WorkBudgetExceeded(meter.budget);
+                    }
+                    return step;
+                },
+                [Symbol.iterator]() {
+                    return counted;
+                },
+            };
+            return counted;
+        },
+    );
     patch(Set.prototype, 'has', (original) =>
         function (this: Set<unknown>, value: unknown) {
             if (!inEngine) meter.steps += 1;

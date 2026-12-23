@@ -18,6 +18,7 @@ import {
     INDEX_YIELD_EVERY_CHARS,
     outgoingTextRefusal,
     percentDecoded,
+    PIECE_SEPARATORS,
     textShingles,
 } from '@/lib/research/query-egress';
 import { rng } from '../../helpers/random-graph';
@@ -151,6 +152,84 @@ describe('a long text is indexed in pieces (interview-1)', () => {
         expect(text.indexOf('gyrfalcons')).toBeGreaterThan(INDEX_PIECE_CHARS);
         const index = buildBookTextIndex([text]);
         expect(outgoingTextRefusal('royal falconer keeps gyrfalcons', index)).toBe('QUOTES_BOOK_TEXT');
+    });
+});
+
+describe('every piece separator is a gap between words, whatever stands either side (interview-1)', () => {
+    /**
+     * The sides of a cut: format characters, combining marks, apostrophes and a possessive, percent runs and a lone `%`,
+     * a final sigma, CJK and Thai, digits, URL punctuation and nothing at all. The property is the one the cut needs: the
+     * words of `a`, the separator and `b` are the words of `a` and then those of `b` (the separator is dropped there).
+     */
+    const SIDES = [
+        '',
+        'a',
+        'b',
+        'x1',
+        '3',
+        'queen',
+        "queen's",
+        "'",
+        '\u2019',
+        's',
+        "'s",
+        '\u2019s',
+        'ΟΔΟΣ',
+        'Σ',
+        'σa',
+        'e',
+        '\u0301',
+        '\u0301x',
+        'e\u0301',
+        '\u200D',
+        'x\u200D',
+        '\u200Dy',
+        '\u200C',
+        '\uFEFF',
+        '\u00AD',
+        '\u2060z',
+        '%',
+        '%E3',
+        '%E3%80',
+        '%80',
+        '%82',
+        '80%82',
+        '%2',
+        '0',
+        '%20',
+        '+',
+        '丽莎',
+        '磨坊里',
+        'リサ',
+        'は',
+        'ลิซ่า',
+        'ซ่อน',
+        '.',
+        '-',
+        '_',
+    ];
+
+    /** The first pair of sides the character joins or changes, or null when it separates them all. */
+    function firstPairJoined(code: number): string | null {
+        const sep = String.fromCharCode(code);
+        for (const a of SIDES) {
+            for (const b of SIDES) {
+                const whole = egressWords(`${a}${sep}${b}`);
+                const cut = [...egressWords(a), ...egressWords(b)];
+                if (JSON.stringify(whole) !== JSON.stringify(cut)) return `${JSON.stringify(a)} | ${JSON.stringify(b)}`;
+            }
+        }
+        return null;
+    }
+
+    it.each([...PIECE_SEPARATORS].map((code) => [`U+${code.toString(16).toUpperCase().padStart(4, '0')}`, code]))('%s', (_name, code) => {
+        expect(firstPairJoined(code)).toBeNull();
+    });
+
+    it('sees a character that joins or changes its neighbours: format characters, a mark, apostrophes, `%`', () => {
+        for (const code of [0x200d, 0x200c, 0xfeff, 0xad, 0x2060, 0x301, 0x27, 0x2019, 0x25]) {
+            expect([code.toString(16), firstPairJoined(code)]).toEqual([code.toString(16), expect.any(String)]);
+        }
     });
 });
 

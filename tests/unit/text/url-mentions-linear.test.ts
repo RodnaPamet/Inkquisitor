@@ -9,23 +9,36 @@
  * Growth in COUNTED work, never a clock (CLAUDE.md, Testing; the review of 2026-12-22, interview-3): the same number
  * of characters is read as ONE token sixteen times longer and as the short token sixteen times over, and the work of
  * each is counted by `countWork` (tests/helpers/counted-work.ts: every step of every regular-expression search, the
- * characters every string built-in handles, every set lookup). A linear reading does about the same work both ways; a
- * quadratic one sixteen times more on the long token. The count is the same on every run and every machine. Beside
- * it, the reader is held to a reference that judges every place a host could start on its own (quadratic, so only
- * over short strings), string for string over a seeded corpus.
+ * characters every string built-in handles, every character read by `charAt` or a string's iterator, every set
+ * lookup). A linear reading does about the same work both ways; a quadratic one sixteen times more on the long token.
+ * The count is the same on every run and every machine.
+ *
+ * The count sees a character read only through a call, so the reader reads every character with `charAt`, and the
+ * TypeScript checker holds its module to no element access on a string (`stringElementReads`), the one read the count
+ * could not see. Two mutants of the real source show the pair sees the shape it exists for: the authority scan made to
+ * start again from every start after a colon (the sharing the reader's own docblock promises, taken away with its
+ * answers unchanged) counts as quadratic, and the same mutant reading by element access is refused by the checker.
+ * Beside them, the reader is held to a reference that judges every place a host could start on its own (quadratic, so
+ * only over short strings), string for string over a seeded corpus.
  */
+import { readFileSync } from 'node:fs';
+import * as path from 'node:path';
+import ts from 'typescript';
 import { addressesIn, TOP_LEVEL_DOMAINS } from '@/lib/text/url-mentions';
-import { countWork } from '../../helpers/counted-work';
+import { countWork, WorkBudgetExceeded } from '../../helpers/counted-work';
+import { stringElementReads } from '../../helpers/string-element-reads';
 
 const FACTOR = 16;
 
-function growth(make: (n: number) => string, n = 1_000): number {
+type Reader = (text: string) => string[];
+
+function growth(make: (n: number) => string, n = 1_000, reader: Reader = addressesIn): number {
     const short = make(n);
     const long = make(FACTOR * n);
     const shortWork = countWork(() => {
-        for (let i = 0; i < FACTOR; i += 1) void addressesIn(short);
+        for (let i = 0; i < FACTOR; i += 1) void reader(short);
     });
-    return countWork(() => void addressesIn(long)) / shortWork;
+    return countWork(() => void reader(long)) / shortWork;
 }
 
 const run = (unit: string) => (n: number) => unit.repeat(Math.ceil(n / unit.length));
@@ -71,6 +84,58 @@ describe('the address reader reads a hostile token once', () => {
         expect(addressesIn(`${'x:'.repeat(50_000)}https:10.0.0.1/collect`)).toHaveLength(1);
         expect(addressesIn(`${'x/'.repeat(50_000)}https:10.0.0.1/collect`)).toHaveLength(1);
         expect(addressesIn('/https:\\"'.repeat(50_000))).toEqual([]);
+    });
+});
+
+const READER_MODULE = 'src/lib/text/url-mentions.ts';
+const READER_SOURCE = readFileSync(path.join(__dirname, '..', '..', '..', READER_MODULE), 'utf8');
+
+/** The reader's source with `from` replaced by `to`, exactly once (a mutant that no longer applies fails loudly). */
+function mutate(source: string, from: string, to: string): string {
+    expect(source.split(from)).toHaveLength(2);
+    return source.replace(from, to);
+}
+
+/** A reader compiled from `source` in this test's own realm, so the counts see its calls as they see the real one's. */
+function readerFrom(source: string): Reader {
+    const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } });
+    const exported: { addressesIn?: Reader } = {};
+    new Function('exports', outputText)(exported);
+    if (typeof exported.addressesIn !== 'function') throw new Error('the compiled reader exports no addressesIn');
+    return exported.addressesIn;
+}
+
+/** The authority scan, started again from every start after a colon: the answers are the reader's, the cost is not. */
+const UNSHARED_SCAN = ['        if (start >= authorityEnd) {', '        if (start >= authorityEnd || true) {'] as const;
+
+describe('what the counts can see in the reader', () => {
+    it('the reader reads no string by element access, the one read the count cannot see', () => {
+        expect(stringElementReads([READER_MODULE], { importClosure: true })).toEqual([]);
+    });
+
+    it('the authority scan made to start again from every start counts as quadratic, with every answer unchanged', () => {
+        const unshared = readerFrom(mutate(READER_SOURCE, ...UNSHARED_SCAN));
+        for (const text of ['a:b.com', 'x:y:z.example/p', 'u@a:b@c.test', 'a:'.repeat(20), `${'a:'.repeat(30)}attacker.example/collect`]) {
+            expect(unshared(text)).toEqual(addressesIn(text));
+        }
+        for (const make of [run('a:'), run('https:'), run('httpss:'), run('\u2014https:'), run('=ws:<')]) {
+            expect(growth(make, 200)).toBeLessThan(2);
+            let rate: number;
+            try {
+                rate = growth(make, 200, unshared);
+            } catch (error) {
+                if (!(error instanceof WorkBudgetExceeded)) throw error;
+                rate = Infinity;
+            }
+            expect(rate).toBeGreaterThan(FACTOR / 2);
+        }
+    });
+
+    it('the same mutant reading by element access is refused by the checker', () => {
+        const byElement = mutate(mutate(READER_SOURCE, ...UNSHARED_SCAN), 'endsAuthority(t.charAt(authorityEnd))', 'endsAuthority(t[authorityEnd])');
+        expect(stringElementReads(['src/lib/text/url-mentions.mutant.ts'], { virtualFiles: { 'src/lib/text/url-mentions.mutant.ts': byElement } })).toEqual([
+            expect.objectContaining({ file: 'src/lib/text/url-mentions.mutant.ts', text: 't[authorityEnd]', receiver: 'string' }),
+        ]);
     });
 });
 

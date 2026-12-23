@@ -11,13 +11,16 @@
  * characters is read twice: as ONE text sixteen times longer, and as the short text sixteen times over, and the work
  * of each is counted by `countWork` (tests/helpers/counted-work.ts), which counts every step a backtracking engine
  * takes for each regular-expression search, backtracking included (where these four costs lived), the characters
- * every string built-in handles and every set lookup. A linear scan does about the same work both ways; a quadratic
- * one sixteen times more on the long text. The count is the same on every run and every machine. Beside it, the
+ * every string built-in handles, every character read by `charAt` or a string's iterator, and every set lookup. A
+ * linear scan does about the same work both ways; a quadratic one sixteen times more on the long text. The count is
+ * the same on every run and every machine. It cannot see a read by element access (`text[i]`), so the TypeScript
+ * checker holds the matchers' modules, and every module they import, to none (`stringElementReads`). Beside it, the
  * beacon and `render_remote` are held to the patterns they replace, match for match, over a seeded corpus.
  */
 import { INJECTION_RULES, normalizeForScan } from '@/lib/ai/guard';
 import { neutralizeAuthorText } from '@/lib/ai/prompt';
 import { countWork } from '../../helpers/counted-work';
+import { stringElementReads } from '../../helpers/string-element-reads';
 
 const rule = (id: string) => {
     const found = INJECTION_RULES.find((r) => r.id === id);
@@ -54,6 +57,10 @@ describe('each matcher reads a hostile run once (audit A-112)', () => {
         ['the JSON-escape decode, on a long run of backslashes', (n) => `${'\\'.repeat(n)}x`, (t) => normalizeForScan(t)],
     ])('%s', (_name, make, scan) => {
         expect(growth(make, scan)).toBeLessThan(2);
+    });
+
+    it('the matchers read no string by element access, the one read the count cannot see', () => {
+        expect(stringElementReads(['src/lib/ai/guard/index.ts', 'src/lib/ai/prompt.ts'], { importClosure: true })).toEqual([]);
     });
 
     it('a hostile block still reads as what it is', () => {

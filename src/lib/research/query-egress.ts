@@ -202,9 +202,11 @@ export async function buildBookTextIndexYielding(texts: readonly string[], yield
 /**
  * Where a piece may end: a character every step of `egressWords` reads as a gap between words whatever surrounds
  * it (white space and the CJK clause and sentence marks; never a format character, which normalising deletes and
- * so joins its neighbours, and never an apostrophe, which a word may hold).
+ * so joins its neighbours, never a combining mark, never an apostrophe, which a word may hold, and never `%`, which
+ * a percent run may hold). A unit test holds every member to that: the words of `a`, the separator and `b` are the
+ * words of `a` and then those of `b`, for every pair of sides it tries.
  */
-const PIECE_SEPARATORS: ReadonlySet<number> = new Set([
+export const PIECE_SEPARATORS: ReadonlySet<number> = new Set([
     0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x20, 0xa0, 0x1680, 0x2000, 0x2001, 0x2002, 0x2003, 0x2004, 0x2005, 0x2006, 0x2007, 0x2008,
     0x2009, 0x200a, 0x2028, 0x2029, 0x202f, 0x205f, 0x3000, 0x3001, 0x3002, 0xff01, 0xff0c, 0xff1f,
 ]);
