@@ -6,51 +6,26 @@
  * Its host reading once re-sliced the token for every leading scheme it took off and rescanned the rest each time, so a
  * long run of `a:` cost the square of its length (40,000 characters: 141 ms, against about 1 ms before that rule).
  *
- * Growth, not a wall-clock bound (after tests/unit/ai/guard-linear-matchers.test.ts, audit A-112): the same number of
- * characters is read as ONE token sixteen times longer and as the short token sixteen times over. A linear reading
- * costs about the same both ways; a quadratic one sixteen times more on the long token. The cost is the test thread's
- * own CPU time, each measurement repeated until it is well above the clock's step, the two INTERLEAVED, the FASTEST of
- * five each compared. Beside it, the reader is held to a reference that judges every place a host could start on its
- * own (quadratic, so only over short strings), string for string over a seeded corpus.
+ * Growth in COUNTED work, never a clock (CLAUDE.md, Testing; the review of 2026-12-22, interview-3): the same number
+ * of characters is read as ONE token sixteen times longer and as the short token sixteen times over, and the work of
+ * each is counted by `countWork` (tests/helpers/counted-work.ts: every step of every regular-expression search, the
+ * characters every string built-in handles, every set lookup). A linear reading does about the same work both ways; a
+ * quadratic one sixteen times more on the long token. The count is the same on every run and every machine. Beside
+ * it, the reader is held to a reference that judges every place a host could start on its own (quadratic, so only
+ * over short strings), string for string over a seeded corpus.
  */
 import { addressesIn, TOP_LEVEL_DOMAINS } from '@/lib/text/url-mentions';
+import { countWork } from '../../helpers/counted-work';
 
 const FACTOR = 16;
 
-function cpuMs(work: () => void): number {
-    const started = process.threadCpuUsage();
-    work();
-    const spent = process.threadCpuUsage(started);
-    return (spent.user + spent.system) / 1_000;
-}
-
-const MEASURE_MS = 40;
-
-function repeat(times: number, work: () => void): void {
-    for (let i = 0; i < times; i += 1) work();
-}
-
-function repetitionsFor(work: () => void): number {
-    for (let reps = 1; reps < 2 ** 20; reps *= 2) {
-        if (cpuMs(() => repeat(reps, work)) >= MEASURE_MS) return reps;
-    }
-    return 2 ** 20;
-}
-
-function growth(make: (n: number) => string, n = 2_000): number {
+function growth(make: (n: number) => string, n = 1_000): number {
     const short = make(n);
     const long = make(FACTOR * n);
-    const shortTimes = () => repeat(FACTOR, () => void addressesIn(short));
-    const once = () => void addressesIn(long);
-    once(); // warm the JIT before measuring
-    const reps = repetitionsFor(shortTimes);
-    let fastestShort = Infinity;
-    let fastestLong = Infinity;
-    for (let i = 0; i < 5; i += 1) {
-        fastestShort = Math.min(fastestShort, cpuMs(() => repeat(reps, shortTimes)));
-        fastestLong = Math.min(fastestLong, cpuMs(() => repeat(reps, once)));
-    }
-    return fastestLong / fastestShort;
+    const shortWork = countWork(() => {
+        for (let i = 0; i < FACTOR; i += 1) void addressesIn(short);
+    });
+    return countWork(() => void addressesIn(long)) / shortWork;
 }
 
 const run = (unit: string) => (n: number) => unit.repeat(Math.ceil(n / unit.length));
@@ -84,7 +59,7 @@ describe('the address reader reads a hostile token once', () => {
         ['a long run of "/https:\\"" (each start backing off its slash run)', run('/https:\\"')],
         ['a long run of "=ws:<"', run('=ws:<')],
     ])('%s', (_name, make) => {
-        expect(growth(make)).toBeLessThan(4);
+        expect(growth(make)).toBeLessThan(2);
     });
 
     it('a hostile token still reads as what it is', () => {

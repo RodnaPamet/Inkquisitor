@@ -399,6 +399,27 @@ describe('the series library (D46 answer 12)', () => {
             expect(await prisma.auditLog.count({ where: { action: 'STORY_FACT_DECIDED', entityId: q.storyFactId! } })).toBe(0);
         }, 60_000);
 
+        it('a co-author who finishes the round leaves it unanswered, never skipped in their name, for a full member to decide', async () => {
+            const { owner, bookId, sessionId, roundNumber, q, fact } = await seriesInterview('Series close');
+            const co = await inviteAndAccept(owner, 'CO_AUTHOR', [bookId]);
+            const questions = await prisma.question.findMany({ where: { sessionId, supersededAt: null }, select: { id: true }, take: 50 });
+            expect(questions.length).toBeGreaterThan(1);
+            // The co-author's Finish round sends "skip the rest" (the reserved card reads open on their screen).
+            await closeRound(co, bookId, sessionId, roundNumber, { skipUnanswered: true });
+            expect(await prisma.answer.count({ where: { questionId: q.id } })).toBe(0);
+            // Every other unanswered question is skipped, as ever, in the co-author's name.
+            const others = questions.filter((x) => x.id !== q.id).map((x) => x.id);
+            const skipped = await prisma.answer.findMany({ where: { questionId: { in: others } }, select: { status: true, answeredById: true }, take: 50 });
+            expect(skipped).toHaveLength(others.length);
+            expect(skipped.every((a) => a.status === 'SKIPPED' && a.answeredById === co.userId)).toBe(true);
+            expect(await fact()).toEqual({ status: 'PENDING', decidedById: null, decidedByAnswerId: null });
+            const closed = await prisma.auditLog.findFirstOrThrow({ where: { workspaceId: owner.workspaceId, action: 'INTERVIEW_ROUND_CLOSED' }, select: { detailsJson: true } });
+            expect(closed.detailsJson).toMatchObject({ skippedAtClose: others.length, seriesLeftUnanswered: 1 });
+            // The fact waits for a full member, who decides it on the Facts page.
+            await decideFact(owner, q.storyFactId!, 'CONFIRM');
+            expect(await fact()).toMatchObject({ status: 'CONFIRMED', decidedById: owner.userId });
+        }, 60_000);
+
         it('an editor\'s answer decides it while they are a full member, and nothing once they have become a collaborator', async () => {
             const { owner, bookId, sessionId, roundNumber, q, fact } = await seriesInterview('Series editor');
             const editor = await createBareUser();

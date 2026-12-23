@@ -91,7 +91,7 @@ import { decodeFieldValue, type FieldValue } from '@/lib/bible/field-values';
 import { getFieldDef, getRelationFieldDef, getTemplate } from '@/lib/bible/templates';
 import type { FieldDef } from '@/lib/bible/template-schema';
 import { valueAsText } from '@/lib/enrichment/validate';
-import { buildBookTextIndex, INDEX_TEXT_MAX_CHARS, outgoingTextRefusal, type BookTextIndex } from '@/lib/research/query-egress';
+import { buildBookTextIndexYielding, INDEX_TEXT_MAX_CHARS, outgoingTextRefusal, type BookTextIndex } from '@/lib/research/query-egress';
 import type { ScopeElementInput } from '@/lib/research/run';
 import { requireBook } from './bible-common';
 import { ManuscriptChapterRepository, ManuscriptPartRepository, ManuscriptRepository, ManuscriptSceneRepository } from '@/app-layer/repositories/manuscript.repository';
@@ -216,7 +216,9 @@ export async function readBookText(db: PrismaTx, ctx: WorkspaceRequestContext, b
     for (const c of cards.slice(0, MANUSCRIPT_INDEX_SCENES_MAX)) for (const v of [c.goal, c.conflict, c.outcome, c.change]) if (v) texts.push(v);
     // Owner decision 3 (2026-12-22): the author's other words, after the bible and the manuscript, while there is room.
     const words = await readAuthorWords(db, ctx, bookId, texts);
-    const index = buildBookTextIndex(texts);
+    // Built a piece at a time with turns of the event loop between (interview-1): a book near the bound is seconds of
+    // work in a script written without spaces, which must not be one span on the request's thread or the worker's.
+    const index = await buildBookTextIndexYielding(texts);
     const cut =
         words.cut ||
         rows.length > BOOK_INDEX_ELEMENTS_MAX ||
@@ -234,7 +236,7 @@ export async function readBookText(db: PrismaTx, ctx: WorkspaceRequestContext, b
 /**
  * The interview answers and the submission materials, appended to `texts` (owner decision 3, 2026-12-22; the header
  * says what is read). Nothing more is read once the characters in `texts` pass the index's bound: the index is then
- * incomplete whatever follows (`buildBookTextIndex` says so), and reading on would only hold more text in memory.
+ * incomplete whatever follows (`buildBookTextIndexYielding` says so), and reading on would only hold more text in memory.
  * `cut` is a read's own bound passed (answers, variants).
  */
 async function readAuthorWords(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, texts: string[]): Promise<{ cut: boolean }> {

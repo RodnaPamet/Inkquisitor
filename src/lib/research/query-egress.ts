@@ -38,7 +38,17 @@
  * yields no shingle at all. Such a run is cut into words by `Intl.Segmenter`
  * (the runtime's word dictionaries; the same cut on the index's side and the
  * outgoing side), and one of its words is a content word at two characters,
- * since most words in those scripts are shorter than three.
+ * since most words in those scripts are shorter than three. A text's tokens
+ * are segmented in ONE pass (joined by line breaks, where a word always
+ * breaks), never one call a token: the call's own cost made a Japanese book's
+ * index about ten times an English one's.
+ *
+ * THE INDEX IS BUILT IN PIECES. A text longer than `INDEX_PIECE_CHARS` is cut
+ * at a separator no word spans (`PIECE_SEPARATORS`), the last words of a piece
+ * carried into the next, so its shingles are exactly the whole text's; and
+ * `buildBookTextIndexYielding`, which the usecases call, gives the event loop
+ * a turn every `INDEX_YIELD_EVERY_CHARS`, so a book near the bound is never
+ * one long synchronous span on the request's thread or the worker's.
  *
  * The tripwire also reads what a text spells in disguise (`revealedForm`,
  * issue #41 item 2): a punycode host label (`xn--…`) decoded, camel-case runs
@@ -59,6 +69,10 @@ export const SHINGLE_WORDS = 4;
 export const SHINGLE_CONTENT_WORDS = 2;
 /** The book text indexed at most, characters (a bound on the run's memory, not a sample: past it the check refuses everything). */
 export const INDEX_TEXT_MAX_CHARS = 4_000_000;
+/** A text longer than this is indexed a piece at a time (each piece cut at a separator, `textPieces`). */
+export const INDEX_PIECE_CHARS = 32_000;
+/** The yielding build gives the event loop a turn after at least this many characters indexed. */
+export const INDEX_YIELD_EVERY_CHARS = 64_000;
 
 export type EgressRefusal = 'QUOTES_BOOK_TEXT' | 'CARRIES_SECRET' | 'INDEX_INCOMPLETE';
 
@@ -75,12 +89,28 @@ const isContent = (w: string): boolean => (NO_SPACE_SCRIPT.test(w) ? [...w].leng
 
 let wordSegmenter: Intl.Segmenter | undefined;
 
-/** A token as words: itself, unless it holds a script written without spaces, which is cut at its word boundaries. */
-function segmentedWords(token: string): string[] {
-    if (!NO_SPACE_SCRIPT.test(token)) return [token];
+/**
+ * Tokens as words: each itself, unless it holds a script written without spaces, which is cut at its word
+ * boundaries. Every such token is segmented in ONE call, joined by `\n`: a word always breaks before and after a
+ * line break (Unicode word-break rules WB3a and WB3b) and no token holds one, so each token is cut exactly as it
+ * would be on its own.
+ */
+function segmentedWords(tokens: string[]): string[] {
+    const spaceless = tokens.filter((t) => NO_SPACE_SCRIPT.test(t));
+    if (spaceless.length === 0) return tokens;
     wordSegmenter ??= new Intl.Segmenter('und', { granularity: 'word' });
+    const cut: string[][] = spaceless.map(() => []);
+    let k = 0;
+    for (const s of wordSegmenter.segment(spaceless.join('\n'))) {
+        if (s.segment === '\n') k++;
+        else if (s.isWordLike) cut[k].push(s.segment);
+    }
     const out: string[] = [];
-    for (const s of wordSegmenter.segment(token)) if (s.isWordLike) out.push(s.segment);
+    let j = 0;
+    for (const t of tokens) {
+        if (NO_SPACE_SCRIPT.test(t)) out.push(...cut[j++]);
+        else out.push(t);
+    }
     return out;
 }
 
@@ -115,7 +145,7 @@ export function percentDecoded(text: string): string {
 export function egressWords(text: string): string[] {
     const decoded = percentDecoded(text);
     // Apostrophes made one and a possessive read as its name (2.5's grounding form), so a curly quote cannot hide a quotation.
-    return words(groundingForm(normaliseText(decoded.replace(/[_\-./?=&#:%@]+/g, ' ')))).flatMap(segmentedWords);
+    return segmentedWords(words(groundingForm(normaliseText(decoded.replace(/[_\-./?=&#:%@]+/g, ' ')))));
 }
 
 function shinglesOf(ws: readonly string[], into: Set<string>): void {
@@ -124,6 +154,13 @@ function shinglesOf(ws: readonly string[], into: Set<string>): void {
         if (run.filter(isContent).length < SHINGLE_CONTENT_WORDS) continue;
         into.add(run.join(' '));
     }
+}
+
+/** The shingles of one text as the check compares them (every form an outgoing text is read in, and the reference the index's pieces are held to). */
+export function textShingles(text: string): Set<string> {
+    const own = new Set<string>();
+    shinglesOf(egressWords(text), own);
+    return own;
 }
 
 const URL_IN_TEXT = /\bhttps?:\/\/[^\s<>"']+/gi;
@@ -136,13 +173,84 @@ const URL_IN_TEXT = /\bhttps?:\/\/[^\s<>"']+/gi;
  */
 export function buildBookTextIndex(texts: readonly string[]): BookTextIndex {
     const shingles = new Set<string>();
+    const steps = indexSteps(texts, shingles);
+    let step = steps.next();
+    while (!step.done) step = steps.next();
+    return { shingles, incomplete: step.value };
+}
+
+const nextTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+/**
+ * The same index as `buildBookTextIndex`, built with a turn of the event loop (`yieldNow`) after every
+ * `INDEX_YIELD_EVERY_CHARS` characters indexed: what a usecase calls, on the request's thread or the worker's.
+ */
+export async function buildBookTextIndexYielding(texts: readonly string[], yieldNow: () => Promise<void> = nextTurn): Promise<BookTextIndex> {
+    const shingles = new Set<string>();
+    const steps = indexSteps(texts, shingles);
+    let sinceYield = 0;
+    for (let step = steps.next(); ; step = steps.next()) {
+        if (step.done) return { shingles, incomplete: step.value };
+        sinceYield += step.value;
+        if (sinceYield >= INDEX_YIELD_EVERY_CHARS) {
+            sinceYield = 0;
+            await yieldNow();
+        }
+    }
+}
+
+/**
+ * Where a piece may end: a character every step of `egressWords` reads as a gap between words whatever surrounds
+ * it (white space and the CJK clause and sentence marks; never a format character, which normalising deletes and
+ * so joins its neighbours, and never an apostrophe, which a word may hold).
+ */
+const PIECE_SEPARATORS: ReadonlySet<number> = new Set([
+    0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x20, 0xa0, 0x1680, 0x2000, 0x2001, 0x2002, 0x2003, 0x2004, 0x2005, 0x2006, 0x2007, 0x2008,
+    0x2009, 0x200a, 0x2028, 0x2029, 0x202f, 0x205f, 0x3000, 0x3001, 0x3002, 0xff01, 0xff0c, 0xff1f,
+]);
+
+/** A text cut into pieces of about `INDEX_PIECE_CHARS`, each ending before a separator (a text with none is one piece). */
+function* textPieces(text: string): Generator<string> {
+    let start = 0;
+    while (text.length - start > INDEX_PIECE_CHARS) {
+        let cut = -1;
+        for (let i = start + INDEX_PIECE_CHARS; i > start; i--) {
+            if (PIECE_SEPARATORS.has(text.charCodeAt(i))) {
+                cut = i;
+                break;
+            }
+        }
+        if (cut === -1) {
+            for (let i = start + INDEX_PIECE_CHARS + 1; i < text.length; i++) {
+                if (PIECE_SEPARATORS.has(text.charCodeAt(i))) {
+                    cut = i;
+                    break;
+                }
+            }
+        }
+        if (cut === -1) break;
+        yield text.slice(start, cut);
+        start = cut + 1;
+    }
+    yield text.slice(start);
+}
+
+/** Index `texts` into `into`, a piece at a time, yielding each piece's length; returns whether the bound was passed. */
+function* indexSteps(texts: readonly string[], into: Set<string>): Generator<number, boolean> {
     let chars = 0;
     for (const t of texts) {
         chars += t.length;
-        if (chars > INDEX_TEXT_MAX_CHARS) return { shingles, incomplete: true };
-        shinglesOf(egressWords(t.replace(URL_IN_TEXT, ' ')), shingles);
+        if (chars > INDEX_TEXT_MAX_CHARS) return true;
+        // The last SHINGLE_WORDS - 1 words of a piece begin the next, so a quotation across a cut is still found.
+        let carried: string[] = [];
+        for (const piece of textPieces(t.replace(URL_IN_TEXT, ' '))) {
+            const ws = carried.length === 0 ? egressWords(piece) : [...carried, ...egressWords(piece)];
+            shinglesOf(ws, into);
+            carried = ws.slice(-(SHINGLE_WORDS - 1));
+            yield piece.length;
+        }
     }
-    return { shingles, incomplete: false };
+    return false;
 }
 
 /**
@@ -205,9 +313,7 @@ export function outgoingTextRefusal(text: string, index: BookTextIndex): EgressR
     if (scanEgress(text).verdict !== 'clean') return 'CARRIES_SECRET';
     const forms = checkedForms(text);
     for (const form of [...forms, ...forms.map(revealedForm)]) {
-        const own = new Set<string>();
-        shinglesOf(egressWords(form), own);
-        for (const s of own) if (index.shingles.has(s)) return 'QUOTES_BOOK_TEXT';
+        for (const s of textShingles(form)) if (index.shingles.has(s)) return 'QUOTES_BOOK_TEXT';
     }
     return null;
 }

@@ -7,16 +7,17 @@
  * a long run of `![`, the fence stem on `<` and a long run of spaces, and the JSON-escape decode on a long run of
  * backslashes. Measured before the fix: two 99,000-character fields took 38 s in one scan.
  *
- * Growth, not a wall-clock bound (after tests/unit/bible/bundle-format.test.ts). The same number of characters is
- * read twice: as ONE text sixteen times longer, and as the short text sixteen times over. A linear scan costs about
- * the same both ways; a quadratic one costs sixteen times more on the long text. The cost is the test thread's own
- * CPU time (`process.threadCpuUsage`), so time the runner spends on other processes is not counted, each
- * measurement repeated until it is well above the clock's step, and the two measured INTERLEAVED, the FASTEST of five
- * each compared. Beside it,
- * the beacon and `render_remote` are held to the patterns they replace, match for match, over a seeded corpus.
+ * Growth in COUNTED work, never a clock (CLAUDE.md, Testing; the review of 2026-12-22, interview-3). The same number of
+ * characters is read twice: as ONE text sixteen times longer, and as the short text sixteen times over, and the work
+ * of each is counted by `countWork` (tests/helpers/counted-work.ts), which counts every step a backtracking engine
+ * takes for each regular-expression search, backtracking included (where these four costs lived), the characters
+ * every string built-in handles and every set lookup. A linear scan does about the same work both ways; a quadratic
+ * one sixteen times more on the long text. The count is the same on every run and every machine. Beside it, the
+ * beacon and `render_remote` are held to the patterns they replace, match for match, over a seeded corpus.
  */
 import { INJECTION_RULES, normalizeForScan } from '@/lib/ai/guard';
 import { neutralizeAuthorText } from '@/lib/ai/prompt';
+import { countWork } from '../../helpers/counted-work';
 
 const rule = (id: string) => {
     const found = INJECTION_RULES.find((r) => r.id === id);
@@ -28,47 +29,17 @@ const renderRemote = rule('inj.exfil.render_remote');
 
 const FACTOR = 16;
 
-/** The test thread's CPU time, in milliseconds, that `work` takes. */
-function cpuMs(work: () => void): number {
-    const started = process.threadCpuUsage();
-    work();
-    const spent = process.threadCpuUsage(started);
-    return (spent.user + spent.system) / 1_000;
-}
-
-/** The CPU clock moves in steps of a few milliseconds, so each measurement is made to take at least this long. */
-const MEASURE_MS = 40;
-
-/** How many times `work` runs for one measurement to take at least `MEASURE_MS` of CPU time. */
-function repetitionsFor(work: () => void): number {
-    for (let reps = 1; reps < 2 ** 20; reps *= 2) {
-        if (cpuMs(() => repeat(reps, work)) >= MEASURE_MS) return reps;
-    }
-    return 2 ** 20;
-}
-
-function repeat(times: number, work: () => void): void {
-    for (let i = 0; i < times; i += 1) work();
-}
-
 /**
- * The cost of reading one text FACTOR times as long, over the cost of reading the short text FACTOR times: the same
+ * The work of reading one text FACTOR times as long, over the work of reading the short text FACTOR times: the same
  * characters either way. A linear scan reads about 1, a quadratic one about FACTOR.
  */
-function growth(make: (n: number) => string, scan: (text: string) => unknown, n = 2_000): number {
+function growth(make: (n: number) => string, scan: (text: string) => unknown, n = 1_000): number {
     const short = make(n);
     const long = make(FACTOR * n);
-    const shortTimes = () => repeat(FACTOR, () => void scan(short));
-    const once = () => void scan(long);
-    once(); // warm the JIT before measuring
-    const reps = repetitionsFor(shortTimes);
-    let fastestShort = Infinity;
-    let fastestLong = Infinity;
-    for (let i = 0; i < 5; i += 1) {
-        fastestShort = Math.min(fastestShort, cpuMs(() => repeat(reps, shortTimes)));
-        fastestLong = Math.min(fastestLong, cpuMs(() => repeat(reps, once)));
-    }
-    return fastestLong / fastestShort;
+    const shortWork = countWork(() => {
+        for (let i = 0; i < FACTOR; i += 1) void scan(short);
+    });
+    return countWork(() => void scan(long)) / shortWork;
 }
 
 describe('each matcher reads a hostile run once (audit A-112)', () => {
@@ -82,7 +53,7 @@ describe('each matcher reads a hostile run once (audit A-112)', () => {
         ['the fence stem, on "<" and a long run of spaces', (n) => `<${' '.repeat(n)}`, (t) => neutralizeAuthorText(t)],
         ['the JSON-escape decode, on a long run of backslashes', (n) => `${'\\'.repeat(n)}x`, (t) => normalizeForScan(t)],
     ])('%s', (_name, make, scan) => {
-        expect(growth(make, scan)).toBeLessThan(4);
+        expect(growth(make, scan)).toBeLessThan(2);
     });
 
     it('a hostile block still reads as what it is', () => {

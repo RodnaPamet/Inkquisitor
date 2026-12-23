@@ -92,8 +92,10 @@ import { editorQueueWaits, openEditorRound } from './editor-questions';
 import { decideFactsFromRound } from './source-facts';
 import {
     interviewView,
+    isSeriesSourceQuestion,
     latestAnswers,
     loadInterviewState,
+    mayAnswerSeriesSourceQuestions,
     requireSession,
     sessionSummaryView,
     SESSION_ANSWERS_MAX,
@@ -446,8 +448,11 @@ export async function nextRound(ctx: WorkspaceRequestContext, bookId: string, se
  * Close the session's open round `roundNumber`. Every question needs a
  * status: an unanswered one refuses 409 `ROUND_HAS_UNANSWERED`, unless
  * `skipUnanswered`, which records a SKIPPED answer for each (the author's own
- * act). Then the session stops if nothing is left to ask or its rounds are
- * spent, and says which.
+ * act). A series source question the closer may not answer (D46 answer 12: a
+ * co-author) is neither: it is left unanswered, as a stop leaves it, since a
+ * skip is that person's act on it too, and its fact waits for a full member on
+ * the Facts page. Then the session stops if nothing is left to ask or its
+ * rounds are spent, and says which.
  */
 export async function closeRound(ctx: WorkspaceRequestContext, bookId: string, sessionId: string, roundNumberParam: string, input: unknown): Promise<InterviewView> {
     await assertPermission(ctx, 'bible.edit');
@@ -465,7 +470,11 @@ export async function closeRound(ctx: WorkspaceRequestContext, bookId: string, s
         // The questions the round ASKS: one a rephrase replaced waits for nothing (Phase 2.4).
         const questions = (await QuestionRepository.listForRound(db, ctx.workspaceId, sessionId, round.id, SESSION_QUESTIONS_MAX)).filter((q) => q.supersededAt === null);
         const latest = latestAnswers(await AnswerRepository.listForSession(db, ctx.workspaceId, sessionId, SESSION_ANSWERS_MAX));
-        const unanswered = questions.filter((q) => !latest.has(q.id));
+        const waiting = questions.filter((q) => !latest.has(q.id));
+        // D46 answer 12: only a full member answers, skips or sets aside a series source question, so a closer who may
+        // not answer one leaves it as it stands (never a SKIPPED row in their name), and it does not hold their close.
+        const reserved = mayAnswerSeriesSourceQuestions(ctx) ? [] : waiting.filter(isSeriesSourceQuestion);
+        const unanswered = waiting.filter((q) => !reserved.includes(q));
         if (unanswered.length > 0 && !parsed.skipUnanswered) {
             throw new ConflictError('Some questions of this round have no answer yet.', { reason: 'ROUND_HAS_UNANSWERED', unanswered: unanswered.length });
         }
@@ -482,7 +491,7 @@ export async function closeRound(ctx: WorkspaceRequestContext, bookId: string, s
                 action: 'INTERVIEW_ROUND_CLOSED',
                 entityType: 'InterviewRound',
                 entityId: round.id,
-                details: { sessionId, roundNumber, questionCount: questions.length, skippedAtClose: unanswered.length, ...factDecisions.counts },
+                details: { sessionId, roundNumber, questionCount: questions.length, skippedAtClose: unanswered.length, seriesLeftUnanswered: reserved.length, ...factDecisions.counts },
             },
             { db },
         );

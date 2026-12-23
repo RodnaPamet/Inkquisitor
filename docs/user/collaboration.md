@@ -20,8 +20,10 @@ author bio, your workspace's settings, plan, usage or members. Collaborators are
 A collaborator's role is fixed when they accept. To change it, remove them and invite them again.
 
 A co-author reads an interview question about a series fact (marked **Series fact**) but does not answer it: its answer
-would decide that fact for every book in the series, so you or another member of your workspace answers it. An editor
-or a beta reader sees that such a question was asked, without its wording.
+would decide that fact for every book in the series, so you or another member of your workspace answers it. When a
+co-author finishes the round first, that question is left unanswered rather than skipped, and the fact waits on the
+**Facts** page for you or another member to decide. An editor or a beta reader sees that such a question was asked,
+without its wording.
 
 ## Inviting someone
 
