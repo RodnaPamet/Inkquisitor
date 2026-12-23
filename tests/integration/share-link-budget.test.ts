@@ -20,10 +20,11 @@ import { createAccount, workspaceCtx } from '../helpers/workspaces';
 type Vocabulary = typeof import('@/lib/collaboration/vocabulary');
 const vocabulary = jest.requireMock<Vocabulary>('@/lib/collaboration/vocabulary');
 const realBudget = vocabulary.SHARE_FIELD_BYTES_MAX;
+const realRelationsMax = vocabulary.SHARE_RELATIONS_MAX;
 
 afterAll(() => prisma.$disconnect());
 afterEach(() => {
-    Object.assign(vocabulary, { SHARE_FIELD_BYTES_MAX: realBudget });
+    Object.assign(vocabulary, { SHARE_FIELD_BYTES_MAX: realBudget, SHARE_RELATIONS_MAX: realRelationsMax });
     jest.restoreAllMocks();
 });
 
@@ -98,4 +99,36 @@ it('cuts the relations a link with notes shows at the budget, on the bible and o
     if (cutMap.subject !== 'MAP') throw new Error('expected a map');
     expect([cutMap.relationNotes?.length, cutMap.relationNotesTruncated]).toEqual([1, true]);
     for (const call of read.mock.calls) expect(call[2]).toHaveLength(1);
+});
+
+it('says a map’s relation notes were cut when the map draws more relations than a link lists (the final review’s exports-3)', async () => {
+    // A map may draw 1,500 relations and a link lists SHARE_RELATIONS_MAX of them: the read past it used to leave the
+    // newest relations' notes out and call the list whole. Shrunk to two here, under three edges with notes and no fields.
+    const owner = workspaceCtx(await createAccount());
+    const bookId = (await createBook(owner, { title: 'Many edges' })).id;
+    const ids: string[] = [];
+    for (const name of ['Ada', 'Bea', 'Cal', 'Dov']) ids.push((await createElement(owner, bookId, { kind: 'CHARACTER', name })).id);
+    const relations = [];
+    for (let i = 0; i < 3; i++) relations.push(await addRelation(owner, bookId, { fromElementId: ids[i], toElementId: ids[i + 1], type: 'related_to', note: `Note ${i}.` }));
+    await saveStoryMap(owner, bookId, 'relationship', {
+        expectedVersion: 0,
+        nodes: ids.map((elementId, i) => ({ elementId, x: i * 300, y: 0, w: 220, h: 88, lane: null })),
+        edges: relations.map((r) => ({ relationId: r.id, sourceElementId: r.fromElementId, targetElementId: r.toElementId })),
+        freeform: [],
+    });
+    const map = await createShareLink(owner, bookId, { subject: 'MAP', mapKind: 'RELATIONSHIP', includeRelationNotes: true });
+
+    const whole = await openShareLink('anon', tokenOf(map.url));
+    if (whole.subject !== 'MAP') throw new Error('expected a map');
+    expect([whole.relationNotes?.map((n) => n.note), whole.relationNotesTruncated]).toEqual([['Note 0.', 'Note 1.', 'Note 2.'], false]);
+
+    Object.assign(vocabulary, { SHARE_RELATIONS_MAX: 2 });
+    const cut = await openShareLink('anon', tokenOf(map.url));
+    if (cut.subject !== 'MAP') throw new Error('expected a map');
+    expect([cut.relationNotes?.map((n) => n.note), cut.relationNotesTruncated]).toEqual([['Note 0.', 'Note 1.'], true]);
+    // Exactly as many as a link lists: whole, and said to be.
+    Object.assign(vocabulary, { SHARE_RELATIONS_MAX: 3 });
+    const exact = await openShareLink('anon', tokenOf(map.url));
+    if (exact.subject !== 'MAP') throw new Error('expected a map');
+    expect([exact.relationNotes?.length, exact.relationNotesTruncated]).toEqual([3, false]);
 });

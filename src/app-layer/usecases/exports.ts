@@ -357,9 +357,14 @@ export async function rebuildExport(ctx: WorkspaceRequestContext, bookId: string
 
 /**
  * A rebuild of an export whose cover is gone: the row (its kind and options, no version, `coverGone`) written and ended
- * FAILED `COVER_GONE` in the request's transaction, audited as a request and its failure (ids and codes).
+ * FAILED `COVER_GONE` in the request's transaction, audited as a request and its failure (ids and codes). ONCE an
+ * original (the final review's exports-4): the branch returns before the in-flight bound, so a row a call let any
+ * `books.export` holder fill the exports page with failures, sixty a minute, pushing the real exports off its list;
+ * a later rebuild of the same original answers the row already written and writes nothing.
  */
 async function rebuildWithCoverGone(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, original: ExportRow): Promise<ExportRow> {
+    const earlier = await ExportFileRepository.findCoverGoneRebuild(db, ctx.workspaceId, bookId, original.id);
+    if (earlier) return earlier;
     const created = await ExportFileRepository.create(db, ctx.workspaceId, {
         bookId,
         kind: original.kind,
@@ -448,7 +453,8 @@ export async function serveExportDownload(ctx: WorkspaceRequestContext, bookId: 
     }
     // A-57: whatever a stored bundle holds (one built before stored exports stopped recording it may carry the bio), a
     // viewer who may not read the workspace's author bio never receives it: the archive is served without that file.
-    const served = row.kind === 'BIBLE_MARKDOWN' && !ctx.permissions.workspace.shared ? asBuffer(bundleZipWithoutAuthorBio(bytes)) : bytes;
+    // Read from the archive's directory alone, and only re-zipped (paced, under an export slot) when it holds the bio.
+    const served = row.kind === 'BIBLE_MARKDOWN' && !ctx.permissions.workspace.shared ? asBuffer(await bundleZipWithoutAuthorBio(ctx, bytes)) : bytes;
     await runInWorkspaceContext(ctx, (db) => logEvent(ctx, { action: 'EXPORT_DOWNLOADED', entityType: 'Export', entityId: row.id, details: { bookId, kind: row.kind, sizeBytes: served.length } }, { db }));
     return { fileName: row.fileName ?? 'export', contentType: row.contentType ?? 'application/octet-stream', bytes: served };
 }

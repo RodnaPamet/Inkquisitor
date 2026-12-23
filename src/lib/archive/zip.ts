@@ -354,6 +354,17 @@ function entryData(buf: Buffer, e: CentralEntry, directoryOffset: number): Buffe
 }
 
 /**
+ * The archive's file entries as its central directory declares them, name and inflated size, with every bound and
+ * refusal of `readZip`'s first pass and NOTHING inflated: what an archive holds, for the price of reading its directory
+ * (the final review's exports-2: a stored bundle is asked whether it holds the author bio before anything of it is
+ * inflated). Directory entries are left out. Throws `ZipRefusal`.
+ */
+export function readZipDirectory(bytes: Uint8Array, limits: ZipLimits): Array<{ name: string; size: number }> {
+    const buf = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    return readDirectory(buf, limits).entries.map((e) => ({ name: e.name, size: e.size }));
+}
+
+/**
  * Every file entry of the archive, by name, inflated and checked; directory
  * entries (a name ending in `/`) are left out. Throws `ZipRefusal`.
  */

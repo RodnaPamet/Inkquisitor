@@ -88,11 +88,12 @@ import {
     BIBLE_PDF_MAX_STORED_BYTES,
     BIBLE_PDF_UNGATED_MAX_PAGES,
     BUNDLE_MAX_ELEMENTS,
+    BUNDLE_STRIP_UNGATED_MAX_INFLATED_BYTES,
     BUNDLE_MAX_RELATIONS,
     BUNDLE_UPLOAD_MAX_BYTES,
     BUNDLE_ZIP_LIMITS,
 } from '@/app-layer/schemas/bible-transfer';
-import { readZip, writeZip, writeZipPaced, ZipRefusal } from '@/lib/archive/zip';
+import { readZip, readZipDirectory, readZipPaced, writeZip, writeZipPaced, ZipRefusal } from '@/lib/archive/zip';
 import { BiblePdfTooLarge, renderBiblePdf } from '@/lib/bible/bible-pdf';
 import { BIBLE_PDF_MAX_PAGES } from '@/lib/bible/transfer-limits';
 import { takeBibleBuild, tryTakeBibleBuild, type BibleBuildLease } from '@/lib/bible/build-gate';
@@ -379,13 +380,25 @@ export function bundleWithoutAuthorBio(bundle: BibleBundle): BibleBundle {
  * A stored bundle's bytes as a viewer who may not read the author bio (`workspace.shared`: a collaborator) receives
  * them (A-57): `materials/author-bio.md` left out, or the bytes unchanged when the archive holds none. A file built
  * before stored exports stopped carrying the bio may hold it, and a co-author downloads any of the book's exports.
+ *
+ * Bounded as a download built here is (the final review's exports-2): whether the archive holds the bio is read from
+ * its central directory alone (`readZipDirectory`), so a file without one, every file built since A-57, costs no
+ * inflate; one with it is read and zipped again in slices that give the event loop back (`readZipPaced`,
+ * `writeZipPaced`) under one of the process's export slots, and, past `BUNDLE_STRIP_UNGATED_MAX_INFLATED_BYTES`, the
+ * process's one bible build, or refused 429 `STREAM_CAPACITY` with `Retry-After` while either is taken. Synchronous,
+ * a large one held every workspace's requests behind it for seconds, on every download of it.
  */
-export function bundleZipWithoutAuthorBio(bytes: Uint8Array): Uint8Array {
-    const files = readZip(bytes, BUNDLE_ZIP_LIMITS);
+export async function bundleZipWithoutAuthorBio(ctx: WorkspaceRequestContext, bytes: Uint8Array): Promise<Uint8Array> {
     const bio = materialPath('AUTHOR_BIO');
-    if (!files.has(bio)) return bytes;
-    files.delete(bio);
-    return writeZip(files, { maxRatio: BUNDLE_ZIP_LIMITS.maxRatio });
+    const entries = readZipDirectory(bytes, BUNDLE_ZIP_LIMITS);
+    if (!entries.some((e) => e.name === bio)) return bytes;
+    const inflated = entries.reduce((n, e) => n + e.size, 0);
+    return asDownload(ctx, async (ungated) => {
+        if (ungated && inflated > BUNDLE_STRIP_UNGATED_MAX_INFLATED_BYTES) throw new NeedsBibleBuild();
+        const files = await readZipPaced(bytes, BUNDLE_ZIP_LIMITS);
+        files.delete(bio);
+        return writeZipPaced(files, { maxRatio: BUNDLE_ZIP_LIMITS.maxRatio });
+    });
 }
 
 /**

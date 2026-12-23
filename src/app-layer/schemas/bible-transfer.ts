@@ -110,6 +110,14 @@ export const BIBLE_BUILD_UNGATED_MAX_STORED_BYTES = 256 * 1024;
  */
 export const BIBLE_BUILD_UNGATED_MAX_RELATIONS = 2_000;
 /**
+ * The inflated bytes of a STORED bundle re-zipped without the author bio under its export slot alone (the final
+ * review's exports-2): 1 MiB. A viewer who may not read the bio is served a bundle built before A-57 without it, and
+ * the strip holds the archive, its files and the new archive at once, about three times this at most, as an ungated
+ * build holds its bundle; a larger one is stripped under the process's one bible build (`build-gate.ts`), or refused
+ * 429 `STREAM_CAPACITY` while it is taken. A stored bundle holding no bio is served as it is, nothing inflated.
+ */
+export const BUNDLE_STRIP_UNGATED_MAX_INFLATED_BYTES = 1024 * 1024;
+/**
  * The pages a bible PDF built without the bible build holds at most (audit A-58, third round): twenty. Measured live,
  * after a collection at every page (2026-12-22, warm): a render holds about 6.7 MB before its first page of text (the
  * document and its two embedded fonts) and 7 to 9 MB at twenty pages, short lines, dense prose or bare entries alike

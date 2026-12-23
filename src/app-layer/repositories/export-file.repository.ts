@@ -139,6 +139,19 @@ export const ExportFileRepository = {
         return db.export.findFirst({ where: { workspaceId, id }, select: { ...EXPORT_SELECT, fileKey: true } });
     },
 
+    /**
+     * The FAILED `COVER_GONE` rebuild of `rebuildOfId` already written, if there is one: a rebuild of an export whose
+     * cover is gone writes that row once, and every later rebuild of it answers the same row (the final review's
+     * exports-4). Read under the book's request lock, which every rebuild takes first.
+     */
+    findCoverGoneRebuild(db: Db, workspaceId: string, bookId: string, rebuildOfId: string): Promise<ExportRow | null> {
+        return db.export.findFirst({
+            where: { workspaceId, bookId, rebuildOfId, status: 'FAILED', failureReason: 'COVER_GONE', coverGone: true },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            select: EXPORT_SELECT,
+        });
+    },
+
     /** The book's exports, newest first (`take` + 1 read by the caller names a cut). */
     list(db: Db, workspaceId: string, bookId: string, take: number): Promise<ExportRow[]> {
         return db.export.findMany({ where: { workspaceId, bookId }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: EXPORT_SELECT, take });

@@ -143,7 +143,7 @@ export const SHARE_ELEMENTS_MAX = 500;
  * element of one of these kinds is left out with it.
  */
 export const SHARE_HIDDEN_KINDS = ['RESEARCH', 'STYLE'] as const;
-/** Relations a shared bible lists (one more read to say it was cut). */
+/** Relations a shared bible lists, and a shared map's relation notes (one more read to say it was cut: a map may draw 1,500). */
 export const SHARE_RELATIONS_MAX = 1000;
 /** Sticky notes a shared map lists when its link includes them (one more read to say it was cut). */
 export const SHARE_STICKY_NOTES_MAX = 200;

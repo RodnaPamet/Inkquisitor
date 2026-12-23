@@ -3211,7 +3211,8 @@
             "COVER_UNREADABLE": "That image could not be read.",
             "COVER_TOO_LARGE_DIMENSIONS": "That image is wider or taller than a cover may be.",
             "UPLOAD_INFECTED": "The virus scan flagged that file.",
-            "PAYLOAD_TOO_LARGE": "That file is larger than a cover may be (10 MB)."
+            "PAYLOAD_TOO_LARGE": "That file is larger than a cover may be (10 MB).",
+            "STREAM_CAPACITY": "Too many downloads are being prepared right now. Try again in a moment."
         },
         "aiUseRecord": {
             "title": "AI-use record",

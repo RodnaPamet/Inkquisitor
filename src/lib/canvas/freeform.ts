@@ -41,17 +41,17 @@
  */
 import { stripControlChars } from '@/lib/bible/text';
 import { ValidationError } from '@/lib/errors/types';
-import { sanitizePlainText } from '@/lib/security/sanitize';
+import { plainTextPassLeavesUnchanged, sanitizePlainText } from '@/lib/security/sanitize';
 import {
     FREEFORM_MAX_BYTES,
     FREEFORM_MAX_DEPTH,
     FREEFORM_MAX_RECORDS,
     FREEFORM_MAX_SANITISE_WORK,
     FREEFORM_ESCAPE_UNITS,
-    FREEFORM_MIXED_ESCAPE_UNITS,
     FREEFORM_MAX_SANITISED_CHARS,
     FREEFORM_NESTING_UNITS_DIVISOR,
     FREEFORM_PARSE_FIXED_UNITS,
+    FREEFORM_PARSER_TEXT_LT_UNITS,
     PLAIN_TEXT_PASSES_MAX,
 } from './limits';
 import { STRUCTURED_RECORD_TYPES } from './shape-types';
@@ -86,36 +86,42 @@ interface SanitiseBudget {
     chars: number;
 }
 
-/** An `&` written before an entity's name or number: where a decode may change the text. */
-const ENTITY_START = /&[#A-Za-z]/;
-
 /**
  * The parse work `sanitizePlainText` may spend on `s`, in characters' worth of parsing (`limits.ts`), worked out in one
- * linear scan before anything is parsed. A value with no `<` and no `&` before an entity's name or number is parsed
- * exactly twice: its first pass forms no markup and decodes nothing, so its second finds it unchanged and the fixed
- * point is reached. Any other value may take every pass, and may nest as deep as its count of `<` and `&`.
+ * linear scan before anything is parsed. A value one pass leaves exactly as it is (`plainTextPassLeavesUnchanged`: it
+ * holds nothing the decoder decodes and no `<` that could open markup, so `R&D`, `AT&T`, `Q&A` and `I <3 it` among
+ * them) is parsed exactly twice: its first pass changes nothing, so its second finds the fixed point. Any other value
+ * may take every pass, and may nest as deep as its count of `<` and `&`. (Charging every `&` before a letter and every
+ * `<` for every pass, a layer of about 480 sticky notes saying `Q&A` could not be saved, the final review's exports-1.)
  *
  * Every pass is also charged for what the sanitiser WRITES, not only what it reads (audit A-114, third round): each
  * `>`, `<` and `&` the text holds is written back as an entity (`&gt;`, `&lt;`, `&amp;`) and walked again by the
- * pass's decode, `FREEFORM_ESCAPE_UNITS` a character (`FREEFORM_MIXED_ESCAPE_UNITS` in a value parsed twice that
- * holds both `&` and `>`, two rewrites of it a pass). A pass's input never holds more of them than the value does (a
- * decoded entity turns one `&` into one of the three, and a stripped tag takes its `<` and `>` away), so the count is
- * the value's own.
+ * pass's decode, `FREEFORM_ESCAPE_UNITS` a character, and in a value parsed twice that many again for each other of
+ * the three it holds (each kind is its own rewrite of the value and its own decode). A pass's input never holds more
+ * of them than the value does (a decoded entity turns one `&` into one of the three, and a stripped tag takes its `<`
+ * and `>` away), so the count is the value's own. In a value parsed twice, a `<` with a `>` after it reaches the
+ * parser as a `<` (one with none is handed to it as `&lt;`) and splits its text there, `FREEFORM_PARSER_TEXT_LT_UNITS`
+ * more a pass.
  */
 export function plainTextSanitiseWork(s: string): number {
-    let markup = 0;
-    let escapes = 0;
+    let amps = 0;
+    let lts = 0;
+    let gts = 0;
+    let parserLts = 0;
+    const lastClose = s.lastIndexOf('>');
     for (let i = 0; i < s.length; i++) {
         const c = s.charCodeAt(i);
-        if (c === 60 /* < */ || c === 38 /* & */) {
-            markup++;
-            escapes++;
-        } else if (c === 62 /* > */) escapes++;
+        if (c === 60 /* < */) {
+            lts++;
+            if (i < lastClose) parserLts++;
+        } else if (c === 38 /* & */) amps++;
+        else if (c === 62 /* > */) gts++;
     }
-    if (!s.includes('<') && !ENTITY_START.test(s)) {
-        // Parsed twice, so it holds no `<`: its `&` are `markup`, its `>` the rest of `escapes`. Both: two rewrites a pass.
-        const perEscape = markup > 0 && escapes > markup ? FREEFORM_MIXED_ESCAPE_UNITS : FREEFORM_ESCAPE_UNITS;
-        return 2 * (FREEFORM_PARSE_FIXED_UNITS + s.length + perEscape * escapes);
+    const markup = lts + amps;
+    const escapes = markup + gts;
+    if (plainTextPassLeavesUnchanged(s)) {
+        const kinds = Number(amps > 0) + Number(lts > 0) + Number(gts > 0);
+        return 2 * (FREEFORM_PARSE_FIXED_UNITS + s.length + kinds * FREEFORM_ESCAPE_UNITS * escapes + FREEFORM_PARSER_TEXT_LT_UNITS * parserLts);
     }
     const pass = FREEFORM_PARSE_FIXED_UNITS + s.length + FREEFORM_ESCAPE_UNITS * escapes;
     return PLAIN_TEXT_PASSES_MAX * (pass + Math.floor((markup * markup) / FREEFORM_NESTING_UNITS_DIVISOR));

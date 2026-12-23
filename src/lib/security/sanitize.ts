@@ -297,6 +297,38 @@ function codePointOrRaw(cp: number, raw: string): string {
 }
 
 /**
+ * Every spelling `decodeHtmlEntities` decodes, as one pattern, case-insensitive as it is (`&#39;`, `&#x27;`, `&#47;`
+ * and `&#x2f;` are numeric). Kept beside the decoder: a spelling added there is added here, or a value holding it is
+ * taken for its own fixed point (`plainTextPassLeavesUnchanged`). Linear: a match is tried only at an `&`, and the
+ * runs it reads after one never reach the next.
+ */
+const DECODED_ENTITY = /&(?:#x[0-9a-f]+;|#\d+;|lt;|gt;|quot;|apos;|amp;)/i;
+
+/** A character after `<` that makes htmlparser2 read markup there: an ASCII letter (a tag), `!`, `?` or `/`. */
+function opensMarkup(c: number): boolean {
+    return (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 33 /* ! */ || c === 63 /* ? */ || c === 47 /* / */;
+}
+
+/**
+ * Does ONE pass of `sanitizePlainText` give `s` back exactly as it is? Read in one linear scan, never parsed, and
+ * conservative: `true` only when `s` holds nothing `decodeHtmlEntities` decodes and no `<` that could open markup, a
+ * `<` before an ASCII letter, `!`, `?` or `/` with a `>` somewhere after it. Every other `<` is text: htmlparser2 reads a
+ * `<` before any other character as text, and `escapeUnclosedMarkup` hands one with no `>` after it to the parser as
+ * `&lt;`. Then the pass forms no element and decodes nothing of the author's; what the parser writes back (`&amp;`,
+ * `&lt;`, `&gt;`) the pass's own decode turns back, so `s` is the pass's fixed point and `sanitizePlainText` parses it
+ * exactly twice. The freeform layer's work budget charges such a value two passes (audit A-114): `R&D`, `AT&T`, `Q&A`
+ * and `I <3 it` among them. `false` says only that a pass MAY change `s`.
+ */
+export function plainTextPassLeavesUnchanged(s: string): boolean {
+    if (DECODED_ENTITY.test(s)) return false;
+    const lastClose = s.lastIndexOf('>');
+    for (let i = s.indexOf('<'); i !== -1 && i < lastClose; i = s.indexOf('<', i + 1)) {
+        if (opensMarkup(s.charCodeAt(i + 1))) return false;
+    }
+    return true;
+}
+
+/**
  * A `<` that can never close is text, not markup (issue #45, item 4).
  *
  * An HTML tokenizer reads `<` before a letter, `/`, `!` or `?` as the start

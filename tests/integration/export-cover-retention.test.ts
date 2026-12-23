@@ -134,6 +134,30 @@ describe('a book keeps at most COVERS_KEPT_PER_BOOK_MAX covers (owner decision 2
         expect(onDisk(thirdKey)).toBe(false);
     });
 
+    it('a rebuild of an export whose cover is gone writes its COVER_GONE row once: every later one, at once or after, answers it', async () => {
+        // The final review's exports-4: the branch returns before the in-flight bound, so each call wrote another FAILED
+        // row (and two audit rows), with nothing to bound them, and the exports page lists only the newest fifty.
+        const ctx = workspaceCtx(await createAccount());
+        const bookId = await bookWithScene(ctx);
+        await upload(ctx, bookId);
+        const epubId = await epubNow(ctx, bookId);
+        // Its cover gone, as the cap or the retention leaves it (one statement: the CHECK pairs them).
+        await runWithoutRls({ reason: 'test' }, (db) => db.export.update({ where: { id: epubId }, data: { coverId: null, coverGone: true } }));
+        const jobs: unknown[] = [];
+        const enqueue = async (payload: unknown) => void jobs.push(payload);
+        const first = await rebuildExport(ctx, bookId, epubId, { enqueue });
+        expect(first).toMatchObject({ status: 'FAILED', failureReason: 'COVER_GONE', rebuildOfId: epubId });
+        const again = [await rebuildExport(ctx, bookId, epubId, { enqueue }), ...(await Promise.all(Array.from({ length: 6 }, () => rebuildExport(ctx, bookId, epubId, { enqueue }))))];
+        expect(again.map((v) => v.id)).toEqual(Array(7).fill(first.id));
+        expect(jobs).toHaveLength(0);
+        const rows = await runWithoutRls({ reason: 'test' }, (db) => db.export.findMany({ where: { bookId, rebuildOfId: epubId }, select: { id: true, status: true, failureReason: true }, take: 50 }));
+        expect(rows).toEqual([{ id: first.id, status: 'FAILED', failureReason: 'COVER_GONE' }]);
+        expect((await auditOf(ctx.workspaceId, 'EXPORT_FAILED')).map((r) => r.entityId)).toEqual([first.id]);
+        expect((await auditOf(ctx.workspaceId, 'EXPORT_REQUESTED')).filter((r) => r.entityId === first.id)).toHaveLength(1);
+        // The COVER_GONE row itself records no version, so it cannot be rebuilt either.
+        await expect(rebuildExport(ctx, bookId, first.id, { enqueue })).rejects.toMatchObject({ details: { reason: 'NOT_REBUILDABLE' } });
+    });
+
     it('the exporter never builds a row whose cover is gone without its cover: it fails COVER_GONE', async () => {
         const ctx = workspaceCtx(await createAccount());
         const bookId = await bookWithScene(ctx);

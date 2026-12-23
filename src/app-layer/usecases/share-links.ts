@@ -346,9 +346,12 @@ async function sharedMap(
     let relationNotes: SharedMapRelationNote[] | null = null;
     let relationNotesTruncated = false;
     if (link.includeRelationNotes && edgeIds.length > 0) {
-        const rows = await BibleRelationRepository.listForShareByIds(db, ctx.workspaceId, bookId, edgeIds, SHARE_RELATIONS_MAX);
+        // One more than are listed, so a map drawing more relations than a link lists (it may draw 1,500) says its notes
+        // were cut, as the budget's cut does (the final review's exports-3).
+        const readRows = await BibleRelationRepository.listForShareByIds(db, ctx.workspaceId, bookId, edgeIds, SHARE_RELATIONS_MAX + 1);
+        const rows = readRows.slice(0, SHARE_RELATIONS_MAX);
         const { notes, kept } = await relationNotesOf(db, ctx.workspaceId, rows.map((r) => ({ id: r.id, type: r.type, fromKind: r.fromKind, note: r.note })));
-        relationNotesTruncated = kept < rows.length;
+        relationNotesTruncated = readRows.length > rows.length || kept < rows.length;
         const nameOf = new Map(read.map.nodes.map((x) => [x.elementId, x.element.name]));
         const byId = new Map(rows.map((r) => [r.id, r]));
         relationNotes = read.map.edges.flatMap((e) => {

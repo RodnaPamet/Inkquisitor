@@ -23,16 +23,16 @@ import sanitizeHtml from 'sanitize-html';
 import { plainTextSanitiseWork, sanitiseFreeformForStorage } from '@/lib/canvas/freeform';
 import {
     FREEFORM_ESCAPE_UNITS,
-    FREEFORM_MIXED_ESCAPE_UNITS,
     FREEFORM_MAX_BYTES,
     FREEFORM_MAX_SANITISE_WORK,
     FREEFORM_MAX_SANITISED_CHARS,
     FREEFORM_NESTING_UNITS_DIVISOR,
     FREEFORM_PARSE_FIXED_UNITS,
+    FREEFORM_PARSER_TEXT_LT_UNITS,
     PLAIN_TEXT_PASSES_MAX,
 } from '@/lib/canvas/limits';
 import { ValidationError } from '@/lib/errors/types';
-import { sanitizePlainText } from '@/lib/security/sanitize';
+import { plainTextPassLeavesUnchanged, sanitizePlainText } from '@/lib/security/sanitize';
 
 const sanitise = sanitizePlainText as jest.MockedFunction<typeof sanitizePlainText>;
 const parser = sanitizeHtml as unknown as jest.Mock;
@@ -76,8 +76,13 @@ function parseWorkDone(): number {
 
 /** The characters a leaf holds that the sanitiser writes back as entities (`limits.ts`, `FREEFORM_ESCAPE_UNITS`). */
 const escapesOf = (s: string) => (s.match(/[<>&]/g) ?? []).length;
-/** What each of them is charged a pass in a leaf parsed twice: more when it holds both `&` and `>`. */
-const twoPassEscapeUnits = (s: string) => (s.includes('&') && s.includes('>') ? FREEFORM_MIXED_ESCAPE_UNITS : FREEFORM_ESCAPE_UNITS);
+/** What each of them is charged a pass in a leaf parsed twice: once for each of the three kinds it holds. */
+const twoPassEscapeUnits = (s: string) => FREEFORM_ESCAPE_UNITS * ['&', '<', '>'].filter((c) => s.includes(c)).length;
+/** The `<` of a leaf with a `>` after it: each reaches the parser as a `<` (one with none is handed over as `&lt;`). */
+const parserLtsOf = (s: string) => (s.slice(0, Math.max(0, s.lastIndexOf('>'))).match(/</g) ?? []).length;
+/** A leaf parsed twice, as charged: both passes, each its fixed cost, length, rewrites and the `<` its parser reads. */
+const twoPassWork = (s: string) =>
+    2 * (FREEFORM_PARSE_FIXED_UNITS + s.length + twoPassEscapeUnits(s) * escapesOf(s) + FREEFORM_PARSER_TEXT_LT_UNITS * parserLtsOf(s));
 
 beforeEach(() => {
     sanitise.mockClear();
@@ -134,7 +139,7 @@ it('charges a leaf parsed twice that holds both `&` and `>` for both rewrites: i
     const leaves = Array.from({ length: 13 }, () => leaf);
     expect(Buffer.byteLength(JSON.stringify([record({ list: leaves })]), 'utf8')).toBeLessThan(FREEFORM_MAX_BYTES);
     expect(leaves.join('').length).toBeLessThan(FREEFORM_MAX_SANITISED_CHARS);
-    expect(plainTextSanitiseWork(leaf)).toBe(2 * (FREEFORM_PARSE_FIXED_UNITS + leaf.length + FREEFORM_MIXED_ESCAPE_UNITS * leaf.length));
+    expect(plainTextSanitiseWork(leaf)).toBe(2 * (FREEFORM_PARSE_FIXED_UNITS + leaf.length + 2 * FREEFORM_ESCAPE_UNITS * leaf.length));
     expect(problemOf([record({ list: leaves })])).toBe('TOO_LARGE');
     expect(sanitise.mock.calls.length).toBe(Math.floor(FREEFORM_MAX_SANITISE_WORK / plainTextSanitiseWork(leaf)));
     expect(sanitise.mock.calls.length).toBeLessThan(leaves.length);
@@ -169,23 +174,102 @@ it('charges the budget across records, not per record', () => {
 });
 
 it('never parses a value it charges for two passes more than twice: the two-pass rule is the sanitiser’s own', () => {
-    // A seeded sample of values with `&`, `>`, `;`, `#`, digits and quotes but no `<` and no `&` before a name or number.
+    // A seeded sample of values from an alphabet that spells entities, near entities, tags, comments and declarations:
+    // whatever `plainTextPassLeavesUnchanged` takes for its own fixed point must be one, parsed at most twice and
+    // given back as it was (the final review's exports-1: `R&D`, `I <3 it` and `a <-> b` are among them now).
     let seed = 7;
     const random = () => ((seed = (seed * 1_103_515_245 + 12_345) % 2 ** 31) / 2 ** 31);
-    const alphabet = ['&', '&', ' ', ';', '#', '1', 'a', 'Z', '>', '"', "'", '=', '?', '/', 'é', '\n'];
-    const sample: string[] = ['&', '& ', '&&&&', 'Tom & Jerry', 'a & b > c', '&;', '&1', 'R & D "quoted"', 'https://example.com/?a=1&=2'];
-    while (sample.length < 400) {
-        const s = Array.from({ length: 1 + Math.floor(random() * 30) }, () => alphabet[Math.floor(random() * alphabet.length)]).join('');
-        if (!s.includes('<') && !/&[#A-Za-z]/.test(s)) sample.push(s);
+    const alphabet = ['&', '&', '<', '<', '>', '>', ' ', ';', '#', 'x', '3', '1', 'a', 'A', 'l', 't', 'g', 'm', 'p', 'q', 'u', 'o', 's', 'Z', '!', '?', '/', '-', '"', "'", '=', 'é', '\n'];
+    const pieces = ['&lt;', '&GT;', '&amp;', '&Amp', '&quot;', '&apos;', '&#39;', '&#x27;', '&#47;', '&#x2F;', '&#60;', '&#x3c;', '&nbsp;', '&a;', '<b>', '</', '<!--', '-->', '<?', '<!', '<3', '<->', '<![CDATA[', ']]>'];
+    const sample: string[] = ['&', '& ', '&&&&', 'Tom & Jerry', 'a & b > c', '&;', '&1', 'R & D "quoted"', 'https://example.com/?a=1&=2', 'R&D', 'AT&T', 'Q&A', 'I <3 this scene', 'Ana <-> Ben', 'if a<b then c', 'x < y > z', '&lt', '&amp', '&#x3c', '<<<', '>>>', '</ >', '<3 >'];
+    let twoPass = 0;
+    while (sample.length < 3_000) {
+        const s = Array.from({ length: 1 + Math.floor(random() * 24) }, () =>
+            random() < 0.2 ? pieces[Math.floor(random() * pieces.length)] : alphabet[Math.floor(random() * alphabet.length)],
+        ).join('');
+        sample.push(s);
     }
     for (const s of sample) {
-        expect(plainTextSanitiseWork(s)).toBe(2 * (FREEFORM_PARSE_FIXED_UNITS + s.length + twoPassEscapeUnits(s) * escapesOf(s)));
+        if (!plainTextPassLeavesUnchanged(s)) {
+            // A value that may form markup or decode is charged every pass the sanitiser can make.
+            expect(plainTextSanitiseWork(s)).toBeGreaterThanOrEqual(PLAIN_TEXT_PASSES_MAX * (FREEFORM_PARSE_FIXED_UNITS + s.length));
+            continue;
+        }
+        twoPass += 1;
+        expect(plainTextSanitiseWork(s)).toBe(twoPassWork(s));
         parser.mockClear();
-        sanitizePlainText(s);
+        expect(sanitizePlainText(s)).toBe(s);
         expect(parser.mock.calls.length).toBeLessThanOrEqual(2);
     }
-    // And a value that may form markup is charged every pass the sanitiser can make.
-    for (const s of ['<b>x', 'R&D', layered(3), '&amp;lt;i&amp;gt;']) expect(plainTextSanitiseWork(s)).toBeGreaterThanOrEqual(PLAIN_TEXT_PASSES_MAX * (FREEFORM_PARSE_FIXED_UNITS + s.length));
+    // The sample reaches both sides of the rule, the two-pass side with each kind of character in it.
+    expect(twoPass).toBeGreaterThan(500);
+    expect(sample.length - twoPass).toBeGreaterThan(500);
+    // Every spelling the decoder decodes, and every `<` that opens markup with a `>` after it, takes every pass.
+    for (const s of ['<b>x', 'a</p>b', '<!-- c -->', '<?x>', '<!doctype>', layered(3), '&amp;lt;i&amp;gt;', 'x&lt;y', 'x&GT;', '&Quot;', '&apos;', '&#39;', '&#X27;', '&#47;', '&#x2f;', '&#60;', '&#x3C;', '&AMP;']) {
+        expect(plainTextPassLeavesUnchanged(s)).toBe(false);
+        expect(plainTextSanitiseWork(s)).toBeGreaterThanOrEqual(PLAIN_TEXT_PASSES_MAX * (FREEFORM_PARSE_FIXED_UNITS + s.length));
+    }
+    // A `<` before a letter with no `>` after it is handed over as text, and a `<` before anything else is text.
+    for (const s of ['if a<b then c', 'I <3 you', 'a <-> b', '<<<', '1 < 2 > 0', 'AT&T', 'R&D', 'Q&A', '&nbsp;']) expect(plainTextPassLeavesUnchanged(s)).toBe(true);
+});
+
+it('charges a `<` that reaches the parser for the text it splits: leaves of them cost no more than the budget', () => {
+    // `<3` 19,999 times and then a `>`: each `<` reaches the parser as a `<` and ends its text there, so the leaf costs
+    // about three times a leaf of `&` its length (limits.ts, `FREEFORM_PARSER_TEXT_LT_UNITS`). Parsed twice, as charged.
+    const leaf = `${'<3'.repeat(19_999)}>`;
+    const leaves = Array.from({ length: 12 }, () => leaf);
+    expect(leaves.join('').length).toBeLessThan(FREEFORM_MAX_SANITISED_CHARS);
+    expect(plainTextPassLeavesUnchanged(leaf)).toBe(true);
+    expect(plainTextSanitiseWork(leaf)).toBe(twoPassWork(leaf));
+    expect(plainTextSanitiseWork(leaf)).toBeGreaterThan(2 * FREEFORM_PARSER_TEXT_LT_UNITS * 19_999);
+    expect(problemOf([record({ list: leaves })])).toBe('TOO_LARGE');
+    expect(sanitise.mock.calls.length).toBe(Math.floor(FREEFORM_MAX_SANITISE_WORK / plainTextSanitiseWork(leaf)));
+    expect(parser.mock.calls.length).toBe(2 * sanitise.mock.calls.length);
+    // The same `<` with no `>` after it is handed over as `&lt;` and splits nothing: charged its escape alone.
+    const unclosed = '<3'.repeat(20_000);
+    expect(plainTextSanitiseWork(unclosed)).toBe(2 * (FREEFORM_PARSE_FIXED_UNITS + unclosed.length + FREEFORM_ESCAPE_UNITS * 20_000));
+});
+
+it('stores a canvas of a thousand sticky notes saying `R&D`, `AT&T`, `Q&A` and `I <3`: a value one pass keeps is charged two', () => {
+    // The final review's exports-1: charged every pass, a layer of such notes was refused from its 480th, and every save
+    // and restore of the map with it. A thousand notes in tldraw's own record shape, 437 KB, inside the byte bound.
+    const texts = ['Q&A with the R&D team', 'I <3 this scene', 'Meet at AT&T', 'Ana <-> Ben, see R&D', 'Tom & Jerry'];
+    const notes = Array.from({ length: 1_000 }, (_, i) => ({
+        id: `shape:n${i}`,
+        typeName: 'shape',
+        type: 'note',
+        x: 10 * i,
+        y: 5,
+        rotation: 0,
+        isLocked: false,
+        opacity: 1,
+        meta: {},
+        parentId: 'page:page',
+        index: `a${i}`,
+        props: {
+            color: 'yellow',
+            size: 'm',
+            font: 'draw',
+            align: 'middle',
+            verticalAlign: 'middle',
+            growY: 0,
+            url: '',
+            scale: 1,
+            labelColor: 'black',
+            fontSizeAdjustment: 0,
+            richText: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: texts[i % texts.length] }] }] },
+        },
+    }));
+    expect(Buffer.byteLength(JSON.stringify(notes), 'utf8')).toBeLessThan(FREEFORM_MAX_BYTES);
+    const stored = sanitiseFreeformForStorage(notes);
+    expect(stored).not.toBeNull();
+    const back = JSON.parse(stored!) as typeof notes;
+    expect(back.map((n) => n.props.richText.content[0].content[0].text)).toEqual(notes.map((n) => n.props.richText.content[0].content[0].text));
+    // Each was parsed twice, as charged, and the whole layer cost a fraction of the budget.
+    expect(sanitise.mock.calls.length).toBe(1_000);
+    expect(parser.mock.calls.length).toBeLessThanOrEqual(2_000);
+    const charged = texts.reduce((sum, t) => sum + 200 * plainTextSanitiseWork(t), 0);
+    expect(charged).toBeLessThan(FREEFORM_MAX_SANITISE_WORK / 2);
 });
 
 it('a real layer is untouched by the budget: plain leaves are never parsed, and leaves within it are cleaned', () => {
