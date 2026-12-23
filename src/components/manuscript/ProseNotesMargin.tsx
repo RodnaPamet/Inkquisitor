@@ -15,7 +15,10 @@
  *                      as a suggestion while the note is open; Accept edits the
  *                      text in the editor (autosaved like typing), Reject
  *                      dismisses the note. Nothing changes unless the author
- *                      accepts (D34 item 4).
+ *                      accepts (D34 item 4). Accept is offered only while the
+ *                      editor takes typing (`textEditable`): it is an edit, and
+ *                      none is made while the page holds the text still (a
+ *                      buffered draft on offer, a restore under way).
  *
  * The status line never reads a scene that was not checked as "no notes"
  * (rule 6); a count is announced politely as notes arrive. A reader sees the
@@ -44,6 +47,8 @@ export interface ProseNotesMarginProps {
     layout: Readonly<Record<string, number>>;
     activeId: string | null;
     canEdit: boolean;
+    /** The editor takes typing now: Accept, an edit of the text, is offered only then (dismissing never edits it). */
+    textEditable: boolean;
     loadError: boolean;
     scheduled: ScheduleState;
     /** 5.H-b (issue #73 item 3): every reread spent and the check still behind: show it failed, and Check now. */
@@ -60,7 +65,7 @@ function messageKey(f: ProseFindingView): string {
     return f.ruleId === 'banned-words' && typeof f.params.replacement === 'string' ? `rules.${f.ruleId}.messageSwap` : `rules.${f.ruleId}.message`;
 }
 
-export function ProseNotesMargin({ view, placedIds, unplaced, layout, activeId, canEdit, loadError, scheduled, stalled = false, onActivate, onDismiss, onRuleOff, onAccept, onCheckNow }: ProseNotesMarginProps) {
+export function ProseNotesMargin({ view, placedIds, unplaced, layout, activeId, canEdit, textEditable, loadError, scheduled, stalled = false, onActivate, onDismiss, onRuleOff, onAccept, onCheckNow }: ProseNotesMarginProps) {
     const t = useTranslations('manuscript.proseChecks');
     const [filter, setFilter] = useState<ComboboxOption | null>(null);
     const activeRef = useRef<HTMLDivElement | null>(null);
@@ -164,7 +169,15 @@ export function ProseNotesMargin({ view, placedIds, unplaced, layout, activeId, 
                                             <div className="flex flex-wrap gap-tight">
                                                 {f.suggestion ? (
                                                     <>
-                                                        <Button variant="primary" size="sm" icon={<Check className="size-4" aria-hidden="true" />} onClick={() => onAccept(f)} id={`prose-accept-${f.id}`} data-testid="prose-accept">
+                                                        <Button
+                                                            variant="primary"
+                                                            size="sm"
+                                                            icon={<Check className="size-4" aria-hidden="true" />}
+                                                            onClick={() => onAccept(f)}
+                                                            disabled={!textEditable}
+                                                            id={`prose-accept-${f.id}`}
+                                                            data-testid="prose-accept"
+                                                        >
                                                             {t('accept')}
                                                         </Button>
                                                         <Button variant="secondary" size="sm" icon={<X className="size-4" aria-hidden="true" />} onClick={() => onDismiss(f)} data-testid="prose-reject">

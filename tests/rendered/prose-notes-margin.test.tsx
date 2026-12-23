@@ -41,7 +41,7 @@ function view(over: Partial<SceneProseChecksView> = {}): SceneProseChecksView {
 function margin(props: Partial<ProseNotesMarginProps> = {}) {
     const handlers = { onActivate: jest.fn(), onDismiss: jest.fn(), onRuleOff: jest.fn(), onAccept: jest.fn(), onCheckNow: jest.fn() };
     const utils = render(
-        <ProseNotesMargin view={view()} placedIds={['f1', 'f2', 'f3']} unplaced={0} layout={{}} activeId={null} canEdit loadError={false} scheduled={null} {...handlers} {...props} />,
+        <ProseNotesMargin view={view()} placedIds={['f1', 'f2', 'f3']} unplaced={0} layout={{}} activeId={null} canEdit textEditable loadError={false} scheduled={null} {...handlers} {...props} />,
     );
     return { ...utils, ...handlers };
 }
@@ -87,6 +87,16 @@ it('an open suggestion offers Accept and Reject, worded from the finding', () =>
     expect(m.onDismiss).toHaveBeenCalledWith(findings[2]);
     fireEvent.click(screen.getByTestId('prose-rule-off'));
     expect(m.onRuleOff).toHaveBeenCalledWith(findings[2]);
+});
+
+it('while the editor takes no typing, Accept (an edit) is not offered; Reject and the rule switch still are', () => {
+    const m = margin({ activeId: 'f3', textEditable: false });
+    expect(screen.getByTestId('prose-accept')).toBeDisabled();
+    fireEvent.click(screen.getByTestId('prose-accept'));
+    expect(m.onAccept).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('prose-reject'));
+    expect(m.onDismiss).toHaveBeenCalledWith(findings[2]);
+    expect(screen.getByTestId('prose-rule-off')).toBeEnabled();
 });
 
 it('an open note without a suggestion offers Dismiss; a button toggles it open', () => {
@@ -140,7 +150,7 @@ it('6.H-a (#83): the last batch of a scene still names its part', () => {
 it('has no accessibility violations, open or closed', async () => {
     const { container, rerender } = margin();
     expect(await axe(container)).toHaveNoViolations();
-    rerender(<ProseNotesMargin view={view()} placedIds={['f1', 'f2', 'f3']} unplaced={0} layout={{}} activeId="f1" canEdit loadError={false} scheduled={null} onActivate={jest.fn()} onDismiss={jest.fn()} onRuleOff={jest.fn()} onAccept={jest.fn()} onCheckNow={jest.fn()} />);
+    rerender(<ProseNotesMargin view={view()} placedIds={['f1', 'f2', 'f3']} unplaced={0} layout={{}} activeId="f1" canEdit textEditable loadError={false} scheduled={null} onActivate={jest.fn()} onDismiss={jest.fn()} onRuleOff={jest.fn()} onAccept={jest.fn()} onCheckNow={jest.fn()} />);
     expect(await axe(container)).toHaveNoViolations();
 });
 

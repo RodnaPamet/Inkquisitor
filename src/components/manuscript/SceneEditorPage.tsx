@@ -374,6 +374,8 @@ export function SceneEditorPage({ workspaceSlug, book, initial, canEdit, kindLab
         }
     }
 
+    /** The editor takes typing: never while a buffered draft waits for an answer, or a restore is under way. */
+    const textEditable = canEdit && !buffered && !restoring;
     const explicitIds = useMemo(() => new Set(scene.links.filter((l) => l.explicit).map((l) => l.elementId)), [scene.links]);
     const beatIds = useMemo(() => new Set(scene.beats.map((b) => b.id)), [scene.beats]);
     const goalPct = session.goal ? Math.min(100, Math.round((session.written / session.goal) * 100)) : null;
@@ -453,7 +455,7 @@ export function SceneEditorPage({ workspaceSlug, book, initial, canEdit, kindLab
                                 bookId={book.id}
                                 initialHtml={editorHtml}
                                 openAt={editorKey === 0 ? openAt : null}
-                                editable={canEdit && !buffered && !restoring}
+                                editable={textEditable}
                                 onChange={onChange}
                                 label={t('textLabel')}
                                 kindLabel={kindLabel}
@@ -481,6 +483,7 @@ export function SceneEditorPage({ workspaceSlug, book, initial, canEdit, kindLab
                                     layout={layout}
                                     activeId={activeNote}
                                     canEdit={canEdit}
+                                    textEditable={textEditable}
                                     loadError={notes.loadError}
                                     scheduled={notes.scheduled}
                                     stalled={notes.stalled}

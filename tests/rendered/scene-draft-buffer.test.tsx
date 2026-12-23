@@ -284,3 +284,39 @@ it('a buffer write that fails (a full quota) breaks no edit: the save still goes
     expect(s.puts).toEqual([expect.objectContaining({ html: '<p>typed</p>' })]);
     expect(result.current.state).toBe('saved');
 });
+
+it('taking the server’s text keeps an earlier visit’s draft still on offer; once answered, it goes', async () => {
+    const { store, rows } = memoryBuffer();
+    await store.put({ userId: 'u1', sceneId: 's', html: '<p>left behind</p>', baseRevision: 1, savedAt: 1 });
+    server();
+    const { result } = openHook(store);
+    await flush();
+    await flush();
+    expect(result.current.offered).toMatchObject({ html: '<p>left behind</p>' });
+    // A restored version shown while the offer stands: the draft stays on this device, where a reload finds it.
+    act(() => result.current.rebase(3));
+    await flush();
+    expect(rows.get('u1:s')).toMatchObject({ html: '<p>left behind</p>', baseRevision: 1 });
+    // The author answered the offer: taking the server's text now deletes what was kept.
+    act(() => result.current.clearOffer());
+    act(() => result.current.rebase(4));
+    await flush();
+    expect(rows.has('u1:s')).toBe(false);
+});
+
+it('a rebase made while the open read is still in flight never deletes the draft that read is about to offer', async () => {
+    const { store, rows } = memoryBuffer();
+    await store.put({ userId: 'u1', sceneId: 's', html: '<p>left behind</p>', baseRevision: 1, savedAt: 1 });
+    const slow = slowReads(store);
+    server();
+    const { result } = openHook(slow.store);
+    await flush();
+    // A restore pressed before the buffer answered: its delete waits behind the open read, which finds the draft.
+    act(() => result.current.rebase(3));
+    await flush();
+    slow.release();
+    await flush();
+    await flush();
+    expect(result.current.offered).toMatchObject({ html: '<p>left behind</p>' });
+    expect(rows.get('u1:s')).toMatchObject({ html: '<p>left behind</p>' });
+});

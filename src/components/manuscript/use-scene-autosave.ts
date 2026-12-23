@@ -38,7 +38,10 @@
  * server confirmed carried it; then it is deleted. A save that lands while newer
  * text waits re-keeps that text over the new revision, so the buffer never holds
  * text based on a revision its own save moved past. Taking the server's text
- * (`rebase`: a reload, a restored version) deletes it. `adopt` puts a buffered
+ * (`rebase`: a reload, a restored version) deletes it — except a draft an
+ * earlier visit left that is still ON OFFER: the author has not answered for it,
+ * so it stays on this device until they restore or discard it (a restored
+ * version shown meanwhile is never a reason to lose it). `adopt` puts a buffered
  * draft back after a crash or a closed tab: over the server's revision it is
  * saved like any edit; over an older one it is HELD as a conflict, for the
  * author to reload theirs or keep it (5.1's flow), never sent unasked.
@@ -103,7 +106,10 @@ export interface SceneAutosave {
     flush: () => Promise<boolean>;
     /** Re-base the held edit on the scene's current revision and save over it (the author chose to keep theirs). */
     keepMine: () => void;
-    /** A restore or a reload set a new base (the editor now holds that revision's text). */
+    /**
+     * A restore or a reload set a new base (the editor now holds that revision's text). The local buffer's entry is
+     * deleted, unless it holds an earlier visit's draft still on offer (`offered`), which waits for the author's answer.
+     */
     rebase: (revision: number) => void;
     /**
      * Send what is unsaved, then let `work` save something else of the scene (its details) at the revision it returns.
@@ -157,6 +163,12 @@ export function useSceneAutosave(opts: UseSceneAutosaveOptions): SceneAutosave {
     const buffer = useRef<DraftBufferStore | null>(null);
     const bufferChain = useRef<Promise<void>>(Promise.resolve());
     const [offered, setOffered] = useState<OfferedDraft | null>(null);
+    /**
+     * An earlier visit's draft is on offer and unanswered. A ref, set where the open read sets the offer and cleared with
+     * it, because the buffer's queue reads it: a delete queued behind the open read must see the offer that read made,
+     * before React has rendered it.
+     */
+    const offerOpen = useRef(false);
     const initialText = useRef(opts.initialText);
     useEffect(() => {
         const b = userId ? (bufferOpt !== undefined ? bufferOpt : indexedDbDraftBuffer()) : null;
@@ -175,14 +187,19 @@ export function useSceneAutosave(opts: UseSceneAutosaveOptions): SceneAutosave {
                     await b.delete(userId, sceneId);
                     return;
                 }
-                if (live) setOffered({ html: d.html, baseRevision: d.baseRevision, savedAt: d.savedAt });
+                if (!live) return;
+                offerOpen.current = true;
+                setOffered({ html: d.html, baseRevision: d.baseRevision, savedAt: d.savedAt });
             })
             .catch(() => undefined);
         return () => {
             live = false;
         };
     }, [userId, bufferOpt, enabled, sceneId]);
-    const clearOffer = useCallback(() => setOffered(null), []);
+    const clearOffer = useCallback(() => {
+        offerOpen.current = false;
+        setOffered(null);
+    }, []);
     const bufferOp = useCallback((work: (b: DraftBufferStore, user: string) => Promise<void>) => {
         const b = buffer.current;
         if (!b || !userId) return;
@@ -193,6 +210,14 @@ export function useSceneAutosave(opts: UseSceneAutosaveOptions): SceneAutosave {
         [bufferOp, sceneId],
     );
     const forgetLocally = useCallback(() => bufferOp((b, user) => b.delete(user, sceneId)), [bufferOp, sceneId]);
+    /** As `forgetLocally`, but a draft still on offer when the queue reaches it is kept: the author has not answered for it. */
+    const forgetUnlessOffered = useCallback(
+        () =>
+            bufferOp(async (b, user) => {
+                if (!offerOpen.current) await b.delete(user, sceneId);
+            }),
+        [bufferOp, sceneId],
+    );
 
     const textUrl = MANUSCRIPT_API.text(workspaceSlug, bookId, sceneId);
     const checkpointUrl = MANUSCRIPT_API.checkpoint(workspaceSlug, bookId, sceneId);
@@ -308,10 +333,11 @@ export function useSceneAutosave(opts: UseSceneAutosaveOptions): SceneAutosave {
             setRevision(next);
             setConflictRevision(null);
             setState('idle');
-            // The author took the server's text: nothing of theirs is unsaved now.
-            forgetLocally();
+            // The author took the server's text: nothing of THIS visit is unsaved now. An earlier visit's draft still on
+            // offer is not: it stays on this device until the author restores or discards it.
+            forgetUnlessOffered();
         },
-        [forgetLocally],
+        [forgetUnlessOffered],
     );
 
     const adopt = useCallback(

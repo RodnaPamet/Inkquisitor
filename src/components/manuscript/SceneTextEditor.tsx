@@ -133,7 +133,7 @@ export interface SceneTextEditorProps {
 }
 
 export interface SceneEditorApi {
-    /** Apply a note's suggestion as the author's edit; false when its text moved (nothing changed). */
+    /** Apply a note's suggestion as the author's edit; false when its text moved, or the editor takes no typing (nothing changed). */
     acceptSuggestion: (noteId: string) => boolean;
     /** Scroll a note's text into view. */
     revealNote: (noteId: string) => void;
@@ -373,7 +373,10 @@ export function SceneTextEditor({
     useEffect(() => {
         if (!editor || !onApi) return;
         onApi({
-            acceptSuggestion: (id) => acceptProseSuggestion(editor, id),
+            // As a mention pick (`choose`): TipTap applies a transaction whatever `editable` says, and reports it as an
+            // edit. An Accept on an editor that takes no typing (a buffered draft on offer, a restore under way) would be
+            // saved over the server's text, and would overwrite and then delete the draft on offer in the local buffer.
+            acceptSuggestion: (id) => editor.isEditable && acceptProseSuggestion(editor, id),
             removeNotes: (ids) => {
                 for (const id of ids) removeProseNote(editor, id);
             },
