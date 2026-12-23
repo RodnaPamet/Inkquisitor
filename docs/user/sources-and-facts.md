@@ -11,7 +11,10 @@ or reject every fact; a confirmed fact counts as answered, so interviews do not 
 On a book's **Sources** page, **Upload a source** takes a Word document (.docx), Markdown, plain text, an EPUB or a PDF
 with a text layer, up to 20 MB.
 
-- The file is virus-checked, read in the request, and kept only as encrypted passages, never as a file.
+- The file is virus-checked, read in the request, and kept only as encrypted passages, never as a file. Once a day
+  the virus checker loads its new signatures and checks nothing for about a minute: a file sent then waits, and if
+  the check has not answered within 30 seconds it is refused ("The virus scan is unavailable; try again shortly").
+  Send it again a minute later.
 - Uploading the same text twice is refused. Uploading a changed file under the same name makes a new version; facts
   that say the same thing as before keep the decision you made.
 - A book holds up to 50 sources.

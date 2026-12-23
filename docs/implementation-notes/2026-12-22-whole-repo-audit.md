@@ -1,8 +1,9 @@
 # 2026-12-22 — The whole-repository audit and its fixes
 
-**Commits:** the 55 `fix(…)` and `feat(…)` commits from `8fa3d71d` to `eb434e03`, on top of `c693dacb`, then the
-docs commits that add this note and bring `CLAUDE.md` and the help pages in line with them. Four round-3 fixes land
-in separate commits after these and are not described here (see the end of "Design").
+**Commits:** the 55 `fix(…)` and `feat(…)` commits from `8fa3d71d` to `eb434e03`, on top of `c693dacb`; the round-3
+fixes and the round-4 work from `f4b88334` to `9e8e7e5c` (with the docs commits `68228752`, `f9f252d6` and `1c209e47`
+among them); then the final review's sweep, one fix branch an area, and the docs commit that brings `CLAUDE.md`, the
+operator docs, the help pages and this note in line with all of it ("Round 4, round 5 and the final sweep").
 
 ## Design
 
@@ -42,21 +43,20 @@ reviewer of the diff, and its residual problems became the next round's work. Ro
 closed what its verifiers found. The groups whose round-2 work raised new questions to the owner (comments, the egress
 index, covers, memory) were re-cut as their own groups, and a group whose verifier still found something was repaired
 again before the next round. Round 3 ran only for the groups whose verifiers still found something after that. Four
-round-3 fixes are NOT in the commits above and land in commits of their own:
+round-3 fixes landed after `eb434e03`, in commits of their own (`f4b88334` to `033a8520`):
 
-- **enrichment**: a special scheme with a single colon after punctuation inside a word (`letters—https:10.0.0.1/c`,
-  `x/https:intranet/c`) still names no address at `eb434e03`;
-- **the guards' reach**: queries the comments guard does not follow (a conditional or `??` initialiser, a name bound
-  again in another scope), and gaps in the CI workflow guard;
-- **the source readers' memory**: two slow 20 MiB uploads still take the whole admission charge, so a small text
-  upload is refused behind them;
-- **the model layer**: the guard's middle view folds the line terminators to a newline where the reading before A-15
-  saw a space, so a rule with a space in it can miss an escaped CR between its words.
+- **enrichment**: a special scheme with a single colon is now an address wherever it starts at a word boundary, after
+  punctuation inside a word included (`letters—https:10.0.0.1/c`, `x/https:intranet/c`);
+- **the guards' reach**: the comments guard follows a query chosen by a conditional, `??`, `||` or `&&`, a name bound
+  again in another scope and a relation method taken off a query; the CI workflow guard holds every step, the
+  service containers and npm's lifecycle scripts, and reads `ci.yml` as the runner parses it too;
+- **the source readers' memory**: a small-upload reserve, so two slow 20 MiB uploads no longer refuse a small text
+  upload, and ClamAV's reload is not concurrent on the Mac Mini (decision 9);
+- **the model layer**: the guard reads four views, the reading before A-15 byte for byte among them, so a rule with a
+  space in it still matches across an escaped CR.
 
-`CLAUDE.md`, as the docs commits leave it, describes the code at `eb434e03`; each of those four fixes has to bring
-it in line with its own change when it lands (the special-scheme sentence, the comments guard's forms, the upload
-admission, the guard's views and `GUARD_RULES_VERSION`). The findings, the verifiers' notes and the owner's answers were working files of the
-session and are not committed; this note is their record.
+The findings, the verifiers' notes and the owner's answers were working files of the session and are not committed;
+this note is their record.
 
 Three themes ran through most groups, each fixed in more than one way:
 
@@ -80,6 +80,42 @@ Three themes ran through most groups, each fixed in more than one way:
   the bio, and one built before is served without it to a viewer without `workspace.shared`. A series source
   question's text is withheld from a reader without `series.view`, and answering one needs `workspace.shared`.
 
+### Round 4, round 5 and the final sweep
+
+Round 4 asked the owner how to bound the uploads that arrive at once (decision 10). The upload routes left the
+proxy's matcher (`7e4a9c41`), so Next never copies their bodies, and `next.config.mjs` stamps their security headers
+with a policy of their own. Its review found that the exclusion, written to match any case, sent `…/exports/Cover`
+(the GET of `exports/[exportId]`) past the read tier and the gate; the exclusion is now exact lower case with
+`experimental.caseSensitiveRoutes` on (`2fe720c5`), and every read of a request's body but `readBoundedBytes` is
+refused by the TypeScript checker (`8d1e8d5b`). The remaining round-4 commits close the guards' residuals
+(`a998263c`, `3cad5bbe`, `9e8e7e5c`): the model guard's documented views, and the CI guard holding every package npm
+ci links from the lock's keys.
+
+The final review read the merged change again by area, and each area's finding became a fix branch merged after
+`a306fbf2`:
+
+- **sources**: an admitted upload must keep a pace and be in within two minutes, or is refused `UPLOAD_TOO_SLOW`, its
+  workspace cooled down; one block's text is built a piece at a time; the chunk sanitiser yields; the old upload paths
+  answer a 307 to the new ones for one release;
+- **exports**: a freeform leaf is charged the passes it really takes; a stored bundle's bio strip reads the central
+  directory first and runs paced under an export slot; a map share link names the relation-note cut; a cover-gone
+  rebuild is written once per original;
+- **interviews and research**: the egress index is built in pieces with one segmenter pass a text; a co-author's close
+  leaves a series source question unanswered; the linear-time tests count work instead of timing it;
+- **facts**: a stress test's citation of, and a weak point resting on, a series source are withheld from readers
+  without the series library; blank-filler thread titles are refused;
+- **collaboration**: every name-derived workspace slug is renamed to a neutral one and kept as an alias (A-118);
+- **manuscript**: a buffered draft on offer survives an Accept, a restored version and text typed before the offer;
+- **jobs**: a long or nightly job for a deleted workspace does nothing; a new queue ships in two deploys;
+- **database**: `SourceChunk`'s share CHECK is validated off the exclusive lock, and every SECURITY DEFINER function is
+  held to one shape by a census;
+- **deployment**: the apply lock is visible to an older release's lock code; heartbeat URLs and Sentry DSNs are secret
+  patterns;
+- **the guards**: the CI guard holds every command the lock links and every lock entry's source, and the scripts a
+  step runs; the import graph reads an output extension as its source; the body-read, cross-origin and comments guards
+  reach further (the comments guard's upstream census, `COMMENT_PATH`); the egress index's classification is shared
+  with an integration test that plants every indexed column.
+
 ## Files
 
 | Area | What changed |
@@ -98,6 +134,9 @@ Three themes ran through most groups, each fixed in more than one way:
 | `src/components/manuscript/`, `src/lib/security/html-nesting.ts` | the HTML nesting bound, the scene editor's counts, restores, card and note edits, the draft buffer's comparison |
 | `deploy/`, `.github/workflows/`, `.secret-patterns` | backups with the running release's script, record before roll, the symlink lock, staged mounts, encrypted Mac dumps, the deploy root outside git, pinned actions, new secret patterns |
 | `src/lib/launch/`, `src/lib/legal/`, `tests/guards/`, `tests/unit/ci-workflow.test.ts` | the launch checklist reading what is committed and the env schema, the sub-processor wording, guards that reach the regressions they name |
+| `src/proxy.ts`, `next.config.mjs`, `src/lib/security/csp.ts`, `tests/helpers/upload-routes.ts`, `tests/guards/incoming-request-body-reads.test.ts` | the upload routes outside the proxy, their headers and policy, every other body read refused (decision 10) |
+| `deploy/clamav/clamd.conf`, `deploy/docker-compose.mac.yml`, `deploy/vm-apply/remote.sh` | ClamAV's reload not concurrent on the Mac Mini, staged and bound like every mounted file (decision 9) |
+| `src/lib/workspace/slug-alias.ts`, `prisma/migrations/20261226050000_workspace_slug_alias/` | every workspace slug neutral, the old one kept as an alias |
 
 ## Decisions
 
@@ -113,8 +152,8 @@ The owner's decisions, all of 2026-12-22:
 4. **Web memory.** The web container's limit is raised so the readers fit, and the launch checklist's `web-memory`
    gate must pass on the committed compose files. The DOCX bound stays at least 512 MB heap and 768 MB memory, enough
    for a 150,000-word Word manuscript. The committed figures depart from the decision's on both hosts, because the
-   DOCX floor takes 192 MB more than the budget the decision's figures were sized against, and the owner is asked to
-   confirm both: the VM's web is 2240m (heap 1024) against about 2048m; the Mac Mini's is 2112m (heap 896) against
+   DOCX floor takes 192 MB more than the budget the decision's figures were sized against, and decision 12 confirms
+   both: the VM's web is 2240m (heap 1024) against about 2048m; the Mac Mini's is 2112m (heap 896) against
    about 1952m, its raise of 832 MB taken from the worker (192 MB, to 1088m) and ClamAV (384 MB, to 2176m), 576 MB
    against the decision's about 420 MB, and from 256 MB of the cap that was spare. The Mac compose file and
    `docs/deployment.md` record both.
@@ -127,8 +166,20 @@ The owner's decisions, all of 2026-12-22:
    apply deletes dumps older than 35 days before it keeps the newest three.
 9. **ClamAV on the Mac Mini.** Concurrent database reload is turned off, so the daily reload holds one database
    inside the container's limit. Scanning pauses for about a minute during the reload, and an upload in that minute
-   waits or is refused. At `eb434e03` the mounted configuration is not yet in the compose file; it must be before the
-   next Mac Mini apply.
+   waits or is refused. `deploy/clamav/clamd.conf` (the pinned image's settings and `ConcurrentDatabaseReload no`) is
+   bound read-only into the clamav service on the Mac Mini alone (`f4b88334`).
+10. **Uploads arriving at once.** The upload routes (sources, the manuscript import and its preview, research brief
+   files, the bible bundle and concept-note imports, export covers: every route that reads a large body) are taken out
+   of the proxy's matcher, so Next never copies their bodies before the route runs. Each keeps its own
+   authentication, workspace and admission checks, gets its security headers from `next.config.mjs`, and stamps its
+   own `x-request-id`; the partition test and the security-headers E2E stay complete. A security-middleware change,
+   shipped with a risk assessment and a rollback plan.
+11. **freshclam's `TestDatabases` on the Mac Mini: measure it first.** Before the next Mac Mini apply the operator
+   reads ClamAV's memory peak after a signature update (the command is in `docs/deployment.md`, "Memory"); if it
+   passes the 2176 MB cap, `TestDatabases` is turned off then. No configuration change now.
+12. **The committed memory limits stand**: the VM's web 2240m; the Mac Mini's web 2112m, worker 1088m and ClamAV
+   2176m, larger than decision 4's "about" figures and sized for a 150,000-word Word manuscript. The launch checklist's
+   memory gate passes on both hosts.
 
 The main trade-offs:
 
@@ -145,8 +196,14 @@ The main trade-offs:
 - **Readers in the web process.** Source files are still read in the web process, on worker threads, rather than
   moved to the worker container. Moving them would have changed the upload flow, and every author uploads; the
   readers' memory is held to the container's limit by the admission, the pools and the gate instead.
-- **The guard reads three views.** A decode that could hide a match was replaced by matching over several views of
-  the text, so decoding only adds matches. The cost is up to three passes per rule, each linear.
+- **The guard reads four views.** A decode that could hide a match was replaced by matching over several views of
+  the text, so decoding only adds matches and every match the guard made before A-15 is still made. The cost is up to
+  four passes per rule, each linear.
+- **Upload routes outside the proxy.** Taking them out (decision 10) means the proxy's pre-filter, its read tier and
+  its request id no longer run for them; each route holds only mutations, checks the membership in the database
+  itself (the proxy's gate was only ever a pre-filter), and supplies its own request id. The cost is that a body read
+  any other way than `readBoundedBytes` would hide a new upload route behind the proxy's 3 MiB copy, which is why that
+  read is refused by the type checker everywhere under `src/`.
 - **Purges drain by cursor and time.** A fixed daily batch could leave deleted data past its promised window. Each
   daily run now drains due rows until its time budget is spent, and the next day's run continues from its cursor. A
   backlog larger than one run's budget still takes as many days as it needs; nothing runs again sooner.

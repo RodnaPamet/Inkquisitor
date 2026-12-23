@@ -40,7 +40,8 @@ variable from inside the app, and chose who may: the **OWNERs of one named works
    ```
 
    On the VM the same, with `R=/opt/inkquisitor`, `--profile edge` and without the `docker-compose.mac.yml` file.
-   It prints the id alone; an empty answer means the slug is wrong.
+   It prints the id alone; an empty answer means the slug is wrong. (A workspace made before its slug was renamed to a
+   neutral `workspace-<6 hex>` answers to the new slug, the one its address shows now; the old one is only an alias.)
 3. **Set both variables** in the production env file (`deploy/env/production.env.example` lists them):
    `OPERATOR_WORKSPACE_ID=<the id>` and `GITHUB_OPERATIONS_TOKEN=<the token>`, then apply as usual
    (`docs/deployment.md`).

@@ -231,9 +231,13 @@ to a larger machine.
 downloads, in its own process inside the same container, before it replaces the old one (`TestDatabases`, on in the
 image), and it does so while clamd still holds its engine: the day's peak is clamd's engine and that test load, not
 clamd's engine alone. The image's own `freshclam.conf` says this "uses a lot of RAM" and that a system with limited RAM
-running clamd "may need to set `TestDatabases no`"; whether to is open below. Read the real peak once the release with
-`clamd.conf` runs on the Mac Mini, after a day on which freshclam fetched new signatures (its log says which databases
-it updated): `docker exec inkquisitor-production-clamav-1 cat /sys/fs/cgroup/memory.peak`, in bytes. That figure is the
+running clamd "may need to set `TestDatabases no`". Owner decision 11 (2026-12-22) is to **measure it first**: before
+the next Mac Mini apply, read ClamAV's peak after a day on which freshclam fetched new signatures (its log says which
+databases it updated), and turn the test load off then (`FRESHCLAM_CONF_TestDatabases=no`, or a mounted
+`freshclam.conf`) only if the peak passes the 2176 MB cap; until then nothing is changed. A peak read while the
+concurrent reload is still on (a release before `clamd.conf`) holds that reload too, so it can only overstate what the
+test load needs. The command: `docker exec inkquisitor-production-clamav-1 cat /sys/fs/cgroup/memory.peak`, in bytes
+(read it again once the release with `clamd.conf` has run such a day). That figure is the
 most the container has used since it started, every process in it together: clamd's first load, each of freshclam's
 test loads beside clamd's engine (the one freshclam's first check makes at start-up included) and each daily reload. It
 is therefore the day's real peak, the figure the `TestDatabases` question below needs, and never clamd's reload alone.
@@ -276,8 +280,8 @@ heap and Node's own memory is 2,232 MB on the VM (2240m) and 2,104 MB on the Mac
 `web-memory` gate computes this sum from the compose files and fails if either host stops fitting; the room on the Mac
 Mini came from the worker and ClamAV. Owner decision 4 named about 2048m and 1952m, and about 420 MB from the worker and
 ClamAV; keeping the Word reader's bound, as the same decision required, took 192 MB more, so the figures above are
-larger and the owner is asked to confirm the web's and the worker's. ClamAV's 2176m needs no confirming: owner decision
-9 accepted it, with the reload that fits inside it.
+larger, and owner decision 12 (2026-12-22) confirmed them as they stand: the VM's web 2240m, the Mac Mini's web 2112m,
+worker 1088m and ClamAV 2176m (decision 9 had accepted ClamAV's, with the reload that fits inside it).
 
 **What the web container's budget cannot count, and what it no longer has to** (owner decision 10, 2026-12-22). Under
 `next start`, Next copies the body of every request the proxy runs for that is not a GET, before the proxy or the route
@@ -479,7 +483,9 @@ In order, each step refusing rather than going on:
 7. **Record** the release (`current`, and the one it replaced as `previous`), BEFORE the roll: from here the new
    release's containers may be running, so a failure from now on leaves `current` naming what runs and `previous` the
    release before it, and `ACTION=rollback` returns to that one.
-8. **Roll** every service with `up --wait` (health checks), removing orphans. On the VM a changed Caddyfile is loaded by
+8. **Roll** every service with `up --wait` (health checks), removing orphans. Each container is given its drain
+   before it is stopped (`stop_grace_period`: 20 s for web, 30 s for the worker and the exporter), so a roll can take
+   that long a container. On the VM a changed Caddyfile is loaded by
    a graceful `caddy reload`. On the Mac Mini a changed `clamd.conf` recreates the clamav container after the roll,
    unless the roll already recreated it ("Memory").
 9. **Verify** `/api/readyz` inside the web container, then from outside on the real hostname: through Caddy on the VM,
@@ -596,14 +602,19 @@ or an earlier model is:
    own path, and search sees only what the new revision holds: thinner, never wrong.
 2. **Backfill.** The `embedding-backfill` job (every ten minutes, bounded per tick) embeds every older row of every
    vector source model again under the new revision: questions and source chunks directly, elements, facts and
-   answers through the minutely dispatcher. A workspace is VERIFIED only by a whole pass that found nothing to embed.
+   answers through the minutely dispatcher. A workspace is VERIFIED only by a whole pass that found nothing to embed;
+   a bible element counts only when its vector's content hash matches the element's text as it stands, never by
+   presence alone. TEI is sent batches packed into parts under `TEI_MAX_REQUEST_BYTES`.
    Watch it with the `embeddings` check (or `node dist/embeddings-admin.mjs status` in the web container), which
    prints the revision, how many workspaces are verified, and the vectors per revision.
 3. **Retire** the old revision once that says `READY TO RETIRE`: `ACTION=retire-embeddings CONFIRM=1
    deploy/apply.sh` (`embeddings-admin.mjs retire-others --confirm`; by hand, `retire <old revision> --confirm` names
    one). It is refused until every live workspace is verified; each workspace's deletion is written to its own audit
-   trail (`EMBEDDING_REVISION_RETIRED`, the revisions' short tags and a count). It cannot be undone, so it is its own
-   act, never part of an apply. `embeddings-admin.mjs restart` starts every workspace's backfill again.
+   trail (`EMBEDDING_REVISION_RETIRED`, the revisions' short tags and a count). An old vector goes only where the same
+   key holds one under the new revision, the rest reported and that workspace's backfill started over, with one
+   exception: the old vectors of elements of deleted or sample books (at most `RETIRE_ELSEWHERE_BOOKS_MAX`, 500 books a
+   workspace) go whether covered or not, since only a restore rebuilds them, and restoring a book queues its elements.
+   It cannot be undone, so it is its own act, never part of an apply. `embeddings-admin.mjs restart` starts every workspace's backfill again.
 4. **Calibrate.** The near-duplicate thresholds and the retriever's top-k mean something only for the model that
    embedded them. The `embedding-calibration` check (`node dist/embedding-calibration.mjs` in the web container,
    where TEI is reachable) embeds an original set (paraphrases that must match, near misses that must not, small
@@ -682,16 +693,18 @@ Each has a conservative default in the repository, behind a named constant or a 
 recommendation is what 7.4 would choose. Answered on 2026-12-11 and no longer listed: the Mac Mini's memory (16 GB;
 "Memory"), where it is (Bulgaria, EU; the hosting line names no premises), the pre-migration dump (yes; above) and
 `www` (a Cloudflare redirect rule; "The tunnel"). Answered on 2026-12-22: ClamAV's concurrent signature reload on the
-Mac Mini (off, through a mounted `clamd.conf`; owner decision 9, "Memory"), and bounding the uploads that arrive at
+Mac Mini (off, through a mounted `clamd.conf`; owner decision 9, "Memory"); bounding the uploads that arrive at
 once (the upload routes are outside the proxy, so Next no longer copies their bodies, and every other body it copies is
-held to 3 MiB; owner decision 10, "Memory", which also names the bundle and cover imports, read without an admission).
+held to 3 MiB; owner decision 10, "Memory", which also names the bundle and cover imports, read without an admission);
+freshclam's test load beside clamd's engine on the Mac Mini (measure first: read the peak before the next Mac Mini
+apply and turn `TestDatabases` off then only if it passes 2176 MB, no change until then; owner decision 11, "Memory");
+and the Mac Mini's web and worker caps (the committed figures stand: web 2112m, worker 1088m, ClamAV 2176m, and the
+VM's web 2240m; owner decision 12, "Memory").
 
 | Question | Options | Default now | Recommendation |
 | --- | --- | --- | --- |
 | DAST target | the Mac Mini's production; none until staging exists | none | none against production: a scan writes data; run it against a local stack until there is a staging |
 | VM size (later) | 8 vCPU / 32 GB (both stacks); 4 vCPU / 16 GB with staging stopped when idle | none | 8 vCPU, 32 GB, 160 GB SSD: two projects' limits (14,656 MB each) and Caddy's (256 MB) add to 29,568 MB, about 28.9 GB, leaving about 3 GB for the host |
-| The Mac Mini's web and worker caps (decision 4; ClamAV's 2176m was accepted with decision 9) | the figures decision 4 named (about 1952m for the web, and about 420 MB from the worker and ClamAV together), which do not hold the Word reader's 512 / 768 MB bound; the applied ones | web 2112m, worker 1088m ("Memory") | confirm the applied web and worker figures: the decision's own Word-reader bound needs them |
-| freshclam's test load beside clamd's engine on the Mac Mini | `TestDatabases` on (the image's default: each downloaded database is loaded once in freshclam's own process, in the clamav container, while clamd holds its engine); off, through `FRESHCLAM_CONF_TestDatabases=no` or a mounted `freshclam.conf` (a database that loads badly then reaches clamd untested) | on | read the day's real `memory.peak` after a signature update on the Mac Mini ("Memory"); if it nears 2176m, turn the test load off there |
 | Backup retention (once on) | 14, 35, 90 days off-site | 35 days, which is also the maximum `backup.sh` accepts | 35 (decided, D47): the privacy policy names it |
 | Off-site storage (once on) | any S3-compatible provider in the EU | none named; `BACKUP_REMOTE` is the operator's | an EU provider different from the host's, with object lock or versioning on the bucket |
 | The query-embedding latency budget | `EMBED_QUERY_P95_BUDGET_MS` | 300 ms | keep, and revisit once the calibration report has a real p95 from the Mac Mini |

@@ -48,6 +48,13 @@ processes the kernel killed in it (`oom_kill`, above 0 since the container start
 names the process in an "Out of memory: Killed process" line. A freshclam killed the same way leaves scanning on but
 stops the signature updates (its log ends); the same restart brings it back.
 
+**The worker's health check sees its short jobs only.** The worker process runs three job workers, each on a Redis
+connection of its own: the main one (every short job), the long one (reading a source, a research run, a stress test)
+and the nightly one (the continuity check and the draft reading). Only the main one refreshes the heartbeat the
+container's health check reads (`dist/worker-healthcheck.mjs`), so a healthy worker container proves the short queue
+drains and says nothing of the other two: a long or nightly queue that stops moving is seen as rows that end
+CLAIM_EXPIRED (a source, a research run, a stress test) or a night's run still queued, never as an unhealthy container.
+
 ## The uptime provider
 
 D47 names a hosted free tier: **Better Stack** (Uptime) or **UptimeRobot**. Either provides HTTP monitors, heartbeat

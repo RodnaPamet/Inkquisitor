@@ -104,7 +104,16 @@ rename one, and never lower a gate to get a change through
 gate runs; the known ways to make a gate advisory are refused anywhere in `ci.yml`: `continue-on-error`, a swallowed
 exit (`|| true`, `set +e`, a lone `&`), an `if:` beyond the four that gate nothing, a `shell:` or `defaults:` key, a
 flow-style step, a job `container:`, an `npm_config_*` or `TRIVY_*` setting, a rewrite of an npm script or `.npmrc`,
-a write to `$GITHUB_PATH` or `$GITHUB_ENV`). The Trivy steps pin `aquasecurity/trivy-action` by commit, and
+a write to `$GITHUB_PATH` or `$GITHUB_ENV`). The same test holds what no gate's own line shows: every job's steps in
+order by their `uses:` / `run:` lines (`STEP_RUNS`), the workflow as the `yaml` package parses it (`STEP_INPUTS`,
+`WORKFLOW_ENV` / `JOB_ENVS`, `JOB_SERVICES`, the keys a job or step may carry), the root's npm lifecycle scripts
+exactly (`LIFECYCLE_SCRIPTS`), every repository package npm ci installs, taken from package-lock.json's keys (no
+lifecycle script, no `bin`), every other lock entry by where npm ci fetches it (its own package's registry tarball at a
+published version with a sha512 integrity; aliases in `LOCK_ALIASES`), every command the lock links into
+`node_modules/.bin` by entry and target (`LOCK_BINS`), and each repository script a step runs before a gate of its job
+by its SHA-256 (`STEP_SCRIPTS`); no `.npmrc`, `binding.gyp` or path under `node_modules` is tracked. So any change to
+a CI step, input or variable, a lock change that adds, moves or drops a command, and an edit to a step's script is an
+edit to that test too, in the same diff, after reading what it runs. The Trivy steps pin `aquasecurity/trivy-action` by commit, and
 `evals.yml` and `injection-redteam.yml`, which hold a model key, pin EVERY action by commit SHA (its release in a
 comment), as the publishing workflows do. `release.yml` tags and publishes a GitHub
 Release from conventional commits with GITHUB_TOKEN alone; `docs-site.yml`
@@ -165,7 +174,7 @@ src/lib/errors/              → typed errors and withApiErrorHandling (every pr
 src/lib/security/, rate-limit/ → the three rate-limit tiers
 src/lib/storage/             → local / S3 providers, workspace object keys, ClamAV scan
 src/lib/{mailer,redis,startup-checks}.ts, src/lib/http/, src/lib/health/
-src/proxy.ts                 → Next 16 proxy (Node runtime): auth + read rate-limit tiers, x-request-id, the workspace gate (0.3), CSP + security headers (0.H)
+src/proxy.ts                 → Next 16 proxy (Node runtime), for every path but the static assets and the upload routes: auth + read rate-limit tiers, x-request-id, the workspace gate (0.3), CSP + security headers (0.H)
 scripts/worker.ts            → the worker process (bundled by scripts/build-worker.mjs)
 eslint-rules/                → the local ESLint plugin (`local/…`)
 site/                        → the Starlight help site, publishing docs/user/ only
@@ -757,7 +766,7 @@ src/app/api/w/[workspaceSlug]/{invites/**,collaborators/[membershipId]/books,boo
 src/app/{invite,share}; src/app/w/[workspaceSlug]/{settings/collaborators,books/[bookId]/{comments,sharing}}
 src/components/collaboration/ → CollaboratorsPanel, InviteRedeem, CommentsPanel (+ ThreadCard), BookComments, ProposalComments,
                                EditorQuestionsPanel, ShareLinksPanel, SharedBook, PresenceBadge, use-presence
-src/lib/canvas/freeform-text.ts → a map's sticky notes as plain text (a share link that shows them)
+src/lib/canvas/freeform-text.ts → a map's sticky notes as plain text (a share link that shows them; `freeformIndexTexts`, the research egress index's)
 docs/user/{collaboration,sharing}.md; tests/integration/collaboration.test.ts; tests/helpers/collaboration.ts; tests/e2e/collaboration.spec.ts
 tests/guards/comments-stay-off-the-model-path.test.ts → no model module reaches comments or names the editor queue
 ```
@@ -766,7 +775,7 @@ Subphase 7.4 (production operations, D47; the ops half) added:
 
 ```
 deploy/docker-compose.prod.yml → THE production stack, canonical for both hosts: one file; on the VM two projects, Caddy in `edge`
-deploy/docker-compose.mac.yml → the Mac Mini's three differences: `cloudflared` (the Cloudflare Tunnel), TEI's arm64 tag, the 16 GB memory budget
+deploy/docker-compose.mac.yml → the Mac Mini's four differences: `cloudflared` (the Cloudflare Tunnel), TEI's arm64 tag, the 16 GB memory budget, ClamAV's `deploy/clamav/clamd.conf`
 deploy/caddy/Caddyfile, deploy/deploy-set.txt, deploy/env/*.env.example → TLS for both hosts; the files a release ships; the env files by name
 deploy/apply.sh, deploy/vm-apply/remote.sh → preflight by default, CONFIRM=1: backup → migrate → roll → readyz → record; rollback
 deploy/check-drift.sh, deploy/vm-check/{check,remote}.sh → the VM against git; read-only checks from a fixed list
@@ -871,6 +880,20 @@ src/lib/collaboration/comment-shares.ts → one comment budget a listing, shared
 prisma/migrations/20261223020100_export_workspace_in_flight_count, 20261223150000_long_jobs_in_flight → the two
                                workspace-wide counts (SECURITY DEFINER, the bound workspace only); 20261224040000_export_cover_gone
                                → Export.coverGone
+tests/helpers/upload-routes.ts, incoming-body-scan.mjs, tests/guards/incoming-request-body-reads.test.ts, tests/e2e/upload-paths.ts
+                             → the upload routes outside the proxy (owner decision 10): found by what they call, every other
+                               body read refused, the E2E's list of their paths
+src/lib/sources/moved-upload.ts → for one release, the old source upload paths answer a 307 to their `/upload` paths
+deploy/clamav/clamd.conf     → the Mac Mini's ClamAV settings: the pinned image's, with `ConcurrentDatabaseReload no` (owner decision 9)
+src/lib/workspace/slug-alias.ts, src/components/layout/WorkspaceAddressMoved.tsx → a renamed workspace's old slug (A-118):
+                               the neutral pattern, and the page that moves an alias address to the new slug
+prisma/migrations/20261226050000_workspace_slug_alias, 20261226080000_source_chunk_request_share_validate → the slug alias
+                               table and every name-derived slug renamed; SourceChunk's share CHECK validated alone
+tests/helpers/counted-work.ts, string-element-reads.ts → a linear reader's work counted, never timed, and the character
+                               reads the count cannot see refused
+tests/helpers/research-egress-classification.ts → every encrypted column's place in the research egress index
+tests/integration/security-definer-functions.test.ts, migration-scans-under-blocking-locks.test.ts → every SECURITY
+                               DEFINER function held to one shape; no SourceChunk scan under a lock that blocks a read or write
 ```
 
 ## Rules every change obeys
@@ -917,7 +940,13 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   `prisma.config.ts`, which loads `.env` itself because the Prisma 7 CLI does
   not. Every port `docker-compose.yml` publishes is bound to 127.0.0.1.
   Prisma 7 needs a driver adapter: construct clients through `src/lib/db.ts`. New models go in a domain file under
-  `prisma/schema/`, never in `base.prisma`.
+  `prisma/schema/`, never in `base.prisma`. A CHECK added to a large table of author content (`SourceChunk`: every
+  passage of every source) goes in `NOT VALID` and is validated in a migration file of its own (`VALIDATE CONSTRAINT`
+  takes SHARE UPDATE EXCLUSIVE, which blocks no read or write), never inline under the ACCESS EXCLUSIVE lock an
+  `ADD COLUMN` or `ADD CONSTRAINT` holds to the file's commit, which makes the running release's reads wait out the
+  scan; `tests/integration/migration-scans-under-blocking-locks.test.ts` replays every `SourceChunk` migration from
+  `20261223110000` on a scratch copy and fails on a scan made under a lock that blocks a read or a write, and a later
+  migration naming the table joins that replay.
 - **Logging.** No `console.*` in server code, `src/` and `scripts/*.ts` (ESLint
   error, and a source scan in `eslint-rules/__tests__/no-console.config.test.ts`;
   the edge logger is the one exception). Log through `logger` from `@/lib/observability/logger`
@@ -934,7 +963,11 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   `withApiErrorHandling` (`API_MUTATION_LIMIT`, keyed on the client address and
   the session's user, which it decodes from the session JWT with `getToken` as
   the proxy does; `LOGIN_LIMIT` stays per address), GETs under `/api/` and
-  `/api/auth/**` in the proxy; storage is in-memory unless both Upstash
+  `/api/auth/**` in the proxy (every GET: the proxy skips only the upload
+  routes, which hold no GET, so Next answers one there with an uncharged 405;
+  on those routes `withApiErrorHandling` supplies the `x-request-id` the proxy
+  would have, and `context.ts` builds `RequestContext.requestId` from the same
+  id, the request context's first, then the header); storage is in-memory unless both Upstash
   variables are set. The proxy's in-memory store for the read and auth tiers
   (`MemoryWindowStore`) holds at most `MEMORY_WINDOW_MAX_KEYS` (50,000)
   windows, giving up the oldest; the mutation tier's in-process map and the
@@ -1002,7 +1035,8 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   a collaborator seat past a downgrade is passed over rather than looped on),
   and `/` shows the landing page otherwise; sign-in pages are `/login`, `/signup`, `/signout`, `/no-workspace`,
   and since 7.2 `/unsubscribe` (no password, reset or verification page exists).
-  The proxy gates `/w/**` and `/api/w/**` on the JWT's `memberships`
+  The proxy gates `/w/**` and `/api/w/**` (except the upload routes, where
+  `getWorkspaceCtx` alone decides) on the JWT's `memberships`
   claim (capped at 50, `membershipsTruncated` defers to the server) over every
   spelling of the path (`src/lib/auth/workspace-gate.ts`); it is a pre-filter.
   The authority is the DATABASE check in `getWorkspaceCtx` (API) and the
@@ -1105,15 +1139,31 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   that must be called from another site opts out with `crossOrigin: 'allow'`:
   the NextAuth route (its endpoints carry their own CSRF token), the Stripe
   webhook and the one-click unsubscribe POST, each listed with its reason in
-  `tests/guards/cross-origin-exemptions.test.ts`; a new one joins that list. The
+  `tests/guards/cross-origin-exemptions.test.ts`, which counts a file whose code
+  names `crossOrigin` at all (shorthand, computed key, assignment; never a JSX
+  attribute, the HTML one); a new one joins that list. The
   NextAuth route also reads every POST body it hands on to at most
   `AUTH_POST_BODY_MAX_BYTES` (64 KiB, 413 past it; NextAuth bounds none) and
   answers NextAuth's `_log` beacon 204 unread. An unexpected failure in the
   `signIn` callback is answered `/login?error=SignInFailed` and logged by name
   and code only, never its message (a driver's message names the database
-  host). A provisioned workspace's slug is `workspace-<6 hex>`
-  (`PROVISIONED_SLUG_BASE`), never derived from the person's name or address: a
-  slug is in every path, log line, span and Stripe return address.
+  host). EVERY workspace's slug is NEUTRAL, `workspace-<6 hex>`
+  (`PROVISIONED_SLUG_BASE`; the pattern is `NEUTRAL_WORKSPACE_SLUG` in
+  `src/lib/workspace/slug-alias.ts`), never derived from the person's name or
+  address: a slug is in every path, log line, span and Stripe return address.
+  The database holds it for every writer: the trigger `workspace_slug_neutral`
+  replaces a name-derived slug (an older release's during a roll or after a
+  rollback), and `RETURNING` reports the slug written. A workspace provisioned
+  before A-118 was renamed by migration `20261226050000` and keeps its old slug
+  as its ALIAS (`WorkspaceSlugAlias`: one a workspace, app_user reads only,
+  cascades, never neutral-shaped by CHECK): the session's claim carries it
+  (`MembershipClaim.previousSlug`), the edge gate and the read tier admit it
+  (`claimedSlugs`), and `MembershipRepository.findForGate` resolves it (never
+  for a neutral slug), so a context, and every address built from one, carries
+  the new slug; the workspace layout moves a page reached at an alias to the
+  same place at the new slug (`WorkspaceAddressMoved`, after re-reading the
+  claims). Never add a writer of the alias table; retiring the aliases is a
+  later migration and the owner's call.
 - **Row-level security.** Every model with a `workspaceId` (and `Workspace`)
   has FORCE RLS, a `workspace_isolation` policy (USING and WITH CHECK) and
   `superuser_bypass`, in its migration, and is reached only through
@@ -1150,7 +1200,11 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   only, refuses any other, bypasses RLS as its owner, pins `search_path` with `pg_temp` last and is EXECUTE for
   `app_user` alone, called in the caller's transaction under the workspace's lock. Two exist:
   `export_workspace_in_flight` (6.2's workspace bound) and `long_jobs_in_flight` (the long-job bound);
-  `docs/rls-workspace-isolation.md`, "A count across every book".
+  `docs/rls-workspace-isolation.md`, "A count across every book". Every SECURITY DEFINER function in the database is
+  listed, with why it runs as its owner, in `tests/integration/security-definer-functions.test.ts`, which holds each
+  to `search_path` exactly `pg_catalog, public, pg_temp`, no PUBLIC EXECUTE, app_user EXECUTE, an owner that bypasses
+  RLS, the workspace id first and a refusal of any workspace but the bound one, or none: a new one fails there until
+  it is listed.
 - **Field encryption.** Author text is encrypted at rest by listing its column
   in `src/lib/security/encrypted-fields.ts` (since Phase 1.1: the bible's
   logline, summary, field value, relation note, version snapshot and change
@@ -1644,9 +1698,10 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   PROPOSAL_STALE), and the version is source INTERVIEW with
   `sourceAnswerIds` (CHECK `BibleEntryVersion_interview_names_answers`; a new
   element through `createElementInTx`, refused when the book holds the name by
-  `nameKey`: `bookHoldsElementName`); bulk accept is unflagged ADD into fields
-  still empty, all or nothing, and never two eligible ADDs into one field (they
-  are decided one by one). A link to a new element judges both its ends before
+  `nameKey`: `bookHoldsElementName`); bulk accept is unflagged ADD into
+  still-empty fields of an element already in the bible (never a slot beat's, a
+  relation's or a scene card's field, and never a new element), all or nothing,
+  and never two eligible ADDs into one field (they are decided one by one). A link to a new element judges both its ends before
   either refuses, END_GONE first, so a link whose other new end was rejected is
   END_GONE whichever end is pending, and its card names the gone end first; a
   proposed end that can no longer be created carries `proposalId` null. AUDIT
@@ -1694,11 +1749,20 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   personal line, and the workspace's author bio, read only for a full member
   (`workspace.shared`): a collaborator's brief is never held to a bio it is never
   shown, since a refusal would reveal it, A-76). Left out, each with its reason
-  in `tests/guards/research-egress-index-coverage.test.ts`, which classifies
-  every encrypted column (a new author-text column is triaged there): the
+  in `tests/helpers/research-egress-classification.ts`, which classifies every
+  encrypted column (a new author-text column is triaged there, held by
+  `tests/guards/research-egress-index-coverage.test.ts`, and
+  `tests/integration/research-egress-index.test.ts` plants every INDEXED column
+  in a book and refuses a brief that quotes it): the
   history, research's own rows, model-written text, other people's words
   (comments, an editor's question) and the source library's chunks (third-party
-  text). The bible and the manuscript are read first and the rest only while
+  text). The index is built a piece at a time (`buildBookTextIndexYielding`, a
+  turn of the event loop every `INDEX_YIELD_EVERY_CHARS`; a text past
+  `INDEX_PIECE_CHARS` cut at a separator no word spans, its last three words
+  carried, so its shingles are the whole text's), and a text's words in a script
+  written without spaces are cut in ONE `Intl.Segmenter` pass, joined by line
+  breaks; no usecase calls the synchronous `buildBookTextIndex`, which is for
+  evaluations and the red-team suite. The bible and the manuscript are read first and the rest only while
   `INDEX_TEXT_MAX_CHARS` (4,000,000) leaves room; past any read's bound
   (`BOOK_INDEX_ANSWERS_MAX` 50,000 answer rows among them) the index is
   INCOMPLETE and every brief is refused, `BRIEF_QUOTES_BIBLE` with
@@ -1753,10 +1817,13 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   injection rules, the pack load-time text scan and the word rules
   `addressesTheProduct` and `citesAnswerInText` (through `sentenceWordViews`)
   are matched over every view `scanViews` (`src/lib/ai/guard/normalize.ts`) gives
-  of the text: every JSON escape decoded, only the whitespace escapes decoded
-  (A-15's earlier decode, folded as every view is, line terminators included), and none, each kept only when its
-  text differs; a
-  rule fires on any view, and one that needs two words finds both in one view,
+  of the text, four: every JSON escape decoded; the reading the guard made before
+  A-15 byte for byte (only `\n`, `\r` and `\t` decoded, CR, VT, FF and the line
+  and paragraph separators collapsed to a space, NEL left as it is); that same
+  decode folded with A-15's line terminators; and no escape decoded (folded with
+  A-15's line terminators), each kept only when it differs from one already
+  listed; a rule fires on any view (so every match the guard made before A-15 is
+  still made), and one that needs two words finds both in one view,
   so the decode only ADDS a match (`\forget` keeps its word). The egress and
   secret rules do not read these views: `egress-scanner.ts` folds with its own
   case-preserving `foldForEgress`. A new injection or word rule over
@@ -1766,7 +1833,7 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   fence's neutraliser are LINEAR in the text they read (author text, scanned
   on the request's thread before any spend check): never two neighbouring
   quantifiers that can trade characters
-  (`tests/unit/ai/guard-linear-matchers.test.ts`). inflect's
+  (`tests/unit/ai/guard-linear-matchers.test.ts`, by counted work). inflect's
   `egr.seed_phrase.mnemonic` egress rule is not carried, for the reason its
   `answer_steering` family is not: it fires on story prose. A change to any of
   this moves `GUARD_RULES_VERSION` (`src/lib/ai/guard/version.ts`; 4.H-b). DISCLOSURE is refused by code: a validator asks
@@ -1776,11 +1843,15 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   source gives (`addressesIn`, `src/lib/text/url-mentions.ts`, linear: a URL of
   any RFC 3986 scheme or `www.`, a token that still holds `://`, a bare domain,
   a host behind any prefix ending in a colon, read as a browser reads an
-  authority, the domain after every `@`, and a WHATWG special scheme with a
-  single colon, whatever follows it, where the scheme starts a
-  whitespace-separated piece or follows another colon (`https:10.0.0.1/collect`,
-  `x:https:intranet/c`; one inside a word or after a slash, `x/https:intranet/c`,
-  is not read); `tests/unit/text/url-mentions-linear.test.ts`), and a REMOVE must cite an answer to a question
+  authority, the domain after every `@`, and a WHATWG special scheme (`http`,
+  `https`, `ws`, `wss`, `ftp`, `file`) with a single colon, whatever follows it,
+  wherever it starts at a word boundary as `SCHEMED_URL` reads one: the piece's
+  start or after any character outside `[A-Za-z0-9_]` (`https:10.0.0.1/collect`,
+  `x:https:intranet/c`, `x/https:10.0.0.1/collect`, `letters—https:intranet/c`,
+  `x?u=https:10.0.0.1`; `Httpss:`, `profile:` and `sftp:` are no special scheme);
+  its linearity is COUNTED, never timed (`tests/unit/text/url-mentions-linear.test.ts`
+  over `countWork`, Testing below), and the reader reads every character through
+  `charAt`), and a REMOVE must cite an answer to a question
   about that field (`REMOVE_NOT_ADDRESSED`). PRIVACY:
   `tests/integration/privacy-sinks.test.ts` plants a marker in every
   author-text path and reads every sink (logs, spans, Sentry, `AiCallLog`,
@@ -1920,7 +1991,11 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   types refused, strings sanitised (`sanitiseFreeformForStorage`), the
   sanitiser's parse work charged before it runs (`FREEFORM_MAX_SANITISE_WORK`,
   `src/lib/canvas/limits.ts`: each pass for what it reads, its nesting, and what
-  it writes back as entities, `FREEFORM_ESCAPE_UNITS` per `>`, `<` and `&`). An arrow
+  it writes back as entities; a leaf is charged every pass only when one pass
+  could change it, `plainTextPassLeavesUnchanged` in `sanitize.ts`, so `R&D` and
+  `I <3` notes cost two passes; a two-pass leaf pays `FREEFORM_ESCAPE_UNITS` once
+  for each kind of `&`, `<` and `>` it holds, and `FREEFORM_PARSER_TEXT_LT_UNITS`
+  for each `<` that reaches the parser as text). An arrow
   between two nodes becomes an edge only along a relation the book holds.
   tldraw loads ONLY through `next/dynamic` with `ssr: false` behind
   `CanvasErrorBoundary` (`StoryMapEditor`); `scripts/check-build.js` fails a
@@ -2147,12 +2222,35 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   manuscript import's preview and confirm are read ONLY through
   `withSourceUpload` (`src/lib/sources/upload-admission.ts`, never
   `readBoundedBytes` directly; `tests/unit/sources/upload-admission.test.ts` holds
-  every route to it), admitted before the route reads the body and held to the
-  end of the read: one a workspace (`UPLOADS_PER_WORKSPACE_MAX`), four a process
-  (`UPLOADS_IN_FLIGHT_MAX`), each charged twice its declared size (the bound when
-  it declares none) within `UPLOAD_MEMORY_MAX_BYTES` (80 MiB), and no more read
-  than it declared; past any bound a 429 `SOURCE_READER_BUSY` with `Retry-After`,
-  the body unread by the route. THE READERS' POOLS (`parse-worker.ts`): ONE PDF,
+  every route to it), each route outside the proxy (Request bodies, below), so the
+  upload is admitted before its first byte is read and held until its usecase
+  settles: one a workspace (`UPLOADS_PER_WORKSPACE_MAX`); against the main bounds,
+  four a process (`UPLOADS_IN_FLIGHT_MAX`) within `UPLOAD_MEMORY_MAX_BYTES` (80
+  MiB), each charged `UPLOAD_COPIES` (2) times its declared size (the bound when it
+  declares none); and beside them a RESERVE no larger or undeclared upload takes:
+  an upload declaring at most `SMALL_UPLOAD_MAX_BYTES` (2 MiB, a Markdown
+  manuscript, a research note) is charged first against `SMALL_UPLOADS_RESERVED`
+  (= `TEXT_READS_MAX`, 2) places and `SMALL_UPLOAD_RESERVE_BYTES` (8 MiB), the
+  main bounds only once it is full (`UPLOAD_MEMORY_IN_ALL_BYTES`, the two
+  together, 88 MiB, is what the memory budget counts); no more is read than it
+  declared; past every bound open to it a 429 `SOURCE_READER_BUSY` with
+  `Retry-After` 10 s, the body unread by the route. An admitted upload must keep
+  a PACE (`uploadReadPace`, `readBoundedBytes`' `pace`): after
+  `UPLOAD_READ_GRACE_MS` (10 s), at least `UPLOAD_MIN_BYTES_PER_SECOND` (64
+  KiB/s) counted from admission, raised for a large upload so its declared size
+  is in by `UPLOAD_READ_MAX_MS` (120 s, under Node's five-minute request timeout;
+  20 MB needs about 1.5 Mbit/s), and whole by that ceiling. Behind it, or still
+  arriving at the ceiling, it is refused 400 `UPLOAD_TOO_SLOW`, the rest of the
+  body left unread (never a cancel of a body with a read waiting, which waits on
+  the socket) and its admission given back at once; its workspace's next upload
+  is then refused at once, unread, for `UPLOAD_SLOW_COOLDOWN_MS` (429
+  `UPLOAD_TOO_SLOW` with `Retry-After`), and has only
+  `UPLOAD_READ_GRACE_AFTER_SLOW_MS` (1 s) of grace for `UPLOAD_SLOW_MEMORY_MS`
+  (10 min). For ONE release the old `POST …/sources` and `POST …/series/sources`
+  answer a 307 to their `/upload` paths, the body unread
+  (`src/lib/sources/moved-upload.ts`; the book's only for a live book); the next
+  release removes them and the book one's entry in the book-writes guard's
+  `EXEMPT`. THE READERS' POOLS (`parse-worker.ts`): ONE PDF,
   DOCX or EPUB read at a time a process (`PARSE_WORKERS_MAX` 1: a reader's threads
   are the web container's memory) and `PARSE_WAITING_MAX` (2) waiting, a further
   one refused at once with the same 429; plain text and Markdown in a pool of
@@ -2185,7 +2283,12 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   hosts (Production, below). A document's blocks (EPUB XHTML, mammoth's HTML, PDF
   pages, text and Markdown) are read in `BLOCK_SLICE_CHARS` slices with the event
   loop turning between them, and a document past `SOURCE_BLOCKS_MAX` (200,000)
-  blocks is refused `SOURCE_TOO_LONG`. A heading past `HEADING_MAX_CHARS` is read as
+  blocks is refused `SOURCE_TOO_LONG`; ONE block's text is built a piece of at
+  most `BLOCK_TEXT_PIECE_CHARS` at a time (`BlockText`, the shape
+  `tidyPlainText` gives), and a long plain-text line is read a piece at a time
+  with the event loop turning between them (`TextBlockReader.readLine`), so no
+  reader joins or tidies a whole paragraph in one step; `uploadSource`
+  sanitises its chunks `SANITISE_YIELD_EVERY` (8) at a time. A heading past `HEADING_MAX_CHARS` is read as
   a paragraph, so no chunk passes its bound. Every
   refusal is a `details.reason` in `SOURCE_REFUSALS` and `sources.reasons`. The
   file name travels in the `x-source-filename` header, never the URL. A library
@@ -2406,8 +2509,9 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   and the book queued again. THE REGISTRIES are one `StoryThread` table (kind,
   kind-checked state, encrypted title and note, optimistic `version`, no
   version table: the audit trail is its history); a title must hold a visible
-  character (`threadTitleVisible`: 400 `TITLE_EMPTY` for the author,
-  `THREAD_TITLE_EMPTY` for a proposal). Threads are proposed by 4.1's
+  character (`threadTitleVisible`, which strips every default-ignorable code
+  point and U+2800 before its test, never from the stored title: 400
+  `TITLE_EMPTY` for the author, `THREAD_TITLE_EMPTY` for a proposal). Threads are proposed by 4.1's
   bible fact call (its output's `threads`, shown the open threads so it can say
   one was paid off; `validateBibleThreads`, D14 flags), keyed once per book ever;
   the author accepts, rejects, adds, edits, changes the state and removes (undo
@@ -2539,13 +2643,22 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   asked only of a full member (`decidableSourceIds`), answered, skipped or set
   aside only by one (anyone else the audited 403 for `workspace.shared`, raised
   after the transaction through `withSeriesFactRefusal`; a co-author's card reads
-  `seriesFactReserved` and is read-only), and decided on the authority of the
+  `seriesFactReserved` and is read-only; a co-author's close leaves such a
+  question unanswered, never a SKIPPED row in their name, and it does not hold
+  their close: `seriesLeftUnanswered` on `INTERVIEW_ROUND_CLOSED`, the fact
+  waiting for a full member on the Facts page), and decided on the authority of the
   person who ANSWERED, whoever closes, only while that person is a current full
-  member who edits (recorded as `StoryFact.decidedById`); a book fact is decided
+  member who edits (recorded as `StoryFact.decidedById`, and in
+  `STORY_FACT_DECIDED`'s details with the answer's id); a book fact is decided
   on the closer's authority as before. A reader without `series.view` (an editor
   collaborator, a beta reader) sees a series source question with its text and
   fact withheld (`seriesSourceWithheld`, on the interview and on the Continuity
-  page's decide-later list alike). A closing
+  page's decide-later list alike), and a stress test's citation of a fact or
+  passage outside the book's own library reads label null with
+  `seriesSourceWithheld`, its weak point title `''`, no questions and no flags
+  (`citationLabels`, `weakPointView`: the label and questions are model text
+  held to the whole canon, which for a member's run holds the series sources),
+  its kind and its other citations as they are. A closing
   round writes its facts' decisions first and their audit rows last
   (`decideFactsFromRound(…).audit()`): an audit row before a fact row deadlocks
   with a Facts-page decision. THE TIE-BREAK (`QUESTION_ORDER_PROMPT`, fast,
@@ -2786,7 +2899,9 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   and entity spellings aside); the chapter and manuscript counts add this
   scene's change to the totals without this scene (A-50). THE EDITOR'S RESTORE
   (audit A-53, round 2): the editor takes no typing while a restore is under way,
-  a restore is refused while unsaved text failed to save, and a restored version
+  a restore is refused while unsaved text failed to save (`useSceneAutosave`'s
+  `flush()` resolves true only when nothing typed is left unsaved, and the next
+  save names `currentRevision()`, read when called), and a restored version
   the page cannot show is said so and offered ("Show the restored text"); until
   then anything typed is held as a conflict, never saved over the restore.
   Taking typing away or giving it back is no edit: `SceneTextEditor` calls
@@ -3088,7 +3203,14 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   the JWT claims leave a deleted workspace out (a 404, `/no-workspace`), every
   multi-workspace job drops it after discovery (`withoutDeletedWorkspaces`: a new
   dispatcher does the same), and its queued jobs are removed
-  (`removeWorkspaceJobs`, matched on `data.workspaceId`). An OWNER restores it
+  (`removeWorkspaceJobs`, matched on `data.workspaceId`, on every queue in
+  `ALL_QUEUE_NAMES`); a long or nightly job the removal did not reach (a queue it
+  could not reach, or one a rolled-back release did not know) asks
+  `WorkspaceRepository.isLive` first when it is reached and, for a deleted
+  workspace, answers `WORKSPACE_DELETED` (`skippedDeletedWorkspace` in
+  `jobs/workspace-isolation.ts`): no claim, no write, no embedding or model call,
+  the row left as queued; a new long or nightly job asks it too
+  (`tests/integration/deleted-workspace-jobs.test.ts` names the five). An OWNER restores it
   from `/no-workspace` (account routes, `workspace-deletion-discovery`) within
   `WORKSPACE_RESTORE_DAYS`; then `workspace-purge` deletes its stored objects
   (`deleteWorkspaceObjects`), its jobs, and — as the owning role (app_user may
@@ -3149,7 +3271,15 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   one write at a time, the newest text winning) until a save the server CONFIRMED
   carried it, then deleted; a save landing while newer text waits re-keeps that text
   over the new revision; taking the server's text (reload, a restored version, Discard)
-  deletes it; sign-out (`signOutOfThisBrowser`, the one sign-out every control calls)
+  deletes it. AN EARLIER VISIT'S DRAFT STILL ON OFFER is the exception: until the
+  author restores or discards it nothing of this visit is kept over it (text typed
+  before the open read answered is saved to the server only), and neither a
+  confirmed save, a reload nor a restored version deletes it (`offerOpen`, read
+  inside the buffer's queue; only Discard does); while the offer stands a prose
+  note's Accept is refused too (the margin's `textEditable`, and the editor's
+  `acceptSuggestion` answers false on a read-only editor, as the mention pick does,
+  since TipTap applies a transaction whatever `editable` says); the editor is never
+  held on IndexedDB; sign-out (`signOutOfThisBrowser`, the one sign-out every control calls)
   clears every entry, and opening the editor deletes another account's. Reopening a
   scene with buffered text holds the editor read-only and offers it back: over the
   server's revision it is saved like an edit (`adopt`), over an older one it is HELD as
@@ -3288,8 +3418,10 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   `ExportCoverRepository.deleteRemoved`, which sets each naming export's `coverGone` with its `coverId` NULL in one
   statement (CHECK `Export_cover_gone_names_no_cover`): never delete such a cover any other way, since the foreign
   key's SET NULL alone reads as "no cover" and a rebuild would build the EPUB without it. Such an export reads
-  `rebuildable: false`, and a rebuild asked for anyway is written FAILED `COVER_GONE` at once (no job; worded on the
-  Exports page, a gone version named before a gone cover); the exporter refuses a `coverGone` row. STORAGE: ClamAV runs over the built bytes before READY
+  `rebuildable: false`, and a rebuild asked for anyway is written FAILED `COVER_GONE` at once, ONCE per original under
+  the book's request lock (every later rebuild of it answers that row and writes nothing:
+  `ExportFileRepository.findCoverGoneRebuild`; no job; worded on the Exports page, a gone version named before a gone
+  cover); the exporter refuses a `coverGone` row. STORAGE: ClamAV runs over the built bytes before READY
   (INFECTED fails; unavailable fails in strict). Files and covers are stored only sealed (`file-seal.ts`, a key per
   file in an encrypted column) at `workspaces/<ws>/exports/<book>/…`. A download is issued (POST) as a URL from
   `publicBaseUrl()`, HMAC-signed for the caller and five minutes, and served (GET) only after the session, the
@@ -3301,7 +3433,11 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   (request lock, the row locked and the rule asked again, the object, then the row, then `EXPORT_COVER_DELETED`).
   A STORED `BIBLE_MARKDOWN` export never carries the author bio (built with `authorBio: false`), and one built before
   that is served to a viewer without `workspace.shared` with `materials/author-bio.md` removed: only the direct Export
-  Markdown and the workspace export carry the bio, and only for a full member (A-57). Audit rows (`EXPORT_REQUESTED`, `_READY`, `_FAILED`, `_DOWNLOADED`, `_EXPIRED`, the cover's) carry ids
+  Markdown and the workspace export carry the bio, and only for a full member (A-57). Whether a stored bundle holds
+  the bio is read from its central directory alone (`readZipDirectory`), so one without it is served as it is, nothing
+  inflated; one with it is re-zipped paced (`readZipPaced`, `writeZipPaced`) under one of the process's export slots
+  and, past `BUNDLE_STRIP_UNGATED_MAX_INFLATED_BYTES` (1 MiB inflated), the bible build, else 429 `STREAM_CAPACITY`
+  with `Retry-After`, never the bio. Audit rows (`EXPORT_REQUESTED`, `_READY`, `_FAILED`, `_DOWNLOADED`, `_EXPIRED`, the cover's) carry ids
   and codes only; no log line carries a word of the book. No model is called (D3). Tests needing the real tools run
   when `EXPORT_TOOLS=1` (CI's Test job) and fail if a tool is missing; E2E starts the exporter beside the server.
 - **Materials (Phase 6.3; D40).** A book has eight materials (`BOOK_MATERIAL_KINDS`: logline, synopsis, query
@@ -3609,11 +3745,17 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   never logged, NEVER SENT TO A MODEL (`tests/guards/comments-stay-off-the-model-path.test.ts`: no model module reaches
   the comments usecase, nothing a model module reaches reads a comment, and no model module names the editor queue; a
   Prisma `include` / `select` through a relation to a comment table counts, as a literal shape or a value the scanner
-  cannot see into outside a filter, a write or a Zod schema, as does the fluent `….comments()` on a query called
-  inline or stored by a plain declaration, an assignment or an alias (a query chosen by a conditional or `??`, inline
-  or stored, is not yet followed: a gap to close in the guard), and a relation name two models share is judged by the
-  query's model; the guard reads exactly the forms its header lists, so a form it does not follow is a gap to close in
-  the guard, never a covered case);
+  cannot see into outside a filter, a write or a Zod schema, as does the fluent `….comments()` inline or on a query
+  stored by a declaration, an assignment, a branch of a conditional, `??`, `||` or `&&`, or an alias, judged by every
+  value the name may hold (an unknown value exempts nothing and is judged as a read), and a relation method taken off a
+  query without being called (`const f = q.comments`, a getter's `return q.thread`, destructuring) or called after it
+  was taken into a name; a Prisma delegate counts however it is reached (`db['comment']`, a file `const` key, `?.`, a
+  wrapper, destructured, stored or passed on), and a relation name two models share is judged by the query's model.
+  The UPSTREAM side is a census: every module of `src/` and `scripts/` that names a comment, or imports a comment
+  reader at any depth, is listed in `COMMENT_PATH` with where its comments go (rule 4), so a usecase that gathers a
+  model call's data (`interview-rounds.ts`, `enrichment-reconcile.ts`) cannot read one unlisted. The guard reads
+  exactly the forms its header lists, so a form it does not follow is a gap to close in the guard, never a covered
+  case);
   `comments.view` / `.write` / `.resolve` / `.moderate` (the last the workspace OWNER's alone, never an EDITOR or any
   collaborator kind). EDITS are the writer's alone, the OWNER's included; a comment is DELETED by its writer or by the
   workspace OWNER (owner decision 1, 2026-12-22), through the undo toast, the comment hidden while the toast is open on
@@ -3653,7 +3795,8 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   `includeRelationNotes` / `includeStickyNotes` (both off by default, stored on the link; sticky notes on a map link
   only: `STICKY_NOTES_NOT_A_MAP`); it decrypts at most `SHARE_FIELD_BYTES_MAX` stored bytes of element fields and of
   relation fields, measured first, the first row always shown and the cut named (`truncated`, `relationsTruncated`,
-  `relationNotesTruncated` on a map view). Each open is COUNTED (`viewCount`, one atomic `UPDATE` that also asks the database's
+  `relationNotesTruncated` on a map view, which also says when the map draws more relations than
+  `SHARE_RELATIONS_MAX`, read one past it). Each open is COUNTED (`viewCount`, one atomic `UPDATE` that also asks the database's
   clock; `SHARE_VIEWS_COUNTED`) and shown to the owner, no viewer data kept; a deleted book or workspace, revoked or
   expired link answers 410 by reason. PRESENCE (`presence.ts`, `bible.view` on the subject): `POST …/presence
   { subject }` every `PRESENCE_HEARTBEAT_MS`, ids only in Redis (memory outside production) until `PRESENCE_TTL_MS`,
@@ -3888,24 +4031,63 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   without being read in full (refused on its `content-length`, or cut off
   once the streamed bytes pass the cap). A body of declared length is read
   straight into one buffer of that length as it arrives; one that ends short of
-  it is refused 400 `BODY_INCOMPLETE`, never read as the shorter body. Under
+  it is refused 400 `BODY_INCOMPLETE`, never read as the shorter body. A caller
+  holding something shared while a body arrives names a `pace` (the upload
+  admission's, 4.0): behind it, or not ended by its `maxMs`, the body is refused
+  400 `UPLOAD_TOO_SLOW`, the rest left unread. Under
   `next start` Next copies every non-GET body its proxy runs for, holds it until
   it has arrived and cuts it at `experimental.proxyClientMaxBodySize`, which
-  `next.config.mjs` sets to `PROXY_CLIENT_MAX_BODY_BYTES` (21 MiB: the largest
-  route bound and one MiB more, within Caddy's `request_body max_size`); a route
-  bound above 20 MiB moves it (`tests/unit/platform/proxy-body-clone.test.ts`).
-  A file to be READ goes through `withSourceUpload` (4.0), never
-  `readBoundedBytes` directly. A numeric query or path parameter
+  `next.config.mjs` sets to `PROXY_CLIENT_MAX_BODY_BYTES`, 3 MiB (a 2 MiB JSON
+  body and one MiB more, so a body past a route's bound reaches it past that
+  bound, a 413). So every route that reads a LARGE body is OUTSIDE the proxy's
+  matcher (owner decision 10, 2026-12-22; a security-middleware change): POST
+  `…/books/:bookId/sources/upload` and `…/series/sources/upload` (the source
+  library's list stays GET `…/sources`), the manuscript import and its preview, a
+  research brief's sources, the bible bundle and concept-note imports and the
+  export cover (its POST and DELETE). A route counts when it calls
+  `withSourceUpload`, hands `readBoundedBytes` a bound past `JSON_BODY_MAX_BYTES`
+  or parses multipart, and the concept-note import by the owner's naming
+  (`tests/helpers/upload-routes.ts`, which finds them by what they call; each
+  `readBoundedBytes` bound is ONE named constant weighed in `BODY_BOUNDS`, a bound
+  past a JSON body's only in an upload route or the upload admission, and
+  `withSourceUpload` only in a route file). Each is
+  `withApiErrorHandling(requirePermission(…))` and serves mutations alone, so the
+  route does the database membership check, the permission, the cross-origin
+  check, the mutation tier and the `x-request-id` itself. A source upload, a
+  research attachment and a manuscript import go through `withSourceUpload` (4.0),
+  never `readBoundedBytes` directly; the bundle (20 MiB, unpacked to at most 24
+  MiB), the cover (10 MiB) and the concept note (a 2 MiB JSON body) are read with
+  no admission, after the membership check. Every other read of an incoming
+  request's body under `src/` (any Body member on a `Request` or `NextRequest`,
+  or on a type of the code's own a request can be passed as, whatever the request
+  is called, in a route or a helper, destructured or by element, JavaScript files
+  included) is refused by the TypeScript checker
+  (`tests/guards/incoming-request-body-reads.test.ts`, over
+  `tests/helpers/incoming-body-scan.mjs`), with no allowlist. A new upload route
+  joins the matcher in `src/proxy.ts`, `UPLOAD_ROUTE_SOURCES` in `next.config.mjs`
+  and `UPLOAD_ROUTE_TEMPLATES` in `tests/e2e/upload-paths.ts` in one change
+  (`tests/unit/platform/proxy-matcher.test.ts`, `proxy-body-clone.test.ts`).
+  A numeric query or path parameter
   that reaches an `Int` column is bounded to PostgreSQL's integer
   (`VersionNumberParam`, every version input of the materials API included), or an out-of-range value is a P2020 500.
 - **Security headers.** The proxy stamps a per-request-nonce CSP (script-src
   `'nonce-…' 'strict-dynamic'`, no `unsafe-inline`; style-src `unsafe-inline`
   and no nonce) and `SECURITY_HEADERS` (`src/lib/security/csp.ts`) on every
-  response it returns; `next.config.mjs` repeats the headers, with
-  `STATIC_ASSET_CSP`, for `/_next/static/:path+` and exactly `/_next/image`,
-  the only paths the proxy's matcher (`(?!_next/static/.|_next/image$)`) skips.
-  The two partition every path (`tests/unit/platform/proxy-matcher.test.ts`,
-  with Next's own compilers): change them together, never as a bare prefix. Every inline `<script>` takes the nonce from `x-csp-nonce`
+  response it returns; `next.config.mjs` repeats the headers (HSTS included in
+  production) on exactly the paths the proxy's matcher skips: `/_next/static/:path+`
+  and exactly `/_next/image` with `STATIC_ASSET_CSP`, and exactly the eight upload
+  routes (`UPLOAD_ROUTE_SOURCES`: lower case, each dynamic segment
+  `[0-9A-Za-z-]+`) with `UPLOAD_ROUTE_CSP` (`default-src 'none'; frame-ancestors
+  'none'; base-uri 'none'; form-action 'none'`, no nonce: a JSON answer loads
+  nothing). `experimental.caseSensitiveRoutes` is on, so the header sources match
+  only in their own case, as the matcher and App Router do, and a case variant of
+  an upload path runs the proxy (`…/exports/Cover` is the GET of
+  `exports/[exportId]`, which keeps the read tier and the gate). The two partition
+  every path, and every path the proxy skips is served by its upload route or by
+  none; Next's own trailing-slash, `//` and `\` redirects come first and carry
+  neither (`tests/unit/platform/proxy-matcher.test.ts`, with Next's own matcher,
+  header and route code): change them together, never as a bare prefix or a
+  case-insensitive pattern. Every inline `<script>` takes the nonce from `x-csp-nonce`
   (the root layout's two do, and the Apple relay page's one, built by the auth
   route from the request's header: `appleRelayPage`, which renders its button
   visibly so a blocked script never leaves a blank page). A new origin is added to the policy in the change
@@ -3922,8 +4104,9 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   commit`); `tests/guards/no-secrets.test.ts` runs the same `.secret-patterns`
   over the whole tree. Its rules cover the deployment's own credentials too
   (a fine-grained GitHub token, a Stripe webhook secret, a Google client secret,
-  an age identity, a Cloudflare tunnel token, and a credential-named line of an
-  env file), and every `<name>.env` file is git-ignored and refused by the hook
+  an age identity, a Cloudflare tunnel token, a heartbeat ping URL (healthchecks.io,
+  Better Stack, UptimeRobot), a Sentry DSN, and a credential-named line of an
+  env file, `*HEARTBEAT_URL*=` and `*DSN*=` lines included), and every `<name>.env` file is git-ignored and refused by the hook
   and the guard (its `.env.example` template stays tracked); their cases live in
   `tests/fixtures/secrets/deployment-credentials.json`. A test fixture that must
   look like a secret goes under
@@ -3950,8 +4133,9 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   nothing is published, TLS ends at Cloudflare (a sub-processor, on the public list), and there is NO Caddy there.
   `deploy/docker-compose.prod.yml` is canonical on both hosts and reaches a host only through `deploy/apply.sh`; never
   edit a host copy (`deploy/check-drift.sh` reports one). The Mac adds `deploy/docker-compose.mac.yml`, which holds
-  ONLY what differs there (the tunnel, TEI's arm64 tag, the lower memory caps a 16 GB Mac takes; a test holds it to
-  exactly that and to a sum under the 12 GB OrbStack is given): put nothing in it the two hosts share. The tunnel's
+  ONLY what differs there (the tunnel, TEI's arm64 tag, the lower memory caps a 16 GB Mac takes, and ClamAV's
+  `deploy/clamav/clamd.conf`; a test holds it to exactly those four and to a sum under the 12 GB OrbStack is given):
+  put nothing in it the two hosts share. The tunnel's
   token is in `<root>/env/cloudflared.env`, read by `cloudflared` ALONE: never put it in the app's env file (the
   preflight refuses it there). OrbStack's container access (container IPs, `*.orb.local`) goes around the tunnel and
   must be OFF: the preflight, and the apply after the roll, probe every service's port from the Mac and refuse while
@@ -3973,7 +4157,11 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   `APPLY_TIME_VARIABLES`), copied in place from the release by `stage_mounts`, never a relative path into a release,
   so an apply never recreates Postgres or Caddy for a moved path; `MOUNTED_FILES` in the remote script is held equal
   to the compose file's mounts, a new bound file joins it and the deploy set, a changed Caddyfile is loaded on the VM
-  by `caddy reload`, and the drift check lists a copy that differs from the release as `mounts/<path>`. THE DEPLOY
+  by `caddy reload`, a changed `clamd.conf` recreates ClamAV on the Mac after the roll unless the roll already did,
+  and the drift check lists a copy that differs from the release, or that the release lacks, as `mounts/<path>`. A
+  release that ships no copy of a listed file (a rollback past the release that added it) is skipped for it: the copy
+  under mounts is left in place, never deleted, and the drift check does not report a copy no compose bind of the
+  running release names (`left_by_newer_release`). THE DEPLOY
   ROOT is never inside a git work tree: every host action walks up from it physically (a `.git` entry, a link into a
   checkout too) and refuses. On the Mac, keep the checkout away from `~/inkquisitor`, which on a case-insensitive
   disk is the same directory as `~/Inkquisitor`.
@@ -3989,10 +4177,13 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   lint:shell`, in the Lint job): one `local` per name that a later one reads (SC2318 killed the rollback once). In
   `run()`, a failure's status is returned from the `||` that caught it, never read from `$?` after an `if`. One
   action runs on a host at a time: the lock is a symbolic link naming its holder (`.apply.lock -> pid-<pid>`, made by
-  `ln -s`, atomic); a live holder refuses, a dead one is taken over only under `.apply.lock.takeover` (made
-  atomically) and only while the link still names that same holder, and an earlier release's directory lock is
-  refused. `apply.sh` and `check-drift.sh` read `deploy/deploy-set.txt` from the COMMIT (`git show`), never the
-  checkout. The fake BSD userland refuses `mktemp` without a template and carries `rmdir` and an `age`.
+  `ln -sn`, atomic, and read back), whose target is a directory beside it holding the holder's `pid`, written before
+  the link, so an older release's lock code (an apply of an older commit runs that commit's `remote.sh`, which reads
+  `.apply.lock/pid`) reads a live holder and refuses; a live holder refuses, a dead one is taken over only under
+  `.apply.lock.takeover` (made atomically) and only while the link still names that same holder, and an earlier
+  release's directory lock is refused. `apply.sh` and `check-drift.sh` read `deploy/deploy-set.txt` from the COMMIT
+  (`git show`), never the checkout. The fake BSD userland refuses `mktemp` without a template, `ln -T` and long `ln`
+  options, and carries `rmdir` and an `age`.
 - **The env file is Compose's format**, read by Compose as `--env-file` and `env_file:`; what `environment:` sets
   (service addresses, storage, `TRUSTED_PROXY_HOPS`, `SENTRY_ENVIRONMENT`, the embedding model) overrides it. The
   launch checklist judges the CONTAINER's environment (`containerEnvironment`, `compose-env.ts`), and a stack secret
@@ -4018,7 +4209,12 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   a rollback backs up with the release it leaves and records only after its own roll is up and ready, so a failed
   rollback is retried as a rollback. MIGRATIONS ONLY GO FORWARD, each readable by the release before it (a
   rollback runs the previous images against the migrated schema, with no migration); a new enum value ships in two
-  deploys. A new VM action or check is a case arm in the remote script and a choice in its workflow, never free text
+  deploys, and so do a new job queue and a job moved to another queue: first a Worker that runs the job from the
+  queue, with the queue in `ALL_QUEUE_NAMES` (which a workspace's deletion clears), then the routing in `queueOf`. A
+  rollback to a release that does not consume a queue strands every job waiting on it (the long and nightly Workers
+  also drop a job outside their own lists); the A-67 long and nightly queues shipped both halves in one release, so a
+  rollback past it strands their jobs until the rows end on their own clocks (`docs/deployment.md`, "Releasing";
+  `tests/unit/platform/jobs.test.ts` holds that section to every queue and every job routed off `QUEUE_NAME`). A new VM action or check is a case arm in the remote script and a choice in its workflow, never free text
   (`tests/unit/vm-workflows.test.ts`); the workflows' logs are public, so the VM prints names, states and counts only.
 - **Backups are OFF while self-hosted on the Mac Mini** (D47): no timer, no heartbeat, `backup-now` and
   `restore-drill` refused there. `BACKUPS_IN_SERVICE` in `src/lib/legal/backups.ts` is the one statement of it: the
@@ -4046,25 +4242,31 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   deleted books); the workspace purge deletes its job cursors. Thresholds and top-k are MEASURED by
   `embedding-calibration` (a report that proposes a threshold only when the set separates), never guessed; until a
   reviewed `CALIBRATED_COSINE_THRESHOLDS` row lands every revision reads the uncalibrated default.
-- **The web container's memory** (audit A-40; owner decision 4, 2026-12-22). A source upload is read in the web
-  process, and its readers' threads are the web CONTAINER's memory: at its mem_limit the kernel kills the whole web
-  tier. The launch checklist's REPO gate `web-memory` (`src/lib/launch/web-memory-budget.ts`, the compose files as
-  committed) holds, on both hosts, the web's stated V8 heap + `NODE_NON_HEAP_HEADROOM_MB` (256) + the readers at their
-  worst (`UPLOAD_MEMORY_MAX_BYTES` and, for each read the worker pool may run, the larger of its worker at its bound
-  and an archive's entries) at or under the web service's mem_limit; a change to a reader's bound, the upload
-  admission, the heap or a mem_limit keeps it passing. BOTH HOSTS DEPART FROM THE DECISION'S FIGURES, and the owner is
-  asked to confirm both: the VM's web is 2240m (heap 1024, from 1536m) against its "about 2048m"; the Mac's web is
-  2112m (heap 896, from 1280m) against "about 1952m", its 832 MB taken from the worker (1280m → 1088m, heap 768: 192)
-  and ClamAV (2560m → 2176m: 384), 576 MB against the decision's "about 420 MB", and from 256 MB of the cap that was
-  spare, so the Mac's caps sum to 11,264 MB. The cause is the decision's other half: the DOCX reader's 512 / 768 MB
-  floor takes 192 MB more than the budget its figures were sized against. The Mac file and `docs/deployment.md`
-  ("Memory") say so. ClamAV's 2176m is below its documented concurrent-reload peak (about
-  2.4 GiB); owner decision 9 (2026-12-22) is to turn concurrent database reload OFF on the Mac Mini (a clamd.conf with
-  `ConcurrentDatabaseReload no`, mounted read-only into the clamav service), so the daily reload holds one database
-  (about 1.2 GB) and scanning pauses for about a minute, an upload in that minute waiting or refused. The Mac file at
-  this commit does not yet mount it: no Mac apply before it does. What the readers' term does NOT count is the bodies
-  Next's proxy copies while they arrive (Request bodies, above), bounded only by the connections the edge passes:
-  `docs/deployment.md`, "Memory", names it as an open question.
+- **The web container's memory** (audit A-40; owner decisions 4, 9, 10, 11 and 12, 2026-12-22). A source upload is
+  read in the web process, and its readers' threads are the web CONTAINER's memory: at its mem_limit the kernel kills
+  the whole web tier. The launch checklist's REPO gate `web-memory` (`src/lib/launch/web-memory-budget.ts`, the compose
+  files as committed) holds, on both hosts, the web's stated V8 heap + `NODE_NON_HEAP_HEADROOM_MB` (256) + the readers
+  at their worst (`UPLOAD_MEMORY_IN_ALL_BYTES`, the main charge and the small-upload reserve, 88 MiB, and, for each
+  read the worker pool may run, the larger of its worker at its bound and an archive's entries: 952 MB in all) at or
+  under the web service's mem_limit: 2,232 MB of 2240m on the VM, 2,104 MB of 2112m on the Mac Mini; a change to a
+  reader's bound, the upload admission, the heap or a mem_limit keeps it passing. THE LIMITS ARE THE OWNER'S, confirmed
+  by decision 12 (2026-12-22) where they depart from decision 4's "about" figures (about 2048m and 1952m, about 420
+  MB from the worker and ClamAV), sized for a 150,000-word Word manuscript (the DOCX reader's 512 / 768 MB floor takes
+  192 MB more than the budget those figures were sized against): the VM's web 2240m (heap 1024, from 1536m); the
+  Mac's web 2112m (heap 896, from 1280m), worker 1088m (heap 768, from 1280m) and ClamAV 2176m (from 2560m), the 832
+  MB the web took coming 576 MB from the worker and ClamAV and 256 MB from the cap that was spare, so the Mac's caps
+  sum to 11,264 MB. ClamAV's 2176m is below its documented concurrent-reload peak (about 2.4 GiB), so on the Mac Mini
+  concurrent database reload is OFF (decision 9): the Mac file binds `deploy/clamav/clamd.conf` (the pinned image's
+  settings and `ConcurrentDatabaseReload no`) read-only from the copy under `<root>/<env>/mounts`, the daily reload
+  holds one database (about 1.2 GB), and scanning pauses about a minute, an upload in that minute waiting and refused
+  503 `SCAN_UNAVAILABLE` when its scan hears nothing for `CLAMAV_TIMEOUT` (30 s). freshclam's test load of new
+  signatures (`TestDatabases`, the image's default) is MEASURED FIRST (decision 11): before the next Mac Mini apply the
+  operator reads ClamAV's memory peak after a signature update (`docs/deployment.md`, "Memory", carries the command),
+  and turns it off then only if it passes 2176 MB; no configuration change until then. Outside the sum (decision 10;
+  `docs/deployment.md`, "Memory"): Next's copy of each body arriving at a path the proxy runs for, at most 3 MiB
+  each, as many as the edge passes; and the upload routes with no admission (the bible bundle import, up to 20 MiB
+  unpacked to at most 24 MiB, the export cover, 10 MiB, the concept-note import, a 2 MiB JSON body), each read only
+  for a signed-in member holding its key after the membership check.
 - **Alerts and the accounts are the owner's** (`docs/operations/monitoring.md`): uptime monitors on `/api/livez` and
   `/api/readyz` (through the tunnel on the Mac), heartbeats from the backup and the drill once backups are on, Sentry rules per `SENTRY_ENVIRONMENT`. The repository holds
   no API token, heartbeat URL, DSN, address or account id.
@@ -4184,7 +4386,13 @@ has the design. Reach for the primitives, never hand-roll a replacement:
 - ESLint rules live in `eslint-rules/` with a `RuleTester` suite each
   (`valid` and `invalid` cases); see `eslint-rules/README.md`.
 - A guard that scans source takes its file population from git through
-  `tests/helpers/repo-files.ts`, never a hand-written skip list.
+  `tests/helpers/repo-files.ts`, never a hand-written skip list. A guard that
+  asks what an import specifier names resolves it with `resolveSpecifier`
+  (`tests/helpers/client-import-graph.ts`), never a candidate list of its own:
+  it reads `./x.js` / `./x.jsx` as the TypeScript source (as tsc, esbuild and
+  tsx do), a bare `src/…` under tsconfig's `baseUrl` and `@inkquisitor/ui/`,
+  and takes an existence test so a guard's in-memory plants resolve too; no
+  tracked output file sits beside its source.
 - Write tests that fail when the behaviour regresses, not tests that pin the
   shape of a diff.
 - No test's verdict rests on a wall clock it does not control: count the work
@@ -4192,7 +4400,16 @@ has the design. Reach for the primitives, never hand-roll a replacement:
   of bcrypt compares at cost 12 running past Jest's 5 s under load, went with
   password sign-in in 7.2.) A verdict that depends on the day a row is filed runs
   on a pinned job clock (`extractPending`'s `{ now }` in `tests/helpers/facts.ts`),
-  never on the real one staying inside a UTC day.
+  never on the real one staying inside a UTC day. A test that shows a reader is
+  LINEAR counts its work with `countWork` (`tests/helpers/counted-work.ts`: a
+  backtracking engine's steps for every regular-expression search, held to
+  V8's answer, the characters every string built-in and every `charAt` /
+  `charCodeAt` / `codePointAt` / `at` call and string iterator handles, and set
+  lookups), never a CPU-time ratio; such a reader reads characters only through
+  those calls, never by element access (`t[i]`, which the count cannot see),
+  and its test asks `stringElementReads` (`tests/helpers/string-element-reads.ts`,
+  the TypeScript checker) to find none in the reader's import closure, as the
+  address reader's and the guard matchers' tests do.
 
 ## Implementation notes
 
