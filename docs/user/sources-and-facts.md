@@ -19,6 +19,8 @@ with a text layer, up to 20 MB.
   someone in the workspace is uploading a file while you send one, yours is refused ("Another file is being read just
   now"); send it again once theirs is done. The same refusal comes, rarely, when the service is reading several large
   files at once: try again in a moment.
+- A file must keep arriving while it is sent: one that comes in more slowly than about half a megabit a second is
+  refused ("The file arrived too slowly"). Send it again from a faster connection.
 
 Uploading sends nothing to the AI model yet. **Read facts** shows what reading the source would cost, as an estimate
 and an "at most" figure, and starts only when you confirm. Reading goes passage by passage; you can leave the page. If

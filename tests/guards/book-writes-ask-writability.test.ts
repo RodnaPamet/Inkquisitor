@@ -46,6 +46,7 @@ const EXEMPT: Readonly<Record<string, string>> = {
     [`POST ${W}books/[bookId]/share-links/route.ts`]: 'A read-only share link (Phase 7.3, D46) writes nothing of the book; a book read-only on the plan may still be shared (the owner question the note lists).',
     [`DELETE ${W}books/[bookId]/share-links/[linkId]/route.ts`]: 'Revoking a share link only takes access away; it changes nothing of the book.',
     [`DELETE ${W}books/[bookId]/manuscript/parts/[partId]/route.ts`]: 'Deleting part of a read-only book makes room (owner decision 2026-12-05, the review’s question 4): the soft delete, restorable for 30 days — but its restore asks the seam.',
+    [`POST ${W}books/[bookId]/sources/route.ts`]: 'Where an upload went before owner decision 10, kept one release (the final review): a 307 to `…/sources/upload`, the body unread and nothing written; the upload it sends on asks the seam there (`uploadSource`).',
 };
 
 function inScope(file: string): boolean {

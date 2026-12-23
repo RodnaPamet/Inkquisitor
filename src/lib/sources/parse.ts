@@ -62,7 +62,7 @@
 import { Parser } from 'htmlparser2';
 import { readZipPaced, ZipRefusal, type ZipLimits } from '@/lib/archive/zip';
 import { htmlNestingWithin } from '@/lib/security/html-nesting';
-import { HtmlBlockReader, HtmlNestingTooDeep, normaliseLineBreaks, TextBlockReader, type DocBlock } from './document';
+import { BLOCK_TEXT_PIECE_CHARS, HtmlBlockReader, HtmlNestingTooDeep, TextBlockReader, type DocBlock } from './document';
 import { DOCX_TEXT_LIMITS, readDocxHtml, type DocxHtmlResult } from './docx-text';
 import { ParseSlotRefusal, withParseSlot, type ParseSlot, type ParseSlotPool } from './parse-worker';
 import { PDF_TEXT_LIMITS, readPdfText, type PdfTextResult } from './pdf-text';
@@ -288,8 +288,16 @@ class Pacer {
     private since = 0;
 
     async spent(chars: number): Promise<void> {
+        if (this.due(chars)) await this.turn();
+    }
+
+    /** Count `chars` read: true when the event loop is due its turn (`turn`), with no await for a read that is not. */
+    due(chars: number): boolean {
         this.since += chars;
-        if (this.since < BLOCK_SLICE_CHARS) return;
+        return this.since >= BLOCK_SLICE_CHARS;
+    }
+
+    async turn(): Promise<void> {
         this.since = 0;
         await new Promise<void>((resolve) => setImmediate(resolve));
     }
@@ -331,19 +339,30 @@ async function htmlBlocksInSlices(html: string, before: number, pacer: Pacer): P
 }
 
 /**
- * A plain text's (or Markdown's) blocks, read in slices of whole lines of about `BLOCK_SLICE_CHARS` under `pacer`, and
- * refused past `SOURCE_BLOCKS_MAX` (counting `before`).
+ * A plain text's (or Markdown's) blocks, read a line at a time under `pacer` (the event loop turning every
+ * `BLOCK_SLICE_CHARS` read), and refused past `SOURCE_BLOCKS_MAX` (counting `before`). A line ends at `\n`, `\r\n` or
+ * a lone `\r`, found by native searches from where the last line ended, so the text is never rewritten or split whole
+ * first; a line longer than `BLOCK_TEXT_PIECE_CHARS` is read a piece at a time (`TextBlockReader.readLine`), with the
+ * pacer between its pieces, so no line or paragraph, however long, is one step (the final review).
  */
 async function textBlocksInSlices(text: string, markdown: boolean, before: number, pacer: Pacer): Promise<DocBlock[]> {
     const reader = new TextBlockReader(markdown);
-    const normal = normaliseLineBreaks(text);
-    for (let at = 0; at <= normal.length; ) {
-        const cut = normal.indexOf('\n', Math.min(normal.length, at + BLOCK_SLICE_CHARS));
-        const end = cut < 0 ? normal.length : cut;
-        for (const line of normal.slice(at, end).split('\n')) reader.line(line);
+    // The next `\n` and `\r` at or after `at` (-1: none left), each searched for again only once passed.
+    let lf = -2;
+    let cr = -2;
+    for (let at = 0; at <= text.length; ) {
+        if (lf !== -1 && lf < at) lf = text.indexOf('\n', at);
+        if (cr !== -1 && cr < at) cr = text.indexOf('\r', at);
+        const end = lf === -1 ? (cr === -1 ? text.length : cr) : cr === -1 ? lf : Math.min(lf, cr);
+        const line = text.slice(at, end);
+        if (line.length <= BLOCK_TEXT_PIECE_CHARS) {
+            reader.line(line);
+            if (pacer.due(line.length + 1)) await pacer.turn();
+        } else {
+            for (const read of reader.readLine(line)) if (pacer.due(read)) await pacer.turn();
+        }
         assertBlockBound(before + reader.count);
-        await pacer.spent(end - at + 1);
-        at = end + 1;
+        at = end + (text.charCodeAt(end) === 13 && text.charCodeAt(end + 1) === 10 ? 2 : 1);
     }
     const blocks = reader.end();
     assertBlockBound(before + blocks.length);

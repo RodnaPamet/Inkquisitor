@@ -20,6 +20,12 @@
  * next.config.mjs; the upload routes are outside the proxy and read the request
  * itself, owner decision 10), and Node never ends a body of a declared length
  * early otherwise (a client that stops sending aborts the request).
+ *
+ * A caller that holds something shared while the body arrives (an upload's
+ * admission, `src/lib/sources/upload-admission.ts`) names a `pace`: a body that
+ * falls behind it is refused 400 `UPLOAD_TOO_SLOW` there, the rest left unread,
+ * so a sender trickling a byte every few seconds holds it for the grace, never
+ * for Node's five-minute request timeout.
  */
 import { DomainError, ValidationError } from '@/lib/errors/types';
 
@@ -45,7 +51,40 @@ export function bodyIncomplete(declaredBytes: number): ValidationError {
     return new ValidationError('The request body was cut short.', { reason: 'BODY_INCOMPLETE', declaredBytes });
 }
 
-export async function readBoundedBytes(req: Request, max: number): Promise<Uint8Array> {
+/**
+ * The pace a body must arrive at (`readBoundedBytes`'s `pace`): after `graceMs`, the bytes read must keep up with
+ * `minBytesPerSecond`, counted from when the read began, so `received ≥ minBytesPerSecond × (elapsed − graceMs)` at
+ * every moment. Bytes sent early are credit for a later stall; a body that falls behind the line is refused there.
+ */
+export interface BodyPace {
+    readonly graceMs: number;
+    readonly minBytesPerSecond: number;
+}
+
+/**
+ * The body fell behind its pace (`BodyPace`): refused 400 `UPLOAD_TOO_SLOW`, the rest of it left unread. Never a 408,
+ * which a browser may resend by itself on a reused connection: the same slow upload again.
+ */
+export function uploadTooSlow(minBytesPerSecond: number): ValidationError {
+    return new ValidationError('The request body arrived too slowly.', { reason: 'UPLOAD_TOO_SLOW', minBytesPerSecond });
+}
+
+/** The next chunk, or the body's end, by `deadline` (a `Date.now()` time); past it, null. */
+async function readBy(reader: ReadableStreamDefaultReader<Uint8Array>, deadline: number): Promise<ReadableStreamReadResult<Uint8Array> | null> {
+    const wait = deadline - Date.now();
+    if (wait <= 0) return null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), wait);
+    });
+    try {
+        return await Promise.race([reader.read(), late]);
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+export async function readBoundedBytes(req: Request, max: number, opts: { pace?: BodyPace } = {}): Promise<Uint8Array> {
     const declared = req.headers.get('content-length');
     let length: number | null = null;
     if (declared !== null) {
@@ -64,9 +103,17 @@ export async function readBoundedBytes(req: Request, max: number): Promise<Uint8
     let inPlace = 0;
     const chunks: Uint8Array[] = [];
     let total = 0;
+    const pace = opts.pace;
+    const began = Date.now();
     try {
         for (;;) {
-            const { done, value } = await reader.read();
+            // With a pace, the next byte is due when the bytes so far stop covering the time since the read began.
+            const next = pace ? await readBy(reader, began + pace.graceMs + (total * 1000) / pace.minBytesPerSecond) : await reader.read();
+            // Left unread rather than cancelled: the read still waiting on it is let go with the lock (below), and the
+            // refusal is answered on the connection as it stands. Cancelling a request's body that has a read waiting
+            // waits on the socket itself, so it held the refusal (and the caller's admission) as long as the sender did.
+            if (next === null) throw uploadTooSlow(pace?.minBytesPerSecond ?? 0);
+            const { done, value } = next;
             if (done) break;
             total += value.byteLength;
             if (total > max) {

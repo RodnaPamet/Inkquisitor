@@ -259,7 +259,11 @@ counted twice, stay within 80 MB (a further one is refused at once, "another fil
 because the route copies the upload into a buffer of its own as it arrives, and the pieces it arrived in are freed only
 when the runtime next collects them. Beside those, two small uploads (2 MB or less, such as a Markdown manuscript or a research note) have places and 8
 MB of their own that no larger upload can take, so slow large uploads from other accounts never refuse a small one; a
-small upload uses the main places only once its own are full. One PDF, Word or EPUB read runs at a time and two may
+small upload uses the main places only once its own are full. An admitted upload must keep arriving: after 10 seconds
+its bytes must keep up with 64 KiB a second, or it is refused ("the file arrived too slowly") and its place given back
+at once, so a sender trickling a byte every few seconds holds a place for seconds, never for Node's five-minute request
+timeout; a workspace refused that way has a one-second grace for ten minutes, so sending again does not buy the place
+back. One PDF, Word or EPUB read runs at a time and two may
 wait; plain text and Markdown are read in a small pool of their own, so they never wait behind those. The readers'
 bounds are sized to read a 150,000-word Word manuscript. At their worst they take 952 MB (two uploads of 20 MB held
 twice, the 8 MB kept for small ones, and one Word reader at its bound with the entries it was handed), which with the
@@ -286,7 +290,11 @@ Every other route reads at most a 2 MiB JSON body, so Next's copy is now limited
 finds every one because a request's body is read by `readBoundedBytes` alone: a test checks every source file with the
 TypeScript compiler and fails on any other read of a request's body (`req.formData()`, `r.arrayBuffer()`, `req.body`,
 in a route or in a helper it calls), so a new route cannot read a large body behind the proxy, where its upload would
-be cut at 3 MiB, without a failing check.
+be cut at 3 MiB, without a failing check. The source library's uploads moved to paths of their own for this
+(`…/sources/upload`, `…/series/sources/upload`); for one release the old `POST …/sources` and `POST …/series/sources`
+answer a page loaded before the move with a 307 to the new path, the route reading nothing of the body (Next's copy of
+it is at most 3 MiB, as on every path the proxy runs for), and the browser sends the file again there. The release
+after removes them.
 
 Three things still sit outside the sum above. The source uploads, the research attachments and the manuscript import
 are admitted (`withSourceUpload`) and counted in it; these are not:

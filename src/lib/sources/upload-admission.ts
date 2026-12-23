@@ -36,9 +36,21 @@
  * ended. Now an upload is admitted before its first byte is read, and a refused one is never read: Node discards the
  * rest of its body as it arrives. tests/unit/platform/proxy-body-clone.test.ts and tests/e2e/large-upload.spec.ts hold
  * it.
+ *
+ * HOW LONG AN UPLOAD MAY HOLD ITS ADMISSION WHILE ITS BODY ARRIVES (the final review). Being admitted before the first
+ * byte, an upload would otherwise hold its places and its charge for as long as its sender took: two accounts sending a
+ * declared 20 MiB a byte every few seconds held the whole 80 MiB until Node's five-minute request timeout, renewed by
+ * sending again. So the body must keep a PACE (`UPLOAD_READ_PACE`, `readBoundedBytes`'s `pace`): after a grace of
+ * `UPLOAD_READ_GRACE_MS`, the bytes read must keep up with `UPLOAD_MIN_BYTES_PER_SECOND`, counted from admission (bytes
+ * sent early are credit for a later stall). A body that falls behind is refused 400 `UPLOAD_TOO_SLOW`, the rest of it
+ * left unread and its admission given back at once. And a workspace refused that way is given only
+ * `UPLOAD_READ_GRACE_AFTER_SLOW_MS` for its uploads during the next `UPLOAD_SLOW_MEMORY_MS`, so re-sending does not buy
+ * the grace again: an account that keeps holding an admission must send at the pace, which is the upload arriving. A
+ * body sent at the pace completes in `grace + declared / UPLOAD_MIN_BYTES_PER_SECOND`; past Node's request timeout (five
+ * minutes) the request is cut first, so a 20 MiB upload needs about 70 KiB a second.
  */
-import { bodyTooLarge, readBoundedBytes } from '@/lib/http/bounded-body';
-import { RateLimitedError } from '@/lib/errors/types';
+import { bodyTooLarge, readBoundedBytes, type BodyPace } from '@/lib/http/bounded-body';
+import { RateLimitedError, ValidationError } from '@/lib/errors/types';
 import { TEXT_READS_MAX } from './parse-worker';
 import { SOURCE_UPLOAD_MAX_BYTES } from './vocabulary';
 
@@ -79,6 +91,21 @@ export const SMALL_UPLOAD_RESERVE_BYTES = SMALL_UPLOADS_RESERVED * UPLOAD_COPIES
 export const UPLOAD_MEMORY_IN_ALL_BYTES = UPLOAD_MEMORY_MAX_BYTES + SMALL_UPLOAD_RESERVE_BYTES;
 /** What a `SOURCE_READER_BUSY` 429 tells the client to wait, in seconds (`Retry-After`): about one read's worth. */
 export const READER_BUSY_RETRY_AFTER_SECONDS = 10;
+/**
+ * The slowest an admitted upload's body may arrive once its grace is spent: 64 KiB a second (half a megabit), so a
+ * 150,000-word Word manuscript (about 1 MB) is in within half a minute on the slowest connection this admits.
+ */
+export const UPLOAD_MIN_BYTES_PER_SECOND = 64 * 1024;
+/** How long an admitted upload's body may take before it must keep `UPLOAD_MIN_BYTES_PER_SECOND`. */
+export const UPLOAD_READ_GRACE_MS = 10_000;
+/** The grace instead, for a workspace whose upload was refused `UPLOAD_TOO_SLOW` within `UPLOAD_SLOW_MEMORY_MS`. */
+export const UPLOAD_READ_GRACE_AFTER_SLOW_MS = 1_000;
+/** How long a workspace's `UPLOAD_TOO_SLOW` refusal shortens its uploads' grace. */
+export const UPLOAD_SLOW_MEMORY_MS = 10 * 60_000;
+/** Workspaces remembered as slow at most: past it the expired go first, then the oldest. */
+const SLOW_REMEMBERED_MAX = 1_024;
+/** The pace an admitted upload's body must keep (`readBoundedBytes`'s `pace`). */
+export const UPLOAD_READ_PACE: BodyPace = { graceMs: UPLOAD_READ_GRACE_MS, minBytesPerSecond: UPLOAD_MIN_BYTES_PER_SECOND };
 
 /** The reader is busy: a 429 with `Retry-After`, never a 400. */
 export function sourceReaderBusy(): RateLimitedError {
@@ -113,6 +140,34 @@ class UploadCharge {
 const main = new UploadCharge(UPLOADS_IN_FLIGHT_MAX, UPLOAD_MEMORY_MAX_BYTES);
 const reserve = new UploadCharge(SMALL_UPLOADS_RESERVED, SMALL_UPLOAD_RESERVE_BYTES);
 const perWorkspace = new Map<string, number>();
+/** Workspaces whose upload was refused `UPLOAD_TOO_SLOW`, and until when their grace is short (`Date.now()`). */
+const slowUntil = new Map<string, number>();
+
+/** The pace an upload for `workspaceId` must keep now: the short grace while its last too-slow refusal is remembered. */
+function paceFor(workspaceId: string, now: number): BodyPace {
+    const until = slowUntil.get(workspaceId);
+    if (until === undefined) return UPLOAD_READ_PACE;
+    if (until > now) return { graceMs: UPLOAD_READ_GRACE_AFTER_SLOW_MS, minBytesPerSecond: UPLOAD_MIN_BYTES_PER_SECOND };
+    slowUntil.delete(workspaceId);
+    return UPLOAD_READ_PACE;
+}
+
+/** Remember `workspaceId` as slow, swept on the way in (no timer): the expired first, then the oldest past the cap. */
+function rememberSlow(workspaceId: string, now: number): void {
+    slowUntil.delete(workspaceId);
+    if (slowUntil.size >= SLOW_REMEMBERED_MAX) {
+        for (const [id, until] of slowUntil) if (until <= now) slowUntil.delete(id);
+        for (const id of slowUntil.keys()) {
+            if (slowUntil.size < SLOW_REMEMBERED_MAX) break;
+            slowUntil.delete(id);
+        }
+    }
+    slowUntil.set(workspaceId, now + UPLOAD_SLOW_MEMORY_MS);
+}
+
+function isTooSlow(err: unknown): boolean {
+    return err instanceof ValidationError && (err.details as { reason?: unknown } | undefined)?.reason === 'UPLOAD_TOO_SLOW';
+}
 
 /**
  * The size an upload is charged at: its declared length (a browser always declares one), or the bound when it declares
@@ -128,7 +183,8 @@ function declaredSize(req: Request): number | null {
 
 /**
  * Admit an upload for `workspaceId`, read its body (at most its declared length, and at most `SOURCE_UPLOAD_MAX_BYTES`:
- * a 413 past either, so it never holds more than it was charged), and hand the bytes to `handle`, holding the admission
+ * a 413 past either, so it never holds more than it was charged; at the pace `UPLOAD_READ_PACE`, a 400
+ * `UPLOAD_TOO_SLOW` behind it, the admission given back at once), and hand the bytes to `handle`, holding the admission
  * until `handle` settles. An upload declaring at most `SMALL_UPLOAD_MAX_BYTES` is charged against the small-upload
  * reserve while it has room, and against the main bounds otherwise; every other upload against the main bounds alone.
  * Refused at once, the body unread, with a 429 `SOURCE_READER_BUSY` when the workspace already has an upload in flight,
@@ -146,7 +202,14 @@ export async function withSourceUpload<T>(req: Request, workspaceId: string, han
     perWorkspace.set(workspaceId, mine + 1);
     against.take(charge);
     try {
-        return await handle(await readBoundedBytes(req, size ?? SOURCE_UPLOAD_MAX_BYTES));
+        let bytes: Uint8Array;
+        try {
+            bytes = await readBoundedBytes(req, size ?? SOURCE_UPLOAD_MAX_BYTES, { pace: paceFor(workspaceId, Date.now()) });
+        } catch (err) {
+            if (isTooSlow(err)) rememberSlow(workspaceId, Date.now());
+            throw err;
+        }
+        return await handle(bytes);
     } finally {
         against.give(charge);
         const left = (perWorkspace.get(workspaceId) ?? 1) - 1;
@@ -163,6 +226,11 @@ export function _uploadsInFlight(workspaceId?: string): number {
 /** @internal test-only: the bytes the uploads in flight are charged, in all (the main bounds and the reserve). */
 export function _uploadBytesCharged(): number {
     return main.bytes + reserve.bytes;
+}
+
+/** @internal test-only: forget every workspace remembered as slow. */
+export function _forgetSlowUploads(): void {
+    slowUntil.clear();
 }
 
 /** @internal test-only: the places and bytes held against each charge. */

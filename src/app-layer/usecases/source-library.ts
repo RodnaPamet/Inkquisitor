@@ -127,6 +127,12 @@ const CHUNK_INSERT_BATCH = 200;
  * 7 ms a full one, so a long source priced in one go held the request's thread for ten seconds.
  */
 export const PRICE_YIELD_EVERY = 8;
+/**
+ * Chunks an upload sanitises for storage between two turns of the event loop: a chunk is a passage of a few KB, and the
+ * sanitiser's slowest markup (`<i>w</i>` over and over) is under 2 ms a chunk, so this many is a few milliseconds (the
+ * final review: 1,480 chunks in one loop held the request's thread for 2.5 s, before the pricing above was paced).
+ */
+export const SANITISE_YIELD_EVERY = 8;
 /** Pending chunks' stored shares read per statement at a dispatch. */
 const SHARE_PAGE = 500;
 /** Chunks repriced from their text per page (read, priced, stored) before a dispatch: their texts are decrypted. */
@@ -235,7 +241,9 @@ export async function uploadSource(ctx: WorkspaceRequestContext, target: SourceT
     const drafts = chunkBlocks(parsed.blocks);
     if (drafts.length > CHUNKS_PER_SOURCE_MAX) throw new ValidationError('The file is too long to read as one source.', { reason: 'SOURCE_TOO_LONG' });
     const chunks: Array<{ position: number; headingPath: string | null; text: string; startOffset: number; endOffset: number; tokenEstimate: number }> = [];
-    for (const d of drafts) {
+    for (let i = 0; i < drafts.length; i++) {
+        if (i > 0 && i % SANITISE_YIELD_EVERY === 0) await new Promise<void>((resolve) => setImmediate(resolve));
+        const d = drafts[i];
         try {
             const stored = sanitiseChunkForStorage({ text: d.text, headingPath: d.headingPath });
             chunks.push({ position: chunks.length, headingPath: stored.headingPath, text: stored.text, startOffset: d.startOffset, endOffset: d.endOffset, tokenEstimate: Math.ceil(stored.text.length / 4) });

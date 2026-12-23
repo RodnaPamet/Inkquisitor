@@ -12,11 +12,19 @@
  *               a chapter heading ("Chapter 3", "PART TWO", "Prologue") is a
  *               heading, a line of three stars or dashes a scene break.
  *
- * Pure. Text is plain (never HTML) and tidied (`tidyPlainText`).
+ * Pure. Text is plain (never HTML) and tidied: every run of whitespace one
+ * space, trimmed (`BlockText`, the shape `tidyPlainText` gives a source).
+ *
+ * ONE BLOCK'S WORK IS BOUNDED TOO (the final review). A block is built a piece
+ * of at most `BLOCK_TEXT_PIECE_CHARS` at a time (`BlockText`), never by one
+ * pass over the whole paragraph when it ends: an 11 MB text with no blank line
+ * (or no line break at all) is one paragraph, and joining and tidying it in one
+ * go held the request's thread for a second. A plain text's very long line is
+ * read the same way, a piece at a time (`TextBlockReader.readLine`), so the
+ * caller (`parse.ts`) lets the event loop turn between its pieces.
  */
 import { Parser, type ParserOptions } from 'htmlparser2';
 import { HTML_NESTING_MAX } from '@/lib/security/html-nesting';
-import { tidyPlainText } from '@/lib/search/plain-text';
 
 export type DocBlock =
     | { readonly kind: 'heading'; readonly level: number; readonly text: string }
@@ -46,6 +54,63 @@ export class HtmlNestingTooDeep extends Error {
     }
 }
 
+/** The most of a block's text one step of its reading takes: a piece of a line, or of a text node. */
+export const BLOCK_TEXT_PIECE_CHARS = 64 * 1024;
+
+/** Every run of whitespace (a line break included): one quantified class, nothing nested. */
+const WHITESPACE_RUN = /\s+/g;
+
+/**
+ * A block's text, built a piece at a time: every run of whitespace one space, none at either end, exactly the text
+ * of tidying the whole at once (`tidyPlainText` and a line break read as a space), with no step longer than its piece.
+ * A piece is tidied as it is added (pieces of at most `BLOCK_TEXT_PIECE_CHARS` from every caller, so each step is
+ * bounded), a space after a space dropped across pieces, and the pieces joined into runs of about that size as they
+ * come, so the block's end joins a few runs, never a part for every line or text node of it.
+ */
+export class BlockText {
+    private runs: string[] = [];
+    private pending: string[] = [];
+    private pendingChars = 0;
+    /** True at the start: a leading space is dropped, as a trim would. */
+    private afterSpace = true;
+
+    /** Add `text` (any whitespace, line breaks included, reads as one space). */
+    add(text: string): void {
+        let t = text.replace(WHITESPACE_RUN, ' ');
+        if (this.afterSpace && t.charCodeAt(0) === 32) t = t.slice(1);
+        if (t === '') return;
+        this.pending.push(t);
+        this.pendingChars += t.length;
+        this.afterSpace = t.charCodeAt(t.length - 1) === 32;
+        if (this.pendingChars >= BLOCK_TEXT_PIECE_CHARS) this.compact();
+    }
+
+    /** Add one space (a line break, a `<br>`), unless the text is empty so far or already ends in one. */
+    space(): void {
+        if (this.afterSpace) return;
+        this.pending.push(' ');
+        this.pendingChars += 1;
+        this.afterSpace = true;
+    }
+
+    private compact(): void {
+        if (this.pending.length === 0) return;
+        this.runs.push(this.pending.length === 1 ? this.pending[0] : this.pending.join(''));
+        this.pending = [];
+        this.pendingChars = 0;
+    }
+
+    /** The text so far (a trailing space trimmed), the builder emptied for the next block. */
+    take(): string {
+        if (this.pending.length === 0 && this.runs.length === 0) return '';
+        this.compact();
+        const joined = this.runs.length === 1 ? this.runs[0] : this.runs.join('');
+        this.runs = [];
+        this.afterSpace = true;
+        return joined.charCodeAt(joined.length - 1) === 32 ? joined.slice(0, -1) : joined;
+    }
+}
+
 /**
  * The HTML block reader, fed a document in pieces (`write`), so a long one can be read a slice at a time with the
  * event loop turning between slices (`parse.ts`); `end` flushes and returns the blocks. A piece may end anywhere, a
@@ -55,7 +120,7 @@ export class HtmlNestingTooDeep extends Error {
  */
 export class HtmlBlockReader {
     private readonly blocks: DocBlock[] = [];
-    private parts: string[] = [];
+    private readonly text = new BlockText();
     private heading: number | null = null;
     private skipping = 0;
     private depth = 0;
@@ -77,7 +142,7 @@ export class HtmlBlockReader {
                         this.flush();
                         this.heading = HEADINGS[name];
                     } else if (PARA_ELEMENTS.has(name)) this.flush();
-                    else if (name === 'br') this.parts.push(' ');
+                    else if (name === 'br') this.text.space();
                     else if (name === 'hr') {
                         this.flush();
                         this.blocks.push({ kind: 'break', strength: 'scene' });
@@ -95,7 +160,8 @@ export class HtmlBlockReader {
                     } else if (PARA_ELEMENTS.has(name)) this.flush();
                 },
                 ontext: (text) => {
-                    if (this.skipping === 0) this.parts.push(text);
+                    // A text node arrives at most a written slice at a time (the parser hands back what each write held).
+                    if (this.skipping === 0) this.text.add(text);
                 },
             },
             HTML_BLOCKS_PARSE,
@@ -103,8 +169,7 @@ export class HtmlBlockReader {
     }
 
     private flush(): void {
-        const text = tidyPlainText(this.parts.join('')).replace(/\n/g, ' ');
-        this.parts = [];
+        const text = this.text.take();
         if (text === '') return;
         this.blocks.push(this.heading !== null ? { kind: 'heading', level: this.heading, text } : { kind: 'para', text });
     }
@@ -131,8 +196,12 @@ export function blocksFromHtml(html: string): DocBlock[] {
     return reader.end();
 }
 
+/** A break line's most characters, spaces included: forty marks, spaced out. Anything longer is text, unread. */
+export const BREAK_LINE_MAX_CHARS = 400;
+
 /** A line of only stars, dashes, tildes or hashes (spaces aside): a scene break. Checked without a nested quantifier. */
 export function isBreakLine(line: string): boolean {
+    if (line.length > BREAK_LINE_MAX_CHARS) return false;
     const bare = line.replace(/\s/g, '');
     if (bare.length < 1 || bare.length > 40) return false;
     if (/^\*{3,}$/.test(bare) || /^-{3,}$/.test(bare) || /^~{3,}$/.test(bare) || /^_{3,}$/.test(bare)) return true;
@@ -158,13 +227,12 @@ export function isChapterLine(line: string): boolean {
  */
 export class TextBlockReader {
     private readonly blocks: DocBlock[] = [];
-    private para: string[] = [];
+    private readonly para = new BlockText();
 
     constructor(private readonly markdown: boolean) {}
 
     private flush(): void {
-        const t = this.para.join(' ').replace(/[^\S\n]+/g, ' ').trim();
-        this.para = [];
+        const t = this.para.take();
         if (t !== '') this.blocks.push({ kind: 'para', text: t });
     }
 
@@ -172,11 +240,38 @@ export class TextBlockReader {
         return this.blocks.length;
     }
 
+    /** One line, read in one go. */
     line(raw: string): void {
+        const text = this.paragraphLine(raw);
+        if (text === null) return;
+        for (let at = 0; at < text.length; at += BLOCK_TEXT_PIECE_CHARS) this.para.add(text.slice(at, at + BLOCK_TEXT_PIECE_CHARS));
+    }
+
+    /**
+     * One line, a `BLOCK_TEXT_PIECE_CHARS` piece of it at a time: each step reads one piece and yields its length, so
+     * a caller can let the event loop turn between the pieces of a very long line. What is read is the same as `line`.
+     */
+    *readLine(raw: string): Generator<number, void, void> {
+        const text = this.paragraphLine(raw);
+        if (text === null) return;
+        for (let at = 0; at < text.length; at += BLOCK_TEXT_PIECE_CHARS) {
+            const piece = text.slice(at, at + BLOCK_TEXT_PIECE_CHARS);
+            this.para.add(piece);
+            yield piece.length;
+        }
+    }
+
+    /**
+     * A line read as what it is: a blank line ends the paragraph, a heading, a break or a chapter line is a block of
+     * its own (null: nothing left to read), and any other line is the paragraph's next, its trimmed text returned for
+     * the caller to add (after the one space a line break inside a paragraph reads as). Each test here is bounded by
+     * the line's ends, never a pass over a long line (`isBreakLine` and `isChapterLine` refuse a long one at once).
+     */
+    private paragraphLine(raw: string): string | null {
         const line = raw.trim();
         if (line === '') {
             this.flush();
-            return;
+            return null;
         }
         if (this.markdown) {
             const hashes = /^(#{1,6})\s/.exec(line);
@@ -184,20 +279,21 @@ export class TextBlockReader {
                 this.flush();
                 const title = line.slice(hashes[1].length).trim();
                 if (title !== '') this.blocks.push({ kind: 'heading', level: hashes[1].length, text: title });
-                return;
+                return null;
             }
         }
         if (isBreakLine(line)) {
             this.flush();
             this.blocks.push({ kind: 'break', strength: 'scene' });
-            return;
+            return null;
         }
         if (!this.markdown && isChapterLine(line)) {
             this.flush();
             this.blocks.push({ kind: 'heading', level: 2, text: line });
-            return;
+            return null;
         }
-        this.para.push(line);
+        this.para.space();
+        return line;
     }
 
     end(): DocBlock[] {

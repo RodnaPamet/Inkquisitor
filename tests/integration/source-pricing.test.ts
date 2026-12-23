@@ -17,7 +17,7 @@ import { SourceChunkRepository } from '@/app-layer/repositories/source.repositor
 import { createBook } from '@/app-layer/usecases/books';
 import { createElement } from '@/app-layer/usecases/bible-elements';
 import { logger } from '@/lib/observability/logger';
-import { dispatchIngestion, getSource, PRICE_YIELD_EVERY, uploadSource } from '@/app-layer/usecases/source-library';
+import { dispatchIngestion, getSource, PRICE_YIELD_EVERY, SANITISE_YIELD_EVERY, uploadSource } from '@/app-layer/usecases/source-library';
 import { AppError } from '@/lib/errors/types';
 import { CHUNK_SHARE_VERSION } from '@/lib/sources/chunk-share-version';
 import { SOURCES_PER_LIBRARY_MAX } from '@/lib/sources/vocabulary';
@@ -35,6 +35,20 @@ jest.mock('@/lib/ai/prompt', () => {
         neutralizeAuthorText: (value: string) => {
             calls.push({ inTransaction: getDbContext()?.source !== undefined, turn, length: value.length });
             return actual.neutralizeAuthorText(value);
+        },
+    };
+});
+
+// Every chunk sanitised for storage, and the turn of the event loop it was sanitised in (the final review: the loop
+// sanitised every chunk of an upload in one turn).
+const sanitised: number[] = [];
+jest.mock('@/lib/sources/storage', () => {
+    const actual = jest.requireActual<typeof import('@/lib/sources/storage')>('@/lib/sources/storage');
+    return {
+        ...actual,
+        sanitiseChunkForStorage: (...args: Parameters<typeof actual.sanitiseChunkForStorage>) => {
+            sanitised.push(turn);
+            return actual.sanitiseChunkForStorage(...args);
         },
     };
 });
@@ -127,6 +141,19 @@ describe('pricing a source (A-43)', () => {
         expect(shares.every((s) => s.requestBytes !== null && s.requestBytes > 0 && s.requestChars !== null && s.requestChars > 0)).toBe(true);
         // Each names the pricing that computed it.
         expect(shares.every((s) => s.requestShareVersion === CHUNK_SHARE_VERSION)).toBe(true);
+    });
+
+    it('sanitises an upload’s chunks for storage a few at a time, the event loop turning between them (the final review)', async () => {
+        const chapters = 4 * SANITISE_YIELD_EVERY + 3;
+        sanitised.length = 0;
+        const source = await countingTurns(() => uploadSource(ctx, { kind: 'book', bookId }, { bytes: longDraft(chapters, 'sanitised'), filename: 'sanitised.txt' }, deps));
+        expect(source.chunkCount).toBe(chapters);
+        expect(sanitised).toHaveLength(chapters);
+        // At most SANITISE_YIELD_EVERY chunks in any one turn: before, every chunk of the upload was sanitised in one.
+        const perTurn = new Map<number, number>();
+        for (const t of sanitised) perTurn.set(t, (perTurn.get(t) ?? 0) + 1);
+        expect(Math.max(...perTurn.values())).toBeLessThanOrEqual(SANITISE_YIELD_EVERY);
+        expect(perTurn.size).toBeGreaterThanOrEqual(Math.ceil(chapters / SANITISE_YIELD_EVERY));
     });
 
     it('refuses a full library before the file is scanned, read or priced (LIBRARY_FULL)', async () => {
