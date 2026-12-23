@@ -99,7 +99,9 @@ const MODEL_CORE = ['src/lib/ai/client.ts', 'src/lib/ai/call-structured.ts', 'sr
  * (`clientForRun`'s file, `callStructured`'s, the server-tool loop's, the stub's, the ledger-bound call's). No module can
  * call a model without importing one of these, so a path that reaches no module of this set reaches no model call —
  * and a NEW feature's seam joins the set by being written, with no list to update. A hand list (the seams found by
- * name) is kept beside it only to prove the derivation misses none of them.
+ * name) is kept beside it only to prove the derivation misses none of them. Its population, and this file's others, are
+ * the `.ts` / `.tsx` modules of src/, which is all of src/ because tests/guards/no-javascript-under-src.test.ts refuses
+ * a `.js` module there (`allowJs` would bundle one unread: fs review).
  */
 function modelModules(): string[] {
     const core = new Set(MODEL_CORE.map((f) => path.join(REPO_ROOT, f)));

@@ -27,6 +27,7 @@ import NextAuth from 'next-auth';
 import { getTranslations } from 'next-intl/server';
 import { authOptions } from '@/auth';
 import { withApiErrorHandling } from '@/lib/errors/api';
+import { CROSS_ORIGIN_ALLOWED } from '@/lib/security/same-origin';
 import { LOGIN_LIMIT } from '@/lib/security/rate-limit';
 import { AUTH_POST_BODY_MAX_BYTES, carriesCredential, isClientLogBeacon } from '@/lib/auth/credential-post';
 import { runWritingSessionCookie } from '@/lib/auth/claims-refresh';
@@ -74,7 +75,7 @@ async function relayAppleFormPost(req: NextRequest): Promise<Response> {
 // NextAuth's endpoints skip the cross-origin check (audit A-123): Apple's callback IS a cross-site form POST, and every
 // POST NextAuth acts on carries its own double-submit CSRF token. The sign-in budget is keyed on the address alone
 // (`getUserId: () => null`): it bounds how fast one address starts sign-ins, whoever it is signed in as.
-const NEXTAUTH_OPTIONS = { crossOrigin: 'allow' } as const;
+const NEXTAUTH_OPTIONS = { crossOrigin: CROSS_ORIGIN_ALLOWED } as const;
 const appleRelayPost = withApiErrorHandling<RouteContext>(relayAppleFormPost, NEXTAUTH_OPTIONS);
 const credentialPost = withApiErrorHandling<RouteContext>(delegate, { ...NEXTAUTH_OPTIONS, rateLimit: { config: LOGIN_LIMIT, scope: 'login', getUserId: () => null } });
 const otherPost = withApiErrorHandling<RouteContext>(delegate, NEXTAUTH_OPTIONS);

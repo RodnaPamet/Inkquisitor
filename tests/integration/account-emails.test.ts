@@ -147,6 +147,24 @@ describe('email preferences and unsubscribe', () => {
         expect(audit.map((a) => (a.detailsJson as { via: string }).via).sort()).toEqual(['link', 'settings', 'settings']);
     });
 
+    it('takes the one-click POST from another site, the route’s exemption from the cross-origin check (audit A-123, fs review tests-4)', async () => {
+        const account = await createAccount();
+        const ctx = userCtx(account.userId);
+        await setEmailPreference(ctx, { category: 'WEEKLY_PROGRESS', subscribed: true });
+        const token = signUnsubscribe({ userId: account.userId, category: 'WEEKLY_PROGRESS' });
+        // a webmail page in a browser posts RFC 8058's one-click from its own origin
+        const res = await unsubscribePost(
+            new NextRequest(`https://app.example/api/email/unsubscribe?t=${encodeURIComponent(token)}`, {
+                method: 'POST',
+                body: 'List-Unsubscribe=One-Click',
+                headers: { 'content-type': 'application/x-www-form-urlencoded', 'sec-fetch-site': 'cross-site', origin: 'https://webmail.example' },
+            }),
+            { params: Promise.resolve({}) },
+        );
+        expect([res.status, await res.json()]).toEqual([200, { category: 'WEEKLY_PROGRESS', subscribed: false }]);
+        expect((await getEmailPreferences(ctx)).preferences[1]).toEqual({ category: 'WEEKLY_PROGRESS', subscribed: false, isDefault: false });
+    });
+
     it('refuses a forged or malformed token, an unknown category, and writes nothing for an account that is gone', async () => {
         const account = await createAccount();
         const token = signUnsubscribe({ userId: account.userId, category: 'WEEKLY_PROGRESS' });

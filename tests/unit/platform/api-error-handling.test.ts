@@ -6,8 +6,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { encode } from 'next-auth/jwt';
 import { z } from 'zod';
 import { authSecret } from '@/lib/auth/auth-secret';
-import { CROSS_ORIGIN_REFUSED, isCrossOriginMutation } from '@/lib/security/same-origin';
-import { retryAfterSecondsOf, withApiErrorHandling } from '@/lib/errors/api';
+import { CROSS_ORIGIN_ALLOWED, CROSS_ORIGIN_REFUSED, isCrossOriginMutation } from '@/lib/security/same-origin';
+import { retryAfterSecondsOf, withApiErrorHandling, type ApiWrapperOptions } from '@/lib/errors/api';
 import { NotFoundError, ForbiddenError, ConflictError, InternalError, RateLimitedError, toApiErrorResponse } from '@/lib/errors/types';
 import { pinoInstance } from '@/lib/observability/logger';
 import { clearAllRateLimits, API_MUTATION_LIMIT } from '@/lib/security/rate-limit';
@@ -273,9 +273,27 @@ describe('the cross-origin check on state-changing requests (audit A-123)', () =
         expect((await handler(req('POST', {}, { origin: 'http://localhost' }), {})).status).toBe(200);
     });
 
-    it("lets a route that must be called cross-site opt out (`crossOrigin: 'allow'`)", async () => {
-        const webhook = withApiErrorHandling(async () => NextResponse.json({ received: true }), { crossOrigin: 'allow' });
+    it('lets a route that must be called cross-site opt out (`crossOrigin: CROSS_ORIGIN_ALLOWED`)', async () => {
+        const webhook = withApiErrorHandling(async () => NextResponse.json({ received: true }), { crossOrigin: CROSS_ORIGIN_ALLOWED });
         expect((await webhook(req('POST', {}, { 'sec-fetch-site': 'cross-site', origin: 'https://hooks.example' }), {})).status).toBe(200);
+    });
+
+    it('opts nothing out for a value that is not the symbol itself: another symbol, its description (fs review, tests-4)', async () => {
+        // the review's own plants (a key built from a template, a JSON.parse result) are tests/guards/cross-origin-exemptions.test.ts's
+        const spelt: ReadonlyArray<readonly [string, ApiWrapperOptions]> = [
+            ['a symbol of the same description', { crossOrigin: Symbol('cross-origin-allowed') } as unknown as ApiWrapperOptions],
+            ['a registered symbol', { crossOrigin: Symbol.for('cross-origin-allowed') } as unknown as ApiWrapperOptions],
+            ['the symbol’s own description', { crossOrigin: CROSS_ORIGIN_ALLOWED.description } as unknown as ApiWrapperOptions],
+        ];
+        for (const [what, options] of spelt) {
+            const route = withApiErrorHandling(async () => {
+                ran();
+                return NextResponse.json({ ok: true });
+            }, options);
+            const res = await route(req('POST', {}, { 'sec-fetch-site': 'cross-site', origin: 'https://evil.example' }), {});
+            expect([what, res.status, await reasonOf(res)]).toEqual([what, 403, CROSS_ORIGIN_REFUSED]);
+        }
+        expect(ran).not.toHaveBeenCalled();
     });
 
     it("spends nobody's budget: a forged request is refused before the mutation tier counts it", async () => {

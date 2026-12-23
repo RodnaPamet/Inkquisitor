@@ -7,7 +7,9 @@
  *   1. no MODEL MODULE (the model layer's core and every module under src that imports it directly, derived from the
  *      import graph exactly as the D3 guard derives it) reaches the comments usecase through its imports;
  *   2. no module any model module reaches — other than the collaboration repository that defines it — names
- *      `CommentRepository`, the Prisma delegates `comment` / `commentThread`, the tables in raw SQL, or a relation
+ *      `CommentRepository` (spelt, or by a key: `ns['CommentRepository']`, `ns[KEY]` with a `const` of the file, a
+ *      destructuring key, a string import name; or the whole repository taken: a namespace of it used other than by
+ *      another repository's name, an `export *`, an `import()` or `require()` of it; fs review, tests-5), the Prisma delegates `comment` / `commentThread`, the tables in raw SQL, or a relation
  *      field to them in a read shape (`include` / `select`: `{ commentThreads: { include: { comments: true } } }`, a
  *      nested read's arguments `{ comments: { orderBy, take } }`, a value the scanner cannot see into — a constant, a
  *      call, a conditional, a spread — anywhere but a filter, a write or a Zod schema the file imports, a shape
@@ -36,8 +38,9 @@
  *      hands it to `model-seam.ts`, `enrichment-reconcile.ts` the reconciler's, and neither is a model module or reached
  *      by one, so a comment read added to either went unseen. So the comment readers are a CENSUS, over every module of
  *      src/ and scripts/: each module that names a comment as rule 2 reads one (`namesIn`, all of it), and each module
- *      that imports a comment reader at any depth (the repository's `CommentRepository` binding counted by its name, the
- *      collaboration repository's other repositories not), is listed in `COMMENT_PATH` with why it hands no comment to a
+ *      that imports a comment reader at any depth (the repository's `CommentRepository` binding counted by its name or a key,
+ *      and a namespace of the repository counted unless every use names another repository; the collaboration
+ *      repository's other repositories not), is listed in `COMMENT_PATH` with why it hands no comment to a
  *      model, and a module listed as naming no comment at all holds exactly the hits it was triaged with. A new reader
  *      anywhere, a usecase on a model path included, fails here until somebody reads where its comments go.
  *
@@ -69,6 +72,8 @@ function modelModules(): string[] {
 
 interface Names {
     readonly identifiers: readonly string[];
+    /** The module that exports `identifiers` (repository path): a namespace of it reaches them by any key. */
+    readonly definer: string;
     readonly delegates: readonly string[];
     /** The tables, which are also the Prisma models a relation field must name for a nested read to read them. */
     readonly tables: readonly string[];
@@ -117,8 +122,8 @@ function homonymsOf(field: string, names: Names): string[] {
     return out.sort();
 }
 
-const COMMENT_NAMES: Names = { identifiers: ['CommentRepository'], delegates: ['comment', 'commentThread'], tables: ['Comment', 'CommentThread'], relations: relationFieldsTo(['Comment', 'CommentThread']) };
-const QUEUE_NAMES: Names = { identifiers: ['EditorQuestionRepository'], delegates: ['editorQuestion'], tables: ['EditorQuestion'], relations: relationFieldsTo(['EditorQuestion']) };
+const COMMENT_NAMES: Names = { identifiers: ['CommentRepository'], definer: COLLABORATION_REPOSITORY, delegates: ['comment', 'commentThread'], tables: ['Comment', 'CommentThread'], relations: relationFieldsTo(['Comment', 'CommentThread']) };
+const QUEUE_NAMES: Names = { identifiers: ['EditorQuestionRepository'], definer: COLLABORATION_REPOSITORY, delegates: ['editorQuestion'], tables: ['EditorQuestion'], relations: relationFieldsTo(['EditorQuestion']) };
 
 /** The keys of a Prisma read shape: a relation field directly under one of them is read. */
 const READ_SHAPE_KEYS = new Set(['include', 'select']);
@@ -930,8 +935,65 @@ function delegateAccess(node: ts.Node, names: Names, scope: FileScope): string |
 }
 
 /**
- * Where a source names any of `names` in code (never in a comment): an identifier, a delegate access, a quoted table in
- * a literal, a relation field in a read shape.
+ * One of `names.identifiers` reached by a KEY rather than spelt as an identifier (fs review, tests-5), as the identifier:
+ * an element access `ns['CommentRepository']` or `ns[KEY]` (a `const` string of the file, as `memberName` reads a
+ * delegate), a destructuring key `const { ['CommentRepository']: R } = ns`, an import or export name written as a string
+ * (`import { 'CommentRepository' as R } from …`). `null` for none.
+ */
+function identifierByKey(node: ts.Node, names: Names, scope: FileScope): string | null {
+    let key: string | null = null;
+    if (ts.isElementAccessExpression(node)) key = memberName(node, scope);
+    else if (ts.isBindingElement(node) && ts.isObjectBindingPattern(node.parent) && node.propertyName !== undefined && !ts.isIdentifier(node.propertyName)) key = keyIn(node.propertyName, scope);
+    else if (ts.isImportSpecifier(node) || ts.isExportSpecifier(node)) {
+        const exported = node.propertyName ?? node.name;
+        if (ts.isStringLiteral(exported)) key = exported.text;
+    }
+    return key !== null && names.identifiers.includes(key) ? key : null;
+}
+
+/**
+ * Where a source takes the WHOLE module that exports `names.identifiers` (fs review, tests-5), as hits: a namespace
+ * import whose every use is not a named access of another of its exports (`ns.ShareLinkRepository` is one; `ns[KEY]`,
+ * `ns['CommentRepository']`, a key the scanner cannot name, and `ns` passed, spread or re-exported are not), a default
+ * import, an `export *` (or `export * as`) of it, and an `import()` or `require()` of it. A use in a type position
+ * (`typeof ns.X`) carries no value. The module is found by `resolveSpecifier`, the bundlers' spellings.
+ */
+function wholeDefinerTaken(sf: ts.SourceFile, names: Names, scope: FileScope): string[] {
+    const from = path.isAbsolute(sf.fileName) ? sf.fileName : abs(sf.fileName);
+    const isDefiner = (spec: ts.Expression | undefined): spec is ts.StringLiteralLike => spec !== undefined && ts.isStringLiteralLike(spec) && resolveSpecifier(spec.text, from) === abs(names.definer);
+    const definerName = path.posix.basename(names.definer);
+    const hits: string[] = [];
+    const namespaces = new Set<string>();
+    for (const statement of sf.statements) {
+        if (ts.isImportDeclaration(statement) && isDefiner(statement.moduleSpecifier)) {
+            const clause = statement.importClause;
+            if (!clause || clause.isTypeOnly) continue;
+            if (clause.name) hits.push(`default import of ${definerName}`);
+            if (clause.namedBindings && ts.isNamespaceImport(clause.namedBindings)) namespaces.add(clause.namedBindings.name.text);
+        } else if (ts.isExportDeclaration(statement) && !statement.isTypeOnly && isDefiner(statement.moduleSpecifier) && (statement.exportClause === undefined || ts.isNamespaceExport(statement.exportClause))) {
+            hits.push(`export * from ${definerName}`);
+        }
+    }
+    const visit = (node: ts.Node) => {
+        if (ts.isCallExpression(node) && node.arguments.length === 1 && (node.expression.kind === ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(node.expression) && node.expression.text === 'require')) && isDefiner(node.arguments[0])) {
+            hits.push(`import(${definerName})`);
+        }
+        if (ts.isIdentifier(node) && namespaces.has(node.text) && !ts.isNamespaceImport(node.parent) && !(ts.isPropertyAccessExpression(node.parent) && node.parent.name === node)) {
+            const p = node.parent;
+            const member = (ts.isPropertyAccessExpression(p) || ts.isElementAccessExpression(p)) && p.expression === node ? memberName(p, scope) : null;
+            const anotherExport = member !== null && !names.identifiers.includes(member);
+            const typeOnly = ts.isTypeQueryNode(p) || (ts.isQualifiedName(p) && p.left === node);
+            if (!anotherExport && !typeOnly) hits.push(`* as ${node.text}`);
+        }
+        ts.forEachChild(node, visit);
+    };
+    visit(sf);
+    return hits;
+}
+
+/**
+ * Where a source names any of `names` in code (never in a comment): an identifier, the identifier by a key, the whole
+ * module that exports it, a delegate access, a quoted table in a literal, a relation field in a read shape.
  */
 export function namesIn(source: string, names: Names, fileName = 'x.ts'): string[] {
     const sf = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, fileName.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
@@ -941,8 +1003,11 @@ export function namesIn(source: string, names: Names, fileName = 'x.ts'): string
     const stored = storedQueries(sf, scope);
     const taken = relationsTakenIntoNames(sf, names, scope);
     const zod = zodBindings(sf);
+    hits.push(...wholeDefinerTaken(sf, names, scope));
     const visit = (node: ts.Node) => {
         if (ts.isIdentifier(node) && names.identifiers.includes(node.text)) hits.push(node.text);
+        const keyed = identifierByKey(node, names, scope);
+        if (keyed) hits.push(keyed);
         if ((ts.isPropertyAssignment(node) || ts.isShorthandPropertyAssignment(node)) && names.relations.includes(keyIn(node.name, scope) ?? '') && readsRelation(node, zod)) {
             const field = keyIn(node.name, scope) ?? '';
             const hit = relationHit(ts.isObjectLiteralExpression(node.parent) ? judgeExpression(node.parent, scope) : UNKNOWN, field, names, `{${field}}`);
@@ -975,8 +1040,9 @@ export function namesIn(source: string, names: Names, fileName = 'x.ts'): string
 
 /**
  * Whether code in `source` names a comment table by the names only a reader of it uses (rule 4): the repository's
- * identifier, a delegate access (`db.comment.findMany`, `db['comment']`, `const { comment } = db`: `delegateAccess`), a
- * quoted table in a literal. These are the modules whose
+ * identifier, spelt or by a key (`identifierByKey`), the whole collaboration repository taken (`wholeDefinerTaken`: a
+ * namespace used other than by another repository's name, an `export *`), a delegate access (`db.comment.findMany`,
+ * `db['comment']`, `const { comment } = db`: `delegateAccess`), a quoted table in a literal. These are the modules whose
  * importers rule 4 follows; a relation read through another model (`include: { commentThreads: … }`) is caught by the
  * census of `namesIn` hits instead.
  */
@@ -984,10 +1050,11 @@ function namesCommentTablesIn(source: string, names: Names, fileName: string): b
     const sf = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, /\.[jt]sx$/.test(fileName) ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
     const tableRe = new RegExp(`"(${names.tables.join('|')})"`);
     const scope = fileScopeOf(sf);
-    let named = false;
+    let named = wholeDefinerTaken(sf, names, scope).length > 0;
     const visit = (node: ts.Node) => {
         if (named) return;
         if (ts.isIdentifier(node) && names.identifiers.includes(node.text)) named = true;
+        else if (identifierByKey(node, names, scope) !== null) named = true;
         else if (delegateAccess(node, names, scope) !== null) named = true;
         else if ((ts.isStringLiteralLike(node) || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) && tableRe.test(node.text)) named = true;
         else ts.forEachChild(node, visit);
@@ -1163,11 +1230,26 @@ describe('the scanner sees what it should (planted sources)', () => {
         for (const [source, hit] of delegateSpellings) expect([source, namesIn(source, COMMENT_NAMES)]).toEqual([source, [hit]]);
         expect(namesIn("obj['comment'] = 2; obj.commentThread = 3;", COMMENT_NAMES)).toEqual([]);
         // the delegate rule alone (no relation of the name), so a called member is judged by it and nothing else
-        const delegateOnly: Names = { identifiers: [], delegates: ['comment'], tables: [], relations: [] };
+        const delegateOnly: Names = { identifiers: [], definer: COLLABORATION_REPOSITORY, delegates: ['comment'], tables: [], relations: [] };
         expect(namesIn("const url = API.comment(slug, id); const u2 = API['comment'](slug, id); const u3 = (API.comment as F)(id);", delegateOnly)).toEqual([]);
         expect(namesIn('await db.comment.findMany({});', delegateOnly)).toEqual(['.comment']);
         expect(namesIn("await tx['editorQuestion'].findMany({});", QUEUE_NAMES)).toEqual(['.editorQuestion']);
         expect(namesIn('await tx.editorQuestion.findFirst({});', QUEUE_NAMES)).toEqual(['.editorQuestion']);
+        // the repository by a key, and the whole module that exports it (fs review, tests-5)
+        const COLLAB = "import * as c from '@/app-layer/repositories/collaboration.repository';\n";
+        expect(namesIn(`${COLLAB}const K = 'CommentRepository'; await c[K].threadWriters(db);`, COMMENT_NAMES)).toEqual(['* as c', 'CommentRepository']);
+        expect(namesIn(`${COLLAB}await c['CommentRepository'].threadWriters(db);`, COMMENT_NAMES)).toEqual(['* as c', 'CommentRepository']);
+        expect(namesIn(`${COLLAB}await c[\`CommentRepository\`].threadWriters(db);`, COMMENT_NAMES)).toEqual(['* as c', 'CommentRepository']);
+        expect(namesIn(`${COLLAB}await c['EditorQuestionRepository'].listQueued(db);`, QUEUE_NAMES)).toEqual(['* as c', 'EditorQuestionRepository']);
+        expect(namesIn(`${COLLAB}export const all = c;`, COMMENT_NAMES)).toEqual(['* as c']);
+        expect(namesIn(`${COLLAB}export const r = c.ShareLinkRepository; export type T = typeof c.InviteRepository;`, COMMENT_NAMES)).toEqual([]);
+        expect(namesIn("export * from '@/app-layer/repositories/collaboration.repository';", COMMENT_NAMES)).toEqual(['export * from collaboration.repository.ts']);
+        expect(namesIn("export * as collab from '@/app-layer/repositories/collaboration.repository';", COMMENT_NAMES)).toEqual(['export * from collaboration.repository.ts']);
+        expect(namesIn("const c = require('@/app-layer/repositories/collaboration.repository');", COMMENT_NAMES)).toEqual(['import(collaboration.repository.ts)']);
+        expect(namesIn("import { 'CommentRepository' as R } from '@/app-layer/repositories/collaboration.repository'; R.list();", COMMENT_NAMES)).toEqual(['CommentRepository']);
+        expect(namesIn("const K = 'CommentRepository'; const { [K]: R, ['CommentRepository']: S } = repos;", COMMENT_NAMES)).toEqual(['CommentRepository', 'CommentRepository']);
+        // a module of another name is not the repository: its namespace is no reader
+        expect(namesIn("import * as c from '@/app-layer/repositories/export.repository'; export const all = c;", COMMENT_NAMES)).toEqual([]);
     });
 
     it('finds a comment read through a relation, inline or held in a constant (A-97), and not a key that is no read', () => {
@@ -1474,11 +1556,26 @@ describe('rule 4 holds the upstream side (final review, tests-5: planted sources
             ['a stored delegate', ROUNDS, 'export const plantedRead = (db: Db) => { const c = db.comment; return c.findMany({ take: 5 }); };', 'src/app-layer/usecases/interview-rounds.ts: names a comment'],
             ['the table in SQL', ROUNDS, 'export const plantedRead = (db: Db) => db.$queryRaw`SELECT body FROM "Comment"`;', 'src/app-layer/usecases/interview-rounds.ts: names a comment'],
             ['the export’s readers', RECONCILE, "import { ExportRepository as PlantedExport } from '@/app-layer/repositories/export.repository';\nexport const plantedRead = PlantedExport;", 'src/app-layer/usecases/enrichment-reconcile.ts: reaches a comment reader'],
+            // the fs review's plants: the repository reached through a namespace by a key, a `const` of the file or a literal
+            ['the repository by a namespace and a const key', ROUNDS, `import * as plantedCollab from '@/app-layer/repositories/collaboration.repository';\nconst PLANTED_KEY = 'CommentRepository';\nexport const plantedRead = (db: Db, ws: string, id: string) => plantedCollab[PLANTED_KEY].threadWriters(db, ws, id, 5);`, 'src/app-layer/usecases/interview-rounds.ts: names a comment'],
+            ['the repository by a namespace and a literal key', ROUNDS, "import * as plantedCollab from '@/app-layer/repositories/collaboration.repository';\nexport const plantedRead = (db: Db, ws: string, id: string) => plantedCollab['CommentRepository'].threadWriters(db, ws, id, 5);", 'src/app-layer/usecases/interview-rounds.ts: names a comment'],
+            ['the repository by a namespace and a key the scanner cannot name', ROUNDS, "import * as plantedCollab from '@/app-layer/repositories/collaboration.repository';\nexport const plantedRead = (k: 'CommentRepository') => plantedCollab[k];", 'src/app-layer/usecases/interview-rounds.ts: names a comment'],
+            ['the namespace handed on', ROUNDS, "import * as plantedCollab from '@/app-layer/repositories/collaboration.repository';\nexport const plantedRead = Object.values(plantedCollab);", 'src/app-layer/usecases/interview-rounds.ts: names a comment'],
+            ['the whole repository re-exported', RECONCILE, "export * from '@/app-layer/repositories/collaboration.repository';", 'src/app-layer/usecases/enrichment-reconcile.ts: names a comment'],
+            ['the repository by an import()', RECONCILE, "export const plantedRead = async () => (await import('../repositories/collaboration.repository')).ShareLinkRepository;", 'src/app-layer/usecases/enrichment-reconcile.ts: names a comment'],
+            ['the identifier as a string import name', ROUNDS, "import { 'CommentRepository' as PlantedComments } from '@/app-layer/repositories/collaboration.repository';\nexport const plantedRead = PlantedComments;", 'src/app-layer/usecases/interview-rounds.ts: names a comment'],
+            ['the identifier by a destructuring key', ROUNDS, "import { BookGrantRepository } from '@/app-layer/repositories/collaboration.repository';\nconst PLANTED_KEY = 'CommentRepository';\nexport const plantedRead = (repos: Record<string, unknown>) => { const { [PLANTED_KEY]: c } = repos; return [c, BookGrantRepository]; };", 'src/app-layer/usecases/interview-rounds.ts: names a comment'],
         ];
         for (const [what, file, extra, line] of cases) {
             const problems = commentPathNotHeld(modules, planted(file, extra));
             expect([what, problems.some((p) => p.startsWith(line))]).toEqual([what, true]);
         }
+    });
+
+    it('lets a namespace of the collaboration repository through only when every use names another of its repositories (fs review, tests-5)', () => {
+        const another = "import * as plantedCollab from '@/app-layer/repositories/collaboration.repository';\nconst PLANTED_KEY = 'ShareLinkRepository';\nexport const plantedRead = [plantedCollab.ShareLinkRepository, plantedCollab['InviteRepository'], plantedCollab[PLANTED_KEY]];\nexport type Planted = typeof plantedCollab.BookGrantRepository;";
+        expect(commentPathNotHeld(modules, planted(ROUNDS, another))).toEqual([]);
+        expect(namesIn(another, COMMENT_NAMES, ROUNDS)).toEqual([]);
     });
 
     it('holds a module listed as naming no comment to its hits, and refuses a stale entry', () => {

@@ -8,7 +8,8 @@
  * that read a large body by what they call: every call of those readers is followed and its bound weighed. A read any
  * other way — `req.formData()`, `r.arrayBuffer()`, `req.body`, in a route or in a helper it calls, whatever the
  * request is called and whatever type the helper gives it (its own `{ arrayBuffer(): … }` included, final review,
- * tests-3), in a TypeScript or a JavaScript file — would be a body of no known bound, behind the proxy's copy unless somebody remembered to list
+ * tests-3; an `any` reached without writing one, a JavaScript identity helper's return or a `JSON.parse` holder, fs
+ * review, tests-3), in a TypeScript or a JavaScript file — would be a body of no known bound, behind the proxy's copy unless somebody remembered to list
  * its route, and the copy cuts it at 3 MiB (`arrayBuffer()` then reads the cut copy as if it were whole). So every such
  * read anywhere under src/ but the reader itself is refused, by the TypeScript checker over the real program
  * (incoming-body-scan.mjs says what counts as a read), with no allowlist.
@@ -25,7 +26,7 @@ export interface IncomingBodyRead {
     line: number;
     /** The Body member read (`formData`, `body`, …), or `<computed>` / `<rest>` for one the scan cannot name. */
     member: string;
-    /** `untyped`: a Body member on an `any` receiver in a JavaScript file, which the scan cannot judge. */
+    /** `untyped`: a Body member on an `any` or `unknown` receiver, or one that does not declare it, in any file: which the scan cannot judge. */
     form: 'member' | 'element' | 'destructured' | 'computed' | 'untyped';
     /** The source of the read, one line, cut at 100 characters. */
     text: string;

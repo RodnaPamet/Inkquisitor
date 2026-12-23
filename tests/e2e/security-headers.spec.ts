@@ -66,6 +66,8 @@ test('every kind of response carries the headers and a policy', async ({ request
         ['proxy 401 (workspace API, signed out)', () => request.get('/api/w/somebody/members'), 401],
         ['route handler 401 (account API)', () => request.get('/api/account/sessions'), 401],
         ['route handler 400 (bad unsubscribe body)', () => request.post('/api/email/unsubscribe', { data: { nope: 1 } }), 400],
+        // from another site, which the route is exempt from refusing (its symbol, in the production bundle): still the body's 400, never a 403
+        ['route handler 400 (bad unsubscribe body, cross-site)', () => request.post('/api/email/unsubscribe', { data: { nope: 1 }, headers: { 'sec-fetch-site': 'cross-site', origin: 'https://webmail.example' } }), 400],
         ['NextAuth route', () => request.get('/api/auth/csrf'), 200],
         ['liveness probe', () => request.get('/api/health'), 200],
         ['readiness probe', () => request.get('/api/readyz'), 'any'],

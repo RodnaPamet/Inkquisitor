@@ -20,6 +20,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { z } from 'zod';
 import { withApiErrorHandling } from '@/lib/errors/api';
+import { CROSS_ORIGIN_ALLOWED } from '@/lib/security/same-origin';
 import { readJsonBody } from '@/lib/http/json-body';
 import { unsubscribeByToken } from '@/app-layer/usecases/email-preferences';
 import { EMAIL_PATHS, emailBaseUrl } from '@/lib/email/links';
@@ -38,7 +39,7 @@ export const POST = withApiErrorHandling(
     },
     // RFC 8058: a mail client's one-click POST comes from wherever the mail is read. No session is read here: the
     // signed token is the only authority, and it can only turn one category off.
-    { crossOrigin: 'allow' },
+    { crossOrigin: CROSS_ORIGIN_ALLOWED },
 );
 
 export const GET = withApiErrorHandling(async (req: NextRequest) => {

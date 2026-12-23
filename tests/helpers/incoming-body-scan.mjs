@@ -28,11 +28,13 @@
  * (`Request` would type-check where the receiver is) and the member could be the request's own: callable, for the
  * methods; for `body`, a type that takes the request's body and not a string, which is what tells it from
  * `RequestInit.body`, an argument's field. A type parameter is judged by its constraint
- * (`<R extends { arrayBuffer(): Promise<ArrayBuffer> }>(r: R)`). A JavaScript file (`allowJs`) is scanned too, and
- * there, where a parameter is `any` by default, a Body member on a receiver whose type is `any` or `unknown`, or does
- * not declare the member (a JSDoc `@param {object} r`, `(r = {})`), is reported as one the scan cannot judge, since a
- * request may be any of them; a Response, Blob or File declares it, and is judged as above. In TypeScript a member its
- * receiver does not declare (a suppressed type error) is reported the same way.
+ * (`<R extends { arrayBuffer(): Promise<ArrayBuffer> }>(r: R)`). A Body member on a receiver whose type is `any` or
+ * `unknown`, or does not declare the member, is reported as one the scan cannot judge, in EVERY file (fs review,
+ * tests-3): a request may be any of them, and a Response, Blob or File declares the member and is judged as above. In
+ * a JavaScript file (`allowJs`, scanned too) a parameter is `any` by default, and a JSDoc `@param {object} r` or
+ * `(r = {})` declares no member; in TypeScript an `any` is reached without writing one, which no-explicit-any cannot
+ * see: a JavaScript identity helper's return (`same(req).arrayBuffer()`), a `JSON.parse` holder the request is put
+ * in (`holder.req.formData()`), a suppressed type error.
  *
  * It refuses to answer (exit 1) when the global `Request` or `Response` type cannot be resolved: a scan that could not
  * see the type would find nothing and report the tree clean.
@@ -69,7 +71,6 @@ function scriptKindOf(file) {
     if (/\.jsx$/.test(file)) return ts.ScriptKind.JSX;
     return /\.tsx$/.test(file) ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
 }
-const isJavaScript = (file) => /\.(?:js|jsx|mjs|cjs)$/.test(file);
 const scanned = new Set([...input.files.filter((f) => /\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$/.test(f)).map(abs), ...virtual.keys()]);
 const program = ts.createProgram({ rootNames: [...scanned], options, host });
 const checker = program.getTypeChecker();
@@ -157,7 +158,7 @@ function structuralMember(type, name) {
     return checker.getNonNullableType(memberType).getCallSignatures().length > 0;
 }
 
-/** Whether `type` is `any` or `unknown`: in a JavaScript file, a receiver the scan cannot judge. */
+/** Whether `type` is `any` or `unknown`: a receiver the scan cannot judge. */
 const untyped = (type) => (checker.getNonNullableType(type).flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)) !== 0;
 
 /**
@@ -170,12 +171,12 @@ const undeclared = (type, name) => !checker.getPropertyOfType(judgedType(type), 
 /**
  * A named member of `receiverType` read at `node`: a read when the receiver is a request, the mixin's on a
  * non-response, or the code's own type a request could be passed as; one the scan cannot judge when the receiver's
- * type does not declare it (any file) or, in a JavaScript file, is untyped.
+ * type is untyped or does not declare it, in any file.
  */
 function namedMember(sf, node, receiverType, name, form) {
     if (!BODY_MEMBERS.has(name)) return;
     if (holds(receiverType, requestType) || (isMixinMember(receiverType, name) && !onlyResponses(receiverType)) || structuralMember(receiverType, name)) record(sf, node, name, form);
-    else if (isJavaScript(sf.fileName) ? untyped(receiverType) || undeclared(receiverType, name) : !untyped(receiverType) && undeclared(receiverType, name)) record(sf, node, name, 'untyped');
+    else if (untyped(receiverType) || undeclared(receiverType, name)) record(sf, node, name, 'untyped');
 }
 
 const literalName = (node) => (node && (ts.isStringLiteralLike(node) || ts.isNumericLiteral(node)) ? node.text : undefined);

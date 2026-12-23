@@ -118,7 +118,10 @@ function takesAWriter(file: string, overlay: Overlay = NO_OVERLAY): boolean {
     return found;
 }
 
-/** The modules that write the bible through the seam: they take one of its writers. */
+/**
+ * The modules that write the bible through the seam: they take one of its writers. The `.ts` / `.tsx` modules of src/
+ * are all of src/, since tests/guards/no-javascript-under-src.test.ts refuses a `.js` module there (fs review).
+ */
 function writePathRoots(): string[] {
     const roots = [SEAM];
     for (const file of repoFiles({ under: 'src', extensions: ['.ts', '.tsx'] })) {

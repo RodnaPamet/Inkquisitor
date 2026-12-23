@@ -112,7 +112,9 @@ function advisory(text: string): string[] {
  * `node_modules` from outside every step). The scripts npm runs AROUND a gate's own (`pretest`, `postinstall`) are
  * held by `LIFECYCLE_SCRIPTS`, each package npm ci links (a workspace, a `file:` folder) by `linkedPackageNotHeld` over
  * the lock's keys (`lockedPackages`), every other lock entry by where npm ci fetches it from (`registryEntriesNotHeld`)
- * and every command the lock links into `node_modules/.bin` by `LOCK_BINS` (final review, tests-1), the scripts a step
+ * every command the lock links into `node_modules/.bin` by `LOCK_BINS` (final review, tests-1), every entry whose
+ * install scripts npm ci runs by `LOCK_INSTALL_SCRIPTS` (fs review, tests-1: a lock-only entry that is its own registry
+ * tarball still runs its `postinstall` when it says `hasInstallScript`), the scripts a step
  * runs before a gate of its job by their contents (`STEP_SCRIPTS`, final review, tests-7), and a committed `.npmrc` or
  * `binding.gyp`, which npm reads without a script naming it, by `npmFilesTracked` (reviews of round 7, 8 and 9).
  */
@@ -494,6 +496,49 @@ function lockBinsNotHeld(lock: unknown, held: Readonly<Record<string, Readonly<R
         if (binKey(bin) !== binKey(want)) out.push(`${key}: bin ${JSON.stringify(bin ?? null)} (held: ${JSON.stringify(want ?? null)})`);
     }
     for (const key of Object.keys(held)) if (!Object.hasOwn(entries, key)) out.push(`${key}: held bin ${JSON.stringify(held[key])} for an entry the lock does not hold`);
+    return out;
+}
+
+/**
+ * Every lock entry whose install scripts npm ci runs, held EXACTLY, by its key (fs review, tests-1). npm ci loads a
+ * package's install scripts from the tarball only when its LOCK entry says `hasInstallScript` (measured on npm 11.19.1
+ * in a scratch project, the lock edited and `package.json` left alone: an entry `node_modules/zz-stub-runner` that
+ * existed only in the lock, hung under another entry's `dependencies` and resolved to that package's own registry
+ * tarball with its sha512 `integrity`, was installed and its `postinstall` ran; with the flag removed it was installed
+ * and the `postinstall` did not run). Anyone may publish a package to the registry, so `registryEntriesNotHeld` cannot
+ * refuse such an entry (it IS its own registry tarball), and that `postinstall` can write a stub over
+ * `node_modules/.bin/jest`. So the set of entries that carry the flag is held as it stands, both ways: a new entry
+ * carrying it, the flag added to an existing entry, a value that is not `true`, and a held entry that lost it (or left
+ * the lock) are each a problem, and a dependency change that moves this set is read here before the lock's value is
+ * taken. The root's own entry (`''`) carries it for `package.json`'s own `postinstall`, which `LIFECYCLE_SCRIPTS` holds.
+ */
+const LOCK_INSTALL_SCRIPTS: ReadonlySet<string> = new Set([
+    '',
+    'node_modules/@babel/polyfill/node_modules/core-js',
+    'node_modules/@parcel/watcher',
+    'node_modules/@prisma/engines',
+    'node_modules/@swc/core',
+    'node_modules/core-js',
+    'node_modules/es5-ext',
+    'node_modules/esbuild',
+    'node_modules/fsevents',
+    'node_modules/msgpackr-extract',
+    'node_modules/prisma',
+]);
+
+/** The lock's `hasInstallScript` flags that are not `held`'s, both ways, as `<entry>: …` (a flag not held, a held flag not `true` or gone). */
+function lockInstallScriptsNotHeld(lock: unknown, held: ReadonlySet<string> = LOCK_INSTALL_SCRIPTS): string[] {
+    const entries = (lock as { packages?: unknown } | null)?.packages;
+    if (entries === null || typeof entries !== 'object' || Array.isArray(entries)) return [`packages: ${JSON.stringify(entries)}`];
+    const out: string[] = [];
+    for (const [key, entry] of Object.entries(entries as Record<string, unknown>)) {
+        const has = entry !== null && typeof entry === 'object' && Object.hasOwn(entry, 'hasInstallScript');
+        const flag = has ? (entry as { hasInstallScript?: unknown }).hasInstallScript : undefined;
+        // `false`, or no flag, runs nothing; any other value is read as running the scripts, held or not
+        const runs = has && flag !== false;
+        if (held.has(key) ? flag !== true : runs) out.push(`${key}: hasInstallScript ${JSON.stringify(flag ?? null)} (held: ${held.has(key)})`);
+    }
+    for (const key of held) if (!Object.hasOwn(entries, key)) out.push(`${key}: held hasInstallScript for an entry the lock does not hold`);
     return out;
 }
 
@@ -1257,6 +1302,8 @@ describe('.github/workflows/ci.yml', () => {
         // every command the lock links is held, and every registry entry is its own registry tarball (final review, tests-1)
         expect(lockBinsNotHeld(lock)).toEqual([]);
         expect(registryEntriesNotHeld(lock)).toEqual([]);
+        // every entry whose install scripts npm ci runs is held (fs review, tests-1)
+        expect(lockInstallScriptsNotHeld(lock)).toEqual([]);
         const entries = (lock as { packages: Record<string, { name?: string; resolved?: string }> }).packages;
         expect(Object.keys(LOCK_BINS).length).toBeGreaterThan(50);
         expect(Object.entries(LOCK_ALIASES).filter(([key, name]) => entries[key]?.name !== name)).toEqual([]);
@@ -1309,6 +1356,42 @@ describe('.github/workflows/ci.yml', () => {
         // a scoped package's and an alias's own tarballs are what npm writes
         expect(registryTarball('@babel/parser', '7.29.0')).toBe('https://registry.npmjs.org/@babel/parser/-/parser-7.29.0.tgz');
         for (const [name, version] of [['../left-pad', '1.0.0'], ['Left-Pad', '1.0.0'], ['left-pad', '^1.0.0'], ['left-pad', 'latest'], [undefined, '1.0.0']]) expect([name, version, registryTarball(name, version)]).toEqual([name, version, null]);
+    });
+
+    it('refuses each lock edit that would run an install script the lock does not hold, a new entry’s or an existing one’s (fs review, tests-1)', () => {
+        const real = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package-lock.json'), 'utf8')) as { packages: Record<string, Record<string, unknown>> };
+        const edit = (change: (packages: Record<string, Record<string, unknown>>) => void): unknown => {
+            const lock = JSON.parse(JSON.stringify(real)) as typeof real;
+            change(lock.packages);
+            return lock;
+        };
+        // the review's plant, measured: npm ci installed this lock-only package and ran its postinstall, which can write
+        // node_modules/.bin/jest; it is its own registry tarball, so no other reader of the lock refuses it
+        const newEntry = edit((packages) => {
+            if (!packages['node_modules/clsx']) throw new Error('the lock holds no node_modules/clsx to plant under');
+            packages['node_modules/clsx'].dependencies = { 'zz-stub-runner': '1.0.0' };
+            packages['node_modules/zz-stub-runner'] = {
+                version: '1.0.0',
+                resolved: 'https://registry.npmjs.org/zz-stub-runner/-/zz-stub-runner-1.0.0.tgz',
+                integrity: 'sha512-eYm0QWBtUrBWZWG0d386OGAw16Z995PiOVo2B7bjWSbHedGl5e0ZWaq65kOGgUSNesEIDkB9ISbTg/JK9dhCZA==',
+                dev: true,
+                hasInstallScript: true,
+            };
+        });
+        expect(registryEntriesNotHeld(newEntry)).toEqual([]);
+        expect(lockBinsNotHeld(newEntry)).toEqual([]);
+        const planted: ReadonlyArray<readonly [string, unknown, string]> = [
+            ['a new lock-only entry that runs its install scripts', newEntry, 'node_modules/zz-stub-runner: hasInstallScript true (held: false)'],
+            ['the flag added to an existing entry', edit((p) => (p['node_modules/clsx'].hasInstallScript = true)), 'node_modules/clsx: hasInstallScript true (held: false)'],
+            ['a flag that is no boolean', edit((p) => (p['node_modules/clsx'].hasInstallScript = 'yes')), 'node_modules/clsx: hasInstallScript "yes" (held: false)'],
+            ['a held entry’s flag dropped', edit((p) => delete p['node_modules/esbuild'].hasInstallScript), 'node_modules/esbuild: hasInstallScript null (held: true)'],
+            ['a held entry’s flag that is not true', edit((p) => (p['node_modules/prisma'].hasInstallScript = 1)), 'node_modules/prisma: hasInstallScript 1 (held: true)'],
+            ['a held entry gone from the lock', edit((p) => delete p['node_modules/fsevents']), 'node_modules/fsevents: held hasInstallScript for an entry the lock does not hold'],
+        ];
+        for (const [what, lock, line] of planted) expect([what, lockInstallScriptsNotHeld(lock)]).toEqual([what, [line]]);
+        // a `false` flag runs nothing, so an entry may carry one without being held
+        expect(lockInstallScriptsNotHeld(edit((p) => (p['node_modules/clsx'].hasInstallScript = false)))).toEqual([]);
+        expect(lockInstallScriptsNotHeld({ packages: {} }).length).toBe(LOCK_INSTALL_SCRIPTS.size);
     });
 
     it('judges a repository together: each way into what npm ci installs reaches a problem line (review of round 9)', () => {

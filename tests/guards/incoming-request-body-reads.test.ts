@@ -11,7 +11,8 @@
  *
  * The planted cases are the review's own (a helper reading multipart for a route that calls only the helper, and a
  * route whose request is `r`; and, in the final review, a helper taking the request through a type of its own or a
- * type parameter bounded by one, and a JavaScript helper, untyped, typed `object` or defaulted to `{}`), and the other
+ * type parameter bounded by one, and a JavaScript helper, untyped, typed `object` or defaulted to `{}`; in the fs
+ * review, a JavaScript identity helper whose return a TypeScript route reads, and a `JSON.parse` holder), and the other
  * ways to reach a request's body; they are compiled in the same program as the tree,
  * so what the scan makes of them is what it would make of them committed.
  */
@@ -40,6 +41,14 @@ const STRUCTURAL = 'src/lib/bible/planted-read-structural.ts';
 const STRUCTURAL_ROUTE = 'src/app/api/w/[workspaceSlug]/books/[bookId]/planted-archive-structural/route.ts';
 /** Final review, tests-3: a JavaScript helper (`allowJs`), whose parameter is `any`. */
 const JS_HELPER = 'src/lib/bible/planted-read-upload.js';
+/**
+ * Fs review, tests-3: an `any` reached in TypeScript without writing one, so no-explicit-any never fires: a JavaScript
+ * identity helper that launders the request, a route that reads the body of what it returns, and a `JSON.parse` holder
+ * the request is put in.
+ */
+const LAUNDER_HELPER = 'src/lib/http/planted-same.js';
+const LAUNDER_ROUTE = 'src/app/api/w/[workspaceSlug]/planted-laundered/route.ts';
+const HOLDER = 'src/lib/bible/planted-read-holder.ts';
 
 const PLANTS: Record<string, string> = {
     [HELPER]: `export async function readArchiveForm(req: Request): Promise<Uint8Array> {
@@ -147,6 +156,26 @@ export const readDefaulted = (r = {}) => r.formData(); // defaulted
 export const fetchedJson = async (u) => (await fetch(u)).json();
 export const blobText = () => new Blob(['x']).text();
 `,
+    [LAUNDER_HELPER]: `export function same(value) {
+    return value;
+}
+`,
+    [LAUNDER_ROUTE]: `import { withApiErrorHandling } from '@/lib/errors/api';
+import { same } from '@/lib/http/planted-same';
+
+export const POST = withApiErrorHandling(async (req) => {
+    const r = same(req);
+    return new Response(await r.arrayBuffer());
+});
+`,
+    [HOLDER]: `export async function viaHolder(req: Request, s: string) {
+    const holder = JSON.parse(s);
+    holder.req = req;
+    return holder.req.formData();
+}
+// a Response's and a File's own body members are still judged by their type, an any beside them or not
+export const notThroughAny = async (res: Response, file: File, s: string) => [await res.json(), await file.text(), JSON.parse(s).headers];
+`,
 };
 
 const lineOf = (file: string, needle: string): number => {
@@ -226,5 +255,14 @@ describe('a request’s body is read by readBoundedBytes alone (the review of ow
             [at(JS_HELPER, 'r.formData(); // defaulted'), 'formData', 'untyped'],
         ]);
         expect(incomingBodyReadProblems([...planted(STRUCTURAL), ...planted(JS_HELPER)])).toHaveLength(10);
+    });
+
+    it('finds a read on an any reached in TypeScript without writing one: a JavaScript identity helper’s return, a JSON.parse holder (fs review, tests-3)', () => {
+        const at = (file: string, needle: string) => lineOf(file, needle);
+        // the helper reads nothing; the route reads the body of what it returns, which is the request, typed any
+        expect(planted(LAUNDER_HELPER)).toEqual([]);
+        expect(planted(LAUNDER_ROUTE).map((r) => [r.line, r.member, r.form])).toEqual([[at(LAUNDER_ROUTE, 'r.arrayBuffer()'), 'arrayBuffer', 'untyped']]);
+        expect(planted(HOLDER).map((r) => [r.line, r.member, r.form])).toEqual([[at(HOLDER, 'holder.req.formData()'), 'formData', 'untyped']]);
+        expect(incomingBodyReadProblems([...planted(LAUNDER_ROUTE), ...planted(HOLDER)])).toHaveLength(2);
     });
 });

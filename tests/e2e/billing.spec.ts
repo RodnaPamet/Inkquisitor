@@ -37,4 +37,7 @@ test('the owner reads the plan and the month’s usage on Plan and billing; self
     expect(((await checkout.json()) as { error: { details: { reason: string } } }).error.details.reason).toBe('BILLING_NOT_CONFIGURED');
     expect((await api.post(`/api/w/${slug}/billing/portal`)).status()).toBe(409);
     expect((await api.post('/api/stripe/webhook', { data: '{}', headers: { 'stripe-signature': 't=1,v1=00' } })).status()).toBe(404);
+    // Stripe's servers are another site: the route skips the cross-origin check (its exemption, a symbol, holds in the
+    // production bundle), so the answer is the webhook's own 404, never 403 CROSS_ORIGIN_REFUSED (fs review, tests-4)
+    expect((await api.post('/api/stripe/webhook', { data: '{}', headers: { 'stripe-signature': 't=1,v1=00', 'sec-fetch-site': 'cross-site', origin: 'https://hooks.example' } })).status()).toBe(404);
 });

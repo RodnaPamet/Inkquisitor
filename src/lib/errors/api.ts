@@ -3,7 +3,7 @@ import { getToken } from 'next-auth/jwt';
 import { ForbiddenError, RateLimitedError, toApiErrorResponse } from './types';
 import { authSecret } from '@/lib/auth/auth-secret';
 import { publicBaseUrl } from '@/lib/http/public-base-url';
-import { CROSS_ORIGIN_REFUSED, isCrossOriginMutation } from '@/lib/security/same-origin';
+import { CROSS_ORIGIN_ALLOWED, CROSS_ORIGIN_REFUSED, isCrossOriginMutation } from '@/lib/security/same-origin';
 import { runWithRequestContext } from '@/lib/observability/context';
 import { logger, extractErrorMeta } from '@/lib/observability/logger';
 import { getTracer } from '@/lib/observability/tracing';
@@ -89,12 +89,13 @@ export interface ApiWrapperOptions {
         ) => string | null | undefined | Promise<string | null | undefined>;
     };
     /**
-     * `'allow'` for a route that must be called from another site (a provider's webhook, a mail client's one-click
-     * unsubscribe, NextAuth's own endpoints): it skips the cross-origin check on state-changing requests
-     * (`@/lib/security/same-origin`, audit A-123). Each route that passes it is listed with its reason in
-     * tests/guards/cross-origin-exemptions.test.ts.
+     * `CROSS_ORIGIN_ALLOWED` (`@/lib/security/same-origin`) for a route that must be called from another site (a
+     * provider's webhook, a mail client's one-click unsubscribe, NextAuth's own endpoints): it skips the cross-origin
+     * check on state-changing requests (audit A-123). A symbol compared by identity, so nothing spelt (a string, a
+     * built key, a `JSON.parse` result) turns the check off (fs review, tests-4). Each module that imports it is listed
+     * with its reason in tests/guards/cross-origin-exemptions.test.ts.
      */
-    crossOrigin?: 'allow';
+    crossOrigin?: typeof CROSS_ORIGIN_ALLOWED;
 }
 
 /**
@@ -149,8 +150,8 @@ type ApiRouteHandler<Context> = (req: NextRequest, ctx: Context) => Promise<Next
  * - Request metrics (count, duration, errors)
  * - **The cross-origin check:** a POST/PUT/DELETE/PATCH a browser sent from
  *   another origin is refused 403 `CROSS_ORIGIN_REFUSED`
- *   (`@/lib/security/same-origin`); `{ crossOrigin: 'allow' }` opts a route
- *   that must be called cross-site out.
+ *   (`@/lib/security/same-origin`); `{ crossOrigin: CROSS_ORIGIN_ALLOWED }`
+ *   opts a route that must be called cross-site out.
  * - **Rate limiting (the mutation tier):** POST/PUT/DELETE/PATCH default
  *   to API_MUTATION_LIMIT per (client address, signed-in user). Pass
  *   `{ rateLimit: { config, scope } }` for a stricter preset (LOGIN_LIMIT,
@@ -190,7 +191,7 @@ export function withApiErrorHandling<Context = unknown>(
 
                     try {
                         // ── Cross-origin check (A-123): before the budget, so a forged request spends nobody's ──
-                        if (options.crossOrigin !== 'allow' && isCrossOriginMutation(req, () => new URL(publicBaseUrl(req)).origin)) {
+                        if (options.crossOrigin !== CROSS_ORIGIN_ALLOWED && isCrossOriginMutation(req, () => new URL(publicBaseUrl(req)).origin)) {
                             throw new ForbiddenError('Cross-origin requests are not accepted.', { reason: CROSS_ORIGIN_REFUSED });
                         }
 
