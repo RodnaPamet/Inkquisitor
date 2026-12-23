@@ -109,11 +109,13 @@ order by their `uses:` / `run:` lines (`STEP_RUNS`), the workflow as the `yaml` 
 `WORKFLOW_ENV` / `JOB_ENVS`, `JOB_SERVICES`, the keys a job or step may carry), the root's npm lifecycle scripts
 exactly (`LIFECYCLE_SCRIPTS`), every repository package npm ci installs, taken from package-lock.json's keys (no
 lifecycle script, no `bin`), every other lock entry by where npm ci fetches it (its own package's registry tarball at a
-published version with a sha512 integrity; aliases in `LOCK_ALIASES`), every command the lock links into
+published version with a sha512 integrity; aliases in `LOCK_ALIASES`), exactly which lock entries carry
+`hasInstallScript`, both ways (`LOCK_INSTALL_SCRIPTS`: an entry gaining the flag, or a held one losing it, fails),
+every command the lock links into
 `node_modules/.bin` by entry and target (`LOCK_BINS`), and each repository script a step runs before a gate of its job
 by its SHA-256 (`STEP_SCRIPTS`); no `.npmrc`, `binding.gyp` or path under `node_modules` is tracked. So any change to
-a CI step, input or variable, a lock change that adds, moves or drops a command, and an edit to a step's script is an
-edit to that test too, in the same diff, after reading what it runs. The Trivy steps pin `aquasecurity/trivy-action` by commit, and
+a CI step, input or variable, a lock change that adds, moves or drops a command or adds or drops a `hasInstallScript`,
+and an edit to a step's script is an edit to that test too, in the same diff, after reading what it runs. The Trivy steps pin `aquasecurity/trivy-action` by commit, and
 `evals.yml` and `injection-redteam.yml`, which hold a model key, pin EVERY action by commit SHA (its release in a
 comment), as the publishing workflows do. `release.yml` tags and publishes a GitHub
 Release from conventional commits with GITHUB_TOKEN alone; `docs-site.yml`
@@ -974,7 +976,10 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   shared windows' memory fallback have no such bound, only the sweep of stale
   keys on a caller's turn. The read tier
   keys a workspace's own budget only for a slug the session's membership claim
-  itself names (`claimsSlug`, never through a capped claim's deferral); every
+  itself names, as its slug or as its alias (`readBudgetSlug` in `src/proxy.ts`,
+  over `claimedSlugs`; never through a capped claim's deferral), and keys it on
+  that claim's OWN slug, so a renamed workspace's alias spends its workspace's
+  one budget, never a second one beside it; every
   other read is charged to the address's no-workspace bucket. Every tier keys on ONE client address,
   `clientIpFrom` (`src/lib/http/client-ip.ts`): the X-Forwarded-For entry
   `TRUSTED_PROXY_HOPS` (default 1: Caddy) positions from the right, never the
@@ -1136,21 +1141,30 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   `Sec-Fetch-Site` is present and not `same-origin`, or when it is absent and an
   `Origin` other than the deployment's (`publicBaseUrl`) is present; a request
   with neither header is no browser's cross-origin request and passes. A route
-  that must be called from another site opts out with `crossOrigin: 'allow'`:
-  the NextAuth route (its endpoints carry their own CSRF token), the Stripe
-  webhook and the one-click unsubscribe POST, each listed with its reason in
-  `tests/guards/cross-origin-exemptions.test.ts`, which counts a file whose code
-  names `crossOrigin` at all (shorthand, computed key, assignment; never a JSX
-  attribute, the HTML one); a new one joins that list. The
-  NextAuth route also reads every POST body it hands on to at most
-  `AUTH_POST_BODY_MAX_BYTES` (64 KiB, 413 past it; NextAuth bounds none) and
-  answers NextAuth's `_log` beacon 204 unread. An unexpected failure in the
-  `signIn` callback is answered `/login?error=SignInFailed` and logged by name
-  and code only, never its message (a driver's message names the database
-  host). EVERY workspace's slug is NEUTRAL, `workspace-<6 hex>`
-  (`PROVISIONED_SLUG_BASE`; the pattern is `NEUTRAL_WORKSPACE_SLUG` in
-  `src/lib/workspace/slug-alias.ts`), never derived from the person's name or
-  address: a slug is in every path, log line, span and Stripe return address.
+  that must be called from another site opts out with
+  `{ crossOrigin: CROSS_ORIGIN_ALLOWED }`, a symbol `src/lib/security/same-origin.ts`
+  makes and `src/lib/errors/api.ts` compares by identity, so no string (a parsed
+  body, a key built from pieces) turns the check off: the NextAuth route (its
+  endpoints carry their own CSRF token), the Stripe webhook and the one-click
+  unsubscribe POST, each listed with its reason in
+  `tests/guards/cross-origin-exemptions.test.ts`. That guard is a census of the
+  modules that can hold the symbol: every module under `src/` whose bundled
+  specifiers (`bundledSpecifiers`, resolved with `resolveSpecifier`) reach
+  `same-origin.ts`, other than by named imports of its other exports (a
+  namespace import, an `export *`, a `require()` or an `import()` counts), and it
+  holds each one's uses: a route passes the symbol only as a `crossOrigin`
+  value, the wrapper only compares it (or names its type), and nothing
+  re-exports it. A new one joins that list. The NextAuth route also reads every
+  POST body it hands on to at most `AUTH_POST_BODY_MAX_BYTES` (64 KiB, 413 past
+  it; NextAuth bounds none) and answers NextAuth's `_log` beacon 204 unread. An
+  unexpected failure in the `signIn` callback is answered
+  `/login?error=SignInFailed` and logged by name and code only, never its
+  message (a driver's message names the database host). EVERY workspace's slug is NEUTRAL (`NEUTRAL_WORKSPACE_SLUG` in
+  `src/lib/workspace/slug-alias.ts`, which the trigger and the migration spell
+  alike): `workspace-<6 hex>`, what provisioning makes (`PROVISIONED_SLUG_BASE`),
+  or the bare `workspace` that slugify's fallback made before A-118, which keeps
+  that slug unrenamed; never derived from the person's name or address: a slug
+  is in every path, log line, span and Stripe return address.
   The database holds it for every writer: the trigger `workspace_slug_neutral`
   replaces a name-derived slug (an older release's during a roll or after a
   rollback), and `RETURNING` reports the slug written. A workspace provisioned
@@ -1158,12 +1172,21 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   as its ALIAS (`WorkspaceSlugAlias`: one a workspace, app_user reads only,
   cascades, never neutral-shaped by CHECK): the session's claim carries it
   (`MembershipClaim.previousSlug`), the edge gate and the read tier admit it
-  (`claimedSlugs`), and `MembershipRepository.findForGate` resolves it (never
-  for a neutral slug), so a context, and every address built from one, carries
-  the new slug; the workspace layout moves a page reached at an alias to the
-  same place at the new slug (`WorkspaceAddressMoved`, after re-reading the
-  claims). Never add a writer of the alias table; retiring the aliases is a
-  later migration and the owner's call.
+  (`claimedSlugs`; the read tier keys it on its workspace's own slug, so the
+  alias spends that workspace's one budget), and
+  `MembershipRepository.findForGate` resolves it (never for a neutral slug), so
+  a context carries the new slug, and so does every address built from one but
+  the entry redirects'. Those (`/`, `/login`, `/signup`, `/w/<slug>`) address the
+  workspace at a slug the request's own cookie admits (`gateAdmittedSlug` in
+  `src/lib/auth/workspace-gate.ts`, the gate's own `checkWorkspaceAccess` over
+  the claims `currentGateClaims` reads, asked by `addressedSlug` and
+  `workspaceHomePath` in `usecases/entry-redirect.ts`): the new slug when the
+  claims admit it, else the alias when they admit that (a cookie minted before
+  the rename claims only the old slug, and its gate refuses the new one), else,
+  and for claims that cannot be read, the new slug. The workspace layout,
+  reached at the alias, reads the claims again and moves the page to the same
+  place at the new slug (`WorkspaceAddressMoved`). Never add a writer of the
+  alias table; retiring the aliases is a later migration and the owner's call.
 - **Row-level security.** Every model with a `workspaceId` (and `Workspace`)
   has FORCE RLS, a `workspace_isolation` policy (USING and WITH CHECK) and
   `superuser_bypass`, in its migration, and is reached only through
@@ -2656,9 +2679,20 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   page's decide-later list alike), and a stress test's citation of a fact or
   passage outside the book's own library reads label null with
   `seriesSourceWithheld`, its weak point title `''`, no questions and no flags
-  (`citationLabels`, `weakPointView`: the label and questions are model text
-  held to the whole canon, which for a member's run holds the series sources),
-  its kind and its other citations as they are. A closing
+  (`citationView` and `weakPointView` in `usecases/stress-tests.ts`, over
+  `seriesWithholdingOf` in `src/lib/stress-test/citation-series.ts`: the label
+  and questions are model text held to the whole canon, which for a member's
+  run holds the series sources), its kind and its other citations as they are.
+  That is decided from a marker STORED on each FACT and PASSAGE citation when
+  the weak point is written (`series`, true or false, `citationForStorage`, from
+  the cited row's library read in the persist's own statement), so it holds
+  after the series source, and with it the cited fact or passage, is removed;
+  the live row stays a second reading, which only adds a withholding. A weak
+  point written before the markers existed is read from the live row alone, and
+  once a fact or passage it cites is gone, where it came from cannot be told, so
+  it is withheld too (POSSIBLY_SERIES: the weak point carries
+  `seriesSourceWithheld` and `seriesSourceUnrecorded`, and that citation reads as
+  gone, label null with no `seriesSourceWithheld`). A closing
   round writes its facts' decisions first and their audit rows last
   (`decideFactsFromRound(…).audit()`): an audit row before a fact row deadlocks
   with a Facts-page decision. THE TIE-BREAK (`QUESTION_ORDER_PROMPT`, fast,
@@ -4060,10 +4094,12 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   no admission, after the membership check. Every other read of an incoming
   request's body under `src/` (any Body member on a `Request` or `NextRequest`,
   or on a type of the code's own a request can be passed as, whatever the request
-  is called, in a route or a helper, destructured or by element, JavaScript files
-  included) is refused by the TypeScript checker
-  (`tests/guards/incoming-request-body-reads.test.ts`, over
-  `tests/helpers/incoming-body-scan.mjs`), with no allowlist. A new upload route
+  is called, in a route or a helper, destructured or by element, a member on an
+  `any` or `unknown` receiver in any file, JavaScript files included) is refused
+  by the TypeScript checker (`tests/guards/incoming-request-body-reads.test.ts`,
+  over `tests/helpers/incoming-body-scan.mjs`), with no allowlist; and no
+  JavaScript module may sit under `src/` or `packages/ui/src/` at all
+  (`tests/guards/no-javascript-under-src.test.ts`, below). A new upload route
   joins the matcher in `src/proxy.ts`, `UPLOAD_ROUTE_SOURCES` in `next.config.mjs`
   and `UPLOAD_ROUTE_TEMPLATES` in `tests/e2e/upload-paths.ts` in one change
   (`tests/unit/platform/proxy-matcher.test.ts`, `proxy-body-clone.test.ts`).
@@ -4392,7 +4428,13 @@ has the design. Reach for the primitives, never hand-roll a replacement:
   it reads `./x.js` / `./x.jsx` as the TypeScript source (as tsc, esbuild and
   tsx do), a bare `src/…` under tsconfig's `baseUrl` and `@inkquisitor/ui/`,
   and takes an existence test so a guard's in-memory plants resolve too; no
-  tracked output file sits beside its source.
+  tracked output file sits beside its source. No JavaScript module (`.js`,
+  `.jsx`, `.mjs`, `.cjs`, any case) sits under `src/` or `packages/ui/src/`, the
+  trees `@/` and `@inkquisitor/ui/` name: `tests/guards/no-javascript-under-src.test.ts`
+  refuses one by its path, whatever it holds, because tsconfig's `allowJs` lets
+  one type-check and be bundled while the guards that read only `.ts` / `.tsx`
+  (the D3 and dials guards' populations) never see it; scripts that run as plain
+  Node modules (`scripts/*.mjs`, the parse workers) are outside both trees.
 - Write tests that fail when the behaviour regresses, not tests that pin the
   shape of a diff.
 - No test's verdict rests on a wall clock it does not control: count the work

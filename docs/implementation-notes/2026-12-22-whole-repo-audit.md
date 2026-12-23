@@ -103,24 +103,31 @@ The final review read the merged change again by area, and each area's finding b
 - **interviews and research**: the egress index is built in pieces with one segmenter pass a text; a co-author's close
   leaves a series source question unanswered; the linear-time tests count work instead of timing it;
 - **facts**: a stress test's citation of, and a weak point resting on, a series source are withheld from readers
-  without the series library; blank-filler thread titles are refused;
-- **collaboration**: every name-derived workspace slug is renamed to a neutral one and kept as an alias (A-118);
+  without the series library, from a marker stored on each citation when the weak point is written, so the
+  withholding outlives the series source's removal (an older weak point citing a fact or passage that is gone is
+  withheld as possibly series); blank-filler thread titles are refused;
+- **collaboration**: every name-derived workspace slug is renamed to a neutral one and kept as an alias (A-118); the
+  entry redirects address a workspace at a slug the session's own cookie admits, and an alias spends its workspace's
+  one read budget;
 - **manuscript**: a buffered draft on offer survives an Accept, a restored version and text typed before the offer;
 - **jobs**: a long or nightly job for a deleted workspace does nothing; a new queue ships in two deploys;
 - **database**: `SourceChunk`'s share CHECK is validated off the exclusive lock, and every SECURITY DEFINER function is
   held to one shape by a census;
 - **deployment**: the apply lock is visible to an older release's lock code; heartbeat URLs and Sentry DSNs are secret
   patterns;
-- **the guards**: the CI guard holds every command the lock links and every lock entry's source, and the scripts a
-  step runs; the import graph reads an output extension as its source; the body-read, cross-origin and comments guards
-  reach further (the comments guard's upstream census, `COMMENT_PATH`); the egress index's classification is shared
-  with an integration test that plants every indexed column.
+- **the guards**: the CI guard holds every command the lock links, every lock entry's source, exactly which entries
+  carry an install script (`LOCK_INSTALL_SCRIPTS`), and the scripts a step runs; the import graph reads an output
+  extension as its source; the body-read, cross-origin and comments guards reach further (the comments guard's
+  upstream census, `COMMENT_PATH`); the cross-origin exemption is a symbol, `CROSS_ORIGIN_ALLOWED`, which only an
+  import can hold, and the guard censuses the modules that import it; no JavaScript module sits under `src/` or
+  `packages/ui/src/`; the egress index's classification is shared with an integration test that plants every indexed
+  column.
 
 ## Files
 
 | Area | What changed |
 | --- | --- |
-| `src/proxy.ts`, `src/lib/errors/api.ts`, `src/lib/security/same-origin.ts`, `src/lib/auth/redirect-path.ts` | the same-origin check on mutations; the mutation tier keyed on the session user; redirect paths judged after dot segments resolve; the read tier keyed only on a claimed slug |
+| `src/proxy.ts`, `src/lib/errors/api.ts`, `src/lib/security/same-origin.ts`, `src/lib/auth/redirect-path.ts` | the same-origin check on mutations, opted out of only with the `CROSS_ORIGIN_ALLOWED` symbol; the mutation tier keyed on the session user; redirect paths judged after dot segments resolve; the read tier keyed only on a claimed slug, an alias on its workspace's own |
 | `src/app-layer/usecases/comments.ts`, `src/lib/collaboration/comment-shares.ts` | per-thread reads, one budget per listing, thread and book caps, the owner's deletion, denials outside the transaction |
 | `src/app-layer/jobs/`, `src/app-layer/usecases/long-jobs.ts` | the long and nightly queues, the workspace bound on long jobs, the shutdown signal for every long job, SMTP deadlines |
 | `src/lib/sources/`, `src/lib/archive/zip.ts`, `src/lib/launch/web-memory-budget.ts` | upload admission, the readers' pools, paced ZIP reads, sliced scans and block reads, stored price shares, the web-memory gate |
@@ -136,7 +143,7 @@ The final review read the merged change again by area, and each area's finding b
 | `src/lib/launch/`, `src/lib/legal/`, `tests/guards/`, `tests/unit/ci-workflow.test.ts` | the launch checklist reading what is committed and the env schema, the sub-processor wording, guards that reach the regressions they name |
 | `src/proxy.ts`, `next.config.mjs`, `src/lib/security/csp.ts`, `tests/helpers/upload-routes.ts`, `tests/guards/incoming-request-body-reads.test.ts` | the upload routes outside the proxy, their headers and policy, every other body read refused (decision 10) |
 | `deploy/clamav/clamd.conf`, `deploy/docker-compose.mac.yml`, `deploy/vm-apply/remote.sh` | ClamAV's reload not concurrent on the Mac Mini, staged and bound like every mounted file (decision 9) |
-| `src/lib/workspace/slug-alias.ts`, `prisma/migrations/20261226050000_workspace_slug_alias/` | every workspace slug neutral, the old one kept as an alias |
+| `src/lib/workspace/slug-alias.ts`, `prisma/migrations/20261226050000_workspace_slug_alias/`, `src/lib/auth/workspace-gate.ts`, `src/app-layer/usecases/entry-redirect.ts` | every workspace slug neutral, the old one kept as an alias; the entry redirects address a slug the session's claims admit |
 
 ## Decisions
 
