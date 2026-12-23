@@ -212,6 +212,15 @@ async function layoutAdmits(r: { workspace: { id: string }; collaboratorKind: Re
 }
 
 /**
+ * collab-1: the alias (its slug from before A-118) of the live workspace whose own slug is `slug`, or null when it has
+ * none. Read before any workspace context exists, as the gate's lookup is.
+ */
+export async function workspaceAliasOf(slug: string): Promise<string | null> {
+    if (!slug) return null;
+    return runWithoutRls({ reason: 'workspace-discovery' }, (db) => MembershipRepository.aliasOfSlug(db, slug));
+}
+
+/**
  * The slug of the user's first workspace the layout ADMITS (oldest membership first, among their oldest
  * `MAX_JWT_MEMBERSHIPS`), or null when it admits none. Home and the post-sign-in redirect go here, so it asks the
  * layout's rule (`assertCollaboratorPlan`): the oldest membership alone could be a collaborator seat past a downgrade,

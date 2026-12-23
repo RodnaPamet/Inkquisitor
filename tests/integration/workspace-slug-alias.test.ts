@@ -16,9 +16,9 @@ import { prisma } from '@/lib/db';
 import { runWithoutRls } from '@/lib/db/rls-middleware';
 import { createWorkspaceWithDek } from '@/app-layer/repositories/workspace.repository';
 import { getWorkspaceCtx, resolveWorkspaceMembership } from '@/app-layer/context';
-import { entryRedirectPath } from '@/app-layer/usecases/entry-redirect';
+import { entryRedirectPath, homePathFor } from '@/app-layer/usecases/entry-redirect';
 import { readMembershipClaims } from '@/lib/auth/membership-claims';
-import { checkWorkspaceAccess } from '@/lib/auth/workspace-gate';
+import { checkWorkspaceAccess, gateClaimsOf } from '@/lib/auth/workspace-gate';
 import { NEUTRAL_WORKSPACE_SLUG } from '@/lib/workspace/slug-alias';
 import { addMember, createAccount, createBareUser, givePreA118Slug, neutraliseSlug } from '../helpers/workspaces';
 
@@ -114,8 +114,37 @@ describe('an old link still reaches its workspace, for its members only', () => 
         session.userId = owner.userId;
         const ctx = await getWorkspaceCtx({ workspaceSlug: oldSlug });
         expect(ctx).toMatchObject({ workspaceId: owner.workspaceId, workspaceSlug: newSlug });
-        // So the workspace's root sends the browser on to the new address (the entry redirect).
-        expect(await entryRedirectPath({ kind: 'workspace', slug: oldSlug }, new URLSearchParams())).toMatch(new RegExp(`^/w/${newSlug}/`));
+        // So the workspace's root sends a session whose claims name the new slug on to the new address (the entry
+        // redirect), and so do claims that could not be read.
+        const fresh = gateClaimsOf((await readMembershipClaims(owner.userId))!);
+        expect(await entryRedirectPath({ kind: 'workspace', slug: oldSlug }, new URLSearchParams(), fresh)).toMatch(new RegExp(`^/w/${newSlug}/`));
+        expect(await entryRedirectPath({ kind: 'workspace', slug: oldSlug }, new URLSearchParams(), null)).toMatch(new RegExp(`^/w/${newSlug}/`));
+        expect(await entryRedirectPath({ kind: 'home', slug: null }, new URLSearchParams(), fresh)).toBe(`/w/${newSlug}`);
+    });
+
+    it('a session whose cookie was minted before the rename, claiming only the old slug, is sent to an address its own gate admits: the alias', async () => {
+        const owner = await createAccount();
+        const oldSlug = await givePreA118Slug(owner.workspaceId);
+        // The claims as a cookie minted before the rename carries them: the old slug as the workspace's own, no alias.
+        const stale = gateClaimsOf((await readMembershipClaims(owner.userId))!);
+        expect(stale.memberships).toEqual([expect.not.objectContaining({ previousSlug: expect.anything() })]);
+        const newSlug = await neutraliseSlug(owner.workspaceId);
+        // The gate refuses the new slug for these claims, so no redirect may name it.
+        expect(checkWorkspaceAccess([newSlug!], stale.memberships, stale.truncated)).toBe('cross_workspace');
+        session.userId = owner.userId;
+        for (const target of [
+            { kind: 'home', slug: null },
+            { kind: 'signup', slug: null },
+            { kind: 'login', slug: null },
+            { kind: 'workspace', slug: oldSlug },
+        ] as const) {
+            const to = await entryRedirectPath(target, new URLSearchParams(), stale);
+            expect([target.kind, to]).toEqual([target.kind, expect.stringMatching(new RegExp(`^/w/${oldSlug}(/|$)`))]);
+            const slug = new URL(to!, 'http://localhost').pathname.split('/')[2];
+            expect([target.kind, checkWorkspaceAccess([slug], stale.memberships, stale.truncated)]).toEqual([target.kind, 'allow']);
+        }
+        // A capped claim list defers any slug to the server, so the new slug is the address there.
+        expect(await homePathFor(owner.userId, { memberships: stale.memberships, truncated: true })).toBe(`/w/${newSlug}`);
     });
 
     it('a member added since reaches it at the alias too; a stranger is refused there exactly as at an unknown slug', async () => {

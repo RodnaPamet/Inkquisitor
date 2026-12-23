@@ -127,3 +127,28 @@ export function checkWorkspaceAccess(
     if (membershipsTruncated && slugs.every((slug) => slug !== '')) return 'allow';
     return 'cross_workspace';
 }
+
+/** A session's membership claims as the gate reads them from its cookie (`src/proxy.ts`). */
+export interface GateClaims {
+    readonly memberships: readonly Pick<MembershipClaim, 'slug' | 'previousSlug'>[] | null | undefined;
+    readonly truncated: boolean;
+}
+
+/** The claims a decoded session token carries, read exactly as the proxy reads them for the gate. */
+export function gateClaimsOf(token: { memberships?: readonly Pick<MembershipClaim, 'slug' | 'previousSlug'>[] | null; membershipsTruncated?: boolean | null }): GateClaims {
+    return { memberships: Array.isArray(token.memberships) ? token.memberships : null, truncated: token.membershipsTruncated === true };
+}
+
+/**
+ * collab-1 (audit A-118): the slug to address a workspace at so that THIS session's gate admits the address — its own
+ * slug when the claims admit it; else its alias when they admit that (a cookie minted before the rename claims only
+ * the old slug, and the workspace layout, reached there, reads the claims again and moves the page to the new slug);
+ * else its own slug, which the gate then refuses as it would have anyway. Claims that could not be read (null)
+ * address its own slug. The entry redirects ask it (src/app-layer/usecases/entry-redirect.ts), so a session from before
+ * the rename is never sent to an address its own gate refuses.
+ */
+export function gateAdmittedSlug(slug: string, alias: string | null, claims: GateClaims | null): string {
+    if (!claims || alias === null || alias === '' || alias === slug) return slug;
+    if (checkWorkspaceAccess([slug], claims.memberships, claims.truncated) === 'allow') return slug;
+    return checkWorkspaceAccess([alias], claims.memberships, claims.truncated) === 'allow' ? alias : slug;
+}

@@ -19,7 +19,9 @@
  *      it (audit A-78; never a capped claim's deferral, which admits any
  *      well-formed slug): any other request is charged to its address's
  *      no-workspace bucket, so a slug the caller chooses can neither grow the
- *      tier's store nor buy a fresh budget.
+ *      tier's store nor buy a fresh budget. The key is the claim's OWN slug, so
+ *      a renamed workspace reached at its alias (collab-1) spends the one
+ *      budget its new slug spends.
  *      Workspace PAGES are not charged: the read tier budgets API reads. The
  *      client address every tier keys on is the X-Forwarded-For entry
  *      `TRUSTED_PROXY_HOPS` from the right (src/lib/http/client-ip.ts).
@@ -79,7 +81,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { getToken } from 'next-auth/jwt';
 import { classifyEdgeRequest, edgePathSpellings, enforceEdgeRateLimit } from '@/lib/rate-limit/edge-tier';
 import { authSecret } from '@/lib/auth/auth-secret';
-import { checkWorkspaceAccess, claimedSlugs, workspaceGateTarget, type MembershipClaim } from '@/lib/auth/workspace-gate';
+import { checkWorkspaceAccess, claimedSlugs, gateClaimsOf, workspaceGateTarget, type GateClaims } from '@/lib/auth/workspace-gate';
 import { ENTRY_HEADER, entryHeaderValue, entryTargetOf, hasEntryMarker, isDocumentRequest, shouldRewriteEntry } from '@/lib/auth/entry-redirect';
 import { CSP_HEADER, CSP_NONCE_HEADER, applySecurityHeaders, buildCspHeader, generateNonce } from '@/lib/security/csp';
 import { env } from '@/env';
@@ -131,13 +133,16 @@ function refuse(kind: 'page' | 'api', status: 401 | 403, req: NextRequest, s: Re
 }
 
 /**
- * Whether a session's membership claim itself names `slug` (A-78): the only slugs that key a read budget of their own,
- * so the tier's keys are bounded by the claim (at most `MAX_JWT_MEMBERSHIPS` a session, two slugs each: a workspace's
- * own and its alias from before A-118, collab-1), whatever the path says.
+ * The workspace whose read budget `slug` spends (A-78): the OWN slug of the session's claim that names `slug` — as its
+ * slug, or as its alias from before A-118 (collab-1) — or null, which charges the address's no-workspace bucket. Only
+ * a slug the claim itself names keys a budget of its own, so the tier's keys are bounded by the claim (at most
+ * `MAX_JWT_MEMBERSHIPS` a session), whatever the path says; and a workspace reached at its alias spends the budget its
+ * own slug spends, never a second one beside it.
  */
-function claimsSlug(userId: string | null, memberships: readonly Pick<MembershipClaim, 'slug' | 'previousSlug'>[] | null | undefined, slug: string | null): boolean {
-    if (!userId || slug === null || !Array.isArray(memberships)) return false;
-    return memberships.some((m) => claimedSlugs(m).includes(slug));
+function readBudgetSlug(userId: string | null, claims: GateClaims | null, slug: string | null): string | null {
+    if (!userId || slug === null || !claims || !Array.isArray(claims.memberships)) return null;
+    const claim = claims.memberships.find((m) => claimedSlugs(m).includes(slug));
+    return claim && typeof claim.slug === 'string' && claim.slug !== '' ? claim.slug : null;
 }
 
 async function readToken(req: NextRequest) {
@@ -159,15 +164,17 @@ export async function proxy(req: NextRequest): Promise<NextResponse> {
     const entry = api ? null : entryTargetOf(req.method, pathname, isDocumentRequest(req.headers));
     const token = gate || api || entry ? await readToken(req) : null;
     const userId = typeof token?.userId === 'string' ? token.userId : null;
+    const claims = token ? gateClaimsOf(token) : null;
 
-    const access = gate && userId ? checkWorkspaceAccess(gate.slugs, token?.memberships, token?.membershipsTruncated === true) : null;
+    const access = gate && userId ? checkWorkspaceAccess(gate.slugs, claims?.memberships, claims?.truncated ?? false) : null;
 
     if (api) {
         const classified = classifyEdgeRequest(req.method, pathname);
         // A-78: a workspace's own read budget only for a slug the session's claim itself names; otherwise the
         // address's `none`. Never by the gate's answer: a capped claim's deferral admits any well-formed slug to the
-        // gate (the server decides), and must not buy that slug a budget of its own.
-        const tier = classified.kind === 'read' && !claimsSlug(userId, token?.memberships, classified.workspaceSlug) ? { ...classified, workspaceSlug: null } : classified;
+        // gate (the server decides), and must not buy that slug a budget of its own. Keyed on the claim's OWN slug, so
+        // the alias a renamed workspace still answers to (collab-1) spends that workspace's one budget.
+        const tier = classified.kind === 'read' ? { ...classified, workspaceSlug: readBudgetSlug(userId, claims, classified.workspaceSlug) } : classified;
         const verdict = await enforceEdgeRateLimit(req, tier, { userId, requestId });
         if (!verdict.ok) return stamp(verdict.response, s);
     }

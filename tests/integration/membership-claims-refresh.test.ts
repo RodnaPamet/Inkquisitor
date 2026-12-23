@@ -176,13 +176,13 @@ describe('the no-workspace page refreshes only for a workspace the layout would 
         await setPlan(pro.workspaceId, 'PRO');
 
         expect(await firstWorkspaceSlug(person.id)).toBe(pro.workspaceSlug);
-        expect(await homePathFor(person.id)).toBe(`/w/${pro.workspaceSlug}`);
-        expect(await loginPathFor(person.id, null)).toBe(`/w/${pro.workspaceSlug}`);
+        expect(await homePathFor(person.id, null)).toBe(`/w/${pro.workspaceSlug}`);
+        expect(await loginPathFor(person.id, null, null)).toBe(`/w/${pro.workspaceSlug}`);
 
         // With no workspace left that admits them, home is /no-workspace, never a refused workspace.
         await setPlan(pro.workspaceId, 'FREE');
         expect(await firstWorkspaceSlug(person.id)).toBeNull();
-        expect(await homePathFor(person.id)).toBe('/no-workspace');
+        expect(await homePathFor(person.id, null)).toBe('/no-workspace');
 
         // A full membership is admitted whatever the plan, and the oldest admitted one wins.
         await setPlan(downgraded.workspaceId, 'PRO');

@@ -81,8 +81,10 @@ describe('a slug the session does not claim is charged to the address’s one bu
 });
 
 describe('a workspace\'s alias from before A-118 (collab-1)', () => {
-    it('is admitted by the gate and keys the workspace\'s own read budget, as its own slug does', async () => {
-        tokenBox.token = { ...MEMBER, memberships: [{ slug: 'workspace-3fa9c1', previousSlug: 'ada-quill-s-workspace', workspaceId: 'ws_1', role: 'OWNER' }] };
+    const RENAMED = { ...MEMBER, memberships: [{ slug: 'workspace-3fa9c1', previousSlug: 'ada-quill-s-workspace', workspaceId: 'ws_1', role: 'OWNER' }] };
+
+    it('is admitted by the gate and charged to the workspace\'s own budget, never the no-workspace one', async () => {
+        tokenBox.token = RENAMED;
         for (let i = 0; i < API_READ_LIMIT.maxAttempts; i++) {
             expect((await proxy(req(`/api/w/other-${i}/members`))).status).toBe(403);
         }
@@ -90,6 +92,22 @@ describe('a workspace\'s alias from before A-118 (collab-1)', () => {
         // The no-workspace bucket is spent; the alias and the new slug still reach the workspace's own.
         expect((await proxy(req('/api/w/ada-quill-s-workspace/members'))).status).toBe(200);
         expect((await proxy(req('/api/w/workspace-3fa9c1/members'))).status).toBe(200);
+    });
+
+    it('spends the ONE budget its new slug spends: spent at the new slug, the alias is limited too', async () => {
+        tokenBox.token = RENAMED;
+        for (let i = 0; i < API_READ_LIMIT.maxAttempts; i++) {
+            expect((await proxy(req('/api/w/workspace-3fa9c1/members'))).status).toBe(200);
+        }
+        expect((await proxy(req('/api/w/ada-quill-s-workspace/members'))).status).toBe(429);
+    });
+
+    it('and the other way round: spent at the alias, the new slug is limited', async () => {
+        tokenBox.token = RENAMED;
+        for (let i = 0; i < API_READ_LIMIT.maxAttempts; i++) {
+            expect((await proxy(req('/api/w/ada-quill-s-workspace/members'))).status).toBe(200);
+        }
+        expect((await proxy(req('/api/w/workspace-3fa9c1/members'))).status).toBe(429);
     });
 });
 

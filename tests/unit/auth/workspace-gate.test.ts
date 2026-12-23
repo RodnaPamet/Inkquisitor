@@ -2,7 +2,7 @@
  * The edge workspace gate's pure half: which slugs a path names (in every
  * spelling a route could read) and whether the claims admit them.
  */
-import { MAX_JWT_MEMBERSHIPS, checkWorkspaceAccess, claimedSlugs, workspaceGateTarget } from '@/lib/auth/workspace-gate';
+import { MAX_JWT_MEMBERSHIPS, checkWorkspaceAccess, claimedSlugs, gateAdmittedSlug, gateClaimsOf, workspaceGateTarget } from '@/lib/auth/workspace-gate';
 
 describe('workspaceGateTarget', () => {
     it.each([
@@ -79,5 +79,34 @@ describe('checkWorkspaceAccess', () => {
         expect(checkWorkspaceAccess(['ws-999'], capped, true)).toBe('allow');
         expect(checkWorkspaceAccess(['ws-999'], capped, false)).toBe('cross_workspace');
         expect(checkWorkspaceAccess([''], capped, true)).toBe('cross_workspace');
+    });
+});
+
+describe('gateAdmittedSlug (collab-1): the address a session\'s own gate admits', () => {
+    const NEW = 'workspace-3fa9c1';
+    const OLD = 'ada-quill-s-workspace';
+
+    it('a cookie minted before the rename, claiming only the old slug, is addressed at the alias, never at the new slug its gate refuses', () => {
+        const stale = gateClaimsOf({ memberships: [{ slug: OLD }] });
+        expect(checkWorkspaceAccess([NEW], stale.memberships, stale.truncated)).toBe('cross_workspace');
+        expect(gateAdmittedSlug(NEW, OLD, stale)).toBe(OLD);
+    });
+
+    it('claims that name the new slug, or a capped list, or claims that could not be read, are addressed at the new slug', () => {
+        expect(gateAdmittedSlug(NEW, OLD, gateClaimsOf({ memberships: [{ slug: NEW, previousSlug: OLD }] }))).toBe(NEW);
+        expect(gateAdmittedSlug(NEW, OLD, gateClaimsOf({ memberships: [{ slug: 'other' }], membershipsTruncated: true }))).toBe(NEW);
+        expect(gateAdmittedSlug(NEW, OLD, null)).toBe(NEW);
+        // A workspace with no alias has only its own slug, whatever the claims say.
+        expect(gateAdmittedSlug(NEW, null, gateClaimsOf({ memberships: [{ slug: OLD }] }))).toBe(NEW);
+    });
+
+    it('claims that admit neither leave the workspace\'s own slug: the gate refuses it as it would have anyway', () => {
+        expect(gateAdmittedSlug(NEW, OLD, gateClaimsOf({ memberships: [{ slug: 'other' }] }))).toBe(NEW);
+        expect(gateAdmittedSlug(NEW, OLD, gateClaimsOf({ memberships: [] }))).toBe(NEW);
+    });
+
+    it('reads a token as the proxy does: a memberships value that is not a list is no claim at all', () => {
+        expect(gateClaimsOf({ memberships: 'x' as never })).toEqual({ memberships: null, truncated: false });
+        expect(gateClaimsOf({ memberships: [{ slug: OLD }], membershipsTruncated: 'yes' as never })).toEqual({ memberships: [{ slug: OLD }], truncated: false });
     });
 });

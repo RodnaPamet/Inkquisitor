@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import { getWorkspacePageCtx } from '@/app-layer/context';
 import { workspaceHomePath } from '@/app-layer/usecases/entry-redirect';
+import { currentGateClaims } from '@/lib/auth/current-session';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,5 +14,5 @@ export const dynamic = 'force-dynamic';
 export default async function WorkspaceHome({ params }: { params: Promise<{ workspaceSlug: string }> }) {
     const { workspaceSlug } = await params;
     const { ctx } = await getWorkspacePageCtx(workspaceSlug);
-    redirect(await workspaceHomePath(ctx));
+    redirect(await workspaceHomePath(ctx, { requestedSlug: workspaceSlug, claims: await currentGateClaims() }));
 }

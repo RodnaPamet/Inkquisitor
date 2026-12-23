@@ -12,8 +12,13 @@
  *   the edge       a session's claim carries the alias (`MembershipClaim.previousSlug`) and the gate admits it;
  *   the server     `MembershipRepository.findForGate` resolves an alias to its workspace, so a route's context, and
  *                  every address built from it, carries the NEW slug;
+ *   the entry      `/`, `/login`, `/signup` and a workspace's root address the workspace at a slug the session's own
+ *                  claims admit (`gateAdmittedSlug`): the alias for a cookie minted before the rename, which claims
+ *                  only the old slug and whose gate refuses the new one;
  *   the browser    the workspace layout, reached at an alias, reads the session's claims again and moves the page to
  *                  the same place at the new slug (`movedWorkspaceAddress`, `WorkspaceAddressMoved`).
+ *
+ * The read tier keys the alias on the claim's own slug, so a workspace has one read budget whichever slug it is read at.
  *
  * An alias is never neutral (CHECK `WorkspaceSlugAlias_not_neutral`), so it never names another workspace.
  */

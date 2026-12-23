@@ -7,6 +7,7 @@ import { signInOptions } from '@/auth';
 import { getSessionUser } from '@/app-layer/context';
 import { postSignInPath } from '@/lib/auth/redirect-path';
 import { loginPathFor } from '@/app-layer/usecases/entry-redirect';
+import { currentGateClaims } from '@/lib/auth/current-session';
 import { ClientMessages } from '@/lib/i18n/client-messages';
 
 export const metadata: Metadata = { title: 'Sign in — Inkquisitor' };
@@ -24,7 +25,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Search
     const callbackUrl = postSignInPath(first(params.callbackUrl));
     // The proxy sends a signed-in document request to the entry route first (issue #121); this is the backstop.
     const user = await getSessionUser();
-    if (user) redirect(await loginPathFor(user.userId, first(params.callbackUrl)));
+    if (user) redirect(await loginPathFor(user.userId, first(params.callbackUrl), await currentGateClaims()));
     const t = await getTranslations('auth');
     const tc = await getTranslations('common');
     const options = signInOptions();

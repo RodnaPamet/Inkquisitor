@@ -47,6 +47,15 @@ export const MembershipRepository = {
         return db.workspace.findFirst({ where: { slugAlias: { is: { slug } }, deletedAt: null }, select });
     },
 
+    /**
+     * collab-1: the alias (its slug from before A-118) of the LIVE workspace whose own slug is `slug`, or null. The
+     * entry redirects ask it only for a session whose claims do not admit the workspace's own slug
+     * (`gateAdmittedSlug`), so the address they answer is one that session's gate admits.
+     */
+    aliasOfSlug(db: Db, slug: string) {
+        return db.workspaceSlugAlias.findFirst({ where: { workspace: { slug, deletedAt: null } }, select: { slug: true } }).then((row) => row?.slug ?? null);
+    },
+
     /** The user's LIVE workspaces (a deleted one is left out, 5.H-a), oldest membership first. */
     listForUser(db: Db, userId: string, take: number) {
         return db.workspaceMembership.findMany({
