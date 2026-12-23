@@ -14,6 +14,7 @@
  * (`stepsNotHeld`, `parsedNotHeld`), so a step one of them misreads fails the
  * other.
  */
+import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
@@ -110,8 +111,10 @@ function advisory(text: string): string[] {
  * container, parsed, by `JOB_SERVICES` (review of round 6: a mounted workspace and a health check write into
  * `node_modules` from outside every step). The scripts npm runs AROUND a gate's own (`pretest`, `postinstall`) are
  * held by `LIFECYCLE_SCRIPTS`, each package npm ci links (a workspace, a `file:` folder) by `linkedPackageNotHeld` over
- * the lock's keys (`lockedPackages`), and a committed `.npmrc` or `binding.gyp`, which npm reads without a script naming
- * it, by `npmFilesTracked` (reviews of round 7, 8 and 9).
+ * the lock's keys (`lockedPackages`), every other lock entry by where npm ci fetches it from (`registryEntriesNotHeld`)
+ * and every command the lock links into `node_modules/.bin` by `LOCK_BINS` (final review, tests-1), the scripts a step
+ * runs before a gate of its job by their contents (`STEP_SCRIPTS`, final review, tests-7), and a committed `.npmrc` or
+ * `binding.gyp`, which npm reads without a script naming it, by `npmFilesTracked` (reviews of round 7, 8 and 9).
  */
 const SIDE_DOORS: ReadonlyArray<readonly [string, RegExp]> = [
     ['npm setting', /npm_config_/i],
@@ -324,6 +327,177 @@ function linkedPackageNotHeld(folder: string, manifest: unknown, lockEntry: unkn
 }
 
 /**
+ * Every command the lock tells npm ci to link, by the entry that declares it, held EXACTLY (final review of the audit
+ * change, tests-1). npm ci links a package's commands into `node_modules/.bin` from its LOCK entry's `bin`, a registry
+ * package's as much as a linked folder's (measured on npm 10.9.9 and 11.19.1: `"bin": { "node": "index.js" }` added to
+ * the entry `node_modules/client-only`, whose `index.js` is empty, linked `.bin/node` to it), and `npm run` puts that
+ * folder first on `PATH`. So that one lock edit makes every gate runner that starts `#!/usr/bin/env node` (jest,
+ * eslint, tsc, next, prisma, playwright) find the empty file, which execvp hands to `/bin/sh`, and exit 0 having run
+ * nothing; `"bin": { "jest": "package.json" }`, or a target moved inside a real runner's own entry, does the same to one
+ * gate. A list of commands to refuse would be a list of spellings (a gate's tests spawn `git`, `bash`, `docker`), so
+ * every `bin` in the lock is held as it stands, by its entry and its targets: a new command, or a moved one, is shown
+ * in this file's diff and reviewed here. When a dependency change moves this table, read what it links before taking
+ * the lock's value: `lockBinsNotHeld` names each entry that differs.
+ */
+const LOCK_BINS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+    'node_modules/@anthropic-ai/sdk': { 'anthropic-ai-sdk': 'bin/cli' },
+    'node_modules/@babel/parser': { parser: 'bin/babel-parser.js' },
+    'node_modules/@electric-sql/pglite-socket': { 'pglite-server': 'dist/scripts/server.js' },
+    'node_modules/@eslint/eslintrc/node_modules/js-yaml': { 'js-yaml': 'bin/js-yaml.js' },
+    'node_modules/@istanbuljs/load-nyc-config/node_modules/js-yaml': { 'js-yaml': 'bin/js-yaml.js' },
+    'node_modules/@playwright/test': { playwright: 'cli.js' },
+    'node_modules/@typescript-eslint/typescript-estree/node_modules/semver': { semver: 'bin/semver.js' },
+    'node_modules/acorn': { acorn: 'bin/acorn' },
+    'node_modules/baseline-browser-mapping': { 'baseline-browser-mapping': 'dist/cli.cjs' },
+    'node_modules/browserslist': { browserslist: 'cli.js' },
+    'node_modules/bullmq/node_modules/semver': { semver: 'bin/semver.js' },
+    'node_modules/docx/node_modules/nanoid': { nanoid: 'bin/nanoid.js' },
+    'node_modules/ejs': { ejs: 'bin/cli.js' },
+    'node_modules/esbuild': { esbuild: 'bin/esbuild' },
+    'node_modules/eslint': { eslint: 'bin/eslint.js' },
+    'node_modules/esprima': { esparse: 'bin/esparse.js', esvalidate: 'bin/esvalidate.js' },
+    'node_modules/giget': { giget: 'dist/cli.mjs' },
+    'node_modules/handlebars': { handlebars: 'bin/handlebars' },
+    'node_modules/husky': { husky: 'bin.js' },
+    'node_modules/import-local': { 'import-local-fixture': 'fixtures/cli.js' },
+    'node_modules/is-bun-module/node_modules/semver': { semver: 'bin/semver.js' },
+    'node_modules/istanbul-lib-instrument/node_modules/semver': { semver: 'bin/semver.js' },
+    'node_modules/jake': { jake: 'bin/cli.js' },
+    'node_modules/jest': { jest: 'bin/jest.js' },
+    'node_modules/jest-cli': { jest: 'bin/jest.js' },
+    'node_modules/jest-snapshot/node_modules/semver': { semver: 'bin/semver.js' },
+    'node_modules/jiti': { jiti: 'lib/jiti-cli.mjs' },
+    'node_modules/js-yaml': { 'js-yaml': 'bin/js-yaml.mjs' },
+    'node_modules/jsesc': { jsesc: 'bin/jsesc' },
+    'node_modules/json5': { json5: 'lib/cli.js' },
+    'node_modules/loose-envify': { 'loose-envify': 'cli.js' },
+    'node_modules/lz-string': { 'lz-string': 'bin/bin.js' },
+    'node_modules/make-dir/node_modules/semver': { semver: 'bin/semver.js' },
+    'node_modules/mammoth': { mammoth: 'bin/mammoth' },
+    'node_modules/mime': { mime: 'cli.js' },
+    'node_modules/msgpackr-extract': { 'download-msgpackr-prebuilds': 'bin/download-prebuilds.js' },
+    'node_modules/nanoid': { nanoid: 'bin/nanoid.cjs' },
+    'node_modules/napi-postinstall': { 'napi-patch': 'lib/patch.js', 'napi-postinstall': 'lib/cli.js' },
+    'node_modules/next': { next: 'dist/bin/next' },
+    'node_modules/node-gyp-build-optional-packages': { 'node-gyp-build-optional-packages': 'bin.js', 'node-gyp-build-optional-packages-optional': 'optional.js', 'node-gyp-build-optional-packages-test': 'build-test.js' },
+    'node_modules/pino': { pino: 'bin.js' },
+    'node_modules/pino-pretty': { 'pino-pretty': 'bin.js' },
+    'node_modules/playwright': { playwright: 'cli.js' },
+    'node_modules/playwright-core': { 'playwright-core': 'cli.js' },
+    'node_modules/prisma': { prisma: 'build/index.js' },
+    'node_modules/resolve': { resolve: 'bin/resolve' },
+    'node_modules/rollup': { rollup: 'dist/bin/rollup' },
+    'node_modules/safe-regex2': { 'safe-regex2': 'bin/safe-regex2.js' },
+    'node_modules/semver': { semver: 'bin/semver.js' },
+    'node_modules/sentry': { sentry: 'dist/bin.cjs' },
+    'node_modules/sharp/node_modules/semver': { semver: 'bin/semver.js' },
+    'node_modules/test-exclude/node_modules/glob': { glob: 'dist/esm/bin.mjs' },
+    'node_modules/tldts': { tldts: 'bin/cli.js' },
+    'node_modules/ts-jest': { 'ts-jest': 'cli.js' },
+    'node_modules/ts-jest/node_modules/semver': { semver: 'bin/semver.js' },
+    'node_modules/tsconfig-paths/node_modules/json5': { json5: 'lib/cli.js' },
+    'node_modules/tsx': { tsx: 'dist/cli.mjs' },
+    'node_modules/typescript': { tsc: 'bin/tsc', tsserver: 'bin/tsserver' },
+    'node_modules/uglify-js': { uglifyjs: 'bin/uglifyjs' },
+    'node_modules/update-browserslist-db': { 'update-browserslist-db': 'cli.js' },
+    'node_modules/uuid': { uuid: 'dist/esm/bin/uuid' },
+    'node_modules/wawoff2': { 'woff2_compress.js': 'bin/woff2_compress.js', 'woff2_decompress.js': 'bin/woff2_decompress.js' },
+    'node_modules/which': { 'node-which': 'bin/node-which' },
+    'node_modules/write-good': { 'write-good': 'bin/write-good.js', writegood: 'bin/write-good.js' },
+    'node_modules/yaml': { yaml: 'bin.mjs' },
+};
+
+/**
+ * The lock entries that install a package under another name (an npm alias, `"string-width-cjs": "npm:string-width@…"`
+ * in a dependency's manifest), held exactly: the entry's `name` is the package whose registry tarball npm ci fetches,
+ * so an alias added by hand to an existing entry (`"name": "<another published package>"`) would install that package,
+ * install scripts and all, where this one was. Each is a transitive dependency's own alias.
+ */
+const LOCK_ALIASES: Readonly<Record<string, string>> = {
+    'node_modules/@jest/react-is-18': 'react-is',
+    'node_modules/@jest/react-is-19': 'react-is',
+    'node_modules/react-is-18': 'react-is',
+    'node_modules/react-is-19': 'react-is',
+    'node_modules/string-width-cjs': 'string-width',
+    'node_modules/strip-ansi-cjs': 'strip-ansi',
+    'node_modules/wrap-ansi-cjs': 'wrap-ansi',
+};
+
+/** The registry npm ci fetches every package of this repository from; a lock entry naming any other origin is refused. */
+const NPM_REGISTRY = 'https://registry.npmjs.org';
+/** An npm package name, scoped or not (lower case, as the registry publishes them). */
+const PACKAGE_NAME = /^(?:@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*$/;
+/** A published version: semver, a pre-release and build metadata allowed, never a range or another spec. */
+const PUBLISHED_VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
+/** The integrity npm writes for a registry tarball. */
+const SHA512_INTEGRITY = /^sha512-[A-Za-z0-9+/]+={0,2}$/;
+
+/** The registry tarball of `name` at `version`, as npm writes it in a lock (`@scope/x` → `…/@scope/x/-/x-1.0.0.tgz`), or `null` for a name or version that is none. */
+function registryTarball(name: unknown, version: unknown): string | null {
+    if (typeof name !== 'string' || !PACKAGE_NAME.test(name) || typeof version !== 'string' || !PUBLISHED_VERSION.test(version)) return null;
+    return `${NPM_REGISTRY}/${name}/-/${name.slice(name.lastIndexOf('/') + 1)}-${version}.tgz`;
+}
+
+/**
+ * Where each lock entry tells npm ci to fetch from, as problem lines (final review, tests-1). npm ci downloads an entry's
+ * `resolved` URL as it stands and, when the entry says `hasInstallScript`, runs the tarball's install scripts, with
+ * `node_modules/.bin` writable: measured on npm 10.9.9 and 11.19.1, an entry resolved to `http://127.0.0.1:8765/client-only-0.0.1.tgz`
+ * with that tarball's `integrity` ran its `postinstall`, which wrote a stub over `node_modules/.bin/jest`, and `npm test`
+ * exited 0. So every entry under `node_modules` is one of three shapes, and nothing else: a link to a repository folder
+ * (`"link": true`, judged by `lockedPackages` and `linkedPackageNotHeld`); a package bundled in its parent's tarball
+ * (`"inBundle": true`, naming no `resolved` or `integrity` of its own); or the registry tarball of the entry's own
+ * package (its key's last segment, or a held alias's `name`) at a published version, with its sha512 `integrity`. That
+ * refuses another host, a `git+…` or `github:` source (npm runs a git dependency's `prepare`), another package's
+ * tarball on the registry (anyone may publish one), an entry with no `resolved` (npm would resolve its `version` as a
+ * spec), and a repository folder key resolved to a URL.
+ */
+function registryEntriesNotHeld(lock: unknown, aliases: Readonly<Record<string, string>> = LOCK_ALIASES): string[] {
+    const entries = (lock as { packages?: unknown } | null)?.packages;
+    if (entries === null || typeof entries !== 'object' || Array.isArray(entries)) return [`packages: ${JSON.stringify(entries)}`];
+    const out: string[] = [];
+    for (const [key, entry] of Object.entries(entries as Record<string, unknown>)) {
+        if (key === '' || entry === null || typeof entry !== 'object' || Array.isArray(entry)) continue; // the root's own entry, or one `lockedPackages` reports
+        const { link, inBundle, resolved, integrity, version, name } = entry as Record<string, unknown>;
+        if (!underNodeModules(key)) {
+            if (typeof resolved === 'string' && /^[a-z][\w+.-]*:/i.test(resolved)) out.push(`${key}: a repository folder resolved to ${JSON.stringify(resolved)}`);
+            continue;
+        }
+        if (link === true) continue;
+        if (inBundle === true) {
+            if (resolved !== undefined || integrity !== undefined) out.push(`${key}: a bundled package that names a source of its own: resolved ${JSON.stringify(resolved)} integrity ${JSON.stringify(integrity)}`);
+            continue;
+        }
+        const held = Object.hasOwn(aliases, key) ? aliases[key] : undefined;
+        if (name !== held) out.push(`${key}: name ${JSON.stringify(name ?? null)} (held: ${JSON.stringify(held ?? null)})`);
+        const tarball = registryTarball(held ?? key.slice(key.lastIndexOf('node_modules/') + 'node_modules/'.length), version);
+        if (tarball === null) out.push(`${key}: no published package and version to fetch: version ${JSON.stringify(version)}`);
+        else if (resolved !== tarball) out.push(`${key}: resolved ${JSON.stringify(resolved ?? null)}, not its own registry tarball ${tarball}`);
+        if (typeof integrity !== 'string' || !SHA512_INTEGRITY.test(integrity)) out.push(`${key}: integrity ${JSON.stringify(integrity ?? null)}`);
+    }
+    return out;
+}
+
+/** A `bin` value compared by what it says, whatever its key order or the realm that built it: `null` for none. */
+const binKey = (bin: unknown): string =>
+    bin !== null && typeof bin === 'object' && !Array.isArray(bin) ? JSON.stringify(Object.entries(bin).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : JSON.stringify(bin ?? null);
+
+/** The lock's `bin` fields that are not `held`'s, both ways, as `<entry>: …` (an entry the lock does not hold, a command it does not link). */
+function lockBinsNotHeld(lock: unknown, held: Readonly<Record<string, Readonly<Record<string, string>>>> = LOCK_BINS): string[] {
+    const entries = (lock as { packages?: unknown } | null)?.packages;
+    if (entries === null || typeof entries !== 'object' || Array.isArray(entries)) return [`packages: ${JSON.stringify(entries)}`];
+    const out: string[] = [];
+    for (const [key, entry] of Object.entries(entries as Record<string, unknown>)) {
+        const has = entry !== null && typeof entry === 'object' && Object.hasOwn(entry, 'bin');
+        const want = Object.hasOwn(held, key) ? held[key] : undefined;
+        if (!has && want === undefined) continue;
+        const bin = has ? (entry as { bin?: unknown }).bin : undefined;
+        if (binKey(bin) !== binKey(want)) out.push(`${key}: bin ${JSON.stringify(bin ?? null)} (held: ${JSON.stringify(want ?? null)})`);
+    }
+    for (const key of Object.keys(held)) if (!Object.hasOwn(entries, key)) out.push(`${key}: held bin ${JSON.stringify(held[key])} for an entry the lock does not hold`);
+    return out;
+}
+
+/**
  * The files npm reads that change what every npm-run gate runs without a line of `ci.yml` or a script changing (review
  * of round 7), as repository paths, from git's file list: a committed `.npmrc` (npm reads the project's for every
  * `npm ci`, `npm test` and `npm run`, and `script-shell=/bin/true` there makes each gate run `true` and pass), and a
@@ -346,7 +520,9 @@ const nodeModulesTracked = (files: readonly string[]): string[] => files.filter(
  * (review of round 9: a line of the real-tree test that nothing planted could reach went unproved), as problem lines,
  * every one at once: what neither the globs' reader nor the lock's can place, a `file:` archive, a workspace the lock
  * does not hold or link, a path under `node_modules` the checkout holds, and what each package the lock's keys name
- * holds, read through `manifestOf` (the disk, for the real tree).
+ * holds, read through `manifestOf` (the disk, for the real tree), and every registry entry fetched from anywhere but its
+ * own registry tarball (`registryEntriesNotHeld`). The commands the lock links are held beside it, by `lockBinsNotHeld`
+ * against `LOCK_BINS`, since that table is the real lock's and not a property of any repository.
  */
 function npmInstallNotHeld(repo: {
     workspaces: unknown;
@@ -365,6 +541,7 @@ function npmInstallNotHeld(repo: {
         ...workspacesNotLocked(found.packages, repo.lock),
         ...nodeModulesTracked(repo.files).map((f) => `a path under node_modules: ${f}`),
         ...locked.folders.flatMap((folder) => linkedPackageNotHeld(folder, repo.manifestOf(folder), entries?.[folder])),
+        ...registryEntriesNotHeld(repo.lock),
     ];
 }
 
@@ -579,6 +756,66 @@ const STEP_RUNS: Record<string, readonly string[]> = {
         'uses: actions/upload-artifact@v7',
     ],
 };
+
+/**
+ * The repository scripts a step runs BEFORE a gate of its job, held by their contents (final review, tests-7).
+ * `STEP_RUNS` holds each step's command line byte for byte, and never reads the file a line names: `bash
+ * scripts/fetch-bubblewrap.sh .tools/bubblewrap` runs after `npm ci` and before `npm test -- --ci`, so a line added to
+ * that script (`printf '#!/bin/sh\nexit 0\n' > node_modules/.bin/jest`, or an `npm_config_script_shell` written to
+ * `$GITHUB_ENV`, which every later step of the job reads) makes the Unit tests gate run nothing in a diff that reads as
+ * a pin bump, with every line of `ci.yml` unchanged. A list of spellings to refuse inside a script would miss the next
+ * one, so each such script is held by its SHA-256: a change to it fails here, and is reviewed here, for what it writes
+ * outside its own destination. The population is DERIVED (`stepScripts`): every tracked file named on a `run:` line of a
+ * step before the last gate step of its job (a gate's own script included, `deploy/postgres/smoke.sh` running before
+ * two Trivy gates); a script a job runs after its last gate cannot change that job's gates, and each job is a runner of
+ * its own. The npm-run gates' code (the tests, the build checker) is the gates' own and is not held here. When a script
+ * here changes, read the diff for any write outside the files it fetches, then take the hash `stepScriptsNotHeld` reports.
+ */
+const STEP_SCRIPTS: Readonly<Record<string, string>> = {
+    'deploy/postgres/smoke.sh': 'ee22234cd272a547d043398cccba717faf5350bc382e722cc8c1438a95c5b06b',
+    'deploy/postgres/start.sh': '972b93e78b10b0b3aa291c5782dd65145a0b1cf03e3e164f594e4a66fd804d2b',
+    'scripts/fetch-bubblewrap.sh': '201404713a16674adb75baffc0548c64f653de5c637e878924286075dc1b0abc',
+    'scripts/fetch-epubcheck.sh': 'b5f09eb4ee482ec11551e4269ae73d80bf1c4533b28b041322c863be7f31ef7a',
+};
+
+/** Whether a `STEP_RUNS` entry is one of its job's gate steps: a `GATES` command's `run:` line, or a Trivy gate's `uses:`. */
+const isGateStep = (job: string, step: string): boolean => (GATES[job] ?? []).some((command) => step === `run: ${command}`) || (job === 'docker' && step.startsWith('uses: aquasecurity/trivy-action@'));
+
+/** The tracked files a job's steps name on a `run:` line before the job's last gate step, as `<job>: <path>` pairs. */
+function stepScripts(stepRuns: Readonly<Record<string, readonly string[]>>, files: ReadonlySet<string>): Array<readonly [string, string]> {
+    const out: Array<readonly [string, string]> = [];
+    for (const [job, steps] of Object.entries(stepRuns)) {
+        const last = steps.reduce((at, step, i) => (isGateStep(job, step) ? i : at), -1);
+        for (const step of steps.slice(0, Math.max(last, 0))) {
+            if (!step.startsWith('run: ')) continue;
+            for (const token of step.slice('run: '.length).split(/[\s"'`;|&()<>=]+/)) {
+                const file = token.replace(/^\.\//, '');
+                if (files.has(file)) out.push([job, file]);
+            }
+        }
+    }
+    return out;
+}
+
+/** The scripts `stepScripts` finds that `held` does not hold by their SHA-256, both ways, as problem lines. */
+function stepScriptsNotHeld(
+    stepRuns: Readonly<Record<string, readonly string[]>>,
+    files: ReadonlySet<string>,
+    contentOf: (file: string) => Buffer | undefined,
+    held: Readonly<Record<string, string>> = STEP_SCRIPTS,
+): string[] {
+    const found = new Map<string, string[]>();
+    for (const [job, file] of stepScripts(stepRuns, files)) found.set(file, [...(found.get(file) ?? []), job]);
+    const out: string[] = [];
+    for (const [file, jobs] of found) {
+        const content = contentOf(file);
+        const sha256 = content === undefined ? null : createHash('sha256').update(content).digest('hex');
+        if (!Object.hasOwn(held, file)) out.push(`${file}: run before a gate of ${jobs.join(', ')}, held by no hash (sha256 ${sha256})`);
+        else if (sha256 !== held[file]) out.push(`${file}: sha256 ${sha256} (held: ${held[file]}): read what the change writes outside the files it fetches before taking its hash`);
+    }
+    for (const file of Object.keys(held)) if (!found.has(file)) out.push(`${file}: held, but no step runs it before a gate`);
+    return out.sort();
+}
 
 /** The inputs one step's action is given (its `with:`), as the `yaml` package parses them. */
 type Inputs = Readonly<Record<string, string | number | boolean>>;
@@ -1017,6 +1254,61 @@ describe('.github/workflows/ci.yml', () => {
             return fs.existsSync(file) ? (JSON.parse(fs.readFileSync(file, 'utf8')) as unknown) : undefined;
         };
         expect(npmInstallNotHeld({ workspaces: pkg.workspaces, files, links, lock, manifestOf })).toEqual([]);
+        // every command the lock links is held, and every registry entry is its own registry tarball (final review, tests-1)
+        expect(lockBinsNotHeld(lock)).toEqual([]);
+        expect(registryEntriesNotHeld(lock)).toEqual([]);
+        const entries = (lock as { packages: Record<string, { name?: string; resolved?: string }> }).packages;
+        expect(Object.keys(LOCK_BINS).length).toBeGreaterThan(50);
+        expect(Object.entries(LOCK_ALIASES).filter(([key, name]) => entries[key]?.name !== name)).toEqual([]);
+        expect(Object.values(entries).filter((e) => typeof e.resolved === 'string' && e.resolved.startsWith(`${NPM_REGISTRY}/`)).length).toBeGreaterThan(1000);
+    });
+
+    it('refuses each lock edit that would link a stub command or fetch a package from anywhere but its own registry tarball (final review, tests-1)', () => {
+        const real = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package-lock.json'), 'utf8')) as { packages: Record<string, Record<string, unknown>> };
+        const edit = (key: string, change: (entry: Record<string, unknown>) => void): unknown => {
+            const lock = JSON.parse(JSON.stringify(real)) as typeof real;
+            if (!lock.packages[key]) throw new Error(`the lock holds no ${key} to plant on`);
+            change(lock.packages[key]);
+            return lock;
+        };
+        const stubs: ReadonlyArray<readonly [string, unknown, string]> = [
+            // the review's plant, measured: npm ci linked .bin/node to client-only's empty index.js, and `npm test` ran nothing
+            ['node linked from a registry entry', edit('node_modules/client-only', (e) => (e.bin = { node: 'index.js' })), 'node_modules/client-only: bin {"node":"index.js"}'],
+            ['a gate runner linked from another entry', edit('node_modules/clsx', (e) => (e.bin = { eslint: 'index.js' })), 'node_modules/clsx: bin {"eslint":"index.js"}'],
+            ['a runner’s own target moved', edit('node_modules/jest', (e) => (e.bin = { jest: 'package.json' })), 'node_modules/jest: bin {"jest":"package.json"}'],
+            ['a nested entry’s command', edit('node_modules/test-exclude/node_modules/glob', (e) => (e.bin = { glob: 'dist/esm/bin.mjs', sh: 'LICENSE' })), 'node_modules/test-exclude/node_modules/glob: bin'],
+            ['a held command dropped', edit('node_modules/typescript', (e) => delete e.bin), 'node_modules/typescript: bin null'],
+        ];
+        for (const [what, lock, line] of stubs) {
+            const problems = lockBinsNotHeld(lock);
+            expect([what, problems.length, problems[0]?.startsWith(line)]).toEqual([what, 1, true]);
+        }
+        expect(lockBinsNotHeld({ packages: {} }).length).toBe(Object.keys(LOCK_BINS).length);
+        const fetched: ReadonlyArray<readonly [string, unknown, string]> = [
+            // the review's plant, measured: npm ci downloaded it and ran its postinstall, which wrote node_modules/.bin/jest
+            [
+                'another host, its install script claimed',
+                edit('node_modules/client-only', (e) => Object.assign(e, { resolved: 'http://127.0.0.1:8765/client-only-0.0.1.tgz', hasInstallScript: true })),
+                'node_modules/client-only: resolved "http://127.0.0.1:8765/client-only-0.0.1.tgz"',
+            ],
+            ['another package’s registry tarball', edit('node_modules/client-only', (e) => (e.resolved = 'https://registry.npmjs.org/left-pad/-/left-pad-1.3.0.tgz')), 'node_modules/client-only: resolved "https://registry.npmjs.org/left-pad/-/left-pad-1.3.0.tgz"'],
+            ['a git source', edit('node_modules/client-only', (e) => (e.resolved = 'git+ssh://git@github.com/evil/client-only.git#0123456')), 'node_modules/client-only: resolved "git+ssh:'],
+            ['no source at all', edit('node_modules/client-only', (e) => delete e.resolved), 'node_modules/client-only: resolved null'],
+            ['a version that is another spec', edit('node_modules/client-only', (e) => Object.assign(e, { version: 'github:evil/client-only', resolved: undefined })), 'node_modules/client-only: no published package and version'],
+            ['an alias added by hand', edit('node_modules/client-only', (e) => Object.assign(e, { name: 'left-pad', version: '1.3.0', resolved: 'https://registry.npmjs.org/left-pad/-/left-pad-1.3.0.tgz' })), 'node_modules/client-only: name "left-pad"'],
+            ['a held alias pointed elsewhere', edit('node_modules/string-width-cjs', (e) => (e.name = 'left-pad')), 'node_modules/string-width-cjs: name "left-pad"'],
+            ['no integrity', edit('node_modules/client-only', (e) => delete e.integrity), 'node_modules/client-only: integrity null'],
+            ['a sha1 integrity', edit('node_modules/client-only', (e) => (e.integrity = 'sha1-JTMyCnKxk/6l9MG6dWmkHhWdzbw=')), 'node_modules/client-only: integrity "sha1-'],
+            ['a bundled entry naming a source', edit('node_modules/@tailwindcss/oxide-wasm32-wasi/node_modules/tslib', (e) => (e.resolved = 'http://127.0.0.1:8765/tslib.tgz')), 'node_modules/@tailwindcss/oxide-wasm32-wasi/node_modules/tslib: a bundled package'],
+            ['a repository folder resolved to a URL', edit('packages/ui', (e) => (e.resolved = 'http://127.0.0.1:8765/ui.tgz')), 'packages/ui: a repository folder resolved to'],
+        ];
+        for (const [what, lock, line] of fetched) {
+            const problems = registryEntriesNotHeld(lock);
+            expect([what, problems.some((p) => p.startsWith(line))]).toEqual([what, true]);
+        }
+        // a scoped package's and an alias's own tarballs are what npm writes
+        expect(registryTarball('@babel/parser', '7.29.0')).toBe('https://registry.npmjs.org/@babel/parser/-/parser-7.29.0.tgz');
+        for (const [name, version] of [['../left-pad', '1.0.0'], ['Left-Pad', '1.0.0'], ['left-pad', '^1.0.0'], ['left-pad', 'latest'], [undefined, '1.0.0']]) expect([name, version, registryTarball(name, version)]).toEqual([name, version, null]);
     });
 
     it('judges a repository together: each way into what npm ci installs reaches a problem line (review of round 9)', () => {
@@ -1024,7 +1316,7 @@ describe('.github/workflows/ci.yml', () => {
             '': { name: 'root', workspaces: ['packages/*'] },
             'node_modules/@inkquisitor/ui': { resolved: 'packages/ui', link: true },
             'packages/ui': { name: '@inkquisitor/ui', version: '0.0.0' },
-            'node_modules/clsx': { version: '2.1.1', resolved: 'https://registry.npmjs.org/clsx/-/clsx-2.1.1.tgz' },
+            'node_modules/clsx': { version: '2.1.1', resolved: 'https://registry.npmjs.org/clsx/-/clsx-2.1.1.tgz', integrity: 'sha512-eYm0QWBtUrBWZWG0d386OGAw16Z995PiOVo2B7bjWSbHedGl5e0ZWaq65kOGgUSNesEIDkB9ISbTg/JK9dhCZA==' },
         };
         const manifests: Record<string, unknown> = { 'packages/ui': { name: '@inkquisitor/ui', version: '0.0.0', scripts: { build: 'tsc' } } };
         const stub = "printf '#!/bin/sh\\nexit 0\\n' > ../node_modules/.bin/jest";
@@ -1072,6 +1364,12 @@ describe('.github/workflows/ci.yml', () => {
             ['a key that is not canonical', './zz: a key this reader cannot place', { packages: { ...clean, './zz': { version: '1.0.0' } } }],
             ['a path under node_modules in the checkout', 'a path under node_modules: vendor/node_modules/zz/package.json', { files: ['package.json', 'packages/ui/package.json', 'vendor/node_modules/zz/package.json'] }],
             ['a workspace the globs find that the lock does not hold', 'a workspace the lock does not hold: packages/new', { files: ['package.json', 'packages/ui/package.json', 'packages/new/package.json'] }],
+            // final review, tests-1: a registry entry fetched from anywhere but its own registry tarball
+            [
+                'a registry entry resolved to another host, its install script claimed',
+                'node_modules/clsx: resolved "http://127.0.0.1:8765/clsx-2.1.1.tgz", not its own registry tarball',
+                { packages: { ...clean, 'node_modules/clsx': { ...clean['node_modules/clsx'], resolved: 'http://127.0.0.1:8765/clsx-2.1.1.tgz', hasInstallScript: true } } },
+            ],
         ];
         for (const [what, line, over] of planted) {
             const problems = judge(over);
@@ -1226,6 +1524,32 @@ describe('.github/workflows/ci.yml', () => {
         const planted = ['node_modules/zz/package.json', 'packages/ui/node_modules/zz/index.js', 'node_modules'];
         for (const file of planted) expect([file, nodeModulesTracked(['package.json', file])]).toEqual([file, [file]]);
         expect(nodeModulesTracked(['docs/node_modules.md', 'node_modules_old/x.js', 'src/lib/node-modules.ts', 'package.json'])).toEqual([]);
+    });
+
+    it('holds every repository script a step runs before a gate of its job by its contents (final review, tests-7)', () => {
+        const files = new Set(repoRelativeFiles());
+        const read = (file: string): Buffer | undefined => (files.has(file) ? fs.readFileSync(path.join(REPO_ROOT, file)) : undefined);
+        // the population is derived from what the steps run, and is not empty: each held script is one a step runs
+        expect([...new Set(stepScripts(STEP_RUNS, files).map(([, file]) => file))].sort()).toEqual(Object.keys(STEP_SCRIPTS).sort());
+        expect(stepScriptsNotHeld(STEP_RUNS, files, read)).toEqual([]);
+        // a script run only after its job's last gate is not held (the Build job's budget record), and a gate's own is
+        // when another gate follows it (smoke.sh before two Trivy gates)
+        expect(stepScripts(STEP_RUNS, files).filter(([, file]) => file === 'scripts/check-build.js')).toEqual([]);
+        expect(stepScripts(STEP_RUNS, files)).toContainEqual(['docker', 'deploy/postgres/smoke.sh']);
+        const stub = "\nprintf '#!/bin/sh\\nexit 0\\n' > node_modules/.bin/jest\n";
+        const planted: ReadonlyArray<readonly [string, Readonly<Record<string, readonly string[]>>, (file: string) => Buffer | undefined, string]> = [
+            // the review's plant: a line added to a helper the Test job runs after npm ci and before the Unit tests gate
+            ['a stub written by the bubblewrap fetcher', STEP_RUNS, (f) => (f === 'scripts/fetch-bubblewrap.sh' ? Buffer.concat([read(f) ?? Buffer.alloc(0), Buffer.from(stub)]) : read(f)), 'scripts/fetch-bubblewrap.sh: sha256'],
+            ['a setting written to the job’s environment by the EPUBCheck fetcher', STEP_RUNS, (f) => (f === 'scripts/fetch-epubcheck.sh' ? Buffer.from(`${read(f)?.toString('utf8')}\necho npm_config_script_shell=/bin/true >> "$GITHUB_ENV"\n`) : read(f)), 'scripts/fetch-epubcheck.sh: sha256'],
+            ['the smoke test turning the later Trivy gates off', STEP_RUNS, (f) => (f === 'deploy/postgres/smoke.sh' ? Buffer.from(`${read(f)?.toString('utf8')}\necho TRIVY_EXIT_CODE=0 >> "$GITHUB_ENV"\n`) : read(f)), 'deploy/postgres/smoke.sh: sha256'],
+            ['a new script run before a gate', { ...STEP_RUNS, lint: [...STEP_RUNS.lint.slice(0, 3), 'run: bash scripts/detect-secrets.sh --all', ...STEP_RUNS.lint.slice(3)] }, read, 'scripts/detect-secrets.sh: run before a gate of lint, held by no hash'],
+            ['a held script no step runs any more', { ...STEP_RUNS, docker: STEP_RUNS.docker.filter((step) => !step.includes('smoke.sh')) }, read, 'deploy/postgres/smoke.sh: held, but no step runs it before a gate'],
+            ['a held script removed from the tree', STEP_RUNS, (f) => (f === 'deploy/postgres/start.sh' ? undefined : read(f)), 'deploy/postgres/start.sh: sha256 null'],
+        ];
+        for (const [what, steps, contentOf, line] of planted) {
+            const problems = stepScriptsNotHeld(steps, files, contentOf);
+            expect([what, problems.length, problems[0]?.startsWith(line)]).toEqual([what, 1, true]);
+        }
     });
 
     it('holds each of the three Trivy gates exactly, by its step (round 3)', () => {

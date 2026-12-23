@@ -10,8 +10,9 @@
  * parameter, is read like a route's own `req`. There is no allowlist: the one read outside the reader is a failure.
  *
  * The planted cases are the review's own (a helper reading multipart for a route that calls only the helper, and a
- * route whose request is `r`), and the other ways to reach a request's body; they are compiled in the same program as
- * the tree, so what the scan makes of them is what it would make of them committed.
+ * route whose request is `r`; and, in the final review, a helper taking the request through a type of its own, and a
+ * JavaScript helper), and the other ways to reach a request's body; they are compiled in the same program as the tree,
+ * so what the scan makes of them is what it would make of them committed.
  */
 import { BODY_READER_FILE, incomingBodyReadProblems, incomingBodyReads, type IncomingBodyScan } from '../helpers/incoming-body-reads';
 import { repoRelativeFiles } from '../helpers/repo-files';
@@ -33,6 +34,11 @@ const HELPER_ROUTE = 'src/app/api/w/[workspaceSlug]/books/[bookId]/planted-archi
 const RAW_ROUTE = 'src/app/api/w/[workspaceSlug]/books/[bookId]/planted-archive-raw/route.ts';
 /** Every other way to reach a request's body, and what is not one. */
 const VARIANTS = 'src/lib/bible/planted-read-request-variants.ts';
+/** Final review, tests-3: a helper that takes the request through a type of its own, and a route that calls only it. */
+const STRUCTURAL = 'src/lib/bible/planted-read-structural.ts';
+const STRUCTURAL_ROUTE = 'src/app/api/w/[workspaceSlug]/books/[bookId]/planted-archive-structural/route.ts';
+/** Final review, tests-3: a JavaScript helper (`allowJs`), whose parameter is `any`. */
+const JS_HELPER = 'src/lib/bible/planted-read-upload.js';
 
 const PLANTS: Record<string, string> = {
     [HELPER]: `export async function readArchiveForm(req: Request): Promise<Uint8Array> {
@@ -89,6 +95,40 @@ export async function notARequest(file: File, blob: Blob, form: string, res: Res
     const plain = { body: 'b', text: 't', json: 'j' };
     return [await fetched.json(), await res.text(), res.body, await new Response(form).formData(), await file.arrayBuffer(), await blob.text(), plain.body, plain.text, plain.json];
 }
+`,
+    [STRUCTURAL]: `interface UploadRequest {
+    headers: Headers;
+    arrayBuffer(): Promise<ArrayBuffer>;
+}
+export async function readUpload(r: UploadRequest): Promise<Uint8Array> {
+    return new Uint8Array(await r.arrayBuffer());
+}
+type FormSource = { formData(): Promise<FormData> };
+export const readForm = (r: FormSource) => r.formData();
+export const readBody = (r: { body: ReadableStream<Uint8Array> | null }) => r.body;
+export const readPickedForm = ({ formData }: FormSource) => formData;
+
+// what a request could not be passed as, or a member it could not be: an argument's field, a string, a non-method
+export const initBody = (init: RequestInit) => init.body;
+export const named = (r: { text: string; json: number }) => [r.text, r.json];
+export const wrongMethod = (r: { text(): number }) => r.text();
+`,
+    [STRUCTURAL_ROUTE]: `${ROUTE_HEAD}import { readUpload } from '@/lib/bible/planted-read-structural';
+
+type Params = { workspaceSlug: string; bookId: string };
+
+export const POST = withApiErrorHandling(
+    requirePermission<Params>('bible.edit', async (req, { params }, ctx) => {
+        const report = await importBibleBundle(ctx, params.bookId, await readUpload(req), {});
+        return NextResponse.json({ report });
+    }),
+);
+`,
+    [JS_HELPER]: `export async function readUpload(r) {
+    return new Uint8Array(await r.arrayBuffer());
+}
+export const readForm = (r) => r.formData();
+export const notABody = (r) => r.headers;
 `,
 };
 
@@ -148,5 +188,22 @@ describe('a request’s body is read by readBoundedBytes alone (the review of ow
             [at('viaParameterPattern'), 'formData', 'destructured'],
             [at('const { ...rest } = req'), '<rest>', 'computed'],
         ]);
+    });
+
+    it('finds a read through a type of the code’s own that a request is passed as, and a JavaScript helper’s (final review, tests-3)', () => {
+        const at = (file: string, needle: string) => lineOf(file, needle);
+        expect(planted(STRUCTURAL).map((r) => [r.line, r.member, r.form])).toEqual([
+            [at(STRUCTURAL, 'r.arrayBuffer()'), 'arrayBuffer', 'member'],
+            [at(STRUCTURAL, 'r.formData()'), 'formData', 'member'],
+            [at(STRUCTURAL, 'r.body'), 'body', 'member'],
+            [at(STRUCTURAL, '({ formData }: FormSource)'), 'formData', 'destructured'],
+        ]);
+        // the route calls only the helper, which is where the read is
+        expect(planted(STRUCTURAL_ROUTE)).toEqual([]);
+        expect(planted(JS_HELPER).map((r) => [r.line, r.member, r.form])).toEqual([
+            [at(JS_HELPER, 'r.arrayBuffer()'), 'arrayBuffer', 'untyped'],
+            [at(JS_HELPER, 'r.formData()'), 'formData', 'untyped'],
+        ]);
+        expect(incomingBodyReadProblems([...planted(STRUCTURAL), ...planted(JS_HELPER)])).toHaveLength(6);
     });
 });

@@ -21,6 +21,16 @@
  * annotated one. A `Response`'s body (a fetch's answer, `new Response(bytes).formData()`) and a `Blob`'s or `File`'s
  * own `text()` / `arrayBuffer()` are not reads of a request.
  *
+ * A receiver of a type of the code's OWN that a request could be passed as counts too (final review, tests-3): a
+ * helper taking `interface UploadRequest { arrayBuffer(): Promise<ArrayBuffer> }`, `{ formData(): Promise<FormData> }`
+ * or `{ body: ReadableStream<Uint8Array> | null }` and called with a route's `req` reads that request's body, though its
+ * member is declared by no library. So a member is a read when the request type is ASSIGNABLE to the receiver's type
+ * (`Request` would type-check where the receiver is) and the member could be the request's own: callable, for the
+ * methods; for `body`, a type that takes the request's body and not a string, which is what tells it from
+ * `RequestInit.body`, an argument's field. A JavaScript file (`allowJs`) is scanned too, and there, where a parameter
+ * is `any` by default, a Body member on a receiver whose type is `any` or `unknown` is reported as one the scan cannot
+ * judge, since a request may be any of them.
+ *
  * It refuses to answer (exit 1) when the global `Request` or `Response` type cannot be resolved: a scan that could not
  * see the type would find nothing and report the tree clean.
  */
@@ -48,10 +58,16 @@ const host = {
     fileExists: (f) => virtual.has(f) || base.fileExists(f),
     readFile: (f) => (virtual.has(f) ? virtual.get(f) : base.readFile(f)),
     directoryExists: (d) => [...virtual.keys()].some((f) => f.startsWith(d + path.sep)) || (base.directoryExists ? base.directoryExists(d) : true),
-    getSourceFile: (f, language, onError, fresh) =>
-        virtual.has(f) ? ts.createSourceFile(f, virtual.get(f), language, true, f.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS) : base.getSourceFile(f, language, onError, fresh),
+    getSourceFile: (f, language, onError, fresh) => (virtual.has(f) ? ts.createSourceFile(f, virtual.get(f), language, true, scriptKindOf(f)) : base.getSourceFile(f, language, onError, fresh)),
 };
-const scanned = new Set([...input.files.filter((f) => /\.(?:ts|tsx|mts|cts)$/.test(f)).map(abs), ...virtual.keys()]);
+/** A source file's kind by its extension: a JavaScript file is read as one (`allowJs`), so its parameters are `any`. */
+function scriptKindOf(file) {
+    if (/\.(?:js|mjs|cjs)$/.test(file)) return ts.ScriptKind.JS;
+    if (/\.jsx$/.test(file)) return ts.ScriptKind.JSX;
+    return /\.tsx$/.test(file) ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
+}
+const isJavaScript = (file) => /\.(?:js|jsx|mjs|cjs)$/.test(file);
+const scanned = new Set([...input.files.filter((f) => /\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$/.test(f)).map(abs), ...virtual.keys()]);
 const program = ts.createProgram({ rootNames: [...scanned], options, host });
 const checker = program.getTypeChecker();
 
@@ -65,6 +81,14 @@ function globalType(name) {
 }
 const requestType = globalType('Request');
 const responseType = globalType('Response');
+const requestBodyType = (() => {
+    const body = checker.getPropertyOfType(requestType, 'body');
+    if (!body) {
+        process.stderr.write('the global Request type has no body: the scan cannot tell a request from anything else\n');
+        process.exit(1);
+    }
+    return checker.getTypeOfSymbol(body);
+})();
 
 /** Whether `type` (or a member of a union it is) is assignable to `target`; `any`, `unknown` and `never` are not. */
 function holds(type, target) {
@@ -102,10 +126,38 @@ const reads = [];
 const record = (sf, node, member, form) =>
     reads.push({ file: relOf(sf.fileName), line: sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1, member, form, text: node.getText(sf).replace(/\s+/g, ' ').slice(0, 100) });
 
-/** A named member of `receiverType` read at `node`: a read when the receiver is a request, or the mixin's on a non-response. */
+/** Whether `type` is the code's own type that a request could be passed as: `Request` is assignable to it (not `any`, `unknown` or `never`). */
+function couldBeRequest(type) {
+    const t = checker.getNonNullableType(type);
+    if (t.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown | ts.TypeFlags.Never)) return false;
+    return checker.isTypeAssignableTo(requestType, t);
+}
+
+/**
+ * Whether `name` on a receiver of `type` could be the request's own Body member: the request fits the receiver, and the
+ * member is callable (`arrayBuffer`, `formData`, …) or, for `body`, takes the request's body and not a string, so
+ * `RequestInit.body` (a field an argument fills, which takes a string) is not one.
+ */
+function structuralMember(type, name) {
+    if (!couldBeRequest(type)) return false;
+    const property = checker.getPropertyOfType(checker.getApparentType(checker.getNonNullableType(type)), name);
+    if (!property) return false;
+    const memberType = checker.getTypeOfSymbol(property);
+    if (name === 'body') return checker.isTypeAssignableTo(requestBodyType, memberType) && !checker.isTypeAssignableTo(checker.getStringType(), memberType);
+    return checker.getNonNullableType(memberType).getCallSignatures().length > 0;
+}
+
+/** Whether `type` is `any` or `unknown`: in a JavaScript file, a receiver the scan cannot judge. */
+const untyped = (type) => (checker.getNonNullableType(type).flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)) !== 0;
+
+/**
+ * A named member of `receiverType` read at `node`: a read when the receiver is a request, the mixin's on a
+ * non-response, or the code's own type a request could be passed as; in a JavaScript file, one on an untyped receiver.
+ */
 function namedMember(sf, node, receiverType, name, form) {
     if (!BODY_MEMBERS.has(name)) return;
-    if (holds(receiverType, requestType) || (isMixinMember(receiverType, name) && !onlyResponses(receiverType))) record(sf, node, name, form);
+    if (holds(receiverType, requestType) || (isMixinMember(receiverType, name) && !onlyResponses(receiverType)) || structuralMember(receiverType, name)) record(sf, node, name, form);
+    else if (isJavaScript(sf.fileName) && untyped(receiverType)) record(sf, node, name, 'untyped');
 }
 
 const literalName = (node) => (node && (ts.isStringLiteralLike(node) || ts.isNumericLiteral(node)) ? node.text : undefined);

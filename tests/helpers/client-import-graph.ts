@@ -18,7 +18,9 @@
  * `@/` and `@inkquisitor/ui/` resolve to source, and so does a bare specifier
  * that names a file under tsconfig's `baseUrl` (the repository root:
  * `src/lib/...`); any other bare specifier is a package and is not walked (it is
- * reported in `unresolved` for the caller to judge).
+ * reported in `unresolved` for the caller to judge). A specifier written with an
+ * output extension (`./x.js`) names its TypeScript source when no `x.js` exists,
+ * as tsc, esbuild and tsx read it (`TS_SOURCES_FOR`).
  *
  * Lifted from inflect-compliance's `tests/helpers/client-import-graph.ts` (see
  * docs/carve-manifest.md); its walked-package support is not carried.
@@ -33,10 +35,33 @@ import { codeOf } from './source-blocks';
 
 export const EXTENSIONS = ['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs'];
 
-/** The first file a module base names, as the bundler tries them (the base, its extensions, its index). */
+/**
+ * The TypeScript sources a specifier written with its OUTPUT's extension names (final review, tests-2): with the file
+ * written absent, tsc (`moduleResolution: bundler`), esbuild (the worker's and the exporter's bundles) and tsx (the
+ * scripts) all read `./call-structured.js` as `call-structured.ts`, so a walk that tried only the name as written found
+ * no file and handed the specifier back as a package, and every guard asking what it names was blind to it (Next's
+ * webpack sets no such alias, so the app's own graph refuses the spelling at build). A tracked output file beside its
+ * source would make the bundlers disagree about which one an edge names; `ambiguousModuleFiles` finds none.
+ */
+export const TS_SOURCES_FOR: Readonly<Record<string, readonly string[]>> = { '.js': ['.ts', '.tsx'], '.jsx': ['.tsx'], '.mjs': ['.mts'], '.cjs': ['.cts'] };
+
+/** The TypeScript sources `TS_SOURCES_FOR` reads a path with an output extension as (`x.js` → `x.ts`, `x.tsx`), none for any other. */
+export function typeScriptSourcesOf(file: string): string[] {
+    const ext = path.extname(file);
+    return (TS_SOURCES_FOR[ext] ?? []).map((source) => file.slice(0, -ext.length) + source);
+}
+
+/** The files of `files` that sit beside a TypeScript source an output-extension specifier would also name (`x.js` beside `x.ts`). */
+export function ambiguousModuleFiles(files: readonly string[]): string[] {
+    const tracked = new Set(files);
+    return files.filter((f) => typeScriptSourcesOf(f).some((source) => tracked.has(source))).sort();
+}
+
+/** The first file a module base names, as the bundler tries them (the base, the TypeScript source of an output extension, its extensions, its index). */
 function fileAt(base: string): string | null {
     const candidates = [
         base,
+        ...typeScriptSourcesOf(base),
         ...EXTENSIONS.map((e) => base + e),
         ...EXTENSIONS.map((e) => path.join(base, `index${e}`)),
     ];

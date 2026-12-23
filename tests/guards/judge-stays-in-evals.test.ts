@@ -11,8 +11,20 @@
  */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { reachFrom } from '../helpers/client-import-graph';
+import { bundledSpecifiers, reachFrom, resolveSpecifier } from '../helpers/client-import-graph';
 import { REPO_ROOT, repoRelativeFiles } from '../helpers/repo-files';
+
+/** Every module of src/ and scripts/ the bundlers read, whatever its extension (a `.js` file is a module too: `allowJs`). */
+const MODULES = repoRelativeFiles().filter((rel) => /^(src|scripts)\/.*\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$/.test(rel));
+
+/**
+ * The modules `source` (at `rel`) bundles that resolve to `target`, by what each specifier NAMES, however it is spelt:
+ * the alias, a relative path, a bare `src/…` under baseUrl, an output extension (`@/lib/evals/judge.js`, final review,
+ * tests-2), an `import()`, a `require`. A regex over the text missed every spelling it did not list.
+ */
+function imports(rel: string, source: string, target: string): boolean {
+    return bundledSpecifiers(source, rel).some((spec) => resolveSpecifier(spec, path.join(REPO_ROOT, rel)) === path.join(REPO_ROOT, target));
+}
 
 /** The evaluation-time modules: the runner and the two judges. */
 const EVALUATION_ONLY = ['src/lib/interview/evals/run-evaluations.ts', 'src/lib/evals/judge.ts', 'src/lib/evals/prose-judge.ts'];
@@ -22,25 +34,37 @@ const EVALUATION_SCRIPTS = ['scripts/evaluate-packs.ts'];
 const ALLOWED = new Set(['src/lib/evals/judge.ts', 'src/lib/interview/evals/run-evaluations.ts', 'scripts/evaluate-packs.ts']);
 
 it('only the evaluation runner and its script import the judge', () => {
-    const importers = repoRelativeFiles()
-        .filter((rel) => /^(src|scripts)\/.*\.(ts|tsx|js|mjs)$/.test(rel))
-        .filter((rel) => /from ['"](@\/lib\/evals\/judge|[./]+(lib\/)?evals\/judge)['"]|import\(['"][^'"]*evals\/judge['"]\)/.test(fs.readFileSync(rel, 'utf8')))
-        .filter((rel) => !ALLOWED.has(rel));
+    const importers = MODULES.filter((rel) => imports(rel, fs.readFileSync(rel, 'utf8'), 'src/lib/evals/judge.ts')).filter((rel) => !ALLOWED.has(rel));
     expect(importers).toEqual([]);
+    // the real importers are found, so the check reads the tree
+    expect(MODULES.filter((rel) => imports(rel, fs.readFileSync(rel, 'utf8'), 'src/lib/evals/judge.ts'))).toEqual(expect.arrayContaining(['scripts/evaluate-packs.ts']));
 });
 
 it('only the evaluation script imports the prose-usefulness judge (5.H-b)', () => {
-    const importers = repoRelativeFiles()
-        .filter((rel) => /^(src|scripts)\/.*\.(ts|tsx|js|mjs)$/.test(rel))
-        .filter((rel) => /evals\/prose-judge['"]/.test(fs.readFileSync(rel, 'utf8')))
-        .filter((rel) => rel !== 'scripts/evaluate-packs.ts' && rel !== 'src/lib/evals/prose-judge.ts');
+    const importers = MODULES.filter((rel) => imports(rel, fs.readFileSync(rel, 'utf8'), 'src/lib/evals/prose-judge.ts')).filter((rel) => rel !== 'scripts/evaluate-packs.ts');
     expect(importers).toEqual([]);
+    expect(imports('scripts/evaluate-packs.ts', fs.readFileSync('scripts/evaluate-packs.ts', 'utf8'), 'src/lib/evals/prose-judge.ts')).toBe(true);
+});
+
+it('reads an import of a judge however it is spelt (final review, tests-2)', () => {
+    const spellings = [
+        "import { judge } from '@/lib/evals/judge';",
+        "import { judge } from '@/lib/evals/judge.js';",
+        "import { judge } from '../../lib/evals/judge.js';",
+        "import { judge } from 'src/lib/evals/judge';",
+        "const m = await import('@/lib/evals/judge.ts');",
+        "const m = require('../../lib/evals/judge.js');",
+        "export { judge } from '@/lib/evals/judge.js';",
+    ];
+    for (const source of spellings) expect([source, imports('src/app-layer/usecases/planted.ts', source, 'src/lib/evals/judge.ts')]).toEqual([source, true]);
+    expect(imports('src/app-layer/usecases/planted.ts', "import { score } from '@/lib/evals/prose-judge.js';", 'src/lib/evals/prose-judge.ts')).toBe(true);
+    // a type-only import is erased, and a module of another name is no import of the judge
+    expect(imports('src/app-layer/usecases/planted.ts', "import type { Verdict } from '@/lib/evals/judge.js';", 'src/lib/evals/judge.ts')).toBe(false);
+    expect(imports('src/app-layer/usecases/planted.ts', "import { x } from '@/lib/evals/judge-notes';", 'src/lib/evals/judge.ts')).toBe(false);
 });
 
 it('and the runner and the judges are reached by no module but the evaluation script, however many modules away', () => {
-    const roots = repoRelativeFiles()
-        .filter((rel) => /^(src|scripts)\/.*\.(ts|tsx|mts)$/.test(rel))
-        .filter((rel) => !EVALUATION_ONLY.includes(rel) && !EVALUATION_SCRIPTS.includes(rel))
+    const roots = MODULES.filter((rel) => !EVALUATION_ONLY.includes(rel) && !EVALUATION_SCRIPTS.includes(rel))
         .map((rel) => path.join(REPO_ROOT, rel));
     const reach = reachFrom(roots);
     const reached = EVALUATION_ONLY.map((rel) => path.join(REPO_ROOT, rel)).filter((f) => reach.reached.has(f));

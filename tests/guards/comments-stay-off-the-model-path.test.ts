@@ -30,13 +30,24 @@
  *      which makes no model call — shown beside its answer to the round's reconcile and to the rounds summary, as
  *      every answered question is (the `EDITOR_QUESTION` injection surface holds that path).
  *
+
+ *   4. THE UPSTREAM SIDE (final review, tests-5). Rules 1 to 3 judge what the model modules REACH, and a model call's
+ *      data is gathered by the modules that reach THEM: `interview-rounds.ts` builds the question generator's input and
+ *      hands it to `model-seam.ts`, `enrichment-reconcile.ts` the reconciler's, and neither is a model module or reached
+ *      by one, so a comment read added to either went unseen. So the comment readers are a CENSUS, over every module of
+ *      src/ and scripts/: each module that names a comment as rule 2 reads one (`namesIn`, all of it), and each module
+ *      that imports a comment reader at any depth (the repository's `CommentRepository` binding counted by its name, the
+ *      collaboration repository's other repositories not), is listed in `COMMENT_PATH` with why it hands no comment to a
+ *      model, and a module listed as naming no comment at all holds exactly the hits it was triaged with. A new reader
+ *      anywhere, a usecase on a model path included, fails here until somebody reads where its comments go.
+ *
  * A new import that brings comments onto a model path fails with the chain that brought it. The scanner is proved
  * against planted sources below.
  */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as ts from 'typescript';
-import { reachFrom, resolveSpecifier, specifiersOf } from '../helpers/client-import-graph';
+import { bundledSpecifiers, reachFrom, resolveSpecifier, specifiersOf } from '../helpers/client-import-graph';
 import { REPO_ROOT, repoFiles, repoRelative } from '../helpers/repo-files';
 
 const MODEL_CORE = ['src/lib/ai/client.ts', 'src/lib/ai/call-structured.ts', 'src/lib/ai/server-tool-loop.ts', 'src/lib/ai/model-stub.ts', 'src/app-layer/usecases/model-calls.ts'];
@@ -936,6 +947,126 @@ export function namesIn(source: string, names: Names, fileName = 'x.ts'): string
     return hits;
 }
 
+/**
+ * Whether code in `source` names a comment table by the names only a reader of it uses (rule 4): the repository's
+ * identifier, a delegate access (`db.comment.findMany`), a quoted table in a literal. These are the modules whose
+ * importers rule 4 follows; a relation read through another model (`include: { commentThreads: … }`) is caught by the
+ * census of `namesIn` hits instead.
+ */
+function namesCommentTablesIn(source: string, names: Names, fileName: string): boolean {
+    const sf = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, /\.[jt]sx$/.test(fileName) ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+    const tableRe = new RegExp(`"(${names.tables.join('|')})"`);
+    let named = false;
+    const visit = (node: ts.Node) => {
+        if (named) return;
+        if (ts.isIdentifier(node) && names.identifiers.includes(node.text)) named = true;
+        else if (ts.isPropertyAccessExpression(node) && names.delegates.includes(node.name.text) && ts.isPropertyAccessExpression(node.parent) && node.parent.expression === node) named = true;
+        else if ((ts.isStringLiteralLike(node) || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) && tableRe.test(node.text)) named = true;
+        else ts.forEachChild(node, visit);
+    };
+    visit(sf);
+    return named;
+}
+
+/** A `namesIn` hit without its ambiguity note (`{thread} (ambiguous: also …)` → `{thread}`), so a new model's homonym moves no triage. */
+const hitKey = (hit: string): string => hit.replace(/ \(ambiguous: [^)]*\)$/, '');
+
+/**
+ * Every module on a comment's path (rule 4): `hits` absent, a module that reads comments or uses one that does, with
+ * why no comment it holds reaches a model; `hits` present, a module that names a comment as rule 2 reads one but reads
+ * none, held to exactly those hits (as `hitKey` gives them).
+ */
+const COMMENT_PATH: Readonly<Record<string, { readonly why: string; readonly hits?: readonly string[] }>> = {
+    'src/app-layer/repositories/collaboration.repository.ts': { why: 'defines CommentRepository; its importers that use it name it, and are listed here' },
+    'src/app-layer/repositories/export.repository.ts': { why: 'the workspace export’s readers, a page at a time; imported by the export usecase alone' },
+    'src/app-layer/usecases/comments.ts': { why: 'the comments usecase: shown to the book’s members and collaborators, and nothing else (D46)' },
+    'src/app-layer/usecases/notification-comments.ts': { why: 'the bell’s comment writer: reads a thread’s writers and ids, writes ids and codes (D49)' },
+    'src/app-layer/usecases/presence.ts': { why: 'asks only whether a subject is in the book (CommentRepository.subjectInBook); reads no comment' },
+    'src/app-layer/usecases/workspace-export.ts': { why: 'the full export: comments go into the author’s encrypted archive and nowhere else' },
+    'src/app/api/w/[workspaceSlug]/export/route.ts': { why: 'the export’s route: streams the archive to the OWNER' },
+    'src/app/api/w/[workspaceSlug]/books/[bookId]/comments/route.ts': { why: 'the comments API: a subject’s threads, a new thread' },
+    'src/app/api/w/[workspaceSlug]/books/[bookId]/comments/messages/[commentId]/route.ts': { why: 'the comments API: one comment’s edit and delete' },
+    'src/app/api/w/[workspaceSlug]/books/[bookId]/comments/threads/[threadId]/route.ts': { why: 'the comments API: a reply, resolve and reopen' },
+    'src/app/api/w/[workspaceSlug]/books/[bookId]/presence/route.ts': { why: 'presence: ids only, nothing stored (Phase 7.3)' },
+    'src/app/w/[workspaceSlug]/books/[bookId]/comments/page.tsx': { why: 'the book’s comments page, rendered for its reader' },
+    'src/components/collaboration/CommentsPanel.tsx': { why: 'client code: renders the comments API’s answer as text in the browser' },
+    'src/components/collaboration/BookComments.tsx': { why: 'client code: renders the comments API’s answer as text in the browser' },
+    'src/lib/collaboration/api-client.ts': { why: 'client code: the comments API’s URL table and fetches' },
+    'src/app/api/w/[workspaceSlug]/books/[bookId]/threads/route.ts': { why: 'a story thread’s response key `{ thread }`, no Prisma read', hits: ['{thread}'] },
+    'src/app/api/w/[workspaceSlug]/books/[bookId]/threads/[threadId]/route.ts': { why: 'a story thread’s response key `{ thread }`, no Prisma read', hits: ['{thread}'] },
+    'src/app/w/[workspaceSlug]/books/[bookId]/elements/[elementId]/page.tsx': { why: 'the comments panel’s permission prop `{ comments: { canWrite, canResolve } }`, no Prisma read', hits: ['{comments}'] },
+    'src/app/w/[workspaceSlug]/books/[bookId]/manuscript/scenes/[sceneId]/page.tsx': { why: 'the comments panel’s permission prop `{ comments: { canWrite, canResolve } }`, no Prisma read', hits: ['{comments}'] },
+    'src/components/canvas/tldraw/auto-layout-host.ts': { why: 'the layout’s answer `{ thread: \'worker\' | \'main\' }`: which thread ran dagre', hits: ['{thread}'] },
+    'src/lib/continuity/api-client.ts': { why: 'the story-thread API’s response type `{ thread: ThreadView }`', hits: ['{thread}'] },
+};
+
+/** The modules of src/ and scripts/ rule 4 holds: every source the bundlers read. */
+function sourceModules(): string[] {
+    return [...repoFiles({ under: 'src', extensions: ['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs'] }), ...repoFiles({ under: 'scripts', extensions: ['.ts', '.tsx', '.mts', '.cts', '.js', '.mjs', '.cjs'] })];
+}
+
+/** A per-file result, recomputed only when the file's text differs from the one it was computed for (a plant changes one file). */
+function memo<T>(compute: (text: string, file: string) => T): (text: string, file: string) => T {
+    const cache = new Map<string, { text: string; value: T }>();
+    return (text, file) => {
+        const hit = cache.get(file);
+        if (hit && hit.text === text) return hit.value;
+        const value = compute(text, file);
+        cache.set(file, { text, value });
+        return value;
+    };
+}
+const specifiersIn = memo((text, file) => bundledSpecifiers(text, file));
+const commentHitsIn = memo((text, file) => [...new Set(namesIn(text, COMMENT_NAMES, file).map(hitKey))].sort());
+const readsCommentTables = memo((text, file) => namesCommentTablesIn(text, COMMENT_NAMES, file));
+
+/** The comment readers by table name and every module that imports one at any depth (the collaboration repository itself seeds nothing: its importers that use CommentRepository name it). */
+function commentReaderClosure(modules: readonly string[], textOf: (file: string) => string): Map<string, string | null> {
+    const importers = new Map<string, string[]>();
+    for (const f of modules) {
+        for (const spec of specifiersIn(textOf(f), f)) {
+            const target = resolveSpecifier(spec, f);
+            if (target !== null) importers.set(target, [...(importers.get(target) ?? []), f]);
+        }
+    }
+    const closure = new Map<string, string | null>();
+    const queue = modules.filter((f) => repoRelative(f) !== COLLABORATION_REPOSITORY && readsCommentTables(textOf(f), f));
+    for (const f of queue) closure.set(f, null);
+    for (let i = 0; i < queue.length; i++) {
+        for (const importer of importers.get(queue[i]) ?? []) {
+            if (closure.has(importer)) continue;
+            closure.set(importer, queue[i]);
+            queue.push(importer);
+        }
+    }
+    return closure;
+}
+
+/** Rule 4's problems over a population: every namer and every importer of a reader listed, a listed non-reader held to its hits, nothing stale. */
+function commentPathNotHeld(modules: readonly string[], textOf: (file: string) => string, held: typeof COMMENT_PATH = COMMENT_PATH): string[] {
+    const out: string[] = [];
+    const hitsOf = new Map(modules.map((f) => [repoRelative(f), commentHitsIn(textOf(f), f)] as const));
+    const closure = commentReaderClosure(modules, textOf);
+    const via = (f: string): string => {
+        const chain: string[] = [];
+        for (let at: string | null | undefined = f; at; at = closure.get(at)) chain.push(repoRelative(at));
+        return chain.join(' ← ');
+    };
+    for (const [rel, hits] of hitsOf) {
+        const entry = held[rel];
+        if (hits.length > 0 && entry === undefined) out.push(`${rel}: names a comment (${hits.join(', ')}) and is not listed in COMMENT_PATH`);
+        if (entry?.hits !== undefined && JSON.stringify(hits) !== JSON.stringify([...entry.hits].sort())) out.push(`${rel}: listed as naming no comment with ${JSON.stringify(entry.hits)}, but names ${JSON.stringify(hits)}`);
+    }
+    for (const f of closure.keys()) {
+        const rel = repoRelative(f);
+        if (held[rel] === undefined) out.push(`${rel}: reaches a comment reader (${via(f)}) and is not listed in COMMENT_PATH`);
+        else if (held[rel].hits !== undefined) out.push(`${rel}: reaches a comment reader (${via(f)}) but is listed as naming no comment`);
+    }
+    const onPath = new Set([...[...hitsOf].filter(([, hits]) => hits.length > 0).map(([rel]) => rel), ...[...closure.keys()].map(repoRelative)]);
+    for (const rel of Object.keys(held)) if (!onPath.has(rel)) out.push(`${rel}: listed in COMMENT_PATH, but names no comment and reaches no reader`);
+    return out.sort();
+}
+
 describe('comments never reach a model, and no model module reads the editor queue (D46)', () => {
     const models = modelModules();
 
@@ -960,6 +1091,15 @@ describe('comments never reach a model, and no model module reads the editor que
             .map((f) => ({ f, names: namesIn(fs.readFileSync(f, 'utf8'), COMMENT_NAMES, f) }))
             .filter(({ names }) => names.length > 0);
         expect(hits.map(({ f, names }) => `${reach.via(f)}: ${names.join(', ')}`)).toEqual([]);
+    });
+
+    it('every module that reads a comment, or uses one that does, is listed with where its comments go: a model path’s usecases included (rule 4)', () => {
+        const modules = sourceModules();
+        const text = (f: string) => fs.readFileSync(f, 'utf8');
+        expect(commentPathNotHeld(modules, text)).toEqual([]);
+        // the census reads the tree: it finds the usecase and the export among the readers
+        const closure = commentReaderClosure(modules, text);
+        expect([abs(COMMENTS_USECASE), abs('src/app-layer/usecases/workspace-export.ts')].filter((f) => !closure.has(f))).toEqual([]);
     });
 
     it('no model module names the editor queue', () => {
@@ -1259,5 +1399,40 @@ describe('the scanner sees what it should (planted sources)', () => {
         expect(namesIn('const where: Prisma.BookWhereInput = {}; where.comments = { some: {} }; args.data.comments = X;', COMMENT_NAMES)).toEqual([]);
         expect(namesIn('const READ: Prisma.StoryThreadProposalInclude = {}; READ.thread = true; await db.storyThreadProposal.findMany({ include: READ });', COMMENT_NAMES)).toEqual([]);
         expect(namesIn('const result = { id }; result.thread = thread; row.comment = text; return result;', COMMENT_NAMES)).toEqual([]);
+    });
+});
+
+describe('rule 4 holds the upstream side (final review, tests-5: planted sources)', () => {
+    const modules = sourceModules();
+    const real = (f: string) => fs.readFileSync(f, 'utf8');
+    const ROUNDS = abs('src/app-layer/usecases/interview-rounds.ts');
+    const RECONCILE = abs('src/app-layer/usecases/enrichment-reconcile.ts');
+    const planted = (file: string, extra: string) => (f: string) => (f === file ? `${real(f)}\n${extra}\n` : real(f));
+
+    it('finds a model call’s data gatherer that reads comments, however it reads them', () => {
+        expect(fs.existsSync(ROUNDS) && fs.existsSync(RECONCILE)).toBe(true);
+        const cases: ReadonlyArray<readonly [string, string, string, string]> = [
+            // the review's plants: the usecases that build the question generator's and the reconciler's input
+            ['the repository, in the round builder', ROUNDS, "import { CommentRepository as PlantedComments } from '@/app-layer/repositories/collaboration.repository';\nexport const plantedThreads = PlantedComments;", 'src/app-layer/usecases/interview-rounds.ts: names a comment'],
+            ['the comments usecase, in the reconciler', RECONCILE, "import { listThreads as plantedThreads } from '@/app-layer/usecases/comments';\nexport const plantedRead = plantedThreads;", 'src/app-layer/usecases/enrichment-reconcile.ts: reaches a comment reader'],
+            ['a relation read through another model', ROUNDS, 'export const plantedRead = (db: Db, id: string) => db.bibleElement.findFirst({ where: { id }, include: { commentThreads: { include: { comments: true } } } });', 'src/app-layer/usecases/interview-rounds.ts: names a comment'],
+            ['a delegate read', RECONCILE, 'export const plantedRead = (db: Db) => db.comment.findMany({ take: 5 });', 'src/app-layer/usecases/enrichment-reconcile.ts: names a comment'],
+            ['the table in SQL', ROUNDS, 'export const plantedRead = (db: Db) => db.$queryRaw`SELECT body FROM "Comment"`;', 'src/app-layer/usecases/interview-rounds.ts: names a comment'],
+            ['the export’s readers', RECONCILE, "import { ExportRepository as PlantedExport } from '@/app-layer/repositories/export.repository';\nexport const plantedRead = PlantedExport;", 'src/app-layer/usecases/enrichment-reconcile.ts: reaches a comment reader'],
+        ];
+        for (const [what, file, extra, line] of cases) {
+            const problems = commentPathNotHeld(modules, planted(file, extra));
+            expect([what, problems.some((p) => p.startsWith(line))]).toEqual([what, true]);
+        }
+    });
+
+    it('holds a module listed as naming no comment to its hits, and refuses a stale entry', () => {
+        const ELEMENT_PAGE = abs('src/app/w/[workspaceSlug]/books/[bookId]/elements/[elementId]/page.tsx');
+        expect(commentPathNotHeld(modules, planted(ELEMENT_PAGE, 'export const plantedRead = (db: Db) => db.book.findFirst({ include: { commentThreads: true } });')).some((p) => p.startsWith('src/app/w/[workspaceSlug]/books/[bookId]/elements/[elementId]/page.tsx: listed as naming no comment'))).toBe(true);
+        expect(commentPathNotHeld(modules, real, { ...COMMENT_PATH, 'src/app-layer/usecases/interviews.ts': { why: 'stale' } })).toEqual(['src/app-layer/usecases/interviews.ts: listed in COMMENT_PATH, but names no comment and reaches no reader']);
+        // and a reader's importer listed as naming no comment is refused too
+        expect(commentPathNotHeld(modules, real, { ...COMMENT_PATH, 'src/app/api/w/[workspaceSlug]/export/route.ts': { why: 'x', hits: [] } })).toEqual(
+            expect.arrayContaining([expect.stringMatching(/^src\/app\/api\/w\/\[workspaceSlug\]\/export\/route\.ts: reaches a comment reader .* but is listed as naming no comment$/)]),
+        );
     });
 });

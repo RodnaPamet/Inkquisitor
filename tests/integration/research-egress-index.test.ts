@@ -6,7 +6,9 @@
  * by the owner's decision 3 (2026-12-22), is one quoting an interview answer (a pick's note too) or a submission
  * material: a material's answer, an item of its newest version the author wrote, a query letter variant's personal
  * line, the workspace's author bio (its answers and its newest version). A brief in the author's own words still
- * passes, so the refusals are not the index refusing everything. The bio is held against a full member's brief only:
+ * passes, so the refusals are not the index refusing everything. The first test plants every column the shared
+ * classification (tests/helpers/research-egress-classification.ts) calls INDEXED, so a label the index does not honour
+ * fails here (final review, tests-6). The bio is held against a full member's brief only:
  * a collaborator is never shown it, so a refusal must not tell them that one exists (A-76).
  */
 import { randomUUID } from 'node:crypto';
@@ -40,11 +42,24 @@ import { stubQuestionEmbedder } from '../helpers/interview';
 import { seedMaterials } from '../helpers/materials';
 import { seedSourceLibrary } from '../helpers/sources';
 import { createAccount, uniqueEmail, workspaceCtx } from '../helpers/workspaces';
+import { indexedColumns } from '../helpers/research-egress-classification';
+import { updateElementFields } from '@/app-layer/usecases/bible-elements';
+import { saveSceneNote, saveSceneText, updateSceneMeta } from '@/app-layer/usecases/manuscript-scenes';
 
 afterAll(async () => {
     await prisma.$disconnect();
 });
 
+const LOGLINE = 'A dye-house apprentice unpicks the guild that poisoned her river.';
+const SUMMARY = 'Mira keeps the weavers fed by smuggling indigo past the toll bridge.';
+const FIELD_VALUE = 'To buy back the flooded fulling mill her father lost at cards.';
+const RELATION_NOTE = 'She owes the weavers a winter of wages from the frozen canal.';
+const SCENE_TITLE = 'The night the ferryman refused the cobbler his crossing';
+const SCENE_TEXT = 'Rain drummed on the signal tower while Tobias counted the convoy lanterns twice.';
+const STORY_TIME = 'The second winter after the copper foundries closed';
+const SCENE_NOTE = 'Check whether semaphore towers used shutters or swinging arms by then.';
+const CARD_OUTCOME = 'The convoy sails without him and the harbour bell stays silent.';
+const CARD_CHANGE = 'Tobias stops trusting the lighthouse keeper with the ledger key.';
 const RELATION_FIELD = 'Mira secretly pays the strikers through the Ashworth mill ledger.';
 const LIVE_CARD = 'Tobias must reach the signal tower before the convoy sails.';
 const DELETED_CARD = 'Odile burns the harbour charts to protect her brother.';
@@ -76,15 +91,19 @@ async function refusalOf(ctx: ReturnType<typeof workspaceCtx>, bookId: string, q
 
 it('refuses a brief quoting any of the book’s stored author text, and passes one in the author’s own words', async () => {
     const ctx = workspaceCtx(await createAccount());
-    const bookId = (await createBook(ctx, { title: 'The Mill Strike' })).id;
-    const mira = await createElement(ctx, bookId, { kind: 'CHARACTER', name: 'Mira Ashworth' });
+    const bookId = (await createBook(ctx, { title: 'The Mill Strike', logline: LOGLINE })).id;
+    const mira = await createElement(ctx, bookId, { kind: 'CHARACTER', name: 'Mira Ashworth', summary: SUMMARY });
+    await updateElementFields(ctx, bookId, mira.id, { fields: [{ key: 'want', value: FIELD_VALUE }], baseVersion: mira.versionNumber });
     const guild = await createElement(ctx, bookId, { kind: 'FACTION', name: 'The Weavers' });
-    const rel = await addRelation(ctx, bookId, { fromElementId: mira.id, toElementId: guild.id, type: 'member_of' });
+    const rel = await addRelation(ctx, bookId, { fromElementId: mira.id, toElementId: guild.id, type: 'member_of', note: RELATION_NOTE });
     await saveRelationFields(ctx, bookId, rel.id, { baseVersion: 1, fields: [{ key: 'terms', value: RELATION_FIELD }] });
 
     const chapter = await createChapter(ctx, bookId, { title: 'Chapter one' });
-    const live = await createScene(ctx, bookId, { chapterId: chapter.id, title: 'The tower' });
-    await saveSceneCard(ctx, bookId, live.id, { baseVersion: 0, goal: LIVE_CARD, conflict: null, outcome: null, change: null });
+    const live = await createScene(ctx, bookId, { chapterId: chapter.id, title: SCENE_TITLE });
+    const saved = await saveSceneText(ctx, bookId, live.id, { html: `<p>${SCENE_TEXT}</p>`, baseRevision: 0 });
+    await updateSceneMeta(ctx, bookId, live.id, { baseRevision: saved.revision, storyTime: STORY_TIME });
+    await saveSceneNote(ctx, bookId, live.id, { note: SCENE_NOTE, baseNoteVersion: 0 });
+    await saveSceneCard(ctx, bookId, live.id, { baseVersion: 0, goal: LIVE_CARD, conflict: null, outcome: CARD_OUTCOME, change: CARD_CHANGE });
     const gone = await createScene(ctx, bookId, { chapterId: chapter.id, title: 'The charts' });
     await saveSceneCard(ctx, bookId, gone.id, { baseVersion: 0, goal: null, conflict: DELETED_CARD, outcome: null, change: null });
     await deleteScene(ctx, bookId, gone.id);
@@ -128,30 +147,43 @@ it('refuses a brief quoting any of the book’s stored author text, and passes o
     // In the author's own words: nothing of the stored text, so nothing is refused (the index is not refusing everything).
     expect(await refusalOf(ctx, bookId, 'How were mill wages paid in the 1840s?')).toBeNull();
 
-    const quoted: Record<string, string> = {
-        relationField: `Is it plausible that ${RELATION_FIELD}`,
-        liveCard: `Could ${LIVE_CARD}`,
-        deletedSceneCard: `Would ${DELETED_CARD}`,
-        deletedPart: `${DELETED_PART}: what happened?`,
-        deletedChapter: `${DELETED_CHAPTER}: was that a custom?`,
-        threadTitle: `${THREAD_TITLE}?`,
-        threadNote: `Did ${THREAD_NOTE}`,
-        dropReason: `${DROP_REASON}`,
-        stickyNote: `${STICKY}`,
-        frameTitle: `${FRAME}: did they exist?`,
-        arrowLabel: `Could a smuggler who ${ARROW} escape?`,
-        override: `In this book Mara ${OVERRIDE_MARK} stays: is that plausible?`,
-        interviewAnswer: `Is it likely ${ANSWER}`,
-        pickNote: `${PICK_NOTE}`,
-        materialAnswer: `Wren ${MATERIAL_MARK} must choose between her village and her brother: is that a strong hook?`,
-        materialVersionItem: `${MATERIAL_ITEM}`,
-        variantLine: `${VARIANT_LINE}`,
-        bioAnswer: `Maren ${MATERIAL_MARK} worked for twenty years as a river engineer: what did they do?`,
-        bioVersionItem: `${BIO_ITEM}`,
-    };
+    // One brief at least for every column the classification calls INDEXED (final review, tests-6): a column labelled
+    // so that the index does not read is a brief that passes here, and one with no brief planted fails the check below.
+    const quoted: ReadonlyArray<readonly [column: string, where: string, question: string]> = [
+        ['Book.logline', 'logline', `Is it plausible that ${LOGLINE}`],
+        ['BibleElement.summary', 'elementSummary', `Did ${SUMMARY}`],
+        ['BibleField.value', 'fieldValue', `${FIELD_VALUE}: how did gambling debts work?`],
+        ['BibleRelation.note', 'relationNote', `${RELATION_NOTE}`],
+        ['BibleRelationField.value', 'relationField', `Is it plausible that ${RELATION_FIELD}`],
+        ['ManuscriptScene.title', 'sceneTitle', `${SCENE_TITLE}: was there a toll?`],
+        ['ManuscriptScene.text', 'sceneText', `${SCENE_TEXT}`],
+        ['ManuscriptScene.storyTime', 'storyTime', `${STORY_TIME}: when was that?`],
+        ['ManuscriptScene.note', 'sceneNote', `${SCENE_NOTE}`],
+        ['SceneCard.goal', 'liveCard', `Could ${LIVE_CARD}`],
+        ['SceneCard.conflict', 'deletedSceneCard', `Would ${DELETED_CARD}`],
+        ['SceneCard.outcome', 'cardOutcome', `${CARD_OUTCOME}`],
+        ['SceneCard.change', 'cardChange', `Why might ${CARD_CHANGE}`],
+        ['ManuscriptPart.title', 'deletedPart', `${DELETED_PART}: what happened?`],
+        ['ManuscriptChapter.title', 'deletedChapter', `${DELETED_CHAPTER}: was that a custom?`],
+        ['StoryThread.title', 'threadTitle', `${THREAD_TITLE}?`],
+        ['StoryThread.note', 'threadNote', `Did ${THREAD_NOTE}`],
+        ['StoryThread.dropReason', 'dropReason', `${DROP_REASON}`],
+        ['StoryMap.freeformJson', 'stickyNote', `${STICKY}`],
+        ['StoryMap.freeformJson', 'frameTitle', `${FRAME}: did they exist?`],
+        ['StoryMap.freeformJson', 'arrowLabel', `Could a smuggler who ${ARROW} escape?`],
+        ['StoryFactOverride.text', 'override', `In this book Mara ${OVERRIDE_MARK} stays: is that plausible?`],
+        ['Answer.text', 'interviewAnswer', `Is it likely ${ANSWER}`],
+        ['Answer.text', 'pickNote', `${PICK_NOTE}`],
+        ['MaterialAnswer.text', 'materialAnswer', `Wren ${MATERIAL_MARK} must choose between her village and her brother: is that a strong hook?`],
+        ['MaterialVersion.content', 'materialVersionItem', `${MATERIAL_ITEM}`],
+        ['QueryLetterVariant.personalLine', 'variantLine', `${VARIANT_LINE}`],
+        ['AuthorBioAnswer.text', 'bioAnswer', `Maren ${MATERIAL_MARK} worked for twenty years as a river engineer: what did they do?`],
+        ['AuthorBioVersion.content', 'bioVersionItem', `${BIO_ITEM}`],
+    ];
+    expect([...new Set(quoted.map(([column]) => column))].sort()).toEqual(indexedColumns());
     const refusals: Record<string, string | null> = {};
-    for (const [where, question] of Object.entries(quoted)) refusals[where] = await refusalOf(ctx, bookId, question);
-    expect(refusals).toEqual(Object.fromEntries(Object.keys(quoted).map((k) => [k, 'BRIEF_QUOTES_BIBLE'])));
+    for (const [column, where, question] of quoted) refusals[`${column} (${where})`] = await refusalOf(ctx, bookId, question);
+    expect(refusals).toEqual(Object.fromEntries(quoted.map(([column, where]) => [`${column} (${where})`, 'BRIEF_QUOTES_BIBLE'])));
 });
 
 async function checkOf(ctx: ReturnType<typeof workspaceCtx>, bookId: string, question: string): Promise<unknown> {
