@@ -128,14 +128,22 @@ export function checkWorkspaceAccess(
     return 'cross_workspace';
 }
 
+/**
+ * One membership as the proxy reads it from a decoded cookie: the slugs the gate admits, and the workspace's id, which
+ * keys its read budget (`src/proxy.ts`). The id is optional here because a cookie is data the edge did not write:
+ * every claim the `jwt` callback has ever written carries it (`readMembershipClaims`), and one that does not keys no
+ * budget of its own.
+ */
+export type GateMembershipClaim = Pick<MembershipClaim, 'slug' | 'previousSlug'> & Partial<Pick<MembershipClaim, 'workspaceId'>>;
+
 /** A session's membership claims as the gate reads them from its cookie (`src/proxy.ts`). */
 export interface GateClaims {
-    readonly memberships: readonly Pick<MembershipClaim, 'slug' | 'previousSlug'>[] | null | undefined;
+    readonly memberships: readonly GateMembershipClaim[] | null | undefined;
     readonly truncated: boolean;
 }
 
 /** The claims a decoded session token carries, read exactly as the proxy reads them for the gate. */
-export function gateClaimsOf(token: { memberships?: readonly Pick<MembershipClaim, 'slug' | 'previousSlug'>[] | null; membershipsTruncated?: boolean | null }): GateClaims {
+export function gateClaimsOf(token: { memberships?: readonly GateMembershipClaim[] | null; membershipsTruncated?: boolean | null }): GateClaims {
     return { memberships: Array.isArray(token.memberships) ? token.memberships : null, truncated: token.membershipsTruncated === true };
 }
 

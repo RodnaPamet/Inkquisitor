@@ -19,9 +19,11 @@
  *      it (audit A-78; never a capped claim's deferral, which admits any
  *      well-formed slug): any other request is charged to its address's
  *      no-workspace bucket, so a slug the caller chooses can neither grow the
- *      tier's store nor buy a fresh budget. The key is the claim's OWN slug, so
- *      a renamed workspace reached at its alias (collab-1) spends the one
- *      budget its new slug spends.
+ *      tier's store nor buy a fresh budget. The key is the claim's WORKSPACE ID,
+ *      never a slug, so a renamed workspace (collab-1) has one budget whichever
+ *      of its slugs the path names and whichever cookie names it: a cookie from
+ *      before the rename claims the old slug as its own, a fresh one claims it
+ *      as the alias, and both carry the one id.
  *      Workspace PAGES are not charged: the read tier budgets API reads. The
  *      client address every tier keys on is the X-Forwarded-For entry
  *      `TRUSTED_PROXY_HOPS` from the right (src/lib/http/client-ip.ts).
@@ -133,16 +135,18 @@ function refuse(kind: 'page' | 'api', status: 401 | 403, req: NextRequest, s: Re
 }
 
 /**
- * The workspace whose read budget `slug` spends (A-78): the OWN slug of the session's claim that names `slug` — as its
- * slug, or as its alias from before A-118 (collab-1) — or null, which charges the address's no-workspace bucket. Only
- * a slug the claim itself names keys a budget of its own, so the tier's keys are bounded by the claim (at most
- * `MAX_JWT_MEMBERSHIPS` a session), whatever the path says; and a workspace reached at its alias spends the budget its
- * own slug spends, never a second one beside it.
+ * The workspace whose read budget `slug` spends (A-78): the WORKSPACE ID of the session's claim that names `slug` — as
+ * its slug, or as its alias from before A-118 (collab-1) — or null, which charges the address's no-workspace bucket.
+ * Only a slug the claim itself names keys a budget of its own, so the tier's keys are bounded by the claim (at most
+ * `MAX_JWT_MEMBERSHIPS` a session), whatever the path says. The key is the id, never a slug: a cookie minted before the
+ * rename claims `{ slug: <old> }` and a fresh one `{ slug: <new>, previousSlug: <old> }`, so a slug would key the old
+ * address on `<old>` for one cookie and on `<new>` for the other, two budgets for one workspace; both carry its id. A
+ * claim with no id (none the `jwt` callback writes) keys no budget of its own.
  */
-function readBudgetSlug(userId: string | null, claims: GateClaims | null, slug: string | null): string | null {
+function readBudgetWorkspaceId(userId: string | null, claims: GateClaims | null, slug: string | null): string | null {
     if (!userId || slug === null || !claims || !Array.isArray(claims.memberships)) return null;
     const claim = claims.memberships.find((m) => claimedSlugs(m).includes(slug));
-    return claim && typeof claim.slug === 'string' && claim.slug !== '' ? claim.slug : null;
+    return claim && typeof claim.workspaceId === 'string' && claim.workspaceId !== '' ? claim.workspaceId : null;
 }
 
 async function readToken(req: NextRequest) {
@@ -172,9 +176,11 @@ export async function proxy(req: NextRequest): Promise<NextResponse> {
         const classified = classifyEdgeRequest(req.method, pathname);
         // A-78: a workspace's own read budget only for a slug the session's claim itself names; otherwise the
         // address's `none`. Never by the gate's answer: a capped claim's deferral admits any well-formed slug to the
-        // gate (the server decides), and must not buy that slug a budget of its own. Keyed on the claim's OWN slug, so
-        // the alias a renamed workspace still answers to (collab-1) spends that workspace's one budget.
-        const tier = classified.kind === 'read' ? { ...classified, workspaceSlug: readBudgetSlug(userId, claims, classified.workspaceSlug) } : classified;
+        // gate (the server decides), and must not buy that slug a budget of its own. Keyed on the claim's workspace
+        // id, so both slugs of a renamed workspace (collab-1), named by a cookie from before the rename or after it,
+        // spend that workspace's one budget.
+        const tier =
+            classified.kind === 'read' ? { ...classified, budgetWorkspaceId: readBudgetWorkspaceId(userId, claims, classified.workspaceSlug) } : classified;
         const verdict = await enforceEdgeRateLimit(req, tier, { userId, requestId });
         if (!verdict.ok) return stamp(verdict.response, s);
     }

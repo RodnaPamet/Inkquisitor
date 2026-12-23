@@ -109,6 +109,51 @@ describe('a workspace\'s alias from before A-118 (collab-1)', () => {
         }
         expect((await proxy(req('/api/w/workspace-3fa9c1/members'))).status).toBe(429);
     });
+
+    it('is ONE budget across cookies: spent at the old slug by a cookie from before the rename, a fresh cookie is limited at both slugs', async () => {
+        // The cookie minted before the rename claims the old slug as the workspace's OWN slug; the fresh one claims it
+        // as the alias. One member at one address holding both must not get a budget from each.
+        const STALE = { ...MEMBER, memberships: [{ slug: 'ada-quill-s-workspace', workspaceId: 'ws_1', role: 'OWNER' }] };
+        tokenBox.token = STALE;
+        for (let i = 0; i < API_READ_LIMIT.maxAttempts; i++) {
+            expect((await proxy(req('/api/w/ada-quill-s-workspace/members'))).status).toBe(200);
+        }
+        tokenBox.token = RENAMED;
+        expect((await proxy(req('/api/w/ada-quill-s-workspace/members'))).status).toBe(429);
+        expect((await proxy(req('/api/w/workspace-3fa9c1/members'))).status).toBe(429);
+    });
+
+    it('and spent by the fresh cookie, the cookie from before the rename is limited at the old slug', async () => {
+        tokenBox.token = RENAMED;
+        for (let i = 0; i < API_READ_LIMIT.maxAttempts; i++) {
+            expect((await proxy(req('/api/w/workspace-3fa9c1/members'))).status).toBe(200);
+        }
+        tokenBox.token = { ...MEMBER, memberships: [{ slug: 'ada-quill-s-workspace', workspaceId: 'ws_1', role: 'OWNER' }] };
+        expect((await proxy(req('/api/w/ada-quill-s-workspace/members'))).status).toBe(429);
+    });
+});
+
+describe('the budget is the claim’s workspace id', () => {
+    it('two claims of one workspace id share a budget; another id has its own', async () => {
+        tokenBox.token = { ...MEMBER, memberships: [{ slug: 'ada', workspaceId: 'ws_1', role: 'OWNER' }, { slug: 'wren', workspaceId: 'ws_2', role: 'EDITOR' }] };
+        for (let i = 0; i < API_READ_LIMIT.maxAttempts; i++) {
+            expect((await proxy(req('/api/w/ada/members'))).status).toBe(200);
+        }
+        expect((await proxy(req('/api/w/ada/members'))).status).toBe(429);
+        expect((await proxy(req('/api/w/wren/members'))).status).toBe(200);
+    });
+
+    it('a claim with no workspace id keys no budget of its own: its reads spend the address’s one bucket', async () => {
+        tokenBox.token = { ...MEMBER, memberships: [{ slug: 'ada', role: 'OWNER' }] };
+        for (let i = 0; i < API_READ_LIMIT.maxAttempts; i++) {
+            expect((await proxy(req('/api/books'))).status).toBe(200);
+        }
+        expect((await proxy(req('/api/w/ada/members'))).status).toBe(429);
+    });
+
+    it('the classification keys no budget: only the proxy, which read the claim, names one', () => {
+        expect(classifyEdgeRequest('GET', '/api/w/ada/members')).toEqual({ kind: 'read', workspaceSlug: 'ada', budgetWorkspaceId: null, path: '/api/w/ada/members' });
+    });
 });
 
 describe('the memory store holds at most its bound of windows', () => {

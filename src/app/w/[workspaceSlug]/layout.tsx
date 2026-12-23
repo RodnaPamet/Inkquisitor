@@ -17,7 +17,7 @@ export const dynamic = 'force-dynamic';
  * says whether the viewer is a collaborator, who is never shown a plan's name (7.3, D46). The OWNER alone is shown the
  * payment banner while a renewal has failed (D48, 7.H-a; `getPaymentNotice`). A page reached at the workspace's alias
  * (the name-derived slug it had before A-118, collab-1) renders as the workspace and moves itself to the workspace's own
- * slug (`WorkspaceAddressMoved`).
+ * slug once the session's gate admits it there (`WorkspaceAddressMoved`).
  */
 export default async function WorkspaceLayout({ children, params }: { children: ReactNode; params: Promise<{ workspaceSlug: string }> }) {
     const { workspaceSlug } = await params;

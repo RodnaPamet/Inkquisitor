@@ -238,7 +238,7 @@ describe('the edge classifier', () => {
 });
 
 describe('read tier', () => {
-    it('keys on the workspace slug and the optional user', () => {
+    it('reads the workspace slug from the path, and keys on the workspace id and the optional user', () => {
         expect(workspaceSlugOf(['api', 'w', 'my-book', 'x'])).toBe('my-book');
         expect(workspaceSlugOf(['api', 'books'])).toBeNull();
         expect(workspaceSlugOf(['api', 'w'])).toBeNull();
@@ -249,7 +249,7 @@ describe('read tier', () => {
             workspaceSlug: 'acme',
         });
         expect(classifyEdgeRequest('GET', '/api/w/My-Book/x')).toMatchObject({ kind: 'read', workspaceSlug: 'my-book' });
-        expect(buildReadKey('my-book', '1.2.3.4', null)).toBe('w:my-book:ip:1.2.3.4:u:anon');
+        expect(buildReadKey('ws_1', '1.2.3.4', null)).toBe('w:ws_1:ip:1.2.3.4:u:anon');
         expect(buildReadKey(null, '1.2.3.4', 'u1')).toBe('w:none:ip:1.2.3.4:u:u1');
     });
 

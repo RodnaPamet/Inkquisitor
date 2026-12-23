@@ -17,7 +17,8 @@
  * its old one as its alias; a cookie minted before the rename claims only the old slug, and its gate refuses the new
  * one, so a redirect to the new slug sent every such session to /no-workspace. So a workspace is addressed at
  * `gateAdmittedSlug`'s answer: its own slug when the claims admit it, else the alias they do admit. The workspace
- * layout, reached at the alias, reads the claims again and moves the page to the new slug (`WorkspaceAddressMoved`).
+ * layout, reached at the alias, reads the claims again and moves the page to the new slug once a read there passes the
+ * gate, and otherwise stays at the alias (`WorkspaceAddressMoved`).
  * Claims that could not be read (null) address the workspace's own slug, as before.
  */
 import { admitWorkspacePage, firstWorkspaceSlug, getSessionUser, workspaceAliasOf, workspacePageRefusalPath } from '@/app-layer/context';

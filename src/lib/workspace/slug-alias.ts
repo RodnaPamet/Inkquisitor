@@ -15,10 +15,13 @@
  *   the entry      `/`, `/login`, `/signup` and a workspace's root address the workspace at a slug the session's own
  *                  claims admit (`gateAdmittedSlug`): the alias for a cookie minted before the rename, which claims
  *                  only the old slug and whose gate refuses the new one;
- *   the browser    the workspace layout, reached at an alias, reads the session's claims again and moves the page to
- *                  the same place at the new slug (`movedWorkspaceAddress`, `WorkspaceAddressMoved`).
+ *   the browser    the workspace layout, reached at an alias, reads the session's claims again and, once a read at the
+ *                  new slug passes the gate, moves the page to the same place there (`movedWorkspaceAddress`,
+ *                  `WorkspaceAddressMoved`); until then the page stays at the alias, which the cookie's gate admits.
  *
- * The read tier keys the alias on the claim's own slug, so a workspace has one read budget whichever slug it is read at.
+ * The read tier keys a workspace's budget on the id its claim carries, never on a slug (src/proxy.ts), so a workspace has
+ * one read budget whichever of its slugs it is read at and whichever cookie, minted before the rename or after it,
+ * names it.
  *
  * An alias is never neutral (CHECK `WorkspaceSlugAlias_not_neutral`), so it never names another workspace.
  */

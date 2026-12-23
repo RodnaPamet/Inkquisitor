@@ -85,9 +85,18 @@ const HANDLER_LIMITED_METHODS: ReadonlySet<string> = new Set(['POST', 'PUT', 'PA
 /** Strictest first: the order the auth level is chosen in when spellings disagree. */
 const AUTH_LEVELS_STRICTEST_FIRST: readonly AuthEndpointTier[] = ['high', 'medium', 'low'];
 
+/**
+ * A read. `workspaceSlug` is the slug the path names (`workspaceSlugOf`), which says nothing about whose budget the
+ * read spends: a caller chooses it. `budgetWorkspaceId` is that budget, the id of the workspace the session's own claim
+ * says the slug is (A-78; set by the proxy, `src/proxy.ts`, from the cookie), and null — the address's no-workspace
+ * bucket — until something that read the claim sets it. Keyed on the id rather than a slug, so the slug a workspace
+ * had before A-118 (collab-1) and its own slug spend one budget whichever cookie names either.
+ */
+export type ReadTier = { kind: 'read'; workspaceSlug: string | null; budgetWorkspaceId: string | null; path: string };
+
 export type EdgeTier =
     | { kind: 'auth'; level: AuthEndpointTier; path: string }
-    | { kind: 'read'; workspaceSlug: string | null; path: string }
+    | ReadTier
     | { kind: 'mutation'; path: string }
     | { kind: 'exempt'; path: string };
 
@@ -210,7 +219,7 @@ export function classifyEdgeRequest(method: string, rawPathname: string): EdgeTi
         return { kind: 'exempt', path: spelt.raw };
     }
     if (HANDLER_LIMITED_METHODS.has(method.toUpperCase())) return { kind: 'mutation', path: spelt.raw };
-    return { kind: 'read', workspaceSlug: workspaceSlugOf(spelt.segments), path: spelt.raw };
+    return { kind: 'read', workspaceSlug: workspaceSlugOf(spelt.segments), budgetWorkspaceId: null, path: spelt.raw };
 }
 
 type TierOf<K extends EdgeTierKind> = Extract<EdgeTier, { kind: K }>;
@@ -232,7 +241,7 @@ const LIMITERS: { readonly [K in EdgeTierKind]: Limiter<K> } = {
         return rl.ok || !rl.response ? ALLOWED : { ok: false, response: rl.response };
     },
     read: async (req, tier, caller) => {
-        const rl = await checkApiReadRateLimit(req, tier.workspaceSlug, caller.userId, caller.requestId);
+        const rl = await checkApiReadRateLimit(req, tier.budgetWorkspaceId, caller.userId, caller.requestId);
         return rl.ok || !rl.response ? ALLOWED : { ok: false, response: rl.response };
     },
     // Charged by withApiErrorHandling inside the route (API_MUTATION_LIMIT).
