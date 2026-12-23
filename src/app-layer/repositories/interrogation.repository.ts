@@ -9,6 +9,7 @@
 import { Prisma } from '@prisma/client';
 import type { PrismaTx } from '@/lib/db/rls-middleware';
 import type { StressTestOutcome, StressTestStatus } from '@/lib/stress-test/vocabulary';
+import type { CitationLibrary } from '@/lib/stress-test/citation-series';
 
 type Db = PrismaTx;
 
@@ -196,22 +197,33 @@ export async function canonCounts(db: Db, workspaceId: string, bookId: string, s
  * sources the book draws on.
  */
 export async function existingRefs(db: Db, workspaceId: string, bookId: string, refs: ReadonlyArray<{ type: string; id: string }>, sourceIds: readonly string[]): Promise<Set<string>> {
+    return new Set((await standingRefs(db, workspaceId, bookId, refs, sourceIds)).keys());
+}
+
+/**
+ * `existingRefs`, each standing row with the library its source is in, read in the same statement (null for an
+ * element, a thread and a fact drawn from no source): what a stress test stores on each FACT and PASSAGE citation it
+ * keeps (`citationForStorage`, D46 answer 12), so the weak point stays withheld from a reader kept from the series
+ * library after the series source is removed.
+ */
+export async function standingRefs(db: Db, workspaceId: string, bookId: string, refs: ReadonlyArray<{ type: string; id: string }>, sourceIds: readonly string[]): Promise<Map<string, CitedSourceLibrary | null>> {
     const ids = (type: string) => [...new Set(refs.filter((r) => r.type === type).map((r) => r.id))];
-    const out = new Set<string>();
+    const out = new Map<string, CitedSourceLibrary | null>();
     const elements = ids('ELEMENT');
     const facts = ids('FACT');
     const threads = ids('THREAD');
     const passages = ids('PASSAGE');
-    if (elements.length > 0) for (const r of await db.bibleElement.findMany({ where: { workspaceId, bookId, id: { in: elements } }, take: elements.length, select: { id: true } })) out.add(`ELEMENT:${r.id}`);
+    const library = { select: { library: { select: { scope: true, bookId: true } } } } as const;
+    if (elements.length > 0) for (const r of await db.bibleElement.findMany({ where: { workspaceId, bookId, id: { in: elements } }, take: elements.length, select: { id: true } })) out.set(`ELEMENT:${r.id}`, null);
     // A fact still stands when it is live, CONFIRMED (a source fact the author has since rejected is gone from the canon)
     // and still the book's: its own, or of a source the book still draws on (`canonCounts`' reading).
     if (facts.length > 0) {
         const where = { workspaceId, id: { in: facts }, supersededAt: null, status: 'CONFIRMED' as const, OR: [{ bookId }, ...(sourceIds.length > 0 ? [{ sourceId: { in: [...sourceIds] } }] : [])] };
-        for (const r of await db.storyFact.findMany({ where, take: facts.length, select: { id: true } })) out.add(`FACT:${r.id}`);
+        for (const r of await db.storyFact.findMany({ where, take: facts.length, select: { id: true, source: library } })) out.set(`FACT:${r.id}`, r.source ? r.source.library : null);
     }
-    if (threads.length > 0) for (const r of await db.storyThread.findMany({ where: { workspaceId, bookId, id: { in: threads } }, take: threads.length, select: { id: true } })) out.add(`THREAD:${r.id}`);
+    if (threads.length > 0) for (const r of await db.storyThread.findMany({ where: { workspaceId, bookId, id: { in: threads } }, take: threads.length, select: { id: true } })) out.set(`THREAD:${r.id}`, null);
     if (passages.length > 0 && sourceIds.length > 0) {
-        for (const r of await db.sourceChunk.findMany({ where: { workspaceId, id: { in: passages }, sourceId: { in: [...sourceIds] } }, take: passages.length, select: { id: true } })) out.add(`PASSAGE:${r.id}`);
+        for (const r of await db.sourceChunk.findMany({ where: { workspaceId, id: { in: passages }, sourceId: { in: [...sourceIds] } }, take: passages.length, select: { id: true, source: library } })) out.set(`PASSAGE:${r.id}`, r.source.library);
     }
     return out;
 }
@@ -267,10 +279,7 @@ export async function factSubjects(db: Db, workspaceId: string, factIds: readonl
 }
 
 /** The library a cited fact's or passage's source is in (NULL for a fact drawn from no source: a bible fact). */
-export interface CitedSourceLibrary {
-    scope: 'BOOK' | 'SERIES';
-    bookId: string | null;
-}
+export type CitedSourceLibrary = CitationLibrary;
 
 /**
  * What a page shows for cited facts, threads and passages (decrypted by the extension), by id. A fact and a passage

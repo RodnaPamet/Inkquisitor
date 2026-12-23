@@ -312,6 +312,32 @@ describe('the Interrogate page: a stress test’s result', () => {
         expect(within(second).getByRole('heading', { name: 'The sealed letter' })).toBeInTheDocument();
     });
 
+    it('a weak point written before its citations recorded their library, whose cited fact is gone, is withheld and says why (D46 answer 12)', () => {
+        const unrecorded: StressTestView = {
+            ...DONE,
+            weakPoints: [
+                {
+                    ...DONE.weakPoints[0],
+                    title: '',
+                    questions: [],
+                    flags: [],
+                    citations: [{ type: 'ELEMENT', id: 'e1', label: 'Mara' }, { type: 'FACT', id: 'f1', label: null }],
+                    seriesSourceWithheld: true,
+                    seriesSourceUnrecorded: true,
+                },
+            ],
+        };
+        mount({ stress: stressPage({ tests: [unrecorded] }) });
+        const [first] = screen.getAllByTestId('weak-point');
+        expect(within(first).getByTestId('weak-point-series-withheld')).toHaveTextContent(
+            "A weak point that cites a fact or a passage no longer in the book, which may have come from one of the workspace's series sources. The series library is not shared with you, so its wording is not shown.",
+        );
+        expect(within(first).queryByRole('heading')).toBeNull();
+        expect(within(first).queryByRole('list', { name: 'Questions' })).toBeNull();
+        // The gone fact reads as gone: whether it came from the series library is not known.
+        expect(within(first).getByTestId('weak-point-cites')).toHaveTextContent('Rests on: Element: Mara; Fact: (no longer in the book)');
+    });
+
     it('offers a session over the weak points, scoped to their elements and the test', () => {
         mount({ stress: stressPage({ tests: [DONE] }) });
         const link = screen.getByRole('link', { name: 'Start a session from these weak points' });

@@ -492,11 +492,16 @@ describe('the series library (D46 answer 12)', () => {
         }
     }, 60_000);
 
-    it('a stress test\'s weak point resting on a series fact or passage keeps its words, and theirs, from an editor collaborator and a beta reader', async () => {
+    /**
+     * A book drawing on its own source and a series source, both facts confirmed, and one stress test the OWNER ran: a
+     * weak point whose label and question restate the series fact and cite it and the series passage, and one citing
+     * the book's own fact and passage.
+     */
+    async function seriesStressTest(title: string) {
         const owner = workspaceCtx(await createAccount());
-        const bookId = (await createBook(owner, { title: 'Series stress' })).id;
-        const mara = (await createElement(owner, bookId, { kind: 'CHARACTER', name: 'Mara', summary: 'A guild clerk.' })).id;
-        await ingestText(owner, { kind: 'book', bookId }, '# Chapter Ownedq\n\nMara wants the salt road reopened before winter.', 'draft-wqxz.md');
+        const bookId = (await createBook(owner, { title })).id;
+        await createElement(owner, bookId, { kind: 'CHARACTER', name: 'Mara', summary: 'A guild clerk.' });
+        const ownSourceId = await ingestText(owner, { kind: 'book', bookId }, '# Chapter Ownedq\n\nMara wants the salt road reopened before winter.', 'draft-wqxz.md');
         const seriesSourceId = await ingestText(owner, { kind: 'series' }, '# Chapter Zqxv\n\nMara wants to leave the guild for good.', 'series-qvzk.md');
         await setSeriesOptIn(owner, bookId, seriesSourceId, true);
         // The retriever shows the canon's CONFIRMED facts: the owner confirms both, the series one too (a member may).
@@ -526,50 +531,117 @@ describe('the series library (D46 answer 12)', () => {
             const page = await getStressTestPage(ctx, bookId, { gate: () => ({ mounted: true as const, recordKind: 'structural' as const }) });
             const test = page.tests[0];
             expect(await getStressTest(ctx, bookId, test.id)).toEqual(test);
-            return { wire: JSON.stringify(page), cites: test.weakPoints.flatMap((w) => w.citations), points: test.weakPoints.map((w) => ({ kind: w.kind, title: w.title, questions: w.questions, seriesSourceWithheld: w.seriesSourceWithheld })) };
+            return {
+                testId: test.id,
+                wire: JSON.stringify(page),
+                cites: test.weakPoints.map((w) => w.citations.map((c) => [c.type, c.label, c.seriesSourceWithheld])),
+                points: test.weakPoints.map((w) => ({ kind: w.kind, title: w.title, questions: w.questions, seriesSourceWithheld: w.seriesSourceWithheld, seriesSourceUnrecorded: w.seriesSourceUnrecorded })),
+            };
         };
+        return { owner, bookId, ownSourceId, seriesSourceId, citationsOf };
+    }
+
+    const SERIES_POINT = { kind: 'OTHER', title: 'Mara would leave the guild for good', questions: ['Why does Mara want to leave the guild for good?'], seriesSourceWithheld: undefined, seriesSourceUnrecorded: undefined };
+    const ROAD_POINT = { kind: 'OTHER', title: 'The road', questions: ['Why must the road open before winter?'], seriesSourceWithheld: undefined, seriesSourceUnrecorded: undefined };
+    const WITHHELD_POINT = { kind: 'OTHER', title: '', questions: [], seriesSourceWithheld: true, seriesSourceUnrecorded: undefined };
+    const expectNoSeriesWords = (wire: string) => {
+        expect(wire).not.toContain('leave the guild');
+        expect(wire).not.toContain('for good');
+        expect(wire).not.toContain('Zqxv');
+    };
+
+    it('a stress test\'s weak point resting on a series fact or passage keeps its words, and theirs, from an editor collaborator and a beta reader, also once the series source is removed', async () => {
+        const { owner, bookId, ownSourceId, seriesSourceId, citationsOf } = await seriesStressTest('Series stress');
         // A member, and a co-author (who reads the series library), read every citation as it is.
-        for (const ctx of [owner, await inviteAndAccept(owner, 'CO_AUTHOR', [bookId])]) {
+        const coAuthor = await inviteAndAccept(owner, 'CO_AUTHOR', [bookId]);
+        for (const ctx of [owner, coAuthor]) {
             const { cites, points } = await citationsOf(ctx);
-            expect(points).toEqual([
-                { kind: 'OTHER', title: 'Mara would leave the guild for good', questions: ['Why does Mara want to leave the guild for good?'], seriesSourceWithheld: undefined },
-                { kind: 'OTHER', title: 'The road', questions: ['Why must the road open before winter?'], seriesSourceWithheld: undefined },
+            expect(points).toEqual([SERIES_POINT, ROAD_POINT]);
+            expect(cites).toEqual([
+                [['FACT', 'Mara: Mara wants to leave the guild for good.', undefined], ['PASSAGE', 'Chapter Zqxv', undefined], ['ELEMENT', 'Mara', undefined]],
+                [['FACT', expect.stringContaining('salt road'), undefined], ['PASSAGE', 'Chapter Ownedq', undefined]],
             ]);
-            expect(cites.map((c) => [c.type, c.label, c.seriesSourceWithheld])).toEqual([
-                ['FACT', 'Mara: Mara wants to leave the guild for good.', undefined],
-                ['PASSAGE', 'Chapter Zqxv', undefined],
-                ['ELEMENT', 'Mara', undefined],
-                ['FACT', expect.stringContaining('salt road'), undefined],
-                ['PASSAGE', 'Chapter Ownedq', undefined],
-            ]);
-            expect(cites.find((c) => c.type === 'ELEMENT')!.id).toBe(mara);
         }
         // An editor collaborator and a beta reader see that a series fact and passage are cited, never their words, nor
         // the label and questions of the weak point resting on them; the book's own source reads as it is.
-        for (const kind of ['EDITOR', 'BETA_READER'] as const) {
-            const { wire, cites, points } = await citationsOf(await inviteAndAccept(owner, kind, [bookId]));
-            expect({ kind, points }).toEqual({
-                kind,
-                points: [
-                    { kind: 'OTHER', title: '', questions: [], seriesSourceWithheld: true },
-                    { kind: 'OTHER', title: 'The road', questions: ['Why must the road open before winter?'], seriesSourceWithheld: undefined },
-                ],
-            });
-            expect({ kind, cites: cites.map((c) => [c.type, c.label, c.seriesSourceWithheld]) }).toEqual({
+        const readers = new Map<string, WorkspaceRequestContext>();
+        for (const kind of ['EDITOR', 'BETA_READER'] as const) readers.set(kind, await inviteAndAccept(owner, kind, [bookId]));
+        for (const [kind, ctx] of readers) {
+            const { wire, cites, points } = await citationsOf(ctx);
+            expect({ kind, points }).toEqual({ kind, points: [WITHHELD_POINT, ROAD_POINT] });
+            expect({ kind, cites }).toEqual({
                 kind,
                 cites: [
-                    ['FACT', null, true],
-                    ['PASSAGE', null, true],
-                    ['ELEMENT', 'Mara', undefined],
-                    ['FACT', expect.stringContaining('salt road'), undefined],
-                    ['PASSAGE', 'Chapter Ownedq', undefined],
+                    [['FACT', null, true], ['PASSAGE', null, true], ['ELEMENT', 'Mara', undefined]],
+                    [['FACT', expect.stringContaining('salt road'), undefined], ['PASSAGE', 'Chapter Ownedq', undefined]],
                 ],
             });
-            expect(wire).not.toContain('leave the guild');
-            expect(wire).not.toContain('for good');
-            expect(wire).not.toContain('Zqxv');
+            expectNoSeriesWords(wire);
         }
-    }, 60_000);
+
+        // The series source is removed: its fact and chunk go with it. The weak point recorded where its citations came
+        // from, so it stays withheld from both, as resting on the series library; a member reads the citations as gone.
+        await removeSource(owner, seriesSourceId);
+        for (const [kind, ctx] of readers) {
+            const { wire, cites, points } = await citationsOf(ctx);
+            expect({ kind, points }).toEqual({ kind, points: [WITHHELD_POINT, ROAD_POINT] });
+            expect({ kind, cites: cites[0] }).toEqual({ kind, cites: [['FACT', null, true], ['PASSAGE', null, true], ['ELEMENT', 'Mara', undefined]] });
+            expectNoSeriesWords(wire);
+        }
+        for (const ctx of [owner, coAuthor]) {
+            const { cites, points } = await citationsOf(ctx);
+            expect(points).toEqual([SERIES_POINT, ROAD_POINT]);
+            expect(cites[0]).toEqual([['FACT', null, undefined], ['PASSAGE', null, undefined], ['ELEMENT', 'Mara', undefined]]);
+        }
+
+        // The book's own source is removed too: its weak point recorded that it rested on the book's own library, so
+        // it still reads in full to both, its citations as gone.
+        await removeSource(owner, ownSourceId);
+        for (const [kind, ctx] of readers) {
+            const { cites, points } = await citationsOf(ctx);
+            expect({ kind, points }).toEqual({ kind, points: [WITHHELD_POINT, ROAD_POINT] });
+            expect({ kind, cites: cites[1] }).toEqual({ kind, cites: [['FACT', null, undefined], ['PASSAGE', null, undefined]] });
+        }
+    }, 90_000);
+
+    it('a weak point written before its citations recorded their library is read from its cited rows while they stand, and withheld once one is gone', async () => {
+        const { owner, bookId, ownSourceId, seriesSourceId, citationsOf } = await seriesStressTest('Series stress before');
+        const { testId } = await citationsOf(owner);
+        // As every weak point written before the marker: its citations carry type and id alone (the owning role may
+        // rewrite a row app_user cannot).
+        const stripped = await prisma.$executeRawUnsafe(
+            `UPDATE "StressWeakPoint" SET "citations" = (SELECT jsonb_agg(c - 'series' ORDER BY n) FROM jsonb_array_elements("citations") WITH ORDINALITY AS a(c, n)) WHERE "stressTestId" = $1`,
+            testId,
+        );
+        expect(stripped).toBe(2);
+        const rows = await prisma.stressWeakPoint.findMany({ where: { stressTestId: testId }, select: { citations: true } });
+        expect(JSON.stringify(rows)).not.toContain('series');
+        const readers = new Map<string, WorkspaceRequestContext>();
+        for (const kind of ['EDITOR', 'BETA_READER'] as const) readers.set(kind, await inviteAndAccept(owner, kind, [bookId]));
+
+        // While the cited rows stand, they say which came from the series library.
+        for (const [kind, ctx] of readers) {
+            const { wire, cites, points } = await citationsOf(ctx);
+            expect({ kind, points }).toEqual({ kind, points: [WITHHELD_POINT, ROAD_POINT] });
+            expect({ kind, cites: cites[0] }).toEqual({ kind, cites: [['FACT', null, true], ['PASSAGE', null, true], ['ELEMENT', 'Mara', undefined]] });
+            expectNoSeriesWords(wire);
+        }
+        // Once the series source is gone, nothing says where its fact and passage came from: the weak point is withheld
+        // as possibly resting on the series library, its gone citations read as gone.
+        await removeSource(owner, seriesSourceId);
+        const UNRECORDED_POINT = { ...WITHHELD_POINT, seriesSourceUnrecorded: true };
+        for (const [kind, ctx] of readers) {
+            const { wire, cites, points } = await citationsOf(ctx);
+            expect({ kind, points }).toEqual({ kind, points: [UNRECORDED_POINT, ROAD_POINT] });
+            expect({ kind, cites: cites[0] }).toEqual({ kind, cites: [['FACT', null, undefined], ['PASSAGE', null, undefined], ['ELEMENT', 'Mara', undefined]] });
+            expectNoSeriesWords(wire);
+        }
+        // So is one resting on the book's own source once that is gone: it cannot be told apart.
+        await removeSource(owner, ownSourceId);
+        for (const [kind, ctx] of readers) expect({ kind, points: (await citationsOf(ctx)).points }).toEqual({ kind, points: [UNRECORDED_POINT, UNRECORDED_POINT] });
+        // A member reads both in full.
+        expect((await citationsOf(owner)).points).toEqual([SERIES_POINT, ROAD_POINT]);
+    }, 90_000);
 });
 
 describe('the bible\'s bundle and PDF (D46 answer 11; review HIGH 1)', () => {

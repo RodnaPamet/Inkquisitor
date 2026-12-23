@@ -138,9 +138,10 @@ function StressTestCard({ test, workspaceSlug, bookId, canEdit, onChanged }: { t
                                 {w.seriesSourceWithheld ? null : <h3 className="text-sm font-semibold text-content-emphasis">{w.title}</h3>}
                             </div>
                             {w.seriesSourceWithheld ? (
-                                // D46 answer 12: a reader who reaches no series source is not shown a weak point written from one.
+                                // D46 answer 12: a reader who reaches no series source is not shown a weak point written from one
+                                // (nor one written before that was recorded whose cited fact or passage is gone).
                                 <p className="text-sm italic text-content-muted" data-testid="weak-point-series-withheld">
-                                    {t('weakPointSeriesWithheld')}
+                                    {t(w.seriesSourceUnrecorded ? 'weakPointSeriesUnrecordedWithheld' : 'weakPointSeriesWithheld')}
                                 </p>
                             ) : (
                                 <>
