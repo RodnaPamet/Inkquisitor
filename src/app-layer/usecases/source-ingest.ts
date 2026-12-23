@@ -54,6 +54,7 @@ import { MembershipRepository } from '@/app-layer/repositories/membership.reposi
 import { SourceChunkRepository, SourceRepository, StoryFactRepository, type SourceChunkRow, type SourceRow, type StoryFactRow } from '@/app-layer/repositories/source.repository';
 import { getVectorRepository, type VectorRecord } from '@/app-layer/repositories/vector.repository';
 import { WorkspaceRepository } from '@/app-layer/repositories/workspace.repository';
+import { skippedDeletedWorkspace, type DeletedWorkspaceSkip } from '@/app-layer/jobs/workspace-isolation';
 import { getEmbeddingProvider, MAX_EMBED_BATCH, vectorContentHash, type EmbeddingProvider } from '@/lib/ai/embeddings';
 import { runInWorkspaceContext, jobScope, type PrismaTx, type WorkspaceScope } from '@/lib/db/rls-middleware';
 import { BookRepository } from '@/app-layer/repositories/book.repository';
@@ -256,12 +257,14 @@ async function readCarried(db: PrismaTx, workspaceId: string, supersededId: stri
 }
 
 /** Run one ingestion (the job's body). */
-export async function executeSourceIngest(payload: { workspaceId: string; sourceId: string }, deps: SourceIngestDeps = {}): Promise<{ ran: boolean; outcome: SourceOutcome | null }> {
+export async function executeSourceIngest(payload: { workspaceId: string; sourceId: string }, deps: SourceIngestDeps = {}): Promise<{ ran: boolean; outcome: SourceOutcome | null } | DeletedWorkspaceSkip> {
     const scope = jobScope(payload.workspaceId);
     const metrics: IngestMetrics = { chunksRead: 0, chunksFailed: 0, guardRefused: 0, factsKept: 0, factsCarried: 0, drafted: 0, refusals: {}, failures: {}, callIds: [], embedded: 0, embedFailed: false, unreadable: 0 };
 
-    // 1. The source, the requester's current standing, the deployment.
+    // 1. The source, the requester's current standing, the deployment. A deleted workspace first (jobs-1): its source is
+    // neither claimed nor ended, and no passage is embedded or sent.
     const claimed = await runInWorkspaceContext(scope, async (db) => {
+        if (!(await WorkspaceRepository.isLive(db, payload.workspaceId))) return 'WORKSPACE_DELETED' as const;
         const source = await SourceRepository.find(db, payload.workspaceId, payload.sourceId);
         if (!source || source.status !== 'QUEUED') return { source: null, ctx: null, bookDeleted: false };
         const slug = await WorkspaceRepository.findSlug(db, payload.workspaceId);
@@ -277,6 +280,7 @@ export async function executeSourceIngest(payload: { workspaceId: string; source
         // A-45: a book in the bin reads no more of its sources (as every other job about a book skips a deleted one).
         return { source, ctx, bookDeleted: !(await bookStillLive(db, payload.workspaceId, source)) };
     });
+    if (claimed === 'WORKSPACE_DELETED') return skippedDeletedWorkspace('source-ingest', payload);
     const source = claimed.source;
     if (!source) return { ran: false, outcome: null };
     const remainingOf = () => source.chunkCount - source.chunksDone;

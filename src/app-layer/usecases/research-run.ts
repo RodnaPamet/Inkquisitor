@@ -50,6 +50,7 @@ import { BibleVersionRepository } from '@/app-layer/repositories/bible.repositor
 import { BookRepository } from '@/app-layer/repositories/book.repository';
 import { MembershipRepository } from '@/app-layer/repositories/membership.repository';
 import { WorkspaceRepository } from '@/app-layer/repositories/workspace.repository';
+import { skippedDeletedWorkspace, type DeletedWorkspaceSkip } from '@/app-layer/jobs/workspace-isolation';
 import {
     ResearchBriefRepository,
     ResearchCitationRepository,
@@ -146,11 +147,13 @@ async function finish(
 }
 
 /** Run one research run (the job's body). Returns whether it ran, and how it ended. */
-export async function executeResearchRun(payload: { workspaceId: string; runId: string }, deps: ResearchRunDeps = {}): Promise<{ ran: boolean; outcome: ResearchOutcome | null }> {
+export async function executeResearchRun(payload: { workspaceId: string; runId: string }, deps: ResearchRunDeps = {}): Promise<{ ran: boolean; outcome: ResearchOutcome | null } | DeletedWorkspaceSkip> {
     const scope = jobScope(payload.workspaceId);
 
-    // 1. Claim: the run, the requester's current standing, the deployment.
+    // 1. Claim: the run, the requester's current standing, the deployment. A deleted workspace first (jobs-1): its run
+    // is neither claimed nor ended, and nothing is gathered or sent.
     const claimed = await runInWorkspaceContext(scope, async (db) => {
+        if (!(await WorkspaceRepository.isLive(db, payload.workspaceId))) return 'WORKSPACE_DELETED' as const;
         const run = await ResearchRunRepository.find(db, payload.workspaceId, payload.runId);
         if (!run || run.status !== 'QUEUED') return { run: null, ctx: null };
         if (!(await BookRepository.find(db, payload.workspaceId, run.bookId))) return { run, ctx: null, bookGone: true };
@@ -164,6 +167,7 @@ export async function executeResearchRun(payload: { workspaceId: string; runId: 
         if (!scopeReachesBook(ctx.bookScope, run.bookId) || !(await memberMayStillAct(db, ctx))) return { run, ctx: null };
         return { run, ctx };
     });
+    if (claimed === 'WORKSPACE_DELETED') return skippedDeletedWorkspace('research-run', payload);
     const run = claimed.run;
     if (!run) return { ran: false, outcome: null };
     const ref = { id: run.id, briefId: run.briefId, bookId: run.bookId };

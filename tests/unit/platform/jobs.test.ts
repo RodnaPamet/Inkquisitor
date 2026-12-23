@@ -23,6 +23,7 @@ import {
     type JobName,
 } from '@/app-layer/jobs/types';
 import { relocateToOwnQueue } from '@/app-layer/jobs/worker';
+import { WORKSPACE_DELETED } from '@/app-layer/jobs/workspace-isolation';
 import {
     beat,
     isWorkerHealthy,
@@ -167,6 +168,8 @@ describe('schedules', () => {
         const releasing = doc.slice(from, end === -1 ? undefined : end);
         expect(releasing).toContain('**A new job queue ships in two deploys**');
         expect(releasing).toContain('**Rolling back past that release strands what waits on the two queues**');
+        // jobs-1: what a deleted workspace's stranded job does when it is reached is the code's answer, named there.
+        expect(releasing).toContain(`\`${WORKSPACE_DELETED}\``);
         const routedOff = (Object.keys(JOB_DEFAULTS) as JobName[]).filter((name) => queueOf(name) !== QUEUE_NAME);
         expect(routedOff.length).toBeGreaterThan(0);
         for (const name of [...ALL_QUEUE_NAMES, ...routedOff]) expect([name, releasing.includes(`\`${name}\``)]).toEqual([name, true]);

@@ -44,6 +44,8 @@ import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { logEvent } from '@/app-layer/events/audit';
 import { BibleElementRepository } from '@/app-layer/repositories/bible.repository';
 import { BookRepository } from '@/app-layer/repositories/book.repository';
+import { WorkspaceRepository } from '@/app-layer/repositories/workspace.repository';
+import { skippedDeletedWorkspace, type DeletedWorkspaceSkip } from '@/app-layer/jobs/workspace-isolation';
 import { placedElementsOf, StoryThreadRepository } from '@/app-layer/repositories/continuity.repository';
 import {
     DraftFactRepository,
@@ -180,15 +182,16 @@ interface SceneReadResult {
 }
 
 /** Run one night's draft reading of one book (the job's body). */
-export async function executeDraftRead(payload: { workspaceId: string; runId: string }, deps: DraftReadDeps = {}): Promise<{ ran: boolean; outcome: DraftReadOutcome | null }> {
+export async function executeDraftRead(payload: { workspaceId: string; runId: string }, deps: DraftReadDeps = {}): Promise<{ ran: boolean; outcome: DraftReadOutcome | null } | DeletedWorkspaceSkip> {
     const now = deps.now ?? (() => new Date());
     const scope = jobScope(payload.workspaceId);
     const counts: DraftRunCounts = { scenesRead: 0, scenesRemaining: 0, factsKept: 0, mismatchesRaised: 0, mismatchesFixed: 0, linksProposed: 0, callsMade: 0 };
     const metrics: Metrics = { refusals: {}, callIds: [], bibleFactsCut: false, clockKnown: false, pairsCompared: 0, scenesDiscarded: 0, scenesPassedOver: 0, scenesTextCut: 0 };
     let cost = 0;
 
-    // 1. LOOK
+    // 1. LOOK. A deleted workspace first (jobs-1): its run is neither claimed nor ended, and no scene is read or sent.
     const looked = await runInWorkspaceContext(scope, async (db) => {
+        if (!(await WorkspaceRepository.isLive(db, payload.workspaceId))) return 'WORKSPACE_DELETED' as const;
         const run = await DraftReadRunRepository.find(db, payload.workspaceId, payload.runId);
         if (!run || run.status !== 'QUEUED') return null;
         if (!(await BookRepository.find(db, payload.workspaceId, run.bookId))) return { run, ctx: null, skip: 'BOOK_DELETED' as const };
@@ -197,6 +200,7 @@ export async function executeDraftRead(payload: { workspaceId: string; runId: st
         const ctx = await actorFor(db, payload.workspaceId, scope.requestId);
         return { run, ctx, skip: ctx ? null : ('NO_ACTOR' as const) };
     });
+    if (looked === 'WORKSPACE_DELETED') return skippedDeletedWorkspace('draft-read', payload);
     if (!looked) return { ran: false, outcome: null };
     const { run } = looked;
     const finish = async (outcome: DraftReadOutcome, claimed: boolean) => {

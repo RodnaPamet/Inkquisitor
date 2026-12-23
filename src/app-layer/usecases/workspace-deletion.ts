@@ -84,7 +84,8 @@ export interface WorkspaceDeletionView {
  * account to go with it, and is refused 409 ACCOUNT_HAS_OTHER_WORKSPACES when they belong to another workspace (their
  * account is still in use there). The OWNER's authority is read again under the workspace's owner lock (a demotion
  * that committed first refuses it, audited). Queued jobs of the workspace are removed after the commit; a queue that
- * cannot be reached does not undo the deletion (the purge removes them again).
+ * cannot be reached does not undo the deletion (the purge removes them again), and a long or nightly job reached
+ * meanwhile does nothing (it asks `WorkspaceRepository.isLive` first: jobs-1).
  */
 export async function requestWorkspaceDeletion(
     ctx: WorkspaceRequestContext,

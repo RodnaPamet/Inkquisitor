@@ -57,6 +57,7 @@ import {
 } from '@/app-layer/repositories/interrogation.repository';
 import { MembershipRepository } from '@/app-layer/repositories/membership.repository';
 import { WorkspaceRepository } from '@/app-layer/repositories/workspace.repository';
+import { skippedDeletedWorkspace, type DeletedWorkspaceSkip } from '@/app-layer/jobs/workspace-isolation';
 import { AiUnavailableError } from '@/lib/ai/errors';
 import type { AuthorDataBlock } from '@/lib/ai/prompt';
 import { runInWorkspaceContext, type PrismaTx, jobScope } from '@/lib/db/rls-middleware';
@@ -401,13 +402,15 @@ interface RunMetrics {
 }
 
 /** Run one stress test (the job's body; the header's RUN). */
-export async function executeStressTest(payload: { workspaceId: string; stressTestId: string }, deps: StressTestDeps = {}): Promise<{ ran: boolean; outcome: StressTestOutcome | null }> {
+export async function executeStressTest(payload: { workspaceId: string; stressTestId: string }, deps: StressTestDeps = {}): Promise<{ ran: boolean; outcome: StressTestOutcome | null } | DeletedWorkspaceSkip> {
     const now = deps.now ?? (() => new Date());
     const scope = jobScope(payload.workspaceId);
     const metrics: RunMetrics = { refusals: {}, callIds: [], drafted: 0, kept: 0 };
 
-    // 1. LOOK: the test, its book, the requester's standing now.
+    // 1. LOOK: the test, its book, the requester's standing now. A deleted workspace first (jobs-1): its test is neither
+    // claimed nor ended, and nothing is read or sent.
     const looked = await runInWorkspaceContext(scope, async (db) => {
+        if (!(await WorkspaceRepository.isLive(db, payload.workspaceId))) return 'WORKSPACE_DELETED' as const;
         const test = await StressTestRepository.find(db, payload.workspaceId, payload.stressTestId);
         if (!test || test.status !== 'QUEUED') return null;
         // A job that waited past the stale bound finds a test the page already reads as STOPPED CLAIM_EXPIRED, and
@@ -429,6 +432,7 @@ export async function executeStressTest(payload: { workspaceId: string; stressTe
         if (!ctx.permissions.bible.edit || !scopeReachesBook(ctx.bookScope, test.bookId) || !(await memberMayStillAct(db, ctx))) return { test, ctx: null, skip: 'NO_ACTOR' as const };
         return { test, ctx, skip: null };
     });
+    if (looked === 'WORKSPACE_DELETED') return skippedDeletedWorkspace('stress-test', payload);
     if (!looked) return { ran: false, outcome: null };
     const { test } = looked;
     const finish = async (outcome: StressTestOutcome, claim: Date | undefined, extra: { coverage?: StressCoverage; called?: boolean } = {}) => {
