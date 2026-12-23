@@ -49,6 +49,7 @@ import {
     canonCounts,
     citedRows,
     existingRefs,
+    type CitedSourceLibrary,
     factSubjects,
     StressTestRepository,
     StressWeakPointRepository,
@@ -93,6 +94,7 @@ import { deploymentPackRecordMode } from './interview-packs';
 import { assertLongJobRoom } from './long-jobs';
 import { modelUnavailableReason } from './model-calls';
 import { bookSourceSet } from './source-common';
+import { withholdsSeriesSources } from './interview-state';
 import { assembleSourceContext } from './source-retrieval';
 import { UsageRepository } from '@/app-layer/repositories/billing.repository';
 import { assertFeature, featureAllowed, memberMayStillAct } from './entitlements';
@@ -167,7 +169,11 @@ export interface WeakPointView {
     kind: WeakPointKind;
     title: string;
     questions: string[];
-    citations: Array<{ type: CitationType; id: string; label: string | null }>;
+    /**
+     * A citation's label, or null (the row is gone). `seriesSourceWithheld`: it names a fact or passage of the series
+     * library, which the reader does not reach (D46 answer 12), so its words are not shown (the label is null).
+     */
+    citations: Array<{ type: CitationType; id: string; label: string | null; seriesSourceWithheld?: true }>;
     flags: string[];
 }
 
@@ -210,16 +216,32 @@ function refsOf(row: WeakPointRow): ShownRef[] {
     }) : [];
 }
 
-/** Labels for cited rows (element names, fact subjects and statements, thread titles, passage headings). */
-async function citationLabels(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, refs: readonly ShownRef[]): Promise<Map<string, string>> {
+/** What a cited row reads as: its label, or WITHHELD (a series source's words, for a reader kept from them). */
+const WITHHELD = Symbol('series source withheld');
+type CitationLabel = string | typeof WITHHELD;
+
+/**
+ * Labels for cited rows (element names, fact subjects and statements, thread titles, passage headings). A test run by
+ * a member cites the series sources the book draws on; a reader who does not reach the series library (an editor
+ * collaborator, a beta reader: D46 answer 12, the interview's `withholdsSeriesSources`) is shown that such a row is
+ * cited, never its words: a fact or passage whose source is in any library but the book's own is WITHHELD.
+ */
+async function citationLabels(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, refs: readonly ShownRef[]): Promise<Map<string, CitationLabel>> {
     const ids = (t: CitationType) => [...new Set(refs.filter((r) => r.type === t).map((r) => r.id))];
-    const out = new Map<string, string>();
+    const out = new Map<string, CitationLabel>();
     for (const e of await BibleElementRepository.listByIds(db, ctx.workspaceId, bookId, ids('ELEMENT'))) out.set(`ELEMENT:${e.id}`, e.name);
     const rows = await citedRows(db, ctx.workspaceId, bookId, { facts: ids('FACT'), threads: ids('THREAD'), passages: ids('PASSAGE') });
-    for (const f of rows.facts) out.set(`FACT:${f.id}`, `${f.subjectName}: ${f.statement}`);
+    const withhold = withholdsSeriesSources(ctx);
+    const notTheBooks = (library: CitedSourceLibrary | null) => library !== null && (library.scope !== 'BOOK' || library.bookId !== bookId);
+    for (const f of rows.facts) out.set(`FACT:${f.id}`, withhold && notTheBooks(f.library) ? WITHHELD : `${f.subjectName}: ${f.statement}`);
     for (const t of rows.threads) out.set(`THREAD:${t.id}`, t.title);
-    for (const c of rows.passages) out.set(`PASSAGE:${c.id}`, decodeHeadingPath(c.headingPath).join(' › ') || '—');
+    for (const c of rows.passages) out.set(`PASSAGE:${c.id}`, withhold && notTheBooks(c.library) ? WITHHELD : decodeHeadingPath(c.headingPath).join(' › ') || '—');
     return out;
+}
+
+function citationView(c: ShownRef, labels: ReadonlyMap<string, CitationLabel>): WeakPointView['citations'][number] {
+    const label = labels.get(`${c.type}:${c.id}`);
+    return label === WITHHELD ? { ...c, label: null, seriesSourceWithheld: true } : { ...c, label: label ?? null };
 }
 
 /**
@@ -261,7 +283,7 @@ async function testViews(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: str
                 kind: p.kind as WeakPointKind,
                 title: p.title,
                 questions: decodeWeakPointQuestions(p.questions),
-                citations: refsOf(p).map((c) => ({ ...c, label: labels.get(`${c.type}:${c.id}`) ?? null })),
+                citations: refsOf(p).map((c) => citationView(c, labels)),
                 flags: p.flags,
             })),
             sessionElementIds: mine.length > 0 ? await stressSessionElements(db, ctx, bookId, mine) : [],

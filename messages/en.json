@@ -2275,6 +2275,7 @@
             "questions": "Questions",
             "cites": "Rests on:",
             "citationGone": "(no longer in the book)",
+            "citationSeriesWithheld": "(from one of the workspace's series sources, which are not shared with you)",
             "flagged": "Possible instruction: this text addresses the product itself. Read it with care.",
             "startSession": "Start a session from these weak points",
             "status": {

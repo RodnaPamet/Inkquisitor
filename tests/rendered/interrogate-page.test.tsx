@@ -271,6 +271,17 @@ describe('the Interrogate page: a stress test’s result', () => {
         expect(within(second).getByTestId('weak-point-cites')).toHaveTextContent('Rests on: Thread: The sealed letter');
     });
 
+    it('a citation of a series source the reader is not shared is said, never read as gone (D46 answer 12)', () => {
+        const withheld: StressTestView = {
+            ...DONE,
+            weakPoints: [{ ...DONE.weakPoints[0], citations: [{ type: 'FACT', id: 'f1', label: null, seriesSourceWithheld: true }, { type: 'PASSAGE', id: 'p1', label: null }] }],
+        };
+        mount({ stress: stressPage({ tests: [withheld] }) });
+        expect(within(screen.getByTestId('weak-point')).getByTestId('weak-point-cites')).toHaveTextContent(
+            "Rests on: Fact: (from one of the workspace's series sources, which are not shared with you); Passage: (no longer in the book)",
+        );
+    });
+
     it('offers a session over the weak points, scoped to their elements and the test', () => {
         mount({ stress: stressPage({ tests: [DONE] }) });
         const link = screen.getByRole('link', { name: 'Start a session from these weak points' });

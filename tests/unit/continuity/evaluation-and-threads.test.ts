@@ -11,7 +11,7 @@ import committed from '@/lib/continuity/evals/evaluation-record.json';
 import { continuityGateVerdict } from '@/lib/continuity/record-gate';
 import { validateContinuityPairs } from '@/lib/continuity/validate';
 import { validateBibleThreads } from '@/lib/facts/validate';
-import { ContinuityTextNotStorableError, sanitiseThreadForStorage, sanitiseThreadProposalForStorage } from '@/lib/continuity/storage';
+import { ContinuityTextNotStorableError, sanitiseThreadForStorage, sanitiseThreadProposalForStorage, threadTitleVisible } from '@/lib/continuity/storage';
 import { CHALLENGES_PER_SESSION, planRound } from '@/lib/interview/plan';
 
 describe('the deep check’s pairs', () => {
@@ -125,6 +125,18 @@ describe('a bible fact call’s threads', () => {
         // A pay-off carries no title, and a visible one is kept as it was.
         expect(sanitiseThreadProposalForStorage({ title: null, quote: 'Pell keeps an ink-stained ledger' }).title).toBeNull();
         expect(sanitiseThreadForStorage({ title: '— ★', note: null }).title).toBe('— ★');
+    });
+
+    it('A-49: a title of blank fillers (Hangul fillers, the blank braille pattern) is refused too, though Unicode files them as letters and symbols', () => {
+        for (const title of ['\u3164', '\u115f', '\u1160', '\uffa0', '\u2800', '\u3164\u2800\u034f\u180e', '\u115f\u200b']) {
+            expect(threadTitleVisible(title)).toBe(false);
+            expect(() => sanitiseThreadForStorage({ title, note: null })).toThrow(ContinuityTextNotStorableError);
+            expect(() => sanitiseThreadProposalForStorage({ title, quote: 'Pell keeps an ink-stained ledger' })).toThrow(ContinuityTextNotStorableError);
+        }
+        expect(run([{ kind: 'CLUE', title: '\u3164\u2800', quote: 'Pell keeps an ink-stained ledger', paysOff: 0 }]).refusals).toEqual({ THREAD_TITLE_EMPTY: 1 });
+        // A filler beside a word is the word's title, kept as given; a script that draws (Hangul syllables, braille dots) stays visible.
+        expect(sanitiseThreadForStorage({ title: 'Mara\u3164', note: null }).title).toBe('Mara\u3164');
+        for (const title of ['\ud55c\uae00', '\u2801']) expect(threadTitleVisible(title)).toBe(true);
     });
 
     it('a pay-off names an open thread shown, of its own kind; a title addressing the product is flagged, never refused (D14)', () => {

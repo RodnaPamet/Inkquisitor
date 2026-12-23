@@ -148,7 +148,7 @@ function StressTestCard({ test, workspaceSlug, bookId, canEdit, onChanged }: { t
                                 {w.citations.map((c, i) => (
                                     <span key={`${c.type}:${c.id}`}>
                                         {i > 0 ? '; ' : ''}
-                                        {t(`citation.${c.type}`)}: {c.label ?? t('citationGone')}
+                                        {t(`citation.${c.type}`)}: {c.seriesSourceWithheld ? t('citationSeriesWithheld') : (c.label ?? t('citationGone'))}
                                     </span>
                                 ))}
                             </p>

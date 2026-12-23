@@ -48,6 +48,8 @@ import { createSampleBook } from '@/app-layer/usecases/onboarding';
 import { saveStoryMap } from '@/app-layer/usecases/story-maps';
 import { COLLABORATOR_ROLE, type CollaboratorKind } from '@/lib/collaboration/vocabulary';
 import { closePresenceStore } from '@/lib/collaboration/presence-store';
+import { getStressTest, getStressTestPage } from '@/app-layer/usecases/stress-tests';
+import { runStressTest, scriptedTester } from '../helpers/interrogation';
 import { fakeGenerator } from '../helpers/fake-question-generator';
 import { stubQuestionEmbedder } from '../helpers/interview';
 import { createAccount, createBareUser, uniqueEmail, workspaceCtx } from '../helpers/workspaces';
@@ -487,6 +489,72 @@ describe('the series library (D46 answer 12)', () => {
             const wire = JSON.stringify(page);
             expect(wire).not.toContain('series-qvzk');
             expect(wire).not.toContain('leave the guild');
+        }
+    }, 60_000);
+
+    it('a stress test\'s citations keep a series fact\'s and passage\'s words from an editor collaborator and a beta reader', async () => {
+        const owner = workspaceCtx(await createAccount());
+        const bookId = (await createBook(owner, { title: 'Series stress' })).id;
+        const mara = (await createElement(owner, bookId, { kind: 'CHARACTER', name: 'Mara', summary: 'A guild clerk.' })).id;
+        await ingestText(owner, { kind: 'book', bookId }, '# Chapter Ownedq\n\nMara wants the salt road reopened before winter.', 'draft-wqxz.md');
+        const seriesSourceId = await ingestText(owner, { kind: 'series' }, '# Chapter Zqxv\n\nMara wants to leave the guild for good.', 'series-qvzk.md');
+        await setSeriesOptIn(owner, bookId, seriesSourceId, true);
+        // The retriever shows the canon's CONFIRMED facts: the owner confirms both, the series one too (a member may).
+        for (const f of (await listBookFacts(owner, bookId)).facts) await decideFact(owner, f.id, 'CONFIRM');
+
+        const tags: Record<string, string | undefined> = {};
+        const tester = scriptedTester((blocks: ReadonlyArray<{ label: string; text: string }>) => {
+            const factTag = (marker: string) => /^(F\d+)\./.exec(blocks.find((b) => b.label === 'facts')?.text.split('\n').find((l) => l.includes(marker)) ?? '')?.[1];
+            const passageTag = (marker: string) => /^(P\d+)\./.exec(blocks.find((b) => b.label.startsWith('passages.') && b.text.includes(marker))?.text ?? '')?.[1];
+            tags.seriesFact = factTag('leave the guild');
+            tags.ownFact = factTag('salt road');
+            tags.seriesPassage = passageTag('Zqxv');
+            tags.ownPassage = passageTag('Ownedq');
+            const maraTag = /^(E\d+)\./m.exec(blocks.find((b) => b.label === 'elements')!.text)![1];
+            return {
+                weakPoints: [
+                    { kind: 'OTHER', title: 'What Mara risks', questions: ['What does Mara stand to lose?'], cites: [tags.seriesFact, tags.seriesPassage, maraTag].filter(Boolean) },
+                    { kind: 'OTHER', title: 'The road', questions: ['Why must the road open before winter?'], cites: [tags.ownFact, tags.ownPassage].filter(Boolean) },
+                ],
+            };
+        });
+        expect((await runStressTest(owner, bookId, { tester })).outcome).toBe('OK');
+        expect(tags).toEqual({ seriesFact: expect.stringMatching(/^F\d+$/), ownFact: expect.stringMatching(/^F\d+$/), seriesPassage: expect.stringMatching(/^P\d+$/), ownPassage: expect.stringMatching(/^P\d+$/) });
+
+        const citationsOf = async (ctx: WorkspaceRequestContext) => {
+            const page = await getStressTestPage(ctx, bookId, { gate: () => ({ mounted: true as const, recordKind: 'structural' as const }) });
+            const test = page.tests[0];
+            expect(await getStressTest(ctx, bookId, test.id)).toEqual(test);
+            return { wire: JSON.stringify(page), cites: test.weakPoints.flatMap((w) => w.citations) };
+        };
+        // A member, and a co-author (who reads the series library), read every citation as it is.
+        for (const ctx of [owner, await inviteAndAccept(owner, 'CO_AUTHOR', [bookId])]) {
+            const { cites } = await citationsOf(ctx);
+            expect(cites.map((c) => [c.type, c.label, c.seriesSourceWithheld])).toEqual([
+                ['FACT', 'Mara: Mara wants to leave the guild for good.', undefined],
+                ['PASSAGE', 'Chapter Zqxv', undefined],
+                ['ELEMENT', 'Mara', undefined],
+                ['FACT', expect.stringContaining('salt road'), undefined],
+                ['PASSAGE', 'Chapter Ownedq', undefined],
+            ]);
+            expect(cites.find((c) => c.type === 'ELEMENT')!.id).toBe(mara);
+        }
+        // An editor collaborator and a beta reader see that a series fact and passage are cited, never their words; the
+        // book's own source reads as it is.
+        for (const kind of ['EDITOR', 'BETA_READER'] as const) {
+            const { wire, cites } = await citationsOf(await inviteAndAccept(owner, kind, [bookId]));
+            expect({ kind, cites: cites.map((c) => [c.type, c.label, c.seriesSourceWithheld]) }).toEqual({
+                kind,
+                cites: [
+                    ['FACT', null, true],
+                    ['PASSAGE', null, true],
+                    ['ELEMENT', 'Mara', undefined],
+                    ['FACT', expect.stringContaining('salt road'), undefined],
+                    ['PASSAGE', 'Chapter Ownedq', undefined],
+                ],
+            });
+            expect(wire).not.toContain('leave the guild');
+            expect(wire).not.toContain('Zqxv');
         }
     }, 60_000);
 });

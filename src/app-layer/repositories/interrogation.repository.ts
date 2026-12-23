@@ -266,19 +266,38 @@ export async function factSubjects(db: Db, workspaceId: string, factIds: readonl
     return out;
 }
 
-/** What a page shows for cited facts, threads and passages (decrypted by the extension), by id. */
+/** The library a cited fact's or passage's source is in (NULL for a fact drawn from no source: a bible fact). */
+export interface CitedSourceLibrary {
+    scope: 'BOOK' | 'SERIES';
+    bookId: string | null;
+}
+
+/**
+ * What a page shows for cited facts, threads and passages (decrypted by the extension), by id. A fact and a passage
+ * carry the library their source is in (the same read), so the page can withhold a series source's words from a reader
+ * who does not reach the series library (D46 answer 12).
+ */
 export async function citedRows(
     db: Db,
     workspaceId: string,
     bookId: string,
     ids: { facts: readonly string[]; threads: readonly string[]; passages: readonly string[] },
-): Promise<{ facts: Array<{ id: string; subjectName: string; statement: string }>; threads: Array<{ id: string; title: string }>; passages: Array<{ id: string; headingPath: string | null }> }> {
+): Promise<{
+    facts: Array<{ id: string; subjectName: string; statement: string; library: CitedSourceLibrary | null }>;
+    threads: Array<{ id: string; title: string }>;
+    passages: Array<{ id: string; headingPath: string | null; library: CitedSourceLibrary }>;
+}> {
+    const library = { select: { library: { select: { scope: true, bookId: true } } } } as const;
     const [facts, threads, passages] = await Promise.all([
-        ids.facts.length > 0 ? db.storyFact.findMany({ where: { workspaceId, id: { in: [...ids.facts] } }, take: ids.facts.length, select: { id: true, subjectName: true, statement: true } }) : Promise.resolve([]),
+        ids.facts.length > 0 ? db.storyFact.findMany({ where: { workspaceId, id: { in: [...ids.facts] } }, take: ids.facts.length, select: { id: true, subjectName: true, statement: true, source: library } }) : Promise.resolve([]),
         ids.threads.length > 0 ? db.storyThread.findMany({ where: { workspaceId, bookId, id: { in: [...ids.threads] } }, take: ids.threads.length, select: { id: true, title: true } }) : Promise.resolve([]),
-        ids.passages.length > 0 ? db.sourceChunk.findMany({ where: { workspaceId, id: { in: [...ids.passages] } }, take: ids.passages.length, select: { id: true, headingPath: true } }) : Promise.resolve([]),
+        ids.passages.length > 0 ? db.sourceChunk.findMany({ where: { workspaceId, id: { in: [...ids.passages] } }, take: ids.passages.length, select: { id: true, headingPath: true, source: library } }) : Promise.resolve([]),
     ]);
-    return { facts, threads, passages };
+    return {
+        facts: facts.map((f) => ({ id: f.id, subjectName: f.subjectName, statement: f.statement, library: f.source ? f.source.library : null })),
+        threads,
+        passages: passages.map((c) => ({ id: c.id, headingPath: c.headingPath, library: c.source.library })),
+    };
 }
 
 /** Facts' subjects and predicates, by fact id (what an interview from a stress test challenges first). */

@@ -161,7 +161,7 @@ export function validateBibleThreads(
         }
         const clipped = plainLine(item.title);
         const title = clipped.length > THREAD_TITLE_MAX ? clipped.slice(0, THREAD_TITLE_MAX).trimEnd() : clipped;
-        // A title no reader can see (only zero-width or format characters) is as empty as none (A-49).
+        // A title no reader can see (only zero-width or format characters, or blank fillers) is as empty as none (A-49).
         if (!threadTitleVisible(title)) {
             refuse('THREAD_TITLE_EMPTY');
             continue;
