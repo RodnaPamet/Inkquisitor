@@ -18,6 +18,10 @@
  * could not see. Two mutants of the real source show the pair sees the shape it exists for: the authority scan made to
  * start again from every start after a colon (the sharing the reader's own docblock promises, taken away with its
  * answers unchanged) counts as quadratic, and the same mutant reading by element access is refused by the checker.
+ * The first is judged by the work it does BEYOND the real reader's on the same input, which grows by `FACTOR` when
+ * that extra work is quadratic: the linear work both share cancels, so a change to the reader that keeps it linear
+ * (another pass over the token, a `trim()`) moves neither the mutant's margin nor the ratchet's (the review of
+ * 2026-12-23: its plain growth at 200 characters, diluted by that shared work, sat at 8.09 against a bar of 8).
  * Beside them, the reader is held to a reference that judges every place a host could start on its own (quadratic, so
  * only over short strings), string for string over a seeded corpus.
  */
@@ -29,16 +33,38 @@ import { countWork, WorkBudgetExceeded } from '../../helpers/counted-work';
 import { stringElementReads } from '../../helpers/string-element-reads';
 
 const FACTOR = 16;
+/** A linear reader does about the same work on the long token as on the short one sixteen times over: below this. */
+const LINEAR_BAR = 2;
 
 type Reader = (text: string) => string[];
 
-function growth(make: (n: number) => string, n = 1_000, reader: Reader = addressesIn): number {
+/** The work `reader` does on the short token sixteen times over, and on the token sixteen times longer. */
+function works(make: (n: number) => string, n: number, reader: Reader): { short: number; long: number } {
     const short = make(n);
     const long = make(FACTOR * n);
-    const shortWork = countWork(() => {
-        for (let i = 0; i < FACTOR; i += 1) void reader(short);
-    });
-    return countWork(() => void reader(long)) / shortWork;
+    return {
+        short: countWork(() => {
+            for (let i = 0; i < FACTOR; i += 1) void reader(short);
+        }),
+        long: countWork(() => void reader(long)),
+    };
+}
+
+function growth(make: (n: number) => string, n = 1_000, reader: Reader = addressesIn): number {
+    const { short, long } = works(make, n, reader);
+    return long / short;
+}
+
+/**
+ * How the work `reader` does beyond the real reader's, on the same tokens, grows: `FACTOR` for extra work that is
+ * quadratic in the token, 1 for extra work that is linear. The work both do cancels, so this reads the mutated part
+ * alone, however much linear work the rest of the reader does.
+ */
+function excessGrowth(make: (n: number) => string, n: number, reader: Reader): number {
+    const mutant = works(make, n, reader);
+    const real = works(make, n, addressesIn);
+    expect(mutant.short).toBeGreaterThan(real.short);
+    return (mutant.long - real.long) / (mutant.short - real.short);
 }
 
 const run = (unit: string) => (n: number) => unit.repeat(Math.ceil(n / unit.length));
@@ -72,7 +98,7 @@ describe('the address reader reads a hostile token once', () => {
         ['a long run of "/https:\\"" (each start backing off its slash run)', run('/https:\\"')],
         ['a long run of "=ws:<"', run('=ws:<')],
     ])('%s', (_name, make) => {
-        expect(growth(make)).toBeLessThan(2);
+        expect(growth(make)).toBeLessThan(LINEAR_BAR);
     });
 
     it('a hostile token still reads as what it is', () => {
@@ -119,15 +145,22 @@ describe('what the counts can see in the reader', () => {
             expect(unshared(text)).toEqual(addressesIn(text));
         }
         for (const make of [run('a:'), run('https:'), run('httpss:'), run('\u2014https:'), run('=ws:<')]) {
-            expect(growth(make, 200)).toBeLessThan(2);
+            expect(growth(make, 200)).toBeLessThan(LINEAR_BAR);
             let rate: number;
+            let excess: number;
             try {
                 rate = growth(make, 200, unshared);
+                excess = excessGrowth(make, 200, unshared);
             } catch (error) {
                 if (!(error instanceof WorkBudgetExceeded)) throw error;
                 rate = Infinity;
+                excess = Infinity;
             }
-            expect(rate).toBeGreaterThan(FACTOR / 2);
+            // The ratchet's own bar refuses it, even measured here at a fifth of the ratchet's length, where the
+            // quadratic part is smaller beside the linear work…
+            expect(rate).toBeGreaterThanOrEqual(LINEAR_BAR);
+            // …and what it does beyond the reader grows as the square: about FACTOR, far from a linear excess's 1.
+            expect(excess).toBeGreaterThan(FACTOR / 2);
         }
     });
 

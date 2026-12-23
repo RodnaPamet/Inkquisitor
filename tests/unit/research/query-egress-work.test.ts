@@ -9,16 +9,20 @@
 import fs from 'node:fs';
 import { groundingForm } from '@/lib/enrichment/validate';
 import { normaliseText, words } from '@/lib/interview/text';
+import { SCENE_TEXT_MAX_CHARS } from '@/lib/manuscript/vocabulary';
 import {
     buildBookTextIndex,
     buildBookTextIndexYielding,
     egressWords,
+    HARD_CUT_WINDOW_CHARS,
     INDEX_PIECE_CHARS,
     INDEX_TEXT_MAX_CHARS,
     INDEX_YIELD_EVERY_CHARS,
     outgoingTextRefusal,
     percentDecoded,
     PIECE_SEPARATORS,
+    SHINGLE_CONTENT_WORDS,
+    SHINGLE_WORDS,
     textShingles,
 } from '@/lib/research/query-egress';
 import { rng } from '../../helpers/random-graph';
@@ -33,17 +37,71 @@ function japanese(chars: number, tag = ''): string {
     return s;
 }
 
-/** Characters handed to the segmenter, and the calls, while `spy` is installed. */
-function countSegmenter(): { calls: () => number; chars: () => number; restore: () => void } {
+/** Characters handed to the segmenter, the calls, and the longest one call was handed, while `spy` is installed. */
+function countSegmenter(): { calls: () => number; chars: () => number; longest: () => number; restore: () => void } {
     const original = Intl.Segmenter.prototype.segment;
     let calls = 0;
     let chars = 0;
+    let longest = 0;
     const spy = jest.spyOn(Intl.Segmenter.prototype, 'segment').mockImplementation(function (this: Intl.Segmenter, input: string) {
         calls += 1;
         chars += input.length;
+        longest = Math.max(longest, input.length);
         return original.call(this, input);
     });
-    return { calls: () => calls, chars: () => chars, restore: () => spy.mockRestore() };
+    return { calls: () => calls, chars: () => chars, longest: () => longest, restore: () => spy.mockRestore() };
+}
+
+/** What `a` holds and `b` does not, the first few (an empty list when `a` is within `b`). */
+function notIn(a: ReadonlySet<string>, b: ReadonlySet<string>): string[] {
+    const out: string[] = [];
+    for (const x of a) if (!b.has(x) && out.push(x) >= 5) break;
+    return out;
+}
+
+/** Clauses of Japanese with no punctuation and no space: a run of them is one token, and no piece separator stands in it. */
+const JA_CLAUSES = [
+    '彼女は', '古い', '屋敷の', '階段を', '上り', '二階の', '窓から', '庭を', '見下ろした', '執事が', '毒を', '盛った', 'のだと',
+    '誰もが', '信じていた', 'しかし', '真実は', '違っていた', 'リサは', '水車小屋に', '兄への', '手紙を', '隠した', '夜明け前に',
+    '馬車が', '門の', '前で', '止まり', '若い', '医者が', '降りてきた', '雨の', '中を', '歩いて', '村の', '教会まで',
+];
+
+/** A seeded, unpunctuated Japanese text of exactly `chars` characters. */
+function unpunctuatedJapanese(chars: number, seed: number): string {
+    const next = rng(seed);
+    let s = '';
+    while (s.length < chars) s += JA_CLAUSES[Math.floor(next() * JA_CLAUSES.length)];
+    return s.slice(0, chars);
+}
+
+/**
+ * A seeded, unpunctuated Japanese text of `chars` characters with a large vocabulary, so that hardly any four words
+ * stand together twice and a shingle lost at a cut is not found again elsewhere: the words are those the segmenter's
+ * own dictionary finds in a run of common kanji, each followed by a particle half the time.
+ */
+function dictionaryJapanese(chars: number, seed: number): string {
+    const common = [...'日本人大中小国学生先年月時間上下前後東西南北山川田水火木金土天気電車会社語文字新聞手紙家族友達食物飲料理'];
+    const pick = rng(1);
+    let probe = '';
+    for (let i = 0; i < 100_000; i++) probe += common[Math.floor(pick() * common.length)];
+    const vocabulary = [...new Set([...new Intl.Segmenter('und', { granularity: 'word' }).segment(probe)].filter((w) => w.isWordLike && [...w.segment].length >= 2).map((w) => w.segment))];
+    expect(vocabulary.length).toBeGreaterThan(200);
+    const particles = ['の', 'を', 'に', 'は', 'が', 'で', 'と', 'へ', 'も'];
+    const next = rng(seed);
+    let s = '';
+    while (s.length < chars) s += vocabulary[Math.floor(next() * vocabulary.length)] + (next() < 0.5 ? particles[Math.floor(next() * particles.length)] : '');
+    return s.slice(0, chars);
+}
+
+/** The shingles of a run of letters read in ONE segmenter call over the whole of it (the reading the hard cut stands in for). */
+function wholeRunShingles(run: string): Set<string> {
+    const ws = [...new Intl.Segmenter('und', { granularity: 'word' }).segment(normaliseText(run))].filter((s) => s.isWordLike).map((s) => s.segment);
+    const out = new Set<string>();
+    for (let i = 0; i + SHINGLE_WORDS <= ws.length; i++) {
+        const shingle = ws.slice(i, i + SHINGLE_WORDS);
+        if (shingle.filter((w) => [...w].length >= 2).length >= SHINGLE_CONTENT_WORDS) out.add(shingle.join(' '));
+    }
+    return out;
 }
 
 afterEach(() => jest.restoreAllMocks());
@@ -155,6 +213,91 @@ describe('a long text is indexed in pieces (interview-1)', () => {
     });
 });
 
+describe('a run with no separator is cut too (the review of 2026-12-23)', () => {
+    // One unpunctuated paragraph of a scene at its bound: `words()` keeps it as one token and no piece separator stands
+    // in it, so it was one segmenter call of 400,000 characters, and its words were pushed as one call's arguments,
+    // past the most a call may take (RangeError: every research brief on the book answered 500).
+    let text = '';
+    beforeAll(() => {
+        text = dictionaryJapanese(SCENE_TEXT_MAX_CHARS, 7);
+    });
+
+    it('indexes it, synchronously and yielding, to exactly its shingles, no segmenter call reading more than a piece', async () => {
+        expect(text).toHaveLength(SCENE_TEXT_MAX_CHARS);
+        expect([...PIECE_SEPARATORS].some((code) => text.includes(String.fromCharCode(code)))).toBe(false);
+        const reference = textShingles(text);
+        expect(reference.size).toBeGreaterThan(100_000);
+
+        const counter = countSegmenter();
+        const sync = buildBookTextIndex([text]);
+        expect(counter.longest()).toBeLessThanOrEqual(INDEX_PIECE_CHARS);
+        counter.restore();
+        expect(sync.incomplete).toBe(false);
+        expect([notIn(sync.shingles, reference), notIn(reference, sync.shingles)]).toEqual([[], []]);
+
+        const yielding = countSegmenter();
+        let last = 0;
+        const gaps: number[] = [];
+        const index = await buildBookTextIndexYielding(['ordinary title', text], async () => {
+            gaps.push(yielding.chars() - last);
+            last = yielding.chars();
+        });
+        gaps.push(yielding.chars() - last);
+        expect(yielding.longest()).toBeLessThanOrEqual(INDEX_PIECE_CHARS);
+        yielding.restore();
+        expect(Math.max(...gaps)).toBeLessThanOrEqual(INDEX_YIELD_EVERY_CHARS + INDEX_PIECE_CHARS);
+        expect(gaps.length).toBeGreaterThanOrEqual(Math.floor(text.length / (INDEX_YIELD_EVERY_CHARS + INDEX_PIECE_CHARS)));
+        const withTitle = new Set([...reference, ...textShingles('ordinary title')]);
+        expect([notIn(index.shingles, withTitle), notIn(withTitle, index.shingles)]).toEqual([[], []]);
+    });
+
+    it('loses nothing the run read in one segmenter call finds: a word a cut falls inside is read whole around the cut', () => {
+        const whole = wholeRunShingles(text);
+        expect(whole.size).toBeGreaterThan(100_000);
+        expect(notIn(whole, buildBookTextIndex([text]).shingles)).toEqual([]);
+    });
+
+    it('finds a quotation that a hard cut falls inside', () => {
+        // Four words, so one shingle; the cut is due INDEX_PIECE_CHARS characters into the run, inside its second word.
+        const quote = '東京大阪名古屋京都';
+        expect(egressWords(quote)).toEqual(['東京', '大阪', '名古屋', '京都']);
+        const book = `${unpunctuatedJapanese(INDEX_PIECE_CHARS - 3, 11)}${quote}${unpunctuatedJapanese(2 * HARD_CUT_WINDOW_CHARS, 12)}`;
+        expect(book.indexOf(quote)).toBeLessThan(INDEX_PIECE_CHARS);
+        expect(book.indexOf(quote) + quote.length).toBeGreaterThan(INDEX_PIECE_CHARS);
+        expect(outgoingTextRefusal(quote, buildBookTextIndex([book]))).toBe('QUOTES_BOOK_TEXT');
+    });
+
+    it('never splits a percent escape, the escapes of one character or a surrogate pair', () => {
+        // A percent-encoded run of a long Japanese text: a cut inside one character's escapes would leave a run that is
+        // not UTF-8 on each side, read as a space, and every word of both sides gone.
+        const han = unpunctuatedJapanese(2 * INDEX_PIECE_CHARS, 13);
+        for (const lead of ['', 'x', 'xy', 'xyz', 'wxyz']) {
+            const encoded = `${lead}${encodeURIComponent(han)}`;
+            expect(egressWords(encoded).join('')).toBe(`${lead}${han}`);
+        }
+        // Astral letters (CJK Extension B), the cut due on the second half of a pair.
+        const astral = `a${'\u{20000}\u{20001}'.repeat(INDEX_PIECE_CHARS)}`;
+        expect([...egressWords(astral).join('')].filter((c) => c.codePointAt(0)! >= 0x20000)).toHaveLength(2 * INDEX_PIECE_CHARS);
+    });
+
+    it.each([1, 2, 3])('indexes runs with and without separators to exactly their shingles (seed %i)', (seed) => {
+        // Runs of every length about the bound, of everything a cut must not disturb, joined by separators.
+        const parts = ['royal', 'falconer', "queen's", 'ΟΔΟΣ', 'a\u200Db', 'e\u0301', '%20', '%E3%80%82', '%2', '5', '%25', '丽莎在磨坊里', 'リサは水車小屋', '\u{20000}', '-', '.', 'x1'];
+        const separators = [' ', '\n', '\r\n', '\u3000', '、', '。'];
+        const next = rng(seed);
+        let text = '';
+        while (text.length < 6 * INDEX_PIECE_CHARS) {
+            const runChars = Math.floor(INDEX_PIECE_CHARS * (0.5 + 2 * next()));
+            let run = '';
+            while (run.length < runChars) run += parts[Math.floor(next() * parts.length)];
+            text += run + separators[Math.floor(next() * separators.length)];
+        }
+        const index = buildBookTextIndex([text]);
+        const reference = textShingles(text);
+        expect([notIn(index.shingles, reference), notIn(reference, index.shingles)]).toEqual([[], []]);
+    });
+});
+
 describe('every piece separator is a gap between words, whatever stands either side (interview-1)', () => {
     /**
      * The sides of a cut: format characters, combining marks, apostrophes and a possessive, percent runs and a lone `%`,
@@ -235,7 +378,8 @@ describe('every piece separator is a gap between words, whatever stands either s
 
 describe('the yielding build (interview-1)', () => {
     it('gives the event loop a turn every INDEX_YIELD_EVERY_CHARS, a Japanese book at a quarter of the bound', async () => {
-        // Scenes of 2,000 characters, and one long scene of 400,000 (SCENE_TEXT_MAX_CHARS): one text is no single span either.
+        // Scenes of 2,000 characters, and one long scene of 400,000 (SCENE_TEXT_MAX_CHARS): one text is no single span
+        // either (cut at its separators here; a run with none is cut too, above).
         const texts = [...Array.from({ length: 300 }, (_, i) => japanese(2_000, `${i} `)), japanese(400_000, 'long '), ...Array.from({ length: 50 }, (_, i) => japanese(2_000, `after ${i} `))];
         const total = texts.reduce((n, t) => n + t.length, 0);
         expect(total).toBeGreaterThan(INDEX_TEXT_MAX_CHARS / 4);

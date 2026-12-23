@@ -47,8 +47,25 @@
  * at a separator no word spans (`PIECE_SEPARATORS`), the last words of a piece
  * carried into the next, so its shingles are exactly the whole text's; and
  * `buildBookTextIndexYielding`, which the usecases call, gives the event loop
- * a turn every `INDEX_YIELD_EVERY_CHARS`, so a book near the bound is never
- * one long synchronous span on the request's thread or the worker's.
+ * a turn every `INDEX_YIELD_EVERY_CHARS`, so normalising and segmenting a book
+ * near the bound is never one long synchronous span on the request's thread or
+ * the worker's (what reads a whole text in one go is the scan for separators
+ * and web addresses, a pass over its characters).
+ *
+ * A RUN WITH NO SEPARATOR IS CUT TOO (a HARD CUT, `hardCuts`): every
+ * `INDEX_PIECE_CHARS` characters of a run holding no piece separator (an
+ * unpunctuated Japanese paragraph, which `words()` keeps as one token), moved
+ * back off a percent escape, off the escapes of one UTF-8 character and off a
+ * surrogate pair, so the cut splits none of them. No cut inside such a run can
+ * reproduce one segmenter call over the whole run exactly, since the dictionary
+ * segmenter's choice of words is a best path over the whole run; so the hard
+ * cut is part of how EVERY text is read, `textShingles` included (a text
+ * without such a run, every brief and every query in practice, has none): a
+ * word the cut falls inside is read as two words, and the
+ * `HARD_CUT_WINDOW_CHARS` either side of the cut are read once more as one
+ * text, so a quotation across the cut is still found. The index's shingles are
+ * then exactly `textShingles` of its text, and no segmenter call or normalising
+ * pass of the index reads more than one piece (`INDEX_PIECE_CHARS` + 1).
  *
  * The tripwire also reads what a text spells in disguise (`revealedForm`,
  * issue #41 item 2): a punycode host label (`xn--…`) decoded, camel-case runs
@@ -69,10 +86,12 @@ export const SHINGLE_WORDS = 4;
 export const SHINGLE_CONTENT_WORDS = 2;
 /** The book text indexed at most, characters (a bound on the run's memory, not a sample: past it the check refuses everything). */
 export const INDEX_TEXT_MAX_CHARS = 4_000_000;
-/** A text longer than this is indexed a piece at a time (each piece cut at a separator, `textPieces`). */
+/** A text longer than this is indexed a piece at a time (each piece cut at a separator, or at a hard cut in a run with none: `textPieces`). */
 export const INDEX_PIECE_CHARS = 32_000;
 /** The yielding build gives the event loop a turn after at least this many characters indexed. */
 export const INDEX_YIELD_EVERY_CHARS = 64_000;
+/** The characters either side of a hard cut that are also read as one text (`cutWindow`), so a quotation across the cut is found. */
+export const HARD_CUT_WINDOW_CHARS = 256;
 
 export type EgressRefusal = 'QUOTES_BOOK_TEXT' | 'CARRIES_SECRET' | 'INDEX_INCOMPLETE';
 
@@ -108,7 +127,9 @@ function segmentedWords(tokens: string[]): string[] {
     const out: string[] = [];
     let j = 0;
     for (const t of tokens) {
-        if (NO_SPACE_SCRIPT.test(t)) out.push(...cut[j++]);
+        // One word at a time, never `push(...words)`: a long unpunctuated run is one token of more words than a call
+        // may take as arguments.
+        if (NO_SPACE_SCRIPT.test(t)) for (const w of cut[j++]) out.push(w);
         else out.push(t);
     }
     return out;
@@ -141,11 +162,28 @@ export function percentDecoded(text: string): string {
     return current;
 }
 
-/** The words of a text as the check compares them (a URL's host, path and query decoded and split at punctuation). */
-export function egressWords(text: string): string[] {
+/** The words of a text with no hard cut in it (a URL's host, path and query decoded and split at punctuation). */
+function pieceWords(text: string): string[] {
     const decoded = percentDecoded(text);
     // Apostrophes made one and a possessive read as its name (2.5's grounding form), so a curly quote cannot hide a quotation.
     return segmentedWords(words(groundingForm(normaliseText(decoded.replace(/[_\-./?=&#:%@]+/g, ' ')))));
+}
+
+/** The words of `text` read part by part between its hard cuts `cuts` (a word a cut falls inside is two words). */
+function wordsAcross(text: string, cuts: readonly number[]): string[] {
+    if (cuts.length === 0) return pieceWords(text);
+    const out: string[] = [];
+    let from = 0;
+    for (const to of [...cuts, text.length]) {
+        for (const w of pieceWords(text.slice(from, to))) out.push(w);
+        from = to;
+    }
+    return out;
+}
+
+/** The words of a text as the check compares them: each part between its hard cuts read on its own (`hardCuts`). */
+export function egressWords(text: string): string[] {
+    return wordsAcross(text, hardCuts(text));
 }
 
 function shinglesOf(ws: readonly string[], into: Set<string>): void {
@@ -159,7 +197,9 @@ function shinglesOf(ws: readonly string[], into: Set<string>): void {
 /** The shingles of one text as the check compares them (every form an outgoing text is read in, and the reference the index's pieces are held to). */
 export function textShingles(text: string): Set<string> {
     const own = new Set<string>();
-    shinglesOf(egressWords(text), own);
+    const cuts = hardCuts(text);
+    shinglesOf(wordsAcross(text, cuts), own);
+    for (const cut of cuts) shinglesOf(pieceWords(cutWindow(text, cut)), own);
     return own;
 }
 
@@ -211,30 +251,94 @@ export const PIECE_SEPARATORS: ReadonlySet<number> = new Set([
     0x2009, 0x200a, 0x2028, 0x2029, 0x202f, 0x205f, 0x3000, 0x3001, 0x3002, 0xff01, 0xff0c, 0xff1f,
 ]);
 
-/** A text cut into pieces of about `INDEX_PIECE_CHARS`, each ending before a separator (a text with none is one piece). */
-function* textPieces(text: string): Generator<string> {
-    let start = 0;
-    while (text.length - start > INDEX_PIECE_CHARS) {
-        let cut = -1;
-        for (let i = start + INDEX_PIECE_CHARS; i > start; i--) {
-            if (PIECE_SEPARATORS.has(text.charCodeAt(i))) {
-                cut = i;
-                break;
-            }
+/** `PIECE_SEPARATORS` as a table by UTF-16 code unit (the scans read one per character). */
+const IS_SEPARATOR = new Uint8Array(0x10000);
+for (const code of PIECE_SEPARATORS) IS_SEPARATOR[code] = 1;
+
+const isHexDigit = (code: number): boolean => (code >= 0x30 && code <= 0x39) || ((code | 0x20) >= 0x61 && (code | 0x20) <= 0x66);
+
+/** The byte a `%XX` escape at `i` stands for, or -1 when none starts there. */
+function escapeByte(text: string, i: number): number {
+    if (text.charCodeAt(i) !== 0x25 || !isHexDigit(text.charCodeAt(i + 1)) || !isHexDigit(text.charCodeAt(i + 2))) return -1;
+    return parseInt(text.slice(i + 1, i + 3), 16);
+}
+
+/**
+ * Where a hard cut due at `at` falls: moved back off a percent escape (`%E3` cut after its `%` or its first digit),
+ * off the escapes of one UTF-8 character (a continuation byte's escape stays with the escapes before it), and off a
+ * surrogate pair, so the cut splits none of them and each side decodes to its own characters. At most twelve back.
+ */
+function hardCutAt(text: string, at: number): number {
+    let c = at;
+    if (escapeByte(text, c - 1) >= 0) c -= 1;
+    else if (escapeByte(text, c - 2) >= 0) c -= 2;
+    for (let k = 0; k < 3; k++) {
+        const byte = escapeByte(text, c);
+        if (byte < 0x80 || byte > 0xbf || escapeByte(text, c - 3) < 0) break;
+        c -= 3;
+    }
+    const low = text.charCodeAt(c);
+    const high = text.charCodeAt(c - 1);
+    if (low >= 0xdc00 && low <= 0xdfff && high >= 0xd800 && high <= 0xdbff) c -= 1;
+    return c;
+}
+
+/**
+ * The hard cuts of a text: in every run holding no piece separator, the cut due `INDEX_PIECE_CHARS` characters after
+ * the run's start or the cut before it (`hardCutAt`). Decided by the text alone, so the index and `textShingles` cut it
+ * in the same places; a text with no run longer than `INDEX_PIECE_CHARS` has none.
+ */
+function hardCuts(text: string): number[] {
+    const cuts: number[] = [];
+    if (text.length <= INDEX_PIECE_CHARS) return cuts;
+    let runStart = 0;
+    for (let i = 0; i < text.length; i++) {
+        if (IS_SEPARATOR[text.charCodeAt(i)] === 1) runStart = i + 1;
+        else if (i - runStart >= INDEX_PIECE_CHARS) {
+            runStart = hardCutAt(text, runStart + INDEX_PIECE_CHARS);
+            cuts.push(runStart);
         }
-        if (cut === -1) {
-            for (let i = start + INDEX_PIECE_CHARS + 1; i < text.length; i++) {
-                if (PIECE_SEPARATORS.has(text.charCodeAt(i))) {
+    }
+    return cuts;
+}
+
+/** The text either side of a hard cut, read as one text beside the parts (`HARD_CUT_WINDOW_CHARS` each way). */
+function cutWindow(text: string, cut: number): string {
+    return text.slice(Math.max(0, cut - HARD_CUT_WINDOW_CHARS), cut + HARD_CUT_WINDOW_CHARS);
+}
+
+/**
+ * A text cut into pieces of at most `INDEX_PIECE_CHARS` + 1 characters: at its hard cuts `cuts`, and between them each
+ * piece ending before a separator. Between two hard cuts no run passes `INDEX_PIECE_CHARS`, so a separator is always
+ * found within one character past the bound.
+ */
+function* textPieces(text: string, cuts: readonly number[]): Generator<string> {
+    let from = 0;
+    for (const to of [...cuts, text.length]) {
+        let start = from;
+        while (to - start > INDEX_PIECE_CHARS) {
+            let cut = -1;
+            for (let i = start + INDEX_PIECE_CHARS; i > start; i--) {
+                if (IS_SEPARATOR[text.charCodeAt(i)] === 1) {
                     cut = i;
                     break;
                 }
             }
+            if (cut === -1) {
+                for (let i = start + INDEX_PIECE_CHARS + 1; i < to; i++) {
+                    if (IS_SEPARATOR[text.charCodeAt(i)] === 1) {
+                        cut = i;
+                        break;
+                    }
+                }
+            }
+            if (cut === -1) break;
+            yield text.slice(start, cut);
+            start = cut + 1;
         }
-        if (cut === -1) break;
-        yield text.slice(start, cut);
-        start = cut + 1;
+        yield text.slice(start, to);
+        from = to;
     }
-    yield text.slice(start);
 }
 
 /** Index `texts` into `into`, a piece at a time, yielding each piece's length; returns whether the bound was passed. */
@@ -243,13 +347,21 @@ function* indexSteps(texts: readonly string[], into: Set<string>): Generator<num
     for (const t of texts) {
         chars += t.length;
         if (chars > INDEX_TEXT_MAX_CHARS) return true;
+        const text = t.replace(URL_IN_TEXT, ' ');
+        const cuts = hardCuts(text);
         // The last SHINGLE_WORDS - 1 words of a piece begin the next, so a quotation across a cut is still found.
         let carried: string[] = [];
-        for (const piece of textPieces(t.replace(URL_IN_TEXT, ' '))) {
-            const ws = carried.length === 0 ? egressWords(piece) : [...carried, ...egressWords(piece)];
+        for (const piece of textPieces(text, cuts)) {
+            const ws = carried.length === 0 ? pieceWords(piece) : [...carried, ...pieceWords(piece)];
             shinglesOf(ws, into);
             carried = ws.slice(-(SHINGLE_WORDS - 1));
             yield piece.length;
+        }
+        // Each hard cut's window, read as `textShingles` reads it.
+        for (const cut of cuts) {
+            const around = cutWindow(text, cut);
+            shinglesOf(pieceWords(around), into);
+            yield around.length;
         }
     }
     return false;
