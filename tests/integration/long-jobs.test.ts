@@ -36,6 +36,8 @@ import { closeQueue, enqueue, getQueue } from '@/app-layer/jobs/queue';
 import { createJobWorker, relocateToOwnQueue } from '@/app-layer/jobs/worker';
 import { LONG_JOB_CONCURRENCY, LONG_JOB_QUEUE_NAME, LONG_JOBS, LONG_JOBS_IN_FLIGHT_MAX, NIGHTLY_JOB_QUEUE_NAME } from '@/app-layer/jobs/types';
 import { executorRegistry } from '@/app-layer/jobs/executor-registry';
+import { LongJobRepository } from '@/app-layer/repositories/long-job.repository';
+import { runInWorkspaceContext, runWithoutRls } from '@/lib/db/rls-middleware';
 import { createProcessLogger } from '@/lib/observability/process-logger';
 import { closeRedisClient, createRedisClient } from '@/lib/redis';
 import { AppError } from '@/lib/errors/types';
@@ -258,6 +260,34 @@ describe('a workspace holds at most LONG_JOBS_IN_FLIGHT_MAX long jobs at once', 
         expect(await refusal(startStressTest(co, stressB.bookId, { confirmWorstCaseMicroUsd: 10_000_000 }, stressDeps))).toEqual(FULL);
         expect(await inFlight(ctx.workspaceId)).toBe(LONG_JOBS_IN_FLIGHT_MAX);
     }, 120_000);
+
+    it('the count answers only the bound workspace, and only app_user (and its owner) may call it (the final review, db-3)', async () => {
+        // long_jobs_in_flight is SECURITY DEFINER: it runs as its owner, outside row-level security. What stops it
+        // answering another workspace's count is its own refusal, and what stops a caller's search_path or PUBLIC from
+        // reaching it is its pinned search_path and its EXECUTE grant. Each is held here, as the export count's are.
+        const mine = workspaceCtx(await createAccount());
+        const theirs = workspaceCtx(await createAccount());
+        const bookId = (await createBook(mine, { title: 'The Sluice' })).id;
+        await dispatch(mine, await upload(mine, { kind: 'book', bookId }));
+        const now = new Date();
+        expect(await runInWorkspaceContext(mine, (db) => LongJobRepository.countInFlight(db, mine.workspaceId, now))).toBe(1);
+        expect(await runInWorkspaceContext(theirs, (db) => LongJobRepository.countInFlight(db, theirs.workspaceId, now))).toBe(0);
+        // Inside one workspace's transaction, another's count is refused, whichever it is.
+        await expect(runInWorkspaceContext(theirs, (db) => LongJobRepository.countInFlight(db, mine.workspaceId, now))).rejects.toThrow(
+            /only the workspace its transaction is bound to/,
+        );
+        // Outside a workspace context there is no bound workspace to count.
+        await expect(runWithoutRls({ reason: 'test' }, (db) => LongJobRepository.countInFlight(db, mine.workspaceId, now))).rejects.toThrow(
+            /only the workspace its transaction is bound to/,
+        );
+        const [fn] = await prisma.$queryRaw<Array<{ definer: boolean; config: string[] | null; publicMay: boolean; appUserMay: boolean }>>`
+            SELECT p.prosecdef AS definer, p.proconfig AS config,
+                   has_function_privilege('public', p.oid, 'EXECUTE') AS "publicMay",
+                   has_function_privilege('app_user', p.oid, 'EXECUTE') AS "appUserMay"
+              FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+             WHERE n.nspname = 'public' AND p.proname = 'long_jobs_in_flight'`;
+        expect(fn).toEqual({ definer: true, config: ['search_path=pg_catalog, public, pg_temp'], publicMay: false, appUserMay: true });
+    }, 60_000);
 
     it('two dispatches at once cannot both take the last room: the second waits for the first to commit', async () => {
         const ctx = workspaceCtx(await createAccount());

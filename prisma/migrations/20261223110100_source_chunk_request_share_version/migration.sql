@@ -7,13 +7,18 @@
 -- files that compute a share), and a dispatch prices any chunk whose share names another version from its text, as it
 -- prices a chunk stored before A-43.
 --
--- One nullable integer, forward only: the previous release never names it. A share stored before this migration was
--- priced by the code this migration ships with (version 1), so it is stamped 1. The CHECK replaces the share's shape
+-- One nullable integer, forward only: the previous release never names it. The CHECK replaces the share's shape
 -- check: all three, or none; never negative; a version from 1.
+--
+-- No chunk holds a share when this runs, so none is stamped (the final review, db-2): this migration and
+-- 20261223110000 ship in one release, every migration runs before that release's first container starts, and only
+-- that release writes a share. The UPDATE that stamped one scanned every chunk under the ACCESS EXCLUSIVE lock
+-- ADD COLUMN holds to commit, and matched nothing. The CHECK is added NOT VALID for the same reason as its first form
+-- (every row holds the three columns NULL), is enforced on every write from here, and is validated by
+-- 20261226080000_source_chunk_request_share_validate under SHARE UPDATE EXCLUSIVE, which blocks no read or write; a
+-- chunk that somehow held a share with no version would fail that validation by name rather than pass unchecked.
 
 ALTER TABLE "SourceChunk" ADD COLUMN "requestShareVersion" INTEGER;
-
-UPDATE "SourceChunk" SET "requestShareVersion" = 1 WHERE "requestBytes" IS NOT NULL;
 
 ALTER TABLE "SourceChunk" DROP CONSTRAINT "SourceChunk_request_share_shape";
 
@@ -22,4 +27,5 @@ ALTER TABLE "SourceChunk" ADD CONSTRAINT "SourceChunk_request_share_shape"
         ("requestBytes" IS NULL) = ("requestChars" IS NULL)
         AND ("requestBytes" IS NULL) = ("requestShareVersion" IS NULL)
         AND ("requestBytes" IS NULL OR ("requestBytes" >= 0 AND "requestChars" >= 0 AND "requestShareVersion" >= 1))
-    );
+    )
+    NOT VALID;
