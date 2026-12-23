@@ -1,0 +1,152 @@
+/**
+ * A request's body is read by `readBoundedBytes` and nothing else (CLAUDE.md, "Request bodies"; the review of owner
+ * decision 10). The routes that read a large body are outside the proxy, found by what they call
+ * (tests/helpers/upload-routes.ts: `withSourceUpload`, `readBoundedBytes` past a JSON body's bound); a body read any
+ * other way names no bound the scan can weigh, so its route would stay behind the proxy's copy of the body, which Next
+ * cuts at 3 MiB: `req.formData()` then fails, and `req.arrayBuffer()` reads the cut copy as if it were whole.
+ *
+ * The reads are found by the TypeScript checker over the real program (tests/helpers/incoming-body-scan.mjs), so the
+ * receiver's NAME decides nothing: a handler whose request is called `r`, or a helper in src/lib that takes it as a
+ * parameter, is read like a route's own `req`. There is no allowlist: the one read outside the reader is a failure.
+ *
+ * The planted cases are the review's own (a helper reading multipart for a route that calls only the helper, and a
+ * route whose request is `r`), and the other ways to reach a request's body; they are compiled in the same program as
+ * the tree, so what the scan makes of them is what it would make of them committed.
+ */
+import { BODY_READER_FILE, incomingBodyReadProblems, incomingBodyReads, type IncomingBodyScan } from '../helpers/incoming-body-reads';
+import { repoRelativeFiles } from '../helpers/repo-files';
+
+const ROUTE_HEAD = `import { NextResponse } from 'next/server';
+import { withApiErrorHandling } from '@/lib/errors/api';
+import { requirePermission } from '@/lib/security/permission-middleware';
+import { importBibleBundle } from '@/app-layer/usecases/bible-import';
+`;
+
+/**
+ * The plants' paths, each a path no file of the tree holds (asserted below): a plant is served in place of the file at
+ * its path, so a plant at a real file's path would hide that file from the scan.
+ */
+/** The review's first plant: a helper reading multipart, and a route that calls only the helper. */
+const HELPER = 'src/lib/bible/planted-read-archive-form.ts';
+const HELPER_ROUTE = 'src/app/api/w/[workspaceSlug]/books/[bookId]/planted-archive/route.ts';
+/** The review's second plant: a route whose request parameter is `r`, typed by inference alone. */
+const RAW_ROUTE = 'src/app/api/w/[workspaceSlug]/books/[bookId]/planted-archive-raw/route.ts';
+/** Every other way to reach a request's body, and what is not one. */
+const VARIANTS = 'src/lib/bible/planted-read-request-variants.ts';
+
+const PLANTS: Record<string, string> = {
+    [HELPER]: `export async function readArchiveForm(req: Request): Promise<Uint8Array> {
+    const form = await req.formData();
+    const file = form.get('file');
+    if (!(file instanceof File)) return new Uint8Array(0);
+    return new Uint8Array(await file.arrayBuffer());
+}
+`,
+    [HELPER_ROUTE]: `${ROUTE_HEAD}import { readArchiveForm } from '@/lib/bible/planted-read-archive-form';
+
+type Params = { workspaceSlug: string; bookId: string };
+
+export const POST = withApiErrorHandling(
+    requirePermission<Params>('bible.edit', async (req, { params }, ctx) => {
+        const report = await importBibleBundle(ctx, params.bookId, await readArchiveForm(req), {});
+        return NextResponse.json({ report });
+    }),
+);
+`,
+    [RAW_ROUTE]: `${ROUTE_HEAD}
+type Params = { workspaceSlug: string; bookId: string };
+
+export const POST = withApiErrorHandling(
+    requirePermission<Params>('bible.edit', async (r, { params }, ctx) => {
+        const report = await importBibleBundle(ctx, params.bookId, new Uint8Array(await r.arrayBuffer()), {});
+        return NextResponse.json({ report });
+    }),
+);
+`,
+    [VARIANTS]: `import type { NextRequest } from 'next/server';
+
+export const viaNextRequest = (req: NextRequest) => req.text();
+export const viaClone = (req: Request) => req.clone().json();
+export const viaOptional = (req?: Request) => req?.blob();
+export const viaElement = (req: Request) => req['bytes']();
+export const viaMethodTaken = (req: Request) => req.arrayBuffer;
+export const viaTypeParameter = <T extends Request>(req: T) => req.body;
+export const viaUnion = (req: Request | URL | null) => (req instanceof Request ? req.body : null);
+export const viaPickedView = (view: Pick<Request, 'json'>) => view.json();
+export const viaComputed = (req: Request, key: 'url' | 'body') => req[key];
+export function viaDestructuring(req: Request) {
+    const { body } = req;
+    return body;
+}
+export const viaParameterPattern = ({ formData }: Request) => formData;
+export function viaRest(req: Request) {
+    const { ...rest } = req;
+    return rest;
+}
+
+export async function notARequest(file: File, blob: Blob, form: string, res: Response) {
+    const fetched = await fetch('https://example.invalid/');
+    const plain = { body: 'b', text: 't', json: 'j' };
+    return [await fetched.json(), await res.text(), res.body, await new Response(form).formData(), await file.arrayBuffer(), await blob.text(), plain.body, plain.text, plain.json];
+}
+`,
+};
+
+const lineOf = (file: string, needle: string): number => {
+    const lines = PLANTS[file].split('\n');
+    const i = lines.findIndex((l) => l.includes(needle));
+    if (i < 0) throw new Error(`${needle} is not in ${file}`);
+    return i + 1;
+};
+
+let scan: IncomingBodyScan;
+
+beforeAll(() => {
+    // A real file at a plant's path would be hidden by the plant: refuse rather than scan around it.
+    const tree = new Set(repoRelativeFiles());
+    const taken = Object.keys(PLANTS).filter((p) => tree.has(p));
+    if (taken.length > 0) throw new Error(`a plant's path is a file of the tree, which the plant would hide: ${taken.join(', ')}`);
+    scan = incomingBodyReads(PLANTS);
+}, 180_000);
+
+const planted = (file: string) => scan.reads.filter((r) => r.file === file);
+const tree = () => scan.reads.filter((r) => !(r.file in PLANTS));
+
+describe('a request’s body is read by readBoundedBytes alone (the review of owner decision 10)', () => {
+    it('is read nowhere else under src/, and the scan reaches the tree: it finds the reader’s own read', () => {
+        // The positive control: with the Request type unresolved, or the program empty, nothing would be found anywhere.
+        expect(scan.files).toBeGreaterThan(1000);
+        expect(scan.candidates).toBeGreaterThan(100);
+        expect(tree().filter((r) => r.file === BODY_READER_FILE).map((r) => [r.member, r.form])).toContainEqual(['body', 'member']);
+        expect(incomingBodyReadProblems(tree())).toEqual([]);
+    });
+
+    it('finds a helper’s multipart read for a route that calls only the helper, and a route whose request is called r', () => {
+        // Each plant is code that compiles in the tree, as the review's did.
+        expect(scan.virtualDiagnostics).toEqual([]);
+        expect(incomingBodyReadProblems([...planted(HELPER), ...planted(HELPER_ROUTE), ...planted(RAW_ROUTE)]).map((p) => p.split(' (')[0])).toEqual([
+            `${HELPER}:${lineOf(HELPER, 'req.formData()')} formData`,
+            `${RAW_ROUTE}:${lineOf(RAW_ROUTE, 'r.arrayBuffer()')} arrayBuffer`,
+        ]);
+        // The File's own arrayBuffer() in the helper is not a request's body.
+        expect(planted(HELPER).map((r) => r.text)).toEqual(['req.formData']);
+    });
+
+    it('finds every other way to reach it, whatever the request is called, and nothing that is not a request', () => {
+        const at = (needle: string) => lineOf(VARIANTS, needle);
+        expect(planted(VARIANTS).map((r) => [r.line, r.member, r.form])).toEqual([
+            [at('viaNextRequest'), 'text', 'member'],
+            [at('viaClone'), 'json', 'member'],
+            [at('viaOptional'), 'blob', 'member'],
+            [at('viaElement'), 'bytes', 'element'],
+            [at('viaMethodTaken'), 'arrayBuffer', 'member'],
+            [at('viaTypeParameter'), 'body', 'member'],
+            [at('viaUnion'), 'body', 'member'],
+            [at('viaPickedView'), 'json', 'member'],
+            [at('viaComputed'), '<computed>', 'computed'],
+            [at('const { body } = req'), 'body', 'destructured'],
+            [at('viaParameterPattern'), 'formData', 'destructured'],
+            [at('const { ...rest } = req'), '<rest>', 'computed'],
+        ]);
+    });
+});

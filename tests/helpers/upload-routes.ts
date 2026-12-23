@@ -4,13 +4,19 @@
  * and tests/unit/platform/proxy-body-clone.test.ts (what the proxy's copy holds).
  *
  * A route reads a large body when it calls `withSourceUpload` (a file to be read), hands `readBoundedBytes` a bound
- * above `JSON_BODY_MAX_BYTES`, or reads multipart (`formData`). Those routes are outside the proxy, because Next copies
- * the body of every non-GET request the proxy runs for before the proxy or the route runs (next.config.mjs). The
- * concept-note import reads JSON within 2 MiB and is outside too, because the owner's decision names it.
+ * above `JSON_BODY_MAX_BYTES`, or parses multipart (`formData`, on a body `readBoundedBytes` has already read). Those
+ * routes are outside the proxy, because Next copies the body of every non-GET request the proxy runs for before the
+ * proxy or the route runs (next.config.mjs). The concept-note import reads JSON within 2 MiB and is outside too,
+ * because the owner's decision names it.
  *
- * The bounds are read off the call (`readBoundedBytes(req, CONST)`): a constant not in `BODY_BOUNDS` fails the suites
- * until it is weighed against the limit. A route that reads its body any other way (`req.json()`, `req.arrayBuffer()`,
- * `req.body`, …) fails too: its bound would be unknown.
+ * That finds every such route because a request's body is read by `readBoundedBytes` ALONE: every other read of an
+ * incoming request's body under src/ — `req.formData()`, `r.arrayBuffer()`, `req.body`, a destructured or element
+ * member, in a route or in any helper, whatever the request is called — is refused by the TypeScript checker
+ * (tests/guards/incoming-request-body-reads.test.ts, tests/helpers/incoming-body-reads.ts), not by this file's
+ * reading of route sources. What this file does with the reader's calls: each `readBoundedBytes` call anywhere under
+ * src/ is found in the syntax tree (`bodyReaderSites`), its bound must be ONE named constant that `BODY_BOUNDS`
+ * weighs, and a bound past a JSON body's may be read only by an upload route or the upload admission
+ * (`largeBodyReadProblems`); `withSourceUpload` may be called only from a route file, which it makes an upload route.
  */
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -47,10 +53,8 @@ export interface RouteBodyReads {
     file: string;
     /** The bounds, by constant, the route reads a body to. */
     bounds: string[];
-    /** Whether it reads a file to be read (`withSourceUpload`) or a multipart body. */
+    /** Whether it reads a file to be read (`withSourceUpload`) or parses a multipart body. */
     upload: boolean;
-    /** Body reads that name no bound: `req.json()`, `req.body`, … (a failure). */
-    unbounded: string[];
 }
 
 /** `source` with comments removed (so a comment naming a reader is not a read). */
@@ -66,9 +70,10 @@ export function bodyReadsOf(file: string): RouteBodyReads {
     if (/\breadJsonBody\(/.test(code)) bounds.push('JSON_BODY_MAX_BYTES');
     const sourceUpload = /\bwithSourceUpload\(/.test(code);
     if (sourceUpload) bounds.push('SOURCE_UPLOAD_MAX_BYTES');
+    // A multipart body parsed in the route (on bytes `readBoundedBytes` read: the request's own `formData()` is refused
+    // by tests/guards/incoming-request-body-reads.test.ts, wherever it is).
     const multipart = /\.formData\s*\(/.test(code);
-    const unbounded = [...code.matchAll(/\b(?:req|request)\s*\.\s*(?:arrayBuffer|text|blob|json|formData|bytes)\s*\(|\b(?:req|request)\s*\.\s*body\b/g)].map((m) => m[0]);
-    return { file, bounds: [...new Set(bounds)], upload: sourceUpload || multipart, unbounded };
+    return { file, bounds: [...new Set(bounds)], upload: sourceUpload || multipart };
 }
 
 /** Whether the route reads a body larger than a JSON body, or is named by the owner: outside the proxy. */
@@ -142,6 +147,11 @@ export interface BodyReaderSite {
     kind: 'import' | 'definition' | 'call' | 'other';
     /** For a `readBoundedBytes` call: the bound constants its second argument names. */
     bounds: string[];
+    /**
+     * For a `readBoundedBytes` call: whether its bound is exactly one named constant (`readBoundedBytes(req, X)`).
+     * An expression (`X * 10`, `Math.max(X, n)`) would be weighed as the constant it names. True for any other site.
+     */
+    oneConstant: boolean;
 }
 
 /** Every reference to a body reader in a source file under src/, read from the syntax tree (comments are not code). */
@@ -158,13 +168,18 @@ export function bodyReaderSites(): BodyReaderSite[] {
                 const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
                 let kind: BodyReaderSite['kind'] = 'other';
                 let bounds: string[] = [];
+                let oneConstant = true;
                 if (ts.isImportSpecifier(parent) && parent.propertyName === undefined && parent.name === node && !parent.isTypeOnly) kind = 'import';
                 else if (ts.isFunctionDeclaration(parent) && parent.name === node && file === BODY_READERS[reader]) kind = 'definition';
                 else if (ts.isCallExpression(parent) && parent.expression === node) {
                     kind = 'call';
-                    if (reader === 'readBoundedBytes') bounds = parent.arguments[1] ? [...new Set(parent.arguments[1].getText(sf).match(/\b[A-Z][A-Z0-9_]+\b/g) ?? [])] : [];
+                    if (reader === 'readBoundedBytes') {
+                        const bound = parent.arguments[1];
+                        bounds = bound ? [...new Set(bound.getText(sf).match(/\b[A-Z][A-Z0-9_]+\b/g) ?? [])] : [];
+                        oneConstant = bound !== undefined && ts.isIdentifier(bound) && /^[A-Z][A-Z0-9_]+$/.test(bound.text);
+                    }
                 }
-                sites.push({ file, line, reader, kind, bounds });
+                sites.push({ file, line, reader, kind, bounds, oneConstant });
             }
             ts.forEachChild(node, visit);
         };
@@ -176,8 +191,10 @@ export function bodyReaderSites(): BodyReaderSite[] {
 /**
  * The body-reader sites that would read a large body behind the proxy, or that the scan cannot follow, each named: a
  * `readBoundedBytes` call to a bound past a JSON body's anywhere but an upload route or the upload admission, a
- * `withSourceUpload` call anywhere but a route file (which it makes an upload route), a bound no constant names or
- * that `BODY_BOUNDS` does not weigh, and any use that is not an import, the definition or a direct call (an alias, a
+ * `withSourceUpload` call anywhere but a route file (which it makes an upload route), a bound no constant names, one
+ * that is an expression rather than one named constant (but in the upload admission, whose callers are all upload
+ * routes and whose bound is the declared length it admitted, at most `SOURCE_UPLOAD_MAX_BYTES`), one that
+ * `BODY_BOUNDS` does not weigh, and any use that is not an import, the definition or a direct call (an alias, a
  * re-export, the reader passed as a value: a helper reading for a route the scan would not see).
  */
 export function largeBodyReadProblems(sites: readonly BodyReaderSite[] = bodyReaderSites(), uploadFiles: readonly string[] = uploadRouteFiles()): string[] {
@@ -189,6 +206,7 @@ export function largeBodyReadProblems(sites: readonly BodyReaderSite[] = bodyRea
         if (site.reader === 'withSourceUpload' && !/^src\/app\/(?:.*\/)?route\.ts$/.test(site.file)) problems.push(`${at}: called outside a route file`);
         if (site.reader !== 'readBoundedBytes') continue;
         if (site.bounds.length === 0) problems.push(`${at}: a bound no constant names`);
+        else if (!site.oneConstant && site.file !== UPLOAD_ADMISSION_FILE) problems.push(`${at}: a bound that is not one named constant (it would be weighed as ${site.bounds.join(', ')})`);
         for (const b of site.bounds.filter((x) => !(x in BODY_BOUNDS))) problems.push(`${at}: ${b} is not weighed in BODY_BOUNDS`);
         const large = site.bounds.some((b) => (BODY_BOUNDS[b] ?? Infinity) > JSON_BODY_MAX_BYTES);
         if (large && site.file !== UPLOAD_ADMISSION_FILE && !uploadFiles.includes(site.file)) problems.push(`${at}: a bound past a JSON body's outside an upload route and the upload admission`);

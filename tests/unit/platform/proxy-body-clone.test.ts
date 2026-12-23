@@ -7,7 +7,8 @@
  *
  * Held here, over a real socket with Next's own clone, deciding whether to clone with the proxy's REAL matcher:
  *
- *   - the routes that read a large body (found by what they call, tests/helpers/upload-routes.ts) are outside the
+ *   - the routes that read a large body (found by what they call, tests/helpers/upload-routes.ts, every other read of a
+ *     request's body being refused by tests/guards/incoming-request-body-reads.test.ts) are outside the
  *     proxy, and are NOT copied: such a route runs as soon as the request's head has arrived, so it admits an upload,
  *     or refuses it, before the body has arrived, and an upload of 15 MiB reaches it whole;
  *   - every route the proxy runs for reads at most a JSON body (2 MiB), and the configured limit stands past that by
@@ -176,6 +177,8 @@ describe('the proxy’s copy of a request body (the A-40 review’s second round
         // Every bound handed to readBoundedBytes anywhere is weighed (tests/helpers/upload-routes.ts names it), and a
         // bound past a JSON body's is read only by an upload route or the upload admission (the review of owner
         // decision 10: a helper reading an upload for a route behind the proxy would have its body copied and cut).
+        // Every OTHER read of a request's body, anywhere under src/, is refused by the TypeScript checker in
+        // tests/guards/incoming-request-body-reads.test.ts, so these calls are every read there is.
         const sites = bodyReaderSites();
         expect(sites.filter((s) => s.kind === 'call' && s.reader === 'readBoundedBytes').length).toBeGreaterThanOrEqual(6);
         expect(largeBodyReadProblems(sites)).toEqual([]);
@@ -194,7 +197,7 @@ describe('the proxy’s copy of a request body (the A-40 review’s second round
     });
 
     it('refuses a large-body read anywhere but an upload route or the upload admission, and a use it cannot follow', () => {
-        const site = (file: string, reader: string, kind: BodyReaderSite['kind'], bounds: string[] = []): BodyReaderSite => ({ file, line: 1, reader, kind, bounds });
+        const site = (file: string, reader: string, kind: BodyReaderSite['kind'], bounds: string[] = [], oneConstant = true): BodyReaderSite => ({ file, line: 1, reader, kind, bounds, oneConstant });
         const route = 'src/app/api/w/[workspaceSlug]/books/[bookId]/archive/route.ts';
         const upload = 'src/app/api/w/[workspaceSlug]/books/[bookId]/import/bundle/route.ts';
         // A helper reading an upload for a route that calls only the helper (the reviewer's `readArchive(req)`).
@@ -212,12 +215,17 @@ describe('the proxy’s copy of a request body (the A-40 review’s second round
             // Unweighed is read as unbounded: past a JSON body's, so a route behind the proxy may not read it.
             `${route}:1 readBoundedBytes: a bound past a JSON body's outside an upload route and the upload admission`,
         ]);
+        // A bound that is an expression of a constant (`JSON_BODY_MAX_BYTES * 10`), weighed as the constant alone.
+        expect(largeBodyReadProblems([site(route, 'readBoundedBytes', 'call', ['JSON_BODY_MAX_BYTES'], false)], [upload])).toEqual([
+            `${route}:1 readBoundedBytes: a bound that is not one named constant (it would be weighed as JSON_BODY_MAX_BYTES)`,
+        ]);
         // What is allowed: an upload route's own large read, the admission's, a JSON read anywhere, a route's admission call.
         expect(
             largeBodyReadProblems(
                 [
                     site(upload, 'readBoundedBytes', 'call', ['BUNDLE_UPLOAD_MAX_BYTES']),
-                    site('src/lib/sources/upload-admission.ts', 'readBoundedBytes', 'call', ['SOURCE_UPLOAD_MAX_BYTES']),
+                    // The admission's `size ?? SOURCE_UPLOAD_MAX_BYTES`: its callers are upload routes, its size the length it admitted.
+                    site('src/lib/sources/upload-admission.ts', 'readBoundedBytes', 'call', ['SOURCE_UPLOAD_MAX_BYTES'], false),
                     site('src/lib/http/json-body.ts', 'readBoundedBytes', 'call', ['JSON_BODY_MAX_BYTES']),
                     site('src/app/api/w/[workspaceSlug]/series/sources/upload/route.ts', 'withSourceUpload', 'call'),
                     site(route, 'readBoundedBytes', 'import'),

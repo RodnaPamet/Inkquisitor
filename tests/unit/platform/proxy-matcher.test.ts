@@ -247,8 +247,8 @@ describe('every path the proxy skips is served by its upload route or by no rout
 describe('the upload routes (owner decision 10)', () => {
     it('are found by what they call: every route reading a body past a JSON body’s bound, a file to be read or a multipart body, and the concept-note import', () => {
         const reads = appRouteBodyReads();
-        // Every body read names its bound, and every bound is weighed (tests/helpers/upload-routes.ts).
-        expect(reads.filter((r) => r.unbounded.length > 0).map((r) => [r.file, r.unbounded])).toEqual([]);
+        // Every bound is weighed (tests/helpers/upload-routes.ts). A body read any other way, in a route or a helper it
+        // calls, is refused by the TypeScript checker (tests/guards/incoming-request-body-reads.test.ts).
         expect(reads.flatMap((r) => r.bounds.filter((b) => !(b in BODY_BOUNDS)).map((b) => [r.file, b]))).toEqual([]);
         for (const file of Object.keys(OWNER_NAMED_UPLOAD_ROUTES)) expect(reads.map((r) => r.file)).toContain(file);
         // The E2E specs ask each upload route (tests/e2e/upload-paths.ts): their list is this one.

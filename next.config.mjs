@@ -104,7 +104,8 @@ const UPLOAD_SEGMENT = '[0-9A-Za-z-]+';
 /**
  * The routes that read a large body, which the proxy does not run for (src/proxy.ts's matcher excludes exactly these).
  * tests/unit/platform/proxy-matcher.test.ts finds them by what they call and fails when a route reading a large body is
- * missing here or a path here serves anything else.
+ * missing here or a path here serves anything else; a body read any other way than `readBoundedBytes` (`req.formData()`,
+ * `r.arrayBuffer()`, in a route or a helper) is refused by tests/guards/incoming-request-body-reads.test.ts.
  */
 const UPLOAD_ROUTE_SOURCES = [
     `/api/w/:workspaceSlug(${UPLOAD_SEGMENT})/books/:bookId(${UPLOAD_SEGMENT})/sources/upload`,

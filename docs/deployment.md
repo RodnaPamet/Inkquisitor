@@ -282,7 +282,11 @@ always the route's) and supplies its own request id, and `next.config.mjs` gives
 a fixed policy, on exactly those paths in exactly their own case (`experimental.caseSensitiveRoutes`): a path spelt in
 another case is the proxy's, as `…/exports/Cover` must be, since the app serves it by the read of `exports/[exportId]`.
 Every other route reads at most a 2 MiB JSON body, so Next's copy is now limited to 3 MiB
-(`experimental.proxyClientMaxBodySize`, where it was 21 MiB).
+(`experimental.proxyClientMaxBodySize`, where it was 21 MiB). The upload routes are found by what they call, and that
+finds every one because a request's body is read by `readBoundedBytes` alone: a test checks every source file with the
+TypeScript compiler and fails on any other read of a request's body (`req.formData()`, `r.arrayBuffer()`, `req.body`,
+in a route or in a helper it calls), so a new route cannot read a large body behind the proxy, where its upload would
+be cut at 3 MiB, without a failing check.
 
 Three things still sit outside the sum above. The source uploads, the research attachments and the manuscript import
 are admitted (`withSourceUpload`) and counted in it; these are not:
