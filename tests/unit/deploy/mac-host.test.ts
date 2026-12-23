@@ -4,7 +4,7 @@
  *
  * macOS's userland is BSD's, not GNU's, so the scripts are run here on a PATH that IS a BSD userland as far as they can
  * tell: only the tools a Mac has, each GNU-only flag refused the way BSD refuses it (`stat -c`, `df --output`,
- * `find -printf`, `readlink -f`, `xargs -r`, `date -d`, `sed -i`, `mktemp -t` or with no template, `head -n -N`, `grep -P`), and no
+ * `find -printf`, `readlink -f`, `xargs -r`, `date -d`, `sed -i`, `mktemp -t` or with no template, `head -n -N`, `grep -P`, `ln -T`), and no
  * `sha256sum` (only `shasum`). Docker and curl are fakes that record what they were asked. What is tested is what an
  * apply on the Mac Mini does: its preflight (the env file is the user's, the tunnel's token is set, every image has an
  * arm64 build), the Mac Mini's compose file added and Caddy left out, no backup taken or scheduled, readiness checked
@@ -55,6 +55,8 @@ function bsdShims(dir: string) {
         `t=""; for a in "$@"; do case "$a" in -t|--suffix*|-p|--tmpdir*) echo "mktemp: illegal option -- $a (BSD)" >&2; exit 64 ;; -*) ;; *) t="$a" ;; esac; done\n[[ -n "$t" ]] || { echo "mktemp: no template given (the Mac path names one every time)" >&2; exit 64; }\nexec ${which('mktemp')} "$@"`,
     );
     refuse('grep', '-P|--perl-regexp');
+    // BSD ln has no -T (GNU's "never the directory form") and no long options; -n (do not follow a link) it has.
+    refuse('ln', '-T|--*');
     // BSD head takes no negative count.
     shim('head', `prev=""; for a in "$@"; do if [[ "$prev" == -n && "$a" == -* ]]; then echo "head: illegal line count -- $a (BSD)" >&2; exit 64; fi; prev="$a"; done\nexec ${which('head')} "$@"`);
     // BSD stat: -f FORMAT with %Su (owner) and %Lp (permission bits); no -c.
@@ -82,6 +84,10 @@ function fakes(dir: string) {
         `#!${which('bash')}
 printf 'docker %s\\n' "$*" >> "$FAKE_LOG"
 [[ "$1" == compose && "$2" != version ]] && printf '%s\\n' "\${INKQUISITOR_MOUNTS_DIR:-unset}" >> "$FAKE_LOG.mounts"
+# FAKE_DURING_LOCK: a script run once, while the action holds the host's lock (its preflight's \`config --quiet\`).
+if [[ -n "\${FAKE_DURING_LOCK:-}" && "$*" == *"config --quiet"* && ! -e "$FAKE_DURING_LOCK.out" ]]; then
+  ${which('bash')} "$FAKE_DURING_LOCK" > "$FAKE_DURING_LOCK.out" 2>&1 || true
+fi
 case "$1" in
   version) echo "\${FAKE_ARCH:-arm64}"; exit 0 ;;
   network) exit 0 ;;
@@ -755,5 +761,71 @@ describe('deploy/apply.sh on the Mac Mini (a BSD userland, fake Docker)', () => 
         expect(lstatSync(lock).isSymbolicLink()).toBe(true);
         expect(existsSync(`${lock}.takeover`)).toBe(true);
         expect(f.calls().some((c) => c.startsWith('docker compose --project-name'))).toBe(false);
+    });
+
+    // An apply of an OLDER commit pipes that commit's own remote.sh, so its lock code runs beside this one. This is
+    // take_lock as every release before the link lock wrote it (deploy/vm-apply/remote.sh at fa0f5355), verbatim.
+    const EARLIER_RELEASE_TAKE_LOCK = `take_lock() {
+    local lock="\${INKQ_ROOT}/.apply.lock" holder
+    mkdir -p "$INKQ_ROOT"
+    if ! mkdir "$lock" 2> /dev/null; then
+        holder="$(cat "\${lock}/pid" 2> /dev/null || true)"
+        if [[ -n "$holder" ]] && kill -0 "$holder" 2> /dev/null; then die "another action is running on this host (pid \${holder}): wait for it to finish"; fi
+        rm -rf "\${lock:?}"
+        mkdir "$lock" 2> /dev/null || die "could not take the apply lock (\${lock})"
+    fi
+    printf '%s\\n' "$$" > "\${lock}/pid"
+    trap 'rm -rf "\${INKQ_ROOT:?}/.apply.lock"' EXIT
+}`;
+
+    it('an earlier release\'s lock code, run while an action holds the lock, reads a live holder and refuses (deploy-1)', () => {
+        const f = macFixture();
+        const hook = path.join(f.base, 'earlier-release.sh');
+        writeFileSync(
+            hook,
+            [
+                'set -euo pipefail',
+                'die() { printf \'REFUSED: %s\\n\' "$*" >&2; exit 1; }',
+                EARLIER_RELEASE_TAKE_LOCK,
+                'if ( take_lock ); then echo "AN EARLIER RELEASE TOOK THE LOCK"; fi',
+                '[[ -L "$INKQ_ROOT/.apply.lock" ]] && echo "the lock is still a link"',
+                'cat "$INKQ_ROOT/.apply.lock/pid"',
+                '',
+            ].join('\n'),
+        );
+        const r = f.run('deploy/apply.sh', { FAKE_DURING_LOCK: hook });
+        expect(r.stderr).toBe('');
+        expect(r.status).toBe(0);
+        const during = readFileSync(`${hook}.out`, 'utf8');
+        const refused = /REFUSED: another action is running on this host \(pid (\d+)\): wait for it to finish/.exec(during);
+        expect([during, refused === null]).toEqual([during, false]);
+        expect(during).not.toContain('TOOK THE LOCK');
+        expect(during).toContain('the lock is still a link');
+        // The holder it read is the action's own: the pid its link names.
+        expect(during.trim().split('\n').pop()).toBe(refused![1]);
+        // And the action, done, took its lock and its holder's directory away.
+        expect(existsSync(path.join(f.root, '.apply.lock'))).toBe(false);
+        expect(readdirSync(f.root).filter((n) => n.startsWith('pid-') || n.startsWith('.apply.lock'))).toEqual([]);
+    });
+
+    it('a directory lock an earlier release takes in the moment before the link is not taken for this action\'s (deploy-1)', () => {
+        const f = macFixture();
+        const lock = path.join(f.root, '.apply.lock');
+        // ln, as an earlier release's take_lock wins the moment between this one's check and its link.
+        const race = path.join(f.base, 'race-bin');
+        mkdirSync(race);
+        writeFileSync(
+            path.join(race, 'ln'),
+            `#!${which('bash')}\nlast="\${!#}"\nif [[ "$last" == */.apply.lock && ! -e "$last" ]]; then mkdir "$last"; printf '%s\\n' "${process.pid}" > "$last/pid"; fi\nexec ${which('ln')} "$@"\n`,
+        );
+        chmodSync(path.join(race, 'ln'), 0o755);
+        const r = f.run('deploy/apply.sh', { PATH: `${race}:${f.env().PATH}` });
+        expect(r.status).toBe(1);
+        expect(r.stderr).toContain('an apply lock left by an earlier release is in the way');
+        expect(f.calls().some((c) => c.startsWith('docker compose --project-name'))).toBe(false);
+        // The earlier release's lock is left exactly as it made it: no link of this action's inside it.
+        expect(readdirSync(lock)).toEqual(['pid']);
+        expect(readFileSync(path.join(lock, 'pid'), 'utf8')).toBe(`${process.pid}\n`);
+        expect(readdirSync(f.root).filter((n) => n.startsWith('pid-'))).toEqual([]);
     });
 });

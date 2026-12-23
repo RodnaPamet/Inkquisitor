@@ -385,27 +385,52 @@ pre_migration_dump() {
 }
 
 # ONE ACTION AT A TIME on a host (7.4 review). The lock is a symbolic link whose target names its holder (`pid-<pid>`):
-# `ln -s` makes it atomically WITH its holder on both userlands (flock is not on macOS), so no lock is ever seen
+# `ln -sn` makes it atomically WITH its holder on both userlands (flock is not on macOS), so no lock is ever seen
 # without one; a directory lock with its pid written afterwards was, and a second action read the empty pid as a dead
-# holder and took the lock over. A live holder refuses. A dead holder's lock is taken over only under a second lock
-# (the takeover directory, made atomically) and only while the link still names that same dead holder, so two takers
-# can never remove each other's fresh lock. On exit a holder removes the lock only while it is still its own.
+# holder and took the lock over. The target is a directory beside the lock holding the holder's `pid`, written BEFORE
+# the link: an EARLIER release's remote.sh (an apply of an older commit pipes that commit's own) takes its lock with
+# `mkdir .apply.lock`, then reads `.apply.lock/pid`, so through the link it reads a live holder and refuses, where a link
+# to nothing read as a dead holder and was removed under a running action. `-n`: a link to a directory is never
+# followed (ln would make the new link INSIDE the holder's directory); a real directory in the way (an earlier
+# release's lock, taken in the moment before `ln`) gets the link inside it, which is not the lock: it is removed and
+# the action refused. A live holder refuses. A dead holder's lock is taken over only under a second lock (the takeover
+# directory, made atomically) and only while the link still names that same dead holder, so two takers can never
+# remove each other's fresh lock. On exit a holder removes the lock only while it is still its own, then its directory.
 readonly LOCK_PATH="${INKQ_ROOT}/.apply.lock"
 readonly TAKEOVER_PATH="${INKQ_ROOT}/.apply.lock.takeover"
+readonly LOCK_TARGET="pid-$$"
 lock_holder() {
     local target
     target="$(readlink "$LOCK_PATH" 2> /dev/null)" || return 1
     [[ "$target" =~ ^pid-([0-9]+)$ ]] || { printf 'unknown'; return 0; }
     printf '%s' "${BASH_REMATCH[1]}"
 }
-release_lock() { if [[ "$(readlink "$LOCK_PATH" 2> /dev/null || true)" == "pid-$$" ]]; then rm -f "$LOCK_PATH"; fi; }
-take_lock() {
-    local holder now
-    mkdir -p "$INKQ_ROOT"
+release_lock() {
+    if [[ "$(readlink "$LOCK_PATH" 2> /dev/null || true)" == "$LOCK_TARGET" ]]; then rm -f "$LOCK_PATH"; fi
+    rm -rf "${INKQ_ROOT:?}/${LOCK_TARGET}"
+}
+refuse_earlier_release_lock() {
     if [[ -d "$LOCK_PATH" && ! -L "$LOCK_PATH" ]]; then
         die "an apply lock left by an earlier release is in the way (${LOCK_PATH}/): if no action is running on this host, remove it and run again"
     fi
-    if ! ln -s "pid-$$" "$LOCK_PATH" 2> /dev/null; then
+}
+# 0: the lock is ours. 1: something is in the way. A link made inside a real directory is removed again.
+link_lock() {
+    ln -sn "$LOCK_TARGET" "$LOCK_PATH" 2> /dev/null || return 1
+    [[ "$(readlink "$LOCK_PATH" 2> /dev/null || true)" == "$LOCK_TARGET" ]] && return 0
+    rm -f "${LOCK_PATH:?}/${LOCK_TARGET}"
+    return 1
+}
+take_lock() {
+    local holder now
+    mkdir -p "$INKQ_ROOT"
+    refuse_earlier_release_lock
+    trap release_lock EXIT
+    rm -rf "${INKQ_ROOT:?}/${LOCK_TARGET}"
+    mkdir "${INKQ_ROOT}/${LOCK_TARGET}"
+    printf '%s\n' "$$" > "${INKQ_ROOT}/${LOCK_TARGET}/pid"
+    if ! link_lock; then
+        refuse_earlier_release_lock
         holder="$(lock_holder || true)"
         [[ "$holder" != unknown ]] || die "${LOCK_PATH} names no holder: if no action is running on this host, remove it and run again"
         if [[ -n "$holder" ]] && kill -0 "$holder" 2> /dev/null; then die "another action is running on this host (pid ${holder}): wait for it to finish"; fi
@@ -415,14 +440,14 @@ take_lock() {
             rmdir "$TAKEOVER_PATH"
             die "another action is running on this host (pid ${now}): wait for it to finish"
         fi
-        if [[ -n "$now" ]]; then rm -f "$LOCK_PATH"; fi
-        if ! ln -s "pid-$$" "$LOCK_PATH" 2> /dev/null; then
+        if [[ -n "$now" ]]; then rm -f "$LOCK_PATH"; rm -rf "${INKQ_ROOT:?}/pid-${now}"; fi
+        if ! link_lock; then
             rmdir "$TAKEOVER_PATH"
+            refuse_earlier_release_lock
             die "another action took the apply lock: wait for it to finish"
         fi
         rmdir "$TAKEOVER_PATH"
     fi
-    trap release_lock EXIT
 }
 
 wait_ready() {
