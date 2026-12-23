@@ -206,6 +206,7 @@ const CLASSIFIED: Record<string, Classification> = {
     // The platform's own bookkeeping.
     JobCursor: { internal: 'A background job’s place in its round of workspaces.' },
     PurgedWorkspace: { internal: 'The platform’s record that a workspace was purged: written after the workspace is gone.' },
+    WorkspaceSlugAlias: { internal: 'The address a workspace had before A-118 (collab-1), which an old link still reaches: routing, not the author’s data.' },
 };
 
 const DELEGATE_OF = (model: string) => model.charAt(0).toLowerCase() + model.slice(1);

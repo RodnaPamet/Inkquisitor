@@ -7,6 +7,7 @@
  * plain client from `runWithoutRls`.
  */
 import type { Prisma, WorkspaceRole } from '@prisma/client';
+import { isNeutralWorkspaceSlug } from '@/lib/workspace/slug-alias';
 
 type Db = Prisma.TransactionClient;
 
@@ -24,23 +25,26 @@ export const MembershipRepository = {
     },
 
     /**
-     * The gate's lookup: the workspace by slug and the user's membership in it. A DELETED workspace (Phase 5.H-a)
-     * is not found: deleting it closes it to every member at once, as a missing one.
+     * The gate's lookup: the workspace by slug (or by its alias, collab-1) and the user's membership in it. A DELETED
+     * workspace (Phase 5.H-a) is not found: deleting it closes it to every member at once, as a missing one.
      */
-    findForGate(db: Db, slug: string, userId: string) {
-        return db.workspace.findFirst({
-            where: { slug, deletedAt: null },
-            select: {
-                id: true,
-                slug: true,
-                name: true,
-                memberships: {
-                    where: { userId },
-                    select: { id: true, role: true, collaboratorKind: true, bookGrants: { select: { bookId: true }, take: MEMBERSHIP_GRANTS_READ_MAX } },
-                    take: 1,
-                },
+    async findForGate(db: Db, slug: string, userId: string) {
+        const select = {
+            id: true,
+            slug: true,
+            name: true,
+            memberships: {
+                where: { userId },
+                select: { id: true, role: true, collaboratorKind: true, bookGrants: { select: { bookId: true }, take: MEMBERSHIP_GRANTS_READ_MAX } },
+                take: 1,
             },
-        });
+        } as const;
+        const bySlug = await db.workspace.findFirst({ where: { slug, deletedAt: null }, select });
+        // collab-1 (A-118): a slug from before A-118 is its workspace's ALIAS, and still reaches it; the row answered
+        // carries the workspace's own (neutral) slug, so every address built from it is the new one. A neutral slug is
+        // never an alias (src/lib/workspace/slug-alias.ts), so it costs no second read.
+        if (bySlug || isNeutralWorkspaceSlug(slug)) return bySlug;
+        return db.workspace.findFirst({ where: { slugAlias: { is: { slug } }, deletedAt: null }, select });
     },
 
     /** The user's LIVE workspaces (a deleted one is left out, 5.H-a), oldest membership first. */

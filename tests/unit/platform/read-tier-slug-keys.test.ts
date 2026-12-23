@@ -80,6 +80,19 @@ describe('a slug the session does not claim is charged to the address’s one bu
     });
 });
 
+describe('a workspace\'s alias from before A-118 (collab-1)', () => {
+    it('is admitted by the gate and keys the workspace\'s own read budget, as its own slug does', async () => {
+        tokenBox.token = { ...MEMBER, memberships: [{ slug: 'workspace-3fa9c1', previousSlug: 'ada-quill-s-workspace', workspaceId: 'ws_1', role: 'OWNER' }] };
+        for (let i = 0; i < API_READ_LIMIT.maxAttempts; i++) {
+            expect((await proxy(req(`/api/w/other-${i}/members`))).status).toBe(403);
+        }
+        expect((await proxy(req('/api/w/other-fresh/members'))).status).toBe(429);
+        // The no-workspace bucket is spent; the alias and the new slug still reach the workspace's own.
+        expect((await proxy(req('/api/w/ada-quill-s-workspace/members'))).status).toBe(200);
+        expect((await proxy(req('/api/w/workspace-3fa9c1/members'))).status).toBe(200);
+    });
+});
+
 describe('the memory store holds at most its bound of windows', () => {
     it('a new key past the bound gives up the window made longest ago, and a window made again moves to the end', () => {
         let now = 0;

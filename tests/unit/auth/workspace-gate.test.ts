@@ -2,7 +2,7 @@
  * The edge workspace gate's pure half: which slugs a path names (in every
  * spelling a route could read) and whether the claims admit them.
  */
-import { MAX_JWT_MEMBERSHIPS, checkWorkspaceAccess, workspaceGateTarget } from '@/lib/auth/workspace-gate';
+import { MAX_JWT_MEMBERSHIPS, checkWorkspaceAccess, claimedSlugs, workspaceGateTarget } from '@/lib/auth/workspace-gate';
 
 describe('workspaceGateTarget', () => {
     it.each([
@@ -59,6 +59,19 @@ describe('checkWorkspaceAccess', () => {
     it('no memberships at all is its own answer', () => {
         expect(checkWorkspaceAccess(['ada'], [])).toBe('no_workspace_access');
         expect(checkWorkspaceAccess(['ada'], undefined)).toBe('no_workspace_access');
+    });
+
+    it('admits a workspace\'s alias from before A-118 as it admits its own slug, and only that claim\'s (collab-1)', () => {
+        const renamed = [{ slug: 'workspace-3fa9c1', previousSlug: 'ada-quill-s-workspace' }, { slug: 'shared' }];
+        expect(checkWorkspaceAccess(['ada-quill-s-workspace'], renamed)).toBe('allow');
+        expect(checkWorkspaceAccess(['workspace-3fa9c1'], renamed)).toBe('allow');
+        // A path naming the alias and a workspace the session does not hold is still refused.
+        expect(checkWorkspaceAccess(['ada-quill-s-workspace', 'other'], renamed)).toBe('cross_workspace');
+        // Another session's alias is not this one's.
+        expect(checkWorkspaceAccess(['ada-quill-s-workspace'], mine)).toBe('cross_workspace');
+        expect(claimedSlugs({ slug: 'workspace-3fa9c1', previousSlug: 'ada-quill-s-workspace' })).toEqual(['workspace-3fa9c1', 'ada-quill-s-workspace']);
+        expect(claimedSlugs({ slug: 'shared' })).toEqual(['shared']);
+        expect(claimedSlugs({ slug: 'shared', previousSlug: '' })).toEqual(['shared']);
     });
 
     it('a capped claim list defers a miss to the server gate, but never the empty slug', () => {

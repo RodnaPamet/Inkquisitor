@@ -3,7 +3,9 @@
  * whether the session's JWT claims a membership in it.
  *
  * `/w/<slug>/…` (pages) and `/api/w/<slug>/…` (API) require `<slug>` to be in
- * the JWT's `memberships[]`. A mismatch sends a page to `/no-workspace` and
+ * the JWT's `memberships[]` — a membership's own slug, or the alias a workspace
+ * provisioned before A-118 still answers to (`previousSlug`, collab-1;
+ * src/lib/workspace/slug-alias.ts). A mismatch sends a page to `/no-workspace` and
  * answers an API request 403; no session at all sends a page to `/login` and
  * answers 401 (`src/proxy.ts`). The claim list is capped at
  * `MAX_JWT_MEMBERSHIPS`; when it was capped (`membershipsTruncated`), a slug
@@ -41,6 +43,12 @@ export const MAX_JWT_MEMBERSHIPS = 50;
 /** One workspace the session belongs to, as the JWT carries it. */
 export interface MembershipClaim {
     slug: string;
+    /**
+     * collab-1 (audit A-118): the name-derived slug the workspace had before it was given a neutral one, which still
+     * reaches it (`WorkspaceSlugAlias`, src/lib/workspace/slug-alias.ts). Absent for every workspace provisioned since.
+     * The gate admits it as it admits `slug`; the server resolves it to the workspace and the layout moves the page on.
+     */
+    previousSlug?: string;
     workspaceId: string;
     role: WorkspaceRole;
 }
@@ -99,15 +107,20 @@ export function workspaceGateTarget(rawPathname: string): WorkspaceGateTarget | 
     return kind ? { kind, slugs: [...slugs] } : null;
 }
 
+/** The slugs one claim answers to: the workspace's own, and its alias from before A-118 while it has one. */
+export function claimedSlugs(claim: Pick<MembershipClaim, 'slug' | 'previousSlug'>): string[] {
+    return typeof claim.previousSlug === 'string' && claim.previousSlug !== '' ? [claim.slug, claim.previousSlug] : [claim.slug];
+}
+
 /** Whether the claims admit every slug the path names. */
 export function checkWorkspaceAccess(
     slugs: readonly string[],
-    memberships: readonly Pick<MembershipClaim, 'slug'>[] | null | undefined,
+    memberships: readonly Pick<MembershipClaim, 'slug' | 'previousSlug'>[] | null | undefined,
     membershipsTruncated = false,
 ): WorkspaceGateResult {
     // A truncated list is never empty, so an empty one means no membership at all.
     if (!memberships || memberships.length === 0) return 'no_workspace_access';
-    const held = new Set(memberships.map((m) => m.slug));
+    const held = new Set(memberships.flatMap(claimedSlugs));
     if (slugs.every((slug) => slug !== '' && held.has(slug))) return 'allow';
     // Not in a capped list: defer to the server gate rather than refuse a member.
     // An empty slug is never deferred: no workspace can be called that.

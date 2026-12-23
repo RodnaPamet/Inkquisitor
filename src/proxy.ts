@@ -79,7 +79,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { getToken } from 'next-auth/jwt';
 import { classifyEdgeRequest, edgePathSpellings, enforceEdgeRateLimit } from '@/lib/rate-limit/edge-tier';
 import { authSecret } from '@/lib/auth/auth-secret';
-import { checkWorkspaceAccess, workspaceGateTarget } from '@/lib/auth/workspace-gate';
+import { checkWorkspaceAccess, claimedSlugs, workspaceGateTarget, type MembershipClaim } from '@/lib/auth/workspace-gate';
 import { ENTRY_HEADER, entryHeaderValue, entryTargetOf, hasEntryMarker, isDocumentRequest, shouldRewriteEntry } from '@/lib/auth/entry-redirect';
 import { CSP_HEADER, CSP_NONCE_HEADER, applySecurityHeaders, buildCspHeader, generateNonce } from '@/lib/security/csp';
 import { env } from '@/env';
@@ -132,11 +132,12 @@ function refuse(kind: 'page' | 'api', status: 401 | 403, req: NextRequest, s: Re
 
 /**
  * Whether a session's membership claim itself names `slug` (A-78): the only slugs that key a read budget of their own,
- * so the tier's keys are bounded by the claim (at most `MAX_JWT_MEMBERSHIPS` a session), whatever the path says.
+ * so the tier's keys are bounded by the claim (at most `MAX_JWT_MEMBERSHIPS` a session, two slugs each: a workspace's
+ * own and its alias from before A-118, collab-1), whatever the path says.
  */
-function claimsSlug(userId: string | null, memberships: readonly { slug: string }[] | null | undefined, slug: string | null): boolean {
+function claimsSlug(userId: string | null, memberships: readonly Pick<MembershipClaim, 'slug' | 'previousSlug'>[] | null | undefined, slug: string | null): boolean {
     if (!userId || slug === null || !Array.isArray(memberships)) return false;
-    return memberships.some((m) => m.slug === slug);
+    return memberships.some((m) => claimedSlugs(m).includes(slug));
 }
 
 async function readToken(req: NextRequest) {

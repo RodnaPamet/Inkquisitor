@@ -81,14 +81,15 @@ function withSuffix(base: string): string {
 }
 
 /**
- * A workspace provisioned from audit A-118 on gets this word and a random suffix as its slug (`workspace-3fa9c1`),
- * NEVER the workspace's name. The name is "<who>'s workspace", from the provider's display name or the address's local
- * part, and a slug is permanent and in every path: the request log's `route`, the span's `http.route`, Sentry's route
- * tag and the return addresses handed to Stripe. The name stays the workspace's display name, which no path carries.
+ * Every workspace's slug is this word and a random suffix (`workspace-3fa9c1`), NEVER the workspace's name (audit
+ * A-118). The name is "<who>'s workspace", from the provider's display name or the address's local part, and a slug is
+ * in every path: the request log's `route`, the span's `http.route`, Sentry's route tag and the return addresses handed
+ * to Stripe. The name stays the workspace's display name, which no path carries.
  *
- * ONLY NEW WORKSPACES: a workspace provisioned before A-118 keeps the slug its name gave it (`slugify(name)`, suffixed
- * when taken: `ada-quill-s-workspace`), and nothing renames one, so its owner's name still reaches those four places.
- * Whether to rename them, and how their old links are then answered, is the owner's decision, not made yet.
+ * WORKSPACES FROM BEFORE A-118 (collab-1): their slug was `slugify(name)` (`ada-quill-s-workspace`). Migration
+ * 20261226050000 renamed each to a neutral slug and kept the old one as its alias, which an old link still reaches
+ * (src/lib/workspace/slug-alias.ts); and the database rewrites a name-derived slug any writer gives it (trigger
+ * `workspace_slug_neutral`), so an older release during the roll, or after a rollback, provisions a neutral one too.
  */
 export const PROVISIONED_SLUG_BASE = 'workspace';
 

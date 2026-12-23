@@ -75,3 +75,24 @@ export function workspaceCtx(account: { userId: string; workspaceId: string; wor
         bookScope: MEMBER_SCOPE,
     };
 }
+
+/**
+ * collab-1 (audit A-118): leave `workspaceId` as provisioning left a workspace before A-118 — its slug built from a name
+ * (`ada-quill-s-workspace`). The database now rewrites any such slug (trigger `workspace_slug_neutral`), so this sets
+ * it with the triggers held off (`session_replication_role = replica`, superuser only), as the rows that migration
+ * 20261226050000 renamed were written. Returns the slug set, unique per call.
+ */
+export async function givePreA118Slug(workspaceId: string, label = 'ada-quill-s-workspace'): Promise<string> {
+    const slug = `${label}-${randomBytes(4).toString('hex')}`;
+    await prisma.$transaction([
+        prisma.$executeRaw`SET LOCAL session_replication_role = replica`,
+        prisma.$executeRaw`UPDATE "Workspace" SET "slug" = ${slug} WHERE "id" = ${workspaceId}`,
+    ]);
+    return slug;
+}
+
+/** The migration's rename of one workspace (`workspace_slug_neutralise`): its new neutral slug, or null when it had one. */
+export async function neutraliseSlug(workspaceId: string): Promise<string | null> {
+    const [row] = await prisma.$queryRaw<Array<{ slug: string | null }>>`SELECT workspace_slug_neutralise(${workspaceId}) AS slug`;
+    return row?.slug ?? null;
+}
