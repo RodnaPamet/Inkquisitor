@@ -167,14 +167,24 @@ export interface WeakPointView {
     id: string;
     position: number;
     kind: WeakPointKind;
+    /** The label, or '' when `seriesSourceWithheld`. */
     title: string;
+    /** The questions, or none when `seriesSourceWithheld`. */
     questions: string[];
     /**
      * A citation's label, or null (the row is gone). `seriesSourceWithheld`: it names a fact or passage of the series
      * library, which the reader does not reach (D46 answer 12), so its words are not shown (the label is null).
      */
     citations: Array<{ type: CitationType; id: string; label: string | null; seriesSourceWithheld?: true }>;
+    /** D14's flags, or none when `seriesSourceWithheld` (they describe the text not shown). */
     flags: string[];
+    /**
+     * D46 answer 12: the weak point cites a fact or passage of the series library and the reader does not reach it. Its
+     * label and questions are the model's, written from a canon that held that fact or passage, so they may restate its
+     * words: `title` is '', `questions` and `flags` empty. The kind and the other citations read as they are. Absent
+     * otherwise.
+     */
+    seriesSourceWithheld?: true;
 }
 
 export interface StressTestView {
@@ -245,6 +255,20 @@ function citationView(c: ShownRef, labels: ReadonlyMap<string, CitationLabel>): 
 }
 
 /**
+ * A weak point as one reader sees it. A label and its questions are model text written from the whole canon, which for
+ * a member's run holds the series sources the book draws on (`readStressCanon`), and the validator holds them to the
+ * canon, never to what they cite: so a weak point citing a series fact or passage may restate it. For a reader kept
+ * from the series library (D46 answer 12), such a weak point is shown to exist and to rest on that library, never its
+ * words (`seriesSourceWithheld`), as the Continuity page shows a series source question (`DecideLaterView`).
+ */
+function weakPointView(p: WeakPointRow, labels: ReadonlyMap<string, CitationLabel>, withholdSeries: boolean): WeakPointView {
+    const citations = refsOf(p).map((c) => citationView(c, labels));
+    const shown = { id: p.id, position: p.position, kind: p.kind as WeakPointKind, citations };
+    if (withholdSeries && citations.some((c) => c.seriesSourceWithheld)) return { ...shown, title: '', questions: [], flags: [], seriesSourceWithheld: true };
+    return { ...shown, title: p.title, questions: decodeWeakPointQuestions(p.questions), flags: p.flags };
+}
+
+/**
  * The elements an interview started from these weak points asks about: each weak point's cited elements and the
  * subjects of its cited facts, in the weak points' order, at most `STRESS_SESSION_ELEMENTS_MAX`, the book's still.
  */
@@ -263,6 +287,7 @@ export async function stressSessionElements(db: PrismaTx, ctx: WorkspaceRequestC
 async function testViews(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, rows: readonly StressTestRow[]): Promise<StressTestView[]> {
     const points = await StressWeakPointRepository.listForTests(db, ctx.workspaceId, rows.map((r) => r.id), WEAK_POINTS_READ_MAX);
     const labels = await citationLabels(db, ctx, bookId, points.flatMap(refsOf));
+    const withholdSeries = withholdsSeriesSources(ctx);
     const out: StressTestView[] = [];
     for (const r of rows) {
         const mine = points.filter((p) => p.stressTestId === r.id);
@@ -277,15 +302,7 @@ async function testViews(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: str
             confirmedWorstMicroUsd: Number(r.confirmedWorstMicroUsd),
             costMicroUsd: Number(r.costMicroUsd),
             coverage: (r.coverage as unknown as StressCoverage | null) ?? null,
-            weakPoints: mine.map((p) => ({
-                id: p.id,
-                position: p.position,
-                kind: p.kind as WeakPointKind,
-                title: p.title,
-                questions: decodeWeakPointQuestions(p.questions),
-                citations: refsOf(p).map((c) => citationView(c, labels)),
-                flags: p.flags,
-            })),
+            weakPoints: mine.map((p) => weakPointView(p, labels, withholdSeries)),
             sessionElementIds: mine.length > 0 ? await stressSessionElements(db, ctx, bookId, mine) : [],
         });
     }

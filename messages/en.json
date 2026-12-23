@@ -2276,6 +2276,7 @@
             "cites": "Rests on:",
             "citationGone": "(no longer in the book)",
             "citationSeriesWithheld": "(from one of the workspace's series sources, which are not shared with you)",
+            "weakPointSeriesWithheld": "A weak point that rests on one of the workspace's series sources. The series library is not shared with you, so its wording is not shown.",
             "flagged": "Possible instruction: this text addresses the product itself. Read it with care.",
             "startSession": "Start a session from these weak points",
             "status": {

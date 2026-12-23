@@ -282,6 +282,36 @@ describe('the Interrogate page: a stress test’s result', () => {
         );
     });
 
+    it('a weak point resting on a series source the reader is not shared shows its kind and citations, never its label or questions (D46 answer 12)', () => {
+        const withheld: StressTestView = {
+            ...DONE,
+            weakPoints: [
+                {
+                    ...DONE.weakPoints[0],
+                    title: '',
+                    questions: [],
+                    flags: [],
+                    citations: [{ type: 'ELEMENT', id: 'e1', label: 'Mara' }, { type: 'FACT', id: 'f1', label: null, seriesSourceWithheld: true }],
+                    seriesSourceWithheld: true,
+                },
+                DONE.weakPoints[1],
+            ],
+        };
+        mount({ stress: stressPage({ tests: [withheld] }) });
+        const [first, second] = screen.getAllByTestId('weak-point');
+        expect(first).toHaveTextContent('Unmotivated turn');
+        expect(within(first).getByTestId('weak-point-series-withheld')).toHaveTextContent(
+            "A weak point that rests on one of the workspace's series sources. The series library is not shared with you, so its wording is not shown.",
+        );
+        expect(within(first).queryByRole('heading')).toBeNull();
+        expect(within(first).queryByRole('list', { name: 'Questions' })).toBeNull();
+        expect(within(first).getByTestId('weak-point-cites')).toHaveTextContent(
+            "Rests on: Element: Mara; Fact: (from one of the workspace's series sources, which are not shared with you)",
+        );
+        expect(within(second).queryByTestId('weak-point-series-withheld')).toBeNull();
+        expect(within(second).getByRole('heading', { name: 'The sealed letter' })).toBeInTheDocument();
+    });
+
     it('offers a session over the weak points, scoped to their elements and the test', () => {
         mount({ stress: stressPage({ tests: [DONE] }) });
         const link = screen.getByRole('link', { name: 'Start a session from these weak points' });

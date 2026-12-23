@@ -492,7 +492,7 @@ describe('the series library (D46 answer 12)', () => {
         }
     }, 60_000);
 
-    it('a stress test\'s citations keep a series fact\'s and passage\'s words from an editor collaborator and a beta reader', async () => {
+    it('a stress test\'s weak point resting on a series fact or passage keeps its words, and theirs, from an editor collaborator and a beta reader', async () => {
         const owner = workspaceCtx(await createAccount());
         const bookId = (await createBook(owner, { title: 'Series stress' })).id;
         const mara = (await createElement(owner, bookId, { kind: 'CHARACTER', name: 'Mara', summary: 'A guild clerk.' })).id;
@@ -513,7 +513,8 @@ describe('the series library (D46 answer 12)', () => {
             const maraTag = /^(E\d+)\./m.exec(blocks.find((b) => b.label === 'elements')!.text)![1];
             return {
                 weakPoints: [
-                    { kind: 'OTHER', title: 'What Mara risks', questions: ['What does Mara stand to lose?'], cites: [tags.seriesFact, tags.seriesPassage, maraTag].filter(Boolean) },
+                    // The model's label and question restate the series fact: the validator holds them to the canon, which holds it.
+                    { kind: 'OTHER', title: 'Mara would leave the guild for good', questions: ['Why does Mara want to leave the guild for good?'], cites: [tags.seriesFact, tags.seriesPassage, maraTag].filter(Boolean) },
                     { kind: 'OTHER', title: 'The road', questions: ['Why must the road open before winter?'], cites: [tags.ownFact, tags.ownPassage].filter(Boolean) },
                 ],
             };
@@ -525,11 +526,15 @@ describe('the series library (D46 answer 12)', () => {
             const page = await getStressTestPage(ctx, bookId, { gate: () => ({ mounted: true as const, recordKind: 'structural' as const }) });
             const test = page.tests[0];
             expect(await getStressTest(ctx, bookId, test.id)).toEqual(test);
-            return { wire: JSON.stringify(page), cites: test.weakPoints.flatMap((w) => w.citations) };
+            return { wire: JSON.stringify(page), cites: test.weakPoints.flatMap((w) => w.citations), points: test.weakPoints.map((w) => ({ kind: w.kind, title: w.title, questions: w.questions, seriesSourceWithheld: w.seriesSourceWithheld })) };
         };
         // A member, and a co-author (who reads the series library), read every citation as it is.
         for (const ctx of [owner, await inviteAndAccept(owner, 'CO_AUTHOR', [bookId])]) {
-            const { cites } = await citationsOf(ctx);
+            const { cites, points } = await citationsOf(ctx);
+            expect(points).toEqual([
+                { kind: 'OTHER', title: 'Mara would leave the guild for good', questions: ['Why does Mara want to leave the guild for good?'], seriesSourceWithheld: undefined },
+                { kind: 'OTHER', title: 'The road', questions: ['Why must the road open before winter?'], seriesSourceWithheld: undefined },
+            ]);
             expect(cites.map((c) => [c.type, c.label, c.seriesSourceWithheld])).toEqual([
                 ['FACT', 'Mara: Mara wants to leave the guild for good.', undefined],
                 ['PASSAGE', 'Chapter Zqxv', undefined],
@@ -539,10 +544,17 @@ describe('the series library (D46 answer 12)', () => {
             ]);
             expect(cites.find((c) => c.type === 'ELEMENT')!.id).toBe(mara);
         }
-        // An editor collaborator and a beta reader see that a series fact and passage are cited, never their words; the
-        // book's own source reads as it is.
+        // An editor collaborator and a beta reader see that a series fact and passage are cited, never their words, nor
+        // the label and questions of the weak point resting on them; the book's own source reads as it is.
         for (const kind of ['EDITOR', 'BETA_READER'] as const) {
-            const { wire, cites } = await citationsOf(await inviteAndAccept(owner, kind, [bookId]));
+            const { wire, cites, points } = await citationsOf(await inviteAndAccept(owner, kind, [bookId]));
+            expect({ kind, points }).toEqual({
+                kind,
+                points: [
+                    { kind: 'OTHER', title: '', questions: [], seriesSourceWithheld: true },
+                    { kind: 'OTHER', title: 'The road', questions: ['Why must the road open before winter?'], seriesSourceWithheld: undefined },
+                ],
+            });
             expect({ kind, cites: cites.map((c) => [c.type, c.label, c.seriesSourceWithheld]) }).toEqual({
                 kind,
                 cites: [
@@ -554,6 +566,7 @@ describe('the series library (D46 answer 12)', () => {
                 ],
             });
             expect(wire).not.toContain('leave the guild');
+            expect(wire).not.toContain('for good');
             expect(wire).not.toContain('Zqxv');
         }
     }, 60_000);
