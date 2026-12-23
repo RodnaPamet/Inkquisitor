@@ -15,8 +15,16 @@
  * union holding it), whatever the value is called and wherever it is: a property access (`r.formData()`,
  * `req?.text()`, `req.clone().json()`, a method taken without its call), a literal element access (`req['body']`), a
  * destructuring (`const { body } = req`, `({ formData }: Request) => …`). A member of the mixin reached on anything
- * that is not a `Response` counts too (a `Body`, a `Pick<Request, 'body'>`), and a computed or rest member of a
- * request (`req[k]`, `const { ...rest } = req`) is reported as one the scan cannot follow. The checker decides every
+ * that is not a `Response` counts too (a `Body`, a `Pick<Request, 'body'>`). A computed key is judged by the member
+ * names its TYPE gives (`const READ = 'arrayBuffer' as const; r[READ]`, `{ [READ]: read } = r`, a union of literals,
+ * a string enum's member), like a literal key; a key the checker cannot narrow to names, and a rest, on a request
+ * (`req[k]` for a `K extends keyof Request`, `const { ...rest } = req`), or such a key on an `any` / `unknown`
+ * receiver, is reported as one the scan cannot follow (repair review of fs, tests-3). A member read BY NAME through a
+ * library function, `Reflect.get(req, 'arrayBuffer')`, `Reflect.getOwnPropertyDescriptor`,
+ * `Object.getOwnPropertyDescriptor(Request.prototype, 'body')`, is judged by its target and key the same way, and
+ * `Object.getOwnPropertyDescriptors` of a request (or a value it could be) as reading every member; such a function
+ * taken as a value (`Reflect.get.call(…)`, `const { getOwnPropertyDescriptor } = Object`) is reported as one the scan
+ * cannot follow. `Request.prototype.arrayBuffer` is a member of a `Request`, read like any other. The checker decides every
  * type, so a handler whose parameter is inferred (`requirePermission('x.y', async (r) => …)`) is read like an
  * annotated one. A `Response`'s body (a fetch's answer, `new Response(bytes).formData()`) and a `Blob`'s or `File`'s
  * own `text()` / `arrayBuffer()` are not reads of a request.
@@ -171,33 +179,135 @@ const undeclared = (type, name) => !checker.getPropertyOfType(judgedType(type), 
 /**
  * A named member of `receiverType` read at `node`: a read when the receiver is a request, the mixin's on a
  * non-response, or the code's own type a request could be passed as; one the scan cannot judge when the receiver's
- * type is untyped or does not declare it, in any file.
+ * type is untyped or does not declare it, in any file. A member read by NAME through a library function
+ * (`reflective`, `Reflect.get(obj, 'body')`) is valid on any object, so there it is one the scan cannot judge when the
+ * receiver is untyped or a type a request could be passed as (`object`, `{}`).
  */
-function namedMember(sf, node, receiverType, name, form) {
+function namedMember(sf, node, receiverType, name, form, reflective = false) {
     if (!BODY_MEMBERS.has(name)) return;
     if (holds(receiverType, requestType) || (isMixinMember(receiverType, name) && !onlyResponses(receiverType)) || structuralMember(receiverType, name)) record(sf, node, name, form);
-    else if (untyped(receiverType) || undeclared(receiverType, name)) record(sf, node, name, 'untyped');
+    else if (untyped(receiverType) || (reflective ? couldBeRequest(receiverType) : undeclared(receiverType, name))) record(sf, node, name, 'untyped');
 }
 
 const literalName = (node) => (node && (ts.isStringLiteralLike(node) || ts.isNumericLiteral(node)) ? node.text : undefined);
+
+/**
+ * The member names a key expression can be (repair review of fs, tests-3): its literal, or the literal TYPE the checker
+ * gives it (`const READ = 'arrayBuffer' as const; r[READ]`, a union of literals, a string enum's member), so a computed
+ * key is judged by what it names, like a literal one. A symbol or a number names no Body member, and `null` is a key the
+ * checker cannot narrow to names: a `string`, a template, a type parameter, `any`.
+ */
+function keyNames(expr) {
+    const literal = literalName(expr);
+    if (literal !== undefined) return [literal];
+    const type = checker.getTypeAtLocation(expr);
+    const names = [];
+    for (const member of type.isUnion() ? type.types : [type]) {
+        if (member.isStringLiteral()) names.push(member.value);
+        else if (!(member.flags & (ts.TypeFlags.ESSymbolLike | ts.TypeFlags.NumberLike | ts.TypeFlags.BigIntLike))) return null;
+    }
+    return names;
+}
+
+/**
+ * A key the checker cannot narrow, on `receiverType`: one the scan cannot follow when the receiver is a request, and
+ * when it is untyped (`any`, `unknown`), since a request may be either (repair review of fs, tests-3); through a
+ * library function, also on a type a request could be passed as.
+ */
+function unnamedKey(sf, node, receiverType, reflective = false) {
+    if (holds(receiverType, requestType)) record(sf, node, '<computed>', 'computed');
+    else if (untyped(receiverType) || (reflective && couldBeRequest(receiverType))) record(sf, node, '<computed>', 'untyped');
+}
+
+/** The members `keyNames` gives `key` on `receiverType`, each judged as a named member; an unnamed key by `unnamedKey`. */
+function keyedMember(sf, node, receiverType, key, form, reflective = false) {
+    const names = keyNames(key);
+    if (names === null) return unnamedKey(sf, node, receiverType, reflective);
+    for (const name of names) {
+        if (!BODY_MEMBERS.has(name)) continue;
+        candidates++;
+        namedMember(sf, node, receiverType, name, form, reflective);
+    }
+}
+
+/**
+ * The library functions that read a property BY NAME (repair review of fs, tests-3): `Reflect.get` and
+ * `Reflect.getOwnPropertyDescriptor` (`Reflect.get(req, 'arrayBuffer').call(req)`), and `Object.getOwnPropertyDescriptor`
+ * (`…(Request.prototype, 'body')?.get?.call(req)`), each judged by its target and its key; and
+ * `Object.getOwnPropertyDescriptors`, which reads every one. Found by the declaration the checker resolves, so an
+ * alias of the namespace or of `Object`, and a call of one held in a binding, are one too; one taken as a value
+ * anywhere but a call's callee (`Reflect.get.call(…)`, `Reflect.apply(Reflect.get, …)`, `const { get } = Reflect`) is
+ * reported as one the scan cannot follow.
+ */
+const REFLECTIVE = new Map([
+    ['Reflect.get', 'keyed'],
+    ['Reflect.getOwnPropertyDescriptor', 'keyed'],
+    ['ObjectConstructor.getOwnPropertyDescriptor', 'keyed'],
+    ['ObjectConstructor.getOwnPropertyDescriptors', 'whole'],
+]);
+function reflectiveOf(symbol) {
+    for (const d of symbol?.declarations ?? []) {
+        if (!program.isSourceFileDefaultLibrary(d.getSourceFile()) || !d.name || !ts.isIdentifier(d.name)) continue;
+        const owner = ts.isModuleBlock(d.parent) ? d.parent.parent : d.parent;
+        const ownerName = owner && (ts.isModuleDeclaration(owner) || ts.isInterfaceDeclaration(owner)) && ts.isIdentifier(owner.name) ? owner.name.text : undefined;
+        const kind = ownerName === undefined ? undefined : REFLECTIVE.get(`${ownerName}.${d.name.text}`);
+        if (kind !== undefined) return kind;
+    }
+    return undefined;
+}
+/** The symbols `node` (a property or element access) can name: the property, or each property its key's names give. */
+function symbolsOf(node) {
+    if (ts.isPropertyAccessExpression(node)) {
+        const symbol = checker.getSymbolAtLocation(node.name);
+        return symbol ? [symbol] : [];
+    }
+    if (!ts.isElementAccessExpression(node)) return [];
+    const type = checker.getApparentType(checker.getNonNullableType(checker.getTypeAtLocation(node.expression)));
+    return (keyNames(node.argumentExpression) ?? []).map((name) => checker.getPropertyOfType(type, name)).filter(Boolean);
+}
+const reflectiveKindOf = (node) => symbolsOf(node).map(reflectiveOf).find((k) => k !== undefined);
+const unparenthesised = (node) => (ts.isParenthesizedExpression(node) ? unparenthesised(node.expression) : node);
+/** Whether `node` is what a call calls (through parentheses): the one place a reflective function is judged by its arguments. */
+const isCallee = (node) => {
+    let n = node;
+    while (ts.isParenthesizedExpression(n.parent)) n = n.parent;
+    return ts.isCallExpression(n.parent) && n.parent.expression === n;
+};
+
+/** A call of a reflective function: its target and key judged as a member access, or every member for the whole-object read. */
+function reflectiveCall(sf, node, kind) {
+    const [target, key] = node.arguments;
+    if (target === undefined || ts.isSpreadElement(target) || (kind === 'keyed' && (key === undefined || ts.isSpreadElement(key)))) {
+        record(sf, node, '<reflective>', 'computed');
+        return;
+    }
+    const targetType = checker.getTypeAtLocation(target);
+    if (kind === 'keyed') return keyedMember(sf, node, targetType, key, 'reflect', true);
+    candidates++;
+    if (holds(targetType, requestType) || [...BODY_MEMBERS].some((m) => isMixinMember(targetType, m) && !onlyResponses(targetType))) record(sf, node, '<computed>', 'reflect');
+    else if (untyped(targetType) || couldBeRequest(targetType)) record(sf, node, '<computed>', 'untyped');
+}
 
 let candidates = 0;
 for (const sf of program.getSourceFiles()) {
     if (!scanned.has(sf.fileName) || sf.isDeclarationFile) continue;
     const visit = (node) => {
+        if (ts.isCallExpression(node)) {
+            // by the callee's symbol, or by the declaration the call resolves to (a reflective function held in a binding: `g(req, 'body')`)
+            const declaration = checker.getResolvedSignature(node)?.declaration;
+            const kind = reflectiveKindOf(unparenthesised(node.expression)) ?? (declaration ? reflectiveOf({ declarations: [declaration] }) : undefined);
+            if (kind !== undefined) reflectiveCall(sf, node, kind);
+        } else if ((ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) && !isCallee(node) && reflectiveKindOf(node) !== undefined) {
+            // a reflective function taken as a value (`const g = Reflect.get`, `Reflect.get.call(…)`, `Reflect.apply(Reflect.get, …)`): its key cannot be followed
+            record(sf, node, '<reflective>', 'computed');
+        }
         if (ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.name)) {
             if (BODY_MEMBERS.has(node.name.text)) {
                 candidates++;
                 namedMember(sf, node, checker.getTypeAtLocation(node.expression), node.name.text, 'member');
             }
         } else if (ts.isElementAccessExpression(node)) {
-            const name = literalName(node.argumentExpression);
-            if (name !== undefined) {
-                if (BODY_MEMBERS.has(name)) {
-                    candidates++;
-                    namedMember(sf, node, checker.getTypeAtLocation(node.expression), name, 'element');
-                }
-            } else if (holds(checker.getTypeAtLocation(node.expression), requestType)) record(sf, node, '<computed>', 'computed');
+            keyedMember(sf, node, checker.getTypeAtLocation(node.expression), node.argumentExpression, 'element');
         } else if (ts.isObjectBindingPattern(node)) {
             const patternType = checker.getTypeAtLocation(node);
             for (const element of node.elements) {
@@ -206,15 +316,15 @@ for (const sf of program.getSourceFiles()) {
                     continue;
                 }
                 const key = element.propertyName ?? element.name;
-                const name = ts.isIdentifier(key) || ts.isPrivateIdentifier(key) ? key.text : ts.isComputedPropertyName(key) ? literalName(key.expression) : literalName(key);
-                if (name === undefined) {
-                    if (holds(patternType, requestType)) record(sf, element, '<computed>', 'computed');
-                    continue;
-                }
-                if (BODY_MEMBERS.has(name)) {
-                    candidates++;
-                    namedMember(sf, element, patternType, name, 'destructured');
-                }
+                if (ts.isIdentifier(key) || ts.isPrivateIdentifier(key)) {
+                    if (BODY_MEMBERS.has(key.text)) {
+                        candidates++;
+                        namedMember(sf, element, patternType, key.text, 'destructured');
+                    }
+                    // a reflective function taken out of `Reflect` or `Object` by destructuring is taken as a value too
+                    const property = checker.getPropertyOfType(checker.getApparentType(patternType), key.text);
+                    if (property && reflectiveOf(property) !== undefined) record(sf, element, '<reflective>', 'computed');
+                } else keyedMember(sf, element, patternType, ts.isComputedPropertyName(key) ? key.expression : key, 'destructured');
             }
         }
         ts.forEachChild(node, visit);

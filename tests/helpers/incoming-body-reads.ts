@@ -1,6 +1,6 @@
 /**
- * Every read of an incoming request's body under src/ (the review of owner decision 10), and the one file that may
- * make one.
+ * Every read of an incoming request's body in the app's code, src/ and every module it imports (the review of owner
+ * decision 10), and the one file that may make one.
  *
  * A request's body is read in ONE place, `readBoundedBytes` (src/lib/http/bounded-body.ts): every route reads JSON
  * with `readJsonBody`, anything else with `readBoundedBytes(req, BOUND)`, and a file to be read through
@@ -9,14 +9,19 @@
  * other way — `req.formData()`, `r.arrayBuffer()`, `req.body`, in a route or in a helper it calls, whatever the
  * request is called and whatever type the helper gives it (its own `{ arrayBuffer(): … }` included, final review,
  * tests-3; an `any` reached without writing one, a JavaScript identity helper's return or a `JSON.parse` holder, fs
- * review, tests-3), in a TypeScript or a JavaScript file — would be a body of no known bound, behind the proxy's copy unless somebody remembered to list
- * its route, and the copy cuts it at 3 MiB (`arrayBuffer()` then reads the cut copy as if it were whole). So every such
- * read anywhere under src/ but the reader itself is refused, by the TypeScript checker over the real program
- * (incoming-body-scan.mjs says what counts as a read), with no allowlist.
+ * review, tests-3; a computed key whose type names the member, on any receiver, and a member read by name through
+ * `Reflect.get` or a property descriptor, repair review of fs, tests-3), in a TypeScript or a JavaScript file — would
+ * be a body of no known bound, behind the proxy's copy unless somebody remembered to list its route, and the copy
+ * cuts it at 3 MiB (`arrayBuffer()` then reads the cut copy as if it were whole). So every read in the forms
+ * incoming-body-scan.mjs lists, anywhere in src/ or a module it imports but the reader itself, is refused, by the
+ * TypeScript checker over the real program, with no allowlist; a form it does not list is a gap to close in the scan,
+ * never a covered case.
  */
 import { spawnSync } from 'node:child_process';
+import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { REPO_ROOT, repoRelativeFiles } from './repo-files';
+import { reachFrom } from './client-import-graph';
+import { codeModuleFiles, isCodeModule, REPO_ROOT, repoRelative } from './repo-files';
 
 /** The one file that reads a request's body itself. */
 export const BODY_READER_FILE = 'src/lib/http/bounded-body.ts';
@@ -24,10 +29,14 @@ export const BODY_READER_FILE = 'src/lib/http/bounded-body.ts';
 export interface IncomingBodyRead {
     file: string;
     line: number;
-    /** The Body member read (`formData`, `body`, …), or `<computed>` / `<rest>` for one the scan cannot name. */
+    /** The Body member read (`formData`, `body`, …), or `<computed>` / `<rest>` / `<reflective>` for one the scan cannot name. */
     member: string;
-    /** `untyped`: a Body member on an `any` or `unknown` receiver, or one that does not declare it, in any file: which the scan cannot judge. */
-    form: 'member' | 'element' | 'destructured' | 'computed' | 'untyped';
+    /**
+     * `reflect`: read by name through `Reflect.get`, `Reflect.getOwnPropertyDescriptor` or `Object.getOwnPropertyDescriptor(s)`.
+     * `untyped`: a Body member on an `any` or `unknown` receiver, or one that does not declare it, in any file, or any key
+     * the checker cannot narrow on an untyped receiver: which the scan cannot judge.
+     */
+    form: 'member' | 'element' | 'destructured' | 'computed' | 'reflect' | 'untyped';
     /** The source of the read, one line, cut at 100 characters. */
     text: string;
 }
@@ -42,12 +51,21 @@ export interface IncomingBodyScan {
     virtualDiagnostics: string[];
 }
 
+/** The scan's population, as repository paths: every code module under src/ (git's population) and every code module they import, in any tree. */
+export function bodyScanFiles(): string[] {
+    const underSrc = codeModuleFiles().filter((f) => repoRelative(f).startsWith('src/'));
+    const reached = [...reachFrom(underSrc).reached.keys()].filter((f) => isCodeModule(f) && fs.existsSync(f));
+    return [...new Set([...underSrc, ...reached].map(repoRelative))].sort();
+}
+
 /**
- * The reads in every source file under src/ (git's population), and in `virtualFiles` (repository path → source),
- * which are compiled in the same program, as if they were in the tree. Run in a child process (incoming-body-scan.mjs).
+ * The reads in every code module under src/ (git's population) and every code module they import, in whatever tree
+ * (packages/ui/src/, scripts/, a root module: the bundlers follow a relative import anywhere, repair review of fs), and
+ * in `virtualFiles` (repository path → source), which are compiled in the same program, as if they were in the tree.
+ * Run in a child process (incoming-body-scan.mjs).
  */
 export function incomingBodyReads(virtualFiles: Readonly<Record<string, string>> = {}): IncomingBodyScan {
-    const files = repoRelativeFiles().filter((f) => f.startsWith('src/') && /\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$/.test(f));
+    const files = bodyScanFiles();
     const run = spawnSync(process.execPath, [path.join(__dirname, 'incoming-body-scan.mjs')], {
         cwd: REPO_ROOT,
         input: JSON.stringify({ root: REPO_ROOT, files, virtualFiles }),

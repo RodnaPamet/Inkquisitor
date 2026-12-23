@@ -9,12 +9,15 @@
  * named `crossOrigin` missed every spelling that built the key or the options (`{ [`cross${'Origin'}`]: 'allow' }`,
  * `JSON.parse('{"crossOrigin":"allow"}')`), and both turned the check off with tsc and ESLint clean. Now no string
  * equals it, so a module can hold it only by importing it from the module that makes it, and this guard censuses
- * exactly those modules: every module under src/ whose bundled specifiers (`bundledSpecifiers`, resolved with
- * `resolveSpecifier`, the bundlers' own spellings: `@/`, relative, an output extension, a bare `src/…`) name that
- * module counts, unless every one of its references there is a named import or re-export of OTHER names. A namespace
- * import, an `export *`, a `require()` or an `import()` counts, since the symbol is a member of what it gets. Each
- * holder's own uses are held too, so a listed module cannot hand the symbol on: a route passes it only as the value of a
- * `crossOrigin` property, the wrapper only compares it (or names its type), and no holder re-exports it.
+ * exactly those modules: every code module git lists outside tests/, in EVERY tree (src/, scripts/, packages/, the
+ * root's configurations: tsc includes them and the bundlers follow a relative import anywhere, repair review of fs),
+ * whose bundled specifiers (`bundledSpecifiers`, resolved with `resolveSpecifier`, the bundlers' own spellings: `@/`,
+ * relative, an output extension, a bare `src/…`) name that module counts, unless every one of its references there is
+ * a named import or re-export of OTHER names. A namespace import, an `export *`, a `require()` or an `import()`
+ * counts, since the symbol is a member of what it gets. Each holder's own uses are held too, so a listed module cannot
+ * hand the symbol on: a route passes it only as the value of a `crossOrigin` property of the object literal that is
+ * `withApiErrorHandling`'s second argument, or of a module-level, unexported `const` used only as such an argument or
+ * spread into one (`routeRole`); the wrapper only compares it (or names its type); and no holder re-exports it.
  */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -23,7 +26,7 @@ import ts from 'typescript';
 import { withApiErrorHandling, type ApiWrapperOptions } from '@/lib/errors/api';
 import { CROSS_ORIGIN_REFUSED } from '@/lib/security/same-origin';
 import { bundledSpecifiers, resolveSpecifier } from '../helpers/client-import-graph';
-import { REPO_ROOT, repoRelativeFiles } from '../helpers/repo-files';
+import { codeModuleFiles, REPO_ROOT, repoRelative } from '../helpers/repo-files';
 
 /** The module that makes the exemption, its export's name, and the one module that reads it. */
 const DEFINER = 'src/lib/security/same-origin.ts';
@@ -37,8 +40,6 @@ const EXEMPT: Readonly<Record<string, string>> = {
     'src/app/api/email/unsubscribe/route.ts':
         "RFC 8058's one-click unsubscribe, POSTed by the mail client wherever the mail is read: the signed token is the only authority, and it can only turn one category off.",
 };
-
-const SOURCE = /\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
 
 function sourceFileOf(file: string, source: string): ts.SourceFile {
     const kind = /\.tsx$/.test(file) ? ts.ScriptKind.TSX : /\.jsx$/.test(file) ? ts.ScriptKind.JSX : /\.[cm]?js$/.test(file) ? ts.ScriptKind.JS : ts.ScriptKind.TS;
@@ -96,14 +97,95 @@ function holdingOf(file: string, source: string): Holding {
     return { holds: references > clean, symbols, namespaces, reexports };
 }
 
-/** Whether `node` is the initializer of a property named `crossOrigin` (a key spelt as an identifier or a literal). */
-function isCrossOriginValue(node: ts.Node): boolean {
-    const parent = node.parent;
-    if (ts.isPropertyAssignment(parent) && parent.initializer === node) {
-        const key = parent.name;
-        return (ts.isIdentifier(key) || ts.isStringLiteral(key)) && key.text === 'crossOrigin';
+/** `node` through the wrappers that leave its value as it is: parentheses, `as`, `satisfies`, a type assertion, a non-null `!`. */
+function outermost(node: ts.Node): ts.Node {
+    let n = node;
+    while (
+        ts.isParenthesizedExpression(n.parent) ||
+        ts.isAsExpression(n.parent) ||
+        ts.isSatisfiesExpression(n.parent) ||
+        ts.isTypeAssertionExpression(n.parent) ||
+        ts.isNonNullExpression(n.parent)
+    )
+        n = n.parent;
+    return n;
+}
+
+/** The local names `withApiErrorHandling` is imported as from the wrapper's module (by any spelling of it), in `sf`. */
+function wrapperNames(sf: ts.SourceFile, file: string): Set<string> {
+    const names = new Set<string>();
+    const reader = path.join(REPO_ROOT, READER);
+    for (const statement of sf.statements) {
+        if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier) || statement.importClause?.isTypeOnly) continue;
+        if (resolveSpecifier(statement.moduleSpecifier.text, path.join(REPO_ROOT, file)) !== reader) continue;
+        const bindings = statement.importClause?.namedBindings;
+        if (bindings && ts.isNamedImports(bindings)) for (const e of bindings.elements) if (!e.isTypeOnly && nameOf(e.propertyName ?? e.name) === 'withApiErrorHandling') names.add(e.name.text);
     }
-    return ts.isShorthandPropertyAssignment(parent) && parent.name === node && parent.name.text === 'crossOrigin';
+    return names;
+}
+
+/**
+ * Whether a route's use of the symbol is the one its role allows (repair review of fs, tests-4): the value of a
+ * `crossOrigin` property (a key spelt as an identifier or a literal, or the shorthand of a local named `crossOrigin`)
+ * of an object literal that is the SECOND ARGUMENT of `withApiErrorHandling` as the route imports it; or of a
+ * module-level, unexported `const` whose every use is such an argument or a spread into one
+ * (`{ ...NEXTAUTH_OPTIONS, rateLimit: … }`). Anywhere else the object could carry the symbol to a module the census
+ * does not list: measured, `Object.assign(globalThis, { plantedOptions: { crossOrigin: CROSS_ORIGIN_ALLOWED } })` in a
+ * listed route handed it to an unlisted one that read `globalThis.plantedOptions`, and the guard stayed green.
+ */
+function routeRole(file: string): (node: ts.Node) => boolean {
+    const wrappersOf = new WeakMap<ts.SourceFile, Set<string>>();
+    const wrappersIn = (sf: ts.SourceFile): Set<string> => {
+        let names = wrappersOf.get(sf);
+        if (!names) wrappersOf.set(sf, (names = wrapperNames(sf, file)));
+        return names;
+    };
+    /** Whether `node` (unwrapped) is the second argument of a call of the wrapper. */
+    const isWrapperOptions = (node: ts.Node): boolean => {
+        const wrappers = wrappersIn(node.getSourceFile());
+        const outer = outermost(node);
+        const call = outer.parent;
+        if (!ts.isCallExpression(call) || call.arguments[1] !== outer) return false;
+        let callee: ts.Expression = call.expression;
+        while (ts.isParenthesizedExpression(callee)) callee = callee.expression;
+        return ts.isIdentifier(callee) && wrappers.has(callee.text);
+    };
+    /** Whether every use of the module-level `const` `name` (declared at `declaration`) is the wrapper's options or a spread into them. */
+    const usedOnlyAsOptions = (name: string, declaration: ts.Identifier): boolean => {
+        let uses = 0;
+        let fine = true;
+        const sf = declaration.getSourceFile();
+        const visit = (n: ts.Node): void => {
+            if (ts.isIdentifier(n) && n.text === name && n !== declaration) {
+                const parent = n.parent;
+                const notAReference = (ts.isPropertyAccessExpression(parent) && parent.name === n) || (ts.isPropertyAssignment(parent) && parent.name === n) || ts.isImportSpecifier(parent);
+                if (!notAReference) {
+                    uses++;
+                    const spread = outermost(n).parent;
+                    if (!(isWrapperOptions(n) || (ts.isSpreadAssignment(spread) && ts.isObjectLiteralExpression(spread.parent) && isWrapperOptions(spread.parent)))) fine = false;
+                }
+            }
+            ts.forEachChild(n, visit);
+        };
+        visit(sf);
+        return fine && uses > 0;
+    };
+    return (node: ts.Node): boolean => {
+        const parent = node.parent;
+        const named =
+            (ts.isPropertyAssignment(parent) && parent.initializer === node && (ts.isIdentifier(parent.name) || ts.isStringLiteral(parent.name)) && parent.name.text === 'crossOrigin') ||
+            (ts.isShorthandPropertyAssignment(parent) && parent.name === node && parent.name.text === 'crossOrigin');
+        if (!named || !ts.isObjectLiteralExpression(parent.parent)) return false;
+        const object = parent.parent;
+        if (isWrapperOptions(object)) return true;
+        const declaration = outermost(object).parent;
+        if (!ts.isVariableDeclaration(declaration) || !ts.isIdentifier(declaration.name) || declaration.initializer !== outermost(object)) return false;
+        const list = declaration.parent;
+        const statement = list.parent;
+        const exported = ts.isVariableStatement(statement) && (statement.modifiers ?? []).some((m) => m.kind === ts.SyntaxKind.ExportKeyword);
+        const moduleLevelConst = ts.isVariableDeclarationList(list) && (list.flags & ts.NodeFlags.Const) !== 0 && ts.isVariableStatement(statement) && ts.isSourceFile(statement.parent) && !exported;
+        return moduleLevelConst && usedOnlyAsOptions(declaration.name.text, declaration.name);
+    };
 }
 
 /** Whether `node` is compared (`===`, `!==`) or named in a type (`typeof X`): the only uses the wrapper makes. */
@@ -143,8 +225,20 @@ function usesNotAllowed(file: string, source: string, holding: Holding, allowed:
 
 const read = (file: string): string => fs.readFileSync(path.join(REPO_ROOT, file), 'utf8');
 
-it('only the listed routes, and the wrapper that reads it, hold the exemption', () => {
-    const files = repoRelativeFiles().filter((rel) => rel.startsWith('src/') && SOURCE.test(rel) && rel !== DEFINER);
+/**
+ * The census's population: every code module git lists outside tests/, in every tree and of every code extension
+ * (`codeModuleFiles`), the defining module aside. tsc includes scripts/ and the bundlers follow a relative import into
+ * any tree (repair review of fs, tests-4: `scripts/zz-allow.ts` re-exporting the symbol, imported by an unlisted route
+ * as `../../../../../../scripts/zz-allow`, type-checked and turned the check off while a census of src/ stayed green).
+ */
+const censusFiles = (): string[] => codeModuleFiles({ tests: false }).map(repoRelative).filter((rel) => rel !== DEFINER);
+
+it('only the listed routes, and the wrapper that reads it, hold the exemption, in every tree', () => {
+    const files = censusFiles();
+    // zero is never complete: the census reaches beyond src/ (scripts/, packages/ui/src/, the root's configurations)
+    expect(files.filter((f) => f.startsWith('scripts/')).length).toBeGreaterThan(10);
+    expect(files.filter((f) => f.startsWith('packages/')).length).toBeGreaterThan(10);
+    expect(files).toContain('next.config.mjs');
     const holders = files.filter((rel) => holdingOf(rel, read(rel)).holds).sort();
     expect(holders).toEqual([...Object.keys(EXEMPT), READER].sort());
 });
@@ -154,7 +248,7 @@ it('each holder uses the exemption only as its role allows, and none hands it on
         const source = read(file);
         const holding = holdingOf(file, source);
         expect([file, holding.symbols.length + holding.namespaces.length > 0]).toEqual([file, true]);
-        expect([file, usesNotAllowed(file, source, holding, isCrossOriginValue)]).toEqual([file, []]);
+        expect([file, usesNotAllowed(file, source, holding, routeRole(file))]).toEqual([file, []]);
     }
     const reader = read(READER);
     const holding = holdingOf(READER, reader);
@@ -179,6 +273,9 @@ it('counts every way a module can reach the exemption, by every spelling of the 
         ['a re-export of everything', 'src/lib/http/planted-reexport.ts', "export * from '@/lib/security/same-origin';\n"],
         ['a named re-export', 'src/lib/http/planted-reexport.ts', "export { CROSS_ORIGIN_ALLOWED as ALLOW } from '@/lib/security/same-origin';\n"],
         ['a JavaScript module', 'src/lib/http/planted-allow.js', "import { CROSS_ORIGIN_ALLOWED } from '@/lib/security/same-origin';\nexport const OPTIONS = { crossOrigin: CROSS_ORIGIN_ALLOWED };\n"],
+        // the repair review's plant: a scripts/ module re-exporting it, which an unlisted route then imported relatively
+        ['a re-export from scripts/', 'scripts/zz-allow.ts', "export { CROSS_ORIGIN_ALLOWED as PLANTED_ALLOW } from '../src/lib/security/same-origin';\n"],
+        ['a root configuration', 'zz.config.mjs', "import { CROSS_ORIGIN_ALLOWED } from './src/lib/security/same-origin';\nexport default CROSS_ORIGIN_ALLOWED;\n"],
     ];
     for (const [what, file, source] of held) expect([what, holdingOf(file, source).holds]).toEqual([what, true]);
     const notHeld: ReadonlyArray<readonly [string, string, string]> = [
@@ -199,13 +296,30 @@ it('holds a listed route to its role: the symbol passed on, read or re-exported 
         ['stored and exported', route(`export const ALLOW = CROSS_ORIGIN_ALLOWED;\n`)],
         ['its description read', route(`export const name = CROSS_ORIGIN_ALLOWED.description;\n`)],
         ['re-exported', route(`export { CROSS_ORIGIN_ALLOWED as ALLOW } from '@/lib/security/same-origin';\n`)],
+        // the repair review's plant, measured: an unlisted route read `globalThis.plantedOptions` and its check was off
+        ['handed on in an object put on globalThis', route(`export const POST = withApiErrorHandling(${body}, { crossOrigin: CROSS_ORIGIN_ALLOWED });\nObject.assign(globalThis, { plantedOptions: { crossOrigin: CROSS_ORIGIN_ALLOWED } });\n`)],
+        ['an options object passed to another function', route(`const keep = (o: object) => o;\nexport const OPTIONS = keep({ crossOrigin: CROSS_ORIGIN_ALLOWED });\n`)],
+        ['the wrapper’s first argument', route(`export const POST = withApiErrorHandling({ crossOrigin: CROSS_ORIGIN_ALLOWED } as never);\n`)],
+        ['an exported options const', route(`export const OPTIONS = { crossOrigin: CROSS_ORIGIN_ALLOWED } as const;\nexport const POST = withApiErrorHandling(${body}, OPTIONS);\n`)],
+        ['an options const used once elsewhere', route(`const OPTIONS = { crossOrigin: CROSS_ORIGIN_ALLOWED } as const;\nexport const POST = withApiErrorHandling(${body}, OPTIONS);\nexport const leak = [OPTIONS];\n`)],
+        ['an options const handed on in a shorthand', route(`const OPTIONS = { crossOrigin: CROSS_ORIGIN_ALLOWED } as const;\nexport const POST = withApiErrorHandling(${body}, OPTIONS);\nObject.assign(globalThis, { OPTIONS });\n`)],
+        ['an options let', route(`let OPTIONS = { crossOrigin: CROSS_ORIGIN_ALLOWED };\nexport const POST = withApiErrorHandling(${body}, OPTIONS);\n`)],
+        ['an options const inside a function', route(`export function make() {\n    const OPTIONS = { crossOrigin: CROSS_ORIGIN_ALLOWED } as const;\n    return withApiErrorHandling(${body}, OPTIONS);\n}\n`)],
+        ['an unused options const', route(`const OPTIONS = { crossOrigin: CROSS_ORIGIN_ALLOWED } as const;\n`)],
+        ['the wrapper taken under another name', route(`const wrap = withApiErrorHandling;\nexport const POST = wrap(${body}, { crossOrigin: CROSS_ORIGIN_ALLOWED });\n`)],
     ];
     for (const [what, source] of refused) {
         const holding = holdingOf(ROUTE, source);
-        expect([what, usesNotAllowed(ROUTE, source, holding, isCrossOriginValue).length > 0]).toEqual([what, true]);
+        expect([what, usesNotAllowed(ROUTE, source, holding, routeRole(ROUTE)).length > 0]).toEqual([what, true]);
     }
-    const allowed = route(`const OPTIONS = { crossOrigin: CROSS_ORIGIN_ALLOWED } as const;\nexport const POST = withApiErrorHandling(${body}, { ...OPTIONS, rateLimit: false });\n`);
-    expect(usesNotAllowed(ROUTE, allowed, holdingOf(ROUTE, allowed), isCrossOriginValue)).toEqual([]);
+    // the shapes the listed routes use: the options literal, a module const passed or spread, the wrapper typed or aliased on import
+    const allowed: readonly string[] = [
+        route(`export const POST = withApiErrorHandling(${body}, { rateLimit: false, crossOrigin: CROSS_ORIGIN_ALLOWED });\n`),
+        route(`const OPTIONS = { crossOrigin: CROSS_ORIGIN_ALLOWED } as const;\nexport const POST = withApiErrorHandling(${body}, { ...OPTIONS, rateLimit: false });\n`),
+        route(`const OPTIONS = { crossOrigin: CROSS_ORIGIN_ALLOWED } as const;\nexport const GET = withApiErrorHandling<never>(${body}, OPTIONS);\nexport const POST = withApiErrorHandling(${body}, (OPTIONS));\n`),
+        `import { NextResponse } from 'next/server';\nimport { withApiErrorHandling as wrap } from '../../../../../lib/errors/api';\nimport { CROSS_ORIGIN_ALLOWED as crossOrigin } from '@/lib/security/same-origin';\nexport const POST = wrap(${body}, { crossOrigin });\n`,
+    ];
+    for (const source of allowed) expect([source, usesNotAllowed(ROUTE, source, holdingOf(ROUTE, source), routeRole(ROUTE))]).toEqual([source, []]);
 });
 
 it('turns nothing off for the review’s spelt options: a key built from a template, a JSON.parse result (fs review, tests-4)', async () => {

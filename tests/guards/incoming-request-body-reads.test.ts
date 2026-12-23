@@ -12,11 +12,13 @@
  * The planted cases are the review's own (a helper reading multipart for a route that calls only the helper, and a
  * route whose request is `r`; and, in the final review, a helper taking the request through a type of its own or a
  * type parameter bounded by one, and a JavaScript helper, untyped, typed `object` or defaulted to `{}`; in the fs
- * review, a JavaScript identity helper whose return a TypeScript route reads, and a `JSON.parse` holder), and the other
+ * review, a JavaScript identity helper whose return a TypeScript route reads, and a `JSON.parse` holder; in its repair
+ * review, a computed key on an `any` holder, in an access and in a destructuring, `Reflect.get` and a property
+ * descriptor of `Request.prototype`), and the other
  * ways to reach a request's body; they are compiled in the same program as the tree,
  * so what the scan makes of them is what it would make of them committed.
  */
-import { BODY_READER_FILE, incomingBodyReadProblems, incomingBodyReads, type IncomingBodyScan } from '../helpers/incoming-body-reads';
+import { BODY_READER_FILE, bodyScanFiles, incomingBodyReadProblems, incomingBodyReads, type IncomingBodyScan } from '../helpers/incoming-body-reads';
 import { repoRelativeFiles } from '../helpers/repo-files';
 
 const ROUTE_HEAD = `import { NextResponse } from 'next/server';
@@ -49,6 +51,18 @@ const JS_HELPER = 'src/lib/bible/planted-read-upload.js';
 const LAUNDER_HELPER = 'src/lib/http/planted-same.js';
 const LAUNDER_ROUTE = 'src/app/api/w/[workspaceSlug]/planted-laundered/route.ts';
 const HOLDER = 'src/lib/bible/planted-read-holder.ts';
+/**
+ * Repair review of fs, tests-3: a computed key on an `any` receiver (a key whose TYPE names the member, in an element
+ * access and in a destructuring), and a member read by name through a library function on a typed `NextRequest`:
+ * `Reflect.get` and `Object.getOwnPropertyDescriptor(Request.prototype, …)`. Each was clean under tsc and ESLint and
+ * reported by no rule of the scan.
+ */
+const COMPUTED_HOLDER_ROUTE = 'src/app/api/w/[workspaceSlug]/planted-computed-holder/route.ts';
+const COMPUTED_BINDING_ROUTE = 'src/app/api/w/[workspaceSlug]/planted-computed-binding/route.ts';
+const REFLECT_GET_ROUTE = 'src/app/api/w/[workspaceSlug]/planted-reflect-get/route.ts';
+const DESCRIPTOR_ROUTE = 'src/app/api/w/[workspaceSlug]/planted-descriptor/route.ts';
+/** The other ways a key or a library function reaches a member, and what is not one. */
+const KEYED = 'src/lib/bible/planted-read-keyed.ts';
 
 const PLANTS: Record<string, string> = {
     [HELPER]: `export async function readArchiveForm(req: Request): Promise<Uint8Array> {
@@ -90,6 +104,7 @@ export const viaTypeParameter = <T extends Request>(req: T) => req.body;
 export const viaUnion = (req: Request | URL | null) => (req instanceof Request ? req.body : null);
 export const viaPickedView = (view: Pick<Request, 'json'>) => view.json();
 export const viaComputed = (req: Request, key: 'url' | 'body') => req[key];
+export const viaGenericKey = <K extends keyof Request>(req: Request, key: K) => req[key];
 export function viaDestructuring(req: Request) {
     const { body } = req;
     return body;
@@ -176,6 +191,59 @@ export const POST = withApiErrorHandling(async (req) => {
 // a Response's and a File's own body members are still judged by their type, an any beside them or not
 export const notThroughAny = async (res: Response, file: File, s: string) => [await res.json(), await file.text(), JSON.parse(s).headers];
 `,
+    [COMPUTED_HOLDER_ROUTE]: `import { withApiErrorHandling } from '@/lib/errors/api';
+
+const READ = 'arrayBuffer' as const;
+
+export const POST = withApiErrorHandling(async (req) => {
+    const holder = JSON.parse('{}');
+    holder.req = req;
+    return new Response(await holder.req[READ]());
+});
+`,
+    [COMPUTED_BINDING_ROUTE]: `import { withApiErrorHandling } from '@/lib/errors/api';
+
+const READ = 'arrayBuffer' as const;
+
+export const POST = withApiErrorHandling(async (req) => {
+    const holder = JSON.parse('{}');
+    holder.req = req;
+    const { [READ]: read } = holder.req;
+    return new Response(await read.call(req));
+});
+`,
+    [REFLECT_GET_ROUTE]: `import type { NextRequest } from 'next/server';
+import { withApiErrorHandling } from '@/lib/errors/api';
+
+export const POST = withApiErrorHandling(async (req: NextRequest) => new Response(await Reflect.get(req, 'arrayBuffer').call(req)));
+`,
+    [DESCRIPTOR_ROUTE]: `import type { NextRequest } from 'next/server';
+import { withApiErrorHandling } from '@/lib/errors/api';
+
+export const POST = withApiErrorHandling(async (req: NextRequest) => new Response(Object.getOwnPropertyDescriptor(Request.prototype, 'body')?.get?.call(req)));
+`,
+    [KEYED]: `type Member = 'json' | 'url';
+enum Read {
+    Form = 'formData',
+}
+export const viaLiteralUnion = (req: Request, key: Member) => req[key];
+export const viaEnumMember = (req: Request) => req[Read.Form];
+export const viaAnyString = (holder: { req: any }, key: string) => holder.req[key];
+export const viaReflectUnknown = (value: unknown) => Reflect.get(value as object, 'text');
+export const viaReflectKey = (req: Request, key: string) => Reflect.get(req, key);
+export const viaDescriptors = (req: Request) => Object.getOwnPropertyDescriptors(Object.getPrototypeOf(req));
+export const viaPrototype = (req: Request) => Reflect.apply(Request.prototype.arrayBuffer, req, []);
+export const viaReflectTaken = (req: Request) => Reflect.get.call(null, req, 'json');
+const { getOwnPropertyDescriptor } = Object;
+export const viaDestructuredReflect = (req: Request) => getOwnPropertyDescriptor(req, 'body');
+
+// what a key or a library function reads that is no Body member, or not a request's
+export const notABodyKey = (req: Request) => [req[Read.Form === 'formData' ? 'url' : 'method'], Reflect.get(req, 'headers')];
+export const numberAndSymbol = (list: any, i: number) => [list[i], list[Symbol.iterator]];
+export const aResponse = (res: Response) => Reflect.get(res, 'json');
+export const aRecord = (config: { text: string }) => Reflect.get(config, 'text');
+export const ownKeys = (req: Request) => Reflect.ownKeys(req);
+`,
 };
 
 const lineOf = (file: string, needle: string): number => {
@@ -207,6 +275,14 @@ describe('a request’s body is read by readBoundedBytes alone (the review of ow
         expect(incomingBodyReadProblems(tree())).toEqual([]);
     });
 
+    it('scans every module src/ imports, in whatever tree, not src/ alone (repair review of fs)', () => {
+        const population = bodyScanFiles();
+        // packages/ui/src/ is imported by src/ through `@inkquisitor/ui/`; a relative import into scripts/ or a root module would be too
+        expect(population.filter((f) => f.startsWith('packages/ui/src/')).length).toBeGreaterThan(10);
+        expect(population).toContain(BODY_READER_FILE);
+        expect(scan.files).toBeGreaterThanOrEqual(population.length);
+    });
+
     it('finds a helper’s multipart read for a route that calls only the helper, and a route whose request is called r', () => {
         // Each plant is code that compiles in the tree, as the review's did.
         expect(scan.virtualDiagnostics).toEqual([]);
@@ -229,7 +305,9 @@ describe('a request’s body is read by readBoundedBytes alone (the review of ow
             [at('viaTypeParameter'), 'body', 'member'],
             [at('viaUnion'), 'body', 'member'],
             [at('viaPickedView'), 'json', 'member'],
-            [at('viaComputed'), '<computed>', 'computed'],
+            // a key whose type is a union of literals is judged by the members it names; one the checker cannot narrow is reported
+            [at('viaComputed'), 'body', 'element'],
+            [at('viaGenericKey'), '<computed>', 'computed'],
             [at('const { body } = req'), 'body', 'destructured'],
             [at('viaParameterPattern'), 'formData', 'destructured'],
             [at('const { ...rest } = req'), '<rest>', 'computed'],
@@ -264,5 +342,27 @@ describe('a request’s body is read by readBoundedBytes alone (the review of ow
         expect(planted(LAUNDER_ROUTE).map((r) => [r.line, r.member, r.form])).toEqual([[at(LAUNDER_ROUTE, 'r.arrayBuffer()'), 'arrayBuffer', 'untyped']]);
         expect(planted(HOLDER).map((r) => [r.line, r.member, r.form])).toEqual([[at(HOLDER, 'holder.req.formData()'), 'formData', 'untyped']]);
         expect(incomingBodyReadProblems([...planted(LAUNDER_ROUTE), ...planted(HOLDER)])).toHaveLength(2);
+    });
+
+    it('finds a computed key by the member its type names on an any receiver, and a member read by name through Reflect or a property descriptor (repair review of fs, tests-3)', () => {
+        const at = (file: string, needle: string) => lineOf(file, needle);
+        // the review's four routes, each compiling with no type error (the first test asserts it for every plant)
+        expect(planted(COMPUTED_HOLDER_ROUTE).map((r) => [r.line, r.member, r.form])).toEqual([[at(COMPUTED_HOLDER_ROUTE, 'holder.req[READ]()'), 'arrayBuffer', 'untyped']]);
+        expect(planted(COMPUTED_BINDING_ROUTE).map((r) => [r.line, r.member, r.form])).toEqual([[at(COMPUTED_BINDING_ROUTE, '{ [READ]: read }'), 'arrayBuffer', 'untyped']]);
+        expect(planted(REFLECT_GET_ROUTE).map((r) => [r.line, r.member, r.form])).toEqual([[at(REFLECT_GET_ROUTE, 'Reflect.get'), 'arrayBuffer', 'reflect']]);
+        expect(planted(DESCRIPTOR_ROUTE).map((r) => [r.line, r.member, r.form])).toEqual([[at(DESCRIPTOR_ROUTE, 'getOwnPropertyDescriptor'), 'body', 'reflect']]);
+        expect(incomingBodyReadProblems([COMPUTED_HOLDER_ROUTE, COMPUTED_BINDING_ROUTE, REFLECT_GET_ROUTE, DESCRIPTOR_ROUTE].flatMap(planted))).toHaveLength(4);
+        expect(planted(KEYED).map((r) => [r.line, r.member, r.form])).toEqual([
+            [at(KEYED, 'viaLiteralUnion'), 'json', 'element'],
+            [at(KEYED, 'viaEnumMember'), 'formData', 'element'],
+            [at(KEYED, 'viaAnyString'), '<computed>', 'untyped'],
+            [at(KEYED, 'viaReflectUnknown'), 'text', 'untyped'],
+            [at(KEYED, 'viaReflectKey'), '<computed>', 'computed'],
+            [at(KEYED, 'viaDescriptors'), '<computed>', 'untyped'],
+            [at(KEYED, 'viaPrototype'), 'arrayBuffer', 'member'],
+            [at(KEYED, 'viaReflectTaken'), '<reflective>', 'computed'],
+            [at(KEYED, '= Object;'), '<reflective>', 'computed'],
+            [at(KEYED, 'viaDestructuredReflect'), 'body', 'reflect'],
+        ]);
     });
 });

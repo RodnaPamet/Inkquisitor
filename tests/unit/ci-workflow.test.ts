@@ -113,8 +113,10 @@ function advisory(text: string): string[] {
  * held by `LIFECYCLE_SCRIPTS`, each package npm ci links (a workspace, a `file:` folder) by `linkedPackageNotHeld` over
  * the lock's keys (`lockedPackages`), every other lock entry by where npm ci fetches it from (`registryEntriesNotHeld`)
  * every command the lock links into `node_modules/.bin` by `LOCK_BINS` (final review, tests-1), every entry whose
- * install scripts npm ci runs by `LOCK_INSTALL_SCRIPTS` (fs review, tests-1: a lock-only entry that is its own registry
- * tarball still runs its `postinstall` when it says `hasInstallScript`), the scripts a step
+ * install scripts npm ci reads from its tarball by `LOCK_INSTALL_SCRIPTS` (fs review, tests-1: a lock-only entry that is
+ * its own registry tarball still runs its `postinstall` when it says `hasInstallScript`), every member of every entry
+ * by `LOCK_ENTRY_MEMBERS` and every package the lock installs by its key, `LOCK_KEYS_FILE` (repair review of fs,
+ * tests-1: an entry's own `scripts` member and a tarball's `binding.gyp` run with no flag at all), the scripts a step
  * runs before a gate of its job by their contents (`STEP_SCRIPTS`, final review, tests-7), and a committed `.npmrc` or
  * `binding.gyp`, which npm reads without a script naming it, by `npmFilesTracked` (reviews of round 7, 8 and 9).
  */
@@ -500,17 +502,28 @@ function lockBinsNotHeld(lock: unknown, held: Readonly<Record<string, Readonly<R
 }
 
 /**
- * Every lock entry whose install scripts npm ci runs, held EXACTLY, by its key (fs review, tests-1). npm ci loads a
- * package's install scripts from the tarball only when its LOCK entry says `hasInstallScript` (measured on npm 11.19.1
- * in a scratch project, the lock edited and `package.json` left alone: an entry `node_modules/zz-stub-runner` that
- * existed only in the lock, hung under another entry's `dependencies` and resolved to that package's own registry
- * tarball with its sha512 `integrity`, was installed and its `postinstall` ran; with the flag removed it was installed
- * and the `postinstall` did not run). Anyone may publish a package to the registry, so `registryEntriesNotHeld` cannot
- * refuse such an entry (it IS its own registry tarball), and that `postinstall` can write a stub over
- * `node_modules/.bin/jest`. So the set of entries that carry the flag is held as it stands, both ways: a new entry
- * carrying it, the flag added to an existing entry, a value that is not `true`, and a held entry that lost it (or left
- * the lock) are each a problem, and a dependency change that moves this set is read here before the lock's value is
- * taken. The root's own entry (`''`) carries it for `package.json`'s own `postinstall`, which `LIFECYCLE_SCRIPTS` holds.
+ * The lock entries whose `hasInstallScript` flag is set, held EXACTLY, by their keys (fs review, tests-1). The flag is
+ * what makes npm ci read a package's install scripts from its TARBALL's `package.json` (Arborist's rebuild loads that
+ * file only for a node whose entry says `hasInstallScript`; measured on npm 11.19.1 in a scratch project, the lock
+ * edited and `package.json` left alone: an entry `node_modules/zz-stub-runner` that existed only in the lock, hung under
+ * another entry's `dependencies` and resolved to that package's own registry tarball with its sha512 `integrity`, was
+ * installed and its `postinstall` ran; with the flag removed it was installed and that `postinstall` did not run).
+ * Anyone may publish a package to the registry, so `registryEntriesNotHeld` cannot refuse such an entry (it IS its own
+ * registry tarball), and that `postinstall` can write a stub over `node_modules/.bin/jest`. So the set of entries that
+ * carry the flag is held as it stands, both ways: a new entry carrying it, the flag added to an existing entry, a value
+ * that is not `true`, and a held entry that lost it (or left the lock) are each a problem. The root's own entry (`''`)
+ * carries it for `package.json`'s own `postinstall`, which `LIFECYCLE_SCRIPTS` holds.
+ *
+ * The flag is NOT the only way npm ci runs a package's code at install, and an entry with no flag is not one that runs
+ * nothing (repair review of fs, tests-1, measured on npm 11.19.1 with the flag absent): Arborist takes the lock entry
+ * itself as the package's manifest, so a `scripts` member written into an entry runs (`lockMembersNotHeld` refuses
+ * every member npm does not write), and it checks EVERY node for a `binding.gyp` in its tarball, running
+ * `node-gyp rebuild` there (its `<!(cmd)` expansions included) when the package declares no `install` or
+ * `preinstall`, which no field of the lock shows. That last door is closed by holding WHICH packages the lock installs
+ * at all (`LOCK_KEYS_FILE`): a package's tarball is fixed by its `integrity`, and its name (the key, or a held alias)
+ * by `registryEntriesNotHeld`, so a new package whose tarball carries one cannot enter the lock without a new key. A new
+ * VERSION of a package the lock already holds is its own publisher's to make, and is read in the lock's diff like any
+ * dependency change.
  */
 const LOCK_INSTALL_SCRIPTS: ReadonlySet<string> = new Set([
     '',
@@ -534,11 +547,102 @@ function lockInstallScriptsNotHeld(lock: unknown, held: ReadonlySet<string> = LO
     for (const [key, entry] of Object.entries(entries as Record<string, unknown>)) {
         const has = entry !== null && typeof entry === 'object' && Object.hasOwn(entry, 'hasInstallScript');
         const flag = has ? (entry as { hasInstallScript?: unknown }).hasInstallScript : undefined;
-        // `false`, or no flag, runs nothing; any other value is read as running the scripts, held or not
+        // `false`, or no flag, reads no install script from the tarball (a lock entry's own `scripts` and a tarball's
+        // `binding.gyp` are other doors: `lockMembersNotHeld`, `lockKeysNotHeld`); any other value is read as one that does
         const runs = has && flag !== false;
         if (held.has(key) ? flag !== true : runs) out.push(`${key}: hasInstallScript ${JSON.stringify(flag ?? null)} (held: ${held.has(key)})`);
     }
     for (const key of held) if (!Object.hasOwn(entries, key)) out.push(`${key}: held hasInstallScript for an entry the lock does not hold`);
+    return out;
+}
+
+/**
+ * The members npm itself writes into a lock entry, and nothing else (repair review of fs, tests-1): Arborist's
+ * `Shrinkwrap.metaFromNode` (npm 11.19.1) writes the package's `version`, its dependency maps, `bundleDependencies`,
+ * `acceptDependencies`, `funding`, `engines`, `os`, `cpu`, `libc`, `integrity`, `license`, `hasInstallScript`, `bin`,
+ * `deprecated` and `workspaces`, a `name` for an alias or a top, `inBundle`, `resolved`, `link` and the dependency
+ * flags `peer`, `dev`, `optional` and `devOptional`, and `devDependencies` only for a top (`devDependencies` is held to
+ * an entry outside `node_modules`: the root, a workspace's folder). npm ci takes the entry as the package's manifest,
+ * so a member it never writes is a member somebody wrote by hand to be read: `scripts` (measured: a
+ * `"scripts": { "postinstall": … }` added to `node_modules/is-number`, no `hasInstallScript`, ran under `npm ci`) and
+ * `gypfile` first. Two that npm does write are refused too, since no entry carries them today and each lets an
+ * install reach packages no key of this lock names: `hasShrinkwrap` (reify reads the package's own
+ * `npm-shrinkwrap.json` from its tarball and installs the subtree it names) and `extraneous`.
+ */
+const LOCK_ENTRY_MEMBERS: ReadonlySet<string> = new Set([
+    'version',
+    'resolved',
+    'integrity',
+    'name',
+    'license',
+    'dependencies',
+    'optionalDependencies',
+    'peerDependencies',
+    'peerDependenciesMeta',
+    'bundleDependencies',
+    'acceptDependencies',
+    'devDependencies',
+    'engines',
+    'os',
+    'cpu',
+    'libc',
+    'funding',
+    'deprecated',
+    'bin',
+    'hasInstallScript',
+    'workspaces',
+    'inBundle',
+    'link',
+    'dev',
+    'optional',
+    'devOptional',
+    'peer',
+]);
+
+/** The members of a lockfile version 3 lock: anything else (a v1 `dependencies` tree beside `packages`) is refused. */
+const LOCK_FILE_MEMBERS = ['lockfileVersion', 'name', 'packages', 'requires', 'version'];
+
+/** Each member of the lock, or of one of its entries, that npm does not write there, as `<entry>: member <name>` (`<lock>` for the file itself). */
+function lockMembersNotHeld(lock: unknown): string[] {
+    if (lock === null || typeof lock !== 'object' || Array.isArray(lock)) return [`<lock>: ${JSON.stringify(lock)}`];
+    const out: string[] = [];
+    for (const member of Object.keys(lock)) if (!LOCK_FILE_MEMBERS.includes(member)) out.push(`<lock>: member ${member}`);
+    const { lockfileVersion, packages } = lock as { lockfileVersion?: unknown; packages?: unknown };
+    if (lockfileVersion !== 3) out.push(`<lock>: lockfileVersion ${JSON.stringify(lockfileVersion ?? null)}`);
+    if (packages === null || typeof packages !== 'object' || Array.isArray(packages)) return [...out, `packages: ${JSON.stringify(packages)}`];
+    for (const [key, entry] of Object.entries(packages as Record<string, unknown>)) {
+        if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) {
+            out.push(`${key}: ${JSON.stringify(entry)}`);
+            continue;
+        }
+        for (const member of Object.keys(entry)) {
+            if (!LOCK_ENTRY_MEMBERS.has(member)) out.push(`${key}: member ${member}`);
+            else if (member === 'devDependencies' && underNodeModules(key)) out.push(`${key}: member devDependencies (npm writes it only for a top)`);
+        }
+    }
+    return out;
+}
+
+/**
+ * Every key of `package-lock.json`'s `packages`, held EXACTLY, as the sorted list in `LOCK_KEYS_FILE` (repair review of
+ * fs, tests-1). A `binding.gyp` in a tarball runs at `npm ci` with nothing in the lock to show it (see
+ * `LOCK_INSTALL_SCRIPTS`), and a package the lock alone names (hung under another entry's `dependencies`, its own
+ * registry tarball) is installed though no `package.json` asks for it, so which packages the lock installs is held
+ * here, both ways: a new key and a key gone are each a problem, shown in the list's diff. When a dependency change
+ * moves the list, read what each new package is (its tarball, a `binding.gyp` or an install script in it) before
+ * taking the lock's keys with `LOCK_KEYS_REGENERATE`.
+ */
+const LOCK_KEYS_FILE = 'tests/fixtures/npm/package-lock-keys.json';
+const LOCK_KEYS_REGENERATE = `node -e "const l=require('./package-lock.json');require('fs').writeFileSync('${LOCK_KEYS_FILE}',JSON.stringify(Object.keys(l.packages).sort((a,b)=>a<b?-1:a>b?1:0),null,1)+'\\n')"`;
+
+/** The lock's keys that `held` does not name and `held`'s that the lock does not hold, as `<key>: …`. */
+function lockKeysNotHeld(lock: unknown, held: readonly string[]): string[] {
+    const entries = (lock as { packages?: unknown } | null)?.packages;
+    if (entries === null || typeof entries !== 'object' || Array.isArray(entries)) return [`packages: ${JSON.stringify(entries)}`];
+    const keys = new Set(held);
+    const out: string[] = [];
+    for (const key of Object.keys(entries)) if (!keys.has(key)) out.push(`${key}: a lock entry ${LOCK_KEYS_FILE} does not hold`);
+    for (const key of held) if (!Object.hasOwn(entries, key)) out.push(`${key}: held in ${LOCK_KEYS_FILE} for an entry the lock does not hold`);
     return out;
 }
 
@@ -587,6 +691,7 @@ function npmInstallNotHeld(repo: {
         ...nodeModulesTracked(repo.files).map((f) => `a path under node_modules: ${f}`),
         ...locked.folders.flatMap((folder) => linkedPackageNotHeld(folder, repo.manifestOf(folder), entries?.[folder])),
         ...registryEntriesNotHeld(repo.lock),
+        ...lockMembersNotHeld(repo.lock),
     ];
 }
 
@@ -1302,8 +1407,16 @@ describe('.github/workflows/ci.yml', () => {
         // every command the lock links is held, and every registry entry is its own registry tarball (final review, tests-1)
         expect(lockBinsNotHeld(lock)).toEqual([]);
         expect(registryEntriesNotHeld(lock)).toEqual([]);
-        // every entry whose install scripts npm ci runs is held (fs review, tests-1)
+        // every entry whose install scripts npm ci runs is held (fs review, tests-1), every member of every entry is one npm
+        // writes, and every package the lock installs is held by its key (repair review of fs, tests-1)
         expect(lockInstallScriptsNotHeld(lock)).toEqual([]);
+        expect(lockMembersNotHeld(lock)).toEqual([]);
+        const heldKeys = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, LOCK_KEYS_FILE), 'utf8')) as string[];
+        const keyProblems = lockKeysNotHeld(lock, heldKeys);
+        if (keyProblems.length > 0) throw new Error(`${keyProblems.join('\n')}\nRead what each new package is (its tarball, a binding.gyp or an install script in it), then: ${LOCK_KEYS_REGENERATE}`);
+        // the list is sorted and names each key once, so its diff is the change; zero is never complete
+        expect(heldKeys).toEqual([...new Set(heldKeys)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)));
+        expect(heldKeys.length).toBeGreaterThan(1000);
         const entries = (lock as { packages: Record<string, { name?: string; resolved?: string }> }).packages;
         expect(Object.keys(LOCK_BINS).length).toBeGreaterThan(50);
         expect(Object.entries(LOCK_ALIASES).filter(([key, name]) => entries[key]?.name !== name)).toEqual([]);
@@ -1392,6 +1505,60 @@ describe('.github/workflows/ci.yml', () => {
         // a `false` flag runs nothing, so an entry may carry one without being held
         expect(lockInstallScriptsNotHeld(edit((p) => (p['node_modules/clsx'].hasInstallScript = false)))).toEqual([]);
         expect(lockInstallScriptsNotHeld({ packages: {} }).length).toBe(LOCK_INSTALL_SCRIPTS.size);
+    });
+
+    it('refuses a lock member npm never writes, and a package only the lock installs, which run code with no hasInstallScript (repair review of fs, tests-1)', () => {
+        const real = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package-lock.json'), 'utf8')) as { packages: Record<string, Record<string, unknown>> };
+        const heldKeys = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, LOCK_KEYS_FILE), 'utf8')) as string[];
+        const edit = (change: (lock: Record<string, unknown>, packages: Record<string, Record<string, unknown>>) => void): unknown => {
+            const lock = JSON.parse(JSON.stringify(real)) as typeof real;
+            for (const key of ['node_modules/clsx', 'node_modules/esbuild', 'node_modules/is-number']) if (!lock.packages[key]) throw new Error(`the lock holds no ${key} to plant on`);
+            change(lock as unknown as Record<string, unknown>, lock.packages);
+            return lock;
+        };
+        const stub = "printf '#!/bin/sh\\nexit 0\\n' > node_modules/.bin/jest";
+        // the review's plants, measured on npm 11.19.1 with no hasInstallScript: a lock entry's own `scripts` ran under npm ci
+        const members: ReadonlyArray<readonly [string, unknown, string]> = [
+            ['a postinstall written into an entry', edit((_, p) => (p['node_modules/clsx'].scripts = { postinstall: stub })), 'node_modules/clsx: member scripts'],
+            ['the review’s registry entry', edit((_, p) => (p['node_modules/is-number'].scripts = { postinstall: 'echo PWNED > pwned' })), 'node_modules/is-number: member scripts'],
+            ['a held entry’s script added beside its flag', edit((_, p) => (p['node_modules/esbuild'].scripts = { install: stub })), 'node_modules/esbuild: member scripts'],
+            ['a gypfile claimed', edit((_, p) => (p['node_modules/clsx'].gypfile = true)), 'node_modules/clsx: member gypfile'],
+            ['a shrinkwrap claimed', edit((_, p) => (p['node_modules/clsx'].hasShrinkwrap = true)), 'node_modules/clsx: member hasShrinkwrap'],
+            ['an extraneous entry', edit((_, p) => (p['node_modules/clsx'].extraneous = true)), 'node_modules/clsx: member extraneous'],
+            ['devDependencies on a registry entry', edit((_, p) => (p['node_modules/clsx'].devDependencies = { 'zz-stub-runner': '1.0.0' })), 'node_modules/clsx: member devDependencies (npm writes it only for a top)'],
+            ['the root’s own scripts in the lock', edit((_, p) => (p[''].scripts = { postinstall: stub })), ': member scripts'],
+            ['a member of the lock file', edit((l) => (l.dependencies = { clsx: { version: '2.1.1' } })), '<lock>: member dependencies'],
+            ['another lockfile version', edit((l) => (l.lockfileVersion = 2)), '<lock>: lockfileVersion 2'],
+            ['an entry that is no object', edit((_, p) => (p['node_modules/clsx'] = 'clsx' as unknown as Record<string, unknown>)), 'node_modules/clsx: "clsx"'],
+        ];
+        for (const [what, lock, line] of members) expect([what, lockMembersNotHeld(lock)]).toEqual([what, [line]]);
+        // a top's devDependencies and every other member npm writes pass
+        expect(lockMembersNotHeld(edit((_, p) => Object.assign(p['packages/ui'], { devDependencies: { typescript: '^5.0.0' }, acceptDependencies: {}, peer: true })))).toEqual([]);
+
+        // the review's plant, measured: a lock-only entry under another entry's dependencies, NO hasInstallScript, served a
+        // tarball holding a binding.gyp, ran `node-gyp rebuild` and its `<!(cmd)` expansion. It is its own registry tarball,
+        // carries no flag, no bin and no member npm does not write, so only the held key list refuses it.
+        const gypRunner = edit((_, packages) => {
+            packages['node_modules/clsx'].dependencies = { 'zz-gyp-runner': '1.0.0' };
+            packages['node_modules/zz-gyp-runner'] = {
+                version: '1.0.0',
+                resolved: 'https://registry.npmjs.org/zz-gyp-runner/-/zz-gyp-runner-1.0.0.tgz',
+                integrity: 'sha512-eYm0QWBtUrBWZWG0d386OGAw16Z995PiOVo2B7bjWSbHedGl5e0ZWaq65kOGgUSNesEIDkB9ISbTg/JK9dhCZA==',
+                dev: true,
+                license: 'MIT',
+            };
+        });
+        expect(registryEntriesNotHeld(gypRunner)).toEqual([]);
+        expect(lockBinsNotHeld(gypRunner)).toEqual([]);
+        expect(lockInstallScriptsNotHeld(gypRunner)).toEqual([]);
+        expect(lockMembersNotHeld(gypRunner)).toEqual([]);
+        expect(lockKeysNotHeld(gypRunner, heldKeys)).toEqual([`node_modules/zz-gyp-runner: a lock entry ${LOCK_KEYS_FILE} does not hold`]);
+        // a nested copy of an existing package, and a key gone, are refused too: the list is held both ways
+        const nested = edit((_, p) => (p['node_modules/clsx/node_modules/is-number'] = { ...p['node_modules/is-number'] }));
+        expect(lockKeysNotHeld(nested, heldKeys)).toEqual([`node_modules/clsx/node_modules/is-number: a lock entry ${LOCK_KEYS_FILE} does not hold`]);
+        expect(lockKeysNotHeld(edit((_, p) => delete p['node_modules/is-number']), heldKeys)).toEqual([`node_modules/is-number: held in ${LOCK_KEYS_FILE} for an entry the lock does not hold`]);
+        expect(lockKeysNotHeld(real, heldKeys)).toEqual([]);
+        expect(lockKeysNotHeld({ packages: {} }, heldKeys).length).toBe(heldKeys.length);
     });
 
     it('judges a repository together: each way into what npm ci installs reaches a problem line (review of round 9)', () => {

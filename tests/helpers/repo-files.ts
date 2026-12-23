@@ -174,3 +174,27 @@ export function repoFiles(opts: RepoFilesOptions = {}): string[] {
 export function repoRelative(absPath: string): string {
     return path.relative(REPO_ROOT, absPath).replace(/\\/g, '/');
 }
+
+/** The extensions of a module tsc, a bundler or Node reads as CODE (`allowJs`; `.mts` / `.cts` under esbuild and tsx). */
+export const CODE_MODULE_EXTENSIONS: readonly string[] = ['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs'];
+
+/** Whether a path names a code module: one of `CODE_MODULE_EXTENSIONS` (any case), and not a declaration file. */
+export const isCodeModule = (file: string): boolean => CODE_MODULE_EXTENSIONS.some((ext) => file.toLowerCase().endsWith(ext)) && !/\.d\.[cm]?ts$/i.test(file);
+
+/**
+ * Absolute paths of every code module git lists, in EVERY tree of the repository (src/, scripts/, packages/,
+ * eslint-rules/, site/, the root's configurations), whatever its code extension; a declaration file (`.d.ts`) is no
+ * module of code. With `{ tests: false }`, the modules under tests/ and __mocks__/ are left out. `files` (repository
+ * paths) is git's population unless a test hands it another.
+ *
+ * The population for a guard that asks which modules hold something (a model call, a writer taken), since the
+ * bundlers follow a relative import into any tree (repair review of fs: a `.mts` model module under src/, and a
+ * `scripts/` module re-exporting into a route, were invisible to populations of src/'s `.ts` / `.tsx` alone).
+ */
+export function codeModuleFiles(opts: { tests?: boolean } = {}, files: readonly string[] = repoRelativeFiles()): string[] {
+    const tests = opts.tests ?? true;
+    return files
+        .filter((rel) => isCodeModule(rel))
+        .filter((rel) => tests || !/^(?:tests|__mocks__)\//.test(rel))
+        .map((rel) => path.join(REPO_ROOT, rel));
+}

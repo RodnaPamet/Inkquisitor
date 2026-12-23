@@ -51,7 +51,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as ts from 'typescript';
 import { reachFrom, resolveSpecifier, specifiersOf } from '../helpers/client-import-graph';
-import { REPO_ROOT, repoFiles, repoRelative } from '../helpers/repo-files';
+import { codeModuleFiles, isCodeModule, REPO_ROOT, repoFiles, repoRelative } from '../helpers/repo-files';
 
 const SEAM = 'src/app-layer/usecases/manuscript-text.ts';
 const SEAM_WRITERS = ['writeSceneText', 'checkpointSceneText', 'restoreSceneText', 'createImportedScenes'];
@@ -99,13 +99,16 @@ const MODEL_CORE = ['src/lib/ai/client.ts', 'src/lib/ai/call-structured.ts', 'sr
  * (`clientForRun`'s file, `callStructured`'s, the server-tool loop's, the stub's, the ledger-bound call's). No module can
  * call a model without importing one of these, so a path that reaches no module of this set reaches no model call —
  * and a NEW feature's seam joins the set by being written, with no list to update. A hand list (the seams found by
- * name) is kept beside it only to prove the derivation misses none of them. Its population, and this file's others, are
- * the `.ts` / `.tsx` modules of src/, which is all of src/ because tests/guards/no-javascript-under-src.test.ts refuses
- * a `.js` module there (`allowJs` would bundle one unread: fs review).
+ * name) is kept beside it only to prove the derivation misses none of them. Its population is EVERY code module git
+ * lists, in every tree and of every code extension (`codeModuleFiles`), and this file's others are every one outside
+ * tests/: the bundlers follow a relative import into any tree and read a `.mts` as readily as a `.ts` (repair review
+ * of fs: `src/app-layer/usecases/zz-draft-writer.mts`, importing `callStructured` and `restoreSceneText` and imported
+ * as `./zz-draft-writer.mjs`, type-checked, linted clean and was bundled, while a population of src/'s `.ts` / `.tsx`
+ * did not hold it).
  */
 function modelModules(): string[] {
     const core = new Set(MODEL_CORE.map((f) => path.join(REPO_ROOT, f)));
-    const importers = repoFiles({ under: 'src', extensions: ['.ts', '.tsx'] }).filter((f) => specifiersOf(f).some((spec) => {
+    const importers = codeModuleFiles().filter((f) => specifiersOf(f).some((spec) => {
         const target = resolveSpecifier(spec, f);
         return target !== null && core.has(target);
     }));
@@ -344,7 +347,8 @@ function resolvesTo(target: string) {
 const resolvesToSeam = resolvesTo(SEAM);
 const resolvesToRepository = resolvesTo(REPOSITORY);
 
-const sources = repoFiles({ under: 'src', extensions: ['.ts', '.tsx'] }).map((f) => ({ file: f, rel: repoRelative(f), source: fs.readFileSync(f, 'utf8') }));
+/** Every code module outside tests/, in every tree (`codeModuleFiles`): what the writer's, the repository's and the usecases' takers are judged over. */
+const sources = codeModuleFiles({ tests: false }).map((f) => ({ file: f, rel: repoRelative(f), source: fs.readFileSync(f, 'utf8') }));
 
 describe('the scene text column has one writer', () => {
     it('finds the writer, its methods and its callers (a guard that found none would pass vacuously)', () => {
@@ -406,15 +410,16 @@ describe('the text write path never reaches the model layer', () => {
         expect(seamsByName().filter((f) => !derived.includes(f))).toEqual([]);
         expect(seamsByName().length).toBeGreaterThanOrEqual(10);
         // Every module that names `clientForRun` or `callStructured` outside a comment-free type import is in the set.
-        const callers = repoFiles({ under: 'src', extensions: ['.ts', '.tsx'] })
+        const callers = codeModuleFiles({ tests: false })
             .map((f) => ({ rel: repoRelative(f), text: fs.readFileSync(f, 'utf8') }))
-            .filter((x) => /\b(clientForRun|callStructured|runServerToolLoop)\s*\(/.test(x.text) && !x.rel.startsWith('src/lib/ai/'));
+            // the lint rule that holds the SDK to one file names the functions in its messages, and calls none
+            .filter((x) => /\b(clientForRun|callStructured|runServerToolLoop)\s*\(/.test(x.text) && !x.rel.startsWith('src/lib/ai/') && !x.rel.startsWith('eslint-rules/'));
         expect(callers.length).toBeGreaterThan(0);
         expect(callers.map((c) => c.rel).filter((f) => !derived.includes(f))).toEqual([]);
     });
 
-    it('no module in src imports by a computed specifier (an edge the graph could not see), and the detector sees one', () => {
-        const hidden = repoFiles({ under: 'src', extensions: ['.ts', '.tsx'] })
+    it('no module outside tests/ imports by a computed specifier (an edge the graph could not see), and the detector sees one', () => {
+        const hidden = codeModuleFiles({ tests: false })
             .filter((f) => computedImports(fs.readFileSync(f, 'utf8'), f) > 0)
             .map(repoRelative);
         expect(hidden).toEqual([]);
@@ -424,6 +429,21 @@ describe('the text write path never reaches the model layer', () => {
         expect(computedImports('const p = "./x"; const m = require(p);')).toBe(1);
         expect(computedImports('const m = await import(`../messages/${locale}.json`);')).toBe(0);
         expect(computedImports('const m = await import(`./${name}.json.ts`);')).toBe(1);
+    });
+
+    it('judges every code module in every tree, of every code extension, and holds every module the reach walk resolves (repair review of fs)', () => {
+        const rel = (files: readonly string[]) => files.map(repoRelative);
+        // a `.mts` / `.cts` / `.js` module and a scripts/ or packages/ module are in the populations; a declaration file,
+        // data and (for the takers') tests/ are not
+        const listed = ['src/app-layer/usecases/zz-draft-writer.mts', 'src/lib/zz.cts', 'src/lib/zz.JS', 'scripts/zz-allow.ts', 'packages/ui/src/zz.tsx', 'eslint.config.mjs', 'src/lib/x.d.ts', 'src/lib/x.json', 'tests/helpers/zz.ts'];
+        expect(rel(codeModuleFiles({}, listed))).toEqual(listed.filter((f) => !/\.(?:d\.ts|json)$/.test(f)));
+        expect(rel(codeModuleFiles({ tests: false }, listed))).toEqual(listed.filter((f) => !/\.(?:d\.ts|json)$/.test(f) && !f.startsWith('tests/')));
+        // the model population is the tree's: it holds the core's importers outside src/ too, if any, and every module the
+        // writer's and callers' reach resolves is one the populations judge, whatever its tree or extension
+        const population = new Set(codeModuleFiles());
+        expect(population.size).toBeGreaterThan(1500);
+        const reach = reachFrom([SEAM, ...ALLOWED_CALLERS].map(abs));
+        expect([...reach.reached.keys()].filter((f) => isCodeModule(f) && !population.has(f)).map(repoRelative)).toEqual([]);
     });
 
     it('no module the writer or its callers reach is a model module', () => {
@@ -453,7 +473,7 @@ function proseCheckModules(): string[] {
         'src/components/manuscript/prose-notes-extension.ts',
         'src/components/manuscript/use-prose-notes.ts',
     ];
-    const lib = repoFiles({ under: 'src/lib/prose-checks', extensions: ['.ts', '.tsx'] }).map(repoRelative);
+    const lib = codeModuleFiles().map(repoRelative).filter((f) => f.startsWith('src/lib/prose-checks/'));
     return [...lib, ...named];
 }
 
@@ -493,7 +513,7 @@ function draftModules(): string[] {
         'src/components/continuity/DraftAgainstBible.tsx',
         ...CARD_WRITER,
     ];
-    const lib = repoFiles({ under: 'src/lib/draft-facts', extensions: ['.ts', '.tsx'] }).map(repoRelative);
+    const lib = codeModuleFiles().map(repoRelative).filter((f) => f.startsWith('src/lib/draft-facts/'));
     return [...lib, ...named];
 }
 /** The ONE scene card writer and its repository: no model module behind them. */

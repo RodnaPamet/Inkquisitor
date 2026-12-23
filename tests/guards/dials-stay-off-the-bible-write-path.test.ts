@@ -23,7 +23,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as ts from 'typescript';
 import { isFileOnDisk, reachFrom, resolveSpecifier } from '../helpers/client-import-graph';
-import { REPO_ROOT, repoFiles, repoRelative } from '../helpers/repo-files';
+import { codeModuleFiles, REPO_ROOT, repoRelative } from '../helpers/repo-files';
 
 const SEAM = path.join(REPO_ROOT, 'src/app-layer/usecases/bible-common.ts');
 const WRITERS = ['writeFieldValues', 'recordVersion'];
@@ -119,12 +119,13 @@ function takesAWriter(file: string, overlay: Overlay = NO_OVERLAY): boolean {
 }
 
 /**
- * The modules that write the bible through the seam: they take one of its writers. The `.ts` / `.tsx` modules of src/
- * are all of src/, since tests/guards/no-javascript-under-src.test.ts refuses a `.js` module there (fs review).
+ * The modules that write the bible through the seam: they take one of its writers. Judged over every code module
+ * outside tests/, in every tree and of every code extension (`codeModuleFiles`), since the bundlers follow a relative
+ * import into any tree and read a `.mts` as readily as a `.ts` (repair review of fs).
  */
 function writePathRoots(): string[] {
     const roots = [SEAM];
-    for (const file of repoFiles({ under: 'src', extensions: ['.ts', '.tsx'] })) {
+    for (const file of codeModuleFiles({ tests: false })) {
         if (file !== SEAM && takesAWriter(file)) roots.push(file);
     }
     return roots;
