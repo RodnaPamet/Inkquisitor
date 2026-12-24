@@ -5,8 +5,10 @@
  *
  *   NEW TO THE PASS   draft facts exposed by the author's switch, every fact of an entry passed over before, and never a
  *                     fact that arrived after the pass's target
- *   NEVER PAIRED      a pair that already has a proposal
- *   THE READ          every subject's own newest draft facts, whatever its id; a newest fact survives a cut read and a halving
+ *   NEVER PAIRED      a pair that already has a proposal; anything of another entry, of the same name or not; a fact the
+ *                     author superseded; a draft fact once the reading of the draft is off again
+ *   THE READ          every subject's own newest draft facts, whatever its id; a newest fact survives a cut read and a
+ *                     halving, a source fact read long ago and confirmed last included
  *   THE PAIR ROWS     one entry's many never leave the night's next entry with none
  *   A PAID CALL       keeps its cursor and its explanation, whatever happens to the run afterwards
  *   THE PAGE (K2)     never says every new fact was checked over one no call held, whichever night of the pass left it out;
@@ -29,12 +31,17 @@ import { executeDraftRead } from '@/app-layer/usecases/draft-read';
 import { executeDraftReadDispatch } from '@/app-layer/usecases/draft-read-dispatch';
 import { createChapter, createScene, deleteScene, restoreScene } from '@/app-layer/usecases/manuscript';
 import { saveSceneText } from '@/app-layer/usecases/manuscript-scenes';
+import { decideFact, listBookFacts } from '@/app-layer/usecases/source-facts';
+import { executeSourceIngest } from '@/app-layer/usecases/source-ingest';
+import { dispatchIngestion, uploadSource } from '@/app-layer/usecases/source-library';
 import type { AuthorDataBlock } from '@/lib/ai/prompt';
+import { StubEmbeddingProvider } from '@/lib/ai/embeddings/stub-provider';
 import { CONTINUITY_DRAFT_FACTS_PER_SUBJECT_MAX, CONTINUITY_FACTS_READ_MAX, CONTINUITY_PASS_SETTLE_MS, SELECTION_PAIRS_PER_RUN_MAX } from '@/lib/continuity/vocabulary';
 import type { FactExtractor } from '@/lib/sources/extractor';
 import { nextTestNight, runNight, selectionExtractor, selectionSentences } from '../helpers/continuity';
 import { setFakeApiKey } from '../helpers/fake-anthropic';
 import { cloneFact, extractPending } from '../helpers/facts';
+import { CLEAN_SCAN } from '../helpers/research';
 import { createAccount, workspaceCtx } from '../helpers/workspaces';
 
 jest.setTimeout(60_000);
@@ -250,6 +257,84 @@ describe('what the check may not compare', () => {
     });
 });
 
+describe('what is no longer, or never was, the entry’s own', () => {
+    it('two entries of one name are two entries: neither’s facts reach the other’s call, and no pair crosses', async () => {
+        const { ctx, bookId } = await book('Two Adas');
+        const t = selectionSentences('Ada');
+        // The larger one says nothing of the key; the fact that would complete the pair is the other Ada's.
+        const large = await oversized(ctx, bookId, 'Ada', false);
+        const small = await createElement(ctx, bookId, { kind: 'CHARACTER', name: 'Ada', summary: `${t.hides}.` });
+        expect(await extractPending(ctx, bookId, selectionExtractor('Ada'))).toEqual(['OK']);
+        expect(await runNight(ctx, { ...PAGE, checker: recording([]) })).toEqual(['OK']);
+        await throwsTheKey(ctx, bookId, large, 'Ada', false);
+        const seen: string[][] = [];
+        expect(await runNight(ctx, { ...PAGE, checker: recording(seen) })).toEqual(['OK']);
+        expect(seen).toHaveLength(1);
+        expect([seen[0].length, has(seen[0], t.throws), has(seen[0], t.hides)]).toEqual([4, true, false]);
+        const { subjects, pairs } = await explained(bookId);
+        expect(subjects).toEqual([expect.objectContaining({ subjectKey: `CHARACTER:${large}`, newFacts: 1, pairsShown: 0, reasons: ['NO_WITNESS'] })]);
+        expect(pairs).toEqual([]);
+        expect(small.id).not.toBe(large);
+    });
+
+    it('a fact the author superseded is no witness, though it says what the new one contradicts', async () => {
+        const { ctx, bookId } = await book('Superseded');
+        const t = selectionSentences('Ada');
+        const adaId = await oversized(ctx, bookId, 'Ada');
+        expect(await runNight(ctx, { ...PAGE, checker: recording([]) })).toEqual(['OK']);
+        const [hides, age] = [await factOf(bookId, adaId, 'POSSESSION'), await factOf(bookId, adaId, 'AGE')];
+        const run = await runWithoutRls({ reason: 'test' }, (db) => db.continuityRun.findFirstOrThrow({ where: { bookId }, select: { id: true } }));
+        const proposalId = await runInWorkspaceContext(ctx, async (db) => {
+            await FactProposalRepository.raise(db, ctx.workspaceId, [{ bookId, factId: hides, newerFactId: age, reason: 'CONTRADICTED', basis: 'DEEP', kind: 'OTHER', checkRunId: run.id }]);
+            return (await FactProposalRepository.listForBook(db, ctx.workspaceId, bookId, 'PENDING', 1))[0].id;
+        });
+        await decideFactProposal(ctx, bookId, proposalId, { decision: 'INVALIDATE' });
+        // The entry no longer says it either: left in, the changed text would state it again, a new live fact.
+        await throwsTheKey(ctx, bookId, adaId, 'Ada', false);
+        const seen: string[][] = [];
+        expect(await runNight(ctx, { ...PAGE, checker: recording(seen) })).toEqual(['OK']);
+        expect([has(seen[0], t.throws), has(seen[0], t.hides)]).toEqual([true, false]);
+        expect((await explained(bookId)).subjects).toEqual([expect.objectContaining({ newFacts: 1, pairsShown: 0, reasons: ['NO_WITNESS'] })]);
+    });
+
+    it('a draft fact stops being read the night after the author turns the reading of the draft off', async () => {
+        const { ctx, bookId } = await book('Switched off again');
+        const t = selectionSentences('Ada');
+        const adaId = await oversized(ctx, bookId, 'Ada', false);
+        // The one fact the new entry text contradicts is the draft's.
+        await scene(ctx, bookId, t.hides);
+        await readDraft(ctx, ['Ada']);
+        await saveContinuitySettings(ctx, bookId, { deepReadsDraft: true });
+        const on: string[][] = [];
+        expect(await runNight(ctx, { ...PAGE, checker: recording(on) })).toEqual(['OK']);
+        expect(has(on[0], t.hides)).toBe(true);
+
+        await saveContinuitySettings(ctx, bookId, { deepReadsDraft: false });
+        await throwsTheKey(ctx, bookId, adaId, 'Ada', false);
+        const off: string[][] = [];
+        expect(await runNight(ctx, { ...PAGE, checker: recording(off) })).toEqual(['OK']);
+        expect(off).toHaveLength(1);
+        expect([has(off[0], t.throws), has(off[0], t.hides)]).toEqual([true, false]);
+        expect((await explained(bookId)).subjects).toEqual([expect.objectContaining({ newFacts: 1, pairsShown: 0, reasons: ['NO_WITNESS'] })]);
+    });
+});
+
+/** A fact of the book's own library about `name`, read from a file and still waiting for the author. */
+async function pendingSourceFact(ctx: WorkspaceRequestContext, bookId: string, name: string, sentence: string): Promise<string> {
+    const extractor: FactExtractor = {
+        extract: async () => ({ ok: true, output: { facts: [{ subject: name, predicate: 'EVENT', object: '', statement: `${sentence}.`, quote: `${sentence}.`, storyTimeFrom: '', storyTimeTo: '' }] }, tokensUsed: 1, costMicroUsd: 1, callIds: [] }),
+    };
+    const undo = setFakeApiKey();
+    try {
+        const source = await uploadSource(ctx, { kind: 'book', bookId }, { bytes: new TextEncoder().encode(`Chapter one.\n\n${sentence}.`), filename: 'notes.txt' }, { scan: CLEAN_SCAN });
+        await dispatchIngestion(ctx, source.id, { confirmWorstCaseMicroUsd: source.worstCaseMicroUsd }, { enqueue: async () => undefined });
+        await executeSourceIngest({ workspaceId: ctx.workspaceId, sourceId: source.id }, { extractor: () => extractor, embedder: () => new StubEmbeddingProvider() });
+    } finally {
+        undo();
+    }
+    return (await listBookFacts(ctx, bookId)).facts.find((f) => f.statement === `${sentence}.`)!.id;
+}
+
 describe('the pair rows of a night', () => {
     it('are shared between its calls: each of two entries that together pass the bound is explained, every new fact with a pair', async () => {
         const { ctx, bookId } = await book('Two imports');
@@ -326,6 +411,22 @@ describe('what the read returns', () => {
         expect(await runNight(ctx, { ...PAGE, checker: recording(seen) })).toEqual(['OK']);
         expect(has(seen[0], selectionSentences('Ada').throws)).toBe(true);
         expect((await getContinuityPage(ctx, bookId)).nightly).toMatchObject({ factsCut: true, factsRead: CONTINUITY_FACTS_READ_MAX });
+    });
+
+    it('and so does a source fact read before all of them and confirmed after: it arrived when the author confirmed it', async () => {
+        const { ctx, bookId } = await book('Confirmed late');
+        const t = selectionSentences('Ada');
+        const adaId = await oversized(ctx, bookId, 'Ada');
+        const pending = await pendingSourceFact(ctx, bookId, 'Ada', t.throws);
+        await cloneFact(await factOf(bookId, adaId, 'AGE'), CONTINUITY_FACTS_READ_MAX);
+        expect(await runNight(ctx, { ...PAGE, checker: recording([]) })).toEqual(['OK']);
+        await decideFact(ctx, pending, 'CONFIRM');
+        const seen: string[][] = [];
+        expect(await runNight(ctx, { ...PAGE, checker: recording(seen) })).toEqual(['OK']);
+        // Past the read, it would be covered by the pass and checked on no night.
+        expect(seen).toHaveLength(1);
+        expect(has(seen[0], t.throws)).toBe(true);
+        expect((await explained(bookId)).subjects).toEqual([expect.objectContaining({ newFacts: 1 })]);
     });
 
     it('and a call the budget halves, for a subject that fitted by count: it keeps its old witness too, and is explained', async () => {

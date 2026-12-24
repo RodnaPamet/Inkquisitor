@@ -406,27 +406,26 @@ export const ContinuityFactRepository = {
      * invalidation by one of them, 4.1's rule). Linked subjects only (a rule never crosses subjects, and a page is a
      * subject's facts). Bounded; one more is asked so a cut is known.
      *
-     * NEWEST FIRST (reasoning roadmap, 2026-12-13): a cut drops the book's OLDEST facts, never a changed one. It was
-     * ordered by subject, then `statedAt` ascending, so a cut dropped whole later subjects by id and the NEWEST facts
-     * of the subject at the boundary — the facts a pass exists to check (`npm run continuity:selection`, case
-     * `b-read-cap`). `createdAt` is a source fact's lower bound for its arrival (`decidedAt`), so a decided source
-     * fact may sort a little older than it reached the check.
+     * NEWEST ARRIVAL FIRST (reasoning roadmap, 2026-12-13 and 2026-12-24): a cut drops the book's OLDEST facts, never a
+     * changed one. A fact ARRIVES when it is written, and a source fact when the author confirms it — the same moment
+     * the check calls it new by (`arrivedAt`). Ordered by `createdAt` alone, a source fact read early and confirmed
+     * last week was the first one cut, and the pass then covered it unread (`npm run continuity:selection`,
+     * `BY_CREATION`, case `s-late-source`; before that the order was by subject, case `b-read-cap`). Ties go by id, so
+     * the read is the same whatever order the rows were stored in. The first statement returns ids only; the second
+     * reads the rows through Prisma, which decrypts them.
      */
     async listLiveForBook(db: Db, workspaceId: string, bookId: string, bookSourceIds: readonly string[], take: number): Promise<CheckFactRow[]> {
-        return db.storyFact.findMany({
-            where: {
-                workspaceId,
-                supersededAt: null,
-                subjectElementId: { not: null },
-                OR: [
-                    { bookId, sourceKind: { in: ['BIBLE_VERSION', 'RELATION_VERSION', 'AUTHOR_RESOLUTION'] } },
-                    ...(bookSourceIds.length > 0 ? [{ sourceId: { in: [...bookSourceIds] }, sourceKind: 'SOURCE_CHUNK' as const, status: 'CONFIRMED' as const }] : []),
-                ],
-            },
-            orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
-            take,
-            select: CHECK_FACT_SELECT,
-        });
+        const ranked = await db.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+            SELECT f."id" FROM "StoryFact" f
+            WHERE f."workspaceId" = ${workspaceId} AND f."supersededAt" IS NULL AND f."subjectElementId" IS NOT NULL
+              AND ((f."bookId" = ${bookId} AND f."sourceKind"::text IN ('BIBLE_VERSION', 'RELATION_VERSION', 'AUTHOR_RESOLUTION'))
+                OR (f."sourceId" = ANY(${[...bookSourceIds]}::text[]) AND f."sourceKind"::text = 'SOURCE_CHUNK' AND f."status"::text = 'CONFIRMED'))
+            ORDER BY CASE WHEN f."sourceKind"::text = 'SOURCE_CHUNK' THEN COALESCE(f."decidedAt", f."createdAt") ELSE f."createdAt" END DESC, f."id" COLLATE "C"
+            LIMIT ${take}`);
+        if (ranked.length === 0) return [];
+        const rows = await db.storyFact.findMany({ where: { workspaceId, id: { in: ranked.map((r) => r.id) } }, take: ranked.length, select: CHECK_FACT_SELECT });
+        const byId = new Map(rows.map((r) => [r.id, r] as const));
+        return ranked.flatMap((r) => byId.get(r.id) ?? []);
     },
     /**
      * D35 addendum A: a book's live DRAFT facts (SCENE_TEXT) the deep check reads beside its bible facts when the author
