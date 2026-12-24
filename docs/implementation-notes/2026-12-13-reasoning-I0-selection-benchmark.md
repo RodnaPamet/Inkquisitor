@@ -1,5 +1,9 @@
 # 2026-12-13 — reasoning I0: the deep check's selection benchmark
 
+> **Corrected 24 December 2026.** "Disjoint vocabularies" below holds for objects and places only. TRAIT, ABILITY and
+> PARAPHRASE have four distinct pairs each, shared with development, and one paraphrase pair does share a word ("eye").
+> The counts are in `docs/reasoning/ROADMAP.md`, "How independent the holdout is".
+
 ## Design
 
 The RodnaPamet reasoning roadmap (reviewed in `docs/reasoning/`) asks whether a better selection of a large

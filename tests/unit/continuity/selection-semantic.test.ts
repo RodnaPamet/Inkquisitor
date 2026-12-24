@@ -96,6 +96,12 @@ describe('the semantic arm', () => {
         });
     });
 
+    it('has targets of 106 to 270 facts, so the control reaches any one old fact by chance far more often than it would in a large entry', () => {
+        // The limit docs/reasoning/ROADMAP.md states beside the control's figures. New sizes change what it says.
+        const sizes = splitCases('holdout').map((c) => c.facts.filter((f) => f.subjectId === c.target).length);
+        expect([Math.min(...sizes), Math.max(...sizes)]).toEqual([106, 270]);
+    });
+
     it('beats every one of twenty shuffles of its own similarities on the holdout split', () => {
         const cases = splitCases('holdout');
         const semantic = runSemanticArm(cases, scores).byFamily.POSITIVE.recovered;

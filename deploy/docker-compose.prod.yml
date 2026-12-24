@@ -403,7 +403,8 @@ services:
             # The embedding seam's own batch bound (MAX_EMBED_BATCH, src/lib/ai/embeddings/types.ts).
             - --max-client-batch-size
             - '64'
-            # Text past the model's window is truncated rather than refused (the seam already clips what it sends).
+            # Text past the model's window is truncated rather than refused, with no error (the seam clips nothing). A
+            # --max-batch-tokens added here truncates too: keep it above a source passage (docs/deployment.md, "Memory").
             - --auto-truncate
         volumes:
             - tei-data:/data

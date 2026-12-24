@@ -15,6 +15,18 @@ import {
     targetCall,
 } from '@/lib/continuity/evals/selection/detection';
 import { CONTINUITY_PROMPT_VERSION } from '@/lib/continuity/prompt';
+import type { ExtractFailure, ExtractResult, FactExtractor } from '@/lib/sources/extractor';
+
+const cost = { tokensUsed: 1, costMicroUsd: 1, callIds: [] };
+const failure = (code: ExtractFailure): ExtractResult => ({ ok: false, failure: code, errorCode: `CODE_${code}`, ...cost });
+
+/** A checker answering by a rule over the call's number (1 for the first), and how many calls it took. */
+function checkerOf(answer: (n: number) => ExtractResult): { checker: FactExtractor; asked: () => number } {
+    let n = 0;
+    return { checker: { extract: async () => answer(++n) }, asked: () => n };
+}
+const silent = (): ExtractResult => ({ ok: true, output: { contradictions: [] }, ...cost });
+const ids = (c: ReturnType<typeof detectionSample>[number], arm: 'NEWEST_FIRST' | 'TYPED') => targetCall(c, arm)!.map((f) => f.id).join();
 
 describe('the selection-detection evaluation', () => {
     it('samples five positives of each kind, ten in-window and five clean cases, pinned by digest', () => {
@@ -52,6 +64,57 @@ describe('the selection-detection evaluation', () => {
         expect(typed.shown).toBeGreaterThan(newest.shown);
         expect(newest.shown).toBeGreaterThanOrEqual(10);
         expect(typed.detectionRate).toBe(1);
+    });
+
+    it('a call the model never answered is recorded with its code and left out of every figure, never read as silence', async () => {
+        const positive = detectionSample().filter((c) => c.family === 'POSITIVE' && ids(c, 'NEWEST_FIRST') !== ids(c, 'TYPED')).slice(0, 2);
+        const shown = positive.map((c) => c.expect.filter((e) => new Set(ids(c, 'TYPED').split(',')).has(e.a)).length);
+        expect(shown).toEqual([1, 1]); // TYPED shows both pairs, so a failure read as an answer would be a miss.
+        // Calls in order: case 1 NEWEST_FIRST, TYPED (fails); case 2 NEWEST_FIRST, TYPED.
+        const { checker } = checkerOf((n) => (n === 2 ? failure('INVALID_OUTPUT') : silent()));
+        const answers = await detectionAnswers(checker, positive);
+        expect(answers[1]).toEqual({ caseId: positive[0].id, arm: 'TYPED', output: null, failure: 'CODE_INVALID_OUTPUT' });
+        const typed = gradeDetection(answers, positive).find((a) => a.arm === 'TYPED')!;
+        expect(typed).toMatchObject({ calls: 1, failed: 1, failures: { CODE_INVALID_OUTPUT: 1 }, expected: 2, shown: 1, detected: 0, falseAlarms: 0 });
+        expect(typed.byFamily.POSITIVE).toEqual({ shown: 1, detected: 0 });
+        const newest = gradeDetection(answers, positive).find((a) => a.arm === 'NEWEST_FIRST')!;
+        expect(newest).toMatchObject({ calls: 2, failed: 0, failures: {} });
+    });
+
+    it.each(['KILL_SWITCH', 'WORKSPACE_CEILING', 'AI_UNAVAILABLE'] as const)('%s ends the run: the rest is counted as never asked, not as "no contradictions"', async (code) => {
+        const { checker, asked } = checkerOf((n) => (n === 3 ? failure(code) : silent()));
+        const answers = await detectionAnswers(checker);
+        expect(asked()).toBe(3);
+        const arms = gradeDetection(answers);
+        expect(arms.reduce((n, a) => n + a.calls, 0)).toBe(answers.filter((a) => a.failure === undefined).length);
+        for (const a of arms) {
+            expect(a.calls + a.failed).toBe(45);
+            expect(a.failures.NOT_ASKED).toBeGreaterThan(40);
+        }
+        // One call's own failure ends nothing.
+        const timeout = checkerOf((n) => (n === 3 ? failure('TIMEOUT') : silent()));
+        await detectionAnswers(timeout.checker);
+        expect(timeout.asked()).toBe(83);
+    });
+
+    it('asks once when both arms send the same call, and records that answer for both', async () => {
+        const sample = detectionSample();
+        const same = sample.filter((c) => ids(c, 'NEWEST_FIRST') === ids(c, 'TYPED'));
+        expect(same).toHaveLength(7);
+        const { checker, asked } = checkerOf((n) => ({ ok: true, output: { contradictions: [{ first: 1, second: 1 + n, kind: 'OTHER' }] }, ...cost }));
+        const answers = await detectionAnswers(checker, same);
+        expect(asked()).toBe(7);
+        for (const c of same) {
+            const [a, b] = answers.filter((x) => x.caseId === c.id);
+            expect([a.arm, b.arm]).toEqual(['NEWEST_FIRST', 'TYPED']);
+            expect(b.output).toEqual(a.output);
+        }
+        // A failure is shared too, and the whole sample is 90 answers over 83 calls (the Evals input says 83).
+        const failed = checkerOf(() => failure('TIMEOUT'));
+        expect((await detectionAnswers(failed.checker, same.slice(0, 1))).map((a) => a.failure)).toEqual(['CODE_TIMEOUT', 'CODE_TIMEOUT']);
+        const all = checkerOf(silent);
+        expect(await detectionAnswers(all.checker)).toHaveLength(90);
+        expect(all.asked()).toBe(83);
     });
 
     it('an empty checker detects nothing; an unshown pair is not counted as a miss', () => {

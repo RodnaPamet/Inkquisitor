@@ -12,12 +12,17 @@
  *              and a NEW trigger fact about the same proposition (arrived in the pass). Newest-first cannot show
  *              them together BY CONSTRUCTION — so the count recovered on POSITIVE cases is never the result alone:
  *              it is read beside `prevalence.ts` (how often a subject is that large) and beside the PARAPHRASE
- *              sub-family, whose pair shares no content word and which a lexical selector must miss.
+ *              sub-family, whose pairs a lexical selector should miss (three of the four pairs share no content
+ *              word; the fourth shares "eye", so TYPED finds it).
  *   IN_WINDOW  the relevant older fact is inside the newest window: every arm must keep the pair (a regression check).
  *   CLEAN      no relevant older fact: measures what a selector displaces from the newest window for nothing.
  *
- * Splits are by BOOK and by VOCABULARY: the development and holdout books draw their objects and places from
- * disjoint halves of the pools, so a relation tuned on development words cannot have seen a holdout word.
+ * Splits are by BOOK, and by vocabulary for OBJECTS AND PLACES ONLY: the two splits draw those from disjoint halves of
+ * the pools, so every SECRET, LOCATION and POSSESSION pair of the holdout is new to a relation tuned on development.
+ * The other pools (secrets' own words, skills, traits, paraphrases, filler) are SHARED. TRAIT, ABILITY and PARAPHRASE
+ * have FOUR distinct pairs each, and of their ten holdout cases ten, eight and six repeat a development pair under
+ * another name: read each of those three as four texts, not as ten independent cases. The next case set must split
+ * these pools too and replace the "eye" pair; this one stays as it is, because its digest pins the recorded runs.
  *
  * BOUNDARY cases exercise the shipped pipeline's limits one at a time (99 / 100 / 101 facts, the 4,000-fact read,
  * the rule sweep's 400-fact group, the budget halving), each with the omission cause it must record.
@@ -231,7 +236,7 @@ function buildCase(split: 'dev' | 'holdout', family: SelectionFamily, kind: Posi
     return { id, split, family, kind: family === 'POSITIVE' ? k : null, boundary: null, target, facts: b.facts, coveredThrough: COVERED, budget: null, expect, expectCause: null };
 }
 
-/** The development and holdout sets: by book, with disjoint vocabularies. Half of each split is POSITIVE. */
+/** The development and holdout sets: by book, objects and places disjoint (the header says what is not). Half of each split is POSITIVE. */
 export function splitCases(split: 'dev' | 'holdout'): SelectionCase[] {
     const n = split === 'dev' ? 60 : 120;
     const base = split === 'dev' ? 10_000 : 90_000;

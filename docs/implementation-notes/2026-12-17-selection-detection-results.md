@@ -1,5 +1,12 @@
 # 2026-12-17 — selection-detection: the model run
 
+> **Corrected 24 December 2026** (`2026-12-24-K3-evaluation-and-docs.md`). (1) The harness of this run stored a failed
+> call as the answer "no contradictions", so the run cannot separate failures from empty answers (12 empty for
+> NEWEST_FIRST, 7 for TYPED). (2) 246 against 151 unexpected pairs is not a difference between the arms: 87 of the 95
+> come from cases where both sent the same facts. (3) In-window detection is 9 of 10 in both arms, and TYPED's 78% is
+> its mix of cases: POSSESSION is 0 of 5. (4) The prompt was continuity-deep.5.3.0; the live one is 5.3.1 and is not
+> re-measured.
+
 **Run:** Evals run 50140881012 on `main` 6947f7d (`packs: none`, `selection_detection: true`, budget $25).
 
 ## Design

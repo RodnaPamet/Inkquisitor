@@ -49,9 +49,11 @@
  *       also the reasoning roadmap's selection-detection report: does the deep
  *       check flag the pairs the typed selector shows (45 holdout cases, two
  *       arms). Structural: the reference checker, proving the harness; under
- *       `--generator model`, 90 deep calls (the Evals workflow's
- *       `selection_detection` input). Written under --out (default
- *       evals-out/); a report, never a gate, never committed.
+ *       `--generator model`, 83 deep calls (seven cases send both arms the
+ *       same call, asked once; the Evals workflow's `selection_detection`
+ *       input). A call the model never answered is reported as failed, and the
+ *       report as INCOMPLETE. Written under --out (default evals-out/); a
+ *       report, never a gate, never committed.
  *
  *   npm run packs:evaluate -- --question-order [--no-packs]
  *       also the interview tie-break's set (Phase 4.4, D30 item 4): its record
@@ -144,8 +146,8 @@ import { DRAFT_READ_PROMPT_VERSION } from '../src/lib/draft-facts/prompt';
 
 import { CONTINUITY_RECORD_FORMAT, continuityPromptHash, checkContinuityRecord, modelContinuityAnswers, structuralContinuityRecord, type ContinuitySetReport } from '../src/lib/continuity/evals/evaluation';
 import { continuityEvalSet } from '../src/lib/continuity/evals/eval-set';
-import { checkDetectionRecord, detectionRecord } from '../src/lib/continuity/evals/selection/detection';
-import { falseAlarmReport, labelPairs, unexpectedPairs } from '../src/lib/continuity/evals/selection/false-alarms';
+import { checkDetectionRecord, detectionRecord, type ShownDetected } from '../src/lib/continuity/evals/selection/detection';
+import { falseAlarmReport, labelPairs, plantedRecall, unexpectedPairs } from '../src/lib/continuity/evals/selection/false-alarms';
 import { CONTINUITY_PROMPT_VERSION } from '../src/lib/continuity/prompt';
 
 import { checkStressTestRecord, modelStressTestAnswers, STRESS_TEST_RECORD_FORMAT, stressTestPromptHash, structuralStressTestRecord } from '../src/lib/stress-test/evals/evaluation';
@@ -250,12 +252,15 @@ async function runSelectionDetection(checker: FactExtractor | null, modelId: str
     // The unexpected pairs labelled by the fixed rubric (false-alarms.ts): REAL contradictions the filler planted,
     // ARGUABLE ones, and COMPATIBLE pairs — the only clear false alarms — so "unexpected" is read as a bound.
     const labels = falseAlarmReport(labelPairs(unexpectedPairs(record.answers)));
-    return check.arms
-        .map((a) => {
-            const l = labels.find((x) => x.arm === a.arm)!.byLabel;
-            return `${a.arm}: ${a.calls} calls, ${a.shown}/${a.expected} pairs shown, ${a.detected} detected (${pct(a.detectionRate)}), ${a.falseAlarms} unexpected pairs in ${a.falseAlarmCases.length} cases (real ${l.REAL}, arguable ${l.ARGUABLE}, compatible ${l.COMPATIBLE}, unlabelled ${l.HAND}), ${a.refusals} refused items`;
-        })
-        .join('; ');
+    const recall = plantedRecall(record.answers);
+    const groups = (g: Readonly<Record<string, ShownDetected>>) => Object.entries(g).map(([name, x]) => `${name} ${x.detected}/${x.shown}`).join(', ');
+    const arms = check.arms.map((a) => {
+        const l = labels.find((x) => x.arm === a.arm)!.byLabel;
+        const p = recall.find((x) => x.arm === a.arm)!.byLabel;
+        const failed = a.failed > 0 ? `, ${a.failed} FAILED (${Object.entries(a.failures).map(([code, n]) => `${code}×${n}`).join(', ')})` : '';
+        return `${a.arm}: ${a.calls} calls answered${failed}, ${a.shown}/${a.expected} pairs shown, ${a.detected} detected (${pct(a.detectionRate)}: ${groups(a.byFamily)}; ${groups(a.byKind)}), ${a.falseAlarms} unexpected pairs in ${a.falseAlarmCases.length} cases (real ${l.REAL}, arguable ${l.ARGUABLE}, compatible ${l.COMPATIBLE}, unlabelled ${l.HAND}), distinct planted contradictions proposed: real ${p.REAL.proposed}/${p.REAL.present}, arguable ${p.ARGUABLE.proposed}/${p.ARGUABLE.present}, ${a.refusals} refused items`;
+    });
+    return `${check.arms.some((a) => a.failed > 0) ? 'INCOMPLETE, some calls gave no answer: ' : ''}${arms.join('; ')}`;
 }
 
 /** Where the structural materials record is written (beside the set), relative to the repository. */
@@ -395,8 +400,9 @@ function fail(message: string, code: number): never {
 /** The wired model generator in a throwaway workspace, and what it closes. */
 /**
  * Every failed model call a fact-shaped evaluation made, by feature and code.
- * A set's runner answers a failed call with an empty output, which fails its
- * case as a missed answer; this says when the model was never heard from.
+ * A set's runner answers a failed call with an empty output, graded as the
+ * model's own (the selection-detection report leaves the call out instead);
+ * this says when the model was never heard from.
  */
 const failedCalls = new Map<string, number>();
 
@@ -417,7 +423,7 @@ function notingFailures(feature: string, extractor: FactExtractor): FactExtracto
 /** The failed-call counts as one line, or null when every call answered. */
 function failedCallsLine(counts: ReadonlyMap<string, number>): string | null {
     if (counts.size === 0) return null;
-    return `Failed model calls (each fails its case): ${[...counts].sort(([a], [b]) => a.localeCompare(b)).map(([k, n]) => `${k}×${n}`).join(', ')}.`;
+    return `Failed model calls (a set grades each as an empty answer; the selection-detection report leaves it out): ${[...counts].sort(([a], [b]) => a.localeCompare(b)).map(([k, n]) => `${k}×${n}`).join(', ')}.`;
 }
 
 async function modelGenerator(): Promise<{ generator: QuestionGenerator; reconciler: Reconciler; researcher: Researcher; extractor: FactExtractor; extractorId: string; bibleExtractor: FactExtractor; bibleExtractorId: string; continuityChecker: FactExtractor; continuityCheckerId: string; draftReader: FactExtractor; draftReaderId: string; materialDrafter: (kind: MaterialKind) => FactExtractor; materialDrafterId: string; stressTester: FactExtractor; stressTesterId: string; gapRanker: FactExtractor; gapRankerId: string; summarizer: FactExtractor; summarizerId: string; orderer: FactExtractor; ordererId: string; judge: Judge; proseJudgeCall: ProseJudgeCaller; id: string; reconcilerId: string; rephraserId: string; close: () => Promise<void> }> {

@@ -195,7 +195,7 @@ once (they do not; caps are not reservations):
 | pgbouncer | 128m | 128m | — |
 | redis | 512m | 512m | — |
 | clamav | 3072m | 2560m | steady state plus most of a signature reload |
-| tei | 3072m | 2048m | `--max-batch-tokens 8192`, half TEI's default and the model's own window (TEI refuses lower) |
+| tei | 3072m | 2048m | `--max-batch-tokens 8192`, half TEI's default and the model's own window (it can go lower: see below) |
 | cloudflared | — | 128m | — |
 
 **What this costs, plainly.** ClamAV loads a second engine beside the first when its signatures reload; if that peak
@@ -207,6 +207,27 @@ ClamAV's concurrent reload off with a mounted `clamd.conf` (`ConcurrentDatabaseR
 pauses for the reload), or move to a larger machine. The exporter's Chromium may use up to 3 GB inside its sandbox
 (`docs/exporter-sandbox.md`), which the container's 2 GB cap reaches first: a very large print interior fails as a
 killed render rather than a named memory cap, on both hosts.
+
+**No record shows the embedding service starting at these caps. Check it before the first deployment on either host.** The
+only recorded run of this TEI release with this model (a scratch run of the amd64 build, 22 December 2026) was killed by
+the kernel while it warmed up with `--max-batch-tokens 8192`, at a 2 GB cap and again at 3 GB. With `1024` it was ready in 41
+seconds. The Mac Mini runs the arm64 build, which was not tried; the VM runs that amd64 build at 3 GB with TEI's larger
+default. `web` and `worker` wait for `tei` to be healthy, so if it is killed at warm-up neither starts. The way out is a
+smaller `--max-batch-tokens` in the compose file (`deploy/docker-compose.mac.yml`, or the base file for the VM), by pull
+request: with `--auto-truncate`, which both pass, TEI accepts one below the model's window and cuts a longer text to it,
+with no error. No value is given here because none has been measured on either host's image within its cap. Choosing one:
+
+- **Keep it above a whole source passage.** An uploaded source is cut into passages of about 1,000 to 2,000 tokens,
+  estimated at four characters a token (`CHUNK_MIN_TOKENS`, `CHUNK_MAX_TOKENS`), and the model may count more, for names
+  above all. A bound under 2,000 plus the `search_document: ` prefix and a margin leaves the end of many passages out of
+  their vectors: vector search then never finds what is said there, in any uploaded source, and only the interview's
+  word match still can. Try the values above that size first.
+- **`1024` is a last resort**, though it is the only bound seen starting: it drops up to about half of a full passage. A
+  test refuses a bound under a passage's size (`tests/unit/deploy/compose-prod.test.ts`), so taking it means changing that
+  test on purpose.
+- **Settle it before anything is embedded.** The embedding revision names the model, its dimensions and its prefixes, not
+  this bound. Lowered later, it puts cut and whole vectors side by side under one revision; raised later, it embeds nothing
+  again, and neither does `embeddings-admin.mjs restart`, which looks only for rows with no vector.
 
 ### Deploying on the Mac Mini
 
