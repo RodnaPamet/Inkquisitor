@@ -27,10 +27,11 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { combinedPromptHash, promptContentHash } from '@/lib/ai/prompt-hash';
 import type { ExtractFailure, FactExtractor } from '@/lib/sources/extractor';
-import { CONTINUITY_PROMPT, CONTINUITY_PROMPT_VERSION, continuityBlocks, type CheckedFactLine } from '../../prompt';
+import { CONTINUITY_PROMPT, CONTINUITY_PROMPT_VERSION } from '../../prompt';
 import { ContinuityOutputSchema } from '../../schema';
 import { validateContinuityPairs } from '../../validate';
 import { ARM_SELECTORS } from './arms';
+import { callBlocks } from './call-lines';
 import { splitCases, type PositiveKind, type SelectionCase, type SelectionFact } from './cases';
 import { replayPass } from './pipeline';
 
@@ -70,13 +71,6 @@ export function targetCall(c: SelectionCase, arm: DetectionArm): SelectionFact[]
     const byId = new Map(c.facts.map((f) => [f.id, f] as const));
     const call = replay.calls.find((ids) => ids.includes(trigger.id));
     return call ? call.map((id) => byId.get(id)!) : null;
-}
-
-/** Every statement begins with its subject's name (the case builder's shape): the name the production line carries. */
-const subjectNameOf = (f: SelectionFact): string => f.statement.split(' ')[0];
-
-export function callLines(facts: readonly SelectionFact[]): CheckedFactLine[] {
-    return facts.map((f) => ({ predicate: f.predicate, subjectName: subjectNameOf(f), statement: f.statement, storyTimeFrom: f.storyTimeFrom, storyTimeTo: f.storyTimeTo, at: null }));
 }
 
 export function detectionPromptHash(): string {
@@ -139,7 +133,7 @@ export async function detectionAnswers(checker: FactExtractor | 'reference', sam
             }
             const call = shown.map((f) => f.id).join(' ');
             if (!asked.has(call) && !ended) {
-                const r = await checker.extract({ data: continuityBlocks({ facts: callLines(shown), orders: [] }), bookId: null });
+                const r = await checker.extract({ data: callBlocks(shown), bookId: null });
                 asked.set(call, r.ok ? { output: r.output } : { output: null, failure: r.errorCode });
                 if (!r.ok) ended = RUN_ENDING.has(r.failure);
             }

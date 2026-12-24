@@ -5,10 +5,12 @@
  * benchmark case, so a selection can be measured without either:
  *
  *   1. THE READ: live non-draft facts cut at `CONTINUITY_FACTS_READ_MAX` (`ContinuityFactRepository.listLiveForBook`),
- *      in one of two orders (`ReadMode`): NEWEST_FIRST (arrival descending, shipped since the 2026-12-13 fact-loss
- *      fix: a cut drops the book's oldest facts) or SHIPPED_V1 (subject, statedAt ascending, as shipped before it: a cut
- *      dropped whole later subjects and the NEWEST facts of the subject at the boundary). Each subject's facts reach
- *      the planner in the same order the job gives them (newest first in NEWEST_FIRST, read order in SHIPPED_V1).
+ *      in one of three orders (`ReadMode`): NEWEST_FIRST (when each fact ARRIVED, descending: production since
+ *      2026-12-24, a cut drops the facts that reached the check first), BY_CREATION (when each row was WRITTEN, the
+ *      2026-12-13 fact-loss fix: a source fact written long ago and confirmed tonight could fall past the cut) or
+ *      SHIPPED_V1 (subject, statedAt ascending, before that: a cut dropped whole later subjects and the NEWEST facts of
+ *      the subject at the boundary). Each subject's facts reach the planner in the order the job gives them (newest
+ *      arrival first; read order in SHIPPED_V1).
  *   2. THE RULE SWEEP: `detectRuleContradictions` over what was read, its per-subject group cut at 400 in read order
  *      (the OLDEST 400 are compared). The run records `compared`, never the group `cut`; the benchmark records which
  *      facts the sweep never compared.
@@ -18,8 +20,10 @@
  *
  * Draft facts are not modelled here (no case carries one): their read and per-subject cap are a separate path.
  *
- * The planner's cost function is the benchmark's own (`selectionWorstCase`: characters plus a fixed line overhead),
- * not the deployed model's price: a case that needs budget pressure states its budget in those units.
+ * The planner's cost function is by default the benchmark's own (`selectionWorstCase`: characters plus a fixed line
+ * overhead), not the deployed model's price: a case that needs budget pressure states its budget in those units.
+ * `real-cost.ts` gives the production price and the production budget instead (`costing`), which is the only way to see
+ * the halvings a real night makes.
  */
 import { detectRuleContradictions, type RuleFact } from '../../rules';
 import { planNight, subjectOrderKey, type NightPlan, type PlannedFact } from '../../night-plan';
@@ -57,10 +61,28 @@ export interface PlannedSelectionFact extends PlannedFact {
  */
 export type OversizedSelector = (facts: readonly PlannedSelectionFact[], maxFacts: number) => PlannedSelectionFact[];
 
+/** What a call costs and how much one may: the benchmark's units by default, production's from `real-cost.ts`. */
+export interface Costing {
+    readonly worst: (facts: readonly { readonly fact: SelectionFact }[]) => number;
+    readonly budget: number;
+}
+
+/** One night of the replay: where the pass stood, the calls made and what each could cost, and where it stood after. */
+export interface NightReplay {
+    readonly cursorBefore: string | null;
+    readonly cursor: string | null;
+    readonly calls: ReadonlyArray<{ readonly subjectKeys: readonly string[]; readonly facts: number; readonly worstCase: number }>;
+    /** Facts of subjects that did not go whole that no call of this night was shown. */
+    readonly cut: number;
+    /** The subject no call could carry inside the budget (passed over), or null. */
+    readonly blocked: string | null;
+}
+
 export interface PassReplay {
     /** Every planned call of the pass, in order: the ids it shows. */
     readonly calls: ReadonlyArray<readonly string[]>;
     readonly nights: number;
+    readonly nightly: readonly NightReplay[];
     /** Facts the 4,000-fact read did not return. */
     readonly readCut: ReadonlySet<string>;
     /** Facts read but outside the rule sweep's per-subject group. */
@@ -97,18 +119,78 @@ function asRule(f: SelectionFact): RuleFact {
 
 const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
-/** Which order the fact read uses: as shipped today, or as shipped before the 2026-12-13 fact-loss fix. */
-export type ReadMode = 'NEWEST_FIRST' | 'SHIPPED_V1';
+/** Which order the fact read uses (the header): today's, or one of the two shipped before it. */
+export type ReadMode = 'NEWEST_FIRST' | 'BY_CREATION' | 'SHIPPED_V1';
 
-/** The read's order (`listLiveForBook`): arrival descending, then id; or (SHIPPED_V1) subject, statedAt ascending, id. */
+const writtenAt = (f: SelectionFact): number => f.createdAt ?? f.arrivedAt;
+
+/** The read's order (`listLiveForBook`): arrival descending, then id; or one of the orders before it. */
 export function readOrder(facts: readonly SelectionFact[], mode: ReadMode = 'NEWEST_FIRST'): SelectionFact[] {
     const live = [...facts].filter((f) => !f.draft);
-    return mode === 'NEWEST_FIRST'
-        ? live.sort((a, b) => b.arrivedAt - a.arrivedAt || cmp(a.id, b.id))
-        : live.sort((a, b) => cmp(a.subjectId, b.subjectId) || a.statedAt - b.statedAt || cmp(a.id, b.id));
+    if (mode === 'SHIPPED_V1') return live.sort((a, b) => cmp(a.subjectId, b.subjectId) || a.statedAt - b.statedAt || cmp(a.id, b.id));
+    const at = mode === 'NEWEST_FIRST' ? (f: SelectionFact) => f.arrivedAt : writtenAt;
+    return live.sort((a, b) => at(b) - at(a) || cmp(a.id, b.id));
 }
 
-export function replayPass(c: SelectionCase, opts: { limits?: PipelineLimits; mode?: ReadMode; selectOversized?: (c: SelectionCase) => OversizedSelector } = {}): PassReplay {
+type PassSubject = { key: string; facts: PlannedSelectionFact[] };
+
+/** The pass's subjects: those with a fact new since the coverage, their facts as the job hands them to the planner. */
+export function passSubjects(c: SelectionCase, read: readonly SelectionFact[], mode: ReadMode = 'NEWEST_FIRST'): PassSubject[] {
+    const bySubject = new Map<string, SelectionFact[]>();
+    for (const f of read) {
+        const list = bySubject.get(f.subjectId);
+        if (list) list.push(f);
+        else bySubject.set(f.subjectId, [f]);
+    }
+    const subjects: PassSubject[] = [];
+    for (const [sid, list] of bySubject) {
+        if (!list.some((f) => f.arrivedAt > c.coveredThrough)) continue;
+        const facts = mode === 'SHIPPED_V1' ? list : [...list].sort((a, b) => b.arrivedAt - a.arrivedAt || cmp(a.id, b.id));
+        subjects.push({ key: subjectOrderKey(list[0].subjectKind, sid), facts: facts.map((f) => ({ id: f.id, createdAt: f.arrivedAt, fact: f })) });
+    }
+    return subjects;
+}
+
+/** The pass, night after night, the cursor carried (`passCursor`), as the job does. */
+export function planPass(subjects: readonly PassSubject[], limits: PipelineLimits, costing: Costing, selectOversized?: OversizedSelector) {
+    const calls: string[][] = [];
+    const nightly: NightReplay[] = [];
+    const blocked = new Set<string>();
+    let cursor: string | null = null;
+    let finished = subjects.length === 0;
+    while (!finished && nightly.length < MAX_NIGHTS) {
+        const plan: NightPlan<PlannedSelectionFact> = planNight<PlannedSelectionFact>({
+            subjects,
+            cursor,
+            maxCalls: limits.maxCalls,
+            maxFacts: limits.maxFacts,
+            minFacts: limits.minFacts,
+            budget: costing.budget,
+            worst: costing.worst,
+            ...(selectOversized ? { selectOversized } : {}),
+        });
+        for (const call of plan.calls) calls.push(call.facts.map((f) => f.id));
+        const cursorBefore: string | null = cursor;
+        // A blocked subject is passed over (production: after CONTINUITY_PAGE_FAILURES_MAX failed nights): the cursor moves past it.
+        const past: string | null = plan.calls.length === 0 ? plan.blockedKey : null;
+        if (past) blocked.add(past);
+        cursor = past ?? plan.cursor;
+        nightly.push({ cursorBefore, cursor, calls: plan.calls.map((call) => ({ subjectKeys: call.subjectKeys, facts: call.facts.length, worstCase: costing.worst(call.facts) })), cut: plan.cut, blocked: past });
+        if (plan.calls.length === 0 && !past) break;
+        finished = past ? !subjects.some((s) => s.key > past) : plan.remaining === 0;
+    }
+    return { calls, nightly, blocked, finished };
+}
+
+export interface ReplayOptions {
+    readonly limits?: PipelineLimits;
+    readonly mode?: ReadMode;
+    readonly selectOversized?: (c: SelectionCase) => OversizedSelector;
+    /** Default: the benchmark's own units and the case's own budget. */
+    readonly costing?: Costing;
+}
+
+export function replayPass(c: SelectionCase, opts: ReplayOptions = {}): PassReplay {
     const limits = opts.limits ?? SHIPPED_LIMITS;
     const mode = opts.mode ?? 'NEWEST_FIRST';
     const ordered = readOrder(c.facts, mode);
@@ -126,64 +208,19 @@ export function replayPass(c: SelectionCase, opts: { limits?: PipelineLimits; mo
     const rules = detectRuleContradictions(read.map(asRule), undefined, limits.ruleGroupMax);
     const uncapped = detectRuleContradictions(read.map(asRule), undefined, Number.MAX_SAFE_INTEGER);
 
-    // The pass: subjects with a fact new since coveredThrough, their facts in the order the job gives the planner.
-    const bySubject = new Map<string, SelectionFact[]>();
-    for (const f of read) {
-        const list = bySubject.get(f.subjectId);
-        if (list) list.push(f);
-        else bySubject.set(f.subjectId, [f]);
-    }
-    const subjects: Array<{ key: string; facts: PlannedSelectionFact[] }> = [];
-    for (const [sid, list] of bySubject) {
-        if (!list.some((f) => f.arrivedAt > c.coveredThrough)) continue;
-        subjects.push({ key: subjectOrderKey(list[0].subjectKind, sid), facts: list.map((f) => ({ id: f.id, createdAt: f.arrivedAt, fact: f })) });
-    }
-    const calls: string[][] = [];
-    const blocked = new Set<string>();
-    let cursor: string | null = null;
-    let nights = 0;
-    let cut = 0;
-    let factsSent = 0;
-    let finished = subjects.length === 0;
-    // Night after night over the same pass, the cursor carried (`passCursor`), as the job does.
-    while (!finished && nights < MAX_NIGHTS) {
-        nights++;
-        const plan: NightPlan<PlannedSelectionFact> = planNight<PlannedSelectionFact>({
-            subjects,
-            cursor,
-            maxCalls: limits.maxCalls,
-            maxFacts: limits.maxFacts,
-            minFacts: limits.minFacts,
-            budget: c.budget ?? Number.MAX_SAFE_INTEGER,
-            worst: selectionWorstCase,
-            ...(opts.selectOversized ? { selectOversized: opts.selectOversized(c) } : {}),
-        });
-        for (const call of plan.calls) {
-            calls.push(call.facts.map((f) => f.id));
-            factsSent += call.facts.length;
-        }
-        cut += plan.cut;
-        if (plan.calls.length === 0 && plan.blockedKey) {
-            // Passed over (production: after CONTINUITY_PAGE_FAILURES_MAX failed nights): the cursor moves past it.
-            blocked.add(plan.blockedKey);
-            cursor = plan.blockedKey;
-            finished = !subjects.some((s) => s.key > plan.blockedKey!);
-            continue;
-        }
-        if (plan.calls.length === 0) break;
-        cursor = plan.cursor;
-        finished = plan.remaining === 0;
-    }
+    const subjects = passSubjects(c, read, mode);
+    const { calls, nightly, blocked, finished } = planPass(subjects, limits, opts.costing ?? { worst: selectionWorstCase, budget: c.budget ?? Number.MAX_SAFE_INTEGER }, opts.selectOversized?.(c));
     return {
         calls,
-        nights,
+        nights: nightly.length,
+        nightly,
         readCut,
         ruleHidden,
         rulePairs: rules.pairs.map((p) => [p.a, p.b] as const),
         rulePairsUncapped: uncapped.pairs.map((p) => [p.a, p.b] as const),
         blocked,
-        cut,
-        factsSent,
+        cut: nightly.reduce((n, x) => n + x.cut, 0),
+        factsSent: calls.reduce((n, ids) => n + ids.length, 0),
         unfinished: !finished,
         newFactsLost: (() => {
             const isNew = (f: SelectionFact) => f.arrivedAt > c.coveredThrough;
