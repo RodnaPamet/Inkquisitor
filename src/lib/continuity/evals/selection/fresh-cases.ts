@@ -21,7 +21,8 @@
  *              pair a model proposes here is a false alarm, not a contradiction the generator planted.
  *
  * What it still is not: independent of its author. The pairs were written by someone who knew how the selectors work.
- * How many share a word at all sets the ceiling of every word-based arm, so it is stated: `pairsSharingAWord`.
+ * How many share a word at all sets the ceiling of every word-based arm, so it is stated: 42 of 60
+ * (every SECRET, LOCATION and POSSESSION pair, five ABILITY, seven TRAIT, no PARAPHRASE), held by a test.
  *
  * THE ANALYSIS, fixed with the cases: pairs shown together of 60 POSITIVE; IN_WINDOW pairs kept of 30; new facts sent;
  * facts displaced. The plan is priced as production prices it (`real-cost.ts`), so a budget halving occurs where it

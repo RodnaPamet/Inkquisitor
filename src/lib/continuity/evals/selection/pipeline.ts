@@ -12,8 +12,8 @@
  *      the subject at the boundary). Each subject's facts reach the planner in the order the job gives them (newest
  *      arrival first; read order in SHIPPED_V1).
  *   2. THE RULE SWEEP: `detectRuleContradictions` over what was read, its per-subject group cut at 400 in read order
- *      (the OLDEST 400 are compared). The run records `compared`, never the group `cut`; the benchmark records which
- *      facts the sweep never compared.
+ *      (NEWEST_FIRST compares the newest 400, SHIPPED_V1 compared the oldest). The benchmark records which facts the
+ *      sweep never compared.
  *   3. THE PASS: every subject with a fact arrived since `coveredThrough`, its facts in read order, paged by the real
  *      `planNight` night after night (cursor carried) until nothing remains; a subject the budget blocks is passed over
  *      as production does once it has failed `CONTINUITY_PAGE_FAILURES_MAX` nights.
@@ -182,6 +182,21 @@ export function planPass(subjects: readonly PassSubject[], limits: PipelineLimit
     return { calls, nightly, blocked, finished };
 }
 
+type RulePairs = ReturnType<typeof detectRuleContradictions>['pairs'];
+/** The rule sweep depends on what was read, never on the arm: made once for a case however many arms are replayed. */
+const sweeps = new WeakMap<readonly SelectionFact[], Map<string, { capped: RulePairs; uncapped: RulePairs }>>();
+
+function ruleSweeps(facts: readonly SelectionFact[], read: readonly SelectionFact[], key: string, groupMax: number): { capped: RulePairs; uncapped: RulePairs } {
+    const held = sweeps.get(facts) ?? new Map<string, { capped: RulePairs; uncapped: RulePairs }>();
+    sweeps.set(facts, held);
+    let found = held.get(key);
+    if (!found) {
+        const rows = read.map(asRule);
+        held.set(key, (found = { capped: detectRuleContradictions(rows, undefined, groupMax).pairs, uncapped: detectRuleContradictions(rows, undefined, Number.MAX_SAFE_INTEGER).pairs }));
+    }
+    return found;
+}
+
 export interface ReplayOptions {
     readonly limits?: PipelineLimits;
     readonly mode?: ReadMode;
@@ -205,8 +220,7 @@ export function replayPass(c: SelectionCase, opts: ReplayOptions = {}): PassRepl
         seen.set(f.subjectId, n);
         if (n > limits.ruleGroupMax) ruleHidden.add(f.id);
     }
-    const rules = detectRuleContradictions(read.map(asRule), undefined, limits.ruleGroupMax);
-    const uncapped = detectRuleContradictions(read.map(asRule), undefined, Number.MAX_SAFE_INTEGER);
+    const { capped, uncapped } = ruleSweeps(c.facts, read, `${mode}|${limits.readMax}|${limits.ruleGroupMax}`, limits.ruleGroupMax);
 
     const subjects = passSubjects(c, read, mode);
     const { calls, nightly, blocked, finished } = planPass(subjects, limits, opts.costing ?? { worst: selectionWorstCase, budget: c.budget ?? Number.MAX_SAFE_INTEGER }, opts.selectOversized?.(c));
@@ -216,8 +230,8 @@ export function replayPass(c: SelectionCase, opts: ReplayOptions = {}): PassRepl
         nightly,
         readCut,
         ruleHidden,
-        rulePairs: rules.pairs.map((p) => [p.a, p.b] as const),
-        rulePairsUncapped: uncapped.pairs.map((p) => [p.a, p.b] as const),
+        rulePairs: capped.map((p) => [p.a, p.b] as const),
+        rulePairsUncapped: uncapped.map((p) => [p.a, p.b] as const),
         blocked,
         cut: nightly.reduce((n, x) => n + x.cut, 0),
         factsSent: calls.reduce((n, ids) => n + ids.length, 0),

@@ -5,6 +5,10 @@
  */
 import { contentTokens } from '@/lib/interview/text';
 import { allSelectionCases, type PositiveKind } from '@/lib/continuity/evals/selection/cases';
+import { ARM_NAMES, ARM_SELECTORS, runArms, type ArmName } from '@/lib/continuity/evals/selection/arms';
+import { compareArms } from '@/lib/continuity/evals/selection/paired';
+import { replayPass } from '@/lib/continuity/evals/selection/pipeline';
+import { REAL_COSTING } from '@/lib/continuity/evals/selection/real-cost';
 import { FRESH_ENTRY_SIZES, FRESH_NEW_COUNTS, FRESH_PAIRS, freshCases, freshCasesDigest } from '@/lib/continuity/evals/selection/fresh-cases';
 import { supplementaryCases, supplementaryCasesDigest } from '@/lib/continuity/evals/selection/supplementary-cases';
 
@@ -70,6 +74,45 @@ describe('the fresh holdout', () => {
     });
 });
 
+/** Read ONCE, on 2026-12-24, after the digest above was committed. An arm that changes needs another fresh set. */
+describe('the arms on the fresh holdout', () => {
+    const results = runArms(ARM_NAMES, fresh);
+    const of = (arm: ArmName) => results.find((r) => r.arm === arm)!;
+
+    it('reproduce the recorded results: the typed selector shows the most pairs, and gives up in-window pairs newest-first keeps', () => {
+        const row = (r: (typeof results)[number]) => ({ positive: r.byFamily.POSITIVE.recovered, inWindow: r.byFamily.IN_WINDOW.recovered, displaced: r.displaced, factsSent: r.factsSent });
+        expect(Object.fromEntries(results.map((r) => [r.arm, row(r)]))).toEqual({
+            NEWEST_FIRST: { positive: 0, inWindow: 30, displaced: 0, factsSent: 46_164 },
+            SAME_PREDICATE: { positive: 12, inWindow: 18, displaced: 2_851, factsSent: 46_164 },
+            OVERLAP: { positive: 25, inWindow: 13, displaced: 6_276, factsSent: 46_164 },
+            OVERLAP_UNNAMED: { positive: 18, inWindow: 13, displaced: 5_009, factsSent: 46_164 },
+            TYPED: { positive: 36, inWindow: 23, displaced: 3_271, factsSent: 46_164 },
+        });
+        expect(Object.entries(of('TYPED').byKind).filter(([, v]) => v.expected > 0).map(([k, v]) => [k, v.recovered])).toEqual([['SECRET', 7], ['LOCATION', 10], ['POSSESSION', 8], ['ABILITY', 4], ['TRAIT', 7], ['PARAPHRASE', 0]]);
+    });
+
+    it('and case by case, with 95% intervals: ahead of every simpler arm on the pairs it was built for', () => {
+        const positive = fresh.filter((c) => c.family === 'POSITIVE');
+        const against = (arm: ArmName) => {
+            const p = compareArms(positive, of('TYPED').perCase, of(arm).perCase, 'byBook');
+            return [p.onlyA, p.onlyB, ...p.interval!.map((n) => Number(n.toFixed(2)))];
+        };
+        // Against plain word overlap the interval reaches zero: this set cannot tell the two apart for certain.
+        expect({ NEWEST_FIRST: against('NEWEST_FIRST'), SAME_PREDICATE: against('SAME_PREDICATE'), OVERLAP: against('OVERLAP'), OVERLAP_UNNAMED: against('OVERLAP_UNNAMED') }).toEqual({
+            NEWEST_FIRST: [36, 0, 0.47, 0.72],
+            SAME_PREDICATE: [28, 4, 0.25, 0.55],
+            OVERLAP: [21, 10, 0, 0.35],
+            OVERLAP_UNNAMED: [21, 3, 0.17, 0.43],
+        });
+    });
+
+    it('the seven in-window pairs the typed selector loses are all in entries with 25 or 60 new facts', () => {
+        const lost = fresh.filter((c, i) => c.family === 'IN_WINDOW' && of('TYPED').perCase[i].recovered === 0);
+        const news = lost.map((c) => c.facts.filter((f) => f.subjectId === c.target && f.arrivedAt > c.coveredThrough).length).sort((a, b) => a - b);
+        expect(news).toEqual([25, 25, 25, 60, 60, 60, 60]);
+    });
+});
+
 describe('the supplementary cases', () => {
     it('are frozen, apart from the first set', () => {
         expect(supplementaryCasesDigest(supplementary)).toBe(SUPPLEMENTARY_DIGEST);
@@ -85,5 +128,58 @@ describe('the supplementary cases', () => {
         const explained = supplementary.filter((c) => c.family === 'EXPLAINED');
         expect(explained.map((c) => c.kind)).toEqual([...Array(3).fill('AUTHOR_RESOLUTION'), ...Array(3).fill('FLASHBACK'), ...Array(3).fill('EARLIER_SOURCE')]);
         for (const c of explained) expect([c.expect, c.explained!.length]).toEqual([[], 1]);
+    });
+
+    const results = runArms(ARM_NAMES, supplementary);
+
+    it('say what each arm shows: a character renamed, a sentence negated', () => {
+        const kinds = (arm: ArmName) => Object.fromEntries(Object.entries(results.find((r) => r.arm === arm)!.byKind).filter(([, v]) => v.expected > 0).map(([k, v]) => [k, v.recovered]));
+        expect(Object.fromEntries(ARM_NAMES.map((a) => [a, kinds(a)]))).toEqual({
+            NEWEST_FIRST: { RENAMED: 0, NEGATED: 0 },
+            SAME_PREDICATE: { RENAMED: 1, NEGATED: 6 },
+            OVERLAP: { RENAMED: 5, NEGATED: 6 },
+            OVERLAP_UNNAMED: { RENAMED: 5, NEGATED: 6 },
+            TYPED: { RENAMED: 5, NEGATED: 6 },
+        });
+    });
+
+    it('say when a pair that only looks contradictory is shown WITHOUT what explains it: the typed selector does it twice', () => {
+        const shown = (arm: ArmName) => results.find((r) => r.arm === arm)!.perCase.flatMap((c, i) => (c.explainedShown > 0 ? [[supplementary[i].kind, c.explanationsShown > 0]] : []));
+        expect(shown('NEWEST_FIRST')).toEqual([]);
+        // The author's own resolution is a fact of predicate OTHER, which the relation joins to nothing but itself.
+        expect(shown('TYPED')).toEqual([['AUTHOR_RESOLUTION', false], ['AUTHOR_RESOLUTION', false], ['FLASHBACK', true], ['EARLIER_SOURCE', true], ['EARLIER_SOURCE', true], ['EARLIER_SOURCE', true]]);
+    });
+
+    it.each(['NEWEST_FIRST', 'TYPED'] as const)('a pass of three nights carries its cursor and calls each entry once, at the production price (%s)', (arm) => {
+        const c = supplementary.find((x) => x.id === 's-three-nights')!;
+        const replay = replayPass(c, { selectOversized: ARM_SELECTORS[arm], costing: REAL_COSTING });
+        const key = (n: number) => `CHARACTER:s-three-nights.s${n}`;
+        expect(replay.nightly.map((n) => [n.cursorBefore, n.cursor, n.cut])).toEqual([[null, key(1), 40], [key(1), key(3), 40], [key(3), key(5), 40]]);
+        expect(replay.nightly.flatMap((n) => n.calls.flatMap((x) => x.subjectKeys))).toEqual([0, 1, 2, 3, 4, 5].map(key));
+        const calls = replay.nightly.flatMap((n) => n.calls);
+        expect(calls.map((x) => x.facts)).toEqual(Array(6).fill(100));
+        for (const x of calls) {
+            expect(x.worstCase).toBeGreaterThan(0.85 * REAL_COSTING.budget);
+            expect(x.worstCase).toBeLessThanOrEqual(REAL_COSTING.budget);
+        }
+        expect(results.find((r) => r.arm === arm)!.perCase.find((x) => x.id === c.id)!.recovered).toBe(arm === 'TYPED' ? 6 : 0);
+    });
+
+    it.each(['NEWEST_FIRST', 'TYPED'] as const)('an entry whose ten facts are over the budget is passed over, and the next is still checked (%s)', (arm) => {
+        const c = supplementary.find((x) => x.id === 's-over-budget')!;
+        const replay = replayPass(c, { selectOversized: ARM_SELECTORS[arm] });
+        const key = (n: number) => `CHARACTER:s-over-budget.s${n}`;
+        expect(replay.nightly.map((n) => [n.calls.map((x) => x.subjectKeys), n.blocked, n.cursor])).toEqual([[[[key(0)]], null, key(0)], [[], key(1), key(1)], [[[key(2)]], null, key(2)]]);
+        expect([...replay.blocked]).toEqual([key(1)]);
+        expect(results.find((r) => r.arm === arm)!.perCase.find((x) => x.id === c.id)!.causes).toEqual(['OVER_BUDGET']);
+    });
+
+    it('a source fact written long ago and confirmed tonight is read by its arrival, and lost by a read ordered by when it was written', () => {
+        const c = supplementary.find((x) => x.id === 's-late-source')!;
+        const trigger = c.expect[0].b;
+        const read = (mode: 'BY_CREATION' | 'NEWEST_FIRST') => replayPass(c, { mode, selectOversized: ARM_SELECTORS.TYPED });
+        expect([read('BY_CREATION').readCut.has(trigger), read('BY_CREATION').newFactsLost.unread, read('BY_CREATION').calls]).toEqual([true, 1, []]);
+        expect([read('NEWEST_FIRST').readCut.has(trigger), read('NEWEST_FIRST').newFactsLost.unread]).toEqual([false, 0]);
+        expect(results.find((r) => r.arm === 'TYPED')!.perCase.find((x) => x.id === c.id)!.recovered).toBe(1);
     });
 });

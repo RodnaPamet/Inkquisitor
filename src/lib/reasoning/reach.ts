@@ -1,7 +1,7 @@
 // Copied from inflect-compliance `src/app-layer/services/reach.ts` at
 // a3772a3f34cde06034a04426f931b5aa4997f8d3 (owner decision D6: copied, never shared;
 // docs/carve-manifest.md). Everything below this header is byte-identical to the
-// source; tests/unit/reasoning/reach-port.test.ts pins its SHA-256. Reasoning
+// source; tests/unit/continuity/reach-witness.test.ts pins its SHA-256. Reasoning
 // roadmap: the library gate's port test (docs/reasoning/DECISION.md).
 /**
  * `reach` — a bounded, witnessed join of typed ids across layers.

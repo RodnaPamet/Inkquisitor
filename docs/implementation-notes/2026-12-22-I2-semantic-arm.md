@@ -66,10 +66,13 @@ The two distributions overlap, so a fixed threshold would not separate them. Ran
 - **The arm was added after the frozen arms**, and its holdout figures were read once and pinned. Nothing was tuned
   on them.
 - **A scratch embedding run, not a runtime dependency.** The benchmark stays deterministic and offline, as the other
-  arms are. A new model revision means a new fixture, made the same way.
+  arms are. A new model revision means a new fixture, made the same way. (24 December 2026: by `npm run continuity:embeddings`; the program that made this one was not
+  kept.)
 - **The control is reported beside the arm.** Without it, the jump from 44 to 60 would read as all similarity's
   doing. Most of it comes from leaving newest-first, and similarity adds the rest. It is the only order tested that
-  keeps every in-window pair.
+  keeps every in-window pair. (Corrected 24 December 2026: only because plain word overlap, the baseline I2.1 asked for,
+  had not been run. It keeps them all too, equals this arm on development, 30 of 30, and shows 55 of 60 on the holdout,
+  which this run was the third to use. By I2.3's rule the arm is not promoted; see `docs/reasoning/ROADMAP.md`.)
 - **The control's result belongs to these fixtures' sizes** (added 24 December 2026). The holdout's target entries hold
   106 to 270 facts, so a random fill of about 99 places includes any one older fact 37 to 94% of the time. At 386 facts
   it would be 26%, and at 1,472 facts 7%. "Most of it comes from leaving newest-first" does not carry to larger entries.

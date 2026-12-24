@@ -7,7 +7,7 @@
 import { selectHistory } from '@/lib/continuity/history-select';
 import { ARM_SELECTORS } from '@/lib/continuity/evals/selection/arms';
 import { MANY_NEW_COUNTS, manyNewRow, withNewFacts, withOneHalving } from '@/lib/continuity/evals/selection/many-new';
-import { allSelectionCases, boundaryCases, selectionCasesDigest, splitCases, type SelectionCase } from '@/lib/continuity/evals/selection/cases';
+import { allSelectionCases, boundaryCases, mulberry32, selectionCasesDigest, splitCases, type SelectionCase } from '@/lib/continuity/evals/selection/cases';
 import { scoreCase, summarise } from '@/lib/continuity/evals/selection/benchmark';
 import { readOrder, replayPass, SHIPPED_LIMITS } from '@/lib/continuity/evals/selection/pipeline';
 import { shapePrevalence, subjectSizes } from '@/lib/continuity/evals/selection/prevalence';
@@ -146,6 +146,30 @@ describe('the previous newest-first baseline (production until 2026-12-18)', () 
         const reversed = { ...flat, facts: [...flat.facts].reverse() };
         expect(replayPass(reversed).calls).toEqual(replayPass(flat).calls);
     });
+
+    it.each([['b-99', 'NEWEST_FIRST'], ['b-100', 'NEWEST_FIRST'], ['b-101', 'NEWEST_FIRST'], ['b-99', 'TYPED'], ['b-100', 'TYPED'], ['b-101', 'TYPED']] as const)(
+        'at %s facts, all stamped together but the new one, ten shuffles plan the same calls (%s)',
+        (id, arm) => {
+            const c = boundaryCases().find((x) => x.id === id)!;
+            // The pair's old half included: which of the hundred equal facts goes is decided by the id alone.
+            const flat = c.facts.map((f) => ({ ...f, statedAt: 7, arrivedAt: f.arrivedAt > c.coveredThrough ? c.coveredThrough + 1 : 7 }));
+            const plan = (facts: typeof flat) => replayPass({ ...c, facts }, { selectOversized: ARM_SELECTORS[arm] });
+            const first = plan(flat);
+            expect(first.calls.flat()).toHaveLength(Math.min(100, flat.length));
+            const orders = new Set<string>();
+            for (let seed = 1; seed <= 10; seed++) {
+                const r = mulberry32(seed);
+                const shuffled = [...flat];
+                for (let i = shuffled.length - 1; i > 0; i--) {
+                    const j = Math.floor(r() * (i + 1));
+                    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+                }
+                orders.add(shuffled.map((f) => f.id).join());
+                expect(plan(shuffled).calls).toEqual(first.calls);
+            }
+            expect(orders.size).toBe(10);
+        },
+    );
 
     it('cannot score a pair outside the loaded set as recovered', () => {
         const c = boundaryCases().find((x) => x.id === 'b-read-cap')!;

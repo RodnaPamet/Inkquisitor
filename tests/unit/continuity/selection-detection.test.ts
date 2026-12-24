@@ -11,9 +11,16 @@ import {
     detectionRecord,
     detectionSample,
     detectionSampleDigest,
+    detectionSpend,
+    freshDetectionSample,
     gradeDetection,
+    pairedDetection,
     targetCall,
 } from '@/lib/continuity/evals/selection/detection';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { callBlocks } from '@/lib/continuity/evals/selection/call-lines';
 import { CONTINUITY_PROMPT_VERSION } from '@/lib/continuity/prompt';
 import type { ExtractFailure, ExtractResult, FactExtractor } from '@/lib/sources/extractor';
 
@@ -38,6 +45,11 @@ describe('the selection-detection evaluation', () => {
         expect(new Set(sample.map((c) => c.split))).toEqual(new Set(['holdout']));
         expect(detectionSampleDigest()).toBe(detectionSampleDigest(detectionSample()));
         expect(detectionSampleDigest()).toBe('sha256:9b390151cb4b9c0b0e5d7a4e9545d9412f601d0483a19fd0e5d38285b24063b3');
+    });
+
+    it('sends the first sample’s calls byte for byte as run 50140881012 sent them: lines and orders were added, not changed', () => {
+        const blocks = detectionSample().map((c) => (['NEWEST_FIRST', 'TYPED'] as const).map((arm) => callBlocks(targetCall(c, arm)!)));
+        expect(createHash('sha256').update(JSON.stringify(blocks)).digest('hex')).toBe('84d05ffa725ed375df3c1a6f8ff64df2132f5afe36dc32eef0555a9c22987445');
     });
 
     it('every case has a call showing its new target fact, in both arms, within the per-call bound', () => {
@@ -73,7 +85,7 @@ describe('the selection-detection evaluation', () => {
         // Calls in order: case 1 NEWEST_FIRST, TYPED (fails); case 2 NEWEST_FIRST, TYPED.
         const { checker } = checkerOf((n) => (n === 2 ? failure('INVALID_OUTPUT') : silent()));
         const answers = await detectionAnswers(checker, positive);
-        expect(answers[1]).toEqual({ caseId: positive[0].id, arm: 'TYPED', output: null, failure: 'CODE_INVALID_OUTPUT' });
+        expect(answers[1]).toEqual({ caseId: positive[0].id, arm: 'TYPED', output: null, failure: 'CODE_INVALID_OUTPUT', tokensUsed: 1, costMicroUsd: 1 });
         const typed = gradeDetection(answers, positive).find((a) => a.arm === 'TYPED')!;
         expect(typed).toMatchObject({ calls: 1, failed: 1, failures: { CODE_INVALID_OUTPUT: 1 }, expected: 2, shown: 1, detected: 0, falseAlarms: 0 });
         expect(typed.byFamily.POSITIVE).toEqual({ shown: 1, detected: 0 });
@@ -109,7 +121,7 @@ describe('the selection-detection evaluation', () => {
             expect([a.arm, b.arm]).toEqual(['NEWEST_FIRST', 'TYPED']);
             expect(b.output).toEqual(a.output);
         }
-        // A failure is shared too, and the whole sample is 90 answers over 83 calls (the Evals input says 83).
+        // A failure is shared too, and the whole sample is 90 answers over 83 calls.
         const failed = checkerOf(() => failure('TIMEOUT'));
         expect((await detectionAnswers(failed.checker, same.slice(0, 1))).map((a) => a.failure)).toEqual(['CODE_TIMEOUT', 'CODE_TIMEOUT']);
         const all = checkerOf(silent);
@@ -138,13 +150,94 @@ describe('the selection-detection evaluation', () => {
     });
 
     it('a record replays to the same grades, and a changed sample or prompt is refused', async () => {
-        const record = await detectionRecord(null, null, new Date('2026-12-13T00:00:00Z'));
+        const record = await detectionRecord(null, null, 'FIRST', new Date('2026-12-13T00:00:00Z'));
         expect(record.format).toBe(DETECTION_RECORD_FORMAT);
         expect(record.promptVersion).toBe(CONTINUITY_PROMPT_VERSION);
         expect(record.promptHash).toBe(detectionPromptHash());
         const check = checkDetectionRecord(record);
-        expect(check.ok).toBe(true);
+        expect(check).toMatchObject({ ok: true, sample: 'FIRST' });
         expect(checkDetectionRecord({ ...record, sample: { hash: `sha256:${'0'.repeat(64)}` } })).toMatchObject({ ok: false, reason: 'SAMPLE_CHANGED' });
         expect(checkDetectionRecord({ ...record, promptVersion: 'x' })).toMatchObject({ ok: false, reason: 'PROMPT_CHANGED' });
+    });
+});
+
+describe('the fresh sample: what the next run answers', () => {
+    const sample = freshDetectionSample();
+    const reference = detectionAnswers('reference', sample);
+
+    it('is picked by the first sample’s rule from the fresh holdout, with the nine explained cases, and pinned by digest', async () => {
+        expect(sample.map((c) => c.family).reduce<Record<string, number>>((n, f) => ({ ...n, [f]: (n[f] ?? 0) + 1 }), {})).toEqual({ POSITIVE: 30, IN_WINDOW: 10, CLEAN: 5, EXPLAINED: 9 });
+        expect(detectionSampleDigest(sample)).toBe('sha256:63fdf59719649a11d74432b80ae84ea300568f66b2879b5a58a605793276e878');
+        // The Evals input says how many calls that is.
+        const { checker, asked } = checkerOf(silent);
+        expect(await detectionAnswers(checker, sample)).toHaveLength(108);
+        expect(asked()).toBe(101);
+        expect(readFileSync(path.join(__dirname, '../../../.github/workflows/evals.yml'), 'utf8')).toMatch(/selection-detection report on its fresh sample \(101 deep calls:/);
+    });
+
+    it('tells the model where each POSSESSION fact stands in the story, so a thing used after it was sold can be seen', () => {
+        for (const c of sample.filter((x) => x.kind === 'POSSESSION' && x.family === 'POSITIVE')) {
+            const text = callBlocks(targetCall(c, 'TYPED')!).map((b) => b.text).join('\n');
+            expect(text).toMatch(/plot beats/);
+        }
+    });
+
+    it('is graded on its own cases: what each arm shows, and the pairs that only look contradictory apart', async () => {
+        const [newest, typed] = gradeDetection(await reference, sample);
+        expect([newest.shown, typed.shown, typed.byFamily]).toEqual([10, 24, { POSITIVE: { shown: 18, detected: 18 }, IN_WINDOW: { shown: 6, detected: 6 } }]);
+        expect([newest.explained, typed.explained]).toEqual([{ shown: 0, withExplanation: 0, proposed: 0 }, { shown: 6, withExplanation: 4, proposed: 0 }]);
+        // Proposing one is an unexpected pair, and counted as one that was explained.
+        const c = sample.find((x) => x.family === 'EXPLAINED' && targetCall(x, 'TYPED')!.some((f) => f.id === x.explained![0].a))!;
+        const at = targetCall(c, 'TYPED')!.map((f) => f.id);
+        const flagged = [{ caseId: c.id, arm: 'TYPED' as const, output: { contradictions: [{ first: at.indexOf(c.explained![0].a) + 1, second: at.indexOf(c.explained![0].b) + 1, kind: 'OTHER' }] } }];
+        expect(gradeDetection(flagged, [c])[1]).toMatchObject({ falseAlarms: 1, explained: { shown: 1, proposed: 1 } });
+    });
+
+    it('a record says which sample it answered, and is graded on that one', async () => {
+        const record = await detectionRecord(null, null, 'FRESH', new Date('2026-12-24T00:00:00Z'));
+        const check = checkDetectionRecord(record);
+        expect(check).toMatchObject({ ok: true, sample: 'FRESH' });
+        if (check.ok) expect(check.arms).toEqual(gradeDetection(record.answers, sample));
+    });
+});
+
+describe('what a run cost, and when it said nothing', () => {
+    const sample = detectionSample().slice(0, 6);
+    const shared = sample.filter((c) => ids(c, 'NEWEST_FIRST') === ids(c, 'TYPED')).length;
+
+    it('keeps each call’s tokens and price, a failed one’s too, and counts a call both arms share once in the run', async () => {
+        const same = detectionSample().filter((c) => ids(c, 'NEWEST_FIRST') === ids(c, 'TYPED')).slice(0, 1);
+        const cases = [...sample.filter((c) => c.id !== same[0].id), ...same];
+        const { checker, asked } = checkerOf((n) => (n === 2 ? { ...failure('TIMEOUT'), tokensUsed: 5, costMicroUsd: 50 } : { ...silent(), tokensUsed: 10, costMicroUsd: 100 }) as ExtractResult);
+        const answers = await detectionAnswers(checker, cases);
+        const n = asked();
+        expect(n).toBe(cases.length * 2 - 1 - shared);
+        expect(detectionSpend(answers, cases)).toEqual({ calls: n, tokensUsed: 10 * (n - 1) + 5, costMicroUsd: 100 * (n - 1) + 50 });
+        for (const a of gradeDetection(answers, cases)) expect(a.spend!.calls).toBe(cases.length);
+        expect(gradeDetection(answers, cases).map((a) => a.spend!.costMicroUsd)).toEqual([100 * cases.length, 100 * cases.length - 50]);
+    });
+
+    it('a record that kept no cost reads as not recorded, never as nothing spent', () => {
+        const record = JSON.parse(readFileSync(path.join(__dirname, '../../fixtures/selection-detection/run-50140881012.json'), 'utf8')) as { answers: Parameters<typeof gradeDetection>[0] };
+        expect(detectionSpend(record.answers)).toBeNull();
+        // Its calls answered with no pair at all: what the model abstained on, by arm.
+        expect(gradeDetection(record.answers).map((a) => [a.arm, a.abstained, a.spend])).toEqual([['NEWEST_FIRST', 12, null], ['TYPED', 7, null]]);
+    });
+
+    it('pairs the two arms case by case: run 50140881012’s detected pairs differ, its unexpected pairs do not', () => {
+        const record = JSON.parse(readFileSync(path.join(__dirname, '../../fixtures/selection-detection/run-50140881012.json'), 'utf8')) as { answers: Parameters<typeof gradeDetection>[0] };
+        const round = (x: ReturnType<typeof pairedDetection>['detected']) => [x.onlyA, x.onlyB, x.cases, x.clusters, ...[x.difference!, ...x.interval!].map((n) => Number(n.toFixed(2)))];
+        const [book, text] = [pairedDetection(record.answers), pairedDetection(record.answers, undefined, 'byText')];
+        // 25 of 40 against 9 of 40.
+        expect(round(book.detected)).toEqual([16, 0, 40, 40, 0.4, 0.25, 0.55]);
+        expect(round(text.detected)).toEqual([16, 0, 40, 30, 0.4, 0.22, 0.6]);
+        // 151 against 246 over 45 cases: the interval holds zero, so the arms were never shown to differ.
+        expect(round(book.unexpected).slice(2)).toEqual([45, 45, -2.11, -4.98, 0.49]);
+        expect(round(text.unexpected).slice(2)).toEqual([45, 35, -2.11, -5.17, 0.65]);
+    });
+
+    it('a case one arm got no answer for is not a pair', () => {
+        const answers = sample.map((c) => ({ caseId: c.id, arm: 'TYPED' as const, output: { contradictions: [] } }));
+        expect(pairedDetection(answers, sample).detected).toMatchObject({ cases: 0, difference: null, interval: null });
     });
 });

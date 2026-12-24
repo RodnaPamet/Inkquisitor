@@ -24,7 +24,7 @@ import { CONTINUITY_FACTS_PER_CALL_MAX } from '../../vocabulary';
 import type { SelectionCase } from './cases';
 import { scoreCase, summarise, type ArmSummary, type CaseScore } from './benchmark';
 import { subjectNameOf } from './call-lines';
-import { replayPass, type Costing, type OversizedSelector, type PlannedSelectionFact } from './pipeline';
+import { replayPass, type Costing, type OversizedSelector, type PassReplay, type PlannedSelectionFact } from './pipeline';
 
 export type ArmName = 'NEWEST_FIRST' | 'SAME_PREDICATE' | 'OVERLAP' | 'OVERLAP_UNNAMED' | 'TYPED';
 export const ARM_NAMES: readonly ArmName[] = ['NEWEST_FIRST', 'SAME_PREDICATE', 'OVERLAP', 'OVERLAP_UNNAMED', 'TYPED'];
@@ -105,6 +105,9 @@ export const ARM_SELECTORS: Readonly<Record<ArmName, ((c: SelectionCase) => Over
 export interface ArmCaseScore extends CaseScore {
     /** Facts of the target newest-first showed that this arm did not (the price of a selection). */
     readonly displaced: number;
+    /** Pairs that only look contradictory shown together, and those shown with the fact that explains them. */
+    readonly explainedShown: number;
+    readonly explanationsShown: number;
 }
 
 export interface ArmResult extends ArmSummary {
@@ -113,14 +116,28 @@ export interface ArmResult extends ArmSummary {
     readonly perCase: readonly ArmCaseScore[];
 }
 
-export function runArm(arm: ArmName, cases: readonly SelectionCase[], costing?: Costing): ArmResult {
-    const sel = ARM_SELECTORS[arm];
-    const perCase = cases.map((c) => {
-        const replay = replayPass(c, { costing, ...(sel ? { selectOversized: sel } : {}) });
-        const base = sel ? replayPass(c, { costing }) : replay;
+export function runArms(arms: readonly ArmName[], cases: readonly SelectionCase[], costing?: Costing): ArmResult[] {
+    const base = cases.map((c) => replayPass(c, { costing }));
+    return arms.map((arm) => ({ arm, ...scoreArm(cases, base, (c) => (ARM_SELECTORS[arm] ? replayPass(c, { costing, selectOversized: ARM_SELECTORS[arm] }) : null)) }));
+}
+
+/** One arm's replays scored against the newest-first plan of the same cases (`null`: the arm is that plan). */
+export function scoreArm(cases: readonly SelectionCase[], base: readonly PassReplay[], replayOf: (c: SelectionCase) => PassReplay | null): Omit<ArmResult, 'arm'> {
+    const perCase = cases.map((c, i) => {
+        const replay = replayOf(c) ?? base[i];
         const shown = new Set(replay.calls.flat());
-        const baseShown = base.calls.flat().filter((id) => c.facts.some((f) => f.id === id && f.subjectId === c.target));
-        return { ...scoreCase(c, replay), displaced: baseShown.filter((id) => !shown.has(id)).length };
+        const target = new Set(c.facts.filter((f) => f.subjectId === c.target).map((f) => f.id));
+        const explained = (c.explained ?? []).filter((e) => replay.calls.some((ids) => ids.includes(e.a) && ids.includes(e.b)));
+        return {
+            ...scoreCase(c, replay),
+            displaced: base[i].calls.flat().filter((id) => target.has(id) && !shown.has(id)).length,
+            explainedShown: explained.length,
+            explanationsShown: explained.filter((e) => replay.calls.some((ids) => ids.includes(e.a) && ids.includes(e.b) && ids.includes(e.by))).length,
+        };
     });
-    return { arm, ...summarise(perCase), displaced: perCase.reduce((n, s) => n + s.displaced, 0), perCase };
+    return { ...summarise(perCase), displaced: perCase.reduce((n, s) => n + s.displaced, 0), perCase };
+}
+
+export function runArm(arm: ArmName, cases: readonly SelectionCase[], costing?: Costing): ArmResult {
+    return runArms([arm], cases, costing)[0];
 }
