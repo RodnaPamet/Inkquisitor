@@ -9,7 +9,11 @@
  *   THE READ          every subject's own newest draft facts, whatever its id; a newest fact survives a cut read and a halving
  *   THE PAIR ROWS     one entry's many never leave the night's next entry with none
  *   A PAID CALL       keeps its cursor and its explanation, whatever happens to the run afterwards
+ *   THE PAGE (K2)     never says every new fact was checked over one no call held, whichever night of the pass left it out;
+ *                     withholds the words of a scene in Recently deleted
  */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { prisma } from '@/lib/db';
 import { runInWorkspaceContext, runWithoutRls } from '@/lib/db/rls-middleware';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
@@ -23,7 +27,7 @@ import { executeContinuityDispatch } from '@/app-layer/usecases/continuity-dispa
 import { decideFactProposal } from '@/app-layer/usecases/fact-proposals';
 import { executeDraftRead } from '@/app-layer/usecases/draft-read';
 import { executeDraftReadDispatch } from '@/app-layer/usecases/draft-read-dispatch';
-import { createChapter, createScene } from '@/app-layer/usecases/manuscript';
+import { createChapter, createScene, deleteScene, restoreScene } from '@/app-layer/usecases/manuscript';
 import { saveSceneText } from '@/app-layer/usecases/manuscript-scenes';
 import type { AuthorDataBlock } from '@/lib/ai/prompt';
 import { CONTINUITY_DRAFT_FACTS_PER_SUBJECT_MAX, CONTINUITY_FACTS_READ_MAX, CONTINUITY_PASS_SETTLE_MS, SELECTION_PAIRS_PER_RUN_MAX } from '@/lib/continuity/vocabulary';
@@ -102,10 +106,11 @@ async function readDraft(ctx: WorkspaceRequestContext, names: readonly string[],
     }
 }
 
-async function scene(ctx: WorkspaceRequestContext, bookId: string, sentence: string): Promise<void> {
+async function scene(ctx: WorkspaceRequestContext, bookId: string, sentence: string): Promise<string> {
     const chapterId = (await createChapter(ctx, bookId, { title: 'One' })).id;
     const sceneId = (await createScene(ctx, bookId, { chapterId, title: 'The well' })).id;
     await saveSceneText(ctx, bookId, sceneId, { html: `<p>${sentence}.</p>`, baseRevision: 0 });
+    return sceneId;
 }
 
 describe('what is new to the pass', () => {
@@ -406,5 +411,113 @@ describe('a paid call keeps what it did', () => {
         } finally {
             undo();
         }
+    });
+});
+
+/** The K2 migration's UPDATE of a table, without its `;`, so a test can narrow it to its own book (the suites share a database). */
+function migrationUpdate(table: string): string {
+    const sql = readFileSync(join(process.cwd(), 'prisma/migrations/20261224100000_continuity_new_facts_unchecked/migration.sql'), 'utf8');
+    const at = sql.indexOf(`UPDATE "${table}"`);
+    if (at < 0) throw new Error(`the migration does not update ${table}`);
+    return sql.slice(at, sql.indexOf(';', at));
+}
+
+describe('what the page says of the pass (K2)', () => {
+    const nightly = async (ctx: WorkspaceRequestContext, bookId: string) => (await getContinuityPage(ctx, bookId)).nightly;
+
+    it('counts the new facts no call held over the whole pass, though only its first night left any out, until a pass that holds every one', async () => {
+        const { ctx, bookId } = await book('Two nights, one import');
+        const names = ['Ada', 'Bo'];
+        const made: Array<{ id: string; name: string }> = [];
+        for (const name of names) made.push({ id: (await createElement(ctx, bookId, { kind: 'CHARACTER', name, summary: `${selectionSentences(name).age}.` })).id, name });
+        await extractPending(ctx, bookId, () => ({
+            extract: async (r) => {
+                const text = r.data.find((b) => b.label === 'entry.text')?.text ?? '';
+                return selectionExtractor(names.find((n) => text.includes(selectionSentences(n).age))!)().extract(r);
+            },
+        }));
+        // The entry checked first holds ten facts, all new to a first pass; the other holds one.
+        const [first, second] = made.sort((a, b) => (a.id < b.id ? -1 : 1));
+        await cloneFact(await factOf(bookId, first.id, 'AGE'), 9);
+        const oneCall = { ...PAGE, callsPerNight: 1, checker: recording([]) };
+
+        expect(await runNight(ctx, oneCall)).toEqual(['PAGED']);
+        expect(await nightly(ctx, bookId)).toMatchObject({ outcome: 'PAGED', newFactsUnchecked: 6, complete: false });
+        expect(await runNight(ctx, oneCall)).toEqual(['OK']);
+        // The second night left nothing out, and its own metrics say so; the pass did.
+        const last = await runWithoutRls({ reason: 'test' }, (db) => db.continuityRun.findFirstOrThrow({ where: { bookId }, orderBy: { createdAt: 'desc' }, select: { metrics: true } }));
+        expect(last.metrics).toMatchObject({ subjectFactsCut: 0 });
+        expect(await nightly(ctx, bookId)).toMatchObject({ outcome: 'OK', passUnderWay: false, newFactsUnchecked: 6, complete: false });
+
+        await throwsTheKey(ctx, bookId, second.id, second.name, false);
+        expect(await runNight(ctx, oneCall)).toEqual(['OK']);
+        expect(await nightly(ctx, bookId)).toMatchObject({ outcome: 'OK', newFactsUnchecked: 0, complete: true });
+    });
+
+    it('a book that finished its last pass before this was counted is told what its explanation already shows (the migration)', async () => {
+        const { ctx, bookId } = await book('Before the column');
+        await oversized(ctx, bookId, 'Ada');
+        expect(await runNight(ctx, { ...PAGE, checker: recording([]) })).toEqual(['OK']);
+        const backfill = migrationUpdate('ContinuityCheck');
+        await runWithoutRls({ reason: 'test' }, async (db) => {
+            await db.continuityCheck.updateMany({ where: { bookId }, data: { newFactsUnchecked: 0 } });
+            // Eleven new facts, a call of four: seven at least. (This book alone: the suites share the database.)
+            expect(await db.$executeRawUnsafe(`${backfill} AND c."bookId" = $1`, bookId)).toBe(1);
+        });
+        expect(await nightly(ctx, bookId)).toMatchObject({ newFactsUnchecked: 7, complete: false });
+        // Nothing is said of an entry whose call may have held every new fact.
+        const id = await runWithoutRls({ reason: 'test' }, async (db) => (await db.bibleElement.findFirstOrThrow({ where: { bookId }, select: { id: true } })).id);
+        await throwsTheKey(ctx, bookId, id, 'Ada');
+        expect(await runNight(ctx, { ...PAGE, checker: recording([]) })).toEqual(['OK']);
+        expect(await runWithoutRls({ reason: 'test' }, (db) => db.$executeRawUnsafe(`${backfill} AND c."bookId" = $1`, bookId))).toBe(0);
+    });
+
+    it('reasons an earlier release stored, and its own counts prove false, are corrected by the migration; the rest stand', async () => {
+        const { ctx, bookId } = await book('Explained before');
+        await oversized(ctx, bookId, 'Ada');
+        expect(await runNight(ctx, { ...PAGE, checker: recording([]) })).toEqual(['OK']);
+        const corrected = async (stored: { newFacts: number; factsSent: number; factsOmitted: number; reasons: string[] }) => {
+            await runWithoutRls({ reason: 'test' }, async (db) => {
+                expect(await db.continuitySelectionSubject.updateMany({ where: { bookId }, data: stored })).toEqual({ count: 1 });
+                await db.$executeRawUnsafe(`${migrationUpdate('ContinuitySelectionSubject')} AND "bookId" = $1`, bookId);
+            });
+            return (await getContinuityPage(ctx, bookId)).selection.subjects[0].reasons;
+        };
+        const both = ['NEW_FACTS_CUT', 'NO_WITNESS'];
+        // A first pass over 150 facts, and one that new facts filled though older ones exist: no older fact was in the call.
+        expect(await corrected({ newFacts: 150, factsSent: 100, factsOmitted: 50, reasons: both })).toEqual(['NEW_FACTS_CUT']);
+        expect(await corrected({ newFacts: 120, factsSent: 100, factsOmitted: 50, reasons: both })).toEqual(['NEW_FACTS_CUT']);
+        expect(await corrected({ newFacts: 100, factsSent: 100, factsOmitted: 40, reasons: both })).toEqual([]);
+        // Nothing new: there was no new fact to share a topic with.
+        expect(await corrected({ newFacts: 0, factsSent: 100, factsOmitted: 40, reasons: ['NO_WITNESS'] })).toEqual([]);
+        // Sixty new of 140, with no pair: every one was sent, and the rest was the newest of the older facts.
+        expect(await corrected({ newFacts: 60, factsSent: 100, factsOmitted: 40, reasons: both })).toEqual(['NO_WITNESS']);
+        // True as stored, or not provable from the counts.
+        expect(await corrected({ newFacts: 8, factsSent: 100, factsOmitted: 40, reasons: ['NO_WITNESS'] })).toEqual(['NO_WITNESS']);
+        expect(await corrected({ newFacts: 60, factsSent: 100, factsOmitted: 40, reasons: ['NEW_FACTS_CUT'] })).toEqual(['NEW_FACTS_CUT']);
+    });
+
+    it('a fact read from a scene in Recently deleted keeps its source and loses its words until the scene is restored', async () => {
+        const { ctx, bookId } = await book('A deleted scene');
+        const t = selectionSentences('Ada');
+        await oversized(ctx, bookId, 'Ada');
+        const sceneId = await scene(ctx, bookId, t.throws);
+        await readDraft(ctx, ['Ada']);
+        await saveContinuitySettings(ctx, bookId, { deepReadsDraft: true });
+        expect(await runNight(ctx, { ...PAGE, checker: recording([]) })).toEqual(['OK']);
+        const facts = async () => {
+            const [s] = (await getContinuityPage(ctx, bookId)).selection.subjects;
+            return s.pairs.flatMap((p) => [p.newFact, p.oldFact]).map((f) => ({ statement: f?.statement, source: f?.source }));
+        };
+        const bible = { statement: `${t.hides}.`, source: expect.objectContaining({ kind: 'ELEMENT' }) };
+        const before = [{ statement: `${t.throws}.`, source: { kind: 'SCENE', sceneId, title: 'The well' } }, bible];
+        expect(await facts()).toEqual(before);
+
+        await deleteScene(ctx, bookId, sceneId);
+        expect(await facts()).toEqual([{ statement: null, source: { kind: 'SCENE', sceneId: null, title: 'The well' } }, bible]);
+        expect(JSON.stringify(await getContinuityPage(ctx, bookId))).not.toContain(t.throws);
+
+        await restoreScene(ctx, bookId, sceneId);
+        expect(await facts()).toEqual(before);
     });
 });

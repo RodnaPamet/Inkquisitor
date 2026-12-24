@@ -8,6 +8,7 @@ import { prisma } from '@/lib/db';
 import { runWithoutRls } from '@/lib/db/rls-middleware';
 import { createBook } from '@/app-layer/usecases/books';
 import { createElement, updateElement } from '@/app-layer/usecases/bible-elements';
+import { getContinuityPage } from '@/app-layer/usecases/continuity';
 import type { ContinuityChecker } from '@/lib/continuity/model-seam';
 import type { FactExtractor } from '@/lib/sources/extractor';
 import { runNight } from '../helpers/continuity';
@@ -57,8 +58,10 @@ it('shows an oversized subject\'s new fact beside the older fact it could contra
     await cloneFact(ageId, 9);
     const page = { callsPerNight: 2, factsPerCall: 4 };
 
-    // Night 1 covers the history.
+    // Night 1 covers the history: a first pass, all eleven facts new to it, and its one call holds four. The other seven
+    // are covered with them and lead no later check, so the page never says every new fact was checked (K2).
     expect(await runNight(ctx, { checker: recordingChecker([]), ...page })).toEqual(['OK']);
+    expect((await getContinuityPage(ctx, bookId)).nightly).toMatchObject({ outcome: 'OK', passUnderWay: false, newFactsUnchecked: 7, complete: false });
 
     // A new fact sharing "brass key" with the old POSSESSION fact (EVENT and POSSESSION are related predicates).
     await updateElement(ctx, bookId, ada.id, { summary: `${HIDES}. ${AGE}. ${THROWS}.`, baseVersion: 1 });
@@ -78,4 +81,6 @@ it('shows an oversized subject\'s new fact beside the older fact it could contra
     expect(metrics.selection).toEqual({ witnessPairsShown: 1 });
     expect(metrics.subjectFactsCut).toBe(8);
     expect(metrics).not.toHaveProperty('shadow');
+    // Eight OLDER facts were left out, which earlier passes covered: the one new fact was checked, and that is what is said.
+    expect((await getContinuityPage(ctx, bookId)).nightly).toMatchObject({ outcome: 'OK', newFactsUnchecked: 0, complete: true });
 });

@@ -1,7 +1,8 @@
 /**
  * "Why these facts were checked together" on the Continuity page (reasoning roadmap I4): the latest night's oversized
  * subjects, their counts and reasons worded from codes, and each witness pair as its facts stand now — a pair the
- * budget cut is marked cut, a fact gone says so, a cut list says so, and with no subject there is no section at all.
+ * budget cut is marked cut, a fact gone says so, a cut list says so, and with no subject there is no section at all. The
+ * counts and reasons always show; the pairs are collapsed until the reader opens them (K2).
  * I4.H: an editor dismisses a subject's explanation (and shows the dismissed ones again); a reader sees the explanation
  * and the count of dismissed ones, and no control. Rendered on the page itself, so the wiring is held too.
  */
@@ -46,6 +47,7 @@ function page(selection: PageData['selection']): PageData {
             parkedSubjects: 0,
             passedOverOutstanding: 0,
             passedOverCut: false,
+            newFactsUnchecked: 0,
             complete: true,
         },
         backfill: { total: 0, read: 0, notRead: 0, waiting: 0 },
@@ -62,6 +64,7 @@ function page(selection: PageData['selection']): PageData {
 
 const SUBJECT: SelectionSubjectView = {
     subjectKey: 'CHARACTER:el_ada',
+    contentKey: 'a'.repeat(64),
     elementId: 'el_ada',
     elementName: 'Ada <b>Locke</b>',
     newFacts: 3,
@@ -90,6 +93,11 @@ function mount(data: PageData, canEdit = true) {
     );
 }
 
+/** Opens every subject's collapsed pairs. */
+function openPairs() {
+    for (const b of screen.getAllByTestId('selection-pairs-toggle')) fireEvent.click(b);
+}
+
 it('explains each subject: counts, reasons in words, pairs side by side or cut, and a fact gone', async () => {
     const { container } = mount(page({ checkedAt: '2026-12-18T02:30:00.000Z', subjects: [SUBJECT], truncated: true, dismissed: 0 }));
     const section = screen.getByTestId('continuity-selection');
@@ -98,9 +106,10 @@ it('explains each subject: counts, reasons in words, pairs side by side or cut, 
     // Author text renders as TEXT, never markup.
     expect(within(subject).getByText('Ada <b>Locke</b>')).toBeInTheDocument();
     expect(subject.querySelector('b')).toBeNull();
-    expect(subject.textContent).toContain('New facts: 3. Facts checked: 4; left out: 9.');
+    expect(subject.textContent).toContain('Facts counted as new: 3. Facts checked: 4; left out: 9.');
     expect(subject.textContent).toContain('Pairs checked side by side: 1; found but not checked side by side: 2.');
-    expect(within(subject).getByTestId('selection-reason')).toHaveTextContent('some of them were not checked');
+    expect(within(subject).getByTestId('selection-reason')).toHaveTextContent('This check could not hold every fact that counted as new, so some of them were left out.');
+    openPairs();
     const pairs = within(subject).getAllByTestId('selection-pair');
     expect(pairs).toHaveLength(2);
     expect(pairs[0]).toHaveTextContent('Ada throws the brass key into the sea.');
@@ -127,6 +136,7 @@ it('says where each fact comes from, linked to its page, and a gone source says 
     ];
     const pairs = sources.map((source, i) => ({ newFact: { id: `f_${i}`, statement: `Fact ${i}.`, source }, oldFact: null, shown: true }));
     const { container } = mount(page({ checkedAt: null, subjects: [{ ...SUBJECT, pairsCut: false, pairs }], truncated: false, dismissed: 0 }));
+    openPairs();
     const lines = screen.getAllByTestId('selection-fact-source');
     expect(lines.map((l) => l.textContent)).toEqual([
         'From the bible: Ada Locke',
@@ -151,6 +161,7 @@ it('says where each fact comes from, linked to its page, and a gone source says 
 
 it('renders a source name as text, never markup', () => {
     mount(page({ checkedAt: null, subjects: [SUBJECT], truncated: false, dismissed: 0 }));
+    openPairs();
     const lines = screen.getAllByTestId('selection-fact-source');
     expect(lines[1]).toHaveTextContent('From the source file: book-one<i>.docx</i>');
     expect(lines[1].querySelector('i')).toBeNull();
@@ -163,8 +174,35 @@ it('names an entry gone from the bible, and a reader sees the same explanation (
     const section = screen.getByTestId('continuity-selection');
     expect(within(section).getByText('An entry no longer in the bible')).toBeInTheDocument();
     expect(within(section).getByTestId('selection-reason')).toHaveTextContent('No earlier fact shared a topic');
-    expect(within(section).queryByRole('button')).toBeNull();
+    // The one button opens the pairs: nothing here changes anything.
+    expect(within(section).getAllByRole('button')).toEqual([screen.getByTestId('selection-pairs-toggle')]);
     expect(screen.queryByTestId('continuity-selection-truncated')).toBeNull();
+});
+
+it('keeps an entry’s pairs collapsed, however many, until the reader opens them (K2)', async () => {
+    const pairs = Array.from({ length: 30 }, (_, i) => ({ ...SUBJECT.pairs[0], newFact: { ...SUBJECT.pairs[0].newFact!, id: `f_${i}` } }));
+    const { container } = mount(page({ checkedAt: null, subjects: [{ ...SUBJECT, pairs }], truncated: false, dismissed: 0 }), false);
+    expect(screen.queryAllByTestId('selection-pair')).toHaveLength(0);
+    expect(screen.getByTestId('selection-subject')).toHaveTextContent('Facts counted as new: 3.');
+    expect(screen.getByTestId('selection-reason')).toBeInTheDocument();
+    const toggle = screen.getByRole('button', { name: '30 pairs of facts for Ada <b>Locke</b>' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(await axe(container)).toHaveNoViolations();
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getAllByTestId('selection-pair')).toHaveLength(30);
+    fireEvent.click(toggle);
+    await waitFor(() => expect(screen.queryAllByTestId('selection-pair')).toHaveLength(0));
+});
+
+it('says the words of a deleted scene are hidden, and still names the scene (K2)', () => {
+    const withheld = { newFact: { id: 'f_scene', statement: null, source: { kind: 'SCENE' as const, sceneId: null, title: 'The well' } }, oldFact: SUBJECT.pairs[0].oldFact, shown: true };
+    mount(page({ checkedAt: null, subjects: [{ ...SUBJECT, pairs: [withheld] }], truncated: false, dismissed: 0 }));
+    openPairs();
+    const pair = screen.getByTestId('selection-pair');
+    expect(pair).toHaveTextContent('The text is hidden because its scene was deleted; it shows again if the scene is restored.');
+    expect(pair).toHaveTextContent('From a scene in Recently deleted: The well');
+    expect(pair).not.toHaveTextContent('no longer in the book');
 });
 
 it('shows no section when no subject was too large for one check', () => {
@@ -186,16 +224,37 @@ describe('dismissing an explanation (I4.H)', () => {
         global.fetch = fetchMock as unknown as typeof fetch;
     });
 
-    it('an editor dismisses one subject by its key, and the page then counts it dismissed', async () => {
+    it('an editor dismisses the explanation they read, by its subject and key, and the page then counts it dismissed', async () => {
         const { container } = mount(page({ checkedAt: '2026-12-18T02:30:00.000Z', subjects: [SUBJECT], truncated: false, dismissed: 0 }));
         expect(screen.queryByTestId('continuity-selection-dismissed')).toBeNull();
         const button = within(screen.getByTestId('selection-subject')).getByRole('button', { name: 'Dismiss the explanation for Ada <b>Locke</b>' });
         expect(await axe(container)).toHaveNoViolations();
         fireEvent.click(button);
         await waitFor(() => expect(screen.getByTestId('continuity-selection-dismissed')).toBeInTheDocument());
-        expect(calls()[0]).toEqual({ url: '/api/w/ada/books/book_1/continuity/explanations/dismissals', method: 'POST', body: JSON.stringify({ subjectKey: 'CHARACTER:el_ada' }) });
+        expect(calls()[0]).toEqual({ url: '/api/w/ada/books/book_1/continuity/explanations/dismissals', method: 'POST', body: JSON.stringify({ subjectKey: 'CHARACTER:el_ada', contentKey: 'a'.repeat(64) }) });
         expect(screen.queryByTestId('selection-subject')).toBeNull();
-        expect(screen.getByTestId('continuity-selection-dismissed')).toHaveTextContent('1 explanation dismissed');
+        expect(screen.getByTestId('continuity-selection-dismissed')).toHaveTextContent('1 explanation dismissed: it shows again when the pairs it lists, or its reasons, change.');
+        expect(await screen.findByText('Explanation dismissed. It shows again when the pairs it lists, or its reasons, change.')).toBeInTheDocument();
+    });
+
+    it('an explanation that lists no pairs is not promised back when a night checks other facts (K2)', async () => {
+        mount(page({ checkedAt: null, subjects: [{ ...SUBJECT, pairs: [], pairsCut: false, reasons: ['NO_WITNESS'] }], truncated: false, dismissed: 0 }));
+        expect(screen.queryByTestId('selection-pairs-toggle')).toBeNull();
+        fireEvent.click(screen.getByTestId('selection-dismiss'));
+        expect(await screen.findByText('Explanation dismissed. It lists no pairs, so it stays hidden until a night lists some for this entry or gives another reason.')).toBeInTheDocument();
+    });
+
+    it('a dismissal refused because a night replaced the explanation says so, and the new one is read (K2)', async () => {
+        const next = { ...SUBJECT, contentKey: 'b'.repeat(64), newFacts: 8 };
+        fetchMock.mockImplementation(async (_url: string, init?: RequestInit) =>
+            (init?.method ?? 'GET') === 'GET'
+                ? answer(page({ checkedAt: '2026-12-19T02:30:00.000Z', subjects: [next], truncated: false, dismissed: 0 }))
+                : { ok: false, status: 409, json: async () => ({ error: { message: 'x', details: { reason: 'EXPLANATION_CHANGED' } } }) },
+        );
+        mount(page({ checkedAt: '2026-12-18T02:30:00.000Z', subjects: [SUBJECT], truncated: false, dismissed: 0 }));
+        fireEvent.click(screen.getByTestId('selection-dismiss'));
+        expect(await screen.findByText('A later night has replaced that explanation. Read the new one, then dismiss it if you like.')).toBeInTheDocument();
+        await waitFor(() => expect(screen.getByTestId('selection-subject')).toHaveTextContent('Facts counted as new: 8.'));
     });
 
     it('with every subject dismissed the section stands, and an editor shows them again', async () => {
@@ -213,7 +272,7 @@ describe('dismissing an explanation (I4.H)', () => {
         const section = screen.getByTestId('continuity-selection');
         expect(within(section).getByTestId('selection-subject')).toBeInTheDocument();
         expect(within(section).getByTestId('continuity-selection-dismissed')).toHaveTextContent('1 explanation dismissed');
-        expect(within(section).queryByRole('button')).toBeNull();
+        expect(within(section).getAllByRole('button')).toEqual([screen.getByTestId('selection-pairs-toggle')]);
         expect(await axe(container)).toHaveNoViolations();
         expect(fetchMock).not.toHaveBeenCalled();
     });

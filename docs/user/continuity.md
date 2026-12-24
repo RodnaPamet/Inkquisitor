@@ -73,17 +73,24 @@ plans; on the Free plan the fixed rules still run every night.
 
 When an entry holds more facts than one check can read, the check reads its new facts first, then the earlier facts they
 could contradict (the two share a topic), shared out among the new ones, then the newest of the rest. When there are
-more new facts than the check can hold, the card says some were not checked. A pair you have already decided on is not
+more new facts than the check can hold, the card says how many were left out, and the check is not called complete. They
+are not tried again by themselves; a later check may still read them beside a new fact they could contradict. When a check
+passes over an entry, the next one tries it again and counts every fact in it as new, so the facts it leaves out may include
+older ones that were checked before. That is why the card says they *may* not have been checked. **Every new
+fact checked** means the last check read every fact added or changed since the one before it. It does not mean the older
+facts of a very full entry were all read again. A pair you have already decided on is not
 put side by side again. Under **Why these facts were checked together** the card shows, for each such entry from the
-latest night that made a deep check: how many facts were new, how many were checked and how many were left out, how many
-pairs were found but not checked side by side, and each pair of a new fact and an earlier one that were, marked
-**Checked side by side**. When there are very many such pairs the card lists some of them, and says so. Each fact reads
+latest night that made a deep check: how many facts counted as new, how many were checked and how many were left out, how many
+pairs were found but not checked side by side, and, when you open the list, each pair of a new fact and an earlier one that
+were, marked **Checked side by side**. When there are very many such pairs the card lists some of them, and says so. Each fact reads
 as it stands now; a fact that has since been replaced or removed says it is no longer in the book. Under each fact a
 line says where it came from, with a link where there is a page to open: the bible entry it was read from, the link
 between two entries, the source file (yours or the series'), the manuscript scene, or your own explanation of a
-contradiction you resolved. Every member who can open the page sees it.
+contradiction you resolved. If a fact came from a scene you have since deleted, its text is hidden, and shows again if you
+restore the scene. Every member who can open the page sees it.
 
 If you have read an entry's explanation and do not need it again, choose **Dismiss** beside it. It stays hidden while
-later nights check the same pairs of facts together, and comes back by itself when a night checks other pairs for that
-entry. The card says how many explanations you dismissed; **Show them again** brings them all back. Readers see the
+later nights list the same pairs of facts for the same reasons, and comes back by itself when either changes. An explanation
+that lists no pairs stays hidden until a night lists some or gives another reason. If a night replaced the explanation while
+your page was open, nothing is dismissed and the page shows you the new one. The card says how many explanations you dismissed; **Show them again** brings them all back. Readers see the
 explanations and the count, but cannot dismiss one.

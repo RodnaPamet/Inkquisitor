@@ -191,17 +191,22 @@ facts).
   the call as made held both — in two NEW tables of ids and counts only (`ContinuitySelectionSubject`,
   `ContinuitySelectionPair`); `metrics.selection` stays `{ witnessPairsShown }`. Only the book's latest run that made
   an answered deep call is kept. The nightly card's "Why these facts were checked together" shows each pair's facts as
-  they stand now (a fact since replaced or removed says so). See
+  they stand now (a fact since replaced or removed says so). Since 24 December the pairs are collapsed until opened, the
+  reasons are only those true of the call as made, and the new facts no call held are counted over the whole pass
+  (`ContinuityCheck.newFactsUnchecked`), so the page no longer says every fact was checked over them
+  (`docs/implementation-notes/2026-12-24-K2-honest-continuity-page.md`). See
   `docs/implementation-notes/2026-12-18-I4-continuity-explanation.md`.
 - **I4.H dismissing an explanation — built (owner decision 2026-12-18).** An editor dismisses one subject's
   explanation; the dismissal lives in its own table (`ContinuityExplanationDismissal`), never on the explanation's
   rows, which the next answered run replaces: it names the subject and a keyed hash (HMAC under the workspace's
   subkey) of the subject's witness pairs and reason codes. It holds while later nights explain the same pairs and stops
-  holding when they change; the page counts the dismissed ones, and "Show them again" clears the book's dismissals.
+  holding when they change; it names the explanation the author read, and is refused once a night has replaced it (24
+  December); the page counts the dismissed ones, and "Show them again" clears the book's dismissals.
   Ids and a hash only, at most 2,000 a book. See `docs/implementation-notes/2026-12-18-I4H-explanation-dismissal.md`.
 - **I4.H each fact's source — built (2026-12-22).** Each fact on a pair says where it comes from: the bible entry or
   the link between two entries it was read from, the source file (the book's or the series'), the manuscript scene (a
-  scene in Recently deleted is named but not linked), or the author's own resolution; a source whose row is gone reads
+  scene in Recently deleted is named but not linked, and since 24 December the fact's words are withheld until it is
+  restored), or the author's own resolution; a source whose row is gone reads
   as such. It is the same read as the statements (`ContinuityFactRepository.liveStatements`, its relations selected),
   so the page's statement count does not grow with the book; names only, no field value, quote or note. See
   `docs/implementation-notes/2026-12-22-I4H-fact-sources.md`.

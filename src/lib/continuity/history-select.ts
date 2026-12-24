@@ -216,7 +216,7 @@ export interface HistorySelection<F extends SelectableFact> {
     readonly pairsOmitted: number;
     /** Facts of the subject not shown. */
     readonly omitted: number;
-    /** Why the selection is what it is: NEW_FACTS_CUT when a fact new to the pass is not in it; NO_WITNESS when no new fact had one. */
+    /** Why the selection is what it is: NEW_FACTS_CUT when a fact new to the pass is not in it; NO_WITNESS when it holds new facts and older ones, and no earlier fact was related to a new one (all new, or nothing new: there is nothing to say). */
     readonly reasons: readonly ('NEW_FACTS_CUT' | 'NO_WITNESS')[];
 }
 
@@ -328,6 +328,6 @@ export function selectHistory<F extends SelectableFact>(input: HistorySelectionI
     const pairs = [...roundRobin(together.map((l) => l.filter(wasPlaced))), ...roundRobin(together.map((l) => l.filter((p) => !wasPlaced(p))))];
     const reasons: Array<'NEW_FACTS_CUT' | 'NO_WITNESS'> = [];
     if (fresh.some((f) => !shown.has(f.id))) reasons.push('NEW_FACTS_CUT');
-    if (related === 0) reasons.push('NO_WITNESS');
+    if (related === 0 && out.some((f) => freshIds.has(f.id)) && out.some((f) => f.createdAt <= input.changedSince)) reasons.push('NO_WITNESS');
     return { facts: out, pairs, witnessIds: new Set([...witnessesOf.values()].flat()), pairsOmitted: found - pairs.length, omitted: facts.length - out.length, reasons };
 }
