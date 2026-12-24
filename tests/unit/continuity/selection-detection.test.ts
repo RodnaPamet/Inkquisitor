@@ -15,6 +15,7 @@ import {
     freshDetectionSample,
     gradeDetection,
     pairedDetection,
+    plantedFactIds,
     targetCall,
 } from '@/lib/continuity/evals/selection/detection';
 import { createHash } from 'node:crypto';
@@ -191,6 +192,23 @@ describe('the fresh sample: what the next run answers', () => {
         const at = targetCall(c, 'TYPED')!.map((f) => f.id);
         const flagged = [{ caseId: c.id, arm: 'TYPED' as const, output: { contradictions: [{ first: at.indexOf(c.explained![0].a) + 1, second: at.indexOf(c.explained![0].b) + 1, kind: 'OTHER' }] } }];
         expect(gradeDetection(flagged, [c])[1]).toMatchObject({ falseAlarms: 1, explained: { shown: 1, proposed: 1 } });
+    });
+
+    it('counts an unexpected pair with a planted fact apart: only two errands can always both be true', () => {
+        // Every fact that is not planted is an errand (each names one of its towns), so the count below leaves none out.
+        for (const c of sample) {
+            const planted = plantedFactIds(c);
+            expect([c.id, planted.size]).toEqual([c.id, c.family === 'CLEAN' ? 0 : c.family === 'EXPLAINED' ? 3 : 2]);
+            for (const f of c.facts) if (!planted.has(f.id)) expect(f.statement).toMatch(/ (in|of|to) [A-Z][a-z]+\b/);
+        }
+        const c = sample.find((x) => x.kind === 'LOCATION' && x.facts.some((f) => f.id === x.expect[0].a && f.statement.includes('confined to the infirmary')))!;
+        const at = targetCall(c, 'TYPED')!.map((f) => f.id);
+        const [old, now] = [at.indexOf(c.expect[0].a), at.indexOf(c.expect[0].b)];
+        expect([old >= 0, now >= 0]).toEqual([true, true]);
+        const [first, second] = at.map((_, i) => i).filter((i) => i !== old && i !== now);
+        const pair = (a: number, b: number) => ({ first: a + 1, second: b + 1, kind: 'OTHER' });
+        const answers = [{ caseId: c.id, arm: 'TYPED' as const, output: { contradictions: [pair(old, now), pair(old, first), pair(second, now), pair(first, second)] } }];
+        expect(gradeDetection(answers, [c])[1]).toMatchObject({ detected: 1, falseAlarms: 3, unexpectedWithPlanted: 2 });
     });
 
     it('a record says which sample it answered, and is graded on that one', async () => {

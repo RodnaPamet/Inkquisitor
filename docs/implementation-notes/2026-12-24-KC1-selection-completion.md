@@ -34,6 +34,8 @@ live selector, `CONTINUITY_PROMPT`, its schema and its evaluation set are untouc
   arms, and knows two samples by digest. The Evals input now asks the fresh one.
 - **The semantic arm** is the typed selector, fact for fact, whenever its vectors may not be used. The program that makes
   the vectors is committed (`semantic-make.ts`, `npm run continuity:embeddings`), with a check against the committed ones.
+  A fixture belongs to one case set (`ScoreSet`): the arm refuses the first set's similarities for the fresh cases and the
+  other way round, and `continuity:selection -- --fresh --scores <file>` reads the fresh ones once somebody makes them.
 
 ## Files
 
@@ -61,6 +63,12 @@ live selector, `CONTINUITY_PROMPT`, its schema and its evaluation set are untouc
 - **The rollback is tested on the state a night stores.** Production has no switch for the selector: taking it away is a
   release. The test runs the real job with the selector withheld from `planNight`, and asserts the cursor and what was paid.
 - **`detectionRecord` names its sample**, so nobody can grade one sample's answers as the other's.
+- **On the fresh sample an unexpected pair is a clear false alarm only between two errands.** An errand can contradict a
+  planted fact (a delivery, by somebody confined to the infirmary), so the detection report counts the pairs that hold one
+  apart (`unexpectedWithPlanted`) and calls neither right nor wrong. The frozen cases did not change for it.
+- **42 of 60 is what the typed selector's join had to work with, not a ceiling for every arm.** The first version of this
+  package said the second; plain overlap shows seven pairs that share no word, through the entry's name. A test holds
+  which arms reach such pairs.
 - **The predicate relation is no longer called reviewed.** Nobody had reviewed it.
 
 ## Risk and rollback of the read order

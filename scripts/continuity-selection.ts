@@ -10,6 +10,9 @@
  *       also the first holdout, already used three times (the arms, the detection sample, the semantic arm).
  *   npm run continuity:selection -- --fresh
  *       also the fresh holdout. A changed arm needs another one (the roadmap's fair-comparison rule).
+ *   npm run continuity:selection -- --fresh --scores <file>
+ *       also the semantic arm on it, from similarities `npm run continuity:embeddings -- … --fresh --out <file>` made;
+ *       a file made for another set, or before a case changed, is refused.
  *   npm run continuity:selection -- --json <file>
  *       the same report as JSON.
  */
@@ -20,7 +23,7 @@ import { freshCases, freshCasesDigest } from '../src/lib/continuity/evals/select
 import { MANY_NEW_COUNTS, manyNewRow, withOneHalving } from '../src/lib/continuity/evals/selection/many-new';
 import { compareArms, type PairedComparison } from '../src/lib/continuity/evals/selection/paired';
 import { halvingLength, REAL_COSTING } from '../src/lib/continuity/evals/selection/real-cost';
-import { runSemanticArm, semanticWork, type SemanticScores } from '../src/lib/continuity/evals/selection/semantic';
+import { runSemanticArm, semanticWork, type ScoreSet, type SemanticScores } from '../src/lib/continuity/evals/selection/semantic';
 import { supplementaryCases, supplementaryCasesDigest } from '../src/lib/continuity/evals/selection/supplementary-cases';
 import { planWork, timePlans } from '../src/lib/continuity/evals/selection/work';
 import { scoreCase, summarise } from '../src/lib/continuity/evals/selection/benchmark';
@@ -35,7 +38,14 @@ const args = process.argv.slice(2);
 const withHoldout = args.includes('--holdout');
 const jsonAt = args.indexOf('--json');
 const splits = withHoldout ? (['dev', 'holdout'] as const) : (['dev'] as const);
-const scores = JSON.parse(readFileSync('tests/fixtures/selection-semantic/scores.json', 'utf8')) as SemanticScores;
+const withFresh = args.includes('--fresh');
+const scoresAt = args.indexOf('--scores');
+if (scoresAt >= 0 && (!withFresh || !args[scoresAt + 1])) {
+    out('usage: --scores <file> goes with --fresh, whose similarities it holds');
+    process.exit(2);
+}
+const readScores = (file: string) => JSON.parse(readFileSync(file, 'utf8')) as SemanticScores;
+const scores = readScores('tests/fixtures/selection-semantic/scores.json');
 
 /** Every arm over one set, and TYPED against each of the others, over the POSITIVE cases, by book and by text. */
 function armsOver(cases: ReturnType<typeof splitCases>) {
@@ -49,12 +59,12 @@ function armsOver(cases: ReturnType<typeof splitCases>) {
 }
 
 /** I2.3: the semantic arm against every simpler one, and what each extra pair costs. */
-function semanticOver(split: 'dev' | 'holdout', others: ReturnType<typeof armsOver>['results']) {
-    const cases = splitCases(split);
+function semanticOver(cases: ReturnType<typeof splitCases>, similarities: SemanticScores, set: ScoreSet, others: ReturnType<typeof armsOver>['results']) {
     const positive = cases.filter((c) => c.family === 'POSITIVE');
-    const { perCase, ...semantic } = runSemanticArm(cases, scores);
+    const { perCase, ...semantic } = runSemanticArm(cases, similarities, set);
     const work = semanticWork(cases);
     return {
+        vectors: `${similarities.model} at ${similarities.revision}`,
         semantic,
         work,
         against: others.map((o) => {
@@ -74,7 +84,7 @@ function nights(id: string, arm: ArmName) {
 }
 
 const over = Object.fromEntries(splits.map((split) => [split, armsOver(splitCases(split))]));
-if (args.includes('--fresh')) over.fresh = armsOver(freshCases());
+if (withFresh) over.fresh = armsOver(freshCases());
 const supplementary = supplementaryCases();
 /** Without its case by case scores, which the JSON does not need. */
 const plain = (r: ArmResult): Omit<ArmResult, 'perCase'> & { perCase?: undefined } => ({ ...r, perCase: undefined });
@@ -90,7 +100,10 @@ const report = {
     supplementaryDigest: supplementaryCasesDigest(supplementary),
     arms: Object.fromEntries(Object.entries(over).map(([name, x]) => [name, x.results.map(plain)])),
     paired: Object.fromEntries(Object.entries(over).map(([name, x]) => [name, x.paired])),
-    semantic: Object.fromEntries(splits.map((split) => [split, semanticOver(split, over[split].results)])),
+    semantic: Object.fromEntries([
+        ...splits.map((split) => [split, semanticOver(splitCases(split), scores, 'FIRST', over[split].results)] as const),
+        ...(scoresAt >= 0 ? [['fresh', semanticOver(freshCases(), readScores(args[scoresAt + 1]), 'FRESH', over.fresh.results)] as const] : []),
+    ]),
     supplementary: runArms(ARM_NAMES, supplementary).map((r) => ({
         ...plain(r),
         explained: r.perCase.reduce((n, c) => n + c.explainedShown, 0),
@@ -138,7 +151,7 @@ if (jsonAt >= 0) {
     for (const [name, rows] of Object.entries(report.paired)) for (const p of rows) out(`  ${name.padEnd(8)} ${p.against.padEnd(15)} by book ${ci(p.byBook)}  · by text (${p.byText.clusters}) [${p.byText.interval![0].toFixed(2)}, ${p.byText.interval![1].toFixed(2)}]`);
     out('\nsemantic arm (benchmark only) against each simpler arm, POSITIVE pairs');
     for (const [name, x] of Object.entries(report.semantic)) {
-        out(`  ${name}: ${x.semantic.byFamily.POSITIVE.recovered}/${x.semantic.byFamily.POSITIVE.expected}, displaced ${x.semantic.displaced}; ${x.work.entries} entries: ${x.work.vectorsRead} stored vectors read (or as many embeddings, in ${x.work.requests} requests), ${x.work.comparisons} comparisons`);
+        out(`  ${name}: ${x.semantic.byFamily.POSITIVE.recovered}/${x.semantic.byFamily.POSITIVE.expected}, in-window kept ${x.semantic.byFamily.IN_WINDOW.recovered}/${x.semantic.byFamily.IN_WINDOW.expected}, displaced ${x.semantic.displaced} (${x.vectors}); ${x.work.entries} entries: ${x.work.vectorsRead} stored vectors read (or as many embeddings, in ${x.work.requests} requests), ${x.work.comparisons} comparisons`);
         for (const a of x.against) out(`    over ${a.arm.padEnd(15)} ${ci(a.paired)}  · ${a.displaced} more facts displaced${a.perExtraPair ? `, ${a.perExtraPair.displaced.toFixed(0)} an extra pair` : ''}`);
     }
     out('\nsupplementary scenarios: pairs shown by kind · apparent contradictions shown / shown with their explanation');

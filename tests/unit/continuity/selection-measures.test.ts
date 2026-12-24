@@ -2,7 +2,8 @@
  * What the selection benchmark measures besides pairs (reasoning roadmap, "Measure the whole cost"): the paired interval,
  * the work of planning against the newest-first plan, and the production price of a call. Counted, never timed.
  */
-import { pairedComparison, type PairedValue } from '@/lib/continuity/evals/selection/paired';
+import { runArms } from '@/lib/continuity/evals/selection/arms';
+import { compareArms, pairedComparison, type PairedValue } from '@/lib/continuity/evals/selection/paired';
 import { halvingLength, REAL_COSTING } from '@/lib/continuity/evals/selection/real-cost';
 import { planWork } from '@/lib/continuity/evals/selection/work';
 import { replayPass } from '@/lib/continuity/evals/selection/pipeline';
@@ -32,6 +33,19 @@ describe('the paired interval', () => {
         expect(copies.clusters).toBe(21);
         const width = (x: typeof alone) => x.interval![1] - x.interval![0];
         expect(width(copies)).toBeGreaterThan(2 * width(alone));
+    });
+
+    it('by text counts the texts, by book the books: the published interval of the typed selector over the same-predicate arm', () => {
+        const cases = splitCases('holdout');
+        const positive = cases.filter((c) => c.family === 'POSITIVE');
+        const [typed, same] = runArms(['TYPED', 'SAME_PREDICATE'], cases);
+        const row = (cluster: 'byBook' | 'byText') => {
+            const p = compareArms(positive, typed.perCase, same.perCase, cluster);
+            return [p.onlyA, p.onlyB, p.cases, p.clusters, ...p.interval!.map((n) => Number(n.toFixed(2)))];
+        };
+        // docs/reasoning/ROADMAP.md, I1: sixty cases written from 36 pairs of sentences.
+        expect(row('byBook')).toEqual([34, 0, 60, 60, 0.45, 0.68]);
+        expect(row('byText')).toEqual([34, 0, 60, 36, 0.38, 0.78]);
     });
 
     it('says nothing of nothing: no case to score is not a difference of zero', () => {

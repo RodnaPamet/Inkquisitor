@@ -251,7 +251,8 @@ async function runSelectionDetection(checker: FactExtractor | null, modelId: str
     const pct = (x: number | null) => (x === null ? 'not assessed' : `${(x * 100).toFixed(0)}%`);
     // The unexpected pairs labelled by the fixed rubric (false-alarms.ts): REAL contradictions the filler planted,
     // ARGUABLE ones, and COMPATIBLE pairs — the only clear false alarms — so "unexpected" is read as a bound.
-    // It is the FIRST set's rubric, keyed on that set's filler: the fresh set's unexpected pairs stay unlabelled.
+    // It is the FIRST set's rubric, keyed on that set's filler. The fresh set's unexpected pairs stay unlabelled, in two
+    // counts: two errands can always both be true, an errand may contradict a planted fact (`unexpectedWithPlanted`).
     const first = check.sample === 'FIRST';
     const labels = first ? falseAlarmReport(labelPairs(unexpectedPairs(record.answers))) : [];
     const recall = first ? plantedRecall(record.answers) : [];
@@ -263,7 +264,7 @@ async function runSelectionDetection(checker: FactExtractor | null, modelId: str
     const arms = check.arms.map((a) => {
         const l = labels.find((x) => x.arm === a.arm)?.byLabel;
         const p = recall.find((x) => x.arm === a.arm)?.byLabel;
-        const labelled = l && p ? ` (real ${l.REAL}, arguable ${l.ARGUABLE}, compatible ${l.COMPATIBLE}, unlabelled ${l.HAND}), distinct planted contradictions proposed: real ${p.REAL.proposed}/${p.REAL.present}, arguable ${p.ARGUABLE.proposed}/${p.ARGUABLE.present}` : ' (unlabelled: the rubric is the first set’s)';
+        const labelled = l && p ? ` (real ${l.REAL}, arguable ${l.ARGUABLE}, compatible ${l.COMPATIBLE}, unlabelled ${l.HAND}), distinct planted contradictions proposed: real ${p.REAL.proposed}/${p.REAL.present}, arguable ${p.ARGUABLE.proposed}/${p.ARGUABLE.present}` : ` (${a.falseAlarms - a.unexpectedWithPlanted} of two errands, clear false alarms; ${a.unexpectedWithPlanted} with a planted fact, unlabelled: an errand may contradict one)`;
         const e = a.explained;
         const failed = a.failed > 0 ? `, ${a.failed} FAILED (${Object.entries(a.failures).map(([code, n]) => `${code}×${n}`).join(', ')})` : '';
         return `${a.arm}: ${a.calls} calls answered${failed}, ${a.shown}/${a.expected} pairs shown, ${a.detected} detected (${pct(a.detectionRate)}: ${groups(a.byFamily)}; ${groups(a.byKind)}), ${a.falseAlarms} unexpected pairs in ${a.falseAlarmCases.length} cases${labelled}, explained pairs proposed ${e.proposed}/${e.shown} (${e.withExplanation} shown with the explanation), ${a.refusals} refused items, ${a.abstained} calls with no pair proposed, spend ${spent(a.spend)}`;

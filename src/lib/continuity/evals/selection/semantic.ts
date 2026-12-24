@@ -13,7 +13,9 @@
  * (nomic-embed-text-v1.5 behind TEI, its passage prefix), per case: each older fact's highest cosine similarity to the
  * case's new facts, scaled to integers (`semantic-make.ts`, `npm run continuity:embeddings`). The fixture names the
  * model revision, the TEI image, the case set's digest and the statements' digest; `assertScoresCurrent` refuses it
- * when either digest no longer matches, so an edited case set cannot be scored with stale similarities. This arm is a
+ * when either digest is not that of the set asked for (`ScoreSet`: the FIRST set, or the FRESH holdout), so an edited
+ * case set cannot be scored with stale similarities, nor one set with the other's. Only FIRST's fixture is committed;
+ * FRESH's is not made yet (docs/reasoning/ROADMAP.md). This arm is a
  * NEW candidate, added after the frozen arms (`arms.ts`), on a holdout already used: its figures are reported beside
  * TYPED's and nothing is tuned on them.
  *
@@ -28,6 +30,7 @@ import { MAX_EMBED_BATCH } from '@/lib/ai/embeddings/types';
 import { selectHistory } from '../../history-select';
 import { allSelectionCases, selectionCasesDigest, splitCases, type SelectionCase } from './cases';
 import { scoreArm, type ArmResult } from './arms';
+import { freshCases, freshCasesDigest } from './fresh-cases';
 import { replayPass, SHIPPED_LIMITS, type OversizedSelector, type PlannedSelectionFact } from './pipeline';
 
 export interface SemanticScores {
@@ -46,16 +49,27 @@ export interface SemanticScores {
     readonly scores: Readonly<Record<string, readonly number[]>>;
 }
 
-/** The dev and holdout splits' distinct statements, sorted, hashed as the fixture's maker hashed them. */
+/** The cases' distinct statements (the dev and holdout splits', unless told), sorted, hashed as the fixture's maker hashed them. */
 export function benchmarkStatementsDigest(cases: readonly SelectionCase[] = [...splitCases('dev'), ...splitCases('holdout')]): string {
     const statements = [...new Set(cases.flatMap((c) => c.facts.map((f) => f.statement)))].sort();
     return createHash('sha256').update(statements.join('\n')).digest('hex');
 }
 
-/** Refuses a fixture made for another case set, or one whose shape does not match the cases. */
-export function assertScoresCurrent(s: SemanticScores, cases: readonly SelectionCase[]): void {
-    if (s.casesDigest !== selectionCasesDigest(allSelectionCases())) throw new Error('SEMANTIC_SCORES_STALE: the case set changed since the similarities were made');
-    if (s.statementsDigest !== benchmarkStatementsDigest()) throw new Error('SEMANTIC_SCORES_STALE: the statements changed since the similarities were made');
+/** The case sets a fixture may be made for, as `npm run continuity:embeddings` names them (`--fresh`). */
+export type ScoreSet = 'FIRST' | 'FRESH';
+const SCORE_SET_DIGESTS: Readonly<Record<ScoreSet, () => Pick<SemanticScores, 'casesDigest' | 'statementsDigest'>>> = {
+    FIRST: () => ({ casesDigest: selectionCasesDigest(allSelectionCases()), statementsDigest: benchmarkStatementsDigest() }),
+    FRESH: () => {
+        const cases = freshCases();
+        return { casesDigest: freshCasesDigest(cases), statementsDigest: benchmarkStatementsDigest(cases) };
+    },
+};
+
+/** Refuses a fixture made for another case set than `set`, or one whose shape does not match the cases. */
+export function assertScoresCurrent(s: SemanticScores, cases: readonly SelectionCase[], set: ScoreSet = 'FIRST'): void {
+    const current = SCORE_SET_DIGESTS[set]();
+    if (s.casesDigest !== current.casesDigest) throw new Error('SEMANTIC_SCORES_STALE: the case set changed since the similarities were made');
+    if (s.statementsDigest !== current.statementsDigest) throw new Error('SEMANTIC_SCORES_STALE: the statements changed since the similarities were made');
     for (const c of cases) {
         const row = s.scores[c.id];
         if (!row || row.length !== c.facts.length) throw new Error(`SEMANTIC_SCORES_SHAPE: case ${c.id}`);
@@ -120,8 +134,8 @@ export function semanticSelector(c: SelectionCase, scores: SemanticScores | null
 
 export type SemanticArmResult = Omit<ArmResult, 'arm'> & { readonly arm: 'SEMANTIC' };
 
-export function runSemanticArm(cases: readonly SelectionCase[], scores: SemanticScores): SemanticArmResult {
-    assertScoresCurrent(scores, cases);
+export function runSemanticArm(cases: readonly SelectionCase[], scores: SemanticScores, set: ScoreSet = 'FIRST'): SemanticArmResult {
+    assertScoresCurrent(scores, cases, set);
     return { arm: 'SEMANTIC', ...scoreArm(cases, cases.map((c) => replayPass(c)), (c) => replayPass(c, { selectOversized: (x) => semanticSelector(x, scores) })) };
 }
 

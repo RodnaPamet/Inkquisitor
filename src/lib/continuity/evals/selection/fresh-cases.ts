@@ -17,12 +17,15 @@
  *   BOOKS      two to five more entries changed in the pass, large ones among them, so a pass takes several nights.
  *   ORDER      a POSSESSION pair names two beats, so the later use of a thing given away is a contradiction and not merely
  *              an earlier evening (the first set's undated pairs were open to both readings).
- *   FILLER     repeatable errands with dozens of people, places and goods. Any two can both be true, so an unexpected
- *              pair a model proposes here is a false alarm, not a contradiction the generator planted.
+ *   FILLER     repeatable errands with dozens of people, places and goods. Any two ERRANDS can both be true, so a pair of
+ *              two a model proposes is a clear false alarm. An errand beside a PLANTED fact is not so clear: "delivered a
+ *              barrel to Dunmere" may well contradict "is confined to the infirmary until Easter". Nobody labelled those,
+ *              so the detection report counts them apart (`gradeDetection`, `unexpectedWithPlanted`).
  *
  * What it still is not: independent of its author. The pairs were written by someone who knew how the selectors work.
- * How many share a word at all sets the ceiling of every word-based arm, so it is stated: 42 of 60
- * (every SECRET, LOCATION and POSSESSION pair, five ABILITY, seven TRAIT, no PARAPHRASE), held by a test.
+ * How many share a content word at all is what TYPED's join has to work with, so it is stated: 42 of 60 (every SECRET,
+ * LOCATION and POSSESSION pair, five ABILITY, seven TRAIT, no PARAPHRASE), held by a test. It is no ceiling for an arm that
+ * needs no shared word: plain OVERLAP reaches some of the other 18 through the entry's name, which every fact of it shares.
  *
  * THE ANALYSIS, fixed with the cases: pairs shown together of 60 POSITIVE; IN_WINDOW pairs kept of 30; new facts sent;
  * facts displaced. The plan is priced as production prices it (`real-cost.ts`), so a budget halving occurs where it
@@ -132,7 +135,7 @@ const GOODS = ['kettle', 'saddle', 'loom', 'anvil', 'barrel', 'whetstone', 'cand
 const pick = <T,>(r: Rng, xs: readonly T[]): T => xs[Math.floor(r() * xs.length)];
 const int = (r: Rng, lo: number, hi: number): number => lo + Math.floor(r() * (hi - lo + 1));
 
-/** Every errand can be true beside every other (the header). */
+/** Every errand can be true beside every other ERRAND, not beside every planted fact (the header). */
 const ERRANDS: ReadonlyArray<readonly [FactPredicate, (p: string, t: string, g: string) => string]> = [
     ['EVENT', (p, t, g) => `bought a ${g} from the ${p} in ${t}`],
     ['EVENT', (p, t, g) => `helped the ${p} of ${t} repair a ${g}`],

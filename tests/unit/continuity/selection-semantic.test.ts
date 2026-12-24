@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { ARM_NAMES, ARM_SELECTORS, runArm, runArms } from '@/lib/continuity/evals/selection/arms';
 import { allSelectionCases, selectionCasesDigest, splitCases, type SelectionCase } from '@/lib/continuity/evals/selection/cases';
+import { freshCases, freshCasesDigest } from '@/lib/continuity/evals/selection/fresh-cases';
 import { compareArms } from '@/lib/continuity/evals/selection/paired';
 import { replayPass } from '@/lib/continuity/evals/selection/pipeline';
 import { compareScores, makeSemanticScores, SCORE_SCALE, type EmbedStatements } from '@/lib/continuity/evals/selection/semantic-make';
@@ -226,6 +227,22 @@ describe('making the fixture (semantic-make.ts, npm run continuity:embeddings)',
         // The committed fixture has the same shape: -1 for a new fact, a score for every other.
         for (const c of benchmarkCases()) c.facts.forEach((f, i) => expect(scores.scores[c.id][i] === -1).toBe(f.arrivedAt > c.coveredThrough));
         expect(compareScores(made, made)).toEqual({ compared: cases.reduce((n, c) => n + c.facts.length, 0), same: cases.reduce((n, c) => n + c.facts.length, 0), largest: 0 });
+    });
+
+    it('makes the fresh holdout’s fixture as one the arm can read, and neither set’s fixture passes for the other’s', async () => {
+        // A stand-in's vectors: what it recovers means nothing, so nothing here is a figure of the model's.
+        const fresh = freshCases();
+        const spread: EmbedStatements = async (texts) => ({ ok: true, vectors: texts.map((t) => [Math.cos(t.length), Math.sin(t.length)]) });
+        const { scores: made } = await makeSemanticScores(fresh, freshCasesDigest(fresh), provenance, spread, 'ENTRY');
+        const inWindow = fresh.filter((c) => c.family === 'IN_WINDOW');
+        const semantic = runSemanticArm(inWindow, made, 'FRESH');
+        const typed = runArm('TYPED', inWindow);
+        expect([semantic.perCase.length, semantic.factsSent]).toEqual([30, typed.factsSent]);
+        // Read, not fallen back on: a row the arm may not use would give the typed selector's own calls.
+        expect(semantic.displaced).not.toBe(typed.displaced);
+        expect(() => runSemanticArm(inWindow, made)).toThrow('SEMANTIC_SCORES_STALE');
+        expect(() => assertScoresCurrent(scores, benchmarkCases(), 'FRESH')).toThrow('SEMANTIC_SCORES_STALE');
+        expect(() => assertScoresCurrent({ ...made, statementsDigest: scores.statementsDigest }, fresh, 'FRESH')).toThrow('the statements changed');
     });
 
     it('scores a fact against its own entry’s new facts when told to, never another entry’s', async () => {

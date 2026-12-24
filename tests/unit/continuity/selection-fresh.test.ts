@@ -40,7 +40,7 @@ describe('the fresh holdout', () => {
         const texts = Object.values(FRESH_PAIRS).flat().map((p) => `${p.old[1]} / ${p.now[1]}`);
         expect(new Set(texts).size).toBe(60);
         const sharing = Object.fromEntries((Object.keys(FRESH_PAIRS) as PositiveKind[]).map((k) => [k, FRESH_PAIRS[k].filter((p) => contentTokens(p.now[1]).some((w) => contentTokens(p.old[1]).includes(w))).length]));
-        // The ceiling of every arm that reads words: 42 of 60.
+        // 42 of 60: what an arm that needs a shared word has to work with (which arms reach the other 18 is held below).
         expect(sharing).toEqual({ SECRET: 10, LOCATION: 10, POSSESSION: 10, ABILITY: 5, TRAIT: 7, PARAPHRASE: 0 });
     });
 
@@ -104,6 +104,18 @@ describe('the arms on the fresh holdout', () => {
             OVERLAP: [21, 10, 0, 0.35],
             OVERLAP_UNNAMED: [21, 3, 0.17, 0.43],
         });
+    });
+
+    it('shows a pair that shares no word only where the arm needs none: the typed selector never, plain overlap seven times', () => {
+        const wordless = fresh.map((c) => {
+            if (c.family !== 'POSITIVE') return false;
+            // Without the subject's name, which its two statements always share.
+            const [a, b] = [c.expect[0].a, c.expect[0].b].map((id) => contentTokens(c.facts.find((f) => f.id === id)!.statement.replace(/^\S+ /, '')));
+            return !a.some((w) => b.includes(w));
+        });
+        expect(wordless.filter(Boolean)).toHaveLength(18);
+        const shown = (arm: ArmName) => of(arm).perCase.filter((c, i) => wordless[i] && c.recovered > 0).length;
+        expect(Object.fromEntries(ARM_NAMES.map((a) => [a, shown(a)]))).toEqual({ NEWEST_FIRST: 0, SAME_PREDICATE: 4, OVERLAP: 7, OVERLAP_UNNAMED: 0, TYPED: 0 });
     });
 
     it('the seven in-window pairs the typed selector loses are all in entries with 25 or 60 new facts', () => {

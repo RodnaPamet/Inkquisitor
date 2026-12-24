@@ -137,8 +137,11 @@ read from that run.
 | Word overlap, the entry's name left out | 18/60 | 13/30 | 5,009 | 21 to 3: +0.30 (0.17 to 0.43) |
 | **Typed selector (live)** | **36/60** | 23/30 | 3,271 | |
 
-By kind the typed selector shows SECRET 7, LOCATION 10, POSSESSION 8, ABILITY 4, TRAIT 7 and PARAPHRASE 0 of ten. No
-arm that reads words can show more than 42: the other 18 pairs share none.
+By kind the typed selector shows SECRET 7, LOCATION 10, POSSESSION 8, ABILITY 4, TRAIT 7 and PARAPHRASE 0 of ten. It joins
+two facts only over a shared word, and 42 of the 60 pairs share one (the entry's name apart), so 42 is what it had to work
+with. That is no ceiling for the arms that need no shared word: 7 of plain overlap's 25 pairs share none, and 4 of the
+same-predicate arm's 12. Plain overlap reaches them through the entry's name, which every fact of it shares, and by
+ranking short statements high; with the name left out it shows none of them.
 
 What it says, both ways:
 
@@ -301,7 +304,10 @@ said no new fact was lost to a bound. The read is now ordered by arrival, the sa
    **The next run is prepared, not made.** The Evals input `selection_detection` now asks the FRESH holdout's sample,
    picked by the same fixed rule (30 POSITIVE, 10 IN_WINDOW, 5 CLEAN) with nine pairs that only look contradictory: 54 cases,
    101 calls. Its "sold, then used" pairs are in story order. The false-alarm rubric is keyed on the first set's filler,
-   so its unexpected pairs will be counted and not labelled. It needs a paid run and the owner's word.
+   so its unexpected pairs will be counted and not labelled, in two counts. Two errands of the filler can always both be
+   true, so a pair of two is a clear false alarm. A pair with a planted fact is not: "delivered a barrel to Dunmere" may
+   well contradict "is confined to the infirmary until Easter". Those must be read before anybody calls them wrong. It needs a
+   paid run and the owner's word.
 
    The cases are synthetic, one run, one model; this is a report, not a gate.
    The selector stayed in shadow until the owner decided, on 18 December 2026, to make it the live plan (below).
@@ -346,7 +352,10 @@ said no new fact was lost to a bound. The read is now ordered by arrival, the sa
   **On the fresh holdout it has not been run.** That needs the embedding model, which the machine this was built on could
   not reach. `npm run continuity:embeddings` makes the similarities against a TEI, and with `--check` says whether the
   committed ones can be made again; neither has been done with the real model. (It embeds the same 5,474 statements the
-  committed fixture names, 229,448 characters in 86 requests.)
+  committed fixture names, 229,448 characters in 86 requests.) For the fresh set, `… --fresh --out <file>` makes them
+  (110,210 statements, 6.7 million characters, 1,723 requests) and `npm run continuity:selection -- --fresh --scores <file>`
+  prints the arm beside the others. Both were tried end to end with a stand-in service, whose figures mean nothing and are
+  not kept.
 
   **Without usable vectors the arm is the typed selector, fact for fact** (tested over the 120 holdout cases): another
   model, size, prefix or revision, no row, a short row, or one older fact with no vector. A sentence and its negation

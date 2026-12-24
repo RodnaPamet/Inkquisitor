@@ -11,7 +11,9 @@
  *   detection     an expected pair the call SHOWED is proposed (a pair not shown is counted apart, never as a miss:
  *                 NEWEST_FIRST's zero on a pair it never shows is structural, not the model's)
  *   false alarms  a proposed pair no case expects (CLEAN cases expect none). An upper bound, and noisy: the synthetic
- *                 filler plants contradictions of its own (`false-alarms.ts`), and one call asked twice differs by tens
+ *                 filler plants contradictions of its own (`false-alarms.ts`), and one call asked twice differs by tens.
+ *                 Those that hold a PLANTED fact are counted apart: on the FRESH sample any two fillers can both be true,
+ *                 but a filler may contradict the planted fact, so only the rest are clear false alarms there
  *
  * A CALL THE MODEL NEVER ANSWERED IS NOT AN ANSWER. It is recorded with its error code and no output, counted `failed`,
  * and left out of every other figure: not a miss, not a clean "no contradictions". A refusal no later call can escape
@@ -217,6 +219,8 @@ export interface ArmDetection {
     /** Proposed pairs no case expects, and the cases they fell in. */
     readonly falseAlarms: number;
     readonly falseAlarmCases: readonly string[];
+    /** Of `falseAlarms`, the pairs with a planted fact in them (`plantedFactIds`): nobody labelled them, and some may be right. */
+    readonly unexpectedWithPlanted: number;
     readonly refusals: number;
     /** Answered calls in which the model proposed nothing at all. */
     readonly abstained: number;
@@ -258,6 +262,11 @@ const isPositiveKind = (k: SelectionCase['kind']): k is PositiveKind => (KINDS a
 
 const key = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 
+/** The facts written for the case, not drawn as filler: its expected pair, or its apparent one and what explains it. */
+export function plantedFactIds(c: SelectionCase): ReadonlySet<string> {
+    return new Set([...c.expect.flatMap((e) => [e.a, e.b]), ...(c.explained ?? []).flatMap((e) => [e.a, e.b, e.by])]);
+}
+
 export function gradeDetection(answers: DetectionRecord['answers'], sample: readonly SelectionCase[] = detectionSample()): ArmDetection[] {
     return DETECTION_ARMS.map((arm) => {
         let calls = 0;
@@ -269,6 +278,7 @@ export function gradeDetection(answers: DetectionRecord['answers'], sample: read
         let shownN = 0;
         let detected = 0;
         let falseAlarms = 0;
+        let unexpectedWithPlanted = 0;
         let refusals = 0;
         const falseAlarmCases: string[] = [];
         let abstained = 0;
@@ -307,7 +317,10 @@ export function gradeDetection(answers: DetectionRecord['answers'], sample: read
                 group.shown += want.size;
                 group.detected += found;
             }
-            const wrong = [...got].filter((k) => !c.expect.some((e) => key(e.a, e.b) === k)).length;
+            const unexpected = v.pairs.filter((p) => !c.expect.some((e) => key(e.a, e.b) === key(p.a, p.b)));
+            const wrong = unexpected.length;
+            const planted = plantedFactIds(c);
+            unexpectedWithPlanted += unexpected.filter((p) => planted.has(p.a) || planted.has(p.b)).length;
             perCase.push({ id: c.id, detected: found, unexpected: wrong });
             if (wrong > 0) {
                 falseAlarms += wrong;
@@ -315,7 +328,7 @@ export function gradeDetection(answers: DetectionRecord['answers'], sample: read
             }
         }
         const failed = Object.values(failures).reduce((n, x) => n + x, 0);
-        return { arm, calls, failed, failures, expected, shown: shownN, detected, detectionRate: shownN > 0 ? detected / shownN : null, byKind, byFamily, falseAlarms, falseAlarmCases, refusals, abstained, spend: spendOf(paid), explained, perCase };
+        return { arm, calls, failed, failures, expected, shown: shownN, detected, detectionRate: shownN > 0 ? detected / shownN : null, byKind, byFamily, falseAlarms, falseAlarmCases, unexpectedWithPlanted, refusals, abstained, spend: spendOf(paid), explained, perCase };
     });
 }
 
