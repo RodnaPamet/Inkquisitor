@@ -1,7 +1,8 @@
 /**
  * History selection for an oversized subject (reasoning roadmap I1): the indexed join returns exactly the pairs an
- * exhaustive enumeration returns, background words and incomparable story positions are excluded, the call keeps a new
- * fact beside its witnesses, and the production planner is unchanged when the hook is absent. Counted, never timed.
+ * exhaustive enumeration returns, background words and incomparable story positions are excluded, new facts get their
+ * places before any witness does (2026-12-24), what the pass or the check does not allow is no witness, and the planner
+ * without the hook is the newest-first plan production ran before the selector. Counted, never timed.
  */
 import { enumerateWitnessPairs, joinWitnessPairs, predicatesRelated, selectHistory, type SelectableFact } from '@/lib/continuity/history-select';
 import { planNight, type PlannedFact } from '@/lib/continuity/night-plan';
@@ -48,6 +49,32 @@ describe('the witness join', () => {
         }
         // A join that returned nothing would agree with an enumeration that returned nothing: prove it selects.
         expect(pairs).toBeGreaterThan(200);
+    });
+
+    it('holds the same under the pass’s target and a pair the check may not compare', () => {
+        const limits = { changedThrough: 0, comparable: (a: SelectableFact, b: SelectableFact) => (Number(a.id.slice(1)) + Number(b.id.slice(1))) % 3 !== 0 };
+        let pairs = 0;
+        let newWithNew = 0;
+        let unlimited = 0;
+        for (let seed = 1; seed <= 200; seed++) {
+            const book = randomBook(seed, 3 + (seed % 37));
+            const since = Math.floor(book.length * 0.5);
+            const through = Math.floor(book.length * 0.9);
+            const joined = joinWitnessPairs(book, since, undefined, { ...limits, changedThrough: through });
+            expect(joined).toEqual(enumerateWitnessPairs(book, since, undefined, { ...limits, changedThrough: through }));
+            const at = new Map(book.map((f) => [f.id, f.createdAt] as const));
+            for (const p of joined) {
+                expect(at.get(p.newId)! > since && at.get(p.newId)! <= through).toBe(true);
+                expect(at.get(p.oldId)!).toBeLessThan(at.get(p.newId)!);
+                if (at.get(p.oldId)! > since) newWithNew++;
+            }
+            pairs += joined.length;
+            unlimited += joinWitnessPairs(book, since).length;
+        }
+        // Each limit bites, and two facts of one pass are paired: neither property holds vacuously.
+        expect(pairs).toBeGreaterThan(200);
+        expect(unlimited).toBeGreaterThan(pairs);
+        expect(newWithNew).toBeGreaterThan(0);
     });
 
     it('never pairs on a background word (the subject’s own name) or across predicates the relation does not hold', () => {
@@ -106,6 +133,138 @@ describe('selectHistory', () => {
     });
 });
 
+/** A fact whose words are its own: `topic` is what it shares with its witnesses. */
+const fact = (id: string, createdAt: number, topic: string, predicate = 'EVENT'): SelectableFact => ({ id, predicate, statement: `Mira ${topic}`, createdAt, storyTimeFrom: null, storyTimeTo: null });
+/** Letters only: the engine's content words hold no digit. */
+const word = (n: number): string => `w${String(n).padStart(4, '0').replace(/\d/g, (d) => 'abcdefghij'[Number(d)])}`;
+const fillerFacts = (count: number, at = 0): SelectableFact[] => Array.from({ length: count }, (_, i) => fact(`z${String(i).padStart(4, '0')}`, at + i, word(5_000 + i), 'WANT'));
+
+describe('the pass’s new facts get their places first (2026-12-24)', () => {
+    /** `fresh` new facts, each with `each` older facts of its own that share its topic, among `rest` that share nothing. */
+    const crowd = (fresh: number, each: number, rest: number): SelectableFact[] => [
+        ...Array.from({ length: fresh }, (_, n) => Array.from({ length: each }, (_, o) => fact(`o${n}-${o}`, 100 + n * each + o, word(n)))).flat(),
+        ...fillerFacts(rest),
+        ...Array.from({ length: fresh }, (_, n) => fact(`n${String(n).padStart(2, '0')}`, 5_000 + n, word(n))),
+    ];
+
+    it('every one of 30 new facts is sent, each beside a witness, though six witnesses each would fill the call twice over', () => {
+        const facts = crowd(30, 6, 60);
+        const s = selectHistory({ facts, maxFacts: 100, changedSince: 4_000 });
+        const shown = new Set(s.facts.map((f) => f.id));
+        const fresh = facts.filter((f) => f.createdAt > 4_000).map((f) => f.id);
+        expect(fresh.filter((id) => !shown.has(id))).toEqual([]);
+        expect(new Set(s.pairs.map((p) => p.newId))).toEqual(new Set(fresh));
+        // Round-robin: 70 places over 30 new facts is two or three each, never six for the first eleven and none after.
+        const per = fresh.map((id) => s.pairs.filter((p) => p.newId === id).length);
+        expect([Math.min(...per), Math.max(...per)]).toEqual([2, 3]);
+        expect(s.reasons).toEqual([]);
+        expect(s.pairsOmitted).toBe(30 * 6 - s.pairs.length);
+    });
+
+    it('45 new facts of 250 are all sent, and all sent again when the budget halves the call', () => {
+        const facts = crowd(45, 4, 25);
+        expect(facts).toHaveLength(250);
+        const fresh = facts.filter((f) => f.createdAt > 4_000).map((f) => f.id);
+        const run = (budget: number) =>
+            planNight({
+                subjects: [{ key: 'CHARACTER:a', facts }],
+                cursor: null,
+                maxCalls: 1,
+                maxFacts: 100,
+                minFacts: 10,
+                budget,
+                worst: (fs) => fs.length,
+                selectOversized: (fs, max) => selectHistory({ facts: fs, maxFacts: max, fullCall: 100, changedSince: 4_000 }).facts,
+            }).calls[0].facts.map((f) => f.id);
+        for (const [budget, size] of [[100, 100], [50, 50]] as const) {
+            const sent = run(budget);
+            expect(sent).toHaveLength(size);
+            expect(fresh.filter((id) => !sent.includes(id))).toEqual([]);
+        }
+    });
+
+    it('a halved call keeps a place in ten for witnesses, however many facts are new', () => {
+        const facts = crowd(60, 3, 40);
+        const s = selectHistory({ facts, maxFacts: 50, fullCall: 100, changedSince: 4_000 });
+        expect(s.witnessIds.size).toBe(5);
+        expect(s.facts.filter((f) => f.createdAt > 4_000)).toHaveLength(45);
+        expect(s.reasons).toEqual(['NEW_FACTS_CUT']);
+    });
+
+    it('past the new facts’ share, the ones with a witness go first, and the cut is said', () => {
+        // 121 new facts, and the one older witness belongs to the OLDEST of them.
+        const facts = [fact('old', 1, 'the vault code', 'KNOWLEDGE'), fact('paired', 5_000, 'used the vault code'), ...fillerFacts(120, 5_001)];
+        const s = selectHistory({ facts, maxFacts: 100, changedSince: 4_000 });
+        expect(s.facts.map((f) => f.id)).toEqual(expect.arrayContaining(['paired', 'old']));
+        expect(s.pairs).toEqual([{ newId: 'paired', oldId: 'old', words: ['code', 'vault'] }]);
+        expect(s.reasons).toEqual(['NEW_FACTS_CUT']);
+    });
+
+    it('counts the pairs of a new fact that was cut, and never says none had a witness then', () => {
+        const facts = crowd(120, 1, 0);
+        const s = selectHistory({ facts, maxFacts: 100, changedSince: 4_000 });
+        expect(s.pairs).toHaveLength(50);
+        expect(s.pairsOmitted).toBe(70);
+        expect(s.reasons).toEqual(['NEW_FACTS_CUT']);
+    });
+
+    it('pairs two facts of one pass: a first pass, all of it new, still shows a contradiction side by side', () => {
+        const facts = [fact('old', 1, 'does not know the vault code', 'KNOWLEDGE'), ...fillerFacts(150, 2), fact('new', 900, 'used the vault code')];
+        const s = selectHistory({ facts, maxFacts: 100, changedSince: Number.NEGATIVE_INFINITY });
+        expect(s.facts.slice(0, 2).map((f) => f.id)).toEqual(['new', 'old']);
+        expect(s.pairs).toEqual([{ newId: 'new', oldId: 'old', words: ['code', 'vault'] }]);
+        expect(s.reasons).toEqual(['NEW_FACTS_CUT']);
+    });
+});
+
+describe('what is no witness, and takes no witness’s place (2026-12-24)', () => {
+    it('a fact past the pass’s target is not new and not a witness: only the last of the filler', () => {
+        const inPass = Array.from({ length: 20 }, (_, n) => fact(`n${n}`, 5_000 + n, word(n)));
+        const older = Array.from({ length: 20 }, (_, n) => fact(`o${n}`, 100 + n, word(n)));
+        const late = Array.from({ length: 40 }, (_, n) => fact(`l${n}`, 9_000 + n, word(n % 20)));
+        const facts = [...older, ...fillerFacts(280), ...inPass, ...late];
+        const s = selectHistory({ facts, maxFacts: 100, changedSince: 4_000, changedThrough: 6_000 });
+        const shown = new Set(s.facts.map((f) => f.id));
+        for (const f of [...inPass, ...older]) expect(shown.has(f.id)).toBe(true);
+        expect(late.some((f) => shown.has(f.id))).toBe(false);
+        expect(s.pairs).toHaveLength(20);
+        expect(s.reasons).toEqual([]);
+        // Control: with no target, the 40 late facts are the new ones.
+        expect(selectHistory({ facts, maxFacts: 100, changedSince: 4_000 }).facts.filter((f) => f.id.startsWith('l'))).toHaveLength(40);
+    });
+
+    it('a pair the check may not compare: eight draft siblings leave the bible fact its place', () => {
+        const draft = new Set(['new', ...Array.from({ length: 8 }, (_, i) => `d${i}`)]);
+        const facts = [
+            fact('bible', 1, 'has an ivory prosthetic hand', 'APPEARANCE'),
+            ...fillerFacts(200, 2),
+            ...Array.from({ length: 8 }, (_, i) => fact(`d${i}`, 500 + i, 'has a wooden prosthetic hand', 'APPEARANCE')),
+            fact('new', 5_000, 'lifts the wooden prosthetic hand', 'APPEARANCE'),
+        ];
+        const comparable = (a: SelectableFact, b: SelectableFact) => !(draft.has(a.id) && draft.has(b.id));
+        const s = selectHistory({ facts, maxFacts: 100, changedSince: 4_000, comparable });
+        expect(s.pairs.map((p) => p.oldId)).toEqual(['bible']);
+        // Control: allowed, the siblings are the stronger witnesses and take all six places.
+        expect(selectHistory({ facts, maxFacts: 100, changedSince: 4_000 }).witnessIds.has('bible')).toBe(false);
+    });
+
+    it('a pair that already has a proposal: six decided ones leave the undecided one its place', () => {
+        const facts = [
+            fact('undecided', 1, 'buried the silver locket'),
+            ...fillerFacts(200, 2),
+            ...Array.from({ length: 6 }, (_, i) => fact(`decided${i}`, 500 + i, 'opened the silver locket at the harbour')),
+            fact('new', 5_000, 'opened the silver locket at the harbour gate'),
+        ];
+        const exclude = new Set(Array.from({ length: 6 }, (_, i) => [`new|decided${i}`, `decided${i}|new`]).flat());
+        const s = selectHistory({ facts, maxFacts: 100, changedSince: 4_000, exclude });
+        expect(s.pairs.map((p) => p.oldId)).toEqual(['undecided']);
+        expect(s.pairsOmitted).toBe(0);
+        expect(selectHistory({ facts, maxFacts: 100, changedSince: 4_000 }).witnessIds.has('undecided')).toBe(false);
+        // Every pair decided: no witness is left to place, but the facts did share a topic, so the reason is not given.
+        expect(selectHistory({ facts, maxFacts: 100, changedSince: 4_000, exclude: new Set([...exclude, 'new|undecided']) })).toMatchObject({ pairs: [], pairsOmitted: 0, reasons: [] });
+    });
+});
+
 describe('planNight with and without the hook', () => {
     const facts = (prefix: string, count: number): PlannedFact[] => Array.from({ length: count }, (_, i) => ({ id: `${prefix}${i}`, createdAt: i }));
     const subjects = [
@@ -115,7 +274,7 @@ describe('planNight with and without the hook', () => {
     ];
     const base = { subjects, cursor: null, maxCalls: 3, maxFacts: 100, minFacts: 10, budget: 1e9, worst: () => 0 };
 
-    it('without the hook, the plan is the newest-first plan (production passes none)', () => {
+    it('without the hook, the plan is the newest-first plan (production passes the typed selector)', () => {
         const plan = planNight(base);
         expect(plan.calls[1].facts.map((f) => f.id)).toEqual(facts('b', 130).slice(30).reverse().map((f) => f.id));
     });
@@ -127,6 +286,26 @@ describe('planNight with and without the hook', () => {
         expect(hooked.calls[2]).toEqual(plain.calls[2]);
         expect(hooked.calls[1].facts.map((f) => f.id)).toEqual(facts('b', 100).map((f) => f.id));
         expect([hooked.cut, hooked.cursor, hooked.covered]).toEqual([plain.cut, plain.cursor, plain.covered]);
+    });
+
+    it('a halving selects again from the whole subject, whether or not it fitted by count', () => {
+        // 100 facts fit one call by count and not by budget; the one fact the hook asks for first is the oldest.
+        const asked: number[] = [];
+        const lone = planNight({
+            ...base,
+            subjects: [{ key: 'CHARACTER:a', facts: facts('a', 100) }],
+            budget: 50,
+            worst: (fs) => fs.length,
+            selectOversized: (fs, max) => {
+                asked.push(max);
+                expect(fs).toHaveLength(100);
+                return [fs.find((f) => f.id === 'a0')!, ...[...fs].reverse()].slice(0, max);
+            },
+        });
+        expect(asked).toEqual([50]);
+        expect(lone.calls[0].facts).toHaveLength(50);
+        expect(lone.calls[0].facts.map((f) => f.id)).toEqual(expect.arrayContaining(['a0', 'a99']));
+        expect(lone.cut).toBe(50);
     });
 
     it('a hook returning more than the call holds is cut to maxFacts', () => {

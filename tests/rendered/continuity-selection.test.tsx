@@ -42,6 +42,7 @@ function page(selection: PageData['selection']): PageData {
             coveredThrough: '2026-12-18T02:15:00.000Z',
             passUnderWay: false,
             factsCut: false,
+            draftFactsCut: false,
             parkedSubjects: 0,
             passedOverOutstanding: 0,
             passedOverCut: false,
@@ -99,7 +100,7 @@ it('explains each subject: counts, reasons in words, pairs side by side or cut, 
     expect(subject.querySelector('b')).toBeNull();
     expect(subject.textContent).toContain('New facts: 3. Facts checked: 4; left out: 9.');
     expect(subject.textContent).toContain('Pairs checked side by side: 1; found but not checked side by side: 2.');
-    expect(within(subject).getByTestId('selection-reason')).toHaveTextContent('More facts were new than one check holds');
+    expect(within(subject).getByTestId('selection-reason')).toHaveTextContent('some of them were not checked');
     const pairs = within(subject).getAllByTestId('selection-pair');
     expect(pairs).toHaveLength(2);
     expect(pairs[0]).toHaveTextContent('Ada throws the brass key into the sea.');
@@ -161,7 +162,7 @@ it('names an entry gone from the bible, and a reader sees the same explanation (
     mount(page({ checkedAt: null, subjects: [{ ...SUBJECT, elementName: null, pairsCut: false, reasons: ['NO_WITNESS'] }], truncated: false, dismissed: 0 }), false);
     const section = screen.getByTestId('continuity-selection');
     expect(within(section).getByText('An entry no longer in the bible')).toBeInTheDocument();
-    expect(within(section).getByTestId('selection-reason')).toHaveTextContent('No older fact shared a topic');
+    expect(within(section).getByTestId('selection-reason')).toHaveTextContent('No earlier fact shared a topic');
     expect(within(section).queryByRole('button')).toBeNull();
     expect(screen.queryByTestId('continuity-selection-truncated')).toBeNull();
 });

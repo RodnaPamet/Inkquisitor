@@ -51,15 +51,25 @@ export type FactProposalRow = Prisma.StoryFactProposalGetPayload<{ select: typeo
  * transaction's timeout), failing the whole run every night. The ids are a bounded fact read's, so their pairs bound
  * the rows.
  */
-async function proposedPairsAmong(db: Db, workspaceId: string, factIds: readonly string[]): Promise<Set<string>> {
+async function proposedPairsAmong(db: Db, workspaceId: string, factIds: readonly string[], which: Prisma.StoryFactProposalWhereInput = {}): Promise<Set<string>> {
     const ids = [...new Set(factIds)];
     if (ids.length < 2) return new Set();
     const rows = await db.storyFactProposal.findMany({
-        where: { workspaceId, factId: { in: ids }, newerFactId: { in: ids } },
+        where: { workspaceId, factId: { in: ids }, newerFactId: { in: ids }, ...which },
         take: ids.length * (ids.length - 1),
         select: { factId: true, newerFactId: true },
     });
     return new Set(rows.map((r) => `${r.factId}|${r.newerFactId}`));
+}
+
+/** `older|newer` keys, each in both orders. */
+function bothOrders(keys: ReadonlySet<string>): Set<string> {
+    const out = new Set<string>();
+    for (const key of keys) {
+        const [a, b] = key.split('|');
+        out.add(`${a}|${b}`).add(`${b}|${a}`);
+    }
+    return out;
 }
 
 /** When an extraction is due (the dispatcher's window): discovery and the mark ask the same predicate. */
@@ -338,14 +348,17 @@ export const FactProposalRepository = {
         const r = await db.storyFactProposal.createMany({ data: fresh.map((x) => ({ workspaceId, ...x })), skipDuplicates: true });
         return r.count;
     },
+    /**
+     * The pairs among these facts that the nightly deep check could not propose again, as `a|b` keys in both orders: a
+     * proposal between two of the bible's own facts, decided or not (one a pair, ever), and a draft mismatch still open
+     * by `StoryFactProposal_one_open_draft`'s own statuses (a settled one may be raised again).
+     */
+    async proposedAmong(db: Db, workspaceId: string, factIds: readonly string[]): Promise<Set<string>> {
+        return bothOrders(await proposedPairsAmong(db, workspaceId, factIds, { OR: [{ basis: { not: 'DRAFT' } }, { status: { in: ['PENDING', 'FIX_PENDING', 'KEPT', 'BIBLE_UPDATED'] } }] }));
+    },
     /** Phase 4.2: the unordered pairs among these that the book already holds a proposal for (decided or not). */
     async heldPairs(db: Db, workspaceId: string, pairs: ReadonlyArray<{ a: string; b: string }>): Promise<Set<string>> {
-        const out = new Set<string>();
-        for (const key of await proposedPairsAmong(db, workspaceId, pairs.flatMap((p) => [p.a, p.b]))) {
-            const [a, b] = key.split('|');
-            out.add(`${a}|${b}`).add(`${b}|${a}`);
-        }
-        return out;
+        return bothOrders(await proposedPairsAmong(db, workspaceId, pairs.flatMap((p) => [p.a, p.b])));
     },
     /** Phase 4.2: a book's pending proposals of one reason (the Continuity page's contradictions, its no-longer-stated facts). */
     async listPendingByReason(db: Db, workspaceId: string, bookId: string, reason: 'CONTRADICTED' | 'NO_LONGER_STATED', take: number): Promise<FactProposalRow[]> {

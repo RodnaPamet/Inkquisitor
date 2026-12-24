@@ -1,15 +1,19 @@
 /**
  * THE SELECTION BENCHMARK'S ARMS (reasoning roadmap I1). Pure.
  *
- *   NEWEST_FIRST    the shipped planner (no hook).
+ *   NEWEST_FIRST    the planner with no hook: what production ran until 2026-12-18.
  *   SAME_PREDICATE  the simple alternative: the new facts, then older facts sharing a new fact's predicate, newest
  *                   first, then filler. No word test.
- *   TYPED           `selectHistory`: related predicate ∧ a shared proposition word ∧ comparable story positions.
+ *   TYPED           `selectHistory`, THE LIVE PLAN since 2026-12-18: related predicate ∧ a shared proposition word ∧
+ *                   comparable story positions.
  *
- * The arms are FROZEN here before the holdout is run (the roadmap's fair-comparison rule): a change to any of them is
- * a new candidate set and needs a fresh holdout.
+ * The arms were FROZEN here before the holdout was run (the roadmap's fair-comparison rule): a change to any of them is
+ * a new candidate set and needs a fresh holdout. TYPED follows the production selector: when it was hardened
+ * (2026-12-24: new facts first, witnesses round-robin) its figures on these cases, one new fact a target, did not
+ * move by a fact; `many-new.ts` measures the subjects that change was made for.
  */
 import { selectHistory } from '../../history-select';
+import { CONTINUITY_FACTS_PER_CALL_MAX } from '../../vocabulary';
 import type { SelectionCase } from './cases';
 import { scoreCase, summarise, type ArmSummary, type CaseScore } from './benchmark';
 import { replayPass, type OversizedSelector, type PlannedSelectionFact } from './pipeline';
@@ -41,6 +45,7 @@ function typed(c: SelectionCase): OversizedSelector {
         selectHistory({
             facts: facts.map((f) => ({ ...f, predicate: f.fact.predicate, statement: f.fact.statement, storyTimeFrom: f.fact.storyTimeFrom, storyTimeTo: f.fact.storyTimeTo })),
             maxFacts,
+            fullCall: CONTINUITY_FACTS_PER_CALL_MAX,
             changedSince: c.coveredThrough,
         }).facts.map((f) => facts.find((x) => x.id === f.id)!);
 }

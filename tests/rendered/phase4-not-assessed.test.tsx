@@ -41,6 +41,7 @@ function continuity(over: Partial<PageData> = {}, nightly: Partial<PageData['nig
             coveredThrough: '2026-11-26T02:15:00.000Z',
             passUnderWay: false,
             factsCut: false,
+            draftFactsCut: false,
             parkedSubjects: 0,
             passedOverOutstanding: 0,
             passedOverCut: false,
@@ -90,6 +91,13 @@ describe('the Continuity page', () => {
         expect(screen.getByTestId('continuity-nightly')).not.toHaveTextContent('every fact checked');
         expect(screen.getByTestId('continuity-nightly-cut')).toHaveTextContent('4000');
         expect(screen.getByTestId('continuity-nightly-cut')).toHaveTextContent('4100');
+    });
+
+    it('a cut read of the draft’s facts is said too, and never every fact checked (2026-12-24)', () => {
+        mountContinuity(continuity({}, { draftFactsCut: true, complete: false }));
+        expect(screen.getByTestId('continuity-nightly')).toHaveTextContent('not every fact was checked');
+        expect(screen.getByTestId('continuity-nightly-draft-cut')).toHaveTextContent('the oldest were not checked against the bible');
+        expect(screen.queryByTestId('continuity-nightly-cut')).toBeNull();
     });
 
     it('subjects passed over and still outstanding are counted, and the check is never complete while they are (D32)', () => {

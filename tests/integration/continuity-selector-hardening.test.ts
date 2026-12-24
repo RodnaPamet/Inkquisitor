@@ -1,0 +1,328 @@
+/**
+ * THE TYPED SELECTOR IN THE NIGHTLY CHECK, HARDENED (2026-12-24), against a real PostgreSQL. What a night hands the
+ * selector, and what it keeps of the answer; the selection itself is `tests/unit/continuity/history-select.test.ts`.
+ * The checker is scripted; nothing reaches a network.
+ *
+ *   NEW TO THE PASS   draft facts exposed by the author's switch, every fact of an entry passed over before, and never a
+ *                     fact that arrived after the pass's target
+ *   NEVER PAIRED      a pair that already has a proposal
+ *   THE READ          every subject's own newest draft facts, whatever its id; a newest fact survives a cut read and a halving
+ *   A PAID CALL       keeps its cursor and its explanation, whatever happens to the run afterwards
+ */
+import { prisma } from '@/lib/db';
+import { runInWorkspaceContext, runWithoutRls } from '@/lib/db/rls-middleware';
+import type { WorkspaceRequestContext } from '@/app-layer/types';
+import { ContinuityRunRepository } from '@/app-layer/repositories/continuity.repository';
+import { FactProposalRepository } from '@/app-layer/repositories/fact-layer.repository';
+import { createElement, updateElement } from '@/app-layer/usecases/bible-elements';
+import { createBook } from '@/app-layer/usecases/books';
+import { getContinuityPage, saveContinuitySettings } from '@/app-layer/usecases/continuity';
+import { executeContinuityCheck, type ContinuityCheckDeps } from '@/app-layer/usecases/continuity-check';
+import { executeContinuityDispatch } from '@/app-layer/usecases/continuity-dispatch';
+import { executeDraftRead } from '@/app-layer/usecases/draft-read';
+import { executeDraftReadDispatch } from '@/app-layer/usecases/draft-read-dispatch';
+import { createChapter, createScene } from '@/app-layer/usecases/manuscript';
+import { saveSceneText } from '@/app-layer/usecases/manuscript-scenes';
+import type { AuthorDataBlock } from '@/lib/ai/prompt';
+import { CONTINUITY_DRAFT_FACTS_PER_SUBJECT_MAX, CONTINUITY_FACTS_READ_MAX, CONTINUITY_PASS_SETTLE_MS } from '@/lib/continuity/vocabulary';
+import type { FactExtractor } from '@/lib/sources/extractor';
+import { nextTestNight, runNight, selectionExtractor, selectionSentences } from '../helpers/continuity';
+import { setFakeApiKey } from '../helpers/fake-anthropic';
+import { cloneFact, extractPending } from '../helpers/facts';
+import { createAccount, workspaceCtx } from '../helpers/workspaces';
+
+jest.setTimeout(60_000);
+afterAll(() => prisma.$disconnect());
+
+/** Four facts a call: a subject of more is oversized. */
+const PAGE: ContinuityCheckDeps = { callsPerNight: 2, factsPerCall: 4, nightlyCapMicroUsd: 1_000_000_000 };
+const MOUNTED = () => ({ mounted: true as const, recordKind: 'structural' as const });
+const ANSWERED = { ok: true as const, output: { contradictions: [] }, tokensUsed: 1, costMicroUsd: 1, callIds: [] };
+const lines = (data: readonly AuthorDataBlock[]) => data.filter((b) => b.label === 'facts' || b.label === 'draft-facts').flatMap((b) => b.text.split('\n')).filter((l) => l.trim() !== '');
+
+/** A checker that records each call's facts and answers with no contradiction. */
+const recording = (seen: string[][]): ContinuityCheckDeps['checker'] => () => ({
+    extract: async (r) => {
+        seen.push(lines(r.data));
+        return ANSWERED;
+    },
+});
+
+async function book(title: string): Promise<{ ctx: WorkspaceRequestContext; bookId: string }> {
+    const ctx = workspaceCtx(await createAccount());
+    return { ctx, bookId: (await createBook(ctx, { title })).id };
+}
+
+const factOf = (bookId: string, elementId: string, predicate: string) =>
+    runWithoutRls({ reason: 'test' }, async (db) => (await db.storyFact.findFirstOrThrow({ where: { bookId, subjectElementId: elementId, predicate, supersededAt: null }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true } })).id);
+
+/** A CHARACTER who hides a key and whose age is stated ten times (eleven facts, no night run yet). */
+async function oversized(ctx: WorkspaceRequestContext, bookId: string, name: string): Promise<string> {
+    const t = selectionSentences(name);
+    const el = await createElement(ctx, bookId, { kind: 'CHARACTER', name, summary: `${t.hides}. ${t.age}.` });
+    expect(await extractPending(ctx, bookId, selectionExtractor(name))).toEqual(['OK']);
+    await cloneFact(await factOf(bookId, el.id, 'AGE'), 9);
+    return el.id;
+}
+
+/** The entry now also says its subject throws the key away: one new fact, and the old one it could contradict. */
+async function throwsTheKey(ctx: WorkspaceRequestContext, bookId: string, elementId: string, name: string): Promise<void> {
+    const t = selectionSentences(name);
+    await updateElement(ctx, bookId, elementId, { summary: `${t.hides}. ${t.age}. ${t.throws}.`, baseVersion: 1 });
+    expect(await extractPending(ctx, bookId, selectionExtractor(name))).toEqual(['OK']);
+}
+
+const has = (call: readonly string[], sentence: string) => call.some((l) => l.includes(sentence));
+const checkState = (bookId: string) => runWithoutRls({ reason: 'test' }, (db) => db.continuityCheck.findFirstOrThrow({ where: { bookId }, select: { passTarget: true, passCursor: true, passedOver: true, coveredThrough: true } }));
+const explained = (bookId: string) =>
+    runWithoutRls({ reason: 'test' }, async (db) => ({
+        subjects: await db.continuitySelectionSubject.findMany({ where: { bookId }, orderBy: { subjectKey: 'asc' } }),
+        pairs: await db.continuitySelectionPair.findMany({ where: { bookId } }),
+    }));
+
+/** The draft reading's night: every sentence "<Name> …." of a scene is an EVENT fact about one of `names`. */
+async function readDraft(ctx: WorkspaceRequestContext, names: readonly string[]): Promise<void> {
+    const reader = (): FactExtractor => ({
+        async extract(request) {
+            const text = request.data.find((b) => b.label === 'scene.text')?.text ?? '';
+            const facts = names.flatMap((name) => [...text.matchAll(new RegExp(`${name} [^.]+\\.`, 'g'))].map((m) => ({ subject: name, predicate: 'EVENT', object: '', statement: m[0], quote: m[0].slice(0, -1), storyTimeFrom: '', storyTimeTo: '' })));
+            return { ok: true, output: { facts, threads: [] }, tokensUsed: 1, costMicroUsd: 1, callIds: [] };
+        },
+    });
+    const queued: string[] = [];
+    await executeDraftReadDispatch({ enqueue: async (_n, p) => void queued.push((p as { runId: string }).runId), workspaceIds: [ctx.workspaceId], nightKey: nextTestNight() });
+    const undo = setFakeApiKey();
+    try {
+        for (const runId of queued) expect((await executeDraftRead({ workspaceId: ctx.workspaceId, runId }, { reader, charge: () => undefined, gate: MOUNTED, nightlyCapMicroUsd: 1_000_000_000 })).outcome).toBe('OK');
+    } finally {
+        undo();
+    }
+}
+
+async function scene(ctx: WorkspaceRequestContext, bookId: string, sentence: string): Promise<void> {
+    const chapterId = (await createChapter(ctx, bookId, { title: 'One' })).id;
+    const sceneId = (await createScene(ctx, bookId, { chapterId, title: 'The well' })).id;
+    await saveSceneText(ctx, bookId, sceneId, { html: `<p>${sentence}.</p>`, baseRevision: 0 });
+}
+
+describe('what is new to the pass', () => {
+    it('draft facts read before the author turned their reading on are new when it is on: each beside the bible fact it could contradict', async () => {
+        const { ctx, bookId } = await book('Switched on');
+        const t = selectionSentences('Ada');
+        const el = await createElement(ctx, bookId, { kind: 'CHARACTER', name: 'Ada', summary: `${t.hides}. ${t.age}.` });
+        expect(await extractPending(ctx, bookId, selectionExtractor('Ada'))).toEqual(['OK']);
+        await scene(ctx, bookId, t.throws);
+        await readDraft(ctx, ['Ada']);
+        // Nine later facts: by arrival alone, neither the draft fact nor the possession is among the newest four.
+        await cloneFact(await factOf(bookId, el.id, 'AGE'), 9);
+        expect(await runNight(ctx, { ...PAGE, checker: recording([]) })).toEqual(['OK']);
+
+        await saveContinuitySettings(ctx, bookId, { deepReadsDraft: true });
+        const seen: string[][] = [];
+        expect(await runNight(ctx, { ...PAGE, checker: recording(seen) })).toEqual(['OK']);
+        expect(seen).toHaveLength(1);
+        expect([has(seen[0], t.throws), has(seen[0], t.hides)]).toEqual([true, true]);
+        expect((await explained(bookId)).subjects).toEqual([expect.objectContaining({ newFacts: 1, pairsShown: 1, reasons: [] })]);
+    });
+
+    it('an entry passed over before is new as a whole when it is retried, though the pass that went on past it covered its facts', async () => {
+        const { ctx, bookId } = await book('Declined once');
+        const t = selectionSentences('Ada');
+        const adaId = await oversized(ctx, bookId, 'Ada');
+        expect(await runNight(ctx, { ...PAGE, checker: recording([]) })).toEqual(['OK']);
+        await throwsTheKey(ctx, bookId, adaId, 'Ada');
+        // The model declines the page that holds the new fact and its witness; the pass completes past it.
+        const declines: ContinuityCheckDeps['checker'] = () => ({ extract: async () => ({ ok: false, failure: 'PROVIDER_FAILURE', errorCode: 'MODEL_REFUSED', tokensUsed: 1, costMicroUsd: 1, callIds: [] }) });
+        expect(await runNight(ctx, { ...PAGE, checker: declines })).toEqual(['OK']);
+        expect((await checkState(bookId)).passedOver).toEqual([`CHARACTER:${adaId}`]);
+
+        await cloneFact(await factOf(bookId, adaId, 'AGE'), 9);
+        const seen: string[][] = [];
+        expect(await runNight(ctx, { ...PAGE, checker: recording(seen) })).toEqual(['OK']);
+        expect(seen).toHaveLength(1);
+        expect([has(seen[0], t.throws), has(seen[0], t.hides)]).toEqual([true, true]);
+        const { subjects } = await explained(bookId);
+        expect(subjects).toEqual([expect.objectContaining({ newFacts: 21, pairsShown: 1 })]);
+        expect(subjects[0].reasons).not.toContain('NO_WITNESS');
+        expect((await checkState(bookId)).passedOver).toEqual([]);
+    });
+
+    it('in a pass that spans nights, what arrived after its target takes no place from the pass’s own facts', async () => {
+        const { ctx, bookId } = await book('Two nights');
+        const ids = new Map([['Ada', await oversized(ctx, bookId, 'Ada')], ['Bo', await oversized(ctx, bookId, 'Bo')]]);
+        expect(await runNight(ctx, { ...PAGE, checker: recording([]) })).toEqual(['OK']);
+        for (const [name, id] of ids) await throwsTheKey(ctx, bookId, id, name);
+        const oneCall = { ...PAGE, callsPerNight: 1 };
+        const first: string[][] = [];
+        expect(await runNight(ctx, { ...oneCall, checker: recording(first) })).toEqual(['PAGED']);
+        const target = (await checkState(bookId)).passTarget;
+        expect(target).not.toBeNull();
+
+        // The author keeps writing about the one still to be checked: nine facts past the pass's target.
+        const [name, id] = [...ids].find(([n]) => !has(first[0], n))!;
+        await cloneFact(await factOf(bookId, id, 'AGE'), 9);
+        const second: string[][] = [];
+        expect(await runNight(ctx, { ...oneCall, checker: recording(second) })).toEqual(['OK']);
+        const t = selectionSentences(name);
+        expect([has(second[0], t.throws), has(second[0], t.hides)]).toEqual([true, true]);
+        expect((await explained(bookId)).subjects).toEqual([expect.objectContaining({ subjectKey: `CHARACTER:${id}`, newFacts: 1, pairsShown: 1, reasons: [] })]);
+        // They are the next pass's: the coverage stands at the target, before them.
+        expect((await checkState(bookId)).coveredThrough).toEqual(target);
+    });
+});
+
+describe('what is never paired', () => {
+    it('a pair the author has already decided takes no place and is not explained', async () => {
+        const { ctx, bookId } = await book('Decided');
+        const adaId = await oversized(ctx, bookId, 'Ada');
+        expect(await runNight(ctx, { ...PAGE, checker: recording([]) })).toEqual(['OK']);
+        await throwsTheKey(ctx, bookId, adaId, 'Ada');
+        const [older, newer] = [await factOf(bookId, adaId, 'POSSESSION'), await factOf(bookId, adaId, 'EVENT')];
+        const run = await runWithoutRls({ reason: 'test' }, (db) => db.continuityRun.findFirstOrThrow({ where: { bookId }, select: { id: true } }));
+        await runInWorkspaceContext(ctx, async (db) => {
+            expect(await FactProposalRepository.raise(db, ctx.workspaceId, [{ bookId, factId: older, newerFactId: newer, reason: 'CONTRADICTED', basis: 'DEEP', kind: 'OTHER', checkRunId: run.id }])).toBe(1);
+            const [row] = await FactProposalRepository.listForBook(db, ctx.workspaceId, bookId, 'PENDING', 1);
+            expect(await FactProposalRepository.decide(db, ctx.workspaceId, row.id, { status: 'REJECTED', decidedById: ctx.userId, at: new Date() })).toBe(true);
+        });
+        const seen: string[][] = [];
+        expect(await runNight(ctx, { ...PAGE, checker: recording(seen) })).toEqual(['OK']);
+        // The new fact is still sent; the pair is not made again.
+        expect(has(seen[0], selectionSentences('Ada').throws)).toBe(true);
+        const { subjects, pairs } = await explained(bookId);
+        expect(subjects).toEqual([expect.objectContaining({ newFacts: 1, pairsShown: 0, pairsOmitted: 0, reasons: [] })]);
+        expect(pairs).toEqual([]);
+    });
+});
+
+describe('what the read returns', () => {
+    it('each subject’s newest draft facts, whatever its id: one entry’s many never push out another’s', async () => {
+        const { ctx, bookId } = await book('Many scenes');
+        const ada = await createElement(ctx, bookId, { kind: 'CHARACTER', name: 'Ada', summary: `${selectionSentences('Ada').hides}.` });
+        const bo = await createElement(ctx, bookId, { kind: 'CHARACTER', name: 'Bo', summary: `${selectionSentences('Bo').hides}.` });
+        await extractPending(ctx, bookId, () => ({
+            extract: async (r) => {
+                const name = ['Ada', 'Bo'].find((n) => (r.data.find((b) => b.label === 'entry.text')?.text ?? '').includes(selectionSentences(n).hides));
+                return name ? selectionExtractor(name)().extract(r) : { ...ANSWERED, output: { facts: [] } };
+            },
+        }));
+        await scene(ctx, bookId, `${selectionSentences('Ada').throws}. ${selectionSentences('Bo').throws}`);
+        await readDraft(ctx, ['Ada', 'Bo']);
+        // The entry whose id sorts first holds more draft facts than the whole read returns.
+        const [first, second] = [ada, bo].map((e) => ({ id: e.id, name: e.name })).sort((a, b) => (a.id < b.id ? -1 : 1));
+        const draftId = await runWithoutRls({ reason: 'test' }, async (db) => (await db.storyFact.findFirstOrThrow({ where: { bookId, sourceKind: 'SCENE_TEXT', subjectElementId: first.id }, select: { id: true } })).id);
+        await cloneFact(draftId, CONTINUITY_DRAFT_FACTS_PER_SUBJECT_MAX + 5);
+        await saveContinuitySettings(ctx, bookId, { deepReadsDraft: true });
+
+        const wide = { callsPerNight: 2, factsPerCall: 100, nightlyCapMicroUsd: 1_000_000_000 };
+        const seen: string[][] = [];
+        expect(await runNight(ctx, { ...wide, checker: recording(seen), draftFactsRead: CONTINUITY_DRAFT_FACTS_PER_SUBJECT_MAX + 1 })).toEqual(['OK']);
+        expect(seen.flat().filter((l) => l.includes(selectionSentences(second.name).throws))).toHaveLength(1);
+        expect(seen.flat().filter((l) => l.includes(selectionSentences(first.name).throws))).toHaveLength(CONTINUITY_DRAFT_FACTS_PER_SUBJECT_MAX);
+        const metrics = async () => (await runWithoutRls({ reason: 'test' }, (db) => db.continuityRun.findFirstOrThrow({ where: { bookId }, orderBy: { createdAt: 'desc' }, select: { metrics: true } }))).metrics;
+        // Past an entry's own bound is by design, counted; nothing else was left unread, so the page may say complete.
+        expect(await metrics()).toMatchObject({ draftFactsRead: CONTINUITY_DRAFT_FACTS_PER_SUBJECT_MAX + 1, draftFactsCut: 6, draftReadCut: false });
+        expect((await getContinuityPage(ctx, bookId)).nightly).toMatchObject({ outcome: 'OK', draftFactsCut: false, complete: true });
+
+        // More than the read itself returns: some were never looked at, and the page says so.
+        await cloneFact(draftId, 1);
+        expect(await runNight(ctx, { ...wide, checker: recording([]), draftFactsRead: 10 })).toEqual(['OK']);
+        expect(await metrics()).toMatchObject({ draftFactsRead: 10, draftReadCut: true });
+        expect((await getContinuityPage(ctx, bookId)).nightly).toMatchObject({ outcome: 'OK', factsCut: false, draftFactsCut: true, complete: false });
+    });
+
+    it('the newest fact survives a read past its bound (the production order, not the benchmark’s copy of it)', async () => {
+        const { ctx, bookId } = await book('Past the read');
+        const adaId = await oversized(ctx, bookId, 'Ada');
+        await cloneFact(await factOf(bookId, adaId, 'AGE'), CONTINUITY_FACTS_READ_MAX);
+        await throwsTheKey(ctx, bookId, adaId, 'Ada');
+        const seen: string[][] = [];
+        expect(await runNight(ctx, { ...PAGE, checker: recording(seen) })).toEqual(['OK']);
+        expect(has(seen[0], selectionSentences('Ada').throws)).toBe(true);
+        expect((await getContinuityPage(ctx, bookId)).nightly).toMatchObject({ factsCut: true, factsRead: CONTINUITY_FACTS_READ_MAX });
+    });
+
+    it('and a call the budget halves, for a subject that fitted by count: it keeps its old witness too, and is explained', async () => {
+        const { ctx, bookId } = await book('Halved');
+        const t = selectionSentences('Ada');
+        const adaId = await oversized(ctx, bookId, 'Ada');
+        await cloneFact(await factOf(bookId, adaId, 'AGE'), 8);
+        const twenty = { ...PAGE, factsPerCall: 20 };
+        expect(await runNight(ctx, { ...twenty, checker: recording([]) })).toEqual(['OK']);
+        await throwsTheKey(ctx, bookId, adaId, 'Ada');
+        const seen: string[][] = [];
+        // Twenty facts fit the call by count; more than ten are over its budget.
+        const worstCase: ContinuityCheckDeps['worstCase'] = (blocks) => (lines(blocks).length > 10 ? Number.MAX_SAFE_INTEGER : 1);
+        expect(await runNight(ctx, { ...twenty, worstCase, checker: recording(seen) })).toEqual(['OK']);
+        expect(seen.map((c) => c.length)).toEqual([10]);
+        expect([has(seen[0], t.throws), has(seen[0], t.hides)]).toEqual([true, true]);
+        expect((await explained(bookId)).subjects).toEqual([expect.objectContaining({ newFacts: 1, factsSent: 10, factsOmitted: 10, pairsShown: 1, reasons: [] })]);
+    });
+});
+
+describe('a paid call keeps what it did', () => {
+    /** Two oversized entries, each with a new fact: two calls a night. */
+    async function twoCalls(title: string) {
+        const { ctx, bookId } = await book(title);
+        const ids = [await oversized(ctx, bookId, 'Ada'), await oversized(ctx, bookId, 'Bo')].sort();
+        expect(await runNight(ctx, { ...PAGE, checker: recording([]) })).toEqual(['OK']);
+        for (const name of ['Ada', 'Bo']) {
+            const el = await runWithoutRls({ reason: 'test' }, (db) => db.bibleElement.findMany({ where: { bookId }, select: { id: true, name: true } }));
+            await throwsTheKey(ctx, bookId, el.find((e) => e.name === name)!.id, name);
+        }
+        return { ctx, bookId, keys: ids.map((id) => `CHARACTER:${id}`) };
+    }
+
+    it('an unexpected error on the second call leaves the first one done: its cursor stands and it is not paid for again', async () => {
+        const { ctx, bookId, keys } = await twoCalls('Breaks');
+        let calls = 0;
+        const breaks: ContinuityCheckDeps['checker'] = () => ({
+            extract: async () => {
+                if (++calls === 2) throw new Error('unexpected');
+                return ANSWERED;
+            },
+        });
+        expect(await runNight(ctx, { ...PAGE, checker: breaks })).toEqual(['INTERNAL']);
+        expect(calls).toBe(2);
+        expect((await checkState(bookId)).passCursor).toBe(keys[0]);
+        expect((await explained(bookId)).subjects.map((s) => s.subjectKey)).toEqual([keys[0]]);
+
+        const seen: string[][] = [];
+        expect(await runNight(ctx, { ...PAGE, checker: recording(seen) })).toEqual(['OK']);
+        expect(seen).toHaveLength(1);
+        expect((await explained(bookId)).subjects.map((s) => s.subjectKey)).toEqual([keys[1]]);
+    });
+
+    it('a worker lost after its first answer loses no explanation, and one given up for lost writes none', async () => {
+        const { ctx, bookId, keys } = await twoCalls('Lost');
+        const queued: string[] = [];
+        await executeContinuityDispatch({ enqueue: async (_n, p) => void queued.push((p as { runId: string }).runId), workspaceIds: [ctx.workspaceId], nightKey: nextTestNight() });
+        const undo = setFakeApiKey();
+        try {
+            let answerSecond: (r: typeof ANSWERED) => void = () => undefined;
+            let reachedSecond: () => void = () => undefined;
+            const waiting = new Promise<void>((resolve) => (reachedSecond = resolve));
+            let calls = 0;
+            const hangs: ContinuityCheckDeps['checker'] = () => ({
+                extract: async () => {
+                    if (++calls === 1) return ANSWERED;
+                    reachedSecond();
+                    return new Promise((resolve) => (answerSecond = resolve));
+                },
+            });
+            const running = executeContinuityCheck({ workspaceId: ctx.workspaceId, runId: queued[0] }, { ...PAGE, checker: hangs, charge: () => undefined, gate: MOUNTED, now: () => new Date(Date.now() + CONTINUITY_PASS_SETTLE_MS) });
+            await waiting;
+            // The worker is taken for dead between the two calls: the next dispatch ends the run.
+            const at = new Date(Date.now() + CONTINUITY_PASS_SETTLE_MS);
+            expect(await runInWorkspaceContext(ctx, (db) => ContinuityRunRepository.expireStale(db, ctx.workspaceId, bookId, at, at))).toBe(1);
+            const kept = await explained(bookId);
+            expect(kept.subjects.map((s) => [s.runId, s.subjectKey])).toEqual([[queued[0], keys[0]]]);
+            expect(kept.pairs).toEqual([expect.objectContaining({ runId: queued[0], subjectKey: keys[0] })]);
+            // It was alive after all: what it still does is not this run's to explain any more.
+            answerSecond(ANSWERED);
+            await running;
+            expect((await explained(bookId)).subjects.map((s) => s.subjectKey)).toEqual([keys[0]]);
+        } finally {
+            undo();
+        }
+    });
+});

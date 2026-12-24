@@ -206,6 +206,8 @@ export interface ContinuityPage {
          * rest were not checked, so no pass over this book is ever reported complete while it holds more.
          */
         factsCut: boolean;
+        /** The last finished run's read of the draft's facts was cut (only a book whose deep check reads the draft): never complete either. */
+        draftFactsCut: boolean;
         /** 4.H-a (#62 item 3): subjects of the pass (or the last complete one) passed over unchecked: a page that failed night after night, or one the guard refused. */
         parkedSubjects: number;
         /**
@@ -414,7 +416,10 @@ export async function getContinuityPage(ctx: WorkspaceRequestContext, bookId: st
         const last = await ContinuityRunRepository.lastFinished(db, ctx.workspaceId, bookId);
         const backfill = await FactBackfillRepository.progressForBook(db, ctx.workspaceId, bookId);
         // 4.H-a (#62 item 1): a run that read a cut set of facts says so (its metrics), and so does the page.
-        const factsCut = !!last && typeof last.metrics === 'object' && last.metrics !== null && (last.metrics as { factsCut?: unknown }).factsCut === true;
+        const lastMetrics = (typeof last?.metrics === 'object' && last.metrics !== null ? last.metrics : {}) as { factsCut?: unknown; draftReadCut?: unknown };
+        const factsCut = lastMetrics.factsCut === true;
+        // D35 addendum A: the same of the draft's facts, for a book whose deep check reads them.
+        const draftFactsCut = lastMetrics.draftReadCut === true;
         return {
             assessed: liveFacts > 0,
             liveFacts,
@@ -462,6 +467,7 @@ export async function getContinuityPage(ctx: WorkspaceRequestContext, bookId: st
                 coveredThrough: check?.coveredThrough?.toISOString() ?? null,
                 passUnderWay: !!check?.passTarget,
                 factsCut,
+                draftFactsCut,
                 parkedSubjects: check?.parkedSubjects ?? 0,
                 passedOverOutstanding: check?.passedOver.length ?? 0,
                 passedOverCut: check?.passedOverCut ?? false,
@@ -469,6 +475,7 @@ export async function getContinuityPage(ctx: WorkspaceRequestContext, bookId: st
                     !!check?.coveredThrough &&
                     !check.passTarget &&
                     !factsCut &&
+                    !draftFactsCut &&
                     (check.parkedSubjects ?? 0) === 0 &&
                     check.passedOver.length === 0 &&
                     !check.passedOverCut &&

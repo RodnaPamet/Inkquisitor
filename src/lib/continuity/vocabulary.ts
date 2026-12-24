@@ -61,9 +61,10 @@ export const THREADS_PER_BOOK_MAX = 500;
 /** Threads, thread proposals, contradictions and stale flags the Continuity page reads at most each (a cut is said). */
 export const CONTINUITY_LIST_MAX = 100;
 /**
- * Reasoning roadmap I4: the witness-pair rows a run stores at most (the explanation on the Continuity page). Two calls
- * a night of at most `CONTINUITY_FACTS_PER_CALL_MAX` facts, half of them new with at most six witnesses each, is 600;
- * past it a subject says its pairs were cut (`pairsCut`), and its counts stay true.
+ * Reasoning roadmap I4: the witness-pair rows a run stores at most (the explanation on the Continuity page): six for
+ * each of the fifty new facts two calls of `CONTINUITY_FACTS_PER_CALL_MAX` facts hold first. A pair is any two of a
+ * call's facts that could contradict each other, so a subject whose facts share many words can hold more; past the bound
+ * it says its pairs were cut (`pairsCut`), and its counts stay true.
  */
 export const SELECTION_PAIRS_PER_RUN_MAX = 600;
 /** Why an oversized subject's selection is what it is (`history-select.ts`), stored as codes. */
@@ -173,7 +174,9 @@ export const CONTINUITY_FACTS_READ_MAX = 4_000;
 /**
  * D35 addendum A: a book's live DRAFT facts the deep check reads at most when its author turned that on, and how many
  * of one subject's (its newest) join that subject's bible facts in a call — so a long manuscript never pushes a
- * subject's canon out of its page. Past either, the cut is counted on the run.
+ * subject's canon out of its page. The per-subject bound is applied in the read itself, so one subject's draft never
+ * takes another's room. Past a subject's bound the cut is counted on the run; past the read's, the page says so and is
+ * not complete.
  */
 export const CONTINUITY_DRAFT_FACTS_READ_MAX = 2_000;
 export const CONTINUITY_DRAFT_FACTS_PER_SUBJECT_MAX = 30;

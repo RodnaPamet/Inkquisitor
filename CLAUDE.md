@@ -2082,15 +2082,29 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   `continuity-check` per book with a live fact newer than its `coveredThrough`)
   sweeps CLEARED flags, runs the rules over the whole book (bounded), then deep
   calls by `planNight`: at most `CONTINUITY_CALLS_PER_NIGHT` (2) of at most
-  `FACTS_PER_CALL_MAX` (100) facts, a subject's facts together (a subject past
-  one call — oversized — is chosen by the typed selector, `selectHistory` in
-  `history-select.ts`, since the owner's decision of 2026-12-18: the pass's new
-  facts, then the older facts each could contradict, then the newest of the
-  rest; the run's `metrics.selection` counts the witness pairs shown, never an
-  id), from a stored
+  `FACTS_PER_CALL_MAX` (100) facts, a subject's facts together (a subject that
+  does not go whole — past one call, or halved by the budget, when it is chosen
+  AGAIN from all its facts at the smaller size — is chosen by the typed
+  selector, `selectHistory` in `history-select.ts`, live since the owner's
+  decision of 2026-12-18), from a stored
   cursor (`kind:id`; never author text in a cursor), each call's worst case
   inside the ENFORCED per-call budget (cut, halved, else `CALL_OVER_BUDGET`),
-  each charged to `chargeModelCalls`; the cursor is saved after every call.
+  each charged to `chargeModelCalls`; the cursor is saved in each answered
+  call's transaction, and no stop or error, INTERNAL included, rewinds it.
+  THE SELECTION (hardened 2026-12-24): the pass's NEW facts get their places
+  first (`NEW_FACT_SHARE` of a full call, 50, however the call is halved, less
+  `WITNESS_RESERVE` of it; past that the ones with a witness first), THEN their
+  witnesses round-robin, then the rest — a witness never takes a new fact's
+  place. New means it reached the check after `coveredThrough` and by the pass's
+  target (`reachedAt`: a draft fact from when the author turned its reading on;
+  every fact of a passed-over subject being retried); two facts of one pass may
+  be a pair; a fact past the target is filler only. Never a witness pair: two
+  draft facts, a draft fact and one not the bible's, or a pair that already has a
+  proposal (`proposedAmong`, one read, for tonight's chosen subjects only). A new
+  fact the call lacks is `NEW_FACTS_CUT`; `metrics.selection` counts the witness
+  pairs shown, never an id. The frozen benchmark has ONE new fact a target, so a
+  change to the selector is also measured at many (`many-new.ts`, `npm run
+  continuity:selection`).
   A pass covers facts stamped up to `CONTINUITY_PASS_SETTLE_MS` (15 min) before
   its claim, never the claim itself (a fact stamped before it may commit after
   the read); the rest are the next pass's.
@@ -2390,19 +2404,21 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   --continuity` (the deep set; the rules' set needs no record). Phase 4 closes
   with 4.H-b.
 - **The explanation on the Continuity page (reasoning roadmap I4; owner decisions
-  2026-12-18).** Why an OVERSIZED subject's deep call held the facts it did is
+  2026-12-18).** Why the deep call of a subject that did not go whole held the facts it did is
   kept in `ContinuitySelectionSubject` (counts and reason CODES) and
   `ContinuitySelectionPair` (two plain fact ids, no foreign key, and `shown`:
-  the answered call, after the budget's halving, held both) — IDS AND COUNTS
+  the answered call held both) — IDS AND COUNTS
   ONLY, CHECKed (`subjectKey` is `subjectOrderKey`, ids an id's shape); never a
   word, and never put a `WitnessPair.words` in either; `metrics.selection`
-  stays the one count. Rows are written by the run's finish
-  (`ContinuitySelectionRepository.replace`, in its transaction) only for a run
-  whose deep call the model ANSWERED, and that finish deletes every earlier
-  run's rows: only the book's latest such run is explained, and a run that
-  made no deep call leaves it standing. A subject whose call was never answered
-  gets no row. `pairsOmitted` = the selector's pairs found with no room + its
-  placed pairs the halving cut; pair rows are bounded a run
+  stays the one count. Rows are written with each deep call the model ANSWERED,
+  in the transaction that saves its page
+  (`ContinuitySelectionRepository.replace`, only while the run still holds its
+  claim), and the first deletes every earlier
+  run's rows: only the book's latest such run is explained, a run that
+  made no deep call leaves it standing, and a worker lost before the run's
+  finish loses none. A subject whose call was never answered
+  gets no row. A pair is any two facts of the call that could contradict each
+  other; `pairsOmitted` = the pairs found that the call does not hold; pair rows are bounded a run
   (`SELECTION_PAIRS_PER_RUN_MAX`, 600; past it `pairsCut`). The page
   (`getContinuityPage`'s `selection`, `SelectionExplanation`, `bible.view`)
   reads subjects (take `CONTINUITY_LIST_MAX` + 1), the run's pairs (take the

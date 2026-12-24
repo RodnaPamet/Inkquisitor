@@ -510,6 +510,11 @@ export function ContinuityPage({ workspaceSlug, book, initial, canEdit }: Contin
                             {t('nightly.factsCut', { read: nightly.factsRead, total: page.liveFacts })}
                         </p>
                     ) : null}
+                    {nightly.draftFactsCut ? (
+                        <p className="text-sm text-content-muted" data-testid="continuity-nightly-draft-cut">
+                            {t('nightly.draftFactsCut')}
+                        </p>
+                    ) : null}
                     {nightly.parkedSubjects > 0 ? (
                         <p className="text-sm text-content-muted" data-testid="continuity-nightly-parked">
                             {t('nightly.parked', { count: nightly.parkedSubjects })}
