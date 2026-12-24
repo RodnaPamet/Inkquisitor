@@ -12,6 +12,7 @@ import * as path from 'node:path';
 import { parse } from 'yaml';
 import { EXPORT_MAX_BYTES } from '@/lib/export/options';
 import { PRODUCTION_EMBEDDING } from '@/lib/launch/checklist';
+import { CHUNK_MAX_TOKENS } from '@/lib/sources/vocabulary';
 import { REPO_ROOT } from '../../helpers/repo-files';
 
 const FILE = path.join(REPO_ROOT, 'deploy/docker-compose.prod.yml');
@@ -195,6 +196,16 @@ describe('the Mac Mini\'s compose file (deploy/docker-compose.mac.yml)', () => {
         }
         expect(mac.web.environment).toEqual({ NODE_OPTIONS: '--max-old-space-size=896' });
         expect(mac.worker.environment).toEqual({ NODE_OPTIONS: '--max-old-space-size=896' });
+    });
+
+    it('bounds the embedding service above a whole source passage on both hosts, or its end is in no vector', () => {
+        // With --auto-truncate a smaller bound cuts the text with no error, and no revision records it
+        // (docs/deployment.md, "Memory"). A tenth over our estimate is for the prefix and the model's own count.
+        for (const [host, command] of [['vm', services.tei.command!], ['mac', mac.tei.command!]] as const) {
+            const at = command.indexOf('--max-batch-tokens');
+            const bound = at === -1 ? Infinity : Number(command[at + 1]); // no flag: TEI's own 16384
+            expect([host, bound >= CHUNK_MAX_TOKENS * 1.1]).toEqual([host, true]);
+        }
     });
 
     it('fits a 16 GB Mac Mini: every limit on the Mac sums under the 12 GB OrbStack is given, with room for its own Linux', () => {

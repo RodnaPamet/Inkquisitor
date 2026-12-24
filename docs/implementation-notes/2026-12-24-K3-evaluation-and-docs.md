@@ -46,7 +46,8 @@ check is thorough on a full call.
 | `src/lib/continuity/evals/selection/cases.ts` | Its header says which pools are split; the cases and their digest are unchanged |
 | `scripts/evaluate-packs.ts`, `.github/workflows/evals.yml` | The printed report; 83 calls |
 | `docs/reasoning/{ROADMAP.md,DECISION.md,Review.csv}` | The corrections, the ledger of K1 to K3, the current status |
-| `docs/deployment.md`, `deploy/docker-compose.mac.yml` | The embedding service's memory: a comment and a warning, no value |
+| `docs/deployment.md`, `deploy/docker-compose.mac.yml`, `deploy/docker-compose.prod.yml` | The embedding service's memory and the floor of its batch bound: comments and a warning, no value |
+| `tests/unit/deploy/compose-prod.test.ts` | The bound stays above a source passage |
 | `CLAUDE.md` | The explanation's reads |
 | Four earlier notes | A dated correction in each; their text stands |
 
@@ -63,11 +64,17 @@ check is thorough on a full call.
 - **No batch bound was chosen for the embedding service.** It could not be started here: there is no container runtime,
   and the model's host is outside this environment's network policy. The files said a lower bound is refused, which its
   own earlier run disproves. They now say so, and say to measure before a first deployment. Open.
+- **A bound has a floor, and it is a source passage, not a bible entry.** The first version of the warning said a low bound
+  would cost only the end of a very long entry. A passage of an uploaded source is up to about 2,000 estimated tokens and
+  is embedded whole, so `1024`, the only value seen starting, would leave up to half of a full one out of its vector, with
+  no error. The embedding revision does not record the bound, so a later change embeds nothing again. The guide and both
+  compose files now say this, and a test holds each file's bound a tenth above the passage size. The base file's comment
+  that the seam clips what it sends was wrong and is corrected.
 
 ## Risk assessment
 
 Nothing in the product, the schema or the prompts changes. The detection report is not a gate, so no release depends on
-the new shape. The compose change is a comment.
+the new shape. The compose changes are comments.
 
 ## Rollback plan
 

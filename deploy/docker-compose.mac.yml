@@ -109,5 +109,8 @@ services:
             # The model's own window (8192 tokens). It can go lower: with --auto-truncate TEI starts with a smaller bound
             # and cuts a longer text to it. UNMEASURED at this cap: the amd64 build of this release was killed while it
             # warmed up with 8192, at 2 GB and at 3 GB, and was ready with 1024 (docs/deployment.md, "Memory").
+            # FLOOR: a source passage is up to about 2000 tokens by our estimate, so a bound under that plus the prefix
+            # and a margin silently leaves the end of many passages out of vector search. Settle it before anything is
+            # embedded: the revision does not record it, and changing it later embeds nothing again.
             - --max-batch-tokens
             - '8192'
