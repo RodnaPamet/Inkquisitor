@@ -13,6 +13,7 @@
 import { prisma } from '@/lib/db';
 import { runWithoutRls } from '@/lib/db/rls-middleware';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
+import { FactProposalRepository } from '@/app-layer/repositories/fact-layer.repository';
 import { createElement } from '@/app-layer/usecases/bible-elements';
 import { createBook, deleteBook } from '@/app-layer/usecases/books';
 import { getContinuityPage, saveContinuitySettings } from '@/app-layer/usecases/continuity';
@@ -171,6 +172,39 @@ describe('the night is interrupted, and the job runs again', () => {
 });
 
 describe('who the night acts as, and on what, while it runs', () => {
+    /** Runs `act` once the night is planned and before its first call (between them the job reads the pairs already proposed). */
+    function oncePlanned(act: () => Promise<unknown>) {
+        const real = FactProposalRepository.proposedAmong;
+        let acted = false;
+        return jest.spyOn(FactProposalRepository, 'proposedAmong').mockImplementation(async (...args) => {
+            const found = await real(...args);
+            if (!acted) {
+                acted = true;
+                await act();
+            }
+            return found;
+        });
+    }
+    /** A night whose book is lost before its first call: nothing of it is charged or sent, and the pass keeps its place. */
+    async function sendsNothing(ctx: WorkspaceRequestContext, bookId: string, act: () => Promise<unknown>, outcome: string) {
+        const spy = oncePlanned(act);
+        const seen = { calls: 0, charges: 0 };
+        try {
+            const r = await night(ctx, { charge: () => void seen.charges++, checker: () => ({ extract: async () => (seen.calls++, answer()) }) });
+            expect(spy).toHaveBeenCalled();
+            expect([r!.outcome, seen]).toEqual([outcome, { calls: 0, charges: 0 }]);
+            expect(await runOf(r!.runId)).toMatchObject({ status: 'SKIPPED', callsMade: 0, costMicroUsd: BigInt(0) });
+            expect(await checkOf(bookId)).toMatchObject({ passCursor: null, passTarget: expect.any(Date) });
+        } finally {
+            spy.mockRestore();
+        }
+    }
+
+    it('the book is deleted once the night is planned: its facts are never sent', async () => {
+        const { ctx, bookId } = await entries(['Ada']);
+        await sendsNothing(ctx, bookId, () => deleteBook(ctx, bookId), 'BOOK_DELETED');
+    });
+
     it('the acting member leaves: the night goes on as the member who stands, and everything is stored', async () => {
         const { ctx, bookId } = await entries(['Ada', 'Bo']);
         const other = await createBareUser();
@@ -236,12 +270,23 @@ describe('who the night acts as, and on what, while it runs', () => {
         beforeAll(() => KEYS.forEach((k) => (process.env[k] = TEST_BILLING_ENV[k])));
         afterAll(() => KEYS.forEach((k) => delete process.env[k]));
 
-        it('the book becomes read-only: the night stops before the next call', async () => {
+        /** A book two entries long, on a plan that keeps it writable until `plan('FREE')`. */
+        async function planned() {
             const { ctx, bookId } = await entries(['Ada', 'Bo']);
             const plan = (name: 'AUTHOR' | 'FREE') =>
                 db((p) => p.billingAccount.upsert({ where: { workspaceId: ctx.workspaceId }, create: { workspaceId: ctx.workspaceId, plan: name, status: name === 'FREE' ? 'NONE' : 'ACTIVE' }, update: { plan: name } }));
             await plan('AUTHOR');
             await createBook(ctx, { title: 'Worked on since' });
+            return { ctx, bookId, plan };
+        }
+
+        it('the book becomes read-only once the night is planned: its facts are never sent', async () => {
+            const { ctx, bookId, plan } = await planned();
+            await sendsNothing(ctx, bookId, () => plan('FREE'), 'BOOK_READ_ONLY');
+        });
+
+        it('the book becomes read-only while a call is out: no other call is made', async () => {
+            const { ctx, bookId, plan } = await planned();
             let calls = 0;
             const r = await night(ctx, { checker: () => ({ extract: async () => (calls++, await plan('FREE'), answer()) }) });
             expect([r!.outcome, calls]).toEqual(['BOOK_READ_ONLY', 1]);

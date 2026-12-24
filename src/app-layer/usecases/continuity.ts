@@ -539,7 +539,7 @@ export async function getContinuityPage(ctx: WorkspaceRequestContext, bookId: st
                     lastOutcome: (lastRead?.outcome as DraftReadOutcome | null) ?? null,
                 },
                 mismatches: {
-                    items: await draftMismatchViews(db, ctx, bookId, mismatchRows.slice(0, DRAFT_LIST_MAX)),
+                    items: await draftMismatchViews(db, ctx, bookId, mismatchRows.slice(0, DRAFT_LIST_MAX), moments),
                     open: await DraftMismatchRepository.countForBook(db, ctx.workspaceId, bookId, OPEN_DRAFT_STATUSES),
                     truncated: mismatchRows.length > DRAFT_LIST_MAX,
                 },
@@ -549,7 +549,7 @@ export async function getContinuityPage(ctx: WorkspaceRequestContext, bookId: st
                     truncated: linkProposalRows.length > DRAFT_LIST_MAX,
                 },
                 recentlyResolved: {
-                    items: await draftMismatchViews(db, ctx, bookId, resolvedRows.slice(0, RECENTLY_RESOLVED_MAX)),
+                    items: await draftMismatchViews(db, ctx, bookId, resolvedRows.slice(0, RECENTLY_RESOLVED_MAX), moments),
                     days: RECENTLY_RESOLVED_DAYS,
                     truncated: resolvedRows.length > RECENTLY_RESOLVED_MAX,
                 },

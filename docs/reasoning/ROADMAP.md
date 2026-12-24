@@ -432,7 +432,7 @@ said no new fact was lost to a bound. The read is now ordered by arrival, the sa
   time, else the beat or the event it is tied to, else its scene's time. Each explained pair says why the check read the
   two together: what each states, and the words both use. Both are worked out as the page is read; nothing is stored. A
   pair the model proposed, or one read from the draft, is worded as possible ("These may not both hold"), and says so when a fact has no time or the
-  two cannot be put in order. A pair the fixed rules found keeps its definite heading.
+  two cannot be put in order. A pair the fixed rules found keeps its definite heading, unless one of those lines stands under it.
 - **I5 pilot — prepared, not run.** Every gate is counted (facts sent, calls, proposals); timing is reported only.
 
 ### The pilot report (24 December 2026)
@@ -445,8 +445,12 @@ shown, and how often something was cut (the read, an entry past one call, the ru
 - **Counts only.** A book is a number in the report. No id, name or word of the author's is read out, and no encrypted
   column is selected. It writes nothing.
 - **Nothing over nothing.** With no decision or no finished pass a figure reads "not assessed".
-- **"Useful"** is the share of DECIDED proposals not answered "Not a contradiction". An open proposal, and a draft mismatch
-  that settled because its text or its entry changed, count for neither side.
+- **"Useful"** is the share of DECIDED proposals not answered "Not a contradiction". "Fix the draft" is an answer, and counts as
+  useful, before the scene is fixed (`FIX_PENDING`) and after (`FIXED`). An open proposal counts for neither side, and nor does
+  a draft mismatch that settled before anybody answered it, because the scene (`DRAFT_CHANGED`) or the entry (`BIBLE_GONE`)
+  changed.
+- **A night that stopped part-way** is a night of its pass, whatever stopped it, if it made a call: its cost and proposals
+  are counted. Only a night that made none is counted as skipped.
 - With `npm run continuity:selection` (the synthetic cases) it is the quality and budget report the release gate asks the
   owner to be able to make himself.
 

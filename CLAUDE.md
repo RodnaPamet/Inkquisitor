@@ -2468,8 +2468,9 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   the file, the scene or the author's own resolution), names only, a scene in Recently deleted never linked. WHEN AND WHY
   (KC2, `src/lib/continuity/pair-view.ts`, pure): a fact's `moment` (its own story time, else its beat or event, else its
   scene's) and a pair's `why` (what each states, at most `PAIR_WORDS_MAX` words both use) are worked out as the page is
-  read and STORED NOWHERE, so the tables stay ids and counts. A contradiction not found by a RULE is worded as possible
-  and carries `timeDoubt` when a fact has no time or the two cannot be ordered. The nightly card also counts the facts past
+  read and STORED NOWHERE, so the tables stay ids and counts. A pair carries `timeDoubt` when a fact has no time or the two
+  cannot be ordered; one not found by a RULE, one with a `timeDoubt` and every draft mismatch is worded as possible
+  (`possibleKind`). The nightly card also counts the facts past
   the rules' group and the draft's bound (`ruleGroupCut`, `draftSubjectFactsCut`, from the last night that compared), and
   is complete over neither. Both tables are
   workspace- and book-scoped (FORCE RLS, `workspace_isolation`,

@@ -96,6 +96,16 @@ it.each([
 });
 
 it.each([
+    ['NO_TIME', 'Possibly a detail that differs at the same time'],
+    [null, 'A detail differs at the same time'],
+] as const)('a rule’s finding whose times read %s is headed "%s": the heading never says what the line below denies', (timeDoubt, heading) => {
+    mount([proposal({ basis: 'RULE', kind: 'VALUE', timeDoubt })]);
+    const card = screen.getByTestId('continuity-contradiction');
+    expect(within(card).getByRole('heading', { name: heading })).toBeInTheDocument();
+    expect(within(card).queryAllByTestId('contradiction-time-doubt')).toHaveLength(timeDoubt ? 1 : 0);
+});
+
+it.each([
     ['NO_TIME', 'Neither fact says when in the story it holds, so both may be true at different times.'],
     ['ONE_TIME', 'Only one of these facts says when in the story it holds, so both may be true at different times.'],
     ['NOT_COMPARABLE', 'The times these two facts give cannot be put in one order, so they may not meet at all.'],
@@ -134,7 +144,7 @@ it('each fact opens where it came from, and says so when that is gone', () => {
 
 it('names what the fixed rules and the draft’s bound left out, and never says every new fact was checked', () => {
     mount([], { ruleGroupCut: 6, draftSubjectFactsCut: 1, complete: false });
-    expect(screen.getByTestId('continuity-nightly-rule-cut')).toHaveTextContent('6 older facts were not compared by the fixed rules');
+    expect(screen.getByTestId('continuity-nightly-rule-cut')).toHaveTextContent('6 older facts were not compared by the fixed rules: an entry holds more facts than they compare in one night, so the check is not complete.');
     expect(screen.getByTestId('continuity-nightly-draft-subject-cut')).toHaveTextContent('1 older fact from your manuscript may not have been checked against the bible');
     expect(screen.getByTestId('continuity-nightly')).toHaveTextContent('the pass finished, but not every fact was checked');
 });

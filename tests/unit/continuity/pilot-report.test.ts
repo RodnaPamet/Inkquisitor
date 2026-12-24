@@ -14,8 +14,8 @@ describe('the pilot report', () => {
             run('a', 'PAGED', 900, { metrics: { subjectFactsCut: 40, selection: { witnessPairsShown: 3 } } }),
             run('a', 'NIGHTLY_CAP', 950, { metrics: { ruleGroupCut: 5 } }),
             run('a', 'OK', 950, { metrics: { subjectFactsCut: 10, ruleGroupCut: 5, factsCut: true, draftFactsCut: 2 } }),
-            run('a', 'NOTHING_NEW', 950),
-            run('a', 'BOOK_READ_ONLY', 0),
+            run('a', 'NOTHING_NEW', 950, { callsMade: 0, costMicroUsd: 0 }),
+            run('a', 'BOOK_READ_ONLY', 0, { callsMade: 0, costMicroUsd: 0 }),
             run('a', 'PAGED', 960),
         ]);
         expect(r.books).toHaveLength(1);
@@ -32,6 +32,20 @@ describe('the pilot report', () => {
         const r = report([a], [{ runId: a.runId, status: 'PENDING', count: 5 }, { runId: a.runId, status: 'KEPT', count: 1 }, { runId: a.runId, status: 'INVALIDATED', count: 2 }, { runId: a.runId, status: 'REJECTED', count: 1 }, { runId: a.runId, status: 'BIBLE_GONE', count: 4 }], new Map([['a', 2]]));
         expect(r.totals.usefulShare).toBe(0.75);
         expect(r.totals.dismissals).toBe(2);
+    });
+
+    it.each(['BOOK_READ_ONLY', 'BOOK_DELETED', 'NO_ACTOR'])('a night stopped %s after it paid for a call is a night of its pass, with its cost and its proposals', (outcome) => {
+        const [stopped, done] = [run('a', outcome, 50, { costMicroUsd: 300 }), run('a', 'OK', 50, { costMicroUsd: 300 })];
+        const r = report([stopped, done], [{ runId: stopped.runId, status: 'PENDING', count: 4 }]);
+        expect(r.books[0]).toMatchObject({ skippedNights: 0, passes: [{ nights: 2, finished: true, calls: 2, costMicroUsd: 600, proposals: { PENDING: 4 }, stops: { [outcome]: 1 } }] });
+        expect(r.totals.costMicroUsd).toBe(600);
+    });
+
+    it('"Fix the draft" is an answer, that the contradiction is real; a mismatch that settled before anybody answered is not', () => {
+        const a = run('a', 'OK', 50);
+        const r = report([a], [{ runId: a.runId, status: 'FIX_PENDING', count: 6 }, { runId: a.runId, status: 'FIXED', count: 3 }, { runId: a.runId, status: 'REJECTED', count: 1 }, { runId: a.runId, status: 'DRAFT_CHANGED', count: 5 }]);
+        expect(r.totals.usefulShare).toBe(0.9);
+        expect(report([a], [{ runId: a.runId, status: 'DRAFT_CHANGED', count: 5 }]).totals.usefulShare).toBeNull();
     });
 
     it('nothing decided, no finished pass and no book at all are NOT ASSESSED, never 0 % or 100 %', () => {

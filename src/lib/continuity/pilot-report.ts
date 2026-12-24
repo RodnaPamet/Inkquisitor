@@ -7,7 +7,8 @@
  * entry past one call, the rules' group, the draft's own bound. A book is an ordinal: no id, name or word leaves here.
  *
  * A PASS is the run of nights from the first that worked on it to the one that completed it (OK, or NO_FACTS). A night
- * skipped (the book deleted, read-only, nobody to act as) or that found nothing new belongs to none, and is counted.
+ * skipped (the book deleted, read-only, nobody to act as) or that found nothing new belongs to none, and is counted; one
+ * STOPPED that way after a call was made is a night of its pass, its cost, calls and proposals included.
  * Rule 6: a figure over no pass, no decision or no fact is `null` ("not assessed"), never 0% or 100%.
  */
 
@@ -48,6 +49,7 @@ export const SIZE_BANDS = [
 ] as const;
 export type SizeBand = (typeof SIZE_BANDS)[number]['label'];
 
+/** Outcomes that mean no work, on a night that made no call (the book or its last editor may also go in mid-night). */
 const SKIPPED = new Set(['BOOK_DELETED', 'BOOK_READ_ONLY', 'NO_ACTOR', 'NOTHING_NEW']);
 const COMPLETES = new Set(['OK', 'NO_FACTS']);
 
@@ -108,8 +110,12 @@ const add = (into: Record<string, number>, from: Readonly<Record<string, number>
 };
 const bandOf = (facts: number): SizeBand | null => (facts <= 0 ? null : SIZE_BANDS.find((b) => facts <= b.max)!.label);
 
-/** Statuses that are no answer about the contradiction: still open, or a draft mismatch that settled (the text or the entry changed). */
-const UNDECIDED = new Set(['PENDING', 'FIX_PENDING', 'FIXED', 'BIBLE_GONE']);
+/**
+ * Statuses that are no answer about the contradiction: still open, or a draft mismatch that settled by itself (the text or
+ * the entry changed before anybody answered). "Fix the draft" IS an answer, that the contradiction is real: FIX_PENDING, and
+ * FIXED once the scene no longer says it.
+ */
+const UNDECIDED = new Set(['PENDING', 'DRAFT_CHANGED', 'BIBLE_GONE']);
 function usefulShare(proposals: Readonly<Record<string, number>>): number | null {
     const decided = Object.entries(proposals).filter(([s]) => !UNDECIDED.has(s));
     const total = decided.reduce((n, [, c]) => n + c, 0);
@@ -130,7 +136,7 @@ export function pilotReport(input: ReportInput): PilotReport {
         let pass: PassReport | null = null;
         for (const r of [...runs].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || (a.runId < b.runId ? -1 : 1))) {
             const outcome = r.outcome ?? 'UNKNOWN';
-            if (SKIPPED.has(outcome)) {
+            if (SKIPPED.has(outcome) && r.callsMade === 0) {
                 skippedNights++;
                 continue;
             }

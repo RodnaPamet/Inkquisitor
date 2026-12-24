@@ -14,12 +14,12 @@ below compare. The page says how many entries saved before this reading existed 
 When two facts cannot both be true (a character is 30 in one entry and 45 in another at the same point in the story,
 or in two places at once), the pair is listed under **Contradictions**, older and newer side by side, each naming
 where it came from, with a link where there is a page to open, and when in the story it holds, if that is known: the time
-it gives itself, the beat or the event it belongs to, or its scene's time.
+it gives itself, or the beat or the event it belongs to.
 
-A pair the fixed rules found has a plain heading, such as **In two places at once**. A pair an AI model proposed, or one that
-sets your draft against your bible, is worded as a possibility: **These may not both hold**. When a fact does not say
-when it holds, or the two times cannot be put in one order, a line says that too, because both may then be true at
-different times. Choose:
+A pair the fixed rules found has a plain heading, such as **In two places at once**. A pair an AI model proposed is worded as
+a possibility: **These may not both hold**. When a fact does not say when it holds, or the two times cannot be put in one
+order, a line says that too, because both may then be true at different times; a rule's pair is then worded as a possibility
+as well. Choose:
 
 - **Keep the newer** or **Keep the older**: the other fact is retired.
 - **Both are true**: say how, in a sentence. Your explanation is kept as a fact of its own, so the pair is not raised
@@ -58,7 +58,8 @@ changed; saving the entry clears its flag, and **Still holds** clears it without
 
 Each night, Inkquisitor reads the scenes you changed that day and compares what they say with your bible. Where the
 draft disagrees (the bible says grey eyes, the scene says blue), it is listed here and on the scene's **Draft vs bible**
-panel. For each, choose:
+panel. Here each is worded as a possibility, such as **Possibly a detail that differs at the same time**, and a line says when
+the two times cannot settle it; a scene that gives no time of its own takes its beat's place or its story time. For each, choose:
 
 - **Fix the draft**: you will change the scene. The mismatch settles by itself once the scene no longer says it.
 - **Update the bible**: opens the field with the draft's value filled in for you to check, then **Save to the
@@ -89,8 +90,8 @@ put side by side again. Under **Why these facts were checked together** the card
 latest night that made a deep check: how many facts counted as new, how many were checked and how many were left out, how many
 pairs were found but not checked side by side, and, when you open the list, each pair of a new fact and an earlier one that
 were, marked **Checked side by side**, with a line on why they were paired: what each says about the entry, and the words
-both use. When there are very many such pairs the card lists some of them, and says so. Each fact reads
-as it stands now; a fact that has since been replaced or removed says it is no longer in the book. Under each fact a
+both use. When there are very many such pairs the card lists some of them, and says so. Each fact says when in the story
+it holds, if that is known (a fact from your manuscript takes its scene's time), and reads as it stands now; a fact that has since been replaced or removed says it is no longer in the book. Under each fact a
 line says where it came from, with a link where there is a page to open: the bible entry it was read from, the link
 between two entries, the source file (yours or the series'), the manuscript scene, or your own explanation of a
 contradiction you resolved. If a fact came from a scene you have since deleted, its text is hidden, and shows again if you
@@ -102,6 +103,6 @@ that lists no pairs stays hidden until a night lists some or gives another reaso
 your page was open, nothing is dismissed and the page shows you the new one. The card says how many explanations you dismissed; **Show them again** brings them all back. Readers see the
 explanations and the count, but cannot dismiss one.
 
-Two more lines may appear on the card. One counts the older facts the **fixed rules** did not compare, when an entry says a
-great many things of the same kind. The other, if the deep check reads your draft, counts the older facts from your
+Two more lines may appear on the card. One counts the older facts the **fixed rules** did not compare, when an entry holds
+more facts, of whatever kind, than they compare in one night. The other, if the deep check reads your draft, counts the older facts from your
 manuscript that may not have been checked. While either is shown the check is not called complete.

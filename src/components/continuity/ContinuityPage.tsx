@@ -136,8 +136,10 @@ function ContradictionCard({ proposal, canEdit, workspaceSlug, bookId, onDecide 
             setBusy(false);
         }
     };
-    // A rule's finding is a plain difference; the model's is its reading of two sentences, so it is worded as possible (I4.1).
-    const heading = proposal.newer ? t(`${proposal.basis === 'RULE' ? 'kind' : 'possibleKind'}.${proposal.kind ?? 'OTHER'}`) : t('noLongerStated');
+    // A rule's finding at times that settle it is a plain difference. The model's is its reading of two sentences, and a
+    // rule's over a fact with no stated time may be two moments: both are worded as possible (I4.1).
+    const plain = proposal.basis === 'RULE' && proposal.timeDoubt === null;
+    const heading = proposal.newer ? t(`${plain ? 'kind' : 'possibleKind'}.${proposal.kind ?? 'OTHER'}`) : t('noLongerStated');
     return (
         <Card className="space-y-default p-default" data-testid="continuity-contradiction" aria-label={heading}>
             <div className="flex flex-wrap items-baseline justify-between gap-tight">

@@ -340,12 +340,21 @@ export const ContinuityReportReads = {
     },
     /**
      * What the deep check raised (its contradictions, and the draft mismatches it found), by run and status. A draft
-     * mismatch is INVALIDATED only because its bible fact went, never by the author, so it is counted as BIBLE_GONE.
+     * mismatch is INVALIDATED only because its bible fact went, never by the author, so it is counted as BIBLE_GONE; one
+     * FIXED with nobody who decided it settled before anybody answered, so it is counted as DRAFT_CHANGED (a FIXED one the
+     * author answered keeps its status; an account deleted since takes its name off the row, and that answer with it).
      */
     async proposalsByRun(db: Db, runIds: readonly string[]): Promise<Array<{ runId: string; status: string; count: number }>> {
         if (runIds.length === 0) return [];
-        const rows = await db.storyFactProposal.groupBy({ by: ['checkRunId', 'basis', 'status'], where: { checkRunId: { in: [...runIds] }, basis: { in: ['DEEP', 'DRAFT'] } }, _count: { _all: true } });
-        return rows.map((r) => ({ runId: r.checkRunId!, status: r.basis === 'DRAFT' && r.status === 'INVALIDATED' ? 'BIBLE_GONE' : r.status, count: r._count._all }));
+        const byItself: Prisma.StoryFactProposalWhereInput = { basis: 'DRAFT', status: 'FIXED', decidedById: null };
+        const grouped = (where: Prisma.StoryFactProposalWhereInput) =>
+            db.storyFactProposal.groupBy({ by: ['checkRunId', 'basis', 'status'], where: { checkRunId: { in: [...runIds] }, basis: { in: ['DEEP', 'DRAFT'] }, AND: where }, _count: { _all: true } });
+        const rows = await grouped({ NOT: byItself });
+        const settled = await grouped(byItself);
+        return [
+            ...rows.map((r) => ({ runId: r.checkRunId!, status: r.basis === 'DRAFT' && r.status === 'INVALIDATED' ? 'BIBLE_GONE' : r.status, count: r._count._all })),
+            ...settled.map((r) => ({ runId: r.checkRunId!, status: 'DRAFT_CHANGED', count: r._count._all })),
+        ];
     },
     async dismissalsByBook(db: Db, bookIds: readonly string[]): Promise<Map<string, number>> {
         if (bookIds.length === 0) return new Map();
