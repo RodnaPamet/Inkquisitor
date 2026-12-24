@@ -114,7 +114,10 @@ Status after round 4 (17 December 2026) in brackets; round 5 (18 December 2026, 
    shadow and no kill switch. Since [#166](https://github.com/RodnaPamet/Inkquisitor/pull/166), merged, the nightly
    check's plan IS the typed selection: `CONTINUITY_SELECTOR_SHADOW` and the shadow comparison are removed, and each run
    records how many witness pairs its plan showed (`metrics.selection.witnessPairsShown`). The prompt, its record and
-   the spend caps are unchanged. Rollback is a revert.]
+   the spend caps are unchanged. (Corrected 24 December 2026: this said "Rollback is a revert". Reverting that commit
+   conflicts with what was built on it since. The rollback is one argument taken away: `ROADMAP.md`, "Rolling the
+   selector back".) What the evidence for going live did not show, and the question it leaves the owner, is the last
+   section.]
 3. **Inflect:** whether an "evidence gap" is a statement the product makes beside coverage, and which definition of
    "current" it uses. [#6369 merged as an experiment; the product decision is open. The 2,000-edge read's clock, order
    and dropped cut flag are fixed in [#6381](https://github.com/RodnaPamet/inflect-compliance/pull/6381), merged. The
@@ -181,3 +184,28 @@ What happened after round 5, in one place. The figures are each repository's own
   repositories record their own; at this writing their fixes are not merged.
 
 None of it moves the library gate: no operation gained a second user that needs a shared contract.
+
+## A question for the owner: the selector stays live? (24 December 2026)
+
+On 18 December the owner chose to make the typed selector the live plan outright, with no shadow period and no switch.
+The figures he was shown were 44 of 60 seeded pairs against none for newest-first, and 25 of 40 contradictions found by
+the model against 9. The reviews since then have made that evidence weaker in four ways, and he has not been asked again:
+
+1. **Every case had one new fact in its entry.** With sixteen or more the selector then lost new facts, in production,
+   and said nothing. That is fixed, and measured with up to 150 new facts (`ROADMAP.md`, "Many new facts").
+2. **"151 unexpected pairs against 246" was noise.** It was read as fewer false alarms. It is one model's variation from
+   one run to the next, and no difference between the arms was shown.
+3. **No simpler method was in the comparison he saw.** On the fresh holdout the typed selector shows 36 of the 60 older
+   pairs, plain word overlap 25 (a lead that is not certain) and newest-first none. It also loses seven of 30 recent pairs
+   that newest-first keeps.
+4. **There is no reading from a real book.** Nothing says how often an entry has more facts than one check holds. The report
+   that would say it is built (`npm run continuity:report`, counts only) and has nothing to read before books are live.
+
+What has not weakened: the selector sends no more calls and no more facts, costs the same, and changes neither the bible
+nor the manuscript; and it can be taken away in the middle of a pass without skipping an entry or paying for one twice
+(tested against PostgreSQL).
+
+**The question.** (a) Stay live as it is, with the rollback a one-line release. (b) Stay live behind a switch the operator
+can turn off without a release. (c) Go back to newest-first until the report has read real books.
+**Recommended: (a).** The one part that was unsafe is fixed, and going back would show fewer contradictions today.
+**Blocked on:** the owner's answer. Nothing was changed while waiting for it.

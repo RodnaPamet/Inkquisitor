@@ -1896,6 +1896,8 @@
             "passUnderWay": "A check of a large change is under way; it continues tomorrow night.",
             "factsCut": "This book holds more facts than one night’s check reads: only {read} of {total} were checked, so the check is not complete.",
             "draftFactsCut": "Your draft states more facts than one night’s check reads: the oldest were not checked against the bible, so the check is not complete.",
+            "ruleGroupCut": "{count, plural, one {# older fact was} other {# older facts were}} not compared by the fixed rules: an entry says more of the same kind than they compare in one night, so the check is not complete.",
+            "draftSubjectFactsCut": "{count, plural, one {# older fact} other {# older facts}} from your manuscript may not have been checked against the bible: your draft says more about an entry than its check reads, so the check is not complete.",
             "parked": "{count, plural, one {# subject was} other {# subjects were}} passed over (too large for one check, never answered in a usable way night after night, refused by the safety check, or declined by the AI); the check is not complete.",
             "outstanding": "{count, plural, one {# subject passed over is still to be checked; the next pass tries it again} other {# subjects passed over are still to be checked; the next pass tries them again}}, and until then the check is not complete.",
             "outstandingCut": "More subjects were passed over than can be remembered; the next pass checks every subject again, and until then the check is not complete.",
@@ -1945,6 +1947,11 @@
             "unavailable": "This fact is no longer in the book.",
             "withheld": "The text is hidden because its scene was deleted; it shows again if the scene is restored.",
             "pairsCut": "Only some of these pairs are listed here.",
+            "why": {
+                "same": "Paired because both speak of the same thing about this entry: {what}.",
+                "related": "Paired because one can bear on the other: {first} and {second}.",
+                "words": "Both mention {words}."
+            },
             "truncated": "More was checked together than this page lists.",
             "dismiss": "Dismiss",
             "dismissLabel": "Dismiss the explanation for {subject}",
@@ -1972,7 +1979,11 @@
             "originRelation": "From your bible: {relation}",
             "originSource": "From {file} (version {version})",
             "originAuthor": "Your explanation",
-            "originUnknown": "From an entry that is no longer in the book"
+            "originUnknown": "From an entry that is no longer in the book",
+            "place": {
+                "PLOT_BEAT": "at plot beat {position}: {element}",
+                "TIMELINE_EVENT": "at timeline event {position}: {element}"
+            }
         },
         "contradictions": {
             "title": "Contradictions",
@@ -1986,6 +1997,18 @@
                 "KNOWLEDGE": "Who knows what, and when",
                 "TIMELINE": "An impossible order",
                 "OTHER": "These cannot both hold"
+            },
+            "possibleKind": {
+                "VALUE": "Possibly a detail that differs at the same time",
+                "WHEREABOUTS": "Possibly in two places at once",
+                "KNOWLEDGE": "Possibly a slip in who knows what, and when",
+                "TIMELINE": "Possibly an impossible order",
+                "OTHER": "These may not both hold"
+            },
+            "timeDoubt": {
+                "NO_TIME": "Neither fact says when in the story it holds, so both may be true at different times.",
+                "ONE_TIME": "Only one of these facts says when in the story it holds, so both may be true at different times.",
+                "NOT_COMPARABLE": "The times these two facts give cannot be put in one order, so they may not meet at all."
             },
             "basis": {
                 "RULE": "Found by a rule",

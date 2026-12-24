@@ -23,6 +23,8 @@ import { KeyboardShortcutProvider } from '@/lib/hooks/use-keyboard-shortcut';
 import type { ContinuityPage as PageData, SelectionFactView, SelectionSubjectView } from '@/lib/continuity/api-client';
 
 const BOOK = { id: 'book_1', title: 'The Salt Roads' };
+/** A fact that says nothing about when it holds. */
+const NEVER = { storyTimeFrom: null, storyTimeTo: null, at: null };
 
 function page(selection: PageData['selection']): PageData {
     return {
@@ -44,6 +46,8 @@ function page(selection: PageData['selection']): PageData {
             passUnderWay: false,
             factsCut: false,
             draftFactsCut: false,
+            ruleGroupCut: 0,
+            draftSubjectFactsCut: 0,
             parkedSubjects: 0,
             passedOverOutstanding: 0,
             passedOverCut: false,
@@ -76,11 +80,12 @@ const SUBJECT: SelectionSubjectView = {
     pairsCut: true,
     pairs: [
         {
-            newFact: { id: 'f_new', statement: 'Ada throws the brass key into the sea.', source: { kind: 'ELEMENT', elementId: 'el_ada', name: 'Ada Locke' } },
-            oldFact: { id: 'f_old', statement: 'Ada hides the brass key in the well.', source: { kind: 'SOURCE', filename: 'book-one<i>.docx</i>', series: false } },
+            newFact: { id: 'f_new', statement: 'Ada throws the brass key into the sea.', source: { kind: 'ELEMENT', elementId: 'el_ada', name: 'Ada Locke' }, moment: { storyTimeFrom: 'the flood', storyTimeTo: null, at: { elementId: 'el_flood', elementName: 'The flood', order: 'PLOT_BEAT', position: 3 } } },
+            oldFact: { id: 'f_old', statement: 'Ada hides the brass key in the well.', source: { kind: 'SOURCE', filename: 'book-one<i>.docx</i>', series: false }, moment: NEVER },
             shown: true,
+            why: { predicates: ['EVENT', 'POSSESSION'], words: ['brass', 'ключ<b>'] },
         },
-        { newFact: { id: 'f_new2', statement: 'Ada <script>sails</script> north.', source: { kind: 'RESOLUTION' } }, oldFact: null, shown: false },
+        { newFact: { id: 'f_new2', statement: 'Ada <script>sails</script> north.', source: { kind: 'RESOLUTION' }, moment: NEVER }, oldFact: null, shown: false, why: null },
     ],
 };
 
@@ -123,6 +128,21 @@ it('explains each subject: counts, reasons in words, pairs side by side or cut, 
     expect(await axe(container)).toHaveNoViolations();
 });
 
+it('says when in the story each fact holds, and why the pair was read together, in words both use (I4.1, KC2)', () => {
+    const same = { ...SUBJECT.pairs[0], why: { predicates: ['AGE', 'AGE'] as [string, string], words: [] } };
+    mount(page({ checkedAt: null, subjects: [{ ...SUBJECT, pairs: [...SUBJECT.pairs, same] }], truncated: false, dismissed: 0 }));
+    openPairs();
+    const pairs = screen.getAllByTestId('selection-pair');
+    // The new fact says when; the old one does not, and nothing is said for it.
+    expect(within(pairs[0]).getAllByTestId('selection-fact-when').map((l) => l.textContent)).toEqual(['when: the flood · at plot beat 3: The flood']);
+    const why = within(pairs[0]).getByTestId('selection-pair-why');
+    expect(why).toHaveTextContent('Paired because one can bear on the other: event and possession. Both mention brass and ключ<b>.');
+    expect(why.querySelector('b')).toBeNull();
+    // One of its facts is gone: nothing is guessed. No word shared: only what both speak of.
+    expect(within(pairs[1]).queryByTestId('selection-pair-why')).toBeNull();
+    expect(within(pairs[2]).getByTestId('selection-pair-why').textContent).toBe('Paired because both speak of the same thing about this entry: age.');
+});
+
 it('says where each fact comes from, linked to its page, and a gone source says so (I4.H)', async () => {
     const sources: SelectionFactView['source'][] = [
         { kind: 'ELEMENT', elementId: 'el_ada', name: 'Ada Locke' },
@@ -134,7 +154,7 @@ it('says where each fact comes from, linked to its page, and a gone source says 
         { kind: 'RESOLUTION' },
         { kind: 'UNKNOWN' },
     ];
-    const pairs = sources.map((source, i) => ({ newFact: { id: `f_${i}`, statement: `Fact ${i}.`, source }, oldFact: null, shown: true }));
+    const pairs = sources.map((source, i) => ({ newFact: { id: `f_${i}`, statement: `Fact ${i}.`, source, moment: NEVER }, oldFact: null, shown: true, why: null }));
     const { container } = mount(page({ checkedAt: null, subjects: [{ ...SUBJECT, pairsCut: false, pairs }], truncated: false, dismissed: 0 }));
     openPairs();
     const lines = screen.getAllByTestId('selection-fact-source');
@@ -196,7 +216,7 @@ it('keeps an entry’s pairs collapsed, however many, until the reader opens the
 });
 
 it('says the words of a deleted scene are hidden, and still names the scene (K2)', () => {
-    const withheld = { newFact: { id: 'f_scene', statement: null, source: { kind: 'SCENE' as const, sceneId: null, title: 'The well' } }, oldFact: SUBJECT.pairs[0].oldFact, shown: true };
+    const withheld = { newFact: { id: 'f_scene', statement: null, source: { kind: 'SCENE' as const, sceneId: null, title: 'The well' }, moment: NEVER }, oldFact: SUBJECT.pairs[0].oldFact, shown: true, why: null };
     mount(page({ checkedAt: null, subjects: [{ ...SUBJECT, pairs: [withheld] }], truncated: false, dismissed: 0 }));
     openPairs();
     const pair = screen.getByTestId('selection-pair');

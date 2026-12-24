@@ -1,0 +1,50 @@
+/** The nightly check's pilot report (reasoning roadmap I5.1; package KC2): counts by book, pass and size, and nothing over nothing. */
+import { pilotReport, pilotReportLines, type ReportRun } from '@/lib/continuity/pilot-report';
+
+let n = 0;
+const run = (bookKey: string, outcome: string, factsRead: number, over: Partial<ReportRun> = {}): ReportRun => {
+    n++;
+    return { bookKey, runId: `run-${n}`, outcome, createdAt: new Date(1_700_000_000_000 + n * 1_000), factsRead, subjectsCovered: 2, callsMade: 1, costMicroUsd: 100, metrics: {}, ...over };
+};
+const report = (runs: ReportRun[], proposals: Array<{ runId: string; status: string; count: number }> = [], dismissals = new Map<string, number>()) => pilotReport({ runs, proposals, dismissals, truncated: false });
+
+describe('the pilot report', () => {
+    it('counts nights to finish a pass, its cost and its cuts; a night with no work belongs to no pass', () => {
+        const r = report([
+            run('a', 'PAGED', 900, { metrics: { subjectFactsCut: 40, selection: { witnessPairsShown: 3 } } }),
+            run('a', 'NIGHTLY_CAP', 950, { metrics: { ruleGroupCut: 5 } }),
+            run('a', 'OK', 950, { metrics: { subjectFactsCut: 10, ruleGroupCut: 5, factsCut: true, draftFactsCut: 2 } }),
+            run('a', 'NOTHING_NEW', 950),
+            run('a', 'BOOK_READ_ONLY', 0),
+            run('a', 'PAGED', 960),
+        ]);
+        expect(r.books).toHaveLength(1);
+        expect(r.books[0].skippedNights).toBe(2);
+        const [first, second] = r.books[0].passes;
+        expect(first).toMatchObject({ nights: 3, finished: true, band: '401-1500', facts: 950, calls: 3, costMicroUsd: 300, witnessPairs: 3, stops: { PAGED: 1, NIGHTLY_CAP: 1 }, cuts: { read: true, entryFacts: 50, ruleFacts: 5, draftFacts: 2 } });
+        expect(second).toMatchObject({ nights: 1, finished: false });
+        // An unfinished pass never shortens the median.
+        expect(r.bands).toEqual([expect.objectContaining({ band: '401-1500', passes: 2, finished: 1, medianNights: 3, medianCostMicroUsd: 300, cutShare: { read: 0.5, entry: 0.5, rules: 0.5, draft: 0.5 } })]);
+    });
+
+    it('usefulness is over DECIDED proposals only: open ones and settled ones are neither useful nor useless', () => {
+        const a = run('a', 'OK', 50);
+        const r = report([a], [{ runId: a.runId, status: 'PENDING', count: 5 }, { runId: a.runId, status: 'KEPT', count: 1 }, { runId: a.runId, status: 'INVALIDATED', count: 2 }, { runId: a.runId, status: 'REJECTED', count: 1 }, { runId: a.runId, status: 'BIBLE_GONE', count: 4 }], new Map([['a', 2]]));
+        expect(r.totals.usefulShare).toBe(0.75);
+        expect(r.totals.dismissals).toBe(2);
+    });
+
+    it('nothing decided, no finished pass and no book at all are NOT ASSESSED, never 0 % or 100 %', () => {
+        const a = run('a', 'PAGED', 50);
+        const r = report([a], [{ runId: a.runId, status: 'PENDING', count: 1 }]);
+        expect(r.bands[0]).toMatchObject({ usefulShare: null, medianNights: null, medianCostMicroUsd: null });
+        expect(pilotReportLines(r).join('\n')).toMatch(/useful not assessed/);
+        expect(pilotReportLines(report([]))).toEqual(['No book has a finished run: not assessed.']);
+    });
+
+    it('carries no id: neither the report nor its lines name a book, a run or a workspace', () => {
+        const a = run('book-secret-id', 'OK', 50);
+        const r = report([a], [{ runId: a.runId, status: 'KEPT', count: 1 }]);
+        expect(JSON.stringify(r) + pilotReportLines(r).join('\n')).not.toMatch(/book-secret-id|run-\d/);
+    });
+});

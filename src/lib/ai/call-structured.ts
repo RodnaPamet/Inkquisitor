@@ -284,12 +284,15 @@ export const SETTLE_RETRY_DELAY_MS = 200;
  * A record every column CHECK of `AiCallLog` accepts: rule ids of the guard's
  * shape only, a model id of the column's shape, non-negative whole counts.
  * The FALLBACK settlement writes this when the record as built was refused,
- * so a call is never left with no row because one value was malformed.
+ * so a call is never left with no row because one value was malformed. It names no book (KC2): the member a call was
+ * made for may have left while the model answered, and the database then refuses that member's row about a book, though
+ * the workspace has paid; a row about no book is the workspace's, and is taken.
  */
 export function safeCallRecord(record: AiCallRecord): AiCallRecord {
     const count = (n: number): number => (Number.isFinite(n) && n > 0 ? Math.min(Math.floor(n), Number.MAX_SAFE_INTEGER) : 0);
     return {
         ...record,
+        bookId: null,
         model: /^[a-z0-9][a-z0-9.-]{1,99}$/.test(record.model) ? record.model : 'unknown-model',
         guardRuleIds: record.guardRuleIds.filter((id) => /^[a-z][a-z0-9_.]{0,79}$/.test(id)).slice(0, 32),
         attempts: Math.min(2, count(record.attempts)),

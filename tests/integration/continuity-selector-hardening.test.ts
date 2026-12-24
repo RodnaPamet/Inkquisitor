@@ -387,9 +387,10 @@ describe('what the read returns', () => {
         expect(seen.flat().filter((l) => l.includes(selectionSentences(second.name).throws))).toHaveLength(1);
         expect(seen.flat().filter((l) => l.includes(selectionSentences(first.name).throws))).toHaveLength(CONTINUITY_DRAFT_FACTS_PER_SUBJECT_MAX);
         const metrics = async () => (await runWithoutRls({ reason: 'test' }, (db) => db.continuityRun.findFirstOrThrow({ where: { bookId }, orderBy: { createdAt: 'desc' }, select: { metrics: true } }))).metrics;
-        // Past an entry's own bound is by design, counted; nothing else was left unread, so the page may say complete.
+        // Past an entry's own bound is by design, but those facts were in no call, so the page counts them and never says
+        // the check is complete over them (KC2: it did, over the six, because the count was stored and read by nothing).
         expect(await metrics()).toMatchObject({ draftFactsRead: CONTINUITY_DRAFT_FACTS_PER_SUBJECT_MAX + 1, draftFactsCut: 6, draftReadCut: false });
-        expect((await getContinuityPage(ctx, bookId)).nightly).toMatchObject({ outcome: 'OK', draftFactsCut: false, complete: true });
+        expect((await getContinuityPage(ctx, bookId)).nightly).toMatchObject({ outcome: 'OK', draftFactsCut: false, draftSubjectFactsCut: 6, complete: false });
 
         // More than the read itself returns: some were never looked at, and the page says so.
         await cloneFact(draftId, 1);
@@ -399,7 +400,7 @@ describe('what the read returns', () => {
 
         // The author turns the reading of the draft off: that run's cut says nothing of a check that no longer reads it.
         await saveContinuitySettings(ctx, bookId, { deepReadsDraft: false });
-        expect((await getContinuityPage(ctx, bookId)).nightly).toMatchObject({ outcome: 'OK', draftFactsCut: false, complete: true });
+        expect((await getContinuityPage(ctx, bookId)).nightly).toMatchObject({ outcome: 'OK', draftFactsCut: false, draftSubjectFactsCut: 0, complete: true });
     });
 
     it('the newest fact survives a read past its bound (the production order, not the benchmark’s copy of it)', async () => {

@@ -89,7 +89,7 @@ import { WorkspaceRepository } from '@/app-layer/repositories/workspace.reposito
 import type { AuthorDataBlock } from '@/lib/ai/prompt';
 import { continuityCallWorstCase } from '@/lib/continuity/cost';
 import { defaultContinuityChecker, NIGHTLY_SHARE_REFUSED, type ContinuityChecker } from '@/lib/continuity/model-seam';
-import { planNight, subjectOrderKey, type PlannedFact } from '@/lib/continuity/night-plan';
+import { planNight, subjectOrderKey, type NightPlan, type PlannedFact } from '@/lib/continuity/night-plan';
 import { selectHistory, type HistorySelection, type SelectableFact } from '@/lib/continuity/history-select';
 import { CONTINUITY_CALL_COST_BUDGET_MICRO_USD, CONTINUITY_PROMPT_VERSION, continuityBlocks, type CheckedDraftFactLine, type CheckedFactLine } from '@/lib/continuity/prompt';
 import { continuityGate, type ContinuityGateVerdict } from '@/lib/continuity/record-gate';
@@ -137,6 +137,8 @@ import { isModelRefusal } from '@/lib/model-refusal';
 
 export interface ContinuityCheckDeps {
     checker?: (ctx: WorkspaceRequestContext) => ContinuityChecker;
+    /** The deployment's checker over this provider seam (the fake Messages API). */
+    fetch?: typeof fetch;
     recordMode?: PackRecordMode;
     gate?: () => ContinuityGateVerdict;
     signal?: AbortSignal;
@@ -152,6 +154,10 @@ export interface ContinuityCheckDeps {
     factsPerCall?: number;
     /** The draft facts read at most (tests: a smaller read than `CONTINUITY_DRAFT_FACTS_READ_MAX`). */
     draftFactsRead?: number;
+    /** Tests only: `false` plans the night without the typed selector, exactly as its rollback does (`planNight` given no `selectOversized`). */
+    typedSelector?: boolean;
+    /** Tests only: a selector of their own (one that fails). */
+    select?: typeof selectHistory;
 }
 
 interface Counts {
@@ -174,7 +180,7 @@ interface Metrics {
     /**
      * Reasoning roadmap (2026-12-13): facts read but past the rule sweep's per-subject group, so never compared by a
      * rule. The sweep has always returned this; it was dropped. Since the read is newest-first, the group keeps a
-     * subject's NEWEST facts and these are its oldest.
+     * subject's NEWEST facts and these are its oldest. KC2: the page says so, and is never complete over one.
      */
     ruleGroupCut?: number;
     /**
@@ -266,6 +272,19 @@ function asRuleFact(f: CheckFactRow, draft?: DraftSide): RuleFact {
 function ordered(a: CheckFactRow, b: CheckFactRow): [CheckFactRow, CheckFactRow] {
     const d = a.statedAt.getTime() - b.statedAt.getTime();
     return d < 0 || (d === 0 && a.id < b.id) ? [a, b] : [b, a];
+}
+
+/** Why a night may not go on over this book, or who it acts as and whether the author has it read the draft — as the rows stand now. */
+type Standing = { skip: 'BOOK_DELETED' | 'BOOK_READ_ONLY' | 'NO_ACTOR'; ctx: null; readsDraft: false } | { skip: null; ctx: WorkspaceRequestContext; readsDraft: boolean };
+
+async function standingOf(db: PrismaTx, workspaceId: string, bookId: string, requestId: string): Promise<Standing> {
+    const none = (skip: 'BOOK_DELETED' | 'BOOK_READ_ONLY' | 'NO_ACTOR'): Standing => ({ skip, ctx: null, readsDraft: false });
+    if (!(await BookRepository.find(db, workspaceId, bookId))) return none('BOOK_DELETED');
+    // The 7.1 review (#97): a book read-only on the plan is skipped with its reason, never failed.
+    if (!(await bookIsWritable(db, workspaceId, bookId))) return none('BOOK_READ_ONLY');
+    const ctx = await actorFor(db, workspaceId, requestId);
+    if (!ctx) return none('NO_ACTOR');
+    return { skip: null, ctx, readsDraft: (await ContinuitySettingsRepository.find(db, workspaceId, bookId))?.deepReadsDraft === true };
 }
 
 /** The member a nightly job acts as: the workspace's longest-standing OWNER, else EDITOR, who may edit the bible (5.3's draft reading uses it too). */
@@ -428,11 +447,7 @@ export async function executeContinuityCheck(payload: { workspaceId: string; run
     const looked = await runInWorkspaceContext(scope, async (db) => {
         const run = await ContinuityRunRepository.find(db, payload.workspaceId, payload.runId);
         if (!run || run.status !== 'QUEUED') return null;
-        if (!(await BookRepository.find(db, payload.workspaceId, run.bookId))) return { run, ctx: null, skip: 'BOOK_DELETED' as const };
-        // The 7.1 review (#97): a book read-only on the plan is skipped with its reason, never failed.
-        if (!(await bookIsWritable(db, payload.workspaceId, run.bookId))) return { run, ctx: null, skip: 'BOOK_READ_ONLY' as const };
-        const ctx = await actorFor(db, payload.workspaceId, scope.requestId);
-        return { run, ctx, skip: ctx ? null : ('NO_ACTOR' as const) };
+        return { run, ...(await standingOf(db, payload.workspaceId, run.bookId, scope.requestId)) };
     });
     if (!looked) return { ran: false, outcome: null };
     const { run } = looked;
@@ -443,7 +458,10 @@ export async function executeContinuityCheck(payload: { workspaceId: string; run
     const finish = async (outcome: ContinuityOutcome, claim: Date | undefined, state?: { coveredThrough?: Date | null; passTarget: Date | null; passCursor: string | null; pageFailures?: number; parkedSubjects?: number }) => {
         const at = now();
         let settled = false;
-        await runInWorkspaceContext(looked.ctx ?? scope, async (db) => {
+        // KC2: written as the member who stands NOW. One revoked since the night began reads and writes nothing of the
+        // book any more (its row policy), and a run finished as them would have been left RUNNING.
+        const member = looked.ctx ? await runInWorkspaceContext(scope, (db) => actorFor(db, payload.workspaceId, scope.requestId)) : null;
+        await runInWorkspaceContext(member ?? scope, async (db) => {
             const done = await ContinuityRunRepository.finish(db, payload.workspaceId, run.id, {
                 status: STATUS_OF[outcome],
                 outcome,
@@ -459,18 +477,19 @@ export async function executeContinuityCheck(payload: { workspaceId: string; run
             settled = true;
             if (state && looked.ctx) await ContinuityCheckRepository.save(db, payload.workspaceId, run.bookId, { ...page, ...state, lastRunAt: at, lastOutcome: outcome });
             // AUDIT LAST (3.H).
-            if (looked.ctx) {
-                await logEvent(looked.ctx, { action: 'CONTINUITY_CHECKED', entityType: 'ContinuityRun', entityId: run.id, details: { bookId: run.bookId, outcome, ...counts, deepDraftMismatches: metrics.deepDraftMismatches ?? 0 } }, { db, actorType: 'SYSTEM' });
+            if (member) {
+                await logEvent(member, { action: 'CONTINUITY_CHECKED', entityType: 'ContinuityRun', entityId: run.id, details: { bookId: run.bookId, outcome, ...counts, deepDraftMismatches: metrics.deepDraftMismatches ?? 0 } }, { db, actorType: 'SYSTEM' });
             }
         });
         // #122: the run is settled; the subjects the model declined tonight are told to the book's OWNERs.
-        if (settled && looked.ctx && (metrics.declinedSubjects ?? 0) > 0) {
-            await notifyBackgroundRefused(looked.ctx, { bookId: run.bookId, count: metrics.declinedSubjects ?? 0, at });
+        if (settled && member && (metrics.declinedSubjects ?? 0) > 0) {
+            await notifyBackgroundRefused(member, { bookId: run.bookId, count: metrics.declinedSubjects ?? 0, at });
         }
         return { ran: true, outcome };
     };
-    if (looked.skip || !looked.ctx) return finish(looked.skip ?? 'NO_ACTOR', undefined);
-    const ctx = looked.ctx;
+    if (looked.skip !== null) return finish(looked.skip, undefined);
+    /** The member the night acts as; read again around every call (KC2), so it is always one who may edit the bible now. */
+    let ctx: WorkspaceRequestContext = looked.ctx;
 
     // 2. CLAIM
     const claimed = await runInWorkspaceContext(ctx, async (db) => {
@@ -597,33 +616,46 @@ export async function executeContinuityCheck(payload: { workspaceId: string; run
             if (list) list.push(f);
             else bySubject.set(f.subjectElementId, [f]);
         }
-        // A subject's draft facts join its bible facts (a subject the bible says nothing about has nothing to hold the
-        // draft against: two draft facts are never compared).
-        for (const [subjectId, list] of bySubject) list.push(...(draftBySubject.get(subjectId) ?? []));
         // WHEN A FACT REACHED THIS CHECK, one rule for everything below (is its subject due, its place, is it new): its
         // arrival, or — a draft fact — the moment the author turned the reading of the draft on, whichever is later
         // (addendum A): the draft read before that has never been shown to it.
         const draftSince = claimed.draftSince?.getTime() ?? Number.NEGATIVE_INFINITY;
         const reachedAt = (f: CheckFactRow) => (draftOf.has(f.id) ? Math.max(arrivedAt(f).getTime(), draftSince) : arrivedAt(f).getTime());
-        // NEWEST FIRST within a subject (reasoning roadmap, 2026-12-13), draft facts among the rest: the order a subject
-        // that goes whole is shown in. A subject that does not is chosen by the typed selector, below.
-        for (const list of bySubject.values()) list.sort((a, b) => reachedAt(b) - reachedAt(a) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-        const subjects: Array<{ key: string; facts: Array<PlannedFact & { row: CheckFactRow }> }> = [];
         // 4.H-b (D32): the subjects passed over before (outstanding) are retried in this pass whether or not they changed;
         // with more passed over than the list held (`passedOverCut`), every subject is.
         const outstanding = new Set(state.passedOver);
-        // Each subject's own "new since": the last complete pass, or — one being retried — never. The coverage that stood
-        // when it was passed over is not stored, and the pass that went on past it marked its facts covered unread.
-        const newSince = new Map<string, number>();
-        for (const [subjectId, list] of bySubject) {
-            const e = elementOf.get(subjectId)!;
-            const key = subjectOrderKey(e.kind, e.id);
-            const inPass = (t: number) => t > covered && t <= passTarget.getTime();
-            const retried = outstanding.has(key) || state.passedOverCut;
-            if (!retried && !list.some((f) => inPass(reachedAt(f)))) continue;
-            newSince.set(key, retried ? Number.NEGATIVE_INFINITY : covered);
-            subjects.push({ key, facts: list.map((f) => ({ id: f.id, createdAt: reachedAt(f), row: f })) });
+        type NightFact = PlannedFact & { row: CheckFactRow };
+        interface NightSubject {
+            readonly key: string;
+            readonly facts: NightFact[];
+            /**
+             * The subject's own "new since": the last complete pass, or — one being retried — never. The coverage that stood
+             * when it was passed over is not stored, and the pass that went on past it marked its facts covered unread.
+             */
+            readonly newSince: number;
         }
+        /**
+         * The pass's subjects. A subject's draft facts join its bible facts (a subject the bible says nothing about has
+         * nothing to hold the draft against: two draft facts are never compared) only while the author has the draft read:
+         * KC2, asked again before each call, so without them once it is turned off in the middle of the night.
+         */
+        const passSubjects = (readsDraft: boolean): NightSubject[] => {
+            const out: NightSubject[] = [];
+            for (const [subjectId, own] of bySubject) {
+                const list = readsDraft ? [...own, ...(draftBySubject.get(subjectId) ?? [])] : [...own];
+                // NEWEST FIRST within a subject (reasoning roadmap, 2026-12-13), draft facts among the rest: the order a
+                // subject that goes whole is shown in. One that does not is chosen by the typed selector, below.
+                list.sort((x, y) => reachedAt(y) - reachedAt(x) || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
+                const e = elementOf.get(subjectId)!;
+                const key = subjectOrderKey(e.kind, e.id);
+                const retried = outstanding.has(key) || state.passedOverCut;
+                if (!retried && !list.some((f) => reachedAt(f) > covered && reachedAt(f) <= passTarget.getTime())) continue;
+                out.push({ key, newSince: retried ? Number.NEGATIVE_INFINITY : covered, facts: list.map((f) => ({ id: f.id, createdAt: reachedAt(f), row: f })) });
+            }
+            return out;
+        };
+        let readsDraft = claimed.draftReading;
+        let subjects = passSubjects(readsDraft);
         // A remembered subject with no live linked fact left has nothing to check: it is no longer outstanding (unless the
         // read was cut, when a subject past the cut cannot be told from one gone).
         if (!metrics.factsCut) {
@@ -699,65 +731,131 @@ export async function executeContinuityCheck(payload: { workspaceId: string; run
             const [da, db] = [draftOf.has(a.id), draftOf.has(b.id)];
             return da === db ? !da : BIBLE_KINDS.has(byId.get(da ? b.id : a.id)!.sourceKind);
         };
-        const subjectOfFact = new Map<string, string>();
-        for (const sub of subjects) for (const f of sub.facts) subjectOfFact.set(f.id, sub.key);
+        /** The facts of a subject new to the pass (the selector's own test). */
+        const newOf = (sub: NightSubject) => sub.facts.filter((f) => f.createdAt > sub.newSince && f.createdAt <= passTarget.getTime());
+        const subjectOf = (key: string) => subjects.find((x) => x.key === key)!;
         /** The LAST selection made for each subject: a halving selects again, and what the call holds is the last one. */
         const held = new Map<string, HeldSelection>();
         const heldOf = (call: { subjectKeys: readonly string[] }) => (call.subjectKeys.length === 1 ? held.get(call.subjectKeys[0]) : undefined);
-        const planWithout = (exclude: ReadonlySet<string>) => {
-            held.clear();
-            return planNight({
-                subjects,
-                cursor: keep.passCursor,
-                maxCalls,
-                maxFacts: fullCall,
-                minFacts: Math.min(CONTINUITY_FACTS_PER_CALL_MIN, fullCall),
-                budget: CONTINUITY_CALL_COST_BUDGET_MICRO_USD,
-                worst: (rows) => worst(blocksOf(rows.map((r) => r.row))),
-                selectOversized: (facts, maxFacts) => {
-                    const planned = new Map(facts.map((f) => [f.id, f] as const));
-                    const key = subjectOfFact.get(facts[0].id)!;
-                    const changedSince = newSince.get(key)!;
-                    const chosen = selectHistory({
-                        facts: facts.map((f) => ({ ...asRuleFact(f.row, draftOf.get(f.id)), createdAt: f.createdAt })),
-                        maxFacts,
-                        fullCall,
-                        changedSince,
-                        changedThrough: passTarget.getTime(),
-                        clock,
-                        comparable: mayCompare,
-                        exclude,
-                    });
-                    held.set(key, { selection: chosen, factIds: facts.map((f) => f.id), newFactIds: facts.filter((f) => f.createdAt > changedSince && f.createdAt <= passTarget.getTime()).map((f) => f.id) });
-                    return chosen.facts.map((f) => planned.get(f.id)!);
-                },
-            });
+        type Plan = NightPlan<NightFact> & {
+            /** KC2: a subject the selector failed on (an error, never an answer): the night plans those before it and stops there, as at one over budget. */
+            failedKey: string | null;
         };
-        let plan = planWithout(new Set());
-        // A pair the book already holds a proposal for (tonight's rule sweep's included) would be dropped after the paid
-        // answer, so it takes no witness's place. One read, for tonight's chosen subjects only; none chosen, none made.
-        const chosenIds = plan.calls.flatMap((c) => heldOf(c)?.factIds ?? []);
-        if (chosenIds.length > 0) {
-            const proposed = await runInWorkspaceContext(ctx, (db) => FactProposalRepository.proposedAmong(db, ctx.workspaceId, chosenIds));
-            if (proposed.size > 0) plan = planWithout(proposed);
-        }
-        metrics.subjectFactsCut = plan.cut;
-        counts.subjectsRemaining = plan.remaining + plan.covered;
-        metrics.selection = { witnessPairsShown: plan.calls.reduce((n, c) => n + (heldOf(c)?.selection.pairs.length ?? 0), 0) };
-        if (plan.calls.length === 0 && plan.overBudget) {
-            const past = pageFailed(plan.blockedKey ? [plan.blockedKey] : []);
-            return await finish('CALL_OVER_BUDGET', claim, { passTarget, passCursor: past ?? keep.passCursor });
-        }
+        const planWithout = (exclude: ReadonlySet<string>, among: readonly NightSubject[], maxNow: number): Plan => {
+            held.clear();
+            const byFact = new Map<string, NightSubject>();
+            for (const sub of among) for (const f of sub.facts) byFact.set(f.id, sub);
+            let selecting: string | null = null;
+            const selectOversized = (facts: readonly NightFact[], maxFacts: number): NightFact[] => {
+                const planned = new Map(facts.map((f) => [f.id, f] as const));
+                const sub = byFact.get(facts[0].id)!;
+                selecting = sub.key;
+                const chosen = (deps.select ?? selectHistory)<SelectableFact>({
+                    facts: facts.map((f) => ({ ...asRuleFact(f.row, draftOf.get(f.id)), createdAt: f.createdAt })),
+                    maxFacts,
+                    fullCall,
+                    changedSince: sub.newSince,
+                    changedThrough: passTarget.getTime(),
+                    clock,
+                    comparable: mayCompare,
+                    exclude,
+                });
+                held.set(sub.key, { selection: chosen, factIds: facts.map((f) => f.id), newFactIds: newOf(sub).map((f) => f.id) });
+                const picked = chosen.facts.map((f) => planned.get(f.id)!);
+                selecting = null;
+                return picked;
+            };
+            try {
+                const planned = planNight({
+                    subjects: among,
+                    cursor,
+                    maxCalls: maxNow,
+                    maxFacts: fullCall,
+                    minFacts: Math.min(CONTINUITY_FACTS_PER_CALL_MIN, fullCall),
+                    budget: CONTINUITY_CALL_COST_BUDGET_MICRO_USD,
+                    worst: (rows) => worst(blocksOf(rows.map((r) => r.row))),
+                    // Its rollback is this one argument taken away: the newest-first cut (docs/reasoning/ROADMAP.md, "Rolling the selector back").
+                    ...(deps.typedSelector === false ? {} : { selectOversized }),
+                });
+                return { ...planned, failedKey: null };
+            } catch (err) {
+                if (selecting === null) throw err;
+                const failed: string = selecting;
+                logger.error('continuity.selection_failed', { component: 'continuity', runId: run.id, error: err instanceof Error ? err.name : 'unknown' });
+                metrics.errorCode = 'SELECTION_FAILED';
+                const before = planWithout(exclude, among.filter((x) => x.key < failed), maxNow);
+                return { ...before, failedKey: before.failedKey ?? failed, remaining: before.remaining + among.filter((x) => x.key >= failed && (cursor === null || x.key > cursor)).length };
+            }
+        };
+        // What the calls already answered tonight add to the plan's own counts (a night is planned again when the author
+        // turns the reading of the draft off in the middle of it).
+        const answered = { calls: 0, cut: 0, pairs: 0 };
+        const planNow = async (): Promise<Plan> => {
+            const maxNow = maxCalls - answered.calls;
+            let next = planWithout(new Set(), subjects, maxNow);
+            // A pair the book already holds a proposal for (tonight's rule sweep's included) would be dropped after the paid
+            // answer, so it takes no witness's place. One read, for the chosen subjects only; none chosen, none made.
+            const chosenIds = next.calls.flatMap((c) => heldOf(c)?.factIds ?? []);
+            if (chosenIds.length > 0) {
+                const proposed = await runInWorkspaceContext(ctx, (db) => FactProposalRepository.proposedAmong(db, ctx.workspaceId, chosenIds));
+                if (proposed.size > 0) next = planWithout(proposed, subjects, maxNow);
+            }
+            metrics.subjectFactsCut = answered.cut + next.cut;
+            counts.subjectsRemaining = next.remaining + next.covered;
+            metrics.selection = { witnessPairsShown: answered.pairs + next.calls.reduce((n, c) => n + (heldOf(c)?.selection.pairs.length ?? 0), 0) };
+            return next;
+        };
+        /** The night's first subject can go in no call: the page fails (counted, and passed over after enough nights in a row). */
+        const stuck = async (at: Plan) => {
+            if (at.calls.length > 0 || answered.calls > 0) return null;
+            const blocked = at.overBudget ? at.blockedKey : at.failedKey;
+            if (blocked === null) return null;
+            const past = pageFailed([blocked]);
+            return finish(at.overBudget ? 'CALL_OVER_BUDGET' : 'INTERNAL', claim, { passTarget, passCursor: past ?? cursor });
+        };
+        let plan = await planNow();
+        const stopped = await stuck(plan);
+        if (stopped) return stopped;
 
         // The night's share of the month (D28 addendum): every deep call of the workspace in the night's window counts,
         // whatever its book; checked here with this call's worst case, and again by the ledger as the call reserves.
         // Since 5.3 (D35 item 2) the night's share is ONE budget for the deep check and the nightly draft reading together,
         // and (addendum B) the check takes at most half of it while the reading still has work tonight.
-        const share: NightlyShare = nightShareFor(ctx, 'continuity', { claim, nightKey: run.nightKey ?? continuityNightKey(claim), capMicroUsd: deps.nightlyCapMicroUsd });
-        const checker = (deps.checker ?? ((c: WorkspaceRequestContext) => defaultContinuityChecker(c, {}, share)))(ctx);
+        const checkerFor = (as: WorkspaceRequestContext) => {
+            const share: NightlyShare = nightShareFor(as, 'continuity', { claim, nightKey: run.nightKey ?? continuityNightKey(claim), capMicroUsd: deps.nightlyCapMicroUsd });
+            return { share, checker: (deps.checker ?? ((c: WorkspaceRequestContext) => defaultContinuityChecker(c, deps.fetch ? { fetch: deps.fetch } : {}, share)))(as) };
+        };
+        let { share, checker } = checkerFor(ctx);
+        /**
+         * KC2: the book, the member and the author's choice about the draft, read again before each call and once it is
+         * answered. A book since deleted or read-only, or with nobody left who may edit it, stops the night resumably, the
+         * cursor where it was; a member revoked meanwhile is replaced by the one who stands now.
+         */
+        const standing = async (): Promise<Standing> => {
+            const at = await runInWorkspaceContext(scope, (db) => standingOf(db, payload.workspaceId, run.bookId, scope.requestId));
+            if (at.skip === null && at.ctx.userId !== ctx.userId) {
+                ctx = at.ctx;
+                ({ share, checker } = checkerFor(ctx));
+            }
+            return at;
+        };
         let deepCounted = false;
-        for (const call of plan.calls) {
+        for (let i = 0; i < plan.calls.length; i++) {
+            const call = plan.calls[i];
             if (deps.signal?.aborted) return await finish('ABORTED', claim, { passTarget, passCursor: cursor });
+            const before = await standing();
+            if (before.skip !== null) return await finish(before.skip, claim, { passTarget, passCursor: cursor });
+            if (readsDraft && !before.readsDraft) {
+                // The author turned the reading of the draft off since the night began: nothing more of it is sent. The rest
+                // of the night is planned again from the cursor, over the bible's facts alone.
+                readsDraft = false;
+                subjects = passSubjects(false);
+                plan = await planNow();
+                const halted = await stuck(plan);
+                if (halted) return halted;
+                i = -1;
+                continue;
+            }
             const callWorst = worst(blocksOf(call.facts.map((f) => f.row)));
             const stop = await runInWorkspaceContext(ctx, (db) => nightShareStop(db, ctx, share, callWorst));
             if (stop) {
@@ -777,7 +875,11 @@ export async function executeContinuityCheck(payload: { workspaceId: string; run
             // A call refused before it was sent (the switch, a limit, no deployment, the input guard) is no call made.
             if (result.ok || !REFUSED_BEFORE_SEND.has(result.failure) || result.tokensUsed > 0 || result.costMicroUsd > 0) counts.callsMade++;
             metrics.callIds.push(...result.callIds);
-            await runInWorkspaceContext(ctx, (db) => ContinuityRunRepository.addCost(db, ctx.workspaceId, run.id, result.costMicroUsd));
+            // Under the job's own scope: what was spent is counted whatever became of the member meanwhile.
+            await runInWorkspaceContext(scope, (db) => ContinuityRunRepository.addCost(db, payload.workspaceId, run.id, result.costMicroUsd));
+            answered.calls++;
+            const after = await standing();
+            if (after.skip !== null) return await finish(after.skip, claim, { passTarget, passCursor: cursor });
             if (!result.ok) {
                 metrics.errorCode = result.errorCode;
                 const outcome: ContinuityOutcome =
@@ -832,11 +934,17 @@ export async function executeContinuityCheck(payload: { workspaceId: string; run
             const callFactIds = new Set(call.facts.map((f) => f.id));
             const explained = chosen ? [explainSelection(call.subjectKeys[0], chosen, callFactIds)] : [];
             // K2: its new facts the call did not hold are covered with the rest when the pass ends, and lead no later check:
-            // counted over the pass's nights, so the page never says every new fact was checked over them (rule 6).
-            const newFactsUnchecked: number = (page.newFactsUnchecked ?? 0) + (chosen?.newFactIds.filter((id) => !callFactIds.has(id)).length ?? 0);
+            // counted over the pass's nights, so the page never says every new fact was checked over them (rule 6). Counted
+            // from the subject, not from a selection, so it stays true of a night planned without the selector (KC2).
+            const only = call.subjectKeys.length === 1 ? subjectOf(call.subjectKeys[0]) : null;
+            const newFactsUnchecked: number = (page.newFactsUnchecked ?? 0) + (only ? newOf(only).filter((f) => !callFactIds.has(f.id)).length : 0);
             const saved = await runInWorkspaceContext(ctx, async (db) => {
+                // KC2: the author may have turned the reading of the draft off while the call was out: then nothing is raised
+                // from what it said of the draft.
+                const draftWanted = draftPairs.length > 0 && (await ContinuitySettingsRepository.find(db, ctx.workspaceId, run.bookId))?.deepReadsDraft === true;
+                if (draftPairs.length > 0 && !draftWanted) metrics.refusals.DRAFT_READING_OFF = (metrics.refusals.DRAFT_READING_OFF ?? 0) + draftPairs.length;
                 const n = await raisePairs(db, ctx, run.bookId, run, biblePairs.map((p) => ({ a: byId.get(p.a)!, b: byId.get(p.b)!, kind: p.kind })), 'DEEP', metrics.refusals);
-                const drafts = await raiseDraftPairs(db, ctx, run.bookId, run, draftPairs, metrics.refusals, CONTINUITY_PROPOSALS_PER_RUN_MAX - n);
+                const drafts = await raiseDraftPairs(db, ctx, run.bookId, run, draftWanted ? draftPairs : [], metrics.refusals, CONTINUITY_PROPOSALS_PER_RUN_MAX - n);
                 // The page is done: the cursor moves past it, so a stop later in the night keeps it. Its subjects are
                 // checked now, so none of them is outstanding any more (4.H-b, D32).
                 const done = new Set(call.subjectKeys);
@@ -860,6 +968,8 @@ export async function executeContinuityCheck(payload: { workspaceId: string; run
             counts.subjectsCovered += call.subjectKeys.length;
             // What a stop later in the night leaves: the pass's subjects less those its calls have covered.
             counts.subjectsRemaining -= call.subjectKeys.length;
+            if (only) answered.cut += only.facts.length - call.facts.length;
+            answered.pairs += chosen?.selection.pairs.length ?? 0;
             cursor = callCursor;
         }
         if (plan.remaining > 0 || plan.overBudget) {

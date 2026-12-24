@@ -110,8 +110,9 @@ describe('item 12: a successful call is recorded even when its first settlement 
     });
 
     it('safeCallRecord holds every value to its column', () => {
-        const safe = safeCallRecord({ id: 'c', model: 'Not A Model!', guardRuleIds: ['inj.a', 'x y'], attempts: 7, inputTokens: -3, outputTokens: 1.7, cacheReadTokens: Number.NaN, cacheWriteTokens: 0, costMicroUsd: 4_000_000_000_000, worstCaseMicroUsd: -1, durationMs: 12 } as unknown as AiCallRecord);
-        expect(safe).toMatchObject({ model: 'unknown-model', guardRuleIds: ['inj.a'], attempts: 2, inputTokens: 0, outputTokens: 1, cacheReadTokens: 0, costMicroUsd: 4_000_000_000_000, worstCaseMicroUsd: 0 });
+        const safe = safeCallRecord({ id: 'c', bookId: 'b1', model: 'Not A Model!', guardRuleIds: ['inj.a', 'x y'], attempts: 7, inputTokens: -3, outputTokens: 1.7, cacheReadTokens: Number.NaN, cacheWriteTokens: 0, costMicroUsd: 4_000_000_000_000, worstCaseMicroUsd: -1, durationMs: 12 } as unknown as AiCallRecord);
+        // No book (KC2): a member who has left may write no row about one, and the workspace has still paid.
+        expect(safe).toMatchObject({ bookId: null, model: 'unknown-model', guardRuleIds: ['inj.a'], attempts: 2, inputTokens: 0, outputTokens: 1, cacheReadTokens: 0, costMicroUsd: 4_000_000_000_000, worstCaseMicroUsd: 0 });
     });
 });
 

@@ -53,6 +53,8 @@ import {
     ContinuitySettingsRepository,
     decideLaterAnswersOf,
     type ExplanationFactSource,
+    type LiveExplanationFact,
+    placedElementsOf,
     StaleFlagRepository,
     StoryThreadProposalRepository,
     StoryThreadRepository,
@@ -65,7 +67,9 @@ import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors/types';
 import { sanitiseThreadForStorage } from '@/lib/continuity/storage';
 import { explanationContentKey } from '@/lib/continuity/explanation-key';
-import { CONTINUITY_LIST_MAX, CONTINUITY_THREAD_LINKS_READ_MAX, EXPLANATION_DISMISSALS_PER_BOOK_MAX, SELECTION_PAIRS_PER_RUN_MAX, SELECTION_REASONS, threadStateAllowed, THREADS_PER_BOOK_MAX, type ContinuityOutcome, type SelectionReason, type ThreadKind } from '@/lib/continuity/vocabulary';
+import { pairWhy, storyMoments, type FactMoment, type PairWhy, type StoryMoments } from '@/lib/continuity/pair-view';
+import { sceneBeat } from '@/lib/draft-facts/compare';
+import { CLOCK_ELEMENTS_MAX, CONTINUITY_LIST_MAX, CONTINUITY_THREAD_LINKS_READ_MAX, EXPLANATION_DISMISSALS_PER_BOOK_MAX, SELECTION_PAIRS_PER_RUN_MAX, SELECTION_REASONS, threadStateAllowed, THREADS_PER_BOOK_MAX, type ContinuityOutcome, type SelectionReason, type ThreadKind } from '@/lib/continuity/vocabulary';
 import { requireBook } from './bible-common';
 import { storedTextOf } from './interview-state';
 import { views, type FactProposalView } from './fact-proposals';
@@ -159,6 +163,8 @@ export interface SelectionFactView {
     statement: string | null;
     /** I4.H: where the fact comes from (the bible entry, relation, source file, scene, or the author's resolution). */
     source: ExplanationFactSource;
+    /** I4.1 (KC2): when it holds, as the check read it — a draft fact through its scene. */
+    moment: FactMoment;
 }
 
 /** Reasoning roadmap I4: an oversized subject's call, explained — counts, reasons as codes, and its witness pairs. */
@@ -177,7 +183,8 @@ export interface SelectionSubjectView {
     reasons: SelectionReason[];
     /** The run stored only a call's part of `SELECTION_PAIRS_PER_RUN_MAX`: this subject's list is partial. */
     pairsCut: boolean;
-    pairs: Array<{ newFact: SelectionFactView | null; oldFact: SelectionFactView | null; shown: boolean }>;
+    /** `why` (I4.1, KC2): recomputed from the two statements as they stand; null when either is gone or withheld. */
+    pairs: Array<{ newFact: SelectionFactView | null; oldFact: SelectionFactView | null; shown: boolean; why: PairWhy | null }>;
 }
 
 export interface ContinuityPage {
@@ -211,6 +218,14 @@ export interface ContinuityPage {
         factsCut: boolean;
         /** The last finished run's read of the draft's facts was cut (only while the author has the deep check read the draft): never complete either. */
         draftFactsCut: boolean;
+        /**
+         * KC2: older facts of an entry with more comparable facts than the rule sweep holds against each other: no rule
+         * compared them, so the check is never complete over one. From the last run that compared anything (a night
+         * skipped since says nothing about them).
+         */
+        ruleGroupCut: number;
+        /** KC2: the same of what the manuscript says of one entry, past the newest the deep check reads (only while it reads the draft). */
+        draftSubjectFactsCut: number;
         /** 4.H-a (#62 item 3): subjects of the pass (or the last complete one) passed over unchecked: a page that failed night after night, or one the guard refused. */
         parkedSubjects: number;
         /**
@@ -394,9 +409,16 @@ export async function getContinuityPage(ctx: WorkspaceRequestContext, bookId: st
         // Reasoning roadmap I4: each pair's two facts as they stand now, with their sources (I4.H; one read with its
         // relations; a gone or superseded fact reads null).
         const selectionStatements = await ContinuityFactRepository.liveStatements(db, ctx.workspaceId, [...new Set(selectionPairs.flatMap((p) => [p.newFactId, p.oldFactId]))]);
+        // I4.1 (KC2): the book's story orders, read once for both cards (when each fact holds, as the check read it).
+        const moments = storyMoments(await placedElementsOf(db, ctx.workspaceId, bookId, CLOCK_ELEMENTS_MAX + 1));
         const selectionFact = (id: string): SelectionFactView | null => {
             const fact = selectionStatements.get(id);
-            return fact === undefined ? null : { id, statement: fact.statement, source: fact.source };
+            return fact === undefined ? null : { id, statement: fact.statement, source: fact.source, moment: explainedMoment(fact, moments) };
+        };
+        const whyOf = (newId: string, oldId: string): PairWhy | null => {
+            const [n, o] = [selectionStatements.get(newId), selectionStatements.get(oldId)];
+            if (!n || !o || n.statement === null || o.statement === null) return null;
+            return pairWhy({ ...n, statement: n.statement }, { ...o, statement: o.statement });
         };
         const known = new Set<string>(SELECTION_REASONS);
         // I4.H: a subject the author dismissed stays hidden while its explanation keys as it did (same pairs, same
@@ -418,7 +440,7 @@ export async function getContinuityPage(ctx: WorkspaceRequestContext, bookId: st
             pairsOmitted: r.pairsOmitted,
             reasons: r.reasons.filter((x): x is SelectionReason => known.has(x)),
             pairsCut: r.pairsCut,
-            pairs: selectionPairs.filter((p) => p.subjectKey === r.subjectKey).map((p) => ({ newFact: selectionFact(p.newFactId), oldFact: selectionFact(p.oldFactId), shown: p.shown })),
+            pairs: selectionPairs.filter((p) => p.subjectKey === r.subjectKey).map((p) => ({ newFact: selectionFact(p.newFactId), oldFact: selectionFact(p.oldFactId), shown: p.shown, why: whyOf(p.newFactId, p.oldFactId) })),
         }));
         const resolvedRows = await DraftMismatchRepository.recentlySettled(db, ctx.workspaceId, bookId, RECENTLY_RESOLVED_DAYS, RECENTLY_RESOLVED_MAX + 1);
         const settings = await ContinuitySettingsRepository.find(db, ctx.workspaceId, bookId);
@@ -429,16 +451,21 @@ export async function getContinuityPage(ctx: WorkspaceRequestContext, bookId: st
         const last = await ContinuityRunRepository.lastFinished(db, ctx.workspaceId, bookId);
         const backfill = await FactBackfillRepository.progressForBook(db, ctx.workspaceId, bookId);
         // 4.H-a (#62 item 1): a run that read a cut set of facts says so (its metrics), and so does the page.
-        const lastMetrics = (typeof last?.metrics === 'object' && last.metrics !== null ? last.metrics : {}) as { factsCut?: unknown; draftReadCut?: unknown };
+        // KC2: from the last run that compared the book's facts, so a night skipped or lost since never clears them.
+        const compared = await ContinuityRunRepository.lastCompared(db, ctx.workspaceId, bookId);
+        const lastMetrics = (last?.outcome !== 'NO_FACTS' && typeof compared?.metrics === 'object' && compared.metrics !== null ? compared.metrics : {}) as { factsCut?: unknown; draftReadCut?: unknown; ruleGroupCut?: unknown; draftFactsCut?: unknown };
+        const countOf = (v: unknown): number => (typeof v === 'number' && v > 0 ? v : 0);
         const factsCut = lastMetrics.factsCut === true;
         // D35 addendum A: the same of the draft's facts, while the author has the deep check read them: with that turned
         // off, a run that once cut them says nothing about a check that no longer reads the draft.
         const draftFactsCut = settings?.deepReadsDraft === true && lastMetrics.draftReadCut === true;
+        const ruleGroupCut = countOf(lastMetrics.ruleGroupCut);
+        const draftSubjectFactsCut = settings?.deepReadsDraft === true ? countOf(lastMetrics.draftFactsCut) : 0;
         return {
             assessed: liveFacts > 0,
             liveFacts,
-            contradictions: { items: await views(db, ctx, bookId, contradicted.slice(0, CONTINUITY_LIST_MAX)), pending: counts.contradicted, truncated: contradicted.length > CONTINUITY_LIST_MAX },
-            noLongerStated: { items: await views(db, ctx, bookId, gone.slice(0, CONTINUITY_LIST_MAX)), pending: counts.noLongerStated, truncated: gone.length > CONTINUITY_LIST_MAX },
+            contradictions: { items: await views(db, ctx, bookId, contradicted.slice(0, CONTINUITY_LIST_MAX), moments), pending: counts.contradicted, truncated: contradicted.length > CONTINUITY_LIST_MAX },
+            noLongerStated: { items: await views(db, ctx, bookId, gone.slice(0, CONTINUITY_LIST_MAX), moments), pending: counts.noLongerStated, truncated: gone.length > CONTINUITY_LIST_MAX },
             threads: { items: threadsShown.map((t) => threadView(t, names, linksOf(t.id, t))), truncated: threadRows.length > CONTINUITY_LIST_MAX, linksCut },
             threadProposals: {
                 items: proposalsShown.map((p) => ({
@@ -482,6 +509,8 @@ export async function getContinuityPage(ctx: WorkspaceRequestContext, bookId: st
                 passUnderWay: !!check?.passTarget,
                 factsCut,
                 draftFactsCut,
+                ruleGroupCut,
+                draftSubjectFactsCut,
                 parkedSubjects: check?.parkedSubjects ?? 0,
                 passedOverOutstanding: check?.passedOver.length ?? 0,
                 passedOverCut: check?.passedOverCut ?? false,
@@ -491,6 +520,8 @@ export async function getContinuityPage(ctx: WorkspaceRequestContext, bookId: st
                     !check.passTarget &&
                     !factsCut &&
                     !draftFactsCut &&
+                    ruleGroupCut === 0 &&
+                    draftSubjectFactsCut === 0 &&
                     (check.parkedSubjects ?? 0) === 0 &&
                     check.passedOver.length === 0 &&
                     !check.passedOverCut &&
@@ -531,6 +562,16 @@ export async function getContinuityPage(ctx: WorkspaceRequestContext, bookId: st
                 dismissed: selectionShown.length - selectionVisible.length,
             },
         };
+    });
+}
+
+/** When an explained fact holds, as the check read it: a draft fact by its own time else its scene's, at the scene's one placed beat. */
+function explainedMoment(fact: LiveExplanationFact, moments: StoryMoments): FactMoment {
+    const own = [fact.storyTimeFrom, fact.storyTimeTo].some((t) => t !== null && t.trim() !== '');
+    return moments.momentOf({
+        storyTimeFrom: own ? fact.storyTimeFrom : (fact.scene?.storyTime ?? null),
+        storyTimeTo: own ? fact.storyTimeTo : null,
+        ownerElementId: fact.scene ? sceneBeat(fact.scene.beatElementIds, moments.clock) : fact.ownerElementId,
     });
 }
 
